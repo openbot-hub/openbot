@@ -29,6 +29,8 @@ export const messages = {
   "error.skill.replaceModified": "Keahlian ini memiliki perubahan lokal. Konfirmasi penggantian untuk melanjutkan.",
   "error.skill.removeModified": "Keahlian ini memiliki perubahan lokal. Konfirmasi penghapusan untuk menghapusnya.",
   "error.skill.notFound": "Keahlian tidak ditemukan.",
+  "error.skill.folderSkillToggle":
+    "OpenBot tidak memasang keahlian ini, jadi tidak dapat mengaktifkan atau menonaktifkannya. Edit atau hapus di {location}.",
   "error.skill.disableModified":
     "Keahlian ini memiliki perubahan lokal. Simpan atau selaraskan kedua salinan penyedia sebelum menonaktifkannya.",
   "error.skill.disableDifferentChanges":

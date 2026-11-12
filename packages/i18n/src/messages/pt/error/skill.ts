@@ -29,6 +29,8 @@ export const messages = {
   "error.skill.replaceModified": "Esta habilidade tem alterações locais. Confirme a troca para continuar.",
   "error.skill.removeModified": "Esta habilidade tem alterações locais. Confirme a remoção para apagá-las.",
   "error.skill.notFound": "Não encontramos a habilidade.",
+  "error.skill.folderSkillToggle":
+    "O OpenBot não instalou esta habilidade, então não pode ativá-la nem desativá-la. Edite ou remova em {location}.",
   "error.skill.disableModified":
     "Esta habilidade tem alterações locais. Salve ou reconcilie as duas cópias do provedor antes de desativá-la.",
   "error.skill.disableDifferentChanges":

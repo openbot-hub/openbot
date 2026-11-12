@@ -29,6 +29,8 @@ export const messages = {
   "error.skill.replaceModified": "В этом навыке есть локальные изменения. Чтобы продолжить, подтвердите замену.",
   "error.skill.removeModified": "В этом навыке есть локальные изменения. Подтвердите удаление, чтобы удалить их.",
   "error.skill.notFound": "Такого навыка нет.",
+  "error.skill.folderSkillToggle":
+    "OpenBot не устанавливал этот навык, поэтому не может его включить или отключить. Измените или удалите его здесь: {location}.",
   "error.skill.disableModified":
     "В этом навыке есть локальные изменения. Прежде чем отключать его, сохраните или согласуйте обе копии у провайдеров.",
   "error.skill.disableDifferentChanges":

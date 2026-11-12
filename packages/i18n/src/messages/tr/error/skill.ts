@@ -29,6 +29,8 @@ export const messages = {
   "error.skill.replaceModified": "Bu becerinin yerel değişiklikleri var. Devam etmek için değiştirmeyi onaylayın.",
   "error.skill.removeModified": "Bu becerinin yerel değişiklikleri var. Onları silmek için kaldırmayı onaylayın.",
   "error.skill.notFound": "Böyle bir beceri yok.",
+  "error.skill.folderSkillToggle":
+    "OpenBot bu beceriyi yüklemedi, bu yüzden açıp kapatamaz. {location} içinde düzenleyin veya kaldırın.",
   "error.skill.disableModified":
     "Bu becerinin yerel değişiklikleri var. Devre dışı bırakmadan önce her iki sağlayıcı kopyasını kaydedin veya uzlaştırın.",
   "error.skill.disableDifferentChanges":

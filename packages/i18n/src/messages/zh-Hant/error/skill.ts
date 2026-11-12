@@ -30,6 +30,7 @@ export const messages = {
   "error.skill.replaceModified": "該技能有本機更改。請確認替換以繼續。",
   "error.skill.removeModified": "該技能有本機更改。請確認移除以刪除它們。",
   "error.skill.notFound": "找不到該技能。",
+  "error.skill.folderSkillToggle": "OpenBot 沒有安裝此技能，因此無法啟用或停用它。請在 {location} 中編輯或移除它。",
   "error.skill.disableModified": "該技能有本機更改。請先儲存或協調兩個供應商副本，再停用它。",
   "error.skill.disableDifferentChanges": "該技能有兩種不同的修改。請讓智慧體只保留一個版本，然後再次關閉該技能。",
   "error.skill.disableNeedsRepair": "該技能需要修復後才能停用。",
