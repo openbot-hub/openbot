@@ -1,16 +1,15 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import {
-  type CreateLocalSkillInput,
-  type InstalledSkill,
-  isFolderSkill,
-  type LocalSkillRevisionInput,
-  type MarketplaceSkillDetail,
-  type ReviseLocalSkillInput,
-  type SetEnabledSkillInput,
-  type SkillConversationEvent,
-  type UninstallSkillInput,
+import type {
+  CreateLocalSkillInput,
+  InstalledSkill,
+  LocalSkillRevisionInput,
+  MarketplaceSkillDetail,
+  ReviseLocalSkillInput,
+  SetEnabledSkillInput,
+  SkillConversationEvent,
+  UninstallSkillInput,
 } from "@openbot/contracts/ipc";
-import { GITHUB_SKILL_ID_MAX_LENGTH } from "@openbot/contracts/ipc";
+import { GITHUB_SKILL_ID_MAX_LENGTH, isFolderSkill } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result } from "effect";
 import { z } from "zod";
@@ -117,7 +116,7 @@ export const LOCAL_SKILL_TOOL_DEFINITIONS = [
   {
     name: "set_skill_enabled",
     description:
-      "Turn an installed skill on or off for yourself or another local agent. Omit agentId for yourself. Get the skillId from read_agent. Refuses to turn off a skill whose files were changed. Cannot change a workspace folder skill.",
+      "Turn an installed skill on or off for yourself or another local agent. Omit agentId for yourself. Get the skillId from read_agent. Refuses to turn off a skill whose files were changed.",
     shape: setSkillEnabledSchema.shape,
   },
   {
@@ -250,7 +249,6 @@ export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
       const input = yield* toolStep(() => setSkillEnabledSchema.parse(args));
       const target = yield* toolStep(() => targetAgent(input.agentId));
       return yield* api.setEnabled({ ...input, agentId: target }).pipe(
-        // A folder skill is not in the lock file, so the service says that it does not exist. Name its folder instead.
         Effect.catch((failure) =>
           api.listInstalled(target).pipe(
             Effect.orElseSucceed((): InstalledSkill[] => []),
