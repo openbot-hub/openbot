@@ -184,6 +184,9 @@ const RESTORE_START_RETRY_MS = 2_000;
 
 const SESSION_SIGN_IN_RETRY_MS = 2_000;
 
+/** How long the second restore waits after a refusal that can replace the session (`restoreRefusalReplaces`). */
+const RESTORE_REFUSAL_RETRY_MS = 2_000;
+
 const SESSION_LIST_PAGES = 50;
 
 const UNCLAIMED_MCP_FAILURE_MS = 60_000;
@@ -2615,7 +2618,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           : current.loadSession(request),
       );
     let failure: unknown;
-    let recovery: ReturnType<NonNullable<AcpFlavor["restoreFailure"]>> = null;
+    let recovery: ReturnType<NonNullable<AcpFlavor["restoreFailure"]>> | "replace-if-refused-again" = null;
     let restored: LoadSessionResponse | ResumeSessionResponse | undefined;
     try {
       restored = providerResult(yield* Effect.result(providerSync(connection).pipe(Effect.flatMap(restore))));
@@ -2633,6 +2636,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         });
         return yield* providerFailure(new MissingAcpSessionError(`ACP session not found: ${request.sessionId}`, error));
       }
+      if (!recovery && this.#restoreRefusalReplaces(error)) recovery = "replace-if-refused-again";
       if (!recovery) return yield* providerFailure(error);
       failure = error;
     }
@@ -2647,6 +2651,22 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       yield* Effect.sleep(RESTORE_START_RETRY_MS);
       const current = yield* providerSync(connection);
       return yield* restore(current);
+    }
+    if (recovery === "replace-if-refused-again") {
+      yield* Effect.sleep(RESTORE_REFUSAL_RETRY_MS);
+      try {
+        // The process can have stopped during the wait; this reports that instead of a closed stream.
+        return providerResult(yield* Effect.result(providerSync(connection).pipe(Effect.flatMap(restore))));
+      } catch (error) {
+        if (!this.#restoreRefusalReplaces(error)) return yield* providerFailure(error);
+        this.emit(
+          "diagnostic",
+          this.#redact(`${this.#label} refused to restore a session twice: ${failureText(error)}`),
+        );
+        return yield* providerFailure(
+          new MissingAcpSessionError(`ACP session not found: ${request.sessionId} (restore refused)`, error),
+        );
+      }
     }
     const listing = yield* this.#sessionListingEffect(yield* providerSync(connection), request);
     if (recovery === "confirm-missing")
@@ -2670,6 +2690,25 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return yield* providerFailure(new Error(sourceText("error.provider.opencodeServiceFailure"), { cause: error }));
     }
   });
+
+  /**
+   * Whether a refused `session/load` or `session/resume` can open a new session, when the agent
+   * refuses it twice (`restoreRefusalReplaces`). Only an internal error: a sign-in, a timeout or an
+   * ended process is not about this session. A lost turn that the agent refuses is discarded, and the
+   * session opens again (`#discardLostTurns`). A refusal or a lost server that a restart clears
+   * restarts the agent, and keeps the session.
+   */
+  #restoreRefusalReplaces(error: unknown): boolean {
+    return (
+      this.#flavor.restoreRefusalReplaces === true &&
+      error instanceof RequestError &&
+      error.code === -32603 &&
+      !this.#flavor.lostTurns?.refusal.test(failureText(error)) &&
+      !this.#flavor.refusesUntilRestart?.(error) &&
+      !this.#flavor.lostServerUntilRestart?.(error) &&
+      !this.#flavor.serverLost?.(error)
+    );
+  }
 
   #enqueueHistoryFragment(replay: HistoryReplay, fragment: ProviderHistoryFragment): void {
     if (replay.stopped || replay.error) return;

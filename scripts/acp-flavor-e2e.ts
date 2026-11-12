@@ -17,29 +17,38 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-flavor-e2e");
 
 const COMMANDS = ["omp", "other-agent"] as const;
 type Command = (typeof COMMANDS)[number];
-const CUSTOM_AGENT_ONLY: Readonly<Record<Command, boolean>> = { omp: false, "other-agent": true };
+type Outcome = "replaced" | "kept" | "restored";
+/** What OpenBot does after each `session/load` error, and how many loads it sends. */
+type Expected = readonly [Outcome, number];
+const BOTH_REPLACED: Readonly<Record<Command, Expected>> = { omp: ["replaced", 1], "other-agent": ["replaced", 1] };
+const BOTH_KEPT: Readonly<Record<Command, Expected>> = { omp: ["kept", 1], "other-agent": ["kept", 1] };
+const CUSTOM_AGENT_ONLY: Readonly<Record<Command, Expected>> = { omp: ["kept", 1], "other-agent": ["replaced", 1] };
+// Another agent loads once more after an internal error: a second refusal replaces the session
+// (#7769), and a load that then works keeps it.
+const REFUSED_TWICE: Readonly<Record<Command, Expected>> = { omp: ["kept", 1], "other-agent": ["replaced", 2] };
 const LOAD_ERRORS = [
-  ["unsupported", true],
-  ["unsupported-other", false],
-  ["not-found", true],
-  ["session-not-found", true],
-  ["session-not-found-other", false],
-  ["internal", false],
-  ["damaged-store", true],
-  ["unreadable-store", true],
-  ["other-31002", false],
+  ["unsupported", BOTH_REPLACED],
+  ["unsupported-other", REFUSED_TWICE],
+  ["not-found", BOTH_REPLACED],
+  ["session-not-found", BOTH_REPLACED],
+  ["session-not-found-other", BOTH_KEPT],
+  ["internal", REFUSED_TWICE],
+  ["internal-once", { omp: ["kept", 1], "other-agent": ["restored", 2] }],
+  ["damaged-store", BOTH_REPLACED],
+  ["unreadable-store", BOTH_REPLACED],
+  ["other-31002", BOTH_KEPT],
   ["invalid-id", CUSTOM_AGENT_ONLY],
-  ["invalid-id-other", false],
+  ["invalid-id-other", REFUSED_TWICE],
   ["unknown-id", CUSTOM_AGENT_ONLY],
-  ["unknown-id-other", false],
-] as const;
+  ["unknown-id-other", BOTH_KEPT],
+] as const satisfies readonly (readonly [string, Readonly<Record<Command, Expected>>])[];
 type LoadError = (typeof LOAD_ERRORS)[number][0];
 
 interface CaseResult {
   command: (typeof COMMANDS)[number];
   loadError: LoadError;
-  loaded: boolean;
-  missingSession: boolean;
+  loads: number;
+  outcome: Outcome;
 }
 
 const HERMES_FLAVORS: readonly { name: string; provider: "hermes" | "acp"; flavor: AcpFlavor }[] = [
@@ -130,7 +139,8 @@ try {
     id: string;
     command: (typeof COMMANDS)[number];
     loadError: LoadError;
-    missingSession: boolean;
+    outcome: Outcome;
+    loads: number;
     log: string;
   }[] = [];
   for (const command of COMMANDS) {
@@ -140,11 +150,13 @@ try {
     await runCauseEffect(store.load());
     stores.push(store);
     for (const [loadError, expected] of LOAD_ERRORS) {
+      const [outcome, loads] = expected[command];
       const agent = {
         id: `${command}-${loadError}`,
         command,
         loadError,
-        missingSession: typeof expected === "boolean" ? expected : expected[command],
+        outcome,
+        loads,
         log: join(root, `${command}-${loadError}.jsonl`),
       };
       agents.push(agent);
@@ -198,17 +210,13 @@ try {
     const result: CaseResult = {
       command: agent.command,
       loadError: agent.loadError,
-      loaded: requests.some((request) => request.method === "session/load"),
-      missingSession: isMissingProviderSessionError(resumed, "acp"),
+      loads: requests.filter((request) => request.method === "session/load").length,
+      outcome: resumed === null ? "restored" : isMissingProviderSessionError(resumed, "acp") ? "replaced" : "kept",
     };
     report.cases.push(result);
-    assert.ok(resumed instanceof Error, `${agent.id}: the failed session/load fails thread/resume.`);
-    assert.equal(result.loaded, true, `${agent.id}: the new process loads the saved session.`);
-    assert.equal(
-      result.missingSession,
-      agent.missingSession,
-      `${agent.id}: the ${agent.loadError} error ${agent.missingSession ? "replaces" : "keeps"} the session.`,
-    );
+    assert.ok(resumed === null || resumed instanceof Error, `${agent.id}: thread/resume fails with an error.`);
+    assert.equal(result.loads, agent.loads, `${agent.id}: the new process loads the saved session ${agent.loads}x.`);
+    assert.equal(result.outcome, agent.outcome, `${agent.id}: the ${agent.loadError} error.`);
   }
 
   const hermes = join(root, "hermes", "bin", "hermes");

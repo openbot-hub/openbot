@@ -115,6 +115,7 @@ export interface AcpFlavor {
     error: unknown,
     method: "load" | "resume",
   ): "wait-for-start" | "list-sessions" | "confirm-missing" | null;
+  restoreRefusalReplaces?: true;
   stillStarting?(error: unknown): boolean;
   lostTurns?: { refusal: RegExp; unsent: RegExp; discard(sessionId: string): readonly string[] };
   refusesUntilRestart?(error: unknown): boolean;
@@ -776,6 +777,9 @@ const CUSTOM_ACP_FLAVOR: AcpFlavor = {
   emptyAnswerFailure: customEmptyAnswerFailure,
   turnFailure: customTurnFailure,
   failureCause: customFailureCause,
+  // A restore that the agent refuses twice with an internal error opens a new session with the
+  // chat's history, as for a missing session. No prompt reached the agent (#7769).
+  restoreRefusalReplaces: true,
 };
 
 function antigravityUsageWithCachedInput({ usage }: PromptResponse): DynamicRecord | null {

@@ -50,8 +50,14 @@ function invalidSessionIdentifier(sessionId: string): string {
   return `Invalid session identifier "${sessionId}".\n  Searched for sessions in /workspace/.chats.\n  Use --list-sessions to see available sessions.`;
 }
 
+/** The error of only the first `session/load` of the process, as for a short fault. */
+const FIRST_LOAD_ERRORS: Readonly<Partial<Record<string, () => AcpError>>> = {
+  "internal-once": () => ({ code: -32603, message: "Internal error", data: { details: "database is locked" } }),
+};
+
 const mode = process.env.FAKE_LOAD_ERROR ?? "";
 let sessions = 0;
+let loads = 0;
 serveFakeAcpAgent(
   {
     initialize: (request, peer) =>
@@ -65,8 +71,11 @@ serveFakeAcpAgent(
       peer.reply(request, { sessionId: `s-${process.pid}-${sessions}` });
     },
     "session/load": (request, peer) => {
+      loads += 1;
+      const firstError = loads === 1 ? FIRST_LOAD_ERRORS[mode] : undefined;
       const error = LOAD_ERRORS[mode];
-      if (error) peer.fail(request, error(request.params.sessionId ?? ""));
+      if (firstError) peer.fail(request, firstError());
+      else if (error) peer.fail(request, error(request.params.sessionId ?? ""));
       else peer.reply(request, {});
     },
   },
