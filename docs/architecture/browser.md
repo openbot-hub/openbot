@@ -909,6 +909,18 @@ it.
 | Takeover held | No agent tool touches that tab, `close_tab` included. |
 | Renderer crashed | Stays open. The next browser call loads the page again (see below). |
 
+While the OpenBot window itself has nothing to draw, Chromium draws a hidden view about one time each
+second, also with `backgroundThrottling` off, and the page still reports that it is visible. A capture
+makes Chromium draw the page. So while an agent turn
+uses a hidden tab, the host captures one pixel of it, waits 33 ms and starts again
+(`BrowserHost.#syncFrameHolds`), and its animations and games run at the full frame rate. The images are
+not used. The wait is necessary: a crashed page answers at once, and a loop with no wait blocks the main
+process. Do not use `beginFrameSubscription` for this: it copies each full picture into the main process,
+which then stalls the OpenBot window. The hold ends when the turn ends, when a view shows the tab, or
+when the idle check throttles or freezes the tab; the next agent call on the tab starts it again. On
+Linux with a hidden main window, the views stay visible in the background window and get no hold,
+because without a GPU the drawing uses the CPU of the server for the full turn.
+
 A tab has sound only while a person can see it on the host computer: it is the selected tab, the browser
 panel, the browser window or the picture-in-picture window shows it, and that window is not hidden or
 minimized (`BrowserHost.#syncTabSound`). Another app in front of the window does not stop the sound.
