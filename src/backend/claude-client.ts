@@ -363,7 +363,9 @@ function terminalToolRefusal(namespace: string, name: string, content: CallToolR
   try {
     const value = JSON.parse(first.text);
     if (!isRecord(value)) return false;
-    return name === ROUTINE_NO_UPDATE_TOOL ? value.status !== "quiet" : value.accepted === false;
+    return name === ROUTINE_NO_UPDATE_TOOL
+      ? value.status !== "quiet"
+      : value.accepted === false && value.endTurn !== true;
   } catch {
     return false;
   }

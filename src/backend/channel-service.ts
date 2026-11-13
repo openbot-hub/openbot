@@ -3624,6 +3624,7 @@ export class ChannelService {
         const answer = isReplyTask(unanswered) ? "answer" : "result";
         return {
           accepted: false,
+          endTurn: true,
           reason: `${settled(unanswered) ? `You continue this task in a new turn with the ${answer} of ${name}.` : isReplyTask(unanswered) ? `${name} has not answered your reply.` : `${name} has not returned the result of your task.`} End your turn now with no text: you continue this task with its ${answer}. Do not mention this refusal.`,
         };
       }
