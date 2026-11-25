@@ -24,6 +24,7 @@ import {
 const logger = createOpenBotLogger("local-skill-library");
 const LIST_CONCURRENCY = 4;
 const ICON_FILE = "assets/icon.png";
+const TEMPLATE_ORIGIN_FILE = "template-origin";
 
 export class LocalSkillLibrary {
   readonly #writes = Semaphore.makeUnsafe(1);
@@ -259,6 +260,28 @@ export class LocalSkillLibrary {
         if (!(yield* localIO(() => pathExists(directory)))) return;
         yield* rejectLinks(this.root, directory);
         yield* localIO(() => rm(directory, { recursive: true, force: true }));
+      }),
+    );
+  }
+
+  templateOrigin(id: string): Effect.Effect<string | null, LocalSkillFailure> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<string | null, LocalSkillFailure> {
+      const directory = yield* localSync(() => this.directory(id));
+      yield* rejectLinks(this.root, directory);
+      const read = yield* Effect.result(localIO(() => readFile(join(directory, TEMPLATE_ORIGIN_FILE), "utf8")));
+      if (Result.isSuccess(read)) return read.success.trim();
+      const error = read.failure.cause;
+      if (isDynamicRecord(error) && error.code === "ENOENT") return null;
+      return yield* read.failure;
+    });
+  }
+
+  recordTemplateOrigin(id: string, templateId: string): Effect.Effect<void, LocalSkillFailure> {
+    return this.serialize(
+      Effect.gen({ self: this }, function* () {
+        const directory = yield* localSync(() => this.directory(id));
+        yield* rejectLinks(this.root, directory);
+        yield* localIO(() => writeFile(join(directory, TEMPLATE_ORIGIN_FILE), templateId, { mode: 0o600, flag: "wx" }));
       }),
     );
   }

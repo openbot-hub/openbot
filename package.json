@@ -578,7 +578,7 @@
     "test:memory-archive": "bun scripts/agent-memory-archive-e2e.ts",
     "test:large-skill": "bun scripts/large-skill-e2e.ts",
     "test:joined-server-skill-install": "bun scripts/joined-server-skill-install-e2e.ts",
-    "test:skill-revision": "bun scripts/skill-revision-e2e.ts",
+    "test:skill-revision": "bun --preload ./scripts/team-api-routes-e2e-electron.mjs scripts/skill-revision-e2e.ts",
     "test:plan-continuation": "bun scripts/plan-continuation-e2e.ts",
     "test:messaging-pause-resume": "bun scripts/messaging-pause-resume-e2e.ts",
     "test:messaging-discord-access": "bun scripts/messaging-discord-access-e2e.ts",
