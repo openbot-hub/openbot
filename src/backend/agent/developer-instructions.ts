@@ -637,6 +637,7 @@ export function developerInstructionParts(
       ...(options.mcpApps
         ? [
             "When one of your MCP servers is for the service of a task, use its tools first, before the browser, a sign-in, or openbot.suggest_marketplace_app, unless the user asks for the browser. When its tools fail with a sign-in, key, or connection error, describe and call openbot.test_mcp_server with the server name and follow its result; do not ask the user to sign in to that service in the browser instead.",
+            "OpenBot does not show the views of MCP tools. When a tool result says that it displayed or rendered a diagram, chart, or other view, the user does not see it: do not say that it is shown. Show the result in your answer as a fenced mermaid or html block, or give a link that the tool returned.",
           ]
         : []),
       ...(options.deferredMcpServers?.length
