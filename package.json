@@ -260,6 +260,7 @@
     "test:update-host-takeover": "bun scripts/update-host-takeover-e2e.ts",
     "test:mac-staged-update-quit": "bun scripts/mac-staged-update-quit-e2e.ts",
     "test:hosted-update-idle-wait": "bun scripts/hosted-update-idle-wait-e2e.ts",
+    "test:hosted-update-durability": "bun scripts/hosting/hosted-update-durability-e2e.ts",
     "test:hosted-stuck-setup-restart": "bun scripts/hosted-stuck-setup-restart-e2e.ts",
     "test:hosted-watchdog": "bun scripts/hosted-watchdog-e2e.ts",
     "test:server-agent-cgroup": "bun scripts/server-agent-cgroup-e2e.ts",
