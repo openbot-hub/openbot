@@ -31,6 +31,7 @@ interface RunningCopy {
   toId: string;
   includeFiles: boolean;
   result: Promise<InstanceTransferResult>;
+  progress: CopyAgentsProgress | null;
 }
 
 const runningCopies = new Map<string, RunningCopy>();
@@ -49,7 +50,7 @@ export function createServerCopyStore(
     fromError: null,
     toError: null,
     phase: running ? "copying" : "idle",
-    progress: null,
+    progress: running?.progress ?? null,
     result: null,
     error: null,
     includeFiles: running?.includeFiles ?? true,
@@ -177,13 +178,18 @@ export function createServerCopyStore(
       draft.progress = null;
       draft.error = null;
     });
-    const copying = {
+    const copying: RunningCopy = {
       fromId: state.fromId,
       toId,
       includeFiles,
       result: calls.copy({ fromServerId: state.fromId, agentIds, includeFiles }, toId),
+      progress: null,
     };
     runningCopies.set(serverId, copying);
+    const stopKeeping = calls.onUploadProgress?.(({ serverId: target, sent, total, copyStep }) => {
+      if (copyStep && target === toId) copying.progress = { step: copyStep, sent, total };
+    });
+    if (stopKeeping) void copying.result.then(stopKeeping, stopKeeping);
     void copying.result.then(
       () => desktopAnalytics.track("server_transfer_action", { action: "copy", result: "succeeded" }),
       () =>
