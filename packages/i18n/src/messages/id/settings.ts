@@ -1210,6 +1210,12 @@ export const messages = {
     "Di {server} sudah ada agen dengan nama berikut: {names}. Penyalinan menambahkan agen kedua untuk setiap nama. Setiap salinan adalah agen terpisah dengan obrolan, file, dan memorinya sendiri.",
   "settings.transfer.copy.duplicatesConfirm": "Salin duplikat",
   "settings.transfer.copy.copying": "Menyalin…",
+  "settings.transfer.copy.preparing": "Menyiapkan agen di {server}…",
+  "settings.transfer.copy.downloading": "Menerima agen dari {server}…",
+  "settings.transfer.copy.uploading": "Mengirim agen ke {server}…",
+  "settings.transfer.copy.installing": "Menambahkan agen ke {server}…",
+  "settings.transfer.copy.stalled":
+    "Tidak ada data selama 30 detik. OpenBot mencoba lagi. Jika server tidak menjawab, penyalinan berhenti dan menampilkan kesalahan.",
   "settings.transfer.copy.done": { other: "{count} agen disalin ke {server}." },
   "settings.transfer.copy.open": "Buka {server}",
   "settings.transfer.copy.loadFailed": "Gagal membaca data agen",

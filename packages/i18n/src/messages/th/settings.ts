@@ -1144,6 +1144,12 @@ export const messages = {
     "{server} มีเอเจนต์ที่ใช้ชื่อเหล่านี้อยู่แล้ว: {names} การคัดลอกจะเพิ่มเอเจนต์ตัวที่สองสำหรับแต่ละชื่อ แต่ละสำเนาเป็นเอเจนต์แยกกันที่มีแชท ไฟล์ และความจำของตัวเอง",
   "settings.transfer.copy.duplicatesConfirm": "คัดลอกรายการที่ซ้ำ",
   "settings.transfer.copy.copying": "กำลังคัดลอก…",
+  "settings.transfer.copy.preparing": "กำลังเตรียมเอเจนต์บน {server}…",
+  "settings.transfer.copy.downloading": "กำลังรับเอเจนต์จาก {server}…",
+  "settings.transfer.copy.uploading": "กำลังส่งเอเจนต์ไปยัง {server}…",
+  "settings.transfer.copy.installing": "กำลังเพิ่มเอเจนต์ไปยัง {server}…",
+  "settings.transfer.copy.stalled":
+    "ไม่มีข้อมูลเข้ามา 30 วินาที OpenBot กำลังลองอีกครั้ง หากเซิร์ฟเวอร์ไม่ตอบ การคัดลอกจะหยุดและแสดงข้อผิดพลาด",
   "settings.transfer.copy.done": { other: "คัดลอกเอเจนต์ {count} ตัวไปยัง {server} แล้ว" },
   "settings.transfer.copy.open": "เปิด {server}",
   "settings.transfer.copy.loadFailed": "ไม่สามารถอ่านข้อมูลเอเจนต์",
