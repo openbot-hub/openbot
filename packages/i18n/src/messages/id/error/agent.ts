@@ -204,6 +204,12 @@ export const messages = {
   "error.agent.webSearchBusy":
     "Terlalu banyak pencarian dan pertanyaan sampingan sedang diproses. Coba lagi sebentar lagi.",
   "error.agent.webSearchFailed": "Pencarian web belum selesai. Coba lagi.",
+  "error.agent.webSearchAccount":
+    "Akun {provider} ini tidak dapat menggunakan pencarian web. Periksa paketnya, atau masuk ke {provider} dengan akun lain.",
+  "error.agent.webSearchProviderBusy": "{provider} sedang sibuk. Tunggu beberapa menit, lalu cari lagi.",
+  "error.agent.webSearchOffline":
+    "OpenBot gagal terhubung ke {provider} untuk pencarian web. Periksa koneksi internet, lalu cari lagi.",
+  "error.agent.webSearchUnavailable": "{provider} gagal melakukan pencarian web.",
   "error.agent.busyMessageModeLocalOnly":
     "Cara menangani pesan saat agen bekerja hanya dapat diatur di komputer yang menjalankan agen.",
   "error.agent.backupModelsLocalOnly": "Model cadangan hanya dapat diatur di komputer yang menjalankan agen.",

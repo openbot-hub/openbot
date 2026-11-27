@@ -176,6 +176,10 @@ export const messages = {
   "error.agent.webSearchSignIn": "網頁搜尋需要使用 ChatGPT 帳號登入 Codex。",
   "error.agent.webSearchBusy": "正在執行的搜尋和旁支問題過多。請稍後重試。",
   "error.agent.webSearchFailed": "網頁搜尋未完成。請重試。",
+  "error.agent.webSearchAccount": "這個 {provider} 帳號無法使用網頁搜尋。請檢查其方案，或使用其他帳號登入 {provider}。",
+  "error.agent.webSearchProviderBusy": "{provider} 正忙碌中。請等待幾分鐘，然後再次搜尋。",
+  "error.agent.webSearchOffline": "OpenBot 無法連線到 {provider} 進行網頁搜尋。請檢查網路連線，然後再次搜尋。",
+  "error.agent.webSearchUnavailable": "{provider} 無法完成網頁搜尋。",
   "error.agent.busyMessageModeLocalOnly": "助手工作期間訊息的處理方式只能在執行該助手的電腦上設定。",
   "error.agent.backupModelsLocalOnly": "備用模型只能在執行該智慧體的電腦上設定。",
   "error.agent.backupModelsAtLimit":
