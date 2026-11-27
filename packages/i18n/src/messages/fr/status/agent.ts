@@ -5,6 +5,12 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "Corriger les vérifications de {pull}",
   "status.agent.followUpsFailedReason": "Une vérification GitHub a échoué sur le dernier commit.",
   "status.agent.mcpToolApproval": "Utiliser l’app {app} : {tool}",
+  "status.agent.mcpConsentAllowOnce": "Autoriser une fois",
+  "status.agent.mcpConsentAllowOnceDetail": "Autoriser cette demande de {name}.",
+  "status.agent.mcpConsentAllowAlways": "Toujours autoriser",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Mémoriser cet accès pour les prochaines demandes de {name}.",
+  "status.agent.mcpConsentDecline": "Ne pas autoriser",
+  "status.agent.mcpConsentDeclineDetail": "L’accès reste bloqué.",
   "status.agent.claudeWriteOutside":
     "Écrire {path}, hors de l’espace de travail de l’agent, du dossier partagé et des dossiers temporaires.",
   "status.agent.contextCleared": "Contexte effacé. Une nouvelle discussion commence ici.",
