@@ -11,6 +11,12 @@ export const messages = {
   "status.agent.mcpToolApproval": "Gunakan aplikasi {app}: {tool}",
   "status.agent.elicitationMoreOptions":
     "Pilihan lain: {options}. Untuk memilih salah satunya, ketik pilihan itu sebagai jawaban.",
+  "status.agent.mcpConsentAllowOnce": "Izinkan sekali",
+  "status.agent.mcpConsentAllowOnceDetail": "Izinkan permintaan {name} ini.",
+  "status.agent.mcpConsentAllowAlways": "Selalu izinkan",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Ingat akses ini untuk permintaan {name} berikutnya.",
+  "status.agent.mcpConsentDecline": "Jangan izinkan",
+  "status.agent.mcpConsentDeclineDetail": "Akses tetap diblokir.",
   "status.agent.planApprovalHeader": "Persetujuan rencana",
   "status.agent.planApprovalEmpty": "Agen tidak menulis rencana.",
   "status.agent.planApprovalDetail":
