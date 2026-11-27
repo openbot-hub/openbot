@@ -1,3 +1,8 @@
+import {
+  type CustomProviderHarness,
+  type CustomProviderModel,
+  DEFAULT_CUSTOM_PROVIDER_HARNESS,
+} from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { CustomProviderConfig } from "../backend/opencode-config";
 import { probeModels } from "./model-server-probe";
@@ -11,12 +16,17 @@ const UNREACHABLE = "unreachable" as const;
 
 type EndpointEfforts = NonNullable<CustomProviderConfig["endpointEfforts"]>;
 
-const NO_EFFORTS: EndpointEfforts = new Map();
+interface EndpointAnswer {
+  readonly efforts: EndpointEfforts;
+  readonly replacesSaved: boolean;
+}
+
+const NO_ANSWER: EndpointAnswer = { efforts: new Map(), replacesSaved: false };
 
 type ReasoningProbe = (
   target: Pick<CustomProviderConfig, "baseUrl" | "apiKey" | "headers">,
-  models: readonly string[],
-) => Effect.Effect<EndpointEfforts | null | typeof UNREACHABLE>;
+  models: readonly CustomProviderModel[],
+) => Effect.Effect<EndpointAnswer | null | typeof UNREACHABLE>;
 
 const ollamaEfforts = Effect.fn("ModelReasoningProbe.ollamaEfforts")(function* (
   root: string,
@@ -59,10 +69,16 @@ const probeEndpointEfforts: ReasoningProbe = Effect.fn("ModelReasoningProbe.prob
     const ollama =
       root === null
         ? null
-        : yield* ollamaEfforts(root, headers, models).pipe(
-            Effect.catch((unknown) => (unknown.unreachable ? Effect.fail(unknown) : Effect.succeed(null))),
-          );
-    return ollama ?? (yield* listedEfforts(target, models));
+        : yield* ollamaEfforts(
+            root,
+            headers,
+            models.map(({ id }) => id),
+          ).pipe(Effect.catch((unknown) => (unknown.unreachable ? Effect.fail(unknown) : Effect.succeed(null))));
+    if (ollama) return { efforts: ollama, replacesSaved: true };
+    const unsaved = models.filter((model) => model.reasoningEfforts === undefined).map(({ id }) => id);
+    if (unsaved.length === 0) return null;
+    const listed = yield* listedEfforts(target, unsaved);
+    return listed && { efforts: listed, replacesSaved: false };
   }).pipe(
     Effect.catch((unknown) => Effect.succeed(unknown.unreachable ? UNREACHABLE : null)),
     Effect.timeoutOrElse({ duration: REASONING_PROBE_TIMEOUT_MS, orElse: () => Effect.succeed(UNREACHABLE) }),
@@ -71,43 +87,72 @@ const probeEndpointEfforts: ReasoningProbe = Effect.fn("ModelReasoningProbe.prob
 
 export interface ModelReasoningSupport {
   configs(): readonly CustomProviderConfig[];
-  refresh(): Effect.Effect<{ changed: boolean; unreachable: boolean }>;
+  refresh(): Effect.Effect<{ changed: readonly CustomProviderHarness[]; unreachable: boolean }>;
+}
+
+const harnessOf = (provider: CustomProviderConfig) => provider.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS;
+
+function modelsToAsk(provider: CustomProviderConfig): readonly CustomProviderModel[] {
+  return provider.models.filter(({ reasoningEfforts }) =>
+    reasoningEfforts === undefined ? harnessOf(provider) === "opencode" : reasoningEfforts.length > 0,
+  );
+}
+
+function withAnswer(provider: CustomProviderConfig, answer: EndpointAnswer): CustomProviderConfig {
+  const { efforts, replacesSaved } = answer;
+  return {
+    ...provider,
+    endpointEfforts: efforts,
+    models: replacesSaved
+      ? provider.models.map((model) => {
+          const reasoningEfforts = model.reasoningEfforts && efforts.get(model.id);
+          return reasoningEfforts ? { ...model, reasoningEfforts: [...reasoningEfforts] } : model;
+        })
+      : provider.models,
+  };
 }
 
 export function createModelReasoningSupport(source: () => readonly CustomProviderConfig[]): ModelReasoningSupport {
-  let known = new Map<string, EndpointEfforts>();
+  let known = new Map<string, EndpointAnswer>();
   let latest = 0;
   const key = (provider: CustomProviderConfig) => `${provider.id}\n${provider.baseUrl}`;
-  const comparable = (efforts: ReadonlyMap<string, EndpointEfforts>) =>
-    JSON.stringify([...efforts].map(([id, models]) => [id, [...models].sort()]).sort());
+  const comparable = ({ efforts, replacesSaved } = NO_ANSWER) => JSON.stringify([replacesSaved, [...efforts].sort()]);
   return {
     configs: () =>
       source().map((provider) => {
-        const endpointEfforts = known.get(key(provider));
-        return endpointEfforts ? { ...provider, endpointEfforts } : provider;
+        const answer = known.get(key(provider));
+        return answer ? withAnswer(provider, answer) : provider;
       }),
     refresh: Effect.fn("ModelReasoningSupport.refresh")(function* () {
       latest += 1;
       const run = latest;
       let unreachable = false;
       const answers = yield* Effect.forEach(
-        source().filter((provider) => (provider.harness ?? "opencode") === "opencode"),
+        source(),
         (provider) => {
-          const models = provider.models.filter((model) => model.reasoningEfforts === undefined).map(({ id }) => id);
-          const answer = models.length > 0 ? probeEndpointEfforts(provider, models) : Effect.succeed(NO_EFFORTS);
-          return answer.pipe(
-            Effect.map((efforts) => {
-              if (efforts === UNREACHABLE) unreachable = true;
-              const answered = efforts === UNREACHABLE || efforts === null ? known.get(key(provider)) : efforts;
-              return [key(provider), answered ?? NO_EFFORTS] as const;
+          const models = modelsToAsk(provider);
+          const asked = models.length > 0 ? probeEndpointEfforts(provider, models) : Effect.succeed(NO_ANSWER);
+          return asked.pipe(
+            Effect.map((answer) => {
+              if (answer === UNREACHABLE) unreachable = true;
+              const answered = answer === UNREACHABLE || answer === null ? known.get(key(provider)) : answer;
+              return { key: key(provider), harness: harnessOf(provider), answer: answered ?? NO_ANSWER };
             }),
           );
         },
         { concurrency: "unbounded" },
       );
-      if (run !== latest) return { changed: false, unreachable: false };
-      const next = new Map(answers.filter(([, efforts]) => efforts.size > 0));
-      const changed = comparable(next) !== comparable(known);
+      if (run !== latest) return { changed: [], unreachable: false };
+      const next = new Map(
+        answers.filter(({ answer }) => answer.efforts.size > 0).map((item) => [item.key, item.answer] as const),
+      );
+      const changed = [
+        ...new Set(
+          answers
+            .filter((item) => comparable(next.get(item.key)) !== comparable(known.get(item.key)))
+            .map(({ harness }) => harness),
+        ),
+      ];
       known = next;
       return { changed, unreachable };
     }),

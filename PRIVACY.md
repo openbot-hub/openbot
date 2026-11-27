@@ -3467,12 +3467,13 @@ server is only listed; OpenBot saves nothing until you select Add.
 When you add or edit an endpoint, Load models sends the key and headers you typed to that address,
 also with the same `/api/version` and `/api/show` requests.
 For a saved endpoint, OpenBot sends the stored key and headers only to the same origin as the saved
-address. For each saved endpoint that OpenCode runs and that has a model with no saved efforts,
-OpenBot asks which reasoning efforts these models accept, when OpenBot starts and when you save an
-endpoint. At a start, it asks again at most 3 times in the first 90 seconds while the server does not
-answer. When the address ends in `/v1`, OpenBot first sends `GET <origin>/api/version` to learn if the
-server is an Ollama server. When it is, OpenBot sends `POST <origin>/api/show` with the model ID for
-each such model, to learn if the model can reason. For each other server, it sends
+address. For each saved endpoint, OpenBot asks which reasoning efforts its models accept, when OpenBot
+starts and when you save an endpoint. At a start, it asks again at most 3 times in the first
+90 seconds while the server does not answer. It does not ask about a model set to No reasoning, or
+about a model with no saved efforts on an endpoint that Pi runs. When the address ends in `/v1`,
+OpenBot first sends `GET <origin>/api/version` to learn if the server is an Ollama server. When it is,
+OpenBot sends `POST <origin>/api/show` with the model ID for each such model, to learn if the model can
+reason. For each other server of OpenCode that has a model with no saved efforts, it sends
 `GET <address>/models`.
 These requests contain the stored key and headers and no conversation or file data. OpenBot does not
 follow a redirect and does not save the answers. Local detection can be turned off in Settings. Its switch, addresses, folders and hidden

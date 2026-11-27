@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { composedCustomModelId, isAgentModel } from "@openbot/contracts/ipc";
 import { TRANSLATED_LOCALES } from "@openbot/i18n";
@@ -14,7 +14,8 @@ import type { AgentClient } from "../src/backend/agent-client";
 import { resolveOpencodeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { CustomProviderConfig } from "../src/backend/opencode-config";
-import { getArray, getString, isRecord } from "../src/backend/protocol";
+import { createPiCustomEndpointExtension } from "../src/backend/pi-custom-endpoints";
+import { getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { createModelReasoningSupport } from "../src/main/model-reasoning-probe";
 import { freePort } from "./free-port";
@@ -359,6 +360,8 @@ const OTHER_SETTING_REFUSAL = {
   id: "chinese-other-setting",
   message: "该推理模型不支持此 service_tier；请使用 low 或 max。",
 };
+const SAVED_HIGH_MODEL = "saved-high-model";
+const NOT_THINKING = new Set([PLAIN_MODEL, SAVED_HIGH_MODEL]);
 const VISION_MODEL = "vision-model";
 const TEXT_MODEL = "text-model";
 const VENDOR_MODELS = ["@cf/openai/gpt-oss-120b", "OpenAI GPT OSS 120B"] as const;
@@ -497,7 +500,11 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
         JSON.stringify(
           path === "/api/version"
             ? { version: "0.0.0-e2e" }
-            : { capabilities: model === PLAIN_MODEL ? ["completion", "tools"] : ["completion", "tools", "thinking"] },
+            : {
+                capabilities: NOT_THINKING.has(model ?? "")
+                  ? ["completion", "tools"]
+                  : ["completion", "tools", "thinking"],
+              },
         ),
       );
       return;
@@ -684,28 +691,68 @@ try {
       { id: TEXT_MODEL, name: "Text model", inputs: [] },
       { id: PLAIN_MODEL, name: "Plain model" },
       ...VENDOR_MODELS.map((id) => ({ id, name: id })),
+      { id: SAVED_HIGH_MODEL, name: "Saved high model", reasoningEfforts: ["high"] },
     ],
   };
   const reasoning = createModelReasoningSupport(() => [endpoint]);
   assert.deepEqual(
     await Effect.runPromise(reasoning.refresh()),
-    { changed: true, unreachable: false },
+    { changed: ["opencode"], unreachable: false },
     "The first answer must count as a change.",
   );
-  assert.deepEqual([...(reasoning.configs()[0]?.endpointEfforts ?? [])], [[PLAIN_MODEL, []]]);
+  const answered = reasoning.configs()[0];
+  assert.deepEqual([...(answered?.endpointEfforts ?? [])].sort(), [
+    [PLAIN_MODEL, []],
+    [SAVED_HIGH_MODEL, []],
+  ]);
+  assert.deepEqual(
+    answered?.models.filter((model) => model.reasoningEfforts).map((model) => [model.id, model.reasoningEfforts]),
+    [
+      [EFFORT_MODEL, [...SAVED_EFFORTS]],
+      [NO_EFFORT_MODEL, []],
+      [SAVED_HIGH_MODEL, []],
+    ],
+    "Only a model that cannot think must lose its saved efforts.",
+  );
   assert.deepEqual(
     await Effect.runPromise(reasoning.refresh()),
-    { changed: false, unreachable: false },
+    { changed: [], unreachable: false },
     "The same answer must not count as a change.",
   );
   const down = createModelReasoningSupport(() => [{ ...endpoint, baseUrl: "http://127.0.0.1:9/v1" }]);
-  assert.deepEqual(await Effect.runPromise(down.refresh()), { changed: false, unreachable: true });
+  assert.deepEqual(await Effect.runPromise(down.refresh()), { changed: [], unreachable: true });
   assert.equal(down.configs()[0]?.endpointEfforts, undefined);
   assert.equal(
     report.ollamaRequests.filter((path) => path === "/api/show").length,
-    2 * endpoint.models.filter((model) => model.reasoningEfforts === undefined).length,
-    "The probe must ask only about the models with no saved efforts.",
+    2 * endpoint.models.filter((model) => model.reasoningEfforts?.length !== 0).length,
+    "The probe must skip only the models saved with No reasoning.",
   );
+  const piReasoning = createModelReasoningSupport(() => [{ ...endpoint, harness: "pi" }]);
+  assert.deepEqual(await Effect.runPromise(piReasoning.refresh()), { changed: ["pi"], unreachable: false });
+  const piExtension = await runCauseEffect(
+    createPiCustomEndpointExtension(piReasoning.configs(), join(root, "pi-extension")),
+  );
+  assert.ok(piExtension, "Pi must get the custom endpoint.");
+  const piModels = getArray(
+    JSON.parse(await readFile(join(dirname(piExtension.path), "endpoints.json"), "utf8"))[0],
+    "models",
+  );
+  const piLevels = (id: string) =>
+    getRecord(
+      piModels.find((model) => getString(model, "id") === id),
+      "thinkingLevelMap",
+    );
+  assert.ok(piLevels(EFFORT_MODEL), "Pi must keep the saved efforts of a model that can think.");
+  assert.ok(
+    piModels.some((model) => getString(model, "id") === SAVED_HIGH_MODEL),
+    "Pi must list the saved model.",
+  );
+  assert.equal(
+    piLevels(SAVED_HIGH_MODEL),
+    null,
+    "Pi must not mark a model that cannot think as a thinking model, also when it has saved efforts.",
+  );
+  await runCauseEffect(piExtension.close());
 
   const cli = await runCauseEffect(resolveOpencodeCli({ bundledExecutable: process.env.OPENCODE_CLI }));
   report.openCodeVersion = cli.version;
@@ -795,6 +842,27 @@ try {
   for (const request of plainRequests) {
     assert.equal(request.reasoningEffort, null, `${PLAIN_MODEL} must get no reasoning effort.`);
   }
+  const savedHigh = getArray(listed, "data").find(
+    (model) => getString(model, "model") === `${ENDPOINT}/${SAVED_HIGH_MODEL}`,
+  );
+  assert.equal(
+    isRecord(savedHigh) && savedHigh.reasoningEffortConfigurable,
+    false,
+    "A model that cannot reason must offer no effort choice, also when it has saved efforts.",
+  );
+  const savedHighThread = await startThread(client, { cwd: workspace, model: `${ENDPOINT}/${SAVED_HIGH_MODEL}` });
+  const savedHighTurn = await runTurn(client, savedHighThread, {
+    effort: "high",
+    text: "Say one word.",
+    timeoutMs: 120_000,
+  });
+  report.turns.push(savedHighTurn);
+  assert.equal(savedHighTurn.error, null, `The turn on ${SAVED_HIGH_MODEL} failed: ${savedHighTurn.error}`);
+  const savedHighRequests = report.requests.filter((request) => request.model === SAVED_HIGH_MODEL);
+  assert.ok(savedHighRequests.length > 0, `The endpoint got no request for ${SAVED_HIGH_MODEL}.`);
+  for (const request of savedHighRequests) {
+    assert.equal(request.reasoningEffort, null, `${SAVED_HIGH_MODEL} must get no reasoning effort.`);
+  }
   const effortRequests = report.requests.filter((request) => request.model === EFFORT_MODEL);
   assert.ok(effortRequests.length > 0, `The endpoint got no request for ${EFFORT_MODEL}.`);
   for (const request of effortRequests) {
@@ -876,6 +944,7 @@ try {
     EFFORT_MODEL,
     NO_EFFORT_MODEL,
     PLAIN_MODEL,
+    SAVED_HIGH_MODEL,
     VISION_MODEL,
     TEXT_MODEL,
     ...VENDOR_MODELS,
@@ -1001,9 +1070,9 @@ try {
   await stopClients([beforeList]);
 
   const brokenKey = createModelReasoningSupport(() => [{ ...gateway, apiKey: "sk-\u2026" }]);
-  assert.deepEqual(await Effect.runPromise(brokenKey.refresh()), { changed: false, unreachable: false });
-  assert.deepEqual(await Effect.runPromise(gatewayReasoning.refresh()), { changed: true, unreachable: false });
-  assert.deepEqual(await Effect.runPromise(gatewayReasoning.refresh()), { changed: false, unreachable: false });
+  assert.deepEqual(await Effect.runPromise(brokenKey.refresh()), { changed: [], unreachable: false });
+  assert.deepEqual(await Effect.runPromise(gatewayReasoning.refresh()), { changed: ["opencode"], unreachable: false });
+  assert.deepEqual(await Effect.runPromise(gatewayReasoning.refresh()), { changed: [], unreachable: false });
   const afterList = startGateway();
   report.effortsAfterList = await gatewayEfforts(afterList);
   assert.deepEqual(report.effortsAfterList, {

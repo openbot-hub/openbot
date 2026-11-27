@@ -4401,10 +4401,10 @@ export async function createApplicationServices({
       for (const wait of MODEL_REASONING_RETRY_WAITS_MS) {
         yield* Effect.sleep(wait);
         const { changed, unreachable } = yield* modelReasoning.refresh();
-        if (changed)
+        for (const harness of changed)
           yield* service
-            .waitForProviderStart("opencode")
-            .pipe(Effect.andThen(service.reloadCustomProviderConfig("opencode")), Effect.ignore);
+            .waitForProviderStart(harness)
+            .pipe(Effect.andThen(service.reloadCustomProviderConfig(harness)), Effect.ignore);
         if (!unreachable) return;
       }
     }),
