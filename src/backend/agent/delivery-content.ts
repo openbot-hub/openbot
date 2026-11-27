@@ -316,6 +316,7 @@ const COLLABORATOR_SEPARATOR = "--- collaborator message ---";
 const ROUTINE_TASK_START = "--- routine task ---";
 const ROUTINE_TASK_END = "--- end of routine task ---";
 const ATTACHED_FILES_HEADER = "\n\nAttached local files:\n";
+const READ_PDF_NOTE = "Read the text of an attached PDF with openbot.read_document.";
 const PASTED_TEXT_FILE_NAME = /^pasted-text(?:-\d+)?\.txt$/iu;
 const MOST_UTF8_BYTES_PER_UTF16_UNIT = 3;
 
@@ -878,6 +879,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   const notes: string[] = skillSuggestion ? [skillSuggestion] : [];
   if (managedAttachments.length) {
     text += `${ATTACHED_FILES_HEADER}${managedAttachments.map((item) => `- ${item.name}: ${item.path}`).join("\n")}`;
+    if (managedAttachments.some((item) => item.previewKind === "pdf")) text += `\n${READ_PDF_NOTE}`;
     text += pastedTextBlocks(context, sources);
   }
   const interrupted = context.resumeAfterUsageLimit;
