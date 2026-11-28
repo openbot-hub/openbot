@@ -327,15 +327,15 @@ export const messages = {
   "marketplace.plugin.figma.prompt.assets": "Ekstrak ikon pemasaran dalam ukuran 2x untuk paket aplikasi.",
   "marketplace.plugin.paper.tagline": "Kanvas desain berbasis HTML dan CSS",
   "marketplace.plugin.paper.description":
-    "Paper memungkinkan agen membaca dan menulis file desain yang terbuka di Paper Desktop. Agen dapat memeriksa artboard, pilihan, gaya hasil komputasi, JSX, dan token, serta membuat atau mengubah bingkai, teks, dan gaya. Instal Paper Desktop, jalankan sekali, dan buka file sebelum mulai. OpenBot menjalankan CLI Paper yang diinstal oleh Paper Desktop. Paper tidak memerlukan kunci. Alat tulis mengubah file yang terbuka, jadi tinjau setiap perubahan sebelum menyetujuinya.",
+    "Paper memungkinkan agen membaca dan menulis file desain Paper Anda. Agen dapat memeriksa artboard, pilihan, gaya hasil komputasi, JSX, dan token, serta membuat atau mengubah bingkai, teks, dan gaya. Masuk dengan akun Paper Anda. OpenBot terhubung ke server MCP jarak jauh Paper, jadi Anda tidak memerlukan Paper Desktop, juga saat agen Anda berjalan di server. Paper menyebut server ini akses awal. Alat tulis mengubah file Anda, jadi tinjau setiap perubahan sebelum menyetujuinya.",
   "marketplace.plugin.paper.app":
-    "Membaca dan menulis file yang terbuka di Paper Desktop melalui server MCP lokal yang dihubungkan oleh CLI Paper. Harus ada file yang terbuka di Paper Desktop.",
+    "Membaca dan menulis file Paper Anda melalui server MCP jarak jauh Paper. Setiap pengguna masuk ke akun Paper sendiri.",
   "marketplace.plugin.paper.prompt.implement":
     "Terapkan bingkai Paper yang dipilih dalam basis kode ini sesuai konvensi kode kita.",
   "marketplace.plugin.paper.prompt.codeToDesign":
     "Gunakan gaya dalam repositori ini dan buat desain halaman pengaturan di Paper.",
   "marketplace.plugin.paper.prompt.tokens":
-    "Buat daftar token desain di file Paper yang terbuka dan bandingkan dengan tema kita.",
+    "Buat daftar token desain di file Paper saya dan bandingkan dengan tema kita.",
   "marketplace.plugin.higgsfield.tagline": "Gambar, video, dan audio AI",
   "marketplace.plugin.higgsfield.description":
     "Higgsfield memungkinkan agen membuat gambar, video, karakter, dan audio dengan model Higgsfield seperti Seedance, Kling, Veo, dan MiniMax Hailuo, memeriksa saldo kredit, serta menjelajahi Pustaka Aset. Hasilnya disimpan di Higgsfield Assets milik pengguna. Setiap pengguna masuk ke akun Higgsfield sendiri melalui browser. Setiap pembuatan menggunakan kredit akun tersebut sesuai tarif standar, termasuk pada paket tanpa batas.",
