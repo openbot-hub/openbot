@@ -115,6 +115,7 @@ function builtInMcpClient(resource: string, issuer: string | undefined): BuiltIn
 
 const CALLBACK_PATH_MCP_SERVERS: readonly { resource: string; issuer: string }[] = [
   { resource: "https://mcp.newrelic.com/mcp", issuer: "https://oauth2.service.newrelic.com" },
+  { resource: "https://mcp.eu.newrelic.com/mcp", issuer: "https://oauth2.service.newrelic.com" },
 ];
 
 function needsCallbackPath(resource: string, issuer: string | undefined): boolean {
@@ -986,25 +987,37 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const { unansweredRedirectUrl: unanswered } = options;
     const localhostNames = [this.#localhostRedirectUrl, localhostRedirectUrl(options.firstRedirectUrl)];
     const offered = options.deepLinkRedirectUrl?.() ?? null;
-    this.#deepLinkRedirectUrl =
+    this.#offeredRedirectUrl =
       (offered && isMcpSignInReturnUrl(offered)) || (unanswered && localhostNames.includes(unanswered))
         ? offered
         : null;
-    this.#retryRedirectUrl = this.#deepLinkRedirectUrl ?? this.#otherRedirectName(unanswered);
   }
 
   readonly #localhostRedirectUrl: string | null;
-  readonly #deepLinkRedirectUrl: string | null;
-  readonly #retryRedirectUrl: string | null;
+  readonly #offeredRedirectUrl: string | null;
   #documentRedirectUrl: string | null = null;
   #openedRedirectUrl: string | null = null;
   #openedUrl: string | null = null;
   #authorizedClient: OAuthClientInformationFull | undefined;
 
+  #needsCallbackPath = false;
+
+  get #callbackPathOnly(): boolean {
+    this.#needsCallbackPath ||= needsCallbackPath(this.#options.resource, this.#activeIssuer);
+    return this.#needsCallbackPath;
+  }
+
+  get #deepLinkRedirectUrl(): string | null {
+    return this.#callbackPathOnly ? null : this.#offeredRedirectUrl;
+  }
+
+  get #retryRedirectUrl(): string | null {
+    return this.#deepLinkRedirectUrl ?? this.#otherRedirectName(this.#options.unansweredRedirectUrl);
+  }
+
   #firstRedirectUrl(): string {
     const first = this.#options.firstRedirectUrl;
-    if (!needsCallbackPath(this.#options.resource, this.#activeIssuer)) return first;
-    return callbackRedirectUrl(first) ?? first;
+    return this.#callbackPathOnly ? (callbackRedirectUrl(first) ?? first) : first;
   }
 
   #otherRedirectName(redirectUrl: string | null | undefined): string | null {
@@ -1234,7 +1247,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         otherPath = this.#withOtherPath(request);
       } else if (
         sent !== request &&
-        this.#options.firstRedirectUrl === this.#options.redirectUrl &&
+        this.#firstRedirectUrl() === this.#options.redirectUrl &&
         (await refusesRedirectAddress(response))
       ) {
         otherPath = this.#withOtherPath(request, this.#options.redirectUrl);
