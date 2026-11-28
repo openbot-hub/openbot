@@ -390,6 +390,7 @@ import { unknownAgentMessage } from "./unknown-agent";
 import { handleUpdateAgentsTool } from "./update-agents-tool";
 import { READ_VIDEO_DEFAULT_FRAMES, readVideoToolSchema, type VideoReaderHost } from "./video-reader";
 import { visualPageText } from "./visual-page-text";
+import type { WebhookRoutineRequester } from "./webhook-routine-tool";
 
 const logger = createOpenBotLogger("openbot-tool-router");
 
@@ -3286,8 +3287,11 @@ export class OpenBotToolRouter {
           ? "This run reported that the task could not be done. A failure is not a stop condition, so this routine stays on. Give your answer as usual."
           : "This run ended with nothing to report. Nothing to report is not a stop condition, so this routine stays on. This is not a failure: do not report one. End your turn now.",
       );
-    const routineResult = yield* this.#routines.handleTool(params, senderAgentId, () =>
-      this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId),
+    const routineResult = yield* this.#routines.handleTool(
+      params,
+      senderAgentId,
+      () => this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId),
+      () => this.#webhookRoutineRequester(senderAgentId, params.turnId, executionThreadId),
     );
     const pausedRoutine =
       runPause !== null && routineResult?.success
@@ -4407,6 +4411,19 @@ export class OpenBotToolRouter {
           !this.#messaging.store.linkForThread(executionThreadId) &&
           !this.#channels.store.channelForThread(executionThreadId)))
     );
+  }
+
+  #webhookRoutineRequester(agentId: string, turnId: string, threadId: string): WebhookRoutineRequester {
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    if (deliveries.length === 0 || !deliveries.every(({ delivery }) => delivery.sender.kind === "user"))
+      return "not_person";
+    if (!this.#requestersCanAdminister(agentId, turnId)) return "member";
+    if (this.#requestedInPersonChat(agentId, turnId, threadId)) return "person";
+    const executionThreadId = this.#conversation.publicThreadId(agentId, threadId);
+    return this.#messaging.store.linkForThread(executionThreadId) ||
+      this.#channels.store.channelForThread(executionThreadId)
+      ? "outside_chat"
+      : "agent_thread";
   }
 
   #withBrowserPrimer(threadId: string, result: DynamicToolResult): DynamicToolResult {
