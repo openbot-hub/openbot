@@ -79,6 +79,7 @@ export const messages = {
     "{name}: サーバーにはすでにスキル「{skill}」があるため、エージェントはそのスキルを使います。更新は管理者に依頼してください。",
   "error.import.skillRenamed":
     "{name}: スキル「{skill}」の名前は別のスキルの名前に似すぎているため、「{renamed}」として保存されます。",
+  "error.import.hermesSkillSkipped": "{name}: スキル「{skill}」はスキップされます。{reason}",
   "error.import.transferRemoteTooLarge":
     "参加しているサーバーの移行ファイルは 100 MB 未満である必要があります。ワークスペースのファイルをオフにするか、エクスポートするエージェントを減らしてください。",
   "error.import.transferNotFile": "このファイルは OpenBot の移行ファイルではありません。",

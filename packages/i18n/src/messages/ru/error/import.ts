@@ -90,6 +90,7 @@ export const messages = {
     "{name}: на сервере уже есть навык «{skill}», и агент будет использовать его. Чтобы обновить навык, обратитесь к администратору.",
   "error.import.skillRenamed":
     "{name}: имя навыка «{skill}» слишком похоже на имя другого навыка, поэтому он сохранён как «{renamed}».",
+  "error.import.hermesSkillSkipped": "{name}: навык «{skill}» пропущен. {reason}",
   "error.import.transferRemoteTooLarge":
     "Файл переноса для присоединённого сервера должен быть меньше 100 МБ. Выключите файлы рабочих пространств или экспортируйте меньше агентов.",
   "error.import.transferNotFile": "Это не файл переноса OpenBot.",
