@@ -162,6 +162,9 @@ request always shows.
 
 A teammate's request that does not reply to a message of the agent can end quiet in the same way after
 the agent sent its result to that teammate with `send_message` (`quietTeammateTurnDelivery`, #7465).
+A request (`expectsReply` true) that replies to the agent's own answer is a follow-up request, not a
+result for the agent, and is handled as such a request (`teammateRequest`, #18340): its prompt asks for
+the work and a result to the sender, and the desktop chat folds its quiet answers under its marker.
 It ends quiet when the agent wrote no answer text, or called `routine_no_update`. A written answer
 stays in the chat (`writesNoAnswer`, #14353). So the request prompt tells the agent that the user can
 read its written answer, to end with what the request asks it to tell the user, and else with at most
