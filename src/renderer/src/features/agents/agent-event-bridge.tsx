@@ -532,6 +532,7 @@ export function AgentEventBridge() {
         return;
       }
       case "runtime-snapshot":
+        if (activeServerId() !== LOCAL_SERVER_ID) agentTasks.reload();
         if (activeServerId() !== LOCAL_SERVER_ID || !snapshotReceived) void channels.resync();
         applyAgentRuntimeSnapshot(event.snapshot);
         return;
