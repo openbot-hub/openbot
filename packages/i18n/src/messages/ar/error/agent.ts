@@ -197,6 +197,8 @@ export const messages = {
   "error.agent.claudeSandboxBlocked":
     "يحتاج خيار «مساحة العمل فقط» إلى بيئة Claude المعزولة، ولا يستطيع Claude تشغيلها على هذا الحاسوب، لذلك تفشل أوامر الوكيل. اختر الوصول الكامل أو مزوّدًا آخر في إعدادات الوكيل.",
   "error.agent.claudeModelRestricted": "لا تسمح مؤسستك بـ {requested}، لذلك يستخدم Claude النموذج {effective}.",
+  "error.agent.claudeSkillsBlocked":
+    "لا تسمح إعدادات Claude الخاصة بمؤسستك لهذا الوكيل باستخدام مهاراته على هذا الكمبيوتر. لا يزال بإمكان الوكيل الدردشة واستخدام أدواته الأخرى.",
   "error.agent.screenCaptureOff":
     "التقاط الشاشة متوقف لهذا الوكيل. يمكن للمستخدم تشغيل التحكم في الحاسوب في إعدادات الوكيل.",
   "error.agent.screenCaptureUnavailable": "التقاط الشاشة غير متاح على هذا الحاسوب.",

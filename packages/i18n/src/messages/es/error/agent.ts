@@ -223,6 +223,8 @@ export const messages = {
   "error.agent.claudeSandboxBlocked":
     "«Solo espacio de trabajo» necesita el sandbox de Claude, que Claude no puede iniciar en este ordenador, así que los comandos del agente fallan. Elige Acceso completo u otro proveedor en los ajustes del agente.",
   "error.agent.claudeModelRestricted": "Tu organización no permite {requested}, así que Claude usa {effective}.",
+  "error.agent.claudeSkillsBlocked":
+    "La configuración de Claude de tu organización no permite que este agente use sus habilidades en este ordenador. El agente puede seguir chateando y usar sus otras herramientas.",
   "error.agent.screenCaptureOff":
     "La captura de pantalla está desactivada para este agente. El usuario puede activar el uso del equipo en los ajustes del agente.",
   "error.agent.screenCaptureUnavailable": "La captura de pantalla no está disponible en este equipo.",

@@ -550,6 +550,7 @@ interface ThreadRuntime {
   lastCompletedTurnId: string | null;
   verifyingDrop: boolean;
   mcpRecovery: ClaudeMcpRecovery | null;
+  skillsLeftOut: boolean;
 }
 
 interface ClaudeMcpRecovery {
@@ -785,6 +786,7 @@ interface ClaudeQuery extends AsyncIterable<ClaudeStreamMessage> {
   mcpServerStatus?(): Promise<unknown>;
   backgroundTasks?(toolUseId?: string): Promise<boolean>;
   reconnectMcpServer?(serverName: string): Promise<void>;
+  setMcpServers?(servers: NonNullable<Options["mcpServers"]>): Promise<{ errors: Record<string, string> }>;
   setModel(model?: string): Promise<void>;
   setPermissionMode(mode: PermissionMode): Promise<void>;
   applyFlagSettings(settings: {
@@ -962,6 +964,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #turnEndUsage = new Map<string, ClaudeTurnEndUsage>();
   readonly #prepared = new Map<string, ClaudePreparedCompaction>();
   readonly #adoptedCopies = new Set<string>();
+  readonly #skillsNoticeThreads = new Set<string>();
+  #sideloadFlagsRefused = false;
   #running = false;
   #scope = Scope.makeUnsafe();
 
@@ -2108,7 +2112,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           )
         : null;
     const homeSetup = userSetup ? yield* this.#homeSetupEffect() : null;
-    const plugins = [skillPlugin, homeSkillPlugin, ...(homeSetup?.plugins ?? [])].filter((plugin) => plugin !== null);
+    const sideloadFlagsRefused = this.#sideloadFlagsRefused;
+    const skillPlugins = [skillPlugin, homeSkillPlugin, ...(homeSetup?.plugins ?? [])].filter(
+      (plugin) => plugin !== null,
+    );
+    const plugins = sideloadFlagsRefused ? [] : skillPlugins;
     const launchPath = yield* cliLaunchPath(this.#cli.executable, this.#cli.source);
     const openBotServers = handoff ? this.#createOpenBotServers(threadId, config.channelTools) : {};
     const nodeOptions = this.#agentEnvironment?.().NODE_OPTIONS;
@@ -2196,7 +2204,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ).pipe(Effect.onError(() => closeMcpRelays))
         : handoff?.servers;
     const mcpConfigFile =
-      claudeServers && stateDirectory && Object.keys(claudeServers).length > 0
+      claudeServers && stateDirectory && !sideloadFlagsRefused && Object.keys(claudeServers).length > 0
         ? yield* writeClaudeMcpConfig(stateDirectory, threadId, claudeServers).pipe(
             Effect.catch((error) =>
               Effect.sync(() => {
@@ -2216,7 +2224,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       return yield* providerFailure(new Error("Claude Agent SDK is not running."));
     }
     if (handoff) this.#reportMcpDrops?.(this.provider, handoff.dropped);
-    const mcpServers = claudeServers ? { ...(mcpConfigFile ? {} : claudeServers), ...openBotServers } : {};
+    const mcpServers = claudeServers
+      ? { ...(mcpConfigFile || sideloadFlagsRefused ? {} : claudeServers), ...openBotServers }
+      : {};
     const extraArgs: Record<string, string | null> = {
       ...(claudeTakesPromptSnapshotFlag(this.#cli.version) ? { "system-prompt-snapshot": "off" } : {}),
       ...(mcpConfigFile ? { "mcp-config": mcpConfigFile } : {}),
@@ -2324,6 +2334,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         handoff && Object.keys(handoff.servers).length > 0
           ? { servers: new Set(Object.keys(handoff.servers)), retries: new Map(), running: false, primed: false }
           : null,
+      skillsLeftOut: sideloadFlagsRefused && skillPlugins.length > 0,
     };
     runtime.consume = yield* Effect.forkIn(this.#consume(runtime), this.#scope, { startImmediately: true });
     const initialization = mcpConfigFile ? claudeQuery.initializationResult?.() : undefined;
@@ -2335,9 +2346,77 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#threads.add(runtime);
     if (config.persistSession) this.#takenPrompts.set(threadId, runtime.promptIds);
     yield* Effect.forkIn(this.#watchStall(runtime), this.#scope);
+    if (sideloadFlagsRefused && claudeServers && Object.keys(claudeServers).length > 0)
+      yield* this.#addMcpServersAfterStart(runtime, { ...claudeServers, ...openBotServers });
     if (handoff && !resume && !config.persistSession)
       yield* this.#settleMcpStartup(runtime, new Set(Object.keys(handoff.servers)));
   });
+
+  readonly #addMcpServersAfterStart = Effect.fnUntraced(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+    servers: NonNullable<Options["mcpServers"]>,
+  ) {
+    const query = runtime.query;
+    const result = yield* providerCall(async () => {
+      await query.initializationResult?.();
+      return (await query.setMcpServers?.(servers)) ?? null;
+    }).pipe(
+      Effect.timeout(CLAUDE_MCP_START_WAIT_MS),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          queryLogger.warn("Claude starts without the MCP servers that it gets after its start.", {
+            threadId: runtime.id,
+            error: redactText(String(error.cause ?? error)),
+          });
+          return null;
+        }),
+      ),
+    );
+    for (const [name, error] of Object.entries(result?.errors ?? {}))
+      this.emit("notification", {
+        method: "mcpServer/startupStatus/updated",
+        params: { name, status: "failed", error },
+      });
+  });
+
+  readonly #restartWithoutSideloadFlags = Effect.fn("ClaudeAgentClient.restartWithoutSideloadFlags")(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+    error: unknown,
+  ) {
+    this.#sideloadFlagsRefused = true;
+    queryLogger.warn(
+      "The managed settings of Claude refuse its MCP and plugin flags, so its query starts without them.",
+      {
+        threadId: runtime.id,
+      },
+    );
+    const restarted = yield* Effect.exit(this.#startThread(runtime.id, runtime.config, runtime.resumedUsage));
+    if (Exit.isFailure(restarted)) return yield* this.#endFailedQuery(runtime, error);
+    const next = this.#threads.get(runtime.id);
+    const turn = runtime.activeTurn;
+    if (turn && next && next !== runtime && !next.activeTurn) {
+      runtime.activeTurn = null;
+      next.activeTurn = turn;
+      for (const id of runtime.promptIds) next.promptIds.add(id);
+      this.#threads.holdForTurn(next);
+      this.#warnSkillsLeftOut(next, turn.id);
+      try {
+        if (turn.prompt) next.input.push(turn.prompt.message);
+      } catch {}
+    } else if (turn) yield* this.#completeTurn(runtime, "failed", error);
+    yield* Effect.forkIn(this.#closeRuntime(runtime), this.#scope, { startImmediately: true });
+  });
+
+  #warnSkillsLeftOut(runtime: ThreadRuntime, turnId: string): void {
+    if (!runtime.skillsLeftOut || this.#skillsNoticeThreads.has(runtime.id)) return;
+    this.#skillsNoticeThreads.add(runtime.id);
+    this.emit("notification", {
+      method: "warning",
+      params: { threadId: runtime.id, turnId, message: sourceText("error.agent.claudeSkillsBlocked") },
+    });
+  }
 
   readonly #settleMcpStartup = Effect.fnUntraced(function* (
     this: ClaudeAgentClient,
@@ -2544,6 +2623,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         new ProviderStoppedError("Claude", sourceText("error.provider.stoppedBeforeStart", { provider: "Claude" })),
       );
     const turn = this.#beginTurn(runtime, turnId, false);
+    this.#warnSkillsLeftOut(runtime, turn.id);
     const context = this.#turnContext.take(threadId, params, text.startsWith("/"));
     takePrompt(runtime, turnId);
     const message: SDKUserMessage = {
@@ -3185,7 +3265,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       }
     } catch (caught) {
       if (!this.#running || this.#threads.get(runtime.id) !== runtime || runtime.verifyingDrop) return;
-      yield* this.#endFailedQuery(runtime, runtime.stderr.addTo(caught));
+      const failure = runtime.stderr.addTo(caught);
+      if (!runtime.answered && !this.#sideloadFlagsRefused && CLAUDE_SIDELOAD_FLAGS_REFUSED.test(String(failure)))
+        return yield* this.#restartWithoutSideloadFlags(runtime, failure);
+      yield* this.#endFailedQuery(runtime, failure);
     }
   });
 
@@ -4699,6 +4782,7 @@ function removeClaudeQueryFile(file: string | null): Effect.Effect<void> {
   return file ? providerCall(() => rm(file, { force: true })).pipe(Effect.ignore) : Effect.void;
 }
 
+const CLAUDE_SIDELOAD_FLAGS_REFUSED = /managed settings \(disableSideloadFlags\)/;
 const CLAUDE_SANDBOX_UNAVAILABLE = /Sandbox required but unavailable: (.+?)\.? Set sandbox\.failIfUnavailable=false/s;
 
 const CLAUDE_SANDBOX_BLOCKED =

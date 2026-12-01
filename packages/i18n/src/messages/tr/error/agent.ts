@@ -213,6 +213,8 @@ export const messages = {
     "“Yalnızca çalışma alanı” Claude korumalı alanına ihtiyaç duyar, ancak Claude bu bilgisayarda onu başlatamıyor, bu yüzden ajanın komutları başarısız oluyor. Ajan ayarlarından Tam erişim'i veya başka bir sağlayıcıyı seçin.",
   "error.agent.claudeModelRestricted":
     "Kuruluşunuz {requested} modeline izin vermiyor, bu yüzden Claude {effective} kullanıyor.",
+  "error.agent.claudeSkillsBlocked":
+    "Kuruluşunuzun Claude ayarları bu ajanın bu bilgisayarda becerilerini kullanmasına izin vermiyor. Ajan yine de sohbet edebilir ve diğer araçlarını kullanabilir.",
   "error.agent.screenCaptureOff":
     "Bu ajan için ekran yakalama kapalı. Kullanıcı, ajan ayarlarında Bilgisayar Kullanımı'nı açabilir.",
   "error.agent.screenCaptureUnavailable": "Ekran yakalama bu bilgisayarda kullanılamıyor.",

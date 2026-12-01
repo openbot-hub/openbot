@@ -213,6 +213,8 @@ export const messages = {
   "error.agent.claudeSandboxBlocked":
     "Tryb „Tylko obszar roboczy” wymaga piaskownicy Claude, której Claude nie może uruchomić na tym komputerze, więc polecenia agenta kończą się błędem. Wybierz pełny dostęp lub innego dostawcę w ustawieniach agenta.",
   "error.agent.claudeModelRestricted": "Twoja organizacja nie zezwala na {requested}, więc Claude używa {effective}.",
+  "error.agent.claudeSkillsBlocked":
+    "Ustawienia Claude Twojej organizacji nie pozwalają temu agentowi używać jego umiejętności na tym komputerze. Agent nadal może czatować i używać innych narzędzi.",
   "error.agent.screenCaptureOff":
     "Przechwytywanie ekranu jest wyłączone dla tego agenta. Użytkownik może włączyć Sterowanie komputerem w ustawieniach agenta.",
   "error.agent.screenCaptureUnavailable": "Przechwytywanie ekranu nie jest dostępne na tym komputerze.",

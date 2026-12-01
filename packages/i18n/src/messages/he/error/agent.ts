@@ -196,6 +196,8 @@ export const messages = {
   "error.agent.claudeSandboxBlocked":
     "מצב סביבת עבודה בלבד דורש את ארגז החול של Claude, ש-Claude לא מצליח להפעיל במחשב הזה, ולכן הפקודות של הסוכן נכשלות. יש לבחור גישה מלאה או ספק אחר בהגדרות הסוכן.",
   "error.agent.claudeModelRestricted": "הארגון שלך לא מאפשר את {requested}, ולכן Claude משתמש ב-{effective}.",
+  "error.agent.claudeSkillsBlocked":
+    "הגדרות Claude של הארגון שלך לא מאפשרות לסוכן הזה להשתמש במיומנויות שלו במחשב הזה. הסוכן עדיין יכול לשוחח ולהשתמש בכלים האחרים שלו.",
   "error.agent.screenCaptureOff": "צילום מסך כבוי עבור הסוכן הזה. המשתמש יכול להפעיל שליטה במחשב בהגדרות הסוכן.",
   "error.agent.screenCaptureUnavailable": "צילום מסך אינו זמין במחשב הזה.",
   "error.agent.screenCaptureShared":
