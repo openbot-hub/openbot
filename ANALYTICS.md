@@ -19,14 +19,14 @@ Every event has these low-cardinality properties:
 - `surface`: `desktop`, `desktop_host`, `landing`, `web`, `mobile`, `extension`, `account_api`, or `signal`;
 - `environment`: currently `production` only;
 - `event_schema_version`: the integer schema generation of that surface: currently `16` on `desktop`,
-  `29` on `desktop_host`, `10` on `landing`, `31` on `account_api`, `9` on `mobile`, `4` on `web`, `1` on `extension`, and `4` on
+  `29` on `desktop_host`, `10` on `landing`, `31` on `account_api`, `9` on `mobile`, `4` on `web`, `2` on `extension`, and `4` on
   `signal`;
 - `app_version` and `platform` on desktop surfaces, and on `extension` (`platform: chrome`);
 - `acquisition_source` on landing surfaces: `direct`, `search`, `social`, `github`, or `other`;
 - `source_platform` on landing surfaces: an allowlisted platform name, or `unknown`.
 
 Each surface counts its own generations, so a report filters by `surface` and that surface's current
-generation. Desktop generation 16 and web generation 4 add commercial license reminder actions,
+generation. Extension generation 2 adds `kind: approval` with `decision: accept` or `decline` on `agent_input_action`. Desktop generation 16 and web generation 4 add commercial license reminder actions,
 their dismissal method, and the reminder as an entry point for license purchases and sales contact.
 Mobile generation 9 adds `failure_phase` and the `websocket` route to `mobile_connection_action`.
 Host generation 30 adds `system_renderer_profile`. Host generation 29 adds `system_telemetry_disabled`. Host generation 28 adds `main_js_heap_mb_p95` and `main_js_heap_mb_max` on `system_resources`. Host generation 27 adds `session_start` on `system_turn_completed`. Host generation 26 does not send `workspace_ready_ms` on `system_startup` when the start showed sign-in, setup or a required update before the workspace. Host generation 25 adds `sync_ms` on `system_remote_connect`. Mobile generation 8 adds `transport` (`native` or `web_view`) on `mobile_connection_action`. Mobile generation 7 adds `mobile_app_started`. Desktop generation 15 and web generation 3 add `server_opened`. Mobile generation 6 adds `server_opened`, and `ticket_ms`, `bridge_ms`, `compatibility_ms` and `launch_ms` on `mobile_connection_action`. Host generation 24 adds `system_context_compaction`, and `context_tokens`, `context_window_tokens` and `context_compacted` on `system_turn_completed`. Host generation 23 adds `main_db_commit_ms_p95`, `main_db_commit_ms_max`, `main_db_commit_count` and `main_db_slow_commit_count` on `system_resources`. Host generation 22 adds `system_credit_media`. Desktop generation 14 adds `credits_card_action`. Signal generation 4 adds `webhook_answers_504` on `signal_capacity`. Signal generation 3 adds `network_in_bytes` and `network_out_bytes` on `signal_capacity`. Host generation 21 adds `signal_home` on `system_remote_connect`. Host generation 20 adds `window_gone_count` on `system_resources`. Host generation 19 adds `system_main_loop_profile`. Host generation 18 adds the app window heap figures (`window_js_heap_mb_p95`,
@@ -272,7 +272,7 @@ queue: an event that fails to send is dropped. Each extension event and property
 | `message_send` (extension) | Do users send messages from the side panel? | Extension. `target`: `chat`, `thread`, `new_thread` or `channel`; `result`: `succeeded` or `failed`. No text, agent or channel |
 | `voice_transcription` (extension) | Does dictation in the side panel work? | Extension. `result`, `audio_duration_seconds`, and `empty: true` when the server found no words |
 | `agent_action`, `channel_action`, `folder_action` (extension) | Do users make agents, channels and folders in the side panel? | Extension. `action`: `create` (agent) or `created` (channel, folder); `result`. No names |
-| `agent_input_action` (extension) | Do users answer agent questions in the side panel? | Extension. `kind: prompt`, `decision: answered`, `result` |
+| `agent_input_action` (extension) | Do users answer agent questions and approvals in the side panel? | Extension. `kind: prompt` with `decision: answered`; from extension generation 2 also `kind: approval` with `decision: accept` or `decline`; `result` |
 | `x_reply_action` | Do X replies reach the X agent? | Extension. `action`: `queued` (the reply is in the outbox), `sent` (the server has it), `retry` (an attempt failed; `reached` says if it may have reached the server), `dropped` (too old to send) or `notification_opened`. `attempts` is the count of failed attempts before. No post, handle or address |
 | `browser_sharing_action` | Do users remove the sites that they allowed? | Extension. `action`: `site_removed` (an "Always" site removed in the panel). No site |
 | `browser_sharing_ask` | How do users answer the shared-tab questions? | Extension. `kind`: `site`, `password`, `payment`, `download` or `sign-in`; `choice`: `once`, `always`, `deny` or `timeout`. No site, agent or action detail |
