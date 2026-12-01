@@ -258,6 +258,7 @@ export interface AcpFlavor {
   connectionLostChunk?: RegExp;
   emptyReplyChunk?: RegExp;
   replyReasoningBlock?: RegExp;
+  modelLimitChunk?: RegExp;
   approvedEditSweep?: RegExp;
   mcpCallInputNamesServer?: true;
   bridgeToolsWithoutCard?: true;
@@ -636,11 +637,21 @@ const CURSOR_STREAM_FAILURE = new RegExp(
   String.raw`\bRetriableError: (?:\[(?:canceled|aborted|unavailable|deadline_exceeded)\] |(?:${CURSOR_CONNECTION_STALLED})\b)`,
   "u",
 );
+const CURSOR_MODEL_LIMIT = /\bRetriableError: \[resource_exhausted\] /u;
 
 function cursorTurnFailure(error: unknown, detail: string): string {
-  return CURSOR_STREAM_FAILURE.test(errorText(error))
-    ? sourceText("error.provider.acpServerLost", { provider: agentProviderName("cursor") })
-    : detail;
+  const text = errorText(error);
+  if (CURSOR_STREAM_FAILURE.test(text))
+    return sourceText("error.provider.acpServerLost", { provider: agentProviderName("cursor") });
+  if (CURSOR_MODEL_LIMIT.test(text))
+    return sourceText("error.provider.acpModelLimited", { provider: agentProviderName("cursor") });
+  return detail;
+}
+
+function cursorFailureCause(error: unknown): CauseCode | null {
+  const text = errorText(error);
+  if (CURSOR_STREAM_FAILURE.test(text)) return "network";
+  return CURSOR_MODEL_LIMIT.test(text) ? "rate_limit" : null;
 }
 
 function cursorWebRequest({ kind, title }: RequestPermissionRequest["toolCall"]): boolean {
@@ -665,8 +676,9 @@ export const CURSOR_ACP_FLAVOR: AcpFlavor = {
     String.raw`^\s*Error: RetriableError: (?:\[(?:canceled|aborted|unavailable|deadline_exceeded)\] [^\n]*|${CURSOR_CONNECTION_STALLED})\s*$`,
     "u",
   ),
+  modelLimitChunk: /^\s*Error: RetriableError: \[resource_exhausted\] [^\n]*\s*$/u,
   turnFailure: cursorTurnFailure,
-  failureCause: (error) => (CURSOR_STREAM_FAILURE.test(errorText(error)) ? "network" : null),
+  failureCause: cursorFailureCause,
   processWideModel: true,
   mcpServersLoadWithSession: true,
   enableMcpServers: enableCursorMcpServers,
