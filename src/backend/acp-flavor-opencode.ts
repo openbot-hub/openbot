@@ -23,6 +23,7 @@ import {
   isUnreadableContentDiagnostic,
   isUsageLimitDiagnostic,
   requestOverTokensPerMinute,
+  unreadableContentDiagnostic,
 } from "./agent/provider-diagnostics";
 import { isRecord } from "./protocol";
 
@@ -302,6 +303,19 @@ function outputLimitFailure(endpoint: AcpCustomEndpoint | null, contextUse: () =
   return sourceText(endpoint ? "error.provider.opencodeOutputLimitEndpoint" : "error.provider.opencodeOutputLimit");
 }
 
+function savedRefusal(
+  refusal: () => AcpProviderRefusal | null,
+  type: AcpProviderRefusal["type"],
+): AcpProviderRefusal | null {
+  const saved = refusal();
+  return saved?.type === type ? saved : null;
+}
+
+function savedContentRefusal(refusal: () => AcpProviderRefusal | null): string | null {
+  const body = savedRefusal(refusal, "provider.invalid-request")?.body;
+  return body ? unreadableContentDiagnostic(body) : null;
+}
+
 function openCodeRequestFailure(
   error: unknown,
   detail: string,
@@ -309,6 +323,7 @@ function openCodeRequestFailure(
   log: (text: string) => void,
   endpoint: AcpCustomEndpoint | null,
   contextUse: () => AcpContextUse | null,
+  refusal: () => AcpProviderRefusal | null,
 ): string {
   if (isOpenCodeSafetyRefusal(error)) {
     logger.warn("A model provider's safety rules refused an OpenCode turn.", { detail });
@@ -326,6 +341,11 @@ function openCodeRequestFailure(
   if (isUnreadableContentDiagnostic(reason)) {
     log(`OpenCode model refused the chat content: ${reason}`);
     return redact(reason);
+  }
+  const refusedContent = savedContentRefusal(refusal);
+  if (refusedContent) {
+    logger.warn("An OpenCode model refused the chat content.", { reason: redact(refusedContent) });
+    return redact(refusedContent);
   }
   if (isRecord(error.data) && error.data.errorName === "provider.invalid-output")
     return sourceText("error.provider.opencodeIncompleteReply", { detail: shownFailureDetail(redact(reason)) });
@@ -446,7 +466,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
       endpoint,
       savedKey,
       providerKeyStored,
-      refusal,
+      () => savedRefusal(refusal, "provider.auth"),
       savedKeyShadowed,
       redact,
     );
@@ -466,7 +486,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
       logger.warn("A custom endpoint refused the reasoning effort.", { detail });
       return sourceText("error.provider.customEndpointEffortRefused", { provider: endpoint.name });
     }
-    return openCodeRequestFailure(error, detail, redact, log, endpoint, contextUse);
+    return openCodeRequestFailure(error, detail, redact, log, endpoint, contextUse, refusal);
   },
   failureCause: (error, _answer, endpoint) => openCodeFailureCause(error, endpoint),
   serverLost: isOpenCodeServerLost,

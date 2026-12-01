@@ -64,8 +64,10 @@ export interface AcpCustomEndpoint {
 }
 
 export interface AcpProviderRefusal {
+  readonly type: "provider.auth" | "provider.invalid-request";
   readonly status: number | null;
   readonly reason: string | null;
+  readonly body: string | null;
 }
 
 export interface AcpContextUse {

@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect, Option, Schema } from "effect";
+import type { AcpProviderRefusal } from "./acp-flavor";
 import { OPENCODE_GO_PROVIDER } from "./opencode-config";
 import { openCodeDataDirectory } from "./process-confinement";
 import {
@@ -259,9 +260,10 @@ export const hasOpenCodeMediaSignIn = Effect.fn("OpenCode.hasMediaSignIn")(funct
 
 const RefusedTurn = Schema.Struct({
   error: Schema.Struct({
-    type: Schema.Literal("provider.auth"),
+    type: Schema.Literals(["provider.auth", "provider.invalid-request"]),
     status: Schema.optional(Schema.NullOr(Schema.Finite)),
     message: Schema.optional(Schema.NullOr(Schema.String)),
+    response: Schema.optional(Schema.Struct({ body: Schema.optional(Schema.String) })),
   }),
 });
 
@@ -282,8 +284,13 @@ export const readOpenCodeRefusal = Effect.fn("OpenCode.readRefusal")(function* (
   }).pipe(Effect.orElseSucceed(() => undefined));
   const refused = Schema.decodeUnknownOption(Schema.fromJsonString(RefusedTurn))(row?.data);
   if (Option.isNone(refused)) return null;
-  const { status, message } = refused.value.error;
-  return { status: status ?? null, reason: message ?? null };
+  const { type, status, message, response } = refused.value.error;
+  return {
+    type,
+    status: status ?? null,
+    reason: message ?? null,
+    body: response?.body ?? null,
+  } satisfies AcpProviderRefusal;
 });
 
 const TruncatedReply = Schema.Struct({
