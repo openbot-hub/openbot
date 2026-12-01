@@ -1031,6 +1031,7 @@ export const messages = {
   "settings.voice.server.route.speechModel": "Model balasan lisan",
   "settings.voice.server.route.voice": "Suara",
   "settings.voice.server.route.missing": "Tidak di server ini",
+  "settings.voice.server.route.other": "Model lain di server ini",
   "settings.voice.server.connect": "Hubungkan",
   "settings.voice.server.connecting": "Menghubungkan…",
   "settings.voice.server.probeFailed": "Gagal terhubung ke server suara.",
