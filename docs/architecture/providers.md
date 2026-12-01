@@ -1304,6 +1304,14 @@ row read-only (`readOpenCodeRefusal` in `opencode-usage.ts`), and with a saved k
 `error.provider.opencodeGoRequestRefused`, which does not ask for a new key (#12281). No row, another
 status, or a database that cannot be read keeps `error.provider.opencodeKeyRefused`.
 
+OpenCode 2.2.5 sends an HTTP 400 of a provider as `-32603` `Internal error: Invalid request parameters`
+with `errorName` `provider.invalid-request`, and keeps the provider's reply only in the same row
+(`{"error":{"type":"provider.invalid-request","status":400,"response":{"body":…}}}`). For this error
+the flavor checks the stored body with the image-refusal diagnostics. A match, such as Venice's "Image
+content is not supported by this model", shows `error.provider.opencodeUnreadableContent` and starts a
+new session (#18983). No row, no body, or a body that matches nothing keeps
+`error.provider.opencodeSessionRejected`.
+
 OpenCode 2.3.0 also sends each HTTP 401 and 403 of a provider as this `-32000`, with no status, also
 when a firewall blocks a VPN address (#10166). The client's `providerKeyStored` option then reads
 OpenCode's own store (`hasOpenCodeProviderKey` in `opencode-usage.ts`): an active `credential` row

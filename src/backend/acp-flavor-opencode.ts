@@ -311,7 +311,8 @@ function savedRefusal(
   return saved?.type === type ? saved : null;
 }
 
-function savedContentRefusal(refusal: () => AcpProviderRefusal | null): string | null {
+function savedContentRefusal(error: RequestError, refusal: () => AcpProviderRefusal | null): string | null {
+  if (!isRecord(error.data) || error.data.errorName !== "provider.invalid-request") return null;
   const body = savedRefusal(refusal, "provider.invalid-request")?.body;
   return body ? unreadableContentDiagnostic(body) : null;
 }
@@ -342,7 +343,7 @@ function openCodeRequestFailure(
     log(`OpenCode model refused the chat content: ${reason}`);
     return redact(reason);
   }
-  const refusedContent = savedContentRefusal(refusal);
+  const refusedContent = savedContentRefusal(error, refusal);
   if (refusedContent) {
     logger.warn("An OpenCode model refused the chat content.", { reason: redact(refusedContent) });
     return redact(refusedContent);

@@ -263,7 +263,7 @@ const RefusedTurn = Schema.Struct({
     type: Schema.Literals(["provider.auth", "provider.invalid-request"]),
     status: Schema.optional(Schema.NullOr(Schema.Finite)),
     message: Schema.optional(Schema.NullOr(Schema.String)),
-    response: Schema.optional(Schema.Struct({ body: Schema.optional(Schema.String) })),
+    response: Schema.optional(Schema.Unknown),
   }),
 });
 
@@ -289,7 +289,7 @@ export const readOpenCodeRefusal = Effect.fn("OpenCode.readRefusal")(function* (
     type,
     status: status ?? null,
     reason: message ?? null,
-    body: response?.body ?? null,
+    body: getString(response, "body") ?? null,
   } satisfies AcpProviderRefusal;
 });
 
