@@ -235,7 +235,9 @@ function accountErrorDetail(cause: unknown): AccountErrorDetail {
   return {
     status: cause.status,
     code: cause.code,
-    ...(cause.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: cause.retryAfterSeconds }),
+    ...(cause.retryAfterSeconds !== undefined && Number.isFinite(cause.retryAfterSeconds)
+      ? { retryAfterSeconds: cause.retryAfterSeconds }
+      : {}),
   };
 }
 
@@ -420,11 +422,16 @@ export class LocalServers {
     };
   }
 
-  readonly accountChanged = Effect.fn("LocalServers.accountChanged")(
+  readonly accountChanged = Effect.fn("LocalServers.accountChanged")(function* (this: LocalServers) {
+    if (this.#stopped) return;
+    for (const id of this.#ready.keys()) this.#sendAccount(id);
+    yield* this.#publishForAccount();
+  });
+
+  readonly #publishForAccount = Effect.fn("LocalServers.publishForAccount")(
     function* (this: LocalServers) {
       if (this.#stopped) return;
       const accountId = this.#options.account.accountId();
-      for (const id of this.#ready.keys()) this.#sendAccount(id);
       if (accountId === null && this.#options.account.accountPending()) return;
       if (this.#publishedAccountId !== null && this.#publishedAccountId !== accountId) {
         for (const id of this.#published) this.#send(id, { type: "unpublish" });
