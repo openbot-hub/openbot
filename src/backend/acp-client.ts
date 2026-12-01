@@ -1813,6 +1813,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           turn.stallCancel !== null ||
           turn.stoppedAtUsageLimit ||
           turn.userAnswered !== null ||
+          (thread.mcpStartup !== null && !turn.unprompted) ||
           (!steer && (turn.unprompted || turn.waitingOnUser > 0));
         if (turnChanged()) return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
         if (!steer && !turn.answered)
