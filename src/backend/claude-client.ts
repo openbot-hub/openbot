@@ -128,7 +128,7 @@ import {
   readClaudeTranscript,
   sameClaudeCopy,
 } from "./claude-prepared-compaction";
-import { claudeRemembersSignIn, readClaudeStoredSignIn } from "./claude-stored-sign-in";
+import { claudeRemembersSignIn, readClaudeSavedKeySignIn, readClaudeStoredSignIn } from "./claude-stored-sign-in";
 import {
   CLAUDE_WORKSPACE_MANAGED_SETTINGS,
   claudeExcludedWriteMessage,
@@ -994,6 +994,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #turnDrops = new Map<string, ClaudeTurnDrop>();
   readonly #agentEnvironment: ((inherited?: NodeJS.ProcessEnv) => Readonly<Record<string, string>>) | undefined;
   readonly #fallbackApiKey: (() => string | null) | undefined;
+  readonly #savedApiKey: string | undefined;
   readonly #userSetup: () => boolean;
   readonly #userSetupDirectory: (() => string | null) | undefined;
   readonly #launchProcess: ProcessLaunch | undefined;
@@ -1051,6 +1052,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     promptSuggestions: () => boolean = () => false,
     turnContext = new TurnContext(),
     compactWindow: () => number | null = () => null,
+    savedApiKey?: string,
   ) {
     super();
     this.#turnContext = turnContext;
@@ -1072,6 +1074,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#launchProcess = launchProcess;
     this.#waitsForPerson = waitsForPerson;
     this.#promptSuggestions = promptSuggestions;
+    this.#savedApiKey = savedApiKey;
     const historyEnvironment = agentEnvironment?.();
     const resolvedHistoryIndexDirectory = historyIndexDirectory ?? stateDirectory;
     const historyOptions: ClaudeHistoryOptions = {
@@ -1935,7 +1938,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     timeoutMs: number,
   ): Effect.fn.Return<DynamicRecord, ProviderClientOperationError> {
     if (!withApiKey) {
-      const stored = yield* readClaudeStoredSignIn({ ...claudeEnvironment(this.#cli), ...this.#environment(false) });
+      const environment = { ...claudeEnvironment(this.#cli), ...this.#environment(false) };
+      const stored = yield* this.#savedApiKey
+        ? readClaudeSavedKeySignIn(environment, this.#savedApiKey)
+        : readClaudeStoredSignIn(environment);
       if (Option.isSome(stored)) {
         lastAuthStatuses.set(this.#environment(false).CLAUDE_CONFIG_DIR ?? "", stored.value);
         return stored.value;
