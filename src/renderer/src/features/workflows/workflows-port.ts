@@ -12,6 +12,7 @@ import {
   STORAGE_CAPABILITY,
   type StorageUsage,
   type StoredFileRow,
+  telegramChatIsDirect,
   WORKFLOW_ASSET_TYPES,
   WORKFLOW_PICTURE_TYPES,
   type WorkflowFileMediaKind,
@@ -394,7 +395,11 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       if (!chatsSupported()) return [];
       return (await options())
         .filter((option) => option.platform === "telegram")
-        .map((option) => ({ connectionId: option.connectionId, name: option.connectionName }));
+        .map((option) => ({
+          connectionId: option.connectionId,
+          name: option.connectionName,
+          direct: telegramChatIsDirect(option.places),
+        }));
     },
     async slackWorkspaces() {
       if (!chatsSupported()) return [];
