@@ -52,6 +52,7 @@ const MAX_DISCARDED_BODY_BYTES = 4 * MAX_BODY_BYTES;
 const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 const MAX_BUFFERED_BYTES = 2 * MAX_BODY_BYTES;
 const BODY_COPIES_IN_MEMORY = 2;
+const UNCOUNTED_BODY_BYTES = 64 * 1024;
 const REFUSED_BODY_EDGE_BYTES = 4 * 1024;
 const POST_HEADER_TIMEOUT_MS = 5 * 60_000;
 const MIN_UPLOAD_BYTES_PER_SECOND = 128 * 1024;
@@ -328,7 +329,7 @@ export class McpOAuthProxy {
       const fits = (bytes: number): BodyRefusal["reason"] | null =>
         bytes > MAX_BODY_BYTES
           ? "too-large"
-          : this.#reserve(reservation, BODY_COPIES_IN_MEMORY * bytes)
+          : bytes <= UNCOUNTED_BODY_BYTES || this.#reserve(reservation, BODY_COPIES_IN_MEMORY * bytes)
             ? null
             : "busy";
       let refused = Number.isSafeInteger(declared) ? fits(declared) : null;
