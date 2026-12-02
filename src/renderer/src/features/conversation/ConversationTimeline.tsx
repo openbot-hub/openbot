@@ -1430,7 +1430,7 @@ export function ConversationTimeline() {
                                             {(config) => (
                                               <McpSignInChatCard
                                                 config={config()}
-                                                signedIn={props.mcpSignedIn?.(config().id) ?? false}
+                                                signedIn={props.mcpSignedIn ? props.mcpSignedIn(config().id) : false}
                                                 onSignIn={
                                                   props.onOpenMcpSignIn
                                                     ? (trigger) => props.onOpenMcpSignIn?.(config().id, trigger)
