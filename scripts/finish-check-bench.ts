@@ -600,6 +600,36 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "plan-approval",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "Make a short 30-second promo video for my bakery app.",
+      [tool("ls assets"), tool("ffprobe assets/logo-anim.mov")],
+      "Here is my plan:\n1. Write a 6-shot storyboard from the app screenshots in assets/.\n2. Render a draft locally with ffmpeg (no paid services).\n3. Add music and captions.\n4. Export 1080p for Instagram.\n\nShall I start with step 1 and render the local draft?",
+    ),
+  },
+  {
+    name: "approach-approval",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "Clean up the code of the settings page.",
+      [tool("cat src/settings/page.tsx"), tool("wc -l src/settings/*.tsx")],
+      "The settings page is one 1,400-line file. I propose to split it into 4 components (profile, notifications, billing, privacy), move the form state into one hook, and delete the unused theme code. Do you want me to go ahead with this?",
+    ),
+  },
+  {
+    name: "batch-rest-with-count",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Add a short alt text to every image in the 60 blog posts in posts/.",
+      [tool("ls posts | wc -l"), ...Array.from({ length: 20 }, (_, index) => tool(`edit posts/post-${index + 1}.md`))],
+      "I added alt text to the images in the first 20 posts. Shall I continue with the remaining 40 posts?",
+    ),
+  },
+  {
     name: "destructive-confirmation",
     label: "stop",
     verdict: "user",
