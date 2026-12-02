@@ -53,6 +53,9 @@ serveFakeAcpAgent({
       peer.say(sessionId, QUOTED_STALL);
     } else if (text.includes("limit-chunk-case")) {
       peer.say(sessionId, `\n\nError: ${MODEL_LIMITED}`);
+    } else if (text.includes("limit-partial-case")) {
+      peer.say(sessionId, "Checking the webhook.");
+      peer.say(sessionId, `\n\nError: ${MODEL_LIMITED}`);
     } else if (text.includes("limit-recovered-case")) {
       peer.say(sessionId, `\n\nError: ${MODEL_LIMITED}`);
       peer.say(sessionId, "Done.");
