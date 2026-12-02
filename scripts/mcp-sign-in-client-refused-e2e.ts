@@ -74,6 +74,7 @@ const REGISTRATION_REFUSALS = {
     error_description: "No dynamic client registration template matched this request.",
   },
   uxPilot: { error: "invalid_request", error_description: "Invalid redirect URI." },
+  localhostOnly: { error: "invalid_redirect_uri", error_description: "Use localhost for a loopback redirect." },
 } as const;
 type RegistrationRefusal = keyof typeof REGISTRATION_REFUSALS | "invalid_client_metadata" | "invalid_redirect_uri";
 
@@ -174,10 +175,13 @@ export async function fakeServer(
           return json(response, 400, METHOD_REQUIRED);
         const method = asked.token_endpoint_auth_method ?? "client_secret_basic";
         const asksLink = asked.redirect_uris.some((uri) => uri.startsWith("openbot:"));
+        const asksNumeric = asked.redirect_uris.some((uri) => uri.startsWith("http://127.0.0.1"));
+        const refusedHere =
+          registrationRefused === "uxPilot" ? asksLink : registrationRefused === "localhostOnly" ? asksNumeric : true;
         if (registrationRefused === "invalid_client_metadata" || registrationRefused === "invalid_redirect_uri") {
           if (asked.redirect_uris[0] !== "http://127.0.0.1:28417/callback")
             return json(response, 400, { error: registrationRefused });
-        } else if (registrationRefused && (registrationRefused !== "uxPilot" || asksLink))
+        } else if (registrationRefused && refusedHere)
           return json(response, 400, REGISTRATION_REFUSALS[registrationRefused]);
         if (!authMethods.includes(method))
           return json(response, 400, {
@@ -1423,6 +1427,17 @@ async function main(): Promise<void> {
     );
     check(linkRefused, linkRefused.signedIn, "no token is stored after the sign-in");
     report.cases.push(linkRefused);
+    const localhostOnly = await runCase("relay-localhost-only-deep-link", ["none"], 3, {
+      relayDeepLink: deepLink,
+      registrationRefused: "localhostOnly",
+    });
+    check(
+      localhostOnly,
+      pages(localhostOnly).join(" ") === [localhost, deepLink, localhost].join(" "),
+      `the pages returned to ${pages(localhostOnly).join(", ")}`,
+    );
+    check(localhostOnly, localhostOnly.signedIn, "no token is stored after the sign-in");
+    report.cases.push(localhostOnly);
     const localCallback = "http://127.0.0.1:28417/callback";
     const local = await runCase("local-deep-link-second-try", ["none"], 3, { localDeepLink: deepLink });
     check(
