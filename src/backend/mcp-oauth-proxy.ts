@@ -548,7 +548,7 @@ export class McpOAuthProxy {
     token = target.token,
   ): Effect.fn.Return<{ answer: Response | UpstreamRefusal; token: string }, McpOperationError> {
     const first = yield* send(target, token, requestHeaders, method, body, controller);
-    const withheldMessage = toolCallNames(body).length > 0 ? (target.meter?.withheldMessage ?? null) : null;
+    const withheldMessage = target.meter && toolCallNames(body).length > 0 ? target.meter.withheldMessage : null;
     if (first.status !== 401) return { answer: withheldAnswer(first, withheldMessage), token };
     yield* discard(first);
     const renewed = yield* this.#options.refresh(target.url, token);
