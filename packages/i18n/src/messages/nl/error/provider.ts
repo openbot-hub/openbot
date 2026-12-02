@@ -32,6 +32,8 @@ export const messages = {
     "{provider} heeft dit bericht zonder de tools van OpenBot uitgevoerd, dus de agent kon zijn teamgenoten niet bereiken, de browser niet gebruiken en geen bestanden bijvoegen. Probeer het opnieuw.",
   "error.provider.acpToolsMissingInChat":
     "{provider} heeft de tools van OpenBot in deze chat niet geladen, dus de agent kan hier zijn teamgenoten niet bereiken, de browser niet gebruiken en geen bestanden bijvoegen. Start een nieuwe chat om ze opnieuw te laden.",
+  "error.provider.acpRefusesOpenBotTools":
+    "{provider} accepteert de tools van OpenBot niet, dus deze agent werkt zonder. Hij kan zijn teamgenoten niet bereiken, de browser niet gebruiken, geen bestanden bijvoegen en je MCP-servers niet gebruiken.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} kon de MCP-server {name} niet starten, dus het antwoord is gestopt. Deze server staat in je eigen {provider}-instellingen, niet in OpenBot. Verwijder of herstel de server daar en start dan een nieuwe chat.",
   "error.provider.endpointsReadOnly":

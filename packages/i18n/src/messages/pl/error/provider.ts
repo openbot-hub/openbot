@@ -30,6 +30,8 @@ export const messages = {
     "{provider} wykonał tę wiadomość bez narzędzi OpenBot, więc agent nie mógł skontaktować się z członkami zespołu, użyć przeglądarki ani załączyć plików. Spróbuj ponownie.",
   "error.provider.acpToolsMissingInChat":
     "{provider} nie wczytał narzędzi OpenBot w tym czacie, więc agent nie może tu skontaktować się z członkami zespołu, użyć przeglądarki ani załączyć plików. Rozpocznij nowy czat, aby wczytać je ponownie.",
+  "error.provider.acpRefusesOpenBotTools":
+    "{provider} nie przyjmuje narzędzi OpenBot, więc ten agent działa bez nich. Nie może skontaktować się z członkami zespołu, użyć przeglądarki, załączyć plików ani użyć Twoich serwerów MCP.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} nie mógł uruchomić serwera MCP {name}, więc odpowiedź została przerwana. Ten serwer jest w Twoich ustawieniach {provider}, a nie w OpenBot. Usuń go tam lub napraw, a potem rozpocznij nowy czat.",
   "error.provider.endpointsReadOnly":

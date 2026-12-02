@@ -31,6 +31,8 @@ export const messages = {
     "{provider} bu mesajı OpenBot araçları olmadan çalıştırdı; bu yüzden ajan takım arkadaşlarına ulaşamadı, tarayıcıyı kullanamadı ve dosya ekleyemedi. Yeniden deneyin.",
   "error.provider.acpToolsMissingInChat":
     "{provider} bu sohbette OpenBot araçlarını yüklemedi; bu yüzden ajan burada takım arkadaşlarına ulaşamaz, tarayıcıyı kullanamaz ve dosya ekleyemez. Araçları yeniden yüklemek için yeni bir sohbet başlatın.",
+  "error.provider.acpRefusesOpenBotTools":
+    "{provider} OpenBot araçlarını kabul etmiyor; bu yüzden bu ajan onlar olmadan çalışır. Takım arkadaşlarına ulaşamaz, tarayıcıyı kullanamaz, dosya ekleyemez ve MCP sunucularınızı kullanamaz.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider}, {name} MCP sunucusunu başlatamadı, bu yüzden yanıt durdu. Bu sunucu OpenBot'ta değil, kendi {provider} ayarlarınızda. Sunucuyu orada kaldırın veya onarın, ardından yeni bir sohbet başlatın.",
   "error.provider.endpointsReadOnly":
