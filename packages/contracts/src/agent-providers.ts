@@ -87,7 +87,6 @@ export interface AgentProviderDescriptor {
   readonly steer: "native" | "deferred" | "reported";
   readonly concurrentTurns: boolean;
   readonly reportsUsage: boolean;
-  readonly approvalsInFullAccess: boolean;
   readonly foldersInFullAccess: boolean;
 }
 
@@ -114,7 +113,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "native",
     concurrentTurns: true,
     reportsUsage: true,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   claude: {
@@ -140,7 +138,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "native",
     concurrentTurns: true,
     reportsUsage: true,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   grok: {
@@ -164,7 +161,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "native",
     concurrentTurns: true,
     reportsUsage: true,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   opencode: {
@@ -189,7 +185,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "reported",
     concurrentTurns: true,
     reportsUsage: true,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   antigravity: {
@@ -213,7 +208,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "native",
     concurrentTurns: true,
     reportsUsage: true,
-    approvalsInFullAccess: true,
     foldersInFullAccess: true,
   },
   cursor: {
@@ -237,7 +231,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "deferred",
     concurrentTurns: true,
     reportsUsage: true,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   cline: {
@@ -260,7 +253,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "deferred",
     concurrentTurns: true,
     reportsUsage: false,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   kimi: {
@@ -285,7 +277,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "deferred",
     concurrentTurns: true,
     reportsUsage: true,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   devin: {
@@ -308,7 +299,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "native",
     concurrentTurns: true,
     reportsUsage: false,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   copilot: {
@@ -331,7 +321,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "deferred",
     concurrentTurns: true,
     reportsUsage: false,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   mistral: {
@@ -354,7 +343,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "deferred",
     concurrentTurns: true,
     reportsUsage: false,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   pi: {
@@ -377,7 +365,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "native",
     concurrentTurns: true,
     reportsUsage: false,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   muse: {
@@ -400,7 +387,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "native",
     concurrentTurns: true,
     reportsUsage: true,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   inception: {
@@ -423,7 +409,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "native",
     concurrentTurns: true,
     reportsUsage: false,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   deepseek: {
@@ -446,7 +431,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "native",
     concurrentTurns: true,
     reportsUsage: false,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   openrouter: {
@@ -469,7 +453,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "native",
     concurrentTurns: true,
     reportsUsage: false,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   hermes: {
@@ -492,7 +475,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "deferred",
     concurrentTurns: true,
     reportsUsage: false,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
   acp: {
@@ -515,7 +497,6 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     steer: "reported",
     concurrentTurns: false,
     reportsUsage: false,
-    approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
 } as const satisfies Record<AgentProviderId, AgentProviderDescriptor>;
