@@ -995,17 +995,17 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     this.#options = options;
     if (isOutlookMcpUrl(options.resource)) this.validateResourceURL = async () => undefined;
     this.#localhostRedirectUrl = localhostRedirectUrl(options.redirectUrl);
-    const { unansweredRedirectUrl: unanswered } = options;
-    const localhostNames = [this.#localhostRedirectUrl, localhostRedirectUrl(options.firstRedirectUrl)];
+    const { unansweredRedirectUrl: unanswered, firstRedirectUrl: first, redirectUrl: own } = options;
+    const loopbackNames = [first, localhostRedirectUrl(first), own, this.#localhostRedirectUrl];
     const offered = options.deepLinkRedirectUrl?.() ?? null;
-    this.#offeredRedirectUrl =
-      (offered && isMcpSignInReturnUrl(offered)) || (unanswered && localhostNames.includes(unanswered))
-        ? offered
-        : null;
+    const hosted = offered !== null && isMcpSignInReturnUrl(offered);
+    this.#offeredRedirectUrl = hosted || (unanswered && loopbackNames.includes(unanswered)) ? offered : null;
+    this.#deepLinkUnanswered = !hosted && unanswered !== undefined && unanswered === offered;
   }
 
   readonly #localhostRedirectUrl: string | null;
   readonly #offeredRedirectUrl: string | null;
+  readonly #deepLinkUnanswered: boolean;
   #documentRedirectUrl: string | null = null;
   #documentReplacesRegistration = false;
   #openedRedirectUrl: string | null = null;
@@ -1028,7 +1028,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   }
 
   get #retryRedirectUrl(): string | null {
-    return this.#deepLinkRedirectUrl ?? this.#otherRedirectName(this.#options.unansweredRedirectUrl);
+    const afterDeepLink = this.#deepLinkUnanswered ? localhostRedirectUrl(this.#firstRedirectUrl()) : null;
+    return this.#deepLinkRedirectUrl ?? afterDeepLink ?? this.#otherRedirectName(this.#options.unansweredRedirectUrl);
   }
 
   #firstRedirectUrl(): string {
@@ -1337,7 +1338,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const first = this.#firstRedirectUrl();
     const firstNames = [first, localhostRedirectUrl(first)];
     const ownNames = first === this.#options.redirectUrl ? [] : [this.#options.redirectUrl, localhost];
-    const names = deepLink && sent === deepLink ? [...firstNames, ...ownNames] : [this.#otherRedirectName(sent)];
+    const loopbackNames = this.#options.unansweredRedirectUrl === first ? [...firstNames].reverse() : firstNames;
+    const names = deepLink && sent === deepLink ? [...loopbackNames, ...ownNames] : [this.#otherRedirectName(sent)];
     if (sent && firstNames.includes(sent)) names.push(...ownNames);
     return names
       .filter((name) => name !== null)
