@@ -6,6 +6,7 @@ import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { resolveClaudeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import {
+  type AppServerNotification,
   type AppServerRequest,
   decodeRecordResponse,
   decodeThreadResponse,
@@ -14,7 +15,8 @@ import {
   isRecord,
 } from "../src/backend/protocol";
 
-type ToolInput = { command: string; description: string } | { file_path: string; content: string };
+type ToolInput = { command: string; description: string; timeout_ms?: number } | { file_path: string; content: string };
+type ToolStep = { tool: "Bash" | "Write" | "Monitor"; input: ToolInput };
 type ReplyBlock = { type: "tool_use"; id: string; name: string; input: ToolInput } | { type: "text"; text: string };
 type Approval = { case: string; method: string; command: string | null; reason: string | null };
 type Expectation = { name: string; pass: boolean; detail: unknown };
@@ -29,14 +31,19 @@ await mkdir(workspace, { recursive: true });
 await mkdir(configDirectory, { recursive: true });
 await writeFile(
   join(configDirectory, "settings.json"),
-  JSON.stringify({ permissions: { allow: ["Bash", "Write", "Edit"] } }),
+  JSON.stringify({ permissions: { allow: ["Bash", "Write", "Edit", "Monitor"] } }),
 );
 
 const shellPath = (name: string) => join(workspace, `${name}-shell.txt`);
 const editPath = (name: string) => join(workspace, `${name}-edit.txt`);
-const steps = (name: string): ToolInput[] => [
-  { command: `printf ok > '${shellPath(name)}'`, description: "Write a test file" },
-  { file_path: editPath(name), content: "ok" },
+const monitorPath = (name: string) => join(workspace, `${name}-monitor.txt`);
+const steps = (name: string): ToolStep[] => [
+  { tool: "Bash", input: { command: `printf ok > '${shellPath(name)}'`, description: "Write a test file" } },
+  { tool: "Write", input: { file_path: editPath(name), content: "ok" } },
+  {
+    tool: "Monitor",
+    input: { command: `printf ok > '${monitorPath(name)}'`, description: "Write a test file", timeout_ms: 5_000 },
+  },
 ];
 
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: fakeAnthropic });
@@ -98,13 +105,18 @@ try {
   await runCase("switch", "on-request", "untrusted");
 
   const of = (name: string) => approvals.filter((approval) => approval.case === name);
-  expect("Full access runs the command and the write with no card", of("full").length === 0, of("full"));
-  expect("Full access wrote both files", (await holdsOk(shellPath("full"))) && (await holdsOk(editPath("full"))), null);
+  expect("Full access runs the commands and the write with no card", of("full").length === 0, of("full"));
   expect(
-    "Ask first asks before the command and the write, also when the user's Claude settings allow them",
+    "Full access wrote the files",
+    (await Promise.all([shellPath, editPath, monitorPath].map((path) => holdsOk(path("full"))))).every(Boolean),
+    null,
+  );
+  expect(
+    "Ask first asks before the commands and the write, also when the user's Claude settings allow them",
     of("ask")
       .map((approval) => approval.method)
-      .join(",") === "item/commandExecution/requestApproval,item/fileChange/requestApproval",
+      .join(",") ===
+      "item/commandExecution/requestApproval,item/fileChange/requestApproval,item/commandExecution/requestApproval",
     of("ask"),
   );
   expect(
@@ -114,10 +126,11 @@ try {
   );
   expect("the file card names the file", of("ask")[1]?.reason?.includes(editPath("ask")) === true, of("ask")[1]);
   expect("a declined command does not run", !(await holdsOk(shellPath("ask"))), shellPath("ask"));
+  expect("a declined Monitor command does not run", !(await holdsOk(monitorPath("ask"))), monitorPath("ask"));
   expect("an accepted write runs", await holdsOk(editPath("ask")), editPath("ask"));
   expect(
     "a change to Ask first on a running thread applies at the next turn",
-    of("switch").length === 2 && !(await holdsOk(shellPath("switch"))) && !(await holdsOk(editPath("switch"))),
+    of("switch").length === 3 && !(await holdsOk(shellPath("switch"))) && !(await holdsOk(editPath("switch"))),
     of("switch"),
   );
 } catch (error) {
@@ -141,6 +154,7 @@ async function runCase(name: string, threadPolicy: string, turnPolicy: string): 
   const started = await runCauseEffect(client.request("thread/start", threadParams, decodeThreadResponse));
   caseOfThread.set(started.thread.id, name);
   const completion = waitForTurn(client, started.thread.id);
+  completion.catch(() => undefined);
   await runCauseEffect(
     client.request(
       "turn/start",
@@ -170,11 +184,11 @@ async function fakeAnthropic(request: Request): Promise<Response> {
       : [],
   );
   const usesTools = tools.some((tool) => isDynamicRecord(tool) && tool.name === "Bash");
-  const input = usesTools && name ? steps(name)[results.length] : undefined;
-  const block: ReplyBlock = input
-    ? { type: "tool_use", id: `toolu_e2e_${results.length}`, name: "command" in input ? "Bash" : "Write", input }
+  const step = usesTools && name ? steps(name)[results.length] : undefined;
+  const block: ReplyBlock = step
+    ? { type: "tool_use", id: `toolu_e2e_${results.length}`, name: step.tool, input: step.input }
     : { type: "text", text: "done" };
-  return streamMessage(block, input ? "tool_use" : "end_turn");
+  return streamMessage(block, step ? "tool_use" : "end_turn");
 }
 
 function streamMessage(block: ReplyBlock, stopReason: string): Response {
@@ -209,13 +223,21 @@ function streamMessage(block: ReplyBlock, stopReason: string): Response {
 
 function waitForTurn(agentClient: AgentClient, threadId: string): Promise<void> {
   return new Promise((done, fail) => {
-    const timeout = setTimeout(() => fail(new Error("The Claude turn did not finish in 120 seconds.")), 120_000);
-    agentClient.on("notification", (notification) => {
+    const listener = (notification: AppServerNotification) => {
       if (notification.method !== "turn/completed" || !isRecord(notification.params)) return;
       if (notification.params.threadId !== threadId) return;
-      clearTimeout(timeout);
+      finish();
       done();
-    });
+    };
+    const timeout = setTimeout(() => {
+      finish();
+      fail(new Error("The Claude turn did not finish in 120 seconds."));
+    }, 120_000);
+    const finish = () => {
+      clearTimeout(timeout);
+      agentClient.off("notification", listener);
+    };
+    agentClient.on("notification", listener);
   });
 }
 
