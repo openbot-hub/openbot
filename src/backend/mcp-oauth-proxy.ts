@@ -46,13 +46,21 @@ import { handleMicrosoftGraphMcpRequest } from "./microsoft-graph-mcp";
 
 const logger = createOpenBotLogger("mcp-oauth-proxy");
 
-const MAX_BODY_BYTES = 4 * 1024 * 1024;
-const MAX_DISCARDED_BODY_BYTES = 64 * 1024 * 1024;
+const MAX_BODY_MB = 64;
+const MAX_BODY_BYTES = MAX_BODY_MB * 1024 * 1024;
+const MAX_DISCARDED_BODY_BYTES = 4 * MAX_BODY_BYTES;
+const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
+const MAX_BUFFERED_BYTES = 2 * MAX_BODY_BYTES;
+const REFUSED_BODY_EDGE_BYTES = 4 * 1024;
 const POST_HEADER_TIMEOUT_MS = 5 * 60_000;
 const OTHER_HEADER_TIMEOUT_MS = 30_000;
 const MAX_REDIRECTS = 3;
 const SIGN_IN_NEEDED_CODE = -32001;
 const INTERNAL_ERROR_CODE = -32603;
+const REQUEST_TOO_LARGE_CODE = -32000;
+const LEADING_REQUEST_ID =
+  /^\s*\{\s*(?:"jsonrpc"\s*:\s*"2\.0"\s*,\s*)?"id"\s*:\s*(-?\d{1,16}|"(?:[^"\\]|\\.){0,256}")/u;
+const TRAILING_REQUEST_ID = /,\s*"id"\s*:\s*(-?\d{1,16}|"(?:[^"\\]|\\.){0,256}")\s*\}\s*$/u;
 const MAX_INITIALIZE_BYTES = 64 * 1024;
 const MAX_AGENT_NAME_LENGTH = 80;
 
@@ -136,6 +144,7 @@ export class McpOAuthProxy {
   #secret: string | null = null;
   readonly #failedStarts = new Map<string, boolean>();
   readonly #attempts = new Map<string, number>();
+  #bufferedBytes = 0;
 
   constructor(options: McpOAuthProxyOptions) {
     this.#options = options;
@@ -269,19 +278,71 @@ export class McpOAuthProxy {
       response.end();
       return;
     }
-    const read = method === "POST" ? yield* readBody(request) : null;
-    if (read === "too-large") return refuse(response, 413);
-    const start = { answered: false };
-    const relay = this.#relay(request, response, method, read, route, agentKey ?? null, controller, start);
-    if (!read || initializeRequest(read, request) === null) return yield* relay;
-    yield* relay.pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          if (start.answered) this.#failedStarts.delete(path);
-          else this.#failedStarts.set(path, false);
-        }),
-      ),
-    );
+    const reservation = { bytes: 0 };
+    yield* Effect.gen({ self: this }, function* () {
+      const read = method === "POST" ? yield* this.#readBody(request, reservation) : null;
+      if (read !== null && !Buffer.isBuffer(read)) return refuseLargeRequest(response, read);
+      const start = { answered: false };
+      const relay = this.#relay(request, response, method, read, route, agentKey ?? null, controller, start);
+      if (!read || initializeRequest(read, request) === null) return yield* relay;
+      yield* relay.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (start.answered) this.#failedStarts.delete(path);
+            else this.#failedStarts.set(path, false);
+          }),
+        ),
+      );
+    }).pipe(Effect.ensuring(Effect.sync(() => this.#release(reservation))));
+  });
+
+  #reserve(reservation: { bytes: number }, bytes: number): boolean {
+    const more = bytes - reservation.bytes;
+    if (more <= 0) return true;
+    if (this.#bufferedBytes + more > MAX_BUFFERED_BYTES) return false;
+    this.#bufferedBytes += more;
+    reservation.bytes = bytes;
+    return true;
+  }
+
+  #release(reservation: { bytes: number }): void {
+    this.#bufferedBytes -= reservation.bytes;
+    reservation.bytes = 0;
+  }
+
+  readonly #readBody = Effect.fn("McpOAuthProxy.readBody")(function* (
+    this: McpOAuthProxy,
+    request: IncomingMessage,
+    reservation: { bytes: number },
+  ) {
+    return yield* mcpCall(async (): Promise<Buffer<ArrayBuffer> | BodyRefusal> => {
+      const declared = Number(request.headers["content-length"]);
+      const fits = (bytes: number): BodyRefusal["reason"] | null =>
+        bytes > MAX_BODY_BYTES ? "too-large" : this.#reserve(reservation, bytes) ? null : "busy";
+      let refused = Number.isSafeInteger(declared) ? fits(declared) : null;
+      const chunks: Buffer[] = [];
+      let size = 0;
+      let head = Buffer.alloc(0);
+      let tail = Buffer.alloc(0);
+      for await (const chunk of request) {
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        size += buffer.length;
+        if (size > MAX_DISCARDED_BODY_BYTES) break;
+        if (head.length < REFUSED_BODY_EDGE_BYTES)
+          head = Buffer.concat([head, buffer.subarray(0, REFUSED_BODY_EDGE_BYTES - head.length)]);
+        refused ??= fits(size);
+        if (refused === null) {
+          chunks.push(buffer);
+          continue;
+        }
+        chunks.length = 0;
+        this.#release(reservation);
+        tail = lastBytes(tail, buffer);
+      }
+      if (refused === null) return Buffer.concat(chunks);
+      logger.warn("The sign-in proxy refused an MCP request because of its size.", { bytes: size, reason: refused });
+      return { reason: refused, id: refusedRequestId(head, tail) };
+    });
   });
 
   readonly #relay = Effect.fn("McpOAuthProxy.relay")(function* (
@@ -289,7 +350,7 @@ export class McpOAuthProxy {
     request: IncomingMessage,
     response: ServerResponse,
     method: string,
-    read: Buffer | null,
+    read: Buffer<ArrayBuffer> | null,
     route: string,
     agentKey: string | null,
     controller: AbortController,
@@ -420,14 +481,14 @@ export class McpOAuthProxy {
     const reader = stream.getReader();
     const chunks: Uint8Array[] = [];
     let bytes = 0;
-    while (bytes <= MAX_BODY_BYTES) {
+    while (bytes <= MAX_ANSWER_BYTES) {
       const { done, value } = yield* mcpCall(() => reader.read());
       if (done) break;
       chunks.push(value);
       bytes += value.byteLength;
     }
     const body = Buffer.concat(chunks);
-    if (bytes > MAX_BODY_BYTES) {
+    if (bytes > MAX_ANSWER_BYTES) {
       response.writeHead(upstream.status, headers);
       yield* mcpCall(() => writeOut(response, body, controller.signal));
       return yield* mcpCall(() => pipeBody(stream, response, controller.signal, null, reader));
@@ -457,7 +518,7 @@ export class McpOAuthProxy {
     target: McpOAuthProxyTarget,
     requestHeaders: IncomingHttpHeaders,
     method: string,
-    body: Buffer | null,
+    body: Buffer<ArrayBuffer> | null,
     controller: AbortController,
     token = target.token,
   ): Effect.fn.Return<{ answer: Response | UpstreamRefusal; token: string }, McpOperationError> {
@@ -497,7 +558,7 @@ export class McpOAuthProxy {
             chunks.push(value);
             bytes += value.byteLength;
           }
-          if (bytes > MAX_BODY_BYTES) {
+          if (bytes > MAX_ANSWER_BYTES) {
             yield* write(Buffer.concat(chunks));
             yield* mcpCall(() => pipeBody(stream, response, approval.controller.signal, null, reader));
             return;
@@ -725,11 +786,11 @@ function initializeRequest(body: Buffer, request: IncomingMessage): DynamicRecor
 }
 
 function withClientInfo(
-  body: Buffer,
+  body: Buffer<ArrayBuffer>,
   request: IncomingMessage,
   client: McpOAuthProxyClient,
   agentKey: string | null,
-): Buffer {
+): Buffer<ArrayBuffer> {
   const parsed = initializeRequest(body, request);
   if (parsed === null || !isDynamicRecord(parsed.params)) return body;
   const params = { ...parsed.params, clientInfo: clientInfo(client, agentKey) };
@@ -750,29 +811,47 @@ function authorized(request: IncomingMessage, bearer: string): boolean {
 
 function refuse(response: ServerResponse, status: number): void {
   response.writeHead(status, { "content-type": "application/json" });
-  response.end(JSON.stringify({ error: status === 413 ? "request_too_large" : "forbidden" }));
+  response.end(JSON.stringify({ error: "forbidden" }));
 }
 
-const readBody = Effect.fn("McpOAuthProxy.readBody")(function* (request: IncomingMessage) {
-  return yield* mcpCall(async () => {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    for await (const chunk of request) {
-      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      size += buffer.length;
-      if (size > MAX_DISCARDED_BODY_BYTES) break;
-      if (size <= MAX_BODY_BYTES) chunks.push(buffer);
-    }
-    return size > MAX_BODY_BYTES ? ("too-large" as const) : Buffer.concat(chunks);
-  });
-});
+interface BodyRefusal {
+  reason: "too-large" | "busy";
+  id: JsonRpcId | undefined;
+}
+
+function refuseLargeRequest(response: ServerResponse, refusal: BodyRefusal): void {
+  const message =
+    refusal.reason === "too-large"
+      ? sourceText("error.backend.mcpOAuthRequestTooLarge", { limit: MAX_BODY_MB })
+      : sourceText("error.backend.mcpOAuthProxyBusy");
+  response.writeHead(refusal.id === undefined ? 413 : 200, { "content-type": "application/json" });
+  response.end(
+    JSON.stringify({ jsonrpc: "2.0", id: refusal.id ?? null, error: { code: REQUEST_TOO_LARGE_CODE, message } }),
+  );
+}
+
+function lastBytes(tail: Buffer<ArrayBuffer>, buffer: Buffer): Buffer<ArrayBuffer> {
+  if (buffer.length >= REFUSED_BODY_EDGE_BYTES) return Buffer.from(buffer.subarray(-REFUSED_BODY_EDGE_BYTES));
+  return Buffer.concat([tail, buffer]).subarray(-REFUSED_BODY_EDGE_BYTES);
+}
+
+function refusedRequestId(head: Buffer, tail: Buffer): JsonRpcId | undefined {
+  const match = LEADING_REQUEST_ID.exec(head.toString("utf8")) ?? TRAILING_REQUEST_ID.exec(tail.toString("utf8"));
+  if (!match?.[1]) return undefined;
+  try {
+    const id = JSON.parse(match[1]);
+    return isString(id) || typeof id === "number" ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const send = Effect.fn("McpOAuthProxy.send")(function* (
   target: McpOAuthProxyTarget,
   token: string,
   requestHeaders: IncomingHttpHeaders,
   method: string,
-  body: Buffer | null,
+  body: Buffer<ArrayBuffer> | null,
   controller: AbortController,
 ): Effect.fn.Return<Response, McpOperationError> {
   const headers = yield* mcpSync(() => upstreamHeaders(target, token, requestHeaders));
@@ -790,7 +869,12 @@ const send = Effect.fn("McpOAuthProxy.send")(function* (
   for (let hop = 0; ; hop += 1) {
     const answer = yield* upstreamFetch(
       url,
-      { method, headers, ...(body ? { body: new Uint8Array(body) } : {}), redirect: "manual" },
+      {
+        method,
+        headers,
+        ...(body ? { body } : {}),
+        redirect: "manual",
+      },
       controller,
       method === "POST" ? POST_HEADER_TIMEOUT_MS : OTHER_HEADER_TIMEOUT_MS,
     );
