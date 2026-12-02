@@ -129,7 +129,7 @@ type DialogStart = "chat" | "agent";
 export function TelegramIntegrationPanel(props: TelegramIntegrationPanelProps) {
   const { t, format } = useText();
   const orchestrator = () => telegramOrchestrator(props.connections, props.agents);
-  const addsAgent = untrack(() => props.setup === true && orchestrator() === null);
+  const addsAgent = untrack(() => props.setup === true && props.connections.length > 0 && orchestrator() === null);
   const [dialogOpen, setDialogOpen] = createSignal(addsAgent);
   const [dialogStart, setDialogStart] = createSignal<DialogStart>(addsAgent ? "agent" : "chat");
   const [disconnecting, setDisconnecting] = createSignal<MessagingConnection | null>(null);

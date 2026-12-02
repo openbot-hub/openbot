@@ -238,7 +238,7 @@ type DialogStart = "number" | "agent";
 export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
   const { t, format } = useText();
   const orchestrator = () => whatsappOrchestrator(props.connections, props.agents);
-  const addsAgent = untrack(() => props.setup === true && orchestrator() === null);
+  const addsAgent = untrack(() => props.setup === true && props.connections.length > 0 && orchestrator() === null);
   const [dialogOpen, setDialogOpen] = createSignal(addsAgent);
   const [dialogStart, setDialogStart] = createSignal<DialogStart>(addsAgent ? "agent" : "number");
   const [disconnecting, setDisconnecting] = createSignal<MessagingConnection | null>(null);
