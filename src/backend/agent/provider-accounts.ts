@@ -441,7 +441,10 @@ export class ProviderAccounts {
           return yield* login.done;
         }
         const loginClient = this.#host.loginClient?.bind(this.#host);
-        if (loginClient && command.pageFromAppServerOn?.includes(process.platform))
+        const pageFromAppServer =
+          command.pageFromAppServerOn?.includes(process.platform) ||
+          (onHost && command.hostPageFromAppServerOn?.includes(process.platform));
+        if (loginClient && pageFromAppServer)
           return yield* signInCodexAccountWithAppServer(
             () => loginClient(provider, cli, this.environment(account)),
             openExternal,

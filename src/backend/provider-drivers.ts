@@ -187,6 +187,7 @@ interface ProviderCliCommand {
   readonly acpLogout?: true | AcpExtensionMethod;
   readonly pageByOpenBotOn?: readonly NodeJS.Platform[];
   readonly pageFromAppServerOn?: readonly NodeJS.Platform[];
+  readonly hostPageFromAppServerOn?: readonly NodeJS.Platform[];
   readonly failureText?: (output: string) => string | null;
 }
 
@@ -909,6 +910,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         env: () => ({}),
         timeoutMs: CLI_LOGIN_TIMEOUT_MS,
         pageFromAppServerOn: ["win32"],
+        hostPageFromAppServerOn: ["darwin"],
       },
       codeSignIn: {
         flow: "device",
