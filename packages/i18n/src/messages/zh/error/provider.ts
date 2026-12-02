@@ -567,9 +567,9 @@ export const messages = {
   "error.provider.modelServiceRefusedReason":
     "模型服务拒绝了该请求：{reason}。请选择其他模型，或在该服务中检查你对此模型的访问权限。",
   "error.provider.openrouterGuardrailBlocked":
-    "OpenRouter 的提示注入防护拦截了此请求。你的密钥可以使用。在 openrouter.ai 上，把 Prompt injection detection 设为 Flag 或 Off。此对话保留了被拦截的文本，所以请点击消息框旁边的 +，然后选择新对话。",
+    "OpenRouter 的提示注入防护拦截了此请求。你的密钥可以使用。在 openrouter.ai 上，把 Prompt injection detection 设为 Flag 或 Off。此聊天保留了被拦截的文本，所以请在助手的设置中开始新聊天。",
   "error.provider.openrouterGuardrailBlockedPatterns":
-    "OpenRouter 的提示注入防护拦截了此请求。你的密钥可以使用。在 openrouter.ai 上，把 Prompt injection detection 设为 Flag 或 Off。此对话保留了被拦截的文本，所以请点击消息框旁边的 +，然后选择新对话。\n模式：{patterns}",
+    "OpenRouter 的提示注入防护拦截了此请求。你的密钥可以使用。在 openrouter.ai 上，把 Prompt injection detection 设为 Flag 或 Off。此聊天保留了被拦截的文本，所以请在助手的设置中开始新聊天。\n模式：{patterns}",
   "error.provider.messageTooLarge": "OpenBot 停止了 {provider}，因为它发送了超过 {limit} MB 的消息。",
   "error.provider.customAgentIdInvalid": "助手 ID 必须由小写字母、数字或 `-` 组成，且不能是内置服务商的 ID。",
   "error.provider.customAgentEnvInvalid":
