@@ -4983,6 +4983,7 @@ export class TurnLifecycle {
     item: ThreadItem,
     completed: boolean,
   ) {
+    if (!completed && this.#endedTurns.has(turnId)) return;
     if (isString(item.id)) this.#lastTurnItems.set(turnId, item.id);
     if (item.type === "userMessage") this.#retriedAnswers.delete(turnId);
     const usage = completed ? toolUsage(item) : null;
@@ -5029,7 +5030,6 @@ export class TurnLifecycle {
       if (reply) this.#showFinishedReply(reply);
     }
     if (item.type !== "agentMessage" || !isString(item.id)) return;
-    if (!completed && this.#endedTurns.has(turnId)) return;
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
     let message =
       this.#heldQuietAnswers.get(turnId)?.get(item.id)?.message ??
