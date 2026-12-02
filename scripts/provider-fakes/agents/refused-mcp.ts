@@ -9,7 +9,10 @@ const REFUSAL = {
   },
 };
 
+const OTHER_FAILURE = { code: -32603, message: "Internal error", data: { details: "The gateway is not ready." } };
+
 const http = process.env.FAKE_HTTP;
+const failure = process.env.FAKE_ERROR === "other" ? OTHER_FAILURE : REFUSAL;
 const mcpCapabilities = http === "omit" ? undefined : { http: http === "true", sse: false };
 
 let sessions = 0;
@@ -20,7 +23,11 @@ const session: AcpHandler = (request, peer) => {
   const refused = servers.length > 0;
   logEntry({ event: "open", method: request.method, servers: servers.length, sessionId, refused });
   if (refused) {
-    peer.fail(request, REFUSAL);
+    peer.fail(request, failure);
+    return;
+  }
+  if (request.method !== "session/new" && process.env.FAKE_SESSIONS === "lost") {
+    peer.fail(request, { code: -32002, message: `Session not found: ${sessionId}` });
     return;
   }
   if (request.method === "session/new") {

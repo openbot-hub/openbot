@@ -302,6 +302,7 @@
     "test:github-agent-access": "bun scripts/github-agent-access-e2e.ts",
     "test:mcp-member-access": "bun scripts/mcp-member-access-e2e.ts",
     "test:sign-in-relay-replay": "bun scripts/sign-in-relay-replay-e2e.ts",
+    "test:acp-refused-mcp": "bun scripts/acp-refused-mcp-servers-e2e.ts",
     "test:acp-mcp-shared-token": "bun scripts/acp-mcp-shared-token-e2e.ts",
     "test:acp-permission-stop-waiting": "bun scripts/acp-permission-stop-waiting-e2e.ts",
     "test:acp-turn-stall": "bun scripts/acp-turn-stall-e2e.ts && bun scripts/kiro-open-step-stall-e2e.ts",
