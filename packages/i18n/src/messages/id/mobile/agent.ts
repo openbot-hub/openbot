@@ -190,6 +190,8 @@ export const messages = {
   "mobile.agent.record.saveFailed": "Gagal menyimpan perubahan. Coba lagi.",
   "mobile.agent.record.testFailed": "Gagal memulai uji coba.",
   "mobile.agent.record.memory": "Memori",
+  "mobile.agent.record.memoryTooLong":
+    "Persingkat memori menjadi {limit} karakter, atau bagi menjadi beberapa memori. Memori yang lebih panjang tidak disimpan.",
   "mobile.agent.record.deleteMemoryTitle": "Hapus memori?",
   "mobile.agent.record.deleteMemoryBody": "Memori ini akan dihapus.",
   "mobile.agent.record.deleteMemory": "Hapus memori",
