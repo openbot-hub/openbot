@@ -999,7 +999,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const offered = options.deepLinkRedirectUrl?.() ?? null;
     const hosted = offered !== null && isMcpSignInReturnUrl(offered);
     this.#offeredRedirectUrl = hosted || unanswered === first || unanswered === own ? offered : null;
-    this.#deepLinkUnanswered = !hosted && unanswered !== undefined && unanswered === offered;
+    this.#deepLinkUnanswered = !hosted && unanswered === offered;
   }
 
   readonly #localhostRedirectUrl: string | null;
@@ -1337,10 +1337,10 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const first = this.#firstRedirectUrl();
     const firstNames = [first, localhostRedirectUrl(first)];
     const ownNames = first === this.#options.redirectUrl ? [] : [this.#options.redirectUrl, localhost];
-    const unanswered = this.#options.unansweredRedirectUrl;
-    const numericUnanswered = unanswered === first || unanswered === this.#options.redirectUrl;
-    const loopbackNames = numericUnanswered ? [...firstNames].reverse() : firstNames;
-    const names = deepLink && sent === deepLink ? [...loopbackNames, ...ownNames] : [this.#otherRedirectName(sent)];
+    const names =
+      deepLink && sent === deepLink
+        ? [localhostRedirectUrl(first), first, ...ownNames]
+        : [this.#otherRedirectName(sent)];
     if (sent && firstNames.includes(sent)) names.push(...ownNames);
     return names
       .filter((name) => name !== null)
