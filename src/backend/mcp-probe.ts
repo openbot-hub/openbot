@@ -458,6 +458,7 @@ interface McpChallenge {
   keyOnly?: boolean;
   insufficientScope?: boolean;
   scope?: string | null;
+  cookieCheck?: boolean;
   url: string;
 }
 
@@ -594,6 +595,7 @@ function describeProbeFailure(
     const described = describeSignInChallenge(config.url, challenge.url, signInPlace);
     if (described) return described;
   }
+  if (challenge?.cookieCheck && status === challenge.status) return sourceText("error.backend.mcpServerCookieCheck");
   const signInFailed = signIn?.exchangeFailed() || signIn?.registrationFailed();
   return describeMcpError(error, config, (signInFailed && signIn?.signInServerHost()) || mcpServerHost(config));
 }
@@ -1032,9 +1034,30 @@ function challengeRecordingFetch(
         resourceMetadata: /\bresource_metadata\s*=/iu.test(challenge),
         url: response.url || input.toString(),
       });
+    } else if (redirectsHereWithCookie(response, input)) {
+      onChallenge({
+        status: response.status,
+        bearer: false,
+        resourceMetadata: false,
+        cookieCheck: true,
+        url: input.toString(),
+      });
     }
     return response;
   };
+}
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+function redirectsHereWithCookie(response: Response, requested: string | URL): boolean {
+  const location = response.headers.get("location");
+  if (!REDIRECT_STATUSES.has(response.status) || location === null) return false;
+  if (response.headers.getSetCookie().length === 0 || !URL.canParse(location, requested)) return false;
+  const from = new URL(requested);
+  const to = new URL(location, from);
+  from.hash = "";
+  to.hash = "";
+  return from.href === to.href;
 }
 
 function botProtectionRefusingFetch(fetchFn: FetchLike): FetchLike {
