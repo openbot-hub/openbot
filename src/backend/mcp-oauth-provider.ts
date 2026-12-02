@@ -996,10 +996,9 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     if (isOutlookMcpUrl(options.resource)) this.validateResourceURL = async () => undefined;
     this.#localhostRedirectUrl = localhostRedirectUrl(options.redirectUrl);
     const { unansweredRedirectUrl: unanswered, firstRedirectUrl: first, redirectUrl: own } = options;
-    const loopbackNames = [first, localhostRedirectUrl(first), own, this.#localhostRedirectUrl];
     const offered = options.deepLinkRedirectUrl?.() ?? null;
     const hosted = offered !== null && isMcpSignInReturnUrl(offered);
-    this.#offeredRedirectUrl = hosted || (unanswered && loopbackNames.includes(unanswered)) ? offered : null;
+    this.#offeredRedirectUrl = hosted || unanswered === first || unanswered === own ? offered : null;
     this.#deepLinkUnanswered = !hosted && unanswered !== undefined && unanswered === offered;
   }
 
@@ -1338,7 +1337,9 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const first = this.#firstRedirectUrl();
     const firstNames = [first, localhostRedirectUrl(first)];
     const ownNames = first === this.#options.redirectUrl ? [] : [this.#options.redirectUrl, localhost];
-    const loopbackNames = this.#options.unansweredRedirectUrl === first ? [...firstNames].reverse() : firstNames;
+    const unanswered = this.#options.unansweredRedirectUrl;
+    const numericUnanswered = unanswered === first || unanswered === this.#options.redirectUrl;
+    const loopbackNames = numericUnanswered ? [...firstNames].reverse() : firstNames;
     const names = deepLink && sent === deepLink ? [...loopbackNames, ...ownNames] : [this.#otherRedirectName(sent)];
     if (sent && firstNames.includes(sent)) names.push(...ownNames);
     return names
