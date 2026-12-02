@@ -370,7 +370,6 @@ export class QueueControls {
               answeredRoutine: this.#drain.answeredRoutine(context.delivery),
               followsUpOwnAnswer: this.#mailbox.followsUpOwnAnswer(context.delivery),
               repeatsHandledResult: this.#mailbox.answersHandledRequest(input.deliveryId),
-              channelReturn: this.#mailbox.isChannelReturn(context.delivery),
               taskReport: this.#drain.taskReport(context),
               taskReportWaiting: this.#drain.taskReportWaiting(context),
               tags: this.#hooks.tagReferences(agent.id, publicThreadId),
