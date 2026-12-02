@@ -128,6 +128,7 @@ import { createFirstTaskArrival } from "./first-task-arrival";
 import { GoogleAppsStopChatCard } from "./GoogleAppsStopChatCard";
 import { MarketplaceSuggestionChatCard, marketplaceSuggestionKnown } from "./MarketplaceSuggestionChatCard";
 import { McpSignInChatCard } from "./McpSignInChatCard";
+import { conversationMacAppsUnavailable } from "./marketplace-app-state";
 import { useMessageBackdropAction, watchAgentBackdrops } from "./message-backdrop";
 import { createMessageImageFiles, decodedPath } from "./message-image-files";
 import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
@@ -1510,6 +1511,7 @@ export function ConversationTimeline() {
                                             appId={suggestion().appId}
                                             connectors={props.connectors}
                                             mcpServers={mcpServers()}
+                                            macAppsUnavailable={conversationMacAppsUnavailable(props)}
                                             onOpenMarketplaceApp={props.onOpenMarketplaceApp}
                                           />
                                         )}

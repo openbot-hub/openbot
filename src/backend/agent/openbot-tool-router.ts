@@ -778,6 +778,7 @@ export interface OpenBotToolRouterOptions {
   marketplaceAppServer?: ((appId: string) => MarketplaceAppServer | null) | undefined;
   listedMarketplaceApps?: (() => readonly string[]) | undefined;
   loadMarketplaceApps?: (() => Effect.Effect<void>) | undefined;
+  marketplaceAppNeedsMac?: ((appId: string) => boolean) | undefined;
   githubConnected?: (() => boolean) | undefined;
   threadMissesGitHub?: ((threadId: string) => boolean) | undefined;
   withholdsGitHub?: ((agentId: string) => boolean) | undefined;
@@ -913,6 +914,7 @@ export class OpenBotToolRouter {
   readonly #marketplaceAppServer: (appId: string) => MarketplaceAppServer | null;
   readonly #listedMarketplaceApps: () => readonly string[];
   readonly #loadMarketplaceApps: () => Effect.Effect<void>;
+  readonly #marketplaceAppNeedsMac: (appId: string) => boolean;
   readonly #githubConnected: () => boolean;
   readonly #threadMissesGitHub: (threadId: string) => boolean;
   readonly #withholdsGitHub: (agentId: string) => boolean;
@@ -1009,6 +1011,7 @@ export class OpenBotToolRouter {
     this.#marketplaceAppServer = options.marketplaceAppServer ?? (() => null);
     this.#listedMarketplaceApps = options.listedMarketplaceApps ?? (() => []);
     this.#loadMarketplaceApps = options.loadMarketplaceApps ?? (() => Effect.void);
+    this.#marketplaceAppNeedsMac = options.marketplaceAppNeedsMac ?? (() => false);
     this.#githubConnected = options.githubConnected ?? (() => false);
     this.#threadMissesGitHub = options.threadMissesGitHub ?? (() => false);
     this.#withholdsGitHub = options.withholdsGitHub ?? (() => false);
@@ -3770,10 +3773,16 @@ export class OpenBotToolRouter {
         return openBotToolResult({
           status: "not_found",
           app: args.app,
-          apps: appIds,
+          apps: appIds.filter((appId) => !this.#marketplaceAppNeedsMac(appId)),
           next: "Marketplace has no app with this name. Call this again only with a listed name for the same service, such as brave-search for Brave. Otherwise say that Marketplace has no app for it, and do not mention a card or an install.",
         });
       }
+      if (this.#marketplaceAppNeedsMac(args.app))
+        return openBotToolResult({
+          status: "needs_mac",
+          app: args.app,
+          next: "This app works only on a Mac that runs OpenBot, and this server is not a Mac, so no card shows and nobody can connect it here. Do not mention a card or an install. When you can do the task now another way, such as with the browser or the shell, do it. Otherwise tell the user in plain words that this app works only on a Mac that runs OpenBot.",
+        });
       if (args.app === "github" && this.#withholdsGitHub(senderAgentId))
         return openBotToolResult({
           status: "not_for_you",
