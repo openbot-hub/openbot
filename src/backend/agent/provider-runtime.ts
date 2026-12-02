@@ -1003,7 +1003,12 @@ export class ProviderRuntime implements ProviderPort {
         ),
       );
       this.#cliSources.set(provider, cli);
-      if (passedOver) this.#passedOverClis.set(provider, passedOver);
+      const offeredCopy =
+        passedOver ??
+        (cliProvider === "opencode" && this.#installedChosen.has(cliProvider) && unusedCopyVersion
+          ? { source: "managed" as const, version: unusedCopyVersion }
+          : null);
+      if (offeredCopy) this.#passedOverClis.set(provider, offeredCopy);
       else this.#passedOverClis.delete(provider);
       if (unusedCopyVersion) this.#unusedCopyVersions.set(provider, unusedCopyVersion);
       else this.#unusedCopyVersions.delete(provider);
@@ -4843,9 +4848,10 @@ export class ProviderRuntime implements ProviderPort {
                   if (
                     stage === "initialize" &&
                     !isOpenCodeInternalFailure(failed) &&
-                    this.#copyCanReplace(provider, cli)
+                    this.#copyCanReplace(provider, cli) &&
+                    !disposed()
                   )
-                    this.#scheduleStartRetry(provider, !disposed());
+                    this.#scheduleRestart(provider, 5_000 * 2 ** ((this.#startFailures.get(provider) ?? 1) - 1), true);
                 }
               }
               if (provider === "opencode" && isOpenCodeInternalFailure(failed)) {
