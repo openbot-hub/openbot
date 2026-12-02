@@ -14,6 +14,7 @@ export const messages = {
   "status.agent.mcpConsentDeclineDetail": "L’accès reste bloqué.",
   "status.agent.claudeWriteOutside":
     "Écrire {path}, hors de l’espace de travail de l’agent, du dossier partagé et des dossiers temporaires.",
+  "status.agent.claudeWrite": "Modifier le fichier {path}.",
   "status.agent.contextCleared": "Contexte effacé. Une nouvelle discussion commence ici.",
   "status.agent.instructionsChanged": "A mis à jour ses instructions",
   "status.agent.modelSwitchedForLimit": "Limite d’utilisation atteinte. Passage à {model}.",

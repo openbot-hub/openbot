@@ -156,6 +156,7 @@ export interface AgentSettingsPanelProps {
   working: boolean;
   autoApprove?: boolean | undefined;
   onUpdatePermissions?: ((input: UpdateAgentAdminSettingsInput) => Promise<void>) | undefined;
+  claudeAsksFirst?: boolean;
   computerUseEditable?: boolean;
   automationEditable?: boolean;
   newChatEditable?: boolean;
@@ -1503,7 +1504,14 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 <SettingsLinkGroup inset class="agent-settings-runtime-rows">
                   <Select<AgentPermissionLevel>
                     class="agent-settings-runtime-select"
-                    options={[...agentPermissionLevels(knownProvider(), currentPermission(), workspaceAvailable())]}
+                    options={[
+                      ...agentPermissionLevels(
+                        knownProvider(),
+                        currentPermission(),
+                        workspaceAvailable(),
+                        props.claudeAsksFirst === true,
+                      ),
+                    ]}
                     value={draft.permission}
                     onChange={(next) => {
                       if (!next || next === draft.permission) return;

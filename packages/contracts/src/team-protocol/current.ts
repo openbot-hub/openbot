@@ -461,6 +461,7 @@ export const TEAM_MEMBER_LEAVE_CAPABILITY = "member-leave-v1";
 export const TEAM_QUEUE_WINDOW_CAPABILITY = "queue-window-v1";
 export const AGENT_MEET_CAPABILITY = "agent-meet-v1";
 export const AGENT_MEET_RECOVERY_CAPABILITY = "agent-meet-recovery-v1";
+export const CLAUDE_ASK_FIRST_CAPABILITY = "claude-ask-first-v1";
 export {
   ACP_REGISTRY_CAPABILITY,
   AGENT_ACCESS_CAPABILITY,
@@ -1257,6 +1258,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY, V10],
   [GITHUB_AGENT_ACCESS_CAPABILITY, V10],
   [MEMBER_ACCOUNT_USAGE_CAPABILITY, V10],
+  [CLAUDE_ASK_FIRST_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

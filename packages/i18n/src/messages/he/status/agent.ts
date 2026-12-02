@@ -13,6 +13,7 @@ export const messages = {
   "status.agent.mcpConsentDecline": "לא לאשר",
   "status.agent.mcpConsentDeclineDetail": "הגישה תישאר חסומה.",
   "status.agent.claudeWriteOutside": "כתיבה אל {path}, מחוץ לסביבת העבודה של הסוכן, לתיקייה המשותפת ולתיקיות הזמניות.",
+  "status.agent.claudeWrite": "שינוי הקובץ {path}.",
   "status.agent.contextCleared": "ההקשר נוקה. צ'אט חדש מתחיל כאן.",
   "status.agent.instructionsChanged": "עדכן את ההוראות שלו",
   "status.agent.modelSwitchedForLimit": "הגעת למכסת השימוש. עבר אל {model}.",

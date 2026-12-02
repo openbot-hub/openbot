@@ -96,6 +96,7 @@ export function serverSupportsCapability(
       capability === "vault-v4" ||
       capability === "vault-v5" ||
       capability === "near-wallet-v1" ||
+      capability === "claude-ask-first-v1" ||
       capability === "browser-secret-vault-v1" ||
       capability === "vault-member-save-v1" ||
       capability === "provider-host-sign-in-v1" ||

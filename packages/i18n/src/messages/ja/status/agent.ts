@@ -14,6 +14,7 @@ export const messages = {
   "status.agent.mcpConsentDeclineDetail": "アクセスはブロックされたままです。",
   "status.agent.claudeWriteOutside":
     "{path} に書き込みます。これはエージェントのワークスペース、共有フォルダー、一時フォルダーの外です。",
+  "status.agent.claudeWrite": "ファイル {path} を変更します。",
   "status.agent.contextCleared": "コンテキストを消去しました。ここから新しいチャットが始まります。",
   "status.agent.instructionsChanged": "指示を更新しました",
   "status.agent.modelSwitchedForLimit": "使用量の上限に達しました。{model} に切り替えました。",

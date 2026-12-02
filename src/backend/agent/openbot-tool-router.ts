@@ -2810,7 +2810,7 @@ export class OpenBotToolRouter {
   }
 
   #permissionLevels(agent: AgentSummary, current: AgentPermissionLevel): readonly AgentPermissionLevel[] {
-    return agentPermissionLevels(agent.provider, current, !workspaceOnlyUnavailable(agent.provider));
+    return agentPermissionLevels(agent.provider, current, !workspaceOnlyUnavailable(agent.provider), true);
   }
 
   #settingForCaller(summary: SettingLinkSummary, callerId: string): SettingLinkSummary {
