@@ -48,8 +48,8 @@ export const messages = {
     other: "{count} bestanden worden overgeslagen, omdat hun namen volledige computerpaden zijn.",
   },
   "error.import.fullPathSkillsSkipped": {
-    one: "{name}: {count} skill wordt overgeslagen, omdat de mapnaam een volledig computerpad is.",
-    other: "{name}: {count} skills worden overgeslagen, omdat hun mapnamen volledige computerpaden zijn.",
+    one: "{name}: {count} vaardigheid wordt overgeslagen, omdat de mapnaam een volledig computerpad is.",
+    other: "{name}: {count} vaardigheden worden overgeslagen, omdat hun mapnamen volledige computerpaden zijn.",
   },
   "error.import.onlyFullPaths":
     "Alle bestandsnamen in de export zijn volledige computerpaden, dus er kan niets worden geïmporteerd. Maak de export opnieuw met de OpenBot-exportagent.",
