@@ -1518,7 +1518,7 @@ export const messages = {
     "Ou utilisez une clé d’API Anthropic. Elle fonctionne sans forfait Claude. Anthropic facture chaque requête à la clé.",
   "mobile.server.providers.claudePlanHint": "La connexion à Claude demande un forfait Claude qui inclut Claude Code.",
   "mobile.server.providers.museKeyInUse":
-    "Muse utilise cette clé, pas votre connexion. Pour utiliser votre connexion, supprimez la clé.",
+    "Muse Code utilise cette clé, pas votre connexion. Pour utiliser votre connexion, supprimez la clé.",
   "mobile.server.providers.sectionUse": "Utilisation",
   "mobile.server.providers.useProvider": "Utiliser {name}",
   "mobile.server.providers.turnOnToUse": "Activez {name} pour l'utiliser.",

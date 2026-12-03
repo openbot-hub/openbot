@@ -1728,7 +1728,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.providers.claudeKeyAlternative":
     "Or use an Anthropic API key. It works without a Claude plan. Anthropic bills each request to the key.",
   "mobile.server.providers.claudePlanHint": "A Claude sign-in needs a Claude plan that includes Claude Code.",
-  "mobile.server.providers.museKeyInUse": "Muse uses this key, not your sign-in. To use your sign-in, remove the key.",
+  "mobile.server.providers.museKeyInUse":
+    "Muse Code uses this key, not your sign-in. To use your sign-in, remove the key.",
   "mobile.server.providers.sectionUse": "Use",
   "mobile.server.providers.useProvider": "Use {name}",
   "mobile.server.providers.turnOnToUse": "Turn {name} on to use it.",

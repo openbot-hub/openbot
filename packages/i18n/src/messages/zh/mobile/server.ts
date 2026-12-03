@@ -1392,7 +1392,7 @@ export const messages = {
   "mobile.server.providers.claudeKeyAlternative":
     "或使用 Anthropic API 密钥。没有 Claude 套餐也能用，Anthropic 按密钥对每个请求计费。",
   "mobile.server.providers.claudePlanHint": "登录 Claude 需要包含 Claude Code 的 Claude 套餐。",
-  "mobile.server.providers.museKeyInUse": "Muse 使用此密钥，而不是你的登录。要使用你的登录，请移除该密钥。",
+  "mobile.server.providers.museKeyInUse": "Muse Code 使用此密钥，而不是你的登录。要使用你的登录，请移除该密钥。",
   "mobile.server.providers.sectionUse": "使用",
   "mobile.server.providers.useProvider": "使用 {name}",
   "mobile.server.providers.turnOnToUse": "请先开启 {name} 才能使用。",

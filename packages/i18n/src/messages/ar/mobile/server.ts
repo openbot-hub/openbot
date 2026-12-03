@@ -1816,7 +1816,7 @@ export const messages = {
     "أو استخدم مفتاح Anthropic API. يعمل بدون خطة Claude، وتحتسب Anthropic كل طلب على المفتاح.",
   "mobile.server.providers.claudePlanHint": "يحتاج تسجيل الدخول إلى Claude إلى خطة Claude تتضمن Claude Code.",
   "mobile.server.providers.museKeyInUse":
-    "يستخدم Muse هذا المفتاح، لا تسجيل دخولك. لاستخدام تسجيل الدخول، أزل المفتاح.",
+    "يستخدم Muse Code هذا المفتاح، لا تسجيل دخولك. لاستخدام تسجيل الدخول، أزل المفتاح.",
   "mobile.server.providers.sectionUse": "الاستخدام",
   "mobile.server.providers.useProvider": "استخدام {name}",
   "mobile.server.providers.turnOnToUse": "شغّل {name} لاستخدامه.",

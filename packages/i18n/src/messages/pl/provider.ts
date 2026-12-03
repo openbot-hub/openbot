@@ -163,7 +163,7 @@ export const messages = {
   "provider.picker.endpointModelsInCustom": "{name} obsługuje Twoje własne endpointy. Ich modele są na karcie Własny.",
   "provider.picker.showCustomModels": "Pokaż modele",
   "provider.picker.museNoModels":
-    "Muse nie wysłał żadnych modeli dla tego konta. Muse może być niedostępny w kraju, w którym działa ten agent. Wybierz model innego dostawcy.",
+    "Muse Code nie wysłał żadnych modeli dla tego konta. Muse Code może być niedostępny w kraju, w którym działa ten agent. Wybierz model innego dostawcy.",
   "provider.picker.customEmpty":
     "Dodaj endpoint zgodny z OpenAI – serwer modeli na tym komputerze lub dowolną usługę z bazowym adresem URL i kluczem.",
   "provider.picker.customPending":
@@ -206,8 +206,8 @@ export const messages = {
   "provider.effort.ultra": "Ultra",
   "provider.effort.persistent": "Wytrwały",
 
-  "provider.museKey.title": "Klucz API Meta dla Muse",
-  "provider.museKey.description": "Zapisz klucz API Meta na hoście lub zaloguj się przez Muse CLI.",
+  "provider.museKey.title": "Klucz API Meta dla Muse Code",
+  "provider.museKey.description": "Zapisz klucz API Meta na hoście lub zaloguj się przez Muse Code CLI.",
   "provider.museKey.label": "Klucz API Meta",
   "provider.geminiKey.title": "Klucz API Gemini",
   "provider.geminiKey.description":
@@ -345,7 +345,7 @@ export const messages = {
     "Albo użyj klucza API Anthropic. Działa bez planu Claude. Anthropic nalicza opłatę za każde żądanie na klucz.",
   "provider.settings.claudePlanHint": "Logowanie do Claude wymaga planu Claude, który obejmuje Claude Code.",
   "provider.settings.museKeyInUse":
-    "Muse używa tego klucza, a nie Twojego logowania. Aby używać logowania, usuń klucz.",
+    "Muse Code używa tego klucza, a nie Twojego logowania. Aby używać logowania, usuń klucz.",
   "provider.settings.versionInstalledByUser": "{version} · zainstalowana przez Ciebie",
   "provider.settings.versionDownloaded": "{version} · pobrana przez OpenBot",
   "provider.settings.otherVersionInstalledByUser": "Nieużywana: {version} · zainstalowana przez Ciebie",

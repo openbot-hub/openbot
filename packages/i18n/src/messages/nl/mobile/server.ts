@@ -1472,7 +1472,7 @@ export const messages = {
     "Of gebruik een Anthropic-API-sleutel. Die werkt zonder Claude-abonnement. Anthropic rekent elke aanvraag af op de sleutel.",
   "mobile.server.providers.claudePlanHint": "Voor aanmelden bij Claude is een Claude-abonnement met Claude Code nodig.",
   "mobile.server.providers.museKeyInUse":
-    "Muse gebruikt deze sleutel, niet je login. Verwijder de sleutel om je login te gebruiken.",
+    "Muse Code gebruikt deze sleutel, niet je login. Verwijder de sleutel om je login te gebruiken.",
   "mobile.server.providers.sectionUse": "Gebruik",
   "mobile.server.providers.useProvider": "{name} gebruiken",
   "mobile.server.providers.turnOnToUse": "Zet {name} aan om het te gebruiken.",

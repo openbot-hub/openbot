@@ -137,7 +137,7 @@ export const messages = {
   "provider.picker.endpointModelsInCustom": "{name} ใช้งานปลายทางแบบกำหนดเองของคุณ โมเดลของปลายทางเหล่านี้อยู่ในแท็บ กำหนดเอง",
   "provider.picker.showCustomModels": "แสดงโมเดล",
   "provider.picker.museNoModels":
-    "Muse ไม่ได้ส่งโมเดลมาสำหรับบัญชีนี้ Muse อาจไม่มีให้บริการในประเทศที่เอเจนต์นี้ทำงาน เลือกโมเดลจากผู้ให้บริการอื่น",
+    "Muse Code ไม่ได้ส่งโมเดลมาสำหรับบัญชีนี้ Muse Code อาจไม่มีให้บริการในประเทศที่เอเจนต์นี้ทำงาน เลือกโมเดลจากผู้ให้บริการอื่น",
   "provider.picker.customEmpty":
     "เพิ่มปลายทางที่เข้ากันได้กับ OpenAI — เซิร์ฟเวอร์โมเดลบนคอมพิวเตอร์เครื่องนี้ หรือบริการใดก็ได้ที่มี URL หลักและคีย์",
   "provider.picker.customPending": "ยังไม่ได้โหลดโมเดลของปลายทางของคุณ ผู้ให้บริการจะอ่านโมเดลหลังจากงานปัจจุบันหยุด",
@@ -178,8 +178,8 @@ export const messages = {
   "provider.effort.max": "สูงสุด",
   "provider.effort.ultra": "อัลตรา",
   "provider.effort.persistent": "ต่อเนื่อง",
-  "provider.museKey.title": "คีย์ API ของ Meta สำหรับ Muse",
-  "provider.museKey.description": "บันทึกคีย์ API ของ Meta บนโฮสต์ หรือใช้ Muse CLI เพื่อลงชื่อเข้าใช้",
+  "provider.museKey.title": "คีย์ API ของ Meta สำหรับ Muse Code",
+  "provider.museKey.description": "บันทึกคีย์ API ของ Meta บนโฮสต์ หรือใช้ Muse Code CLI เพื่อลงชื่อเข้าใช้",
   "provider.museKey.label": "คีย์ API ของ Meta",
   "provider.geminiKey.title": "คีย์ API ของ Gemini",
   "provider.geminiKey.description":
@@ -351,7 +351,7 @@ export const messages = {
   "provider.settings.claudeKeyAlternative":
     "หรือใช้คีย์ API ของ Anthropic ซึ่งใช้ได้โดยไม่ต้องมีแพ็กเกจ Claude และ Anthropic เรียกเก็บเงินแต่ละคำขอกับคีย์",
   "provider.settings.claudePlanHint": "การลงชื่อเข้าใช้ Claude ต้องมีแพ็กเกจ Claude ที่รวม Claude Code",
-  "provider.settings.museKeyInUse": "Muse ใช้คีย์นี้ ไม่ใช่การลงชื่อเข้าใช้ของคุณ หากต้องการใช้การลงชื่อเข้าใช้ ให้ลบคีย์",
+  "provider.settings.museKeyInUse": "Muse Code ใช้คีย์นี้ ไม่ใช่การลงชื่อเข้าใช้ของคุณ หากต้องการใช้การลงชื่อเข้าใช้ ให้ลบคีย์",
   "provider.settings.addKey": "เพิ่มคีย์",
   "provider.settings.changeKey": "เปลี่ยนคีย์",
   "provider.settings.runtime": "รันไทม์",
