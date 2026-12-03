@@ -30,6 +30,7 @@ type TestHooks = Partial<
     | "routineThread"
     | "forkRun"
     | "checkScriptSkips"
+    | "queueHold"
   >
 >;
 
@@ -85,7 +86,7 @@ const defaultProfile = {
 interface ProfileOptions {
   profile?: typeof defaultProfile;
   newAgent?: boolean;
-  hooks?: Pick<TestHooks, "emit" | "redactMcp">;
+  hooks?: Pick<TestHooks, "emit" | "redactMcp" | "queueHold">;
 }
 
 export async function openFixture(root: string, options: ProfileOptions = {}) {

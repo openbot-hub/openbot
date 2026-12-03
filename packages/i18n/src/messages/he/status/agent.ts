@@ -20,6 +20,13 @@ export const messages = {
   "status.agent.modelReturnedAfterLimit": "מכסת השימוש התאפסה. חזר אל {model}.",
   "status.agent.modelTriedAfterLimit": "חזר אל {model} כדי לנסות שוב. הספק לא הראה אם מכסת השימוש התאפסה.",
   "status.agent.routineSkippedRunOpen": "דולגה ריצה: הריצה הקודמת עוד לא הסתיימה",
+  "status.agent.routineSkippedRunQueued": "דולגה ריצה: הריצה הקודמת עדיין ממתינה בתור",
+  "status.agent.routineSkippedRunWaitsOtherWork": "דולגה ריצה: הריצה הקודמת ממתינה לסיום עבודה אחרת של הסוכן",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "דולגה ריצה: הריצה הקודמת ממתינה לסיום מכסת השימוש",
+  "status.agent.routineSkippedRunWaitsSignIn": "דולגה ריצה: הריצה הקודמת ממתינה להתחברות לספק",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "דולגה ריצה: הריצה הקודמת ממתינה למשאבים פנויים במחשב שמריץ את OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "דולגה ריצה: הריצה הקודמת ממתינה להפעלת הספק",
   "status.agent.routineSkippedUsageLimit": "דולגה ריצה: הגעת למכסת השימוש",
   "status.agent.modelSwitchedForError": "שגיאת ספק. עבר אל {model}.",
   "status.agent.modelSwitchedForSpentBalance":

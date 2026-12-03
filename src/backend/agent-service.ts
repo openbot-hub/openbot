@@ -1330,8 +1330,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         routineThread: (agentId, routineId, routineName) => this.#tasks.routineThread(agentId, routineId, routineName),
         archiveFinishedRoutine: (agentId, taskId) => this.#tasks.archiveFinishedRoutine(agentId, taskId),
         waitThread: (agentId, taskId) => this.#tasks.waitThread(agentId, taskId),
-        queueHold: (agentId, taskId) =>
-          taskId === null ? this.#drain.ownChatHold(agentId) : this.#drain.taskHold(agentId, taskId),
+        queueHold: (agentId, taskId) => this.#drain.taskHold(agentId, taskId),
         endNoticeShown: (report) => this.#reportShown(report),
         checkScriptSkips: (run, checkScript) => {
           const agent = this.listAgents().find((entry) => entry.id === run.agentId);

@@ -22,6 +22,15 @@ export const messages = {
   "status.agent.modelTriedAfterLimit":
     "Tornato a {model} per riprovare. Il provider non indica se il limite di utilizzo è terminato.",
   "status.agent.routineSkippedRunOpen": "Saltata: l'ultima esecuzione non era finita",
+  "status.agent.routineSkippedRunQueued": "Saltata: l'ultima esecuzione è ancora in coda",
+  "status.agent.routineSkippedRunWaitsOtherWork":
+    "Saltata: l'ultima esecuzione attende che finisca altro lavoro dell'agente",
+  "status.agent.routineSkippedRunWaitsUsageLimit":
+    "Saltata: l'ultima esecuzione attende la fine del limite di utilizzo",
+  "status.agent.routineSkippedRunWaitsSignIn": "Saltata: l'ultima esecuzione attende un accesso al provider",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Saltata: l'ultima esecuzione attende capacità libera sul computer che esegue OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "Saltata: l'ultima esecuzione attende l'avvio del provider",
   "status.agent.routineSkippedUsageLimit": "Saltata: limite di utilizzo raggiunto",
   "status.agent.modelSwitchedForError": "Errore del provider. Passato a {model}.",
   "status.agent.modelSwitchedForSpentBalance":

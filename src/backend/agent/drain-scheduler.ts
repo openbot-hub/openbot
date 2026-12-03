@@ -106,7 +106,7 @@ const PROVIDER_MISSING_KEYS: ReadonlySet<string> = new Set([
   "error.provider.nativeMissing",
 ]);
 const TURN_START_GRACE_MS = 5 * 60_000;
-const OTHER_WORK_HOLDS: ReadonlySet<string> = new Set([
+export const OTHER_WORK_HOLDS: ReadonlySet<string> = new Set([
   "active-turn",
   "provider-turn",
   "one-turn",
@@ -570,7 +570,7 @@ export class DrainScheduler {
     return this.#heldBy({ agentId, taskId: null });
   }
 
-  taskHold(agentId: string, taskId: string): string | null {
+  taskHold(agentId: string, taskId: string | null): string | null {
     const lane = { agentId, taskId };
     if (!this.#mailbox.nextQueued(agentId, taskId)) return null;
     const heldByMachine = !this.#memory.mayDrain(agentId) || this.#slotWaiters.has(laneKey(lane));
