@@ -657,8 +657,7 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     place: `On a computer: ${SERVER_SETTINGS} > Permissions. To give a role to a member: Server settings > Members > the role menu beside the person's name > Roles. On the phone app: the server's Server settings > Permissions, and Members > the member > Roles.`,
     about:
       "Only the owner or an admin; a member asks the owner. Chooses which agents the members see and use: No access, Can view, Can chat or Can manage for each agent. An agent with no level under Everyone is Can manage for all members. A member gets the highest access of Everyone and of their roles; owners and admins can use all agents. To let a person use only one agent: under Everyone, select Add agents, choose all agents, also that one, with No access. This changes all members, so give the others a role for the agents that they need. Then select Create role, name it, select Add agents, choose the one agent with Can chat, and give the role to the person in Members. The person must have the server role Member, not Admin, and no role that gives other agents.",
-    words:
-      "permissions permission role roles member members everyone visibility visible see restrict limit client guest private only one no access can view chat manage",
+    words: "permissions permission role roles member members everyone visibility restrict client guest",
     foundWithoutServerWord: ["role", "roles", "permission", "permissions", "member", "members", "visibility"],
   },
   {
