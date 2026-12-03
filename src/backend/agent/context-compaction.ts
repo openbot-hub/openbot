@@ -148,6 +148,8 @@ function compactsWhenAsked(client: AgentClient, reason: AgentContextCompactionRe
 
 const UNKNOWN_CONTEXT = { usage: null, compaction: null } as const;
 
+export type CompactionStart = "started" | "providerUnavailable" | "sessionUnavailable" | "rejected";
+
 interface CompactionHold {
   agentId: string;
   client: AgentClient | null;
@@ -679,11 +681,10 @@ export class ContextCompaction {
     ) {
       if (budget?.phase === "requested") this.observeCompaction(threadId, "failed");
       this.#release(agentId, threadId);
-      return;
+      return "providerUnavailable" as const;
     }
     if (client.contextCompaction === "handoff") {
-      yield* this.#rotate(agentId, threadId, client);
-      return;
+      return yield* this.#rotate(agentId, threadId, client);
     }
     const adopt = this.#adoptPreparedSession;
     if (adopt && this.#background.ready(threadId)) {
@@ -701,7 +702,7 @@ export class ContextCompaction {
       );
       if (adopted) {
         this.#scheduleDrain(agentId);
-        return;
+        return "started" as const;
       }
     }
 
@@ -709,17 +710,17 @@ export class ContextCompaction {
     this.#compacting.set(threadId, hold);
     const runsInRequest = client.contextCompaction === "request";
 
-    yield* this.#loadSession(agentId, client, threadId)
+    return yield* this.#loadSession(agentId, client, threadId)
       .pipe(
         Effect.flatMap((loaded) => {
           if (this.#compacting.get(threadId) !== hold || this.#budgets.get(threadId) !== budget)
-            return Effect.succeed(false);
+            return Effect.succeed("rejected" as const);
           if (!loaded) {
             budget.lastCompactedTokens = budget.usedTokens;
             this.observeCompaction(threadId, "failed");
             this.#release(agentId, threadId);
             this.#scheduleDrain(agentId);
-            return Effect.succeed(false);
+            return Effect.succeed("sessionUnavailable" as const);
           }
           this.#armDeadline(agentId, threadId, client, runsInRequest ? this.#runTimeoutMs : this.#timeoutMs);
           return client
@@ -729,14 +730,14 @@ export class ContextCompaction {
               decodeRecordResponse,
               runsInRequest ? this.#runTimeoutMs : undefined,
             )
-            .pipe(Effect.as(true));
+            .pipe(Effect.as("started" as const));
         }),
       )
       .pipe(toContextCompactionFailed)
       .pipe(
-        Effect.tap((started) =>
+        Effect.tap((start) =>
           Effect.sync(() => {
-            if (started && client.contextCompaction === "request" && budget.phase === "requested") {
+            if (start === "started" && client.contextCompaction === "request" && budget.phase === "requested") {
               this.markCompacted(threadId);
               this.finish(agentId, threadId, "completed");
               this.#replayUsageWhileCompacting(threadId);
@@ -745,15 +746,16 @@ export class ContextCompaction {
         ),
         Effect.catch((failure) =>
           Effect.sync(() => {
-            if (budget.phase === "running" || budget.phase === "stopping") return;
+            if (budget.phase === "running" || budget.phase === "stopping") return "started" as const;
             const current = this.#compacting.get(threadId);
-            if (current && current !== hold) return;
+            if (current && current !== hold) return "rejected" as const;
             budget.lastCompactedTokens = budget.usedTokens;
             this.#emitError("context_compaction_failed", failure.cause, agentId);
             if (budget.phase === "requested") this.#countFailure(threadId, agentId);
             this.observeCompaction(threadId, "failed");
             this.#release(agentId, threadId);
             this.#scheduleDrain(agentId);
+            return "rejected" as const;
           }),
         ),
         Effect.onInterrupt(() =>
@@ -1042,6 +1044,7 @@ export class ContextCompaction {
     this.#release(agentId, threadId);
     this.#emitChanged();
     this.#scheduleDrain(agentId);
+    return next ? ("started" as const) : ("rejected" as const);
   });
 
   #armDeadline(agentId: string, threadId: string, client: AgentClient, ms: number): void {
