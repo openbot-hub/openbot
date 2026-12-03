@@ -133,6 +133,11 @@ const ENDPOINT_CONNECTION_FAILURE = {
   unknown: "error.provider.customEndpointUnreachable",
 } as const satisfies Record<AcpConnectionFailure, keyof SourceMessages>;
 
+function nextRetryTime(value: unknown): { nextRetryAt?: number } {
+  const time = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  return Number.isFinite(time) ? { nextRetryAt: time } : {};
+}
+
 function openCodeRetryUpdate(update: SessionUpdate, redact: (text: string) => string): AcpRetryUpdate | null {
   if (update.sessionUpdate !== "session_info_update" || !isRecord(update._meta)) return null;
   const retry = update._meta["opencode/retry"];
@@ -150,6 +155,7 @@ function openCodeRetryUpdate(update: SessionUpdate, redact: (text: string) => st
       rateLimitFailure: sourceText("error.provider.opencodeRateLimited", {
         detail: shownFailureDetail(redact(message)),
       }),
+      ...nextRetryTime(retry.nextRetryAt),
     };
   return { attempt, cause: cause === "serverError" && OPENCODE_OUT_OF_MEMORY.test(message) ? "outOfMemory" : cause };
 }

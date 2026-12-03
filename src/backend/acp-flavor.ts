@@ -49,6 +49,7 @@ export interface AcpRetryUpdate {
   readonly cause: AcpRetryCause;
   readonly connection?: AcpConnectionFailure;
   readonly rateLimitFailure?: string;
+  readonly nextRetryAt?: number;
 }
 
 export interface AcpReplyEvent {

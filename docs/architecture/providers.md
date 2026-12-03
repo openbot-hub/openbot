@@ -1663,7 +1663,8 @@ At each rate-limit retry the ACP client also sends `openbot/rateLimitRetry`. Whe
 model or a pooled account can take the turn, `TurnLifecycle` stops the OpenCode turn and moves its
 message to the backup with cause `rate_limit`, as it does for a Codex model at capacity (#21402).
 Before, the backup took over only after OpenCode's last attempt. With no backup that can take it,
-OpenCode keeps its retries.
+OpenCode keeps its retries, and the stall limit counts from the next try that OpenCode announces
+(`nextRetryAt`), so a long rate-limit wait does not end the turn as stalled.
 
 #### Text of two steps
 
