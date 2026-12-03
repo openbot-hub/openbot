@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { Effect } from "effect";
+import { type MacScreen, macScreenStaysLocked } from "./mac-screen-wake";
 
 const IDLE_RELEASE_MS = 600_000;
 const CAFFEINATE_PATH = "/usr/bin/caffeinate";
@@ -8,6 +10,7 @@ export type ReleaseDisplayHold = () => void;
 export interface ComputerUseDisplayAwakeOptions {
   turnRunning: () => boolean;
   hold: (ended: () => void) => ReleaseDisplayHold;
+  screen: MacScreen;
 }
 
 export function caffeinateDisplayHold(onError: (error: Error) => void) {
@@ -34,11 +37,14 @@ export class ComputerUseDisplayAwake {
     this.#options = options;
   }
 
-  noteToolCall(): void {
-    if (this.#releaseHold === null) this.#startHold();
+  noteToolCall(): Effect.Effect<void> | null {
+    const firstCall = this.#releaseHold === null;
+    if (firstCall) this.#startHold();
     if (this.#idleRelease) clearTimeout(this.#idleRelease);
     this.#idleRelease = setTimeout(() => this.release(), IDLE_RELEASE_MS);
     this.#idleRelease.unref?.();
+    if (!firstCall || !this.#options.screen.locked()) return null;
+    return Effect.asVoid(macScreenStaysLocked(this.#options.screen));
   }
 
   turnEnded(): void {
