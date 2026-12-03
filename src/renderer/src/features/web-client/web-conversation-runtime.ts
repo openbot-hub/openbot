@@ -479,6 +479,7 @@ export function createWebConversationRuntime(
       readSpreadsheetMedia: (input) => readWebSpreadsheetMedia(input),
       readSpreadsheetPreviewCell: (input) => readWebSpreadsheetPreviewCell(input),
       closeSpreadsheetPreview: (handleId) => closeWebSpreadsheetPreview(handleId),
+      listSharedDirectory: ({ path }) => remote.sharedDirectory(path),
       onAttachmentImport(listener) {
         listeners.add(listener);
         return () => {

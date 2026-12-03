@@ -789,7 +789,7 @@ import { routeWhatsAppWorkingMessage } from "./team-api/route-whatsapp-working-m
 import { routeWorkflowBuilder } from "./team-api/route-workflow-builder";
 import { routeWorkflowFolders } from "./team-api/route-workflow-folders";
 import { routeWorkflows } from "./team-api/route-workflows";
-import { routeWorkspaceDirectory } from "./team-api/route-workspace-directory";
+import { routeSharedDirectory, routeWorkspaceDirectory } from "./team-api/route-workspace-directory";
 import { type TeamSyncViewer, teamSyncCollections, teamSyncViewer } from "./team-api/sync-collections";
 import { SyncHub, type SyncHubViewer } from "./team-api/sync-hub";
 import {
@@ -2115,6 +2115,7 @@ export class TeamApiServer {
         (await routeSpreadsheetCells(context, { agents: this.#options.agents, hiddenAgentIds: hidden })) === "handled"
       )
         return;
+      if ((await routeSharedDirectory(context, this.#options.agents)) === "handled") return;
       if ((await routeConversationFiles(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeThreadMessageSearch(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeSideQuestion(context, this.#options.agents, hidden)) === "handled") return;

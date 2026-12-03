@@ -313,6 +313,49 @@ export const listWorkspaceDirectory = Effect.fn("Workspace.listWorkspaceDirector
     const inside = relative(workspaceRoot, path);
     return inside ? `./${encode(inside)}` : ".";
   };
+  const { entries, truncated } = yield* readDirectoryEntries(resolvedPath, mayAccess, pathFor);
+  const parent = dirname(resolvedPath);
+  return {
+    name: resolvedPath === workspaceRoot ? basename(agent.workspacePath) : basename(resolvedPath),
+    path: pathFor(resolvedPath),
+    root: agent.workspacePath,
+    parentPath:
+      resolvedPath === workspaceRoot || parent === resolvedPath || (!insideWorkspace && !mayAccess(parent))
+        ? null
+        : pathFor(parent),
+    entries,
+    truncated,
+  };
+});
+
+export const listSharedDirectory = Effect.fn("Workspace.listSharedDirectory")(function* (
+  sharedRootPath: string,
+  inputPath: string,
+): Effect.fn.Return<WorkspaceDirectory, AttachmentOperationError> {
+  const sharedRoot = yield* attachmentCall(() => realpath(sharedRootPath));
+  const resolvedPath = yield* attachmentCall(() => realpath(resolve(sharedPathFromInput(sharedRootPath, inputPath))));
+  const inside = (path: string) => path === sharedRoot || isWithin(sharedRoot, path);
+  if (!inside(resolvedPath)) return yield* refuse("outside", sourceText("error.backend.sharedFileOutside"));
+  const metadata = yield* attachmentCall(() => stat(resolvedPath));
+  if (!metadata.isDirectory())
+    return yield* refuse("not-directory", sourceText("error.backend.workspacePathNotDirectory"));
+  const pathFor = (path: string) => `Shared/${relative(sharedRoot, path).split(sep).join("/")}`;
+  const { entries, truncated } = yield* readDirectoryEntries(resolvedPath, inside, pathFor);
+  return {
+    name: basename(resolvedPath),
+    path: pathFor(resolvedPath),
+    root: sharedRootPath,
+    parentPath: resolvedPath === sharedRoot ? null : pathFor(dirname(resolvedPath)),
+    entries,
+    truncated,
+  };
+});
+
+const readDirectoryEntries = Effect.fn("Workspace.readDirectoryEntries")(function* (
+  resolvedPath: string,
+  mayFollow: (target: string) => boolean,
+  pathFor: (path: string) => string,
+): Effect.fn.Return<Pick<WorkspaceDirectory, "entries" | "truncated">, AttachmentOperationError> {
   const dirents = yield* attachmentCall(() => readdir(resolvedPath, { withFileTypes: true }));
   const links = new Map<string, Stats>();
   yield* Effect.forEach(
@@ -320,7 +363,7 @@ export const listWorkspaceDirectory = Effect.fn("Workspace.listWorkspaceDirector
     (entry) =>
       attachmentCall(async () => {
         const target = await realpath(join(resolvedPath, entry.name));
-        if (mayAccess(target)) links.set(entry.name, await stat(target));
+        if (mayFollow(target)) links.set(entry.name, await stat(target));
       }).pipe(Effect.ignore),
     { concurrency: 16, discard: true },
   );
@@ -353,15 +396,7 @@ export const listWorkspaceDirectory = Effect.fn("Workspace.listWorkspaceDirector
     },
     { concurrency: 16 },
   );
-  const parent = dirname(resolvedPath);
   return {
-    name: resolvedPath === workspaceRoot ? basename(agent.workspacePath) : basename(resolvedPath),
-    path: pathFor(resolvedPath),
-    root: agent.workspacePath,
-    parentPath:
-      resolvedPath === workspaceRoot || parent === resolvedPath || (!insideWorkspace && !mayAccess(parent))
-        ? null
-        : pathFor(parent),
     entries: shown.filter(
       (entry): entry is WorkspaceDirectoryEntry => entry !== null && entry.path.length <= INPUT_LIMITS.path,
     ),

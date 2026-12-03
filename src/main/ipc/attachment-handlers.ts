@@ -39,6 +39,10 @@ import {
   SPREADSHEET_CELLS_ROUTES,
 } from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
 import {
+  SHARED_DIRECTORY_CAPABILITY,
+  SHARED_DIRECTORY_ROUTES,
+} from "@openbot/contracts/team-protocol/shared-directory-v1";
+import {
   WORKSPACE_DIRECTORY_CAPABILITY,
   WORKSPACE_DIRECTORY_ROUTES,
 } from "@openbot/contracts/team-protocol/workspace-directory-v1";
@@ -105,6 +109,7 @@ export interface AttachmentIpcDependencies {
     | "resolveSharedFile"
     | "resolveLocalWorkspaceFile"
     | "listLocalWorkspaceDirectory"
+    | "listSharedDirectory"
   >;
   mailbox: Pick<MailboxStore, "resolveAttachment">;
   remoteServers: Pick<
@@ -359,6 +364,19 @@ export function attachmentIpcHandlers({
             remoteServers.request(serverId, WORKSPACE_DIRECTORY_ROUTES.list, decodeWorkspaceDirectory, {
               method: "POST",
               body: { agentId: parsed.agentId, path: parsed.path },
+            }),
+          );
+        },
+      }),
+      listSharedDirectory: scopedHandler(parseOpenSharedFile, {
+        local: (parsed) => runCauseEffect(service.listSharedDirectory(parsed.path)),
+        remote: (parsed, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, SHARED_DIRECTORY_CAPABILITY))
+            throw new Error(sourceText("error.team.workspaceDirectoryUnsupported"));
+          return runCauseEffect(
+            remoteServers.request(serverId, SHARED_DIRECTORY_ROUTES.list, decodeWorkspaceDirectory, {
+              method: "POST",
+              body: { path: parsed.path },
             }),
           );
         },

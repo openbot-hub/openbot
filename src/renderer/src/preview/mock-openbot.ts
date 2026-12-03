@@ -3813,6 +3813,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       readSpreadsheetMedia: async () => null,
       readSpreadsheetPreviewCell: async () => null,
       closeSpreadsheetPreview: async () => undefined,
+      listSharedDirectory: async (input: OpenSharedFileInput) => mockWorkspaceDirectory(input.path),
       sendMessage: async (input: SendMessageInput) => {
         if (input.taskId)
           return runTaskTurn(findTask(input.agentId, input.taskId), input.text, input.replyToMessageId ?? null);

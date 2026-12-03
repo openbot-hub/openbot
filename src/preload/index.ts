@@ -1867,6 +1867,7 @@ const openbotApi: OpenBotDesktopApi = {
       readSpreadsheetMedia: decodeOptionalSpreadsheetBytes,
       readSpreadsheetPreviewCell: decodeOptionalSpreadsheetCellValue,
       closeSpreadsheetPreview: decodeVoid,
+      listSharedDirectory: decodeWorkspaceDirectory,
     }),
     ...agentFoldersGroup,
     ...bridgeGroup(IPC_ENDPOINTS.channelFolders, {

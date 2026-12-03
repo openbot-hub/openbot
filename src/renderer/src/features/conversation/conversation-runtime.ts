@@ -46,6 +46,7 @@ export interface ConversationRuntime {
       | "listInstalledSkills"
       | "listMcpServers"
       | "listWorkspaceDirectory"
+      | "listSharedDirectory"
       | "openAttachment"
       | "openSharedFile"
       | "openWorkspaceFile"

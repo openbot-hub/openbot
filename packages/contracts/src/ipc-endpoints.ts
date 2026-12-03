@@ -2229,6 +2229,7 @@ export const IPC_ENDPOINTS = {
       "agent:read-spreadsheet-preview-cell",
     ),
     closeSpreadsheetPreview: request<string, void>()("agent:close-spreadsheet-preview"),
+    listSharedDirectory: scopedRequest<OpenSharedFileInput, WorkspaceDirectory>()("agent:list-shared-directory"),
   },
   agentFolders: {
     listAgentFolders: scopedRequest<string, AgentFolderList>()("agent:folders:list"),
