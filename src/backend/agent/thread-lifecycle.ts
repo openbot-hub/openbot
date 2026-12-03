@@ -1040,6 +1040,7 @@ export class ThreadLifecycle {
     this.#sessionStarts.set(key, count);
     logger.info("Started a provider session.", { provider: client.provider, reason: startReason, count });
     const externalThreadId = response.thread.id;
+    if (!routine) this.#conversation.registerChatSession(externalThreadId);
     this.#keepSessionStart(externalThreadId, startReason);
     const prepared = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
@@ -1769,9 +1770,9 @@ export class ThreadLifecycle {
     const givenContext = yield* this.#turnContextKey(agent, client);
     const threadParams = yield* this.threadParams(agent, client, externalThreadId);
     const publicThreadId = this.#conversation.publicThreadId(agent.id, externalThreadId);
-    const params = this.#hooks.isRoutineThread(publicThreadId)
-      ? this.#routineParams(agent.id, threadParams)
-      : threadParams;
+    const routine = this.#hooks.isRoutineThread(publicThreadId);
+    if (!routine) this.#conversation.registerChatSession(externalThreadId);
+    const params = routine ? this.#routineParams(agent.id, threadParams) : threadParams;
     const resumed = yield* Effect.result(
       client.request("thread/resume", params, decodeRecordResponse).pipe(toThreadOperationFailed),
     );
