@@ -32,6 +32,7 @@ export class ComputerUseDisplayAwake {
   readonly #options: ComputerUseDisplayAwakeOptions;
   #releaseHold: ReleaseDisplayHold | null = null;
   #idleRelease: ReturnType<typeof setTimeout> | null = null;
+  #waking: Effect.Effect<void> | null = null;
 
   constructor(options: ComputerUseDisplayAwakeOptions) {
     this.#options = options;
@@ -43,8 +44,24 @@ export class ComputerUseDisplayAwake {
     if (this.#idleRelease) clearTimeout(this.#idleRelease);
     this.#idleRelease = setTimeout(() => this.release(), IDLE_RELEASE_MS);
     this.#idleRelease.unref?.();
-    if (!firstCall || !this.#options.screen.locked()) return null;
-    return Effect.asVoid(macScreenStaysLocked(this.#options.screen));
+    if (firstCall && this.#options.screen.locked()) this.#waking = this.#wake();
+    return this.#waking;
+  }
+
+  #wake(): Effect.Effect<void> {
+    const waking = Effect.runSync(
+      Effect.cached(
+        macScreenStaysLocked(this.#options.screen).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (this.#waking === waking) this.#waking = null;
+            }),
+          ),
+          Effect.asVoid,
+        ),
+      ),
+    );
+    return waking;
   }
 
   turnEnded(): void {
@@ -56,6 +73,7 @@ export class ComputerUseDisplayAwake {
       clearTimeout(this.#idleRelease);
       this.#idleRelease = null;
     }
+    this.#waking = null;
     const releaseHold = this.#releaseHold;
     if (releaseHold === null) return;
     this.#releaseHold = null;
