@@ -282,7 +282,7 @@ interface HistoryMessage {
   author: string;
   sentAt: string;
   text: string;
-  files?: { name: string; path?: string }[];
+  files?: { name: string; path?: string; note?: string }[];
   direction?: "incoming" | "outgoing";
 }
 
@@ -328,7 +328,10 @@ function sameTimeGroups(messages: readonly ContextEntry[]): ContextEntry[][] {
 }
 
 function historyMessage(message: ContextEntry, maxCharacters: number): HistoryMessage {
-  const files = (message.files ?? []).map((file) => ({ name: file.name, ...(file.path ? { path: file.path } : {}) }));
+  const files = (message.files ?? []).map((file) => ({
+    name: file.name,
+    ...(file.path ? { path: file.path } : file.note ? { note: file.note } : {}),
+  }));
   return {
     id: message.id,
     author: message.authorName,
