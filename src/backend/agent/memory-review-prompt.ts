@@ -41,6 +41,7 @@ export type MemoryReviewOperation = typeof MemoryReviewOperationSchema.Type;
 
 const SKILL_SUGGESTION_CHARACTERS = 600;
 const SKILL_NAME_CHARACTERS = 80;
+export const SAVED_SKILL_LINE_LIMIT = 5;
 
 export const SkillReviewResult = Schema.Struct({
   skill: Schema.optional(
@@ -168,7 +169,7 @@ export function memoryReviewPrompt(
           ),
           "</skills>",
           "<earlier_skill_questions>",
-          promptJson(skillInput.earlierSuggestions.slice(-ASKED_SKILL_QUESTION_LIMIT)),
+          promptJson(skillInput.earlierSuggestions.slice(-(SAVED_SKILL_LINE_LIMIT + ASKED_SKILL_QUESTION_LIMIT))),
           "</earlier_skill_questions>",
           "<work_steps>",
           promptJson(steps),
