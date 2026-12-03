@@ -20619,10 +20619,14 @@ try {
       { preview: preview._tag === "Success" ? "preview" : String(preview.failure), sentParts, stagedFiles },
     );
     const destination = join(root, "transfer-download.zip");
+    const downloadProgress: { sent: number; total: number }[] = [];
     const download = await Effect.runPromise(
-      downloadTransferInParts(remote, "host", exportInput, destination).pipe(Effect.result),
+      downloadTransferInParts(remote, "host", exportInput, destination, "chunks", (sent, total) =>
+        downloadProgress.push({ sent, total }),
+      ).pipe(Effect.result),
     );
     const downloaded = existsSync(destination) ? unzipSync(readFileSync(destination)) : {};
+    const downloadedSize = existsSync(destination) ? readFileSync(destination).length : 0;
     check(
       "the desktop download writes the whole file, checked part by part, and the host removes its copy",
       download._tag === "Success" &&
@@ -20630,6 +20634,18 @@ try {
         !existsSync(`${destination}.part`) &&
         uploads().length === 0,
       { download: download._tag === "Success" ? "saved" : String(download.failure), files: Object.keys(downloaded) },
+    );
+    check(
+      "the desktop download reports its progress from zero to the whole file, part by part",
+      downloadProgress.length >= 3 &&
+        isDeepStrictEqual(downloadProgress[0], { sent: 0, total: downloadedSize }) &&
+        isDeepStrictEqual(downloadProgress.at(-1), { sent: downloadedSize, total: downloadedSize }) &&
+        downloadProgress.every(
+          (progress, index) =>
+            progress.total === downloadedSize &&
+            (index === 0 || progress.sent > (downloadProgress[index - 1]?.sent ?? 0)),
+        ),
+      { downloadProgress, downloadedSize },
     );
   }
 

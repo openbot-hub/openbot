@@ -606,6 +606,7 @@ const {
   forwardAttachmentDownload,
   forwardAttachmentImportProgress,
   forwardInstanceTransferUploadProgress,
+  forwardInstanceTransferDownloadProgress,
   forwardOwnerTransfersChanged,
   forwardExtensionSignInRequestsChanged,
 } = createRendererForwarders({
@@ -1149,6 +1150,7 @@ function registerIpcHandlers({
       getMainWindow: getDialogParent,
       translate: language.translate,
       reportUploadProgress: forwardInstanceTransferUploadProgress,
+      reportDownloadProgress: forwardInstanceTransferDownloadProgress,
     }),
     ...updateIpcHandlers({
       updater,

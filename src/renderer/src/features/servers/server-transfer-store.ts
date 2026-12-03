@@ -18,9 +18,9 @@ import { desktopAnalytics } from "../../analytics";
 
 export type ServerTransferCalls = Omit<
   OpenBotDesktopApi["instanceTransfer"],
-  "showExport" | "copy" | "onUploadProgress"
+  "showExport" | "copy" | "onUploadProgress" | "onDownloadProgress"
 > &
-  Partial<Pick<OpenBotDesktopApi["instanceTransfer"], "showExport" | "onUploadProgress">>;
+  Partial<Pick<OpenBotDesktopApi["instanceTransfer"], "showExport" | "onUploadProgress" | "onDownloadProgress">>;
 
 interface ServerTransferState {
   screen: InstanceTransferScreen;
@@ -29,6 +29,7 @@ interface ServerTransferState {
   exportFileName: string | null;
   exportWarnings: string[];
   exportError: string | null;
+  exportProgress: TransferUploadState | null;
   importPhase: InstanceImportPhase;
   importProgress: TransferUploadState | null;
   preview: InstanceTransferPreview | null;
@@ -43,6 +44,7 @@ const INITIAL: ServerTransferState = {
   exportFileName: null,
   exportWarnings: [],
   exportError: null,
+  exportProgress: null,
   importPhase: "idle",
   importProgress: null,
   preview: null,
@@ -83,6 +85,14 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
   });
   if (stopProgress) onCleanup(stopProgress);
 
+  const stopDownloadProgress = calls.onDownloadProgress?.(({ serverId: target, sent, total }) => {
+    if (target !== serverId || state.exportPhase !== "exporting") return;
+    setState((draft) => {
+      draft.exportProgress = { sent, total };
+    });
+  });
+  if (stopDownloadProgress) onCleanup(stopDownloadProgress);
+
   createEffect(
     () => state.screen === "export" && state.exportPhase === "options",
     (load) => {
@@ -114,6 +124,7 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
     setState((draft) => {
       draft.exportPhase = "exporting";
       draft.exportError = null;
+      draft.exportProgress = null;
     });
     void calls
       .export(options, serverId)
@@ -124,6 +135,7 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
         });
         setState((draft) => {
           draft.exportPhase = result.saved ? "saved" : "options";
+          draft.exportProgress = null;
           draft.exportFileName = result.fileName;
           draft.exportWarnings = result.warnings;
         });
@@ -136,6 +148,7 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
         });
         setState((draft) => {
           draft.exportPhase = "options";
+          draft.exportProgress = null;
           draft.exportError = message(error, "settings.transfer.export.failed");
         });
       });

@@ -2505,6 +2505,7 @@ export const IPC_ENDPOINTS = {
     discard: scopedRequest<string, void, "required">()("instance-transfer:discard"),
     copy: scopedRequest<CopyInstanceAgentsInput, InstanceTransferResult, "required">()("instance-transfer:copy"),
     uploadProgress: event<InstanceTransferUploadProgress>()("instance-transfer:upload-progress"),
+    downloadProgress: event<InstanceTransferUploadProgress>()("instance-transfer:download-progress"),
   },
   plugins: {
     takePendingListing: request<undefined, string | null>()("plugins:take-pending-listing"),

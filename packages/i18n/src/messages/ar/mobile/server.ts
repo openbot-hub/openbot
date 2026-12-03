@@ -2493,7 +2493,7 @@ export const messages = {
   "mobile.server.transfer.loading": "جارٍ قراءة الوكلاء…",
   "mobile.server.transfer.loadFailed": "تعذّرت قراءة وكلاء هذا الخادم.",
   "mobile.server.transfer.contains": "محتويات الملف",
-  "mobile.server.transfer.filesSize": "{size} من الملفات",
+  "mobile.server.transfer.filesSize": "{size} من ملفات مساحة العمل",
   "mobile.server.transfer.noFiles": "لا ملفات",
   "mobile.server.transfer.settings": "إعدادات الخادم",
   "mobile.server.transfer.noSettings": "لا إعدادات للخادم",
