@@ -451,7 +451,7 @@ import { TurnContext } from "./agent/turn-context";
 import {
   type AgentBrowserHost,
   type BlockedBackups,
-  FAILOVER_CAUSES,
+  failsOver,
   isStreamingDelta,
   TurnLifecycle,
 } from "./agent/turn-lifecycle";
@@ -2289,7 +2289,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               isCauseCode(params.causeCode) ? params.causeCode : classifyFailure(error ?? message),
               message,
             );
-            providerError = { causeCode, message };
+            providerError = { causeCode, message, failsOver: failsOver(causeCode, params, message) };
             certificateFailure = routingCertificateFailure(error, message);
           };
           return yield* this.#profileClients
@@ -2327,8 +2327,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 if (
                   !background &&
                   selected === lead &&
-                  failed &&
-                  FAILOVER_CAUSES.has(failed.causeCode) &&
+                  failed?.failsOver &&
                   (this.#usageLimitBackup(lead.id) !== undefined || this.#poolBackup(lead.id))
                 ) {
                   logger.info("A provider error stopped a routing turn, so the lead moves to its backup model.", {
@@ -11439,13 +11438,14 @@ const PROVIDER_BOUND_UPDATE_KEYS: ReadonlySet<string> = new Set(["access", "fast
 interface RoutingFailure {
   causeCode: CauseCode;
   message: string;
+  failsOver: boolean;
 }
 
 const ROUTING_START_METHODS = ["initialize", "config/read", "thread/start"] as const;
 
 function routingStartTimeout(error: unknown): RoutingFailure | null {
   for (const method of ROUTING_START_METHODS)
-    if (isRequestTimeout(error, method)) return { causeCode: "timeout", message: error.message };
+    if (isRequestTimeout(error, method)) return { causeCode: "timeout", message: error.message, failsOver: true };
   return null;
 }
 
