@@ -175,7 +175,7 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "OpenBot non ha il permesso di rimuovere alcuni file nella cartella di questo agente. Chiedi all'amministratore del computer su cui funziona questo agente di rimuoverli, poi elimina di nuovo l'agente.",
   "error.agent.deleteWhenFolderFree":
-    "Un altro lavoro in OpenBot usa ancora la cartella di questo agente. OpenBot elimina questo agente quando quel lavoro finisce. Se chiudi OpenBot prima, elimina di nuovo questo agente.",
+    "Un altro lavoro in OpenBot usa ancora la cartella di questo agente. OpenBot elimina questo agente quando quel lavoro finisce. Se OpenBot si chiude o si riavvia prima, elimina di nuovo questo agente.",
   "error.agent.duplicationBusy": "Questo agente è già in corso di duplicazione.",
   "error.agent.waitBeforeDuplicate": "Attendi che l’agente finisca e svuoti la sua coda prima di duplicarlo.",
   "error.agent.saveOtherAgent": "Questo salvataggio è di un altro agente.",
