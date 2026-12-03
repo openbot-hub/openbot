@@ -1292,6 +1292,42 @@ function notesForWaitingCard<Note extends { id: string; text: string; createdAt?
   return afterAnswer.slice(-1);
 }
 
+export function progressBubbleIds(rows: readonly ChatMessage[]): ReadonlySet<string> {
+  return new Set(rows.flatMap((row) => (row.kind === "message" && row.progress ? [row.id] : [])));
+}
+
+export function progressUpdateIds(
+  messages: readonly ConversationMessage[],
+  progressUpdates: ProgressUpdates | undefined,
+  channelAuthor?: (message: ConversationMessage) => string | undefined,
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  if (!progressUpdates) return ids;
+  const ordered = channelAuthor ? messages : sortedConversationMessages(messages);
+  const answered = answerTimes(ordered);
+  const shownNotes = turnShownNotes(ordered);
+  const asidesWithLaterNote = channelAuthor
+    ? NO_ASIDE_NOTES
+    : claudeAsideNotesWithLaterNote(ordered.map((message) => message.id));
+  for (const message of ordered)
+    if (
+      message.author === "assistant" &&
+      message.itemType === "commentary" &&
+      !message.routine &&
+      message.text.trim() &&
+      beforeAnswer(message, answered) &&
+      shownUpdate(
+        message,
+        progressUpdates,
+        progressUpdates.provider(channelAuthor?.(message)),
+        shownNotes(message.turnId ?? message.id),
+        asidesWithLaterNote,
+      )
+    )
+      ids.add(message.id);
+  return ids;
+}
+
 export function withQuestionContext(rows: ChatMessage[], activeTurnId: string | null | undefined): ChatMessage[] {
   if (!activeTurnId) return rows;
   const at = rows.findLastIndex(

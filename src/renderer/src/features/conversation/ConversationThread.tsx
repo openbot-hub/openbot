@@ -149,6 +149,7 @@ export function ConversationThread() {
     pagePlaced: (messageId) => placedPages().replyByPage.has(messageId),
     drawnAsPage: (message) => shownVisualReply(message, conversationRuntime(props).visualPage) !== null,
     activeTurnId: () => props.threads?.open?.activeTurnId,
+    shownRows: shownMessages,
   });
   const turnTrace = useTurnTrace({
     turnSteps,
@@ -427,6 +428,7 @@ export function ConversationThread() {
             factsAbove={turnSteps.factsAbove}
             traceAbove={turnTrace}
             activeSteps={turnSteps.activeSteps()}
+            latestStepInChat={turnSteps.latestStepInChat()}
             backgroundWorkSince={threadBackgroundWorkSince(current().threads.open?.id)}
             stepsOpenByDefault={showAgentSteps()}
             sendShortcut={deviceSendShortcut(props.platform)}

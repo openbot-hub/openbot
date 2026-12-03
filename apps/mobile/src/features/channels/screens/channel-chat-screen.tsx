@@ -6,12 +6,13 @@ import { ChatView } from "@/features/chat/components/chat-view";
 import { useLeaveChat } from "@/features/chat/components/use-leave-chat";
 import { useMessageDelete } from "@/features/chat/components/use-message-delete";
 import { useQuestionPrompt } from "@/features/chat/components/use-question-prompt";
-import { projectChannelMessages } from "@/features/chat/model/chat-messages";
+import { progressBubbleIds, projectChannelMessages } from "@/features/chat/model/chat-messages";
 import { appendComposerDraft } from "@/features/chat/model/composer-drafts";
 import { channelTurnSummaries, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
+import { useTurnStepLines } from "@/features/workspace/components/use-agent-activity";
 import {
   useApprovalRequests,
   useBrowserRequests,
@@ -253,6 +254,8 @@ function ChannelChat({
     [waitSummaryLabel, channelId, serverId],
   );
   const showThinking = useThinkingDisplayPreference((state) => state.enabled);
+  const turnLines = useTurnStepLines(serverId);
+  const bubbleIds = useMemo(() => progressBubbleIds(messages), [messages]);
   const lastTurnSummaries = useRef<ReadonlyMap<string, TurnStepsSummary> | undefined>(undefined);
   const turnSummaries = useMemo(() => {
     const entries = page?.messages ?? [];
@@ -266,10 +269,12 @@ function ChannelChat({
           (activity) => activity.agentId === agentId && (activity.turnId ?? latestTurns.get(agentId)) === turnId,
         ),
       showThinking,
+      turnLines,
+      bubbleIds,
       lastTurnSummaries.current,
     );
     return lastTurnSummaries.current;
-  }, [page?.messages, memberWork, showThinking]);
+  }, [page?.messages, memberWork, showThinking, turnLines, bubbleIds]);
   const [unreadLine, setUnreadLine] = useState<{ messageId: string | null } | null>(null);
   const [freshPage, setFreshPage] = useState<"waiting" | "loaded" | "failed">("waiting");
   const hasUnread = (summary?.unreadCount ?? 0) > 0;
