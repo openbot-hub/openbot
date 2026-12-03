@@ -107,6 +107,7 @@ interface UsageLimit extends UsageLimitKey {
   readBlind: boolean;
   unannounced: boolean;
   backupWait: boolean;
+  creditsRefused: boolean;
   timer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -496,6 +497,7 @@ export class UsageLimitGate {
     model: string | null = null,
     run?: RunAccount,
     backupWait = false,
+    creditsRefused = false,
   ) {
     const agent = this.#agent(agentId);
     if (!agent) return;
@@ -515,8 +517,10 @@ export class UsageLimitGate {
       readBlind: false,
       unannounced: false,
       backupWait,
+      creditsRefused: false,
       timer: null,
     };
+    if (creditsRefused) limit.creditsRefused = true;
     limit.backupWait = backupWait && (held?.backupWait ?? true);
     const future = (value: number | null) => (value !== null && value * 1_000 > Date.now() ? value : null);
     const named = trialFailed ? null : future(resetsAt);
@@ -743,7 +747,7 @@ export class UsageLimitGate {
     if (this.#limits.get(key) !== limit) return null;
     if (limit.resetsAt !== null && !limit.resetFromUsage && limit.resetsAt !== named) return limit.resetsAt;
     if (!usage?.limits.some((reading) => reading.primary || reading.secondary)) return undefined;
-    const resetsAt = refusedWindowReset(limit.provider, usage, limit.resetsAt);
+    const resetsAt = refusedWindowReset(limit.provider, usage, limit.resetsAt, limit.creditsRefused);
     if (resetsAt === null) return usage.modelWindowUnknown ? undefined : null;
     if (named !== null) {
       this.#arm(key, limit);
