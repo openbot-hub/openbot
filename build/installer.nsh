@@ -125,7 +125,8 @@
       StrCpy $INSTDIR "$LocalAppData\Programs\${APP_FILENAME}"
     ${endIf}
     ${if} $openBotRegisteredInDataFolder != "1"
-    ${andIf} ${FileExists} "$1\${APP_EXECUTABLE_FILENAME}"
+    ${andIf} $1 != ""
+    ${andIf} ${FileExists} "$1\*.*"
       Push $1
       Call openBotStopWhenTempDriveIsFull
     ${endIf}
@@ -218,6 +219,7 @@
           ${endIf}
           MessageBox MB_OK|MB_ICONEXCLAMATION "$(openBotUpdateSpace)" /SD IDOK
           ${if} ${isForceRun}
+          ${andIf} ${FileExists} "$0\${APP_EXECUTABLE_FILENAME}"
             ${StdUtils.ExecShellAsUser} $3 "$0\${APP_EXECUTABLE_FILENAME}" "open" ""
           ${endIf}
           SetErrorLevel 2
