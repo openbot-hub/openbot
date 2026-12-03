@@ -6983,7 +6983,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const threadId = yield* lifecycleStep("clear agent context", () => {
       const agent = this.#conversation.requireKnownAgent(agentId);
       if (this.#mainChatBusy(agent, queuedRuns)) {
-        throw new ContextResetBusyError(sourceText("error.agent.waitBeforeClearContext"));
+        throw new ContextResetBusyError(sourceText("error.agent.stopBeforeClearContext"));
       }
       const database = this.#store.database;
       const threadId = this.#conversation.withConversationTransaction(agentId, ({ threadId, snapshot }) => {
