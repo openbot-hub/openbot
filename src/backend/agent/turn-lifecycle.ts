@@ -2315,7 +2315,7 @@ export class TurnLifecycle {
     windowReset: number | null,
     turn: RunningTurn | undefined,
   ) {
-    if (windowReset !== null) yield* this.#usageLimits.reached(agentId, windowReset, model, run);
+    if (windowReset !== null) yield* this.#usageLimits.reached(agentId, windowReset, model, run, false, true);
     else {
       const { resetDelayMs, spent, refused, notOffered, unlicensed, usageLimit } = this.#failureFlags(failover);
       this.#usageLimits.failed(

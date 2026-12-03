@@ -2191,7 +2191,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                   ).pipe(
                     Effect.flatMap((windowReset) =>
                       windowReset !== null
-                        ? this.#usageLimits.reached(lead.id, windowReset, lead.model, run)
+                        ? this.#usageLimits.reached(lead.id, windowReset, lead.model, run, false, true)
                         : Effect.sync(() => {
                             this.#usageLimits.failed(
                               lead.id,
