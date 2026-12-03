@@ -44,10 +44,11 @@ export type AcpRetryCause = "unreachable" | "outOfMemory" | "serverError" | "rat
 
 export type AcpConnectionFailure = "notFound" | "refused" | "certificate" | "unknown";
 
-interface AcpRetryUpdate {
+export interface AcpRetryUpdate {
   readonly attempt: number;
   readonly cause: AcpRetryCause;
   readonly connection?: AcpConnectionFailure;
+  readonly rateLimitFailure?: string;
 }
 
 export interface AcpReplyEvent {
@@ -235,7 +236,7 @@ export interface AcpFlavor {
   compactionNotice?: (method: string, params: DynamicRecord) => AcpCompactionNotice | null;
   clientMeta?: DynamicRecord;
   replyEvent?: (method: string, params: DynamicRecord) => AcpReplyEvent | null;
-  retryUpdate?: (update: SessionUpdate) => AcpRetryUpdate | null;
+  retryUpdate?: (update: SessionUpdate, redact: (text: string) => string) => AcpRetryUpdate | null;
   modelRetryUpdate?: (update: SessionUpdate) => boolean;
   modelStallFactor?: (modelId: string | null) => number;
   attemptRetry?: (update: SessionUpdate) => boolean;

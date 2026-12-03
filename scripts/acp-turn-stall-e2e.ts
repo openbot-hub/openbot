@@ -17,6 +17,7 @@ import {
 } from "../src/backend/acp-flavor";
 import { ANTIGRAVITY_ACP_FLAVOR } from "../src/backend/acp-flavor-antigravity";
 import { OPENCODE_ACP_FLAVOR } from "../src/backend/acp-flavor-opencode";
+import { RATE_LIMIT_RETRY_METHOD } from "../src/backend/agent/usage-limit-gate";
 import { type AgentClient, ProviderSessionBusyError } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getString, isRecord } from "../src/backend/protocol";
@@ -365,7 +366,10 @@ try {
 
   const rateThread = await startThread(retrying, { cwd: workspace });
   const rateProgress: string[] = [];
+  const rateSignals: (string | null)[] = [];
   const noteRateProgress = (notification: AppServerNotification) => {
+    if (notification.method === RATE_LIMIT_RETRY_METHOD && getString(notification.params, "threadId") === rateThread)
+      rateSignals.push(getString(notification.params, "message"));
     if (notification.method !== "openbot/turn-progress" || getString(notification.params, "threadId") !== rateThread)
       return;
     const detail = getString(notification.params, "detail");
@@ -391,6 +395,13 @@ try {
       sourceText("status.provider.modelRetryRecovered"),
     ],
     "Each rate limit retry shows its status, and the answer after it shows the recovery.",
+  );
+  assert.deepEqual(
+    rateSignals,
+    Array.from({ length: 3 }, () =>
+      sourceText("error.provider.opencodeRateLimited", { detail: "Rate limit exceeded" }),
+    ),
+    "Each rate limit retry asks for a backup model.",
   );
   assert.equal(rateLimited.value.status, "completed", "Rate limit retries keep the turn open.");
   assert.equal(rateLimited.value.reply, "ok", "The answer after the rate limit retries is the turn's answer.");

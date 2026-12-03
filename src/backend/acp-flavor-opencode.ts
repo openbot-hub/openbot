@@ -11,6 +11,7 @@ import {
   type AcpFlavor,
   type AcpProviderRefusal,
   type AcpRetryCause,
+  type AcpRetryUpdate,
   shownFailureDetail,
 } from "./acp-flavor";
 import { acpToolPlanSteps } from "./agent/plan-updates";
@@ -132,9 +133,7 @@ const ENDPOINT_CONNECTION_FAILURE = {
   unknown: "error.provider.customEndpointUnreachable",
 } as const satisfies Record<AcpConnectionFailure, keyof SourceMessages>;
 
-function openCodeRetryUpdate(
-  update: SessionUpdate,
-): { attempt: number; cause: AcpRetryCause; connection?: AcpConnectionFailure } | null {
+function openCodeRetryUpdate(update: SessionUpdate, redact: (text: string) => string): AcpRetryUpdate | null {
   if (update.sessionUpdate !== "session_info_update" || !isRecord(update._meta)) return null;
   const retry = update._meta["opencode/retry"];
   if (!isRecord(retry) || !isRecord(retry.error) || typeof retry.attempt !== "number") return null;
@@ -144,6 +143,14 @@ function openCodeRetryUpdate(
   const message = String(retry.error.message ?? "");
   const attempt = Math.max(1, retry.attempt - 1);
   if (cause === "unreachable") return { attempt, cause, connection: connectionFailure(message) };
+  if (cause === "rateLimited")
+    return {
+      attempt,
+      cause,
+      rateLimitFailure: sourceText("error.provider.opencodeRateLimited", {
+        detail: shownFailureDetail(redact(message)),
+      }),
+    };
   return { attempt, cause: cause === "serverError" && OPENCODE_OUT_OF_MEMORY.test(message) ? "outOfMemory" : cause };
 }
 
