@@ -1,3 +1,4 @@
+import { nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
 import {
   blockChatMath,
   chatMathBlockInterrupts,
@@ -17,6 +18,10 @@ const options: MarkedExtension = {
   gfm: true,
   breaks: true,
   tokenizer: {
+    fences(source) {
+      const fence = nestedMarkdownFence(source);
+      return fence ? { type: "code", ...fence } : false;
+    },
     lheading(source) {
       const heading = this.rules.block.lheading.exec(source);
       return heading && chatMathBlockInterrupts(source, heading[0].length) ? undefined : false;
