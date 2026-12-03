@@ -2949,7 +2949,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           return agentFallbackMcpServers(this.enabledMcpServers(agentId), saved, agent);
         },
         (mcpServerId, agentId) => this.#mcpAgentAccess?.(mcpServerId, agentId) ?? true,
-        (agentId) => this.#threads.runtimeRefreshPending(agentId),
+        (agentId) => this.#threads.runtimeRefreshPendingSince(agentId),
       ),
       gmailAccounts: (agentId) =>
         this.#mcp.accountTokens(

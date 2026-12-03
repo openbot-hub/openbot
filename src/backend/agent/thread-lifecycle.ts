@@ -125,6 +125,7 @@ const RUNTIME_RELOADED_ON_RESUME: ReadonlySet<AgentProvider> = new Set(["claude"
 export type RuntimeRefreshTiming = "now" | "after-background-work";
 
 interface PendingRuntimeRefresh {
+  readonly since: number;
   readonly sessions: Map<string, ProviderSession>;
   readonly lock: Semaphore.Semaphore;
 }
@@ -382,6 +383,10 @@ export class ThreadLifecycle {
     return this.#pendingRuntimeRefreshes.has(agentId);
   }
 
+  runtimeRefreshPendingSince(agentId: string): number | null {
+    return this.#pendingRuntimeRefreshes.get(agentId)?.since ?? null;
+  }
+
   #requestRuntimeRefresh(agent: AgentSummary): void {
     const sessions = new Map<string, ProviderSession>();
     const database = this.#store.database;
@@ -391,8 +396,10 @@ export class ThreadLifecycle {
         database.listProviderSessions(threadId).findLast((session) => session.state === "active");
       if (active) sessions.set(threadId, active);
     }
-    const lock = this.#pendingRuntimeRefreshes.get(agent.id)?.lock ?? Semaphore.makeUnsafe(1);
-    this.#pendingRuntimeRefreshes.set(agent.id, { sessions, lock });
+    const earlier = this.#pendingRuntimeRefreshes.get(agent.id);
+    const since = earlier?.since ?? performance.now();
+    const lock = earlier?.lock ?? Semaphore.makeUnsafe(1);
+    this.#pendingRuntimeRefreshes.set(agent.id, { since, sessions, lock });
   }
 
   threadRuntimeMarks(): Map<string, number> {
