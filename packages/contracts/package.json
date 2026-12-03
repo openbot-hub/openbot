@@ -503,6 +503,7 @@
     "./team-protocol/dashboard-v1": "./src/team-protocol/dashboard-v1.ts",
     "./team-protocol/custom-widgets-v1": "./src/team-protocol/custom-widgets-v1.ts",
     "./team-protocol/library-folders-events-v1": "./src/team-protocol/library-folders-events-v1.ts",
+    "./team-protocol/agent-waits-events-v1": "./src/team-protocol/agent-waits-events-v1.ts",
     "./team-protocol/library-folders-v1": "./src/team-protocol/library-folders-v1.ts",
     "./team-protocol/skill-library-v1": "./src/team-protocol/skill-library-v1.ts",
     "./team-protocol/skills-admin-v1": "./src/team-protocol/skills-admin-v1.ts",

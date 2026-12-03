@@ -84,6 +84,7 @@ import { AGENT_THREAD_REQUESTS_CAPABILITY } from "@openbot/contracts/team-protoc
 import { AGENT_THREAD_UNREAD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-unread-v1";
 import { AGENT_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import { AGENT_VOICES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-voices-v1";
+import { AGENT_WAITS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-waits-events-v1";
 import { ANTIGRAVITY_ACCOUNT_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-account-code-sign-in-v1";
 import { ANTIGRAVITY_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-code-sign-in-v1";
 import {
@@ -2674,6 +2675,11 @@ export class TeamApiServer {
         !canAdministerServer(member.role)
       )
         continue;
+      if (
+        event.type === "waits-changed" &&
+        agentAccessRank(this.agentLevel(member, event.snapshot.agentId)) < agentAccessRank("chat")
+      )
+        continue;
       const protocol = eventProtocol(connection.capabilities);
       const encodeEvent = (event: AgentEvent, options: { preserveSemanticTags?: boolean } = {}, sharedAs?: string) => {
         const key =
@@ -2757,6 +2763,7 @@ export class TeamApiServer {
             ? { ...turn, routineReport: event.turn.routineReport }
             : turn;
       }
+      if (event.type === "waits-changed") optional = { type: "waits-invalidated", agentId: event.snapshot.agentId };
       if (
         event.type === "turn-completed" &&
         event.answersUser &&
@@ -4775,6 +4782,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   if (event.type === "dashboard-changed") return DASHBOARD_CAPABILITY;
   if (event.type === "dashboard-pages-changed") return DASHBOARD_PAGES_CAPABILITY;
   if (event.type === "custom-widgets-changed") return CUSTOM_WIDGETS_CAPABILITY;
+  if (event.type === "waits-changed") return AGENT_WAITS_EVENTS_CAPABILITY;
   if (event.type === "usage-credits-changed") return USAGE_CREDITS_CAPABILITY;
   if (event.type === "openbot-credits-changed") return OPENBOT_CREDITS_EVENTS_CAPABILITY;
   if (event.type === "turn-progress") return TEAM_AGENT_ACTIVITY_CAPABILITY;
