@@ -885,6 +885,7 @@ const windowsBlockedExecutables = new Set<string>();
 
 export function reportsWindowsModuleBlock(cause: unknown): boolean {
   return (
+    process.platform === "win32" &&
     isDynamicRecord(cause) &&
     typeof cause.stderr === "string" &&
     cause.stderr.includes("ERR_DLOPEN_FAILED") &&
@@ -1219,6 +1220,7 @@ export function sharedWindowsLookup(key: string, read: () => Promise<string>): P
 export function forgetWindowsLookups(): void {
   windowsLookups.clear();
   keptVersionReads.clear();
+  windowsBlockedExecutables.clear();
   registryPathRead = null;
 }
 
