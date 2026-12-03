@@ -81,6 +81,9 @@ export const messages = {
   "connector.slack.summaryNoAgent": "{workspace} · ยังไม่มีเอเจนต์ตอบกลับ",
   "connector.slack.attentionTitle": { other: "{count} เวิร์กสเปซต้องตรวจสอบ" },
   "connector.slack.attentionDescription": "สถานะด้านล่างบอกว่าต้องทำอะไร",
+  "connector.slack.noAgentTitle": {
+    other: "{count} เวิร์กสเปซยังไม่มีเอเจนต์",
+  },
   "connector.slack.connect": "เชื่อมต่อ Slack",
   "connector.slack.addAgent": "เพิ่มเอเจนต์",
   "connector.slack.actionFailed": "Slack ไม่ยอมรับการเปลี่ยนแปลง",
@@ -144,6 +147,9 @@ export const messages = {
   "connector.discord.summaryNoAgent": "{workspace} · ยังไม่มีเอเจนต์ตอบกลับ",
   "connector.discord.attentionTitle": { other: "เซิร์ฟเวอร์ Discord {count} แห่งต้องตรวจสอบ" },
   "connector.discord.attentionDescription": "สถานะด้านล่างบอกว่าต้องทำอะไร",
+  "connector.discord.noAgentTitle": {
+    other: "เซิร์ฟเวอร์ Discord {count} แห่งยังไม่มีเอเจนต์",
+  },
   "connector.discord.connect": "เชื่อมต่อ Discord",
   "connector.discord.addAgent": "เพิ่มเอเจนต์",
   "connector.discord.actionFailed": "Discord ไม่ยอมรับการเปลี่ยนแปลง",
@@ -222,6 +228,9 @@ export const messages = {
   "connector.telegram.summaryNoAgent": { other: "{count} แชท · ยังไม่มีเอเจนต์ตอบกลับ" },
   "connector.telegram.attentionTitle": { other: "{count} แชทต้องตรวจสอบ" },
   "connector.telegram.attentionDescription": "สถานะด้านล่างบอกว่าต้องทำอะไร",
+  "connector.telegram.noAgentTitle": {
+    other: "{count} แชทยังไม่มีเอเจนต์",
+  },
   "connector.telegram.connect": "เชื่อมต่อ Telegram",
   "connector.telegram.addAgent": "เพิ่มเอเจนต์",
   "connector.telegram.actionFailed": "Telegram ไม่ยอมรับการเปลี่ยนแปลง",
@@ -297,6 +306,9 @@ export const messages = {
   "connector.whatsapp.summaryReconnecting": "OpenBot กำลังเชื่อมต่อ WhatsApp อีกครั้ง",
   "connector.whatsapp.attentionTitle": { other: "{count} หมายเลขต้องตรวจสอบ" },
   "connector.whatsapp.attentionDescription": "สถานะด้านล่างบอกว่าต้องทำอะไร",
+  "connector.whatsapp.noAgentTitle": {
+    other: "{count} หมายเลขยังไม่มีเอเจนต์",
+  },
   "connector.whatsapp.connect": "เชื่อมโยง WhatsApp",
   "connector.whatsapp.addAgent": "เพิ่มเอเจนต์",
   "connector.whatsapp.actionFailed": "WhatsApp ไม่ยอมรับการเปลี่ยนแปลง",
