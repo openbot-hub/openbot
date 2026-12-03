@@ -570,9 +570,13 @@ export class DrainScheduler {
     return this.#heldBy({ agentId, taskId: null });
   }
 
-  taskHold(agentId: string, taskId: string | null): string | null {
-    const lane = { agentId, taskId };
+  taskHold(agentId: string, taskId: string): string | null {
     if (!this.#mailbox.nextQueued(agentId, taskId)) return null;
+    return this.laneHold(agentId, taskId);
+  }
+
+  laneHold(agentId: string, taskId: string | null): string | null {
+    const lane = { agentId, taskId };
     const heldByMachine = !this.#memory.mayDrain(agentId) || this.#slotWaiters.has(laneKey(lane));
     return this.#heldBy(lane) ?? this.#providerHold(agentId) ?? (heldByMachine ? "machine" : null);
   }
