@@ -186,6 +186,8 @@ export const messages = {
     "CLI Claude ditemukan tetapi gagal dimulai. Jalankan `claude --version` di terminal baru.",
   "error.provider.claudeManagedNotStarted": "Claude sudah diunduh tetapi gagal dimulai. Unduh lagi di OpenBot.",
   "error.provider.claudeMissing": "Claude belum diunduh. Unduh di OpenBot untuk melanjutkan.",
+  "error.provider.claudeCannotReadOpenBotFiles":
+    'Claude Code ini tidak dapat membuka file yang diberikan OpenBot. Ini dapat terjadi saat Claude Code berjalan di WSL. Buka Penyedia dan pilih "Gunakan versi dari OpenBot" untuk Claude. Jika tombol ini tidak terlihat, unduh versi dari OpenBot terlebih dahulu.',
   "error.provider.grokOutdated":
     "Versi CLI Grok {version} terlalu lama. OpenBot memerlukan versi 1.0.5 atau yang lebih baru.",
   "error.provider.grokNotStarted": "CLI Grok ditemukan tetapi gagal dimulai.",

@@ -161,6 +161,8 @@ export const messages = {
   "error.provider.claudeNotStartedHint": "找到了 Claude CLI，但无法启动。请在新的终端中运行 `claude --version`。",
   "error.provider.claudeManagedNotStarted": "Claude 下载好了，但启动不了。请在 OpenBot 里重新下载。",
   "error.provider.claudeMissing": "尚未下载 Claude。请在 OpenBot 中下载后继续。",
+  "error.provider.claudeCannotReadOpenBotFiles":
+    "此 Claude Code 无法打开 OpenBot 提供给它的文件。在 WSL 中运行时可能出现这种情况。请打开“服务商”，为 Claude 选择“使用 OpenBot 的版本”。如果没有看到这个按钮，请先下载 OpenBot 的版本。",
   "error.provider.grokOutdated": "Grok CLI {version} 太旧。OpenBot 需要 1.0.5 或更新的版本。",
   "error.provider.grokNotStarted": "已找到 Grok CLI，但无法启动。",
   "error.provider.grokNotStartedHint": "找到了 Grok CLI，但无法启动。请在新的终端中运行 `grok --version`。",
