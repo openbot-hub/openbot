@@ -105,8 +105,8 @@ export function emptyInstanceTransferService(
       throw unexpected("importArchivedMemories");
     },
     getMemorySelection: forExported("getMemorySelection", { selections: [] }),
-    setMemoryInclusion: (_input) => {
-      throw unexpected("setMemoryInclusion");
+    restoreMemorySelection: (_agentId, _selections) => {
+      throw unexpected("restoreMemorySelection");
     },
     resolveAvatar: forExported("resolveAvatar", null),
     listModels: forbidden("listModels"),

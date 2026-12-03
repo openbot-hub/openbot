@@ -684,6 +684,18 @@ try {
   source.agents.createMemory({ agentId: writer.id, text: "The user writes in British English." });
   const archivedMemory = source.agents.createMemory({ agentId: writer.id, text: "The 2025 style guide is retired." });
   source.agents.archiveMemory({ agentId: writer.id, memoryId: archivedMemory.id });
+  const inclusionTexts = Array.from({ length: 30 }, (_, index) => `Inclusion fact ${index + 1}.`);
+  const wantedInclusion = (index: number) => ({
+    inclusion: index % 10 === 0 ? ("essential" as const) : ("searchable" as const),
+    userControlled: index % 3 === 0,
+  });
+  source.agents.restoreMemorySelection(
+    editor.id,
+    inclusionTexts.map((text, index) => ({
+      memoryId: source.agents.createMemory({ agentId: editor.id, text }).id,
+      ...wantedInclusion(index),
+    })),
+  );
   const routine = source.agents.createRoutine({
     agentId: writer.id,
     name: "Morning notes",
@@ -1084,7 +1096,11 @@ try {
   const manifestBytes = archive[INSTANCE_TRANSFER_MANIFEST];
   assert.ok(manifestBytes, "The file has no manifest.");
   const manifest: {
-    agents: { name: string; preferences?: { hidden?: boolean; hiddenWorks?: boolean } }[];
+    agents: {
+      name: string;
+      preferences?: { hidden?: boolean; hiddenWorks?: boolean };
+      memories: { text: string; inclusion?: string; agentInclusion?: string }[];
+    }[];
     serverPreferences?: {
       timezone?: unknown;
       promptCacheTtl?: unknown;
@@ -1175,6 +1191,14 @@ try {
     JSON.stringify([filePreferences("Archivist"), filePreferences("Keeper")]),
   );
   delete filePreferences("Archivist")?.hiddenWorks;
+  const fileMemories = (name: string) => manifest.agents.find((agent) => agent.name === name)?.memories ?? [];
+  pass(
+    "the file keeps which memories the agent chose to use in every chat",
+    fileMemories("Editor").filter((memory) => memory.agentInclusion !== undefined).length === 20 &&
+      fileMemories("Editor").filter((memory) => memory.inclusion !== undefined).length === 10,
+    JSON.stringify(fileMemories("Editor")),
+  );
+  for (const memory of fileMemories("Writer")) delete memory.agentInclusion;
   archive[INSTANCE_TRANSFER_MANIFEST] = new TextEncoder().encode(JSON.stringify(manifest));
   await writeFile(file, zipSync(archive));
   pass(
@@ -1337,6 +1361,32 @@ try {
   pass(
     "memories move",
     target.agents.listMemories(newWriter.id).some((memory) => memory.text === "The user writes in British English."),
+  );
+  const movedInclusions = (agentId: string) => {
+    const selections = new Map(
+      target.agents.getMemorySelection(agentId).selections.map((selection) => [selection.memoryId, selection]),
+    );
+    return target.agents.listMemories(agentId).map((memory) => ({
+      text: memory.text,
+      inclusion: selections.get(memory.id)?.inclusion,
+      userControlled: selections.get(memory.id)?.userControlled,
+    }));
+  };
+  const editorInclusions = movedInclusions(newEditor.id);
+  pass(
+    "each memory keeps its inclusion and who chose it",
+    editorInclusions.length === inclusionTexts.length &&
+      editorInclusions.every((entry) => {
+        const wanted = wantedInclusion(inclusionTexts.indexOf(entry.text));
+        return entry.inclusion === wanted.inclusion && entry.userControlled === wanted.userControlled;
+      }),
+    JSON.stringify(editorInclusions),
+  );
+  pass(
+    "a memory from a file without inclusions gets a place in every chat while the budget allows",
+    JSON.stringify(movedInclusions(newWriter.id)) ===
+      JSON.stringify([{ text: "The user writes in British English.", inclusion: "essential", userControlled: false }]),
+    JSON.stringify(movedInclusions(newWriter.id)),
   );
   pass(
     "archived memories move and stay archived",
