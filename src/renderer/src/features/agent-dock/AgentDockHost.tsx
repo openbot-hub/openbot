@@ -51,6 +51,7 @@ import { sidebarChannelWaits, sidebarUnreadBadge } from "@openbot/ui/features/si
 import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, Match, onCleanup, onSettled, Show, Switch, untrack } from "solid-js";
+import { useShowAcpNotes } from "../../acp-notes-preference";
 import { toAgentMessages } from "../../app-message-projection";
 import { appPort } from "../../app-port";
 import { useNavigation } from "../../navigation";
@@ -79,11 +80,19 @@ import { useConversationController } from "../conversation/conversation-controll
 import { latestVisibleAgentMessageId } from "../conversation/conversation-read-state";
 import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
 import { createAgentConversationAccess, desktopAgentMessageDeleteAccess } from "../conversation/message-delete-access";
-import { narrationRows, placeTurnRowsByTime } from "../conversation/narration-rows";
+import {
+  narrationRows,
+  naturalThreadRows,
+  placeTurnRowsByTime,
+  questionContextRows,
+} from "../conversation/narration-rows";
 import { importPastedFiles } from "../conversation/stores/composer-actions";
+import { withQuestionContext } from "../conversation/stores/scroll-store";
+import { createTurnStreamHold } from "../conversation/turn-stream-hold";
 import { usageLimitAskFrom } from "../conversation/usage-limit-ask";
 import { openScreenAsk, screenAskAvailable } from "../screen-ask/screen-ask-preference";
 import { serverSupportsCapability } from "../servers/server-capabilities";
+import { createServerResponseStyle } from "../servers/server-personality";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { useSidebar } from "../sidebar/sidebar-context";
@@ -391,17 +400,36 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
       (row) => agentList().find((agent) => agent.id === row.senderAgentId)?.provider,
     );
   });
-  const agentMessages = (agentId: string): AgentMessage[] => {
+  const responseStyle = createServerResponseStyle(activeServer, window.openbot.hostAdmin);
+  const showAcpNotes = useShowAcpNotes();
+  const runningTurn = (agentId: string) => {
+    const thread = openThread(agentId);
+    return thread ? thread.activeTurnId : workingTurns()[agentId];
+  };
+  const openAgentId = createMemo(() => {
+    const seat = openSeat();
+    return seat?.kind === "agent" ? seat.id : null;
+  });
+  const streamHeld = createTurnStreamHold(() => {
+    const agentId = openAgentId();
+    return agentId ? runningTurn(agentId) : undefined;
+  });
+  const agentRows = (agentId: string): AgentMessage[] => {
     if (draftShown(agentId)) return [];
     const thread = openThread(agentId);
-    const running = thread ? thread.activeTurnId : workingTurns()[agentId];
+    const messages = (thread ? threadMessages(agentId, thread) : (conversations[agentId]?.messages ?? [])).map(asOwn);
+    const provider = agentList().find((agent) => agent.id === agentId)?.provider;
     const asking = promptOf({ kind: "agent", id: agentId })?.turnId;
-    return withStepAnswers(
-      (thread ? threadMessages(agentId, thread) : (conversations[agentId]?.messages ?? [])).map(asOwn),
-      new Set(running && running !== asking ? [running] : []),
-      () => agentList().find((agent) => agent.id === agentId)?.provider,
-    );
+    if (responseStyle() === "natural") return naturalDockRows(messages, provider, streamHeld, showAcpNotes(), asking);
+    const running = runningTurn(agentId);
+    return withStepAnswers(messages, new Set(running && running !== asking ? [running] : []), () => provider);
   };
+  const openAgentRows = createMemo(() => {
+    const agentId = openAgentId();
+    return agentId ? agentRows(agentId) : [];
+  });
+  const agentMessages = (agentId: string): AgentMessage[] =>
+    agentId === openAgentId() ? openAgentRows() : agentRows(agentId);
 
   const [failedAnswers, setFailedAnswers] = createSignal<Record<string, number>>({});
   const attemptOf = (key: string) => Math.min(failedAnswers()[key] ?? 0, AGENT_DOCK_LIMITS.count);
@@ -1218,6 +1246,37 @@ function withStepAnswers(
     return [];
   });
   return notes.length > 0 ? placeTurnRowsByTime(rows, notes) : rows;
+}
+
+function naturalDockRows(
+  messages: AgentMessage[],
+  provider: AgentProviderRef | undefined,
+  held: (message: AgentMessage) => boolean,
+  showAcpNotes: boolean,
+  askingTurnId: string | undefined,
+): AgentMessage[] {
+  const rows = withQuestionContext(
+    naturalThreadRows(messages, provider, held, showAcpNotes),
+    messages,
+    askingTurnId,
+    (thinking) => questionContextRows(thinking, provider),
+  );
+  return withRoomForReplies(rows, new Set(messages));
+}
+
+function withRoomForReplies(rows: AgentMessage[], source: ReadonlySet<AgentMessage>): AgentMessage[] {
+  const latestTurnId = rows.findLast((row) => row.turnId !== undefined)?.turnId;
+  const olderNote = (row: AgentMessage) => !source.has(row) && row.turnId !== latestTurnId && isDockMessage(row);
+  let room = AGENT_DOCK_LIMITS.messages - rows.filter((row) => isDockMessage(row) && !olderNote(row)).length;
+  const kept = new Set<AgentMessage>();
+  for (let index = rows.length - 1; index >= 0 && room > 0; index -= 1) {
+    const row = rows[index];
+    if (row && olderNote(row)) {
+      kept.add(row);
+      room -= 1;
+    }
+  }
+  return rows.filter((row) => !olderNote(row) || kept.has(row));
 }
 
 const stepNotes = new WeakMap<AgentMessage, { count: number; note: AgentMessage | undefined }>();
