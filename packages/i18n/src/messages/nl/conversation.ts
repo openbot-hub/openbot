@@ -56,6 +56,7 @@ export const messages = {
   "conversation.header.modelAfterThreadsDetail":
     "{next} begint als de zijthreads klaar zijn. Tot dan wachten nieuwe berichten.",
   "conversation.header.modelKeepRunning": "{running} houden",
+  "conversation.header.modelSwitching": "Wisselen…",
   "conversation.sidePanel.label": "Zijpaneel",
   "conversation.sidePanel.open": "Zijpaneel openen",
   "conversation.sidePanel.close": "Zijpaneel sluiten",

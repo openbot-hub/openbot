@@ -56,6 +56,7 @@ export const messages = {
   "conversation.header.modelAfterThreadsDetail":
     "{next}, yan konular bitince başlar. O zamana kadar yeni mesajlar bekler.",
   "conversation.header.modelKeepRunning": "{running} kalsın",
+  "conversation.header.modelSwitching": "Değiştiriliyor…",
   "conversation.sidePanel.label": "Yan panel",
   "conversation.sidePanel.open": "Yan paneli aç",
   "conversation.sidePanel.close": "Yan paneli kapat",

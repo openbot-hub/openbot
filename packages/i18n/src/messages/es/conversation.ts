@@ -57,6 +57,7 @@ export const messages = {
   "conversation.header.modelAfterThreadsDetail":
     "{next} empieza cuando terminen los hilos laterales. Hasta entonces, los mensajes nuevos esperan.",
   "conversation.header.modelKeepRunning": "Mantener {running}",
+  "conversation.header.modelSwitching": "Cambiando…",
   "conversation.sidePanel.label": "Panel lateral",
   "conversation.sidePanel.open": "Abrir panel lateral",
   "conversation.sidePanel.close": "Cerrar panel lateral",

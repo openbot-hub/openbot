@@ -55,6 +55,7 @@ export const messages = {
   "conversation.header.modelAfterThreads": "หลังจากเธรดย่อย",
   "conversation.header.modelAfterThreadsDetail": "{next} จะเริ่มเมื่อเธรดย่อยเสร็จ จนกว่าจะถึงตอนนั้น ข้อความใหม่จะรอ",
   "conversation.header.modelKeepRunning": "ใช้ {running} ต่อ",
+  "conversation.header.modelSwitching": "กำลังสลับ…",
   "conversation.sidePanel.label": "แผงด้านข้าง",
   "conversation.sidePanel.open": "เปิดแผงด้านข้าง",
   "conversation.sidePanel.close": "ปิดแผงด้านข้าง",

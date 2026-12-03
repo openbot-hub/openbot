@@ -56,6 +56,7 @@ export const messages = {
   "conversation.header.modelAfterThreadsDetail":
     "{next} startet, wenn die Neben-Threads fertig sind. Bis dahin warten neue Nachrichten.",
   "conversation.header.modelKeepRunning": "{running} behalten",
+  "conversation.header.modelSwitching": "Wird gewechselt…",
   "conversation.sidePanel.label": "Seitenleiste",
   "conversation.sidePanel.open": "Seitenleiste öffnen",
   "conversation.sidePanel.close": "Seitenleiste schließen",

@@ -55,6 +55,7 @@ export const messages = defineMessages("conversation", {
   "conversation.header.modelAfterThreadsDetail":
     "{next} starts when the side threads finish. Until then, new messages wait.",
   "conversation.header.modelKeepRunning": "Keep {running}",
+  "conversation.header.modelSwitching": "Switching…",
   "conversation.sidePanel.label": "Side panel",
   "conversation.sidePanel.open": "Open side panel",
   "conversation.sidePanel.close": "Close side panel",

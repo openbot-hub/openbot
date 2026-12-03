@@ -57,6 +57,7 @@ export const messages = {
   "conversation.header.modelAfterThreadsDetail":
     "{next} commence quand les fils secondaires sont terminés. D’ici là, les nouveaux messages attendent.",
   "conversation.header.modelKeepRunning": "Garder {running}",
+  "conversation.header.modelSwitching": "Changement…",
   "conversation.sidePanel.label": "Panneau latéral",
   "conversation.sidePanel.open": "Ouvrir le panneau latéral",
   "conversation.sidePanel.close": "Fermer le panneau latéral",
