@@ -1,4 +1,5 @@
 ### Fixed
 
 - The context meter of a Codex agent now shows where Codex compacts the chat when the Codex config
-  sets a lower `model_auto_compact_token_limit`. Before, it always showed 80%.
+  sets a `model_auto_compact_token_limit` that is lower than "Compact chats at". Before, it showed a
+  higher point that the chat never reached.
