@@ -424,7 +424,9 @@ async function runTestConnection(
         inAgentTask: false,
       }),
     );
-    const app = await runCauseEffect(marketplaceAppStatus(tools, { config, setupSteps: [] }, () => Effect.void));
+    const app = await runCauseEffect(
+      marketplaceAppStatus(tools, { config, setupSteps: [] }, "agent-a", () => Effect.void),
+    );
     const appText = app.contentItems[0]?.type === "inputText" ? app.contentItems[0].text : "{}";
     return {
       name,

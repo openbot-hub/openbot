@@ -129,6 +129,7 @@ export interface AgentMcpServers {
   list(): McpServerConfig[];
   builtIn(): readonly McpServerConfig[];
   signIns(): McpSignInState[];
+  signInAwaitsNextTurn(mcpServerId: string, agentId: string): boolean;
   signInFailure(config: McpServerConfig): string | null;
   additionalScopes(config: McpServerConfig): string[] | undefined;
   accountConfig(config: McpServerConfig): McpServerConfig;
@@ -212,6 +213,7 @@ export function mcpServersFromGateway(
   prepareTest?: (config: McpServerConfig) => Effect.Effect<void, unknown>,
   forAgent: (agentId: string) => McpServerConfig[] = () => [],
   allowsAgent: (mcpServerId: string, agentId: string) => boolean = () => true,
+  runtimeRefreshPending: (agentId: string) => boolean = () => false,
 ): AgentMcpServers {
   const toToolFailure = Effect.mapError(
     (failure: McpGatewayFailed) => new ToolOperationFailed({ cause: failure.cause }),
@@ -222,6 +224,8 @@ export function mcpServersFromGateway(
     list: () => gateway.list(),
     builtIn: () => gateway.builtIn(),
     signIns: () => gateway.signIns(),
+    signInAwaitsNextTurn: (mcpServerId, agentId) =>
+      gateway.signedInThisRun(mcpServerId) && runtimeRefreshPending(agentId),
     signInFailure: (config) => gateway.signInFailure(config.url),
     additionalScopes: (config) => gateway.additionalScopes(config),
     accountConfig: (config) => gateway.accountConfig(config),
@@ -263,12 +267,14 @@ export interface MarketplaceAppServer {
 export const marketplaceAppStatus = (
   servers: AgentMcpServers,
   app: MarketplaceAppServer,
+  agentId: string,
   requestSignIn: McpServerToolCall["requestSignIn"],
-) => asToolResult(servers, runMarketplaceAppStatus(servers, app, requestSignIn));
+) => asToolResult(servers, runMarketplaceAppStatus(servers, app, agentId, requestSignIn));
 
 const runMarketplaceAppStatus = Effect.fn("McpServerTools.marketplaceAppStatus")(function* (
   servers: AgentMcpServers,
   { config, setupSteps }: MarketplaceAppServer,
+  agentId: string,
   requestSignIn: McpServerToolCall["requestSignIn"],
 ) {
   const server = describeServer(config, servers.signIns());
@@ -285,12 +291,7 @@ const runMarketplaceAppStatus = Effect.fn("McpServerTools.marketplaceAppStatus")
       server,
       toolCount: outcome.toolCount,
       tools: outcome.tools,
-      next:
-        outcome.toolCount === 0
-          ? NO_TOOLS_NEXT
-          : "signedIn" in server && server.signedIn
-            ? `${APP_READY_NEXT} ${SIGNED_IN_APP_ACCOUNT_NEXT}`
-            : APP_READY_NEXT,
+      next: outcome.toolCount === 0 ? NO_TOOLS_NEXT : readyAppNext(servers, config, server, agentId),
     });
   if (outcome.error !== null && outcome.needs === null && setupSteps.length > 0)
     return openBotToolResult({
@@ -300,8 +301,18 @@ const runMarketplaceAppStatus = Effect.fn("McpServerTools.marketplaceAppStatus")
       setupSteps,
       next: "Give the user these steps, end your turn, and call openbot.test_mcp_server when the user says it is done.",
     });
-  return yield* report(servers, { requestSignIn, inAgentTask: false }, config, outcome, false);
+  return yield* report(servers, { agentId, requestSignIn, inAgentTask: false }, config, outcome, false);
 });
+
+function readyAppNext(
+  servers: AgentMcpServers,
+  config: McpServerConfig,
+  server: ReturnType<typeof describeServer>,
+  agentId: string,
+): string {
+  const ready = signInReachesNextTurn(servers, config, agentId) ? nextTurnSignIn([config.name]) : APP_READY_NEXT;
+  return "signedIn" in server && server.signedIn ? `${ready} ${SIGNED_IN_APP_ACCOUNT_NEXT}` : ready;
+}
 
 function asToolResult(
   servers: AgentMcpServers,
@@ -321,6 +332,10 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
   switch (call.tool) {
     case "list_mcp_servers": {
       const signIns = servers.signIns();
+      const nextTurn = servers
+        .list()
+        .filter((config) => signInReachesNextTurn(servers, config, call.agentId))
+        .map((config) => config.name);
       return openBotToolResult({
         servers: [
           ...servers.list().map((config) => ({
@@ -329,6 +344,7 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
           })),
           ...servers.builtIn().map(describeBuiltInServer),
         ],
+        ...(nextTurn.length > 0 ? { next: nextTurnSignIn(nextTurn) } : {}),
       });
     }
     case "test_mcp_server": {
@@ -578,7 +594,7 @@ export const searchSignIns = Effect.fn("McpServerTools.searchSignIns")(function*
 
 const report = Effect.fnUntraced(function* (
   servers: AgentMcpServers,
-  call: SignInRequest,
+  call: SignInRequest & Pick<McpServerToolCall, "agentId">,
   config: McpServerConfig,
   outcome: McpProbeOutcome,
   justSaved: boolean,
@@ -592,7 +608,11 @@ const report = Effect.fnUntraced(function* (
       toolCount: outcome.toolCount,
       tools: outcome.tools,
       ...(justSaved ? { appliesFrom: "the next turn of each agent" } : {}),
-      ...(outcome.toolCount === 0 ? { next: NO_TOOLS_NEXT } : {}),
+      ...(outcome.toolCount === 0
+        ? { next: NO_TOOLS_NEXT }
+        : signInReachesNextTurn(servers, saved, call.agentId)
+          ? { next: nextTurnSignIn([saved.name]) }
+          : {}),
     });
   if (outcome.error === null || outcome.needs === "sign_in") {
     const appNeeded = yield* signInAppNeeded(servers, saved, outcome);
@@ -620,6 +640,17 @@ const report = Effect.fnUntraced(function* (
     });
   return openBotToolResult({ status: "error", server, error });
 });
+
+function signInReachesNextTurn(servers: AgentMcpServers, config: McpServerConfig, agentId: string): boolean {
+  return (
+    servers.signIns().some((state) => state.mcpServerId === config.id && state.signedIn) &&
+    servers.signInAwaitsNextTurn(config.id, agentId)
+  );
+}
+
+function nextTurnSignIn(names: readonly string[]): string {
+  return `The user signed in to ${names.join(", ")} while you worked. If a tool of such a server still asks for a sign-in or an account, your tools get the sign-in from your next turn; this is not an OpenBot fault. Tell the user that the sign-in worked and to send the request again, then end your turn. Do not save, remove or add the server again.`;
+}
 
 const awaitsSignIn = Effect.fnUntraced(function* (servers: AgentMcpServers, config: McpServerConfig) {
   if (servers.signIns().some((state) => state.mcpServerId === config.id && state.needsSignIn === true)) return true;
