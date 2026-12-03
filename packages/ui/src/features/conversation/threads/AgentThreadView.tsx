@@ -66,6 +66,10 @@ import {
   groupedMessageIds,
   groupRoutineCards,
 } from "@openbot/ui/features/conversation/chat-grouping";
+import {
+  calculateChatScrollMargin,
+  createChatVirtualizer,
+} from "@openbot/ui/features/conversation/createChatVirtualizer";
 import type { ImageCopies } from "@openbot/ui/features/conversation/ImageLightbox";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import {
@@ -336,20 +340,17 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const otherThreads = createMemo(() => props.threads?.filter((thread) => thread.id !== props.task?.id));
   let scroller: HTMLElement | undefined;
   let messageList: HTMLDivElement | undefined;
+  let virtualRoot: HTMLDivElement | undefined;
+  const [virtualScrollMargin, setVirtualScrollMargin] = createSignal(0);
+  const [virtualRootTop, setVirtualRootTop] = createSignal(0);
+  const updateVirtualScrollMargin = () => {
+    setVirtualScrollMargin(calculateChatScrollMargin(scroller, virtualRoot));
+    setVirtualRootTop(virtualRoot?.offsetTop ?? 0);
+  };
   const savedPlace = (taskId: string | undefined) => (taskId ? props.readingPlaces?.read(taskId) : undefined);
   let placeToRestore: ThreadReadingPlace | undefined = untrack(() => savedPlace(props.task?.id));
   let atEnd = placeToRestore === undefined;
-  let olderAnchor: { firstId: string | undefined; content: HTMLElement; top: number } | undefined;
   let autoLoadedFirstId: string | undefined | null = null;
-  function firstVisibleRow(element: HTMLElement): HTMLElement | undefined {
-    const viewTop = element.getBoundingClientRect().top;
-    const rows = element.querySelectorAll<HTMLElement>(".virtual-chat-row");
-    for (const row of rows) if (row.getBoundingClientRect().bottom > viewTop) return row;
-    return rows[0];
-  }
-  function contentTop(content: HTMLElement, element: HTMLElement): number {
-    return content.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop;
-  }
   function messageTop(element: HTMLElement, message: HTMLElement): number {
     return message.getBoundingClientRect().top - element.getBoundingClientRect().top;
   }
@@ -397,6 +398,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const messages = untrack(() => props.messages);
     if (messages.length === 0) return;
     if (frame < PLACE_WAIT_FRAMES && messages.some((shown) => shown.id === place.messageId)) {
+      const index = untrack(shownIndexById).get(place.messageId);
+      if (index !== undefined) messageVirtualizer.scrollToIndex(index);
       placeFrame = requestAnimationFrame(() => restorePlace(element, frame + 1));
       return;
     }
@@ -405,10 +408,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     element.scrollTop = element.scrollHeight;
   }
   function loadOlder(older: AgentThreadOlderMessages): void {
-    const row = scroller && firstVisibleRow(scroller);
-    const content = row?.lastElementChild instanceof HTMLElement ? row.lastElementChild : row;
-    if (scroller && content)
-      olderAnchor = { firstId: props.messages[0]?.id, content, top: contentTop(content, scroller) };
     older.onLoad();
   }
   function loadOlderNearTop(element: HTMLElement): void {
@@ -423,13 +422,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     autoLoadedFirstId = firstId;
     loadOlder(older);
   }
-  createEffect(
-    () => props.olderMessages?.loading === true,
-    (loading) => {
-      if (!loading && olderAnchor && untrack(() => props.messages[0]?.id) === olderAnchor.firstId)
-        olderAnchor = undefined;
-    },
-  );
   createEffect(
     () => props.newerMessages?.loading === true,
     (loading) => {
@@ -463,7 +455,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       shownTaskId = taskId;
       placeToRestore = place;
       atEnd = place === undefined;
-      olderAnchor = undefined;
       autoLoadedFirstId = null;
       if (!scroller) return;
       if (atEnd) scroller.scrollTop = scroller.scrollHeight;
@@ -537,11 +528,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       loadOlderNearTop(element);
     };
     const follow = new ResizeObserver(() => {
-      const anchor = olderAnchor;
-      if (anchor && untrack(() => props.messages[0]?.id) !== anchor.firstId) {
-        olderAnchor = undefined;
-        if (anchor.content.isConnected) element.scrollTop += contentTop(anchor.content, element) - anchor.top;
-      } else if (placeToRestore) restorePlace(element);
+      updateVirtualScrollMargin();
+      if (placeToRestore) restorePlace(element);
       else if (atEnd) element.scrollTop = element.scrollHeight;
       loadOlderNearTop(element);
       runDock.update();
@@ -579,12 +567,13 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       fades.stop();
     };
   });
-  function showMessage(messageId: string): boolean {
+  function showMessage(messageId: string, drawn = false): boolean {
     const id = CSS.escape(messageId);
     const message = scroller?.querySelector<HTMLElement>(
       `[data-chat-search-message="${id}"],[data-chat-search-group~="${id}"]`,
     );
     const row = message?.closest<HTMLElement>(".virtual-chat-row");
+    if (!row && !drawn) return scrollToUndrawnMessage(messageId);
     if (!row || !scroller) return false;
     atEnd = false;
     const view = scroller.getBoundingClientRect();
@@ -601,6 +590,14 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       delete row.dataset.replyFlash;
     };
     row.addEventListener("animationend", end);
+    return true;
+  }
+  function scrollToUndrawnMessage(messageId: string): boolean {
+    const index = shownIndexById().get(messageId);
+    if (index === undefined) return false;
+    atEnd = false;
+    messageVirtualizer.scrollToIndex(index);
+    requestAnimationFrame(() => requestAnimationFrame(() => showMessage(messageId, true)));
     return true;
   }
   let focusedNonce: number | undefined;
@@ -824,8 +821,33 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const shownRow = (message: AgentMessage) =>
     shownInThread(message) || (message.kind === "thinking" && props.stepsAbove?.(message.id) !== undefined);
   const shownRows = createMemo(() => groupRoutineCards(props.messages.filter(shownRow)));
+  const shownIndexById = createMemo(() => new Map(shownRows().map((message, index) => [message.id, index])));
+  const searchedRows = createMemo(() => {
+    const showFull = props.showFullMessage;
+    return showFull ? shownRows().flatMap((message, index) => (showFull(message) ? [index] : [])) : [];
+  });
+  const messageVirtualizer = createChatVirtualizer<HTMLElement, HTMLDivElement>({
+    count: () => shownRows().length,
+    getScrollElement: () => scroller ?? null,
+    estimateSize: () => 128,
+    getItemKey: (index) => shownRows()[index]?.id ?? index,
+    scrollMargin: virtualScrollMargin,
+    keptIndexes: searchedRows,
+    stickToLatest: () => atEnd,
+    followLatest: (element) => {
+      element.scrollTop = element.scrollHeight;
+    },
+  });
+  const drawnRows = createMemo(() => {
+    const byId = new Map(shownRows().map((message) => [message.id, message]));
+    return messageVirtualizer.getVirtualItems().flatMap((item) => byId.get(String(item.key)) ?? []);
+  });
+  const virtualRowsById = createMemo(
+    () => new Map(messageVirtualizer.getVirtualItems().map((item) => [String(item.key), item])),
+  );
   const runDock = createChatRunDock({
     rows: shownRows,
+    drawnRows: () => messageVirtualizer.getVirtualItems(),
     routineTasks: () => props.routineTasks,
     sourceThreadId: () => props.task?.threadId,
     scrollElement: () => scroller,
@@ -1043,8 +1065,18 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               {t("conversation.threads.view.startedByAgent", { name: props.agent.name })}
             </p>
           </Show>
-          <For each={shownRows()} keyed={(message) => message.id}>
-            {(message, index) => {
+          <div
+            ref={(element: HTMLDivElement) => {
+              virtualRoot = element;
+              updateVirtualScrollMargin();
+            }}
+            aria-hidden="true"
+            style={{ height: messageVirtualizer.isVirtualized() ? `${messageVirtualizer.getTotalSize()}px` : "0" }}
+          />
+          <For each={drawnRows()} keyed={(message) => message.id}>
+            {(message) => {
+              const index = () => shownIndexById().get(message().id) ?? -1;
+              const virtualRow = () => virtualRowsById().get(message().id);
               const card = createMemo(() => props.messageCard?.(message(), quoteSelection));
               const subagentGroup = () =>
                 props.subagents && message().kind === "subagents" ? message().subagents : undefined;
@@ -1092,9 +1124,20 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               };
               return (
                 <div
+                  ref={messageVirtualizer.measureElement}
                   class="virtual-chat-row"
+                  data-index={virtualRow()?.index}
                   data-grouped={!card() && continuesRunIds().has(message().id) ? "sender" : undefined}
                   data-next-grouped={nextOpensRun()}
+                  style={
+                    messageVirtualizer.isVirtualized()
+                      ? {
+                          position: "absolute",
+                          inset: "0 0 auto",
+                          transform: `translateY(${(virtualRow()?.start ?? 0) - messageVirtualizer.scrollMargin() + virtualRootTop()}px)`,
+                        }
+                      : undefined
+                  }
                 >
                   <Show when={timeMarkers().get(message().id)}>
                     {(label) => (
