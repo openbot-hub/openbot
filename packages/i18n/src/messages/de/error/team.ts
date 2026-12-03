@@ -53,6 +53,8 @@ export const messages = {
   "error.team.agentNotFound": "Agent nicht gefunden.",
   "error.team.routeNotFound": "Route nicht gefunden.",
   "error.team.requestFailed": "Anfrage fehlgeschlagen.",
+  "error.team.browserPageNotOpened":
+    "Der Browser auf dem Server konnte diese Seite nicht öffnen. Prüfe, ob die Adresse auf dem Server funktioniert.",
   "error.team.tooManySignInAttempts": "Zu viele Anmeldeversuche. Versuche es später erneut.",
   "error.team.newAddressSignInLimit":
     "Diese E-Mail-Adresse hat noch kein OpenBot-Konto und bekommt daher nur wenige Anmeldecodes. Versuche es später erneut.",

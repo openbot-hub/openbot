@@ -49,6 +49,8 @@ export const messages = {
   "error.team.agentNotFound": "Böyle bir ajan yok.",
   "error.team.routeNotFound": "Böyle bir rota yok.",
   "error.team.requestFailed": "İstek tamamlanamadı.",
+  "error.team.browserPageNotOpened":
+    "Sunucudaki tarayıcı bu sayfayı açamadı. Adresin sunucuda çalıştığından emin olun.",
   "error.team.tooManySignInAttempts": "Çok fazla oturum açma denemesi yapıldı. Daha sonra tekrar deneyin.",
   "error.team.newAddressSignInLimit":
     "Bu e-posta adresinin henüz bir OpenBot hesabı yok, bu yüzden yalnızca birkaç oturum açma kodu alır. Daha sonra tekrar deneyin.",

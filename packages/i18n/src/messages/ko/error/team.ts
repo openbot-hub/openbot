@@ -49,6 +49,8 @@ export const messages = {
   "error.team.agentNotFound": "에이전트를 찾을 수 없어요.",
   "error.team.routeNotFound": "경로를 찾을 수 없어요.",
   "error.team.requestFailed": "요청에 실패했어요.",
+  "error.team.browserPageNotOpened":
+    "서버의 브라우저에서 이 페이지를 열지 못했어요. 서버에서 이 주소가 열리는지 확인하세요.",
   "error.team.tooManySignInAttempts": "로그인 시도가 너무 많아요. 나중에 다시 시도해 주세요.",
   "error.team.newAddressSignInLimit":
     "이 이메일 주소에는 아직 OpenBot 계정이 없어서 로그인 코드를 몇 번만 받을 수 있어요. 나중에 다시 시도하세요.",
