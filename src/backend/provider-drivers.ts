@@ -1205,9 +1205,9 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           Effect.runSync(
             readOpenCodeTruncatedReplyTokens(sessionId, { ...process.env, ...context.agentEnvironment?.() }),
           ),
-        storedTurnUsage: (sessionId, startedAtMs) =>
+        storedTurnUsage: (sessionId, sinceMs) =>
           Effect.runSync(
-            readOpenCodeTurnUsage(sessionId, startedAtMs, { ...process.env, ...context.agentEnvironment?.() }),
+            readOpenCodeTurnUsage(sessionId, sinceMs, { ...process.env, ...context.agentEnvironment?.() }),
           ),
         savedKeyShadowed: () => {
           if (!openCodeLoadsPlugins(cli.version) || savedGoKeyPlugin(cli, context)) return false;

@@ -482,7 +482,7 @@ interface AcpTurn {
   abandoned: boolean;
   stallCancel: "waiting" | "answered" | null;
   reportedCost: number | null;
-  usageReported: boolean;
+  usageReportedAt: number | null;
   unprompted: boolean;
   textMessageId: string | null;
   textMessageStart: number;
@@ -766,7 +766,7 @@ export interface AcpProviderOptions {
   providerKeyStored?: (provider: string) => boolean;
   providerRefusal?: (sessionId: string) => AcpProviderRefusal | null;
   truncatedReplyTokens?: (sessionId: string) => number | null;
-  storedTurnUsage?: (sessionId: string, startedAtMs: number) => AcpStoredTurnUsage | null;
+  storedTurnUsage?: (sessionId: string, sinceMs: number) => AcpStoredTurnUsage | null;
   savedKeyShadowed?: () => boolean;
   redactValues?: () => readonly string[];
   profileGeneration?: boolean;
@@ -3702,7 +3702,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       abandoned: false,
       stallCancel: null,
       reportedCost: null,
-      usageReported: false,
+      usageReportedAt: null,
       unprompted,
       textMessageId: null,
       textMessageStart: 0,
@@ -4226,8 +4226,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #reportStoredTurnUsage(thread: AcpThread, turn: AcpTurn): void {
-    if (turn.usageReported) return;
-    const stored = this.options.storedTurnUsage?.(thread.id, Math.floor(turn.startedAt * 1_000));
+    const since = turn.usageReportedAt === null ? Math.floor(turn.startedAt * 1_000) : turn.usageReportedAt + 1;
+    const stored = this.options.storedTurnUsage?.(thread.id, since);
     if (stored) this.#emitUsage(thread, turn, stored.usage, stored.sessionCost);
   }
 
@@ -4237,7 +4237,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     usage: DynamicRecord | NonNullable<PromptResponse["usage"]>,
     cost: number | null,
   ): void {
-    turn.usageReported = true;
+    turn.usageReportedAt = Date.now();
     const subagentUsage = this.#flavor.subagentUsage?.(this.options.argv, thread.id) ?? [];
     this.emit("notification", {
       method: "openbot/usage",

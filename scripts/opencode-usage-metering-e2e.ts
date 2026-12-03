@@ -51,6 +51,7 @@ function saveSteps(sessionId, sessionCost, steps) {
   const save = (type, data) => database.prepare("INSERT INTO session_message (session_id, type, time_created, data) VALUES (?, ?, ?, ?)").run(sessionId, type, Date.now(), JSON.stringify(data));
   for (const [input, cached, written, output, thought] of steps)
     save("assistant", { finish: "tool-calls", tokens: { input, output, reasoning: thought, cache: { read: cached, write: written } } });
+  if (steps.length > 0) save("compaction", { status: "completed", tokens: { input: 9000, output: 600, reasoning: 0, cache: { read: 0, write: 0 } } });
   save("assistant", { finish: "error" });
   save("idle", { outcome: "failed" });
   database.close();
