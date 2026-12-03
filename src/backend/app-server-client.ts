@@ -162,6 +162,24 @@ const THREAD_WORK_METHODS: ReadonlySet<string> = new Set([
   "turn/steer",
 ]);
 
+const CONFIG_READ_TIMEOUT_MS = 5_000;
+
+function startedThreadId(method: string, params: unknown, result: unknown): string | null {
+  if (method === "thread/start") {
+    const thread = isRecord(result) ? result.thread : undefined;
+    return isRecord(thread) && isString(thread.id) ? thread.id : null;
+  }
+  if (method === "thread/resume" && isRecord(params) && isString(params.threadId)) return params.threadId;
+  return null;
+}
+
+function totalAutoCompactLimit(config: unknown): number | null {
+  const scope = getString(config, "model_auto_compact_token_limit_scope");
+  if (scope !== null && scope !== "total") return null;
+  const limit = isRecord(config) ? config.model_auto_compact_token_limit : undefined;
+  return isNumber(limit) && Number.isFinite(limit) && limit > 0 ? limit : null;
+}
+
 function inputText(content: unknown): string {
   if (!Array.isArray(content)) return "";
   return content
@@ -247,6 +265,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   #threadWork = 0;
   readonly #sandboxWarnings = new Map<string, string>();
   readonly #sandboxFolders = new Map<string, SandboxFolders>();
+  readonly #autoCompactLimits = new Map<string, number | null>();
   #linuxSandboxFailure: Fiber.Fiber<string | null | undefined> | null = null;
   #process: StreamedProcess | null = null;
   #ending: Fiber.Fiber<void> | null = null;
@@ -1007,6 +1026,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         resolve: (value) => {
           answered = true;
           if (!continuing) this.#trackTurnContext(method, params, value, sentAt);
+          this.#readAutoCompactLimit(method, params, value);
           if (method === "account/read")
             this.#chatgptSignIn = getString(getRecord(value, "account"), "type") === "chatgpt";
           if (steer) {
@@ -1423,7 +1443,27 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       this.#persistentThreads.delete(params.threadId);
       this.#turnModels.delete(params.threadId);
       this.#sandboxFolders.delete(params.threadId);
+      this.#autoCompactLimits.delete(params.threadId);
     } else if (method === "thread/revert") this.#turnContext.resend(params.threadId);
+  }
+
+  autoCompactTokenLimit(externalThreadId: string): number | null {
+    return this.#autoCompactLimits.get(externalThreadId) ?? null;
+  }
+
+  #readAutoCompactLimit(method: string, params: unknown, result: unknown): void {
+    const threadId = startedThreadId(method, params, result);
+    if (threadId === null) return;
+    const cwd = isRecord(params) && isString(params.cwd) ? params.cwd : null;
+    const quietTimeoutMs = Math.min(CONFIG_READ_TIMEOUT_MS, this.#requestTimeoutMs - 1);
+    Effect.runFork(
+      this.request("config/read", { includeLayers: false, cwd }, decodeRecordResponse, quietTimeoutMs).pipe(
+        Effect.map((response) =>
+          this.#autoCompactLimits.set(threadId, totalAutoCompactLimit(getRecord(response, "config"))),
+        ),
+        Effect.catch(() => Effect.void),
+      ),
+    );
   }
 
   #observeTurnContext(method: string, params: unknown): void {

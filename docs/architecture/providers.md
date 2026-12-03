@@ -3219,7 +3219,12 @@ Optional `threadContextStates` carries the same state for the active provider se
 side thread, keyed by its `threadId`. The side thread's message box shows it. It is local only, as
 `contextStates` is, and `fitRuntimeSnapshot` drops it first. A `handoff` provider cannot replace the
 session of a side thread, so its `autoCompactAt` is null there.
-Codex uses `tokenUsage.last.totalTokens` and its reported `modelContextWindow`. Claude reads the
+Codex uses `tokenUsage.last.totalTokens` and its reported `modelContextWindow`. After each thread
+start or resume, the Codex client reads `model_auto_compact_token_limit` with `config/read` for the
+thread's `cwd`. When the limit counts the whole context (scope `total` or no scope), the
+`autoCompactAt` of that thread is the smaller of OpenBot's own compaction point ("Compact chats at",
+at most 0.8 of the window) and `limit / modelContextWindow`. Another scope, or a failed or slow read,
+keeps OpenBot's own point. The limit changes only the meter, not when OpenBot compacts. Claude reads the
 SDK `getContextUsage({ detail: "summary" })` result after a turn. This uses the previous response
 and local estimates; it avoids full per-category token-count requests. The read runs outside the
 stream consumer, has a two-second deadline, and cannot block the next turn. Old or unsupported
