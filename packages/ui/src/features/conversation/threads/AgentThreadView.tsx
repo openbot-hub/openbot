@@ -408,9 +408,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     atEnd = true;
     element.scrollTop = element.scrollHeight;
   }
-  function loadOlder(older: AgentThreadOlderMessages): void {
-    older.onLoad();
-  }
   function loadOlderNearTop(element: HTMLElement): void {
     const older = untrack(() => props.olderMessages);
     if (!older || older.loading) return;
@@ -421,7 +418,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const firstId = untrack(() => props.messages[0]?.id);
     if (firstId === autoLoadedFirstId) return;
     autoLoadedFirstId = firstId;
-    loadOlder(older);
+    older.onLoad();
   }
   createEffect(
     () => props.newerMessages?.loading === true,
@@ -812,7 +809,15 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const shownRows = createMemo(() => groupRoutineCards(props.messages.filter(shownRow)));
   const shownIndexById = createMemo(() => new Map(shownRows().map((message, index) => [message.id, index])));
   const shownById = createMemo(() => new Map(shownRows().map((message) => [message.id, message])));
-  const searchedRows = createMemo(() => (props.searchOpen ? shownRows().map((_, index) => index) : []));
+  const searchedRow = (message: AgentMessage) =>
+    props.showFullMessage?.(message) === true ||
+    (message.kind !== undefined && message.kind !== "text" && message.kind !== "thinking") ||
+    (message.attachments?.length ?? 0) > 0 ||
+    Boolean(agentMessageMarker(message)) ||
+    Boolean(changeMarker(message));
+  const searchedRows = createMemo(() =>
+    props.searchOpen ? shownRows().flatMap((message, index) => (searchedRow(message) ? [index] : [])) : [],
+  );
   const messageVirtualizer = createChatVirtualizer<HTMLElement, HTMLDivElement>({
     count: () => shownRows().length,
     getScrollElement: () => scroller ?? null,
@@ -1052,7 +1057,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   variant="ghost"
                   size="xs"
                   disabled={older().loading}
-                  onClick={() => loadOlder(older())}
+                  onClick={() => older().onLoad()}
                 >
                   {older().loading ? t("chat.history.loadingOlder") : t("conversation.threads.view.loadOlder")}
                 </Button>
