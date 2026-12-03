@@ -741,7 +741,7 @@ export interface AcpSavedSignInCheck {
   refusedAtStart(): Effect.Effect<boolean>;
 }
 
-export interface AcpStoredTurnUsage {
+interface AcpStoredTurnUsage {
   readonly usage: DynamicRecord;
   readonly sessionCost: number | null;
 }
