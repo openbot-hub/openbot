@@ -1806,11 +1806,14 @@ export class TurnLifecycle {
     const inTask = this.#conversation.isTaskThread(this.#conversation.publicThreadId(agentId, threadId));
     if (
       !this.#noAnswerNoticeThread(agentId, threadId) ||
-      !deliveries.every(
-        ({ delivery, channelId }) =>
-          channelId === undefined &&
-          (delivery.sender.kind === "user" ||
-            (inTask && delivery.sender.kind === "agent" && delivery.sender.agentId === agentId)),
+      !(
+        deliveries.every(
+          ({ delivery, channelId }) =>
+            channelId === undefined &&
+            (delivery.sender.kind === "user" ||
+              (inTask && delivery.sender.kind === "agent" && delivery.sender.agentId === agentId)),
+        ) ||
+        (!inTask && this.#userRequestOfReplies(agentId, deliveries) !== null)
       ) ||
       messages.some((message) => message.turnId === turnId && showsOutput(message)) ||
       (!workedBesidesReaction &&
@@ -5783,6 +5786,7 @@ function replaysStartedResult({ delivery, restartedResult, restartedTurnId }: De
 function showsOutput(message: ConversationMessage): boolean {
   return (
     message.author !== "user" &&
+    message.delivery === undefined &&
     message.itemType !== "commentary" &&
     (message.text.trim() !== "" ||
       (message.attachments?.length ?? 0) > 0 ||
