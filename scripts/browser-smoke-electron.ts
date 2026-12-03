@@ -917,7 +917,6 @@ async function main(): Promise<void> {
     await runNoScriptsScenario(browser, origin);
     await runLateDrawScenario(browser, origin);
     await runSiteDataScenario(browser, origin);
-    await runStyledRadioScenario(browser, origin);
     const documentChangedTabs: string[] = [];
     const retainedDocumentChanges: Array<{ tabId: string; documentIds: ReadonlySet<string> }> = [];
     browser.onDocumentChanged((tabId, documentIds) => {
@@ -2403,6 +2402,7 @@ async function main(): Promise<void> {
     await runPopupScenario(browser, origin);
     await runAgentTabBackgroundScenario(browser, origin);
     if (!process.argv.includes("--skip-secret-handoff")) await runSecretHandoffScenario(browser, origin);
+    await runStyledRadioScenario(browser, origin);
     if (!controlPhases.includes("open:acting") || !controlPhases.includes("open:waiting")) {
       throw new Error(`Browser control lifecycle was not reported: ${controlPhases.join(", ")}`);
     }
