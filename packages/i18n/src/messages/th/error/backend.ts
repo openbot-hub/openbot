@@ -427,6 +427,7 @@ export const messages = {
   "error.backend.directMessageSelf": "คุณส่งข้อความส่วนตัวถึงตัวเองไม่ได้",
   "error.backend.readBoundaryUnavailable": "ขอบเขตการอ่านไม่พร้อมใช้งานแล้ว",
   "error.backend.sharedFileOutside": "ไฟล์ที่แชร์ต้องอยู่ในไดเรกทอรีที่แชร์",
+  "error.backend.sharedPathMissing": "ไม่มีสิ่งใดอยู่ที่พาธนี้ในโฟลเดอร์ที่แชร์",
   "error.backend.sharedPathIsFolder": "พาธที่แชร์เป็นโฟลเดอร์ ไม่ใช่ไฟล์",
   "error.backend.pathIsFolder": "ลิงก์นี้ชี้ไปที่โฟลเดอร์ ไม่ใช่ไฟล์ ขอให้เอเจนต์ส่งลิงก์ไปยังไฟล์ในโฟลเดอร์",
   "error.backend.spreadsheetTooLarge": "เวิร์กบุ๊กนี้ใหญ่เกินกว่าจะแก้ไขที่นี่ เปิดในแอปอื่น",

@@ -32,6 +32,7 @@ export interface RichMessageTextProps {
   onOpenLink: (url: string) => void;
   onOpenAttachment?: ((attachment: AttachmentSummary) => void) | undefined;
   onOpenSharedFile?: ((path: string, asWritten?: string) => void) | undefined;
+  sharedFolders?: boolean | undefined;
   onOpenWorkspaceFile?: ((path: string, asWritten?: string) => void) | undefined;
   onOpenQuote?: ((messageId: string, text: string) => void) | undefined;
   onOpenTag?: ((kind: "tab" | "thread" | "dashboard", id: string) => void) | undefined;
@@ -64,7 +65,14 @@ export function RichMessageText(props: RichMessageTextProps) {
   const agentsById = createMemo(() => new Map(props.agents.map((agent) => [agent.id, agent])));
   const liveAgent = (agent: ComposerAgent) => agentsById().get(agent.id) ?? agent;
   const parts = createMemo(() =>
-    richMessageParts(props.body, taggedAgents(), skillList() ?? [], citationsByNumber(), attachmentsById()),
+    richMessageParts(
+      props.body,
+      taggedAgents(),
+      skillList() ?? [],
+      citationsByNumber(),
+      attachmentsById(),
+      props.sharedFolders !== false,
+    ),
   );
   const trail = useStreamingReveal();
   const tailAfter = createMemo(
@@ -390,6 +398,7 @@ function richMessageParts(
   skills: ComposerSkill[],
   citationsByNumber: Map<number, MessageCitation>,
   attachmentsById: Map<string, AttachmentSummary>,
+  sharedFolders: boolean,
 ): RichMessagePart[] {
   const parts: RichMessagePart[] = [];
   for (const taggedReference of semanticTagParts(body, agents, skills)) {
@@ -404,7 +413,7 @@ function richMessageParts(
       parts.push(taggedReference);
       continue;
     }
-    for (const referencedPart of referencedMessageParts(taggedReference.text, attachmentsById)) {
+    for (const referencedPart of referencedMessageParts(taggedReference.text, attachmentsById, sharedFolders)) {
       if (referencedPart.attachment || referencedPart.sharedPath) {
         parts.push(referencedPart);
         continue;
@@ -455,8 +464,12 @@ function semanticTagParts(body: string, agents: ComposerAgent[], skills: Compose
   return parts;
 }
 
-function referencedMessageParts(body: string, attachmentsById: Map<string, AttachmentSummary>): RichMessagePart[] {
-  const references = messageFileReferences(body, [...attachmentsById.values()]);
+function referencedMessageParts(
+  body: string,
+  attachmentsById: Map<string, AttachmentSummary>,
+  sharedFolders: boolean,
+): RichMessagePart[] {
+  const references = messageFileReferences(body, [...attachmentsById.values()], { sharedFolders });
   if (references.length === 0) return [{ text: body }];
   const parts: RichMessagePart[] = [];
   let cursor = 0;

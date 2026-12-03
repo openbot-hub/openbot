@@ -491,6 +491,7 @@ export const messages = {
   "error.backend.directMessageSelf": "Você não pode mandar uma mensagem direta para si mesmo.",
   "error.backend.readBoundaryUnavailable": "O limite de leitura deixou de estar disponível.",
   "error.backend.sharedFileOutside": "O arquivo compartilhado precisa estar no diretório compartilhado.",
+  "error.backend.sharedPathMissing": "Não existe nada neste caminho da pasta compartilhada.",
   "error.backend.sharedPathIsFolder": "O caminho compartilhado é uma pasta, não um arquivo.",
   "error.backend.pathIsFolder":
     "Este link aponta para uma pasta, não para um arquivo. Peça ao agente um link para um arquivo da pasta.",

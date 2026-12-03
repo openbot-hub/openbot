@@ -489,6 +489,7 @@ export const messages = {
   "error.backend.directMessageSelf": "Vous ne pouvez pas vous envoyer un message direct.",
   "error.backend.readBoundaryUnavailable": "La limite de lecture n’est plus disponible.",
   "error.backend.sharedFileOutside": "Le fichier partagé doit se trouver dans le dossier partagé.",
+  "error.backend.sharedPathMissing": "Rien n’existe à ce chemin dans le dossier partagé.",
   "error.backend.sharedPathIsFolder": "Le chemin partagé est un dossier, pas un fichier.",
   "error.backend.pathIsFolder":
     "Ce lien pointe vers un dossier, pas vers un fichier. Demandez à l’agent un lien vers un fichier du dossier.",

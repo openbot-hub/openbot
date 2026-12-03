@@ -483,6 +483,7 @@ export const messages = {
   "error.backend.directMessageSelf": "No puedes enviarte un mensaje directo a ti mismo.",
   "error.backend.readBoundaryUnavailable": "El punto de lectura ya no está disponible.",
   "error.backend.sharedFileOutside": "El archivo compartido debe estar dentro del directorio compartido.",
+  "error.backend.sharedPathMissing": "No hay nada en esta ruta de la carpeta compartida.",
   "error.backend.sharedPathIsFolder": "La ruta compartida es una carpeta, no un archivo.",
   "error.backend.pathIsFolder":
     "Este enlace apunta a una carpeta, no a un archivo. Pide al agente un enlace a un archivo de la carpeta.",

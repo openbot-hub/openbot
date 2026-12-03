@@ -469,6 +469,7 @@ export const messages = {
   "error.backend.directMessageSelf": "Личное сообщение самому себе отправить нельзя.",
   "error.backend.readBoundaryUnavailable": "Граница прочитанного уже недоступна.",
   "error.backend.sharedFileOutside": "Общий файл должен находиться в общей папке.",
+  "error.backend.sharedPathMissing": "По этому пути в общей папке ничего нет.",
   "error.backend.sharedPathIsFolder": "Общий путь — это папка, а не файл.",
   "error.backend.pathIsFolder":
     "Эта ссылка ведёт на папку, а не на файл. Попросите агента дать ссылку на файл в этой папке.",

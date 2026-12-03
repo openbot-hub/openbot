@@ -477,6 +477,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.directMessageSelf": "You cannot send a direct message to yourself.",
   "error.backend.readBoundaryUnavailable": "The read boundary is no longer available.",
   "error.backend.sharedFileOutside": "Shared file must be inside the shared directory.",
+  "error.backend.sharedPathMissing": "Nothing exists at this path in the shared folder.",
   "error.backend.sharedPathIsFolder": "Shared path is a folder, not a file.",
   "error.backend.pathIsFolder":
     "This link points to a folder, not a file. Ask the agent for a link to a file in the folder.",

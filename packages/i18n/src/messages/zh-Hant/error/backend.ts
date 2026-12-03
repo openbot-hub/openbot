@@ -409,6 +409,7 @@ export const messages = {
   "error.backend.directMessageSelf": "你不能給自己發私信。",
   "error.backend.readBoundaryUnavailable": "讀取範圍限制已失效。",
   "error.backend.sharedFileOutside": "共享檔案必須放在共享目錄裡。",
+  "error.backend.sharedPathMissing": "共享資料夾中的此路徑下沒有任何內容。",
   "error.backend.sharedPathIsFolder": "這個共享路徑指向資料夾，而不是檔案。",
   "error.backend.pathIsFolder": "此連結指向資料夾，而不是檔案。請讓助手提供資料夾中某個檔案的連結。",
   "error.backend.spreadsheetTooLarge": "此工作簿太大，無法在此處編輯。請在其他應用中開啟。",

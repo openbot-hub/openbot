@@ -435,6 +435,7 @@ export const messages = {
   "error.backend.directMessageSelf": "אי אפשר לשלוח הודעה ישירה לעצמך.",
   "error.backend.readBoundaryUnavailable": "גבול הקריאה אינו זמין עוד.",
   "error.backend.sharedFileOutside": "קובץ משותף חייב להיות בתוך התיקייה המשותפת.",
+  "error.backend.sharedPathMissing": "אין שום דבר בנתיב הזה בתיקייה המשותפת.",
   "error.backend.sharedPathIsFolder": "הנתיב המשותף הוא תיקייה, לא קובץ.",
   "error.backend.pathIsFolder": "הקישור הזה מוביל לתיקייה, לא לקובץ. בקשו מהסוכן קישור לקובץ בתוך התיקייה.",
   "error.backend.spreadsheetTooLarge": "חוברת העבודה הזו גדולה מדי לעריכה כאן. פתחו אותה באפליקציה אחרת.",

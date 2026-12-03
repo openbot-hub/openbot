@@ -452,6 +452,7 @@ export const messages = {
   "error.backend.directMessageSelf": "자기 자신에게 다이렉트 메시지를 보낼 수 없어요.",
   "error.backend.readBoundaryUnavailable": "읽기 경계를 더 이상 사용할 수 없어요.",
   "error.backend.sharedFileOutside": "공유 파일은 공유 디렉터리 안에 있어야 해요.",
+  "error.backend.sharedPathMissing": "공유 폴더의 이 경로에 아무것도 없습니다.",
   "error.backend.sharedPathIsFolder": "공유 경로가 파일이 아니라 폴더예요.",
   "error.backend.pathIsFolder":
     "이 링크는 파일이 아니라 폴더를 가리킵니다. 폴더 안의 파일 링크를 에이전트에게 요청하세요.",

@@ -482,6 +482,7 @@ export const messages = {
   "error.backend.directMessageSelf": "Non è possibile inviare un messaggio diretto a te stesso.",
   "error.backend.readBoundaryUnavailable": "Il limite di lettura non è più disponibile.",
   "error.backend.sharedFileOutside": "Il file condiviso deve trovarsi dentro la cartella condivisa.",
+  "error.backend.sharedPathMissing": "Non esiste nulla in questo percorso della cartella condivisa.",
   "error.backend.sharedPathIsFolder": "Il percorso condiviso è una cartella, non un file.",
   "error.backend.pathIsFolder":
     "Questo link porta a una cartella, non a un file. Chiedi all’agente un link a un file nella cartella.",

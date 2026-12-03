@@ -406,6 +406,7 @@ export const messages = {
   "error.backend.directMessageSelf": "你不能给自己发私信。",
   "error.backend.readBoundaryUnavailable": "读取范围限制已失效。",
   "error.backend.sharedFileOutside": "共享文件必须放在共享目录里。",
+  "error.backend.sharedPathMissing": "共享文件夹中的此路径下没有任何内容。",
   "error.backend.sharedPathIsFolder": "这个共享路径指向文件夹，而不是文件。",
   "error.backend.pathIsFolder": "此链接指向文件夹，而不是文件。请让助手提供文件夹中某个文件的链接。",
   "error.backend.spreadsheetTooLarge": "此工作簿太大，无法在此处编辑。请在其他应用中打开。",

@@ -502,6 +502,7 @@ export const messages = {
   "error.backend.directMessageSelf": "Du kannst dir selbst keine Direktnachricht senden.",
   "error.backend.readBoundaryUnavailable": "Die Leseposition ist nicht mehr verfügbar.",
   "error.backend.sharedFileOutside": "Die geteilte Datei muss im geteilten Verzeichnis liegen.",
+  "error.backend.sharedPathMissing": "Unter diesem Pfad im geteilten Ordner gibt es nichts.",
   "error.backend.sharedPathIsFolder": "Der geteilte Pfad ist ein Ordner, keine Datei.",
   "error.backend.pathIsFolder":
     "Dieser Link führt zu einem Ordner, nicht zu einer Datei. Bitte den Agenten um einen Link zu einer Datei im Ordner.",

@@ -461,6 +461,7 @@ export const messages = {
   "error.backend.directMessageSelf": "Kendinize birebir mesaj gönderemezsiniz.",
   "error.backend.readBoundaryUnavailable": "Okuma sınırı artık kullanılamıyor.",
   "error.backend.sharedFileOutside": "Paylaşılan dosya, paylaşılan dizinin içinde olmalı.",
+  "error.backend.sharedPathMissing": "Paylaşılan klasörde bu yolda hiçbir şey yok.",
   "error.backend.sharedPathIsFolder": "Paylaşılan yol bir dosya değil, bir klasör.",
   "error.backend.pathIsFolder":
     "Bu bağlantı bir dosyayı değil, bir klasörü gösteriyor. Ajandan klasördeki bir dosyanın bağlantısını isteyin.",

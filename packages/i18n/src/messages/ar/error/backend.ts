@@ -440,6 +440,7 @@ export const messages = {
   "error.backend.directMessageSelf": "لا يمكنك إرسال رسالة مباشرة إلى نفسك.",
   "error.backend.readBoundaryUnavailable": "حد القراءة لم يعد متاحًا.",
   "error.backend.sharedFileOutside": "يجب أن يكون الملف المشترك داخل الدليل المشترك.",
+  "error.backend.sharedPathMissing": "لا يوجد شيء في هذا المسار في المجلد المشترك.",
   "error.backend.sharedPathIsFolder": "المسار المشترك مجلد، وليس ملفًا.",
   "error.backend.pathIsFolder": "يشير هذا الرابط إلى مجلد، وليس إلى ملف. اطلب من الوكيل رابطًا إلى ملف داخل المجلد.",
   "error.backend.spreadsheetTooLarge": "هذا المصنف كبير جدًا لتعديله هنا. افتحه في تطبيق آخر.",
