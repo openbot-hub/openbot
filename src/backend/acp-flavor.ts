@@ -293,6 +293,7 @@ export interface AcpFlavor {
   signInLostChunk?: RegExp;
   signInUnusable?(error: RequestError): string | null;
   startUnreachable?(error: RequestError): string | null;
+  setupRequired?(error: RequestError): string | null;
   planUsedUpChunk?: RegExp;
   connectionLostChunk?: RegExp;
   emptyReplyChunk?: RegExp;
@@ -680,6 +681,15 @@ function hermesUnlistedModelRefused(error: RequestError): boolean {
   return error.code === -32603 && isRecord(error.data) && HERMES_UNLISTED_MODEL_REFUSALS.has(error.data.details);
 }
 
+const HERMES_CONTEXT_TOO_SMALL = /\bwhich is below the minimum [\d,]+ required by Hermes Agent\b/u;
+
+function hermesContextTooSmall(error: RequestError): string | null {
+  const details = isRecord(error.data) ? error.data.details : null;
+  return error.code === -32603 && typeof details === "string" && HERMES_CONTEXT_TOO_SMALL.test(details)
+    ? sourceText("error.provider.hermesContextTooSmall")
+    : null;
+}
+
 function hermesSessionNotFound(error: RequestError): boolean | null {
   return error.code === -32603 && isRecord(error.data) && error.data.details === "not_found" ? true : null;
 }
@@ -723,6 +733,7 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   modelNotOffered: hermesUnlistedModelRefused,
   listedModelRefused: hermesModelUnresolved,
   confirmsUnlistedModel: hermesHidesUntilAccountCheck,
+  setupRequired: hermesContextTooSmall,
   mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
   mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
   sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,
