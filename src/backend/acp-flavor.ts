@@ -947,6 +947,7 @@ const customReportedFailure: NonNullable<AcpFlavor["failureFromReply"]> = (answe
 };
 
 const OMP_ACP_FLAVOR: AcpFlavor = {
+  relayStdioMcpServers: "unconfined-working-directory",
   reopenKeepsPrompts: true,
   opensWithoutRefusedMcp: true,
   sessionNotFound: ompSessionNotFound,
