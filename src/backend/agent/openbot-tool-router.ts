@@ -4131,8 +4131,7 @@ export class OpenBotToolRouter {
             toToolOperationFailed,
           ),
       keysFromPerson: (values) => this.#keysFromPerson(agentId, params.turnId, threadId, values),
-      requestSignIn: (config) => toolStep(() => this.#postMcpSignInCard(agentId, threadId, params.turnId, config)),
-      inAgentTask: this.#runsAgentTask(agentId, threadId, params.turnId),
+      ...this.#mcpSignInRequest(agentId, threadId, params.turnId),
       added: (config) => this.#recordMcpServerAdder(agentId, params.turnId, config),
       removed: (mcpServerId) => this.#keepMcpServerOwners(this.#mcpServerOwners?.removed(mcpServerId)),
     });
@@ -4177,10 +4176,7 @@ export class OpenBotToolRouter {
     return yield* searchSignIns(
       servers,
       configs.filter(({ name }) => names.has(name)),
-      {
-        requestSignIn: (config) => toolStep(() => this.#postMcpSignInCard(agentId, threadId, params.turnId, config)),
-        inAgentTask: this.#runsAgentTask(agentId, threadId, params.turnId),
-      },
+      this.#mcpSignInRequest(agentId, threadId, params.turnId),
     ).pipe(
       Effect.catch((failure) => {
         logger.warn("A tool search could not test an MCP server.", {
@@ -4209,6 +4205,37 @@ export class OpenBotToolRouter {
         ),
       ),
     );
+  }
+
+  #mcpSignInRequest(agentId: string, threadId: string, turnId: string) {
+    const inAgentTask = this.#runsAgentTask(agentId, threadId, turnId);
+    return {
+      inAgentTask,
+      requestSignIn: (config: McpServerConfig) =>
+        toolStep(() =>
+          inAgentTask
+            ? this.#postTaskMcpSignInCard(agentId, threadId, turnId, config)
+            : this.#postMcpSignInCard(agentId, threadId, turnId, config),
+        ),
+    };
+  }
+
+  #postTaskMcpSignInCard(agentId: string, taskThreadId: string, turnId: string, config: McpServerConfig): void {
+    const mainThreadId = this.#store.list().find((agent) => agent.id === agentId)?.threadId;
+    if (!mainThreadId) {
+      this.#postMcpSignInCard(agentId, taskThreadId, turnId, config);
+      return;
+    }
+    const itemType = mcpSignInItemType({ mcpServerId: config.id });
+    const messages = this.#conversation.ensureSnapshot(agentId, mainThreadId).messages;
+    const lastCard = messages.findLastIndex((message) => message.itemType === itemType);
+    if (lastCard >= 0 && !messages.slice(lastCard + 1).some((message) => message.author === "user")) return;
+    this.#postSystemCard(agentId, mainThreadId, undefined, {
+      itemType,
+      text: sourceText("status.agent.mcpSignInRequested", { name: config.name }),
+      eventType: "mcp.sign_in_requested",
+      detail: { mcpServerId: config.id },
+    });
   }
 
   #postMcpSignInCard(agentId: string, threadId: string, turnId: string, config: McpServerConfig): void {
