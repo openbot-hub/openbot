@@ -391,6 +391,7 @@ export interface ShellProps {
   style?: JSX.CSSProperties;
   children: JSX.Element;
   action?: JSX.Element;
+  retryReason?: AppTextKey | undefined;
 }
 
 export function ResizeGrip(props: { id: string }) {
@@ -488,10 +489,17 @@ export function NodeShell(props: ShellProps) {
                 }
               >
                 {(retry) => (
-                  <Button class="wfn-run" fullWidth onClick={() => retry()(props.id)}>
-                    {t("workflow.node.retry")}
-                    <RotateCcw aria-hidden="true" />
-                  </Button>
+                  <RunReason reason={props.retryReason}>
+                    <Button
+                      class="wfn-run"
+                      fullWidth
+                      disabled={props.retryReason !== undefined}
+                      onClick={() => retry()(props.id)}
+                    >
+                      {t("workflow.node.retry")}
+                      <RotateCcw aria-hidden="true" />
+                    </Button>
+                  </RunReason>
                 )}
               </Show>
             </Show>
