@@ -106,6 +106,7 @@ export function emptyInstanceTransferService(
     },
     resolveAvatar: forExported("resolveAvatar", null),
     listModels: forbidden("listModels"),
+    setMarketplaceSource: forbidden("setMarketplaceSource"),
     createRoutine: forbidden("createRoutine"),
     createMemory: forbidden("createMemory"),
     memoryLimit: forbidden("memoryLimit"),
