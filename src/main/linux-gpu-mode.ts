@@ -95,7 +95,7 @@ export function configureLinuxGpu({
   const mode = readLinuxGpuMode(userDataPath, server);
   if (process.platform !== "linux") return mode;
 
-  if (runsWebGlOnCpu(mode, server)) app.commandLine.appendSwitch("enable-unsafe-swiftshader");
+  if (mode.reason !== "environment-off") app.commandLine.appendSwitch("enable-unsafe-swiftshader");
   if (mode.reason === "server") {
     startGpuProcessOnSwiftShader(ownsInstance);
     return mode;
@@ -154,10 +154,6 @@ function isGpuFailure({ type, reason, exitCode }: Details): boolean {
     default:
       return false;
   }
-}
-
-function runsWebGlOnCpu(mode: LinuxGpuMode, server: boolean): boolean {
-  return server ? mode.reason === "server" : mode.reason !== "environment-off";
 }
 
 function startGpuProcessOnSwiftShader(ownsInstance: boolean): void {
