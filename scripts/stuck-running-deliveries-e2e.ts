@@ -960,7 +960,7 @@ try {
     return null;
   });
 
-  await runCase("l: a group-chat message that boot recovery could not settle frees its lane", async (details) => {
+  await runCase("m: a group-chat message that boot recovery could not settle frees its lane", async (details) => {
     const before = current;
     if (!before) return "No instance runs.";
     await control({ holdTurns: false, turnMs: 100 });
