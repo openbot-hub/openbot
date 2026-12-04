@@ -78,6 +78,7 @@ import {
   stopRevealingFileQuote,
   workspaceAgentOfPath,
 } from "./quoted-text";
+import { checkRestoredAttachments, isMissingAttachmentUpload } from "./restored-draft-attachments";
 import type { SkillSuggestionSaveResult } from "./SkillSuggestionChatCard";
 import { createActivityStore } from "./stores/activity-store";
 import { createBrowserStore } from "./stores/browser-store";
@@ -214,6 +215,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setComposerFocusRequest,
     pendingSends,
     attachmentUploads,
+    restoredAttachmentDraftKeys,
     showComposerActions,
     setShowComposerActions,
     importingDrafts,
@@ -562,11 +564,32 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   const removeUpload = (requestId: string) => {
     attachmentUploads.remove(requestId);
+    if (isMissingAttachmentUpload(requestId)) return;
     attachmentImports.delete(requestId);
     syncAttachmentImports();
     conversationRuntime(props).agent.discardAttachmentImport?.(requestId);
   };
-  const retryUpload = (requestId: string) => conversationRuntime(props).agent.retryAttachmentImport?.(requestId);
+  const retryUpload = (requestId: string) => {
+    if (isMissingAttachmentUpload(requestId)) attachmentUploads.remove(requestId);
+    else conversationRuntime(props).agent.retryAttachmentImport?.(requestId);
+  };
+  createEffect(
+    () => {
+      const target = currentTarget();
+      const online = props.server?.kind !== "remote" || props.server.state === "online";
+      return !channel && online ? target : undefined;
+    },
+    (target) => {
+      if (target)
+        void checkRestoredAttachments({
+          target,
+          pendingKeys: restoredAttachmentDraftKeys,
+          drafts: agentDrafts,
+          setDrafts: setAgentDrafts,
+          uploads: attachmentUploads,
+        });
+    },
+  );
   const currentPendingSends = createMemo(() => pendingSends.list(currentTarget()));
   const startingDeliveryIds = createMemo(() => {
     const ids = new Set<string>();
