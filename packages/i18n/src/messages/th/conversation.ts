@@ -147,7 +147,8 @@ export const messages = {
   "conversation.sidePanel.pane.question": "คำถามข้างเคียง",
   "conversation.sidePanel.pane.subagent": "เอเจนต์ย่อย",
   "conversation.sideQuestion.emptyTitle": "ถามเกี่ยวกับแชทนี้",
-  "conversation.sideQuestion.emptyBody": "{name} จะอ่านแชทนี้เพื่อตอบ สิ่งที่อยู่ตรงนี้จะไม่ถูกส่งกลับเข้าไปในแชท",
+  "conversation.sideQuestion.emptyBody":
+    "{name} จะอ่านแชทนี้เพื่อตอบ สิ่งที่อยู่ตรงนี้จะไม่ถูกส่งกลับเข้าไปในแชท การปิดแท็บ “คำถามข้างเคียง” หรือ OpenBot จะลบคำถามและคำตอบเหล่านี้ หากต้องการเก็บคำตอบ ให้ถามคำถามในเธรด",
   "conversation.sideQuestion.messages": "ข้อความของคำถามข้างเคียง",
   "conversation.sideQuestion.placeholder": "ถามคำถามข้างเคียง",
   "conversation.sideQuestion.send": "ส่งคำถามข้างเคียง",

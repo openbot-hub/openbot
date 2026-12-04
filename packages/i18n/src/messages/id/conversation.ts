@@ -149,7 +149,7 @@ export const messages = {
   "conversation.sidePanel.pane.subagent": "Subagen",
   "conversation.sideQuestion.emptyTitle": "Tanyakan tentang obrolan ini",
   "conversation.sideQuestion.emptyBody":
-    "{name} membaca obrolan ini untuk menjawab. Isi percakapan di sini tidak masuk ke obrolan tersebut.",
+    "{name} membaca obrolan ini untuk menjawab. Isi percakapan di sini tidak masuk ke obrolan tersebut. Menutup tab “Pertanyaan sampingan” atau OpenBot akan menghapus pertanyaan dan jawaban ini. Untuk menyimpan jawaban, ajukan pertanyaannya di utas.",
   "conversation.sideQuestion.messages": "Pesan pertanyaan sampingan",
   "conversation.sideQuestion.placeholder": "Ajukan pertanyaan sampingan",
   "conversation.sideQuestion.send": "Ajukan pertanyaan sampingan",

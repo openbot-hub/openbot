@@ -372,7 +372,7 @@ export const messages = {
   "mobile.chat.sideQuestion.send": "Ajukan pertanyaan sampingan",
   "mobile.chat.sideQuestion.emptyTitle": "Tanyakan tentang obrolan ini",
   "mobile.chat.sideQuestion.emptyBody":
-    "{name} membaca obrolan ini untuk menjawab. Isi percakapan di sini tidak masuk ke obrolan tersebut.",
+    "{name} membaca obrolan ini untuk menjawab. Isi percakapan di sini tidak masuk ke obrolan tersebut. Pertanyaan dan jawaban ini hanya tersimpan selama aplikasi berjalan.",
   "mobile.chat.sideQuestion.error": "Agen tidak membalas. Pertanyaan Anda kembali ke kotak di bawah.",
   "mobile.chat.sideQuestion.delete": "Hapus pertanyaan sampingan",
   "mobile.chat.sideQuestion.deleteTitle": "Hapus pertanyaan sampingan ini?",

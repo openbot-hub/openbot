@@ -145,7 +145,8 @@ export const messages = {
   "conversation.sidePanel.pane.question": "旁路提问",
   "conversation.sidePanel.pane.subagent": "子助手",
   "conversation.sideQuestion.emptyTitle": "询问有关这段对话的问题",
-  "conversation.sideQuestion.emptyBody": "{name} 会读取这段对话来回答。这里的内容不会回到对话中。",
+  "conversation.sideQuestion.emptyBody":
+    "{name} 会读取这段对话来回答。这里的内容不会回到对话中。关闭“旁路提问”标签页或 OpenBot 会删除这些问题和回答。要保留回答，请在话题中提问。",
   "conversation.sideQuestion.messages": "旁路提问消息",
   "conversation.sideQuestion.placeholder": "提一个旁路问题",
   "conversation.sideQuestion.send": "发送旁路提问",
