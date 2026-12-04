@@ -13,6 +13,7 @@ import {
   isVoiceTurnPause,
   isXaiSpeechVoice,
   LOCAL_SERVER_ID,
+  localVoiceModelBytes,
   modelLanguage,
   SPEECH_MODEL,
   SPEECH_MODEL_ID,
@@ -27,7 +28,6 @@ import {
   type VoiceModelId,
   type VoiceModelInfo,
   WHISPER_LANGUAGES,
-  whisperModelBytes,
   XAI_SPEECH_VOICES,
 } from "@openbot/contracts/ipc";
 import { shortVoiceServerModel, voiceServerHost } from "@openbot/contracts/voice-server";
@@ -277,7 +277,9 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
   };
   const languageDescription = (): string => {
     if (parakeetFindsLanguage())
-      return t("settings.voice.language.parakeetChoose", { size: format.fileSize(whisperModelBytes()) });
+      return t("settings.voice.language.parakeetChoose", {
+        size: format.fileSize(localVoiceModelBytes("whisper-turbo")),
+      });
     const fixed = fixedLanguage();
     if (fixed) return t(fixed.description);
     return t(modelLanguages() ? "settings.voice.language.modelLanguages" : "settings.voice.language.description");

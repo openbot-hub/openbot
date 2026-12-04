@@ -646,6 +646,7 @@ import { openScribeSocket } from "./voice-cloud-stream";
 import {
   BARK_PLUS_MODEL_DIRECTORY,
   COHERE_TRANSCRIBE_MODEL_DIRECTORY,
+  hasVoiceModelFiles,
   LOMASUB_OPEN_MODEL_DIRECTORY,
   PARAKEET_MODEL_DIRECTORY,
   PARAKEET_ULTRA_MODEL_DIRECTORY,
@@ -5534,9 +5535,14 @@ export async function createApplicationServices({
     },
   });
   teardown.push(TEARDOWN_ORDER.remoteDesktop, "remote desktop", () => Effect.runPromise(remoteDesktop.stop()));
+  const whisperTurboDirectory = voiceModelDirectory(WHISPER_TURBO_MODEL_DIRECTORY);
+  const whisperTurboDownloaded = hasVoiceModelFiles("whisper-turbo", whisperTurboDirectory);
   const voicePreferences = new VoicePreferenceStore(join(app.getPath("userData"), "voice-preference.json"), () => {
     const chosen = language.preference.language;
-    return defaultVoiceSettings(chosen === DEFAULT_APP_LANGUAGE ? app.getLocale() : chosen);
+    const defaults = defaultVoiceSettings(chosen === DEFAULT_APP_LANGUAGE ? app.getLocale() : chosen);
+    return defaults.modelId === "qwen3-asr-0.6b" && whisperTurboDownloaded
+      ? { ...defaults, modelId: "whisper-turbo" }
+      : defaults;
   });
   await runCauseEffect(voicePreferences.load());
   const voiceApiKeys = new VoiceApiKeyStore({
@@ -5557,7 +5563,7 @@ export async function createApplicationServices({
       "parakeet-tdt-0.6b-v3": voiceModelDirectory(PARAKEET_MODEL_DIRECTORY, "model"),
       "parakeet-unified-en-0.6b": voiceModelDirectory(PARAKEET_UNIFIED_MODEL_DIRECTORY),
       "bark-3.0-plus": voiceModelDirectory(BARK_PLUS_MODEL_DIRECTORY),
-      "whisper-turbo": voiceModelDirectory(WHISPER_TURBO_MODEL_DIRECTORY),
+      "whisper-turbo": whisperTurboDirectory,
       "cohere-transcribe-03-2026": voiceModelDirectory(COHERE_TRANSCRIBE_MODEL_DIRECTORY),
       "parakeet-ultra": voiceModelDirectory(PARAKEET_ULTRA_MODEL_DIRECTORY),
       "qwen3-asr-0.6b": voiceModelDirectory(QWEN3_ASR_MODEL_DIRECTORY),

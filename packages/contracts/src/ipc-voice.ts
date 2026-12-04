@@ -224,11 +224,8 @@ export const VOICE_MODELS: readonly VoiceModelInfo[] = [
   },
 ];
 
-export function whisperModelBytes(): number {
-  return (
-    VOICE_MODELS.flatMap((model) => (model.kind === "local" && model.id === "whisper-turbo" ? [model.bytes] : []))[0] ??
-    0
-  );
+export function localVoiceModelBytes(modelId: LocalVoiceModelId): number {
+  return VOICE_MODELS.flatMap((model) => (model.kind === "local" && model.id === modelId ? [model.bytes] : []))[0] ?? 0;
 }
 
 export const AUTOMATIC_VOICE_LANGUAGE = "automatic";
@@ -359,12 +356,23 @@ const PARAKEET_TDT_LANGUAGES = [
 ] as const satisfies readonly WhisperLanguage[];
 
 const WHISPER_LANGUAGE_ALIASES: Readonly<Record<string, WhisperLanguage>> = { nb: "no", nn: "no", iw: "he", jv: "jw" };
+const QWEN3_ASR_FIRST_LANGUAGES = ["zh", "yue"] as const satisfies readonly WhisperLanguage[];
+
+export function multilingualVoiceModelId(languages: readonly string[]): LocalVoiceModelId {
+  return languages.some((language) => isOneOf(QWEN3_ASR_FIRST_LANGUAGES, language))
+    ? "qwen3-asr-0.6b"
+    : "whisper-turbo";
+}
 
 export function defaultVoiceSettings(locale: string): VoiceSettings {
   const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
   const language = WHISPER_LANGUAGE_ALIASES[code] ?? code;
   if (!isOneOf(WHISPER_LANGUAGES, language) || isOneOf(PARAKEET_TDT_LANGUAGES, language)) return DEFAULT_VOICE_SETTINGS;
-  return { modelId: "whisper-turbo", language: AUTOMATIC_VOICE_LANGUAGE, preferredLanguages: null };
+  return {
+    modelId: multilingualVoiceModelId([language]),
+    language: AUTOMATIC_VOICE_LANGUAGE,
+    preferredLanguages: null,
+  };
 }
 
 export type VoiceModelPhase = "missing" | "downloading" | "ready" | "error";
