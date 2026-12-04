@@ -55,6 +55,7 @@ export interface AcpConfigurationState {
   id: string;
   configOptions: SessionConfigOption[];
   currentModelId: string | null;
+  requestedEffort?: string;
   unlistedOverrides?: Map<string, string>;
   transport?: AcpConnection | null;
 }
@@ -346,6 +347,7 @@ export class AcpConfiguration {
     models: AcpModel[],
     requireModel = false,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
+    if (effort) thread.requestedEffort = effort;
     for (const [category, value] of [
       ["model", model],
       ["thought_level", effort],
