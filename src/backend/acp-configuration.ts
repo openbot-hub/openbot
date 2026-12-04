@@ -55,7 +55,7 @@ export interface AcpConfigurationState {
   id: string;
   configOptions: SessionConfigOption[];
   currentModelId: string | null;
-  requestedEffort?: string;
+  requestedEffort?: string | null;
   unlistedOverrides?: Map<string, string>;
   transport?: AcpConnection | null;
 }
@@ -347,7 +347,7 @@ export class AcpConfiguration {
     models: AcpModel[],
     requireModel = false,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
-    if (effort) thread.requestedEffort = effort;
+    thread.requestedEffort = effort;
     for (const [category, value] of [
       ["model", model],
       ["thought_level", effort],
@@ -987,7 +987,7 @@ function effortWireValue(values: { value: string }[], effort: string): string | 
   return listed ? wireValues.get(listed) : undefined;
 }
 
-function listedEffort(effort: string, listed: (level: string) => boolean): string | undefined {
+export function listedEffort(effort: string, listed: (level: string) => boolean): string | undefined {
   if (listed(effort)) return effort;
   return effort === "low" ? ["minimal", "none"].find(listed) : undefined;
 }
