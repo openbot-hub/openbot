@@ -16,6 +16,8 @@ export const messages = {
   "status.agent.contextCleared": "Kontext geleert. Hier beginnt ein neuer Chat.",
   "status.agent.instructionsChanged": "Hat seine Anweisungen aktualisiert",
   "status.agent.modelSwitchedForLimit": "Nutzungslimit erreicht. Zu {model} gewechselt.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Nutzungslimit nach Arbeitsbeginn erreicht. Die Arbeit läuft auf {model} weiter, dem ersten verfügbaren Modell in der Reihenfolge der Ersatzmodelle.",
   "status.agent.modelReturnedAfterLimit": "Nutzungslimit beendet. Zurück zu {model} gewechselt.",
   "status.agent.modelTriedAfterLimit":
     "Zurück zu {model} gewechselt, um es erneut zu versuchen. Der Anbieter zeigt nicht, ob das Nutzungslimit beendet ist.",

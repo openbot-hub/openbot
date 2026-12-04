@@ -15,6 +15,8 @@ export const messages = {
   "status.agent.contextCleared": "上下文已清除。新的聊天从这里开始。",
   "status.agent.instructionsChanged": "更新了它的指令",
   "status.agent.modelSwitchedForLimit": "已达到用量上限。已切换到 {model}。",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "工作开始后已达到用量上限，因此已在备用模型先后顺序中第一个可用的 {model} 上继续工作。",
   "status.agent.modelReturnedAfterLimit": "用量上限已结束。已切换回 {model}。",
   "status.agent.modelTriedAfterLimit": "已切换回 {model} 以重试。服务商未显示用量上限是否已结束。",
   "status.agent.routineSkippedRunOpen": "已跳过：上一次运行尚未结束",

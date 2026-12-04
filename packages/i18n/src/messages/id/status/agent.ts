@@ -28,6 +28,8 @@ export const messages = {
   "status.agent.contextCleared": "Konteks dikosongkan. Obrolan baru dimulai di sini.",
   "status.agent.instructionsChanged": "Memperbarui instruksinya",
   "status.agent.modelSwitchedForLimit": "Batas penggunaan tercapai. Beralih ke {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Batas penggunaan tercapai setelah pekerjaan dimulai, jadi pekerjaan dilanjutkan di {model}, model pertama yang tersedia dalam urutan model cadangan.",
   "status.agent.modelReturnedAfterLimit": "Batas penggunaan sudah direset. Beralih kembali ke {model}.",
   "status.agent.modelTriedAfterLimit":
     "Beralih kembali ke {model} untuk mencobanya lagi. Penyedia tidak menunjukkan apakah batas penggunaan sudah direset.",
