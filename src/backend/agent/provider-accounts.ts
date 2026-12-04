@@ -1219,7 +1219,7 @@ export class ProviderAccounts {
 
   agentStarted(account: StoredProviderAccount, client: AgentClient, generation: number): Effect.Effect<void> {
     this.#clientGenerations.set(client, generation);
-    this.foundConnected(account, client);
+    if (!this.#usesKey(account)) this.foundConnected(account, client);
     if (!relistsAfterStart(account.provider)) return Effect.void;
     return Effect.sleep(PARTIAL_LIST_RECHECK_MS).pipe(
       Effect.andThen(this.readAgentModels(account.provider, account.id, client)),
