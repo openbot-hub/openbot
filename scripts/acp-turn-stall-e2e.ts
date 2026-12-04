@@ -56,7 +56,7 @@ interface Report {
   rateLimitWait?: { status: string | null; reply: string; elapsedMs: number };
   vibeRetry?: { status: string | null; reply: string; elapsedMs: number; progress: string[] };
   endpointStall?: { status: string | null; error: string | null };
-  unreachableEndpoint?: { status: string | null; error: string | null; elapsedMs: number };
+  unreachableEndpoint?: { status: string | null; error: string | null; cause: string | null; elapsedMs: number };
   slowEndpoint?: { status: string | null; reply: string; elapsedMs: number };
   longHeaderModels?: {
     modelId: string;
@@ -129,6 +129,7 @@ interface ActiveSessionReport {
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-turn-stall-e2e-"));
 const report: Report = { passed: false };
 const clients: AgentClient[] = [];
+const openServers = new Set<Server>();
 
 async function open(
   provider: "opencode" | "antigravity" | "cline" | "grok" | "mistral" | "hermes",
@@ -167,6 +168,7 @@ async function open(
 
 async function listeningServer(): Promise<{ server: Server; url: string }> {
   const server = createServer(() => {});
+  openServers.add(server);
   await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
   const address = server.address();
   assert.ok(address !== null && typeof address === "object", "The test endpoint listens on a port.");
@@ -176,6 +178,7 @@ async function listeningServer(): Promise<{ server: Server; url: string }> {
 async function closedEndpointUrl(): Promise<string> {
   const { server, url } = await listeningServer();
   await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+  openServers.delete(server);
   return url;
 }
 
@@ -519,6 +522,10 @@ try {
     undefined,
     ENDPOINT_CHECK_MS,
   );
+  let unreachableCause: string | null = null;
+  unreachable.on("notification", ({ method, params }: AppServerNotification) => {
+    if (method === "error") unreachableCause = getString(params, "causeCode") ?? null;
+  });
   const unreachableThread = await startThread(unreachable, { cwd: workspace });
   const unreachableTurn = await timed(() =>
     runTurn(unreachable, unreachableThread, { text: "hang", timeoutMs: STALL_MS * 20 }),
@@ -526,6 +533,7 @@ try {
   report.unreachableEndpoint = {
     status: unreachableTurn.value.status,
     error: unreachableTurn.value.error,
+    cause: unreachableCause,
     elapsedMs: unreachableTurn.elapsedMs,
   };
   assert.equal(unreachableTurn.value.status, "failed", "A turn to an endpoint that cannot be reached fails.");
@@ -534,6 +542,7 @@ try {
     sourceText("error.agent.endpointUnreachable", { provider: "My Lab" }),
     "The error says that the endpoint cannot be reached and names it.",
   );
+  assert.equal(unreachableCause, "network", "A backup model can take the turn, as for each connection failure.");
   assert.ok(unreachableTurn.elapsedMs < STALL_MS * 10, "The turn ended before the endpoint's silence limit.");
 
   const reachable = await listeningServer();
@@ -560,7 +569,6 @@ try {
   assert.equal(slowTurn.value.status, "completed", "A slow endpoint turn is not ended at the agent's limit.");
   assert.equal(slowTurn.value.reply, "working, done", "The slow endpoint's answer is complete.");
   assert.ok(slowTurn.elapsedMs >= STALL_MS * 2, "The endpoint was silent for longer than the agent's limit.");
-  reachable.server.close();
 
   const hermesLimit = HERMES_ACP_FLAVOR.turnStallMs;
   assert.ok(hermesLimit && hermesLimit > 10 * 60_000, "Hermes can finish ten minutes of silent compression.");
@@ -1138,6 +1146,7 @@ try {
   report.failure = error instanceof Error ? error.message : String(error);
   throw error;
 } finally {
+  for (const server of openServers) server.close();
   await stopClients(clients);
   await rm(root, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
