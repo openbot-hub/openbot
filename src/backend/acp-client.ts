@@ -736,6 +736,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #unclaimedMcpFailures: Array<AcpMcpServerFailure & { at: number }> = [];
   readonly #closedSessions = new Map<string, number>();
   readonly #closingSessions = new Map<string, Deferred.Deferred<void>>();
+  readonly #answeredModels = new Map<string, string>();
   readonly #threads = new IdleThreadPool<AcpThread, ReleasedAcpThread>({
     scope: () => this.#scope,
     releaseAfterMs: ACP_SESSION_IDLE_RELEASE_MS,
@@ -1272,6 +1273,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#threads.forget(sessionId);
     this.#turnContext.forget(sessionId);
     stoppedSessionPrompts.delete(this.#stoppedPromptsKey(sessionId));
+    this.#answeredModels.delete(sessionId);
     const thread = this.#threads.get(sessionId);
     if (thread) {
       this.#showCommandWait(thread, false);
@@ -1294,10 +1296,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     );
   });
 
+  #answeredOnModel(thread: AcpThread): boolean {
+    return thread.currentModelId !== null && this.#answeredModels.get(thread.id) === thread.currentModelId;
+  }
+
   #forgetMissingSession(sessionId: string): void {
     this.#threads.forget(sessionId);
     this.#turnContext.forget(sessionId);
     stoppedSessionPrompts.delete(this.#stoppedPromptsKey(sessionId));
+    this.#answeredModels.delete(sessionId);
     idleStoppedSessions.delete(sessionId);
     const thread = this.#threads.get(sessionId);
     if (!thread) return;
@@ -3422,8 +3429,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             turn.failureCause = turn.accountVerification
               ? "authentication"
               : rawCause === "unknown"
-                ? (sdkHarness.fallbackCause?.(detail, failureAt > 0 || turn.reasoned || turn.toolNames.size > 0) ??
-                  rawCause)
+                ? (sdkHarness.fallbackCause?.(
+                    detail,
+                    failureAt > 0 || turn.reasoned || turn.toolNames.size > 0 || this.#answeredOnModel(thread),
+                  ) ?? rawCause)
                 : rawCause;
             const loadFailure = this.#mcpLoadFailureMessage(thread, detail);
             turn.providerError =
@@ -5045,7 +5054,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       cause === "unknown"
         ? (sdkHarness?.fallbackCause?.(
             logged ?? "",
-            turn.text.length > 0 || turn.reasoned || turn.toolNames.size > 0,
+            turn.text.length > 0 || turn.reasoned || turn.toolNames.size > 0 || this.#answeredOnModel(thread),
           ) ?? cause)
         : cause;
     turn.stoppedByOpenBot = true;
@@ -5546,6 +5555,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (this.#flavor.leadingTaggedThoughts) this.#releaseLeadingThought(thread, turn);
     turn.completing = true;
     endAnswerWait(turn);
+    if (status === "completed" && turn.receivedOutput && thread.currentModelId !== null)
+      this.#answeredModels.set(thread.id, thread.currentModelId);
     if (this.#flavor.childSessionUpdates) yield* Effect.promise(() => new Promise<void>((next) => setImmediate(next)));
     if (this.#promptMayBeLost(thread, turn, status, error)) {
       thread.instructionsSent = null;
