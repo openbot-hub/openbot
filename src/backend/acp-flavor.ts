@@ -1019,7 +1019,6 @@ const CUSTOM_ANTIGRAVITY_FLAVOR: AcpFlavor = {
   inventedPrompt: matchAntigravityPrompt,
   modelsLoadWithSession: true,
   listedModelRefused: antigravityModelRefused,
-  noModelsAfterRetry: () => sourceText("error.provider.acpNoModels"),
 };
 
 function startsKiroSubagent(update: SessionUpdate): boolean {
