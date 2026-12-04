@@ -22,7 +22,9 @@ export async function normalizeAvatarFile(file: File): Promise<AvatarImageInput>
     throw new Error(currentText().t("app.avatar.size"));
   }
   const input = await file.arrayBuffer();
-  if (isStorableAnimation(input)) return { mimeType: "image/webp", bytes: new Uint8Array(input) };
+  if (isStorableAnimation(input) && (await decodesEveryFrame(input))) {
+    return { mimeType: "image/webp", bytes: new Uint8Array(input) };
+  }
   const animated = hasAnimation(input) || (file.type === "image/gif" && typeof ImageDecoder !== "undefined");
   if (animated) {
     for (const encoding of ENCODINGS) {
@@ -65,11 +67,28 @@ function isStorableAnimation(input: ArrayBuffer): boolean {
   const riffBytes = new DataView(input).getUint32(4, true);
   const size = imageSizeFromBytes(new Uint8Array(input));
   return (
-    input.byteLength >= 8 + riffBytes &&
+    input.byteLength === 8 + riffBytes &&
     size !== null &&
     size.width === size.height &&
     size.width <= AVATAR_IMAGE_LIMITS.outputPixels
   );
+}
+
+async function decodesEveryFrame(input: ArrayBuffer): Promise<boolean> {
+  if (typeof ImageDecoder === "undefined") return false;
+  const decoder = new ImageDecoder({ type: "image/webp", data: input });
+  try {
+    await decoder.tracks.ready;
+    const frameCount = decoder.tracks.selectedTrack?.frameCount ?? 0;
+    for (let frameIndex = 0; frameIndex < frameCount; frameIndex++) {
+      (await decoder.decode({ frameIndex })).image.close();
+    }
+    return frameCount > 1;
+  } catch {
+    return false;
+  } finally {
+    decoder.close();
+  }
 }
 
 function webpAnimation(side: number) {
