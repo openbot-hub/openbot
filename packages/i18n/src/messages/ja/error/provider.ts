@@ -830,6 +830,8 @@ export const messages = {
   "error.provider.piThreadStopped":
     "Pi がこのターンを終える前に予期せず停止しました。続けるにはメッセージを送信してください。",
   "error.provider.piModelInvalid": "プロバイダーを含む Pi のモデルを選択してください。",
+  "error.provider.piNetwork":
+    "OpenBot がモデルプロバイダーに接続できませんでした。OpenBot を実行しているコンピューターのネットワーク接続を確認してから、もう一度お試しください。\n{detail}",
   "error.provider.piToolInvalid": "ツールが無効な結果を返しました。",
   "error.provider.piSignIn":
     "ホストコンピューターの Pi で /login を使用してください。サインインが完了したら Pi を閉じてください。",

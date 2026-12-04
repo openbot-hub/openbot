@@ -712,6 +712,7 @@ export const messages = {
   "error.provider.piWorkspaceOnlyBlocked": "「僅工作區」阻止了 Pi 使用的檔案，因此 Pi 已停止。請嘗試「完全訪問」。",
   "error.provider.piThreadStopped": "Pi 在完成本輪之前意外停止。傳送一條訊息以繼續。",
   "error.provider.piModelInvalid": "請選擇包含供應商資訊的 Pi 模型。",
+  "error.provider.piNetwork": "OpenBot 無法連線模型供應商。請檢查執行 OpenBot 的電腦的網路連線後重試。\n{detail}",
   "error.provider.piToolInvalid": "該工具返回了無效的結果。",
   "error.provider.piSignIn": "請在主機電腦上的 Pi 中使用 /login。登入完成後關閉 Pi。",
   "error.provider.museBusy": "Muse Code 會話正忙，請稍候。",

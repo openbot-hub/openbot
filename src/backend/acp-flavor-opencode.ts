@@ -133,6 +133,18 @@ const ENDPOINT_CONNECTION_FAILURE = {
   unknown: "error.provider.customEndpointUnreachable",
 } as const satisfies Record<AcpConnectionFailure, keyof SourceMessages>;
 
+export function endpointConnectionFailure(
+  endpoint: { readonly name: string; readonly host: string },
+  reason: string,
+  detail: string,
+): string {
+  return sourceText(ENDPOINT_CONNECTION_FAILURE[connectionFailure(reason)], {
+    provider: endpoint.name,
+    host: endpoint.host,
+    detail,
+  });
+}
+
 function nextRetryTime(value: unknown): { nextRetryAt?: number } {
   const time = typeof value === "string" ? Date.parse(value) : Number.NaN;
   return Number.isFinite(time) ? { nextRetryAt: time } : {};
@@ -459,11 +471,11 @@ function openCodeRequestFailure(
     endpoint?.host &&
     (matched === "error.provider.opencodeNetwork" || (errorName === "provider.transport" && connection !== "unknown"))
   )
-    return sourceText(ENDPOINT_CONNECTION_FAILURE[connection], {
-      provider: endpoint.name,
-      host: endpoint.host,
-      detail: shownFailureDetail(redact(reason)),
-    });
+    return endpointConnectionFailure(
+      { name: endpoint.name, host: endpoint.host },
+      reason,
+      shownFailureDetail(redact(reason)),
+    );
   if (!matched && namesMissingModelOrAddress(error, reason))
     return requestNotFound(shownFailureDetail(redact(reason), NOT_FOUND_REASON_LIMIT), endpoint);
   const key =

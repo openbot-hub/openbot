@@ -807,6 +807,8 @@ export const messages = {
   "error.provider.piThreadStopped":
     "Pi berhenti tiba-tiba sebelum menyelesaikan giliran ini. Kirim pesan untuk melanjutkan.",
   "error.provider.piModelInvalid": "Pilih model Pi yang mencantumkan penyedianya.",
+  "error.provider.piNetwork":
+    "OpenBot gagal terhubung ke penyedia model. Periksa koneksi jaringan komputer yang menjalankan OpenBot, lalu coba lagi.\n{detail}",
   "error.provider.piToolInvalid": "Alat mengembalikan hasil yang tidak valid.",
   "error.provider.piSignIn": "Gunakan /login di Pi pada komputer host. Tutup Pi setelah proses masuk selesai.",
   "error.provider.museBusy": "Sesi Muse Code sedang sibuk.",

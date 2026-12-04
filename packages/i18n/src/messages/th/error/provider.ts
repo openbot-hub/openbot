@@ -718,6 +718,8 @@ export const messages = {
   "error.provider.piWorkspaceOnlyBlocked": "Pi หยุดเพราะโหมด “เฉพาะเวิร์กสเปซ” บล็อกไฟล์ที่ใช้ ลองใช้ “เข้าถึงเต็มรูปแบบ”",
   "error.provider.piThreadStopped": "Pi หยุดโดยไม่คาดคิดก่อนทำรอบนี้เสร็จ ส่งข้อความเพื่อดำเนินการต่อ",
   "error.provider.piModelInvalid": "เลือกโมเดล Pi ที่ระบุผู้ให้บริการ",
+  "error.provider.piNetwork":
+    "OpenBot ไม่สามารถเชื่อมต่อผู้ให้บริการโมเดลได้ ตรวจสอบการเชื่อมต่อเครือข่ายของคอมพิวเตอร์ที่รัน OpenBot แล้วลองอีกครั้ง\n{detail}",
   "error.provider.piToolInvalid": "เครื่องมือส่งผลลัพธ์ที่ไม่ถูกต้องกลับมา",
   "error.provider.piSignIn": "ใช้ /login ใน Pi บนคอมพิวเตอร์โฮสต์ ปิด Pi เมื่อลงชื่อเข้าใช้เสร็จ",
   "error.provider.museBusy": "เซสชัน Muse Code ไม่ว่าง",

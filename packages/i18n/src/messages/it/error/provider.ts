@@ -822,6 +822,8 @@ export const messages = {
   "error.provider.piThreadStopped":
     "Pi si è fermato in modo imprevisto prima di finire questo turno. Invia un messaggio per continuare.",
   "error.provider.piModelInvalid": "Seleziona un modello Pi che includa il suo provider.",
+  "error.provider.piNetwork":
+    "OpenBot non è riuscito a connettersi al provider del modello. Controlla la connessione di rete del computer che esegue OpenBot, poi riprova.\n{detail}",
   "error.provider.piToolInvalid": "Lo strumento ha restituito un risultato non valido.",
   "error.provider.piSignIn": "Usa /login in Pi sul computer host. Chiudi Pi quando l’accesso è completato.",
   "error.provider.museBusy": "La sessione Muse Code è impegnata.",
