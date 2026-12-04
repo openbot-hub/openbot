@@ -285,6 +285,7 @@ interface HistoryMessage {
   text: string;
   files?: { name: string; path?: string }[];
   direction?: "incoming" | "outgoing";
+  mentionsOpenBot?: boolean;
 }
 
 export function boundedHistory(messages: readonly ContextEntry[]): HistoryMessage[] {
@@ -305,6 +306,7 @@ export function boundedHistory(messages: readonly ContextEntry[]): HistoryMessag
       text,
       ...(files.length ? { files } : {}),
       ...(message.direction ? { direction: message.direction } : {}),
+      ...(message.mentionsOpenBot === undefined ? {} : { mentionsOpenBot: message.mentionsOpenBot }),
     });
   }
   return kept;
