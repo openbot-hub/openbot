@@ -2933,7 +2933,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                 },
               ]);
             }
-            if (sessionTransport && this.#flavor.modelsLoadWithSession && !listsModels && this.#models.length > 0)
+            if (
+              this.#flavor.modelsLoadWithSession &&
+              !listsModels &&
+              (sessionTransport ? this.#models.length > 0 : this.options.allowNoModels)
+            )
               return yield* providerFailure(
                 new SessionModelsNotLoadedError(
                   sourceText("error.provider.acpModelsNotLoaded", { provider: this.#label }),

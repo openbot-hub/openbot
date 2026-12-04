@@ -3,11 +3,13 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { CUSTOM_AGENT_DEFAULT_MODEL, isAgentModel } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { checkAcpAgent } from "../src/backend/acp-agent-check";
 import { mcpToolCallFallback } from "../src/backend/agent/mcp-tools";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
 import type { AgentClient } from "../src/backend/agent-client";
+import { CUSTOM_AGENT_MODELS_LISTED } from "../src/backend/custom-acp-agents-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { decodeModelListResponse } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
@@ -18,6 +20,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/custom-acp-agent-e2e
 const SECRET = "sk-e2e-agent-secret";
 const SLOW_START_MS = 30_000;
 const STOP_LIMIT_MS = 10_000;
+const MODELS_BACK_LIMIT_MS = 45_000;
 const ROUTED_THREAD = (agent: string) => new RegExp(`^${agent}:[0-9a-f]{12}:s-\\d+$`);
 
 interface LogEntry {
@@ -43,6 +46,16 @@ interface Report {
   switch?: { missingSession: boolean };
   delete?: { refused: string };
   hiddenMcpTools?: { agy: boolean; other: boolean };
+  agyWithoutModels?: {
+    coldModels: string[];
+    message: string;
+    sessionOpens: number;
+    modelSets: number;
+    defaultThread: string;
+    modelsBackMs: number;
+    keptModels: string[];
+    refused: string;
+  };
   stopWhileStarting?: { stopMs: number; starts: number; stopped: boolean };
 }
 
@@ -320,6 +333,80 @@ try {
   assert.equal(agy, true, "A custom agent that runs agy runs hidden MCP tools through openbot.tool_call.");
   assert.equal(other, false, "Another custom agent keeps its MCP tool guidance.");
   report.hiddenMcpTools = { agy, other };
+
+  const noModelsFile = join(root, "agy-no-models");
+  const agyLog = join(root, "agy.jsonl");
+  await writeFile(noModelsFile, "");
+  const agyAgent = {
+    id: "agy",
+    name: "My agy",
+    command: agyExecutable,
+    args: ["acp"],
+    env: [
+      { name: "FAKE_LOG", value: agyLog },
+      { name: "FAKE_MODELS", value: "1" },
+      { name: "FAKE_NO_MODELS_FILE", value: noModelsFile },
+      { name: "FAKE_REFUSES_DEEP", value: "1" },
+    ],
+    usagePrompt: null,
+  };
+  const agyClient = driver.createClient(cli, 20_000, { ...context, customAgents: () => [agyAgent] });
+  clients.push(agyClient);
+  agyClient.start();
+  const agyModels = async () =>
+    (await runCauseEffect(agyClient.request("model/list", {}, decodeModelListResponse))).data.map(
+      (entry) => entry.model,
+    );
+  const agyRequests = async (method: string) =>
+    (await readJsonl<LogEntry>(agyLog)).filter((entry) => entry.method === method).length;
+  const startFailure = async (model: string) => {
+    const failure = await startThread(agyClient, { model, cwd: workspace }).catch((error: unknown) => error);
+    assert.ok(failure instanceof Error, `A chat on ${model} does not start.`);
+    return failure.message;
+  };
+  const modelsBack = new Promise<void>((resolveBack, reject) => {
+    setTimeout(() => reject(new Error("The model list did not come back.")), MODELS_BACK_LIMIT_MS).unref();
+    agyClient.on("notification", ({ method }) => {
+      if (method === CUSTOM_AGENT_MODELS_LISTED) resolveBack();
+    });
+  });
+  modelsBack.catch(() => undefined);
+  const coldModels = await agyModels();
+  assert.deepEqual(coldModels, ["agy/default"], "An agy that lists no models yet offers only its default.");
+  const opensBefore = await agyRequests("session/new");
+  const notLoaded = await startFailure("agy/fast");
+  assert.equal(notLoaded, sourceText("error.provider.acpModelsNotLoaded", { provider: "My agy" }));
+  const sessionOpens = (await agyRequests("session/new")) - opensBefore;
+  const modelSets = await agyRequests("session/set_model");
+  assert.ok(sessionOpens >= 2, "OpenBot opens a session with no models one more time.");
+  assert.equal(modelSets, 0, "OpenBot sends no model to a session with no models.");
+  const defaultThread = await startThread(agyClient, { model: "agy/default", cwd: workspace });
+  const flagRemovedAt = performance.now();
+  await rm(noModelsFile);
+  await modelsBack;
+  const modelsBackMs = Math.round(performance.now() - flagRemovedAt);
+  const listedAgain = await agyModels();
+  assert.deepEqual(listedAgain.slice(0, 2), ["agy/fast", "agy/deep"], "The models come back with no restart.");
+  await startThread(agyClient, { model: "agy/fast", cwd: workspace });
+  const refusedModel = await startFailure("agy/deep");
+  assert.equal(
+    refusedModel,
+    sourceText("error.provider.acpModelNotOffered", { provider: "My agy", model: "deep" }),
+    "A refused model gives the text that starts the backup model.",
+  );
+  await writeFile(noModelsFile, "");
+  const keptModels = await agyModels();
+  assert.deepEqual(keptModels, listedAgain, "A short gap does not remove the listed models.");
+  report.agyWithoutModels = {
+    coldModels: coldModels.map(String),
+    message: notLoaded,
+    sessionOpens,
+    modelSets,
+    defaultThread,
+    modelsBackMs,
+    keptModels: keptModels.map(String),
+    refused: refusedModel,
+  };
 
   const slowLog = join(root, "slow.jsonl");
   const slowAgent = {
