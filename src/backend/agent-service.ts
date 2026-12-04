@@ -3085,6 +3085,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       logger: createOpenBotLogger("agent-removal"),
       hooks: {
         emit: (event) => this.#emit(event),
+        emitQueue: (agentId) => this.#mailboxSync.emitQueue(agentId),
         listAgents: () => this.listAgents(),
         cancelPlan: (agentId) => this.#planContinuation.cancel(agentId),
         deleteTasks: (agentId) =>

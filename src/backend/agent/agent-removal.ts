@@ -32,6 +32,7 @@ export type ProviderHistoryChoice = "delete" | "keep";
 
 export interface AgentRemovalHooks {
   emit(event: AgentEvent): void;
+  emitQueue(agentId: string): void;
   listAgents(): AgentSummary[];
   cancelPlan(agentId: string): void;
   deleteTasks(agentId: string): Effect.Effect<void, AgentRemovalFailed>;
@@ -386,9 +387,12 @@ export class AgentRemoval {
         stage = "tasks";
         yield* this.#hooks.deleteTasks(agent.id);
         stage = "mailbox";
-        yield* this.#mailbox
+        const changedQueues = yield* this.#mailbox
           .deleteAgentData(agent.id, this.#channels.store.allContextThreads())
           .pipe(toAgentRemovalFailed);
+        yield* removalStep(() => {
+          for (const recipientId of changedQueues) this.#hooks.emitQueue(recipientId);
+        });
         stage = "channel-contexts";
         yield* this.#hooks.clearChannelContexts(agent.id);
         stage = "api-keys";

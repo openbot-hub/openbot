@@ -3091,7 +3091,7 @@ export class MailboxStore {
     this: MailboxStore,
     agentId: string,
     channelThreadIds: readonly string[] = [],
-  ): Effect.fn.Return<void, StoredStateFailure> {
+  ): Effect.fn.Return<string[], StoredStateFailure> {
     try {
       const previous = this.#stateBeforeRemoval();
       const removedMessageIds = new Set<string>();
@@ -3102,7 +3102,15 @@ export class MailboxStore {
           !(attachment.ownerThreadId && channelThreads.has(attachment.ownerThreadId)),
       );
       const removedTransferRoots = new Set<string>();
-      this.#state.deliveries = this.#state.deliveries.filter((delivery) => delivery.recipientAgentId !== agentId);
+      const messages = this.#messagesById();
+      const changedQueues = new Set<string>();
+      this.#state.deliveries = this.#state.deliveries.filter((delivery) => {
+        if (delivery.recipientAgentId === agentId) return false;
+        if (delivery.status !== "queued" || !isDirectMessageFrom(messages.get(delivery.messageId), agentId))
+          return true;
+        changedQueues.add(delivery.recipientAgentId);
+        return false;
+      });
       const remainingMessageIds = new Set(this.#state.deliveries.map((delivery) => delivery.messageId));
       this.#state.messages = this.#state.messages.filter((message) => {
         const keep = remainingMessageIds.has(message.id) || message.channelId !== undefined;
@@ -3146,6 +3154,7 @@ export class MailboxStore {
         throw error;
       }
       yield* this.#drainFileDeletionOutboxEffect();
+      return [...changedQueues];
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
@@ -5889,6 +5898,10 @@ function indexFile(index: FileIndex, attachment: StoredGeneratedAttachment, mess
   const existing = index.byId.get(attachment.id);
   if (existing) existing.push(file);
   else index.byId.set(attachment.id, [file]);
+}
+
+function isDirectMessageFrom(message: StoredMessage | undefined, agentId: string): boolean {
+  return message?.sender.kind === "agent" && message.sender.agentId === agentId && message.channelId === undefined;
 }
 
 function messageFiles(message: StoredMessage): StoredAttachment[] {
