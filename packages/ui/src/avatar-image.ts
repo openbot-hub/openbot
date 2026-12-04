@@ -1,4 +1,5 @@
 import { AVATAR_MIME_TYPES, hasImageSignature } from "@openbot/contracts/avatar-images";
+import { imageSizeFromBytes } from "@openbot/contracts/image-size";
 import { AVATAR_IMAGE_LIMITS } from "@openbot/contracts/input-limits";
 import type { AvatarImageInput } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
@@ -21,6 +22,7 @@ export async function normalizeAvatarFile(file: File): Promise<AvatarImageInput>
     throw new Error(currentText().t("app.avatar.size"));
   }
   const input = await file.arrayBuffer();
+  if (isStorableAnimation(input)) return { mimeType: "image/webp", bytes: new Uint8Array(input) };
   const animated = hasAnimation(input) || (file.type === "image/gif" && typeof ImageDecoder !== "undefined");
   if (animated) {
     for (const encoding of ENCODINGS) {
@@ -56,6 +58,18 @@ function hasAnimation(input: ArrayBuffer) {
   const bytes = new Uint8Array(input);
   const extended = new TextDecoder().decode(bytes.subarray(12, 16)) === "VP8X";
   return extended && hasImageSignature("image/webp", bytes) && ((bytes[20] ?? 0) & 2) === 2;
+}
+
+function isStorableAnimation(input: ArrayBuffer): boolean {
+  if (!hasAnimation(input) || input.byteLength > AVATAR_IMAGE_LIMITS.storedBytes) return false;
+  const riffBytes = new DataView(input).getUint32(4, true);
+  const size = imageSizeFromBytes(new Uint8Array(input));
+  return (
+    input.byteLength >= 8 + riffBytes &&
+    size !== null &&
+    size.width === size.height &&
+    size.width <= AVATAR_IMAGE_LIMITS.outputPixels
+  );
 }
 
 function webpAnimation(side: number) {
