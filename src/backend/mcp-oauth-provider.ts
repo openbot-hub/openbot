@@ -240,6 +240,7 @@ export interface McpSignIn {
   registrationFailed: () => boolean;
   registrationUnsupported: () => boolean;
   signInServerMissing: () => boolean;
+  metadataInvalid: () => boolean;
   otherAddress: () => string | null;
   registrationStatus: () => number | null;
   registrationRedirectRefused: () => boolean;
@@ -643,6 +644,7 @@ export class McpOAuth implements McpOAuthAuthority {
       registrationFailed: () => provider.registrationPending,
       registrationUnsupported: () => provider.registrationUnsupported,
       signInServerMissing: () => provider.signInServerMissing,
+      metadataInvalid: () => provider.metadataInvalid,
       otherAddress: () => provider.otherAddress,
       registrationStatus: () => provider.registrationStatus,
       registrationRedirectRefused: () => provider.redirectRefused,
@@ -1041,6 +1043,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   #registrationPending = false;
   #registrationStatus: number | null = null;
   #redirectRefused = false;
+  #metadataAnswered = false;
 
   constructor(options: ClientProviderOptions) {
     this.#options = options;
@@ -1323,12 +1326,21 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     return (url && URL.parse(url)?.hostname) || null;
   }
 
+  get metadataInvalid(): boolean {
+    return this.#metadataAnswered && !this.#discoveryState?.authorizationServerMetadata;
+  }
+
+  #watchMetadata(input: string | URL, response: Response): Response {
+    if (response.ok && namesAuthorizationServerMetadata(input)) this.#metadataAnswered = true;
+    return response;
+  }
+
   watchRegistration(fetch: FetchLike): FetchLike {
     return async (input, init) => {
       const registrationUrl = this.#registrationUrl();
       const registering =
         init?.method === "POST" && registrationUrl !== null && new URL(String(input)).href === registrationUrl;
-      if (!registering) return fetch(input, init);
+      if (!registering) return this.#watchMetadata(input, await fetch(input, init));
       let request = this.#withOfflineAccessRegistration(init);
       let response = await fetch(input, request);
       const withoutRefreshGrant = await this.#withoutUnsupportedRefreshGrant(response, request);
@@ -2348,6 +2360,16 @@ const NULL_BODY_STATUSES = new Set([204, 205, 304]);
 
 export function withoutHash(url: URL): string {
   return url.href.replace(/#.*$/, "");
+}
+
+const AUTHORIZATION_SERVER_METADATA_PATHS = [
+  "/.well-known/oauth-authorization-server",
+  "/.well-known/openid-configuration",
+] as const;
+
+function namesAuthorizationServerMetadata(input: string | URL): boolean {
+  const pathname = URL.parse(String(input))?.pathname ?? "";
+  return AUTHORIZATION_SERVER_METADATA_PATHS.some((path) => pathname.includes(path));
 }
 
 function carriesCredential(request: RequestInit): boolean {
