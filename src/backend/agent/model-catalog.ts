@@ -46,6 +46,11 @@ function copyModel(model: AgentModelOption): AgentModelOption {
   };
 }
 
+export interface ModelRefreshScope {
+  readonly provider: AgentProvider;
+  readonly firstReadMs: number;
+}
+
 export interface ModelCatalogOptions {
   client(provider: AgentProvider): AgentClient | undefined;
   isSignedOut(provider: AgentProvider): boolean;
@@ -202,13 +207,15 @@ export class ModelCatalog {
     };
   });
 
-  readonly refresh = Effect.fn("ModelCatalog.refresh")(function* (this: ModelCatalog) {
+  readonly refresh = Effect.fn("ModelCatalog.refresh")(function* (this: ModelCatalog, scope?: ModelRefreshScope) {
     const timeouts = new Map<AgentProvider, unknown>();
     const discovered = yield* Effect.forEach(
       BUILT_IN_PROVIDER_DRIVERS,
       ({ id: provider, catalog = {} }) =>
         Effect.gen({ self: this }, function* () {
           const previous = this.#models.filter((model) => model.provider === provider);
+          if (scope && scope.provider !== provider)
+            return { provider, models: previous, fresh: false, timedOut: false, failed: false };
           const client = this.#options.client(provider);
           const signedOut = this.#options.isSignedOut(provider);
           if (catalog.hiddenWhenSignedOut && signedOut && !client)
@@ -217,7 +224,7 @@ export class ModelCatalog {
           const startedAt = performance.now();
           return yield* Effect.gen({ self: this }, function* () {
             const [{ models: sorted, listed }, sourceChanged] = yield* Effect.all(
-              [this.read(client, catalog), this.#readSource(provider, client, catalog)],
+              [this.read(client, catalog, scope?.firstReadMs), this.#readSource(provider, client, catalog)],
               { concurrency: "unbounded" },
             );
             logger.info("A provider listed its models.", {
