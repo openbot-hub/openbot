@@ -32,7 +32,6 @@ import {
 } from "./acp-flavor";
 import {
   ANTIGRAVITY_ACP_FLAVOR,
-  antigravityGeminiHome,
   antigravitySignInRefusal,
   GEMINI_DIR_FLAG,
   geminiSavedKeyLimitFailure,
@@ -53,6 +52,12 @@ import { readMuseAccount } from "./agent/muse-login";
 import { claudeModelName, modelsAfterOpenCodeDiscoveryFailure, serviceTierFields } from "./agent/provider-models";
 import type { TurnContext } from "./agent/turn-context";
 import type { AgentClient } from "./agent-client";
+import {
+  antigravityAppDataDir,
+  antigravityAppDataName,
+  antigravityGeminiHome,
+  prepareOwnAntigravityAppData,
+} from "./antigravity-app-data";
 import { antigravitySignInFile, importAntigravityToken, readAntigravityEmail } from "./antigravity-token-import";
 import { readAntigravityUsage } from "./antigravity-usage";
 import { CodexAppServerClient } from "./app-server-client";
@@ -408,17 +413,10 @@ function antigravitySettingsUnreadable(appDataDir: string): boolean {
 
 const ANTIGRAVITY_ENV = { WSL_DISTRO_NAME: "OpenBot", ...ANTIGRAVITY_UPDATE_ENV };
 
-const ANTIGRAVITY_APP_DATA = "antigravity-acp";
-
-function antigravityAppDataDir(env: Readonly<Record<string, string | undefined>>): string {
-  return join(antigravityGeminiHome(env), ANTIGRAVITY_APP_DATA);
-}
-
-const antigravityArgv = (env: Readonly<Record<string, string | undefined>>): readonly string[] => [
-  "acp",
-  `${GEMINI_DIR_FLAG}${antigravityGeminiHome(env)}`,
-  `--app-data-dir=${ANTIGRAVITY_APP_DATA}`,
-];
+const antigravityArgv = (env: Readonly<Record<string, string | undefined>>): readonly string[] => {
+  prepareOwnAntigravityAppData(env);
+  return ["acp", `${GEMINI_DIR_FLAG}${antigravityGeminiHome(env)}`, `--app-data-dir=${antigravityAppDataName(env)}`];
+};
 
 function antigravityCommandHooks(version: string, directory: string | undefined): string[] {
   if (!directory || !isVersion(version) || compareReleases(version, "1.6.0") < 0) return [];
@@ -1239,7 +1237,9 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       readOwnEmail: () => readAntigravityEmail(ownAntigravityTokenFile()),
     },
     signOut: {
-      argv: antigravityArgv(process.env),
+      get argv() {
+        return antigravityArgv(process.env);
+      },
       env: () => ({ ...ANTIGRAVITY_ENV }),
       timeoutMs: 30_000,
       acpLogout: true,
