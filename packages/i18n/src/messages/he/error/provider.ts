@@ -713,6 +713,8 @@ export const messages = {
     "חשבון {provider} הזה כבר נמצא ברשימה ({account}), אבל נדרשת בו התחברות חדשה. יש לבחור התחברות מחדש בחשבון הזה בהגדרות שרת ← ספקים.",
   "error.provider.accountNeedsSignInFromBrowser":
     "Google התחבר עם חשבון {provider} שכבר נמצא ברשימה ({account}), אבל נדרשת בו התחברות חדשה. יש לבחור התחברות מחדש בחשבון הזה. כדי להוסיף חשבון אחר, יש לבחור הוספת חשבון עם קוד ואז לבחור את החשבון בדף של Google.",
+  "error.provider.claudeAccountAlreadyAdded":
+    "חשבון Claude הזה כבר מחובר. כדי להוסיף חשבון Claude אחר, יש להתנתק מאתר Claude בדפדפן ולהוסיף את החשבון שוב.",
   "error.provider.accountDefault": "לא ניתן להסיר את חשבון {provider} הראשון.",
   "error.provider.accountUsesKey":
     "חשבון {provider} הזה משתמש במפתח ה-API השמור ואין לו התחברות. יש לשנות את המפתח בהגדרות שרת ← ספקים.",
