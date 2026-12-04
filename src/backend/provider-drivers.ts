@@ -110,7 +110,7 @@ import type {
 } from "./mcp-provider-shapes";
 import { readMistralUsage } from "./mistral-usage";
 import { MuseAgentClient } from "./muse-client";
-import { isPublicAddress } from "./network-address";
+import { acceptsConnections, isPublicAddress } from "./network-address";
 import {
   openCodeAgentDefaultsEnv,
   openCodeUserConfigFiles,
@@ -797,6 +797,13 @@ function openCodeEndpoints(context: ProviderClientContext): CustomProviderSource
 const OPENCODE_LOCAL_SERVER_MODEL = /^(?:lmstudio|ollama)\//u;
 const LOCAL_HOST_SUFFIX = /\.(?:local|lan|internal|home\.arpa)$/u;
 
+const ENDPOINT_CONNECT_MS = 5_000;
+const PROXY_VARIABLE = /^(?:https?|all)_proxy$/iu;
+
+function usesProxy(env: Readonly<Record<string, string | undefined>>): boolean {
+  return Object.entries(env).some(([name, value]) => PROXY_VARIABLE.test(name) && Boolean(value));
+}
+
 function isLocalModelServer(baseUrl: string): boolean {
   const host = URL.parse(baseUrl)?.hostname.toLowerCase() ?? "";
   if (!host) return false;
@@ -1180,6 +1187,9 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
                 hasCredentials: Boolean(endpoint.apiKey) || endpoint.headers.length > 0,
                 stallMs: CUSTOM_ENDPOINT_SILENCE_MS,
                 ...(contextWindow === undefined ? {} : { contextWindow }),
+                ...(usesProxy({ ...process.env, ...context.agentEnvironment?.() })
+                  ? {}
+                  : { answers: acceptsConnections(endpoint.baseUrl, ENDPOINT_CONNECT_MS) }),
               }
             : null;
         },

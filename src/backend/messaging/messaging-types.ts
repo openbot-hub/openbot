@@ -70,7 +70,9 @@ function poolSignInProvider(error: string): string | null {
 const UNSAFE_PROVIDER_NAME = /[/\\]|^~/;
 
 function stallReason(error: string): string | null {
-  const provider = sourceTextValues(error, "error.agent.turnStalled")?.provider;
+  const provider = (
+    sourceTextValues(error, "error.agent.turnStalled") ?? sourceTextValues(error, "error.agent.endpointUnreachable")
+  )?.provider;
   if (provider !== undefined) {
     const safe = !UNSAFE_PROVIDER_NAME.test(provider) && redactPostText(provider) === provider;
     return safe ? error : sourceText("status.messaging.stalled");
