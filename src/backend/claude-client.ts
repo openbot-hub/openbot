@@ -443,6 +443,7 @@ interface ActiveTurn {
   writesFileChange: boolean;
   heldSteers: SDKUserMessage[];
   stopHookBlocked: boolean;
+  replyEnded: boolean;
   thinking: string;
   thinkingStarted: boolean;
   thinkingBlocks: Map<string, string>;
@@ -3164,6 +3165,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       writesFileChange: false,
       heldSteers: [],
       stopHookBlocked: false,
+      replyEnded: false,
       thinking: "",
       thinkingStarted: false,
       thinkingBlocks: new Map<string, string>(),
@@ -3708,7 +3710,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       if (!isRecord(event)) return;
       const { delta, content_block: block } = event;
       if (event.type === "message_start") {
-        this.#closeBlockedReply(runtime);
+        this.#closeFinishedReply(runtime);
         this.#endUnfinishedFileChange(runtime);
         this.#releaseHeldUpdate(runtime);
         runtime.streamMessage = {
@@ -3727,6 +3729,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         const stopReason = isRecord(delta) ? delta.stop_reason : null;
         if (runtime.activeTurn && isString(stopReason)) {
           runtime.activeTurn.continuesCutReply = stopReason === "max_tokens";
+          if (stopReason === "end_turn") runtime.activeTurn.replyEnded = true;
           if (stopReason !== "max_tokens") {
             runtime.activeTurn.modelStep = "idle";
             this.#releaseHeldSteers(runtime, false);
@@ -3811,7 +3814,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         default:
           if (message.error) return;
       }
-      this.#closeBlockedReply(runtime);
+      this.#closeFinishedReply(runtime);
       const thinking = messageThinking(message.message);
       const narration = thinking && textBeforeThinking(message.message);
       if (narration) {
@@ -4343,10 +4346,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
-  #closeBlockedReply(runtime: ThreadRuntime): void {
+  #closeFinishedReply(runtime: ThreadRuntime): void {
     const turn = runtime.activeTurn;
-    if (!turn?.stopHookBlocked) return;
+    if (!turn || (!turn.stopHookBlocked && !turn.replyEnded)) return;
     turn.stopHookBlocked = false;
+    turn.replyEnded = false;
     this.#reconcileText(runtime, [...turn.assistantMessages.values()].join(""));
     this.#flushNarration(runtime);
   }

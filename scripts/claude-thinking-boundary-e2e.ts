@@ -40,6 +40,8 @@ const TOOL_ANSWER = "The build works again.";
 const UPDATE = "The log names two missing imports, so I will check the second file before I change anything.";
 const SECOND_UPDATE = "Both imports point at a file that was renamed. I will correct them together.";
 const PRIVATE_THINKING = "Check the import.";
+const REPORT = "Here is the full research summary with its table and links.";
+const FOLLOW_UP = "I also noted the reminder from the hook.";
 const CHART = [
   "Adverts that dropped out:",
   "",
@@ -134,6 +136,8 @@ const TOOL_ANSWER = ${JSON.stringify(TOOL_ANSWER)};
 const UPDATE = ${JSON.stringify(UPDATE)};
 const SECOND_UPDATE = ${JSON.stringify(SECOND_UPDATE)};
 const PRIVATE_THINKING = ${JSON.stringify(PRIVATE_THINKING)};
+const REPORT = ${JSON.stringify(REPORT)};
+const FOLLOW_UP = ${JSON.stringify(FOLLOW_UP)};
 const startOf = (block) =>
   block.type === "text"
     ? { type: "text", text: "" }
@@ -187,6 +191,11 @@ const TOOL_SHAPES = {
     [{ type: "text", text: TOOL_ANSWER }],
   ],
 };
+const CONTINUED = {
+  "REPORT-THEN-EMPTY-THINKING-FOLLOW-UP": [[{ type: "text", text: REPORT }], [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: FOLLOW_UP }]],
+  "REPORT-THEN-REDACTED-THINKING-FOLLOW-UP": [[{ type: "text", text: REPORT }], [{ type: "redacted_thinking", data: "hidden" }, { type: "text", text: FOLLOW_UP }]],
+  "REPORT-THEN-FOLLOW-UP": [[{ type: "text", text: REPORT }], [{ type: "text", text: FOLLOW_UP }]],
+};
 const toolResult = (message, toolUseId) => {
   const uuid = randomUUID();
   const reply = { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content: "ok" }] };
@@ -215,9 +224,11 @@ const turn = (message) => {
     return;
   }
   const shape = Object.keys(SHAPES).find((name) => text.includes(name));
-  if (shape) {
-    streamReply(message, SHAPES[shape]);
-    const texts = SHAPES[shape].filter((block) => block.type === "text").map((block) => block.text);
+  const continued = Object.keys(CONTINUED).find((name) => text.includes(name));
+  const replies = shape ? [SHAPES[shape]] : continued ? CONTINUED[continued] : null;
+  if (replies) {
+    for (const blocks of replies) streamReply(message, blocks);
+    const texts = replies.flat().filter((block) => block.type === "text").map((block) => block.text);
     result(message, texts.at(-1));
     return;
   }
@@ -584,6 +595,31 @@ try {
   );
   if (updates.thinking.length > 0)
     report.failures.push(`the thinking group also shows ${JSON.stringify(updates.thinking)}.`);
+  const shownReport = [{ text: REPORT, progress: true }];
+  expect(
+    "an ended answer, then a message with an empty thinking block and a follow-up",
+    await runCase("REPORT-THEN-EMPTY-THINKING-FOLLOW-UP"),
+    FOLLOW_UP,
+    shownReport,
+    [],
+    [REPORT],
+  );
+  expect(
+    "an ended answer, then a message with a redacted thinking block and a follow-up",
+    await runCase("REPORT-THEN-REDACTED-THINKING-FOLLOW-UP"),
+    FOLLOW_UP,
+    shownReport,
+    [],
+    [REPORT],
+  );
+  expect(
+    "an ended answer, then a message with only a follow-up",
+    await runCase("REPORT-THEN-FOLLOW-UP"),
+    FOLLOW_UP,
+    shownReport,
+    [],
+    [REPORT],
+  );
 
   const textsShownOnce = new Set([BROKEN_STREAM_ANSWER, UPDATE, SECOND_UPDATE]);
   const shownOnce = () =>
