@@ -1661,6 +1661,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         this.#syncResourceValidation(discovery.authorizationServerUrl);
         this.#discoveryState = discovery;
         const metadata = discovery.authorizationServerMetadata;
+        if (metadata) this.#metadataAnswered = false;
         if (metadata && !metadata.registration_endpoint) {
           this.clientMetadataUrl = MCP_CLIENT_METADATA_URL;
           if (metadata.client_id_metadata_document_supported === true) yield* this.#findDocumentRedirect();
