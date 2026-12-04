@@ -774,6 +774,10 @@ export const messages = {
     "Google は、すでに一覧にある {provider} アカウント（{account}）でサインインしましたが、このアカウントはもう一度サインインする必要があります。このアカウントの「もう一度サインイン」を選んでください。別のアカウントを追加するには、「コードでアカウントを追加」を選び、Google のページでアカウントを選んでください。",
   "error.provider.claudeAccountAlreadyAdded":
     "この Claude アカウントはすでに接続されています。別の Claude アカウントを追加するには、ブラウザで Claude のウェブサイトからサインアウトしてから、もう一度アカウントを追加してください。",
+  "error.provider.codexWorkspaceAlreadyAdded":
+    "{provider} のワークスペース「{workspace}」はすでに接続されています。別のワークスペースを追加するには、もう一度「アカウントを追加」をクリックし、サインインページで別のワークスペースを選んでください。ページでワークスペースを選べない場合は、先にブラウザで chatgpt.com からサインアウトしてください。",
+  "error.provider.codexAccountAlreadyAdded":
+    "この {provider} アカウントはすでに接続されています。別のワークスペースを追加するには、もう一度「アカウントを追加」をクリックし、サインインページで別のワークスペースを選んでください。ページでワークスペースを選べない場合は、先にブラウザで chatgpt.com からサインアウトしてください。",
   "error.provider.accountDefault": "最初の {provider} アカウントは削除できません。",
   "error.provider.accountUsesKey":
     "この {provider} アカウントは保存された API キーを使うため、サインインはありません。キーはサーバーの設定 → プロバイダーで変更してください。",

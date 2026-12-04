@@ -1159,7 +1159,7 @@ export class ProviderAccounts {
               : null;
           if (holder) {
             this.#forgetUsage(account.id);
-            return yield* accountFailure(this.#loginTakenText(provider, holder, addedFromBrowserAccount));
+            return yield* accountFailure(this.#loginTakenText(provider, holder, organization, addedFromBrowserAccount));
           }
           const keySignIn = homeSupport(provider)?.keySignIn;
           const usesApiKey = ownKey !== null || signedIn.type === keySignIn?.accountType;
@@ -1553,9 +1553,18 @@ export class ProviderAccounts {
     return (state === "signed-out" || state === "error") && !this.#usesKey(account);
   }
 
-  #loginTakenText(provider: AgentProviderId, holder: LoginHolder, fromBrowser: boolean): string {
+  #loginTakenText(
+    provider: AgentProviderId,
+    holder: LoginHolder,
+    workspace: string | null,
+    fromBrowser: boolean,
+  ): string {
     const name = providerLabel(provider);
     if (holder === "connected" && provider === "claude") return sourceText("error.provider.claudeAccountAlreadyAdded");
+    if (holder === "connected" && provider === "codex")
+      return workspace
+        ? sourceText("error.provider.codexWorkspaceAlreadyAdded", { provider: name, workspace })
+        : sourceText("error.provider.codexAccountAlreadyAdded", { provider: name });
     if (holder === "connected")
       return sourceText(
         fromBrowser ? "error.provider.accountAlreadyAddedFromBrowser" : "error.provider.accountAlreadyAdded",

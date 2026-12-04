@@ -673,6 +673,10 @@ export const messages = {
     "Google 使用了已在清單中的 {provider} 帳戶（{account}）登入，但該帳戶需要重新登入。請為該帳戶選擇「再次登入」。要新增其他帳戶，請選擇「用驗證碼新增帳號」，然後在 Google 頁面上選擇帳戶。",
   "error.provider.claudeAccountAlreadyAdded":
     "此 Claude 帳戶已連線。要新增其他 Claude 帳戶，請先在瀏覽器中登出 Claude 網站，然後重新新增該帳戶。",
+  "error.provider.codexWorkspaceAlreadyAdded":
+    "{provider} 工作區「{workspace}」已連線。要新增其他工作區，請再次點選「新增帳戶」，並在登入頁面選擇另一個工作區。如果頁面沒有讓你選擇工作區，請先在瀏覽器中登出 chatgpt.com。",
+  "error.provider.codexAccountAlreadyAdded":
+    "此 {provider} 帳戶已連線。要新增其他工作區，請再次點選「新增帳戶」，並在登入頁面選擇另一個工作區。如果頁面沒有讓你選擇工作區，請先在瀏覽器中登出 chatgpt.com。",
   "error.provider.accountDefault": "無法移除第一個 {provider} 帳戶。",
   "error.provider.accountUsesKey":
     "此 {provider} 帳號使用已儲存的 API 金鑰，沒有登入。請在伺服器設定 → 供應商中更改金鑰。",

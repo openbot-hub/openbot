@@ -762,6 +762,10 @@ export const messages = {
     "Google inició sesión con una cuenta de {provider} que ya está en la lista ({account}), pero que necesita un nuevo inicio de sesión. Elige Volver a iniciar sesión en esa cuenta. Para añadir otra cuenta, elige Añadir cuenta con código y luego la cuenta en la página de Google.",
   "error.provider.claudeAccountAlreadyAdded":
     "Esta cuenta de Claude ya está conectada. Para añadir otra cuenta de Claude, cierra sesión en el sitio web de Claude en tu navegador y vuelve a añadir la cuenta.",
+  "error.provider.codexWorkspaceAlreadyAdded":
+    "El espacio de trabajo de {provider} “{workspace}” ya está conectado. Para añadir otro espacio de trabajo, haz clic de nuevo en Añadir cuenta y elige el otro espacio de trabajo en la página de inicio de sesión. Si la página no pide un espacio de trabajo, cierra antes la sesión de chatgpt.com en tu navegador.",
+  "error.provider.codexAccountAlreadyAdded":
+    "Esta cuenta de {provider} ya está conectada. Para añadir otro espacio de trabajo, haz clic de nuevo en Añadir cuenta y elige el otro espacio de trabajo en la página de inicio de sesión. Si la página no pide un espacio de trabajo, cierra antes la sesión de chatgpt.com en tu navegador.",
   "error.provider.accountDefault": "No se puede eliminar la primera cuenta de {provider}.",
   "error.provider.accountUsesKey":
     "Esta cuenta de {provider} usa la clave de API guardada y no tiene inicio de sesión. Cambia la clave en Ajustes del servidor → Proveedores.",

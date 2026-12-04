@@ -776,6 +776,10 @@ export const messages = {
     "Google hat ein {provider}-Konto angemeldet, das bereits in der Liste ist ({account}), aber eine neue Anmeldung braucht. Wähle dafür Erneut anmelden. Um ein anderes Konto hinzuzufügen, wähle Konto mit Code hinzufügen und dann das Konto auf der Google-Seite.",
   "error.provider.claudeAccountAlreadyAdded":
     "Dieses Claude-Konto ist bereits verbunden. Um ein anderes Claude-Konto hinzuzufügen, melde dich in deinem Browser von der Claude-Website ab und füge das Konto dann erneut hinzu.",
+  "error.provider.codexWorkspaceAlreadyAdded":
+    "Der {provider}-Workspace „{workspace}“ ist bereits verbunden. Um einen anderen Workspace hinzuzufügen, klicke erneut auf Konto hinzufügen und wähle auf der Anmeldeseite den anderen Workspace. Fragt die Seite nicht nach einem Workspace, melde dich zuerst in deinem Browser bei chatgpt.com ab.",
+  "error.provider.codexAccountAlreadyAdded":
+    "Dieses {provider}-Konto ist bereits verbunden. Um einen anderen Workspace hinzuzufügen, klicke erneut auf Konto hinzufügen und wähle auf der Anmeldeseite den anderen Workspace. Fragt die Seite nicht nach einem Workspace, melde dich zuerst in deinem Browser bei chatgpt.com ab.",
   "error.provider.accountDefault": "Das erste {provider}-Konto kann nicht entfernt werden.",
   "error.provider.accountUsesKey":
     "Dieses {provider}-Konto verwendet den gespeicherten API-Schlüssel und hat keine Anmeldung. Ändere den Schlüssel in Servereinstellungen → Anbieter.",

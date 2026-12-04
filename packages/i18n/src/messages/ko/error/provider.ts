@@ -749,6 +749,10 @@ export const messages = {
     "Google이 이미 목록에 있는 {provider} 계정({account})으로 로그인했지만, 이 계정은 다시 로그인해야 해요. 이 계정의 다시 로그인을 선택하세요. 다른 계정을 추가하려면 코드로 계정 추가를 선택한 다음 Google 페이지에서 계정을 선택하세요.",
   "error.provider.claudeAccountAlreadyAdded":
     "이 Claude 계정은 이미 연결되어 있어요. 다른 Claude 계정을 추가하려면 브라우저에서 Claude 웹사이트에서 로그아웃한 다음 계정을 다시 추가하세요.",
+  "error.provider.codexWorkspaceAlreadyAdded":
+    "{provider} 워크스페이스 “{workspace}”은(는) 이미 연결되어 있어요. 다른 워크스페이스를 추가하려면 계정 추가를 다시 클릭하고 로그인 페이지에서 다른 워크스페이스를 선택하세요. 페이지에서 워크스페이스를 묻지 않으면 먼저 브라우저에서 chatgpt.com에서 로그아웃하세요.",
+  "error.provider.codexAccountAlreadyAdded":
+    "이 {provider} 계정은 이미 연결되어 있어요. 다른 워크스페이스를 추가하려면 계정 추가를 다시 클릭하고 로그인 페이지에서 다른 워크스페이스를 선택하세요. 페이지에서 워크스페이스를 묻지 않으면 먼저 브라우저에서 chatgpt.com에서 로그아웃하세요.",
   "error.provider.accountDefault": "첫 번째 {provider} 계정은 제거할 수 없어요.",
   "error.provider.accountUsesKey":
     "이 {provider} 계정은 저장된 API 키를 사용하므로 로그인이 없어요. 키는 서버 설정 → 제공자에서 변경하세요.",

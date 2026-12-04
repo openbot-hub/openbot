@@ -360,7 +360,7 @@ async function checkAccountsLater(): Promise<void> {
 
 const needsSignIn = (account: string) =>
   sourceText("error.provider.accountNeedsSignIn", { provider: "ChatGPT", account });
-const alreadyConnected = sourceText("error.provider.accountAlreadyAdded", { provider: "ChatGPT" });
+const alreadyConnected = sourceText("error.provider.codexAccountAlreadyAdded", { provider: "ChatGPT" });
 
 try {
   await runCauseEffect(agents.initialize());

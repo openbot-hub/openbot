@@ -769,6 +769,10 @@ export const messages = {
     "Google ha usato un account {provider} già nell’elenco ({account}), ma che richiede un nuovo accesso. Scegli Accedi di nuovo per questo account. Per aggiungere un altro account, scegli Aggiungi account con codice e poi l’account nella pagina di Google.",
   "error.provider.claudeAccountAlreadyAdded":
     "Questo account Claude è già connesso. Per aggiungere un altro account Claude, esci dal sito di Claude nel browser, poi aggiungi di nuovo l'account.",
+  "error.provider.codexWorkspaceAlreadyAdded":
+    "Lo spazio di lavoro {provider} “{workspace}” è già connesso. Per aggiungere un altro spazio di lavoro, fai di nuovo clic su Aggiungi account e scegli l'altro spazio di lavoro nella pagina di accesso. Se la pagina non chiede uno spazio di lavoro, esci prima da chatgpt.com nel browser.",
+  "error.provider.codexAccountAlreadyAdded":
+    "Questo account {provider} è già connesso. Per aggiungere un altro spazio di lavoro, fai di nuovo clic su Aggiungi account e scegli l'altro spazio di lavoro nella pagina di accesso. Se la pagina non chiede uno spazio di lavoro, esci prima da chatgpt.com nel browser.",
   "error.provider.accountDefault": "Il primo account {provider} non può essere rimosso.",
   "error.provider.accountUsesKey":
     "Questo account {provider} usa la chiave API salvata e non ha un accesso. Cambia la chiave in Impostazioni server → Provider.",
