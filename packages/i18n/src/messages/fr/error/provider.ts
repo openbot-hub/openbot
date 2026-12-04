@@ -334,6 +334,8 @@ export const messages = {
     "Le serveur du modèle manque de mémoire pour cette conversation. Commencez une nouvelle conversation, ou chargez le modèle avec un contexte plus court, puis saisissez la même fenêtre dans les réglages de son fournisseur dans OpenBot.",
   "error.provider.opencodeContextTooSmall":
     "Cette conversation ne tient pas dans la fenêtre de contexte du modèle. Dans Ollama ou LM Studio, chargez le modèle avec un contexte plus long, puis saisissez la même fenêtre dans les réglages de son fournisseur dans OpenBot. Ou choisissez un modèle plus grand.",
+  "error.provider.customEndpointContextTooSmall":
+    "Cette conversation ne tient pas dans la fenêtre de contexte du modèle. Saisissez la vraie fenêtre de contexte du modèle dans les réglages de son fournisseur dans OpenBot, ou choisissez un modèle avec une fenêtre plus grande.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "L'offre du fournisseur du modèle accepte seulement {limit} jetons par minute. Ce message a besoin de {requested} jetons, car il contient aussi les instructions et les outils de l'agent. Attendre ou raccourcir le message ne corrige pas ce problème. Choisissez un autre modèle, ou une offre plus grande dans le compte du fournisseur.",
   "error.provider.opencodeFreeLimit":

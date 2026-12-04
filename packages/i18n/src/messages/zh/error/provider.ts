@@ -280,6 +280,8 @@ export const messages = {
     "模型服务器的内存不足以处理此聊天。请开始新的聊天，或以更小的上下文长度加载模型，并在 OpenBot 中该模型提供方的设置里填写相同的窗口。",
   "error.provider.opencodeContextTooSmall":
     "此聊天超出了模型的上下文窗口。请在 Ollama 或 LM Studio 中以更大的上下文长度加载模型，并在 OpenBot 中该模型提供方的设置里填写相同的窗口。或者选择更大的模型。",
+  "error.provider.customEndpointContextTooSmall":
+    "此聊天超出了模型的上下文窗口。请在 OpenBot 中该模型提供方的设置里填写模型的真实上下文窗口，或者选择窗口更大的模型。",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "模型服务商的套餐每分钟只接受 {limit} 个 token。此消息需要 {requested} 个 token，因为它还包含智能体的指令和工具。等待或缩短消息都无法解决。请改用其他模型，或在服务商账号中选择更大的套餐。",
   "error.provider.opencodeFreeLimit":

@@ -308,6 +308,8 @@ export const messages = defineMessages("error.provider", {
     "The model server ran out of memory for this chat. Start a new chat, or load the model with a smaller context length and enter the same window in its OpenBot provider settings.",
   "error.provider.opencodeContextTooSmall":
     "This chat does not fit in the model's context window. In Ollama or LM Studio, load the model with a larger context length, and enter the same window in its OpenBot provider settings. Or choose a larger model.",
+  "error.provider.customEndpointContextTooSmall":
+    "This chat does not fit in the model's context window. Enter the model's real context window in its OpenBot provider settings, or choose a model with a larger window.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "The model provider's plan accepts only {limit} tokens per minute. This message needs {requested} tokens, because it also contains the agent's instructions and tools. Waiting or a shorter message does not help. Choose another model, or a larger plan in the provider account.",
   "error.provider.opencodeFreeLimit":

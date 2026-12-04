@@ -330,6 +330,8 @@ export const messages = {
     "Il server del modello ha esaurito la memoria per questa chat. Avvia una nuova chat, oppure carica il modello con un contesto più corto e inserisci la stessa finestra nelle impostazioni del suo provider in OpenBot.",
   "error.provider.opencodeContextTooSmall":
     "Questa chat non entra nella finestra di contesto del modello. In Ollama o LM Studio, carica il modello con un contesto più lungo e inserisci la stessa finestra nelle impostazioni del suo provider in OpenBot. Oppure scegli un modello più grande.",
+  "error.provider.customEndpointContextTooSmall":
+    "Questa chat non entra nella finestra di contesto del modello. Inserisci la vera finestra di contesto del modello nelle impostazioni del suo provider in OpenBot, oppure scegli un modello con una finestra più grande.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "Il piano del provider del modello accetta solo {limit} token al minuto. Questo messaggio richiede {requested} token, perché contiene anche le istruzioni e gli strumenti dell'agente. Aspettare o scrivere un messaggio più breve non risolve. Scegli un altro modello oppure un piano più grande nell'account del provider.",
   "error.provider.opencodeFreeLimit":

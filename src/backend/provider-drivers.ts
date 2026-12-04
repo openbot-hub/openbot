@@ -780,12 +780,17 @@ function piCacheEnvironment(context: ProviderClientContext): Readonly<Record<str
 }
 
 function piKeyProvider(provider: "pi" | KeyOnlyProviderId, context: ProviderClientContext) {
-  return provider === "pi"
-    ? { customEndpoints: customProvidersOn(context.customProviders, "pi") }
-    : {
-        keyProvider: { id: provider, apiKey: () => context.apiKey(provider) },
-        ...(provider === "openrouter" ? { serviceTiers: readOpenRouterServiceTiers } : {}),
-      };
+  if (provider !== "pi")
+    return {
+      keyProvider: { id: provider, apiKey: () => context.apiKey(provider) },
+      ...(provider === "openrouter" ? { serviceTiers: readOpenRouterServiceTiers } : {}),
+    };
+  const customEndpoints = customProvidersOn(context.customProviders, "pi");
+  return {
+    customEndpoints,
+    hostedEndpoint: (endpointId: string) =>
+      customEndpoints().some((endpoint) => endpoint.id === endpointId && !isLocalModelServer(endpoint.baseUrl)),
+  };
 }
 
 const readOpenRouterServiceTiers = openRouterServiceTiers();
