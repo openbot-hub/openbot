@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -218,6 +219,12 @@ function sandboxCalls(name: string) {
       kind: "edit",
       locations: [{ path: join(folder, "workspace-link", "linked.md") }],
     },
+    {
+      toolCallId: "case-edit",
+      title: "Edit case.md",
+      kind: "edit",
+      locations: [{ path: join(folder, "workspace", "case.md").toUpperCase() }],
+    },
     { toolCallId: "pathless-delete", title: "Delete a file", kind: "delete" },
   ];
 }
@@ -300,7 +307,10 @@ async function run(
     signInMessage: "Sign in to the fake agent.",
     mcpServers: () => mcpServers,
     ...(confined
-      ? { confine: (target) => (sandboxed ? { ...target, sandboxWritableRoots: [workspace] } : target) }
+      ? {
+          confine: (target) =>
+            sandboxed ? { ...target, sandboxWritableRoots: [workspace, realpathSync(workspace)] } : target,
+        }
       : {}),
   });
   clients.push(client);
@@ -531,8 +541,8 @@ try {
     assert.equal(sandbox.outcomes[id], "reject", `${id} outside the sandbox is refused.`);
   assert.deepEqual(
     sandbox.cards,
-    ["Edit inside.md", "Move outside.md", "Edit linked.md", "Delete a file"],
-    "A change outside every folder that the sandbox can write shows no card; a change inside, a move, a path through a link into the workspace and a request with no path keep the card.",
+    ["Edit inside.md", "Move outside.md", "Edit linked.md", "Edit case.md", "Delete a file"],
+    "A change outside every folder that the sandbox can write shows no card; a change inside, a move, a path through a link into the workspace, a path in other letter case and a request with no path keep the card.",
   );
 
   report.passed = true;
