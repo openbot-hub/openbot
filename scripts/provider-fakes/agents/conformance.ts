@@ -99,6 +99,29 @@ function restore(request: AcpRequest, peer: AcpPeer): void {
   else peer.reply(request, setup(sessionId));
 }
 
+async function logMcpServer(server: NonNullable<AcpParams["mcpServers"]>[number]): Promise<void> {
+  const transport = server.type ?? "stdio";
+  let answer = "";
+  if (server.url) {
+    const response = await fetch(server.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        ...Object.fromEntries((server.headers ?? []).map(({ name, value }) => [name, value])),
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fake", version: "1.0.0" } },
+      }),
+    });
+    answer = await response.text();
+  }
+  logEntry({ event: "mcp", configId: server.name, value: transport, text: answer });
+}
+
 function promptText(params: AcpParams): string {
   return (params.prompt ?? []).map((block) => block.text ?? "").join("");
 }
@@ -135,7 +158,14 @@ serveFakeAcpAgent(
         return;
       }
       count += 1;
-      peer.reply(request, setup(`s-${process.pid}-${count}`));
+      const session = setup(`s-${process.pid}-${count}`);
+      const servers = request.params.mcpServers ?? [];
+      if (servers.length === 0) peer.reply(request, session);
+      else
+        void Promise.all(servers.map(logMcpServer)).then(
+          () => peer.reply(request, session),
+          (error: unknown) => peer.fail(request, { code: -32603, message: String(error) }),
+        );
     },
     "session/load": restore,
     "session/resume": restore,

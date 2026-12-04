@@ -335,6 +335,8 @@ export const messages = {
     "OpenBot 找不到 Paper。請在執行 OpenBot 的電腦上安裝 Paper Desktop。啟動 Paper Desktop，開啟一個檔案，然後重新連線。也可以連線 Paper Cloud 應用，它無需 Paper Desktop 即可使用。",
   "error.backend.mcpProviderLimit":
     "此智慧體只能使用有限數量的 MCP 伺服器。要使用此伺服器，請關閉智慧體不需要的 MCP 伺服器。",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "「僅工作區」智慧體無法在工作目錄中啟動 MCP 伺服器。請清空該伺服器的工作目錄，或在智慧體設定中選擇完全訪問。",
   "error.backend.mcpRegistrationRefused":
     "該登入伺服器暫不接受 OpenBot 作為應用。這不是你的帳戶的問題。請用其他方式連線，例如本機 MCP 伺服器。",
   "error.backend.mcpRegistrationUnavailable":

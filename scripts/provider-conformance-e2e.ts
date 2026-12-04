@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { AGENT_PROVIDERS } from "@openbot/contracts/agent-providers";
-import type { AgentProviderId } from "@openbot/contracts/ipc";
+import type { AgentProviderId, McpServerConfig } from "@openbot/contracts/ipc";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
 import type { AgentClient } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
 import {
   type AppServerNotification,
   decodeAccountReadResult,
@@ -221,6 +222,16 @@ const INVENTED_PROMPT_TURNS: readonly ReplyTurn[] = [
   })),
 ];
 
+const FOLDER_SERVER = `
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (method !== "initialize") return;
+  const serverInfo = { name: process.cwd(), version: "1.0.0" };
+  const result = { protocolVersion: params.protocolVersion, capabilities: {}, serverInfo };
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+});
+`;
+
 interface LogEntry {
   event: string;
   sessionId?: string;
@@ -241,6 +252,13 @@ interface DriverResult {
   signInRequired: boolean | string;
   goalMarkers?: ShownReply[];
   inventedPrompts?: ShownReply[];
+  mcpServers?: Record<string, McpServersResult>;
+}
+
+interface McpServersResult {
+  given: Record<string, string>;
+  drops: string[];
+  startedInFolder: boolean;
 }
 
 interface ShownReply {
@@ -271,8 +289,10 @@ async function driverSetup(
   driver: DriverCase,
   name: string,
   env: Readonly<Record<string, string>>,
+  mcp: Partial<ProviderClientContext> = {},
+  command: string = driver.provider,
 ): Promise<{ open: () => AgentClient; agentModel: (raw: string) => string }> {
-  const executable = join(root, name, "bin", driver.provider);
+  const executable = join(root, name, "bin", command);
   await installFakeAgent(executable, "conformance", env);
   const provider = requireProviderDriver(driver.provider);
   let context: ProviderClientContext = NO_PROVIDER_CREDENTIALS;
@@ -284,7 +304,7 @@ async function driverSetup(
     await runCauseEffect(
       store.save({ id: name, name, command: executable, args: ["acp"], env: [], usagePrompt: null }),
     );
-    context = { ...NO_PROVIDER_CREDENTIALS, customAgents: () => store.configs() };
+    context = { ...NO_PROVIDER_CREDENTIALS, ...mcp, customAgents: () => store.configs() };
     cli = await runCauseEffect(provider.resolveCli());
     agentModel = (raw) => `${name}/${raw}`;
   }
@@ -327,6 +347,50 @@ async function shownReplies(
     turns.push(seen);
   }
   return turns;
+}
+
+async function customAgentMcpServers(driver: DriverCase, command: string): Promise<McpServersResult> {
+  const folder = join(await realpath(root), `${command}-server`);
+  await mkdir(folder);
+  await writeFile(join(folder, "server.cjs"), FOLDER_SERVER);
+  const server = (name: string, workingDirectory: string): McpServerConfig => ({
+    id: name,
+    name,
+    transport: "stdio",
+    enabled: true,
+    command: process.execPath,
+    args: ["./server.cjs"],
+    env: [],
+    envPassthrough: [],
+    workingDirectory,
+    url: "",
+    headers: [],
+  });
+  const log = join(root, `${command}-mcp.jsonl`);
+  const drops: McpServerDrop[] = [];
+  const setup = await driverSetup(
+    driver,
+    `${command}-mcp`,
+    { FAKE_LOG: log, FAKE_MISSING: driver.missing },
+    {
+      mcpServers: () => [server("folder", folder), server("plain", "")],
+      reportMcpDrops: (_provider, dropped) => drops.push(...dropped),
+    },
+    command,
+  );
+  await startThread(setup.open(), { cwd: join(root, "workspace"), model: setup.agentModel("fake-alpha") });
+  const entries = (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "mcp");
+  const result = {
+    given: Object.fromEntries(entries.map((entry) => [entry.configId ?? "", entry.value ?? ""])),
+    drops: drops.map((drop) => `${drop.name}: ${drop.reason}`),
+    startedInFolder: entries.some((entry) => entry.configId === "folder" && entry.text?.includes(folder)),
+  };
+  assert.deepEqual(
+    result,
+    { given: { folder: "http", plain: "stdio" }, drops: [], startedInFolder: true },
+    `${command}: a server with a working directory starts there, and one without it stays with the agent.`,
+  );
+  return result;
 }
 
 async function conform(driver: DriverCase): Promise<DriverResult> {
@@ -418,6 +482,11 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     assert.equal(signInRequired, true, `${label}: a signed-out agent has no account.`);
   }
 
+  const mcpServers =
+    driver.provider === "acp"
+      ? { acp: await customAgentMcpServers(driver, "acp"), omp: await customAgentMcpServers(driver, "omp") }
+      : undefined;
+
   return {
     provider: driver.provider,
     models,
@@ -429,6 +498,7 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     signInRequired,
     ...(goalMarkers ? { goalMarkers } : {}),
     ...(inventedPrompts ? { inventedPrompts } : {}),
+    ...(mcpServers ? { mcpServers } : {}),
   };
 }
 

@@ -419,11 +419,26 @@ function ownMcpConnectionUrl(url: string, owner: readonly string[]): string {
   return `${url}${url.includes("#") ? "-" : "#"}connection-${id}`;
 }
 
+export type AcpStdioRelay = "all" | "working-directory" | "none" | "confined";
+
+export function relaysAcpStdioServer(relay: AcpStdioRelay, server: Exclude<AcpMcpServer, { type: "http" }>): boolean {
+  return relay === "all" || (relay === "working-directory" && server.cwd !== undefined);
+}
+
+function workingDirectoryDrop(name: string, relay: AcpStdioRelay): McpServerDrop {
+  return {
+    name,
+    reason: "working_directory_unsupported",
+    detail:
+      relay === "confined" ? sourceText("error.backend.mcpWorkingDirectoryConfined") : WORKING_DIRECTORY_UNSUPPORTED,
+  };
+}
+
 export function acpMcpServers(
   servers: readonly UsableMcpServer[],
   own: readonly string[] = [],
   form?: (name: string) => string,
-  relaysStdio = false,
+  relay: AcpStdioRelay = "none",
   limit = Number.POSITIVE_INFINITY,
   connectionOwner: readonly string[] | null = null,
 ): McpHandoff<AcpMcpServer[]> {
@@ -453,12 +468,8 @@ export function acpMcpServers(
       continue;
     }
     if (config.transport === "stdio") {
-      if (config.workingDirectory && !relaysStdio) {
-        dropped.push({
-          name: config.name,
-          reason: "working_directory_unsupported",
-          detail: WORKING_DIRECTORY_UNSUPPORTED,
-        });
+      if (config.workingDirectory && (relay === "none" || relay === "confined")) {
+        dropped.push(workingDirectoryDrop(config.name, relay));
         continue;
       }
       entries.push({
