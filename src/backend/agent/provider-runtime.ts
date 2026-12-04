@@ -5257,6 +5257,7 @@ export class ProviderRuntime implements ProviderPort {
         getString(getRecord(notification.params, "turn"), "status") === "completed"
       ) {
         this.#servedTurn.add(client);
+        this.#reportTurnCompleted(client, notification.params);
         if (
           getRecord(notification.params, "turn")?.modelAnswered === true &&
           this.#clients.get(client.provider) === client &&
@@ -5280,9 +5281,19 @@ export class ProviderRuntime implements ProviderPort {
   #reportTurnSignedOut(client: AgentClient, params: unknown): void {
     const expired = sourceText("error.provider.signInExpired", { provider: providerLabel(client.provider) });
     if (getString(params, "message") !== expired) return;
-    const accountId = [...this.#confined.values()].find((confined) => confined.client === client)?.accountId;
-    const account = accountId ? this.#providerAccounts?.account(client.provider, accountId) : null;
+    const account = this.#clientAccount(client);
     if (account) this.#providerAccounts?.foundSignedOut(account);
+  }
+
+  #reportTurnCompleted(client: AgentClient, params: unknown): void {
+    if (getRecord(params, "turn")?.handledCommand === true) return;
+    const account = this.#clientAccount(client);
+    if (account) this.#providerAccounts?.foundConnected(account, client);
+  }
+
+  #clientAccount(client: AgentClient): StoredProviderAccount | null {
+    const accountId = [...this.#confined.values()].find((confined) => confined.client === client)?.accountId;
+    return accountId ? (this.#providerAccounts?.account(client.provider, accountId) ?? null) : null;
   }
 
   #reportRefusedCredential(client: AgentClient, params: unknown): void {

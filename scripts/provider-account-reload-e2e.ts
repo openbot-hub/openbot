@@ -332,6 +332,18 @@ export async function checkProviderAccountReload(): Promise<void> {
       await waitForAccounts(runtime, expected);
       await verifySavedAccounts(name);
       results.push({ passed: true, name });
+      if (expected === "error") {
+        for (const record of accounts.list()) {
+          await saveAccount(accounts.home(record), "recovered@example.invalid");
+          const { provider, id: providerAccountId } = record;
+          await runCauseEffect(runtime.ensureAgentClient({ ...agent, provider, providerAccountId }));
+        }
+        await waitForAccounts(runtime, "connected");
+        results.push({
+          passed: true,
+          name: "an agent that starts on a failed account makes the account available again",
+        });
+      }
       await stop(runtime);
       runtime = undefined;
     }

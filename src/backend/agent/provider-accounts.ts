@@ -855,6 +855,17 @@ export class ProviderAccounts {
     return message;
   }
 
+  foundConnected(account: StoredProviderAccount, client: AgentClient): void {
+    if (
+      this.#clientGenerations.get(client) !== this.agentGeneration(account.id) ||
+      this.#signIns.has(account.id) ||
+      this.#removing.has(removalKey(account.provider, account.id)) ||
+      this.#states.get(account.id)?.state !== "error"
+    )
+      return;
+    this.#setState(account.id, { state: "connected", message: null });
+  }
+
   #startCheck(account: StoredProviderAccount): Effect.Effect<void> {
     const provider = account.provider;
     return Effect.gen({ self: this }, function* () {
@@ -1208,6 +1219,7 @@ export class ProviderAccounts {
 
   agentStarted(account: StoredProviderAccount, client: AgentClient, generation: number): Effect.Effect<void> {
     this.#clientGenerations.set(client, generation);
+    this.foundConnected(account, client);
     if (!relistsAfterStart(account.provider)) return Effect.void;
     return Effect.sleep(PARTIAL_LIST_RECHECK_MS).pipe(
       Effect.andThen(this.readAgentModels(account.provider, account.id, client)),
