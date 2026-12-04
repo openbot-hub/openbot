@@ -1876,7 +1876,8 @@ provider that does not answer, a dropped connection or a timeout ended after wor
 on the backup model, with the work steps of the turn, as after a usage limit, when the agent is set
 to switch without asking (#8406, #14512, #22000).
 OpenCode's `output-limit` error (the model's reply passed its output limit three times) does the
-same, but only when a backup model is ready: another account of the same model has the same limit.
+same, but only when the first ready backup is another model: another account of the same model has
+the same limit.
 The ACP flavor marks the error with `continuesAfterWork`, and its cause stays
 `provider_internal_error`, so other errors of that cause still stop after work (#22756).
 A timeout before the turn starts does the same for a message in the agent's own chat or in a task: a
