@@ -2040,7 +2040,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
   }
 
-  #credentialRefusal(error: string): CredentialRefusal | null {
+  #credentialRefusal(error: string, folderMessage: string | null): CredentialRefusal | null {
     const provider = agentProviderName("claude");
     if (this.#onApiKey)
       return { kind: "saved-key", reason: sourceText("error.provider.accountKeySignedOut", { provider }) };
@@ -2056,7 +2056,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ),
       };
     return this.#onClaudeAccount() || CLAUDE_NOT_LOGGED_IN.test(error)
-      ? { kind: "sign-in", reason: sourceText("error.provider.signInExpired", { provider }) }
+      ? { kind: "sign-in", reason: folderMessage ?? sourceText("error.provider.signInExpired", { provider }) }
       : null;
   }
 
@@ -4651,15 +4651,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             );
       const configDirectory = this.#configDirectory();
       const folderProblem =
-        turn.authenticationFailed &&
+        signInFailed &&
         this.#agentEnvironment?.().CLAUDE_CONFIG_DIR === undefined &&
         turnMessage === sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") })
           ? yield* findClaudeConfigFolderProblem(configDirectory)
           : null;
-      const message = folderProblem ? claudeFolderMessage(folderProblem, configDirectory) : turnMessage;
+      const folderMessage = folderProblem ? claudeFolderMessage(folderProblem, configDirectory) : null;
+      const message = folderMessage ?? turnMessage;
       const credentialRefusal =
         signInFailed && !turn.accessDenied && !CLAUDE_ACCESS_DENIED.test(String(error)) && runtime.firstPartyApi
-          ? this.#credentialRefusal(String(error))
+          ? this.#credentialRefusal(String(error), folderMessage)
           : null;
       const crashed = message === String(error) && claudeProcessExited(error) && classifyFailure(message) === "unknown";
       this.emit("notification", {
@@ -5293,7 +5294,10 @@ function claudeTurnError(
 
 function claudeFolderMessage(problem: ClaudeConfigFolderProblem, directory: string): string {
   const home = homedir();
-  const path = directory.startsWith(`${home}${sep}`) ? `~${directory.slice(home.length)}` : directory;
+  const path =
+    process.platform !== "win32" && directory.startsWith(`${home}${sep}`)
+      ? `~${directory.slice(home.length)}`
+      : directory;
   return sourceText(
     problem === "readOnly" ? "error.provider.claudeFolderReadOnly" : "error.provider.claudeFolderUnavailable",
     { path },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, DEFAULT_PROVIDER_ACCOUNT_ID, defaultProviderModel } from "@openbot/contracts/ipc";
@@ -495,6 +495,62 @@ async function refusedPlan() {
   }
 }
 
+async function brokenClaudeFolder() {
+  writeSignIn("rt-folder");
+  const service = await openService("broken-folder", null);
+  const away = `${claudeHome}-away`;
+  const path = { path: claudeHome };
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agent = await service.create("Folder", "FOLDER-FIRST");
+    for (const [variant, refusal] of [
+      ["TOKEN", TOKEN_REFUSED],
+      ["NOT-LOGGED-IN", "Not logged in · Please run /login"],
+    ] as const) {
+      await rename(claudeHome, away);
+      await symlink(join(root, "drive-not-connected"), claudeHome);
+      writeFileSync(refusalFile, refusal);
+      const unavailable = await service.send(agent, `FOLDER-UNAVAILABLE-${variant}`);
+      const reason = sourceText("error.provider.claudeFolderUnavailable", path);
+      pass(
+        `A Claude folder on a drive that is not connected is named in the chat and in the account (${variant})`,
+        unavailable.status === "failed" && unavailable.error === reason && showsRefusal(service, reason),
+        { unavailable, row: ownRow(service) },
+      );
+      await rm(claudeHome);
+      await rename(away, claudeHome);
+    }
+
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    await chmod(claudeHome, 0o555);
+    const readOnly = await service.send(agent, "FOLDER-READ-ONLY");
+    await chmod(claudeHome, 0o755);
+    const readOnlyReason = sourceText("error.provider.claudeFolderReadOnly", path);
+    pass(
+      "A read-only Claude folder is named in the chat and in the account",
+      readOnly.error === readOnlyReason && showsRefusal(service, readOnlyReason),
+      { readOnly, row: ownRow(service) },
+    );
+
+    const refused = await service.send(agent, "FOLDER-WORKS-REFUSED");
+    pass(
+      "With a folder that works, a refused sign-in gives the sign-in reason again",
+      refused.error === EXPIRED && showsRefusal(service, EXPIRED),
+      { refused, row: ownRow(service) },
+    );
+    await rm(refusalFile);
+    const works = await service.send(agent, "FOLDER-WORKS");
+    pass(
+      "A turn that works ends the mark of the folder",
+      works.status === "completed" && ownRow(service).state === "connected",
+      { works, row: ownRow(service) },
+    );
+  } finally {
+    await rm(refusalFile, { force: true });
+    await service.close();
+  }
+}
+
 async function refusedSavedKey() {
   await rm(claudeHome, { recursive: true, force: true });
   mkdirSync(claudeHome, { recursive: true });
@@ -644,6 +700,7 @@ try {
   await firstKeyAfterEndedPlan();
   await firstKeyAfterTerminalSignIn();
   await refusedPlan();
+  await brokenClaudeFolder();
   await refusedSavedKey();
   await refusedCredential(
     "host-token",
