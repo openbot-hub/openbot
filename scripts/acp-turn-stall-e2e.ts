@@ -856,7 +856,7 @@ try {
   assert.ok(silentStart.elapsedMs >= STALL_MS, "The session start waits for the stall limit first.");
 
   report.heldSession = {};
-  for (const refusal of ["active", "reason", "busy"]) {
+  for (const refusal of ["active", "reason", "busy", "internal-busy"]) {
     const heldLog = join(root, `${refusal}-held-session.jsonl`);
     const release = join(root, `${refusal}-release`);
     const held = await openStrict(`${refusal}-held-session`, {
@@ -879,7 +879,10 @@ try {
     assert.equal(heldNext.status, "completed", "The next message uses the session that the agent still holds.");
     assert.equal(heldNext.reply, "ok", "The agent answers in the held session.");
     assert.equal(heldReport.sameSession, true, "No new session replaces the chat.");
-    assert.ok(heldReport.refusedRestores >= 2, "The agent refused to open the held session again.");
+    assert.ok(
+      heldReport.refusedRestores >= (refusal === "internal-busy" ? 1 : 2),
+      "The agent refused to open the held session again.",
+    );
   }
 
   const closedLog = join(root, "closed-held-session.jsonl");

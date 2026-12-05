@@ -742,7 +742,7 @@ function customSessionStillActive(error: unknown): boolean {
 }
 
 function customSessionBusy(error: unknown): boolean {
-  return sessionRefused(error, "session_busy");
+  return sessionRefused(error, "session_busy") || hermesSessionBusy(error);
 }
 
 function customEmptyAnswerFailure({ answered }: { answered: boolean }, label: string): string | null {
