@@ -8,7 +8,6 @@ import {
   spawnMspConnection,
 } from "@muse-code/sdk";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
-import { COMPUTER_USE_MCP_SERVER_NAME } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
@@ -31,6 +30,7 @@ import {
   type McpServerSource,
   type McpToolRuntimeSource,
   mcpAgentParam,
+  providerMcpServerName,
   usableMcpServers,
 } from "./mcp-provider-shapes";
 import {
@@ -638,8 +638,9 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         mcpAgentParam(params),
       ).pipe(toProviderClientOperationError);
       for (const secret of mcpSecretValues(resolved.map((server) => server.config))) this.#mcpValues.add(secret);
-      const offered = acpMcpServers(resolved, [], museSessionServerName);
-      const handoff = yield* this.#schemaChecks.handoff(resolved, offered, [], museSessionServerName);
+      const allServerNames = resolved.map((server) => providerMcpServerName(server.config.name));
+      const offered = acpMcpServers(resolved, allServerNames);
+      const handoff = yield* this.#schemaChecks.handoff(resolved, offered, allServerNames);
       for (const server of [...handoff.servers, ...bridge.servers]) {
         for (const entry of "headers" in server ? server.headers : server.env) {
           if (!isInheritedProfileValue(entry.name, entry.value)) this.#mcpValues.add(entry.value);
@@ -1284,10 +1285,6 @@ const museWorkspaceRoots = Effect.fn("MuseAgentClient.workspaceRoots")(function*
   const roots = yield* Effect.forEach(paths, (path) => Effect.promise(() => realpath(path).catch(() => path)));
   return [...new Set(roots.map((root) => toNamespacedPath(root)))];
 });
-function museSessionServerName(name: string): string {
-  return name === COMPUTER_USE_MCP_SERVER_NAME ? name : `openbot_${name}`;
-}
-
 function isNamespace(value: unknown): value is DynamicToolNamespace {
   return (
     isRecord(value) &&
