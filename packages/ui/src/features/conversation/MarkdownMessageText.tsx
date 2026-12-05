@@ -885,9 +885,9 @@ function MarkdownInline(props: {
               );
             }
             const url =
-              props.content.mailLinks === true && /mailto:/iu.test(token.raw)
+              (props.content.mailLinks === true && /mailto:/iu.test(token.raw) && !isMaskedLinkTarget(token.href)
                 ? mailLinkAddress(token.href)
-                : safeBrowserUrl(token.href);
+                : null) ?? safeBrowserUrl(token.href);
             if (url)
               return (
                 <MessageLink
