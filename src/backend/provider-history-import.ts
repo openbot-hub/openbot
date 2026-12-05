@@ -4,7 +4,6 @@ import { Duration, Effect } from "effect";
 import { generatedMediaKind } from "./agent/image-generation";
 import { TOOL_VIEW_NOTE_ID_PREFIX } from "./agent/prompts";
 import {
-  fromOtherAgent,
   isFillerAnswer,
   isNoResponseRequestedAnswer,
   isNoUpdateAnswer,
@@ -15,6 +14,7 @@ import {
   quietNarration,
   quietTeammateTurnDelivery,
   teammateRequest,
+  teammateUpdate,
 } from "./agent/routine-quiet-runs";
 import { mergeProviderHistoryMessages, messagesFromThreadItems, threadTurnBaseTime } from "./conversation-snapshots";
 import { databaseRow, decodeConversationMessageJson, requiredStringColumn } from "./database/database-rows";
@@ -270,12 +270,11 @@ function importCompletedTurn(
       fragment.status === undefined || fragment.status === "completed"
         ? yield* routineTurnAnswers(input, fragment.turnId)
         : "none";
-    const keep =
-      routine !== "none"
-        ? keptRoutineMessage(routine, input.provider)
-        : (yield* teammateOnlyTurn(input, fragment.turnId))
-          ? withoutNoResponseRequested
-          : null;
+    const routineKeep = routine === "none" ? null : keptRoutineMessage(routine, input.provider);
+    const keep = (yield* teammateUpdatesOnly(input, fragment.turnId))
+      ? (message: ConversationMessage) =>
+          (routineKeep === null ? [message] : routineKeep(message)).flatMap(withoutNoResponseRequested)
+      : routineKeep;
     const liveTurnId =
       fragment.liveTurnId ??
       (input.provider === "claude"
@@ -478,7 +477,7 @@ function routineTurnAnswers(
   });
 }
 
-function teammateOnlyTurn(
+function teammateUpdatesOnly(
   input: ProviderHistoryImportInput,
   turnId: string,
 ): Effect.Effect<boolean, ProviderClientOperationError> {
@@ -490,9 +489,9 @@ function teammateOnlyTurn(
         input.database.stagedProviderHistoryItems({ sessionId: input.sessionId, turnId, afterIndex, limit: 50 }),
       );
       for (const { item } of page) {
-        if (item.type !== "userMessage") continue;
-        const delivery = typeof item.clientId === "string" ? input.findDelivery(item.clientId)?.delivery : undefined;
-        if (delivery === undefined || !fromOtherAgent(delivery)) return false;
+        if (item.type !== "userMessage" || typeof item.clientId !== "string") continue;
+        const delivery = input.findDelivery(item.clientId)?.delivery;
+        if (delivery === undefined || !teammateUpdate(delivery)) return false;
         teammateMessages += 1;
       }
       const last = page.at(-1);
