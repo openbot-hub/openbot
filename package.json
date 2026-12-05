@@ -464,6 +464,7 @@
     "test:visual-update-rows": "bun scripts/visual-update-rows-e2e.ts",
     "test:opencode-anthropic-cache": "bun scripts/opencode-anthropic-cache-e2e.ts",
     "test:opencode-custom-model": "bun scripts/opencode-custom-model-e2e.ts",
+    "test:opencode-image-request-cancelled": "bun scripts/opencode-image-request-cancelled-e2e.ts",
     "test:opencode-azure-responses": "bun scripts/opencode-azure-responses-e2e.ts",
     "test:opencode-builtin-id-format": "bun scripts/opencode-builtin-id-format-e2e.ts",
     "test:opencode-mistral-reasoning": "bun scripts/opencode-mistral-reasoning-e2e.ts",

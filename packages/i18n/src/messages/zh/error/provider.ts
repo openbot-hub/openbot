@@ -519,6 +519,8 @@ export const messages = {
     "OpenCode 拒绝了该请求，但没有说明原因。长对话中或更换模型后可能出现这种情况。OpenBot 已带着对话历史开启了新的 OpenCode 会话。请重试。如果错误仍然出现，请选择其他模型或降低强度。",
   "error.provider.opencodeInputRefused":
     "模型拒绝了这个聊天的内容，但没有给出原因。聊天中的文件（例如 PDF 或图片）可能导致这种情况。OpenBot 已带着聊天记录开启新的 OpenCode 会话。请去掉该文件后重新发送消息，或换一个模型。",
+  "error.provider.opencodeImageRequestCancelled":
+    "模型提供商停止了包含你的图片的请求，但没有给出原因。OpenBot 将在不带图片的情况下继续这个聊天。请去掉图片后重新发送消息，或换一个能读取图片的模型。",
   "error.provider.opencodeCompactionFailed":
     "模型无法总结这段长对话，因此无法在上下文窗口中腾出空间。OpenBot 已带着聊天记录开启新的 OpenCode 会话，请重试。如果仍然报错，请选择更强的模型。",
   "error.provider.museMcpStartupFault":
