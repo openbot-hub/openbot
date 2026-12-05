@@ -2,6 +2,7 @@ import {
   decodeSignInRelayFlow,
   type McpSignInRelayPage,
   type McpTestResult,
+  mailLinkAddress,
   relayableSignInLink,
   withOpenBotSource,
 } from "@openbot/contracts/ipc";
@@ -29,8 +30,8 @@ export function openMessageLink(
   showSource: boolean,
   openExternal: (url: string) => Promise<void>,
 ): Promise<void> {
-  const mail = URL.parse(url);
-  if (mail?.protocol === "mailto:") return openExternal(mail.href);
+  const mail = mailLinkAddress(url);
+  if (mail) return openExternal(mail);
   return openHttpLink(url, (address) => openExternal(showSource ? withOpenBotSource(address) : address));
 }
 

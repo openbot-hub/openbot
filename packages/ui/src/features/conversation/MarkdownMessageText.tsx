@@ -35,7 +35,7 @@ import { MathFormula } from "./MathFormula";
 import {
   linkTitle,
   MessageLink,
-  messageLinkUrl,
+  mailLinkUrl,
   RichMessageText,
   type RichMessageTextProps,
   safeBrowserUrl,
@@ -66,6 +66,7 @@ type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter">
   document?: boolean | undefined;
   onAction?: ((action: string, label: string) => void) | undefined;
   actionState?: ((action: string) => MarkdownActionState | undefined) | undefined;
+  mailLinks?: boolean | undefined;
 };
 
 export type MarkdownActionState = "chosen" | "other";
@@ -890,7 +891,10 @@ function MarkdownInline(props: {
                 </Show>
               );
             }
-            const url = messageLinkUrl(token.href, props.content.mailLinks);
+            const url =
+              props.content.mailLinks === true && /mailto:/iu.test(token.raw)
+                ? mailLinkUrl(token.href)
+                : safeBrowserUrl(token.href);
             if (url)
               return (
                 <MessageLink
