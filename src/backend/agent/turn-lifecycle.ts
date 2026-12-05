@@ -400,7 +400,7 @@ export interface TurnHooks {
   followProviderModel(agentId: string, from: string, to: string): void;
   turnAccount(agentId: string, turnId: string): RunAccount | undefined;
   mayFailOver(agentId: string): boolean;
-  runsOnBackup(agentId: string): boolean;
+  runsOnBackup(agentId: string, model: string | null): boolean;
   backupReadyAt(agentId: string): number | null;
   blockedBackups(agentId: string): BlockedBackups | null;
   poolHasOtherAccount(agentId: string): boolean;
@@ -3069,17 +3069,26 @@ export class TurnLifecycle {
         if (
           runningFailure &&
           !passedOver &&
+          !this.#limitedTurns.has(errorTurnId) &&
           FAILOVER_CAUSES.has(context.causeCode) &&
-          this.#hooks.runsOnBackup(agentId)
-        )
+          !(
+            context.causeCode === "empty_answer" &&
+            threadId &&
+            this.#compaction.isCompactionTurn(threadId, errorTurnId)
+          ) &&
+          this.#hooks.runsOnBackup(agentId, context.model)
+        ) {
+          const failure = { message, context };
+          const run = this.#hooks.turnAccount(agentId, errorTurnId);
           yield* this.#markFailed(
             agentId,
             context.model,
-            this.#hooks.turnAccount(agentId, errorTurnId),
-            { message, context },
-            null,
+            run,
+            failure,
+            yield* this.#spentWindowReset(agentId, context.model, run, failure),
             this.#runningTurns.get(errorTurnId),
           );
+        }
         if (notification.method === "warning" && userErrorMessage(message, "") === "") {
           logger.info("A provider warning has no text to show.", {
             provider: source.provider,
