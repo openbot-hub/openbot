@@ -195,6 +195,7 @@ export class AgentTasks implements TaskLanes {
   readonly #archiveWhenIdle = new Map<string, string>();
   readonly #pendingRoutineArchives = new Map<string, { agentId: string; threadId: string; background: boolean }>();
   readonly #briefTurns = new Map<string, TaskBrief>();
+  readonly #reportBriefTurns = new Map<string, string>();
   readonly #notedReports = new Set<string>();
   readonly #directReports = new Set<string>();
   readonly #branches = Semaphore.makeUnsafe(1);
@@ -1250,6 +1251,7 @@ export class AgentTasks implements TaskLanes {
     direct: boolean,
   ): Effect.fn.Return<void> {
     const task = this.#store.task(ended.taskId) ?? ended;
+    const briefTurn = this.#briefTurns.get(task.taskId)?.turnId;
     const resultsShown =
       event.status === "completed" &&
       (yield* this.#showTaskResults(task, event.turnId).pipe(
@@ -1290,7 +1292,12 @@ export class AgentTasks implements TaskLanes {
         idempotencyKey: this.#reportKey(task, event, answerShown, resultsShown),
       })
       .pipe(
-        Effect.tap((receipt) => Effect.sync(() => this.#rememberReportResults(task, receipt.messageId, resultsShown))),
+        Effect.tap((receipt) =>
+          Effect.sync(() => {
+            this.#rememberReportResults(task, receipt.messageId, resultsShown);
+            if (briefTurn !== undefined) this.#rememberReportBriefTurn(receipt.messageId, briefTurn);
+          }),
+        ),
         Effect.as(true),
         Effect.catch((failure) =>
           Effect.sync(() => {
@@ -1363,6 +1370,16 @@ export class AgentTasks implements TaskLanes {
     this.#briefTurns.set(taskId, brief);
     const oldest = this.#briefTurns.keys().next().value;
     if (this.#briefTurns.size > BRIEF_TURNS_KEPT && oldest !== undefined) this.#briefTurns.delete(oldest);
+  }
+
+  reportBriefTurn(reportMessageId: string): string | null {
+    return this.#reportBriefTurns.get(reportMessageId) ?? null;
+  }
+
+  #rememberReportBriefTurn(reportMessageId: string, turnId: string): void {
+    this.#reportBriefTurns.set(reportMessageId, turnId);
+    const oldest = this.#reportBriefTurns.keys().next().value;
+    if (this.#reportBriefTurns.size > BRIEF_TURNS_KEPT && oldest !== undefined) this.#reportBriefTurns.delete(oldest);
   }
 
   #briefedWithOtherTasks(taskId: string): boolean {
