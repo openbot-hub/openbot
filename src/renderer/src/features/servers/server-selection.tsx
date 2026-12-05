@@ -8,13 +8,17 @@ import type {
   WorkflowNotificationOpenedEvent,
 } from "@openbot/contracts/ipc";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
 import { onSettled } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { appPort } from "../../app-port";
+import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
+import { useTurns } from "../../turns";
+import { agentTakeoverTabIds } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { cancelChatLinkRequest, requestChatLink, setChatLinkOpener } from "../chat-links/chat-link-requests";
 import { useConversationController } from "../conversation/conversation-controller-context";
@@ -48,7 +52,9 @@ const ServerSelection = createSimpleContext({
       serverOpenTiming,
     } = useServerSwitch();
     const { agentList, agentSetupOpen, creatingAgent } = useAgents();
-    const { stopComposerTyping } = useConversationController();
+    const { stopComposerTyping, setBrowserTakeoverPageRequest } = useConversationController();
+    const { pendingPrompts } = useTurns();
+    const { selectAgent } = useNavigation();
     const { setDirectTyping } = useDirectMessages();
     const { secondaryWindow } = usePlatform();
     const windowPage = useWindowPage();
@@ -151,8 +157,23 @@ const ServerSelection = createSimpleContext({
       setSkillsMarketplaceOpen(false);
     }
 
+    function waitingBrowserTabOf(event: NotificationOpenedEvent): string | undefined {
+      const takeovers = Object.values(pendingPrompts()).flatMap((prompt) =>
+        prompt?.type === "browser-takeover-requested" && prompt.request.threadId === event.threadId
+          ? [prompt.request]
+          : [],
+      );
+      return agentTakeoverTabIds(agentList(), takeovers)[event.agentId];
+    }
+
     async function openNotifiedAgent(event: NotificationOpenedEvent): Promise<void> {
       const onServer = servers().find((server) => server.active)?.id === event.serverId;
+      const waitingTabId = onServer && !event.channelId ? waitingBrowserTabOf(event) : undefined;
+      if (waitingTabId) {
+        if (selectAgent(event.agentId, MAIN_THREAD_ID))
+          setBrowserTakeoverPageRequest({ agentId: event.agentId, tabId: waitingTabId });
+        return;
+      }
       if (!onServer && !(await selectServer(event.serverId, false))) return;
       if (event.channelId) {
         setPendingChannelSelection(event.channelId);
