@@ -79,6 +79,7 @@ import {
   decodeHostWhatsAppLinkState,
   decodeHostWhatsAppOverview,
   decodeInstalledSkills,
+  decodeLibrarySkillList,
   decodeServerRecap,
   disconnectedPasswordManager,
   EMAIL_PICTURE_ERROR,
@@ -4083,6 +4084,15 @@ const githubReader = githubSkillSource(async (url) => {
 });
 const LIBRARY_SKILL_ID = "local-skill-6445a000-0000-4000-8000-000000000001";
 let longInstalledList: InstalledSkill[] = [];
+const LIBRARY_SKILL_ICON =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+const LIBRARY_LARGE_ICON = `data:image/png;base64,${"A".repeat(600_000)}`;
+const LIBRARY_LARGE_ICON_SKILLS = [2, 3, 4].map((index) => ({
+  id: `local-skill-6445a000-0000-4000-8000-00000000000${index}`,
+  name: `Large icon ${index}`,
+  description: "",
+  agentIds: [],
+}));
 const githubSkillsAdmin: Pick<
   SkillMarketplaceService,
   | "listInstalled"
@@ -4102,7 +4112,9 @@ const githubSkillsAdmin: Pick<
         name: "Invoice follow-up",
         description: "Drafts a reminder for unpaid invoices.",
         agentIds: ["agent-ada", "agent-pi"],
+        iconUrl: LIBRARY_SKILL_ICON,
       },
+      ...LIBRARY_LARGE_ICON_SKILLS.map((skill) => ({ ...skill, iconUrl: LIBRARY_LARGE_ICON })),
     ]),
   deleteLibrarySkills: (skillIds) => Effect.sync(() => record("deleteLibrarySkills", [...skillIds])),
   readGithub: (link) =>
@@ -12607,18 +12619,28 @@ try {
     );
 
     const listed = await call("POST", SKILL_LIBRARY_ROUTES.list, { ...v10, token: adaToken, json: {} });
+    const [first, second, third] = LIBRARY_LARGE_ICON_SKILLS;
+    const expectedLibrary = [
+      {
+        id: LIBRARY_SKILL_ID,
+        name: "Invoice follow-up",
+        description: "Drafts a reminder for unpaid invoices.",
+        agentIds: ["agent-ada", "agent-pi"],
+        iconUrl: LIBRARY_SKILL_ICON,
+      },
+      { ...first, iconUrl: LIBRARY_LARGE_ICON },
+      { ...second, iconUrl: LIBRARY_LARGE_ICON },
+      third,
+    ];
     check(
-      "an admin lists the skill library with the agents that have each skill",
+      "an admin lists the skill library with the agents and the icon of each skill, and icons past the frame budget are left out",
       listed.status === 200 &&
-        isDeepStrictEqual(field(listed.body, "skills"), [
-          {
-            id: LIBRARY_SKILL_ID,
-            name: "Invoice follow-up",
-            description: "Drafts a reminder for unpaid invoices.",
-            agentIds: ["agent-ada", "agent-pi"],
-          },
-        ]),
-      summary(listed),
+        isDeepStrictEqual(field(listed.body, "skills"), expectedLibrary) &&
+        isDeepStrictEqual(decodeLibrarySkillList(listed.body), expectedLibrary),
+      {
+        status: listed.status,
+        icons: list(field(listed.body, "skills")).map((skill) => isDynamicRecord(skill) && typeof skill.iconUrl),
+      },
     );
 
     const libraryInstallsBefore = callsOf("installSkill").length;

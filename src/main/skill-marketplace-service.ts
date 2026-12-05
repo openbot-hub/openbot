@@ -60,6 +60,7 @@ import {
   readSkillArchive,
 } from "./skill-package";
 
+const LISTED_SKILL_ICON_MAX_LENGTH = 90_000;
 const CATALOG_VERSION_LIFETIME = "10 minutes";
 const SKILL_FOLDER_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 
@@ -640,6 +641,7 @@ export class SkillMarketplaceService {
         name: skill.name,
         description: skill.description,
         agentIds: holders.get(skill.id) ?? [],
+        ...(skill.iconUrl && skill.iconUrl.length <= LISTED_SKILL_ICON_MAX_LENGTH ? { iconUrl: skill.iconUrl } : {}),
       }));
     });
   }
