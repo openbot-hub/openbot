@@ -29,6 +29,8 @@ export function openMessageLink(
   showSource: boolean,
   openExternal: (url: string) => Promise<void>,
 ): Promise<void> {
+  const mail = URL.parse(url);
+  if (mail?.protocol === "mailto:") return openExternal(mail.href);
   return openHttpLink(url, (address) => openExternal(showSource ? withOpenBotSource(address) : address));
 }
 

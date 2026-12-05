@@ -16,6 +16,11 @@ export type WebMessageLinks = Pick<
 >;
 
 export function openWebMessageLink(url: string, showSource: boolean): Promise<void> {
+  const mail = URL.parse(url);
+  if (mail?.protocol === "mailto:") {
+    window.location.assign(mail.href);
+    return Promise.resolve();
+  }
   return openWebLink(showSource ? withOpenBotSource(url) : url);
 }
 

@@ -277,6 +277,7 @@ export interface AgentThreadViewProps {
   onSend: (text: string) => Promise<boolean>;
   onStop: () => void;
   onOpenLink: (url: string) => void;
+  mailLinks?: boolean | undefined;
   onOpenFile?:
     | ((
         kind: "shared" | "workspace",
@@ -799,6 +800,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             }
             onOpenTag={props.onOpenTag}
             onOpenLink={props.onOpenLink}
+            mailLinks={props.mailLinks}
             onPreview={props.onPreview}
             onAttachmentAction={props.onAttachmentAction}
             onOpenSharedFile={sharedFileOpener(current().exchange?.senderAgentId)}
@@ -1320,6 +1322,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           onSelectAgent={() => undefined}
                           onOpenTag={props.onOpenTag}
                           onOpenLink={props.onOpenLink}
+                          mailLinks={props.mailLinks}
                           onPreview={props.onPreview}
                           onAttachmentAction={props.onAttachmentAction}
                           onOpenSharedFile={sharedFileOpener(props.agent.id)}

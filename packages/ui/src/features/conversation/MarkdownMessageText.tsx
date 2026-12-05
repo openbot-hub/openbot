@@ -32,7 +32,14 @@ import { ComparisonTable } from "./ComparisonTable";
 import { useCodePreviewKind } from "./chat-chart-view";
 import { DataTable, TableRows } from "./DataTable";
 import { MathFormula } from "./MathFormula";
-import { linkTitle, MessageLink, RichMessageText, type RichMessageTextProps, safeBrowserUrl } from "./RichMessageText";
+import {
+  linkTitle,
+  MessageLink,
+  messageLinkUrl,
+  RichMessageText,
+  type RichMessageTextProps,
+  safeBrowserUrl,
+} from "./RichMessageText";
 import {
   sameStreamingTailOffsets,
   streamingTailInside,
@@ -323,6 +330,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
       remoteContent: props.remoteContent,
       onAction: props.onAction,
       actionState: props.actionState,
+      mailLinks: props.mailLinks,
       fileDirectory: fileDirectory(),
     }),
   );
@@ -364,6 +372,7 @@ export function MarkdownInlineText(
     onOpenTag: props.onOpenTag,
     linkFavicons: props.linkFavicons,
     remoteContent: props.remoteContent,
+    mailLinks: props.mailLinks,
     fileDirectory: messageFileDirectory(tokens()),
   });
   return <MarkdownInline tokens={tokens()} content={contentProps()} />;
@@ -881,7 +890,7 @@ function MarkdownInline(props: {
                 </Show>
               );
             }
-            const url = safeBrowserUrl(token.href);
+            const url = messageLinkUrl(token.href, props.content.mailLinks);
             if (url)
               return (
                 <MessageLink
