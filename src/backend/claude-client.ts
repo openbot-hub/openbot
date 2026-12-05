@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve as resolvePath } from "node:path";
+import { dirname, join, resolve as resolvePath, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { promisify } from "node:util";
 import {
@@ -131,7 +131,13 @@ import {
   readClaudeTranscript,
   sameClaudeCopy,
 } from "./claude-prepared-compaction";
-import { claudeRemembersSignIn, readClaudeSavedKeySignIn, readClaudeStoredSignIn } from "./claude-stored-sign-in";
+import {
+  type ClaudeConfigFolderProblem,
+  claudeRemembersSignIn,
+  findClaudeConfigFolderProblem,
+  readClaudeSavedKeySignIn,
+  readClaudeStoredSignIn,
+} from "./claude-stored-sign-in";
 import {
   CLAUDE_WORKSPACE_MANAGED_SETTINGS,
   claudeExcludedWriteMessage,
@@ -4630,7 +4636,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const signInFailed = !blocked && (turn.authenticationFailed || CLAUDE_NOT_LOGGED_IN.test(String(error)));
       const billing = turn.billingFailed || (turn.balanceSpent && isBalanceDiagnostic(String(error)));
       const apiKey = this.#usesApiKey();
-      const message =
+      const turnMessage =
         runtime.customApiHost && (billing || CLAUDE_PAYMENT_REQUIRED.test(String(error)))
           ? sourceText("error.provider.claudeCustomEndpointBilling", {
               host: runtime.customApiHost,
@@ -4643,6 +4649,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               Boolean(this.#environment(this.#onApiKey).ANTHROPIC_API_KEY),
               turn.authenticationFailed && !turn.accessDenied,
             );
+      const configDirectory = this.#configDirectory();
+      const folderProblem =
+        turn.authenticationFailed &&
+        this.#agentEnvironment?.().CLAUDE_CONFIG_DIR === undefined &&
+        turnMessage === sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") })
+          ? yield* findClaudeConfigFolderProblem(configDirectory)
+          : null;
+      const message = folderProblem ? claudeFolderMessage(folderProblem, configDirectory) : turnMessage;
       const credentialRefusal =
         signInFailed && !turn.accessDenied && !CLAUDE_ACCESS_DENIED.test(String(error)) && runtime.firstPartyApi
           ? this.#credentialRefusal(String(error))
@@ -5275,6 +5289,15 @@ function claudeTurnError(
   if (!apiKey && (CLAUDE_NOT_LOGGED_IN.test(text) || (claudeAccount && signInRefused)))
     return sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") });
   return CLAUDE_SANDBOX_UNAVAILABLE.test(text) ? sourceText("error.agent.claudeNoSandbox") : text;
+}
+
+function claudeFolderMessage(problem: ClaudeConfigFolderProblem, directory: string): string {
+  const home = homedir();
+  const path = directory.startsWith(`${home}${sep}`) ? `~${directory.slice(home.length)}` : directory;
+  return sourceText(
+    problem === "readOnly" ? "error.provider.claudeFolderReadOnly" : "error.provider.claudeFolderUnavailable",
+    { path },
+  );
 }
 
 const CLAUDE_ORGANIZATION_RESTRICTS_MODEL = /restricted by your organization|organization restricts model selection/iu;
