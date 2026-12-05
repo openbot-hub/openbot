@@ -33,6 +33,7 @@ const MAX_CANDIDATE_PEERS = 500;
 const MAX_SNAPSHOT_ELEMENT_VALUE = 2_000;
 const MAX_FRAME_DOCUMENTS = 12;
 const MAX_SERIALIZED_SNAPSHOT_BYTES = 128 * 1024;
+const MAX_HIDDEN_FILE_INPUTS = 10;
 export const SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE =
   "The page is too large to list all of its elements in time, so this element list is incomplete. To use an element that is not in the list, use a css target, or read the part of the page that you need with evaluate.";
 type HiddenSubtreeRule = "strict" | "drawn" | "drawn-usable";
@@ -104,6 +105,13 @@ function skipHiddenSubtrees(rule: HiddenSubtreeRule): string {
 }
 
 const SKIP_HIDDEN_SUBTREES = skipHiddenSubtrees("strict");
+
+export const ELEMENT_TEXT_EXPRESSION = String.raw`String(this.localName === 'input' && this.type === 'file' ? [...(this.labels ?? [])].map(label => label.innerText ?? label.textContent ?? '').join(' ') : this.innerText ?? this.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 500)`;
+
+export function isFileInputNode(node: CdpResult): boolean {
+  const tag = (stringValue(node.localName) || stringValue(node.nodeName)).toLowerCase();
+  return tag === "input" && nodeAttributes(node.attributes).type?.toLowerCase() === "file";
+}
 
 const ACTIONABLE_ROLES = new Set([
   "button",
@@ -939,7 +947,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
                   {
                     objectId,
                     functionDeclaration: `function() {
-                      const text = String(this.innerText ?? this.textContent ?? '').replace(/\\s+/g, ' ').trim().slice(0, 500);
+                      const text = ${ELEMENT_TEXT_EXPRESSION};
                       const rangeInput = this.localName === 'input' && (this.type === 'number' || this.type === 'range');
                       return { text, rangeValue: rangeInput ? String(this.value) : null };
                     }`,
@@ -956,7 +964,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
             const axNodes = Array.isArray(partialAxTree.nodes) ? partialAxTree.nodes.filter(isRecord) : [];
             const ax =
               axNodes.find((candidate) => numberValue(candidate.backendDOMNodeId) === backendNodeId) ?? axNodes[0];
-            if (!drawnOnly && (!ax || ax.ignored === true)) return null;
+            if (!drawnOnly && (!ax || ax.ignored === true) && !isFileInputNode(node)) return null;
             const pageRead = recordValue(recordValue(pageReadResult.result)?.value);
             const visibleText = stringValue(pageRead?.text);
             const rangeValue = isString(pageRead?.rangeValue) ? pageRead.rangeValue : null;
@@ -1009,6 +1017,16 @@ function actionableNodesExpression(limit: number, rule: HiddenSubtreeRule, pass:
       if (!semantic && !roles.has(explicitRole)) return false;
       return node.getClientRects().length > 0;
     };
+    const hides = node => {
+      if (node.hasAttribute('hidden') || node.hasAttribute('inert') || String(node.getAttribute('aria-hidden')).toLowerCase() === 'true') return true;
+      const style = node.ownerDocument.defaultView?.getComputedStyle(node);
+      return !style || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden' || style.opacity === '0';
+    };
+    const parentOf = node => node.parentElement ?? (node.getRootNode()?.nodeType === Node.DOCUMENT_FRAGMENT_NODE ? node.getRootNode().host : null);
+    const ancestorsShown = node => {
+      for (let element = parentOf(node); element; element = parentOf(element)) if (hides(element)) return false;
+      return true;
+    };
     const limit = ${Math.max(0, limit)};
     while (roots.length && scanned < ${MAX_SNAPSHOT_SCANNED_NODES} && inView.length < limit) {
       const root = roots.shift();
@@ -1027,7 +1045,15 @@ function actionableNodesExpression(limit: number, rule: HiddenSubtreeRule, pass:
         else if (outside.length < limit) outside.push(node);
       }
     }
-    return [...inView, ...outside].slice(0, limit);
+    const hiddenFileInputs = [];
+    for (const root of seenRoots) {
+      for (const input of root.querySelectorAll('input[type=file]')) {
+        if (hiddenFileInputs.length >= ${MAX_HIDDEN_FILE_INPUTS}) break;
+        if (input.disabled || !hides(input) || !ancestorsShown(input) || inView.includes(input) || outside.includes(input)) continue;
+        hiddenFileInputs.push(input);
+      }
+    }
+    return [...inView, ...hiddenFileInputs, ...outside].slice(0, limit);
   })()`;
 }
 
@@ -1076,7 +1102,7 @@ export function fallbackRole(node: CdpResult): string {
   if (attributes.type === "radio") return "radio";
   if (attributes.type === "range") return "slider";
   if (attributes.type === "number") return "spinbutton";
-  if (["button", "submit", "reset", "image"].includes(attributes.type ?? "")) return "button";
+  if (["button", "submit", "reset", "image", "file"].includes(attributes.type ?? "")) return "button";
   return "textbox";
 }
 
