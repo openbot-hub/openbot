@@ -413,10 +413,11 @@ function antigravitySettingsUnreadable(appDataDir: string): boolean {
 
 const ANTIGRAVITY_ENV = { WSL_DISTRO_NAME: "OpenBot", ...ANTIGRAVITY_UPDATE_ENV };
 
-const antigravityArgv = (env: Readonly<Record<string, string | undefined>>): readonly string[] => {
-  prepareOwnAntigravityAppData(env);
-  return ["acp", `${GEMINI_DIR_FLAG}${antigravityGeminiHome(env)}`, `--app-data-dir=${antigravityAppDataName(env)}`];
-};
+const antigravityArgv = (env: Readonly<Record<string, string | undefined>>): readonly string[] => [
+  "acp",
+  `${GEMINI_DIR_FLAG}${antigravityGeminiHome(env)}`,
+  `--app-data-dir=${antigravityAppDataName(env)}`,
+];
 
 function antigravityCommandHooks(version: string, directory: string | undefined): string[] {
   if (!directory || !isVersion(version) || compareReleases(version, "1.6.0") < 0) return [];
@@ -1234,10 +1235,10 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       supports: (cli) => antigravityTakesStateFolders(cli.version),
       usageLeavesSession: true,
       readIdleUsage: readAntigravityPlanUsage,
-      readOwnEmail: () => {
-        prepareOwnAntigravityAppData(process.env);
-        return readAntigravityEmail(ownAntigravityTokenFile());
-      },
+      readOwnEmail: () =>
+        prepareOwnAntigravityAppData(process.env).pipe(
+          Effect.andThen(Effect.suspend(() => readAntigravityEmail(ownAntigravityTokenFile()))),
+        ),
     },
     signOut: {
       get argv() {
@@ -1254,7 +1255,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       partialListAtStart: true,
       relistAfterStart: true,
     },
-    resolveCli: resolveAntigravityCli,
+    resolveCli: (input) => prepareOwnAntigravityAppData(process.env).pipe(Effect.andThen(resolveAntigravityCli(input))),
     createClient: (cli, timeout, context, confinement) =>
       new AcpAgentClient(cli, timeout, {
         launchProcess: context.launchProcess,
