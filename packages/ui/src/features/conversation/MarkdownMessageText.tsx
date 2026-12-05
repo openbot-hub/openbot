@@ -7,6 +7,7 @@ import {
   chatMathStart,
   inlineChatMath,
 } from "@openbot/contracts/chat-math";
+import { htmlBlockMarkdown } from "@openbot/contracts/html-block-markdown";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
@@ -211,6 +212,10 @@ function lexBlockTokens(body: string, parser = markdown): TokensList {
   return tokens;
 }
 
+function excerptBlocks(tokens: readonly Token[]): Token[] {
+  return tokens.filter((token) => token.type !== "space" && token.type !== "def").slice(0, EXCERPT_BLOCK_LIMIT);
+}
+
 interface StreamedTokens {
   parser: Marked;
   body: string;
@@ -298,9 +303,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   });
   const shownTokens = createMemo(() => {
     const all = tokens();
-    if (props.excerpt)
-      return all.filter((token) => token.type !== "space" && token.type !== "def").slice(0, EXCERPT_BLOCK_LIMIT);
-    return all;
+    return props.excerpt ? excerptBlocks(all) : all;
   });
   const fileDirectory = createMemo(() => (props.document || props.agentReply ? null : messageFileDirectory(tokens())), {
     equals: (previous, next) => previous?.path === next?.path && previous?.kind === next?.kind,
@@ -595,12 +598,23 @@ function MarkdownTextBlock(props: {
     }
     case "hr":
       return <hr />;
-    case "html":
+    case "html": {
+      const converted = props.streaming === true ? undefined : htmlBlockMarkdown(token.raw);
+      if (converted === undefined)
+        return (
+          <span class="message-markdown-raw-html" dir="ltr">
+            {token.raw}
+          </span>
+        );
+      const blocks = lexBlockTokens(converted);
       return (
-        <span class="message-markdown-raw-html" dir="ltr">
-          {token.raw}
-        </span>
+        <MarkdownBlocks
+          tokens={props.content.excerpt ? excerptBlocks(blocks) : blocks}
+          linkDefinitions={JSON.stringify(blocks.links)}
+          content={props.content}
+        />
       );
+    }
     case "text": {
       if (!tokenIs(token, "text")) return token.raw;
       return token.tokens ? (
