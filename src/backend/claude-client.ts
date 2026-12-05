@@ -114,7 +114,9 @@ import {
   claudeTranscriptFile,
   claudeTranscriptParent,
   claudeWakeTurnId,
+  isClaudeErrorReply,
   isClaudeNoResponsePlaceholder,
+  isClaudeSkippedReply,
 } from "./claude-history";
 import {
   appendClaudeCompaction,
@@ -3809,7 +3811,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           turn.modelNotFound = true;
           return;
         default:
-          if (message.error) return;
+          if (isClaudeErrorReply(message.error)) return;
       }
       this.#closeBlockedReply(runtime);
       const thinking = messageThinking(message.message);
@@ -4567,7 +4569,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         currentThinking = null;
         currentAnswer = null;
       } else if (message.type === "assistant") {
-        if (current === "compaction" || isClaudeNoResponsePlaceholder(message.message)) continue;
+        if (current === "compaction" || isClaudeSkippedReply(message)) continue;
         const thinking = messageThinking(message.message);
         const endsStep = messageToolCalls(message.message).length > 0;
         if (!thinking && !text && !endsStep) continue;
