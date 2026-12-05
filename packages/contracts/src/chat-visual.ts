@@ -513,14 +513,17 @@ event.preventDefault();
 jump(url.hash);
 return;
 }
-if(!url||(url.protocol!=="http:"&&url.protocol!=="https:")){
-if(${NOT_FILE_LINK}.test(href))return;
+const web=url&&(url.protocol==="http:"||url.protocol==="https:");
+if(!web&&${NOT_FILE_LINK}.test(href))return;
+const late=(next)=>{
+removeEventListener("click",late);
+if(next!==event||event.defaultPrevented)return;
 event.preventDefault();
-send({id:nextId++,method:"${CHAT_VISUAL_OPEN_FILE}",params:{path:href}});
-return;
-}
-event.preventDefault();
-send({id:nextId++,method:"${CHAT_VISUAL_OPEN_LINK}",params:{url:url.href}});
+if(web)send({id:nextId++,method:"${CHAT_VISUAL_OPEN_LINK}",params:{url:url.href}});
+else send({id:nextId++,method:"${CHAT_VISUAL_OPEN_FILE}",params:{path:href}});
+};
+addEventListener("click",late);
+setTimeout(()=>removeEventListener("click",late));
 },true);
 let selected="",reported="",selectionFrame=0;
 const reportSelection=()=>{
