@@ -771,6 +771,7 @@ export interface WorkflowStep {
   startedAt: string | null;
   endedAt: string | null;
   waiting?: boolean;
+  inputShortened?: boolean;
 }
 
 export interface WorkflowStepSource {
