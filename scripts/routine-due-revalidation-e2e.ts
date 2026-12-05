@@ -257,6 +257,44 @@ async function raceCase(fixture: Fixture, kind: ScheduleKind, mutation: Mutation
   assert.deepEqual(fixture.errors, []);
 }
 
+async function startedByHandAtUsageLimit(): Promise<void> {
+  const fixture = await openFixture(await newRoot());
+  try {
+    const { agentId, limited, runs, scheduler } = fixture;
+    const routine = scheduler.create(
+      {
+        agentId,
+        name: "Skips at the limit",
+        instruction: "Check the build.",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+        limitPolicy: "skip",
+      },
+      silent,
+    );
+    const target = { agentId, routineId: routine.id };
+    limited.add(agentId);
+    await runCauseEffect(scheduler.test(target));
+    await runCauseEffect(scheduler.runWithPayload({ ...target, payload: "build 42", source: "script" }));
+    const reason = sourceText("status.agent.routineSkippedUsageLimit");
+    assert.deepEqual(
+      runs.listRuns(agentId, routine.id).map((run) => [run.status, run.deliveryId, run.error]),
+      [
+        ["cancelled", null, reason],
+        ["cancelled", null, reason],
+      ],
+    );
+    limited.clear();
+    const started = await runCauseEffect(scheduler.test(target));
+    assert.ok(started.deliveryId, "A run after the limit starts.");
+    assert.equal(started.error, null);
+    assert.deepEqual(fixture.errors, []);
+  } finally {
+    fixture.close();
+  }
+}
+
 async function clockCorrection(): Promise<void> {
   const root = await newRoot();
   const start = new Date("2026-09-11T00:00:00Z");
@@ -1047,6 +1085,7 @@ async function verify() {
     }
   }
   try {
+    await runCase("a run started by hand or a script at the usage limit keeps the reason", startedByHandAtUsageLimit);
     await runCase("clock correction after a restart", clockCorrection);
     for (const policy of ["skip", "run-once"] as const) {
       await runCase(`wrong clock, restart before the due time, ${policy}`, () => wrongClockBeforeDue(policy));
@@ -1088,7 +1127,7 @@ async function verify() {
     }
   } finally {
     for (const path of ownedRoots) await rm(path, { force: true, recursive: true });
-    const passed = cases.length === 43 && cases.every(({ passed }) => passed);
+    const passed = cases.length === 44 && cases.every(({ passed }) => passed);
     const path = join(OUT, "report.json");
     await mkdir(OUT, { recursive: true });
     const json = fixtureText(JSON.stringify({ passed, cases }, null, 2), ownedRoots);

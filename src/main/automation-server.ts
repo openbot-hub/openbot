@@ -116,7 +116,7 @@ export interface AutomationServerOptions {
     routineId: string;
     payload: string;
     waitId?: string;
-  }) => Effect.Effect<Pick<RoutineRun, "id" | "deliveryId">, AgentLifecycleFailed>;
+  }) => Effect.Effect<Pick<RoutineRun, "id" | "deliveryId" | "status" | "error">, AgentLifecycleFailed>;
   now?: () => number;
   sendMessage: AgentService["sendQueuedMessage"];
   getLocalAttention: AgentService["getLocalAttention"];
@@ -503,7 +503,7 @@ export class AutomationServer {
       return send(response, 404, { error: sourceText("error.backend.routineGone") });
     }
     const now = this.#takeSlot(agentId, true);
-    let run: Pick<RoutineRun, "id" | "deliveryId">;
+    let run: Pick<RoutineRun, "id" | "deliveryId" | "status" | "error">;
     try {
       run = await runCauseEffect(
         this.#options.runRoutine({ agentId, routineId, payload, ...(waitId === undefined ? {} : { waitId }) }),
@@ -514,7 +514,7 @@ export class AutomationServer {
       throw error;
     }
     logger.info(`A local script ran routine ${routineId} of agent ${agentId}.`);
-    send(response, 202, { runId: run.id, deliveryId: run.deliveryId });
+    send(response, 202, { runId: run.id, deliveryId: run.deliveryId, ...cancelledRunFields(run) });
   }
 
   #takeSlot(agentId: string, routine = false): number {
@@ -563,6 +563,11 @@ export class AutomationServer {
 
 function writeAutomationFile(path: string, content: string): Effect.Effect<void, AutomationServerFailed> {
   return writeFileAtomically(path, content).pipe(toAutomationServerFailed);
+}
+
+function cancelledRunFields(run: Pick<RoutineRun, "status" | "error">): { status?: "cancelled"; reason?: string } {
+  if (run.status !== "cancelled") return {};
+  return run.error ? { status: "cancelled", reason: run.error } : { status: "cancelled" };
 }
 
 function decodePathPart(value: string): string | null {
