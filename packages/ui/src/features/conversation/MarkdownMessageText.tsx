@@ -11,7 +11,7 @@ import {
 import { type ChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
 import { type DashboardPageBlocks, dashboardPageBlocks } from "@openbot/contracts/dashboard-page-document";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
+import { dashboardPageActionId, dashboardPageLinkId, mailLinkAddress } from "@openbot/contracts/ipc";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
 import { replyTables } from "@openbot/contracts/markdown-tables";
 import { lexWrappedReply } from "@openbot/contracts/markdown-wrapper-tags";
@@ -32,14 +32,7 @@ import { ComparisonTable } from "./ComparisonTable";
 import { useCodePreviewKind } from "./chat-chart-view";
 import { DataTable, TableRows } from "./DataTable";
 import { MathFormula } from "./MathFormula";
-import {
-  linkTitle,
-  MessageLink,
-  mailLinkUrl,
-  RichMessageText,
-  type RichMessageTextProps,
-  safeBrowserUrl,
-} from "./RichMessageText";
+import { linkTitle, MessageLink, RichMessageText, type RichMessageTextProps, safeBrowserUrl } from "./RichMessageText";
 import {
   sameStreamingTailOffsets,
   streamingTailInside,
@@ -893,7 +886,7 @@ function MarkdownInline(props: {
             }
             const url =
               props.content.mailLinks === true && /mailto:/iu.test(token.raw)
-                ? mailLinkUrl(token.href)
+                ? mailLinkAddress(token.href)
                 : safeBrowserUrl(token.href);
             if (url)
               return (
