@@ -212,8 +212,17 @@ function lexBlockTokens(body: string, parser = markdown): TokensList {
   return tokens;
 }
 
-function excerptBlocks(tokens: readonly Token[]): Token[] {
+function shownBlocks(tokens: readonly Token[]): Token[] {
   return tokens.filter((token) => token.type !== "space" && token.type !== "def").slice(0, EXCERPT_BLOCK_LIMIT);
+}
+
+function convertedHtmlBlocks(token: Token): TokensList | undefined {
+  const converted = token.type === "html" ? htmlBlockMarkdown(token.raw) : undefined;
+  return converted === undefined ? undefined : lexBlockTokens(converted);
+}
+
+function excerptBlocks(tokens: readonly Token[]): Token[] {
+  return shownBlocks(shownBlocks(tokens).flatMap((token) => convertedHtmlBlocks(token) ?? [token]));
 }
 
 interface StreamedTokens {
@@ -599,21 +608,14 @@ function MarkdownTextBlock(props: {
     case "hr":
       return <hr />;
     case "html": {
-      const converted = props.streaming === true ? undefined : htmlBlockMarkdown(token.raw);
-      if (converted === undefined)
+      const blocks = props.streaming === true ? undefined : convertedHtmlBlocks(token);
+      if (blocks === undefined)
         return (
           <span class="message-markdown-raw-html" dir="ltr">
             {token.raw}
           </span>
         );
-      const blocks = lexBlockTokens(converted);
-      return (
-        <MarkdownBlocks
-          tokens={props.content.excerpt ? excerptBlocks(blocks) : blocks}
-          linkDefinitions={JSON.stringify(blocks.links)}
-          content={props.content}
-        />
-      );
+      return <MarkdownBlocks tokens={blocks} linkDefinitions={JSON.stringify(blocks.links)} content={props.content} />;
     }
     case "text": {
       if (!tokenIs(token, "text")) return token.raw;

@@ -71,7 +71,6 @@ import {
   closedChatChart,
 } from "../model/chat-chart-table";
 import {
-  parseChatMarkdownDocument,
   parseFinishedChatMarkdown,
   parseInlineChatMarkdown,
   parseStreamingChatMarkdown,
@@ -1374,7 +1373,7 @@ const MarkdownBlock = memo(function MarkdownBlock({
       ? htmlBlockMarkdown(token.raw)
       : undefined;
   if (converted !== undefined)
-    return <MarkdownBlocks tokens={parseChatMarkdownDocument(converted)} presentation={presentation} inList={inList} />;
+    return <MarkdownBlocks tokens={parseFinishedChatMarkdown(converted)} presentation={presentation} inList={inList} />;
   return (
     <Text
       selectable={presentation.selectable}
