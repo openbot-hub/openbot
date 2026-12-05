@@ -4137,31 +4137,31 @@ export class TurnLifecycle {
       const imageLimitRepeated =
         imageLimitChat !== null && this.#imageLimitedChats.get(imageLimitChat.key) === imageLimitChat.model;
       const contextFull = this.#contextFullTurns.delete(turnId) && running !== undefined && status === "failed";
+      const knownRefusal = contextFull
+        ? sourceText("error.provider.codexContextFull", { provider: agentProviderName("codex") })
+        : running !== undefined &&
+            status === "failed" &&
+            reportedError !== undefined &&
+            reportedError !== running.promptBlock
+          ? refusedSessionFailure(
+              running.client.provider,
+              reportedError,
+              {
+                contextWindow: running.client.contextWindow?.(threadId) ?? null,
+                localServer: running.client.servesLocalModel?.(threadId) ?? false,
+              },
+              imageLimitRepeated,
+            )
+          : null;
       const cancelledImageFailure =
+        knownRefusal === null &&
         running !== undefined &&
         status === "failed" &&
         reportedError !== undefined &&
         reportedError !== running.promptBlock
           ? this.#cancelledImageRequest(agentId, turnId, running.client.provider, reportedError)
           : null;
-      const refusedFailure =
-        cancelledImageFailure ??
-        (contextFull
-          ? sourceText("error.provider.codexContextFull", { provider: agentProviderName("codex") })
-          : running !== undefined &&
-              status === "failed" &&
-              reportedError !== undefined &&
-              reportedError !== running.promptBlock
-            ? refusedSessionFailure(
-                running.client.provider,
-                reportedError,
-                {
-                  contextWindow: running.client.contextWindow?.(threadId) ?? null,
-                  localServer: running.client.servesLocalModel?.(threadId) ?? false,
-                },
-                imageLimitRepeated,
-              )
-            : null);
+      const refusedFailure = knownRefusal ?? cancelledImageFailure;
       const refused = running !== undefined && refusedFailure !== null;
       const block = this.#safetyBlockedTurns.get(turnId);
       this.#safetyBlockedTurns.delete(turnId);
