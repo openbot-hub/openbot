@@ -342,6 +342,7 @@ import {
   ownBackupNote,
   type ProviderAccountRows,
   type ProviderStatusRow,
+  providerAccountIdForEmail,
   requestedAccount,
   requestedBackupModels,
   requestedRuntime,
@@ -5494,7 +5495,8 @@ export class OpenBotToolRouter {
         provider,
         model,
         reasoningEffort,
-        providerAccountId,
+        providerAccountId: requestedAccountId,
+        providerAccountEmail,
         backupModels,
         access,
         computerUse,
@@ -5503,11 +5505,15 @@ export class OpenBotToolRouter {
       if (avatarPath !== undefined && args.avatarSeed !== undefined) {
         throw new Error("Use avatarPath or avatarSeed, not both.");
       }
+      if (requestedAccountId !== undefined && providerAccountEmail !== undefined) {
+        throw new Error("Use providerAccountId or providerAccountEmail, not both.");
+      }
       const runtimeRequest = { provider, model, reasoningEffort };
       if (
         Object.values(fields).every((value) => value === undefined) &&
         Object.values(runtimeRequest).every((value) => value === undefined) &&
-        providerAccountId === undefined &&
+        requestedAccountId === undefined &&
+        providerAccountEmail === undefined &&
         backupModels === undefined &&
         access === undefined &&
         computerUse === undefined &&
@@ -5525,6 +5531,10 @@ export class OpenBotToolRouter {
       if (isStudioProject(target) && fields.description !== undefined && !isGameStudioProfile(fields.description)) {
         return openBotToolFailure("Keep the description of an App Studio project. You can change its name.");
       }
+      const providerAccountId =
+        providerAccountEmail === undefined
+          ? requestedAccountId
+          : providerAccountIdForEmail(this.#hooks.providerAccounts(provider ?? target.provider), providerAccountEmail);
       const accountFor = (ownProvider: AgentProvider) => requestedAccount(target, ownProvider, providerAccountId);
       const statuses = this.#hooks.providerStatuses();
       const endpoints = () => this.#hooks.customEndpoints();
