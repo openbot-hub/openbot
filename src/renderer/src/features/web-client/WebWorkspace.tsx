@@ -467,7 +467,7 @@ import type { HostGoogleAppsUsageCalls, ServerGoogleAppsOptions } from "../serve
 import type { HostMemoryLimitCalls } from "../servers/ServerMemoryLimitSetting";
 import type { HostMemoryReviewCalls } from "../servers/ServerMemoryReviewSetting";
 import type { OwnerTransferCalls } from "../servers/ServerOwnerTransferSection";
-import { refreshMissingPlanDates, ServerPlanReminder } from "../servers/ServerPlanReminder";
+import { refreshMissingPlanDates, ServerPlanCountryPrompt, ServerPlanReminder } from "../servers/ServerPlanReminder";
 import type { HostAgentAccessCalls } from "../servers/ServerRolesSection";
 import type { ServerHostedSitesOptions, ServerSettingsSection } from "../servers/ServerSettingsModal";
 import type { HostSharedInstructionsCalls } from "../servers/ServerSharedInstructionsSetting";
@@ -2113,6 +2113,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         return billingOpen();
       },
       hostedServersApi: hostedServers.calls,
+      billingApi: billingCalls,
     },
     billingOpen,
   );
@@ -4799,6 +4800,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     planDeletesAt={hostedServers.planDeletesAt}
                     onRenew={hostedServers.renewPlan}
                   />
+                  <ServerPlanCountryPrompt />
                   <HostedServerUpsell
                     accountId={props.accountId}
                     canOffer={
