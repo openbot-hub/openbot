@@ -4,7 +4,9 @@ import { Duration, Effect } from "effect";
 import { generatedMediaKind } from "./agent/image-generation";
 import { TOOL_VIEW_NOTE_ID_PREFIX } from "./agent/prompts";
 import {
+  fromOtherAgent,
   isFillerAnswer,
+  isNoResponseRequestedAnswer,
   isNoUpdateAnswer,
   isNoUpdateToolCall,
   isRoutineNoUpdateLookalike,
@@ -268,7 +270,12 @@ function importCompletedTurn(
       fragment.status === undefined || fragment.status === "completed"
         ? yield* routineTurnAnswers(input, fragment.turnId)
         : "none";
-    const keep = routine === "none" ? null : keptRoutineMessage(routine, input.provider);
+    const keep =
+      routine !== "none"
+        ? keptRoutineMessage(routine, input.provider)
+        : (yield* teammateOnlyTurn(input, fragment.turnId))
+          ? withoutNoResponseRequested
+          : null;
     const liveTurnId =
       fragment.liveTurnId ??
       (input.provider === "claude"
@@ -469,6 +476,37 @@ function routineTurnAnswers(
           : "quiet";
     return signaled && !reported && !filler && !imageGenerated ? "quiet" : "answered";
   });
+}
+
+function teammateOnlyTurn(
+  input: ProviderHistoryImportInput,
+  turnId: string,
+): Effect.Effect<boolean, ProviderClientOperationError> {
+  return Effect.gen(function* () {
+    let teammateMessages = 0;
+    let afterIndex = -1;
+    while (true) {
+      const page = yield* providerSync(() =>
+        input.database.stagedProviderHistoryItems({ sessionId: input.sessionId, turnId, afterIndex, limit: 50 }),
+      );
+      for (const { item } of page) {
+        if (item.type !== "userMessage") continue;
+        const delivery = typeof item.clientId === "string" ? input.findDelivery(item.clientId)?.delivery : undefined;
+        if (delivery === undefined || !fromOtherAgent(delivery)) return false;
+        teammateMessages += 1;
+      }
+      const last = page.at(-1);
+      if (page.length < 50 || !last || last.itemIndex <= afterIndex) break;
+      afterIndex = last.itemIndex;
+    }
+    return teammateMessages > 0;
+  });
+}
+
+function withoutNoResponseRequested(message: ConversationMessage): ConversationMessage[] {
+  return message.author === "assistant" && isTextAnswer(message) && isNoResponseRequestedAnswer(message.text)
+    ? []
+    : [message];
 }
 
 function storedTurnReport(input: ProviderHistoryImportInput, turnId: string): boolean {

@@ -137,7 +137,9 @@ import { type FinishedReply, ReplyMask } from "./reply-mask";
 import {
   answeredRequestId,
   dropNoUpdateAnswers,
+  fromOtherAgent,
   isFillerAnswer,
+  isNoResponseRequestedAnswer,
   isNoUpdateAnswer,
   isNoUpdateToolCall,
   mayBecomeNoUpdateAnswer,
@@ -4010,7 +4012,15 @@ export class TurnLifecycle {
         yield* this.#dropFailingSession(agentId, threadId, running.client.provider, failedTurnImages(deliveries));
       if (failingSession && freshAfterLoop) this.#markLoopRestart(agentId, publicThreadId);
       if (deliveries.some((delivery) => delivery.delivery.sender.kind === "agent")) {
-        dropPlaceholderAnswers(snapshot, turnId, this.#answeredEachTeammateRequest(deliveries));
+        dropPlaceholderAnswers(
+          snapshot,
+          turnId,
+          this.#answeredEachTeammateRequest(deliveries)
+            ? isFillerAnswer
+            : deliveries.every(({ delivery }) => fromOtherAgent(delivery))
+              ? isNoResponseRequestedAnswer
+              : () => false,
+        );
       }
       const answerText = latestTurnAnswer(snapshot.messages, turnId)?.text;
       const resultSent = (delivery: QueueDelivery) =>
@@ -5579,7 +5589,11 @@ function routineRunTurn(deliveries: readonly DeliveryContext[]): boolean {
   return deliveries.length > 0 && deliveries.every(({ delivery }) => delivery.sender.kind === "routine");
 }
 
-function dropPlaceholderAnswers(snapshot: ConversationSnapshot, turnId: string, dropsFillerWords: boolean): void {
+function dropPlaceholderAnswers(
+  snapshot: ConversationSnapshot,
+  turnId: string,
+  isDroppedFiller: (text: string) => boolean,
+): void {
   for (let index = snapshot.messages.length - 1; index >= 0; index -= 1) {
     const message = snapshot.messages[index];
     if (message?.author !== "assistant" || message.turnId !== turnId) continue;
@@ -5592,7 +5606,7 @@ function dropPlaceholderAnswers(snapshot: ConversationSnapshot, turnId: string, 
       continue;
     if (message.attachments?.length || message.imageGeneration || message.videoGeneration) continue;
     if (!message.text.trim()) continue;
-    if (/[\p{L}\p{N}]/u.test(message.text) && !(dropsFillerWords && isFillerAnswer(message.text))) continue;
+    if (/[\p{L}\p{N}]/u.test(message.text) && !isDroppedFiller(message.text)) continue;
     snapshot.messages.splice(index, 1);
   }
 }
