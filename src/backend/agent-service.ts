@@ -269,6 +269,7 @@ import {
   Scope,
   Semaphore,
 } from "effect";
+import { ACP_SESSION_PROCESS_START_TIMEOUT_MS } from "./acp-client";
 import { PARTIAL_LIST_RECHECK_MS } from "./acp-flavor";
 import type { AgentFolderGrants } from "./agent/agent-folders-tool";
 import { AgentMemories } from "./agent/agent-memories";
@@ -528,6 +529,7 @@ import {
 } from "./conversation-search";
 import type { CrmHandle } from "./crm/crm";
 import { crmChangedEvent } from "./crm/crm-changed-event";
+import type { CustomAgentSource } from "./custom-acp-agents-client";
 import type { ConversationPageOptions } from "./database/conversation-queries";
 import type { ProviderSession } from "./database/provider-sessions";
 import type { ServerRecapPerson } from "./database/server-recap";
@@ -1005,6 +1007,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   >();
   readonly #listedAfterStart = new WeakSet<AgentClient>();
   #slotRetryQueued = false;
+  readonly #queuedModelDeadlines = new Map<string, { choice: string; until: number }>();
+  readonly #savedCustomAgents: CustomAgentSource;
   readonly #settlingStaleTaskTurns = new Set<string>();
   readonly signInWaits = new ProviderSignInWaits((agentId) => this.#store.get(agentId) !== undefined);
   #signInProviders: ReadonlySet<AgentProvider> = new Set();
@@ -1121,6 +1125,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#developmentDefaults = developmentDefaults;
     this.#computerUseMcpServer = computerUseMcpServer;
     this.#stopComputerUse = stopComputerUse;
+    this.#savedCustomAgents = () => credentials.customAgents?.() ?? [];
     this.#busyMessageMode = busyMessageMode;
     this.#defaultTaskLimit = () => hostTurnLimits?.agentTaskLimit() ?? AGENT_TASK_LIMIT_DEFAULT;
     this.#localSkillTools = localSkillTools;
@@ -2797,7 +2802,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         newChatBeforeQueued: (agentId, deliveryIds) =>
           deliveryIds.every((id) => this.#waitsForTeammateNewChat(agentId, id)),
         pendingRuntimeWaits: (agentId) =>
-          Boolean(this.#store.get(agentId)?.pendingRuntime) && this.#runtimeHandoverBusy(agentId),
+          Boolean(this.#store.get(agentId)?.pendingRuntime) &&
+          (this.#runtimeHandoverBusy(agentId) || this.#queuedModelWaits(agentId)),
         settleStaleTaskTurns: (agentId) => this.#settleStaleTaskTurnsOnce(agentId),
         signInWait: (agentId, provider) => this.signInWaits.note(agentId, provider),
         stoppedTurnBlocks: (agentId) => this.#stoppedTurnBlocks(agentId),
@@ -6794,7 +6800,36 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #pendingRuntimeDue(agentId: string): boolean {
     if (!this.#store.get(agentId)?.pendingRuntime) return false;
-    return !this.#runtimeHandoverBusy(agentId);
+    return !this.#runtimeHandoverBusy(agentId) && !this.#queuedModelWaits(agentId);
+  }
+
+  #queuedModelWaits(agentId: string): boolean {
+    const pending = this.#store.get(agentId)?.pendingRuntime;
+    if (!pending || !this.#queuedCustomAgentUnlisted(pending)) {
+      this.#queuedModelDeadlines.delete(agentId);
+      return false;
+    }
+    const choice = [pending.provider, pending.model, pending.providerAccountId ?? ""].join("\n");
+    const wait = this.#queuedModelDeadlines.get(agentId);
+    if (wait?.choice === choice) return Date.now() < wait.until;
+    this.#queuedModelDeadlines.set(agentId, { choice, until: Date.now() + ACP_SESSION_PROCESS_START_TIMEOUT_MS });
+    Effect.runFork(
+      Effect.sleep(ACP_SESSION_PROCESS_START_TIMEOUT_MS).pipe(
+        Effect.andThen(Effect.sync(() => this.#drain.scheduleDrain(agentId))),
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+      ),
+    );
+    return true;
+  }
+
+  #queuedCustomAgentUnlisted(pending: AgentPendingRuntime): boolean {
+    const customAgentId = pending.provider === "acp" ? customAgentIdOfModel(pending.model) : null;
+    if (customAgentId === null || !this.#savedCustomAgents().some((agent) => agent.id === customAgentId)) return false;
+    const status = this.#providers.status().providers?.find((row) => row.id === pending.provider);
+    if (status?.state !== "available" || status.off === true) return false;
+    return !this.#agentModels(pending).some(
+      (model) => model.provider === pending.provider && customAgentIdOfModel(model.id) === customAgentId,
+    );
   }
 
   #startPendingRuntime(agentId: string): boolean {
@@ -6816,7 +6851,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ) {
     const change = this.#endpoints.runExclusive(() => {
       const queued = this.#store.get(agentId)?.pendingRuntime;
-      if (!queued || this.#runtimeHandoverBusy(agentId) || this.#removal.deleting().has(agentId))
+      if (
+        !queued ||
+        this.#runtimeHandoverBusy(agentId) ||
+        this.#queuedModelWaits(agentId) ||
+        this.#removal.deleting().has(agentId)
+      )
         return Effect.succeed<boolean>(false);
       const { provider, model, reasoningEffort, providerAccountId } = queued;
       const update = { agentId, provider, model, reasoningEffort, providerAccountId: providerAccountId ?? null };
@@ -9364,6 +9404,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #providerStatusChanged(status: AgentStatus): void {
     this.signInWaits.statusChanged(status);
+    const listed = [...this.#queuedModelDeadlines.keys()].filter((agentId) => !this.#queuedModelWaits(agentId));
+    if (listed.length > 0)
+      queueMicrotask(() => {
+        for (const agentId of listed) this.#drain.scheduleDrain(agentId);
+      });
     const providers = status.providers ?? [];
     const signIn = new Set(providers.flatMap((entry) => (entry.state === "sign-in-required" ? [entry.id] : [])));
     const changed = [...signIn, ...this.#signInProviders].filter(
