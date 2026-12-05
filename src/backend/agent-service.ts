@@ -1007,7 +1007,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   >();
   readonly #listedAfterStart = new WeakSet<AgentClient>();
   #slotRetryQueued = false;
-  readonly #queuedModelDeadlines = new Map<string, { choice: string; until: number }>();
+  readonly #queuedModelDeadlines = new Map<string, { choice: string; expired: boolean }>();
   readonly #savedCustomAgents: CustomAgentSource;
   readonly #settlingStaleTaskTurns = new Set<string>();
   readonly signInWaits = new ProviderSignInWaits((agentId) => this.#store.get(agentId) !== undefined);
@@ -6811,11 +6811,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     const choice = [pending.provider, pending.model, pending.providerAccountId ?? ""].join("\n");
     const wait = this.#queuedModelDeadlines.get(agentId);
-    if (wait?.choice === choice) return Date.now() < wait.until;
-    this.#queuedModelDeadlines.set(agentId, { choice, until: Date.now() + ACP_SESSION_PROCESS_START_TIMEOUT_MS });
+    if (wait?.choice === choice) return !wait.expired;
+    this.#queuedModelDeadlines.set(agentId, { choice, expired: false });
     Effect.runFork(
       Effect.sleep(ACP_SESSION_PROCESS_START_TIMEOUT_MS).pipe(
-        Effect.andThen(Effect.sync(() => this.#drain.scheduleDrain(agentId))),
+        Effect.andThen(
+          Effect.sync(() => {
+            if (this.#queuedModelDeadlines.get(agentId)?.choice === choice)
+              this.#queuedModelDeadlines.set(agentId, { choice, expired: true });
+            this.#drain.scheduleDrain(agentId);
+          }),
+        ),
         Effect.forkIn(this.#scope, { startImmediately: true }),
       ),
     );
@@ -6826,7 +6832,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const customAgentId = pending.provider === "acp" ? customAgentIdOfModel(pending.model) : null;
     if (customAgentId === null || !this.#savedCustomAgents().some((agent) => agent.id === customAgentId)) return false;
     const status = this.#providers.status().providers?.find((row) => row.id === pending.provider);
-    if (status?.state !== "available" || status.off === true) return false;
+    if (!status || status.off === true || (status.state !== "available" && status.state !== "checking")) return false;
     return !this.#agentModels(pending).some(
       (model) => model.provider === pending.provider && customAgentIdOfModel(model.id) === customAgentId,
     );
@@ -6858,6 +6864,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         this.#removal.deleting().has(agentId)
       )
         return Effect.succeed<boolean>(false);
+      this.#queuedModelDeadlines.delete(agentId);
       const { provider, model, reasoningEffort, providerAccountId } = queued;
       const update = { agentId, provider, model, reasoningEffort, providerAccountId: providerAccountId ?? null };
       return this.#applyAgentUpdate(update, undefined, "next-turn", false, null, true).pipe(Effect.as(true));
