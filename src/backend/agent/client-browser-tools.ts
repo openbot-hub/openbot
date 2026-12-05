@@ -325,6 +325,8 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
         contentItems: contentItems.length ? contentItems : [{ type: "inputText", text: "Done." }],
       }),
     ),
-    Effect.catchTag("ClientBrowserFailed", (error) => Effect.succeed(failure(failureText(error)))),
+    Effect.catchTag("ClientBrowserFailed", (error) =>
+      Effect.succeed(failure(error.code === "not-shared" ? notSharedText(browser, [member]) : failureText(error))),
+    ),
   );
 });
