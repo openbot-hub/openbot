@@ -6864,7 +6864,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     const result = yield* Effect.result(change);
     if (Result.isSuccess(result)) return result.success;
-    this.#emitError("pending_runtime_switch_failed", result.failure, agentId);
+    this.#emitError(
+      "pending_runtime_switch_failed",
+      result.failure instanceof AgentLifecycleFailed ? result.failure.cause : result.failure,
+      agentId,
+    );
     if (this.#runtimeHandoverBusy(agentId)) return false;
     const agent = this.#store.get(agentId);
     const stalePin =
