@@ -39,6 +39,7 @@ import { classicThreadRows, naturalThreadRows, questionContextRows } from "./nar
 import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
 import { threadReadingPlaces } from "./reading-places";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
+import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { withQuestionContext } from "./stores/scroll-store";
 import { createThreadQuestionCard } from "./ThreadQuestionCard";
 import { createTurnSteps } from "./turn-steps";
@@ -63,6 +64,10 @@ export function ConversationThread() {
     taggableThreads,
     openTaggedReference,
     threadComposer,
+    threadUploads,
+    threadUploadFailed,
+    removeUpload,
+    retryUpload,
     threadQueue,
     threadFocusRequest,
     requestThreadFocus,
@@ -176,6 +181,10 @@ export function ConversationThread() {
   };
   const attachPickedFiles = (files: File[]) => {
     if (!files.length) return;
+    if (props.runtime?.importFiles) {
+      void props.runtime.importFiles(files);
+      return;
+    }
     const end = (draft()?.text ?? "").length;
     void threadComposer.pasteFiles(files, { start: end, end });
   };
@@ -327,6 +336,10 @@ export function ConversationThread() {
             draftAttachments={draft()?.attachments}
             rowAttachments={rowImages()}
             pendingImages={threadComposer.pendingImages(threadComposer.openDraftKey())}
+            uploads={composerUploadFiles(threadUploads(threadComposer.openDraftKey()))}
+            uploadFailed={threadUploadFailed(threadComposer.openDraftKey())}
+            onRemoveUpload={removeUpload}
+            onRetryUpload={retryUpload}
             onRemoveAttachment={(attachment) =>
               threadComposer.removeAttachment(threadComposer.openDraftKey(), attachment.id)
             }
