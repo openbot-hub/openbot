@@ -36,6 +36,7 @@ import { classicThreadRows, naturalThreadRows } from "./narration-rows";
 import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
 import { threadReadingPlaces } from "./reading-places";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
+import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { createThreadQuestionCard } from "./ThreadQuestionCard";
 import { createTurnSteps } from "./turn-steps";
 import { createTurnStreamHold } from "./turn-stream-hold";
@@ -58,6 +59,10 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     taggableThreads,
     openTaggedReference,
     threadComposer,
+    threadUploads,
+    threadUploadFailed,
+    removeUpload,
+    retryUpload,
     threadQueue,
     threadVoice,
     besideFocusRequest,
@@ -176,7 +181,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     const key = draftKey();
     if (!key) return Promise.resolve(false);
     return threadQueue.editOf(side.task.id)
-      ? threadComposer.importsEnded(key).then(() => threadQueue.save(key))
+      ? threadComposer.uploadsReady(key).then((ready) => ready && threadQueue.save(key))
       : threadComposer.send(side, text, key);
   }
   const waitsForAnswer = () => {
@@ -280,6 +285,10 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             draftAttachments={draft()?.attachments}
             rowAttachments={rowImages()}
             pendingImages={threadComposer.pendingImages(draftKey())}
+            uploads={composerUploadFiles(threadUploads(draftKey()))}
+            uploadFailed={threadUploadFailed(draftKey())}
+            onRemoveUpload={removeUpload}
+            onRetryUpload={retryUpload}
             onRemoveAttachment={(attachment) => threadComposer.removeAttachment(draftKey(), attachment.id)}
             onPasteFiles={(files, selection, text) => threadComposer.pasteFiles(files, selection, draftKey(), text)}
             onDraftChange={(text) => threadComposer.setText(draftKey(), text)}
