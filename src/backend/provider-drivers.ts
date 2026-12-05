@@ -1234,7 +1234,10 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       supports: (cli) => antigravityTakesStateFolders(cli.version),
       usageLeavesSession: true,
       readIdleUsage: readAntigravityPlanUsage,
-      readOwnEmail: () => readAntigravityEmail(ownAntigravityTokenFile()),
+      readOwnEmail: () => {
+        prepareOwnAntigravityAppData(process.env);
+        return readAntigravityEmail(ownAntigravityTokenFile());
+      },
     },
     signOut: {
       get argv() {
