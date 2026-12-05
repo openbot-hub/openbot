@@ -174,6 +174,7 @@ import {
   mcpProviderFailureKind,
 } from "./provider-diagnostics";
 import type { SessionHistoryEnvironment } from "./provider-session-history";
+import { ProviderSignOutBusy } from "./provider-sign-out-busy";
 import {
   isProviderTimeout,
   orNewSavedSignIn,
@@ -191,6 +192,7 @@ import { checkAgentFolders, workspaceExcludedFolders, workspaceWritableRoots } f
 const logger = createOpenBotLogger("provider-runtime");
 const stderrLogger = createOpenBotLogger("provider-stderr");
 
+const SIGN_OUT_BUSY_NAMED_AGENTS = 5;
 const START_ACCOUNT_READ_TIMEOUT_MS = 5_000;
 const CODEX_START_ACCOUNT_READ_TIMEOUT_MS = 20_000;
 const CUSTOM_AGENT_USAGE_REUSE_MS = 60_000;
@@ -426,6 +428,7 @@ export interface ProviderHooks {
   isStopping(): boolean;
   isProviderBusy(provider: AgentProvider): boolean;
   isProviderBusyApartFrom?(provider: AgentProvider, agentId: string): boolean;
+  busyAgentNames?(provider: AgentProvider): string[];
   isAgentBusy(agentId: string): boolean;
   withholdsGitHub?(agentId: string): boolean;
   isProviderAssigned(provider: AgentProvider): boolean;
@@ -2603,7 +2606,7 @@ export class ProviderRuntime implements ProviderPort {
       Effect.gen({ self: this }, function* () {
         if (this.#hooks.isProviderBusy(provider)) {
           return yield* new ProviderOperationFailed({
-            cause: new Error(sourceText("error.provider.cliBusySignOut", { provider: providerLabel(provider) })),
+            cause: new ProviderSignOutBusy(this.#signOutBusyText(provider)),
           });
         }
         yield* codex ? this.#codexLogin.cancel(null) : this.#cancelCliLogin(provider);
@@ -2620,6 +2623,16 @@ export class ProviderRuntime implements ProviderPort {
       }),
     );
   }, Effect.uninterruptible).bind(this);
+
+  #signOutBusyText(provider: AgentProvider): string {
+    const agents = this.#hooks.busyAgentNames?.(provider) ?? [];
+    const label = providerLabel(provider);
+    const named =
+      agents.length > SIGN_OUT_BUSY_NAMED_AGENTS ? [...agents.slice(0, SIGN_OUT_BUSY_NAMED_AGENTS), "…"] : agents;
+    return agents.length > 0
+      ? sourceText("error.provider.signOutBusyAgents", { provider: label, agents: named.join(", ") })
+      : sourceText("error.provider.signOutBusyBackground", { provider: label });
+  }
 
   ownSignedOut(provider: AgentProvider): boolean {
     return this.#ownSignedOut.has(provider);

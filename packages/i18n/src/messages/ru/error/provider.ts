@@ -250,7 +250,10 @@ export const messages = {
   "error.provider.cliNewVersionNotStarted": "Новая версия не запустилась.",
   "error.provider.cliBusyReconnect":
     "{provider} CLI выполняет ход. Дождитесь его завершения, затем подключитесь снова.",
-  "error.provider.cliBusySignOut": "CLI {provider} обрабатывает ход. Дождитесь окончания, затем отключите.",
+  "error.provider.signOutBusyAgents":
+    "Эти агенты ещё используют {provider}: {agents}. Остановите их работу или дождитесь окончания, затем отключите. Агент не может отключить провайдера, которого использует.",
+  "error.provider.signOutBusyBackground":
+    "OpenBot ещё использует {provider} для фоновой работы. Подождите немного, затем отключите.",
   "error.provider.opencodeCredentialsRejected":
     "Провайдер модели отклонил ключ API. Исправьте ключ OpenCode в настройках или ключ провайдера командой `opencode auth login`. Затем повторите попытку или выберите другую модель.\n{detail}",
   "error.provider.opencodeAuthRequired":
