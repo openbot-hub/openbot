@@ -3942,6 +3942,7 @@ export async function createApplicationServices({
     new LocalSkillLibrary(join(app.getPath("userData"), "local-skills"), () => service.listAgents()),
     githubSkillSource((url, init) => fetch(url, init)),
     () => agentSkillLimit.get().limit,
+    () => customAgents.configs(),
   );
   const marketplaceAgents = new AgentMarketplaceService(marketplaceAuth, service, skills);
   const agentTemplates = new AgentTemplateService(

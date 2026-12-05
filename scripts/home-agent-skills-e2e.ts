@@ -351,7 +351,7 @@ try {
     writeSkill(join(longWorkspace, ".claude", "skills", "skill-000"), "skill-000", "Also in the Claude folder."),
   ]);
   const inWorkspace = await runCauseEffect(
-    listFolderSkills({ provider: "codex", workspacePath: longWorkspace }, new Set()),
+    listFolderSkills({ provider: "codex", workspacePath: longWorkspace }, new Set(), [".agents/skills"]),
   );
   assert.deepEqual(
     inWorkspace.map((skill) => [skill.slug, skill.location, skill.problem]),
