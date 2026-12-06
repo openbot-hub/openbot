@@ -1,5 +1,10 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { type SidebarLayoutAction, sidebarFolderAncestors, sidebarFolderParents } from "@openbot/contracts/ipc";
+import {
+  type SidebarLayoutAction,
+  type SidebarPin,
+  sidebarFolderAncestors,
+  sidebarFolderParents,
+} from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { SidebarLayoutStore } from "../sidebar-layout-store";
@@ -33,6 +38,9 @@ export const SIDEBAR_TOOL_NAMES: ReadonlySet<string> = new Set([
 
 export type AgentSidebar = Pick<SidebarLayoutStore, "getSnapshot" | "mutate" | "withProfileAssignment" | "removeAgent">;
 
+export type AgentSidebarUnpin = (personIds: readonly string[], chat: SidebarPin) => Effect.Effect<void, unknown>;
+export type SidebarChatUnpin = (chat: SidebarPin) => Effect.Effect<void, unknown>;
+
 function targetSectionIds(action: SidebarLayoutAction | null): string[] {
   if (!action) return [];
   const sectionId = "sectionId" in action ? action.sectionId : null;
@@ -46,6 +54,7 @@ export const handleSidebarTool = Effect.fn("SidebarTools.handle")(function* (
   sidebar: AgentSidebar | null,
   agentIds: () => ReadonlySet<string>,
   channelIds: () => ReadonlySet<string>,
+  unpin: SidebarChatUnpin | null,
 ) {
   let action: SidebarLayoutAction | null;
   switch (tool) {
@@ -103,5 +112,9 @@ export const handleSidebarTool = Effect.fn("SidebarTools.handle")(function* (
   const layout = action
     ? yield* sidebar.mutate(action, new Set([...agentIds(), ...channelIds()])).pipe(toToolOperationFailed)
     : current;
+  if (unpin && action?.type === "assign" && action.sectionId !== null)
+    yield* unpin({ kind: channelIds().has(action.agentId) ? "channel" : "agent", id: action.agentId }).pipe(
+      Effect.ignore({ log: "Warn" }),
+    );
   return openBotToolResult(layout);
 });

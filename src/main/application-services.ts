@@ -45,6 +45,7 @@ import {
   LOCAL_SERVER_ID,
   latestTurnAnswer,
   type ProviderRuntimeSnapshot,
+  SIGNED_OUT_CHANNEL_MEMBER_ID,
   type SidebarPin,
   type SpeechModelStatus,
   sidebarPinKey,
@@ -2977,6 +2978,19 @@ export async function createApplicationServices({
       delete: (siteId) => hostedSites.delete(siteId).pipe(toHostedSiteOperationFailed),
     },
     sidebarLayout,
+    sidebarUnpin: (personIds, chat) =>
+      Effect.forEach(
+        new Set(
+          personIds.map((personId) =>
+            personId === SIGNED_OUT_CHANNEL_MEMBER_ID ||
+            (teamStore.configured && personId === teamStore.getOwnerMemberId())
+              ? OWNER_PIN_KEY
+              : personId,
+          ),
+        ),
+        (key) => sidebarPins.unpin(key, chat),
+        { discard: true },
+      ),
     libraryFolders: libraryFoldersService.forAgents(),
     dashboard: dashboardService.forAgents(),
     dashboardPages: dashboardPagesService.forAgents(),
