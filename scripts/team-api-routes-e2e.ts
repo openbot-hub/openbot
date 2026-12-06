@@ -3065,6 +3065,7 @@ const browser: TeamApiBrowser = {
   releaseUserControlHeldBy: (holder) => {
     releasedHolders.push(holder);
   },
+  releaseAutoUserControl: () => {},
   releaseUserControlRefused: (refused) => {
     record(
       "releaseUserControlRefused",

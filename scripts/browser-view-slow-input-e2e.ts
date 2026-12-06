@@ -71,6 +71,7 @@ async function runView(options: {
         }),
       copyViewSelection: () => Effect.succeed(null),
       answerViewDialog: () => Effect.void,
+      releaseAutoUserControl: () => undefined,
     },
   });
   const view = gateway.createSession({ memberId: "member", teamSessionId: "team-session", tabId: "tab" });
@@ -182,6 +183,7 @@ async function runWheelBurst(): Promise<WheelBurstRun> {
         }),
       copyViewSelection: () => Effect.succeed(null),
       answerViewDialog: () => Effect.void,
+      releaseAutoUserControl: () => undefined,
     },
   });
   const view = gateway.createSession({ memberId: "member", teamSessionId: "team-session", tabId: "tab" });

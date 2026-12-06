@@ -1268,6 +1268,7 @@ export function createWebWorkspaceRuntime(
       frameSize: capabilities.includes(TEAM_BROWSER_VIEW_FRAME_SIZE_CAPABILITY)
         ? { width: window.innerWidth * window.devicePixelRatio, height: window.innerHeight * window.devicePixelRatio }
         : null,
+      autoUserControl: true,
     }),
   );
   let liveView: RemoteBrowserView | null = null;

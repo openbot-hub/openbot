@@ -354,6 +354,7 @@ const browser: TeamApiBrowser = {
   stopTeach: unused("stopTeach"),
   releaseUserControlHeldBy: () => undefined,
   releaseUserControlRefused: () => undefined,
+  releaseAutoUserControl: () => undefined,
   close: unused("close"),
   capturePreview: unused("capturePreview"),
   setVisible: unused("setVisible"),

@@ -339,6 +339,7 @@ export async function routeBrowser(
         memberId: member.id,
         teamSessionId: sessionId,
         tabId: tabId(body),
+        autoUserControl: body.autoUserControl === true,
       }),
     );
   }

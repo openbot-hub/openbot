@@ -1021,6 +1021,7 @@ export class BrowserCdpEngine {
   #disposed = false;
   readonly #scope = Scope.makeUnsafe();
   #activeLeases = 0;
+  #inputDispatches = 0;
   readonly #dialogWatches = new Set<DialogWatch>();
   #dialog: (BrowserDialog & { owner: BrowserDialogOwner | undefined }) | undefined;
   #dialogChanged = Deferred.makeUnsafe<void>();
@@ -2362,6 +2363,10 @@ export class BrowserCdpEngine {
 
   notePersonViewInput(): void {
     this.#personInputAt = Date.now();
+  }
+
+  dispatchingInput(): boolean {
+    return this.#inputDispatches > 0;
   }
 
   #acceptedPageAlert(info: unknown, reply: unknown): boolean {
@@ -4081,10 +4086,17 @@ export class BrowserCdpEngine {
     this.#activeLeases += 1;
     const send: SendCommand = (method, params = {}, sessionId) =>
       Effect.gen({ self: this }, function* () {
+        const dispatchesInput = method.startsWith("Input.dispatch");
+        if (dispatchesInput) this.#inputDispatches += 1;
         const result = yield* browserCall(() => this.#contents.debugger.sendCommand(method, params, sessionId)).pipe(
           Effect.tapError((failure) =>
             Effect.sync(() => {
               if (sessionId !== undefined && isSessionGone(failure)) this.#forgetTargetSession(sessionId);
+            }),
+          ),
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (dispatchesInput) this.#inputDispatches -= 1;
             }),
           ),
         );

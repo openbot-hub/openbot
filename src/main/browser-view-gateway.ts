@@ -34,7 +34,7 @@ import { redactText } from "@openbot/logging";
 import { Context, Deferred, Effect, Layer, Result, Semaphore } from "effect";
 import type * as Ws from "ws";
 import type { BrowserScreencastFrame } from "../backend/browser-cdp";
-import type { BrowserHost } from "../backend/browser-host";
+import type { BrowserHost, BrowserUserControlHolder } from "../backend/browser-host";
 import { recordRestartActivity } from "../backend/restart-activity";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 import { HttpError } from "./team-api/http-error";
@@ -98,7 +98,10 @@ const UNCONNECTED_SESSION_TTL_MS = 60_000;
 const MAX_INPUT_MESSAGE_BYTES = 6 * BROWSER_VIEW_MAX_CLIPBOARD_TEXT + 4 * 1024;
 
 export interface BrowserViewGatewayOptions {
-  browser: Pick<BrowserHost, "startView" | "dispatchViewInput" | "copyViewSelection" | "answerViewDialog">;
+  browser: Pick<
+    BrowserHost,
+    "startView" | "dispatchViewInput" | "copyViewSelection" | "answerViewDialog" | "releaseAutoUserControl"
+  >;
   authenticate: (token: string) => { id: string } | null;
   onInput?: () => void;
   maxSessions?: number;
@@ -140,11 +143,18 @@ function isHeldPointerInput(input: ViewInput): input is HeldPointerInput {
   return input.type === "pointer" && (input.action === "move" || input.action === "wheel");
 }
 
+function viewControlHolder(session: ManagedViewSession): BrowserUserControlHolder | undefined {
+  return session.autoUserControl
+    ? { kind: "member", memberId: session.memberId, sessionId: session.teamSessionId }
+    : undefined;
+}
+
 interface ManagedViewSession {
   id: string;
   tabId: string;
   memberId: string;
   teamSessionId: string;
+  autoUserControl: boolean;
   socket: Ws.WebSocket | null;
   stopView: (() => Effect.Effect<void>) | null;
   lastFrame: BrowserScreencastFrame | null;
@@ -181,7 +191,12 @@ export class BrowserViewGateway {
     this.#layer = BrowserViewPort.layer(options.browser);
   }
 
-  createSession(input: { memberId: string; teamSessionId: string; tabId: string }): BrowserViewSessionResponse {
+  createSession(input: {
+    memberId: string;
+    teamSessionId: string;
+    tabId: string;
+    autoUserControl?: boolean;
+  }): BrowserViewSessionResponse {
     if (this.#sessions.size >= (this.#options.maxSessions ?? MAX_SESSIONS)) {
       throw new HttpError(429, sourceText("error.backend.browserViewLimit"));
     }
@@ -191,6 +206,7 @@ export class BrowserViewGateway {
       tabId: input.tabId,
       memberId: input.memberId,
       teamSessionId: input.teamSessionId,
+      autoUserControl: input.autoUserControl === true,
       socket: null,
       stopView: null,
       lastFrame: null,
@@ -478,7 +494,7 @@ export class BrowserViewGateway {
         ? (menu: BrowserViewContextMenu) => this.#send(session, client, { type: "context-menu", ...menu })
         : undefined;
     yield* browser
-      .input(session.tabId, dispatched, onContextMenu, session.reportDialog)
+      .input(session.tabId, dispatched, onContextMenu, session.reportDialog, viewControlHolder(session))
       .pipe(Effect.catch(() => Effect.void));
   });
 
@@ -603,6 +619,8 @@ export class BrowserViewGateway {
     reason: string,
   ): Effect.fn.Return<void, RemoteWorkflowError, BrowserViewPort> {
     this.#sessions.delete(session.id);
+    const holder = viewControlHolder(session);
+    if (holder) this.#options.browser.releaseAutoUserControl(session.tabId, holder);
     if (session.connectTimer) {
       clearTimeout(session.connectTimer);
       session.connectTimer = null;

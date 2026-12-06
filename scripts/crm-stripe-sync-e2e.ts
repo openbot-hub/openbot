@@ -402,6 +402,7 @@ const teamBrowser: TeamApiBrowser = {
   releaseUserControl: () => {},
   releaseUserControlHeldBy: () => {},
   releaseUserControlRefused: () => {},
+  releaseAutoUserControl: () => {},
   close: unused,
   capturePreview: unused,
   setVisible: unused,

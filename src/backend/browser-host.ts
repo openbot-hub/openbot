@@ -76,6 +76,7 @@ import {
   type SnapshotReadResult,
 } from "./browser-cdp";
 import { refuseCookieBanners, stopCookieBanners } from "./browser-consent";
+import { controlSessionId } from "./browser-control";
 import { BrowserControlSessions } from "./browser-control-sessions";
 import { browserViewCursor } from "./browser-cursor";
 import { BrowserDiagnostics } from "./browser-diagnostics";
@@ -235,6 +236,14 @@ export interface BrowserSiteVisit {
   agentId: string | null;
 }
 
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
+const LOCAL_USER_CONTROL: BrowserUserControlHolder = { kind: "local" };
+
+function startsPersonEdit(input: BrowserViewportInput): boolean {
+  if (input.type === "paste" || input.type === "cut") return true;
+  if (input.type === "pointer") return input.action === "down";
+  return input.action === "down" && !MODIFIER_KEYS.has(input.key);
+}
 const MAX_ENCODED_CAPTURE_PIXELS = 4_194_304;
 const MIN_CAPTURE_SIDE = 64;
 const DOCUMENT_ENUMERATION_TIMEOUT_MS = 10_000;
@@ -665,6 +674,8 @@ export class BrowserHost {
   readonly #takeoverSignInTabIds = new Set<string>();
   readonly #takeoverRecoveries = new Map<string, Deferred.Deferred<boolean>>();
   readonly #userControlTabIds = new Map<string, BrowserUserControlHolder>();
+  readonly #autoUserControl = new Map<string, BrowserUserControlHolder>();
+  readonly #agentWorkTabs = new Map<string, string>();
   readonly #teachRecordings = new Map<string, BrowserTeachRecording>();
   readonly #userControlWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
   readonly #cacheTaintedOrigins = new WeakMap<Session, Set<string>>();
@@ -1241,6 +1252,9 @@ export class BrowserHost {
 
   endControl(threadId: string, turnId: string): void {
     this.#controls.end(threadId, turnId);
+    const session = controlSessionId(threadId, turnId);
+    for (const [tabId, workSession] of [...this.#agentWorkTabs])
+      if (workSession === session) this.#agentWorkTabs.delete(tabId);
     for (const tab of this.#tabs.values()) {
       if (tab.activeToolTurns?.get(threadId) === turnId) tab.activeToolTurns.delete(threadId);
       tab.engine.handOffDialogs(threadId, turnId);
@@ -1249,6 +1263,7 @@ export class BrowserHost {
 
   clearControls(): void {
     this.#controls.clear();
+    this.#agentWorkTabs.clear();
     for (const tab of this.#tabs.values()) {
       tab.activeToolTurns?.clear();
       tab.engine.handOffDialogs();
@@ -2034,8 +2049,46 @@ export class BrowserHost {
     return this.#userControlTabIds.has(tabId);
   }
 
+  releaseAutoUserControl(tabId: string, holder: BrowserUserControlHolder): void {
+    const taken = this.#autoUserControl.get(tabId);
+    if (taken && sameUserControlHolder(taken, holder)) this.releaseUserControl(tabId);
+  }
+
+  #autoTakeUserControl(tab: BrowserHostTab, holder: BrowserUserControlHolder): void {
+    if (
+      !this.#agentWorkTabs.has(tab.id) ||
+      this.#userControlTabIds.has(tab.id) ||
+      this.#takeoverTabIds.has(tab.id) ||
+      tab.secret ||
+      tab.closing
+    )
+      return;
+    this.#autoUserControl.set(tab.id, holder);
+    void runCauseEffect(this.takeUserControl(tab.id, holder)).catch(() => {
+      if (!this.#userControlTabIds.has(tab.id)) this.#autoUserControl.delete(tab.id);
+    });
+  }
+
+  #noteAgentWork(params: DynamicToolCallParams, tabId: string): void {
+    this.#agentWorkTabs.set(tabId, controlSessionId(params.threadId, params.turnId));
+  }
+
+  #noteLocalPageInput(tab: BrowserHostTab): void {
+    if (!tab.engine.dispatchingInput()) this.#autoTakeUserControl(tab, LOCAL_USER_CONTROL);
+  }
+
+  #releaseUnseenLocalControl(): void {
+    for (const [tabId, holder] of [...this.#autoUserControl]) {
+      const tab = this.#tabs.get(tabId);
+      if (!this.#userControlTabIds.has(tabId)) this.#autoUserControl.delete(tabId);
+      else if (holder.kind === "local" && (!tab || !this.#attachedViewShown || this.#attachedView !== tab.view))
+        this.releaseUserControl(tabId);
+    }
+  }
+
   #endUserControl(tabId: string): void {
     this.#userControlTabIds.delete(tabId);
+    this.#autoUserControl.delete(tabId);
     this.#teachRecordings.delete(tabId);
     this.#completeUserControlWaiters(tabId);
     this.#emitChanged();
@@ -3010,10 +3063,12 @@ export class BrowserHost {
     input: BrowserViewportInput,
     onContextMenu?: (menu: BrowserViewContextMenu) => void,
     personSeesDialogs = false,
+    controlHolder?: BrowserUserControlHolder,
   ): Effect.fn.Return<void, BrowserOperationError> {
     const tab = yield* this.#requireTab(tabId);
     if (tab.secret?.submitted)
       return yield* browserFailure(new Error(sourceText("error.backend.browserInputProtected")));
+    if (controlHolder && startsPersonEdit(input)) this.#autoTakeUserControl(tab, controlHolder);
     if (input.type !== "pointer" || input.action !== "move") tab.engine.invalidateReferences();
     if (personSeesDialogs && (input.type === "pointer" || input.type === "key") && input.action === "down")
       tab.engine.notePersonViewInput();
@@ -3053,6 +3108,7 @@ export class BrowserHost {
           "ready",
         );
         this.#controls.updateTab(params, tab.id);
+        this.#noteAgentWork(params, tab.id);
         yield* this.#enqueue(tab.id, (current) =>
           current.engine.settle(AGENT_OPEN_SETTLE_MS, startedAt).pipe(Effect.ignore),
         ).pipe(Effect.ignore);
@@ -3405,6 +3461,7 @@ export class BrowserHost {
       const call = yield* browserSync(() => parseBrowserToolCall(params.tool, params.arguments));
       if ("tabId" in call.args) calledTabId = call.args.tabId;
       yield* browserSync(() => this.#controls.begin(params, call));
+      if (calledTabId !== undefined) this.#noteAgentWork(params, calledTabId);
       const run = runBrowserTool(this.#toolHandlers, call.tool, call, params, hooks);
       if (calledTabId === undefined || call.tool === "run_script") return { result: yield* run };
       return { result: yield* Effect.raceFirst(run, this.#pageCrashFailure(calledTabId)) };
@@ -4637,9 +4694,15 @@ export class BrowserHost {
         this.#forwardKeyToWindow(input, shortcutWindow);
         return;
       }
-      if (!isCloseBrowserTabShortcut(input)) return;
+      if (!isCloseBrowserTabShortcut(input)) {
+        if (input.type === "keyDown" && !MODIFIER_KEYS.has(input.key)) this.#noteLocalPageInput(tab);
+        return;
+      }
       event.preventDefault();
       setImmediate(() => void runCauseEffect(this.close(tab.id)).catch(() => undefined));
+    });
+    contents.on("before-mouse-event", (_event, input) => {
+      if (input.type === "mouseDown") this.#noteLocalPageInput(tab);
     });
     contents.on("context-menu", (event, params) => {
       const items = browserContextMenuItems({
@@ -5028,6 +5091,7 @@ export class BrowserHost {
       this.#hideAttachedView();
       this.#mainPageListener?.(null);
       this.#blockMainPinchZoom(false);
+      this.#releaseUnseenLocalControl();
       return;
     }
 
@@ -5050,6 +5114,7 @@ export class BrowserHost {
     this.#unthrottle(tab);
     tab.view.setVisible(true);
     this.#attachedViewShown = true;
+    this.#releaseUnseenLocalControl();
     tab.contents.invalidate();
     this.#raisePictureInPictureOverlay();
     this.#mainPageListener?.(this.#target === "main" ? { tabId: tab.id, bounds, zoomFactor } : null);

@@ -68,11 +68,13 @@ export interface RemoteBrowserViewFeatures {
   pageCopy?: boolean;
   dialog?: boolean;
   frameSize?: BrowserViewViewport | null;
+  autoUserControl?: boolean;
 }
+type ViewSessionRequest = { tabId: string; autoUserControl?: true };
 const NO_FEATURES: RemoteBrowserViewFeatures = { cursor: false, contextMenu: false, viewport: null };
 export function createRemoteBrowserView(
   send: (data: string) => Promise<void>,
-  request: (method: string, path: string, body?: { tabId: string }) => Promise<unknown>,
+  request: (method: string, path: string, body?: ViewSessionRequest) => Promise<unknown>,
   namesFrames: () => boolean,
   clipboard: () => boolean,
   features: () => RemoteBrowserViewFeatures = () => NO_FEATURES,
@@ -86,7 +88,7 @@ export function createRemoteBrowserView(
     current?.ended(reason);
   }
   const sendFrame = (data: string) => Effect.tryPromise({ try: () => send(data), catch: viewFailure });
-  const requestHost = (method: string, path: string, body?: { tabId: string }) =>
+  const requestHost = (method: string, path: string, body?: ViewSessionRequest) =>
     Effect.tryPromise({
       try: () => (body === undefined ? request(method, path) : request(method, path, body)),
       catch: viewFailure,
@@ -119,7 +121,10 @@ export function createRemoteBrowserView(
   ): Effect.fn.Return<RemoteBrowserView, BrowserViewError> {
     yield* close().pipe(Effect.catch(() => Effect.void));
     const current = ++generation;
-    const value = yield* requestHost("POST", TEAM_API_ROUTES.browser.viewSessions, { tabId });
+    const value = yield* requestHost("POST", TEAM_API_ROUTES.browser.viewSessions, {
+      tabId,
+      ...(features().autoUserControl ? { autoUserControl: true } : {}),
+    });
     const session = yield* Effect.try({ try: () => decodeBrowserViewSessionResponse(value), catch: viewFailure });
     if (current !== generation || session.tabId !== tabId) {
       yield* requestHost("DELETE", TEAM_API_ROUTES.browser.viewSession(session.id));

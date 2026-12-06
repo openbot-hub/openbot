@@ -706,6 +706,7 @@ export type TeamApiBrowser = Pick<
   | "releaseUserControl"
   | "releaseUserControlHeldBy"
   | "releaseUserControlRefused"
+  | "releaseAutoUserControl"
   | "startTeach"
   | "stopTeach"
   | "stop"
