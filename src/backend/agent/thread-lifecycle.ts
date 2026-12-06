@@ -668,6 +668,8 @@ export class ThreadLifecycle {
       if (Result.isSuccess(handoff)) this.#pendingHandoffs.set(session.externalSessionId, handoff.success);
       else if (!missingSessionFile(handoff.failure.cause)) return yield* handoff.failure;
       if (!(yield* this.#hasCurrentSessionTools(currentAgent, client, session.externalSessionId))) {
+        const steps = yield* this.readWorkSteps(session);
+        if (steps !== null) yield* this.saveWorkSteps(session, steps);
         const replacement = yield* this.startProviderThread(
           currentAgent,
           client,
