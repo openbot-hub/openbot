@@ -48,13 +48,20 @@ export interface PickerModelGroup {
 }
 
 const SERVICE_NAMES = new Map([
+  ["ai", "AI"],
   ["chatgpt", "ChatGPT"],
+  ["cn", "CN"],
   ["gemini", "Gemini"],
   ["github", "GitHub"],
   ["github-copilot", agentProviderName("copilot")],
+  ["huggingface", "Hugging Face"],
+  ["minimax", "MiniMax"],
+  ["moonshotai", "Moonshot AI"],
+  ["nvidia", "NVIDIA"],
   ["openai", "OpenAI"],
-  ["opencode-go", "OpenCode Go"],
+  ["opencode", "OpenCode"],
   ["xai", "xAI"],
+  ["zai", "Z.ai"],
 ]);
 
 function providerLabel(id: string): string {
@@ -64,7 +71,9 @@ function providerLabel(id: string): string {
   if (title) return title;
   const words = id.split(/[-_\s]+/);
   if (words.at(-1) === "") words.pop();
-  return words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+  return words
+    .map((word) => SERVICE_NAMES.get(word.toLowerCase()) ?? word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
 }
 
 function modelGroupName(model: PickerModel) {
