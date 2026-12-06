@@ -780,6 +780,7 @@
   bottom: 0;
   left: -200%;
   width: 300%;
+  direction: ltr;
   pointer-events: none;
   user-select: none;
   -webkit-line-clamp: inherit;
@@ -809,6 +810,10 @@
   -webkit-line-clamp: inherit;
   -webkit-text-fill-color: var(--openbot-text-muted);
   animation: agent-activity-shine-text 2.25s steps(5, end) infinite;
+}
+
+.agent-activity-label:dir(rtl) .agent-activity-shine-text {
+  direction: rtl;
 }
 
 @keyframes agent-activity-shine-window {
