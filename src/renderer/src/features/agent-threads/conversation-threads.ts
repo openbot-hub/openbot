@@ -123,6 +123,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     readOnly,
     header: {
       ...lists,
+      besideIds: tabs.sideIds(agentId),
       activeId,
       canStartNew: !readOnly,
       onOpen: (id) => tabs.open(agentId, id),
