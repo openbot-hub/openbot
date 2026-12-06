@@ -45,7 +45,6 @@ import {
   LOCAL_SERVER_ID,
   latestTurnAnswer,
   type ProviderRuntimeSnapshot,
-  SIGNED_OUT_CHANNEL_MEMBER_ID,
   type SidebarPin,
   type SpeechModelStatus,
   sidebarPinKey,
@@ -585,7 +584,7 @@ import {
 } from "./session-configuration";
 import { sessionFetch } from "./session-fetch";
 import { readSetupState, startupDatabaseState, writeSetupState } from "./setup-store";
-import { OWNER_PIN_KEY, SidebarPinStore } from "./sidebar-pin-store";
+import { OWNER_PIN_KEY, SidebarPinStore, sidebarPinKeyForPerson } from "./sidebar-pin-store";
 import { SignInRelayClient } from "./sign-in-relay-client";
 import { agentPrintedLink, SignInRelayHost } from "./sign-in-relay-host";
 import { type GitHubRouteIssue, SignalIngress } from "./signal-ingress";
@@ -2978,18 +2977,10 @@ export async function createApplicationServices({
       delete: (siteId) => hostedSites.delete(siteId).pipe(toHostedSiteOperationFailed),
     },
     sidebarLayout,
-    sidebarUnpin: (personIds, chat) =>
-      Effect.forEach(
-        new Set(
-          personIds.map((personId) =>
-            personId === SIGNED_OUT_CHANNEL_MEMBER_ID ||
-            (teamStore.configured && personId === teamStore.getOwnerMemberId())
-              ? OWNER_PIN_KEY
-              : personId,
-          ),
-        ),
-        (key) => sidebarPins.unpin(key, chat),
-        { discard: true },
+    sidebarUnpin: (personId, chat) =>
+      sidebarPins.unpin(
+        sidebarPinKeyForPerson(personId, teamStore.configured ? teamStore.getOwnerMemberId() : null),
+        chat,
       ),
     libraryFolders: libraryFoldersService.forAgents(),
     dashboard: dashboardService.forAgents(),

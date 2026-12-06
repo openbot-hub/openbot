@@ -4568,7 +4568,11 @@ export class OpenBotToolRouter {
 
   #sidebarUnpinForTurn(agentId: string, turnId: string): SidebarChatUnpin | null {
     const unpin = this.#sidebarUnpin;
-    return unpin ? (chat) => unpin(this.#turnRequesters(agentId, turnId), chat) : null;
+    if (!unpin) return null;
+    return (chat) => {
+      const [requester, ...others] = this.#turnRequesters(agentId, turnId);
+      return requester !== undefined && others.length === 0 ? unpin(requester, chat) : Effect.void;
+    };
   }
 
   #turnRequesters(

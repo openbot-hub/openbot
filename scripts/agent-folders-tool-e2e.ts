@@ -38,6 +38,7 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
 const { LibraryFoldersStore } = await import("../src/backend/library-folders-store");
 const { createAgentFolders } = await import("../src/main/agent-folders");
+const { OWNER_PIN_KEY, SidebarPinStore, sidebarPinKeyForPerson } = await import("../src/main/sidebar-pin-store");
 
 const CALL_MARK = "FOLDERS-CALL";
 const PERSON = { id: "local", name: "Alex" };
@@ -204,6 +205,8 @@ const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
+const sidebarPins = new SidebarPinStore(join(userData, "sidebar-pins.json"));
+let pinWritesFail = false;
 const library = new LibraryFoldersStore(join(userData, "library-folders.json"));
 let folderGrants: AgentFolderGrants | null = null;
 const agents = new AgentService({
@@ -211,6 +214,10 @@ const agents = new AgentService({
   mailbox,
   browser,
   sidebarLayout: sidebar,
+  sidebarUnpin: (personId, chat) =>
+    pinWritesFail
+      ? Effect.fail(new Error("The pin file is not writable."))
+      : sidebarPins.unpin(sidebarPinKeyForPerson(personId, null), chat),
   libraryFolders: {
     getSnapshot: () => library.getSnapshot(),
     placeInPath: (agentId, names, fileIds, context) => library.placeInPath(agentId, names, fileIds, context),
@@ -291,6 +298,7 @@ const foldersOf = (agentId: string) =>
 
 try {
   await runCauseEffect(sidebar.initialize());
+  await runCauseEffect(sidebarPins.load());
   await runCauseEffect(library.initialize());
   await runCauseEffect(agents.initialize());
   await mkdir(join(root, "vault"), { recursive: true });
@@ -632,6 +640,58 @@ try {
     "The agent of a deleted folder moves up one level",
     sidebar.getSnapshot().agentAssignments[editor.id] === sectionId("Acme"),
   );
+
+  const pinnedIds = (key: string) => sidebarPins.snapshot(key).items.map((pin) => pin.id);
+  const editorPin = { kind: "agent", id: editor.id } as const;
+  const chiefPin = { kind: "agent", id: chief.id } as const;
+  await runCauseEffect(sidebarPins.set(OWNER_PIN_KEY, [editorPin, chiefPin], undefined, [editorPin]));
+  await runCauseEffect(sidebarPins.set(MEMBER.id, [chiefPin, editorPin]));
+  const assignEditor = (target: string | null): ToolCall => ({
+    __tool: "assign_agent_section",
+    agentId: editor.id,
+    sectionId: target,
+  });
+  const ungrouped = await sidebarCall("take a pinned agent out of its folder", assignEditor(null));
+  pass(
+    "An agent that ungroups a pinned chat keeps the pin",
+    ungrouped.success &&
+      sidebar.getSnapshot().agentAssignments[editor.id] === undefined &&
+      pinnedIds(OWNER_PIN_KEY).includes(editor.id),
+    ungrouped.text,
+  );
+  pinWritesFail = true;
+  const unsavedPin = await sidebarCall("move while pins cannot be saved", assignEditor(sectionId("Support")));
+  pinWritesFail = false;
+  pass(
+    "A pin that cannot be saved does not stop the folder move",
+    unsavedPin.success && sidebar.getSnapshot().agentAssignments[editor.id] === sectionId("Support"),
+    unsavedPin.text,
+  );
+  const pinnedMove = await sidebarCall("move a pinned agent into a folder", assignEditor(sectionId("Acme")));
+  pass(
+    "A folder move by an agent removes the top pin of the person who asked, and no other pin",
+    pinnedMove.success &&
+      sidebar.getSnapshot().agentAssignments[editor.id] === sectionId("Acme") &&
+      pinnedIds(OWNER_PIN_KEY).join() === chief.id &&
+      sidebarPins.snapshot(OWNER_PIN_KEY).folderItems?.length === 1 &&
+      pinnedIds(MEMBER.id).join() === [chief.id, editor.id].join(),
+    `${pinnedMove.text} ${JSON.stringify([sidebarPins.snapshot(OWNER_PIN_KEY), sidebarPins.snapshot(MEMBER.id)])}`,
+  );
+  await runCauseEffect(sidebarPins.set(OWNER_PIN_KEY, [editorPin, chiefPin]));
+  const memberMove = await callFromChat(
+    "a member moves a pinned agent",
+    chief.id,
+    assignEditor(sectionId("Support")),
+    MEMBER,
+  );
+  pass(
+    "A move that a member asks for removes only the pin of that member",
+    memberMove.success &&
+      pinnedIds(MEMBER.id).join() === chief.id &&
+      pinnedIds(OWNER_PIN_KEY).join() === [editor.id, chief.id].join(),
+    memberMove.text,
+  );
+
   const reopened = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
   await runCauseEffect(reopened.initialize());
   assert.deepEqual(reopened.getSnapshot(), sidebar.getSnapshot());
