@@ -1222,7 +1222,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const reason = shownFailureDetail(detail.replace(FAILURE_TEXT_PREFIX, ""));
     const model = thread.currentModelId;
     if (!model) return sourceText("error.provider.acpModelNotFoundUnnamed", { provider: this.#label, detail: reason });
-    const name = this.#models.find((candidate) => candidate.id === model)?.name ?? model;
+    const name =
+      this.#models.find((candidate) => candidate.id === model)?.name ?? this.options.modelName?.(model, model) ?? model;
     return sourceText("error.provider.acpModelNotFound", { provider: this.#label, model: name, detail: reason });
   }
 
@@ -6999,7 +7000,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           ? turn.providerForbidden
           : (error instanceof RequestError && dataHttpStatus(error.data) === 403) || isForbiddenReply(detail);
       const refusedRequest = this.#flavor.refusedRequest?.(error, message, detail) === true;
-      const missingModel = message === detail && causeCode === "model_not_found" && !refusedRequest;
+      const missingModel =
+        message === detail && causeCode === "model_not_found" && !refusedRequest && MISSING_MODEL.test(detail);
       this.emit("notification", {
         method: "error",
         params: {
@@ -8182,7 +8184,9 @@ function failureText(error: unknown): string {
   return detail && !error.message.includes(detail) ? `${String(error)}: ${detail}` : String(error);
 }
 
-const FAILURE_TEXT_PREFIX = /^(?:RequestError:\s*)?Internal error:\s*/u;
+const FAILURE_TEXT_PREFIX = /^(?:(?:Request)?Error:\s*)?(?:Internal error:\s*)?/u;
+
+const MISSING_MODEL = /\b(?:not found|does not exist|unknown model|no such model|not a valid model)\b/iu;
 
 const HARNESS_ERROR_CHUNK = /^\s*API Error: [^\n]*The response above may be incomplete\.\s*$/u;
 
