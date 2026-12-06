@@ -53,6 +53,8 @@ const SERVICE_NAMES = new Map([
   ["github", "GitHub"],
   ["github-copilot", agentProviderName("copilot")],
   ["openai", "OpenAI"],
+  ["opencode-go", "OpenCode Go"],
+  ["xai", "xAI"],
 ]);
 
 function providerLabel(id: string): string {
@@ -163,6 +165,8 @@ export function pickerModels(
         if (endpoint) {
           service = endpoint;
           piEndpointModel = true;
+        } else if (separator > 0) {
+          service = providerLabel(model.id.slice(0, separator));
         }
       }
       if (model.provider === "openrouter") {
