@@ -76,7 +76,6 @@ import {
   type SnapshotReadResult,
 } from "./browser-cdp";
 import { refuseCookieBanners, stopCookieBanners } from "./browser-consent";
-import { controlSessionId } from "./browser-control";
 import { BrowserControlSessions } from "./browser-control-sessions";
 import { browserViewCursor } from "./browser-cursor";
 import { BrowserDiagnostics } from "./browser-diagnostics";
@@ -675,7 +674,6 @@ export class BrowserHost {
   readonly #takeoverRecoveries = new Map<string, Deferred.Deferred<boolean>>();
   readonly #userControlTabIds = new Map<string, BrowserUserControlHolder>();
   readonly #autoUserControl = new Map<string, BrowserUserControlHolder>();
-  readonly #agentWorkTabs = new Map<string, string>();
   readonly #teachRecordings = new Map<string, BrowserTeachRecording>();
   readonly #userControlWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
   readonly #cacheTaintedOrigins = new WeakMap<Session, Set<string>>();
@@ -1252,9 +1250,6 @@ export class BrowserHost {
 
   endControl(threadId: string, turnId: string): void {
     this.#controls.end(threadId, turnId);
-    const session = controlSessionId(threadId, turnId);
-    for (const [tabId, workSession] of [...this.#agentWorkTabs])
-      if (workSession === session) this.#agentWorkTabs.delete(tabId);
     for (const tab of this.#tabs.values()) {
       if (tab.activeToolTurns?.get(threadId) === turnId) tab.activeToolTurns.delete(threadId);
       tab.engine.handOffDialogs(threadId, turnId);
@@ -1263,7 +1258,6 @@ export class BrowserHost {
 
   clearControls(): void {
     this.#controls.clear();
-    this.#agentWorkTabs.clear();
     for (const tab of this.#tabs.values()) {
       tab.activeToolTurns?.clear();
       tab.engine.handOffDialogs();
@@ -2056,7 +2050,7 @@ export class BrowserHost {
 
   #autoTakeUserControl(tab: BrowserHostTab, holder: BrowserUserControlHolder): void {
     if (
-      !this.#agentWorkTabs.has(tab.id) ||
+      (tab.ownerAgentId === null && tab.ownerThreadId === null) ||
       this.#userControlTabIds.has(tab.id) ||
       this.#takeoverTabIds.has(tab.id) ||
       tab.secret ||
@@ -2067,10 +2061,6 @@ export class BrowserHost {
     void runCauseEffect(this.takeUserControl(tab.id, holder)).catch(() => {
       if (!this.#userControlTabIds.has(tab.id)) this.#autoUserControl.delete(tab.id);
     });
-  }
-
-  #noteAgentWork(params: DynamicToolCallParams, tabId: string): void {
-    this.#agentWorkTabs.set(tabId, controlSessionId(params.threadId, params.turnId));
   }
 
   #noteLocalPageInput(tab: BrowserHostTab): void {
@@ -3108,7 +3098,6 @@ export class BrowserHost {
           "ready",
         );
         this.#controls.updateTab(params, tab.id);
-        this.#noteAgentWork(params, tab.id);
         yield* this.#enqueue(tab.id, (current) =>
           current.engine.settle(AGENT_OPEN_SETTLE_MS, startedAt).pipe(Effect.ignore),
         ).pipe(Effect.ignore);
@@ -3461,7 +3450,6 @@ export class BrowserHost {
       const call = yield* browserSync(() => parseBrowserToolCall(params.tool, params.arguments));
       if ("tabId" in call.args) calledTabId = call.args.tabId;
       yield* browserSync(() => this.#controls.begin(params, call));
-      if (calledTabId !== undefined) this.#noteAgentWork(params, calledTabId);
       const run = runBrowserTool(this.#toolHandlers, call.tool, call, params, hooks);
       if (calledTabId === undefined || call.tool === "run_script") return { result: yield* run };
       return { result: yield* Effect.raceFirst(run, this.#pageCrashFailure(calledTabId)) };
