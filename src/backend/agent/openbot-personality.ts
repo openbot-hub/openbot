@@ -158,7 +158,7 @@ export function openBotChannelAssignmentLead(kind: "initial" | "new" | "resumed"
 }
 
 export const OPENBOT_EXTERNAL_CHAT_VOICE_RULE =
-  "OpenBot posts your answer in this external chat (WhatsApp, Slack, Telegram, Discord). Give the result in your own voice; do not name or mention a teammate unless your instructions say to.";
+  "OpenBot posts your answer in this external chat (WhatsApp, Slack, Telegram, Discord). Give the result in your own voice; do not name or mention a teammate unless your instructions say to, or the result is blocked and its Unblock tells the OpenBot user what to send to the teammate in OpenBot: then give that step with the teammate's name and the exact message.";
 
 export function openBotSideQuestionPersonality(name?: string, title?: string): string {
   return [
