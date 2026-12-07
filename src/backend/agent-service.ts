@@ -8861,6 +8861,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const provider = agent ? providerForAgent(agent) : null;
     return provider &&
       (this.#providers.isReplacingCli(provider) ||
+        this.#drain.retiredAgentProcessInUse(agentId) ||
         this.#drain.awaitsEndpointReload(agentId) ||
         this.#stoppedTurnBlocks(agentId))
       ? { reason: "provider-restart", provider }
