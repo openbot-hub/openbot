@@ -628,6 +628,8 @@ export const messages = {
   "error.provider.customAgentWindowsScript":
     "Argumen perintah .cmd atau .bat hanya boleh berisi huruf, angka, dan - _ . , : = @ + / \\.",
   "error.provider.customAgentNotFound": "OpenBot tidak dapat menemukan {command}. Masukkan jalur lengkap perintah.",
+  "error.provider.customAgentProgramMissing":
+    "OpenBot tidak dapat menemukan program {agent}. Di Pengaturan server → Penyedia, instal lagi dari Registri ACP, atau ubah perintahnya di Agen khusus.",
   "error.provider.customAgentCheckTimedOut": "Agen tidak menjawab dalam 20 detik.",
   "error.provider.customAgentCheckStopped": "Agen berhenti sebelum menjawab.",
   "error.provider.customAgentProtocolVersion": "Agen menggunakan ACP versi {version}. OpenBot menggunakan versi 1.",
