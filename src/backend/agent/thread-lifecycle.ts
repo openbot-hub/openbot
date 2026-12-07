@@ -668,7 +668,7 @@ export class ThreadLifecycle {
       if (Result.isSuccess(handoff)) this.#pendingHandoffs.set(session.externalSessionId, handoff.success);
       else if (!missingSessionFile(handoff.failure.cause)) return yield* handoff.failure;
       if (!(yield* this.#hasCurrentSessionTools(currentAgent, client, session.externalSessionId))) {
-        const steps = yield* this.readWorkSteps(session);
+        const steps = yield* this.readWorkSteps(session, client);
         if (steps !== null) yield* this.saveWorkSteps(session, steps);
         const replacement = yield* this.startProviderThread(
           currentAgent,
@@ -2148,8 +2148,8 @@ export class ThreadLifecycle {
   readonly readWorkSteps = Effect.fn("ThreadLifecycle.readWorkSteps")(function* (
     this: ThreadLifecycle,
     session: ProviderSession,
+    client: AgentClient | undefined = this.#conversation.loadedClientFor(session.externalSessionId),
   ) {
-    const client = this.#conversation.loadedClientFor(session.externalSessionId);
     if (!client || client.provider !== session.provider) return null;
     return yield* withTimeout(
       readCapturedSteps(client, session.externalSessionId),
