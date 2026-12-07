@@ -415,6 +415,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "Dijeda",
   "mobile.server.routines.status.failed": "Gagal",
   "mobile.server.routines.status.completed": "Selesai",
+  "mobile.server.routines.zoneTime": "Waktu {city}",
   "mobile.server.threads.unsupported": "Host ini tidak mendukung utas. Perbarui OpenBot di host.",
   "mobile.server.threads.agentLabel": "Mulai utas dengan {name}",
   "mobile.server.threads.section.needsYou": "Perlu perhatian Anda",

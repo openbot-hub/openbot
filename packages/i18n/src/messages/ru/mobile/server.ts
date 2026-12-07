@@ -338,6 +338,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "На паузе",
   "mobile.server.routines.status.failed": "Сбой",
   "mobile.server.routines.status.completed": "Выполнена",
+  "mobile.server.routines.zoneTime": "По времени: {city}",
   "mobile.server.threads.unsupported": "Этот хост не поддерживает ветки. Обновите OpenBot на хосте.",
   "mobile.server.threads.agentLabel": "Начать ветку с {name}",
   "mobile.server.threads.section.needsYou": "Ждёт вас",

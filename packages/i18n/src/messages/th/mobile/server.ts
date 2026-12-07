@@ -293,6 +293,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "หยุดชั่วคราว",
   "mobile.server.routines.status.failed": "ไม่สำเร็จ",
   "mobile.server.routines.status.completed": "เสร็จสิ้น",
+  "mobile.server.routines.zoneTime": "เวลา {city}",
   "mobile.server.threads.unsupported": "โฮสต์นี้ไม่รองรับเธรด อัปเดต OpenBot บนโฮสต์",
   "mobile.server.threads.agentLabel": "เริ่มเธรดกับ {name}",
   "mobile.server.threads.section.needsYou": "รอคุณ",

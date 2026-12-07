@@ -195,6 +195,18 @@ function routineSummary(routine: RoutineRecord, completed: boolean, text: Mobile
   } else if (draft.kind === "daily" || draft.kind === "monthly") {
     parts.push(clock(draft.time));
   }
+  const city = schedule.kind === "hourly" || schedule.kind === "interval" ? undefined : otherZoneCity(routine.timezone);
+  if (city) parts.push(t("mobile.server.routines.zoneTime", { city }));
   if (completed) parts.unshift(t("mobile.server.routines.status.completed"));
   return parts.join(" · ");
+}
+
+function otherZoneCity(timeZone: string): string | undefined {
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone });
+  } catch {
+    return undefined;
+  }
+  if (timeZone === Intl.DateTimeFormat().resolvedOptions().timeZone) return undefined;
+  return (timeZone.split("/").at(-1) ?? timeZone).replaceAll("_", " ");
 }
