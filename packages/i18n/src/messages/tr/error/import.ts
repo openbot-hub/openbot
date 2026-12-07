@@ -52,7 +52,7 @@ export const messages = {
   "error.import.onlyFullPaths":
     "Dışa aktarmadaki tüm dosya adları tam bilgisayar yolları olduğu için hiçbir şey içe aktarılamaz. Dışa aktarmayı OpenBot dışa aktarma ajanıyla yeniden yapın.",
   "error.import.transferFoldersLeftOut":
-    "node_modules, .venv ve .git gibi klasörler çalışma alanı dosyalarının dışında bırakılır. Bir araç bunları yeniden oluşturabilir.",
+    "node_modules, .venv ve .git gibi klasörler çalışma alanı dosyalarının dışında bırakılır.",
   "error.import.empty": "Dışa aktarılan içerik boş.",
   "error.import.remoteZipTooLarge":
     "Katılınan bir sunucuya içe aktarmak için dışa aktarım 100 MB altında bir .zip olmalı.",

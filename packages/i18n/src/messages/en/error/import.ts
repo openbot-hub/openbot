@@ -51,7 +51,7 @@ export const messages = defineMessages("error.import", {
   "error.import.onlyFullPaths":
     "All file names in the export are full computer paths, so nothing can be imported. Make the export again with the OpenBot export agent.",
   "error.import.transferFoldersLeftOut":
-    "Folders such as node_modules, .venv and .git are left out of the workspace files. A tool can make them again.",
+    "Folders such as node_modules, .venv and .git are left out of the workspace files.",
   "error.import.empty": "The export is empty.",
   "error.import.remoteZipTooLarge": "To import into a joined server, the export must be a .zip under 100 MB.",
   "error.import.hostBusy": "The server is reading other exports. Try again in a few minutes.",

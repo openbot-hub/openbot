@@ -53,7 +53,7 @@ export const messages = {
   "error.import.onlyFullPaths":
     "エクスポート内のすべてのファイル名がコンピューターの完全なパスのため、何もインポートできません。OpenBot のエクスポートエージェントでもう一度エクスポートしてください。",
   "error.import.transferFoldersLeftOut":
-    "node_modules、.venv、.git などのフォルダーはワークスペースのファイルから除外されます。ツールで再作成できます。",
+    "node_modules、.venv、.git などのフォルダーはワークスペースのファイルから除外されます。",
   "error.import.empty": "エクスポートが空です。",
   "error.import.remoteZipTooLarge":
     "参加しているサーバーにインポートするには、エクスポートは 100 MB 未満の .zip である必要があります。",

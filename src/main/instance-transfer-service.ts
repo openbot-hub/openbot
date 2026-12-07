@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
@@ -203,8 +204,6 @@ const WORKSPACE_SKIPPED = [".openbot", ...MANAGED_SKILL_FOLDERS];
 const REBUILDABLE_FOLDERS = new Set([
   ".git",
   "node_modules",
-  ".venv",
-  "venv",
   "__pycache__",
   ".pytest_cache",
   ".mypy_cache",
@@ -212,6 +211,7 @@ const REBUILDABLE_FOLDERS = new Set([
   ".tox",
   ".nox",
 ]);
+const VIRTUAL_ENVIRONMENT_FOLDERS = new Set([".venv", "venv"]);
 const AVATAR_EXTENSIONS: Record<AvatarImageInput["mimeType"], string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -379,17 +379,23 @@ export class InstanceTransferService {
   readonly summary = Effect.fn("InstanceTransfer.summary")(function* (
     this: InstanceTransferService,
   ): Effect.fn.Return<InstanceTransferSummary, ArchiveOperationError> {
-    if (this.#summaryRead) return yield* Deferred.await(this.#summaryRead);
-    const read = Deferred.makeUnsafe<InstanceTransferSummary, ArchiveOperationError>();
-    this.#summaryRead = read;
-    return yield* this.#readSummary().pipe(
-      Effect.onExit((exit) =>
-        Effect.sync(() => {
-          if (this.#summaryRead === read) this.#summaryRead = null;
-          Deferred.doneUnsafe(read, exit);
-        }),
-      ),
-    );
+    let read = this.#summaryRead;
+    if (!read) {
+      const started = Deferred.makeUnsafe<InstanceTransferSummary, ArchiveOperationError>();
+      read = started;
+      this.#summaryRead = started;
+      yield* Effect.forkDetach(
+        this.#readSummary().pipe(
+          Effect.onExit((exit) =>
+            Effect.sync(() => {
+              if (this.#summaryRead === started) this.#summaryRead = null;
+              Deferred.doneUnsafe(started, exit);
+            }),
+          ),
+        ),
+      );
+    }
+    return yield* Deferred.await(read);
   }).bind(this);
 
   readonly #readSummary = Effect.fn("InstanceTransfer.readSummary")(function* (
@@ -1997,9 +2003,9 @@ const workspaceFiles = Effect.fn("InstanceTransfer.workspaceFiles")(function* (
   owner: string,
 ): Effect.fn.Return<{ files: FileEntry[]; leftOut: boolean }, ArchiveOperationError> {
   let leftOut = false;
-  const files = yield* walk(root, fileLabel(owner, root), (name) => {
+  const files = yield* walk(root, fileLabel(owner, root), (name, path, directory) => {
     if (isWorkspaceSkipped(name)) return true;
-    if (!REBUILDABLE_FOLDERS.has(name.slice(name.lastIndexOf("/") + 1))) return false;
+    if (!directory || !isRebuildableFolder(name.slice(name.lastIndexOf("/") + 1).toLowerCase(), path)) return false;
     leftOut = true;
     return true;
   });
@@ -2014,6 +2020,12 @@ function unreadablePath(label: (path: string) => string, path: string, cause: un
   return archiveFailure(unreadableTransferFile(label(path), cause));
 }
 
+function isRebuildableFolder(folder: string, path: string): boolean {
+  return (
+    REBUILDABLE_FOLDERS.has(folder) || (VIRTUAL_ENVIRONMENT_FOLDERS.has(folder) && existsSync(join(path, "pyvenv.cfg")))
+  );
+}
+
 function isWorkspaceSkipped(name: string): boolean {
   const lower = name.toLowerCase();
   return WORKSPACE_SKIPPED.some((skipped) => lower === skipped || lower.startsWith(`${skipped}/`));
@@ -2022,7 +2034,7 @@ function isWorkspaceSkipped(name: string): boolean {
 const walk = Effect.fn("InstanceTransfer.walk")(function* (
   root: string,
   label: (path: string) => string,
-  skip: (name: string) => boolean = () => false,
+  skip: (name: string, path: string, directory: boolean) => boolean = () => false,
 ): Effect.fn.Return<FileEntry[], ArchiveOperationError> {
   const files: FileEntry[] = [];
   const pending = [root];
@@ -2036,7 +2048,7 @@ const walk = Effect.fn("InstanceTransfer.walk")(function* (
     for (const entry of listed.success) {
       const path = join(directory, entry.name);
       const name = relative(root, path).split(sep).join("/");
-      if (skip(name) || isUnsafeArchivePath(name)) continue;
+      if (skip(name, path, entry.isDirectory()) || isUnsafeArchivePath(name)) continue;
       if (entry.isDirectory()) pending.push(path);
       else if (entry.isFile()) {
         const info = yield* Effect.result(archiveCall(() => lstat(path)));

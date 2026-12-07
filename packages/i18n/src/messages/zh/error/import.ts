@@ -47,8 +47,7 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "导出中的所有文件名都是完整的电脑路径，因此无法导入任何内容。请使用 OpenBot 导出助手重新导出。",
-  "error.import.transferFoldersLeftOut":
-    "node_modules、.venv 和 .git 等文件夹不会包含在工作区文件中，工具可以重新生成它们。",
+  "error.import.transferFoldersLeftOut": "node_modules、.venv 和 .git 等文件夹不会包含在工作区文件中。",
   "error.import.empty": "该导出文件是空的。",
   "error.import.remoteZipTooLarge": "要导入到已加入的服务器，导出文件必须是 100 MB 以内的 .zip。",
   "error.import.hostBusy": "该服务器正在读取其他导出文件。请几分钟后再试。",

@@ -54,7 +54,7 @@ export const messages = {
   "error.import.onlyFullPaths":
     "Alle bestandsnamen in de export zijn volledige computerpaden, dus er kan niets worden geïmporteerd. Maak de export opnieuw met de OpenBot-exportagent.",
   "error.import.transferFoldersLeftOut":
-    "Mappen zoals node_modules, .venv en .git worden weggelaten uit de werkruimtebestanden. Een tool kan ze opnieuw maken.",
+    "Mappen zoals node_modules, .venv en .git worden weggelaten uit de werkruimtebestanden.",
   "error.import.empty": "De export is leeg.",
   "error.import.remoteZipTooLarge":
     "Om te importeren in een server waaraan je deelneemt, moet de export een .zip van minder dan 100 MB zijn.",
