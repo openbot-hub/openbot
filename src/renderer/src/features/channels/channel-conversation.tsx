@@ -299,6 +299,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
         tasks: current.tasks,
         agents: channels.agents(),
         name: (id) => (id ? agentName(id) : t("sidebar.section.unassigned")),
+        usageLimits: env.usageLimits?.(),
       });
     },
     stopAwaitingReply: (taskId) => {
