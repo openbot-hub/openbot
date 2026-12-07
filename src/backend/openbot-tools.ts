@@ -127,13 +127,13 @@ interface OpenBotToolDefinition {
 
 const VISUAL_PAGE_RULES = [
   "One HTML document, inline CSS and scripts. With remote content off, scripts and CDN/http(s) loads wait for Run page. No local paths, cookies, storage or popups. Web links open externally.",
-  "Fluid reply width (360px on phones), transparent html/body, no outer card or banner. Use fixed px chart heights and natural page height, never 100vh or 100% height. Edges clip: use borders, not outlines or shadows.",
-  "Theme on :root, body font/color supplied: --background (transparent), --foreground, --muted-foreground, --muted, --card, --card-foreground, --border, --accent, --destructive, --success, --chart-1 to --chart-8, --radius, --font-sans, --font-mono.",
+  "Fluid reply width (360px on phones), transparent html/body, no outer card or banner. Fixed px chart heights, natural page height, never 100vh or 100%. Edges clip: use borders, not outlines or shadows.",
+  "Theme on :root, body font/color set: --background (transparent), --foreground, --muted-foreground, --muted, --card, --card-foreground, --border, --accent, --destructive, --success, --chart-1 to --chart-8, --radius, --font-sans, --font-mono.",
 ].join(" ");
 
 const VISUAL_PAGE_ACTIONS = [
-  "On click, openbotPage.sendMessage(text) drafts a message for the user to send.",
-  `openbotPage.setContext(text) on click quotes state with the next message (max ${CHAT_VISUAL_CONTEXT_LIMIT} characters, empty clears). Check window.openbotPage first: mobile runs scripts without it. Full screen and image zoom are built in.`,
+  "On click, openbotPage.sendMessage(text) drafts a message for the user to send, openbotPage.copyText(text) copies (navigator.clipboard fails),",
+  `openbotPage.setContext(text) quotes state with the next message (max ${CHAT_VISUAL_CONTEXT_LIMIT} characters, empty clears). Check each exists: mobile and old apps lack it. Full screen and image zoom are built in.`,
 ].join(" ");
 
 const userComputerToolShape = {
