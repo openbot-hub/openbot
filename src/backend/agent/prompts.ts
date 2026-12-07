@@ -1299,6 +1299,9 @@ function completedTakeoverNext(
   return clearedCode ? clearedCodeNext(clearedCode) : "Take a fresh snapshot and continue the task.";
 }
 
+const SECURE_SUBMIT_PAGE_ALERT =
+  "After the submit, the page showed an alert and OpenBot pressed OK. It can say that the sign-in failed: read it, take a fresh snapshot, and tell the user before you try again. Alert text: ";
+
 export function browserTakeoverResult(
   decision: RespondToBrowserTakeoverInput["decision"],
   vault?: string,
@@ -1309,6 +1312,7 @@ export function browserTakeoverResult(
   page: TakeoverPageChange = undefined,
   signInUnchecked = false,
   clearedCode?: ClearedSecretCode,
+  pageAlert?: string,
 ): DynamicToolResult {
   return {
     success: true,
@@ -1318,6 +1322,7 @@ export function browserTakeoverResult(
         text: JSON.stringify({
           status: decision === "complete" ? "completed" : "cancelled",
           ...browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, page, clearedCode),
+          ...(pageAlert === undefined ? {} : { pageAlert: `${SECURE_SUBMIT_PAGE_ALERT}${pageAlert}` }),
           ...(decision === "complete"
             ? { next: completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page) }
             : userCancelled
