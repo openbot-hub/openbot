@@ -1082,7 +1082,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       logger,
       hooks: {
         emitError: (code, error) => this.#emitError(code, error),
-        refreshAllAgentRuntimes: (timing) => this.#threads.refreshAllAgentRuntimes(timing),
+        refreshAllAgentRuntimes: (timing) =>
+          this.#threads.refreshAllAgentRuntimes(timing).pipe(Effect.andThen(this.#restartForRetiredMcpServers())),
         reloadMcpServers: () => this.#providers.reloadMcpServers(),
         refreshChatsWithOtherTools: (config, tested) => this.#threads.refreshChatsWithOtherTools(config, tested),
         googleAppsStopped: (agentId, stop) => this.#tools.postGoogleAppsStop(agentId, stop),
@@ -3958,7 +3959,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   refreshAllAgentRuntimes(timing: RuntimeRefreshTiming): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#threads.refreshAllAgentRuntimes(timing);
+    return this.#threads.refreshAllAgentRuntimes(timing).pipe(Effect.andThen(this.#restartForRetiredMcpServers()));
+  }
+
+  #restartForRetiredMcpServers(): Effect.Effect<void> {
+    return this.#providers
+      .restartForRetiredMcpServers()
+      .pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("A provider that keeps removed MCP servers did not restart.", toLogValue(failure.cause)),
+          ),
+        ),
+      );
   }
 
   testMcpServer(
