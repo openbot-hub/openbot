@@ -57,6 +57,8 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "Wszystkie nazwy plików w eksporcie to pełne ścieżki komputera, więc nie można nic zaimportować. Utwórz eksport ponownie za pomocą agenta eksportu OpenBot.",
+  "error.import.transferFoldersLeftOut":
+    "Foldery takie jak node_modules, .venv i .git są pomijane w plikach obszaru roboczego. Narzędzie może je utworzyć ponownie.",
   "error.import.empty": "Eksport jest pusty.",
   "error.import.remoteZipTooLarge":
     "Aby zaimportować na dołączony serwer, eksport musi być plikiem .zip poniżej 100 MB.",

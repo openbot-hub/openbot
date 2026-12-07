@@ -54,6 +54,8 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "Alle Dateinamen im Export sind vollständige Computerpfade, daher kann nichts importiert werden. Erstelle den Export erneut mit dem OpenBot-Export-Agenten.",
+  "error.import.transferFoldersLeftOut":
+    "Ordner wie node_modules, .venv und .git werden bei den Dateien der Arbeitsbereiche ausgelassen. Ein Tool kann sie neu erstellen.",
   "error.import.empty": "Der Export ist leer.",
   "error.import.remoteZipTooLarge":
     "Für den Import auf einen Server, dem du beigetreten bist, muss der Export eine .zip-Datei unter 100 MB sein.",
