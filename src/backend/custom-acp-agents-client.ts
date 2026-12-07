@@ -847,6 +847,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
               ...(response.hearsAudio ? { hearsAudio: true } : {}),
             });
             this.#lastModels.set(config.id, models);
+            this.#missingProgramsShown.delete(missingProgramKey(config));
             return models;
           }),
         ),
@@ -863,7 +864,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
 
   #firstMissingProgramNotice(config: CustomAgentConfig, text: string): boolean {
     if (!matchingSourceKeys(text).includes("error.provider.customAgentProgramMissing")) return true;
-    const key = `${config.id}\0${config.command}`;
+    const key = missingProgramKey(config);
     if (this.#missingProgramsShown.has(key)) return false;
     this.#missingProgramsShown.add(key);
     return true;
@@ -884,6 +885,10 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
       return reason;
     return sourceText("error.provider.customAgentModelsNotListed", { agent: config.name, reason });
   }
+}
+
+function missingProgramKey(config: CustomAgentConfig): string {
+  return `${config.id}\0${config.command}`;
 }
 
 function routedModels(
