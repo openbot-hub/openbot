@@ -3371,7 +3371,12 @@ export class ProviderRuntime implements ProviderPort {
       const own = this.#ownProcessFor(agent);
       const current = this.#confined.get(agent.id);
       const key = own ? this.#confinedKey(provider, own) : null;
-      if (current && current.key === key && !(yield* this.#mustReplace(current.client))) {
+      if (
+        current &&
+        current.key === key &&
+        !(yield* this.#mustReplace(current.client)) &&
+        !this.#confinedHoldsRetiredMcpServers(agent.id, current.client)
+      ) {
         current.lastUsed = Date.now();
         return current.client;
       }
@@ -3526,7 +3531,13 @@ export class ProviderRuntime implements ProviderPort {
   ) {
     for (const [provider, client] of [...this.#clients])
       if (client.holdsRetiredMcpServers?.() === true) yield* this.restartProviderWhenIdle(provider);
+    for (const [agentId, confined] of [...this.#confined])
+      if (this.#confinedHoldsRetiredMcpServers(agentId, confined.client)) yield* this.#stopConfined(agentId, confined);
   }).bind(this);
+
+  #confinedHoldsRetiredMcpServers(agentId: string, client: AgentClient): boolean {
+    return client.holdsRetiredMcpServers?.() === true && !this.#hooks.isAgentBusy(agentId);
+  }
 
   readonly #restartWhenIdle = Effect.fn("ProviderRuntime.restartWhenIdle")(function* (
     this: ProviderRuntime,
