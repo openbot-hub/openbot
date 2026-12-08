@@ -135,6 +135,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "請求標頭名稱太長。",
   "error.provider.headerNameDuplicate": "有兩個請求標頭使用了相同的名稱。",
   "error.provider.headerValueInvalid": "請求標頭的值缺失或太長。",
+  "error.provider.headerValueCharacter": "請求標頭的值含有 HTTP 不允許的字元。",
   "error.provider.headerValueMissing": "請填寫請求標頭 {name} 的值。",
   "error.provider.apiKeyTooLong": "API 金鑰太長。",
   "error.provider.localOnly": "供應商只能在執行這些助手的電腦上更改。",

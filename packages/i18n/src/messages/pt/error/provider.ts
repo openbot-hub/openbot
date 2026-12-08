@@ -153,6 +153,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "Um nome de cabeçalho é longo demais.",
   "error.provider.headerNameDuplicate": "Há dois cabeçalhos com o mesmo nome.",
   "error.provider.headerValueInvalid": "Um valor de cabeçalho está ausente ou é longo demais.",
+  "error.provider.headerValueCharacter": "Um valor de cabeçalho tem um caractere que o HTTP não permite.",
   "error.provider.headerValueMissing": "Digite um valor para o cabeçalho {name}.",
   "error.provider.apiKeyTooLong": "A chave de API é longa demais.",
   "error.provider.localOnly": "Os provedores só podem ser alterados no computador em que os agentes rodam.",

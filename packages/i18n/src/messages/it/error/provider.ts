@@ -156,6 +156,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "Il nome di un'intestazione è troppo lungo.",
   "error.provider.headerNameDuplicate": "Due intestazioni hanno lo stesso nome.",
   "error.provider.headerValueInvalid": "Il valore di un'intestazione manca o è troppo lungo.",
+  "error.provider.headerValueCharacter": "Il valore di un'intestazione contiene un carattere non consentito da HTTP.",
   "error.provider.headerValueMissing": "Inserisci un valore per l'header {name}.",
   "error.provider.apiKeyTooLong": "La chiave API ha una lunghezza eccessiva.",
   "error.provider.localOnly": "Puoi modificare i provider solo sul computer su cui girano gli agenti.",

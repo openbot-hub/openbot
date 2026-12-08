@@ -134,6 +134,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "请求头名称太长。",
   "error.provider.headerNameDuplicate": "有两个请求头使用了相同的名称。",
   "error.provider.headerValueInvalid": "请求头的值缺失或太长。",
+  "error.provider.headerValueCharacter": "请求头的值含有 HTTP 不允许的字符。",
   "error.provider.headerValueMissing": "请填写请求头 {name} 的值。",
   "error.provider.apiKeyTooLong": "API 密钥太长。",
   "error.provider.localOnly": "服务商只能在运行这些助手的电脑上更改。",

@@ -152,6 +152,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "Nama header terlalu panjang.",
   "error.provider.headerNameDuplicate": "Dua header memiliki nama yang sama.",
   "error.provider.headerValueInvalid": "Nilai header tidak ada atau terlalu panjang.",
+  "error.provider.headerValueCharacter": "Nilai header berisi karakter yang tidak diizinkan HTTP.",
   "error.provider.headerValueMissing": "Header {name} memerlukan nilai.",
   "error.provider.apiKeyTooLong": "Kunci API terlalu panjang.",
   "error.provider.localOnly": "Penyedia hanya dapat diubah di komputer yang menjalankan agen.",
