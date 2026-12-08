@@ -36,11 +36,12 @@ export function createWebConversationView(options: {
   thread: () => ConversationSnapshot | null | undefined;
 }) {
   const { workspace, remoteAgentAdmin } = options;
-  const approval = createMemo(() =>
-    workspace.state.approvals.find(
+  const approvals = createMemo(() =>
+    workspace.state.approvals.filter(
       (item) => item.agentId === workspace.state.selectedId && item.threadId === workspace.selected()?.threadId,
     ),
   );
+  const approval = createMemo(() => approvals()[0]);
   const alwaysAllowApproval = createMemo(() => {
     const agent = workspace.selected();
     const item = approval();
@@ -169,6 +170,7 @@ export function createWebConversationView(options: {
   }
   return {
     approval,
+    approvals,
     alwaysAllowApproval,
     allowForRequestApproval,
     prompt,

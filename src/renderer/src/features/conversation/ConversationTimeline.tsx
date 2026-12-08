@@ -80,6 +80,7 @@ import {
   toggleSpokenReply,
 } from "../speech/speech-replies";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
+import { createApprovalProgress } from "./approval-progress";
 import { ChatVisualReply, shownVisualReply } from "./ChatVisualReply";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
@@ -490,6 +491,10 @@ export function ConversationTimeline() {
       return found ?? (answeredApproval() === approval ? last : undefined);
     };
   };
+  const approvalProgress = createApprovalProgress(
+    () => props.approval,
+    () => props.threadApprovals,
+  );
   const approvalCard = (approval: AgentApproval) => (
     <ApprovalCard
       approval={approval}
@@ -500,6 +505,7 @@ export function ConversationTimeline() {
       onAlwaysAllow={props.onAlwaysAllowApproval}
       onAllowForRequest={props.onAllowForRequestApproval}
       media={props.mediaApproval}
+      mediaProgress={approval === props.approval ? approvalProgress() : undefined}
       onHold={holdAnswered(approval)}
     />
   );

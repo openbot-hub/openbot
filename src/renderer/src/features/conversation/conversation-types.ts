@@ -205,6 +205,7 @@ export interface ConversationProps {
   prompt: Extract<AgentEvent, { type: "prompt" }> | undefined;
   promptUiBlock?: AgentMessage["uiBlock"];
   approval: Extract<AgentEvent, { type: "approval" }>["approval"] | undefined;
+  threadApprovals?: readonly AgentApproval[] | undefined;
   usageLimitAsk?: UsageLimitAskCardProps | undefined;
   usageLimited?: ((choice: AgentModelChoice) => boolean) | undefined;
   providerFailed?: ((choice: AgentModelChoice) => boolean) | undefined;

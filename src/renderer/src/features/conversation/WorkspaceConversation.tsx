@@ -247,6 +247,12 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     const agent = activeAgent();
     return agent ? approvalOfThread(agent.id, agent.threadId) : undefined;
   });
+  const activeThreadApprovals = createMemo(() => {
+    const agent = activeAgent();
+    return agent
+      ? approvals().filter((approval) => approval.agentId === agent.id && approval.threadId === agent.threadId)
+      : [];
+  });
 
   const remoteAgentAdmin = createRemoteAgentAdmin(() => {
     const server = activeServer();
@@ -619,6 +625,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         prompt={activePrompt()}
         promptUiBlock={activePromptUiBlock()}
         approval={activeApproval()}
+        threadApprovals={activeThreadApprovals()}
         usageLimitAsk={usageLimitAsk()}
         usageLimited={usageLimitsShown() ? usageLimited : undefined}
         providerFailed={usageLimitsShown() ? providerFailed : undefined}
