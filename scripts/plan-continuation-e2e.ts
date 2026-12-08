@@ -2710,6 +2710,66 @@ try {
     return { checks: ran.length };
   });
 
+  await check("a report of a task that waits for an event does not continue the request", async () => {
+    const lead = await createAgent("Dispatcher");
+    const routine = current.service.createRoutine(
+      {
+        agentId: lead.id,
+        name: "Job done",
+        instruction: "Report the job result.",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "custom", expression: "0 * * * *" },
+      },
+      { recordConversationEvent: false },
+    );
+    const mark = loggedTurns().length;
+    const checks = loggedChecks().length;
+    const waiting = `The job runs. I wait for it. ${plan(...checksJobAgain(4))}`;
+    const id = await send(
+      lead.id,
+      `Run the long job in a task. ${verdicts({ verdict: "waiting" })} ${plan({
+        steps: [],
+        answer: "The job runs in a task.",
+        calls: [
+          {
+            tool: "start_task",
+            arguments: {
+              title: "Long job",
+              brief: plan({
+                steps: [],
+                commands: ["start job"],
+                calls: [{ tool: "await_event", arguments: { note: "Wait for the job.", routineId: routine.id } }],
+                answer: waiting,
+              }),
+            },
+          },
+        ],
+      })}`,
+    );
+    assert.equal(await settled(id), "completed");
+    const leadThread = turnsSince(mark).find((turn) => turn.text.includes("Run the long job"))?.threadId;
+    await waitFor("the lead's turn on the task report", () =>
+      chatMessages(lead.id).some((message) => message.text.startsWith("The job still runs.")),
+    );
+    await waitFor("the queue to end", () =>
+      current.service.listQueue(lead.id).deliveries.every((delivery) => ended(delivery.status)),
+    );
+    assert.equal(current.service.listWaits(lead.id).waits.length, 1, "The task keeps its wait open.");
+    assert.deepEqual(
+      turnsSince(mark)
+        .filter((turn) => turn.threadId === leadThread)
+        .map((turn) => turn.note),
+      [false, false],
+      "The main chat does not continue while its task waits.",
+    );
+    const reportCheck = loggedChecks()
+      .slice(checks)
+      .find((entry) => entry.text.includes("<task-reports>"));
+    assert.ok(reportCheck?.text.includes("the event that the agent waits for"), "The check can answer waiting.");
+    return { checks: loggedChecks().length - checks };
+  });
+
   await check("open plan steps of another request in a chat with an open wait still continue", async () => {
     const agent = await createAgent("Drafter");
     const first = await send(agent.id, `Run the job. ${await openJobWait(agent.id)}`);

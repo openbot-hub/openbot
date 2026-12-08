@@ -424,7 +424,8 @@ export class AgentTasks implements TaskLanes {
 
   isSideThread(agentId: string, taskId: string): boolean {
     const task = this.#store.task(taskId);
-    return task?.agentId === agentId && task.origin === "user" && task.routineId === null;
+    if (task?.agentId !== agentId) return false;
+    return isStartedTask(task) || (task.origin === "user" && task.routineId === null);
   }
 
   waitThread(agentId: string, taskId: string): AgentThreadRecord | null {
@@ -1388,6 +1389,12 @@ export class AgentTasks implements TaskLanes {
       if (task && !this.#finished(task)) return true;
     }
     return false;
+  }
+
+  briefedTaskIds(agentId: string, laneTaskId: string | null): string[] {
+    return [...this.#briefTurns].flatMap(([taskId, brief]) =>
+      brief.laneTaskId === laneTaskId && this.#startedBy(agentId, taskId) ? [taskId] : [],
+    );
   }
 
   #briefedIn(taskId: string, brief: TaskBrief): void {

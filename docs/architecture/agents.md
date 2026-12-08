@@ -885,8 +885,8 @@ Each side thread has the same Computer Use as the agent's chat when the agent ha
 [channels](channels-and-messaging.md)). A side thread and the chat of one agent can then drive the
 screen at the same time, as two agents can. The runs of a routine thread also keep the tools of
 the chat that side threads do not have: `OpenBotToolRouter` does not count a routine thread as an
-execution thread, so a run can call `await_event` and `start_task`. A side thread that the user
-opened can call `await_event` too, but not `start_task`. A thread that the agent started cannot. A wait keeps no thread column: `AgentWaits`
+execution thread, so a run can call `await_event` and `start_task`. A side thread, also one that the
+agent started, can call `await_event` too, but not `start_task`. A wait keeps no thread column: `AgentWaits`
 finds the side thread from the mailbox message of the wait's request. `RoutineScheduler` sends a run
 that names the wait to that side thread. It gives each other conversation with woken waits a
 separate continuation message (`#wakeInRequestChat`). That message continues the wait and does not run the routine task
@@ -1829,7 +1829,9 @@ plan step or a named next step. The check can answer "waiting", so a status ques
 look at the same job again. Work that does not need the event continues on a "continue" verdict. When the
 check gives no result, or the agent has no finish check, the step continues as in a chat with no wait. A
 teammate's reply to the request of the wait gets no such continuation. Retries after an empty answer and
-recovery after a dropped stream do not look at waits of other messages (#35323).
+recovery after a dropped stream do not look at waits of other messages (#35323). An open wait of a
+`start_task` task counts for the chat that started the task (`AgentTasks.briefedTaskIds`), because the task
+reports to that chat when its turn ends on the wait.
 
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked
 or waits for the user, the requester does not repeat that work or send the same request again; it
