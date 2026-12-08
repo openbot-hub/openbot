@@ -108,9 +108,10 @@ and is read as a Test run. The agent calls the
 `routine_no_update` tool, which the run prompt names, or the user asks in the routine task
 for an answer of only `[[no-update]]`. An answer of only `[SILENT]`, the Hermes Agent cron token
 that the Hermes import copies, is also the marker. Models often write a short sentence instead of an exact
-token, so the tool is the main path. After the tool, an Antigravity or Hermes agent, also a custom agent
-with the `hermes` command, is asked to answer only `[[no-update]]` outside a channel routine run: both
-refuse an empty answer and make the model try again (#14939, #18813). An agent can also run without
+token, so the tool is the main path. After the tool, an Antigravity, Hermes or Devin agent, also a custom agent
+with the `hermes` or `devin` command, is asked to answer only `[[no-update]]` outside a channel routine run:
+Antigravity and Hermes refuse an empty answer and make the model try again (#14939, #18813), and a Devin
+model does not end with no text and repeats a no-op step until OpenBot stops the turn (#25664). An agent can also run without
 OpenBot's tools, for example a custom agent that refuses MCP servers. So the prompt of a run that can end
 quiet also tells the agent to answer only `[[no-update]]` when it does not have the tool (#37954). When a next
 agent continues the routine, such an agent writes its full result instead, so the next agent gets it. There is no setting. The tool and the marker do not
