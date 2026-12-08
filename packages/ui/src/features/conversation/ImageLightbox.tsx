@@ -743,6 +743,13 @@ export function ImageLightbox(props: {
     return undefined;
   };
 
+  const showsOutside = (next: number, side: number) => {
+    if (slideOffset(next) !== undefined) return false;
+    const count = images().length;
+    const opposite = (index() - 2 * side + 2 * count) % count;
+    return opposite !== next || side === (direction() < 0 ? -1 : 1);
+  };
+
   const reveal = (shown: AttachmentSummary, element: HTMLImageElement) => {
     if (closing()) return;
     setLoaded((state) => {
@@ -1045,6 +1052,7 @@ export function ImageLightbox(props: {
                       side = direction() > 0 ? 1 : -1;
                     }
                     const next = (position() + side + count) % count;
+                    if (count > 2 && !showsOutside(next, side)) return;
                     const photo = images()[next];
                     if (photo && !failed[photo.id]) return { photo, side, next };
                   });
