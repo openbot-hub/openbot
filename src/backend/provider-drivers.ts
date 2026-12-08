@@ -1045,7 +1045,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       ),
     authState: (account) => ({ kind: "grok", email: account?.email ?? null }),
     validateAccount: () => undefined,
-    catalog: { partialListAtStart: true, relistAfterStart: true },
+    catalog: { partialListAtStart: true, relistAfterStart: true, relistWhileRunning: true },
   },
   {
     id: "opencode",
