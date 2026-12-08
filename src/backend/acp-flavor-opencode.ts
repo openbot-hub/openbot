@@ -286,6 +286,9 @@ function isToolLoopRefusal(error: unknown): boolean {
   return error instanceof RequestError && error.code === -32603 && TOOL_LOOP_REFUSED.test(error.message);
 }
 
+const OPENCODE_PROVIDER_OUTAGE =
+  /\binternal server error\b|\bservice unavailable\b|\bendpoint is unavailable\b|\bbad gateway\b|\bgateway time-?out\b|\boverloaded\b/iu;
+
 const OPENCODE_REQUEST_FAILURES = [
   [
     "error.provider.opencodeBilling",
@@ -296,7 +299,7 @@ const OPENCODE_REQUEST_FAILURES = [
   ["error.provider.opencodeModelUnavailable", /\bmodel[_ ]not[_ ]found\b|\bmodel_not_supported\b|不支持模型/iu],
   [
     "error.provider.opencodeProviderFailed",
-    /\binternal server error\b|\bservice unavailable\b|\bendpoint is unavailable\b|\bbad gateway\b|\bgateway time-?out\b|\boverloaded\b|\bupstream request failed\b/iu,
+    new RegExp(`${OPENCODE_PROVIDER_OUTAGE.source}|\\bupstream request failed\\b`, "iu"),
   ],
   [
     "error.provider.opencodeNetwork",
@@ -425,7 +428,10 @@ function isGenericOpenCodeRefusal(error: unknown, message: string, detail: strin
     error.code === -32603 &&
     isRecord(error.data) &&
     error.data.errorName === "provider.invalid-request" &&
-    (message === detail || sourceTextValues(message, "error.provider.opencodeProviderFailed") !== null)
+    (message === detail ||
+      (sourceTextValues(message, "error.provider.opencodeProviderFailed") !== null &&
+        !OPENCODE_PROVIDER_OUTAGE.test(error.message) &&
+        !NVIDIA_MODEL_DEGRADED.test(error.message)))
   );
 }
 
