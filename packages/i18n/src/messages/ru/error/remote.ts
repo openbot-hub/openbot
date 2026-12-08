@@ -9,6 +9,8 @@ export const messages = {
   "error.remote.controlSessionNotFound": "Сеанс удалённого управления не найден.",
   "error.remote.controlNotAllowed": "Владелец этого компьютера не разрешает вашей роли управлять им.",
   "error.remote.controlDeclined": "Человек за этим компьютером не разрешил удалённое управление.",
+  "error.remote.controlAskUnavailable":
+    "У этого сервера нет окна для вопроса, поэтому он не может спрашивать перед удалённым управлением.",
   "error.remote.testRuntimeUpdate":
     "Обновите среду выполнения удалённого рабочего стола для macOS, чтобы запустить эту проверку.",
   "error.remote.testOtherSessions": "Завершите другие сеансы удалённого рабочего стола, прежде чем начинать проверку.",

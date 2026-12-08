@@ -9,6 +9,8 @@ export const messages = {
   "error.remote.controlSessionNotFound": "Sesi kendali jarak jauh tidak ditemukan.",
   "error.remote.controlNotAllowed": "Pemilik komputer ini tidak mengizinkan peran Anda mengendalikannya.",
   "error.remote.controlDeclined": "Orang yang menggunakan komputer ini tidak mengizinkan kendali jarak jauh.",
+  "error.remote.controlAskUnavailable":
+    "Server ini tidak memiliki jendela untuk bertanya, jadi tidak dapat bertanya sebelum kendali jarak jauh.",
   "error.remote.testRuntimeUpdate": "Perbarui runtime desktop jarak jauh macOS untuk menjalankan uji ini.",
   "error.remote.testOtherSessions": "Akhiri sesi desktop jarak jauh lain sebelum memulai uji.",
   "error.remote.testPermissions": "Periksa izin dan sesi GUI di host sebelum memulai uji.",

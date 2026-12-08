@@ -9,6 +9,8 @@ export const messages = {
   "error.remote.controlSessionNotFound": "Não encontramos a sessão de controle remoto.",
   "error.remote.controlNotAllowed": "O proprietário deste computador não permite que sua função o controle.",
   "error.remote.controlDeclined": "A pessoa neste computador não permitiu o controle remoto.",
+  "error.remote.controlAskUnavailable":
+    "Este servidor não tem uma janela para perguntar, então não pode perguntar antes do controle remoto.",
   "error.remote.testRuntimeUpdate": "Atualize o runtime da área de trabalho remota do macOS para executar este teste.",
   "error.remote.testOtherSessions": "Encerre as outras sessões da área de trabalho remota antes de iniciar um teste.",
   "error.remote.testPermissions": "Verifique as permissões e a sessão gráfica no anfitrião antes de iniciar o teste.",
