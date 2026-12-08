@@ -297,9 +297,8 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
         draft.message =
           error instanceof Error ? error.message : t("extension.connection.offline", { server: target.name });
       });
-      const off = hostProblem(error) === "server_off";
-      if (off && choice === "chosen") reconnects.waitForServer(hostId);
-      return off ? "off" : "failed";
+      if (choice === "chosen" && !workspace()) reconnects.retryAfter(hostId, error);
+      return hostProblem(error) === "server_off" ? "off" : "failed";
     }
   }
 
