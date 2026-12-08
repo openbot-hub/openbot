@@ -665,6 +665,10 @@ export const messages = {
   "error.provider.acpSignInFailedReason": "Proses masuk tidak selesai: {reason}",
   "error.provider.acpSignInNetwork":
     "Proses masuk gagal menghubungi server penyedia. Periksa koneksi jaringan dan pengaturan DNS komputer yang menjalankan OpenBot, lalu coba lagi.",
+  "error.provider.cursorBrowserOpenFailed":
+    "Cursor gagal membuka halaman masuk di browser Anda. Pilih Masuk dengan kode untuk membuka halaman dari OpenBot, atau hubungkan dengan kunci API Cursor.",
+  "error.provider.cursorSignInUnfinished":
+    "Proses masuk Cursor tidak selesai. Coba lagi. Jika gagal lagi, pastikan VPN atau program antivirus tidak memblokir Cursor di komputer ini.",
   "error.provider.acpSignOutFailed": "Proses keluar tidak selesai.",
   "error.provider.acpSignOutFailedReason": "Proses keluar tidak selesai: {reason}",
   "error.provider.acpSignInMethodMissing":
