@@ -1,6 +1,6 @@
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
 import { isFreeOpencodeModel } from "@openbot/contracts/ipc";
-import { type SourceMessages, sourceText } from "@openbot/i18n/source";
+import { type SourceMessages, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { CauseCode } from "@openbot/telemetry";
 import { userErrorMessage } from "@openbot/user-errors";
@@ -419,6 +419,16 @@ function openCodeRequestFailure(
   return sourceText(key, { detail: shownFailureDetail(redact(reason)) });
 }
 
+function isGenericOpenCodeRefusal(error: unknown, message: string, detail: string): boolean {
+  return (
+    error instanceof RequestError &&
+    error.code === -32603 &&
+    isRecord(error.data) &&
+    error.data.errorName === "provider.invalid-request" &&
+    (message === detail || sourceTextValues(message, "error.provider.opencodeProviderFailed") !== null)
+  );
+}
+
 const OPENCODE_ERROR_CAUSES: Readonly<Record<string, CauseCode>> = {
   "provider.auth": "authentication",
   "provider.rate-limit": "rate_limit",
@@ -524,6 +534,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   planLimit: isOpenCodePlanLimit,
   continuesAfterWork: (error) =>
     error instanceof RequestError && isRecord(error.data) && error.data.errorName === "output-limit",
+  refusedRequest: isGenericOpenCodeRefusal,
   serverLost: isOpenCodeServerLost,
   startUnreachable: (error) =>
     isOpenCodeServerLost(error) ? sourceText("error.provider.opencodeLocalServiceBlocked") : null,
