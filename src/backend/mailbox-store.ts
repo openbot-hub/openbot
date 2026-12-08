@@ -3438,12 +3438,13 @@ export class MailboxStore {
     const teammateId = delivery.recipientAgentId;
     const requesterId = request.sender.agentId;
     const originAgentId = this.chainOriginAgentId(request.id);
+    const failedHandoff = outcome === "failed" && isPlainHandoff(request);
     if (
       requesterId === teammateId ||
       !agentExists(requesterId) ||
       !originAgentId ||
       originAgentId === teammateId ||
-      request.expectsReply === false ||
+      (request.expectsReply === false && !failedHandoff) ||
       this.hasReplyFrom(teammateId, request.id)
     )
       return null;
@@ -3455,26 +3456,29 @@ export class MailboxStore {
       sender: { kind: "agent", agentId: teammateId },
       ...(request.requesterIds ? { requesterIds: request.requesterIds } : {}),
       recipientAgentIds: [requesterId],
-      text: [
-        "Status: blocked",
-        workEvidence
-          ? `Result: OpenBot note, not written by this teammate: the teammate's turn failed after it did work, before the teammate sent a result. Part of the work can be done. ${reason}`
-          : outcome === "failed"
-            ? `Result: OpenBot note, not written by this teammate: the request failed before the teammate answered. ${reason}`
-            : steered
-              ? "Result: OpenBot note, not written by this teammate: the request went into a running turn of the teammate, and that turn ended before the teammate answered."
-              : "Result: OpenBot note, not written by this teammate: the teammate's turn stopped when OpenBot or its provider restarted, before the teammate answered. Part of the work can be done.",
-        `Evidence: ${workEvidence ? workEvidence.lines.join(" ") : "none"}`,
-        workEvidence
-          ? `Unblock: ${workEvidence.unblock}`
-          : outcome === "failed" && temporary
-            ? "Unblock: The failure can be temporary. Send the request again one time if you still need the result. If it fails again, tell the user."
-            : outcome === "failed"
-              ? "Unblock: The user must fix the cause, then ask for the request again."
-              : steered
-                ? "Unblock: Send the request again if you still need the result."
-                : "Unblock: Check what the teammate already did, then send the request again if you still need the result.",
-      ].join("\n"),
+      text:
+        failedHandoff && !workEvidence
+          ? failedHandoffNote(reason, temporary)
+          : [
+              "Status: blocked",
+              workEvidence
+                ? `Result: OpenBot note, not written by this teammate: the teammate's turn failed after it did work, before the teammate sent a result. Part of the work can be done. ${reason}`
+                : outcome === "failed"
+                  ? `Result: OpenBot note, not written by this teammate: the request failed before the teammate answered. ${reason}`
+                  : steered
+                    ? "Result: OpenBot note, not written by this teammate: the request went into a running turn of the teammate, and that turn ended before the teammate answered."
+                    : "Result: OpenBot note, not written by this teammate: the teammate's turn stopped when OpenBot or its provider restarted, before the teammate answered. Part of the work can be done.",
+              `Evidence: ${workEvidence ? workEvidence.lines.join(" ") : "none"}`,
+              workEvidence
+                ? `Unblock: ${workEvidence.unblock}`
+                : outcome === "failed" && temporary
+                  ? "Unblock: The failure can be temporary. Send the request again one time if you still need the result. If it fails again, tell the user."
+                  : outcome === "failed"
+                    ? "Unblock: The user must fix the cause, then ask for the request again."
+                    : steered
+                      ? "Unblock: Send the request again if you still need the result."
+                      : "Unblock: Check what the teammate already did, then send the request again if you still need the result.",
+            ].join("\n"),
       replyToMessageId: request.id,
       ...(taskId ? { taskId } : {}),
       expectsReply: false,
@@ -3742,7 +3746,19 @@ export class MailboxStore {
     if (!delivery) return false;
     const request = this.#messagesById().get(delivery.messageId);
     if (request?.sender.kind !== "agent" || request.channelId) return false;
-    return this.#answeredKeys().has(`${request.id}:${delivery.recipientAgentId}`);
+    if (!this.#answeredKeys().has(`${request.id}:${delivery.recipientAgentId}`)) return false;
+    return !isPlainHandoff(request) || this.#answeredBesideFailedNote(request.id, delivery.recipientAgentId);
+  }
+
+  #answeredBesideFailedNote(requestId: string, teammateId: string): boolean {
+    const failedNotes = this.#failedRequestNoteIds();
+    return this.#state.messages.some(
+      (message) =>
+        isAnswer(message) &&
+        message.replyToMessageId === requestId &&
+        message.sender.agentId === teammateId &&
+        !failedNotes.has(message.id),
+    );
   }
 
   cancel = Effect.fn("MailboxStore.cancel")(function* (
@@ -5839,6 +5855,27 @@ function isChatMessageFromPerson(message: StoredMessage): boolean {
     message.messaging === undefined &&
     message.messagingReturn === undefined
   );
+}
+
+function isPlainHandoff(message: StoredMessage): boolean {
+  return (
+    message.expectsReply === false &&
+    message.replyToMessageId === null &&
+    message.senderTaskId === undefined &&
+    message.messaging === undefined &&
+    message.messagingReturn === undefined
+  );
+}
+
+function failedHandoffNote(reason: string, temporary: boolean): string {
+  return [
+    "Status: blocked",
+    `Result: OpenBot note, not written by this teammate: your message did not run, so the teammate did not act on it. ${reason}`,
+    "Evidence: none",
+    temporary
+      ? "Unblock: The failure can be temporary. Send the message again one time if the work is still needed. If it fails again, tell the user."
+      : "Unblock: Tell the user. The user must fix the cause, then send the message again.",
+  ].join("\n");
 }
 
 function isAnswer(
