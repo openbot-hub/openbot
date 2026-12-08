@@ -5529,8 +5529,9 @@ export class TurnLifecycle {
             laneTaskId !== null &&
             this.#servesTeammateThread(agentId, laneTaskId) &&
             this.#hooks.userStoppedTask(laneTaskId, turnId);
+          const blocked = failureCause === "content_blocked";
           for (const { delivery } of deliveries)
-            yield* this.#answerFailedRequest(agentId, delivery.id, temporary, evidence, stoppedByUser);
+            yield* this.#answerFailedRequest(agentId, delivery.id, temporary, evidence, stoppedByUser, blocked);
           yield* this.#relayTaskResults(
             agentId,
             turnId,
@@ -6308,6 +6309,7 @@ export class TurnLifecycle {
     temporary: boolean,
     evidence: FailedTurnEvidence,
     stoppedByUser: boolean,
+    blocked: boolean,
   ): Effect.Effect<void> {
     return this.#mailbox
       .answerFailedRequest(
@@ -6318,6 +6320,7 @@ export class TurnLifecycle {
         temporary,
         evidence,
         stoppedByUser,
+        blocked,
       )
       .pipe(
         Effect.match({
