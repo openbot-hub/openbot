@@ -45,6 +45,10 @@ const UNREADABLE_TEXT = "[A WhatsApp message that OpenBot cannot read]";
 const SILENT_KINDS: ReadonlySet<string> = new Set([
   "messageContextInfo",
   "senderKeyDistributionMessage",
+  "fastRatchetKeySenderKeyDistributionMessage",
+  "albumMessage",
+  "secretEncryptedMessage",
+  "messageHistoryBundle",
   "reactionMessage",
   "encReactionMessage",
   "pollUpdateMessage",
@@ -558,7 +562,7 @@ function quoteOf(
         fromMe: false,
         ...(where.isGroup && contextInfo.participant ? { participant: contextInfo.participant } : {}),
       },
-      message: business ? mediaOf(business) : (contextInfo.quotedMessage ?? null),
+      message: business ? mediaOf(business) : quoted,
     });
   const names = files.length ? `(Attached files: ${files.map((file) => file.name).join(", ")})` : "";
   return {
