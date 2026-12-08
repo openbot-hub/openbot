@@ -8,6 +8,7 @@ import {
   agentSteersTurns,
   customAgentIdOfModel,
   isKnownAgentProvider,
+  providerRunsToolless,
 } from "@openbot/contracts/agent-providers";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { CREDIT_MEDIA_PREFERRED_MODELS } from "@openbot/contracts/credit-media";
@@ -4809,6 +4810,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       (input.model === null
         ? workflowProvider(starting, this.#preference(), this.getStatus().providers ?? [], this.#endpoints.available())
         : starting);
+    if (!providerRunsToolless(provider))
+      return yield* new ProfileGenerationFailed({
+        cause: new Error(sourceText("error.workflow.providerNoSteps", { provider: providerLabel(provider) })),
+      });
     yield* this.#providers.ensureProvider(provider);
     const models = this.#endpoints.available();
     const model =
