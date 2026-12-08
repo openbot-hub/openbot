@@ -2025,6 +2025,7 @@ const openbotApi: OpenBotDesktopApi = {
     configure: decodeHostStatus,
     updateIdentity: decodeHostStatus,
     rotateIdentityKey: decodeHostStatus,
+    startNewIdentity: decodeHostStatus,
     getPresence: decodeTeamPresenceSnapshot,
     start: decodeHostStatus,
     stop: decodeHostStatus,

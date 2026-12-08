@@ -521,6 +521,14 @@ export const messages = {
   "server.settings.hostKeyChangedDescription":
     "{date}. La chiave precedente e la nuova chiave hanno firmato questa modifica.",
   "server.settings.hostKeyOwnerOnly": "Solo il proprietario può cambiare la chiave del server.",
+  "server.settings.newServerTitle": "Rendilo un nuovo server",
+  "server.settings.newServerDescription":
+    "Usalo quando questo computer è stato copiato da un altro computer, ad esempio con Assistente Migrazione, e i due computer non vedono il server l'uno dell'altro.",
+  "server.settings.newServerAction": "Nuovo server",
+  "server.settings.newServerConfirmTitle": "Rendere questo computer un nuovo server?",
+  "server.settings.newServerConfirmDescription":
+    "Questo computer riceve una nuova identità di server. I suoi agenti, chat e file restano qui. Il vecchio server resta sull'altro computer con i suoi membri, inviti, crediti e link webhook. Invita di nuovo le persone per condividere il nuovo server.",
+  "server.settings.newServerDone": "Questo computer ora è un nuovo server",
   "server.settings.removeTitle": "Rimuovi server",
   "server.settings.removeDescription":
     "Elimina questo server dal servizio account per tutti i membri. Fallo quando il suo computer non è più disponibile.",
