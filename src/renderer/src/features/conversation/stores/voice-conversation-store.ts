@@ -6,14 +6,13 @@ import {
   type SpeechModelStatus,
   VOICE_AUDIO_LIMITS,
   VOICE_MODELS,
-  VOICE_STREAM_LIMITS,
   type VoiceModelId,
   type VoiceModelStatus,
 } from "@openbot/contracts/ipc";
 import { GOODBYE_LIMIT_MS, type VoiceCallEnding, voiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
-import { encodePcm16, isDigitallySilent, recordingToSamples, recordingToWav } from "@openbot/ui/voice-recording";
+import { isDigitallySilent, recordingToWav } from "@openbot/ui/voice-recording";
 import { createEffect, createStore, onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
 import { holdSpeech, releaseSpeech, speechReading } from "../../speech/speech-playback";
@@ -135,8 +134,8 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
   let turn: Turn | undefined;
   let preparation: "idle" | "loading" | "ready" = "idle";
   let releaseWhenListening = false;
-  let streamed = false;
   let cloud = false;
+  let elevenLabs = false;
   let turnEndSilenceMs: number = DEFAULT_SPEECH_SETTINGS.turnPauseMs;
   let step: VoiceConversationStep = "starting";
   let muted = false;
@@ -384,7 +383,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
       const selected = VOICE_MODELS.find((candidate) => candidate.id === settings.modelId);
       ownServer = server?.routes.dictation === true;
       cloud = !ownServer && selected?.kind === "cloud";
-      streamed = selected?.kind === "cloud" && selected.provider === "elevenlabs" && !ownServer;
+      elevenLabs = selected?.kind === "cloud" && selected.provider === "elevenlabs" && !ownServer;
       preparation = "ready";
       analytics.track("voice_conversation_action", {
         action: "start",
@@ -536,7 +535,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
   }
 
   function turnMaximumSeconds() {
-    return talk.holding() && !streamed ? VOICE_AUDIO_LIMITS.maximumSeconds : TURN_MAXIMUM_SECONDS;
+    return talk.holding() && !elevenLabs ? VOICE_AUDIO_LIMITS.maximumSeconds : TURN_MAXIMUM_SECONDS;
   }
 
   function record(current: Turn, recorder: MediaRecorder): void {
@@ -872,26 +871,8 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
   }
 
   async function transcribe(recording: Blob): Promise<string> {
-    const result = streamed
-      ? await transcribeStreamed(recording)
-      : await deps.voice.transcribe({ audio: await recordingToWav(recording) });
+    const result = await deps.voice.transcribe({ audio: await recordingToWav(recording) });
     return result.text.trim();
-  }
-
-  async function transcribeStreamed(recording: Blob): Promise<{ text: string }> {
-    const pcm = encodePcm16(await recordingToSamples(recording));
-    const { streamId } = await deps.voice.startStream();
-    try {
-      for (let offset = 0; offset < pcm.byteLength; offset += VOICE_STREAM_LIMITS.maximumChunkBytes)
-        await deps.voice.appendStream({
-          streamId,
-          pcm: pcm.slice(offset, offset + VOICE_STREAM_LIMITS.maximumChunkBytes),
-        });
-    } catch (error) {
-      void deps.voice.cancelStream({ streamId }).catch(() => {});
-      throw error;
-    }
-    return deps.voice.finishStream({ streamId });
   }
 
   function stopCapture(current: Turn): void {
