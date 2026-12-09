@@ -138,25 +138,16 @@ function VoiceConversationPane(pill: VoicePillPresence) {
       !codexKnownMissing(serverId, props.agentStatus.providers),
   );
   const [kind, setKind] = createSignal<VoiceConversationKind | null>(running);
-  const switchToOwnVoice = () => {
-    untrack(() => rememberCodexMissing(serverId, props.agentStatus.providers, props.onDownloadProvider));
-    setKind("transcribed");
-  };
+  const ownerId = untrack(() => conversationOwnerId(props));
+  const shownKind = (): VoiceConversationKind | null =>
+    ownerId && controller.voiceSessions.ownVoice(ownerId) ? "transcribed" : kind();
   if (!running)
     void chooseVoiceKind(server, codexReady, ports).then(setKind, () =>
       setKind(ports.codex ? "codex-live" : "transcribed"),
     );
   return (
-    <Show when={kind()} keyed>
-      {(next) => (
-        <VoiceConversation
-          kind={next}
-          ports={ports}
-          onCodexMissing={switchToOwnVoice}
-          open={pill.open}
-          onClosed={pill.onClosed}
-        />
-      )}
+    <Show when={shownKind()} keyed>
+      {(next) => <VoiceConversation kind={next} ports={ports} open={pill.open} onClosed={pill.onClosed} />}
     </Show>
   );
 }
@@ -189,9 +180,7 @@ interface VoicePillPresence {
   onClosed: () => void;
 }
 
-function VoiceConversation(
-  paneProps: VoicePillPresence & { kind: VoiceConversationKind; ports?: LivePorts; onCodexMissing?: () => void },
-) {
+function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversationKind; ports?: LivePorts }) {
   const controller = useConversationController();
   const { props, channel, startVoiceConversation, endVoiceConversation } = useConversationViewScope();
   const agentId = untrack(() => conversationOwnerId(props));
@@ -199,7 +188,12 @@ function VoiceConversation(
   const serverId = untrack(() => props.server?.id ?? LOCAL_SERVER_ID);
   const kind = untrack(() => paneProps.kind);
   const ports = untrack(() => paneProps.ports);
-  const onCodexMissing = untrack(() => paneProps.onCodexMissing);
+  const providers = untrack(() => props.agentStatus.providers);
+  const downloadProvider = untrack(() => props.onDownloadProvider);
+  const switchToOwnVoice = () => {
+    rememberCodexMissing(serverId, providers, downloadProvider);
+    controller.voiceSessions.switchToOwnVoice(agentId);
+  };
   const pillAgent = () => (channel ? channel.voiceAgent() : props.agent);
   const live = {
     agentId,
@@ -209,7 +203,9 @@ function VoiceConversation(
   };
   const conversation = controller.voiceSessions.open(agentId, kind, () => {
     if (kind === "codex-live")
-      return createCodexLiveConversation(ports?.codex ? { ...live, port: ports.codex } : { ...live, onCodexMissing });
+      return createCodexLiveConversation(
+        ports?.codex ? { ...live, port: ports.codex } : { ...live, onCodexMissing: switchToOwnVoice },
+      );
     if (kind === "gemini-live")
       return createGeminiLiveConversation({ ...live, ...(ports?.gemini ? { port: ports.gemini } : {}) });
     return startVoiceConversation(agentId);

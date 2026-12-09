@@ -237,9 +237,13 @@ export function createCodexLiveConversation(
       setStep("listening");
     } catch (error) {
       if (disposed) return;
+      if (deps.onCodexMissing && isCodexMissing(error)) {
+        fail(null);
+        deps.onCodexMissing();
+        return;
+      }
       const { t, errorMessage } = currentText();
       fail(errorMessage(error, t("conversation.voice.error")));
-      if (isCodexMissing(error)) deps.onCodexMissing?.();
     }
   }
 
