@@ -167,6 +167,8 @@ export const messages = {
   "error.backend.routineProviderFailures":
     "「{name}」最近三次定時執行時，向供應商傳送的請求均失敗。計劃仍處於啟用狀態。請檢查執行歷史記錄和智慧體的模型。",
   "error.backend.routineRunFailedNoReason": "執行因錯誤而停止，但沒有收到原因。開啟這次執行，檢視智慧體做了什麼。",
+  "error.backend.routineRunNotStarted":
+    "OpenBot 無法開啟智慧體的資料夾，因此這次執行沒有開始。OpenBot 會在下一個計劃時間再試一次。",
   "error.backend.turnNotStarted": "供應商沒有開始這一輪。",
   "error.backend.turnStartUnconfirmed":
     "{provider} 未及時確認已開始處理這條訊息。為避免重複執行，OpenBot 不會再次傳送。OpenBot 最多等待 5 分鐘讓智慧體開始。",

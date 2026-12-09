@@ -207,6 +207,8 @@ export const messages = {
     "「{name}」の直近 3 回の定期実行でプロバイダーへのリクエストが失敗しました。スケジュールは有効なままです。実行履歴とエージェントのモデルを確認してください。",
   "error.backend.routineRunFailedNoReason":
     "実行はエラーで停止しましたが、理由は届いていません。実行を開いて、エージェントが何をしたかを確認してください。",
+  "error.backend.routineRunNotStarted":
+    "OpenBot はエージェントのフォルダーを開けなかったため、この実行は開始されませんでした。次の予定時刻にもう一度試します。",
   "error.backend.turnNotStarted": "プロバイダーはこのターンを開始しませんでした。",
   "error.backend.turnStartUnconfirmed":
     "{provider} はこのメッセージを開始したことを時間内に確認しませんでした。作業が二重に実行されないように、OpenBot はメッセージを再送信しません。OpenBot はエージェントが開始するまで最大 5 分待ちます。",

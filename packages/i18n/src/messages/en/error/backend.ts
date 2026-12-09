@@ -189,6 +189,8 @@ export const messages = defineMessages("error.backend", {
     "Provider requests failed in the last three scheduled runs of “{name}”. The schedule is still active. Check the run history and the agent’s model.",
   "error.backend.routineRunFailedNoReason":
     "The run stopped with an error, but no reason came with it. Open the run to see what the agent did.",
+  "error.backend.routineRunNotStarted":
+    "OpenBot could not open the agent's folder, so this run did not start. OpenBot tries again at the next scheduled time.",
   "error.backend.turnNotStarted": "The provider did not start this turn.",
   "error.backend.turnStartUnconfirmed":
     "{provider} did not confirm in time that it started this message. OpenBot does not send it again, so the work does not run twice. OpenBot waits up to 5 minutes for the agent to start.",
