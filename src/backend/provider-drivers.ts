@@ -1101,7 +1101,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     accounts: {
       keyEnvironment: (key) => ({ [OPENCODE_ACCOUNT_KEY_VARIABLE]: key }),
       checkKey: checkOpenCodeGoKey,
-      readPlanUsage: (key) => readOpenCodeGoUsage(key),
+      readPlanUsage: (key) => readOpenCodeGoUsage(key, process.env),
       keyCoversSomeModels: true,
     },
     createClient: (cli, timeout, context, confinement) =>
@@ -1203,7 +1203,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         readRateLimits: () =>
           (context.accountEnvironment && !openCodeGoKey(context)
             ? Effect.succeed(NO_OPENCODE_USAGE)
-            : readOpenCodeGoUsage(openCodeGoKey(context))
+            : readOpenCodeGoUsage(openCodeGoKey(context), { ...process.env, ...context.agentEnvironment?.() })
           ).pipe(Effect.mapError((failure) => providerFailure(failure.cause))),
         steer: steerAcpSession,
         steers: acpSessionSteers,
@@ -1361,7 +1361,9 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           ? { savedKeyRefusedMessage: () => sourceText("error.provider.accountKeyRefused", { provider: "Cursor" }) }
           : {
               readRateLimits: () =>
-                readCursorUsage().pipe(Effect.mapError((failure) => providerFailure(failure.cause))),
+                readCursorUsage({ ...process.env, ...context.agentEnvironment?.() }).pipe(
+                  Effect.mapError((failure) => providerFailure(failure.cause)),
+                ),
             }),
         servesModel: context.servesModel,
         mcpServers: context.mcpServers,
