@@ -27,18 +27,31 @@ const browserExecutable = option("browser-executable");
 const MARKER = "sunshine-software-encoder";
 const NO_PICTURE_TEXT = sourceText("error.remote.noPictureSwitchEncoder");
 const TOO_SLOW_TEXT = sourceText("error.remote.streamTooSlowLowerQuality");
+const NO_KEY_FRAME_TEXT = "ConnectionTerminated with code -101";
 const UNUSED_PATHS: RemoteDesktopRuntimePaths = {
   sunshine: "/nonexistent/sunshine",
   moonlightWebServer: "/nonexistent/web-server",
   moonlightStreamer: "/nonexistent/streamer",
 };
 const DISPLAY = { id: "1", label: "Primary display", width: 1920, height: 1080, primary: true };
-const STREAM_WITHOUT_FRAMES = `<!doctype html><html><head><meta charset="utf-8"><script>
+const streamPage = (stats: string, afterLoad = "") => `<!doctype html><html><head><meta charset="utf-8"><script>
 window.RTCPeerConnection = class {
   connectionState = "connected";
-  async getStats() { return new Map([["video", { type: "inbound-rtp", kind: "video", framesDecoded: 0 }]]); }
+  async getStats() { return new Map(${stats}); }
 };
-</script></head><body><script>addEventListener("load", () => { window.openbotE2ePeer = new RTCPeerConnection(); });</script></body></html>`;
+</script></head><body><script>addEventListener("load", () => {
+  window.openbotE2ePeer = new RTCPeerConnection();
+  ${afterLoad}
+});</script></body></html>`;
+const STREAM_WITHOUT_FRAMES = streamPage('[["video", { type: "inbound-rtp", kind: "video", framesDecoded: 0 }]]');
+const STREAM_WITHOUT_VIDEO = streamPage("[]");
+const STREAM_ENDED_WITHOUT_KEY_FRAME = streamPage(
+  "[]",
+  `const sessionId = /\\/sessions\\/([A-Za-z0-9-]+)\\/moonlight/.exec(location.pathname)[1];
+  const payload = { source: "openbot-moonlight", type: "viewer-state", sessionId, state: "error", message: ${JSON.stringify(NO_KEY_FRAME_TEXT)} };
+  window.parent.postMessage(payload, "*");
+  void fetch("/v1/remote-screen/sessions/" + sessionId + "/viewer-state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });`,
+);
 
 const viewerReportSchema = z.object({
   source: z.literal("openbot-moonlight"),
@@ -75,11 +88,11 @@ function createRuntime(platform: "win32" | "linux", stateDirectory: string) {
   });
 }
 
-async function startHost(platform: "win32" | "linux", sessionCount: number) {
+async function startHost(platform: "win32" | "linux", sessionCount: number, stream = STREAM_WITHOUT_FRAMES) {
   const moonlight = createServer((request, response) => {
     if ((request.url ?? "").startsWith("/stream.html")) {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      response.end(STREAM_WITHOUT_FRAMES);
+      response.end(stream);
       return;
     }
     response.writeHead(404);
@@ -160,14 +173,17 @@ const browser = await chromium.launch(
   browserExecutable ? { executablePath: browserExecutable } : { channel: "chrome" },
 );
 
-async function watchUntilError(viewerUrl: string): Promise<ViewerReport> {
+const isError = (report: ViewerReport | undefined) => report?.state === "error";
+const isNoPicture = (report: ViewerReport | undefined) => isError(report) && report?.noPicture === true;
+
+async function watchUntilError(viewerUrl: string, accept = isError): Promise<ViewerReport> {
   const page = await browser.newPage();
   try {
     await page.clock.install();
     const errorReport = Promise.withResolvers<ViewerReport>();
     await page.exposeBinding("openbotNoPictureE2eReport", (_source, data: unknown) => {
       const report = viewerReportSchema.safeParse(data);
-      if (report.success && report.data.state === "error") errorReport.resolve(report.data);
+      if (report.success && accept(report.data)) errorReport.resolve(report.data);
     });
     await page.addInitScript(() => {
       addEventListener("message", (event) => window.openbotNoPictureE2eReport?.(event.data));
@@ -176,7 +192,7 @@ async function watchUntilError(viewerUrl: string): Promise<ViewerReport> {
       (response) =>
         response.url().endsWith("/viewer-state") &&
         response.request().method() === "POST" &&
-        viewerReportSchema.safeParse(response.request().postDataJSON()).data?.state === "error",
+        accept(viewerReportSchema.safeParse(response.request().postDataJSON()).data),
       { timeout: 120_000 },
     );
     await page.goto(viewerUrl);
@@ -192,17 +208,27 @@ async function watchUntilError(viewerUrl: string): Promise<ViewerReport> {
 }
 
 await mkdir(OUT, { recursive: true });
-const [windowsHost, linuxHost, sharedWindowsHost] = await Promise.all([
-  startHost("win32", 1),
-  startHost("linux", 1),
-  startHost("win32", 2),
-]);
+const [windowsHost, linuxHost, sharedWindowsHost, noVideoHost, noKeyFrameHost, linuxNoKeyFrameHost] = await Promise.all(
+  [
+    startHost("win32", 1),
+    startHost("linux", 1),
+    startHost("win32", 2),
+    startHost("win32", 1, STREAM_WITHOUT_VIDEO),
+    startHost("win32", 1, STREAM_ENDED_WITHOUT_KEY_FRAME),
+    startHost("linux", 1, STREAM_ENDED_WITHOUT_KEY_FRAME),
+  ],
+);
+const hosts = [windowsHost, linuxHost, sharedWindowsHost, noVideoHost, noKeyFrameHost, linuxNoKeyFrameHost];
 try {
-  const [windowsReport, linuxReport, ...sharedReports] = await Promise.all([
-    watchUntilError(windowsHost.viewerUrls[0] ?? ""),
-    watchUntilError(linuxHost.viewerUrls[0] ?? ""),
-    ...sharedWindowsHost.viewerUrls.map(watchUntilError),
-  ]);
+  const [windowsReport, linuxReport, noVideoReport, noKeyFrameReport, linuxNoKeyFrameReport, ...sharedReports] =
+    await Promise.all([
+      watchUntilError(windowsHost.viewerUrls[0] ?? ""),
+      watchUntilError(linuxHost.viewerUrls[0] ?? ""),
+      watchUntilError(noVideoHost.viewerUrls[0] ?? ""),
+      watchUntilError(noKeyFrameHost.viewerUrls[0] ?? "", isNoPicture),
+      watchUntilError(linuxNoKeyFrameHost.viewerUrls[0] ?? ""),
+      ...sharedWindowsHost.viewerUrls.map((viewerUrl) => watchUntilError(viewerUrl)),
+    ]);
 
   assert.equal(windowsReport.noPicture, true);
   assert.equal(windowsReport.message, NO_PICTURE_TEXT);
@@ -228,17 +254,35 @@ try {
   }
   assert.equal(await markerUntil(sharedWindowsHost.stateDirectory), null);
 
+  assert.equal(noVideoReport.noPicture, true);
+  assert.equal(noVideoReport.message, NO_PICTURE_TEXT);
+  assert.ok(((await markerUntil(noVideoHost.stateDirectory)) ?? 0) > Date.now());
+
+  assert.equal(noKeyFrameReport.message, NO_PICTURE_TEXT);
+  const noKeyFrameUntil = await markerUntil(noKeyFrameHost.stateDirectory);
+  assert.ok(
+    noKeyFrameUntil !== null && noKeyFrameUntil > Date.now(),
+    "The marker is saved before the viewer shows the text.",
+  );
+
+  assert.equal(linuxNoKeyFrameReport.message, NO_KEY_FRAME_TEXT);
+  assert.equal(linuxNoKeyFrameReport.noPicture, undefined);
+  assert.equal(await markerUntil(linuxNoKeyFrameHost.stateDirectory), null);
+
   const report = {
     windows: { viewerReport: windowsReport, softwareEncoderUntil: windowsUntil, sunshineEncoder: windowsEncoder },
     windowsAfterExpiry: { sunshineEncoder: expiredEncoder },
     linux: { viewerReport: linuxReport },
     windowsWithTwoSessions: { viewerReports: sharedReports },
+    windowsWithoutVideo: { viewerReport: noVideoReport },
+    windowsEndedWithoutKeyFrame: { viewerReport: noKeyFrameReport, softwareEncoderUntil: noKeyFrameUntil },
+    linuxEndedWithoutKeyFrame: { viewerReport: linuxNoKeyFrameReport },
   };
   await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   logger.info("Remote desktop no-picture E2E passed.", { report: join(OUT, "report.json") });
 } finally {
   await browser.close();
-  for (const host of [windowsHost, linuxHost, sharedWindowsHost]) {
+  for (const host of hosts) {
     await host.close();
     await rm(host.stateDirectory, { force: true, recursive: true });
   }
