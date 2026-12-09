@@ -4,6 +4,7 @@ import { toast } from "@openbot/ui";
 import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
 import { createStore, onCleanup } from "solid-js";
+import { isCodexMissing } from "../live-voice-fallback";
 import { voiceCaptureError } from "../voice-status";
 import { createTalkControl } from "../voice-talk-mode";
 import {
@@ -23,7 +24,9 @@ function codexLivePort(): CodexLivePort {
   return window.openbot.voice;
 }
 
-export function createCodexLiveConversation(deps: LiveConversationDeps & { port?: CodexLivePort }) {
+export function createCodexLiveConversation(
+  deps: LiveConversationDeps & { port?: CodexLivePort; onCodexMissing?: (() => void) | undefined },
+) {
   const port = deps.port ?? codexLivePort();
   const [state, setState] = createStore<LiveState>({
     step: "starting",
@@ -236,6 +239,7 @@ export function createCodexLiveConversation(deps: LiveConversationDeps & { port?
       if (disposed) return;
       const { t, errorMessage } = currentText();
       fail(errorMessage(error, t("conversation.voice.error")));
+      if (isCodexMissing(error)) deps.onCodexMissing?.();
     }
   }
 

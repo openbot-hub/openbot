@@ -164,6 +164,9 @@ export const messages = {
   "conversation.voice.talkMode.push": "Tekan untuk bicara",
   "conversation.voice.holdToTalk": "Tahan untuk bicara",
   "conversation.voice.downloading": "Menyiapkan {progress}%",
+  "conversation.voice.liveCodexMissing.title": "Suara langsung Codex tidak dapat dimulai",
+  "conversation.voice.liveCodexMissing.description":
+    "ChatGPT belum diunduh di komputer yang menjalankan agen ini. Percakapan ini menggunakan suara OpenBot.",
   "conversation.voice.spaceKey": "Spasi",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
