@@ -1325,14 +1325,12 @@ there; OpenCode 2 copies it into the `credential` table once. A 401 or 403 tries
 answers 403 for a key with no Go subscription. The
 database is opened read-only with a 100 ms busy timeout, because Effect cannot interrupt a blocked
 SQLite call. `scripts/opencode-go-usage-e2e.ts` covers it.
-The OpenCode Go, Cursor and Kimi usage requests run in the OpenBot process, not in the CLI, so
-`withUsageFetch` (`src/backend/usage-fetch.ts`) gives them the proxy that the CLI uses: `HTTPS_PROXY`,
-`HTTP_PROXY` or `ALL_PROXY` (either case) of the app environment and the agent environment, with
-`NO_PROXY` and loopback sent direct. Node's own `fetch` ignores these variables, so behind a proxy chat
-worked and the usage row showed that it could not read usage (#26974). Only an `http:` or `https:`
-proxy is used; a SOCKS proxy keeps the direct request. With no proxy variable the request is the plain
-`fetch` as before. `scripts/usage-proxy-e2e.ts` covers it under Node, because Bun's `undici` ignores
-the dispatcher.
+The OpenCode Go, Cursor and Kimi usage requests run in the OpenBot process, not in the CLI, and Node's
+`fetch` ignores the proxy variables that the CLI obeys. So behind a proxy chat worked and the usage row
+showed that it could not read usage (#26974). `withUsageFetch` (`src/backend/usage-fetch.ts`) sends them
+through the proxy of the app environment, with the dispatcher and the rules of the API key checks
+(`proxyDispatcher` in `src/backend/provider-api-key-checks.ts`). With no proxy for the request, it is the
+plain `fetch` as before.
 
 `PREFERRED_MODEL_ORDER` (in the same file) reorders that catalog, because a provider with no
 `defaultProviderModel` runs the first model of its list and OpenCode reports the third-party

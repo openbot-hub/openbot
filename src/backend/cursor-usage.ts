@@ -164,19 +164,17 @@ const readAccessToken = Effect.fn("Cursor.readAccessToken")(function* () {
   }
 });
 
-const postDashboard = Effect.fn("Cursor.postDashboard")(function* (
-  endpoint: string,
-  path: string,
-  accessToken: string,
-  fetch: UsageFetch,
-) {
+const postDashboard = (endpoint: string, path: string, accessToken: string) =>
+  withUsageFetch(`${endpoint.replace(/\/+$/u, "")}${path}`, (fetch) => requestDashboard(accessToken, fetch));
+
+const requestDashboard = Effect.fn("Cursor.postDashboard")(function* (accessToken: string, fetch: UsageFetch) {
   return yield* Effect.acquireUseRelease(
     Effect.sync(() => new AbortController()),
     (controller) =>
       Effect.gen(function* () {
         const response = yield* Effect.tryPromise({
           try: () =>
-            fetch(`${endpoint.replace(/\/+$/u, "")}${path}`, {
+            fetch({
               method: "POST",
               headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
               body: "{}",
@@ -229,18 +227,16 @@ export const checkCursorApiKey = Effect.fn("Cursor.checkApiKey")(function* (key:
 
 const MergedPlan = Schema.Struct({ isMerged: Schema.Literal(true) });
 
-export const readCursorUsage = Effect.fn("Cursor.readUsage")(function* (env: NodeJS.ProcessEnv) {
+export const readCursorUsage = Effect.fn("Cursor.readUsage")(function* () {
   const accessToken = yield* readAccessToken();
   if (!accessToken) return NO_USAGE;
   const endpoint = process.env.CURSOR_API_ENDPOINT?.trim() || CURSOR_API_ENDPOINT;
-  const [usage, planInfo] = yield* withUsageFetch(env, (fetch) =>
-    Effect.all(
-      [
-        postDashboard(endpoint, CURRENT_PERIOD_USAGE_PATH, accessToken, fetch),
-        postDashboard(endpoint, PLAN_INFO_PATH, accessToken, fetch).pipe(Effect.option),
-      ],
-      { concurrency: "unbounded" },
-    ),
+  const [usage, planInfo] = yield* Effect.all(
+    [
+      postDashboard(endpoint, CURRENT_PERIOD_USAGE_PATH, accessToken),
+      postDashboard(endpoint, PLAN_INFO_PATH, accessToken).pipe(Effect.option),
+    ],
+    { concurrency: "unbounded" },
   );
   if (usage === null) return NO_USAGE;
   const merged = Option.isSome(planInfo) && Option.isSome(Schema.decodeUnknownOption(MergedPlan)(planInfo.value));

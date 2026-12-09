@@ -1360,23 +1360,19 @@ export class ProviderRuntime implements ProviderPort {
           let usage: AccountUsage;
           if (provider === "opencode") {
             usage = normalizeAccountUsage(
-              yield* readOpenCodeGoUsage(this.#credentials.apiKey("opencode"), this.#usageEnvironment()).pipe(
+              yield* readOpenCodeGoUsage(this.#credentials.apiKey("opencode")).pipe(
                 toProviderOperationFailed,
                 deadline,
               ),
             );
           } else if (provider === "cursor") {
-            usage = normalizeAccountUsage(
-              yield* readCursorUsage(this.#usageEnvironment()).pipe(toProviderOperationFailed, deadline),
-            );
+            usage = normalizeAccountUsage(yield* readCursorUsage().pipe(toProviderOperationFailed, deadline));
           } else if (provider === "kimi") {
             const cli = this.#cli.get(provider);
             if (!cli) return null;
+            const env = { ...process.env, ...this.#credentials.agentEnvironment?.() };
             usage = normalizeAccountUsage(
-              yield* readKimiUsage(isPythonKimiCli(cli), this.#usageEnvironment()).pipe(
-                toProviderOperationFailed,
-                deadline,
-              ),
+              yield* readKimiUsage(isPythonKimiCli(cli), env).pipe(toProviderOperationFailed, deadline),
             );
           } else {
             if (!agentProviderDescriptor(provider).reportsUsage) return null;
@@ -1736,10 +1732,6 @@ export class ProviderRuntime implements ProviderPort {
     );
     return kept();
   });
-
-  #usageEnvironment(): NodeJS.ProcessEnv {
-    return { ...process.env, ...this.#credentials.agentEnvironment?.() };
-  }
 
   #keepUsage(provider: AgentProvider, usage: AccountUsage): void {
     const limit = usage.limits[0];

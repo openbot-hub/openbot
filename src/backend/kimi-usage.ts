@@ -114,20 +114,20 @@ export const readKimiUsage = Effect.fn("Kimi.readUsage")(function* (python: bool
   if (Option.isNone(signIn)) return NO_USAGE;
   if (signIn.value.expiresAt !== null && signIn.value.expiresAt * 1_000 <= Date.now())
     return yield* new KimiUsageFailed({ cause: new Error("The Kimi sign-in token has expired.") });
-  const usage = yield* withUsageFetch(env, (fetch) =>
-    getUsages(`${signIn.value.apiUrl}/usages`, signIn.value.accessToken, fetch),
+  const usage = yield* withUsageFetch(`${signIn.value.apiUrl}/usages`, (fetch) =>
+    getUsages(signIn.value.accessToken, fetch),
   );
   return usage === null ? NO_USAGE : kimiRateLimits(usage);
 });
 
-const getUsages = Effect.fn("Kimi.getUsages")(function* (url: string, accessToken: string, fetch: UsageFetch) {
+const getUsages = Effect.fn("Kimi.getUsages")(function* (accessToken: string, fetch: UsageFetch) {
   return yield* Effect.acquireUseRelease(
     Effect.sync(() => new AbortController()),
     (controller) =>
       Effect.gen(function* () {
         const response = yield* Effect.tryPromise({
           try: () =>
-            fetch(url, {
+            fetch({
               headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
               redirect: "error",
               signal: AbortSignal.any([controller.signal, AbortSignal.timeout(KIMI_USAGE_TIMEOUT_MS)]),

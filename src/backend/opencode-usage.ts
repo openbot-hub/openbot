@@ -72,21 +72,13 @@ interface GoUsageCredential {
   readonly workspace?: string;
 }
 
-export const readOpenCodeGoUsage = Effect.fn("OpenCode.readGoUsage")(function* (
-  apiKey: string | null,
-  env: NodeJS.ProcessEnv,
-) {
+export const readOpenCodeGoUsage = Effect.fn("OpenCode.readGoUsage")(function* (apiKey: string | null) {
   const credentials = apiKey ? [{ token: apiKey }] : yield* readOwnCredentials();
-  if (credentials.length === 0) return NO_USAGE;
-  return yield* withUsageFetch(env, (fetch) =>
-    Effect.gen(function* () {
-      for (const credential of credentials) {
-        const usage = yield* readGoUsage(credential, fetch);
-        if (usage) return usage;
-      }
-      return NO_USAGE;
-    }),
-  );
+  for (const credential of credentials) {
+    const usage = yield* readGoUsage(credential);
+    if (usage) return usage;
+  }
+  return NO_USAGE;
 });
 
 function distinctCredentials(candidates: readonly (GoUsageCredential | undefined)[]): GoUsageCredential[] {
@@ -473,7 +465,10 @@ function goUsageHeaders(credential: GoUsageCredential): Record<string, string> {
   return credential.workspace ? { ...authorization, "x-opencode-org-id": credential.workspace } : authorization;
 }
 
-const readGoUsage = Effect.fn("OpenCode.readGoUsageWithKey")(function* (
+const readGoUsage = (credential: GoUsageCredential) =>
+  withUsageFetch(OPENCODE_GO_USAGE_URL, (fetch) => requestGoUsage(credential, fetch));
+
+const requestGoUsage = Effect.fn("OpenCode.readGoUsageWithKey")(function* (
   credential: GoUsageCredential,
   fetch: UsageFetch,
 ) {
@@ -483,7 +478,7 @@ const readGoUsage = Effect.fn("OpenCode.readGoUsageWithKey")(function* (
       Effect.gen(function* () {
         const response = yield* Effect.tryPromise({
           try: () =>
-            fetch(OPENCODE_GO_USAGE_URL, {
+            fetch({
               headers: goUsageHeaders(credential),
               signal: AbortSignal.any([controller.signal, AbortSignal.timeout(OPENCODE_GO_USAGE_TIMEOUT_MS)]),
             }),
@@ -505,7 +500,7 @@ const readGoUsage = Effect.fn("OpenCode.readGoUsageWithKey")(function* (
 });
 
 export const checkOpenCodeGoKey = Effect.fn("OpenCode.checkGoKey")(function* (key: string) {
-  return (yield* withUsageFetch(process.env, (fetch) => readGoUsage({ token: key }, fetch))) !== null;
+  return (yield* readGoUsage({ token: key })) !== null;
 });
 
 const UsageWindow = Schema.Struct({ percent: Schema.Finite, resetsAt: Schema.NullOr(Schema.String) });
