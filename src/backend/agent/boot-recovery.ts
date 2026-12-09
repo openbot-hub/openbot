@@ -512,6 +512,17 @@ export class BootRecovery {
             : [],
         ),
     );
+    const routineIds = yield* recoveryStep(
+      () => new Set(deliveryIds.filter((id) => this.#mailbox.getDelivery(id)?.delivery.sender.kind === "routine")),
+    );
+    const routineStopReason =
+      terminal !== "interrupted" || target === null || routineIds.size === 0
+        ? null
+        : stoppedByProviderExit
+          ? sourceText("error.agent.routineProviderStopped", {
+              provider: agentProviderDescriptor(providerForAgent(target.agent)).displayName,
+            })
+          : sourceText("error.agent.routineRestarted");
     const requeued = new Set<string>();
     for (const id of deliveryIds) {
       if (continuation && ownChat?.turnId)
@@ -524,7 +535,10 @@ export class BootRecovery {
           .pipe(toBootRecoveryFailed))
       )
         requeued.add(id);
-      else yield* this.#mailbox.markTerminal(id, terminal, reason).pipe(toBootRecoveryFailed);
+      else
+        yield* this.#mailbox
+          .markTerminal(id, terminal, routineIds.has(id) && routineStopReason !== null ? routineStopReason : reason)
+          .pipe(toBootRecoveryFailed);
       if (id !== delivery.id) this.#orphanedDeliveryIds.delete(id);
       this.#lostToProviderExit.delete(id);
     }
@@ -585,6 +599,19 @@ export class BootRecovery {
               )
             : null;
         if (restartLine) changedMessages.push(restartLine);
+        const stoppedLine: ConversationMessage | null =
+          !continuation && routineStopReason !== null && [...routineIds].some((id) => !requeued.has(id))
+            ? {
+                id: `${target.turnId ?? delivery.id}:stopped`,
+                author: "system",
+                source: "system",
+                status: "completed",
+                createdAt: new Date().toISOString(),
+                itemType: NO_ANSWER_NOTICE_ITEM_TYPE,
+                text: routineStopReason,
+              }
+            : null;
+        if (stoppedLine) changedMessages.push(stoppedLine);
         const revision = this.#store.database.persistConversationChanges({
           agentId: agent.id,
           threadId,
@@ -599,6 +626,7 @@ export class BootRecovery {
         snapshot.messages = snapshot.messages.map((message) => changedById.get(message.id) ?? message);
         if (continuationLine) snapshot.messages.push(continuationLine);
         if (restartLine) snapshot.messages.push(restartLine);
+        if (stoppedLine) snapshot.messages.push(stoppedLine);
         snapshot.activeTurnId = null;
         snapshot.revision = revision;
         this.#conversation.setSnapshot(agent.id, snapshot);

@@ -8,7 +8,7 @@ import {
   type RoutineRunFields,
 } from "@openbot/contracts/ipc";
 import type { EventActivity, EventRoutineRef, ListEventActivityInput } from "@openbot/contracts/ipc-events";
-import type { AppMessages, AppTextKey } from "@openbot/i18n";
+import { type AppMessages, type AppTextKey, matchingSourceKeys } from "@openbot/i18n";
 import { Button, Check, CirclePause, Clock3, Minus, Text, TriangleAlert, X } from "@openbot/ui";
 import { createEffect, createSignal, createUniqueId, For, Match, Show, Switch, untrack } from "solid-js";
 import { type TextValue, useText } from "../../text";
@@ -179,10 +179,12 @@ function RunRow(props: { run: RoutineRunFields; onOpenRun?: ((messageId: string)
     return t("routine.history.manualRun", { time });
   };
   const late = () => lateStart(props.run);
-  const reason = () =>
-    (props.run.status === "failed" || props.run.status === "cancelled") && props.run.error
-      ? text.sourceText(props.run.error)
-      : null;
+  const reason = () => {
+    const error = props.run.error;
+    if (!error) return null;
+    if (props.run.status === "failed" || props.run.status === "cancelled") return text.sourceText(error);
+    return props.run.status === "interrupted" && matchingSourceKeys(error).length > 0 ? text.sourceText(error) : null;
+  };
   const nothingNew = () => props.run.status === "succeeded" && props.run.quiet === true;
   const reasonId = createUniqueId();
   const nothingNewId = createUniqueId();
