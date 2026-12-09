@@ -29,6 +29,7 @@ export interface UiBlockPromptProps extends Pick<ConversationProps, "agents"> {
   onOpenLink: (url: string) => void;
   onAnswer?: PromptAnswer | undefined;
   canEditPreview?: boolean | undefined;
+  privilegedActionsAllowed?: boolean | undefined;
   onUnsentPreviewChange?: ((text: string | undefined) => void) | undefined;
   onUnsavedKeyChange?: ((save: (() => Promise<boolean>) | undefined) => void) | undefined;
   onAnswered?: (() => void) | undefined;
@@ -285,6 +286,7 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
         disabled={!props.onAnswer}
         onRespond={respond}
         canEditPreview={props.canEditPreview}
+        privilegedActionsAllowed={props.privilegedActionsAllowed}
         onPreviewDraftChange={changePreviewDraft}
         onSkip={decline()}
         elementRef={register}

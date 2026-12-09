@@ -5,6 +5,7 @@ import {
   type UiBlockResponse,
   type UiConfirmField,
   type UiConfirmBlock as UiConfirmSpec,
+  uiBlockActionIsPrivileged,
   uiConfirmPreviewEditable,
 } from "@openbot/contracts/ui-blocks";
 import { Button, type ButtonProps, NativeSelect, Textarea } from "@openbot/ui";
@@ -21,6 +22,7 @@ export interface UiConfirmBlockProps extends UiBlockProps<UiConfirmSpec> {
   canEditPreview?: boolean | undefined;
   onDraftChange?: ((draft: string | undefined) => void) | undefined;
   renderPreview?: ((markdown: string) => JSX.Element) | undefined;
+  privilegedActionsAllowed?: boolean | undefined;
 }
 
 function variantFor({ style }: UiAction): ButtonProps["variant"] {
@@ -149,9 +151,14 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
   const { card, state, locked, frozen, respond: send } = createBlockInteraction(props);
   const fields = createConfirmationFields(props);
   const holdHint = createUniqueId();
+  const refusedHint = createUniqueId();
   const [confirming, setConfirming] = createSignal<UiAction>();
   const buttons = createMemo(() => props.spec.actions.toReversed());
-  const holdHintVisible = () => !frozen() && !confirming() && buttons().some((action) => needsHold(props.spec, action));
+  const allowed = (action: UiAction) =>
+    props.privilegedActionsAllowed !== false || !uiBlockActionIsPrivileged(props.spec, action.id);
+  const holdHintVisible = () =>
+    !frozen() && !confirming() && buttons().some((action) => needsHold(props.spec, action) && allowed(action));
+  const refusedHintVisible = () => !frozen() && buttons().some((action) => !allowed(action));
   const autoAnswer = () => state().autoAnswer;
   const [now, setNow] = createSignal(Date.now());
   createEffect(
@@ -196,7 +203,7 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
   }
 
   function setConfirmation(next?: UiAction) {
-    if (next && locked()) return;
+    if (next && (locked() || !allowed(next))) return;
     pendingFocus = { actionId: next ? undefined : confirming()?.id };
     try {
       setConfirming(next);
@@ -219,7 +226,7 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
   }
 
   function respond(action: UiAction): void {
-    if (locked() || blankDraft()) return;
+    if (locked() || blankDraft() || !allowed(action)) return;
     setConfirming(undefined);
     if (opensEditor(action)) {
       startEditing();
@@ -236,7 +243,7 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
     const capture = (button: HTMLButtonElement) => registerFocusTarget(button, action.id);
     const ask = () => setConfirmation(action);
     const accept = () => respond(action);
-    const unavailable = () => locked() || blankDraft();
+    const unavailable = () => locked() || blankDraft() || !allowed(action);
     return (
       <Show when={!editing() || !opensEditor(action)}>
         <Show
@@ -247,6 +254,7 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
               type="button"
               ref={capture}
               disabled={unavailable()}
+              aria-describedby={allowed(action) ? undefined : refusedHint}
               variant={variantFor(action)}
               onClick={() => (action.confirm ? ask() : accept())}
             >
@@ -257,7 +265,7 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
           <UiHoldButton
             ref={capture}
             disabled={unavailable()}
-            describedBy={holdHint}
+            describedBy={allowed(action) ? holdHint : refusedHint}
             variant={variantFor(action)}
             holdMs={props.spec.confirmHold ?? 800}
             onClickWithoutHold={ask}
@@ -350,6 +358,11 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
             </Show>
           </div>
         </fieldset>
+      </Show>
+      <Show when={refusedHintVisible()}>
+        <p class="ui-block-hint" id={refusedHint}>
+          {t("error.backend.uiBlockActionNotAllowed")}
+        </p>
       </Show>
       <Show when={holdHintVisible()}>
         <p class="ui-block-hint" id={holdHint}>

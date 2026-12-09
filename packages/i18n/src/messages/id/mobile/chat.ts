@@ -196,6 +196,7 @@ export const messages = {
   "mobile.chat.question.confirmAction": "Konfirmasi: {action}?",
   "mobile.chat.question.confirmAccept": "Konfirmasi",
   "mobile.chat.question.holdHint": "Sentuh dan tahan tombol untuk mengonfirmasi.",
+  "mobile.chat.question.adminOnly": "Hanya pemilik server atau admin yang dapat memilih tindakan ini.",
   "mobile.chat.question.preview": "Pratinjau",
   "mobile.chat.question.showAllPreview": "Tampilkan semua",
   "mobile.chat.question.copyPreviewFailed": "Gagal menyalin draf",

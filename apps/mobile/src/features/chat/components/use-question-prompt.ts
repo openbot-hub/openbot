@@ -8,6 +8,7 @@ import {
   questionOpens,
   secretQuestionsLast,
 } from "@/features/chat/model/question-prompt";
+import { InactiveRequestError, RefusedRequestError } from "@/features/workspace/model/pending-approvals";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText } from "@/shared/lib/text";
 
@@ -19,6 +20,7 @@ interface PromptState {
   picks: Record<string, string[]>;
   pending: boolean;
   failedAnswers: Record<string, string[]> | null;
+  refusal: string | null;
   resolution: AgentPromptResolution | null;
   replyInChat: boolean;
 }
@@ -32,6 +34,7 @@ function initialState(scope: string): PromptState {
     picks: {},
     pending: false,
     failedAnswers: null,
+    refusal: null,
     resolution: null,
     replyInChat: false,
   };
@@ -87,7 +90,7 @@ export function useQuestionPrompt(
       if (disabled || !prompt || submitting.current.has(scope))
         throw new Error(currentText().t("mobile.chat.question.sendFailed"));
       submitting.current.add(scope);
-      update({ pending: true, failedAnswers: null });
+      update({ pending: true, failedAnswers: null, refusal: null });
       const unsent = unsentPreview.current;
       unsentPreview.current = undefined;
       try {
@@ -109,9 +112,10 @@ export function useQuestionPrompt(
           void haptics.notification("success");
           return true;
         },
-        () => {
+        (error: unknown) => {
           void haptics.notification("error");
-          update({ failedAnswers: answers });
+          const final = error instanceof RefusedRequestError || error instanceof InactiveRequestError;
+          update(final ? { refusal: error.message } : { failedAnswers: answers });
           return false;
         },
       );
@@ -155,6 +159,7 @@ export function useQuestionPrompt(
       disabled,
       pending: state.pending,
       failedAnswers: state.failedAnswers,
+      refusal: state.refusal,
       draft: question ? (state.drafts[question.id] ?? "") : "",
       setDraft: (text: string) => {
         if (question && !locked) update({ drafts: { ...state.drafts, [question.id]: text } });
