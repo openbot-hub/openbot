@@ -668,6 +668,7 @@ import {
   PROVIDER_ACCOUNT_POOL_CAPABILITY,
   PROVIDER_ACCOUNT_POOL_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-account-pool-v1";
+import { PROVIDER_ACCOUNT_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-usage-v1";
 import {
   PROVIDER_ACCOUNTS_CAPABILITY,
   PROVIDER_ACCOUNTS_CODECS,
@@ -1597,6 +1598,38 @@ function providerStatus(): AgentStatus {
 
 const ULTRA_ACCOUNT = "a00000000000000a1";
 const FREE_ACCOUNT = "a00000000000000f2";
+const USAGE_WINDOW = { usedPercent: 40, windowDurationMins: 300, resetsAt: 1_800_000_000_000 };
+const DEFAULT_ACCOUNT_USAGE: AccountUsageLimit = {
+  id: "antigravity",
+  accountId: "default",
+  primary: USAGE_WINDOW,
+  secondary: null,
+  tertiary: USAGE_WINDOW,
+  groups: [{ name: "Gemini Models", models: ["gemini-4-neon"], primary: USAGE_WINDOW, secondary: null }],
+};
+const ULTRA_ACCOUNT_USAGE: AccountUsageLimit = {
+  id: "antigravity",
+  accountId: ULTRA_ACCOUNT,
+  primary: USAGE_WINDOW,
+  secondary: USAGE_WINDOW,
+  groups: [
+    { name: "Gemini Models", models: ["gemini-4-neon"], primary: USAGE_WINDOW, secondary: null },
+    { name: "Claude and GPT models", models: ["claude-opus-5"], primary: null, secondary: USAGE_WINDOW },
+  ],
+};
+const FREE_ACCOUNT_USAGE: AccountUsageLimit = {
+  id: "antigravity",
+  accountId: FREE_ACCOUNT,
+  primary: null,
+  secondary: null,
+  readFailed: true,
+  readFailedReason: "accountVerification",
+};
+const PROVIDER_ACCOUNT_USAGE_LIMITS: AccountUsageLimit[] = [
+  DEFAULT_ACCOUNT_USAGE,
+  { ...ULTRA_ACCOUNT_USAGE, readFailedReason: "accountVerification" },
+  FREE_ACCOUNT_USAGE,
+];
 const ARGON_MODEL: AgentModelOption = {
   provider: "antigravity",
   id: "gemini-4-argon",
@@ -4808,18 +4841,7 @@ try {
             codexLiveVoiceAccount = accountId;
             return accountModelsStatus();
           }),
-        getProviderAccountUsage: () =>
-          Effect.succeed({
-            limits: [
-              {
-                id: "antigravity",
-                accountId: ULTRA_ACCOUNT,
-                primary: null,
-                secondary: { usedPercent: 40, windowDurationMins: 10_080, resetsAt: 4_000_000_000 },
-              },
-              { id: "antigravity", accountId: FREE_ACCOUNT, primary: null, secondary: null, readFailed: true },
-            ],
-          }),
+        getProviderAccountUsage: () => Effect.succeed({ limits: PROVIDER_ACCOUNT_USAGE_LIMITS }),
         listAgents: () => [],
         updateAgent: unused("providerAccounts.updateAgent"),
         signInProviderAccountOnHost: unused("providerAccounts.signInProviderAccountOnHost"),
@@ -7872,6 +7894,79 @@ try {
   }
 
   {
+    const route = PROVIDER_ACCOUNTS_ROUTES.usage;
+    const codec = teamSideRouteCodec(route);
+    const read = (capabilities: readonly string[]) =>
+      call("POST", route, {
+        token: adaToken,
+        json: {},
+        protocol: TEAM_PROTOCOL_V10,
+        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilities),
+      });
+    const onClient = (reply: Reply) =>
+      decodeHostProviderAccountUsage(
+        codec?.response(route, reply.status, reply.body, { providerAccountUsage: "receive" }),
+      );
+    const withUsage = await read(TEAM_CURRENT_CAPABILITIES);
+    const withoutUsage = await read(
+      TEAM_CURRENT_CAPABILITIES.filter((capability) => capability !== PROVIDER_ACCOUNT_USAGE_CAPABILITY),
+    );
+    const v9 = await call("POST", route, {
+      token: adaToken,
+      json: {},
+      capabilities: [PROVIDER_ACCOUNTS_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V9,
+    });
+    check(
+      "an extra account keeps its own usage groups, third window and read state for a client with provider-account-usage-v1",
+      withUsage.status === 200 &&
+        isDeepStrictEqual(onClient(withUsage).limits, [DEFAULT_ACCOUNT_USAGE, ULTRA_ACCOUNT_USAGE, FREE_ACCOUNT_USAGE]),
+      summary(withUsage),
+    );
+    const frozen = (limit: AccountUsageLimit | undefined) => ({
+      id: limit?.id,
+      accountId: limit?.accountId,
+      primary: limit?.primary,
+      secondary: limit?.secondary,
+    });
+    const frozenLimits = PROVIDER_ACCOUNT_USAGE_LIMITS.map(frozen);
+    const releasedClient = (reply: Reply) => PROVIDER_ACCOUNTS_CODECS.get(route)?.response(reply.status, reply.body);
+    check(
+      "a client without provider-account-usage-v1 gets only the frozen account usage fields",
+      withoutUsage.status === 200 &&
+        v9.status === 200 &&
+        isDeepStrictEqual(withoutUsage.body, { limits: frozenLimits }) &&
+        isDeepStrictEqual(v9.body, { limits: frozenLimits }) &&
+        isDeepStrictEqual(releasedClient(withUsage), { limits: frozenLimits }),
+      { withoutUsage: summary(withoutUsage), v9: summary(v9) },
+    );
+    const malformed = (change: (limits: Json[]) => void) => {
+      const body: Json = JSON.parse(withUsage.text);
+      if (isDynamicRecord(body) && Array.isArray(body.limits)) change(body.limits);
+      try {
+        codec?.response(route, 200, body, { providerAccountUsage: "receive" });
+        return false;
+      } catch {
+        return true;
+      }
+    };
+    const set = (index: number, key: string, value: Json) => (limits: Json[]) => {
+      const limit = limits[index];
+      if (isDynamicRecord(limit)) limit[key] = value;
+    };
+    check(
+      "a client refuses malformed account usage groups, windows and read states",
+      withUsage.status === 200 &&
+        malformed(set(1, "groups", "Claude and GPT models")) &&
+        malformed(set(0, "tertiary", { usedPercent: "high" })) &&
+        malformed(set(0, "readFailed", true)) &&
+        malformed(set(1, "readFailedReason", "accountVerification")) &&
+        malformed(set(2, "readFailedReason", "unknown")),
+      summary(withUsage),
+    );
+  }
+
+  {
     const v9 = { capabilities: [PROVIDER_ACCOUNTS_CAPABILITY], protocol: TEAM_PROTOCOL_V9 };
     const listed = await call("POST", PROVIDER_ACCOUNTS_ROUTES.list, { token: adaToken, json: {}, ...v9 });
     const onClient = decodeHostProviderAccounts(
@@ -7906,15 +8001,12 @@ try {
       );
     const plain = await read([PROVIDER_ACCOUNTS_CAPABILITY]);
     const withFlag = await read([PROVIDER_ACCOUNTS_CAPABILITY, TEAM_USAGE_READ_FAILED_CAPABILITY]);
-    const expected = [
-      {
-        id: "antigravity",
-        accountId: ULTRA_ACCOUNT,
-        primary: null,
-        secondary: { usedPercent: 40, windowDurationMins: 10_080, resetsAt: 4_000_000_000 },
-      },
-      { id: "antigravity", accountId: FREE_ACCOUNT, primary: null, secondary: null },
-    ];
+    const expected = PROVIDER_ACCOUNT_USAGE_LIMITS.map(({ id, accountId, primary, secondary }) => ({
+      id,
+      accountId,
+      primary,
+      secondary,
+    }));
     check(
       "the account usage route answers with its frozen fields when an added account has no usage reading, with and without usage-read-failed-v1",
       plain.status === 200 &&
