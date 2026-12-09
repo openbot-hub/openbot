@@ -155,7 +155,9 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
   window.addEventListener("focus", recheckOnReturn);
   const stopStateUpdates = computerUsePort().computerUse.onStateChanged((next) => {
     pushedState = next;
-    if (!disposed) setState(next);
+    if (disposed) return;
+    setError(null);
+    setState(next);
   });
 
   onSettled(() => void loadState());
