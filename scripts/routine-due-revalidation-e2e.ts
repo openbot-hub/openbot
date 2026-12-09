@@ -1060,10 +1060,16 @@ async function recoverCrash(kind: ScheduleKind) {
       resumed.map(({ id }) => id),
       [pending.id],
     );
-    const delivery = resumed[0]?.deliveryId;
-    assert.ok(delivery);
-    assert.equal(scheduler.quietRunForDelivery(delivery), true);
-    assert.deepEqual(mailbox.queuedDeliveryIds(agentId), [delivery]);
+    if (kind === "cron") {
+      assert.equal(resumed[0]?.status, "cancelled");
+      assert.equal(resumed[0]?.deliveryId, null);
+      assert.deepEqual(mailbox.queuedDeliveryIds(agentId), []);
+    } else {
+      const delivery = resumed[0]?.deliveryId;
+      assert.ok(delivery);
+      assert.equal(scheduler.quietRunForDelivery(delivery), true);
+      assert.deepEqual(mailbox.queuedDeliveryIds(agentId), [delivery]);
+    }
     assert.deepEqual(fixture.errors, []);
     assert.equal(database.connection.prepare("PRAGMA quick_check").get()?.quick_check, "ok");
   } finally {
