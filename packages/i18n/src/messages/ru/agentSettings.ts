@@ -257,7 +257,12 @@ export const messages = {
   "agentSettings.links.usage": "Расход",
 
   "agentSettings.links.apps": "Приложения",
-  "agentSettings.links.appsScope": "Все агенты",
+  "agentSettings.links.appsCount": {
+    one: "{used} из {count} приложения",
+    few: "{used} из {count} приложений",
+    many: "{used} из {count} приложений",
+    other: "{used} из {count} приложения",
+  },
   "agentSettings.links.memories": "Воспоминания",
   "agentSettings.links.memoriesCount": {
     one: "сохранено: {count}",

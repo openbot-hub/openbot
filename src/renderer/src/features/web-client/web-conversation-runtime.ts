@@ -71,6 +71,7 @@ import { WEBHOOK_DOMAIN_CAPABILITY } from "@openbot/contracts/team-protocol/webh
 import { runTeamEffect } from "@openbot/team-client";
 import {
   deleteSharedTable,
+  getHostMcpAccess,
   installAgentSkill,
   listAgentSkills,
   listMcpServers,
@@ -485,6 +486,10 @@ export function createWebConversationRuntime(
             testMcpServer: async (input, serverId) => {
               if (serverId !== hostId()) throw new Error(currentText().t("webClient.error.hostChanged"));
               return runTeamEffect(testMcpServer(adminRequest(), input).pipe(Effect.mapError((error) => error.cause)));
+            },
+            getMcpAccess: async (serverId) => {
+              if (serverId !== hostId()) throw new Error(currentText().t("webClient.error.hostChanged"));
+              return runTeamEffect(getHostMcpAccess(adminRequest()).pipe(Effect.mapError((error) => error.cause)));
             },
           }
         : {}),

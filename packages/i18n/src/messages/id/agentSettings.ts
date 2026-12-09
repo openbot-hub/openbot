@@ -220,7 +220,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Gunakan Tanya dulu",
   "agentSettings.links.usage": "Penggunaan",
   "agentSettings.links.apps": "Aplikasi",
-  "agentSettings.links.appsScope": "Semua agen",
+  "agentSettings.links.appsCount": { other: "{used} dari {count} aplikasi" },
   "agentSettings.links.memories": "Memori",
   "agentSettings.links.memoriesCount": { other: "{count} disimpan" },
   "agentSettings.links.skills": "Keahlian",
