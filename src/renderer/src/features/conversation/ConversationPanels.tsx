@@ -1,4 +1,5 @@
 import {
+  isAgentMemoryAppServerId,
   LOCAL_SERVER_ID,
   type McpServerAccess,
   type ServerSummary,
@@ -541,7 +542,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     const access = appAccess();
     const agentId = props.agent?.id;
     if (!access || !agentId || access.serverId !== appAccessServerId()) return undefined;
-    const apps = mcpServers().filter((config) => config.enabled && access.servers[config.id] !== undefined);
+    const apps = mcpServers().filter(
+      (config) => config.enabled && access.servers[config.id] !== undefined && !isAgentMemoryAppServerId(config.id),
+    );
     if (apps.length === 0) return undefined;
     const used = apps.filter((config) => {
       const agents = access.servers[config.id]?.agents;
