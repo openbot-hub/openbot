@@ -15,12 +15,15 @@ const OWNER = { id: "owner", email: "owner@example.test" };
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const REPORT_PATHS = ["read then write", "one statement", "host database"] as const;
+type ReportPath = (typeof REPORT_PATHS)[number];
 
-async function run() {
+const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
+
+async function run(reportPath: ReportPath) {
+  const check = (name: string, passed: boolean, detail?: unknown) => {
+    checks.push({ name: `[${reportPath}] ${name}`, passed, ...(detail === undefined ? {} : { detail }) });
+  };
   const database = new DatabaseSync(":memory:");
   database.exec("PRAGMA foreign_keys = ON");
   for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
@@ -82,14 +85,17 @@ async function run() {
     }
     return base.prepare(query);
   };
+  const hosts = { prepare, batch: base.batch, exec: base.exec, withSession: base.withSession, dump: base.dump };
   const service = new HostedServerService(
     {
-      DB: { prepare, batch: base.batch, exec: base.exec, withSession: base.withSession, dump: base.dump },
+      DB: hosts,
+      TRUTH_ADD_BACK_CUTS: reportPath === "read then write" ? "" : "hosted-lifecycle",
       HOSTED_SERVERS_ENABLED: "true",
       BOAT_API_KEY: "boat-key",
     },
     {
       fetch: boatFetch,
+      hostTruth: reportPath === "host database" ? hosts : null,
       now: () => clock.now,
       analytics,
       schedule: (effect) => work.push(Effect.runPromise(effect)),
@@ -161,12 +167,34 @@ async function run() {
     stops("passed") === 1 && row("passed")?.desired_state === "idle" && stops("reported") === 1,
     { calls, passed: row("passed"), reported: row("reported") },
   );
+  check(
+    "the idle stop clears a routine time that passed more than 3 minutes ago",
+    row("passed")?.next_run_at === null && row("reported")?.next_run_at === null && row("stale")?.next_run_at === null,
+    { passed: row("passed"), reported: row("reported"), stale: row("stale") },
+  );
+
+  await Effect.runPromise(
+    service.reportActivity("token-unknown", "unknown", { inUse: false, nextRunAt: t0 + 3 * MINUTE }),
+  );
+  check(
+    "a late report of a passed routine time from a server that sleeps is not stored",
+    row("unknown")?.next_run_at === null,
+    row("unknown"),
+  );
+
+  for (const at of [t0 + 5 * MINUTE, t0 + 8 * MINUTE]) await tick(at);
+  const resumes = calls.filter((call) => call.endsWith("/resume"));
+  check(
+    "a server that stopped after a passed routine time is not started again for it",
+    resumes.length === 0 && ["passed", "reported", "stale", "unknown"].every((id) => row(id)?.desired_state === "idle"),
+    { resumes, calls },
+  );
   database.close();
 }
 
 let passed = false;
 try {
-  await run();
+  for (const reportPath of REPORT_PATHS) await run(reportPath);
   passed = checks.every((item) => item.passed);
 } finally {
   await mkdir(OUT, { recursive: true });
