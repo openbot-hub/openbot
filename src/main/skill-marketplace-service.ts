@@ -466,7 +466,8 @@ export class SkillMarketplaceService {
   }): Effect.Effect<LocalSkillEdits, SkillMarketplaceFailure> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<LocalSkillEdits, SkillMarketplaceFailure> {
       const agent = yield* skillSync(() => this.requireAgent(input.agentId));
-      const entry = (yield* readLock(agent.workspacePath)).skills[input.skillId];
+      const lock = yield* readLock(agent.workspacePath);
+      const entry = lock.skills[input.skillId] ?? lock.damaged[input.skillId]?.entry;
       if (!entry) return yield* new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.notFound")) });
       const saved =
         input.revision === undefined
@@ -565,26 +566,34 @@ export class SkillMarketplaceService {
       )
         return yield* new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.folderTaken")) });
       const limit = this.skillLimit();
-      if (!existing && !pastLimit && Object.keys(lock.skills).length >= limit) {
+      if (
+        !existing &&
+        !damaged &&
+        !pastLimit &&
+        Object.keys(lock.skills).length + Object.keys(lock.damaged).length >= limit
+      ) {
         return yield* new SkillMarketplaceFailure({
           cause: new Error(sourceText("error.skill.tooManySkills", { limit })),
         });
       }
-      if (existing) {
-        const state = yield* installedState(agent.workspacePath, existing);
+      if (previous) {
+        const state = damaged
+          ? yield* damagedState(agent.workspacePath, damaged)
+          : yield* installedState(agent.workspacePath, previous);
+        const unknownFolders =
+          damaged?.filesKnown === false && entryFolders(previous).some((name) => !folders.has(name));
         if (
           state === "modified" &&
           !replaceModified &&
-          !(yield* onlyNewFiles(agent.workspacePath, existing, [hashFolders])) &&
-          !(yield* onlyNewFiles(agent.workspacePath, existing, [
-            hashFolders,
-            ...(yield* this.savedRevisionHashes(detail)),
-          ]))
+          (unknownFolders ||
+            (!(yield* onlyNewFiles(agent.workspacePath, previous, [hashFolders])) &&
+              !(yield* onlyNewFiles(agent.workspacePath, previous, [
+                hashFolders,
+                ...(yield* this.savedRevisionHashes(detail)),
+              ]))))
         )
           return yield* new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.replaceModified")) });
       }
-      if (damaged && !replaceModified && (yield* damagedState(agent.workspacePath, damaged)) === "modified")
-        return yield* new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.replaceModified")) });
       const owned = new Set(
         [...Object.values(lock.skills), ...(damaged?.entry ? [damaged.entry] : [])].flatMap(entryFolders),
       );
@@ -1482,7 +1491,8 @@ const damagedState = Effect.fn("SkillMarketplace.damagedState")(function* (
   workspace: string,
   damaged: DamagedLockEntry,
 ): Effect.fn.Return<"modified" | "needs-repair", SkillMarketplaceFailure> {
-  if (!damaged.entry || !damaged.filesKnown) return "modified";
+  if (!damaged.entry) return "needs-repair";
+  if (!damaged.filesKnown) return "modified";
   return (yield* installedState(workspace, damaged.entry)) === "modified" ? "modified" : "needs-repair";
 });
 
