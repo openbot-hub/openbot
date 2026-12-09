@@ -110,6 +110,8 @@ const LOAD_NAMED_MCP_TOOLS = String.raw`
     return { content: openBotTool === "tool_call" ? [note] : [...event.content, note] };
   });
 `;
+const PI_RESTORED_MCP_WAIT_MS = 10_000;
+const PI_RESTORED_MCP_POLL_MS = 100;
 
 const EXTENSION = String.raw`export default function (pi) {
   pi.on("tool_result", (event) => {
@@ -128,6 +130,26 @@ const EXTENSION = String.raw`export default function (pi) {
   delete process.env.OPENBOT_PI_MCP_SERVERS;
   for (const server of globalThis[slot]) pi.registerMcpServer(server.name, server.config);
   ${LOAD_NAMED_MCP_TOOLS}
+  let restoreChecked = false;
+  pi.on("before_agent_start", async (_event, ctx) => {
+    if (restoreChecked || deferredMcpServers.length === 0 || typeof pi.getAllTools !== "function") return undefined;
+    restoreChecked = true;
+    const restored = new Set();
+    for (const entry of ctx.sessionManager?.getBranch?.() ?? []) {
+      const message = entry.type === "message" ? entry.message : undefined;
+      if (message?.role !== "system") continue;
+      for (const tool of message.toolsRemoved ?? []) restored.delete(tool.name);
+      for (const tool of message.toolsAdded ?? []) restored.add(tool.name);
+    }
+    const waiting = [...restored].filter((name) => deferredMcpServers.some(({ prefix }) => name.startsWith(prefix)));
+    const deadline = Date.now() + ${PI_RESTORED_MCP_WAIT_MS};
+    while (waiting.length > 0 && Date.now() < deadline && !ctx.signal?.aborted) {
+      const registered = new Set(pi.getAllTools().map((tool) => tool.name));
+      if (waiting.every((name) => registered.has(name))) return undefined;
+      await new Promise((resolve) => setTimeout(resolve, ${PI_RESTORED_MCP_POLL_MS}));
+    }
+    return undefined;
+  });
   const workspace = Symbol.for("openbot.pi.workspace");
   pi.on("project_trust", (event) => {
     globalThis[workspace] ??= event.cwd;
