@@ -101,7 +101,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
   });
   const thread = (): SideThread | undefined => view.threads?.side.thread(props.threadId);
   const item = () => view.threads?.side.tabs.find((tab) => tab.id === props.threadId);
-  const awaiting = createMemo(() => threadAwaitingReplies(thread()?.task, view.agents, view.agentWaits));
+  const awaiting = createMemo(() => threadAwaitingReplies(thread()?.task, view.agents, view.agentWaits, view.queue));
   const convertedMessages = createMemo(() => {
     const messages = thread()?.conversation?.messages.filter((message) => message.questionPrompt?.resolution !== null);
     return messages ? toAgentMessages(messages, view.agent?.id) : [];
@@ -328,6 +328,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             }
             onSelectAgent={view.onSelectAgent}
             onOpenWaitingAgent={openWaitingAgent}
+            onOpenWaitingChannel={view.onOpenChannel}
             changeMarkerActions={changeMarkerActions}
             onPreview={(attachment) => fromThread(() => void previewAttachment(attachment))}
             onAttachmentAction={(attachment, action) => fromThread(() => attachmentAction(attachment, action))}

@@ -6,12 +6,14 @@ import {
   type ReorderQueueInput,
   type RetryTurnInput,
   type SteerQueuedMessageInput,
+  type TeamRole,
   type UpdateQueuedMessageInput,
 } from "@openbot/contracts/ipc";
 import {
   AGENT_BACKGROUND_WORK_STOP_CAPABILITY,
   AGENT_BACKGROUND_WORK_STOP_ROUTE,
 } from "@openbot/contracts/team-protocol/agent-background-work-v1";
+import { AGENT_CHANNEL_REQUESTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-channel-requests-v1";
 import { TEAM_QUEUE_WINDOW_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import {
   decodeQueueEditRequest,
@@ -21,6 +23,7 @@ import {
 import { SYNC_LIMITS } from "@openbot/contracts/team-protocol/sync-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { SteerUnsupportedError } from "../../backend/agent/queue-controls";
+import type { ChannelService } from "../../backend/channel-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
@@ -36,8 +39,10 @@ import {
   stringField,
   WEBRTC_FRAME_BODY_BUDGET,
 } from "./request-helpers";
+import { visiblePeerChannels } from "./route-channels";
 
 export interface AgentQueueRouteDependencies {
+  visibleChannelIds: () => ReadonlySet<string>;
   agents: AgentListing &
     Pick<
       TeamApiAgents,
@@ -56,9 +61,32 @@ export interface AgentQueueRouteDependencies {
 export function queueResponse(
   protocol: number,
   capabilities: ReadonlySet<string>,
-  snapshot: QueueSnapshot,
+  value: QueueSnapshot,
+  visibleChannelIds: () => ReadonlySet<string>,
 ): QueueSnapshot {
+  const snapshot = withVisibleChannelRequests(value, capabilities, visibleChannelIds);
   return protocol >= 7 && capabilities.has(TEAM_QUEUE_WINDOW_CAPABILITY) ? queueWindow(snapshot) : snapshot;
+}
+
+function withVisibleChannelRequests(
+  snapshot: QueueSnapshot,
+  capabilities: ReadonlySet<string>,
+  visibleChannelIds: () => ReadonlySet<string>,
+): QueueSnapshot {
+  if (!snapshot.channelRequests) return snapshot;
+  const { channelRequests, ...queue } = snapshot;
+  if (!capabilities.has(AGENT_CHANNEL_REQUESTS_CAPABILITY)) return queue;
+  const visible = visibleChannelIds();
+  const shown = channelRequests.filter((request) => visible.has(request.channelId));
+  return shown.length ? { ...queue, channelRequests: shown } : queue;
+}
+
+export function visibleChannelIdsFor(
+  channels: Pick<ChannelService, "store"> | undefined,
+  member: { readonly id: string; readonly role: TeamRole | null },
+  hiddenAgentIds: ReadonlySet<string>,
+): () => ReadonlySet<string> {
+  return () => new Set(channels ? visiblePeerChannels(channels, member, hiddenAgentIds).map(({ id }) => id) : []);
 }
 
 export async function routeAgentBackgroundWorkStop(
@@ -84,10 +112,11 @@ export async function routeAgentBackgroundWorkStop(
 export async function routeAgentQueue(
   context: TeamApiRequestContext,
   { agentId, action }: AgentRouteTarget,
-  { agents }: AgentQueueRouteDependencies,
+  { agents, visibleChannelIds }: AgentQueueRouteDependencies,
 ): Promise<RouteOutcome> {
   const { method, request, member, json, empty } = context;
-  const snapshot = (value: QueueSnapshot) => json(200, queueResponse(context.protocol, context.capabilities, value));
+  const snapshot = (value: QueueSnapshot) =>
+    json(200, queueResponse(context.protocol, context.capabilities, value, visibleChannelIds));
 
   if (method === "POST" && action === "queue/edit") {
     if (context.protocol < 3 || !context.capabilities.has(TEAM_QUEUE_EDIT_CAPABILITY))

@@ -50,7 +50,13 @@ async function openHost(root: string) {
     conversation,
     routines,
     scope: () => scope,
-    hooks: { emit: () => {}, emitError: () => {}, queueHold: () => null, threadRequestsChanged: () => {} },
+    hooks: {
+      emit: () => {},
+      emitError: () => {},
+      queueHold: () => null,
+      channelRequests: () => [],
+      threadRequestsChanged: () => {},
+    },
   });
   await runCauseEffect(store.initialize());
   await runCauseEffect(mailbox.initialize());
