@@ -1424,6 +1424,8 @@ export const messages = {
     "Penautan lain sedang berlangsung. Tunggu hingga selesai, lalu coba lagi.",
   "mobile.server.connectors.whatsapp.failedUnavailable":
     "OpenBot tidak dapat menghubungi WhatsApp. Periksa koneksi internet.",
+  "mobile.server.connectors.whatsapp.failedDeclined":
+    "WhatsApp tidak menerima koneksi dari OpenBot. Tunggu beberapa menit, lalu coba lagi.",
   "mobile.server.connectors.whatsapp.tryAgain": "Coba lagi",
   "mobile.server.connectors.whatsapp.agentStepDescription":
     "Agen baru ini menjawab pesan untuk OpenBot di {number} dan di tiap nomor yang Anda tautkan nanti.",
