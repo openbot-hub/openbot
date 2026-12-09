@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { fetch as proxiedFetch } from "undici";
 import { proxyDispatcher } from "./provider-api-key-checks";
 
-export interface UsageRequest {
+interface UsageRequest {
   readonly method?: "GET" | "POST";
   readonly headers: Readonly<Record<string, string>>;
   readonly body?: string;
@@ -10,7 +10,7 @@ export interface UsageRequest {
   readonly signal: AbortSignal;
 }
 
-export interface UsageResponse {
+interface UsageResponse {
   readonly status: number;
   readonly ok: boolean;
   json(): Promise<unknown>;
