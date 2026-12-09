@@ -115,7 +115,7 @@ export function useQuestionPrompt(
         (error: unknown) => {
           void haptics.notification("error");
           const final = error instanceof RefusedRequestError || error instanceof InactiveRequestError;
-          update(final ? { refusal: error.message } : { failedAnswers: answers });
+          update({ failedAnswers: answers, refusal: final ? error.message : null });
           return false;
         },
       );
@@ -129,6 +129,7 @@ export function useQuestionPrompt(
         answers,
         drafts: { ...state.drafts, [question.id]: "" },
         failedAnswers: null,
+        refusal: null,
         index: next ?? state.index,
         replyInChat: false,
       });
@@ -140,7 +141,7 @@ export function useQuestionPrompt(
       void haptics.selection();
       const current = state.picks[question.id] ?? [];
       const picks = current.includes(label) ? current.filter((item) => item !== label) : [...current, label];
-      update({ picks: { ...state.picks, [question.id]: picks }, failedAnswers: null });
+      update({ picks: { ...state.picks, [question.id]: picks }, failedAnswers: null, refusal: null });
     }
 
     function answerText(text: string): Promise<boolean> {
