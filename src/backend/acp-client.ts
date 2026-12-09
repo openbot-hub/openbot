@@ -1068,6 +1068,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       label: () => this.#label,
       redact: (text) => this.#redact(text),
       consume: (message) => this.#consumeMessage(message, permissionRequests),
+      retriesRefusedRequestsTyped: this.options.flavor.retriesRefusedRequestsTyped === true,
       diagnostic: (message, origin) => {
         const failedSession = this.options.flavor.sdkHarness?.failedSession(message);
         const failedTurn = failedSession ? this.#threads.get(failedSession)?.activeTurn : undefined;
@@ -2597,6 +2598,22 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     );
   }
 
+  #plainRefusal(failure: ProviderClientOperationError, agentId: string | null): ProviderClientOperationError {
+    const { cause } = failure;
+    if (!this.#flavor.retriesRefusedRequestsTyped || !(cause instanceof RequestError) || cause.code !== -32602)
+      return failure;
+    logger.warn("A custom ACP agent refused a new session.", {
+      provider: this.provider,
+      reason: redactMcpValues(
+        this.#redact(failureText(cause)),
+        mcpSecretValues(this.options.mcpServers?.(agentId) ?? []),
+      ),
+    });
+    return providerFailure(
+      new Error(sourceText("error.provider.customAgentRequestRefused", { agent: this.#label }), { cause }),
+    );
+  }
+
   #openedWithoutMcp(thread: AcpThread): boolean {
     return thread.restore.mcpServers.length === 0 && thread.mcp.servers.length > 0;
   }
@@ -3003,7 +3020,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               }
               opened = withoutServers;
             }
-            const { id, response } = providerResult(opened);
+            const { id, response } = providerResult(
+              restoredId ? opened : Result.mapError(opened, (failure) => this.#plainRefusal(failure, agentId)),
+            );
             if (this.#flavor.sessionDeleteCommand && isRecord(params) && params.ephemeral === true)
               this.#discardedSessions.add(id);
             const configOptions: SessionConfigOption[] = response.configOptions ?? [];

@@ -732,6 +732,8 @@ export const messages = {
   "error.provider.customAgentCheckStopped": "Agen berhenti sebelum menjawab.",
   "error.provider.customAgentProtocolVersion": "Agen menggunakan ACP versi {version}. OpenBot menggunakan versi 1.",
   "error.provider.customAgentCheckFailed": "Agen tidak menjawab sebagai agen ACP.",
+  "error.provider.customAgentRequestRefused":
+    "{agent} tidak menerima permintaan sesi dari OpenBot. Perbarui {agent}, atau ubah perintahnya di Agen khusus.",
   "error.provider.customAgentRemoveBusy":
     "Tunggu hingga giliran aktif dan antrean selesai sebelum menghapus agen khusus ini.",
   "error.provider.customAgentNone": "Tidak ada agen khusus yang tersimpan.",

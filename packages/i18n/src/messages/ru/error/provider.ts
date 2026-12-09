@@ -724,6 +724,8 @@ export const messages = {
   "error.provider.customAgentCheckStopped": "Агент завершил работу, не успев ответить.",
   "error.provider.customAgentProtocolVersion": "Агент работает по ACP версии {version}, а OpenBot — по версии 1.",
   "error.provider.customAgentCheckFailed": "Агент не ответил как ACP-агент.",
+  "error.provider.customAgentRequestRefused":
+    "{agent} не принял запрос сессии от OpenBot. Обновите {agent} или измените его команду в разделе «Собственные агенты».",
   "error.provider.customAgentRemoveBusy":
     "Дождитесь завершения активного хода и очереди, прежде чем удалять этого пользовательского агента.",
   "error.provider.customAgentNone": "Нет сохранённых пользовательских агентов.",
