@@ -14,6 +14,7 @@ export const messages = {
   "chat.activity.cookingUp": "Faydalı bir şeyler pişiriliyor…",
   "chat.activity.status": "{name} iş başında: {label}",
   "chat.activity.waitingFor": "{provider} bekleniyor…",
+  "chat.activity.startingProvider": "{provider} başlatılıyor…",
   "chat.activity.backgroundWork": "Arka plan işi bekleniyor…",
   "chat.activity.stopBackgroundWork": "Arka plan işini durdur",
   "chat.activity.waitingStatus": "{name}, {provider} için bekliyor",

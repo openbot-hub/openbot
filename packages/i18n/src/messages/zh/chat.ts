@@ -14,6 +14,7 @@ export const messages = {
   "chat.activity.cookingUp": "正在琢磨点有用的东西…",
   "chat.activity.status": "{name} 工作中：{label}",
   "chat.activity.waitingFor": "等待 {provider} 中…",
+  "chat.activity.startingProvider": "正在启动 {provider}…",
   "chat.activity.backgroundWork": "正在等待后台任务…",
   "chat.activity.stopBackgroundWork": "停止后台任务",
   "chat.activity.waitingStatus": "{name} 在等待 {provider}",

@@ -372,6 +372,7 @@ interface ChatMessageListProps {
   motion: ChatMotion;
   sending: boolean;
   awaitingTurn: boolean;
+  startingProvider?: string | undefined;
   keyboardOffset: number;
   canSend: boolean;
   online: boolean;
@@ -2080,6 +2081,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   motion,
   sending,
   awaitingTurn,
+  startingProvider,
   keyboardOffset,
   canSend,
   online,
@@ -2858,15 +2860,17 @@ export const ChatMessageList = memo(function ChatMessageList({
                 : t("mobile.chat.activity.waitingOnDesktop")
           : silentLabel
             ? silentLabel
-            : thinkingDetail
-              ? thinkingDetail
-              : activity?.phase === "responding"
-                ? t("mobile.chat.activity.responding")
-                : activity?.detail
-                  ? activityLine(sourceText(activity.detail))
-                  : replying
-                    ? t("mobile.chat.activity.responding")
-                    : t("mobile.chat.activity.thinking");
+            : startingProvider
+              ? t("mobile.chat.activity.starting", { provider: startingProvider })
+              : thinkingDetail
+                ? thinkingDetail
+                : activity?.phase === "responding"
+                  ? t("mobile.chat.activity.responding")
+                  : activity?.detail
+                    ? activityLine(sourceText(activity.detail))
+                    : replying
+                      ? t("mobile.chat.activity.responding")
+                      : t("mobile.chat.activity.thinking");
     const activityAgent = activity?.agentId
       ? agentsById.get(activity.agentId)
       : target.kind === "agent"
@@ -2875,7 +2879,17 @@ export const ChatMessageList = memo(function ChatMessageList({
     const turnId = activity?.turnId ?? activeTurnId;
     const replyExpected = activity ? activity.phase !== "waiting" : awaitingTurn && !sending;
     const openNextTurn = onOpenNextTurn && (() => onOpenNextTurn(activity?.agentId));
-    if (!(activity || sending || awaitingTurn || savedChatWorks(messages, activeTurnId) || pendingReveal)) return null;
+    if (
+      !(
+        activity ||
+        sending ||
+        awaitingTurn ||
+        startingProvider ||
+        savedChatWorks(messages, activeTurnId) ||
+        pendingReveal
+      )
+    )
+      return null;
     return {
       key: activity?.agentId ?? activityAgent?.id ?? target.id,
       label: activityLabel,

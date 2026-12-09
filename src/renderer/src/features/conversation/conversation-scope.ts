@@ -664,6 +664,7 @@ export function createConversationViewScope(props: ConversationProps) {
     activeDeliveries,
     agentActivityLabels: resources.agentActivityLabels,
     turnRuntimes: resources.turnRuntimes,
+    providerName: () => agentProviderName(),
   });
   const {
     renderedAgentActivity,

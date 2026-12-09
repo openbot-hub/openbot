@@ -582,6 +582,7 @@ export const messages = {
   "mobile.chat.activity.waitingForBrowser": "กำลังรอคุณในเบราว์เซอร์",
   "mobile.chat.activity.responding": "กำลังตอบ…",
   "mobile.chat.activity.thinking": "กำลังคิด…",
+  "mobile.chat.activity.starting": "กำลังเริ่ม {provider}…",
   "mobile.chat.activity.waitingForProvider": "กำลังรอ {provider}…",
   "mobile.chat.providerSilent": {
     other: "{provider} ไม่ได้ส่งความคืบหน้ามาเป็นเวลา {count} นาที",

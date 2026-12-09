@@ -745,6 +745,7 @@ export const messages = {
   "mobile.chat.activity.waitingForBrowser": "في انتظارك في المتصفح",
   "mobile.chat.activity.responding": "جارٍ الرد…",
   "mobile.chat.activity.thinking": "جارٍ التفكير…",
+  "mobile.chat.activity.starting": "جارٍ تشغيل {provider}…",
   "mobile.chat.activity.waitingForProvider": "في انتظار {provider}…",
   "mobile.chat.providerSilent": {
     zero: "لم يرسل {provider} أي تحديث منذ {count} دقيقة.",

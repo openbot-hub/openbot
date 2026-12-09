@@ -45,6 +45,7 @@ export const messages = {
   "chat.activity.cookingUp": "Meracik sesuatu yang berguna…",
   "chat.activity.status": "{name} sedang bekerja: {label}",
   "chat.activity.waitingFor": "Menunggu {provider}…",
+  "chat.activity.startingProvider": "Memulai {provider}…",
   "chat.activity.backgroundWork": "Menunggu pekerjaan latar belakang…",
   "chat.activity.stopBackgroundWork": "Hentikan pekerjaan latar belakang",
   "chat.activity.waitingStatus": "{name} sedang menunggu {provider}",

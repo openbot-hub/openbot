@@ -716,6 +716,7 @@ export const messages = {
   "mobile.chat.activity.waitingForBrowser": "Ждём вашего действия в браузере",
   "mobile.chat.activity.responding": "Печатает ответ…",
   "mobile.chat.activity.thinking": "Размышляет…",
+  "mobile.chat.activity.starting": "Запуск {provider}…",
   "mobile.chat.activity.waitingForProvider": "Ожидание {provider}…",
   "mobile.chat.providerSilent": {
     one: "Время без обновлений от {provider}: {count} минута.",

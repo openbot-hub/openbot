@@ -635,6 +635,7 @@ export const messages = {
   "mobile.chat.activity.waitingForBrowser": "Menunggu Anda di browser",
   "mobile.chat.activity.responding": "Menanggapi…",
   "mobile.chat.activity.thinking": "Berpikir…",
+  "mobile.chat.activity.starting": "Memulai {provider}…",
   "mobile.chat.activity.waitingForProvider": "Menunggu {provider}…",
   "mobile.chat.providerSilent": { other: "{provider} belum mengirim pembaruan selama {count} menit." },
   "mobile.chat.thinking.titleLive": "Berpikir",
