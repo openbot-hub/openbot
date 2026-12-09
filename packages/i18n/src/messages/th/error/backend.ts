@@ -165,8 +165,7 @@ export const messages = {
   "error.backend.routineProviderFailures":
     "คำขอไปยังผู้ให้บริการล้มเหลวในการเรียกใช้ “{name}” ตามกำหนดเวลา 3 ครั้งล่าสุด กำหนดเวลายังทำงานอยู่ ตรวจสอบประวัติการเรียกใช้และโมเดลของเอเจนต์",
   "error.backend.routineRunFailedNoReason": "การรันหยุดพร้อมข้อผิดพลาด แต่ไม่มีเหตุผลแจ้งมา เปิดการรันเพื่อดูว่าเอเจนต์ทำอะไรไปบ้าง",
-  "error.backend.routineRunNotStarted":
-    "OpenBot เปิดโฟลเดอร์ของเอเจนต์ไม่ได้ จึงไม่ได้เริ่มการรันนี้ OpenBot จะลองอีกครั้งในเวลาที่กำหนดไว้ครั้งถัดไป",
+  "error.backend.routineRunNotStarted": "OpenBot เปิดโฟลเดอร์ของเอเจนต์ไม่ได้ จึงไม่ได้เริ่มการรันนี้",
   "error.backend.turnNotStarted": "ผู้ให้บริการไม่ได้เริ่มรอบนี้",
   "error.backend.turnStartUnconfirmed":
     "{provider} ไม่ได้ยืนยันภายในเวลาที่กำหนดว่าเริ่มข้อความนี้แล้ว OpenBot จะไม่ส่งซ้ำ เพื่อไม่ให้งานรันสองครั้ง OpenBot จะรอให้เอเจนต์เริ่มนานสูงสุด 5 นาที",

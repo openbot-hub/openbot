@@ -197,6 +197,8 @@ export const messages = {
     "Permintaan ke penyedia gagal dalam tiga pelaksanaan terjadwal terakhir “{name}”. Jadwal masih aktif. Periksa riwayat pelaksanaan dan model agen.",
   "error.backend.routineRunFailedNoReason":
     "Pelaksanaan terhenti karena kesalahan tanpa keterangan penyebab. Buka pelaksanaan untuk melihat tindakan agen.",
+  "error.backend.routineRunNotStarted":
+    "OpenBot tidak dapat membuka folder agen, sehingga pelaksanaan ini tidak dimulai.",
   "error.backend.turnNotStarted": "Penyedia tidak memulai giliran ini.",
   "error.backend.turnStartUnconfirmed":
     "{provider} tidak mengonfirmasi tepat waktu bahwa pesan ini mulai diproses. OpenBot tidak mengirim ulang pesan agar pekerjaan tidak dijalankan dua kali. OpenBot menunggu hingga 5 menit agar agen mulai bekerja.",

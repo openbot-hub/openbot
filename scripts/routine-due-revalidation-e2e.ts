@@ -860,6 +860,7 @@ async function blockedDelivery(recovery: boolean): Promise<void> {
     );
     const first = recovery ? runs.list(agentId)[0] : runs.create({ ...input, agentId }, at(5));
     assert.ok(first);
+    if (recovery) scheduler.update({ agentId, routineId: first.id, missedPolicy: "run-once" }, silent);
     const later = runs.create(
       { ...input, agentId: other.id, name: "Independent", schedule: schedule("once", at(3)) },
       at(5),

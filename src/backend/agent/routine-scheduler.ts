@@ -1198,18 +1198,27 @@ export class RoutineScheduler implements RoutineDueSource {
     forkRun?: ForkRoutineRun,
   ) {
     const pending = yield* routineStep(() => this.#routines.pendingRuns());
+    const cancelledFor = new Set<string>();
     for (const run of pending) {
-      const resumed = yield* routineStep(() => this.#leftoverToResume(run));
+      const resumed = yield* routineStep(() => this.#leftoverToResume(run, cancelledFor)).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => {
+            this.#reportDueFailure(failure.cause, run.agentId);
+            return null;
+          }),
+        ),
+      );
       if (resumed) yield* this.#dispatchRun(resumed, "routine_delivery_recovery_failed", forkRun);
     }
+    for (const agentId of cancelledFor) this.stateChanged(agentId);
   });
 
-  #leftoverToResume(run: RoutineRun): RoutineRun | null {
+  #leftoverToResume(run: RoutineRun, cancelledFor: Set<string>): RoutineRun | null {
     if (run.kind !== "scheduled" || run.source !== undefined) return run;
     const routine = this.#catchUpRoutine(run);
     if (routine) return { ...run, instruction: routine.instruction };
     this.#routines.updateRunStatus(run.id, "cancelled", null);
-    this.stateChanged(run.agentId);
+    cancelledFor.add(run.agentId);
     return null;
   }
 
@@ -1334,7 +1343,7 @@ export class RoutineScheduler implements RoutineDueSource {
         this.#forgetTry(run.id);
         continue;
       }
-      yield* this.#dispatchRun(current, failureCode, forkRun);
+      yield* this.#dispatchRun({ ...current, instruction: run.instruction }, failureCode, forkRun);
     }
   });
 
@@ -1630,6 +1639,7 @@ export class RoutineScheduler implements RoutineDueSource {
       const validateRecipient = yield* routineStep(() => this.#mailbox.prepareDelivery([run.agentId]));
       const agent = yield* this.#store.getOrCreate(run.agentId).pipe(
         Effect.mapError((failure) => {
+          if (triesAgain(failure.cause)) return new RoutineOperationFailed({ cause: failure.cause });
           logger.warn("A routine run could not open its agent's folder.", {
             agentId: run.agentId,
             error: failure.cause instanceof Error ? failure.cause.message : String(failure.cause),

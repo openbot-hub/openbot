@@ -5,24 +5,17 @@ import { join, resolve } from "node:path";
 import type { Routine, RoutineMissedPolicy, RoutineSchedule } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
-import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
-import { RoutineScheduler } from "../src/backend/agent/routine-scheduler";
-import { AgentRoutineStore } from "../src/backend/agent-routine-store";
-import { AgentStore } from "../src/backend/agent-store";
-import { AgentWaitStore } from "../src/backend/agent-waits/agent-wait-store";
-import { AgentWaits } from "../src/backend/agent-waits/agent-waits";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { RoutineTimer } from "../src/backend/routine-timer";
 import { StoredStateFailure } from "../src/backend/stored-state-effects";
+import { openFixture } from "./routine-scheduler-fixture";
 
 const OUT = resolve(import.meta.dirname, "..", ".openbot-build", "routine-leftover-runs-e2e");
 const LEFTOVERS = 41;
+const MINUTE = 60_000;
 
 interface CaseResult {
   name: string;
-  sent: Array<{ text: string; scheduledFor: string | null }>;
+  sent: Array<{ text: string; scheduledFor: string }>;
   unsentQueued: number;
   statuses: Record<string, number>;
 }
@@ -36,117 +29,10 @@ interface Report {
   runOnce?: CaseResult;
   oneTime?: CaseResult;
   testRun?: CaseResult;
-}
-const MINUTE = 60_000;
-
-interface Fixture {
-  database: OpenBotDatabase;
-  store: AgentStore;
-  mailbox: MailboxStore;
-  conversation: ConversationRuntime;
-  timer: RoutineTimer;
-  scheduler: RoutineScheduler;
-  runs: AgentRoutineStore;
-  agentId: string;
-  errors: string[];
-  limited: Set<string>;
-  close(): void;
+  busyRetry?: CaseResult;
 }
 
-async function openFixture(root: string): Promise<Fixture> {
-  const database = new OpenBotDatabase(join(root, "state"));
-  const store = new AgentStore(join(root, "state"), join(root, "home"), database);
-  const mailbox = new MailboxStore(join(root, "state"), store.sharedRoot, database);
-  let conversation: ConversationRuntime | undefined;
-  try {
-    await runCauseEffect(store.initialize());
-    await runCauseEffect(mailbox.initialize());
-    const agent =
-      store.list()[0] ??
-      (await runCauseEffect(
-        store.createAgent({
-          name: "Schedule fixture",
-          description: "Synthetic schedule fixture",
-          avatarSeed: "routine-due",
-          avatarHue: null,
-        }),
-      ));
-    const errors: string[] = [];
-    const limited = new Set<string>();
-    conversation = new ConversationRuntime(
-      store,
-      () => {},
-      () => store.list(),
-    );
-    const runtime = conversation;
-    const timer = new RoutineTimer(
-      () => [],
-      () => false,
-      (code) => errors.push(code),
-    );
-    const waits = new AgentWaits({
-      store: new AgentWaitStore({ database }),
-      mailbox,
-      hooks: {
-        emit: () => {},
-        ownsRoutine: () => true,
-        hasRoutine: () => true,
-        requireKnownAgent: () => {},
-        isSideThread: () => false,
-      },
-    });
-    const scheduler = new RoutineScheduler({
-      store,
-      mailbox,
-      conversation: runtime,
-      timer,
-      waits,
-      timezone: () => "UTC",
-      hooks: {
-        emit: () => {},
-        emitError: (code) => errors.push(code),
-        emitQueue: () => {},
-        scheduleDrain: () => {},
-        interrupt: () => Effect.void,
-        awaitDrain: () => undefined,
-        syncMailboxMessages: () => {},
-        listAgents: () => store.list(),
-        excludedAgents: () => new Set(),
-        isRunning: () => false,
-        usageLimited: (agentId) => limited.has(agentId),
-        routineThread: () => null,
-        waitThread: () => null,
-        queueHold: () => null,
-        routineDeleted: () => Effect.void,
-        checkScriptSkips: () => Effect.succeed(false),
-        forkRun: (run) => {
-          Effect.runFork(run);
-        },
-      },
-    });
-    return {
-      database,
-      store,
-      mailbox,
-      conversation: runtime,
-      timer,
-      scheduler,
-      runs: new AgentRoutineStore(database),
-      agentId: agent.id,
-      errors,
-      limited,
-      close() {
-        timer.dispose();
-        runtime.dispose();
-        database.close();
-      },
-    };
-  } catch (error) {
-    conversation?.dispose();
-    database.close();
-    throw error;
-  }
-}
+type Fixture = Awaited<ReturnType<typeof openFixture>>;
 
 function createRoutine(
   fixture: Fixture,
@@ -185,9 +71,10 @@ function seedLeftovers(fixture: Fixture, routine: Routine, count: number): strin
 
 function sent(fixture: Fixture, routine: Routine) {
   return fixture.mailbox
-    .conversationMessages(fixture.agentId)
-    .filter((message) => message.routine?.routineId === routine.id)
-    .map((message) => ({ text: message.text, scheduledFor: message.routine?.scheduledFor ?? null }));
+    .taskRoutineDeliveries(fixture.agentId)
+    .flatMap(({ sender, text }) =>
+      sender.kind === "routine" && sender.routineId === routine.id ? [{ text, scheduledFor: sender.scheduledFor }] : [],
+    );
 }
 
 function statuses(fixture: Fixture, routine: Routine): Record<string, number> {
@@ -241,6 +128,39 @@ async function resumeCase(fixture: Fixture, name: string, setup: () => Routine, 
   return { routine, result };
 }
 
+async function busyRetryKeepsTheCurrentInstruction(fixture: Fixture) {
+  const routine = createRoutine(fixture, "Busy", everyThreeMinutes(), "run-once");
+  seedLeftovers(fixture, routine, 2);
+  fixture.scheduler.update(
+    { agentId: fixture.agentId, routineId: routine.id, instruction: "Busy new instruction" },
+    { recordConversationEvent: false },
+  );
+  const errorsBefore = fixture.errors.length;
+  const original = fixture.store.getOrCreate;
+  const busy = Object.assign(new Error("database is locked"), { code: "ERR_SQLITE_ERROR", errcode: 5 });
+  fixture.store.getOrCreate = () => Effect.fail(new StoredStateFailure({ cause: busy }));
+  try {
+    await runCauseEffect(fixture.scheduler.resumePendingRuns());
+  } finally {
+    fixture.store.getOrCreate = original;
+  }
+  assert.deepEqual(statuses(fixture, routine), { queued: 1, cancelled: 1 }, "The newest run waits for the database.");
+  assert.equal(fixture.errors.length, errorsBefore, "A short lock shows no error.");
+  await runCauseEffect(fixture.scheduler.processDue(new Date()));
+  const result: CaseResult = {
+    name: "busy database at start",
+    sent: sent(fixture, routine),
+    unsentQueued: unsentQueued(fixture, routine),
+    statuses: statuses(fixture, routine),
+  };
+  assert.deepEqual(
+    result.sent.map(({ text }) => text),
+    ["Busy new instruction"],
+  );
+  assert.equal(result.unsentQueued, 0);
+  return result;
+}
+
 const root = await mkdtemp(join(tmpdir(), "openbot-routine-leftover-runs-"));
 const fixture = await openFixture(root);
 const report: Report = { passed: false };
@@ -252,7 +172,6 @@ try {
     "turned off after its instruction changed",
     () => {
       const routine = createRoutine(fixture, "Turned off", everyThreeMinutes(), "skip");
-      seedLeftovers(fixture, routine, LEFTOVERS);
       fixture.scheduler.update(
         { agentId: fixture.agentId, routineId: routine.id, instruction: "Turned off new instruction" },
         { recordConversationEvent: false },
@@ -261,6 +180,7 @@ try {
         { agentId: fixture.agentId, routineId: routine.id, active: false },
         { recordConversationEvent: false },
       );
+      seedLeftovers(fixture, routine, LEFTOVERS);
       return routine;
     },
     0,
@@ -324,16 +244,17 @@ try {
     "test run of a routine that is off",
     () => {
       const routine = createRoutine(fixture, "Test run", everyThreeMinutes(), "skip");
-      fixture.runs.createRun(routine, null, "test", new Date().toISOString());
       fixture.scheduler.update(
         { agentId: fixture.agentId, routineId: routine.id, active: false },
         { recordConversationEvent: false },
       );
+      fixture.runs.createRun(routine, null, "test", new Date().toISOString());
       return routine;
     },
     1,
   );
   report.testRun = manual.result;
+  report.busyRetry = await busyRetryKeepsTheCurrentInstruction(fixture);
   report.passed = true;
 } catch (error) {
   report.passed = false;
