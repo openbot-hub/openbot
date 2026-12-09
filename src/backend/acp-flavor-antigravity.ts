@@ -19,6 +19,7 @@ import { readAntigravitySubagentUsage } from "./antigravity-subagent-usage";
 import { getRecord, getString, isRecord } from "./protocol";
 
 const GEMINI_QUOTA_CHUNK = /^\s*(?:\u26A0 )?Usage Limit Reached\n\n([\s\S]*)$/u;
+const GEMINI_BARE_QUOTA_CHUNK = /^\s*\u26A0\uFE0F? ((?:individual|third-party) quota reached\b[\s\S]*)$/iu;
 const GEMINI_SDK_FAILURE = /\bAntigravity SDK error processing prompt for session (\S+)/u;
 const GEMINI_EXECUTION_ERROR_ANSWER = /^\s*Agent execution error: /u;
 const GEMINI_CONNECTION_LOST_ANSWER = /^\s*Agent connection was lost and could not be re-established: /u;
@@ -50,6 +51,13 @@ const geminiFailurePatterns = [
   GEMINI_VERIFICATION_PROMPT_ANSWER,
 ];
 const GEMINI_FAILURE_ANSWER = new RegExp(geminiFailurePatterns.map(({ source }) => source).join("|"), "u");
+
+function geminiQuotaDetail(text: string): string | undefined {
+  const headed = GEMINI_QUOTA_CHUNK.exec(text)?.[1]?.trim();
+  if (headed !== undefined) return headed;
+  const bare = GEMINI_BARE_QUOTA_CHUNK.exec(text)?.[1]?.trim();
+  return bare !== undefined && GOOGLE_TIMED_QUOTA.test(bare) ? bare : undefined;
+}
 
 function geminiAccountLink(text: string): string | null {
   return GEMINI_ACCOUNT_LINK.exec(text)?.[0].replace(/[.,;:]+$/u, "") ?? null;
@@ -490,7 +498,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
     accountLink: antigravityAccountLink,
     accountVerification: GEMINI_VERIFICATION_REQUIRED,
     quota: (text) => {
-      const detail = GEMINI_QUOTA_CHUNK.exec(text)?.[1]?.trim();
+      const detail = geminiQuotaDetail(text);
       if (detail === undefined) return null;
       const key = GOOGLE_TIMED_QUOTA.test(detail)
         ? "error.provider.antigravityQuotaLocked"
