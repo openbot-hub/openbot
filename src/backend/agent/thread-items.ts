@@ -189,6 +189,15 @@ function isCodexUnreadableAudio(provider: AgentProvider, message: string): boole
   );
 }
 
+export function isCodexRefusedImage(provider: AgentProvider, message: string): boolean {
+  return (
+    provider === "codex" &&
+    /\bInvalid image in your last message\b|\bThe image data you provided does not represent a valid image\b|\bcould not parse image\b/i.test(
+      message,
+    )
+  );
+}
+
 function isRejectedOpenCodeRequest(provider: AgentProvider, message: string): boolean {
   return (
     provider === "opencode" &&
@@ -364,7 +373,11 @@ export function refusedSessionFailure(
     return imageLimitRepeated
       ? sourceText("error.provider.imageCountLimitRepeated")
       : sourceText("error.provider.imageCountLimit", { provider: providerLabel(provider) });
-  if (isImageUnreadableDiagnostic(message) || isUnsendableOpenCodeMedia(provider, message))
+  if (
+    isImageUnreadableDiagnostic(message) ||
+    isUnsendableOpenCodeMedia(provider, message) ||
+    isCodexRefusedImage(provider, message)
+  )
     return sourceText("error.provider.imageUnreadable", { provider: providerLabel(provider) });
   if (isMediaUnreadableDiagnostic(message))
     return sourceText("error.provider.mediaUnreadable", { provider: providerLabel(provider) });
