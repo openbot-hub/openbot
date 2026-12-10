@@ -84,7 +84,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
         [...hooks.listModels(), ...accountOnly],
         hooks.providerStatuses(),
         hiddenModels,
-        hooks.customEndpoints(),
+        () => hooks.customEndpoints(),
       );
     }
     const failed = (agentId: string, message: string): AgentResult => ({ agentId, ok: false, error: message });
@@ -117,7 +117,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
             poolModel ? [...models, poolModel] : models,
             statuses,
             hiddenModels,
-            hooks.customEndpoints(),
+            () => hooks.customEndpoints(),
           ),
         );
         yield* toolStep(() => requireRunnableChange(target, runtime, statuses));

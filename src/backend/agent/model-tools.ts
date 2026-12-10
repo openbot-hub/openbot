@@ -202,6 +202,10 @@ export interface ListedCustomEndpoint {
   modelIds: readonly string[];
 }
 
+export type ListedCustomEndpoints = () => readonly ListedCustomEndpoint[];
+
+const NO_ENDPOINTS: ListedCustomEndpoints = () => [];
+
 const CUSTOM_PROVIDER_SETTINGS = `${FIX_IN} > Custom provider`;
 
 interface CustomEndpointModels {
@@ -234,11 +238,11 @@ function escapedCustomModelId(model: string): string {
 function waitingEndpoint(
   model: string,
   provider: AgentProvider | undefined,
-  endpoints: readonly ListedCustomEndpoint[],
+  endpoints: ListedCustomEndpoints,
   statuses: readonly ProviderStatusRow[],
 ): ListedCustomEndpoint | undefined {
   const escaped = escapedCustomModelId(model);
-  return endpoints.find(
+  return endpoints().find(
     (endpoint) =>
       endpoint.loading &&
       (provider === undefined || endpoint.provider === provider) &&
@@ -253,7 +257,7 @@ export function unlistedModelText(
   models: AgentModelOption[],
   statuses: readonly ProviderStatusRow[],
   hiddenModels: HiddenModels | undefined,
-  endpoints: readonly ListedCustomEndpoint[],
+  endpoints: ListedCustomEndpoints,
 ): string {
   const waiting = waitingEndpoint(model, provider, endpoints, statuses);
   return waiting
@@ -465,7 +469,7 @@ export function requestedBackupModels(
   own: AgentModelChoice,
   statuses: readonly ProviderStatusRow[],
   saved: AgentBackupModels | null | undefined,
-  endpoints: readonly ListedCustomEndpoint[] = [],
+  endpoints: ListedCustomEndpoints = NO_ENDPOINTS,
 ): { backups: AgentBackupModels | null; ownRequested: boolean } {
   if (request === null) return { backups: null, ownRequested: false };
   const order: AgentBackupModelChoice[] = [];
@@ -548,7 +552,7 @@ export function requestedToolModel(
   models: AgentModelOption[],
   statuses: readonly ProviderStatusRow[],
   hiddenModels?: HiddenModels,
-  endpoints: readonly ListedCustomEndpoint[] = [],
+  endpoints: ListedCustomEndpoints = NO_ENDPOINTS,
 ): AgentModelOption | null {
   const { provider, model } = request;
   if (provider !== undefined && !models.some((candidate) => candidate.provider === provider)) {
@@ -652,7 +656,7 @@ export function requestedRuntime(
   models: AgentModelOption[],
   statuses: readonly ProviderStatusRow[],
   hiddenModels?: HiddenModels,
-  endpoints: readonly ListedCustomEndpoint[] = [],
+  endpoints: ListedCustomEndpoints = NO_ENDPOINTS,
 ): Pick<UpdateAgentInput, "provider" | "model" | "reasoningEffort"> {
   if (request.provider === undefined && request.model === undefined && request.reasoningEffort === undefined) {
     return {};

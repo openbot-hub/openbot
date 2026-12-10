@@ -5043,7 +5043,7 @@ export class OpenBotToolRouter {
               listed,
               statuses,
               (provider) => this.#hooks.hiddenModels?.(provider),
-              this.#hooks.customEndpoints(),
+              () => this.#hooks.customEndpoints(),
             );
       if (named) requireRunnableProvider(named, statuses);
       const inherited = named === null ? callerModel : null;
@@ -5119,7 +5119,7 @@ export class OpenBotToolRouter {
                       models,
                       this.#hooks.providerStatuses(),
                       (provider) => this.#hooks.hiddenModels?.(provider),
-                      this.#hooks.customEndpoints(),
+                      () => this.#hooks.customEndpoints(),
                     ),
                   );
                 }
@@ -5220,7 +5220,7 @@ export class OpenBotToolRouter {
       }
       const accountFor = (ownProvider: AgentProvider) => requestedAccount(target, ownProvider, providerAccountId);
       const statuses = this.#hooks.providerStatuses();
-      const endpoints = this.#hooks.customEndpoints();
+      const endpoints = () => this.#hooks.customEndpoints();
       const runtime = requestedRuntime(
         target,
         runtimeRequest,
