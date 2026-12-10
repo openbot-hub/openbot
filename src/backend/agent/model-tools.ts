@@ -534,7 +534,7 @@ export function ownBackupNote(own: AgentModelChoice, returnsToOwn: boolean): str
     : `${named} is not saved in backupModels: it is this agent's own model. A model cannot be its own backup.`;
 }
 
-export function modelList(models: AgentModelOption[], provider?: AgentProvider, hiddenModels?: HiddenModels): string {
+function modelList(models: AgentModelOption[], provider?: AgentProvider, hiddenModels?: HiddenModels): string {
   const ids = (id: AgentProvider) => {
     const own = models.filter((model) => model.provider === id);
     const fallback = providerDefault(id, models, hiddenModels);
