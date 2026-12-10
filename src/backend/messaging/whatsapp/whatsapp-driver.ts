@@ -216,10 +216,13 @@ class WhatsAppAdapter implements MessagingAdapter {
     const sentAt = this.#sentAt.get(messageId);
     if (sentAt === undefined || Date.now() - sentAt > EDIT_WINDOW_MS) return yield* this.post(target, body);
     const failureNotice = yield* WhatsAppFailureSend;
+    const text = failureNotice ? body.text : this.#statusText(body);
     yield* this.#session().send(target.platformChannelId, {
-      ...(failureNotice ? { text: body.text, linkPreview: null } : { text: this.#statusText(body) }),
+      text,
+      ...(failureNotice ? { linkPreview: null } : {}),
       edit: this.#ownKey(target, messageId),
     });
+    this.#editedText(messageId, text);
     return messageId;
   });
 
@@ -270,8 +273,10 @@ class WhatsAppAdapter implements MessagingAdapter {
           edit: this.#ownKey(target, replaceMessageId),
         }),
       );
-      if (Result.isSuccess(edited)) firstId = replaceMessageId;
-      else if (edited.failure.cause instanceof WhatsAppNoDeviceList) return yield* Effect.fail(edited.failure);
+      if (Result.isSuccess(edited)) {
+        firstId = replaceMessageId;
+        this.#editedText(replaceMessageId, firstMentions.text);
+      } else if (edited.failure.cause instanceof WhatsAppNoDeviceList) return yield* Effect.fail(edited.failure);
     }
     let unconfirmed: MessagingAdapterError | null = null;
     const keepUnconfirmed = Effect.catch((failure: MessagingAdapterError) => {
@@ -535,6 +540,11 @@ class WhatsAppAdapter implements MessagingAdapter {
       text: postedText(content),
       media: POSTED_MEDIA.some((kind) => kind in content),
     });
+  }
+
+  #editedText(messageId: string, text: string): void {
+    const facts = this.#handle.chats.keyOf(messageId);
+    if (facts) this.#handle.chats.rememberKey(messageId, { ...facts, text });
   }
 
   #threadKey(target: MessageTarget, postId: string): string {
