@@ -143,6 +143,7 @@ import {
   readClaudeSavedKeySignIn,
   readClaudeStoredSignIn,
 } from "./claude-stored-sign-in";
+import { claudeTeammateSendHook, type OpenBotAgentNames } from "./claude-teammate-send";
 import {
   CLAUDE_WORKSPACE_MANAGED_SETTINGS,
   claudeExcludedWriteMessage,
@@ -1176,6 +1177,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #waitsForPerson: (threadId: string, turnId: string) => boolean;
   readonly #promptSuggestions: () => boolean;
   readonly #compactWindow: () => number | null;
+  readonly #openBotAgents: OpenBotAgentNames;
   #onApiKey = false;
   #tokenVariable: "setting" | "environment" | null = null;
   #cliApiKey = false;
@@ -1230,6 +1232,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     turnContext = new TurnContext(),
     compactWindow: () => number | null = () => null,
     savedApiKey?: () => string | undefined,
+    openBotAgents: OpenBotAgentNames = () => [],
   ) {
     super();
     this.#turnContext = turnContext;
@@ -1252,6 +1255,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#waitsForPerson = waitsForPerson;
     this.#promptSuggestions = promptSuggestions;
     this.#savedApiKey = savedApiKey;
+    this.#openBotAgents = openBotAgents;
     const historyEnvironment = agentEnvironment?.();
     const resolvedHistoryIndexDirectory = historyIndexDirectory ?? stateDirectory;
     const historyOptions: ClaudeHistoryOptions = {
@@ -1294,15 +1298,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #queryHooks(config: ThreadConfig, threadId: string): Pick<Options, "hooks"> {
+    const workspace = config.workspaceOnly
+      ? claudeWorkspaceHooks(config.cwd, config.additionalDirectories, config.excludedFolders, () => config.writeAreas)
+      : {};
+    const preToolUse = [
+      ...(workspace.PreToolUse ?? []),
+      ...(config.profileGeneration || config.agentId === null
+        ? []
+        : [claudeTeammateSendHook(config.agentId, this.#openBotAgents)]),
+    ];
     const hooks: NonNullable<Options["hooks"]> = {
-      ...(config.workspaceOnly
-        ? claudeWorkspaceHooks(
-            config.cwd,
-            config.additionalDirectories,
-            config.excludedFolders,
-            () => config.writeAreas,
-          )
-        : {}),
+      ...workspace,
+      ...(preToolUse.length > 0 ? { PreToolUse: preToolUse } : {}),
       ...(config.profileGeneration
         ? {}
         : {

@@ -261,6 +261,8 @@ export const messages = {
     "{id} kimliğine sahip bir ajan yok. Kimlikleri openbot.list_agents ile alın ve tekrar deneyin.",
   "error.backend.agentIdNear":
     "{id} kimliğine sahip bir ajan yok. {name} ajanının kimliği {nearId} ve neredeyse aynı. Bu ajanı kastediyorsanız onun kimliğiyle tekrar deneyin.",
+  "error.backend.claudeSendMessageTeammate":
+    'SendMessage yalnızca başlattığın alt ajanlara ulaşır. {name} bir OpenBot ajanıdır: ona openbot.send_message ile, recipientAgentIds ["{id}"] kullanarak gönder. İsteğini yanıtlarken Message ID\'sini de replyToMessageId olarak ver.',
   "error.backend.attachBetween": "1 ile {limit} arasında dosya ekleyin.",
   "error.backend.attachmentNotFile": "Bu ek bir dosya değil: {path}",
   "error.backend.generatedImageTooLarge": "Üretilen görsel 100 MB sınırını aşıyor.",
