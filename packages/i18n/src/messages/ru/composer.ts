@@ -139,6 +139,7 @@ export const messages = {
   "composer.error.editEnded": "Изменение сообщения из очереди завершено.",
   "composer.error.keepAttachments": "Вложения не удалось сохранить вместе с правкой.",
   "composer.error.attachmentLimit": "Можно прикрепить не больше файлов: {limit}.",
+  "composer.error.folderNotAttached": "Папки нельзя прикрепить: {name}. Прикрепите файлы из папки.",
   "composer.error.queuedUnavailable": "Это сообщение из очереди больше недоступно.",
   "composer.error.holdQueued": "Не удалось придержать сообщение из очереди для изменения.",
   "composer.error.cancelEdit": "Не удалось отменить редактирование сообщения в очереди. Повторите попытку.",

@@ -141,6 +141,7 @@ export const messages = {
   "composer.error.editEnded": "La modifica in coda è conclusa.",
   "composer.error.keepAttachments": "Impossibile conservare questi allegati con la modifica.",
   "composer.error.attachmentLimit": "Il limite è di {limit} file allegati.",
+  "composer.error.folderNotAttached": "Non puoi allegare cartelle: {name}. Allega i file contenuti nella cartella.",
   "composer.error.queuedUnavailable": "Il messaggio in coda non è più disponibile.",
   "composer.error.holdQueued": "Impossibile trattenere il messaggio in coda per la modifica.",
   "composer.error.cancelEdit": "La modifica della coda non è stata annullata. Riprova.",

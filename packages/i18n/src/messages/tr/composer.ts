@@ -141,6 +141,7 @@ export const messages = {
   "composer.error.editEnded": "Sıra düzenlemesi sona erdi.",
   "composer.error.keepAttachments": "Bu ekler düzenlemeyle birlikte saklanamadı.",
   "composer.error.attachmentLimit": "En fazla {limit} dosya ekleyebilirsiniz.",
+  "composer.error.folderNotAttached": "Klasörler eklenemez: {name}. Klasördeki dosyaları ekleyin.",
   "composer.error.queuedUnavailable": "Sıradaki bu mesaj artık kullanılamıyor.",
   "composer.error.holdQueued": "Sıradaki mesaj düzenleme için bekletilemedi.",
   "composer.error.cancelEdit": "Sıra düzenlemesi iptal edilemedi. Tekrar deneyin.",

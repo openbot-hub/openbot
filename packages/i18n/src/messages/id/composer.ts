@@ -139,6 +139,8 @@ export const messages = {
   "composer.error.editEnded": "Pengeditan antrean berakhir.",
   "composer.error.keepAttachments": "Gagal mempertahankan lampiran ini saat mengedit.",
   "composer.error.attachmentLimit": "Anda dapat melampirkan maksimal {limit} file.",
+  "composer.error.folderNotAttached":
+    "Folder tidak dapat dilampirkan: {name}. Lampirkan file yang ada di dalam folder.",
   "composer.error.queuedUnavailable": "Pesan dalam antrean ini tidak lagi tersedia.",
   "composer.error.holdQueued": "Gagal menahan pesan dalam antrean untuk diedit.",
   "composer.error.cancelEdit": "Gagal membatalkan pengeditan antrean. Coba lagi.",

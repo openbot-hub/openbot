@@ -129,6 +129,7 @@ export const messages = {
   "composer.error.editEnded": "队列中的编辑已结束。",
   "composer.error.keepAttachments": "无法将这些附件保留在该编辑中。",
   "composer.error.attachmentLimit": "附加的文件不能超过 {limit} 个。",
+  "composer.error.folderNotAttached": "无法附加文件夹：{name}。请附加文件夹中的文件。",
   "composer.error.queuedUnavailable": "这条排队中的消息已不可用。",
   "composer.error.holdQueued": "无法暂存排队中的消息以供编辑。",
   "composer.error.cancelEdit": "无法取消队列编辑。请重试。",
