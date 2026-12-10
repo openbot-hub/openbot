@@ -316,7 +316,6 @@ import {
   agentReasoningEffort,
   type ListedCustomEndpoint,
   listModelsPayload,
-  modelList,
   ownBackupNote,
   type ProviderAccountRows,
   type ProviderStatusRow,
@@ -328,6 +327,7 @@ import {
   requireReasoningEffort,
   requireRunnableChange,
   requireRunnableProvider,
+  unlistedModelText,
 } from "./model-tools";
 import {
   type AgentProactivity,
@@ -5038,7 +5038,13 @@ export class OpenBotToolRouter {
       const named =
         sameAsCaller && callerModel
           ? callerModel
-          : requestedToolModel(args, listed, statuses, (provider) => this.#hooks.hiddenModels?.(provider));
+          : requestedToolModel(
+              args,
+              listed,
+              statuses,
+              (provider) => this.#hooks.hiddenModels?.(provider),
+              this.#hooks.customEndpoints(),
+            );
       if (named) requireRunnableProvider(named, statuses);
       const inherited = named === null ? callerModel : null;
       const callerAccount = callerModel !== null && (named ?? inherited) === callerModel;
@@ -5107,10 +5113,14 @@ export class OpenBotToolRouter {
                 );
                 if (!model) {
                   throw new Error(
-                    sourceText("error.agent.modelNotListed", {
-                      model: agent.model,
-                      models: modelList(models, agent.provider, (provider) => this.#hooks.hiddenModels?.(provider)),
-                    }),
+                    unlistedModelText(
+                      agent.model,
+                      agent.provider,
+                      models,
+                      this.#hooks.providerStatuses(),
+                      (provider) => this.#hooks.hiddenModels?.(provider),
+                      this.#hooks.customEndpoints(),
+                    ),
                   );
                 }
                 requireReasoningEffort(model, lateEffort);
@@ -5210,12 +5220,14 @@ export class OpenBotToolRouter {
       }
       const accountFor = (ownProvider: AgentProvider) => requestedAccount(target, ownProvider, providerAccountId);
       const statuses = this.#hooks.providerStatuses();
+      const endpoints = this.#hooks.customEndpoints();
       const runtime = requestedRuntime(
         target,
         runtimeRequest,
         requestModels(target, { provider, model, providerAccountId }, this.#hooks),
         statuses,
         (ownProvider) => this.#hooks.hiddenModels?.(ownProvider),
+        endpoints,
       );
       requireRunnableChange(target, runtime, statuses);
       const ownProvider = runtime.provider ?? target.provider;
@@ -5249,6 +5261,7 @@ export class OpenBotToolRouter {
               own,
               statuses,
               target.backupModels,
+              endpoints,
             );
       const backups = requested?.backups;
       const image =
