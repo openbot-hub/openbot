@@ -210,6 +210,7 @@ import type {
   MacAutomationResult,
   MacAutomationTarget,
   MacPermissionId,
+  NavigationSwipeDirection,
   ProviderRuntimeSnapshot,
   RendererTimingReport,
   SaveSetupInput,
@@ -1035,6 +1036,7 @@ export const IPC_ENDPOINTS = {
     openEmailWindow: request<EmailWindowTarget, void>()("app:open-email-window"),
     openDashboardWindow: request<DashboardWindowTarget, void>()("app:open-dashboard-window"),
     quitShortcutHint: event<ClientAgentSummary[] | null>()("app:quit-shortcut-hint"),
+    navigationSwipe: event<NavigationSwipeDirection>()("app:navigation-swipe"),
   },
   maintenance: {
     exportData: request<undefined, ExportResult>()("maintenance:export-data"),

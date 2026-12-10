@@ -129,6 +129,7 @@ import {
   type MobileConnectedDevice,
   type MobileConnectLink,
   type MobileConnectTicket,
+  type NavigationSwipeDirection,
   type NearDepositAddress,
   type NearWalletStatus,
   type NotificationOpenedEvent,
@@ -423,6 +424,11 @@ export function decodeChatWindowTargets(value: unknown): ChatWindowTarget[] {
     if (!isString(target.serverId) || !isString(target.agentId)) throw new Error("Invalid chat window.");
     return { serverId: target.serverId, agentId: target.agentId };
   });
+}
+
+export function decodeNavigationSwipe(value: unknown): NavigationSwipeDirection {
+  if (!isOneOf(["back", "forward"] as const, value)) throw new Error("Invalid navigation swipe.");
+  return value;
 }
 
 export function decodeCentralAuthState(value: unknown): CentralAuthState {
