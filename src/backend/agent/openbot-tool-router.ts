@@ -5868,7 +5868,12 @@ export class OpenBotToolRouter {
         .pipe(toToolOperationFailed);
       const text = args.text;
       const { receipt, repeated } = yield* this.#enqueueMessageOnce(
-        messageSendIdempotencyKey(params, senderAgentId, { channelId, text, paths }),
+        messageSendIdempotencyKey(params, senderAgentId, {
+          channelId,
+          text,
+          paths,
+          turnDeliveryIds: this.#turnDeliveryIds(senderAgentId, params.turnId),
+        }),
         (idempotencyKey) =>
           this.#mailbox.enqueue({
             sender: { kind: "agent", agentId: senderAgentId },
@@ -5889,6 +5894,13 @@ export class OpenBotToolRouter {
     Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
     Effect.uninterruptible,
   );
+
+  #turnDeliveryIds(agentId: string, turnId: string): string[] {
+    return this.#mailbox
+      .findDeliveriesByTurn(agentId, turnId)
+      .map(({ delivery }) => delivery.id)
+      .sort();
+  }
 
   #enqueueMessageOnce(
     idempotencyKey: string,
@@ -6063,6 +6075,7 @@ export class OpenBotToolRouter {
         replyTo,
         expectsReply: expectsReply ?? null,
         newThreadTitle: newThreadTitle ?? null,
+        turnDeliveryIds: this.#turnDeliveryIds(senderAgentId, params.turnId),
       });
       const enqueue = (laneTaskId: string | undefined) =>
         this.#enqueueMessageOnce(messageKey, (idempotencyKey) =>
