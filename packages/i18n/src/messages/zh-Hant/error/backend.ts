@@ -292,6 +292,8 @@ export const messages = {
     "{service} 已停止：此伺服器的點數不足，無法繼續呼叫 Google 應用。所有者或管理員可以在「伺服器設定 > Google 應用」中購買點數。",
   "error.backend.googleAppsCreditsUnavailable": "OpenBot 現在無法取得 {service} 呼叫所需的點數。請稍後重試。",
   "error.backend.googleAppsMonthlyLimit": "此伺服器本月已沒有付費的 Google 應用呼叫。請新增點數，然後重試。",
+  "error.backend.googleCalendarWithheld":
+    "Google 拒絕了此請求：Google 的資料保護規則保護了其中的一個或多個日曆或活動。OpenBot 無法更改此規則。要讀取活動，請只使用主日曆或縮短時間範圍後重試。",
   "error.backend.mcpSignInAppRefused":
     "登入伺服器未接受該伺服器的登入應用。請檢查登入應用的用戶端 ID 和用戶端金鑰，然後重新登入。",
   "error.backend.mcpSignInAppSecretMissing":

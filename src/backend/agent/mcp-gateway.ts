@@ -25,7 +25,7 @@ import { type Logger, redactSecrets, redactTextKeepingUnscanned, toLogValue } fr
 import { Effect, Exit, Result, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
 import { causeHelpers } from "../effect-boundary";
-import { GoogleMcpUsage, type McpToolMeter } from "../google-mcp-usage";
+import { GoogleMcpUsage, isGooglePolicyRefusal, type McpToolMeter } from "../google-mcp-usage";
 import { OPENCODE_SENDS_MCP_FORMS_SINCE, openCodeHidesMcpForms } from "../mcp-approval-filter";
 import type { McpFormAnswer } from "../mcp-approval-relay";
 import type { McpOperationError } from "../mcp-effects";
@@ -590,6 +590,10 @@ export class McpGateway {
     if (meter && "status" in outcome && outcome.status === 429) {
       this.#logger.warn("Google limited the tool calls of an MCP server.");
       return { error: meter.limitedMessage };
+    }
+    if (meter?.withheldMessage && "result" in outcome && isGooglePolicyRefusal(outcome.result)) {
+      this.#logger.warn("Google refused an MCP tool call by its data protection rules.");
+      return { error: meter.withheldMessage };
     }
     const refusedScope = "refusedScope" in outcome ? outcome.refusedScope : undefined;
     if (refusedScope === undefined || !stored || sent.token === null) return outcome;

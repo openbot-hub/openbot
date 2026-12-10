@@ -316,6 +316,8 @@ export const messages = {
     "لا يستطيع OpenBot الحصول على أرصدة لاستدعاءات {service} الآن. حاول مرة أخرى لاحقًا.",
   "error.backend.googleAppsMonthlyLimit":
     "لم تعد لدى هذا الخادم استدعاءات مدفوعة لتطبيقات Google هذا الشهر. أضف أرصدة، ثم حاول مرة أخرى.",
+  "error.backend.googleCalendarWithheld":
+    "رفضت Google هذا الطلب: تحمي قاعدة لحماية البيانات في Google تقويمًا أو حدثًا واحدًا أو أكثر فيه. لا يمكن لـ OpenBot تغيير هذه القاعدة. لقراءة الأحداث، حاول مرة أخرى بالتقويم الرئيسي فقط أو بفترة زمنية أقصر.",
   "error.backend.mcpSignInAppRefused":
     "لم يقبل خادم تسجيل الدخول تطبيق تسجيل الدخول لهذا الخادم. تحقّق من Client ID وClient secret لتطبيق تسجيل الدخول، ثم سجّل الدخول مرة أخرى.",
   "error.backend.mcpSignInAppSecretMissing":

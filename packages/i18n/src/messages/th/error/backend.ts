@@ -293,6 +293,8 @@ export const messages = {
     "{service} หยุดแล้ว: เซิร์ฟเวอร์นี้มีเครดิตไม่พอสำหรับการเรียกแอป Google เพิ่ม เจ้าของหรือผู้ดูแลระบบซื้อเครดิตได้ที่ การตั้งค่าเซิร์ฟเวอร์ > แอป Google",
   "error.backend.googleAppsCreditsUnavailable": "ตอนนี้ OpenBot รับเครดิตสำหรับการเรียก {service} ไม่ได้ โปรดลองอีกครั้งภายหลัง",
   "error.backend.googleAppsMonthlyLimit": "เซิร์ฟเวอร์นี้ไม่มีการเรียกแอป Google แบบชำระเงินเหลือในเดือนนี้ เพิ่มเครดิต แล้วลองอีกครั้ง",
+  "error.backend.googleCalendarWithheld":
+    "Google ปฏิเสธคำขอนี้ เพราะกฎการปกป้องข้อมูลของ Google ปกป้องปฏิทินหรือกิจกรรมอย่างน้อยหนึ่งรายการในคำขอ OpenBot เปลี่ยนกฎนี้ไม่ได้ หากต้องการอ่านกิจกรรม ให้ลองอีกครั้งโดยใช้เฉพาะปฏิทินหลักหรือช่วงเวลาที่สั้นลง",
   "error.backend.mcpSignInAppRefused":
     "เซิร์ฟเวอร์ลงชื่อเข้าใช้ไม่ยอมรับแอปลงชื่อเข้าใช้ของเซิร์ฟเวอร์นี้ ตรวจสอบ client ID และ client secret ของแอปลงชื่อเข้าใช้ แล้วลงชื่อเข้าใช้อีกครั้ง",
   "error.backend.mcpSignInAppSecretMissing":

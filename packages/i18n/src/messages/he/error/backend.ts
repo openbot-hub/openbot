@@ -314,6 +314,8 @@ export const messages = {
     "‏OpenBot לא יכול לקבל עכשיו קרדיטים לקריאות ל־{service}. יש לנסות שוב מאוחר יותר.",
   "error.backend.googleAppsMonthlyLimit":
     "‏לשרת הזה לא נשארו החודש קריאות בתשלום לאפליקציות של Google. יש להוסיף קרדיטים ולנסות שוב.",
+  "error.backend.googleCalendarWithheld":
+    "Google דחתה את הבקשה: כלל להגנת נתונים של Google מגן על לוח שנה או אירוע אחד או יותר שבה. OpenBot לא יכול לשנות את הכלל הזה. כדי לקרוא אירועים, יש לנסות שוב עם לוח השנה הראשי בלבד או עם טווח זמן קצר יותר.",
   "error.backend.mcpSignInAppRefused":
     "שרת ההתחברות לא קיבל את אפליקציית ההתחברות של השרת הזה. יש לבדוק את ה-Client ID ואת ה-Client secret של אפליקציית ההתחברות, ואז להתחבר שוב.",
   "error.backend.mcpSignInAppSecretMissing":

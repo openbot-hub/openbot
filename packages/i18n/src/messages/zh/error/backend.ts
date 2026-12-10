@@ -289,6 +289,8 @@ export const messages = {
     "{service} 已停止：此服务器的积分不足，无法继续调用 Google 应用。所有者或管理员可以在“服务器设置 > Google 应用”中购买积分。",
   "error.backend.googleAppsCreditsUnavailable": "OpenBot 现在无法获取 {service} 调用所需的积分。请稍后重试。",
   "error.backend.googleAppsMonthlyLimit": "此服务器本月已没有付费的 Google 应用调用。请添加积分，然后重试。",
+  "error.backend.googleCalendarWithheld":
+    "Google 拒绝了此请求：Google 的数据保护规则保护了其中的一个或多个日历或活动。OpenBot 无法更改此规则。要读取活动，请只使用主日历或缩短时间范围后重试。",
   "error.backend.mcpSignInAppRefused":
     "登录服务器未接受该服务器的登录应用。请检查登录应用的客户端 ID 和客户端密钥，然后重新登录。",
   "error.backend.mcpSignInAppSecretMissing":

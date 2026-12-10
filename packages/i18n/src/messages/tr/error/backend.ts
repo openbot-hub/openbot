@@ -333,6 +333,8 @@ export const messages = {
     "OpenBot şu anda {service} çağrıları için kredi alamıyor. Daha sonra tekrar deneyin.",
   "error.backend.googleAppsMonthlyLimit":
     "Bu sunucunun bu ay ücretli Google uygulama çağrısı kalmadı. Kredi ekleyin, sonra tekrar deneyin.",
+  "error.backend.googleCalendarWithheld":
+    "Google bu isteği reddetti: Google'ın bir veri koruma kuralı, içindeki takvimlerden veya etkinliklerden birini ya da birkaçını koruyor. OpenBot bu kuralı değiştiremez. Etkinlikleri okumak için yalnızca ana takvimle veya daha kısa bir zaman aralığıyla yeniden deneyin.",
   "error.backend.mcpSignInAppRefused":
     "Oturum açma sunucusu bu sunucunun oturum açma uygulamasını kabul etmedi. Oturum açma uygulamasının istemci kimliğini ve istemci gizli anahtarını kontrol edip yeniden oturum açın.",
   "error.backend.mcpSignInAppSecretMissing":

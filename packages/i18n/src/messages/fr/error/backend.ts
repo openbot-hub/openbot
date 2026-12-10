@@ -358,6 +358,8 @@ export const messages = {
     "OpenBot ne peut pas obtenir de crédits pour les appels à {service} pour le moment. Réessayez plus tard.",
   "error.backend.googleAppsMonthlyLimit":
     "Ce serveur n’a plus d’appels payés aux applications Google ce mois-ci. Ajoutez des crédits, puis réessayez.",
+  "error.backend.googleCalendarWithheld":
+    "Google a refusé cette demande : une règle de protection des données de Google protège un ou plusieurs des agendas ou événements qu’elle contient. OpenBot ne peut pas modifier cette règle. Pour lire les événements, réessayez avec l’agenda principal seulement ou une période plus courte.",
   "error.backend.mcpSignInAppRefused":
     "Le serveur de connexion n’a pas accepté l’app de connexion de ce serveur. Vérifiez l’ID client et le secret client de l’app de connexion, puis reconnectez-vous.",
   "error.backend.mcpSignInAppSecretMissing":

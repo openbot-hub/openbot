@@ -357,6 +357,8 @@ export const messages = {
     "OpenBot kan nu geen credits krijgen voor aanroepen van {service}. Probeer het later opnieuw.",
   "error.backend.googleAppsMonthlyLimit":
     "Deze server heeft deze maand geen betaalde aanroepen van Google-apps meer. Voeg credits toe en probeer het opnieuw.",
+  "error.backend.googleCalendarWithheld":
+    "Google heeft dit verzoek geweigerd: een regel voor gegevensbescherming van Google beschermt een of meer van de agenda's of afspraken erin. OpenBot kan deze regel niet wijzigen. Probeer het opnieuw met alleen de hoofdagenda of een kortere periode om afspraken te lezen.",
   "error.backend.mcpSignInAppRefused":
     "De inlogserver heeft de inlog-app van deze server niet geaccepteerd. Controleer de client-ID en het clientgeheim van de inlog-app en log daarna opnieuw in.",
   "error.backend.mcpSignInAppSecretMissing":

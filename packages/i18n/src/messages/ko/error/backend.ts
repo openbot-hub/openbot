@@ -328,6 +328,8 @@ export const messages = {
     "지금은 OpenBot이 {service} 호출에 쓸 크레딧을 받을 수 없어요. 나중에 다시 시도해 주세요.",
   "error.backend.googleAppsMonthlyLimit":
     "이 서버는 이번 달에 남은 유료 Google 앱 호출이 없어요. 크레딧을 추가한 다음 다시 시도해 주세요.",
+  "error.backend.googleCalendarWithheld":
+    "Google이 이 요청을 거부했어요. Google 데이터 보호 규칙이 요청에 포함된 캘린더나 일정 중 하나 이상을 보호하고 있어요. OpenBot은 이 규칙을 바꿀 수 없어요. 일정을 읽으려면 기본 캘린더만 사용하거나 더 짧은 기간으로 다시 시도하세요.",
   "error.backend.mcpSignInAppRefused":
     "로그인 서버가 이 서버의 로그인 앱을 받아들이지 않았어요. 로그인 앱의 클라이언트 ID와 클라이언트 시크릿을 확인한 후 다시 로그인하세요.",
   "error.backend.mcpSignInAppSecretMissing":

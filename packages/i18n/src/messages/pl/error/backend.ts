@@ -340,6 +340,8 @@ export const messages = {
     "OpenBot nie może teraz uzyskać kredytów na wywołania {service}. Spróbuj ponownie później.",
   "error.backend.googleAppsMonthlyLimit":
     "Ten serwer nie ma już w tym miesiącu opłaconych wywołań aplikacji Google. Dodaj kredyty i spróbuj ponownie.",
+  "error.backend.googleCalendarWithheld":
+    "Google odrzucił to żądanie: reguła ochrony danych Google chroni co najmniej jeden kalendarz lub wydarzenie w nim. OpenBot nie może zmienić tej reguły. Aby odczytać wydarzenia, spróbuj ponownie tylko z kalendarzem głównym lub z krótszym zakresem czasu.",
   "error.backend.mcpSignInAppRefused":
     "Serwer logowania nie zaakceptował aplikacji logowania tego serwera. Sprawdź identyfikator klienta i sekret klienta aplikacji logowania, a potem zaloguj się ponownie.",
   "error.backend.mcpSignInAppSecretMissing":
