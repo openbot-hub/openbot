@@ -38,6 +38,9 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Вы исчерпали лимит тарифа {provider}. Ваши агенты используют ваши кредиты до сброса {reset}.",
   "composer.usageLimit.creditsTitle": "Используются кредиты",
+  "composer.usageLimit.groupResets": "Вы исчерпали лимит {provider} для {group}. Он сбросится {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "Вы исчерпали лимит {provider} для {group}. Выберите другую модель, чтобы продолжить.",
   "composer.usageLimit.resets": "Вы исчерпали лимит {provider}. Он сбросится {reset}.",
   "composer.usageLimit.selectModel": "Вы исчерпали лимит {provider}. Выберите другую модель, чтобы продолжить.",
   "composer.usageLimit.title": "Достигнут лимит использования",

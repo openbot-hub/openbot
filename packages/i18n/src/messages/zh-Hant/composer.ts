@@ -33,6 +33,8 @@ export const messages = {
   "composer.usageLimit.credits": "你的 {provider} 方案額度已用完，智慧體現在使用你的點數。",
   "composer.usageLimit.creditsResets": "你的 {provider} 方案額度已用完，智慧體將使用你的點數，直到 {reset} 重置。",
   "composer.usageLimit.creditsTitle": "正在使用點數",
+  "composer.usageLimit.groupResets": "你已用完 {provider} 中 {group} 的全部額度。額度將於{reset}重置。",
+  "composer.usageLimit.groupSelectModel": "你已用完 {provider} 中 {group} 的全部額度。請選擇其他模型以繼續。",
   "composer.usageLimit.resets": "你已用完 {provider} 的全部額度。額度將於{reset}重置。",
   "composer.usageLimit.selectModel": "你已用完 {provider} 的全部額度。請選擇其他模型以繼續。",
   "composer.usageLimit.title": "用量上限已到",

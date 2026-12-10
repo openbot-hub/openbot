@@ -38,6 +38,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Hai usato tutto il limite del piano {provider}. I tuoi agenti usano i tuoi crediti finché non si azzera {reset}.",
   "composer.usageLimit.creditsTitle": "Uso dei crediti",
+  "composer.usageLimit.groupResets":
+    "Hai esaurito tutto il tuo limite di {provider} per {group}. Si reimposta {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "Hai esaurito tutto il tuo limite di {provider} per {group}. Seleziona un altro modello per continuare.",
   "composer.usageLimit.resets": "Hai esaurito tutto il tuo limite di {provider}. Si reimposta {reset}.",
   "composer.usageLimit.selectModel":
     "Hai esaurito tutto il tuo limite di {provider}. Seleziona un altro modello per continuare.",

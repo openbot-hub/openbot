@@ -262,6 +262,7 @@ export interface SpentUsageWindow {
   window: AccountUsageWindow;
   covers: boolean;
   onCredits: boolean;
+  group: string | null;
 }
 
 export function spentUsageWindow(
@@ -287,6 +288,7 @@ export function spentUsageWindow(
         window,
         covers: quota !== limit || accountUsageCoversModel(provider, model),
         onCredits: limit.creditsAvailable === true,
+        group: "name" in quota ? quota.name : null,
       };
     }
     if (spent) return spent;
