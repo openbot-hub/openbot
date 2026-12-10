@@ -47,6 +47,7 @@ type SettingsRow = {
   searchKeys?: readonly AppTextKey[];
   macOS?: boolean;
   windows?: boolean;
+  linux?: false;
 };
 
 export function settingsRowShown(
@@ -56,6 +57,7 @@ export function settingsRowShown(
 ): boolean {
   if (row.titleKey === "chat.meet.modelSection" && !meetEnabled) return false;
   if (row.titleKey === SHORTCUT_TITLES.askScreen && !screenShortcut.available()) return false;
+  if (row.linux === false && platform === "linux") return false;
   if (row.windows !== undefined && row.windows !== (platform === "win32")) return false;
   return row.macOS === undefined || row.macOS === (platform === "darwin");
 }
@@ -273,8 +275,12 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.keepRunning.title", descriptionKey: "settings.keepRunning.description", macOS: false },
       { titleKey: "settings.menuBar.title", descriptionKey: "settings.menuBar.description", macOS: true },
       { titleKey: "settings.showInDock.title", descriptionKey: "settings.showInDock.description", macOS: true },
-      { titleKey: "settings.keepAwake.title", descriptionKey: "settings.keepAwake.description" },
-      { titleKey: "settings.keepAwakeOnBattery.title", descriptionKey: "settings.keepAwakeOnBattery.description" },
+      { titleKey: "settings.keepAwake.title", descriptionKey: "settings.keepAwake.description", linux: false },
+      {
+        titleKey: "settings.keepAwakeOnBattery.title",
+        descriptionKey: "settings.keepAwakeOnBattery.description",
+        linux: false,
+      },
       { titleKey: "settings.useGpu.title", descriptionKey: "settings.useGpu.description", windows: true },
     ],
   },
