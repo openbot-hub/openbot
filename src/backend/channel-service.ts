@@ -4179,8 +4179,7 @@ export class ChannelService {
     );
     const startedId = current.requestMessageId;
     const started = startedId ? yield* channelSync(() => this.store.message(channelId, startedId)) : null;
-    if (current.deliveryId && requestPerson(started)?.id === requestPerson(request)?.id)
-      this.#markFromChrome(current.deliveryId, current.agentId, task, request);
+    const samePerson = requestPerson(started)?.id === requestPerson(request)?.id;
     this.#steeringAssignments.add(current.id);
     const outcome = yield* steer(
       agent.id,
@@ -4192,6 +4191,8 @@ export class ChannelService {
       Effect.mapError(channelFailure),
       Effect.onError(() => Effect.sync(() => this.#steeringAssignments.delete(current.id))),
     );
+    if (outcome === "accepted" && samePerson && current.deliveryId)
+      this.#markFromChrome(current.deliveryId, current.agentId, task, request);
     if (
       (yield* channelSync(() => this.store.tasks(channelId))).find((item) => item.id === task.id)?.revision !==
       task.revision
