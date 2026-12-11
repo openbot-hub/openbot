@@ -185,8 +185,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "通知我",
   "agentSettings.notificationLevel.server": "服务器默认（{level}）",
-  "agentSettings.notificationLevel.note":
-    "此选项仅对你生效，并适用于你的所有设备。当服务器已静音或设为“无”时，此助手也保持静默。",
+  "agentSettings.notificationLevel.note": "此选项仅对你生效，并适用于你的所有设备。",
   "agentSettings.newChat.title": "新聊天",
 
   "agentSettings.newChat.description":

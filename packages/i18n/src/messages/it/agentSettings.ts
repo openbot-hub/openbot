@@ -197,8 +197,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "Avvisami",
   "agentSettings.notificationLevel.server": "Predefinita del server ({level})",
-  "agentSettings.notificationLevel.note":
-    "Questa scelta vale solo per te e si applica a tutti i tuoi dispositivi. Quando il server è silenziato o impostato su Nessuna, anche questo agente resta in silenzio.",
+  "agentSettings.notificationLevel.note": "Questa scelta vale solo per te e si applica a tutti i tuoi dispositivi.",
   "agentSettings.newChat.title": "Nuova chat",
 
   "agentSettings.newChat.description":
