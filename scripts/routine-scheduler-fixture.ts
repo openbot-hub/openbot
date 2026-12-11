@@ -29,6 +29,7 @@ type TestHooks = Partial<
     | "usageLimited"
     | "routineThread"
     | "forkRun"
+    | "gmailInbox"
     | "checkScriptSkips"
   >
 >;
