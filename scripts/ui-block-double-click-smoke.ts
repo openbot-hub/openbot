@@ -53,9 +53,7 @@ async function appPage(): Promise<Page> {
 
 function liveCard(page: Page): Promise<LiveCard | null> {
   return page.evaluate(() => {
-    const card = document.querySelector(
-      ".requests-inbox-item .ui-block-confirm[data-status='pending'], .conversation-live-requests .ui-block-confirm[data-status='pending']",
-    );
+    const card = document.querySelector(".question-prompt-slot .ui-block-confirm[data-status='pending']");
     const title = card?.querySelector(".ui-block-title")?.textContent?.trim();
     if (!card || !title) return null;
     const buttons = [...card.querySelectorAll("button")].map((button) => {
@@ -177,6 +175,8 @@ async function main(): Promise<void> {
       throw new Error("the second click did not land on a button of the next card within a double-click");
 
     await page.waitForTimeout(AFTER_GUARD_MS);
+    await mkdir(REPORT_DIRECTORY, { recursive: true });
+    await page.screenshot({ path: join(REPORT_DIRECTORY, "after-double-click.png") });
     const open = await liveCard(page);
     if (open?.title === SECOND.title) {
       const chosen = buttonOf(open, SECOND.pick);

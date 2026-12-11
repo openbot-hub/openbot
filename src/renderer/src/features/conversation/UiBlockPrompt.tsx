@@ -139,7 +139,10 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
     props.block.spec.type === "confirm" ? localizeGmailSendCard(props.block.spec, locale()) : props.block.spec,
   );
   const { current, busy, error, send } = createSubmission(props);
-  const register = (element: HTMLElement | undefined) => props.elementRef?.(element);
+  const register = (element: HTMLElement | undefined) => {
+    if (element) ignoreEarlyPointerAnswers(element, () => state().status === "pending");
+    props.elementRef?.(element);
+  };
   onCleanup(() => register(undefined));
   const state = createMemo(() => {
     const snapshot = current();
@@ -294,10 +297,7 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
         confirmingActionId={props.confirmingActionId}
         onConfirmingChange={props.onConfirmingChange}
         onSkip={decline()}
-        elementRef={(element) => {
-          ignoreEarlyPointerAnswers(element, () => state().status === "pending");
-          register(element);
-        }}
+        elementRef={register}
         renderPreview={renderPreview}
       />
     );
