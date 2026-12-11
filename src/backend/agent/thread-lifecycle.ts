@@ -353,6 +353,7 @@ export class ThreadLifecycle {
   readonly #asksFirst: (agentId: string) => boolean;
   readonly #pendingHandoffs = new Map<string, string>();
   readonly #routineSources = new Map<string, { threadId: string; messageId: string }>();
+  readonly #codexClientsWithoutNetwork = new WeakSet<AgentClient>();
   readonly #failedTurnImages = new Map<string, readonly string[]>();
   readonly #refusedFiles = new Map<string, readonly string[]>();
   readonly #givenTurnContext = new Map<string, string | null>();
@@ -1423,9 +1424,13 @@ export class ThreadLifecycle {
           ...CODEX_DIRECT_ONLY_NAMESPACES,
           ...codexDirectMcpNamespaces(servers),
         ],
-        ...(yield* codexSandboxConfig(agent, this.#store.sharedRoot, this.writeAreas(), workspaceRoots).pipe(
-          toThreadOperationFailed,
-        )),
+        ...(yield* codexSandboxConfig(
+          agent,
+          this.#store.sharedRoot,
+          this.writeAreas(),
+          workspaceRoots,
+          this.codexNetworkAccess(client),
+        ).pipe(toThreadOperationFailed)),
         ...Object.fromEntries(
           Object.entries({ ...this.#codexCommandCertificates(), ...environment }).map(([name, value]) => [
             `shell_environment_policy.set.${name}`,
@@ -1627,6 +1632,14 @@ export class ThreadLifecycle {
 
   writeAreas(): string[] {
     return agentWriteAreas(this.#store.list(), this.#store.sharedRoot);
+  }
+
+  codexNetworkAccess(client: AgentClient): boolean {
+    return !this.#codexClientsWithoutNetwork.has(client);
+  }
+
+  turnOffCodexNetwork(client: AgentClient): void {
+    this.#codexClientsWithoutNetwork.add(client);
   }
 
   #computerUseParam(agent: AgentSummary, client: AgentClient): { computerUse?: false } {
