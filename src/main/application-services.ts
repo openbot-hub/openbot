@@ -315,6 +315,7 @@ import { DashboardPagesService } from "./dashboard-pages-service";
 import { DashboardService } from "./dashboard-service";
 import { whileDatabaseCheckWindowShows } from "./database-check-window";
 import { MCP_OAUTH_REDIRECT_URL } from "./deep-link-router";
+import { DesktopMemory } from "./desktop-memory";
 import { desktopRulesAgentEventLevel, desktopShowsAgentEvent, showRetainedNotification } from "./desktop-notifications";
 import { DetachedBrowserWindow } from "./detached-browser-window";
 import { markDevelopmentActivity } from "./development-activity";
@@ -1916,6 +1917,16 @@ export async function createApplicationServices({
     hostMemory.start();
     teardown.push(TEARDOWN_ORDER.serverMemory, "the server memory reading", () => Effect.runPromise(hostMemory.stop()));
   }
+  const computerMemory =
+    hostMemory === null && process.platform === "darwin"
+      ? new DesktopMemory({ onError: (message, error) => logger.warn(message, toLogValue(error)) })
+      : null;
+  if (computerMemory) {
+    computerMemory.start();
+    teardown.push(TEARDOWN_ORDER.serverMemory, "the computer memory reading", () =>
+      Effect.runPromise(computerMemory.stop()),
+    );
+  }
   const browserProfileStore = new BrowserProfileStore(store.database);
   const browserProxyStore = new BrowserProxyStore(store.database);
   const siteMemoryStore = new AgentMemoryStore(store.database);
@@ -2937,7 +2948,7 @@ export async function createApplicationServices({
         toolRuntimes: () => providerRuntimes.mcpToolRuntimes(),
       }),
     screenCapture: hasSeparateAgentDisplay(process.platform) ? null : screenCapturer,
-    hostMemory,
+    hostMemory: hostMemory ?? computerMemory,
     hostTurnLimits,
     hostedStorageGb: () => hostedStorageGb,
     agentCursorDrawn: computerUseCursorShows,

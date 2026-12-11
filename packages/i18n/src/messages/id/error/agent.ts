@@ -219,6 +219,8 @@ export const messages = {
     "Memori server ini hampir habis. Pesan Anda masuk antrean dan mulai diproses saat memori tersedia. Paket yang lebih besar menyediakan lebih banyak memori untuk server.",
   "error.agent.lowMemoryServer":
     "Memori server ini hampir habis. Pesan Anda masuk antrean dan mulai diproses saat memori tersedia.",
+  "error.agent.lowMemoryComputer":
+    "Memori komputer ini hampir habis. Pesan Anda masuk antrean dan mulai diproses saat memori tersedia. Tutup aplikasi yang tidak Anda gunakan untuk membebaskan memori.",
   "error.agent.workspaceOnlyToolMissing":
     "Izin Hanya ruang kerja memerlukan {tool}, tetapi OpenBot tidak menemukannya. Instal alat tersebut atau pilih Akses penuh di pengaturan agen.",
   "error.agent.codexSandboxUnavailable":

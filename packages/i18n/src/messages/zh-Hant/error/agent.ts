@@ -187,6 +187,8 @@ export const messages = {
   "error.agent.lowMemory":
     "該伺服器記憶體不足。你的訊息會在佇列中等待，記憶體空閒後開始。更大的方案會給伺服器更多記憶體。",
   "error.agent.lowMemoryServer": "該伺服器記憶體不足。你的訊息會在佇列中等待，記憶體空閒後開始。",
+  "error.agent.lowMemoryComputer":
+    "這台電腦記憶體不足。你的訊息會在佇列中等待，記憶體釋放後自動開始。請關閉不用的應用以釋放記憶體。",
   "error.agent.workspaceOnlyToolMissing":
     "「僅工作區」需要 {tool}，但 OpenBot 沒有找到它。請安裝它，或在助手設定中選擇「完全訪問」。",
   "error.agent.codexSandboxUnavailable":

@@ -5,15 +5,17 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { teeLogLines } from "@openbot/logging";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { ClaudeCliInfo } from "../src/backend/cli";
-import type { HostMemory, HostMemoryLevel } from "../src/backend/host-memory";
+import { lowMemoryStopText } from "../src/backend/host-memory";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
+import { DesktopMemory } from "../src/main/desktop-memory";
 import { completeLines } from "./complete-lines";
 import { readTurnMetric } from "./provider-turn-report";
 
@@ -203,22 +205,19 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   }
 }
 
-let level: HostMemoryLevel = "ok";
-const listeners = new Set<() => void>();
-const memory: HostMemory = {
-  level: () => level,
-  recentShortage: () => false,
-  turnLimit: () => 8,
-  reserveTurn: () => () => {},
-  subscribe: (listener) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  },
-  hostedPlan: false,
-};
-function sample(next: HostMemoryLevel): void {
-  level = next;
-  for (const listener of listeners) listener();
+const PRESSURE = { normal: 1, warning: 2, critical: 4 } as const;
+let pressure: number = PRESSURE.normal;
+let clock = 0;
+const memoryErrors: string[] = [];
+const memory = new DesktopMemory({
+  onError: (message) => memoryErrors.push(message),
+  readPressure: Effect.sync(() => pressure),
+  now: () => clock,
+});
+async function sample(next: keyof typeof PRESSURE, secondsLater = 5): Promise<void> {
+  pressure = PRESSURE[next];
+  clock += secondsLater * 1_000;
+  await Effect.runPromise(memory.tick());
 }
 
 interface Step {
@@ -325,6 +324,11 @@ const agents = new AgentService({
   },
 });
 
+const notices: string[] = [];
+agents.on("event", (event) => {
+  if (event.type === "error" && event.code === "host_memory_low") notices.push(event.message);
+});
+
 const idle = (agentId: string) =>
   !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
 
@@ -359,30 +363,57 @@ try {
     assert.equal(standIn.canReleaseProcess(), false, "The client must still hold the background work.");
   });
 
-  sample("ok");
-  step("normal memory asks for no quiet release", () => {
+  await sample("normal");
+  step("normal memory asks for no quiet release and sets no turn limit", () => {
     assert.equal(quietReleases, 0);
+    assert.equal(memory.turnLimit(), null);
     assert.deepEqual(live(), [first.pid]);
   });
 
-  sample("low");
+  await sample("warning");
+  await sample("warning", 25);
+  step("a memory warning of less than 30 seconds changes nothing", () => {
+    assert.equal(memory.level(), "ok");
+    assert.equal(quietReleases, 0);
+  });
+
+  await sample("warning");
   await waitFor("the first low sample's quiet release", () => quietReleases === 1);
   step("work quiet for less than 30 minutes stays", () => {
     assert.deepEqual(live(), [first.pid], "Recent background work must keep its process.");
   });
 
   quietForMs = 0;
-  sample("low");
+  await sample("warning");
   await waitFor("the second low sample's quiet release", () => quietReleases === 2);
   await waitFor("the stand-in to exit", () => live().length === 0);
   step("quiet background work closes at low memory", () => {
     assert.equal(starts().length, 1, "The release starts no process.");
   });
 
-  sample("ok");
   const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Go on." }));
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId, "No delivery for the next message.");
+  await waitFor("the low-memory notice", () => notices.length > 0);
+  await sample("critical");
+  await waitFor("the critical sample's quiet release", () => quietReleases === 3);
+  step("a message waits at low memory and the notice names this computer", () => {
+    assert.deepEqual(notices, [sourceText("error.agent.lowMemoryComputer")]);
+    assert.equal(mailbox.getDelivery(deliveryId)?.delivery.status, "queued");
+    assert.equal(starts().length, 1, "No process starts while memory is low.");
+    assert.equal(
+      lowMemoryStopText(memory, "Claude"),
+      sourceText("error.provider.lowMemoryStoppedComputer", { provider: "Claude" }),
+    );
+  });
+
+  await sample("warning");
+  step("a warning after critical memory still holds the message", () => {
+    assert.equal(memory.level(), "low");
+    assert.equal(mailbox.getDelivery(deliveryId)?.delivery.status, "queued");
+  });
+
+  await sample("normal", 61);
   const status = await waitFor("the next turn to end", () => {
     const value = mailbox.getDelivery(deliveryId)?.delivery.status;
     return value === "completed" || value === "failed" || value === "interrupted" ? value : null;
@@ -440,6 +471,10 @@ try {
   step("the first assistant message opens the background turn and counts once", () => {
     report.backgroundRequests = background.modelRequests;
     assert.equal(background.modelRequests, 1);
+  });
+  step("the memory reading reports no error", () => {
+    assert.deepEqual(memoryErrors, []);
+    assert.equal(lowMemoryStopText(memory, "Claude"), null, "The shortage ends after a minute.");
   });
   report.passed = report.steps.every((entry) => entry.passed);
 } catch (error) {
