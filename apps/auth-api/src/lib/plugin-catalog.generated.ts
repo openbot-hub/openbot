@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "3b69c117427529fa0bbc2ec3a46f8b42098b9bcdc05060cecf420a7a76cfd205",
+  catalogSha256: "fe304e5960124feb3d87b6b73a3250c6d34b26fe9253806c7955790f7433ca1a",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -1176,7 +1176,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       slug: "ord1nary",
       version: "1.0.0",
       featured: false,
-      detailSha256: "a8042412867a78ec319f33b27f20c254da77e3689388bd82d417490ee0a04a2f",
+      detailSha256: "b7bf2a062b991f273e780b9378b64012fc72420f260b5c2a26036a017a4a9811",
     },
     {
       slug: "otter",
@@ -8688,12 +8688,12 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
   ord1nary: {
     slug: "ord1nary",
     name: "ord1nary",
-    tagline: "ERP, CRM and invoicing",
+    tagline: "agentic work os: ERP & CRM",
     description:
-      "ord1nary is an AI ERP and CRM. Agents answer questions about customers, quotes, orders, invoices and stock, create and issue quotes and invoices, record expenses and payments, and create tasks for the team.",
+      "ord1nary is the agentic work os: ERP, CRM and invoicing. Agents work in sales, finance, purchasing, stock, production and HR in one system: they turn requests into quotes, issue invoices, record expenses, create purchase orders and answer questions about the business.",
     category: "productivity",
     creatorName: "ord1nary",
-    iconUrl: "https://ord1nary.com/apple-icon.png",
+    iconUrl: "https://ord1nary.com/brand/ord1nary-icon-512.png",
     version: "1.0.0",
     prompts: [
       { id: "prompt-overdue", text: "Which invoices are overdue, and how much is still open on each?" },
@@ -8706,7 +8706,7 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
         name: "ord1nary",
         description:
           "Customers, quotes, orders, invoices, expenses, stock and tasks, over ord1nary's MCP server with browser sign-in.",
-        iconUrl: "https://ord1nary.com/apple-icon.png",
+        iconUrl: "https://ord1nary.com/brand/ord1nary-icon-512.png",
         server: {
           name: "ord1nary",
           transport: "http",

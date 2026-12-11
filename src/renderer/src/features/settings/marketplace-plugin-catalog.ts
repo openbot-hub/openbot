@@ -8155,12 +8155,12 @@ const ORD1NARY: MarketplacePluginDetail = {
   id: "plugin-ord1nary",
   slug: "ord1nary",
   name: "ord1nary",
-  tagline: "ERP, CRM and invoicing",
+  tagline: "agentic work os: ERP & CRM",
   description:
-    "ord1nary is an AI ERP and CRM. Agents answer questions about customers, quotes, orders, invoices and stock, create and issue quotes and invoices, record expenses and payments, and create tasks for the team.",
+    "ord1nary is the agentic work os: ERP, CRM and invoicing. Agents work in sales, finance, purchasing, stock, production and HR in one system: they turn requests into quotes, issue invoices, record expenses, create purchase orders and answer questions about the business.",
   category: "productivity",
   creatorName: "ord1nary",
-  iconUrl: "https://ord1nary.com/apple-icon.png",
+  iconUrl: "https://ord1nary.com/brand/ord1nary-icon-512.png",
   version: "1.0.0",
   prompts: [
     { id: "prompt-overdue", text: "Which invoices are overdue, and how much is still open on each?" },
@@ -8173,7 +8173,7 @@ const ORD1NARY: MarketplacePluginDetail = {
       name: "ord1nary",
       description:
         "Customers, quotes, orders, invoices, expenses, stock and tasks, over ord1nary's MCP server with browser sign-in.",
-      iconUrl: "https://ord1nary.com/apple-icon.png",
+      iconUrl: "https://ord1nary.com/brand/ord1nary-icon-512.png",
       server: {
         name: "ord1nary",
         transport: "http",

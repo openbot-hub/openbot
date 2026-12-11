@@ -6646,9 +6646,9 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
   {
     slug: "ord1nary",
     name: "ord1nary",
-    tagline: "ERP, CRM and invoicing",
+    tagline: "agentic work os: ERP & CRM",
     description:
-      "ord1nary is an AI ERP and CRM. Agents answer questions about customers, quotes, orders, invoices and stock, create and issue quotes and invoices, record expenses and payments, and create tasks for the team.",
+      "ord1nary is the agentic work os: ERP, CRM and invoicing. Agents work in sales, finance, purchasing, stock, production and HR in one system: they turn requests into quotes, issue invoices, record expenses, create purchase orders and answer questions about the business.",
     category: "productivity",
     creatorName: "ord1nary",
     version: "1.0.0",
