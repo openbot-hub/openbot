@@ -16,6 +16,7 @@ export function routineTestThreads(store: AgentStore, mailbox: MailboxStore, con
       emit: () => {},
       agent: (agentId) => store.list().find((agent) => agent.id === agentId),
       defaultTaskLimit: () => 4,
+      runsConcurrentTurns: () => true,
       hold: () => null,
       queued: () => {},
       messagedTask: () => {},
