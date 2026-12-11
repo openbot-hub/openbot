@@ -207,6 +207,20 @@ the turn. It omits answers that contain only the marker. When all answers in a q
 turn are markers, the import also omits the thinking text. This keeps a later import from
 restoring the hidden turn.
 
+## Gmail inbox checks
+
+Ask the agent that has access to Gmail to create a repeating routine with
+`checkScript: "openbot.gmail-inbox"`. This reserved name selects a host check. It requires one
+signed-in Gmail account available to that agent. Use the schedule to choose the polling interval.
+Manual tests bypass the check.
+
+The first scheduled check records the mailbox history ID. Later checks read one page of additions
+and pass a batch of new inbox message IDs to the routine. The host stores a hash of the account
+address and a history ID per routine. A changed account starts at its current history ID.
+An expired history ID fails one check and restarts tracking from the current mailbox.
+Other Gmail errors fail the check and keep the last checkpoint. A crash between queueing the
+delivery and saving the checkpoint can repeat the batch. Make downstream actions idempotent.
+
 ## Routine check scripts
 
 A scheduled run of an agent routine can start with a check script, as Hermes cron jobs do

@@ -100,7 +100,7 @@ export const routineRunPlaceZodSchema = z
   .describe("Reports go to chat by default. Use thread only if the user wants reports there.");
 
 const ROUTINE_CHECK_SCRIPT_RULE =
-  'Executable in your workspace scripts folder. It runs before each scheduled run; a last output line {"wakeAgent": false} skips the turn. Own routines only.';
+  'Use openbot.gmail-inbox to wake only on new Gmail inbox messages for one connected account. The first check sets a baseline. Otherwise use an executable in your workspace scripts folder. It runs before each scheduled run; a last output line {"wakeAgent": false} skips the turn. Own routines only.';
 
 const routineCheckScriptNameZodSchema = z
   .string()
