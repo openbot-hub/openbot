@@ -211,7 +211,7 @@ export interface AcpFlavor {
   mcpServersPerDirectory?: true;
   mcpServersLoadWithSession?: true;
   mcpConnectLimitMs?: number;
-  mcpReopenLimitMs?: number;
+  mcpListedBeforeOpenReply?: true;
   mcpListLimit?: { ms: number; since: string };
   relayStdioMcpServers?: true | "unconfined";
   mcpServerFailure?(method: string, params: DynamicRecord): AcpMcpServerFailure | null;
@@ -574,8 +574,6 @@ const HERMES_SESSION_MCP_SINCE = "0.22.3";
 
 const HERMES_TURN_STALL_MS = 12 * 60_000;
 
-const HERMES_MCP_REOPEN_LIMIT_MS = 4_000;
-
 export const HERMES_ACP_FLAVOR: AcpFlavor = {
   turnStallMs: HERMES_TURN_STALL_MS,
   loadInsteadOfResume: { missing: (response) => response.modes == null },
@@ -590,7 +588,7 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
   mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
   sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,
-  mcpReopenLimitMs: HERMES_MCP_REOPEN_LIMIT_MS,
+  mcpListedBeforeOpenReply: true,
   setsConfigOnlyOnChange: true,
   resendsAnswer: true,
   subagentTools: ["delegate_task"],
@@ -838,7 +836,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
     mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
     sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,
-    mcpReopenLimitMs: HERMES_MCP_REOPEN_LIMIT_MS,
+    mcpListedBeforeOpenReply: true,
     setsConfigOnlyOnChange: true,
     resendsAnswer: true,
     turnFailure: (
