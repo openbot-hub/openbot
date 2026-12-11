@@ -6,6 +6,7 @@ const MODELS = { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake"
 const open = new Map<string, AcpRequest>();
 const waiting = new Set<string>();
 const explaining = new Set<string>();
+const coding = new Map<string, string>();
 const sessionCwds = new Map<string, string>();
 const STARTED_AT = new Date().toISOString();
 let sessions = 0;
@@ -37,6 +38,30 @@ function afterRelease(release: string | undefined): Promise<void> {
       released();
     }
   });
+}
+
+function sayStep(peer: AcpPeer, sessionId: string, text: string, messageId: string | undefined): void {
+  peer.update(sessionId, {
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text },
+    ...(messageId ? { messageId } : {}),
+  });
+}
+
+function finishCodeAfterSteer(peer: AcpPeer, request: AcpRequest, sessionId: string, code: string): void {
+  const ids = code !== "code";
+  setTimeout(() => {
+    sayStep(peer, sessionId, "    return 1\n", ids ? "step-1" : undefined);
+    sayStep(peer, sessionId, "```\n\nThat is the code.", ids ? "step-1" : undefined);
+    peer.update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
+    sayStep(peer, sessionId, "\n\nsteered: explain it", ids ? "step-3" : undefined);
+    if (code === "code during a command") {
+      peer.update(sessionId, { sessionUpdate: "usage_update", used: 110, size: 1000 });
+      peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-code", status: "completed" });
+      sayStep(peer, sessionId, "Done.", "step-5");
+    }
+    answer(peer, request);
+  }, 200);
 }
 
 function answer(peer: AcpPeer, request: AcpRequest): void {
@@ -88,6 +113,12 @@ serveFakeAcpAgent(
       if (previous) {
         open.delete(sessionId);
         answer(peer, previous);
+        const code = coding.get(sessionId);
+        if (code !== undefined) {
+          coding.delete(sessionId);
+          finishCodeAfterSteer(peer, request, sessionId, code);
+          return;
+        }
         peer.update(sessionId, { sessionUpdate: "user_message_chunk", content: { type: "text", text } });
         if (text.endsWith("report both")) {
           open.set(sessionId, request);
@@ -137,6 +168,20 @@ serveFakeAcpAgent(
         peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-1", status: "completed" });
         peer.say(sessionId, `steered: ${text}`);
         answer(peer, request);
+        return;
+      }
+      if (text === "code" || text === "code with ids" || text === "code during a command") {
+        open.set(sessionId, request);
+        coding.set(sessionId, text);
+        if (text === "code during a command")
+          peer.update(sessionId, {
+            sessionUpdate: "tool_call",
+            toolCallId: "tool-code",
+            title: "sleep 25",
+            kind: "execute",
+            status: "in_progress",
+          });
+        sayStep(peer, sessionId, "Here is the code:\n\n```python\ndef a():\n", text === "code" ? undefined : "step-1");
         return;
       }
       if (text === "explain") {
