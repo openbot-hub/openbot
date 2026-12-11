@@ -16,6 +16,7 @@ import { localizeGmailSendCard } from "@openbot/i18n/source";
 import { HealthRequestCard } from "@openbot/ui/features/conversation/HealthRequestCard";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { UiBlockingBlock } from "@openbot/ui/features/conversation/ui-blocks/UiBlockingBlock";
+import { ignoreEarlyPointerAnswers } from "@openbot/ui/features/conversation/ui-blocks/ui-block-support";
 import type { VaultRequestScope } from "@openbot/ui/features/vault/VaultPanel";
 import { VaultRequestCard } from "@openbot/ui/features/vault/VaultRequestCard";
 import { useText } from "@openbot/ui/text";
@@ -293,7 +294,10 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
         confirmingActionId={props.confirmingActionId}
         onConfirmingChange={props.onConfirmingChange}
         onSkip={decline()}
-        elementRef={register}
+        elementRef={(element) => {
+          ignoreEarlyPointerAnswers(element, () => state().status === "pending");
+          register(element);
+        }}
         renderPreview={renderPreview}
       />
     );
