@@ -143,6 +143,7 @@ import {
   mcpElicitationResult,
   mcpToolCallConsent,
   OWNER_DECISION_PROMPT_NOTE,
+  promptOptionsProblem,
   promptQuestions,
   promptQuestionsProblem,
   promptResolution,
@@ -2825,7 +2826,7 @@ export class AttentionRegistry {
     const owner = this.#directPromptOwner(request.params);
     const args = getRecord(request.params, "arguments");
     const questions = promptQuestions(args);
-    const problem = promptQuestionsProblem(questions);
+    const problem = promptOptionsProblem(args) ?? promptQuestionsProblem(questions);
     if (!owner || problem) {
       client.respond(request.id, {
         success: false,

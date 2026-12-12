@@ -443,6 +443,23 @@ export function promptQuestionsProblem(questions: AgentPromptQuestion[]): string
   return null;
 }
 
+const PROMPT_OPTION_FIELDS = new Set(["label", "description"]);
+
+export function promptOptionsProblem(params: unknown): string | null {
+  for (const [index, question] of getArray(params, "questions").entries()) {
+    if (!isRecord(question) || !Array.isArray(question.options)) continue;
+    for (const [position, option] of question.options.entries()) {
+      const at = `questions[${index}].options[${position}]`;
+      if (!isRecord(option)) return `${at} must be an object such as {"label": "Use the cloud"}.`;
+      const hidden = Object.keys(option).find((field) => !PROMPT_OPTION_FIELDS.has(field));
+      if (hidden)
+        return `${at} has the field ${hidden}, which the user does not see. Put the choice text in label and extra detail in description.`;
+      if (typeof option.label !== "string") return `${at}.label must be the choice text that the user sees.`;
+    }
+  }
+  return null;
+}
+
 export function validPromptQuestions(questions: AgentPromptQuestion[]): boolean {
   return promptQuestionsProblem(questions) === null;
 }
