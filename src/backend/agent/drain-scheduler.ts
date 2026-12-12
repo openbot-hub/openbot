@@ -1635,7 +1635,7 @@ export class DrainScheduler {
           ? undefined
           : batch.findLast((item) => item.delivery.sender.kind === "user" && isLanguageSample(item.delivery.text))
               ?.delivery.text;
-      const startTurn = (providerThreadId: string, networkAccess?: boolean) =>
+      const startTurn = (providerThreadId: string, networkAccess: boolean) =>
         Effect.gen({ self: this }, function* () {
           yield* drainStep(requireServedModel(this.#providers.configRevision(client)));
           const writeAreas = this.#threads.writeAreas();
@@ -1651,7 +1651,7 @@ export class DrainScheduler {
             this.#store.sharedRoot,
             writeAreas,
             runtimeWorkspaceRoots,
-            networkAccess ?? this.#threads.codexNetworkAccess(client),
+            networkAccess,
           ).pipe(toDeliveryStartFailed);
           const senderId = this.#mailbox.senderMember(delivery.messageId)?.id;
           if (senderId && isMcpTaskSender(senderId)) {
@@ -1714,12 +1714,13 @@ export class DrainScheduler {
       this.#hooks.turnRestarting(delivery.id);
       const startTurnWithinPolicy = (providerThreadId: string) =>
         Effect.gen({ self: this }, function* () {
-          const start = yield* Effect.result(startTurn(providerThreadId));
+          const networkAccess = this.#threads.codexNetworkAccess(client);
+          const start = yield* Effect.result(startTurn(providerThreadId, networkAccess));
           if (Result.isSuccess(start)) return start.success;
           if (
             client.provider !== "codex" ||
             !workspaceAccessEnforced(agent) ||
-            !this.#threads.codexNetworkAccess(client) ||
+            !networkAccess ||
             !isCodexPolicyNetworkRefusal(start.failure.cause)
           )
             return yield* start.failure;
