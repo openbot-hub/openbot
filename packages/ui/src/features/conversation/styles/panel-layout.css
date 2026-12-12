@@ -134,6 +134,10 @@
   }
 }
 
+.conversation-drop-active iframe {
+  pointer-events: none;
+}
+
 .attachment-drop-overlay {
   position: absolute;
   z-index: 60;
