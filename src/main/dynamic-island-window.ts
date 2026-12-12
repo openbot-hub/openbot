@@ -20,6 +20,7 @@ import { causeHelpers } from "../backend/effect-boundary";
 import type { CriticalAction } from "./dynamic-island-actions";
 import { readDynamicIslandPreference, writeDynamicIslandPreference } from "./dynamic-island-preference-store";
 import { forceActivateX11Window } from "./linux-x11-activation";
+import { setX11InputShape } from "./linux-x11-input-shape";
 import { keepPanelStationary } from "./mac-panel-activation";
 import { letPointerThrough, type PointerForwardingGate } from "./pointer-forwarding-gate";
 import { sendToRenderer } from "./renderer-ipc";
@@ -79,6 +80,7 @@ export class DynamicIslandWindowController {
   readonly #collapseTimers = new Map<number, ReturnType<typeof setTimeout>>();
   readonly #inputRegions = new Map<number, AgentDockInputRect[]>();
   readonly #appliedShapes = new WeakMap<BrowserWindow, string>();
+  readonly #pendingInputShapes = new WeakSet<BrowserWindow>();
   readonly #keyboardReturn = new Map<number, BrowserWindow | null>();
   readonly #preferenceMutation = Semaphore.makeUnsafe(1);
   readonly #windowReconciliation = Semaphore.makeUnsafe(1);
@@ -234,6 +236,20 @@ export class DynamicIslandWindowController {
   #applyShape(displayId: number, window: BrowserWindow): void {
     const scaleFactor = this.#options.getDisplays().find((candidate) => candidate.id === displayId)?.scaleFactor;
     this.#setShape(window, this.#inputRegions.get(displayId) ?? [], scaleFactor);
+    this.#scheduleInputShape(displayId, window);
+  }
+
+  #scheduleInputShape(displayId: number, window: BrowserWindow): void {
+    if (this.#options.windowKind !== "x11" || this.#pendingInputShapes.has(window)) return;
+    this.#pendingInputShapes.add(window);
+    setTimeout(() => {
+      this.#pendingInputShapes.delete(window);
+      if (this.#windows.get(displayId) !== window || window.isDestroyed()) return;
+      const display =
+        this.#options.getDisplays().find((candidate) => candidate.id === displayId) ??
+        this.#options.getPrimaryDisplay();
+      setX11InputShape(window, this.#inputRegions.get(displayId) ?? [], display.scaleFactor);
+    }, 0);
   }
 
   #setShape(window: BrowserWindow, shape: Rectangle[], scaleFactor: number | undefined): void {
@@ -423,6 +439,11 @@ export class DynamicIslandWindowController {
     }
     if (this.#options.windowKind === "x11") {
       this.#setShape(window, [], display.scaleFactor);
+      const restoreInputShape = () => this.#scheduleInputShape(display.id, window);
+      window.on("move", restoreInputShape);
+      window.on("resize", restoreInputShape);
+      window.on("show", restoreInputShape);
+      this.#scheduleInputShape(display.id, window);
     } else {
       letPointerThrough(this.#options.pointerForwarding, window, true);
     }
