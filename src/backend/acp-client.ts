@@ -1385,12 +1385,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const connection = yield* providerSync(() => this.#requireConnection());
     if (this.#privateSession?.connection !== connection) {
       if (this.#privateSession) this.#discardedSessions.add(this.#privateSession.sessionId);
-      const { sessionId } = yield* providerCall(() =>
-        connection.newSession({
-          cwd: this.options.discoveryCwd?.() ?? process.cwd(),
-          mcpServers: [],
-          ...(this.#flavor.sessionMeta ? { _meta: this.#flavor.sessionMeta } : {}),
-        }),
+      const { sessionId } = yield* withChatSupport(
+        providerCall(() =>
+          connection.newSession({
+            cwd: this.options.discoveryCwd?.() ?? process.cwd(),
+            mcpServers: [],
+            ...(this.#flavor.sessionMeta ? { _meta: this.#flavor.sessionMeta } : {}),
+          }),
+        ),
+        this.#label,
       );
       this.#privateSession = { connection, sessionId };
     }
