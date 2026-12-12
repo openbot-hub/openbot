@@ -51,6 +51,8 @@ const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", f
 let buffer = "";
 let threads = 0;
 let turns = 0;
+const ownThreads = new Set();
+const lostThreads = new Set();
 process.stdout.on("error", (error) => {
   if (error.code === "EPIPE") process.exit(0);
   throw error;
@@ -68,7 +70,10 @@ const answer = (message) => {
     case "config/batchWrite": return write({ id: message.id, result: {} });
     case "thread/start":
     case "thread/resume": {
-      const threadId = message.method === "thread/start" ? "thread-" + (++threads) : params.threadId;
+      if (message.method === "thread/resume" && lostThreads.has(params.threadId))
+        return write({ id: message.id, error: { code: -32600, message: "no rollout found for thread id " + params.threadId } });
+      const threadId = message.method === "thread/start" ? "thread-" + process.pid + "-" + (++threads) : params.threadId;
+      if (message.method === "thread/start") ownThreads.add(threadId);
       write({ id: message.id, result: { thread: { id: threadId, turns: [] } } });
       return;
     }
@@ -77,14 +82,18 @@ const answer = (message) => {
     case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
     case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
-      const { log: lines, ageMinutes, managed } = control();
+      const { log: lines, ageMinutes, managed, loseOldThreads } = control();
+      if (loseOldThreads && !ownThreads.has(params.threadId)) {
+        lostThreads.add(params.threadId);
+        return write({ id: message.id, error: { code: -32600, message: "thread not found: " + params.threadId } });
+      }
       if (managed) {
         const refusal = params.sandboxPolicy.type === "dangerFullAccess"
           ? ${JSON.stringify(POLICY_REFUSES_FULL_ACCESS)}
           : params.sandboxPolicy.networkAccess ? ${JSON.stringify(POLICY_REFUSES_NETWORK)} : null;
         if (refusal) return write({ id: message.id, error: { code: -32600, message: refusal } });
       }
-      const turnId = "turn-" + (++turns);
+      const turnId = "turn-" + process.pid + "-" + (++turns);
       const threadId = params.threadId;
       const roots = params.sandboxPolicy.writableRoots || [];
       const failing = lines.filter((line) => !line.root || roots.includes(line.root));
@@ -429,7 +438,8 @@ async function createPolicyAgent(name: string): Promise<string> {
 const networks = (turn: PolicyTurn) => turn.starts.map((start) => start.network);
 
 async function checkManagedPolicy(): Promise<void> {
-  const setPolicy = (managed: boolean) => writeFile(controlPath, JSON.stringify({ log: [], ageMinutes: 0, managed }));
+  const setPolicy = (managed: boolean, loseOldThreads = false) =>
+    writeFile(controlPath, JSON.stringify({ log: [], ageMinutes: 0, managed, loseOldThreads }));
   await setPolicy(false);
   const first = await createPolicyAgent("Policy 1");
   const second = await createPolicyAgent("Policy 2");
@@ -465,6 +475,19 @@ async function checkManagedPolicy(): Promise<void> {
   assert.deepEqual([full.status, full.error], ["failed", POLICY_REFUSED], "the refused full access has another text");
   assert.equal(full.starts.length, 1, "the refused full access runs again");
   assert.deepEqual(startErrors, [POLICY_REFUSED], "the chat shows another text");
+
+  await runCauseEffect(agents.restartProvider("codex"));
+  await setPolicy(true, true);
+  const recovered = await runPolicyTurn(first, "A lost session after a Codex restart");
+  assert.deepEqual(
+    [recovered.status, networks(recovered)],
+    ["completed", [true, true, false]],
+    "the start on the new session does not run again without network access",
+  );
+  const [lost, again, retried] = recovered.starts;
+  assert.notEqual(again?.threadId, lost?.threadId);
+  assert.equal(retried?.threadId, again?.threadId);
+  assert.equal(new Set(recovered.starts.map((start) => start.messageId)).size, 1);
 }
 
 try {
