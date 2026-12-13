@@ -441,6 +441,14 @@ export function createWorkflowsController(
   const failedOpens = new Set<string>();
   let lastSaved = hostKey === undefined ? undefined : (readStored(lastWorkflowKey(hostKey)) ?? undefined);
   let earlierLast: string | undefined;
+  const saveLast = (workflowId: string) => {
+    if (hostKey === undefined || failedOpens.has(workflowId)) return;
+    if (lastSaved !== workflowId) earlierLast = lastSaved;
+    lastSaved = workflowId;
+    rememberLastWorkflow(hostKey, workflowId);
+    const entry = cache.get(hostKey);
+    if (entry) entry.last = workflowId;
+  };
   const read = async (workflowId: string, agentId?: string, listed?: readonly WorkflowSummary[], ticket?: number) => {
     const superseded = () => workflowId !== current || (ticket !== undefined && ticket !== opens);
     const seen = edits;
@@ -471,13 +479,7 @@ export function createWorkflowsController(
     const detail = shown && known && next.revision < known.revision ? shown : next;
     const newer = known !== undefined && next.revision > known.revision;
     const idle = seen === edits && writing === 0 && pending === undefined;
-    if (hostKey !== undefined && !failedOpens.has(workflowId)) {
-      if (lastSaved !== workflowId) earlierLast = lastSaved;
-      lastSaved = workflowId;
-      rememberLastWorkflow(hostKey, workflowId);
-      const entry = cache.get(hostKey);
-      if (entry) entry.last = workflowId;
-    }
+    saveLast(workflowId);
     const value = {
       detail,
       runs: open && shown ? (sameRunPage(open.runs, page) ? open.runs : page) : page,
@@ -1390,6 +1392,7 @@ export function createWorkflowsController(
       (next) => {
         if (next === undefined || disposed) return false;
         failedOpens.delete(workflowId);
+        saveLast(workflowId);
         return true;
       },
       (error: unknown) => {
