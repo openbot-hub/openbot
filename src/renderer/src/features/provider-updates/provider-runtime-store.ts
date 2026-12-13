@@ -19,7 +19,7 @@ import {
   providerUpdatesToAnnounce,
 } from "@openbot/ui/features/provider-updates/provider-update";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, flush, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onSettled, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { FALLBACK_PROVIDER_RUNTIMES } from "../../app-defaults";
 import {
@@ -416,11 +416,12 @@ export function createProviderRuntimeStore(
     return providers?.map((row) => `${row.id}:${row.state}:${row.off === true}:${row.version ?? ""}`).join("|");
   });
   createEffect(
-    hostProviderStates,
-    (states) => {
-      const snapshot = providerRuntimeSnapshot();
-      if (states === undefined || Object.values(snapshot.providers).some(downloadRuns)) return;
-      refreshProviderRuntimes(api());
+    () => {
+      if (hostProviderStates() === undefined) return undefined;
+      return untrack(() => (Object.values(providerRuntimeSnapshot().providers).some(downloadRuns) ? undefined : api()));
+    },
+    (source) => {
+      refreshProviderRuntimes(source);
     },
     { defer: true },
   );
