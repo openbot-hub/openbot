@@ -25,12 +25,17 @@ function registerPreview(
   return isChatVisualMimeType(mimeType) ? { ...preview, previewKind: "none" } : preview;
 }
 
-export function filePreviewFromBytes(name: string, bytes: Uint8Array, generation: number): FilePreview {
+export function filePreviewFromBytes(
+  name: string,
+  bytes: Uint8Array,
+  generation: number,
+  folder?: string,
+): FilePreview {
   if (bytes.byteLength > ATTACHMENT_LIMITS.fileBytes) throw new Error(sourceText("error.attachment.previewTooLarge"));
   const mimeType = attachmentMimeTypeForName(name);
   const kind = previewKindForSize(name, mimeType, bytes.byteLength);
   if (kind === "none") return { name, size: bytes.byteLength, mimeType, previewKind: kind, bytes: null };
-  return registerPreview({ name, size: bytes.byteLength, mimeType, previewKind: kind, bytes }, generation);
+  return registerPreview({ name, size: bytes.byteLength, mimeType, previewKind: kind, bytes }, generation, folder);
 }
 
 export const localFilePreview = Effect.fn("FilePreview.local")(function* (
