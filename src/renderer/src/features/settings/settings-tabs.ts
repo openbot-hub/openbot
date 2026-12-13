@@ -1,4 +1,4 @@
-import type { AppInfo } from "@openbot/contracts/ipc";
+import type { AppInfo, ServerSummary } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   Bell,
@@ -388,6 +388,15 @@ export function settingsTabShown(
   if (tab === "agent-dock") return window.platform !== undefined && !window.chatWindow;
   if (tab === "read-aloud") return selectionShortcut.available();
   return true;
+}
+
+export function mobileConnectServer(servers: readonly ServerSummary[] | undefined): ServerSummary | undefined {
+  return servers?.find((server) => server.mobileConnectAvailable) ?? servers?.find((server) => server.kind === "local");
+}
+
+export function networkRouteSettingShown(servers: readonly ServerSummary[] | undefined): boolean {
+  const server = mobileConnectServer(servers);
+  return !server || server.kind === "local" || server.thisComputer === true;
 }
 
 export function dynamicIslandSettingsShown(platform: AppInfo["platform"] | undefined, chatWindow: boolean): boolean {
