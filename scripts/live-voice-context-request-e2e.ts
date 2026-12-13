@@ -175,6 +175,7 @@ let sendGate: Deferred.Deferred<void> | null = null;
 let signedOut = false;
 const pendingCards = new Map<string | number, readonly AgentPromptQuestion[]>();
 const cardsSpoken: string[] = [];
+let deliveryTurn = "agent-turn";
 const voice = new LiveVoice({
   agent: () => agent,
   relay: () => Effect.succeed({ client: server, model: agent.model, effort: agent.reasoningEffort }),
@@ -193,7 +194,7 @@ const voice = new LiveVoice({
       return String(delivered.length);
     }),
   reply: () => answer,
-  turn: () => "agent-turn",
+  turn: () => deliveryTurn,
   questions: (agentId, turnId, requestId) =>
     agentId === agent.id && turnId === "agent-turn" ? (pendingCards.get(requestId) ?? null) : null,
   busy: () => busy,
@@ -383,9 +384,48 @@ try {
   assert.ok(!server.spoken.includes("Already spoken."));
   assert.equal(await server.speechAfter(() => completed("typed-turn")), "Typed redacted.");
 
+  deliveryTurn = "meeting-turn";
+  answer = null;
+  server.userSays("Move my meeting.");
+  const meetingSent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+  server.handoff("meeting", "Move my meeting.");
+  await meetingSent;
+  const narration = {
+    id: "meeting-turn:narration:0",
+    author: "assistant",
+    turnId: "meeting-turn",
+    status: "completed",
+    createdAt: new Date().toISOString(),
+    text: "I moved your meeting to Thursday.",
+  } as const;
+  const narrationSnapshot = (itemType: "commentary" | "final_answer") => ({
+    type: "conversation" as const,
+    snapshot: {
+      agentId: agent.id,
+      threadId: agent.threadId,
+      revision: 2,
+      activeTurnId: "meeting-turn",
+      messages: [{ ...narration, itemType }],
+    },
+  });
+  assert.equal(
+    await server.speechAfter(() => voice.observe(narrationSnapshot("commentary"))),
+    "I moved your meeting to Thursday.",
+  );
+  voice.observe(narrationSnapshot("final_answer"));
+  answer = { success: true, text: narration.text, turnId: "meeting-turn" };
+  completed("meeting-turn");
+  completed("meeting-turn");
+  deliveryTurn = "agent-turn";
+
   server.userSays("Give me the details.");
   answer = { success: true, text: "Details for private-value. ".repeat(40) };
   const details = await server.speechAfter(() => server.handoff("details", "Give me the details."));
+  assert.equal(
+    server.spoken.filter((text) => text === narration.text).length,
+    1,
+    "A progress update that became the answer is said once.",
+  );
   assert.equal(details, `Long answer: ${JSON.stringify("Details for redacted. ".repeat(40))}`);
   assert.equal(summaries.length, 0);
 
