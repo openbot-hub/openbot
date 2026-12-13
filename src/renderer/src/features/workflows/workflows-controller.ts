@@ -184,6 +184,13 @@ function rememberLastWorkflow(hostKey: string, workflowId: string): void {
   const key = lastWorkflowKey(hostKey);
   if (readStored(key) !== workflowId) writeStored(key, workflowId);
 }
+function forgetLastWorkflow(hostKey: string, workflowId: string): void {
+  try {
+    if (window.localStorage.getItem(lastWorkflowKey(hostKey)) === workflowId) {
+      window.localStorage.removeItem(lastWorkflowKey(hostKey));
+    }
+  } catch {}
+}
 
 const tabsKey = (hostKey: string) => `openbot:workflow-tabs:${hostKey}`;
 function readTabs(hostKey: string | undefined): readonly string[] {
@@ -1365,6 +1372,13 @@ export function createWorkflowsController(
   const hostDownload = host.downloadMedia;
   const downloadMedia = hostDownload ? (attachmentId: string) => reported(hostDownload(attachmentId)) : undefined;
 
+  const forgetLast = (workflowId: string) => {
+    if (hostKey === undefined) return;
+    forgetLastWorkflow(hostKey, workflowId);
+    const entry = cache.get(hostKey);
+    if (entry?.last === workflowId) delete entry.last;
+  };
+
   return {
     detail: () => stored()?.detail,
     unsaved,
@@ -1384,5 +1398,6 @@ export function createWorkflowsController(
     spots,
     github,
     props,
+    forgetLast,
   };
 }
