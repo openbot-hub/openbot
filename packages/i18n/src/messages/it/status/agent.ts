@@ -173,6 +173,8 @@ export const messages = {
     "L'agente si è fermato prima del passaggio successivo. Continua ({current} di {limit}).",
   "status.agent.planContinues": "Il piano ha passaggi aperti. L'agente continua ({current} di {limit}).",
   "status.agent.planStopped": "L'agente si è fermato con passaggi aperti nel piano. Invia un messaggio per continuare.",
+  "status.agent.planPaused":
+    "L'agente è in pausa con passaggi aperti nel piano. Se ti ha chiesto qualcosa, fallo prima. Poi invia un messaggio per continuare.",
   "status.agent.turnStopped": "L'agente si è fermato.",
   "status.agent.restartStopped":
     "OpenBot si è riavviato prima che l'agente finisse. Invia un messaggio per continuare.",

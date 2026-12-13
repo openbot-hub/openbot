@@ -300,6 +300,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.nextStepContinues": "The agent stopped before its next step. It continues ({current} of {limit}).",
   "status.agent.planContinues": "The plan has open steps. The agent continues ({current} of {limit}).",
   "status.agent.planStopped": "The agent stopped with open steps in its plan. Send a message to continue.",
+  "status.agent.planPaused":
+    "The agent paused with open steps in its plan. If it asked you for something, do that first. Then send a message to continue.",
   "status.agent.turnStopped": "The agent stopped.",
   "status.agent.restartStopped": "OpenBot restarted before the agent finished. Send a message to continue.",
   "status.agent.restartContinues": "OpenBot restarted before the agent finished. The agent continues.",

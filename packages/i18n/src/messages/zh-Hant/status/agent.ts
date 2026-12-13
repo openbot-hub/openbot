@@ -189,6 +189,7 @@ export const messages = {
   "status.agent.nextStepContinues": "助手在下一步之前停下了。繼續工作（{current}/{limit}）。",
   "status.agent.planContinues": "計劃還有未完成的步驟。助手繼續工作（{current}/{limit}）。",
   "status.agent.planStopped": "助手已停止，但計劃還有未完成的步驟。傳送訊息即可繼續。",
+  "status.agent.planPaused": "助手已暫停，計劃還有未完成的步驟。如果它請你做了什麼，請先完成。然後傳送訊息即可繼續。",
   "status.agent.turnStopped": "助手已停止。",
   "status.agent.restartStopped": "助手完成前 OpenBot 已重新啟動。傳送訊息即可繼續。",
   "status.agent.restartContinues": "助手完成前 OpenBot 已重新啟動。助手將繼續工作。",

@@ -203,6 +203,7 @@ export const messages = {
   "status.agent.nextStepContinues": "เอเจนต์หยุดก่อนขั้นตอนถัดไป และกำลังทำต่อ ({current} จาก {limit})",
   "status.agent.planContinues": "แผนยังมีขั้นตอนที่ค้างอยู่ เอเจนต์กำลังทำต่อ ({current} จาก {limit})",
   "status.agent.planStopped": "เอเจนต์หยุดโดยที่แผนยังมีขั้นตอนค้างอยู่ ส่งข้อความเพื่อทำต่อ",
+  "status.agent.planPaused": "เอเจนต์หยุดพักโดยที่แผนยังมีขั้นตอนค้างอยู่ ถ้าเอเจนต์ขอให้คุณทำอะไร ให้ทำสิ่งนั้นก่อน แล้วส่งข้อความเพื่อทำต่อ",
   "status.agent.turnStopped": "เอเจนต์หยุดแล้ว",
   "status.agent.restartStopped": "OpenBot รีสตาร์ตก่อนที่เอเจนต์จะทำเสร็จ ส่งข้อความเพื่อทำต่อ",
   "status.agent.restartContinues": "OpenBot รีสตาร์ตก่อนที่เอเจนต์จะทำเสร็จ เอเจนต์กำลังทำต่อ",

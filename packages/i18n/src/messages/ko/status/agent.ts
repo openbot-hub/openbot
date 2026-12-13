@@ -173,6 +173,8 @@ export const messages = {
   "status.agent.nextStepContinues": "에이전트가 다음 단계 전에 멈췄어요. 계속해요 ({current}/{limit}).",
   "status.agent.planContinues": "계획에 남은 단계가 있어요. 에이전트가 계속해요 ({current}/{limit}).",
   "status.agent.planStopped": "계획에 남은 단계가 있는데 에이전트가 멈췄어요. 계속하려면 메시지를 보내세요.",
+  "status.agent.planPaused":
+    "계획에 남은 단계가 있는 상태로 에이전트가 일시 중지했어요. 요청받은 일이 있다면 먼저 해 주세요. 그런 다음 계속하려면 메시지를 보내세요.",
   "status.agent.turnStopped": "에이전트가 멈췄어요.",
   "status.agent.restartStopped": "에이전트가 끝나기 전에 OpenBot이 다시 시작됐어요. 계속하려면 메시지를 보내세요.",
   "status.agent.restartContinues": "에이전트가 끝나기 전에 OpenBot이 다시 시작됐어요. 에이전트가 계속해요.",

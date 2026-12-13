@@ -168,6 +168,8 @@ export const messages = {
   "status.agent.nextStepContinues": "O agente parou antes da próxima etapa. Ele continua ({current} de {limit}).",
   "status.agent.planContinues": "O plano tem etapas abertas. O agente continua ({current} de {limit}).",
   "status.agent.planStopped": "O agente parou com etapas abertas no plano. Envie uma mensagem para continuar.",
+  "status.agent.planPaused":
+    "O agente pausou com etapas abertas no plano. Se ele pediu algo a você, faça isso primeiro. Depois envie uma mensagem para continuar.",
   "status.agent.turnStopped": "O agente parou.",
   "status.agent.restartStopped": "O OpenBot reiniciou antes de o agente terminar. Envie uma mensagem para continuar.",
   "status.agent.restartContinues": "O OpenBot reiniciou antes de o agente terminar. O agente continua.",

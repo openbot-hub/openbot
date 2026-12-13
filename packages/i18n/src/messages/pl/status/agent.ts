@@ -184,6 +184,8 @@ export const messages = {
   "status.agent.nextStepContinues": "Agent zatrzymał się przed następnym krokiem. Kontynuuje ({current} z {limit}).",
   "status.agent.planContinues": "Plan ma otwarte kroki. Agent kontynuuje ({current} z {limit}).",
   "status.agent.planStopped": "Agent zatrzymał się z otwartymi krokami w planie. Wyślij wiadomość, aby kontynuować.",
+  "status.agent.planPaused":
+    "Agent wstrzymał pracę z otwartymi krokami w planie. Jeśli o coś Cię poprosił, zrób to najpierw. Potem wyślij wiadomość, aby kontynuować.",
   "status.agent.turnStopped": "Agent się zatrzymał.",
   "status.agent.restartStopped":
     "OpenBot uruchomił się ponownie, zanim agent skończył. Wyślij wiadomość, aby kontynuować.",

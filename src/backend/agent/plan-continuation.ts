@@ -143,6 +143,20 @@ const NOTHING_FROM_USER =
 const WAITS_FOR_USER =
   /\b(?:i['\u2019]ll|i will|i['\u2019]m going to|let me)\s+(?:now\s+)?(?:wait|hold|pause|stop)\b|\bwaiting\s+(?:for|on)\s+(?:you|your)\b/i;
 
+const USER_REPLY = String.raw`(?:please\s+)?(?:let\s+me\s+know|tell\s+me|ping\s+me|message\s+me|reply|send\s+me\s+a\s+message)`;
+const HANDS_OFF_TO_USER = new RegExp(
+  [
+    String.raw`\b${USER_REPLY}\s+(?:when|once|after)\b`,
+    String.raw`\bthen\s+${USER_REPLY}\b`,
+    String.raw`\b(?:once|after|when)\s+you(?:['’]ve|\s+have)?\s+[^,.;!?]{1,80}[,;]\s*(?:${USER_REPLY}|i(?:['’]ll|\s+will|\s+can)\s+(?:continue|proceed|resume|go\s+on|carry\s+on|finish|pick\s+up))\b`,
+    "(?:后|後|完成|完毕|完畢|好了?)[，,]?\\s*(?:请|請)?(?:告诉|告訴|通知|回复|回覆|告知)我",
+    "(?:等待|等|待)(?:您|你)",
+    "(?:您|你)[^。！？\\n]{0,40}(?:后|後|以后|以後)[，,]?\\s*我(?:再|会|會|将|將|就)?(?:继续|繼續|进行|進行|开始|開始)",
+  ].join("|"),
+  "iu",
+);
+const CONDITIONAL_OFFER = /\b(?:if|whether|want\s+me\s+to|should\s+i)\b|如果|若是|要是|是否|要我|需要我/iu;
+
 function lastLine(answer: string | undefined): string {
   return (answer?.trimEnd().split("\n").at(-1) ?? "").replace(/[*_`>#]/g, "").trim();
 }
@@ -151,9 +165,14 @@ function asksToContinue(answer: string | undefined): boolean {
   return ASKS_TO_CONTINUE.test(lastLine(answer));
 }
 
+function handsOffToUser(line: string): boolean {
+  const sentence = line.split(/(?<=[.!…。！])\s*/u).findLast((part) => part.trim().length > 0) ?? "";
+  return HANDS_OFF_TO_USER.test(sentence) && !CONDITIONAL_OFFER.test(sentence);
+}
+
 export function waitsForUser(answer: string | undefined): boolean {
   const line = lastLine(answer);
-  return (/[?？]/.test(line) && !ASKS_TO_CONTINUE.test(line)) || WAITS_FOR_USER.test(line);
+  return (/[?？]/.test(line) && !ASKS_TO_CONTINUE.test(line)) || WAITS_FOR_USER.test(line) || handsOffToUser(line);
 }
 
 const FUTURE_CHECK_IN =

@@ -997,7 +997,7 @@ const BRIEFED_THREAD_ANSWER_LINE =
   "OpenBot shows only the last answer of this thread to the user. End with your complete final answer, in the form that the brief asks for, also when this work changes nothing. Do not mention this note or a check.";
 
 const CONTINUATION_STOP_RULE =
-  "If a step fails, check what happened. Correct the cause or try another permitted method. Respect refusals and required approvals. Finish independent work before you stop. If you must wait or need the user, say what you tried and what you still need.";
+  "If a step fails, check what happened. Correct the cause or try another permitted method. Respect refusals and required approvals. Finish independent work before you stop. If you must wait or need the user, say what you tried and what you still need. When only the user can do a step on their computer and you have openbot.ask_ui, show a confirm card that names the step, with a Done button in the user's language.";
 
 export function planContinuationPrompt(
   steps: readonly ConversationPlanStep[],

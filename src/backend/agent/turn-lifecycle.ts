@@ -4228,7 +4228,7 @@ export class TurnLifecycle {
           status: "completed",
           createdAt: new Date().toISOString(),
           itemType: PLAN_CONTINUATION_ITEM_TYPE,
-          text: sourceText(planStopped ? "status.agent.planStopped" : "status.agent.continuationLimitReached"),
+          text: sourceText(planStopped ? "status.agent.planPaused" : "status.agent.continuationLimitReached"),
         });
       } else if (
         outcome === "interrupted" &&

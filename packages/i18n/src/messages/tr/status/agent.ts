@@ -166,6 +166,8 @@ export const messages = {
   "status.agent.nextStepContinues": "Ajan bir sonraki adımdan önce durdu. Devam ediyor ({current}/{limit}).",
   "status.agent.planContinues": "Planda açık adımlar var. Ajan devam ediyor ({current}/{limit}).",
   "status.agent.planStopped": "Ajan, planında açık adımlar varken durdu. Devam etmesi için bir mesaj gönderin.",
+  "status.agent.planPaused":
+    "Ajan, planında açık adımlar varken duraklattı. Sizden bir şey istediyse önce onu yapın. Ardından devam etmesi için bir mesaj gönderin.",
   "status.agent.turnStopped": "Ajan durdu.",
   "status.agent.restartStopped":
     "OpenBot, ajan işini bitirmeden yeniden başladı. Devam etmesi için bir mesaj gönderin.",
