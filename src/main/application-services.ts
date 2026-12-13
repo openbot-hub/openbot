@@ -2666,6 +2666,7 @@ export async function createApplicationServices({
       if (current && !current.isDestroyed()) showMainWindow(current);
       return exchange ? Effect.runPromise(exchange) : true;
     },
+    refuse: (state) => mcpOAuthAuthority?.refuseAuthorization(state) ?? false,
     relayRefusal: (state, query) => {
       signInRelayClient.deliver(state, query);
     },
