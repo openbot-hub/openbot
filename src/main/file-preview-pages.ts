@@ -45,6 +45,10 @@ const PAGE_ASSET_TYPES: Readonly<Record<string, string>> = {
   ".webp": "image/webp",
 };
 
+export const PAGE_ASSET_EXTENSIONS: ReadonlySet<string> = new Set(
+  Object.entries(PAGE_ASSET_TYPES).flatMap(([extension, type]) => (isChatVisualMimeType(type) ? [] : [extension])),
+);
+
 const STANDALONE_QUERY = new URL(chatVisualStandaloneUrl("openbot-visual://preview/")).search;
 
 interface PageView {

@@ -26,7 +26,7 @@ import {
   SVG_ATTACHMENT_EXTENSIONS,
   supportedAttachmentExtensions,
 } from "@openbot/contracts/attachment-files";
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { ATTACHMENT_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import {
   type DownloadAttachmentsInput,
   decodeFoundWorkspacePath,
@@ -80,7 +80,7 @@ import { downloadsFolderForSave, downloadsSaveDialogPath } from "../downloads-fo
 import { openWithXdg } from "../external-link-opener";
 import { showOpenDialog, showSaveDialog } from "../file-dialog";
 import { filePreviewFromBytes, localFilePreview } from "../file-preview";
-import { filePreviewPages } from "../file-preview-pages";
+import { filePreviewPages, PAGE_ASSET_EXTENSIONS } from "../file-preview-pages";
 import { AttachmentDownloadStopped } from "../remote-attachment-cache";
 import { decodeVoid } from "../remote-host-decoding";
 import {
@@ -627,11 +627,13 @@ function cacheRemotePage(
   cacheKeyInput: string,
   downloaded: { name: string; bytes: Uint8Array },
   pageFiles: PageFileDownload,
+  extensions?: ReadonlySet<string>,
 ): Promise<string> {
   return writeRemotePage(
     remoteFileFolder(directory, cacheKeyInput),
     { name: safeFileName(downloaded.name) || "page.html", bytes: downloaded.bytes },
     pageFiles,
+    extensions,
   );
 }
 
@@ -641,11 +643,11 @@ async function remotePreviewFolder(
   downloaded: { name: string; bytes: Uint8Array },
   pageFiles: PageFileDownload,
 ): Promise<string | undefined> {
-  if (!isHtmlPageName(downloaded.name)) return undefined;
+  if (!isHtmlPageName(downloaded.name) || downloaded.bytes.byteLength > PAGE_FILE_LIMIT) return undefined;
   const folder = remoteFileFolder(directory, cacheKeyInput);
   const pagePath = join(folder, safeFileName(downloaded.name) || "page.html");
   if (await isRemotePageCurrent(pagePath, downloaded.bytes)) return realpath(folder).catch(() => undefined);
-  return cacheRemotePage(directory, cacheKeyInput, downloaded, pageFiles)
+  return cacheRemotePage(directory, cacheKeyInput, downloaded, pageFiles, PAGE_ASSET_EXTENSIONS)
     .then(() => realpath(folder))
     .catch(() => undefined);
 }
