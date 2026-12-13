@@ -1821,12 +1821,9 @@ export class DrainScheduler {
               return yield* new DeliveryStartFailed({ cause: new Error(sourceText("error.backend.threadNotFound")) });
           }
           const resendsPersonMessage = delivery.sender.kind === "user" && context.restartedTurnId !== undefined;
-          const localTime = zonedTime(
-            new Date().toISOString(),
-            delivery.sender.kind === "routine"
-              ? this.#routines.timezoneForDelivery(delivery.id)
-              : this.#routines.deliveryTimezone(delivery.id).timezone,
-          );
+          const localTime = batch.some((item) => item.delivery.sender.kind === "routine")
+            ? null
+            : zonedTime(new Date().toISOString(), this.#routines.deliveryTimezone(delivery.id).timezone);
           const params = {
             threadId: providerThreadId,
             model: agent.model,
