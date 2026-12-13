@@ -59,6 +59,7 @@ const REPAIR_MAX_WAIT_MS = 5 * 60_000;
 const REPAIR_GAP_MS = 2 * 60_000;
 const REPAIR_MAX_GAP_MS = 60 * 60_000;
 const PORTAL_INPUT_GRANT = ["cua-driver", "libei-persistent.token"] as const;
+const PERMISSION_RECHECK_INTERVAL_MS = 5_000;
 
 const EMBEDDED_ENV = "CUA_DRIVER_EMBEDDED";
 const PARENT_LIVENESS_ENV = "CUA_DRIVER_PARENT_LIVENESS_STDIN";
@@ -232,6 +233,9 @@ export class CuaDriverRuntime {
   #readySince: number | null = null;
   #permissionsRead = false;
   #browserProfileAccess: boolean | undefined;
+  #permissionRecheckRunning = false;
+  #permissionRecheckPending = false;
+  #permissionRecheckAt = 0;
 
   constructor(options: CuaDriverRuntimeOptions) {
     this.#options = options;
@@ -499,6 +503,38 @@ export class CuaDriverRuntime {
     if (!granted) yield* this.stop().pipe(Effect.catch(() => Effect.void));
     return state;
   }).bind(this);
+
+  readonly recheckMissingPermissions = Effect.fn("CuaDriver.recheckMissingPermissions")(function* (
+    this: CuaDriverRuntime,
+  ) {
+    if (!this.#permissionRecheckWanted()) return;
+    if (this.#permissionRecheckRunning) {
+      this.#permissionRecheckPending = true;
+      return;
+    }
+    this.#permissionRecheckRunning = true;
+    yield* Effect.gen({ self: this }, function* () {
+      do {
+        this.#permissionRecheckPending = false;
+        const wait = this.#permissionRecheckAt + PERMISSION_RECHECK_INTERVAL_MS - Date.now();
+        if (wait > 0) yield* Effect.sleep(wait);
+        if (!this.#permissionRecheckWanted()) return;
+        this.#permissionRecheckAt = Date.now();
+        yield* this.state().pipe(Effect.catch(() => Effect.void));
+      } while (this.#permissionRecheckPending && this.#permissionRecheckWanted());
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#permissionRecheckRunning = false;
+          this.#permissionRecheckPending = false;
+        }),
+      ),
+    );
+  }).bind(this);
+
+  #permissionRecheckWanted(): boolean {
+    return this.#permissionsRead && this.#state.status === "permissions-required" && !this.#options.quitting?.();
+  }
 
   readonly warmUp = Effect.fn("CuaDriver.warmUp")(function* (this: CuaDriverRuntime) {
     if (!this.#options.supported) return;
