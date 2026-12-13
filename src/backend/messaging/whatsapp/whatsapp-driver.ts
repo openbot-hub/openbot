@@ -54,7 +54,7 @@ import {
   whatsAppQuoteId,
   whatsAppThreadKey,
 } from "./whatsapp-events";
-import { downloadWhatsAppMedia } from "./whatsapp-media";
+import { downloadWhatsAppMedia, isWhatsAppVoiceNoteFile, WHATSAPP_VOICE_NOTE_MIME_TYPE } from "./whatsapp-media";
 import { whatsAppChunks, whatsAppText } from "./whatsapp-render";
 import type { WhatsAppConnectionHandle, WhatsAppRuntime } from "./whatsapp-runtime";
 import { allowsContact, isReadOnlyChat, lacksCountryCode, whatsAppNumberForms } from "./whatsapp-senders";
@@ -355,7 +355,7 @@ class WhatsAppAdapter implements MessagingAdapter {
     const caption = chunks.length === 1 ? (chunks[0] ?? "") : "";
     if (!caption || caption.length > WHATSAPP_CAPTION_LIMIT) return null;
     const content = yield* this.#fileContent(file).pipe(Effect.catch(() => Effect.succeed(null)));
-    if (!content) return null;
+    if (!content || "audio" in content) return null;
     yield* this.#checkPlace(target.platformChannelId);
     const { text, ...mentions } = yield* this.#mentions(target.platformChannelId, caption);
     return yield* this.#send(target, { ...content, caption: text, ...mentions }).pipe(
@@ -374,6 +374,17 @@ class WhatsAppAdapter implements MessagingAdapter {
       catch: (cause) => new MessagingAdapterError({ cause }),
     });
     if (size === 0 || size > WHATSAPP_FILE_BYTES_LIMIT) return null;
+    const isVoiceNote = yield* Effect.tryPromise(() => isWhatsAppVoiceNoteFile(file.name, file.path)).pipe(
+      Effect.orElseSucceed(() => false),
+    );
+    if (isVoiceNote) {
+      const voiceNote: AnyMessageContent = {
+        audio: { url: file.path },
+        ptt: true,
+        mimetype: WHATSAPP_VOICE_NOTE_MIME_TYPE,
+      };
+      return voiceNote;
+    }
     const image = IMAGE_TYPES[extname(file.name).toLowerCase()];
     const dimensions = image ? yield* readImageHeaderSize(file.path).pipe(Effect.orElseSucceed(() => null)) : null;
     const content: AnyMessageContent = image
