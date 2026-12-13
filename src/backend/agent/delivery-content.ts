@@ -638,7 +638,7 @@ export function routineLocalTime(scheduledFor: string, timeZone: string | undefi
   return local ? [`Local time of this run: ${local}. Read dates such as today on this clock.`] : [];
 }
 
-function zonedTime(at: string, timeZone: string | undefined): string | null {
+export function zonedTime(at: string, timeZone: string | undefined): string | null {
   const date = new Date(at);
   if (!timeZone || Number.isNaN(date.getTime())) return null;
   let parts: Intl.DateTimeFormatPart[];

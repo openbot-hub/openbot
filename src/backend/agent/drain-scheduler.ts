@@ -76,8 +76,9 @@ import {
   type ShownReport,
   type TagReferenceSource,
   type TaskReportState,
+  zonedTime,
 } from "./delivery-content";
-import type { StopNote } from "./developer-instructions";
+import { localTimeBlock, type StopNote } from "./developer-instructions";
 import type { DuplicationGate } from "./duplication-gate";
 import { handoffHasHistory, unsentHandoff } from "./handoff-history";
 import type { LiveVoiceRelayed } from "./live-voice";
@@ -1820,6 +1821,7 @@ export class DrainScheduler {
               return yield* new DeliveryStartFailed({ cause: new Error(sourceText("error.backend.threadNotFound")) });
           }
           const resendsPersonMessage = delivery.sender.kind === "user" && context.restartedTurnId !== undefined;
+          const localTime = zonedTime(new Date().toISOString(), this.#routines.timezoneForDelivery(delivery.id));
           const params = {
             threadId: providerThreadId,
             model: agent.model,
@@ -1854,6 +1856,7 @@ export class DrainScheduler {
             ...(reference ? { openBotApiReference: referenceBlock(reference) } : {}),
             ...(userText ? { userLanguageSample: userLanguageSample(userText) } : {}),
             ...stopNoteFor(providerThreadId),
+            ...(localTime ? { openBotLocalTime: localTimeBlock(localTime) } : {}),
             cwd,
             runtimeWorkspaceRoots,
             approvalPolicy: this.#threads.approvalPolicy(agent),
