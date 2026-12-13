@@ -21,6 +21,8 @@ const HEARD_LIMIT = 40;
 const HEARD_LINE_LIMIT = 4_000;
 const REQUEST_LIMIT = 20_000;
 const RECONNECT_LIMIT = 3;
+const TRANSCRIPT_QUIET_MS = 700;
+const TRANSCRIPT_WAIT_MS = 2_000;
 const REFUSED_CLOSE_CODES: ReadonlySet<number> = new Set([1007, 1008]);
 
 export type GeminiLivePort = Pick<
@@ -33,6 +35,13 @@ function geminiLivePort(): GeminiLivePort {
 }
 
 type LiveStep = "starting" | "listening" | "thinking" | "speaking";
+
+interface SettlingAsk {
+  readonly callId: string;
+  readonly request: string;
+  readonly calledAt: number;
+  timer: ReturnType<typeof setTimeout> | undefined;
+}
 
 interface LiveState {
   step: LiveStep;
@@ -166,6 +175,8 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
   let heard: GeminiLiveLine[] = [];
   let userLine = "";
   let assistantLine = "";
+  let heardAt = 0;
+  let settling: SettlingAsk | null = null;
   let step: LiveStep = "starting";
   let muted = false;
 
@@ -246,12 +257,44 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     if (heard.length > HEARD_LIMIT) heard = heard.slice(-HEARD_LIMIT);
   }
 
+  function settleTranscript(pending: SettlingAsk): void {
+    clearTimeout(pending.timer);
+    const quietFrom = Math.max(heardAt, pending.calledAt);
+    const sendAt = Math.min(quietFrom + TRANSCRIPT_QUIET_MS, pending.calledAt + TRANSCRIPT_WAIT_MS);
+    const wait = sendAt - performance.now();
+    if (wait <= 0) {
+      sendSettled();
+      return;
+    }
+    pending.timer = setTimeout(sendSettled, wait);
+  }
+
+  function sendSettled(): void {
+    const pending = settling;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    settling = null;
+    ask(pending.callId, pending.request);
+  }
+
+  function dropSettling(): void {
+    clearTimeout(settling?.timer);
+    settling = null;
+  }
+
+  function hold(callId: string, request: string): void {
+    sendSettled();
+    asking.add(callId);
+    if (step !== "speaking") setStep("thinking");
+    settling = { callId, request, calledAt: performance.now(), timer: undefined };
+    settleTranscript(settling);
+  }
+
   function ask(callId: string, request: string): void {
+    if (!asking.has(callId)) return;
     flushLines();
     const lines = heard;
     heard = [];
-    asking.add(callId);
-    if (step !== "speaking") setStep("thinking");
     const current = sessionId;
     if (!current) return;
     port
@@ -275,7 +318,7 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
         respond({ id: call.id, name: call.name ?? ASK_TOOL, response: { error: "Only ask_agent is available." } });
         continue;
       }
-      ask(call.id, request);
+      hold(call.id, request);
     }
   }
 
@@ -320,6 +363,8 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     if (heardText) {
       if (assistantLine.trim()) flushLines();
       userLine += heardText;
+      heardAt = performance.now();
+      if (settling) settleTranscript(settling);
     }
     const spoken = content.outputTranscription?.text;
     if (spoken && !silenced) assistantLine += spoken;
@@ -432,6 +477,8 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     heard = [];
     userLine = "";
     assistantLine = "";
+    heardAt = 0;
+    dropSettling();
     asking.clear();
     try {
       microphone = await navigator.mediaDevices.getUserMedia({
@@ -507,6 +554,7 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     output = undefined;
     void context?.close().catch(() => undefined);
     context = undefined;
+    dropSettling();
     asking.clear();
     heldResponses.length = 0;
   }
