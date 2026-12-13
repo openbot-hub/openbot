@@ -70,6 +70,7 @@ export interface BrowserHostTab {
   crashes?: number;
   crashProcessLimit?: number | null;
   processLimitHits?: number | null;
+  pageStopped?: true;
   endingSilentPage?: boolean;
   documents: number;
   challengeWait?: { document: number; waitedMs: number };
@@ -178,6 +179,7 @@ export function toPublicTab(tab: BrowserHostTab): BrowserTab {
     canGoForward: hasHistoryEntry(tab.contents, 1),
     ...(tab.openerTabId ? { openerTabId: tab.openerTabId } : {}),
     ...(tab.popupFailure ? { popupFailure: tab.popupFailure } : {}),
+    ...(tab.pageStopped ? { pageStopped: true as const } : {}),
     ...(tab.permissionRequest ? { permissionRequest: tab.permissionRequest } : {}),
     ...(tab.httpSignIn && !tab.secret
       ? { httpSignIn: { origin: tab.httpSignIn.origin, ...(tab.httpSignIn.refused ? { refused: true as const } : {}) } }
