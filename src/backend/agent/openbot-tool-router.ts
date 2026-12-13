@@ -438,6 +438,7 @@ import {
   type SidebarChatUnpin,
 } from "./sidebar-tools";
 import {
+  installedSkillFile,
   LOCAL_SKILL_TOOL_DEFINITIONS,
   type LocalSkillTools,
   runLocalSkillTool,
@@ -3055,16 +3056,20 @@ export class OpenBotToolRouter {
         const installed = yield* tools.listInstalled(agent.id).pipe(toToolOperationFailed);
         const shown = firstSkills(installed, READ_AGENT_SKILLS);
         skillsNotShown = installed.length - shown.length;
-        return shown.map((skill, index) => ({
-          skillId: skill.skillId,
-          name: skill.name,
-          ...(skill.description && index < READ_AGENT_SKILL_DESCRIPTIONS ? { description: skill.description } : {}),
-          origin: skill.origin ?? "marketplace",
-          enabled: skill.enabled !== false,
-          state: skill.state,
-          installedVersion: skill.installedVersion,
-          ...(skill.problem ? { problem: skill.problem } : {}),
-        }));
+        return shown.map((skill, index) => {
+          const file = agent.id === senderAgentId ? installedSkillFile(skill) : undefined;
+          return {
+            skillId: skill.skillId,
+            name: skill.name,
+            ...(skill.description && index < READ_AGENT_SKILL_DESCRIPTIONS ? { description: skill.description } : {}),
+            origin: skill.origin ?? "marketplace",
+            enabled: skill.enabled !== false,
+            state: skill.state,
+            installedVersion: skill.installedVersion,
+            ...(skill.problem ? { problem: skill.problem } : {}),
+            ...(file ? { instructionsFile: file } : {}),
+          };
+        });
       }),
     );
     if (Result.isSuccess(loaded)) skills = loaded.success;
