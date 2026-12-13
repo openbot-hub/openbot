@@ -5541,6 +5541,10 @@ export class BrowserHost {
     contents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
       if (!isMainFrame || code === -3) return;
       if (tab.contents === contents) this.#releaseLeftDocument(tab);
+      if (tab.pageStopped && !contents.isCrashed()) {
+        delete tab.pageStopped;
+        this.#emitChanged();
+      }
       if (tab.secret || tab.keptSecrets) return;
       tab.diagnostics.add({
         kind: "load",
