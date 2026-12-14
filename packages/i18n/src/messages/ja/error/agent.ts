@@ -256,6 +256,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "画面キャプチャに失敗しました。もう一度お試しください。",
   "error.agent.screenCaptureDenied":
     "デスクトップが OpenBot のスクリーンショットを許可しませんでした。デスクトップのプライバシー設定で OpenBot のスクリーンショットを許可してから、もう一度お試しください。",
+  "error.agent.screenCaptureMonitorUnknown":
+    "システムがどのモニターをキャプチャしたか、OpenBot では判別できません。代わりにスクリーンショットをチャットに添付してください。",
   "error.agent.terminalNoAgent": "このエージェントのフォルダーはこのコンピューターにありません。",
   "error.agent.terminalFailed": "ターミナルを起動できませんでした。",
   "error.agent.retryUnavailable": "このターンは今は再試行できません。",

@@ -264,6 +264,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "De schermopname is mislukt. Probeer het opnieuw.",
   "error.agent.screenCaptureDenied":
     "Je bureaublad heeft OpenBot geen schermafbeelding laten maken. Sta schermafbeeldingen voor OpenBot toe in de privacyinstellingen van je bureaublad en probeer het opnieuw.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "OpenBot kan niet zien welk scherm het systeem heeft vastgelegd. Voeg in plaats daarvan een screenshot toe aan de chat.",
   "error.agent.terminalNoAgent": "De map van deze agent staat niet op deze computer.",
   "error.agent.terminalFailed": "De terminal kon niet starten.",
   "error.agent.retryUnavailable": "Deze beurt kan nu niet opnieuw worden geprobeerd.",

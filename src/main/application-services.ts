@@ -557,7 +557,7 @@ import { StatementTimings } from "./resource-summary";
 import { RoutineFeedServer } from "./routine-feed-server";
 import { clearRoutineHold, ROUTINE_HOLD_FILE, takeRoutineHold, writeRoutineHold } from "./routine-hold-file";
 import type { UncleanExitProperties } from "./run-marker";
-import { ScreenAskWindowController } from "./screen-ask-window";
+import { type ScreenAskFailure, ScreenAskWindowController } from "./screen-ask-window";
 import { ScreenCapturer } from "./screen-capture";
 import type { SecretStorageCipher } from "./secret-storage-cipher";
 import { selectedText, watchSelectedText } from "./selected-text";
@@ -1521,6 +1521,7 @@ export async function createApplicationServices({
     screenAccess: () => systemPreferences.getMediaAccessStatus("screen"),
     displays: () => screen.getAllDisplays(),
     primaryDisplayId: () => screen.getPrimaryDisplay().id,
+    waylandSession: inWaylandSession(),
     getSources: (options) => desktopCapturer.getSources(options),
     ...(process.platform === "darwin" && {
       displayImage: (display) => {
@@ -1573,7 +1574,7 @@ export async function createApplicationServices({
       showScreenAskFailure(reason);
     },
   });
-  function showScreenAskFailure(reason: "permission" | "denied" | "capture" | "send"): void {
+  function showScreenAskFailure(reason: ScreenAskFailure): void {
     const t = language.translate;
     const permission = reason === "permission";
     void dialog
@@ -1586,7 +1587,9 @@ export async function createApplicationServices({
               ? "chat.errorStatus.send"
               : reason === "denied"
                 ? "error.agent.screenCaptureDenied"
-                : "error.agent.screenCaptureFailed",
+                : reason === "monitor"
+                  ? "error.agent.screenCaptureMonitorUnknown"
+                  : "error.agent.screenCaptureFailed",
         ),
         ...(permission && {
           buttons: [t("settings.testNotification.openSettings"), t("common.cancel")],

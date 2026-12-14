@@ -247,6 +247,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.screenCaptureFailed": "The screen capture failed. Try again.",
   "error.agent.screenCaptureDenied":
     "Your desktop did not allow OpenBot to take a screenshot. Allow screenshots for OpenBot in the privacy settings of your desktop, then try again.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "OpenBot cannot tell which monitor the system captured. Attach a screenshot to the chat instead.",
   "error.agent.terminalNoAgent": "The folder of this agent is not on this computer.",
   "error.agent.terminalFailed": "The terminal could not start.",
   "error.agent.retryUnavailable": "This turn cannot be retried now.",

@@ -269,6 +269,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "Die Bildschirmaufnahme ist fehlgeschlagen. Versuche es erneut.",
   "error.agent.screenCaptureDenied":
     "Dein Desktop hat OpenBot kein Bildschirmfoto erlaubt. Erlaube Bildschirmfotos für OpenBot in den Datenschutzeinstellungen deines Desktops und versuche es dann erneut.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "OpenBot kann nicht erkennen, welchen Monitor das System aufgenommen hat. Hänge stattdessen einen Screenshot an den Chat an.",
   "error.agent.terminalNoAgent": "Der Ordner dieses Agenten ist nicht auf diesem Computer.",
   "error.agent.terminalFailed": "Das Terminal konnte nicht starten.",
   "error.agent.retryUnavailable": "Dieser Durchgang kann jetzt nicht wiederholt werden.",

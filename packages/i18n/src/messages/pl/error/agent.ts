@@ -241,6 +241,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "Przechwycenie ekranu nie powiodło się. Spróbuj ponownie.",
   "error.agent.screenCaptureDenied":
     "Twój pulpit nie pozwolił OpenBot zrobić zrzutu ekranu. Zezwól OpenBot na zrzuty ekranu w ustawieniach prywatności pulpitu, a potem spróbuj ponownie.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "OpenBot nie może ustalić, który monitor przechwycił system. Zamiast tego dołącz zrzut ekranu do czatu.",
   "error.agent.terminalNoAgent": "Folderu tego agenta nie ma na tym komputerze.",
   "error.agent.terminalFailed": "Nie udało się uruchomić terminala.",
   "error.agent.retryUnavailable": "Tej tury nie można teraz ponowić.",

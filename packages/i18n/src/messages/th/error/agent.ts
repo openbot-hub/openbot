@@ -217,6 +217,7 @@ export const messages = {
   "error.agent.screenCaptureFailed": "จับภาพหน้าจอไม่สำเร็จ ลองอีกครั้ง",
   "error.agent.screenCaptureDenied":
     "เดสก์ท็อปไม่อนุญาตให้ OpenBot จับภาพหน้าจอ อนุญาตการจับภาพหน้าจอสำหรับ OpenBot ในการตั้งค่าความเป็นส่วนตัวของเดสก์ท็อป แล้วลองอีกครั้ง",
+  "error.agent.screenCaptureMonitorUnknown": "OpenBot ไม่รู้ว่าระบบจับภาพจอภาพใด แนบภาพหน้าจอในแชทแทน",
   "error.agent.terminalNoAgent": "โฟลเดอร์ของเอเจนต์นี้ไม่ได้อยู่บนคอมพิวเตอร์เครื่องนี้",
   "error.agent.terminalFailed": "เริ่มเทอร์มินัลไม่สำเร็จ",
   "error.agent.retryUnavailable": "ลองเทิร์นนี้ใหม่ตอนนี้ไม่ได้",

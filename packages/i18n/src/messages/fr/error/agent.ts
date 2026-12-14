@@ -256,6 +256,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "La capture d’écran a échoué. Réessayez.",
   "error.agent.screenCaptureDenied":
     "Votre bureau n’a pas autorisé OpenBot à faire une capture d’écran. Autorisez les captures d’écran pour OpenBot dans les réglages de confidentialité de votre bureau, puis réessayez.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "OpenBot ne peut pas savoir quel écran le système a capturé. Joignez plutôt une capture d’écran à la discussion.",
   "error.agent.terminalNoAgent": "Le dossier de cet agent n’est pas sur cet ordinateur.",
   "error.agent.terminalFailed": "Le terminal n’a pas pu démarrer.",
   "error.agent.retryUnavailable": "Ce tour ne peut pas être relancé maintenant.",

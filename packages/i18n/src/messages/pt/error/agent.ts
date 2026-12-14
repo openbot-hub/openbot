@@ -243,6 +243,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "A captura de tela falhou. Tente de novo.",
   "error.agent.screenCaptureDenied":
     "Seu desktop não permitiu que o OpenBot fizesse uma captura de tela. Permita capturas de tela para o OpenBot nas configurações de privacidade do seu desktop e tente de novo.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "O OpenBot não consegue saber qual monitor o sistema capturou. Em vez disso, anexe uma captura de tela ao chat.",
   "error.agent.terminalNoAgent": "A pasta deste agente não está neste computador.",
   "error.agent.terminalFailed": "Não foi possível iniciar o terminal.",
   "error.agent.retryUnavailable": "Não é possível repetir este turno agora.",

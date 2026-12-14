@@ -247,6 +247,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "화면 캡처에 실패했어요. 다시 시도해 주세요.",
   "error.agent.screenCaptureDenied":
     "데스크톱에서 OpenBot의 스크린샷을 허용하지 않았어요. 데스크톱의 개인 정보 설정에서 OpenBot의 스크린샷을 허용한 다음 다시 시도해 주세요.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "시스템이 어떤 모니터를 캡처했는지 OpenBot이 알 수 없어요. 대신 스크린샷을 채팅에 첨부해 주세요.",
   "error.agent.terminalNoAgent": "이 에이전트의 폴더가 이 컴퓨터에 없습니다.",
   "error.agent.terminalFailed": "터미널을 시작할 수 없습니다.",
   "error.agent.retryUnavailable": "지금은 이 턴을 다시 시도할 수 없습니다.",

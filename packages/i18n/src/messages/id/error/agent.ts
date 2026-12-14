@@ -257,6 +257,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "Gagal mengambil tangkapan layar. Coba lagi.",
   "error.agent.screenCaptureDenied":
     "Desktop Anda tidak mengizinkan OpenBot mengambil tangkapan layar. Izinkan OpenBot mengambil tangkapan layar di pengaturan privasi desktop, lalu coba lagi.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "OpenBot tidak dapat menentukan monitor mana yang diambil sistem. Sebagai gantinya, lampirkan tangkapan layar ke obrolan.",
   "error.agent.terminalNoAgent": "Folder agen ini tidak ada di komputer ini.",
   "error.agent.terminalFailed": "Terminal gagal dimulai.",
   "error.agent.retryUnavailable": "Giliran ini belum dapat dicoba lagi.",

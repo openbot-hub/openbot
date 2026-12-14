@@ -238,6 +238,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "Ekran yakalama başarısız oldu. Tekrar deneyin.",
   "error.agent.screenCaptureDenied":
     "Masaüstünüz OpenBot'un ekran görüntüsü almasına izin vermedi. Masaüstünüzün gizlilik ayarlarında OpenBot için ekran görüntülerine izin verin, sonra tekrar deneyin.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "OpenBot, sistemin hangi monitörü yakaladığını belirleyemiyor. Bunun yerine sohbete bir ekran görüntüsü ekleyin.",
   "error.agent.terminalNoAgent": "Bu ajanın klasörü bu bilgisayarda değil.",
   "error.agent.terminalFailed": "Terminal başlatılamadı.",
   "error.agent.retryUnavailable": "Bu tur şu anda yeniden denenemez.",
