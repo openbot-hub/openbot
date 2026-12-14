@@ -673,6 +673,8 @@ export function createConversationViewScope(props: ConversationProps) {
     respondToBrowserTakeover,
     openBrowserTakeoverTab,
     openWaitingAgent,
+    takeoverPageFocusTabId,
+    clearTakeoverPageFocus,
     canOpenBrowserTakeoverTab,
     localSignIn,
     activeBrowserControl,
@@ -2688,13 +2690,14 @@ export function createConversationViewScope(props: ConversationProps) {
     !props.globalOverlayOpen &&
     !dialogShown() &&
     !props.remoteDesktopVisible;
+  const nativeBrowserPage = () => !props.runtime && props.server?.kind === "local";
+  const takeoverPageFocusRequested = () =>
+    browserExpandedOpen() &&
+    browserPageVisible() &&
+    takeoverPageFocusTabId() !== null &&
+    takeoverPageFocusTabId() === activeBrowserTab()?.id;
   createEffect(
-    () =>
-      props.browserEnabled !== false &&
-      browserExpandedOpen() &&
-      browserPageVisible() &&
-      !props.runtime &&
-      props.server?.kind === "local",
+    () => props.browserEnabled !== false && browserExpandedOpen() && browserPageVisible() && nativeBrowserPage(),
     (shown) => (shown ? holdNativeBrowserPage() : undefined),
   );
   createEffect(
@@ -2703,9 +2706,11 @@ export function createConversationViewScope(props: ConversationProps) {
       browserEnabled: props.browserEnabled !== false,
       surface: shownBrowserSurface(),
       visible: browserPageVisible(),
-      sidePanelPage: !browserExpandedOpen() && !props.runtime && props.server?.kind === "local",
+      sidePanelPage: !browserExpandedOpen() && nativeBrowserPage(),
+      focusPage:
+        nativeBrowserPage() && takeoverPageFocusRequested() && takeoverPageFocusTabId() === props.activeBrowserTabId,
     }),
-    ({ agentId, browserEnabled, visible, surface, sidePanelPage }) => {
+    ({ agentId, browserEnabled, visible, surface, sidePanelPage, focusPage }) => {
       const generation = ++browserVisibilityGeneration;
       if (browserVisibilityFrame !== undefined) cancelAnimationFrame(browserVisibilityFrame);
       browserResizeObserver?.disconnect();
@@ -2730,6 +2735,7 @@ export function createConversationViewScope(props: ConversationProps) {
         ) {
           return;
         }
+        let focusOnShow = focusPage;
         const syncBounds = () => {
           if (
             generation !== browserVisibilityGeneration ||
@@ -2750,7 +2756,9 @@ export function createConversationViewScope(props: ConversationProps) {
               width: bounds.width,
               height: bounds.height,
             },
+            ...(focusOnShow ? { focus: true } : {}),
           });
+          focusOnShow = false;
         };
         syncBounds();
         const scheduleBoundsSync = () => {
@@ -2773,6 +2781,7 @@ export function createConversationViewScope(props: ConversationProps) {
           },
           { signal },
         );
+        if (focusPage && !focusOnShow) clearTakeoverPageFocus();
       });
       return () => pageInset?.release();
     },
@@ -3170,6 +3179,8 @@ export function createConversationViewScope(props: ConversationProps) {
     respondToBrowserTakeover,
     openBrowserTakeoverTab,
     openWaitingAgent,
+    liveViewTakeoverFocus: () => !nativeBrowserPage() && takeoverPageFocusRequested(),
+    clearTakeoverPageFocus,
     canOpenBrowserTakeoverTab,
     localSignIn,
     activeChatSearchIndex,
