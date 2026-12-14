@@ -1358,6 +1358,8 @@ export const messages = {
     "WhatsApp menghapus server ini dari perangkat tertaut. Tautkan kembali nomornya.",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot tidak dapat mengakses WhatsApp di nomor ini. Hubungkan kembali atau putuskan koneksi nomor.",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot kehilangan koneksi ke WhatsApp dan menghubungkan kembali secara otomatis. Postingan agen menunggu beberapa menit.",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "OpenBot tidak dapat membaca kunci tersimpan untuk nomor ini. Tautkan kembali nomornya.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp meminta OpenBot menunggu. OpenBot mencoba lagi pukul {time}.",
