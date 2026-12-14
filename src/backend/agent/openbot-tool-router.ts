@@ -4650,7 +4650,8 @@ export class OpenBotToolRouter {
       const caller = this.#requireAgent(senderAgentId);
       const listed = this.#hooks.listModels();
       const statuses = this.#hooks.providerStatuses();
-      const sameAsCaller = args.provider === caller.provider && args.model === caller.model;
+      const sameAsCaller =
+        (args.provider === undefined || args.provider === caller.provider) && args.model === caller.model;
       const callerModel =
         sameAsCaller || (args.provider === undefined && args.model === undefined)
           ? (this.#hooks
