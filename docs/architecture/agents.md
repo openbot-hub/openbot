@@ -2642,7 +2642,8 @@ to check its earlier work. A result that was only `starting`, also a steer that 
 the error. An OpenBot note for a failed request does
 not count as an earlier answer, so the first real result after it still fails as above. The error waits for the end
 of the turn, also with no backup model. A backup model then runs the turn again, as for a provider
-error. With no backup, a turn that only teammate results started runs once more on the same model.
+error. A turn that ends as failed with no error and no output gets the same check only when a backup
+model can take it (#30717). An error that Codex gives only in the turn result counts as its error event. With no backup, a turn that only teammate results started runs once more on the same model.
 A thread turn does the same: a backup model runs it again, and with no backup it runs once more on
 the same model (#8503, #8406). So
 does the turn of an external chat conversation, such as WhatsApp (#8573).

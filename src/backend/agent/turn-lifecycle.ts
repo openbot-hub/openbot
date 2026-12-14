@@ -4415,7 +4415,8 @@ export class TurnLifecycle {
         const silentFailure =
           reported === "failed" &&
           this.#runningTurns.get(turnId)?.produced === false &&
-          !this.#quietEmptyAnswers.has(turnId);
+          !this.#quietEmptyAnswers.has(turnId) &&
+          this.#hooks.mayFailOver(agentId, turnId);
         if (
           reported === "interrupted" &&
           turn?.quietStop === true &&
