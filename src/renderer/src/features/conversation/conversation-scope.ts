@@ -1226,6 +1226,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const voice = createVoiceStore({
     props,
     resources,
+    composerRetriesRecording: true,
     voicePhase,
     setVoicePhase,
     setVoiceModelProgress,
