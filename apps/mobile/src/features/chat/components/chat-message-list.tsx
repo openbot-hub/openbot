@@ -121,6 +121,7 @@ import {
   indexChatMessages,
   stoppedReplyFailed,
 } from "@/features/chat/model/chat-messages";
+import { decodeHtmlEntities } from "@/features/chat/model/html-entities";
 import type { TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { ChatCustomWidgetCard } from "@/features/custom-widgets/components/chat-custom-widget-card";
 import { readableOn } from "@/features/onboarding/model/onboarding-colors";
@@ -1736,6 +1737,7 @@ function messageCopyText(message: ChatBubbleMessage): string {
     expandAttachmentReferences(expandChatTagReferences(withChatPageTitles(message.body)), (reference) =>
       attachmentNames.get(reference.attachmentId),
     ),
+    decodeHtmlEntities,
   ).trim();
 }
 
