@@ -12,7 +12,7 @@ import { errorReference } from "@openbot/user-errors";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Alert } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar";
@@ -23,9 +23,11 @@ import {
   connectionKind,
   maskedWhatsAppNumber,
   telegramOrchestrator,
+  WHATSAPP_RECONNECT_OFFER_MS,
   whatsappAttentionCount,
   whatsappNumberName,
   whatsappPhoneNumber,
+  whatsappReconnecting,
   whatsappStatus,
 } from "@/features/servers/model/connectors";
 import { useConnectorAction } from "@/features/servers/model/use-server-connectors";
@@ -45,6 +47,18 @@ import { MessagingStatusRows } from "./messaging-status-rows";
 
 const AVATAR_SIZE = 32;
 const ICON_SIZE = 20;
+
+function useLongReconnects(connections: readonly MessagingConnection[]): readonly string[] {
+  const reconnecting = whatsappReconnecting(connections);
+  const [longReconnects, setLongReconnects] = useState("");
+  useEffect(() => {
+    setLongReconnects("");
+    if (!reconnecting) return;
+    const timer = setTimeout(() => setLongReconnects(reconnecting), WHATSAPP_RECONNECT_OFFER_MS);
+    return () => clearTimeout(timer);
+  }, [reconnecting]);
+  return longReconnects ? longReconnects.split(" ") : [];
+}
 
 interface DeniedRequest {
   serverId: string;
@@ -155,6 +169,7 @@ export function WhatsAppConnectorPage({
   const [denied, setDenied] = useState<DeniedRequest | null>(null);
   const reference = query.isError ? errorReference(query.error) : null;
   const overview = reference === "http/401" || reference === "http/403" ? undefined : query.data;
+  const longReconnects = useLongReconnects(overview?.connections ?? []);
   if (!overview) return <ConnectorLoading query={query} />;
   const { connections, accounts } = overview;
   const serverId = server.id;
@@ -417,7 +432,8 @@ export function WhatsAppConnectorPage({
                   </Typography.Paragraph>
                 </SettingsRow>
               </SettingsGroupRow>
-            ) : kind === "attention" ? (
+            ) : kind === "attention" ||
+              (connection.state === "reconnecting" && longReconnects.includes(connection.workspaceId)) ? (
               <SettingsGroupRow>
                 <SettingsRow
                   disclosure={false}
