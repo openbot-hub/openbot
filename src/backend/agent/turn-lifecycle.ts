@@ -4405,11 +4405,13 @@ export class TurnLifecycle {
           getString(resultError, "message") &&
           !isCodexSafetyBlock(source.provider, resultError) &&
           !this.#turnErrors.has(turnId)
-        )
+        ) {
           yield* this.handleNotification(
             { method: "error", params: { threadId, turnId, error: resultError, willRetry: false } },
             source,
           );
+          if (this.#completingTurns.has(turnId) || this.#endedTurns.has(turnId)) return;
+        }
         const silentFailure =
           reported === "failed" &&
           this.#runningTurns.get(turnId)?.produced === false &&
