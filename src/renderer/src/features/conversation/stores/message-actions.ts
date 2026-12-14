@@ -11,6 +11,7 @@ import {
   serializeChatTagReference,
 } from "@openbot/contracts/chat-tag-references";
 import type { ConversationReaction, InstalledSkill, MessageReaction } from "@openbot/contracts/ipc";
+import { markdownCopyText } from "@openbot/contracts/markdown-preview-text";
 import type { AgentMessage } from "@openbot/ui/data";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore } from "solid-js";
@@ -195,7 +196,7 @@ export function createMessageActions(deps: MessageActionsDeps) {
     const agentId = conversationOwnerId(deps.props);
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     try {
-      await copyChatMessage(message, text, deps.props.runtime?.previewAttachment);
+      await copyChatMessage(message, markdownCopyText(text), deps.props.runtime?.previewAttachment);
       deps.setCopiedMessageId(message.id);
       window.setTimeout(() => {
         if (deps.copiedMessageId() === message.id) deps.setCopiedMessageId(null);

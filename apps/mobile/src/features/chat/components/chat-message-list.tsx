@@ -12,7 +12,7 @@ import {
   type BrowserTakeoverRequest,
   type TurnRetryOffer,
 } from "@openbot/contracts/ipc";
-import { markdownInlinePlainText, markdownPlainText } from "@openbot/contracts/markdown-preview-text";
+import { markdownCopyText, markdownInlinePlainText, markdownPlainText } from "@openbot/contracts/markdown-preview-text";
 import { type MeetAction, meetLine } from "@openbot/team-client/meet-transcript";
 import * as Crypto from "expo-crypto";
 import { router, useIsFocused } from "expo-router";
@@ -1732,8 +1732,10 @@ const CONCEALED = { opacity: 0 } as const;
 
 function messageCopyText(message: ChatBubbleMessage): string {
   const attachmentNames = new Map((message.attachments ?? []).map((attachment) => [attachment.id, attachment.name]));
-  return expandAttachmentReferences(expandChatTagReferences(withChatPageTitles(message.body)), (reference) =>
-    attachmentNames.get(reference.attachmentId),
+  return markdownCopyText(
+    expandAttachmentReferences(expandChatTagReferences(withChatPageTitles(message.body)), (reference) =>
+      attachmentNames.get(reference.attachmentId),
+    ),
   ).trim();
 }
 
