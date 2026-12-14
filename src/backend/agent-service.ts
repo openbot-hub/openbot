@@ -2661,6 +2661,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 deliveryIds.includes(wait.requestMessageId) ||
                 (wait.wakeDeliveryId !== null && deliveryIds.includes(wait.wakeDeliveryId)),
             ),
+        hasOpenWaitInChat: (agentId, chat) => this.#waits.hasOpenWaitInChat(agentId, chat),
         routineAnswered: (agentId, deliveryId, answer, worker) =>
           this.#routineAnswered(agentId, deliveryId, answer, worker),
         attachAnswerFiles: (agentId, snapshot, answer, paths) =>

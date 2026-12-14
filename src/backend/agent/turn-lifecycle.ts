@@ -407,6 +407,7 @@ export interface TurnHooks {
   turnStopped(agentId: string, taskId: string | null, turnId: string): boolean;
   newChatRequested(agentId: string): boolean;
   hasOpenWait(agentId: string, deliveryIds: readonly string[]): boolean;
+  hasOpenWaitInChat(agentId: string, chat: string | null): boolean;
   closeRoutineSession(externalThreadId: string, archive?: boolean): Effect.Effect<void>;
   forgetRoutineSource(sessionId: string): void;
   routineAnswered(
@@ -1217,6 +1218,7 @@ export class TurnLifecycle {
         agentId,
         deliveries.map(({ delivery }) => delivery.id),
       ) &&
+      !this.#hooks.hasOpenWaitInChat(agentId, taskId) &&
       !this.#attention.hasAttentionFor(agentId) &&
       this.#mailbox.laneQueuedIds(agentId, taskId).length === 0
     );
