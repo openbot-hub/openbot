@@ -51,6 +51,7 @@ import type { PricingOrder } from "@openbot/contracts/license";
 import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
 import type { McpInstallRequest, McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-access-v1";
+import { AGENT_BACKGROUND_WORK_STOP_CAPABILITY } from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import { AGENT_BACKUP_MODELS_ROUTES } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
 import { AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
@@ -2952,6 +2953,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return () =>
       Effect.runPromise(clearAgentContext(hostRequest(), agent.id).pipe(Effect.mapError((error) => error.cause)));
   });
+  const stopSelectedBackgroundWork = () => {
+    const agent = workspace.selected();
+    if (agent?.provider !== "claude" || !workspace.state.capabilities.includes(AGENT_BACKGROUND_WORK_STOP_CAPABILITY))
+      return undefined;
+    return () => void workspace.run(() => workspace.runtime.stopBackgroundWork(agent.id));
+  };
   const compactSelectedAgentContext = createMemo(() => {
     const agent = workspace.selected();
     const compactContext = workspace.runtime.compactContext;
@@ -5117,6 +5124,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     const agentId = workspace.state.selectedId;
                     return agentId ? workspace.state.backgroundWork[backgroundWorkKey(agentId, taskId)] : undefined;
                   }}
+                  onStopBackgroundWork={stopSelectedBackgroundWork()}
                   turnStepLines={workspace.stepLines()}
                   skillsMarketplaceOpen={marketplaceOpen()}
                   mcpSettingsOpen={marketplaceOpen()}
