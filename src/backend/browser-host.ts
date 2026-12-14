@@ -614,6 +614,10 @@ function webPageOrigin(value: string): string | null {
   return url && isWebProtocol(url) ? url.origin : null;
 }
 
+function tabStorageOrigin(tab: BrowserHostTab): string | null {
+  return webPageOrigin(tab.mainFrameRequestUrl ?? tab.contents.getURL());
+}
+
 function cookieSentToHost(cookie: Electron.Cookie, host: string): boolean {
   const domain = (cookie.domain ?? "").replace(/^\./u, "").toLowerCase();
   return domain === host || (!cookie.hostOnly && domain.includes(".") && host.endsWith(`.${domain}`));
@@ -1169,7 +1173,8 @@ export class BrowserHost {
       if (shown && this.#pageRequests.sendsData(tab.contents.id, now - this.#idleTabFreezeMs)) continue;
       this.#throttle(tab);
       const idleSince = shown ? (tab.unseenSince ?? now) : tab.lastUsedAt;
-      if (this.#mayFreeze(tab) && now - idleSince >= this.#idleTabFreezeMs) this.#freeze(tab);
+      if (this.#mayFreeze(tab, this.#idleTabFreezeMs) && now - idleSince >= this.#idleTabFreezeMs)
+        this.#freeze(tab, this.#idleTabFreezeMs);
     }
   }
 
@@ -1192,11 +1197,11 @@ export class BrowserHost {
           this.#tabBusy(tab) ||
           tab.activeToolTurns?.size ||
           now - tab.lastUsedAt < this.#turnEndTabFreezeMs ||
-          !this.#mayFreeze(tab)
+          !this.#mayFreeze(tab, this.#turnEndTabFreezeMs)
         )
           continue;
         this.#throttle(tab);
-        this.#freeze(tab);
+        this.#freeze(tab, this.#turnEndTabFreezeMs);
       }
     }, this.#turnEndTabFreezeMs);
     timer.unref();
@@ -1213,7 +1218,7 @@ export class BrowserHost {
     this.#setIdleFocus(tab, false);
   }
 
-  #freeze(tab: BrowserHostTab): void {
+  #freeze(tab: BrowserHostTab, idleMs: number): void {
     if (tab.closing) return;
     if (tab.engine.frozen) {
       this.#setFrozen(tab, true);
@@ -1223,7 +1228,12 @@ export class BrowserHost {
       this.#checkUnsentText(tab).pipe(
         Effect.flatMap((answer) =>
           Effect.sync(() => {
-            if (Option.isNone(answer) || this.#viewSeen(tab.view) || this.#tabBusy(tab) || !this.#mayFreeze(tab))
+            if (
+              Option.isNone(answer) ||
+              this.#viewSeen(tab.view) ||
+              this.#tabBusy(tab) ||
+              !this.#mayFreeze(tab, idleMs)
+            )
               return;
             this.#setFrozen(tab, true);
           }),
@@ -1259,13 +1269,38 @@ export class BrowserHost {
     tab.unseenSince = undefined;
     if (tab.contents.isDestroyed()) return;
     this.#thaw(tab);
+    this.#thawSameOrigin(tab, tabStorageOrigin(tab));
     if (!tab.contents.getBackgroundThrottling()) return;
     tab.contents.setBackgroundThrottling(false);
     this.#setIdleFocus(tab, true);
   }
 
-  #mayFreeze(tab: BrowserHostTab): boolean {
-    return !tab.pendingRestore && !tab.engine.dialog && this.#mayRest(tab);
+  #mayFreeze(tab: BrowserHostTab, idleMs: number): boolean {
+    return (
+      !tab.pendingRestore &&
+      !tab.engine.dialog &&
+      this.#mayRest(tab) &&
+      !this.#sameOriginTabUsed(tab, Date.now() - idleMs)
+    );
+  }
+
+  #sameOriginTabs(tab: BrowserHostTab, origin: string | null): BrowserHostTab[] {
+    if (origin === null) return [];
+    return this.#sessionTabs(this.#tabSession(tab)).filter(
+      (other) => other !== tab && !other.closing && !other.contents.isDestroyed() && tabStorageOrigin(other) === origin,
+    );
+  }
+
+  #thawSameOrigin(tab: BrowserHostTab, origin: string | null): void {
+    for (const other of this.#sameOriginTabs(tab, origin)) this.#thaw(other);
+  }
+
+  #sameOriginTabUsed(tab: BrowserHostTab, since: number): boolean {
+    return this.#sameOriginTabs(tab, tabStorageOrigin(tab)).some((other) => this.#awakeInUse(other, since));
+  }
+
+  #awakeInUse(tab: BrowserHostTab, since: number): boolean {
+    return !tab.engine.frozen && (this.#tabInUse(tab) || Boolean(tab.activeToolTurns?.size) || tab.lastUsedAt > since);
   }
 
   #thaw(tab: BrowserHostTab): void {
@@ -3213,6 +3248,7 @@ export class BrowserHost {
   ) {
     if (tab.previewCapture && showsCurrentPage(tab, tab.previewCapture)) return tab.previewCapture;
     this.#thaw(tab);
+    this.#thawSameOrigin(tab, tabStorageOrigin(tab));
     const page = currentPreviewPage(tab);
     const frame = Deferred.makeUnsafe<BrowserPreview, BrowserOperationError>();
     const capture = { ...page, frame };
@@ -5122,12 +5158,15 @@ export class BrowserHost {
     contents.on("did-start-navigation", (details) => {
       if (!details.isMainFrame || details.isSameDocument) return;
       tab.mainFrameRequestUrl = withoutFragment(details.url);
+      this.#thawSameOrigin(tab, webPageOrigin(details.url));
       if (!tab.httpSignIn) return;
       delete tab.httpSignIn;
       changed();
     });
     contents.on("did-redirect-navigation", (details) => {
-      if (details.isMainFrame) tab.mainFrameRequestUrl = withoutFragment(details.url);
+      if (!details.isMainFrame) return;
+      tab.mainFrameRequestUrl = withoutFragment(details.url);
+      this.#thawSameOrigin(tab, webPageOrigin(details.url));
     });
     contents.on("close", () => {
       if (tab.contents !== contents) return;

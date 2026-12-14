@@ -44,6 +44,43 @@ const TIMER_PAGE = `<!doctype html><meta charset="utf-8"><title>tick 0</title>
   }, 50);
 </script>`;
 
+const STORE_PAGE = `<!doctype html><meta charset="utf-8"><title>tick 0</title>
+<main><p>Store page</p></main>
+<script>
+  let ticks = 0;
+  window.versionChanges = 0;
+  window.readTicks = () => ticks;
+  window.holdStore = () => new Promise((resolve, reject) => {
+    const request = indexedDB.open("store");
+    request.onupgradeneeded = () => request.result.createObjectStore("items");
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => {
+        window.versionChanges += 1;
+        db.close();
+        setTimeout(() => window.holdStore(), 100);
+      };
+      resolve(db.version);
+    };
+  });
+  window.upgradeStore = (version) => new Promise((resolve) => {
+    const request = indexedDB.open("store", version);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains("items")) request.result.createObjectStore("items");
+    };
+    request.onerror = () => resolve("error");
+    request.onsuccess = () => {
+      request.result.close();
+      resolve("success");
+    };
+  });
+  setInterval(() => {
+    ticks += 1;
+    document.title = "tick " + ticks;
+  }, 50);
+</script>`;
+
 const LAUNCH_PAGE = `<!doctype html><meta charset="utf-8"><title>launcher</title>
 <a id="independent" href="/timer?independent" target="_blank">independent</a>
 <a id="linked" href="/timer?linked" target="_blank" rel="opener">linked</a>`;
@@ -70,6 +107,11 @@ const server = createServer((request, response) => {
   response.end(request.url === "/launch" ? LAUNCH_PAGE : TIMER_PAGE);
 });
 
+const storeServer = createServer((_request, response) => {
+  response.setHeader("Content-Type", "text/html; charset=utf-8");
+  response.end(STORE_PAGE);
+});
+
 let browser: BrowserHost | undefined;
 let window: BrowserWindow | undefined;
 let sequence = 0;
@@ -81,6 +123,7 @@ async function main(): Promise<void> {
   try {
     const fixturePort = await listenOnLoopback(server);
     const timerUrl = `http://127.0.0.1:${fixturePort}/timer`;
+    const storeOrigin = `http://127.0.0.1:${await listenOnLoopback(storeServer)}`;
     await app.whenReady();
     phase("electron-ready");
     const fixtureWindow = hiddenFixtureWindow(1024, 768, 0);
@@ -275,6 +318,52 @@ async function main(): Promise<void> {
     recordCases("shown-replacement-loads");
     await runCauseEffect(restored.setVisible({ visible: false }));
 
+    phase("same-site-frozen-tab-releases-storage");
+    const holderUrl = `${storeOrigin}/store?holder`;
+    await runCauseEffect(restored.open(holderUrl, "other-thread", "other-agent"));
+    const holder = await waitForContents(holderUrl, "The store tab of the other agent did not load.");
+    assert.equal(await holder.executeJavaScript("window.holdStore()", true), 1);
+    measurements.storeHolderFreezeObservedMs = await waitForStill(
+      holder,
+      "The idle store tab of the other agent was not frozen.",
+    );
+    recordCases("idle-tab-holding-site-storage-freezes");
+    const visitorUrl = `${storeOrigin}/store?visitor`;
+    const visitorTab = await runCauseEffect(restored.open(visitorUrl, "fixture-thread", "fixture-agent"));
+    const visitor = await waitForContents(visitorUrl, "The store tab of this agent did not load.");
+    assert.equal(
+      await upgradeStore(visitor, 2, "The store upgrade waited on the frozen tab of another agent."),
+      "success",
+    );
+    assert(
+      (await holder.executeJavaScript("window.versionChanges", true)) >= 1,
+      "The frozen store tab did not close its connection.",
+    );
+    recordCases("opening-same-site-thaws-frozen-tab-of-other-agent");
+    await waitForStill(visitor, "The idle store tab of this agent was not frozen.");
+    await waitForStill(holder, "The store tab of the other agent was not frozen again when the site was idle.");
+    recordCases("same-site-tabs-freeze-again-when-idle");
+    await call(restored, "snapshot", { tabId: visitorTab.id, image: "never" });
+    assert.equal(
+      await upgradeStore(visitor, 3, "The store upgrade after an agent call waited on a frozen tab."),
+      "success",
+    );
+    recordCases("agent-call-thaws-frozen-tab-of-same-site");
+    await waitForStill(visitor, "The store tab was not frozen again after the agent call.");
+    await waitForStill(holder, "The store tab of the other agent was not frozen again after the agent call.");
+    await runCauseEffect(restored.setVisible({ visible: true, bounds: VIEW_BOUNDS }));
+    assert.equal(
+      await upgradeStore(visitor, 4, "The store upgrade in the shown tab waited on a frozen tab."),
+      "success",
+    );
+    recordCases("showing-tab-thaws-frozen-tab-of-same-site");
+    fixtureWindow.hide();
+    await waitForStill(visitor, "The shown store tab was not frozen while the window was hidden.");
+    await waitForStill(holder, "The frozen shown tab kept the other tab of its site awake.");
+    recordCases("hidden-window-freezes-all-tabs-of-same-site");
+    await runCauseEffect(restored.setVisible({ visible: false }));
+    fixtureWindow.showInactive();
+
     phase("turn-end-freezes-agent-tab");
     await runCauseEffect(restored.destroy());
     browser = undefined;
@@ -301,6 +390,14 @@ async function main(): Promise<void> {
     turnHost.endControl("fixture-thread", "fixture-turn");
     await expectAwake(turnContents, "The shown tab was frozen after the turn.");
     recordCases("turn-end-keeps-shown-tab-awake");
+    await runCauseEffect(turnHost.setVisible({ visible: false }));
+    const pairUrl = `${origin}/timer?pair`;
+    await runCauseEffect(turnHost.open(pairUrl, "fixture-thread", "fixture-agent"));
+    const pairContents = await waitForContents(pairUrl, "The second tab of the turn did not load.");
+    turnHost.endControl("fixture-thread", "fixture-turn");
+    await waitForStill(turnContents, "A tab of the same site kept the first tab awake after the turn.");
+    await waitForStill(pairContents, "A tab of the same site kept the second tab awake after the turn.");
+    recordCases("turn-end-freezes-all-tabs-of-same-site");
     await runCauseEffect(turnHost.close(turnTab.id));
 
     const report = {
@@ -314,7 +411,7 @@ async function main(): Promise<void> {
       cases,
       measurements,
       scope:
-        "Owned hidden native process, temporary profile, and a loopback timer page. BrowserHost idle sweep with a short freeze delay, run_script, screenshot, setVisible, restore, and tabs that a page opened with and without an opener link. No provider calls.",
+        "Owned hidden native process, temporary profile, and loopback timer and IndexedDB pages. BrowserHost idle sweep with a short freeze delay, run_script, screenshot, setVisible, restore, tabs that a page opened with and without an opener link, and a frozen tab of another agent that holds the site storage. No provider calls.",
     };
     await writeFixtureReport(reportPath, report);
   } catch (error) {
@@ -331,8 +428,10 @@ async function main(): Promise<void> {
   } finally {
     phase("native-cleanup");
     await destroyFixture(browser, window);
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    for (const fixtureServer of [server, storeServer]) {
+      fixtureServer.closeAllConnections();
+      await new Promise<void>((resolve) => fixtureServer.close(() => resolve()));
+    }
     app.exit(Number(process.exitCode ?? 0));
   }
 }
@@ -408,6 +507,14 @@ async function waitForContents(url: string, message: string): Promise<WebContent
     if (Date.now() >= deadline) throw new Error(message);
     await new Promise<void>((resolve) => setTimeout(resolve, 100));
   }
+}
+
+async function upgradeStore(contents: WebContents, version: number, message: string): Promise<string> {
+  const outcome = await Promise.race([
+    contents.executeJavaScript(`window.upgradeStore(${version})`, true),
+    new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error(message)), STATE_DEADLINE_MS).unref()),
+  ]);
+  return z.string().parse(outcome);
 }
 
 function text(result: DynamicToolResult): string {
