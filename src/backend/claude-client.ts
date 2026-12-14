@@ -48,6 +48,7 @@ import { classifyFailure } from "@openbot/telemetry";
 import { Deferred, Effect, Exit, Fiber, Option, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { advertisedZodShape } from "./agent/advertised-json-schema";
+import { CREDIT_MEDIA_TOOL_NAMES } from "./agent/credit-media-tools";
 import { BASH_STEER_NOTE, isTurnContextBlock } from "./agent/developer-instructions";
 import { fileChangeTarget } from "./agent/file-change-targets";
 import { backgroundTaskLanguageReminder, USER_LANGUAGE_LINE } from "./agent/openbot-personality";
@@ -92,7 +93,12 @@ import {
   subagentFor,
 } from "./agent/subagent-updates";
 import { toolActivity, toolProgressText } from "./agent/thread-items";
-import { claudeBridgedToolName, DIRECT_BROWSER_TOOL_DEFINITIONS, visibleToolDefinitions } from "./agent/tool-catalog";
+import {
+  claudeBridgedToolName,
+  DIRECT_BROWSER_TOOL_DEFINITIONS,
+  resolveDeferredTool,
+  visibleToolDefinitions,
+} from "./agent/tool-catalog";
 import { TurnContext } from "./agent/turn-context";
 import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
 import {
@@ -205,6 +211,7 @@ import {
   CLAUDE_API_KEY_ACCOUNT_TYPE,
   CLAUDE_CLI_API_KEY_ACCOUNT_TYPE,
   type CredentialRefusal,
+  type DynamicToolCallParams,
   decodeRequestedTurnId,
   getArray,
   getRecord,
@@ -696,6 +703,8 @@ const CLAUDE_STALL_CHECK_MS = 60_000;
 const CLAUDE_STOPPED_HOST_CALL_GRACE_MS = 2 * 60_000;
 
 const STALLED_HOST_CALL = "stalled-host-call";
+
+const CLAUDE_MEDIA_ANSWER_BEFORE_MS = 45_000;
 
 const STALLED_HOST_CALL_RESULT: CallToolResult = {
   content: [
@@ -5272,17 +5281,20 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const turn = runtime.activeTurn;
     const hostToolCall = new AbortController();
     turn?.hostToolCalls.add(hostToolCall);
+    const params = {
+      threadId,
+      turnId: turn?.id ?? randomUUID(),
+      callId: randomUUID(),
+      namespace,
+      tool: name,
+      arguments: args,
+    };
     const call = this.#serverRequests.call(
       "item/tool/call",
-      {
-        threadId,
-        turnId: turn?.id ?? randomUUID(),
-        callId: randomUUID(),
-        namespace,
-        tool: name,
-        arguments: args,
-      },
+      params,
       hostToolCall.signal,
+      undefined,
+      claudeToolAnswerBeforeMs(params),
     );
     const result = yield* (
       waitsForBrowserPerson(namespace, name, args) ? this.#awaitPerson(threadId, call) : this.#awaitHost(threadId, call)
@@ -5604,6 +5616,13 @@ const CLAUDE_ALWAYS_LOADED_OPENBOT_TOOLS: ReadonlySet<string> = new Set([
   "start_task",
   "message_task",
 ]);
+
+export function claudeToolAnswerBeforeMs(params: DynamicToolCallParams): number | undefined {
+  const called = params.tool === "tool_call" ? resolveDeferredTool(params, "claude") : params;
+  return called?.namespace === "openbot" && CREDIT_MEDIA_TOOL_NAMES.has(called.tool)
+    ? CLAUDE_MEDIA_ANSWER_BEFORE_MS
+    : undefined;
+}
 
 export function claudeOpenBotTools(
   call: (name: string, args: unknown) => Promise<CallToolResult>,
