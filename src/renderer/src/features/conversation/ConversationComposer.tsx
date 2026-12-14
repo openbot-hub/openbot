@@ -111,6 +111,7 @@ export function ConversationComposer() {
     currentChatErrorDetails,
     currentChatErrorNotice,
     currentChatErrorRetry,
+    currentVoiceRetry,
     currentRetryModels,
     currentRetriedTurn,
     retryingTurn,
@@ -397,6 +398,19 @@ export function ConversationComposer() {
   };
   const errorBannerAction = () => {
     if (currentChatErrorRetry()) return retryActions(currentRetryModels());
+    const retryVoice = currentVoiceRetry();
+    if (retryVoice)
+      return (
+        <Button
+          variant="outline"
+          size="sm"
+          type="button"
+          disabled={sharedVoicePhase() !== "idle"}
+          onClick={() => void retryVoice()}
+        >
+          {t("common.tryAgain")}
+        </Button>
+      );
     const updateKey = updateOpenCodeKey();
     if (updateKey)
       return (
