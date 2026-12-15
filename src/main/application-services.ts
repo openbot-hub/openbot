@@ -4251,6 +4251,7 @@ export async function createApplicationServices({
     service,
     {
       library: () => skills.requireLocalLibrary(),
+      installedRevision: (agentId, skillId) => skills.installedRevision(agentId, skillId),
       installLocal: (input) => skills.installLocal(input),
     },
     () => host.channelActor(),
@@ -4286,6 +4287,7 @@ export async function createApplicationServices({
     userDataPath: workspaceData,
     skills: {
       library: () => skills.requireLocalLibrary(),
+      installedRevision: (agentId, skillId) => skills.installedRevision(agentId, skillId),
       installLocal: (input) => skills.installLocal(input),
       restoreCatalogSkill: (input) => skills.restoreCatalogSkill(input),
     },

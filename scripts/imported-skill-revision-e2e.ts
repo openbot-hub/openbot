@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
+import { strToU8, zipSync } from "fflate";
 import type { CentralAuthManager } from "../src/main/central-auth-manager";
 import { type HermesImportAgents, HermesImportService } from "../src/main/hermes-import-service";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
@@ -202,6 +203,36 @@ try {
     assert.deepEqual(await run(library.revisions(notes.id)), [1], "Unchanged copies get no revision.");
   });
 
+  await write(
+    join(hermesRoot, "profiles", "alpha", "skills", "notes", "SKILL.md"),
+    skillMarkdown("notes", "Write notes."),
+  );
+  await importProfiles();
+
+  await check("a linked re-import does not revise a skill that another agent shares", async () => {
+    const notes = await skillBySlug("notes");
+    const alphaNotes = await skillBySlug("notes-2");
+    assert.ok(notes && alphaNotes, "The edited shared skill is saved as notes 2.");
+    assert.deepEqual(await run(library.revisions(notes.id)), [1], "The shared skill gets no revision.");
+    assert.equal(await run(skills.installedRevision(agentNamed("alpha").id, alphaNotes.id)), 1);
+    const betaSkills = await run(skills.listInstalled(agentNamed("beta").id));
+    assert.deepEqual(
+      betaSkills.filter((skill) => skill.state === "update-available").map((skill) => skill.slug),
+      [],
+      "Beta is not offered Alpha's edit.",
+    );
+  });
+
+  await check("an unreadable older revision does not stop the import", async () => {
+    const renamed = await skillBySlug("report-2");
+    assert.ok(renamed);
+    await writeFile(join(root, "local-skills", renamed.id, "1", "bundle.zip"), "damaged");
+    const owner = agentNamed("beta");
+    await write(join(owner.workspacePath, "damaged-source", "report", "SKILL.md"), skillMarkdown("report", "Other."));
+    const imported = await run(library.importSkill(owner.id, "damaged-source/report"));
+    assert.equal(imported.skill.slug, "report-3");
+  });
+
   await check("a renamed skill pack renames its child skills", async () => {
     const owner = agentNamed("alpha");
     const other = agentNamed("beta");
@@ -227,6 +258,32 @@ try {
     const again = await run(library.importSkill(other.id, "pack-source/kit"));
     assert.equal(again.skill.id, second.skill.id, "The same copy reuses the renamed pack.");
     assert.equal(again.published, false);
+  });
+
+  await check("a description with an unquoted colon keeps reuse and rename working", async () => {
+    const owner = agentNamed("alpha");
+    const other = agentNamed("beta");
+    const loose = (name: string, body: string) => `---\nname: ${name}\ndescription: Use for: ${name}.\n---\n${body}\n`;
+    const savedId = "local-skill-00000000-0000-4000-8000-000000000001";
+    const saved = zipSync({
+      "SKILL.md": strToU8(loose("loose", "Saved.")),
+      "skills/loose-one/SKILL.md": strToU8(loose("loose-one", "Saved.")),
+    });
+    await mkdir(join(root, "local-skills", savedId, "1"), { recursive: true });
+    await writeFile(join(root, "local-skills", savedId, "1", "bundle.zip"), saved);
+    const writePack = async (agent: AgentSummary, body: string) => {
+      const folder = join(agent.workspacePath, "loose-source", "loose");
+      await write(join(folder, "SKILL.md"), loose("loose", body));
+      await write(join(folder, "skills", "loose-one", "SKILL.md"), loose("loose-one", body));
+    };
+    await writePack(owner, "Saved.");
+    await writePack(other, "Different.");
+    const same = await run(library.importSkill(owner.id, "loose-source/loose"));
+    assert.equal(same.skill.id, savedId, "The saved copy with the same text is reused.");
+    assert.equal(same.published, false);
+    const renamed = await run(library.importSkill(other.id, "loose-source/loose"));
+    assert.equal(renamed.skill.slug, "loose-2");
+    assert.deepEqual(renamed.skill.files, ["SKILL.md", "skills/loose-2-one/SKILL.md"]);
   });
 
   report.status = report.cases.every((item) => item.status === "pass") ? "pass" : "fail";

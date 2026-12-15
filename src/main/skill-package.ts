@@ -292,7 +292,8 @@ function skillMarkdownName(skillFile: Uint8Array | undefined): string {
 }
 
 function withSkillMarkdownName(skillFile: Uint8Array | undefined, name: string): Uint8Array {
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(skillFile);
+  const readable = skillFile && (quotedSkillMarkdown(skillFile) ?? skillFile);
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(readable);
   const match = text.match(SKILL_FRONTMATTER);
   const frontmatter = parseDocument(match?.[1] ?? "");
   frontmatter.set("name", name);
