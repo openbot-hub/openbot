@@ -86,6 +86,7 @@ export type DashboardViewProps = Readonly<{
   onAskUpdate?: ((card: DashboardCard) => void) | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
+  onOpenSharedFile?: ((path: string) => void) | undefined;
   onOpenWindow?: (() => void) | undefined;
   pages?: readonly DashboardPageSummary[] | undefined;
   selectedPageId?: string | null | undefined;
@@ -660,6 +661,7 @@ function CardBody(props: {
   height: number;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
+  onOpenSharedFile: ((path: string) => void) | undefined;
 }) {
   const body = () => props.card.body;
   const stat = () => {
@@ -705,6 +707,7 @@ function CardBody(props: {
               onSelectAgent={() => undefined}
               onOpenLink={props.onOpenLink}
               chatLinkAgent={props.chatLinkAgent}
+              onOpenSharedFile={props.onOpenSharedFile}
             />
           </div>
         )}
@@ -745,6 +748,7 @@ function DashboardGridCard(props: {
   onAskUpdate: ((card: DashboardCard) => void) | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
+  onOpenSharedFile: ((path: string) => void) | undefined;
 }) {
   const { t, format } = useText();
   const agent = () => props.agentName(props.card.agentId);
@@ -864,6 +868,7 @@ function DashboardGridCard(props: {
           height={height()}
           onOpenLink={props.onOpenLink}
           chatLinkAgent={props.chatLinkAgent}
+          onOpenSharedFile={props.onOpenSharedFile}
         />
         <Show when={props.canChange}>
           <Button
@@ -1016,6 +1021,7 @@ function DashboardCards(props: DashboardViewProps & { grid: DashboardGrid }) {
               onAskUpdate={props.onAskUpdate}
               onOpenLink={props.onOpenLink}
               chatLinkAgent={props.chatLinkAgent}
+              onOpenSharedFile={props.onOpenSharedFile}
             />
           )}
         </For>
@@ -1087,6 +1093,7 @@ function DashboardPageArea(
           onOpenChat={openChat()}
           onOpenLink={props.onOpenLink}
           chatLinkAgent={props.chatLinkAgent}
+          onOpenSharedFile={props.onOpenSharedFile}
           publishing={publishing()}
           remoteContent={props.remoteContent}
           htmlSource={props.pageSource}

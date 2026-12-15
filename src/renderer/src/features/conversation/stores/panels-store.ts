@@ -1183,7 +1183,7 @@ function linkedFileName(path: string): string {
   return decodeURIComponentSafely(path).replaceAll("\\", "/").split("/").pop() || t("attachment.error.fileFallback");
 }
 
-function filePreviewError(error: unknown, path: string): string {
+export function filePreviewError(error: unknown, path: string): string {
   const name = linkedFileName(path);
   if (error instanceof Error && /\bENOENT\b/u.test(error.message)) {
     return t("attachment.error.fileNotFound", { name });

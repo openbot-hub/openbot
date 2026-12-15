@@ -90,6 +90,7 @@ export type DashboardPageDocumentProps = Readonly<{
   onOpenChat?: (() => void) | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
+  onOpenSharedFile?: ((path: string) => void) | undefined;
   publishing?: DashboardPagePublishing | undefined;
   remoteContent?: boolean | undefined;
   htmlSource?: string | null | undefined;
@@ -1261,6 +1262,7 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
         onSelectAgent={() => undefined}
         onOpenLink={props.onOpenLink}
         chatLinkAgent={props.chatLinkAgent}
+        onOpenSharedFile={props.onOpenSharedFile}
         onAction={props.readOnly ? undefined : (action, label) => choose(part, raw, action, label)}
         actionState={actionState(part, raw)}
       />
