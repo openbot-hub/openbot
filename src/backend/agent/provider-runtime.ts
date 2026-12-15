@@ -153,7 +153,7 @@ import { ModelCatalog, type ModelRefreshScope } from "./model-catalog";
 import { startMuseDeviceLogin } from "./muse-login";
 import type { PoolCandidate } from "./provider-account-pool";
 import type { ProviderAccountStore, StoredProviderAccount } from "./provider-account-store";
-import { defaultUsageModel, ownApiKeyNotice, ProviderAccountFailed, ProviderAccounts } from "./provider-accounts";
+import { defaultUsageModel, ownAccountNotice, ProviderAccountFailed, ProviderAccounts } from "./provider-accounts";
 import {
   createAcpRequestEchoReader,
   isAcpHandlerDiagnostic,
@@ -881,7 +881,7 @@ export class ProviderRuntime implements ProviderPort {
                 ?.rows(
                   row.id,
                   row.email ?? null,
-                  this.#ownWithoutModels(row.id) ?? ownApiKeyNotice(this.#accounts.get(row.id)),
+                  this.#ownWithoutModels(row.id) ?? ownAccountNotice(this.#accounts.get(row.id)),
                   this.#credentialRefusal(row.id),
                 )
                 ?.map((account) => this.#extraModels(row.id, account))

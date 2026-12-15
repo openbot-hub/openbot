@@ -586,6 +586,8 @@ export const messages = {
     "Claude Code menggunakan kunci API Anthropic yang tidak valid sebagai pengganti paket Claude Anda. Hapus kunci dari pengaturan Claude Code atau variabel lingkungan, lalu mulai ulang OpenBot.",
   "error.provider.claudeCustomEndpointBilling":
     "Claude Code mengirim permintaan ke {host}, bukan ke Anthropic. Alamat API ini ditetapkan di pengaturan Claude Code atau variabel lingkungan. {host} menolak permintaan karena saldo akun, bukan karena paket Claude Anda. Tambahkan dana ke akun {host} atau pilih model lain di menu model agen.\n{detail}",
+  "error.provider.claudeCustomEndpointAccountBilling":
+    "Akun Claude agen ini menggunakan {host}, yang menolak permintaan karena saldonya. Tambahkan dana di sana, atau pilih akun Claude lain di menu model. Tambahkan akun di Penyedia > Claude.\n{detail}",
   "error.provider.claudeServiceBlocked":
     "Layanan Claude memblokir permintaan ini. Biasanya ini masalah singkat di pihak Claude, bukan masalah akun Anda. Kirim ulang pesan dalam beberapa menit.",
   "error.provider.foreignReasoning":

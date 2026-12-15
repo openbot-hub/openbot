@@ -2202,6 +2202,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#cliApiKey = status.loggedIn === true && !this.#onApiKey && (yield* this.#billsOwnApiKey(status));
     this.#tokenVariable = yield* this.#readTokenVariable(status);
     if (status.loggedIn !== true) return { account: null, requiresOpenaiAuth: false };
+    const apiHost = yield* this.#accountApiHost();
     return {
       account: {
         type: this.#onApiKey
@@ -2212,9 +2213,24 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         email: isString(status.email) ? status.email : null,
         planType: isString(status.subscriptionType) ? status.subscriptionType : null,
         organization: isString(status.orgId) ? status.orgId : null,
+        ...(apiHost ? { apiHost } : {}),
       },
       requiresOpenaiAuth: false,
     };
+  });
+
+  readonly #accountApiHost = Effect.fn("ClaudeAgentClient.accountApiHost")(function* (this: ClaudeAgentClient) {
+    const openBotEnvironment = this.#environment(false);
+    const environment = { ...claudeEnvironment(this.#cli), ...openBotEnvironment };
+    const settings = yield* readClaudeSettingsFile(join(this.#configDirectory(), "settings.json"));
+    const settingsBaseUrl =
+      isDynamicRecord(settings.env) && isString(settings.env.ANTHROPIC_BASE_URL)
+        ? settings.env.ANTHROPIC_BASE_URL
+        : undefined;
+    const openBotReplacesSettings = !this.#userSetup() && Boolean(openBotEnvironment.ANTHROPIC_BASE_URL);
+    return customClaudeApiHost(
+      openBotReplacesSettings ? environment.ANTHROPIC_BASE_URL : (settingsBaseUrl ?? environment.ANTHROPIC_BASE_URL),
+    );
   });
 
   readonly #billsOwnApiKey = Effect.fn("ClaudeAgentClient.billsOwnApiKey")(function* (
@@ -5067,7 +5083,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const apiKey = this.#usesApiKey();
       const turnMessage =
         runtime.customApiHost && (billing || CLAUDE_PAYMENT_REQUIRED.test(String(error)))
-          ? sourceText("error.provider.claudeCustomEndpointBilling", {
+          ? sourceText("error.provider.claudeCustomEndpointAccountBilling", {
               host: runtime.customApiHost,
               detail: String(error),
             })
