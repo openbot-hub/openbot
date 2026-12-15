@@ -219,7 +219,7 @@ export function RoutineWebhookSecretField(props: RoutineWebhookSecretFieldProps)
         )}
       </Show>
       <Show when={props.secretUnreadable && !props.secret && !agent().given}>
-        <Text variant="caption" tone="warning" role="status" class="routine-webhook-note">
+        <Text as="p" variant="caption" tone="warning" role="status" class="routine-webhook-note">
           {t("routine.webhook.secretUnreadable")}
         </Text>
       </Show>

@@ -806,7 +806,7 @@ export function RoutineEditor({
         <RoutineWebhookTrigger
           header={triggerPicker}
           url={savedWebhook ? savedWebhook.trigger.url : undefined}
-          secretUnreadable={savedWebhook?.trigger.secretUnreadable === true}
+          secretUnreadable={savedWebhook?.trigger.secretUnreadable === true && givenTo === null}
           secret={secret?.secret ?? null}
           urlToken={secret?.urlToken}
           eventType={eventType}
