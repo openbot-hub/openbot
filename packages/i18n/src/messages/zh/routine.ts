@@ -126,6 +126,7 @@ export const messages = {
     other: "已跳过超过 {count} 次：未在计划时间运行",
   },
   "routine.history.ranLate": "晚于计划，{time} 才运行",
+  "routine.history.ranLateDate": "延迟运行 · {time}",
   "routine.history.nothingNew": "没有新内容",
   "routine.history.linkedFailed": "{name} 失败：{reason}",
   "routine.history.linkedUnfinished": "{name} 未完成。",

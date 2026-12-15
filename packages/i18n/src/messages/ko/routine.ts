@@ -127,6 +127,7 @@ export const messages = {
   "routine.history.skipped": { other: "{count}회 건너뜀: 예정 시간에 실행되지 않음" },
   "routine.history.skippedMore": { other: "{count}회 넘게 건너뜀: 예정 시간에 실행되지 않음" },
   "routine.history.ranLate": "{time}에 늦게 실행됨",
+  "routine.history.ranLateDate": "늦게 실행됨 · {time}",
   "routine.history.nothingNew": "새 소식 없음",
   "routine.history.linkedFailed": "{name} 실패: {reason}",
   "routine.history.linkedUnfinished": "{name}이(가) 완료하지 못했습니다.",

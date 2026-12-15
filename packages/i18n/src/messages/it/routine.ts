@@ -136,6 +136,7 @@ export const messages = {
     other: "Più di {count} saltate: non eseguite all’ora prevista",
   },
   "routine.history.ranLate": "Eseguita in ritardo alle {time}",
+  "routine.history.ranLateDate": "Eseguita in ritardo · {time}",
   "routine.history.nothingNew": "Nessuna novità",
   "routine.history.linkedFailed": "Errore di {name}: {reason}",
   "routine.history.linkedUnfinished": "{name} non ha terminato.",

@@ -135,6 +135,7 @@ export const messages = {
     other: "Mehr als {count} übersprungen: nicht zur geplanten Zeit ausgeführt",
   },
   "routine.history.ranLate": "Verspätet ausgeführt um {time}",
+  "routine.history.ranLateDate": "Verspätet ausgeführt · {time}",
   "routine.history.nothingNew": "Nichts Neues",
   "routine.history.linkedFailed": "{name} fehlgeschlagen: {reason}",
   "routine.history.linkedUnfinished": "{name} wurde nicht fertig.",

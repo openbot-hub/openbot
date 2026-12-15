@@ -141,6 +141,7 @@ export const messages = {
     other: "דולגו יותר מ-{count} ריצות: OpenBot לא הפעיל אותן בזמן המתוכנן",
   },
   "routine.history.ranLate": "רצה באיחור ב-{time}",
+  "routine.history.ranLateDate": "רצה באיחור · {time}",
   "routine.history.nothingNew": "אין חדש",
   "routine.history.linkedFailed": "הסוכן {name} נכשל: {reason}",
   "routine.history.linkedUnfinished": "הסוכן {name} לא סיים.",

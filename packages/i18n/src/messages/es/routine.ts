@@ -135,6 +135,7 @@ export const messages = {
     other: "Más de {count} omitidas: no se ejecutaron a la hora programada",
   },
   "routine.history.ranLate": "Se ejecutó tarde a las {time}",
+  "routine.history.ranLateDate": "Se ejecutó tarde · {time}",
   "routine.history.nothingNew": "Sin novedades",
   "routine.history.linkedFailed": "{name} falló: {reason}",
   "routine.history.linkedUnfinished": "{name} no terminó.",
