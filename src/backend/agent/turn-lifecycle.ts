@@ -3345,6 +3345,8 @@ export class TurnLifecycle {
       return;
     }
     const params = notification.params;
+    const startedTurnId = notification.method === "turn/started" ? getString(getRecord(params, "turn"), "id") : null;
+    if (startedTurnId && (this.#completingTurns.has(startedTurnId) || this.#endedTurns.has(startedTurnId))) return;
     const { threadId, agentId } = this.#noteEvent(params);
 
     if (
@@ -3374,17 +3376,13 @@ export class TurnLifecycle {
         return;
       }
       case "turn/started": {
-        if (threadId && !agentId && source.provider === "codex") {
-          const childTurnId = getString(getRecord(params, "turn"), "id");
-          if (childTurnId) this.#startCodexChild(threadId, childTurnId, source);
+        const turnId = startedTurnId;
+        if (!threadId || !turnId) return;
+        if (!agentId) {
+          if (source.provider === "codex") this.#startCodexChild(threadId, turnId, source);
           return;
         }
-        if (!threadId || !agentId) return;
         this.#promptSuggestions.withdraw(threadId);
-        const turn = getRecord(params, "turn");
-        const turnId = getString(turn, "id");
-        if (!turnId) return;
-        const endedBeforeStart = this.hasEnded(turnId);
         if (this.#compaction.claimTurn(agentId, threadId, turnId)) return;
         this.#compaction.beginTurn(threadId);
         const unprompted = isRecord(params) && params.unprompted === true;
@@ -3470,7 +3468,7 @@ export class TurnLifecycle {
             this.#mailboxSync.syncMailboxMessages(snapshot);
           }
         }
-        const endedWhileStarting = () => !endedBeforeStart && this.hasEnded(turnId);
+        const endedWhileStarting = () => this.hasEnded(turnId);
         if (endedWhileStarting()) return;
         const workspace = this.#store.get(agentId)?.workspacePath;
         if (workspace) yield* this.#instructions.startTurn(agentId, turnId, workspace);
