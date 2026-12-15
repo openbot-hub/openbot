@@ -174,7 +174,7 @@ import {
   readPackFolders,
   type SkillMarketplaceFailure,
 } from "./skill-marketplace-service";
-import { isUnsafeArchivePath, normalizedFiles, MAX_BYTES as SKILL_MAX_BYTES } from "./skill-package";
+import { isUnsafeArchivePath, normalizedFiles, MAX_BYTES as SKILL_MAX_BYTES, sameSkillFiles } from "./skill-package";
 import {
   type TransferZipEntry,
   TransferZipWriter,
@@ -1030,7 +1030,7 @@ export class InstanceTransferService {
           if (same) {
             const currentBytes = yield* port.bundle(same.id, same.version).pipe(Effect.mapError(archiveFailure));
             const currentFiles = yield* archiveSync(() => normalizedFiles(currentBytes));
-            if (!sameFiles(files, currentFiles))
+            if (!sameSkillFiles(files, currentFiles))
               warnings.push(
                 sourceText("error.import.transferSettingSkipped", {
                   name,
@@ -1996,9 +1996,6 @@ export class InstanceTransferService {
                 .pipe(Effect.mapError(failure), Effect.uninterruptible);
               continue;
             }
-            const current = (yield* library.list().pipe(Effect.mapError(failure))).find(
-              (candidate) => candidate.slug === skill.slug,
-            );
             const folder = `${SKILL_STAGING}/${skill.slug}`;
             const target = join(agent.workspacePath, ...folder.split("/"));
             yield* Effect.acquireUseRelease(
@@ -2006,17 +2003,23 @@ export class InstanceTransferService {
               () =>
                 Effect.gen({ self: this }, function* () {
                   yield* writeTreeEffect(target, skill.files);
-                  const revision = yield* (
-                    current
-                      ? library.revise(agent.id, current.id, current.version, folder)
-                      : library.create(agent.id, folder)
-                  ).pipe(Effect.mapError(failure), Effect.uninterruptible);
-                  published.push({ id: revision.id, revision: revision.version });
+                  const imported = yield* library
+                    .importSkill(agent.id, folder)
+                    .pipe(Effect.mapError(failure), Effect.uninterruptible);
+                  if (imported.published) published.push({ id: imported.skill.id, revision: imported.skill.version });
+                  if (imported.renamedFrom)
+                    warnings.push(
+                      sourceText("error.import.skillRenamed", {
+                        name: source.name,
+                        skill: imported.renamedFrom,
+                        renamed: imported.skill.name,
+                      }),
+                    );
                   yield* this.options.skills
                     .installLocal({
                       agentId: agent.id,
-                      skillId: revision.id,
-                      revision: revision.version,
+                      skillId: imported.skill.id,
+                      revision: imported.skill.version,
                       pastLimit: true,
                     })
                     .pipe(Effect.mapError(failure), Effect.uninterruptible);
@@ -2537,15 +2540,6 @@ function transferBrowser(browser: ChannelBrowser, map: (id: string) => string | 
   if (browser.kind !== "member") return browser;
   const agentId = map(browser.agentId);
   return agentId ? { kind: "member", agentId } : { kind: "none" };
-}
-
-function sameFiles(a: Record<string, Uint8Array>, b: Record<string, Uint8Array>): boolean {
-  const names = Object.keys(a);
-  if (names.length !== Object.keys(b).length) return false;
-  return names.every((name) => {
-    const other = b[name];
-    return other !== undefined && Buffer.from(a[name] ?? []).equals(Buffer.from(other));
-  });
 }
 
 function decodeMemberPreferences(value: unknown): MemberPreferences<string> | null {

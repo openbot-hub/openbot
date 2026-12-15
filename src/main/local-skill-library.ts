@@ -15,9 +15,12 @@ import {
   archiveDirectory,
   inspectArchive,
   inspectSkillFile,
+  normalizedFiles,
+  numberedSkillBundle,
   quotedSkillMarkdown,
   readSkillArchive,
   SKILL_FRONTMATTER,
+  sameSkillFiles,
   withQuotedFrontmatter,
 } from "./skill-package";
 
@@ -25,6 +28,12 @@ const logger = createOpenBotLogger("local-skill-library");
 const LIST_CONCURRENCY = 4;
 const ICON_FILE = "assets/icon.png";
 const TEMPLATE_ORIGIN_FILE = "template-origin";
+
+export interface ImportedLocalSkill {
+  skill: MarketplaceSkillDetail;
+  published: boolean;
+  renamedFrom: string | null;
+}
 
 export class LocalSkillLibrary {
   readonly #writes = Semaphore.makeUnsafe(1);
@@ -207,6 +216,43 @@ export class LocalSkillLibrary {
         return yield* this.publishNext(yield* this.currentAt(id, expectedRevision), bytes);
       }),
     );
+  }
+
+  importSkill(
+    agentId: string,
+    sourcePath: string,
+    installed: (skillId: string) => Effect.Effect<boolean, LocalSkillFailure> = () => Effect.succeed(false),
+  ): Effect.Effect<ImportedLocalSkill, LocalSkillFailure> {
+    return this.serialize(
+      Effect.gen({ self: this }, function* () {
+        const bytes = yield* this.sourceEffect(agentId, sourcePath);
+        const skills = yield* this.list();
+        const original = yield* localSync(() => inspectArchive(bytes));
+        for (let number = 1; number <= skills.length + 2; number += 1) {
+          const candidate = number === 1 ? bytes : yield* localSync(() => numberedSkillBundle(bytes, number));
+          const renamedFrom = number === 1 ? null : original.name;
+          const { slug } = yield* localSync(() => inspectArchive(candidate));
+          const current = skills.find((skill) => skill.slug === slug);
+          if (!current) return { skill: yield* this.publishNew(candidate), published: true, renamedFrom };
+          const same = yield* this.sameRevision(current.id, candidate);
+          if (same !== null) return { skill: yield* this.get(current.id, same), published: false, renamedFrom };
+          if (yield* installed(current.id))
+            return { skill: yield* this.publishNext(current, candidate), published: true, renamedFrom };
+        }
+        return yield* new LocalSkillFailure({ cause: new Error(sourceText("error.skill.localNameTaken")) });
+      }),
+    );
+  }
+
+  private sameRevision(id: string, bytes: Uint8Array): Effect.Effect<number | null, LocalSkillFailure> {
+    return Effect.gen({ self: this }, function* () {
+      const files = yield* localSync(() => normalizedFiles(bytes));
+      for (const revision of (yield* this.revisions(id)).sort((a, b) => b - a)) {
+        const stored = yield* this.bundle(id, revision);
+        if (sameSkillFiles(files, yield* localSync(() => normalizedFiles(stored)))) return revision;
+      }
+      return null;
+    });
   }
 
   private publishNew(
