@@ -242,6 +242,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "Signaturgeheimnis",
   "mobile.agent.webhook.secretHidden": "Signaturgeheimnis, verborgen",
   "mobile.agent.webhook.secretOnce": "Kopiere dieses Geheimnis jetzt. Es wird nicht erneut angezeigt.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot kann das Signaturgeheimnis dieser Routine nicht lesen und lehnt daher jede Anfrage ab. Erstelle das Geheimnis neu und gib das neue Geheimnis dem Absender.",
   "mobile.agent.webhook.copySecret": "Geheimnis kopieren",
   "mobile.agent.webhook.secretUrl": "URL mit Geheimnis",
   "mobile.agent.webhook.copySecretUrl": "URL mit Geheimnis kopieren",
