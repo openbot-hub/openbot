@@ -3821,6 +3821,15 @@ export class TurnLifecycle {
       return;
     }
     const params = notification.params;
+    // Claude can start new work under an old prompt ID. Those starts are unprompted.
+    if (
+      notification.method === "turn/started" &&
+      source.provider === "claude" &&
+      !(isRecord(params) && params.unprompted === true)
+    ) {
+      const turnId = getString(getRecord(params, "turn"), "id");
+      if (turnId && (this.isCompleting(turnId) || this.hasEnded(turnId))) return;
+    }
     const { threadId, agentId } = this.#noteEvent(params);
 
     if (
