@@ -124,6 +124,7 @@ export const messages = {
   "routine.history.nothingNew": "新しい情報なし",
   "routine.history.linkedFailed": "{name} が失敗しました: {reason}",
   "routine.history.linkedUnfinished": "{name} は完了しませんでした。",
+  "routine.history.ranLateDate": "遅れて実行 · {time}",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Webhook のリクエストを読み込めませんでした。",
 

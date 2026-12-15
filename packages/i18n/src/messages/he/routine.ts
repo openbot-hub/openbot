@@ -132,6 +132,7 @@ export const messages = {
   "routine.history.nothingNew": "אין חדש",
   "routine.history.linkedFailed": "הסוכן {name} נכשל: {reason}",
   "routine.history.linkedUnfinished": "הסוכן {name} לא סיים.",
+  "routine.history.ranLateDate": "רצה באיחור · {time}",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "לא ניתן לטעון את בקשות ה-Webhook.",
 

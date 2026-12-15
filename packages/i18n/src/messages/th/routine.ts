@@ -111,6 +111,7 @@ export const messages = {
   "routine.history.nothingNew": "ไม่มีอะไรใหม่",
   "routine.history.linkedFailed": "{name} ล้มเหลว: {reason}",
   "routine.history.linkedUnfinished": "{name} ทำงานไม่เสร็จ",
+  "routine.history.ranLateDate": "ทำงานล่าช้า · {time}",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "โหลดคำขอเว็บฮุกไม่สำเร็จ",
   "routine.card.running": { other: "กำลังเรียกใช้งานประจำ {count} งาน" },

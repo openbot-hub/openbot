@@ -117,6 +117,7 @@ export const messages = {
   "routine.history.nothingNew": "Niets nieuws",
   "routine.history.linkedFailed": "{name} is mislukt: {reason}",
   "routine.history.linkedUnfinished": "{name} is niet klaar geworden.",
+  "routine.history.ranLateDate": "Te laat uitgevoerd · {time}",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Kan de webhookverzoeken niet laden.",
   "routine.card.running": { one: "{count} routine actief", other: "{count} routines actief" },
