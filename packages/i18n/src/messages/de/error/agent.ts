@@ -271,6 +271,9 @@ export const messages = {
     "Dieser Computer hat wenig freien Arbeitsspeicher. Deine Nachricht wartet in der Warteschlange und startet, wenn Speicher frei ist. Schließe Apps, die du nicht nutzt, um Speicher freizugeben.",
   "error.agent.workspaceOnlyToolMissing":
     "„Nur Arbeitsbereich“ benötigt {tool}, das OpenBot nicht gefunden hat. Installiere es oder wähle „Voller Zugriff“ in den Agenteneinstellungen.",
+  "error.agent.executorUnavailable":
+    "OpenBot konnte die isolierte Codex-Ausführungsumgebung für diesen Agenten nicht prüfen.",
+  "error.agent.executorCommandFailed": "Ein Befehl in der isolierten Codex-Ausführungsumgebung ist fehlgeschlagen.",
   "error.agent.codexSandboxUnavailable":
     "„Nur Arbeitsbereich“ braucht die Codex-Sandbox, die Codex auf diesem Computer nicht starten kann. Deshalb schlagen die Befehle des Agenten fehl. Wähle „Erst fragen“ oder „Voller Zugriff“ in den Agenteneinstellungen.",
   "error.agent.codexSandboxFolderRefused":

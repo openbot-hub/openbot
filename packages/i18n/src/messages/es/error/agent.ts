@@ -251,6 +251,9 @@ export const messages = {
     "Este ordenador tiene poca memoria disponible. Tu mensaje espera en la cola y se iniciará cuando se libere memoria. Cierra las apps que no uses para liberar memoria.",
   "error.agent.workspaceOnlyToolMissing":
     "Solo espacio de trabajo requiere {tool}, que OpenBot no encontró. Instálalo o elige Acceso completo en los ajustes del agente.",
+  "error.agent.executorUnavailable":
+    "OpenBot no pudo verificar el entorno de ejecución aislado de Codex de este agente.",
+  "error.agent.executorCommandFailed": "Falló un comando en el entorno de ejecución aislado de Codex.",
   "error.agent.codexSandboxUnavailable":
     "«Solo espacio de trabajo» necesita el sandbox de Codex, que Codex no puede iniciar en este ordenador, así que los comandos del agente fallan. Elige Preguntar antes o Acceso completo en los ajustes del agente.",
   "error.agent.codexSandboxFolderRefused":

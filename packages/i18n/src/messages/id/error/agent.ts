@@ -247,6 +247,8 @@ export const messages = {
     "Memori komputer ini hampir habis. Pesan Anda masuk antrean dan mulai diproses saat memori tersedia. Tutup aplikasi yang tidak Anda gunakan untuk membebaskan memori.",
   "error.agent.workspaceOnlyToolMissing":
     "Izin Hanya ruang kerja memerlukan {tool}, tetapi OpenBot tidak menemukannya. Instal alat tersebut atau pilih Akses penuh di pengaturan agen.",
+  "error.agent.executorUnavailable": "OpenBot tidak dapat memverifikasi eksekutor Codex terisolasi untuk agen ini.",
+  "error.agent.executorCommandFailed": "Perintah gagal di eksekutor Codex terisolasi.",
   "error.agent.codexSandboxUnavailable":
     "Izin Hanya ruang kerja memerlukan sandbox Codex. Codex tidak dapat memulainya di komputer ini sehingga perintah agen gagal. Pilih Tanya dulu atau Akses penuh di pengaturan agen.",
   "error.agent.codexSandboxFolderRefused":

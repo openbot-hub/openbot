@@ -238,6 +238,8 @@ export const messages = defineMessages("error.agent", {
     "This computer is low on memory. Your message waits in the queue and starts when memory is free. Close apps that you do not use to free memory.",
   "error.agent.workspaceOnlyToolMissing":
     "Workspace only needs {tool}, which OpenBot did not find. Install it, or choose Full access in the agent settings.",
+  "error.agent.executorUnavailable": "OpenBot could not verify the isolated Codex executor for this agent.",
+  "error.agent.executorCommandFailed": "A command failed in the isolated Codex executor.",
   "error.agent.codexSandboxUnavailable":
     "Workspace only needs the Codex sandbox, which Codex cannot start on this computer, so the agent's commands fail. Choose Ask first or Full access in the agent settings.",
   "error.agent.codexSandboxFolderRefused":

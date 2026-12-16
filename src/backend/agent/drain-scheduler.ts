@@ -1704,6 +1704,7 @@ export class DrainScheduler {
             effort: agent.reasoningEffort,
             sessionSettings: sessionSettingsOverrides(ownRun ?? this.#store.get(agent.id) ?? agent),
             clientUserMessageId: delivery.id,
+            ...(client.isolatedExecutors && agent.access === "workspace" ? { executorAgentId: agent.id } : {}),
             ...(client.provider === "claude" &&
             (this.#routines.fromScheduledRun(delivery) || this.#channels?.fromScheduledRun(delivery.id))
               ? { scheduledRoutine: true }
