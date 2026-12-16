@@ -102,6 +102,7 @@ export interface ScriptOutput {
 export const LOCAL_MODEL_COMPACTION_TIMEOUT_MS = 30 * 60_000;
 
 export interface AgentClient {
+  readonly isolatedExecutors?: boolean;
   readonly provider: AgentProvider;
   readonly onRunner?: boolean;
   readonly commandPlatform?: NodeJS.Platform;

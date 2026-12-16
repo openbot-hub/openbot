@@ -15,6 +15,7 @@ import {
   qualifiedToolName,
 } from "../protocol";
 import { advertisedJsonSchema } from "./advertised-json-schema";
+import { ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
 import { nullStructuredItemPaths, withSchemaTypes } from "./schema-typed-arguments";
 import { DOWNLOAD_FILE_TOOL } from "./sound-files";
 import { toolGuidance } from "./tool-guidance";
@@ -389,6 +390,21 @@ export interface DirectToolCapabilities {
   readonly routineNoUpdate?: boolean | undefined;
   readonly savedLogins?: boolean | undefined;
 }
+
+export function isolatedExecutorTool(namespace: string | null, tool: string) {
+  return (
+    namespace === "openbot" &&
+    (tool === "attach_files_to_response" || tool === ROUTINE_NO_UPDATE_TOOL || tool === ROUTINE_REPORT_FAILURE_TOOL)
+  );
+}
+
+export const ISOLATED_TOOLS = [
+  {
+    ...OPENBOT_DYNAMIC_TOOLS,
+    description: "OpenBot attachments and routine status.",
+    tools: OPENBOT_DYNAMIC_TOOLS.tools.filter((tool) => isolatedExecutorTool(OPENBOT_DYNAMIC_TOOLS.name, tool.name)),
+  },
+];
 
 export function dynamicToolsKey(params: unknown): string | null {
   if (!isRecord(params) || !Array.isArray(params.dynamicTools)) return null;
