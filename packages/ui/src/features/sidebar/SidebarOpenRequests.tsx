@@ -143,7 +143,10 @@ function OpenRequestRow(props: {
                     sendShortcut={props.model.sendShortcut}
                     drafts={draft.value}
                     onDraftsChange={draft.keep}
-                    onSubmit={(answers) => props.model.onAnswer(current(), answers)}
+                    onSubmit={(answers) => {
+                      const send = () => props.model.onAnswer(current(), answers);
+                      return draft.submit ? draft.submit(send) : send();
+                    }}
                     onOpenLink={props.model.onOpenLink}
                   />
                 );

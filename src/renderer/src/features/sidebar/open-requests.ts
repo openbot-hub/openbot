@@ -126,7 +126,7 @@ export type OpenAnswerDrafts = (request: SidebarOpenQuestion) => OpenAnswerDraft
 
 export function createOpenAnswerDrafts(
   serverId: Accessor<string | undefined>,
-  answers: Pick<ConversationController, "typedPromptAnswers" | "keepTypedPromptAnswers">,
+  answers: Pick<ConversationController, "typedPromptAnswers" | "keepTypedPromptAnswers" | "trackPromptAnswer">,
 ): OpenAnswerDrafts {
   return (request) => {
     const promptKey = promptRequestKey(request.turnId, request.requestId);
@@ -134,6 +134,7 @@ export function createOpenAnswerDrafts(
     const key = typedPromptAnswersKey(serverId() ?? "local", request.conversationId, promptKey);
     return {
       value: answers.typedPromptAnswers[key],
+      submit: (send) => answers.trackPromptAnswer(key, send),
       keep: (typed) => answers.keepTypedPromptAnswers(key, typed),
     };
   };

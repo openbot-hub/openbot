@@ -3782,6 +3782,13 @@ export class AttentionRegistry {
       const pendingThreadId = getString(pending.params, "threadId");
       const pendingTurnId = getString(pending.params, "turnId");
       if (pendingThreadId !== threadId || pendingTurnId !== turnId || (completed && outlivesTurn(pending))) continue;
+      if (
+        completed &&
+        (pending.responseKind === "dynamic-tool" || pending.responseKind === "user-input") &&
+        !this.#userStoppedTurn(pending.agentId, pending.publicThreadId, pending.turnId) &&
+        this.#detachForLateAnswer(requestId, pending)
+      )
+        continue;
       this.#closeUnansweredPrompt(requestId, pending);
     }
     for (const [requestId, pending] of this.#approvals) {
