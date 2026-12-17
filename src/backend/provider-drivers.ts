@@ -1886,7 +1886,7 @@ function customAgentChild(
     hostedPlan: context.hostedPlan,
     promptSuggestions: profileGeneration ? undefined : context.promptSuggestions,
     provider: "acp",
-    flavor: customAgentFlavor(config.command),
+    flavor: customAgentFlavor(config.command, config.args),
     label: config.name,
     allowNoModels: true,
     recheckSignIn: folder === null,
