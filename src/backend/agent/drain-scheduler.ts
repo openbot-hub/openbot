@@ -1136,7 +1136,10 @@ export class DrainScheduler {
 
   #nextOpenQueued({ agentId, taskId }: Lane): DeliveryContext | null {
     let context = this.#mailbox.nextQueued(agentId, taskId);
-    while (context && this.#hooks.dropClosedTeammateQuestion(context.delivery.id))
+    while (
+      context &&
+      (this.#hooks.dropClosedTeammateQuestion(context.delivery.id) || this.#routines.skipStaleRun(context.delivery.id))
+    )
       context = this.#mailbox.nextQueued(agentId, taskId);
     return context;
   }

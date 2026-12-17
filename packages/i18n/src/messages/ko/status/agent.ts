@@ -35,6 +35,7 @@ export const messages = {
     "건너뜀: 이전 실행이 OpenBot을 실행하는 컴퓨터의 여유 용량을 기다리는 중",
   "status.agent.routineSkippedRunWaitsProvider": "건너뜀: 이전 실행이 제공자 시작을 기다리는 중",
   "status.agent.routineSkippedUsageLimit": "건너뜀: 사용 한도에 도달함",
+  "status.agent.routineSkippedTooLate": "건너뜀: 이 실행이 시작되기 전에 다음 예정 시간이 되었음",
   "status.agent.routineSkippedNotRunning": "건너뜀: OpenBot이 실행 중이 아니었음",
   "status.agent.routineSkippedFailures": "건너뜀: 최근 실행이 실패하여 OpenBot이 이 루틴을 덜 자주 실행함",
   "status.agent.routinePausedNotice": "실행이 계속 실패해서 OpenBot이 ‘{name}’ 루틴을 일시 정지했어요.",

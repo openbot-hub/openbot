@@ -42,6 +42,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsComputer": "ข้าม: การรันครั้งก่อนรอทรัพยากรว่างบนคอมพิวเตอร์ที่รัน OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "ข้าม: การรันครั้งก่อนรอให้ผู้ให้บริการเริ่มทำงาน",
   "status.agent.routineSkippedUsageLimit": "ข้าม: ถึงขีดจำกัดการใช้งานแล้ว",
+  "status.agent.routineSkippedTooLate": "ข้าม: ถึงเวลารอบถัดไปก่อนที่การรันนี้จะเริ่มได้",
   "status.agent.routineSkippedNotRunning": "ข้าม: OpenBot ไม่ได้ทำงานอยู่",
   "status.agent.routineSkippedFailures": "ข้าม: การรันล่าสุดล้มเหลว OpenBot จึงรันงานประจำนี้น้อยลง",
   "status.agent.routinePausedNotice": "OpenBot หยุดงานประจำ “{name}” ชั่วคราว เพราะการรันล้มเหลวซ้ำๆ",

@@ -36,6 +36,7 @@ export const messages = {
     "スキップ: 前回の実行は OpenBot を実行しているコンピューターの空きを待っています",
   "status.agent.routineSkippedRunWaitsProvider": "スキップ: 前回の実行はプロバイダーの起動を待っています",
   "status.agent.routineSkippedUsageLimit": "スキップ: 使用量の上限に達しました",
+  "status.agent.routineSkippedTooLate": "スキップ: この実行が始まる前に次の予定時刻になりました",
   "status.agent.routineSkippedNotRunning": "スキップ: OpenBot が起動していませんでした",
   "status.agent.routineSkippedFailures":
     "スキップ: 直近の実行が失敗したため、OpenBot はこのルーティンの実行頻度を下げています",

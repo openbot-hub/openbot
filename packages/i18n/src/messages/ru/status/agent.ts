@@ -37,6 +37,8 @@ export const messages = {
     "Пропущено: предыдущий запуск ждёт свободных ресурсов на компьютере, где работает OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Пропущено: предыдущий запуск ждёт запуска провайдера",
   "status.agent.routineSkippedUsageLimit": "Пропущено: достигнут лимит использования",
+  "status.agent.routineSkippedTooLate":
+    "Пропущено: следующее время запуска наступило раньше, чем этот запуск смог начаться",
   "status.agent.routineSkippedNotRunning": "Пропущено: OpenBot не был запущен",
   "status.agent.routineSkippedFailures":
     "Пропущено: последние запуски завершились с ошибкой, поэтому OpenBot запускает эту задачу реже",

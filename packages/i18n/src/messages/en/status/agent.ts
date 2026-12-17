@@ -52,6 +52,7 @@ export const messages = defineMessages("status.agent", {
     "Skipped: the last run waits for free capacity on the computer that runs OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Skipped: the last run waits for the provider to start",
   "status.agent.routineSkippedUsageLimit": "Skipped: usage limit reached",
+  "status.agent.routineSkippedTooLate": "Skipped: the next time slot came before this run could start",
   "status.agent.routineSkippedNotRunning": "Skipped: OpenBot was not running",
   "status.agent.routineSkippedFailures": "Skipped: the last runs failed, so OpenBot runs this routine less often",
   "status.agent.routinePausedNotice": "OpenBot paused the routine “{name}” because its runs kept failing.",
