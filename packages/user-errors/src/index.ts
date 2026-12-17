@@ -55,6 +55,7 @@ const AUTH_SIGNALS =
 
 const RATE_LIMIT_SIGNALS = /\b429\s+too many requests\b|\blast status:\s*429\b|"status"\s*:\s*429\b/iu;
 
+const DISK_FULL_SIGNALS = /\bdatabase or disk is full\b|\bSQLITE_FULL\b/iu;
 const CLOCK_SIGNALS = /\bCERT_NOT_YET_VALID\b|\bcertificate is not yet valid\b/iu;
 
 const DATABASE_BUSY = /^database is locked$/u;
@@ -87,7 +88,7 @@ export function classifyUserError(error: unknown): UserErrorKind {
   ) {
     return "timeout";
   }
-  if (code === "ENOSPC") return "storage";
+  if (code === "ENOSPC" || DISK_FULL_SIGNALS.test(message)) return "storage";
   if (DATABASE_BUSY.test(message)) return "database-busy";
   if (code === "EACCES" || code === "EPERM") return "file-permission";
   if (code === "ENOENT") return "not-found";
