@@ -1077,6 +1077,7 @@ export function createMarketplaceController(
 
   let serversRead = 0;
   let signInsRead = 0;
+  let serversRefresh = 0;
   const [serversReadFor, setServersReadFor] = createSignal<string | null>(null);
   async function readServers(serverId: string) {
     const request = ++serversRead;
@@ -1092,17 +1093,27 @@ export function createMarketplaceController(
     setServersReadFor(serverId);
   }
   async function refreshServers(serverId: string) {
-    const request = ++serversRead;
-    const signInRequest = ++signInsRead;
+    const refresh = ++serversRefresh;
+    const serversStarted = serversRead;
+    const signInsStarted = signInsRead;
     const [configs, states] = await Promise.all([
       calls()
         .mcp.listMcpServers(serverId)
         .catch(() => null),
-      listSignIns(serverId),
+      calls()
+        .mcp.listMcpSignIns(serverId)
+        .then(mcpSignInRecord, () => null),
     ]);
-    if (!configs || request !== serversRead || props.pluginServerId !== serverId) return;
-    if (JSON.stringify(configs) !== JSON.stringify(servers())) setServers(configs);
-    if (signInRequest === signInsRead) setSignIns(states);
+    if (refresh !== serversRefresh || props.pluginServerId !== serverId) return;
+    if (configs && serversStarted === serversRead) {
+      serversRead += 1;
+      if (JSON.stringify(configs) !== JSON.stringify(servers())) setServers(configs);
+      setServersReadFor(serverId);
+    }
+    if (states && signInsStarted === signInsRead) {
+      signInsRead += 1;
+      setSignIns(states);
+    }
   }
   function listSignIns(serverId: string): Promise<Record<string, McpSignInState>> {
     return calls()
