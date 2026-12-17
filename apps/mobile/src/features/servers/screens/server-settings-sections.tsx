@@ -58,6 +58,7 @@ import {
   Download,
   Earth,
   Fingerprint,
+  FlaskConical,
   HardDrive,
   KeyRound,
   LayoutGrid,
@@ -118,7 +119,8 @@ interface LinkRowProps {
     | "/server-settings/vault"
     | "/server-settings/storage"
     | "/server-settings/import"
-    | "/server-settings/transfer";
+    | "/server-settings/transfer"
+    | "/server-settings/experimental";
   serverId: string;
   trailing?: ReactNode;
   availableOffline?: boolean;
@@ -216,6 +218,22 @@ export function ServerDataSections({ serverId }: { serverId: string }) {
         />
       </SettingsSection>
     </>
+  );
+}
+
+export function ServerExperimentalSection({ serverId }: { serverId: string }) {
+  const { t } = useText();
+  const emailShown = useServerRowShown(serverId, "canUseEmail");
+  if (!emailShown) return null;
+  return (
+    <SettingsSection title={t("mobile.server.settings.experimentalSection")}>
+      <LinkRow
+        label={t("mobile.server.route.experimental")}
+        icon={FlaskConical}
+        pathname="/server-settings/experimental"
+        serverId={serverId}
+      />
+    </SettingsSection>
   );
 }
 
