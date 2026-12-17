@@ -1031,6 +1031,18 @@ const customTurnFailure: NonNullable<AcpFlavor["turnFailure"]> = (
   _savedKey,
   _providerKeyStored,
   label,
+) => customRefusal(error, detail, label);
+
+const customAgentTurnFailure: NonNullable<AcpFlavor["turnFailure"]> = (
+  error,
+  detail,
+  _redact,
+  _log,
+  _model,
+  _endpoint,
+  _savedKey,
+  _providerKeyStored,
+  label,
 ) =>
   customSessionEnded(error)
     ? sourceText("error.provider.acpTurnStuck", { provider: label })
@@ -1078,7 +1090,7 @@ const CUSTOM_ACP_FLAVOR: AcpFlavor = {
   sessionStillActive: customSessionStillActive,
   sessionBusy: customSessionBusy,
   emptyAnswerFailure: customEmptyAnswerFailure,
-  turnFailure: customTurnFailure,
+  turnFailure: customAgentTurnFailure,
   failureCause: customFailureCause,
   failureFromReply: customReportedFailure,
   restoreRefusalReplaces: true,
