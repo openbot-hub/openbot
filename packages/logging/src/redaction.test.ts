@@ -7,7 +7,10 @@ import {
   redactPostText,
   redactSecrets,
   redactText,
+<<<<<<< origin/main
   redactTextKeepingUnscanned,
+=======
+>>>>>>> 7d69042c77092c543f38c520a2d23cbd70fc38a4
   redactValue,
   registerPublicValues,
   registerSecretValue,
@@ -305,6 +308,25 @@ describe("redactText", () => {
     expect(redactSecrets(`${code}\n{"apiKey":"abcdef123456"}`)).toBe(`${code}\n{"apiKey":"[redacted]"}`);
   });
 
+<<<<<<< origin/main
+=======
+  it("keeps the agent's text after a bracket fragment that the scan cannot parse", () => {
+    const fragment = 'const ports = [\n          "8080:80",\n          "9090:90",';
+    expect(redactSecrets(`before ${fragment} after`)).toBe(`before ${fragment} after`);
+    expect(redactSecrets(fragment)).toBe(fragment);
+  });
+
+  it("keeps a balanced agent payload that does not parse but hides no secret", () => {
+    const snippet = 'note {"a": "b", /* trailing comment */,} tail';
+    expect(redactSecrets(snippet)).toBe(snippet);
+  });
+
+  it("still masks the secret in an agent fragment the scan cannot parse", () => {
+    expect(redactSecrets('note {"apiKey":"abcdef123456"')).toBe('note {"apiKey":"[redacted]"');
+    expect(redactSecrets('note {"headers":{"X-Tenant":"tenant-secret"')).toBe("note [redacted-unscanned]");
+  });
+
+>>>>>>> 7d69042c77092c543f38c520a2d23cbd70fc38a4
   it("finds no secret in code that the scan does not read", () => {
     const code = Array.from({ length: 20 }, (_, index) => `function f${index}() { return [${index}]; }`).join("\n");
     const links = Array.from({ length: 17 }, (_, index) => `- [Step ${index}](https://example.com/${index})`).join(
@@ -630,6 +652,7 @@ describe("replaceSecretValueGroup", () => {
   });
 });
 
+<<<<<<< origin/main
 describe("redactTextKeepingUnscanned", () => {
   const list = Array.from(
     { length: 46 },
@@ -682,6 +705,8 @@ describe("redactTextKeepingUnscanned", () => {
   });
 });
 
+=======
+>>>>>>> 7d69042c77092c543f38c520a2d23cbd70fc38a4
 describe("containsSecretBesidesSavedValues", () => {
   it("tells a saved-value match from an email, a labeled password and a key format", () => {
     replaceSecretValueGroup("test-publish", [{ values: ["path", "5"], allowShort: true }]);
