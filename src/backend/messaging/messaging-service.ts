@@ -2640,18 +2640,21 @@ export class MessagingService {
           this.#finalFailures.set(key, failures);
           let current = post;
           if (final.answer && !noDeviceList) {
+            this.#warnAnswerNotPosted(live.record.platform, reason);
+            if (!whatsapp)
+              this.#noteUndelivered(key.slice(0, key.indexOf(":")), sourceText("status.messaging.answerNotConfirmed"));
             current = {
               ...post,
               final: {
                 ...(whatsapp
                   ? whatsAppFailurePost(
-                      null,
+                      sourceText("status.messaging.answerNotPosted"),
                       false,
                       whatsapp.failureDestination(post.connectionId, post.target.platformChannelId),
                     )
                   : {
                       answer: false,
-                      text: quiet ? "" : sourceText("status.messaging.failed"),
+                      text: quiet ? "" : sourceText("status.messaging.answerNotPosted"),
                       reaction: null,
                       status: "failed",
                     }),
@@ -2684,7 +2687,7 @@ export class MessagingService {
     try {
       this.#threads.noteUndelivered(linkId, text, destination);
     } catch (error) {
-      this.#warn(error, "Could not record a WhatsApp failure in the agent's chat.");
+      this.#warn(error, "Could not record a chat-app failure in the agent's chat.");
     }
   }
 
@@ -3047,6 +3050,17 @@ export class MessagingService {
     } catch (cause) {
       this.#warn(cause);
     }
+  }
+
+  #warnAnswerNotPosted(platform: MessagingPlatform, error: unknown): void {
+    const operation = isDynamicRecord(error) ? (error.op ?? error.method) : undefined;
+    const code = isDynamicRecord(error) && isString(error.code) ? error.code : undefined;
+    logger.warn("A completed answer was not posted to the chat app.", {
+      platform,
+      error: error instanceof Error ? error.name : "unknown",
+      ...(isString(operation) ? { operation } : {}),
+      ...(code ? { code } : {}),
+    });
   }
 
   #warn(error: unknown, message = "A messaging action failed."): void {

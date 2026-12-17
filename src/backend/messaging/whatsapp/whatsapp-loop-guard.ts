@@ -42,6 +42,7 @@ function openBotPosts() {
       "status.messaging.queued",
       "status.messaging.busy",
       "status.messaging.failed",
+      "status.messaging.answerNotPosted",
       "status.messaging.stalled",
       "status.messaging.noAnswer",
       "status.messaging.delegated",
