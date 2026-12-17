@@ -3344,7 +3344,7 @@ export class AttentionRegistry {
       requestId,
       pending,
       pending.uiBlock
-        ? uiBlockPromptResult({ status: "expired", blockId: pending.uiBlock.blockId })
+        ? uiBlockPromptResult({ status: "expired", blockId: pending.uiBlock.blockId, note: pending.uiBlock.note })
         : expiredPromptResult(pending.responseKind),
       { status: "expired" },
       { status: "expired" },
