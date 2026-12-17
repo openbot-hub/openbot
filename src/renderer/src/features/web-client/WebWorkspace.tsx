@@ -3729,6 +3729,16 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return change && change.hostId === workspace.state.host?.hostId ? change.publicKey : null;
   };
   const workspaceShown = () => !workspace.state.otherTab && identityChangeKey() === null;
+  const [trustingIdentity, setTrustingIdentity] = createSignal(false);
+  const identityBusy = () => trustingIdentity() || workspace.state.status === "connecting";
+  async function trustIdentity(): Promise<void> {
+    setTrustingIdentity(true);
+    try {
+      await workspace.trustIdentity();
+    } finally {
+      setTrustingIdentity(false);
+    }
+  }
   const workspaceView = () => (
     <ConversationControllerProvider controller={controller}>
       <ChannelsControllerProvider controller={channels}>
@@ -3752,9 +3762,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 <WebServerIdentityChanged
                   name={workspace.state.host?.name ?? ""}
                   publicKey={identityChangeKey() ?? ""}
-                  busy={workspace.state.status === "connecting"}
+                  busy={identityBusy()}
                   canTrust={workspace.canTrustIdentity}
-                  onTrust={() => void workspace.run(workspace.trustIdentity)}
+                  onTrust={() => void workspace.run(trustIdentity)}
                   onCancel={workspace.dismissIdentityChange}
                 />
               </Show>
