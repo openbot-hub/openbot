@@ -37,6 +37,7 @@ import { readLimitedBody } from "../backend/limited-body";
 import { PreferenceStore } from "./preference-file";
 import type { VoiceApiKeyStore } from "./voice-api-key-store";
 import { VoiceOperationError } from "./voice-model-service";
+import { isDenseRepeatLoop } from "./voice-repeat-loop";
 
 const logger = createOpenBotLogger("voice-server-service");
 
@@ -290,6 +291,12 @@ export function transcribeRecording(
     Effect.mapError((failure) => {
       logger.warn(`${caller.label} transcription failed after ${Date.now() - startedAt}ms.`);
       return new VoiceOperationError({ cause: new Error(failure.message) });
+    }),
+    Effect.flatMap((result) => {
+      const audioSeconds = wav.byteLength / WAV_BYTES_PER_SECOND;
+      if (!isDenseRepeatLoop(result.text, audioSeconds)) return Effect.succeed(result);
+      logger.info(`${caller.label} transcription of ${audioSeconds.toFixed(1)}s gave only a repeat loop.`);
+      return Effect.fail(new VoiceOperationError({ cause: new Error(sourceText("error.voice.notUnderstood")) }));
     }),
   );
 }
