@@ -3563,7 +3563,11 @@ export async function createApplicationServices({
         }),
       ),
     );
-    if (!mail || !workflowsOpen) return;
+    if (!mail) {
+      logger.warn("OpenBot could not find a new email on the mail server for the workflows.");
+      return;
+    }
+    if (!workflowsOpen) return;
     yield* workflowRuntime
       .receiveEmail(arrival, mail)
       .pipe(
