@@ -63,6 +63,31 @@ export const ROUTINE_REPORT_FAILURE_TOOL = "routine_report_failure";
 
 export const QUIET_TURN_EMPTY_ANSWER_METHOD = "openbot/quiet-turn-empty-answer";
 
+const NO_FAILURE_WORDS = [
+  "none",
+  "n/a",
+  "ninguno",
+  "ninguna",
+  "aucun",
+  "aucune",
+  "keine",
+  "keiner",
+  "nessuno",
+  "nessuna",
+  "nenhum",
+  "nenhuma",
+  "brak",
+  "无",
+  "なし",
+  "없음",
+];
+
+const NO_FAILURE_REASON = new RegExp(`^(?:${NO_FAILURE_WORDS.join("|")})\\s*(?:[;,.:\\-–—；，。：]|$)`, "iu");
+
+export function saysNothingFailed(reason: string): boolean {
+  return NO_FAILURE_REASON.test(reason.trim());
+}
+
 export function isNoUpdateToolCall(item: ThreadItem): boolean {
   if (bridgedToolName(item) === `openbot.${ROUTINE_NO_UPDATE_TOOL}`) return true;
   if (item.type === "toolCall") return getString(item, "name") === `mcp__openbot__${ROUTINE_NO_UPDATE_TOOL}`;
