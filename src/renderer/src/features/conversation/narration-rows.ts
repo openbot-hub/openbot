@@ -7,6 +7,8 @@ import {
   isProgressBubbleItemId,
   type NarrationItem,
   showsNarration,
+  steerAnswerNoteIds,
+  type TurnTimelineEntry,
 } from "@openbot/contracts/conversation-narration";
 import type { AgentMessage } from "@openbot/ui/data";
 import { placeFilesBelowAnswers } from "@openbot/ui/features/conversation/file-rows";
@@ -31,6 +33,30 @@ export type NarrationItemFilter = (
 const progressNote: NarrationItemFilter = (item, provider) => isProgressBubbleItemId(item.id, provider);
 
 export const visualUpdate: NarrationItemFilter = (item, _provider, lifted) => lifted.has(item.id);
+
+export function visualUpdateOrSteerAnswer(steerAnswers: ReadonlySet<string>): NarrationItemFilter {
+  if (steerAnswers.size === 0) return visualUpdate;
+  return (item, provider, lifted, asidesWithLaterNote) =>
+    steerAnswers.has(item.id) || visualUpdate(item, provider, lifted, asidesWithLaterNote);
+}
+
+function turnTimelineEntries(message: AgentMessage): TurnTimelineEntry[] {
+  const turnId = message.turnId;
+  if (turnId === undefined) return [];
+  if (message.kind === "thinking")
+    return (message.items ?? []).flatMap((text, index): TurnTimelineEntry[] => {
+      const id = message.itemIds?.[index];
+      const createdAt = message.itemCreatedAt?.[index];
+      if (!id || !createdAt) return [];
+      return [{ kind: "note", turnId, createdAt, id, text, streaming: message.itemStreaming?.[index] === true }];
+    });
+  const input = message.author === "you" || message.exchange?.direction === "incoming";
+  return input && message.createdAt ? [{ kind: "input", turnId, createdAt: message.createdAt }] : [];
+}
+
+export function steerAnswerIds(messages: readonly AgentMessage[]): ReadonlySet<string> {
+  return steerAnswerNoteIds(messages.flatMap(turnTimelineEntries));
+}
 
 export const progressOrVisualUpdate: NarrationItemFilter = (item, provider, lifted, asidesWithLaterNote) =>
   progressNote(item, provider, lifted, asidesWithLaterNote) ||
@@ -222,7 +248,8 @@ export function classicThreadRows(
   channel = false,
   answers?: TurnAnswerLookup,
 ): AgentMessage[] {
-  const rows = threadRows(withoutWaitWakes(messages), provider, visualUpdate, answers);
+  const shown = withoutWaitWakes(messages);
+  const rows = threadRows(shown, provider, visualUpdateOrSteerAnswer(steerAnswerIds(shown)), answers);
   return channel ? rows : placeFilesBelowAnswers(rows);
 }
 
