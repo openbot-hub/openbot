@@ -2434,6 +2434,12 @@ already went out with `send_message`. During and after this run, an acknowledgem
 note. Before this run, a reply closes the request as always.
 `scripts/plan-continuation-e2e.ts` checks these cases.
 
+When the request had a browser takeover (a `request_takeover` step, or the message that a late takeover
+sends), the check gets one more rule. A fresh tool result that shows the end state of the request, such as
+the signed-in account or the linked session, completes the steps that only led to it: a pairing code, a QR
+code, a password or a phone number step, also when the request asked for the code. An item that the request
+wants for a later use, and work after the sign-in, are still checked (#32372).
+
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked
 or waits for the user, the requester does not repeat that work or send the same request again; it
 gives the user the blocker and the unblock action. A blocked task reply adds a fourth line,
