@@ -2434,8 +2434,11 @@ already went out with `send_message`. During and after this run, an acknowledgem
 note. Before this run, a reply closes the request as always.
 `scripts/plan-continuation-e2e.ts` checks these cases.
 
-When the request had a browser takeover (a `request_takeover` step, or the message that a late takeover
-sends), the check gets one more rule. A fresh tool result that shows the end state of the request, such as
+The check sees a browser page result as its title, address and page text (`browserPageSummary`), not as
+the tab and viewport fields that come first in the result.
+
+When the request had a completed browser takeover (a `request_takeover` step in any turn of the request,
+or the message that a late takeover sends), the check gets one more rule. A fresh tool result that shows the end state of the request, such as
 the signed-in account or the linked session, completes the steps that only led to it: a pairing code, a QR
 code, a password or a phone number step, also when the request asked for the code. An item that the request
 wants for a later use, and work after the sign-in, are still checked (#32372).
