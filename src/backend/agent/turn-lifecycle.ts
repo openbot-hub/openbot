@@ -1036,7 +1036,7 @@ export class TurnLifecycle {
   readonly #unshownTraces = new Map<string, ConversationTurnTrace>();
   readonly #searchTurns = new Map<string, true>();
   readonly #handledCommandTurns = new Map<string, true>();
-  readonly #takeoverRequests = new Set<string>();
+  readonly #takeoverTurns = new Map<string, true>();
   readonly #quietEndTimers = new Map<string, NodeJS.Timeout>();
   readonly #quietStops = new Set<string>();
   readonly #providerExitTurns = new Map<string, string | null>();
@@ -1669,6 +1669,7 @@ export class TurnLifecycle {
     this.#heldNoAnswerNotices.clear();
     this.#unshownTraces.clear();
     this.#searchTurns.clear();
+    this.#takeoverTurns.clear();
     for (const timer of this.#quietEndTimers.values()) clearTimeout(timer);
     this.#quietEndTimers.clear();
     this.#quietStops.clear();
@@ -2294,15 +2295,6 @@ export class TurnLifecycle {
     const openWaits = this.#hooks
       .openWaitsInChat(agentId, taskId)
       .map(({ note, requestText }) => ({ note: redact(note), request: redact(requestText) }));
-    const takeoverStep = steps.some((step) => {
-      const outcome = outcomes.get(step.id);
-      return completedTakeoverStep({
-        failed: step.failed,
-        tool: outcome?.tool ?? undefined,
-        result: outcome?.result ?? undefined,
-      });
-    });
-    if (takeoverStep) for (const { delivery } of deliveries) this.#takeoverRequests.add(delivery.id);
     const input: FinishCheckInput = {
       request,
       ...(requestAttachments.length > 0 ? { requestAttachments } : {}),
@@ -2340,7 +2332,7 @@ export class TurnLifecycle {
       ...(onlyStopsPlan && openStep !== undefined ? { openStep: redact(openStep) } : {}),
       ...(turnModel ? { turnModel: redact(turnModel) } : {}),
       ...(stoppedPrograms.length > 0 ? { stoppedPrograms } : {}),
-      ...(deliveries.some(({ delivery }) => this.#takeoverRequests.has(delivery.id)) ? { takeoverFinished: true } : {}),
+      ...([...requestTurnIds].some((id) => this.#takeoverTurns.has(id)) ? { takeoverFinished: true } : {}),
       ...(firstRequest && zone
         ? { clock: { now: new Date().toISOString(), requestedAt: firstRequest.createdAt, ...zone } }
         : {}),
@@ -6711,7 +6703,6 @@ export class TurnLifecycle {
           this.#heldNoAnswerNotices.delete(id);
           this.#unshownTraces.delete(id);
         }
-        for (const { delivery } of deliveries) this.#takeoverRequests.delete(delivery.id);
         if (
           outcome === "completed" &&
           heldNoAnswerNotice !== undefined &&
@@ -8722,6 +8713,16 @@ export class TurnLifecycle {
               folder: item.type === "commandExecution" && isString(item.cwd) ? item.cwd : null,
             }),
       });
+      const outcome = completed ? this.#traces.toolOutcomes(turnId).get(item.id) : undefined;
+      if (
+        outcome !== undefined &&
+        completedTakeoverStep({
+          failed: failed || undefined,
+          tool: outcome.tool ?? undefined,
+          result: outcome.result ?? undefined,
+        })
+      )
+        keepBounded(this.#takeoverTurns, turnId, true);
     } else if (item.type === "agentMessage")
       this.#traces.observe(turnId, item.id, item.phase === "commentary" ? "reasoning" : "message", { completed });
   }
