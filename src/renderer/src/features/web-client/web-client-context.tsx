@@ -223,6 +223,7 @@ interface WebWorkspaceState {
   connectionError: UserErrorDetails | null;
   hostOffline: boolean;
   otherTab: boolean;
+  identityChange: { hostId: string; publicKey: string } | null;
   recovery: RemoteRecoveryStatus | null;
   workspaceLoaded: boolean;
   synced: boolean;
@@ -309,6 +310,7 @@ export function createWebWorkspace(
     connectionError: null,
     hostOffline: false,
     otherTab: false,
+    identityChange: null,
     recovery: null,
     workspaceLoaded: false,
     synced: false,
@@ -1284,7 +1286,12 @@ export function createWebWorkspace(
           draft.hostsError = null;
         });
         for (const left of leftHostIds) if (!hosts.some((host) => host.hostId === left)) leftHostIds.delete(left);
-        if (listedEarlyHost && cachedHost && listedEarlyHost.devicePublicKey !== cachedHost.devicePublicKey) {
+        if (
+          listedEarlyHost &&
+          cachedHost &&
+          (listedEarlyHost.devicePublicKey !== cachedHost.devicePublicKey ||
+            listedEarlyHost.unverifiedPublicKey !== cachedHost.unverifiedPublicKey)
+        ) {
           await connectionPromise?.promise.catch(() => undefined);
           if (!disposed && hostId === listedEarlyHost.hostId) await connect(listedEarlyHost);
         }
@@ -1474,6 +1481,22 @@ export function createWebWorkspace(
     const host = state.host;
     if (host && state.otherTab) await connect(host, true);
   }
+  async function trustIdentity(): Promise<void> {
+    const change = state.identityChange;
+    if (!change || !runtime.trustHostIdentity) return;
+    const host = await runtime.trustHostIdentity(change.hostId, change.publicKey);
+    if (disposed || hostId !== change.hostId) return;
+    setState((draft) => {
+      draft.identityChange = null;
+    });
+    if (host) await connect(host);
+    await refreshHosts();
+  }
+  function dismissIdentityChange(): void {
+    setState((draft) => {
+      draft.identityChange = null;
+    });
+  }
   function attemptConnection(host: RemoteTeamHost, opened = false, takeOver = false): Promise<void> {
     if (connectionPromise?.hostId === host.hostId) return connectionPromise.promise;
     const promise = connectWorkspace(host, opened, takeOver).finally(() => {
@@ -1503,6 +1526,7 @@ export function createWebWorkspace(
       if (!sameHost) draft.connectionError = null;
       if (!sameHost) draft.hostOffline = false;
       if (!sameHost) draft.otherTab = false;
+      if (!sameHost) draft.identityChange = null;
       if (!sameHost) {
         draft.workspaceLoaded = false;
         draft.synced = false;
@@ -1629,6 +1653,7 @@ export function createWebWorkspace(
         draft.models = models;
         draft.connectionError = null;
         draft.otherTab = false;
+        draft.identityChange = null;
         draft.status = "online";
       });
       if (statusChangedDuringRead)
@@ -1716,8 +1741,13 @@ export function createWebWorkspace(
         recoveryBlocked = true;
         recovery.suspend();
         const failure = { message: error.message, reference: errorReference(error) };
+        const identityChange =
+          error instanceof WebHostConnectionError && error.code === "identity_changed" && host.unverifiedPublicKey
+            ? { hostId: host.hostId, publicKey: host.unverifiedPublicKey }
+            : null;
         setState((draft) => {
           draft.connectionError = failure;
+          draft.identityChange = identityChange;
         });
       } else {
         const text = currentText();
@@ -2583,6 +2613,9 @@ export function createWebWorkspace(
     reconnect,
     restartRequested,
     useHere,
+    canTrustIdentity: runtime.trustHostIdentity !== undefined,
+    trustIdentity,
+    dismissIdentityChange,
     joinInvite,
     connect,
     select: (id: string) => select(id, document.visibilityState === "visible"),
