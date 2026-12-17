@@ -616,7 +616,7 @@ export function userMessagePromptResult(
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
 }
 
-export type UiBlockPromptOutcome = { blockId: string } & (
+export type UiBlockPromptOutcome = { blockId: string; note?: string | undefined } & (
   | { status: "answered"; response: UiBlockResponse; preview?: string | undefined }
   | { status: "skipped" | "expired" }
 );
@@ -649,7 +649,8 @@ function blockResultValue(outcome: UiBlockPromptOutcome) {
 }
 
 export function uiBlockPromptResult(outcome: UiBlockPromptOutcome): DynamicToolResult {
-  const text = JSON.stringify(blockResultValue(outcome));
+  const value = blockResultValue(outcome);
+  const text = JSON.stringify(outcome.note ? { ...value, note: outcome.note } : value);
   return {
     success: outcome.status !== "expired",
     contentItems: [{ type: "inputText", text }],
