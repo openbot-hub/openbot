@@ -3170,7 +3170,12 @@ export class AttentionRegistry {
     this.#closePrompt(
       requestId,
       pending,
-      userMessagePromptResult(pending.responseKind, pending.uiBlock?.blockId, pending.client.userInputNote),
+      userMessagePromptResult(
+        pending.responseKind,
+        pending.uiBlock?.blockId,
+        pending.client.userInputNote,
+        pending.uiBlock?.note,
+      ),
       { status: "cancelled" },
       uiBlockState,
     );
