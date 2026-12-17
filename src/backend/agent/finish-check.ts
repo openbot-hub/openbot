@@ -454,7 +454,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           'In a background thread, choose "continue" only when a part of the work in the brief is not done and the agent can do it now. Do not choose "continue" to change the form, the length or the words of the answer, to add sources or dates, or to check again a result that the agent already got from a tool. When the answer says that the agent could not get an item, and why, that item is done.',
         ]
       : []),
-    'Do not ask for more than the request asked for. Do not choose "continue" for extra polish, a nice-to-have, or a risky action. When you are not sure whether the request asked for more work, choose "done".',
+    'Do not ask for more than the request asked for. When the request limits its scope or can be read in more than one way, and the answer says what the agent kept unchanged and why, keep the reading of the agent: never tell it to change, pause, stop, or delete things that the request did not name, and a question about them is "user". Do not choose "continue" for extra polish, a nice-to-have, or a risky action. When you are not sure whether the request asked for more work, choose "done".',
     ...(earlier.length > 0
       ? [
           "Judge the earlier answers and the last answer together. When the agent did or checked what an earlier check said, or showed that it was not needed, do not ask for it again, also not in different words. Do not ask again for a step that the agent already did, unless a later change of the agent makes it necessary again.",
