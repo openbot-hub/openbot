@@ -171,6 +171,7 @@ import {
 import { isStepListTool, PLAN_UPDATED_METHOD, planFromNotification } from "./plan-updates";
 import { PromptSuggestions, recentUserText } from "./prompt-suggestions";
 import {
+  APP_ACCESS_NOTE,
   codexAppNeedsAutoReview,
   codexToolFormShown,
   codexToolViewShown,
@@ -864,6 +865,8 @@ interface LimitFailure extends UsageLimitKey {
   startedModel: string;
 }
 
+type ToolNoteKind = "form" | "view" | "access";
+
 interface RunningTurn {
   client: AgentClient;
   agentId: string;
@@ -908,7 +911,7 @@ interface RunningTurn {
   reports: Map<string, string>;
   continues: readonly string[];
   taskReports: Map<string, string[]>;
-  toolNotes: Set<"form" | "view">;
+  toolNotes: Set<ToolNoteKind>;
 }
 
 interface SelfStartedOrigins {
@@ -2692,17 +2695,22 @@ export class TurnLifecycle {
   }
 
   #noteToolView(client: AgentClient, threadId: string, turnId: string, item: unknown): void {
-    const running = this.#runningTurns.get(turnId);
     const kind = codexToolFormShown(item) ? "form" : codexToolViewShown(item) ? "view" : null;
-    if (!running || !kind || running.toolNotes.has(kind)) return;
-    running.toolNotes.add(kind);
+    if (!kind) return;
     const note = kind === "form" ? toolFormNote : toolViewNote;
+    this.#steerToolNote(client, threadId, turnId, kind, note(getString(item, "server"), getString(item, "tool")));
+  }
+
+  #steerToolNote(client: AgentClient, threadId: string, turnId: string, kind: ToolNoteKind, text: string): void {
+    const running = this.#runningTurns.get(turnId);
+    if (!running || running.toolNotes.has(kind)) return;
+    running.toolNotes.add(kind);
     const steer = {
       threadId,
       expectedTurnId: turnId,
       clientUserMessageId: `${TOOL_VIEW_NOTE_ID_PREFIX}${randomUUID()}`,
       hostNote: true,
-      input: [{ type: "text", text: note(getString(item, "server"), getString(item, "tool")) }],
+      input: [{ type: "text", text }],
     };
     Effect.runFork(
       client.request("turn/steer", steer, decodeRecordResponse).pipe(
@@ -4176,8 +4184,10 @@ export class TurnLifecycle {
         );
         if (notification.method === "item/completed" && source.provider === "codex" && codexAppNeedsAutoReview(item)) {
           const agent = this.#store.get(agentId);
-          if (agent && codexSandboxMode(agent) === "danger-full-access")
+          if (agent && codexSandboxMode(agent) === "danger-full-access") {
             this.#hooks.emitError("mcp_app_auto_review", sourceText("error.backend.mcpAppAutoReview"), agentId);
+            this.#steerToolNote(source, threadId, turnId, "access", APP_ACCESS_NOTE);
+          }
         }
         const itemId = getString(item, "id");
         if (itemId) this.trackItem(itemId, turnId);
