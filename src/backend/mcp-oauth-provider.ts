@@ -290,6 +290,7 @@ export interface McpOAuthAuthority {
   signInOffer: (url: string) => Effect.Effect<McpSignInOffer>;
   signOut: (url: string) => Effect.Effect<void, McpOperationError>;
   forget: (url: string) => Effect.Effect<void, McpOperationError>;
+  dropUnfinishedSignIn: (url: string) => Effect.Effect<void, McpOperationError>;
   readonly redirectUrl: string;
   signInAppRedirectUrl: (url: string) => string;
   signInApp: (url: string) => McpOAuthAppSummary | null;
@@ -878,6 +879,14 @@ export class McpOAuth implements McpOAuthAuthority {
     this.#invalidate(key);
     yield* this.#options.storage.clear(key);
     yield* this.#revoke(key, record);
+  }).bind(this);
+
+  readonly dropUnfinishedSignIn = Effect.fn("McpOAuth.dropUnfinishedSignIn")(function* (this: McpOAuth, url: string) {
+    const key = mcpOAuthAccountKey(url);
+    if (!key || this.#attempts.has(key)) return;
+    const record = this.#options.storage.read(key);
+    if (!record || !holdsOnlyUnfinishedSignIn(record)) return;
+    yield* this.#options.storage.clear(key);
   }).bind(this);
 
   readonly signOut = Effect.fn("McpOAuth.signOut")(function* (this: McpOAuth, url: string) {
@@ -2149,6 +2158,15 @@ function withMicrosoftSignInApp(storage: McpOAuthStorage, microsoft: MicrosoftSi
     },
     clear: (key) => storage.clear(key),
   };
+}
+
+function holdsOnlyUnfinishedSignIn(record: McpOAuthRecord): boolean {
+  return (
+    record.tokens === undefined &&
+    record.app === undefined &&
+    record.lostAt === undefined &&
+    record.neededScope === undefined
+  );
 }
 
 function withGoogleSignInApp(storage: McpOAuthStorage, google: GoogleSignIn): McpOAuthStorage {

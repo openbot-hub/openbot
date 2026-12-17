@@ -764,7 +764,14 @@ async function main() {
     refusalOnlyMetadata: await appScopeChangeCase(auth, "refusal-only"),
     noMetadata: await appScopeChangeCase(auth, "absent"),
   };
+  const unfinishedKept = await withOAuth(expiredRecord(auth.base), async (oauth, records) => {
+    await runCauseEffect(oauth.dropUnfinishedSignIn(mcpUrl));
+    assert.ok(records.get(mcpUrl)?.tokens, "Dropping an unfinished sign-in removed saved tokens.");
+    return { tokensKept: true };
+  });
+
   const proxy = await proxyCases(auth);
+  const unfinished = await unfinishedSignInCases(auth);
   const network = await networkCases(auth);
   await auth.close();
   const cases = {
@@ -792,7 +799,9 @@ async function main() {
     signOut,
     revokeRefused,
     appScopeChange,
+    unfinishedKept,
     ...proxy,
+    ...unfinished,
     ...network,
   };
   await writeFile(join(OUT, "report.json"), `${JSON.stringify({ ok: true, cases }, null, 2)}\n`);
@@ -1806,6 +1815,68 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
   } finally {
     for (const open of clients) await open.close();
     for (const open of gateways) await runCauseEffect(open.close());
+    await resource.close();
+    database.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+async function unfinishedSignInCases(auth: Awaited<ReturnType<typeof startAuthorizationServer>>) {
+  const resource = await startResourceServer(auth.base);
+  const root = await mkdtemp(join(tmpdir(), "openbot-mcp-oauth-unfinished-"));
+  const database = new OpenBotDatabase(root);
+  const { records, storage } = memoryStorage();
+  const serverUrl = `${resource.base}/mcp`;
+  const opened: string[] = [];
+  let oauth: McpOAuth | null = null;
+  try {
+    await runCauseEffect(database.initialize());
+    const servers = new McpServerStore(database);
+    oauth = new McpOAuth({
+      storage,
+      openExternal: async (page) => {
+        opened.push(page);
+        assert.ok(records.get(serverUrl)?.client, "The sign-in did not store its client registration.");
+        oauth?.cancelSignIn(serverUrl);
+      },
+      redirectUrl: REDIRECT_URL,
+      logger: createOpenBotLogger("mcp-oauth", () => undefined),
+    });
+    const gateway = new McpGateway({
+      servers,
+      credentials: { ...NO_PROVIDER_CREDENTIALS, mcpOAuth: oauth },
+      agents: () => [],
+      computerUseMcpServer: () => null,
+      logger: createOpenBotLogger("agent-service", () => undefined),
+      hooks: { emitError: () => undefined, refreshAllAgentRuntimes: () => Effect.void },
+    });
+    const config: McpServerConfig = {
+      id: "",
+      name: "Unfinished",
+      transport: "http",
+      enabled: true,
+      command: "",
+      args: [],
+      env: [],
+      envPassthrough: [],
+      workingDirectory: "",
+      url: serverUrl,
+      headers: [],
+    };
+    const cancelled = sourceText("error.backend.mcpSignInCancelled");
+    const withoutRow = await runCauseEffect(gateway.signIn({ config }));
+    assert.equal(withoutRow.error, cancelled);
+    assert.equal(opened.length, 1);
+    assert.equal(records.has(config.url), false, "A cancelled sign-in with no saved app kept its record.");
+    const row = servers.save({ ...config, enabled: false });
+    const withRow = await runCauseEffect(gateway.signIn({ config: row }));
+    assert.equal(withRow.error, cancelled);
+    assert.equal(opened.length, 2);
+    assert.ok(records.get(row.url)?.client, "A cancelled sign-in of a saved app lost its record.");
+    await runCauseEffect(gateway.close());
+    return { unfinishedDropped: { withoutRow: "dropped", withSavedRow: "kept" } };
+  } finally {
+    if (oauth) await runCauseEffect(oauth.close());
     await resource.close();
     database.close();
     await rm(root, { recursive: true, force: true });
