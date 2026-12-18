@@ -139,6 +139,8 @@ interface Relocation {
   done: Promise<MovedGroup[] | null>;
 }
 
+export type EmailRefreshResult = "updated" | "failed" | "superseded";
+
 type LoadMode = "reset" | "refresh" | "more";
 
 export interface EmailMailbox {
@@ -154,7 +156,7 @@ export interface EmailMailbox {
   setEditing: (editing: boolean) => void;
   toggleCollapsed: (id: string) => void;
   loadMore: () => void;
-  refresh: () => Promise<void>;
+  refresh: () => Promise<EmailRefreshResult>;
   retry: () => void;
   openThread: (key: string) => void;
   reloadThread: (key: string) => void;
@@ -589,11 +591,14 @@ function createMailbox(serverId: string): EmailMailbox {
     }
   }
 
-  async function loadThreads(requested: LoadMode, { keepRows = false }: { keepRows?: boolean } = {}): Promise<void> {
+  async function loadThreads(
+    requested: LoadMode,
+    { keepRows = false }: { keepRows?: boolean } = {},
+  ): Promise<EmailRefreshResult> {
     let mode = requested;
     const host = link.host;
     const overview = get().overview;
-    if (overview === null || !host) return;
+    if (overview === null || !host) return "superseded";
     const run = ++listRun;
     const query = get().query.trim();
     const place = get().place;
@@ -602,14 +607,14 @@ function createMailbox(serverId: string): EmailMailbox {
     if (warmRun) {
       set({ loading: true, failed: false, threads: [], more: false });
       await warmRun;
-      if (run !== listRun) return;
+      if (run !== listRun) return "superseded";
     }
     const cached = mode === "reset" && cacheKey !== null ? recall(places, cacheKey) : undefined;
     if (cached) {
       sources = cached.sources.map((source) => ({ ...source }));
       set({ failed: false, loading: false, updatedAt: cached.at });
       showThreads([...cached.threads], run);
-      if (Date.now() - cached.at < PLACE_FRESH_MS) return;
+      if (Date.now() - cached.at < PLACE_FRESH_MS) return "updated";
       mode = "refresh";
     }
     if (mode !== "more") sources = currentSources(overview, place, mode === "reset" ? [] : sources);
@@ -629,7 +634,7 @@ function createMailbox(serverId: string): EmailMailbox {
           return { source, page };
         }),
       );
-      if (run !== listRun) return;
+      if (run !== listRun) return "superseded";
       const current = get().threads;
       let shown: EmailListItem[];
       if (mode === "more") {
@@ -654,10 +659,12 @@ function createMailbox(serverId: string): EmailMailbox {
       cachePlace(cacheKey, shown);
       set({ loading: false, failed: false, updatedAt: Date.now() });
       if (mode !== "more") void warmPlaces();
+      return "updated";
     } catch (error) {
-      if (run !== listRun) return;
+      if (run !== listRun) return "superseded";
       set({ loading: false, ...(mode === "reset" ? { failed: true } : {}) });
       if (mode !== "reset") failed(error);
+      return "failed";
     }
   }
 

@@ -7,6 +7,7 @@ import type { LargeTitleScroll } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
+import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 import { ChevronDown } from "@/shared/ui/icons";
 
@@ -41,13 +42,16 @@ export function EmailPlaceTitle({
   caption,
   accessibilityLabel,
   onPress,
+  onRefresh,
 }: {
   scroll: LargeTitleScroll;
   title: string;
   caption?: ReactNode;
   accessibilityLabel: string;
   onPress?: () => void;
+  onRefresh?: () => void;
 }) {
+  const { t } = useText();
   const accent = String(useThemeColor("accent"));
   const titleStyle = useTitleFade(scroll);
   const heading = (
@@ -82,6 +86,12 @@ export function EmailPlaceTitle({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={accessibilityLabel}
+            accessibilityActions={
+              onRefresh ? [{ name: "refresh", label: t("mobile.email.status.refresh") }] : undefined
+            }
+            onAccessibilityAction={(event) => {
+              if (event.nativeEvent.actionName === "refresh") onRefresh?.();
+            }}
             className="self-start"
             style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
             onPress={() => {

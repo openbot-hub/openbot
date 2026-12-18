@@ -4098,6 +4098,9 @@
     "zh"
   ],
   "mobile.email.status.noUnread": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr", "zh"],
+  "mobile.email.status.pull": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr", "zh"],
+  "mobile.email.status.refresh": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr", "zh"],
+  "mobile.email.status.release": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr", "zh"],
   "mobile.email.status.unread": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr", "zh"],
   "mobile.email.status.updated": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr", "zh"],
   "mobile.email.status.updating": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr", "zh"],

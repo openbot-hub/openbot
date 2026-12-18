@@ -401,7 +401,7 @@ function OpenedMenu({
         ref={trigger}
         isDisabled
         accessible={false}
-        aria-disabled={false}
+        importantForAccessibility="no-hide-descendants"
         style={StyleSheet.absoluteFill}
         onLayout={() => {
           if (takePendingOpen()) open();

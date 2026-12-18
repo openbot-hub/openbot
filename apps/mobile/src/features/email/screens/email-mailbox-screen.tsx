@@ -1,10 +1,10 @@
 import type { EmailOverview } from "@openbot/contracts/ipc";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { Spinner, Typography } from "heroui-native";
-import { useThemeColor } from "heroui-native/hooks";
+import { Spinner } from "heroui-native";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { RefreshControl, View, type ViewInstance } from "react-native";
+import { View, type ViewInstance } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { FadeIn, LinearTransition, useAnimatedReaction } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SearchBarCommands } from "react-native-screens";
@@ -17,12 +17,15 @@ import {
 } from "@/features/email/components/email-bottom-bar";
 import { EmailPlaceTitle } from "@/features/email/components/email-large-title";
 import { EmailFilterChips, EmailSearchField } from "@/features/email/components/email-list-header";
+import { EmailRefreshCaption, EmailRefreshEnvelope } from "@/features/email/components/email-refresh";
 import { EmailSendFlightLayer, EmailSendLine, useMailboxNotice } from "@/features/email/components/email-send-line";
 import { EmailStatusNote } from "@/features/email/components/email-status-note";
 import { runThreadAction } from "@/features/email/components/email-thread-menu";
 import { EmailThreadRow } from "@/features/email/components/email-thread-row";
 import { useEmailMailbox, useMailboxState, useVisibleThreads } from "@/features/email/hooks/use-email-mailbox";
+import { useEmailRefresh } from "@/features/email/hooks/use-email-refresh";
 import { useSenderPictures } from "@/features/email/hooks/use-sender-pictures";
+import type { EmailRefreshResult } from "@/features/email/model/email-mailbox-store";
 import {
   accountById,
   EMAIL_FILTER_NAMES,
@@ -49,10 +52,8 @@ import { AndroidBlurTarget } from "@/shared/components/android-header-blur";
 import { LargeTitleBar, useLargeTitleScroll } from "@/shared/components/large-title";
 import type { MenuAction } from "@/shared/components/menu-view";
 import { toolbarMenuItems } from "@/shared/components/toolbar-menu-items";
-import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { type MobileText, useText } from "@/shared/lib/text";
-import { typeScale } from "@/shared/lib/type-scale";
 import { CircleAlert, Ellipsis, Inbox, ListFilter, Mail, SquarePen } from "@/shared/ui/icons";
 
 const INITIAL_ROWS = 14;
@@ -123,8 +124,6 @@ export function EmailMailboxScreen() {
   const blurTarget = useRef<ViewInstance>(null);
   const [listWidth, setListWidth] = useState<number>();
   const [atTop, setAtTop] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const accent = String(useThemeColor("accent"));
   const searchBar = useRef<SearchBarCommands>(null);
   const bottomSearch = isIOS && isLiquidGlassAvailable();
   const now = useNow();
@@ -132,16 +131,13 @@ export function EmailMailboxScreen() {
 
   const hasAccounts = (overview?.accounts.length ?? 0) > 0;
   const ready = access.available && hasAccounts;
-  async function refresh() {
-    if (!ready || refreshing) return;
-    setRefreshing(true);
-    void haptics.impact("light");
-    try {
-      await Promise.all([mailbox.refresh(), overviewQuery.refetch()]);
-    } finally {
-      setRefreshing(false);
-    }
-  }
+  const { refetch } = overviewQuery;
+  const refreshMailbox = useCallback(async (): Promise<EmailRefreshResult> => {
+    const [result, counts] = await Promise.all([mailbox.refresh(), refetch()]);
+    return counts.isError ? "failed" : result;
+  }, [mailbox, refetch]);
+  const refresh = useEmailRefresh(scroll, ready, refreshMailbox);
+  const refreshing = refresh.phase === "updating";
 
   const title = ready ? placeName(overview, place, t) : t("mobile.email.title");
   const viewedFolder =
@@ -156,19 +152,17 @@ export function EmailMailboxScreen() {
         ? (folderOf(overview, place.accountId, place.path)?.unread ?? 0)
         : threads.filter((entry) => entry.unread).length;
   const updatedLine =
-    refreshing || (loading && updatedAt === null)
+    updatedAt === null
       ? t("mobile.email.status.updating")
-      : updatedAt === null
-        ? null
-        : now - updatedAt < JUST_NOW_MS
-          ? t("mobile.email.status.justNow")
-          : now - updatedAt < HOUR_MS
-            ? t("mobile.email.status.minutesAgo", { minutes: Math.floor((now - updatedAt) / JUST_NOW_MS) })
-            : now - updatedAt < DAY_MS
-              ? t("mobile.email.status.hoursAgo", { hours: Math.floor((now - updatedAt) / HOUR_MS) })
-              : t("mobile.email.status.updated", {
-                  time: format.date(new Date(updatedAt), { hour: "2-digit", minute: "2-digit" }),
-                });
+      : now - updatedAt < JUST_NOW_MS
+        ? t("mobile.email.status.justNow")
+        : now - updatedAt < HOUR_MS
+          ? t("mobile.email.status.minutesAgo", { minutes: Math.floor((now - updatedAt) / JUST_NOW_MS) })
+          : now - updatedAt < DAY_MS
+            ? t("mobile.email.status.hoursAgo", { hours: Math.floor((now - updatedAt) / HOUR_MS) })
+            : t("mobile.email.status.updated", {
+                time: format.date(new Date(updatedAt), { hour: "2-digit", minute: "2-digit" }),
+              });
   const unreadLine =
     unreadCount === 0 ? t("mobile.email.status.noUnread") : t("mobile.email.status.unread", { count: unreadCount });
 
@@ -341,26 +335,25 @@ export function EmailMailboxScreen() {
   };
 
   const largeTitle = (
-    <EmailPlaceTitle
-      scroll={scroll}
-      title={title}
-      caption={
-        ready ? (
-          <EmailSendLine
-            notice={notice.inline}
-            serverId={serverId}
-            nameFor={senderLabel}
-            fallback={
-              <Typography.Paragraph className="text-muted" numberOfLines={1} style={typeScale.caption}>
-                {updatedLine ?? t("mobile.email.status.updating")}
-              </Typography.Paragraph>
-            }
-          />
-        ) : undefined
-      }
-      accessibilityLabel={ready ? t("mobile.email.title.switch", { place: title }) : title}
-      onPress={ready ? () => openMailboxes(serverId) : undefined}
-    />
+    <Animated.View style={refresh.titleStyle}>
+      <EmailPlaceTitle
+        onRefresh={ready ? refresh.start : undefined}
+        scroll={scroll}
+        title={title}
+        caption={
+          ready ? (
+            <EmailSendLine
+              notice={notice.inline}
+              serverId={serverId}
+              nameFor={senderLabel}
+              fallback={<EmailRefreshCaption refresh={refresh} updated={updatedLine} />}
+            />
+          ) : undefined
+        }
+        accessibilityLabel={ready ? t("mobile.email.title.switch", { place: title }) : title}
+        onPress={ready ? () => openMailboxes(serverId) : undefined}
+      />
+    </Animated.View>
   );
 
   const shownThreads = ready ? visible : [];
@@ -413,71 +406,74 @@ export function EmailMailboxScreen() {
         </Stack.Toolbar>
       ) : null}
       <AndroidBlurTarget target={blurTarget} surface="sheet">
-        <Animated.FlatList
-          className="flex-1"
-          style={{ marginLeft: insets.left, marginRight: insets.right }}
-          alwaysBounceVertical={ready}
-          refreshControl={
-            ready ? (
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={refresh}
-                progressViewOffset={scroll.ownsInset ? scroll.headerHeight : 0}
-                tintColor={accent}
-                colors={[accent]}
-              />
-            ) : undefined
-          }
-          contentInsetAdjustmentBehavior={scroll.ownsInset ? "never" : "always"}
-          contentContainerClassName="pb-safe-offset-5"
-          contentContainerStyle={[
-            { flexGrow: 1 },
-            scroll.ownsInset ? { paddingTop: scroll.headerHeight } : null,
-            isAndroid && ready ? { paddingBottom: insets.bottom + ANDROID_BOTTOM_BAR_HEIGHT + 16 } : null,
-          ]}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          scrollEventThrottle={16}
-          showsVerticalScrollIndicator={false}
-          onScroll={scroll.onScroll}
-          maintainVisibleContentPosition={!atTop && shownThreads.length > 0 && query === "" ? KEEP_POSITION : undefined}
-          itemLayoutAnimation={atTop ? ROW_LAYOUT : undefined}
-          removeClippedSubviews={false}
-          onLayout={(event) => setListWidth(event.nativeEvent.layout.width)}
-          data={shownThreads}
-          keyExtractor={itemKey}
-          renderItem={renderItem}
-          initialNumToRender={INITIAL_ROWS}
-          onEndReachedThreshold={0.6}
-          onEndReached={refreshing ? undefined : () => mailbox.loadMore()}
-          ListHeaderComponent={
-            <>
-              {largeTitle}
-              {ready ? (
+        <GestureDetector gesture={refresh.gesture}>
+          <Animated.View className="flex-1" style={refresh.listStyle}>
+            <Animated.FlatList
+              className="flex-1"
+              style={{ marginLeft: insets.left, marginRight: insets.right }}
+              alwaysBounceVertical={ready}
+              contentInsetAdjustmentBehavior={scroll.ownsInset ? "never" : "always"}
+              contentContainerClassName="pb-safe-offset-5"
+              contentContainerStyle={[
+                { flexGrow: 1 },
+                scroll.ownsInset ? { paddingTop: scroll.headerHeight } : null,
+                isAndroid && ready ? { paddingBottom: insets.bottom + ANDROID_BOTTOM_BAR_HEIGHT + 16 } : null,
+              ]}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              scrollEventThrottle={16}
+              showsVerticalScrollIndicator={false}
+              onScroll={refresh.onScroll}
+              maintainVisibleContentPosition={
+                !atTop && shownThreads.length > 0 && query === "" ? KEEP_POSITION : undefined
+              }
+              itemLayoutAnimation={atTop && (!isIOS || refresh.phase === "idle") ? ROW_LAYOUT : undefined}
+              removeClippedSubviews={false}
+              onLayout={(event) => setListWidth(event.nativeEvent.layout.width)}
+              data={shownThreads}
+              keyExtractor={itemKey}
+              renderItem={renderItem}
+              initialNumToRender={INITIAL_ROWS}
+              onEndReachedThreshold={0.6}
+              onEndReached={refreshing ? undefined : () => mailbox.loadMore()}
+              ListHeaderComponent={
                 <>
-                  {isIOS ? null : <EmailSearchField value={query} onChange={(value) => mailbox.setQuery(value)} />}
-                  <EmailFilterChips
-                    filter={filter}
-                    looseSender={sender}
-                    senderLabel={senderLabel}
-                    onClearFilter={() => mailbox.setFilter("all")}
-                    onClearSender={() => mailbox.setSender(null)}
-                  />
+                  {largeTitle}
+                  {ready ? (
+                    <>
+                      {isIOS ? null : <EmailSearchField value={query} onChange={(value) => mailbox.setQuery(value)} />}
+                      <EmailFilterChips
+                        filter={filter}
+                        looseSender={sender}
+                        senderLabel={senderLabel}
+                        onClearFilter={() => mailbox.setFilter("all")}
+                        onClearSender={() => mailbox.setSender(null)}
+                      />
+                    </>
+                  ) : null}
+                  {shownThreads.length > 0 ? note : null}
                 </>
-              ) : null}
-              {shownThreads.length > 0 ? note : null}
-            </>
-          }
-          ListEmptyComponent={<View className={query === "" ? "flex-1 justify-center pb-24" : "pt-4"}>{note}</View>}
-          ListFooterComponent={
-            ready && visible.length > 0 && (more || loading) ? (
-              <View className="items-center py-4">
-                <Spinner size="sm" />
-              </View>
-            ) : undefined
-          }
-        />
+              }
+              ListEmptyComponent={<View className={query === "" ? "flex-1 justify-center pb-24" : "pt-4"}>{note}</View>}
+              ListFooterComponent={
+                ready && visible.length > 0 && (more || loading) ? (
+                  <View className="items-center py-4">
+                    <Spinner size="sm" />
+                  </View>
+                ) : undefined
+              }
+            />
+          </Animated.View>
+        </GestureDetector>
       </AndroidBlurTarget>
+      {ready ? (
+        <View
+          pointerEvents="none"
+          style={{ position: "absolute", top: scroll.headerHeight, left: insets.left, right: insets.right, height: 68 }}
+        >
+          <EmailRefreshEnvelope refresh={refresh} />
+        </View>
+      ) : null}
       <LargeTitleBar
         scroll={scroll}
         title={title}

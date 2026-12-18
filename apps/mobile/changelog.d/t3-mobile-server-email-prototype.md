@@ -12,11 +12,13 @@
   A full left swipe archives the message. In Archive, a left swipe shows only More.
 - The mail header now shows Undo when you archive or move mail, add a tag, or change a sender rule.
   You can also use Undo after you scroll down.
-- Pull down at the top of a mailbox to refresh messages and unread counts. A spinner shows progress.
-  If haptics are on, you feel a light tap when the refresh starts.
+- Pull down at the top of a mailbox to refresh messages and unread counts.
+  An envelope opens as you pull and stays visible while the mailbox updates. If haptics are on,
+  you feel a light tap when the refresh starts.
 
 ### Fixed
 
+- On Android, screen readers no longer find an extra unnamed button when you open a menu.
 - The mail title moves smoothly when a status and Undo appear or disappear. The update time stays
   clear at the top of the list. The header blurs the messages as you scroll.
 - When you undo a send, the message opens with the keyboard hidden until you tap a field.
