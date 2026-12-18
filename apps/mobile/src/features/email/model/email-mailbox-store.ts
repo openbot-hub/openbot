@@ -36,6 +36,7 @@ import {
   sendersOf,
 } from "./email-model";
 
+const NOTICE_MS = 5_000;
 const CHANGE_DELAY_MS = 200;
 const SEARCH_DELAY_MS = 300;
 const PLACE_CACHE_SIZE = 30;
@@ -50,7 +51,12 @@ export interface MailboxToast {
   description?: string;
   variant?: "default" | "success" | "warning" | "danger";
   duration?: number | "persistent";
-  action?: { label: string; onPress: () => void };
+}
+
+export interface MailboxNotice {
+  id: number;
+  label: string;
+  undo?: () => void;
 }
 
 export interface MailboxToaster {
@@ -72,6 +78,7 @@ export interface EmailOpenThread {
 }
 
 export interface MailboxState {
+  notice: MailboxNotice | null;
   overview: EmailOverview | null;
   place: EmailPlace;
   query: string;
@@ -88,6 +95,7 @@ export interface MailboxState {
   threadFailed: boolean;
   editing: boolean;
   collapsed: string[];
+  sync: readonly EmailSyncStatus[];
 }
 
 interface Source {
@@ -127,7 +135,7 @@ interface MovedGroup {
 
 interface Relocation {
   saved: EmailListItem[];
-  entries: PendingEdit[];
+  restore: () => void;
   done: Promise<MovedGroup[] | null>;
 }
 
@@ -335,6 +343,7 @@ function reconciled(previous: readonly EmailListItem[], next: EmailListItem[]): 
 }
 
 const INITIAL: MailboxState = {
+  notice: null,
   overview: null,
   place: INBOX_PLACE,
   query: "",
@@ -351,6 +360,7 @@ const INITIAL: MailboxState = {
   threadFailed: false,
   editing: false,
   collapsed: [],
+  sync: [],
 };
 
 function createMailbox(serverId: string): EmailMailbox {
@@ -378,6 +388,8 @@ function createMailbox(serverId: string): EmailMailbox {
   let retained = 0;
   let stopEvents: (() => void) | null = null;
   let toastCount = 0;
+  let noticeId = 0;
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let syncStatus: readonly EmailSyncStatus[] = [];
   const syncShown = new Map<string, { id: string; text: string }>();
   const limitShown = new Map<string, { id: string; retryAt: string }>();
@@ -404,13 +416,23 @@ function createMailbox(serverId: string): EmailMailbox {
     toast({ variant: "danger", label: t("mobile.email.page.failed"), description: t(EMAIL_ERROR_KEYS[code]) });
   }
 
-  function undoToast(label: string, onUndo: () => void, description?: string): void {
-    const { t } = currentText();
-    toast({
-      label,
-      ...(description === undefined ? {} : { description }),
-      action: { label: t("mobile.email.toast.undo"), onPress: onUndo },
-    });
+  function showNotice(label: string, onUndo?: () => void) {
+    const id = ++noticeId;
+    const dismiss = () => {
+      if (get().notice?.id !== id) return false;
+      clearTimeout(noticeTimer);
+      set({ notice: null });
+      return true;
+    };
+    const undo = onUndo
+      ? () => {
+          if (dismiss()) onUndo();
+        }
+      : undefined;
+    clearTimeout(noticeTimer);
+    set({ notice: { id, label, undo } });
+    noticeTimer = setTimeout(dismiss, NOTICE_MS);
+    return dismiss;
   }
 
   function effectiveOverview(): EmailOverview | null {
@@ -701,19 +723,19 @@ function createMailbox(serverId: string): EmailMailbox {
     edit: (target: EmailListItem) => EmailListItem,
     change: EmailChange,
     counts?: (overview: EmailOverview) => void,
-  ): void {
+  ): Promise<boolean> {
     const before = item(key);
-    if (!before) return;
+    if (!before) return Promise.resolve(false);
     const entry: PendingEdit = { key, hide: false, edit };
     const countEdit = counts ? editOverview(counts) : null;
     pending.set(entry, null);
     set({ threads: get().threads.map((target) => (target.key === key ? edit(target) : target)) });
     editCached(key, edit);
-    void send(change).then((result) => {
+    return send(change).then((result) => {
       if (countEdit) settleOverview(countEdit, result?.ok === true);
       if (result?.ok) {
         pending.set(entry, listRun);
-        return;
+        return true;
       }
       pending.delete(entry);
       const restore = (target: EmailListItem): EmailListItem => ({
@@ -724,6 +746,7 @@ function createMailbox(serverId: string): EmailMailbox {
       });
       editCached(key, restore);
       set({ threads: get().threads.map((target) => (target.key === key ? restore(target) : target)) });
+      return false;
     });
   }
 
@@ -741,8 +764,7 @@ function createMailbox(serverId: string): EmailMailbox {
     return { entries, saved };
   }
 
-  function restoreItems(entries: readonly PendingEdit[], saved: readonly EmailListItem[]): void {
-    for (const entry of entries) pending.delete(entry);
+  function restoreItems(saved: readonly EmailListItem[]): void {
     const { place, keptUnread, threads: current } = get();
     const shown = newestFirst([...current, ...saved]).filter((candidate) => placeMatches(place, candidate, keptUnread));
     set({ threads: reconciled(current, shown) });
@@ -795,23 +817,29 @@ function createMailbox(serverId: string): EmailMailbox {
   }
 
   function relocate(keys: readonly string[], to: string | null): Relocation {
+    const { place, query } = get();
     const { entries, saved } = hideItems(keys);
-    if (saved.length === 0) return { saved, entries, done: Promise.resolve([]) };
+    const restore = () => {
+      for (const entry of entries) pending.delete(entry);
+      if (get().place === place && get().query === query) restoreItems(saved);
+      else scheduleRefresh();
+    };
+    if (saved.length === 0) return { saved, restore, done: Promise.resolve([]) };
     const counts = editOverview(moveCounts(saved, to, 1));
     const done = holdRefresh(() => moveGroups(groupsOf(saved), to)).then((moved) => {
       settleOverview(counts, moved !== null);
       if (moved === null) {
-        restoreItems(entries, saved);
+        restore();
         return null;
       }
       for (const entry of entries) if (pending.has(entry)) pending.set(entry, listRun);
       return moved;
     });
-    return { saved, entries, done };
+    return { saved, restore, done };
   }
 
   function undoRelocation(relocation: Relocation, to: string | null): void {
-    restoreItems(relocation.entries, relocation.saved);
+    relocation.restore();
     const counts = editOverview(moveCounts(relocation.saved, to, -1));
     void holdRefresh(async () => {
       const moved = await relocation.done;
@@ -823,7 +851,40 @@ function createMailbox(serverId: string): EmailMailbox {
   function relocateWithUndo(keys: readonly string[], to: string | null, message: string): void {
     const relocation = relocate(keys, to);
     if (relocation.saved.length === 0) return;
-    undoToast(message, () => undoRelocation(relocation, to));
+    const dismiss = showNotice(message, () => undoRelocation(relocation, to));
+    void relocation.done.then((moved) => {
+      if (!moved) dismiss();
+    });
+  }
+
+  function setTag(key: string, tagId: string, on: boolean) {
+    const target = item(key);
+    if (!target || target.tagIds.includes(tagId) === on) return;
+    const done = editItem(
+      key,
+      (entry) => {
+        const has = entry.tagIds.includes(tagId);
+        if (on && !has) return { ...entry, tagIds: [...entry.tagIds, tagId] };
+        if (!on && has) return { ...entry, tagIds: entry.tagIds.filter((id) => id !== tagId) };
+        return entry;
+      },
+      {
+        kind: "tags",
+        accountId: target.accountId,
+        refs: [...target.refs],
+        add: on ? [tagId] : [],
+        remove: on ? [] : [tagId],
+      },
+    );
+    const tag = get().overview?.tags.find((entry) => entry.id === tagId);
+    if (on && tag) {
+      const dismiss = showNotice(currentText().t("mobile.email.toast.tagged", { name: tag.name }), () =>
+        setTag(key, tagId, false),
+      );
+      void done.then((ok) => {
+        if (!ok) dismiss();
+      });
+    }
   }
 
   function setFlags(key: string, change: { seen?: boolean; flagged?: boolean }): void {
@@ -837,7 +898,7 @@ function createMailbox(serverId: string): EmailMailbox {
       ...(change.flagged === undefined ? {} : { flagged: change.flagged }),
     };
     const unreadDelta = change.seen === undefined || change.seen !== target.unread ? 0 : change.seen ? -1 : 1;
-    editItem(
+    void editItem(
       key,
       (entry) => ({
         ...entry,
@@ -856,7 +917,7 @@ function createMailbox(serverId: string): EmailMailbox {
     const target = item(key);
     if (!target?.unread) return;
     set({ keptUnread: key });
-    editItem(
+    void editItem(
       key,
       (entry) => ({ ...entry, unread: false }),
       { kind: "flags", accountId: target.accountId, refs: [...target.refs], seen: true },
@@ -950,20 +1011,19 @@ function createMailbox(serverId: string): EmailMailbox {
     const rule = await changeSetting({ kind: "rule-set", accountId, address, folderPath });
     if (!rule?.ok) return;
     const relocation = folderPath === null ? null : relocate(keys, folderPath);
-    const count = relocation?.saved.length ?? 0;
     const undo = () => {
       void changeSetting({ kind: "rule-set", accountId, address, folderPath: previous });
       if (relocation) undoRelocation(relocation, folderPath);
     };
     if (folderPath === null) {
-      undoToast(t("mobile.email.toast.senderInbox", { name }), undo);
+      showNotice(t("mobile.email.toast.senderInbox", { name }), undo);
       return;
     }
-    undoToast(
-      t("mobile.email.toast.senderTo", { name, folder: folderName(accountId, folderPath) }),
-      undo,
-      count > 0 ? t("mobile.email.toast.senderMoved", { count }) : t("mobile.email.toast.senderNew", { address }),
-    );
+    const count = relocation?.saved.length ?? 0;
+    const label = t("mobile.email.toast.senderTo", { name, folder: folderName(accountId, folderPath) });
+    const detail =
+      count > 0 ? t("mobile.email.toast.senderMoved", { count }) : t("mobile.email.toast.senderNew", { address });
+    showNotice([label, detail].join(" · "), undo);
   }
 
   function setPlace(place: EmailPlace): void {
@@ -983,6 +1043,7 @@ function createMailbox(serverId: string): EmailMailbox {
   }
 
   function showSync(): void {
+    if (get().sync !== syncStatus) set({ sync: syncStatus });
     const { t, format } = currentText();
     const visible = retained > 0 && link.sync;
     const loading = new Set<string>();
@@ -1163,28 +1224,7 @@ function createMailbox(serverId: string): EmailMailbox {
       return sendersOf([...byKey.values()]);
     },
     setFlags,
-    setTag(key, tagId, on) {
-      const target = item(key);
-      if (!target || target.tagIds.includes(tagId) === on) return;
-      editItem(
-        key,
-        (entry) => {
-          const has = entry.tagIds.includes(tagId);
-          if (on && !has) return { ...entry, tagIds: [...entry.tagIds, tagId] };
-          if (!on && has) return { ...entry, tagIds: entry.tagIds.filter((id) => id !== tagId) };
-          return entry;
-        },
-        {
-          kind: "tags",
-          accountId: target.accountId,
-          refs: [...target.refs],
-          add: on ? [tagId] : [],
-          remove: on ? [] : [tagId],
-        },
-      );
-      const tag = get().overview?.tags.find((entry) => entry.id === tagId);
-      if (on && tag) toast({ label: currentText().t("mobile.email.toast.tagged", { name: tag.name }) });
-    },
+    setTag,
     move(key, folderPath) {
       const target = item(key);
       if (!target || target.folderPath === folderPath) return;
@@ -1195,7 +1235,14 @@ function createMailbox(serverId: string): EmailMailbox {
       );
     },
     archive(key) {
-      relocateWithUndo([key], null, currentText().t("mobile.email.toast.archived"));
+      const target = item(key);
+      if (!target || get().place.kind === "archive") return;
+      const { t } = currentText();
+      relocateWithUndo(
+        [key],
+        null,
+        t("mobile.email.toast.archived", { subject: target.subject || t("mobile.emailCompose.envelopeNoSubject") }),
+      );
     },
     fileSender(accountId, address, folderPath) {
       void fileSender(accountId, address, folderPath);
@@ -1220,8 +1267,9 @@ function createMailbox(serverId: string): EmailMailbox {
       const name = folderName(accountId, path);
       void changeOverview({ kind: "folder-delete", accountId, path }, (overview) =>
         withoutFolder(overview, accountId, path),
-      );
-      toast({ label: currentText().t("mobile.email.toast.deleted", { name }) });
+      ).then((result) => {
+        if (result?.ok) showNotice(currentText().t("mobile.email.toast.deleted", { name }));
+      });
       const overview = get().overview;
       leaveRemovedPlace((place) => place.kind === "folder" && overview !== null && !placeExists(overview, place));
     },
@@ -1269,8 +1317,9 @@ function createMailbox(serverId: string): EmailMailbox {
       const name = get().overview?.tags.find((tag) => tag.id === tagId)?.name ?? "";
       void changeOverview({ kind: "tag-delete", tagId }, (overview) => {
         overview.tags = overview.tags.filter((tag) => tag.id !== tagId);
+      }).then((result) => {
+        if (result?.ok) showNotice(currentText().t("mobile.email.toast.deleted", { name }));
       });
-      toast({ label: currentText().t("mobile.email.toast.deleted", { name }) });
       leaveRemovedPlace((place) => place.kind === "tag" && place.tagId === tagId);
     },
     reorderTags(tagIds) {

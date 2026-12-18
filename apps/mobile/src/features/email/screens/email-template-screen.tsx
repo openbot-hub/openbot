@@ -257,6 +257,7 @@ function TemplateForm({ serverId, initial }: { serverId: string; initial: EmailT
       />
       <SheetFormField
         label={t("mobile.emailAccounts.template.name")}
+        placeholder={t("mobile.emailAccounts.template.namePlaceholder")}
         value={draft.name}
         onChangeText={(name) => change({ name })}
         editable={!busy}
@@ -293,6 +294,7 @@ function TemplateForm({ serverId, initial }: { serverId: string; initial: EmailT
       />
       <SheetFormField
         label={t("mobile.emailAccounts.template.subject")}
+        placeholder={t("mobile.emailAccounts.template.subjectPlaceholder")}
         value={draft.subject}
         onChangeText={(subject) => change({ subject })}
         editable={!busy}

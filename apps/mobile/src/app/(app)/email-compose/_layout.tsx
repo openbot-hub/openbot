@@ -16,7 +16,8 @@ export default function EmailComposeLayout() {
         <Stack.Screen name="index" options={{ title: t("mobile.emailCompose.title") }} />
         <Stack.Screen name="suggestions" options={{ title: t("mobile.emailCompose.suggestTitle") }} />
         <Stack.Screen name="rewrite" options={{ title: t("mobile.emailCompose.improve") }} />
-        <Stack.Screen name="settings" options={{ title: t("mobile.emailCompose.settings") }} />
+        <Stack.Screen name="dictation-cleanup" options={{ title: t("mobile.emailCompose.cleanupTitle") }} />
+        <Stack.Screen name="dictation-cleanup-model" options={{ title: t("mobile.emailCompose.cleanModel") }} />
         <Stack.Screen name="templates" options={{ title: t("mobile.emailAccounts.templates.title") }} />
         <Stack.Screen name="template" options={{ title: t("mobile.emailAccounts.template.title") }} />
         <Stack.Screen name="signatures" options={{ title: t("mobile.emailAccounts.signatures.title") }} />

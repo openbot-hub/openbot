@@ -28,28 +28,39 @@ export function serverOf(draft: ServerDraft): EmailServer | null {
   return { host, port, security: draft.security };
 }
 
+type ServerProtocol = "imap" | "smtp";
+
+const EXAMPLE_PORTS: Record<ServerProtocol, Record<EmailSecurity, string>> = {
+  imap: { tls: "993", starttls: "143" },
+  smtp: { tls: "465", starttls: "587" },
+};
+
 export function ServerFields({
-  title,
-  hostLabel,
+  protocol,
   value,
   disabled,
   onChange,
 }: {
-  title: string;
-  hostLabel: string;
+  protocol: ServerProtocol;
   value: ServerDraft;
   disabled: boolean;
   onChange: (change: Partial<ServerDraft>) => void;
 }) {
   const { t } = useText();
   const { theme } = useUniwind();
+  const imap = protocol === "imap";
   return (
     <View className="gap-3">
       <Typography type="body-xs" className="px-4 text-grouped-secondary">
-        {title}
+        {imap ? t("mobile.emailAccounts.connect.imap") : t("mobile.emailAccounts.connect.smtp")}
       </Typography>
       <SheetFormField
-        label={hostLabel}
+        label={imap ? t("mobile.emailAccounts.connect.imapHost") : t("mobile.emailAccounts.connect.smtpHost")}
+        placeholder={
+          imap
+            ? t("mobile.emailAccounts.connect.imapHostPlaceholder")
+            : t("mobile.emailAccounts.connect.smtpHostPlaceholder")
+        }
         value={value.host}
         onChangeText={(host) => onChange({ host })}
         editable={!disabled}
@@ -60,6 +71,7 @@ export function ServerFields({
       />
       <SheetFormField
         label={t("mobile.emailAccounts.connect.port")}
+        placeholder={EXAMPLE_PORTS[protocol][value.security]}
         value={value.port}
         onChangeText={(port) => onChange({ port: port.replace(/\D/gu, "") })}
         editable={!disabled}

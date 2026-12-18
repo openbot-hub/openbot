@@ -1,11 +1,13 @@
 import { EMAIL_LIMITS, type EmailAccount, emailDomainOf } from "@openbot/contracts/ipc";
 import { Button, Input, Typography } from "heroui-native";
-import type { PropsWithChildren, ReactNode, RefObject } from "react";
+import { type PropsWithChildren, type ReactNode, type RefObject, useState } from "react";
 import { type TextInputInstance, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { SettingsSection } from "@/features/settings/components/settings-content";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
+import { useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
 import { ChevronDown } from "@/shared/ui/icons";
 import { addressesOf } from "../model/compose-reply";
@@ -14,6 +16,7 @@ const FIELD_INPUT =
   "min-h-12 flex-1 border-0 bg-transparent px-0 py-0 font-sans text-[1rem] shadow-none ios:shadow-none android:[elevation:0] android:focus:border-transparent ios:outline-transparent ios:focus:outline-transparent";
 const FRAMELESS = { boxShadow: "none" } as const;
 const OTHER_ACTION = "other";
+const COPY_ROW_ENTER = FadeIn.duration(200);
 
 export interface ComposeFieldsProps {
   accounts: readonly EmailAccount[];
@@ -34,9 +37,8 @@ export interface ComposeFieldsProps {
   onOther: (text: string | null) => void;
   onTo: (text: string) => void;
   onCc: (text: string) => void;
-  onShowCc: () => void;
   onBcc: (text: string) => void;
-  onShowBcc: () => void;
+  onShowCopies: () => void;
   onReplyAll: () => void;
   onSubject: (text: string) => void;
 }
@@ -55,6 +57,7 @@ function FieldRow({ label, trailing, children }: PropsWithChildren<{ label: stri
 
 function AddressInput({
   label,
+  placeholder,
   value,
   editable,
   autoFocus = false,
@@ -62,13 +65,13 @@ function AddressInput({
   onChangeText,
 }: {
   label: string;
+  placeholder: string;
   value: string;
   editable: boolean;
   autoFocus?: boolean;
   inputRef?: RefObject<TextInputInstance | null>;
   onChangeText: (text: string) => void;
 }) {
-  const { t } = useText();
   return (
     <Input
       ref={inputRef}
@@ -76,7 +79,7 @@ function AddressInput({
       value={value}
       editable={editable}
       autoFocus={autoFocus}
-      placeholder={t("mobile.emailCompose.toPlaceholder")}
+      placeholder={placeholder}
       autoCapitalize="none"
       autoCorrect={false}
       keyboardType="email-address"
@@ -176,53 +179,100 @@ function FromMenu({
 
 function CopyRow({
   label,
-  addLabel,
+  placeholder,
   value,
-  shown,
   editable,
+  revealed,
+  autoFocus,
   onChange,
-  onShow,
 }: {
   label: string;
-  addLabel: string;
+  placeholder: string;
   value: string;
-  shown: boolean;
   editable: boolean;
+  revealed: boolean;
+  autoFocus: boolean;
   onChange: (text: string) => void;
-  onShow: () => void;
 }) {
+  const reducedMotion = useReducedMotion();
   return (
-    <FieldRow label={label}>
-      {shown ? (
+    <Animated.View entering={revealed && !reducedMotion ? COPY_ROW_ENTER : undefined}>
+      <FieldRow label={label}>
         <AddressInput
           label={label}
+          placeholder={placeholder}
           value={value}
           editable={editable}
-          autoFocus={value === ""}
+          autoFocus={autoFocus}
           onChangeText={onChange}
         />
-      ) : (
+      </FieldRow>
+    </Animated.View>
+  );
+}
+
+function ToTrailing({
+  replyAll,
+  replyingAll,
+  copiesHidden,
+  bccAvailable,
+  onReplyAll,
+  onShowCopies,
+}: {
+  replyAll: boolean;
+  replyingAll: boolean;
+  copiesHidden: boolean;
+  bccAvailable: boolean;
+  onReplyAll: () => void;
+  onShowCopies: () => void;
+}) {
+  const { t } = useText();
+  if (!replyAll && !copiesHidden) return null;
+  return (
+    <View className="flex-row items-center">
+      {replyAll ? (
+        <Button
+          size="sm"
+          variant={replyingAll ? "secondary" : "ghost"}
+          className="px-2"
+          accessibilityState={{ selected: replyingAll }}
+          onPress={() => {
+            void haptics.selection();
+            onReplyAll();
+          }}
+        >
+          <Button.Label>{t("mobile.emailCompose.replyAll")}</Button.Label>
+        </Button>
+      ) : null}
+      {copiesHidden ? (
         <Button
           size="sm"
           variant="ghost"
-          className="px-0"
-          isDisabled={!editable}
+          className="px-2"
+          accessibilityLabel={bccAvailable ? t("mobile.emailCompose.addCopies") : t("mobile.emailCompose.addCc")}
           onPress={() => {
             void haptics.selection();
-            onShow();
+            onShowCopies();
           }}
         >
-          <Button.Label>{addLabel}</Button.Label>
+          <Button.Label>{bccAvailable ? t("mobile.emailCompose.copies") : t("mobile.emailCompose.cc")}</Button.Label>
         </Button>
-      )}
-    </FieldRow>
+      ) : null}
+    </View>
   );
 }
 
 export function ComposeFields(props: ComposeFieldsProps) {
   const { t } = useText();
   const { account, other, editable } = props;
+  const [revealed, setRevealed] = useState(false);
   const otherDomain = account?.catchAll ? emailDomainOf(account.address) : null;
+  const bccAvailable = props.bcc !== null;
+  const copiesHidden = !props.ccShown || (bccAvailable && !props.bccShown);
+  const showCopies = () => {
+    setRevealed(true);
+    props.onShowCopies();
+  };
   return (
     <SettingsSection>
       <FieldRow label={t("mobile.emailCompose.from")}>
@@ -235,7 +285,11 @@ export function ComposeFields(props: ComposeFieldsProps) {
             value={other}
             editable={editable}
             autoFocus
-            placeholder={otherDomain ? `name@${otherDomain}` : t("mobile.emailCompose.toPlaceholder")}
+            placeholder={
+              otherDomain
+                ? t("mobile.emailCompose.otherPlaceholder", { domain: otherDomain })
+                : t("mobile.emailCompose.toPlaceholder")
+            }
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="email-address"
@@ -250,52 +304,53 @@ export function ComposeFields(props: ComposeFieldsProps) {
       <FieldRow
         label={t("mobile.emailCompose.to")}
         trailing={
-          props.replyAll.length > 0 && editable ? (
-            <Button
-              size="sm"
-              variant={props.replyingAll ? "secondary" : "ghost"}
-              accessibilityState={{ selected: props.replyingAll }}
-              onPress={() => {
-                void haptics.selection();
-                props.onReplyAll();
-              }}
-            >
-              <Button.Label>{t("mobile.emailCompose.replyAll")}</Button.Label>
-            </Button>
+          editable ? (
+            <ToTrailing
+              replyAll={props.replyAll.length > 0}
+              replyingAll={props.replyingAll}
+              copiesHidden={copiesHidden}
+              bccAvailable={bccAvailable}
+              onReplyAll={props.onReplyAll}
+              onShowCopies={showCopies}
+            />
           ) : null
         }
       >
         <AddressInput
           label={t("mobile.emailCompose.to")}
+          placeholder={t("mobile.emailCompose.toPlaceholder")}
           value={props.to}
           editable={editable}
           inputRef={props.toInput}
           onChangeText={props.onTo}
         />
       </FieldRow>
-      <CopyRow
-        label={t("mobile.emailCompose.cc")}
-        addLabel={t("mobile.emailCompose.addCc")}
-        value={props.cc}
-        shown={props.ccShown}
-        editable={editable}
-        onChange={props.onCc}
-        onShow={props.onShowCc}
-      />
-      {props.bcc === null ? null : (
+      {props.ccShown ? (
+        <CopyRow
+          label={t("mobile.emailCompose.cc")}
+          placeholder={t("mobile.emailCompose.ccPlaceholder")}
+          value={props.cc}
+          editable={editable}
+          revealed={revealed}
+          autoFocus={revealed && props.cc === ""}
+          onChange={props.onCc}
+        />
+      ) : null}
+      {props.bcc !== null && props.bccShown ? (
         <CopyRow
           label={t("mobile.emailCompose.bcc")}
-          addLabel={t("mobile.emailCompose.addBcc")}
+          placeholder={t("mobile.emailCompose.bccPlaceholder")}
           value={props.bcc}
-          shown={props.bccShown}
           editable={editable}
+          revealed={revealed}
+          autoFocus={false}
           onChange={props.onBcc}
-          onShow={props.onShowBcc}
         />
-      )}
+      ) : null}
       <FieldRow label={t("mobile.emailCompose.subject")}>
         <Input
           accessibilityLabel={t("mobile.emailCompose.subject")}
+          placeholder={t("mobile.emailCompose.subjectPlaceholder")}
           value={props.subject}
           editable={editable}
           maxLength={EMAIL_LIMITS.subject}

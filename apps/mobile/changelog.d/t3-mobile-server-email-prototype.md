@@ -8,3 +8,13 @@
   templates and signatures, get suggested replies, and dictate. Owners and admins can connect,
   rename and remove email accounts and edit their aliases. The server must have email (OpenBot with
   email on the server).
+- Swipe left on a message for More and Archive. To mark a message as read or unread, tap More.
+  A full left swipe archives the message. In Archive, a left swipe shows only More.
+- The mail header now shows Undo when you archive or move mail, add a tag, or change a sender rule.
+  You can also use Undo after you scroll down.
+
+### Fixed
+
+- A right swipe on a closed mail row no longer blocks the Back gesture.
+- When you remove a message, the next row moves up. The mailbox title used to move down.
+- The envelope beside the send status stays in view. It used to bounce past the edge of the line.

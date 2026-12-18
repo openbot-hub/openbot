@@ -12,11 +12,12 @@ import {
 } from "@openbot/contracts/ipc";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useIsFocused } from "expo-router";
+import { usePreventRemove } from "expo-router/react-navigation";
 import { Button, TextArea, Typography, useToast } from "heroui-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, type TextInputInstance, View } from "react-native";
+import { Alert, Keyboard, type TextInputInstance, View } from "react-native";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import Animated, { LinearTransition, useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { usePictureUri } from "@/features/email/accounts/email-pictures";
@@ -25,13 +26,14 @@ import { useEmailAccess } from "@/features/email/hooks/use-email-access";
 import { useEmailHost } from "@/features/email/hooks/use-email-host";
 import { refreshEmailOverview, useEmailOverview } from "@/features/email/hooks/use-email-overview";
 import { useEmailTemplates } from "@/features/email/hooks/use-email-templates";
+import { nextSendId, startFlight, type WindowRect } from "@/features/email/model/send-status";
 import { GLASS_CAPSULE_HEIGHT } from "@/shared/components/glass-capsule";
 import { SheetCloseAction } from "@/shared/components/sheet-close-action";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { haptics } from "@/shared/lib/haptics";
+import { useReducedMotion } from "@/shared/lib/motion";
 import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
-import { useDiscardGuard } from "@/shared/lib/use-discard-guard";
 import { useComposeDictation } from "../hooks/use-compose-dictation";
 import { useComposeFiles } from "../hooks/use-compose-files";
 import { useOpenFocus } from "../hooks/use-open-focus";
@@ -66,6 +68,7 @@ import { ComposeFields } from "./compose-fields";
 import { ComposeFileList } from "./compose-file-list";
 import { ComposeSendAction } from "./compose-send-action";
 import { ComposeTools } from "./compose-tools";
+import { ComposeWrap } from "./compose-wrap";
 
 interface Rewritten {
   before: string;
@@ -80,12 +83,12 @@ const STATUS_KEYS = {
 
 const NO_ACCOUNTS: EmailAccount[] = [];
 
-type ComposePage = "templates" | "signatures" | "settings" | "suggestions" | "rewrite";
+type ComposePage = "templates" | "signatures" | "cleanup" | "suggestions" | "rewrite";
 
 function openComposePage(page: ComposePage, serverId: string): void {
   if (page === "templates") router.push({ pathname: "/email-compose/templates", params: { serverId } });
   else if (page === "signatures") router.push({ pathname: "/email-compose/signatures", params: { serverId } });
-  else if (page === "settings") router.push({ pathname: "/email-compose/settings", params: { serverId } });
+  else if (page === "cleanup") router.push({ pathname: "/email-compose/dictation-cleanup", params: { serverId } });
   else if (page === "suggestions") router.push({ pathname: "/email-compose/suggestions", params: { serverId } });
   else router.push({ pathname: "/email-compose/rewrite", params: { serverId } });
 }
@@ -106,8 +109,18 @@ function titleKey(source: ComposeSource) {
 
 const TOOLBAR_KEYBOARD_GAP = 8;
 const FRAMELESS = { boxShadow: "none" } as const;
+const FIELDS_TRANSITION = LinearTransition.duration(200);
+const REVEAL_MS = 260;
 
-export function ComposeEditor({ source }: { source: ComposeSource }) {
+export function ComposeEditor({
+  source,
+  opened,
+  reopened,
+}: {
+  source: ComposeSource;
+  opened: boolean;
+  reopened: boolean;
+}) {
   const insets = useSafeAreaInsets();
   const { height: keyboardHeight } = useReanimatedKeyboardAnimation();
   const keyboardGap = isAndroid ? insets.bottom + 8 : Math.max(insets.bottom - 8, 12);
@@ -140,6 +153,11 @@ export function ComposeEditor({ source }: { source: ComposeSource }) {
   const [bccShown, setBccShown] = useState(initial.bccShown);
   const [checked, setChecked] = useState(false);
   const [previewShown, setPreviewShown] = useState(true);
+  const [revealingCopies, setRevealingCopies] = useState(false);
+  const [wrapping, setWrapping] = useState<{ recipient: string; subject: string } | null>(null);
+  const [handedOver, setHandedOver] = useState(false);
+  const queuedSend = useRef<((rect: WindowRect | null) => void) | null>(null);
+  const reducedMotion = useReducedMotion();
   const toInput = useRef<TextInputInstance>(null);
   const bodyInput = useRef<TextInputInstance>(null);
   const [subject, setSubject] = useState(initial.subject);
@@ -290,8 +308,61 @@ export function ComposeEditor({ source }: { source: ComposeSource }) {
   }, []);
 
   const typed = body.trim() !== "" || (compose && (to.trim() !== "" || subject.trim() !== ""));
-  useDiscardGuard((typed && !drafts) || files.attached.length > 0 || files.busy, {
-    leaving: () => leaving.current,
+  const openedKey = useRef(contentKey);
+  const changed = reopened || contentKey !== openedKey.current;
+  const unsaved = files.attached.length > 0 || files.busy || (typed && (!drafts || changed));
+  const [released, setReleased] = useState(false);
+  const stopEditing = () => {
+    leaving.current = true;
+    if (dictation.listening) dictation.stop();
+  };
+  const discardEmail = () => {
+    stopEditing();
+    saverRef.current?.discard();
+  };
+  const keepDraft = () => {
+    stopEditing();
+    const latest = contentRef.current;
+    if (!latest) return;
+    saverRef.current?.save(latest);
+    saverRef.current?.flush();
+  };
+  const askToLeave = (leave: () => void) => {
+    void haptics.notification("warning");
+    const cancel = { text: t("common.cancel"), style: "cancel" as const };
+    const discardButton = {
+      text: t("mobile.emailCompose.discard"),
+      style: "destructive" as const,
+      onPress: () => {
+        discardEmail();
+        leave();
+      },
+    };
+    if (!drafts) {
+      Alert.alert(t("mobile.emailCompose.discardTitle"), t("mobile.emailCompose.discardBody"), [cancel, discardButton]);
+      return;
+    }
+    const saveButton = {
+      text: t("mobile.emailCompose.saveDraft"),
+      onPress: () => {
+        keepDraft();
+        leave();
+      },
+    };
+    Alert.alert(
+      t("mobile.emailCompose.saveDraftTitle"),
+      t("mobile.emailCompose.saveDraftBody"),
+      isAndroid ? [cancel, discardButton, saveButton] : [saveButton, discardButton, cancel],
+    );
+  };
+  usePreventRemove(unsaved && !released, ({ repeat }) => {
+    if (queuedSend.current) return;
+    const leave = () => {
+      setReleased(true);
+      repeat();
+    };
+    if (leaving.current) leave();
+    else askToLeave(leave);
   });
 
   const suggestCache = useRef(new Map<string, readonly EmailSuggestedReply[]>());
@@ -427,33 +498,37 @@ export function ComposeEditor({ source }: { source: ComposeSource }) {
     };
     const draft = saverRef.current?.detach() ?? Promise.resolve(null);
     leaving.current = true;
-    queueEmailSend({
-      host,
-      input,
-      draft,
-      toast,
-      onSent: () => void refreshEmailOverview(queryClient, queryScope, serverId),
-      restore: (saved) => reopenCompose({ ...source, savedDraft: saved, initial: snapshot }),
-    });
-    router.back();
-  };
-
-  const discard = () => {
-    const leave = () => {
-      leaving.current = true;
-      if (dictation.listening) dictation.stop();
-      saverRef.current?.discard();
+    const id = nextSendId();
+    const recipient = toList[0] ?? "";
+    const dispatch = (rect: WindowRect | null) => {
+      if (rect) startFlight({ id, serverId, from: rect, recipient, subject: input.subject });
+      queueEmailSend({
+        id,
+        serverId,
+        host,
+        input,
+        draft,
+        toast,
+        onSent: () => void refreshEmailOverview(queryClient, queryScope, serverId),
+        restore: (saved) => reopenCompose({ ...source, savedDraft: saved, initial: snapshot }),
+      });
       router.back();
     };
-    if (!typed && files.attached.length === 0 && !source.savedDraft) {
-      leave();
+    if (dictation.listening) dictation.stop();
+    if (reducedMotion) {
+      dispatch(null);
       return;
     }
-    void haptics.notification("warning");
-    Alert.alert(t("mobile.emailCompose.discardTitle"), t("mobile.emailCompose.discardBody"), [
-      { text: t("common.cancel"), style: "cancel" },
-      { text: t("mobile.emailCompose.discard"), style: "destructive", onPress: leave },
-    ]);
+    Keyboard.dismiss();
+    queuedSend.current = dispatch;
+    setWrapping({ recipient, subject: input.subject });
+  };
+  const wrapped = (rect: WindowRect | null) => {
+    const dispatch = queuedSend.current;
+    queuedSend.current = null;
+    if (!dispatch) return;
+    setHandedOver(true);
+    dispatch(rect);
   };
 
   const pickFrom = (entry: EmailAccount, address: string) => {
@@ -464,6 +539,23 @@ export function ComposeEditor({ source }: { source: ComposeSource }) {
   const changeOther = (next: string | null) => {
     if (next !== null && catchAllAccount && catchAllAccount.id !== accountId) setAccountId(catchAllAccount.id);
     setOther(next);
+  };
+  useEffect(() => {
+    if (!revealingCopies) return;
+    const settle = setTimeout(() => setRevealingCopies(false), REVEAL_MS);
+    return () => clearTimeout(settle);
+  }, [revealingCopies]);
+  const showCopies = () => {
+    const show = () => {
+      setCcShown(true);
+      if (access.bcc) setBccShown(true);
+    };
+    if (reducedMotion) {
+      show();
+      return;
+    }
+    setRevealingCopies(true);
+    requestAnimationFrame(show);
   };
   const toggleReplyAll = () => {
     if (replyingAll) {
@@ -491,7 +583,7 @@ export function ComposeEditor({ source }: { source: ComposeSource }) {
     setChecked(false);
     apply(value);
   };
-  useOpenFocus(() => {
+  useOpenFocus(opened, () => {
     if (!source.editable) return null;
     if (compose && initial.to.trim() === "") return toInput.current ? { input: toInput.current, caret: null } : null;
     return bodyInput.current
@@ -529,11 +621,12 @@ export function ComposeEditor({ source }: { source: ComposeSource }) {
         <Stack.Screen options={{ title: t(titleKey(source)) }} />
         <SheetCloseAction
           onPress={() => {
+            if (wrapping) return;
             void haptics.impact("soft");
             router.back();
           }}
         />
-        <ComposeSendAction canSend={canSend} onSend={send} />
+        <ComposeSendAction canSend={canSend && wrapping === null} onSend={send} />
         {!source.editable ? (
           <Typography.Paragraph className="px-1 text-grouped-secondary">
             {t("mobile.emailCompose.notEditable")}
@@ -564,81 +657,87 @@ export function ComposeEditor({ source }: { source: ComposeSource }) {
           }}
           onTo={edited(setTo)}
           onCc={edited(setCc)}
-          onShowCc={() => setCcShown(true)}
           onBcc={edited(setBcc)}
-          onShowBcc={() => setBccShown(true)}
+          onShowCopies={showCopies}
           onReplyAll={toggleReplyAll}
           onSubject={setSubject}
         />
-        {errors.map((error) => (
-          <Typography.Paragraph key={error} type="body-xs" accessibilityRole="alert" className="px-1 text-danger-text">
-            {error}
-          </Typography.Paragraph>
-        ))}
-        {templateName !== null || signatureName !== null ? (
-          <Typography type="body-xs" className="px-1 text-grouped-secondary">
-            {t("mobile.emailCompose.styleLine", {
-              template: templateName ?? t("mobile.emailCompose.templateNone"),
-              signature: signatureName ?? t("mobile.emailCompose.signatureNone"),
-            })}
-          </Typography>
-        ) : null}
-        <TextArea
-          ref={bodyInput}
-          accessibilityLabel={t("mobile.emailCompose.message")}
-          placeholder={t("mobile.emailCompose.placeholder")}
-          value={text}
-          editable={source.editable && !busy}
-          maxLength={EMAIL_LIMITS.text}
-          variant="primary"
-          background={null}
-          style={FRAMELESS}
-          className="min-h-56 rounded-2xl border-0 bg-grouped px-4 py-3 font-sans text-body shadow-none android:[elevation:0] ios:outline-transparent ios:focus:outline-transparent"
-          onChangeText={setText}
-        />
-        {previewStyle || previewCard ? (
-          <View className="gap-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              className="self-start px-1"
-              accessibilityState={{ expanded: previewShown }}
-              onPress={() => {
-                void haptics.selection();
-                setPreviewShown((shown) => !shown);
-              }}
+        <Animated.View layout={revealingCopies ? FIELDS_TRANSITION : undefined} className="gap-4">
+          {errors.map((error) => (
+            <Typography.Paragraph
+              key={error}
+              type="body-xs"
+              accessibilityRole="alert"
+              className="px-1 text-danger-text"
             >
-              <Button.Label>
-                {previewShown ? t("mobile.emailCompose.previewHide") : t("mobile.emailCompose.previewShow")}
-              </Button.Label>
-            </Button>
-            {previewShown && previewStyle ? (
-              <EmailTemplatePreview
-                style={previewStyle}
-                subject={subject}
-                text={text}
-                logoUri={logoUri}
-                pictureUri={pictureUri}
-                card={previewCard}
-                label={t("mobile.emailCompose.preview")}
-              />
-            ) : previewShown && previewCard ? (
-              <EmailCardPreview
-                subject={subject}
-                text={text}
-                card={previewCard}
-                label={t("mobile.emailCompose.preview")}
-              />
-            ) : null}
-          </View>
-        ) : null}
-        <ComposeFileList attached={files.attached} uploads={files.uploads} disabled={busy} onRemove={files.remove} />
-        {statusText ? (
-          <Typography type="body-xs" accessibilityLiveRegion="polite" className="px-1 text-grouped-secondary">
-            {statusText}
-          </Typography>
-        ) : null}
-        <View style={{ height: toolbarClearance }} />
+              {error}
+            </Typography.Paragraph>
+          ))}
+          {templateName !== null || signatureName !== null ? (
+            <Typography type="body-xs" className="px-1 text-grouped-secondary">
+              {t("mobile.emailCompose.styleLine", {
+                template: templateName ?? t("mobile.emailCompose.templateNone"),
+                signature: signatureName ?? t("mobile.emailCompose.signatureNone"),
+              })}
+            </Typography>
+          ) : null}
+          <TextArea
+            ref={bodyInput}
+            accessibilityLabel={t("mobile.emailCompose.message")}
+            placeholder={t("mobile.emailCompose.placeholder")}
+            value={text}
+            editable={source.editable && !busy}
+            maxLength={EMAIL_LIMITS.text}
+            variant="primary"
+            background={null}
+            style={FRAMELESS}
+            className="min-h-56 rounded-2xl border-0 bg-grouped px-4 py-3 font-sans text-body shadow-none android:[elevation:0] ios:outline-transparent ios:focus:outline-transparent"
+            onChangeText={setText}
+          />
+          {previewStyle || previewCard ? (
+            <View className="gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="self-start px-1"
+                accessibilityState={{ expanded: previewShown }}
+                onPress={() => {
+                  void haptics.selection();
+                  setPreviewShown((shown) => !shown);
+                }}
+              >
+                <Button.Label>
+                  {previewShown ? t("mobile.emailCompose.previewHide") : t("mobile.emailCompose.previewShow")}
+                </Button.Label>
+              </Button>
+              {previewShown && previewStyle ? (
+                <EmailTemplatePreview
+                  style={previewStyle}
+                  subject={subject}
+                  text={text}
+                  logoUri={logoUri}
+                  pictureUri={pictureUri}
+                  card={previewCard}
+                  label={t("mobile.emailCompose.preview")}
+                />
+              ) : previewShown && previewCard ? (
+                <EmailCardPreview
+                  subject={subject}
+                  text={text}
+                  card={previewCard}
+                  label={t("mobile.emailCompose.preview")}
+                />
+              ) : null}
+            </View>
+          ) : null}
+          <ComposeFileList attached={files.attached} uploads={files.uploads} disabled={busy} onRemove={files.remove} />
+          {statusText ? (
+            <Typography type="body-xs" accessibilityLiveRegion="polite" className="px-1 text-grouped-secondary">
+              {statusText}
+            </Typography>
+          ) : null}
+          <View style={{ height: toolbarClearance }} />
+        </Animated.View>
       </SheetScrollView>
       {source.editable ? (
         <Animated.View
@@ -680,10 +779,17 @@ export function ComposeEditor({ source }: { source: ComposeSource }) {
             }
             dictation={dictation}
             disabled={host === null}
-            onSettings={() => pushPage("settings")}
-            onDiscard={discard}
+            onCleanup={() => pushPage("cleanup")}
           />
         </Animated.View>
+      ) : null}
+      {wrapping ? (
+        <ComposeWrap
+          recipient={wrapping.recipient}
+          subject={wrapping.subject}
+          handedOver={handedOver}
+          onWrapped={wrapped}
+        />
       ) : null}
     </View>
   );

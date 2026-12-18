@@ -3,16 +3,19 @@ import { Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { SenderAvatar } from "@/features/email/components/email-marks";
+import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
+import { SenderPicture } from "@/features/email/components/email-marks";
 import {
   type EmailThreadFile,
   emailFullTime,
   keyedParagraphs,
   messageFiles,
+  type SenderPictures,
   senderName,
   snippetOf,
 } from "@/features/email/model/email-model";
 import { haptics } from "@/shared/lib/haptics";
+import { useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
 import { lineDirectionStyle } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
@@ -20,6 +23,17 @@ import { ChevronsUpDown, Download, FileText } from "@/shared/ui/icons";
 
 const FOLD_KEEPS_FIRST = 1;
 const FOLD_KEEPS_LAST = 2;
+const OPEN_MS = 240;
+const CARD_LAYOUT = LinearTransition.duration(OPEN_MS);
+const PART_IN = FadeIn.duration(OPEN_MS);
+const PART_OUT = FadeOut.duration(OPEN_MS / 2);
+
+function useCardMotion() {
+  const reduced = useReducedMotion();
+  return reduced
+    ? { layout: undefined, entering: undefined, exiting: undefined }
+    : { layout: CARD_LAYOUT, entering: PART_IN, exiting: PART_OUT };
+}
 
 function peopleText(people: readonly EmailPerson[]): string {
   return people.map((person) => senderName(person)).join(", ");
@@ -94,15 +108,18 @@ export function EmailMessageCard({
   message,
   collapsed,
   canSave,
+  pictures,
   onSave,
 }: {
   message: EmailMessage;
   collapsed: boolean;
   canSave: boolean;
+  pictures: SenderPictures;
   onSave: (file: EmailThreadFile) => Promise<void>;
 }) {
   const { t, format } = useText();
   const accent = String(useThemeColor("accent"));
+  const motion = useCardMotion();
   const [open, setOpen] = useState(!collapsed);
   const [details, setDetails] = useState(false);
   const name = senderName(message.from);
@@ -110,7 +127,7 @@ export function EmailMessageCard({
   const recipients = peopleText([...message.to, ...message.cc]);
   const head = (
     <View className="flex-row items-start gap-3">
-      <SenderAvatar person={message.from} size={36} />
+      <SenderPicture person={message.from} pictures={pictures(message.from.address)} size={36} />
       <View className="min-w-0 flex-1">
         <Typography.Paragraph numberOfLines={1} className="font-semibold" style={typeScale.preview}>
           {name}
@@ -129,7 +146,11 @@ export function EmailMessageCard({
     </View>
   );
   return (
-    <View className="mx-4 gap-3 rounded-grouped bg-grouped px-3.5 py-3">
+    <Animated.View
+      entering={motion.entering}
+      layout={motion.layout}
+      className="mx-4 gap-3 overflow-hidden rounded-grouped bg-grouped px-3.5 py-3"
+    >
       {collapsed ? (
         <Pressable
           accessibilityRole="button"
@@ -146,7 +167,7 @@ export function EmailMessageCard({
         head
       )}
       {open ? (
-        <>
+        <Animated.View entering={motion.entering} exiting={motion.exiting} layout={motion.layout} className="gap-3">
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded: details }}
@@ -159,7 +180,7 @@ export function EmailMessageCard({
             </Typography.Paragraph>
           </Pressable>
           {details ? (
-            <View className="gap-1">
+            <Animated.View entering={motion.entering} exiting={motion.exiting} className="gap-1">
               <DetailLine label={t("mobile.email.thread.from")} value={`${name} <${message.from.address}>`} />
               <DetailLine
                 label={t("mobile.email.thread.toLabel")}
@@ -169,89 +190,101 @@ export function EmailMessageCard({
                 label={t("mobile.email.thread.cc")}
                 value={message.cc.map((person) => `${senderName(person)} <${person.address}>`).join(", ")}
               />
-            </View>
+            </Animated.View>
           ) : null}
-          {message.template ? (
-            <Typography.Paragraph className="text-muted" style={typeScale.small}>
-              {t("mobile.email.thread.designPlain")}
-            </Typography.Paragraph>
-          ) : null}
-          <View className="gap-3">
-            {keyedParagraphs(message.text).map((paragraph) => (
-              <Typography.Paragraph
-                key={paragraph.key}
-                selectable
-                style={[typeScale.body, lineDirectionStyle(paragraph.text)]}
-              >
-                {paragraph.text}
+          <Animated.View layout={motion.layout} className="gap-3">
+            {message.template ? (
+              <Typography.Paragraph className="text-muted" style={typeScale.small}>
+                {t("mobile.email.thread.designPlain")}
               </Typography.Paragraph>
-            ))}
-          </View>
-          {message.truncated ? (
-            <Typography.Paragraph className="text-muted" style={typeScale.caption}>
-              {t("mobile.email.thread.truncated")}
-            </Typography.Paragraph>
-          ) : null}
-          {files.length > 0 ? (
-            <View className="gap-2" accessibilityLabel={t("mobile.email.thread.attachments")}>
-              {files.map((file) => (
-                <FileRow key={file.key} file={file} canSave={canSave} onSave={onSave} />
+            ) : null}
+            <View className="gap-3">
+              {keyedParagraphs(message.text).map((paragraph) => (
+                <Typography.Paragraph
+                  key={paragraph.key}
+                  selectable
+                  style={[typeScale.body, lineDirectionStyle(paragraph.text)]}
+                >
+                  {paragraph.text}
+                </Typography.Paragraph>
               ))}
             </View>
-          ) : null}
-        </>
+            {message.truncated ? (
+              <Typography.Paragraph className="text-muted" style={typeScale.caption}>
+                {t("mobile.email.thread.truncated")}
+              </Typography.Paragraph>
+            ) : null}
+            {files.length > 0 ? (
+              <View className="gap-2" accessibilityLabel={t("mobile.email.thread.attachments")}>
+                {files.map((file) => (
+                  <FileRow key={file.key} file={file} canSave={canSave} onSave={onSave} />
+                ))}
+              </View>
+            ) : null}
+          </Animated.View>
+        </Animated.View>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 
 export function EmailThreadMessages({
   messages,
   canSave,
+  pictures,
   onSave,
 }: {
   messages: EmailMessage[];
   canSave: boolean;
+  pictures: SenderPictures;
   onSave: (file: EmailThreadFile) => Promise<void>;
 }) {
   const { t } = useText();
   const muted = String(useThemeColor("muted"));
+  const motion = useCardMotion();
   const [unfolded, setUnfolded] = useState(false);
   const hidden = messages.length - FOLD_KEEPS_FIRST - FOLD_KEEPS_LAST;
   const folded = !unfolded && hidden > 1;
   return (
-    <View className="gap-3">
-      {messages.map((message, index) => {
-        const shown = !folded || index < FOLD_KEEPS_FIRST || index >= messages.length - FOLD_KEEPS_LAST;
-        return (
-          <View key={`${message.ref.folderPath}\u001f${message.ref.uid}`} className="gap-3">
-            {folded && index === FOLD_KEEPS_FIRST ? (
-              <Pressable
-                accessibilityRole="button"
-                className="mx-4 flex-row items-center justify-center gap-2 rounded-xl bg-control py-2.5"
-                style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-                onPress={() => {
-                  void haptics.selection();
-                  setUnfolded(true);
-                }}
-              >
-                <ChevronsUpDown size={16} color={muted} />
-                <Typography.Paragraph className="font-medium text-muted" style={typeScale.caption}>
-                  {t("mobile.email.thread.earlier", { count: hidden })}
-                </Typography.Paragraph>
-              </Pressable>
-            ) : null}
-            {shown ? (
-              <EmailMessageCard
-                message={message}
-                collapsed={index < messages.length - 1}
-                canSave={canSave}
-                onSave={onSave}
-              />
-            ) : null}
-          </View>
-        );
-      })}
-    </View>
+    <LayoutAnimationConfig skipEntering>
+      <View className="gap-3">
+        {messages.map((message, index) => {
+          const shown = !folded || index < FOLD_KEEPS_FIRST || index >= messages.length - FOLD_KEEPS_LAST;
+          return (
+            <Animated.View
+              key={`${message.ref.folderPath}\u001f${message.ref.uid}`}
+              layout={motion.layout}
+              className="gap-3"
+            >
+              {folded && index === FOLD_KEEPS_FIRST ? (
+                <Pressable
+                  accessibilityRole="button"
+                  className="mx-4 flex-row items-center justify-center gap-2 rounded-xl bg-control py-2.5"
+                  style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+                  onPress={() => {
+                    void haptics.selection();
+                    setUnfolded(true);
+                  }}
+                >
+                  <ChevronsUpDown size={16} color={muted} />
+                  <Typography.Paragraph className="font-medium text-muted" style={typeScale.caption}>
+                    {t("mobile.email.thread.earlier", { count: hidden })}
+                  </Typography.Paragraph>
+                </Pressable>
+              ) : null}
+              {shown ? (
+                <EmailMessageCard
+                  message={message}
+                  collapsed={index < messages.length - 1}
+                  canSave={canSave}
+                  pictures={pictures}
+                  onSave={onSave}
+                />
+              ) : null}
+            </Animated.View>
+          );
+        })}
+      </View>
+    </LayoutAnimationConfig>
   );
 }

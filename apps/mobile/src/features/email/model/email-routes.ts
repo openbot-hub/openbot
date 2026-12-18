@@ -79,3 +79,7 @@ export function openTemplates(serverId: string): void {
 export function openSignatures(serverId: string): void {
   router.push({ pathname: "/email-mailboxes/signatures", params: { serverId } });
 }
+
+export function openSenderFilter(serverId: string): void {
+  router.push({ pathname: "/email-mailboxes/from", params: { serverId } });
+}

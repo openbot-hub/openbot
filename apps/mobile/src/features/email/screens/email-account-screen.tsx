@@ -211,6 +211,7 @@ function AccountForm({ serverId, account }: { serverId: string; account: EmailAc
       />
       <SheetFormField
         label={t("mobile.emailAccounts.account.name")}
+        placeholder={t("mobile.emailAccounts.account.namePlaceholder")}
         hint={t("mobile.emailAccounts.account.nameHint", { address: account.address })}
         value={draft.name}
         onChangeText={(name) => setDraft((current) => ({ ...current, name }))}

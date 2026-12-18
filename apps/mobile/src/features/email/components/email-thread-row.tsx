@@ -3,19 +3,22 @@ import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { memo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
-import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useCSSVariable, useUniwind } from "uniwind";
-import { HueDot, TagChip } from "@/features/email/components/email-marks";
-import { type EmailListItem, emailRowTime, senderName } from "@/features/email/model/email-model";
+import { HueDot, SenderPicture, TagChip } from "@/features/email/components/email-marks";
+import { type EmailListItem, emailRowTime, type SenderPictures, senderName } from "@/features/email/model/email-model";
+import { useAppDrawer } from "@/features/servers/components/app-drawer-shell";
 import { type MenuAction, type MenuComponentRef, MenuView } from "@/shared/components/menu-view";
+import { SwipeActionRow } from "@/shared/components/swipe-action-row";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
-import { END_X, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
+import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
-import { Archive, ChevronRight, Ellipsis, Mail, MailOpen, type OpenBotIcon, Paperclip, Star } from "@/shared/ui/icons";
+import { Archive, ChevronRight, Ellipsis, Paperclip, Star } from "@/shared/ui/icons";
 
-const ACTION_WIDTH = 76;
+const PICTURE_SIZE = 40;
+const PICTURE_TOP = 2;
+const UNREAD_DOT = 10;
 
 export interface EmailThreadRowProps {
   item: EmailListItem;
@@ -23,6 +26,8 @@ export interface EmailThreadRowProps {
   accountAddress: string | null;
   tags: EmailTag[];
   draft: boolean;
+  canArchive: boolean;
+  pictures: SenderPictures;
   width: number | undefined;
   actions: MenuAction[];
   onOpen: (item: EmailListItem) => void;
@@ -36,6 +41,8 @@ export const EmailThreadRow = memo(
     previous.accountHue === next.accountHue &&
     previous.accountAddress === next.accountAddress &&
     previous.draft === next.draft &&
+    previous.canArchive === next.canArchive &&
+    previous.pictures === next.pictures &&
     previous.width === next.width &&
     previous.onOpen === next.onOpen &&
     previous.onAction === next.onAction &&
@@ -44,49 +51,14 @@ export const EmailThreadRow = memo(
     JSON.stringify(previous.actions) === JSON.stringify(next.actions),
 );
 
-function SwipeAction({
-  label,
-  icon: Icon,
-  background,
-  foreground,
-  onPress,
-}: {
-  label: string;
-  icon: OpenBotIcon;
-  background: string;
-  foreground: string;
-  onPress?: () => void;
-}) {
-  const content = (
-    <View
-      className="flex-1 items-center justify-center gap-1"
-      style={{ width: ACTION_WIDTH, backgroundColor: background }}
-    >
-      <Icon color={foreground} size={20} />
-      <Typography.Paragraph type="body-xs" weight="semibold" style={{ color: foreground }}>
-        {label}
-      </Typography.Paragraph>
-    </View>
-  );
-  if (!onPress) return content;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })}
-    >
-      {content}
-    </Pressable>
-  );
-}
-
 function EmailThreadRowContent({
   item,
   accountHue,
   accountAddress,
   tags,
   draft,
+  canArchive,
+  pictures,
   width,
   actions,
   onOpen,
@@ -94,31 +66,22 @@ function EmailThreadRowContent({
 }: EmailThreadRowProps) {
   const { t, format } = useText();
   const { theme } = useUniwind();
-  const swipeable = useRef<SwipeableMethods>(null);
+  const { openingGesture } = useAppDrawer();
   const menuRef = useRef<MenuComponentRef | null>(null);
   const [measured, setMeasured] = useState<number>();
   const rowWidth = width ?? measured;
-  const [accent, accentForeground, foreground, muted, background] = useThemeColor([
+  const [accent, accentForeground, foreground, muted] = useThemeColor([
     "accent",
     "accent-foreground",
     "foreground",
     "muted",
-    "background",
   ]);
   const [control, warning, sheet] = useCSSVariable(["--openbot-bg-control", "--openbot-warning", "--openbot-bg-sheet"]);
   const name = senderName(item.from);
   const time = emailRowTime(item.at, format);
-  const run = (id: string) => {
-    swipeable.current?.close();
-    onAction(item, id);
-  };
-  const toggleRead = () => {
-    void haptics.selection();
-    run(item.unread ? "read" : "unread");
-  };
-  const archive = () => {
-    void haptics.impact("light");
-    run("archive");
+  const archive = (withHaptic: boolean) => {
+    if (withHaptic) void haptics.impact("light");
+    onAction(item, "archive");
   };
   const colorScheme = theme === "dark" ? ("dark" as const) : ("light" as const);
   const label = [
@@ -137,37 +100,6 @@ function EmailThreadRowContent({
     .filter((part): part is string => Boolean(part))
     .join(", ");
 
-  const renderLeading = () => (
-    <SwipeAction
-      label={item.unread ? t("mobile.email.swipe.read") : t("mobile.email.swipe.unread")}
-      icon={item.unread ? MailOpen : Mail}
-      background={String(accent)}
-      foreground={String(accentForeground)}
-      onPress={toggleRead}
-    />
-  );
-  const renderTrailing = () => (
-    <View className="flex-row">
-      <MenuView colorScheme={colorScheme} actions={actions} onPressAction={(event) => run(event.nativeEvent.event)}>
-        <View accessible accessibilityRole="button" accessibilityLabel={t("mobile.email.swipe.more")}>
-          <SwipeAction
-            label={t("mobile.email.swipe.more")}
-            icon={Ellipsis}
-            background={String(control)}
-            foreground={String(foreground)}
-          />
-        </View>
-      </MenuView>
-      <SwipeAction
-        label={t("mobile.email.action.archive")}
-        icon={Archive}
-        background={String(warning)}
-        foreground={String(accentForeground)}
-        onPress={archive}
-      />
-    </View>
-  );
-
   const row = (
     <Pressable
       accessibilityRole="button"
@@ -181,10 +113,10 @@ function EmailThreadRowContent({
           name: item.starred ? "unstar" : "star",
           label: t(item.starred ? "mobile.email.action.unstar" : "mobile.email.action.star"),
         },
-        { name: "archive", label: t("mobile.email.action.archive") },
+        ...(canArchive ? [{ name: "archive", label: t("mobile.email.action.archive") }] : []),
       ]}
       onAccessibilityAction={(event) => onAction(item, event.nativeEvent.actionName)}
-      className="flex-row gap-2 py-2.5 pr-4 pl-2"
+      className="flex-row py-2.5 pr-4 pl-1.5"
       style={({ pressed }) => ({ width: rowWidth, opacity: pressed ? 0.6 : 1, backgroundColor: String(sheet) })}
       onPress={() => {
         void haptics.selection();
@@ -197,12 +129,25 @@ function EmailThreadRowContent({
       }}
     >
       <View
-        className="w-4 items-center gap-1.5 pt-1.5"
+        className="w-5 items-center gap-1.5"
+        style={{ paddingTop: PICTURE_TOP + (PICTURE_SIZE - UNREAD_DOT) / 2 }}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        {item.unread ? <View className="size-2.5 rounded-full" style={{ backgroundColor: String(accent) }} /> : null}
+        {item.unread ? (
+          <View
+            style={{
+              width: UNREAD_DOT,
+              height: UNREAD_DOT,
+              borderRadius: UNREAD_DOT / 2,
+              backgroundColor: String(accent),
+            }}
+          />
+        ) : null}
         {item.starred ? <Star size={12} color={String(warning)} fill={String(warning)} /> : null}
+      </View>
+      <View className="me-3 ms-0.5" style={{ paddingTop: PICTURE_TOP }}>
+        <SenderPicture person={item.from} pictures={pictures(item.from.address)} size={PICTURE_SIZE} />
       </View>
       <View
         className="min-w-0 flex-1 gap-0.5"
@@ -262,17 +207,31 @@ function EmailThreadRowContent({
 
   return (
     <View onLayout={width === undefined ? (event) => setMeasured(event.nativeEvent.layout.width) : undefined}>
-      <ReanimatedSwipeable
-        ref={swipeable}
-        friction={1}
-        overshootLeft={false}
-        overshootRight={false}
-        leftThreshold={ACTION_WIDTH / 2}
-        rightThreshold={ACTION_WIDTH / 2}
-        containerStyle={{ backgroundColor: String(background) }}
-        childrenContainerStyle={{ backgroundColor: String(sheet) }}
-        renderLeftActions={END_X === 1 ? renderLeading : renderTrailing}
-        renderRightActions={END_X === 1 ? renderTrailing : renderLeading}
+      <SwipeActionRow
+        openingGesture={openingGesture}
+        backSwipeWidth={rowWidth}
+        background={String(sheet)}
+        closeLabel={t("common.close")}
+        menu={{
+          label: t("mobile.email.swipe.more"),
+          icon: <Ellipsis color={String(foreground)} size={22} />,
+          background: String(control),
+          foreground,
+          colorScheme,
+          actions,
+          onAction: (id) => onAction(item, id),
+        }}
+        action={
+          canArchive
+            ? {
+                label: t("mobile.email.action.archive"),
+                icon: <Archive color={String(accentForeground)} size={22} />,
+                background: String(warning),
+                foreground: accentForeground,
+                onCommit: archive,
+              }
+            : undefined
+        }
       >
         {rowWidth === undefined ? (
           row
@@ -286,7 +245,7 @@ function EmailThreadRowContent({
             {row}
           </MenuView>
         )}
-      </ReanimatedSwipeable>
+      </SwipeActionRow>
     </View>
   );
 }

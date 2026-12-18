@@ -114,6 +114,7 @@ export function EmailFolderNameScreen() {
       />
       <SheetFormField
         label={t("mobile.email.folders.name")}
+        placeholder={t("mobile.emailAccounts.folder.namePlaceholder")}
         value={name}
         onChangeText={(value) => {
           setName(value);

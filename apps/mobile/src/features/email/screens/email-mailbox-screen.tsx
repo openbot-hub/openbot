@@ -1,12 +1,13 @@
 import type { EmailOverview } from "@openbot/contracts/ipc";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { Spinner } from "heroui-native";
+import { Spinner, Typography } from "heroui-native";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { View, type ViewInstance } from "react-native";
-import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
+import Animated, { FadeIn, LinearTransition, useAnimatedReaction } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SearchBarCommands } from "react-native-screens";
+import { scheduleOnRN } from "react-native-worklets";
 import {
   ANDROID_BOTTOM_BAR_HEIGHT,
   type EmailBarItem,
@@ -15,10 +16,12 @@ import {
 } from "@/features/email/components/email-bottom-bar";
 import { EmailPlaceTitle } from "@/features/email/components/email-large-title";
 import { EmailFilterChips, EmailSearchField } from "@/features/email/components/email-list-header";
+import { EmailSendFlightLayer, EmailSendLine, useMailboxNotice } from "@/features/email/components/email-send-line";
 import { EmailStatusNote } from "@/features/email/components/email-status-note";
 import { runThreadAction, threadMenuActions } from "@/features/email/components/email-thread-menu";
 import { EmailThreadRow } from "@/features/email/components/email-thread-row";
 import { useEmailMailbox, useMailboxState, useVisibleThreads } from "@/features/email/hooks/use-email-mailbox";
+import { useSenderPictures } from "@/features/email/hooks/use-sender-pictures";
 import {
   accountById,
   EMAIL_FILTER_NAMES,
@@ -30,8 +33,7 @@ import {
   inboxUnread,
   isDraftsFolder,
   placeSources,
-  senderName,
-  sendersOf,
+  senderLabelIn,
   tagsOf,
 } from "@/features/email/model/email-model";
 import {
@@ -39,22 +41,24 @@ import {
   openDraft,
   openMailboxes,
   openNewEmail,
+  openSenderFilter,
   openSenders,
   openThreadPage,
 } from "@/features/email/model/email-routes";
-import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { AndroidBlurTarget } from "@/shared/components/android-header-blur";
 import { LargeTitleBar, useLargeTitleScroll } from "@/shared/components/large-title";
 import type { MenuAction } from "@/shared/components/menu-view";
 import { toolbarMenuItems } from "@/shared/components/toolbar-menu-items";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { type MobileText, useText } from "@/shared/lib/text";
+import { typeScale } from "@/shared/lib/type-scale";
 import { CircleAlert, Ellipsis, Inbox, ListFilter, Mail, SquarePen } from "@/shared/ui/icons";
 
 const INITIAL_ROWS = 14;
 const STATUS_TICK_MS = 30_000;
 const JUST_NOW_MS = 60_000;
-const TOP_EDGE = 8;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
 const NO_KEYS: ReadonlySet<string> = new Set();
 const ROW_ENTERING = FadeIn.duration(260);
 const ROW_LAYOUT = LinearTransition.duration(260);
@@ -99,9 +103,6 @@ function useNow(): number {
 export function EmailMailboxScreen() {
   const { t, format } = useText();
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
-  const serverName = useMobileWorkspaceSelector(
-    (workspace) => workspace.servers.find((server) => server.id === serverId)?.name,
-  );
   const { mailbox, access, overviewQuery } = useEmailMailbox(serverId, { live: true });
   const overview = useMailboxState(mailbox, (state) => state.overview);
   const place = useMailboxState(mailbox, (state) => state.place);
@@ -113,10 +114,10 @@ export function EmailMailboxScreen() {
   const failed = useMailboxState(mailbox, (state) => state.failed);
   const more = useMailboxState(mailbox, (state) => state.more);
   const updatedAt = useMailboxState(mailbox, (state) => state.updatedAt);
-  const keptUnread = useMailboxState(mailbox, (state) => state.keptUnread);
   const visible = useVisibleThreads(mailbox);
   const arrived = useArrivedKeys(visible, JSON.stringify([place, query, filter, sender]));
   const scroll = useLargeTitleScroll();
+  const notice = useMailboxNotice(mailbox, serverId, scroll);
   const insets = useSafeAreaInsets();
   const blurTarget = useRef<ViewInstance>(null);
   const [listWidth, setListWidth] = useState<number>();
@@ -124,32 +125,14 @@ export function EmailMailboxScreen() {
   const searchBar = useRef<SearchBarCommands>(null);
   const bottomSearch = isIOS && isLiquidGlassAvailable();
   const now = useNow();
+  const pictures = useSenderPictures(serverId);
 
   const hasAccounts = (overview?.accounts.length ?? 0) > 0;
   const ready = access.available && hasAccounts;
   const title = ready ? placeName(overview, place, t) : t("mobile.email.title");
   const viewedFolder =
     place.kind === "folder" && query === "" ? folderOf(overview, place.accountId, place.path) : undefined;
-  const senderLabel = useCallback(
-    (address: string) => {
-      const lower = address.toLowerCase();
-      const found = threads.find((entry) => entry.from.address.toLowerCase() === lower);
-      return found ? senderName(found.from) : address;
-    },
-    [threads],
-  );
-  const fromAnyone = useMemo(
-    () =>
-      threads.filter((entry) =>
-        filter === "unread"
-          ? entry.unread || entry.key === keptUnread
-          : filter === "attachments"
-            ? entry.attachments
-            : true,
-      ),
-    [threads, filter, keptUnread],
-  );
-  const senders = useMemo(() => sendersOf(fromAnyone), [fromAnyone]);
+  const senderLabel = useCallback((address: string) => senderLabelIn(threads, address), [threads]);
   const filtered = query !== "" || filter !== "all" || sender !== null;
   const unreadSources = overview ? placeSources(overview, place).filter((entry) => entry.unread > 0) : [];
   const unreadCount =
@@ -165,9 +148,13 @@ export function EmailMailboxScreen() {
         ? null
         : now - updatedAt < JUST_NOW_MS
           ? t("mobile.email.status.justNow")
-          : t("mobile.email.status.updated", {
-              time: format.date(new Date(updatedAt), { hour: "2-digit", minute: "2-digit" }),
-            });
+          : now - updatedAt < HOUR_MS
+            ? t("mobile.email.status.minutesAgo", { minutes: Math.floor((now - updatedAt) / JUST_NOW_MS) })
+            : now - updatedAt < DAY_MS
+              ? t("mobile.email.status.hoursAgo", { hours: Math.floor((now - updatedAt) / HOUR_MS) })
+              : t("mobile.email.status.updated", {
+                  time: format.date(new Date(updatedAt), { hour: "2-digit", minute: "2-digit" }),
+                });
   const unreadLine =
     unreadCount === 0 ? t("mobile.email.status.noUnread") : t("mobile.email.status.unread", { count: unreadCount });
 
@@ -204,21 +191,19 @@ export function EmailMailboxScreen() {
       ),
     },
     {
-      id: "from",
-      title:
-        sender === null
-          ? t("mobile.email.filter.from")
-          : t("mobile.email.filter.fromName", { name: senderLabel(sender) }),
-      image: "person.2",
+      id: "from-group",
+      title: "",
+      displayInline: true,
       subactions: [
-        { id: "from-anyone", title: t("mobile.email.filter.anyone"), state: sender === null ? "on" : "off" },
-        ...senders.map(
-          (entry): MenuAction => ({
-            id: `from:${entry.address}`,
-            title: entry.name,
-            state: sender === entry.address ? "on" : "off",
-          }),
-        ),
+        {
+          id: "from",
+          title:
+            sender === null
+              ? t("mobile.email.filter.from")
+              : t("mobile.email.filter.fromName", { name: senderLabel(sender) }),
+          image: "person.2",
+          state: sender === null ? "off" : "on",
+        },
       ],
     },
   ];
@@ -226,8 +211,7 @@ export function EmailMailboxScreen() {
     if (id.startsWith("filter:")) {
       const value = EMAIL_FILTERS.find((entry) => `filter:${entry}` === id);
       if (value) mailbox.setFilter(value);
-    } else if (id === "from-anyone") mailbox.setSender(null);
-    else if (id.startsWith("from:")) mailbox.setSender(id.slice("from:".length));
+    } else if (id === "from") openSenderFilter(serverId);
   };
 
   const pageActions: MenuAction[] = [
@@ -259,20 +243,20 @@ export function EmailMailboxScreen() {
           { kind: "gap", id: "before-search" },
           { kind: "search", id: "search" },
           { kind: "gap", id: "after-search" },
-        ] as const)
+        ] satisfies EmailBarItem[])
       : ([
           { kind: "spacer", id: "before-status" },
           {
             kind: "status",
             id: "status",
-            lines: [updatedLine, unreadLine].filter((line): line is string => line !== null),
+            lines: [unreadLine],
           },
           { kind: "spacer", id: "after-status" },
-        ] as const)),
+        ] satisfies EmailBarItem[])),
     {
       kind: "button",
       id: "compose",
-      icon: "square.and.pencil",
+      icon: "square.and.pencil" as const,
       androidIcon: SquarePen,
       label: t("mobile.email.compose.new"),
       onPress: () => openNewEmail(serverId),
@@ -320,6 +304,7 @@ export function EmailMailboxScreen() {
     <EmailStatusNote icon={Inbox} body={t("mobile.email.list.empty")} />
   );
 
+  const canArchive = place.kind !== "archive";
   const twoAccounts = (overview?.accounts.length ?? 0) > 1;
   const renderItem = ({ item }: { item: EmailListItem }) => {
     const account = accountById(overview, item.accountId);
@@ -331,8 +316,10 @@ export function EmailMailboxScreen() {
           accountAddress={twoAccounts && account ? account.address : null}
           tags={tagsOf(overview, item.tagIds)}
           draft={access.drafts && isDraftsFolder(overview, item.accountId, item.folderPath)}
+          pictures={pictures}
           width={listWidth}
-          actions={threadMenuActions(item, menuContext, { archive: place.kind !== "archive" })}
+          canArchive={canArchive}
+          actions={threadMenuActions(item, menuContext, { archive: canArchive })}
           onOpen={onOpen}
           onAction={onAction}
         />
@@ -344,20 +331,40 @@ export function EmailMailboxScreen() {
     <EmailPlaceTitle
       scroll={scroll}
       title={title}
-      caption={serverName}
+      caption={
+        ready ? (
+          <EmailSendLine
+            notice={notice.inline}
+            serverId={serverId}
+            nameFor={senderLabel}
+            fallback={
+              <Typography.Paragraph className="text-muted" numberOfLines={1} style={typeScale.caption}>
+                {updatedLine ?? t("mobile.email.status.updating")}
+              </Typography.Paragraph>
+            }
+          />
+        ) : undefined
+      }
       accessibilityLabel={ready ? t("mobile.email.title.switch", { place: title }) : title}
       onPress={ready ? () => openMailboxes(serverId) : undefined}
     />
   );
 
   const shownThreads = ready ? visible : [];
-  const trackTop = () => setAtTop(scroll.scrolled.get() <= TOP_EDGE);
+  const { scrolled, titleHeight } = scroll;
+  useAnimatedReaction(
+    () => titleHeight.get() === 0 || scrolled.get() <= titleHeight.get(),
+    (next, previous) => {
+      if (next !== previous) scheduleOnRN(setAtTop, next);
+    },
+  );
   useEffect(() => {
     if (query === "") searchBar.current?.clearText();
   }, [query]);
 
   return (
     <View className="flex-1 bg-sheet">
+      <Stack.Screen options={{ headerTitle: notice.headerTitle }} />
       {isIOS && ready ? (
         <Stack.SearchBar
           ref={searchBar}
@@ -409,10 +416,7 @@ export function EmailMailboxScreen() {
           scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
           onScroll={scroll.onScroll}
-          onScrollBeginDrag={() => setAtTop(false)}
-          onScrollEndDrag={trackTop}
-          onMomentumScrollEnd={trackTop}
-          maintainVisibleContentPosition={shownThreads.length > 0 && query === "" ? KEEP_POSITION : undefined}
+          maintainVisibleContentPosition={!atTop && shownThreads.length > 0 && query === "" ? KEEP_POSITION : undefined}
           itemLayoutAnimation={atTop ? ROW_LAYOUT : undefined}
           removeClippedSubviews={false}
           onLayout={(event) => setListWidth(event.nativeEvent.layout.width)}
@@ -450,8 +454,16 @@ export function EmailMailboxScreen() {
           }
         />
       </AndroidBlurTarget>
-      <LargeTitleBar scroll={scroll} title={title} surface="sheet" blurTarget={blurTarget} />
+      <LargeTitleBar
+        scroll={scroll}
+        title={notice.headerTitle ? undefined : title}
+        surface="sheet"
+        blurTarget={blurTarget}
+      >
+        {notice.headerBackground}
+      </LargeTitleBar>
       {ready ? <EmailBottomBar items={barItems} /> : null}
+      <EmailSendFlightLayer serverId={serverId} />
     </View>
   );
 }

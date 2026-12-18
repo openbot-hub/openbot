@@ -37,15 +37,6 @@ export function useEmailMailbox(serverId: string, { live = false }: { live?: boo
           ...(content.description === undefined ? {} : { description: content.description }),
           variant: content.variant ?? "default",
           ...(content.duration === undefined ? {} : { duration: content.duration }),
-          ...(content.action
-            ? {
-                actionLabel: content.action.label,
-                onActionPress: ({ hide }: { hide: (ids?: string | string[] | "all") => void }) => {
-                  hide(id);
-                  content.action?.onPress();
-                },
-              }
-            : {}),
         });
       },
       hide: (id) => toast.hide(id),

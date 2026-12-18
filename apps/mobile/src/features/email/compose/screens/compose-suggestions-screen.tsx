@@ -1,9 +1,9 @@
 import { EMAIL_LIMITS, type EmailSuggestedReply } from "@openbot/contracts/ipc";
 import { router } from "expo-router";
-import { Button, Spinner, Typography } from "heroui-native";
+import { Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
@@ -15,11 +15,33 @@ import { useComposeBridge } from "../components/compose-bridge";
 
 type Writing = "choices" | "one" | null;
 
+function WriteReplyButton({ ready, busy, onPress }: { ready: boolean; busy: boolean; onPress: () => void }) {
+  const { t } = useText();
+  const [accent, accentForeground, muted] = useThemeColor(["accent", "accent-foreground", "muted"]);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t("mobile.emailCompose.writeReply")}
+      accessibilityState={{ disabled: !ready, busy }}
+      disabled={!ready}
+      hitSlop={6}
+      className="mr-1.5 size-9 items-center justify-center rounded-full"
+      style={{ backgroundColor: ready || busy ? String(accent) : "transparent" }}
+      onPress={onPress}
+    >
+      {busy ? (
+        <Spinner size="sm" color={String(accentForeground)} />
+      ) : (
+        <ArrowUp size={20} color={ready ? String(accentForeground) : String(muted)} />
+      )}
+    </Pressable>
+  );
+}
+
 export function ComposeSuggestionsScreen() {
   const { t, errorMessage } = useText();
   const bridge = useComposeBridge();
   const accent = String(useCSSVariable("--openbot-accent"));
-  const accentForeground = String(useThemeColor("accent-foreground"));
   const [choices, setChoices] = useState<readonly EmailSuggestedReply[]>([]);
   const [writing, setWriting] = useState<Writing>("choices");
   const [instruction, setInstruction] = useState("");
@@ -55,10 +77,11 @@ export function ComposeSuggestionsScreen() {
     router.back();
   };
 
+  const wish = instruction.trim();
   const writeOne = () => {
-    const wish = instruction.trim();
     const current = bridge.current;
     if (wish.length === 0 || writing !== null || !current) return;
+    void haptics.selection();
     setWriting("one");
     setError(null);
     current
@@ -115,8 +138,8 @@ export function ComposeSuggestionsScreen() {
       ) : null}
       <SheetFormField
         label={t("mobile.emailCompose.custom")}
-        hideLabel
-        placeholder={t("mobile.emailCompose.custom")}
+        appearance="soft"
+        placeholder={t("mobile.emailCompose.customPlaceholder")}
         value={instruction}
         editable={writing === null}
         maxLength={EMAIL_LIMITS.instruction}
@@ -124,17 +147,7 @@ export function ComposeSuggestionsScreen() {
         onChangeText={setInstruction}
         onSubmitEditing={writeOne}
         trailing={
-          <Button
-            isIconOnly
-            size="sm"
-            variant="primary"
-            className="mr-2"
-            isDisabled={instruction.trim().length === 0 || writing !== null}
-            accessibilityLabel={t("mobile.emailCompose.writeReply")}
-            onPress={writeOne}
-          >
-            <ArrowUp size={18} color={accentForeground} />
-          </Button>
+          <WriteReplyButton ready={wish.length > 0 && writing === null} busy={writing === "one"} onPress={writeOne} />
         }
       />
       {error ? (

@@ -8,6 +8,7 @@ import {
   type ComposeSourceState,
   useComposeSource,
 } from "@/features/email/compose/hooks/use-compose-source";
+import { useSheetOpened } from "@/features/email/compose/hooks/use-open-focus";
 import { composeModeOf } from "@/features/email/compose/model/compose-state";
 import { SheetCloseAction } from "@/shared/components/sheet-close-action";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
@@ -34,7 +35,11 @@ export function EmailComposeScreen() {
     [params.serverId, params.mode, params.accountId, params.refs, params.to, params.restore],
   );
   const state = useComposeSource(compose);
-  if (state.kind === "ready") return <ComposeEditor key={state.key} source={state.source} />;
+  const opened = useSheetOpened();
+  if (state.kind === "ready")
+    return (
+      <ComposeEditor key={state.key} source={state.source} opened={opened} reopened={params.restore !== undefined} />
+    );
   return <ComposeStatus state={state} />;
 }
 

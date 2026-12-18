@@ -307,16 +307,14 @@ export function ComposeTools({
   suggest,
   dictation,
   disabled,
-  onSettings,
-  onDiscard,
+  onCleanup,
 }: {
   files: { onPhotos: () => void; onFiles: () => void } | null;
   templates: ComposeTemplateTools | null;
   suggest: ComposeSuggestTools | null;
   dictation: ComposeDictation | null;
   disabled: boolean;
-  onSettings: (() => void) | null;
-  onDiscard: () => void;
+  onCleanup: () => void;
 }) {
   const { t } = useText();
   const liquidGlass = useLiquidGlass();
@@ -324,20 +322,7 @@ export function ComposeTools({
   const listening = dictation?.listening === true;
   const blocked = disabled || (dictation?.busy ?? false);
   const moreActions: MenuAction[] = [
-    ...(onSettings ? [{ id: "settings", title: t("mobile.emailCompose.settings"), image: "gearshape" as const }] : []),
-    {
-      id: "discard-section",
-      title: "",
-      displayInline: true,
-      subactions: [
-        {
-          id: "discard",
-          title: t("mobile.emailCompose.discard"),
-          image: "trash",
-          attributes: { destructive: true, disabled: blocked },
-        },
-      ],
-    },
+    { id: "cleanup", title: t("mobile.emailCompose.cleanupTitle"), image: "gearshape" },
   ];
   return (
     <View style={{ height: GLASS_CAPSULE_HEIGHT }}>
@@ -384,8 +369,7 @@ export function ComposeTools({
           disabled={false}
           actions={moreActions}
           onAction={(id) => {
-            if (id === "settings") onSettings?.();
-            if (id === "discard") onDiscard();
+            if (id === "cleanup") onCleanup();
           }}
         />
       </View>

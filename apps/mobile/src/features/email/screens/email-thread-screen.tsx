@@ -15,9 +15,11 @@ import {
 import { EmailThreadHeading } from "@/features/email/components/email-large-title";
 import { HueDot, TagChip } from "@/features/email/components/email-marks";
 import { EmailThreadMessages } from "@/features/email/components/email-message-card";
+import { EmailSendFlightLayer, EmailSendLine, useMailboxNotice } from "@/features/email/components/email-send-line";
 import { EmailStatusNote } from "@/features/email/components/email-status-note";
 import { moveActions, runThreadAction, senderActions, tagActions } from "@/features/email/components/email-thread-menu";
 import { useEmailMailbox, useMailboxState, useVisibleThreads } from "@/features/email/hooks/use-email-mailbox";
+import { useSenderPictures } from "@/features/email/hooks/use-sender-pictures";
 import {
   accountById,
   type EmailListItem,
@@ -62,7 +64,9 @@ export function EmailThreadScreen() {
   const threadLoading = useMailboxState(mailbox, (state) => state.threadLoading);
   const threadFailed = useMailboxState(mailbox, (state) => state.threadFailed);
   const visible = useVisibleThreads(mailbox);
+  const pictures = useSenderPictures(serverId);
   const scroll = useLargeTitleScroll();
+  const notice = useMailboxNotice(mailbox, serverId, scroll, true);
   const insets = useSafeAreaInsets();
   const blurTarget = useRef<ViewInstance>(null);
   const [warning, foreground] = useThemeColor(["warning", "foreground"]);
@@ -115,6 +119,13 @@ export function EmailThreadScreen() {
     : "";
   const tags = item ? tagsOf(overview, item.tagIds) : [];
   const messages = thread ? sentMessages(thread.messages) : null;
+  const nameFor = (address: string) => {
+    const lower = address.toLowerCase();
+    const person = (messages ?? [])
+      .flatMap((message) => [message.from, ...message.to, ...message.cc])
+      .find((entry) => entry.address.toLowerCase() === lower);
+    return person ? senderName(person) : address;
+  };
   const saveFile = async (file: EmailThreadFile) => {
     if (!item) return;
     const data = await mailbox.saveAttachment(item.accountId, file.ref, file.part);
@@ -185,15 +196,18 @@ export function EmailThreadScreen() {
           actions: moveMenu,
           onAction: run,
         },
-        {
-          kind: "button",
-          id: "archive",
-          icon: "archivebox",
-          androidIcon: Archive,
-          label: t("mobile.email.action.archive"),
-          disabled: placeKind === "archive",
-          onPress: () => run("archive"),
-        },
+        ...(placeKind === "archive"
+          ? []
+          : [
+              {
+                kind: "button" as const,
+                id: "archive",
+                icon: "archivebox" as const,
+                androidIcon: Archive,
+                label: t("mobile.email.action.archive"),
+                onPress: () => run("archive"),
+              },
+            ]),
         { kind: "spacer", id: "spacer" },
         {
           kind: "button",
@@ -267,7 +281,7 @@ export function EmailThreadScreen() {
   ) : !item ? (
     <EmailStatusNote icon={Mail} body={t("mobile.email.thread.gone")} />
   ) : messages ? (
-    <EmailThreadMessages key={key} messages={messages} canSave={access.files} onSave={saveFile} />
+    <EmailThreadMessages key={key} messages={messages} canSave={access.files} pictures={pictures} onSave={saveFile} />
   ) : threadFailed && !threadLoading ? (
     <EmailStatusNote
       icon={CircleAlert}
@@ -280,6 +294,7 @@ export function EmailThreadScreen() {
 
   return (
     <View className="flex-1 bg-sheet">
+      <Stack.Screen options={{ headerTitle: notice.headerTitle }} />
       {stepButtons}
       <AndroidBlurTarget target={blurTarget} surface="sheet">
         <Animated.ScrollView
@@ -298,30 +313,41 @@ export function EmailThreadScreen() {
         >
           {item ? (
             <EmailThreadHeading scroll={scroll} title={item.subject}>
-              <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t(item.starred ? "mobile.email.action.unstar" : "mobile.email.action.star")}
-                  accessibilityState={{ selected: item.starred }}
-                  hitSlop={8}
-                  onPress={() => {
-                    void haptics.selection();
-                    run(item.starred ? "unstar" : "star");
-                  }}
-                >
-                  <Star
-                    size={18}
-                    color={item.starred ? String(warning) : String(foreground)}
-                    fill={item.starred ? String(warning) : "transparent"}
-                  />
-                </Pressable>
-                {account ? <HueDot hue={account.hue} size={8} /> : null}
-                <Typography.Paragraph className="shrink text-muted" numberOfLines={2} style={typeScale.caption}>
-                  {[account?.name || account?.address, placeLabel, t("mobile.email.row.count", { count: item.count })]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </Typography.Paragraph>
-              </View>
+              <EmailSendLine
+                notice={notice.inline}
+                serverId={serverId}
+                nameFor={nameFor}
+                fallback={
+                  <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t(item.starred ? "mobile.email.action.unstar" : "mobile.email.action.star")}
+                      accessibilityState={{ selected: item.starred }}
+                      hitSlop={8}
+                      onPress={() => {
+                        void haptics.selection();
+                        run(item.starred ? "unstar" : "star");
+                      }}
+                    >
+                      <Star
+                        size={18}
+                        color={item.starred ? String(warning) : String(foreground)}
+                        fill={item.starred ? String(warning) : "transparent"}
+                      />
+                    </Pressable>
+                    {account ? <HueDot hue={account.hue} size={8} /> : null}
+                    <Typography.Paragraph className="shrink text-muted" numberOfLines={2} style={typeScale.caption}>
+                      {[
+                        account?.name || account?.address,
+                        placeLabel,
+                        t("mobile.email.row.count", { count: item.count }),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </Typography.Paragraph>
+                  </View>
+                }
+              />
               {tags.length > 0 ? (
                 <View className="flex-row flex-wrap gap-1.5">
                   {tags.map((tag) => (
@@ -336,12 +362,15 @@ export function EmailThreadScreen() {
       </AndroidBlurTarget>
       <LargeTitleBar
         scroll={scroll}
-        title={item?.subject}
+        title={notice.headerTitle ? undefined : item?.subject}
         surface="sheet"
         blurTarget={blurTarget}
         insetRight={(isAndroid ? 72 : 78) + (BAR_BUTTONS_RIGHT - 1) * (isAndroid ? 48 : 46)}
-      />
+      >
+        {notice.headerBackground}
+      </LargeTitleBar>
       {item && access.available ? <EmailBottomBar items={barItems} /> : null}
+      <EmailSendFlightLayer serverId={serverId} />
     </View>
   );
 }

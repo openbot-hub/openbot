@@ -94,6 +94,7 @@ export function EmailTagScreen() {
       />
       <SheetFormField
         label={t("mobile.email.tags.name")}
+        placeholder={t("mobile.emailAccounts.tag.namePlaceholder")}
         value={name}
         onChangeText={(value) => {
           setName(value);

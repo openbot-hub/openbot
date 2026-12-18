@@ -246,6 +246,7 @@ function SignatureForm({
       />
       <SheetFormField
         label={t("mobile.emailAccounts.signature.name")}
+        placeholder={t("mobile.emailAccounts.signature.namePlaceholder")}
         value={draft.name}
         onChangeText={(name) => change({ name })}
         editable={!busy}
@@ -255,6 +256,7 @@ function SignatureForm({
       />
       <SheetFormField
         label={t("mobile.emailAccounts.signature.text")}
+        placeholder={t("mobile.emailAccounts.signature.textPlaceholder")}
         value={draft.text}
         onChangeText={(text) => change({ text })}
         editable={!busy}

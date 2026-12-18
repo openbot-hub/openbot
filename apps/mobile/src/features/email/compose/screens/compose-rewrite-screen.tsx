@@ -64,7 +64,7 @@ export function ComposeRewriteScreen() {
       />
       <SheetFormField
         label={t("mobile.emailCompose.describeChange")}
-        placeholder={t("mobile.emailCompose.describeChange")}
+        placeholder={t("mobile.emailCompose.rewritePlaceholder")}
         value={instruction}
         editable={!pending}
         autoFocus

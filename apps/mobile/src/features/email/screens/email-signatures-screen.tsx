@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Alert } from "react-native";
 import { EMAIL_ERROR_KEYS } from "@/features/email/accounts/email-account-text";
 import { EmailAccountsNote, FormError } from "@/features/email/accounts/email-accounts-parts";
+import { EmailAddHeaderButton } from "@/features/email/accounts/email-add-header-button";
 import {
   defaultSignatureId,
   limitName,
@@ -25,10 +26,8 @@ import { useEmailHost } from "@/features/email/hooks/use-email-host";
 import { useEmailOverview } from "@/features/email/hooks/use-email-overview";
 import { useEmailTemplates } from "@/features/email/hooks/use-email-templates";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
-import { Plus } from "@/shared/ui/icons";
 
 export function EmailSignaturesScreen() {
   const { t } = useText();
@@ -126,19 +125,16 @@ function SignatureList({ serverId }: { serverId: string }) {
 
   return (
     <SettingsContent>
-      <SettingsSection footer={full ? t("mobile.emailAccounts.signatures.full") : undefined}>
-        <SettingsRow
-          leading={<RowIcon icon={Plus} tone="accent" />}
-          disclosure={false}
-          disabled={full || busy || host === null}
-          onPress={() => openSignature()}
-        >
-          <Typography.Paragraph className="text-accent-text">
-            {t("mobile.emailAccounts.signatures.new")}
-          </Typography.Paragraph>
-        </SettingsRow>
-      </SettingsSection>
-      <SettingsSection title={t("mobile.emailAccounts.signatures.mine")}>
+      <EmailAddHeaderButton
+        label={t("mobile.emailAccounts.signatures.new")}
+        hidden={host === null}
+        disabled={full || busy}
+        onPress={() => openSignature()}
+      />
+      <SettingsSection
+        title={t("mobile.emailAccounts.signatures.mine")}
+        footer={full ? t("mobile.emailAccounts.signatures.full") : undefined}
+      >
         {signatures.length === 0 ? (
           <SettingsRow>
             {isPending ? (

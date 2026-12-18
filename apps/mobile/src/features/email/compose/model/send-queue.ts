@@ -2,6 +2,7 @@ import type { EmailDraftRef, EmailSendInput, EmailSendResult } from "@openbot/co
 import type { useToast } from "heroui-native";
 import { AppState } from "react-native";
 import type { MobileEmailHost } from "@/features/email/api/email-host";
+import { clearSendStatus, recipientsOf, showSending, showSent } from "@/features/email/model/send-status";
 import { currentText } from "@/shared/lib/text";
 import { COMPOSE_ERROR_KEYS } from "./compose-errors";
 import { plainRef } from "./compose-reply";
@@ -11,6 +12,8 @@ export const UNDO_SEND_MS = 5_000;
 type ToastManager = ReturnType<typeof useToast>["toast"];
 
 export interface QueuedEmail {
+  id: number;
+  serverId: string;
   host: MobileEmailHost;
   input: EmailSendInput;
   draft: Promise<EmailDraftRef | null>;
@@ -21,7 +24,6 @@ export interface QueuedEmail {
 
 interface QueuedSend extends QueuedEmail {
   timer: ReturnType<typeof setTimeout> | undefined;
-  toastId: string | undefined;
 }
 
 const queued = new Set<QueuedSend>();
@@ -46,17 +48,19 @@ async function sendWithDraft(entry: QueuedSend): Promise<EmailSendResult> {
 function deliver(entry: QueuedSend): void {
   if (!queued.delete(entry)) return;
   clearTimeout(entry.timer);
-  if (entry.toastId !== undefined) entry.toast.hide(entry.toastId);
   const undelivered = (description: string) => {
     const { t } = currentText();
+    clearSendStatus(entry.id);
     entry.toast.show({ variant: "danger", label: t("mobile.emailCompose.failed"), description });
     entry.restore(entry.draft.catch(() => null));
   };
   void sendWithDraft(entry)
     .then((result) => {
       const { t } = currentText();
-      if (result.ok) entry.onSent();
-      else undelivered(t(COMPOSE_ERROR_KEYS[result.error]));
+      if (result.ok) {
+        showSent(entry.id);
+        entry.onSent();
+      } else undelivered(t(COMPOSE_ERROR_KEYS[result.error]));
     })
     .catch((error: unknown) => {
       const { t, errorMessage } = currentText();
@@ -64,22 +68,27 @@ function deliver(entry: QueuedSend): void {
     });
 }
 
+function undoSend(id: number): void {
+  const entry = [...queued].find((candidate) => candidate.id === id);
+  if (!entry || !queued.delete(entry)) return;
+  clearTimeout(entry.timer);
+  clearSendStatus(id);
+  entry.restore(entry.draft);
+}
+
 export function queueEmailSend(email: QueuedEmail): void {
   watchApp();
-  const { t } = currentText();
-  const entry: QueuedSend = { ...email, timer: undefined, toastId: undefined };
+  const entry: QueuedSend = { ...email, timer: undefined };
   queued.add(entry);
-  entry.toastId = entry.toast.show({
-    variant: "default",
-    label: t("mobile.emailCompose.sent"),
-    actionLabel: t("mobile.emailCompose.undo"),
-    duration: UNDO_SEND_MS,
-    onActionPress: ({ hide }) => {
-      hide();
-      if (!queued.delete(entry)) return;
-      clearTimeout(entry.timer);
-      entry.restore(entry.draft);
+  showSending(
+    {
+      kind: "sending",
+      id: entry.id,
+      serverId: entry.serverId,
+      recipients: recipientsOf([...entry.input.to, ...entry.input.cc, ...(entry.input.bcc ?? [])]),
+      endsAt: Date.now() + UNDO_SEND_MS,
     },
-  });
+    undoSend,
+  );
   entry.timer = setTimeout(() => deliver(entry), UNDO_SEND_MS);
 }

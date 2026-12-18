@@ -204,6 +204,11 @@ function ConnectForm({ serverId }: { serverId: string }) {
               label={
                 appPassword ? t("mobile.emailAccounts.connect.appPassword") : t("mobile.emailAccounts.connect.password")
               }
+              placeholder={
+                appPassword
+                  ? t("mobile.emailAccounts.connect.appPasswordPlaceholder")
+                  : t("mobile.emailAccounts.connect.passwordPlaceholder")
+              }
               value={password}
               onChangeText={(value) => {
                 setPassword(value);
@@ -255,15 +260,13 @@ function ConnectForm({ serverId }: { serverId: string }) {
                 autoCorrect={false}
               />
               <ServerFields
-                title={t("mobile.emailAccounts.connect.imap")}
-                hostLabel={t("mobile.emailAccounts.connect.imapHost")}
+                protocol="imap"
                 value={imap}
                 disabled={checking}
                 onChange={(change) => setImap((current) => ({ ...current, ...change }))}
               />
               <ServerFields
-                title={t("mobile.emailAccounts.connect.smtp")}
-                hostLabel={t("mobile.emailAccounts.connect.smtpHost")}
+                protocol="smtp"
                 value={smtp}
                 disabled={checking}
                 onChange={(change) => setSmtp((current) => ({ ...current, ...change }))}

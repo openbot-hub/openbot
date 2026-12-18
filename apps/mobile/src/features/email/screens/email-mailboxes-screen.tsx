@@ -1,4 +1,4 @@
-import type { EmailAccount } from "@openbot/contracts/ipc";
+import type { EmailAccount, EmailSyncStatus } from "@openbot/contracts/ipc";
 import { Stack, useLocalSearchParams, useNavigation } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -16,9 +16,10 @@ import {
   sheetMenuActions,
   tagMenuActions,
 } from "@/features/email/components/email-mailbox-menus";
-import { FolderGlyph, HueDot } from "@/features/email/components/email-marks";
+import { FolderGlyph, HueDot, SenderPicture } from "@/features/email/components/email-marks";
 import { EmailStatusNote } from "@/features/email/components/email-status-note";
 import { useEmailMailbox, useMailboxState } from "@/features/email/hooks/use-email-mailbox";
+import { useSenderPictures } from "@/features/email/hooks/use-sender-pictures";
 import {
   draftCount,
   EMAIL_PLACE_NAMES,
@@ -29,10 +30,11 @@ import {
   folderTree,
   inboxUnread,
   placeSources,
+  type SenderPictures,
   samePlace,
   sortedTags,
 } from "@/features/email/model/email-model";
-import { openConnect, openFolderName, openTagPage } from "@/features/email/model/email-routes";
+import { openConnect, openFolderName } from "@/features/email/model/email-routes";
 import { SettingsContent, SettingsSection } from "@/features/settings/components/settings-content";
 import { type MenuAction, type MenuComponentRef, MenuView } from "@/shared/components/menu-view";
 import { toolbarMenuItems } from "@/shared/components/toolbar-menu-items";
@@ -53,12 +55,12 @@ import {
   Mail,
   MailOpen,
   type OpenBotIcon,
-  Plus,
   Send,
   Star,
 } from "@/shared/ui/icons";
 
 const DEPTH_INDENT = 20;
+const ACCOUNT_PICTURE_SIZE = 32;
 
 const PLACE_ICONS: Record<EmailSystemPlace, OpenBotIcon> = {
   inbox: Inbox,
@@ -219,28 +221,56 @@ function MailboxRow({
   );
 }
 
-function AccountHeader({
+function useAccountStatus(account: EmailAccount, sync: EmailSyncStatus | undefined) {
+  const { t, format } = useText();
+  if (account.state === "error") return { text: t("mobile.email.account.failed"), className: "text-danger-text" };
+  if (sync && sync.total > 0)
+    return {
+      text: t("mobile.email.account.syncing", { loaded: format.number(sync.loaded), total: format.number(sync.total) }),
+      className: "text-grouped-secondary",
+    };
+  return null;
+}
+
+function AccountRow({
   account,
+  sync,
+  pictures,
   menu,
 }: {
   account: EmailAccount;
+  sync: EmailSyncStatus | undefined;
+  pictures: SenderPictures;
   menu: { actions: MenuAction[]; label: string; onAction: (id: string) => void };
 }) {
+  const status = useAccountStatus(account, sync);
+  const name = account.name || account.address;
   return (
-    <View className="flex-row items-center gap-2.5 px-4">
-      <HueDot hue={account.hue} size={9} />
-      <View className="min-w-0 flex-1">
-        <Typography.Paragraph
-          accessibilityRole="header"
-          numberOfLines={1}
-          className="font-medium"
-          style={typeScale.caption}
-        >
-          {account.name || account.address}
+    <View className="min-h-12 flex-row items-center gap-3 py-2.5 pr-4 pl-4">
+      <SenderPicture
+        person={{ name: account.name, address: account.address }}
+        pictures={pictures(account.address)}
+        size={ACCOUNT_PICTURE_SIZE}
+      />
+      <View
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={[name, account.name ? account.address : null, status?.text]
+          .filter((part): part is string => Boolean(part))
+          .join(", ")}
+        className="min-w-0 flex-1"
+      >
+        <Typography.Paragraph numberOfLines={1} className="font-medium">
+          {name}
         </Typography.Paragraph>
         {account.name ? (
           <Typography.Paragraph numberOfLines={1} className="text-grouped-secondary" style={typeScale.small}>
             {account.address}
+          </Typography.Paragraph>
+        ) : null}
+        {status ? (
+          <Typography.Paragraph numberOfLines={1} className={status.className} style={typeScale.small}>
+            {status.text}
           </Typography.Paragraph>
         ) : null}
       </View>
@@ -259,6 +289,8 @@ export function EmailMailboxesScreen() {
   const query = useMailboxState(mailbox, (state) => state.query);
   const editing = useMailboxState(mailbox, (state) => state.editing);
   const collapsed = useMailboxState(mailbox, (state) => state.collapsed);
+  const sync = useMailboxState(mailbox, (state) => state.sync);
+  const pictures = useSenderPictures(serverId);
   const accent = String(useThemeColor("accent"));
 
   useEffect(() => () => mailbox.setEditing(false), [mailbox]);
@@ -393,89 +425,83 @@ export function EmailMailboxesScreen() {
         }
         const accountName = account.name || account.address;
         return (
-          <View key={account.id} className="gap-2">
-            <AccountHeader
+          <SettingsSection key={account.id}>
+            <AccountRow
               account={account}
+              sync={sync.find((status) => status.accountId === account.id)}
+              pictures={pictures}
               menu={{
                 label: t("mobile.email.side.more", { name: accountName }),
                 actions: accountMenuActions(account, context),
                 onAction: onSheetAction,
               }}
             />
-            <SettingsSection>
-              {shown.map((entry) => {
-                const folder = entry.folder;
-                const key = folderKey(account.id, folder.path);
-                const target: EmailPlace = { kind: "folder", accountId: account.id, path: folder.path };
-                const branched = tree.some((candidate) => candidate.parent === folder.path);
-                return (
-                  <MailboxRow
-                    key={key}
-                    depth={entry.depth}
-                    leading={<FolderGlyph icon={folder.icon} />}
-                    label={folder.name}
-                    count={folder.unread}
-                    current={isCurrent(target)}
-                    editing={editing}
-                    disclosure={{
-                      shown: branched,
-                      expanded: !collapsed.includes(key),
-                      label: t("mobile.email.folders.children", { name: folder.name }),
-                      onToggle: () => mailbox.toggleCollapsed(key),
-                    }}
-                    menu={{
-                      label: t("mobile.email.side.more", { name: folder.name }),
-                      actions: folderMenuActions(entry, context),
-                      onAction: (id) => runFolderAction(id, entry, deps),
-                    }}
-                    onPress={() => choose(target)}
-                  />
-                );
-              })}
-              {editing || tree.length === 0 ? (
+            {shown.map((entry) => {
+              const folder = entry.folder;
+              const key = folderKey(account.id, folder.path);
+              const target: EmailPlace = { kind: "folder", accountId: account.id, path: folder.path };
+              const branched = tree.some((candidate) => candidate.parent === folder.path);
+              return (
                 <MailboxRow
-                  accent
-                  leading={<FolderPlus size={20} color={accent} />}
-                  label={t("mobile.email.folders.new")}
-                  onPress={() => openFolderName(serverId, { accountId: account.id })}
+                  key={key}
+                  depth={entry.depth}
+                  leading={<FolderGlyph icon={folder.icon} />}
+                  label={folder.name}
+                  count={folder.unread}
+                  current={isCurrent(target)}
+                  editing={editing}
+                  disclosure={{
+                    shown: branched,
+                    expanded: !collapsed.includes(key),
+                    label: t("mobile.email.folders.children", { name: folder.name }),
+                    onToggle: () => mailbox.toggleCollapsed(key),
+                  }}
+                  menu={{
+                    label: t("mobile.email.side.more", { name: folder.name }),
+                    actions: folderMenuActions(entry, context),
+                    onAction: (id) => runFolderAction(id, entry, deps),
+                  }}
+                  onPress={() => choose(target)}
                 />
-              ) : null}
-            </SettingsSection>
-          </View>
+              );
+            })}
+            {editing || tree.length === 0 ? (
+              <MailboxRow
+                accent
+                leading={<FolderPlus size={20} color={accent} />}
+                label={t("mobile.email.folders.new")}
+                onPress={() => openFolderName(serverId, { accountId: account.id })}
+              />
+            ) : null}
+          </SettingsSection>
         );
       })}
-      <SettingsSection title={t("mobile.email.tags.title")}>
-        {tags.map((tag) => {
-          const target: EmailPlace = { kind: "tag", tagId: tag.id };
-          return (
-            <MailboxRow
-              key={tag.id}
-              leading={
-                <View className="size-6 items-center justify-center">
-                  <HueDot hue={tag.hue} size={12} />
-                </View>
-              }
-              label={tag.name}
-              current={isCurrent(target)}
-              editing={editing}
-              menu={{
-                label: t("mobile.email.side.more", { name: tag.name }),
-                actions: tagMenuActions(tag, context),
-                onAction: (id) => runTagAction(id, tag, { mailbox, serverId }),
-              }}
-              onPress={() => choose(target)}
-            />
-          );
-        })}
-        {editing || tags.length === 0 ? (
-          <MailboxRow
-            accent
-            leading={<Plus size={20} color={accent} />}
-            label={t("mobile.email.tags.new")}
-            onPress={() => openTagPage(serverId)}
-          />
-        ) : null}
-      </SettingsSection>
+      {tags.length > 0 ? (
+        <SettingsSection title={t("mobile.email.tags.title")}>
+          {tags.map((tag) => {
+            const target: EmailPlace = { kind: "tag", tagId: tag.id };
+            return (
+              <MailboxRow
+                key={tag.id}
+                leading={
+                  <View className="size-6 items-center justify-center">
+                    <HueDot hue={tag.hue} size={12} />
+                  </View>
+                }
+                label={tag.name}
+                current={isCurrent(target)}
+                editing={editing}
+                menu={{
+                  label: t("mobile.email.side.more", { name: tag.name }),
+                  actions: tagMenuActions(tag, context),
+                  onAction: (id) => runTagAction(id, tag, { mailbox, serverId }),
+                }}
+                onPress={() => choose(target)}
+              />
+            );
+          })}
+        </SettingsSection>
+      ) : null}
     </SettingsContent>
   );
 }

@@ -433,6 +433,130 @@ export function sendersOf(threads: readonly EmailListItem[]): EmailSender[] {
   return [...entries.values()].sort((left, right) => right.count - left.count || left.name.localeCompare(right.name));
 }
 
+export function filteredSenders(
+  threads: readonly EmailListItem[],
+  filter: EmailFilter,
+  kept: string | null,
+): EmailSender[] {
+  return sendersOf(threads.filter((entry) => filterMatches(filter, entry, kept)));
+}
+
+export function senderLabelIn(threads: readonly EmailListItem[], address: string): string {
+  const lower = address.toLowerCase();
+  const found = threads.find((entry) => entry.from.address.toLowerCase() === lower);
+  return found ? senderName(found.from) : address;
+}
+
+const SHARED_MAIL_NAMES: ReadonlySet<string> = new Set([
+  "126",
+  "163",
+  "aol",
+  "btinternet",
+  "fastmail",
+  "gmail",
+  "gmx",
+  "googlemail",
+  "hey",
+  "hotmail",
+  "icloud",
+  "interia",
+  "laposte",
+  "libero",
+  "live",
+  "mac",
+  "mail",
+  "me",
+  "msn",
+  "naver",
+  "o2",
+  "onet",
+  "outlook",
+  "pm",
+  "posteo",
+  "proton",
+  "protonmail",
+  "qq",
+  "rambler",
+  "rocketmail",
+  "seznam",
+  "t-online",
+  "tuta",
+  "tutanota",
+  "web",
+  "wp",
+  "yahoo",
+  "yandex",
+  "ymail",
+  "zoho",
+]);
+
+const PRIVATE_TOP_LEVELS: ReadonlySet<string> = new Set([
+  "arpa",
+  "corp",
+  "example",
+  "home",
+  "internal",
+  "intranet",
+  "invalid",
+  "lan",
+  "local",
+  "localdomain",
+  "localhost",
+  "test",
+]);
+
+const REGIONAL_SECOND_LEVELS: ReadonlySet<string> = new Set([
+  "ac",
+  "co",
+  "com",
+  "edu",
+  "gov",
+  "ne",
+  "net",
+  "or",
+  "org",
+]);
+
+const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
+const TOP_LEVEL = /^[a-z]{2,63}$/u;
+
+function publicLabels(domain: string): string[] | null {
+  const labels = domain.split(".");
+  const top = labels.at(-1) ?? "";
+  if (labels.length < 2 || !labels.every((label) => HOST_LABEL.test(label))) return null;
+  return TOP_LEVEL.test(top) && !PRIVATE_TOP_LEVELS.has(top) ? labels : null;
+}
+
+function siteLabels(labels: string[]): string[] | null {
+  const regional = (labels.at(-1) ?? "").length === 2 && REGIONAL_SECOND_LEVELS.has(labels.at(-2) ?? "");
+  if (regional && labels.length < 3) return null;
+  return labels.slice(regional ? -3 : -2);
+}
+
+export function senderSiteIcons(address: string): string[] {
+  const labels = publicLabels(address.slice(address.lastIndexOf("@") + 1));
+  const site = labels ? siteLabels(labels) : null;
+  if (!labels || !site || SHARED_MAIL_NAMES.has(site[0] ?? "")) return [];
+  const host = site.join(".");
+  return [`https://${host}/apple-touch-icon.png`, `https://${host}/favicon.ico`];
+}
+
+export type SenderPictures = (address: string) => readonly string[];
+
+export function senderPictures(avatars: ReadonlyMap<string, string>, remoteContent: boolean): SenderPictures {
+  const known = new Map<string, readonly string[]>();
+  return (address) => {
+    const wanted = address.trim().toLowerCase();
+    const saved = known.get(wanted);
+    if (saved) return saved;
+    const avatar = avatars.get(wanted);
+    const own = avatar ? [avatar] : [];
+    const pictures = remoteContent ? [...own, ...senderSiteIcons(wanted)] : own;
+    known.set(wanted, pictures);
+    return pictures;
+  };
+}
+
 export function folderDeletable(overview: EmailOverview | null, folder: EmailFolder, withDrafts: boolean): boolean {
   return (
     folder.total === 0 &&

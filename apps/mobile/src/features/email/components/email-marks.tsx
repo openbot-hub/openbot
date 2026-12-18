@@ -1,8 +1,10 @@
 import type { EmailPerson, EmailTag } from "@openbot/contracts/ipc";
+import { Image } from "expo-image";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { Pressable, View } from "react-native";
-import { useUniwind } from "uniwind";
+import { useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { useCSSVariable, useUniwind } from "uniwind";
 import { emailHueColor, hueOf, initials, senderName } from "@/features/email/model/email-model";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
@@ -52,6 +54,51 @@ export function SenderAvatar({ person, size = 36 }: { person: EmailPerson; size?
       >
         {initials(name) || "?"}
       </Typography.Paragraph>
+    </View>
+  );
+}
+
+const failedPictures = new Set<string>();
+const PICTURE_TRANSITION = { duration: 160, skipOnCacheHit: "all" } as const;
+
+export function SenderPicture({
+  person,
+  pictures,
+  size = 36,
+}: {
+  person: EmailPerson;
+  pictures: readonly string[];
+  size?: number;
+}) {
+  const canvas = String(useCSSVariable("--openbot-email-canvas"));
+  const [, setFailures] = useState(0);
+  const [loadedUri, setLoadedUri] = useState<string | null>(null);
+  const uri = pictures.find((candidate) => !failedPictures.has(candidate));
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: size, height: size }}
+    >
+      <SenderAvatar person={person} size={size} />
+      {uri ? (
+        <Image
+          source={{ uri }}
+          recyclingKey={uri}
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          transition={PICTURE_TRANSITION}
+          style={[
+            StyleSheet.absoluteFill,
+            { borderRadius: size / 2, backgroundColor: loadedUri === uri ? canvas : "transparent" },
+          ]}
+          onLoad={() => setLoadedUri(uri)}
+          onError={() => {
+            failedPictures.add(uri);
+            setFailures((count) => count + 1);
+          }}
+        />
+      ) : null}
     </View>
   );
 }

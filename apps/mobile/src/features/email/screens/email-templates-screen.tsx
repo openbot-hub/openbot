@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Alert } from "react-native";
 import { EMAIL_DESIGN_KEYS, EMAIL_ERROR_KEYS } from "@/features/email/accounts/email-account-text";
 import { ColorChip, EmailAccountsNote, FormError } from "@/features/email/accounts/email-accounts-parts";
+import { EmailAddHeaderButton } from "@/features/email/accounts/email-add-header-button";
 import {
   limitName,
   useEmailLibraryCache,
@@ -28,10 +29,8 @@ import { useEmailAccess } from "@/features/email/hooks/use-email-access";
 import { useEmailHost } from "@/features/email/hooks/use-email-host";
 import { useEmailTemplates } from "@/features/email/hooks/use-email-templates";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
-import { Plus } from "@/shared/ui/icons";
 
 export function EmailTemplatesScreen() {
   const { t } = useText();
@@ -131,19 +130,16 @@ function TemplateList({ serverId }: { serverId: string }) {
 
   return (
     <SettingsContent>
-      <SettingsSection footer={full ? t("mobile.emailAccounts.templates.full") : undefined}>
-        <SettingsRow
-          leading={<RowIcon icon={Plus} tone="accent" />}
-          disclosure={false}
-          disabled={full || busy || host === null}
-          onPress={() => openDesign("card")}
-        >
-          <Typography.Paragraph className="text-accent-text">
-            {t("mobile.emailAccounts.templates.new")}
-          </Typography.Paragraph>
-        </SettingsRow>
-      </SettingsSection>
-      <SettingsSection title={t("mobile.emailAccounts.templates.mine")}>
+      <EmailAddHeaderButton
+        label={t("mobile.emailAccounts.templates.new")}
+        hidden={host === null}
+        disabled={full || busy}
+        onPress={() => openDesign("card")}
+      />
+      <SettingsSection
+        title={t("mobile.emailAccounts.templates.mine")}
+        footer={full ? t("mobile.emailAccounts.templates.full") : undefined}
+      >
         {templates.length === 0 ? (
           <SettingsRow>
             {isPending ? (

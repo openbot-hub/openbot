@@ -44,7 +44,7 @@ export function EmailPlaceTitle({
 }: {
   scroll: LargeTitleScroll;
   title: string;
-  caption?: string;
+  caption?: ReactNode;
   accessibilityLabel: string;
   onPress?: () => void;
 }) {
@@ -70,11 +70,13 @@ export function EmailPlaceTitle({
       style={{ paddingBottom: TITLE_BOTTOM_PADDING }}
       onLayout={(event) => scroll.titleHeight.set(event.nativeEvent.layout.height)}
     >
-      {caption ? (
+      {typeof caption === "string" ? (
         <Typography.Paragraph className="text-muted" numberOfLines={1} style={typeScale.caption}>
           {caption}
         </Typography.Paragraph>
-      ) : null}
+      ) : (
+        caption
+      )}
       <Animated.View style={[{ transformOrigin: "left center" }, titleStyle]}>
         {onPress ? (
           <Pressable
