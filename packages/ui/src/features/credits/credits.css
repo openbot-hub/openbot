@@ -559,6 +559,15 @@ svg.credit-target-logo {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .credit-split-amount {
+    flex-wrap: wrap;
+    margin: 0;
+  }
+
+  .credit-split-price {
+    flex-wrap: wrap;
+  }
+
   .credit-split-side {
     border-inline-start: 0;
     border-block-start: 1px solid var(--openbot-border-strong);
