@@ -190,6 +190,7 @@ export interface DrainHooks extends TurnInputHooks {
   runAgent(agent: AgentSummary, taskId: string | null): AgentSummary;
   runStarted(agent: AgentSummary, taskId: string, run: AgentSummary, messageIds: readonly string[]): void;
   runFailsOver(agent: AgentSummary, taskId: string, run: AgentSummary): boolean;
+  followPendingRuntime(agentId: string): boolean;
   followUsageLimit(agentId: string, returnOnly?: boolean): boolean;
   pendingRuntimeWaits(agentId: string): boolean;
   settleStaleTaskTurns(agentId: string): void;
@@ -1089,6 +1090,7 @@ export class DrainScheduler {
       this.#hooks.followUsageLimit(lane.agentId, !this.waitsForMissingSignIn(lane.agentId))
     )
       return true;
+    if (followUsageLimit && hold === "provider-start" && this.#hooks.followPendingRuntime(lane.agentId)) return true;
     const moveFailed = lane.taskId === null && !followUsageLimit;
     if (hold) this.#reportHold(lane, onlyWaitsForSignIn ? "sign-in" : hold, moveFailed);
     if (hold === "stopped-turn") this.#recheckStoppedTurn(lane.agentId);
