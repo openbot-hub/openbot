@@ -1,14 +1,21 @@
 import {
+  SIGNATURE_CARD_STYLE as cardStyle,
   type EmailDesignPicture,
   type EmailDesignSignatureCard,
+  emailTextLinks,
   renderEmailDesign,
-  renderSignatureCardEmail,
+  signatureCardAccent,
+  signatureCardLogoSize,
+  signatureCardParagraphs,
 } from "@openbot/brand/email-designs";
 import type { EmailSignatureCard, EmailTemplatePicture, EmailTemplateStyle } from "@openbot/contracts/ipc";
-import { useEffect, useMemo, useState } from "react";
+import { Image } from "expo-image";
+import { Typography } from "heroui-native";
+import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { WebView } from "react-native-webview";
 import { isAndroid } from "@/shared/lib/platform";
+import { textDirection } from "@/shared/lib/text-direction";
 
 const PAGE_ADDRESS = "about:blank";
 const SETTLE_MS = 250;
@@ -62,31 +69,128 @@ export function EmailTemplatePreview({
   return <EmailHtmlPreview html={html} label={label} />;
 }
 
-export function EmailCardPreview({
-  subject,
-  text,
-  card,
-  label,
-}: {
-  subject: string;
+function usePreviewValue(value: string) {
+  const [shown, setShown] = useState(value);
+  useEffect(() => {
+    if (value === shown) return;
+    const timer = setTimeout(() => setShown(value), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [value, shown]);
+  return shown;
+}
+
+function cardTextStyle({ size, line, color }: { size: number; line: number; color: string }) {
+  return { fontSize: size, lineHeight: line, color };
+}
+
+const bodyStyle = cardTextStyle(cardStyle.body);
+const detailStyle = cardTextStyle(cardStyle.detail);
+const nameStyle = cardTextStyle(cardStyle.name);
+const titleStyle = cardTextStyle(cardStyle.title);
+
+function PreviewText({ value, style }: { value: string; style: typeof bodyStyle }) {
+  const parts: ReactNode[] = [];
+  let start = 0;
+  for (const match of emailTextLinks(value)) {
+    parts.push(value.slice(start, match.index));
+    parts.push(
+      <Typography.Paragraph key={match.index} className="underline" style={style}>
+        {match[0]}
+      </Typography.Paragraph>,
+    );
+    start = match.index + match[0].length;
+  }
+  parts.push(value.slice(start));
+  return <Typography.Paragraph style={style}>{parts}</Typography.Paragraph>;
+}
+
+interface CardPreviewProps {
   text: string;
   card: PreviewCard;
   label: string;
-}) {
-  const html = useMemo(() => {
-    const designed = designCard(card);
-    return designed ? renderSignatureCardEmail({ subject, text, card: designed }) : "";
-  }, [subject, text, card]);
-  return <EmailHtmlPreview html={html} label={label} />;
 }
 
+export function EmailCardPreview({ text, card, label }: CardPreviewProps) {
+  const shown = usePreviewValue(text);
+  return <SignaturePreview text={shown} card={card} label={label} />;
+}
+
+const MAX_BODY_LINES = Math.ceil(MAX_HEIGHT / bodyStyle.lineHeight);
+
+const SignaturePreview = memo(function SignaturePreview({ text, card, label }: CardPreviewProps) {
+  const body = signatureCardParagraphs(text)
+    .map((lines) => lines.join("\n"))
+    .join("\n\n")
+    .split("\n", MAX_BODY_LINES)
+    .map((line) => line.trimStart().replace(/[ \t]+/gu, " "))
+    .join("\n");
+  const { fullName, jobTitle, lines, links, color } = card.card;
+  const details = lines.filter((line) => line.trim() !== "").join("\n");
+  const logo = designPicture(card.card.logo, card.logoUri);
+  return (
+    <View
+      className="overflow-hidden rounded-grouped"
+      accessibilityLabel={label}
+      pointerEvents="none"
+      style={{
+        minHeight: MIN_HEIGHT,
+        maxHeight: MAX_HEIGHT,
+        backgroundColor: cardStyle.background,
+        padding: cardStyle.padding,
+        direction: textDirection(body || details || fullName),
+        gap: bodyStyle.lineHeight,
+      }}
+    >
+      {body ? <PreviewText value={body} style={bodyStyle} /> : null}
+      <View
+        style={{
+          maxWidth: cardStyle.width,
+          borderTopColor: cardStyle.rule,
+          borderTopWidth: 1,
+          paddingTop: cardStyle.padding,
+        }}
+      >
+        {logo ? (
+          <Image
+            source={{ uri: logo.src }}
+            cachePolicy="none"
+            contentFit="contain"
+            style={{ ...signatureCardLogoSize(logo), maxWidth: "100%", marginBottom: cardStyle.logoGap }}
+          />
+        ) : null}
+        <View className="flex-row items-start" style={{ gap: cardStyle.gap }}>
+          <View className="min-w-0 shrink">
+            {details ? <PreviewText value={details} style={detailStyle} /> : null}
+            {links.length > 0 ? (
+              <Typography.Paragraph
+                className="font-bold underline"
+                style={[detailStyle, { color: signatureCardAccent(color) }]}
+              >
+                {links.map((link) => link.label).join("\n")}
+              </Typography.Paragraph>
+            ) : null}
+          </View>
+          <View className="min-w-0 shrink items-end">
+            {fullName.trim() ? (
+              <Typography.Paragraph className="text-right font-bold" style={nameStyle}>
+                {fullName.trim()}
+              </Typography.Paragraph>
+            ) : null}
+            {jobTitle.trim() ? (
+              <Typography.Paragraph className="text-right" style={titleStyle}>
+                {jobTitle.trim()}
+              </Typography.Paragraph>
+            ) : null}
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+});
+
 export function EmailHtmlPreview({ html, label }: { html: string; label: string }) {
-  const [shown, setShown] = useState(html);
+  const shown = usePreviewValue(html);
   const [height, setHeight] = useState(MIN_HEIGHT);
-  useEffect(() => {
-    const timer = setTimeout(() => setShown(html), SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [html]);
   return (
     <View className="overflow-hidden rounded-grouped" style={{ height }} pointerEvents="none">
       <WebView

@@ -721,12 +721,7 @@ export function ComposeEditor({
                   label={t("mobile.emailCompose.preview")}
                 />
               ) : previewShown && previewCard ? (
-                <EmailCardPreview
-                  subject={subject}
-                  text={text}
-                  card={previewCard}
-                  label={t("mobile.emailCompose.preview")}
-                />
+                <EmailCardPreview text={text} card={previewCard} label={t("mobile.emailCompose.preview")} />
               ) : null}
             </View>
           ) : null}

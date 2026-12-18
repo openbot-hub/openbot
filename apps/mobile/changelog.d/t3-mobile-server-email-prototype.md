@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- The message preview opens faster when you use a signature card without a template.
 - The Email unread count in the sidebar uses the same color as the Members count.
 - Mail refreshes the unread count once per server update. It also does less work when you scroll
   through mail in an account with many folders.
