@@ -353,20 +353,20 @@ export class SkillMarketplaceService {
       const detail = yield* library.get(skillId, revision).pipe(toSkillMarketplaceFailure);
       const bundle = yield* library.bundle(skillId, revision).pipe(toSkillMarketplaceFailure);
       const hashes = yield* skillSync(() => fileHashes(readSkillArchive(withQuotedFrontmatter(bundle)).files));
-      const older = yield* this.savedRevisionHashes(detail, { olderOnly: true });
-      const stale: string[] = [];
+      const differing: { root: string; folder: string; target: string }[] = [];
       for (const [folder, folderHashes] of skillFolders(detail.slug, hashes, packChildren(detail.slug, hashes))) {
         if (owned.has(folder)) continue;
         for (const root of MANAGED_SKILL_FOLDERS) {
           const target = join(agent.workspacePath, root, folder);
-          if (
-            (yield* pathExists(target)) &&
-            !(yield* copyHas(target, folderHashes)) &&
-            (yield* copyHasAny(target, older, folder))
-          )
-            stale.push(`${root}/${folder}`);
+          if ((yield* pathExists(target)) && !(yield* copyHas(target, folderHashes)))
+            differing.push({ root, folder, target });
         }
       }
+      if (differing.length === 0) return [];
+      const older = yield* this.savedRevisionHashes(detail, { olderOnly: true });
+      const stale: string[] = [];
+      for (const { root, folder, target } of differing)
+        if (yield* copyHasAny(target, older, folder)) stale.push(`${root}/${folder}`);
       return stale;
     });
   }
