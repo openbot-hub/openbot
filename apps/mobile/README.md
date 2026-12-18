@@ -331,7 +331,39 @@ chat on screen is not marked as read. A refresh sends no connection analytics.
   and continue. Wait before you open the app: a run with the app in the foreground does nothing.
   On Android, `adb shell cmd jobscheduler run -f run.openbot.mobile <job id>` starts the job.
 
+## Android digital assistant
+
+In OpenBot, go to Settings > Digital assistant. Tap the picture to select an agent. Tap
+Set as default assistant and select OpenBot in Android. To change the default again, tap
+Open Android settings and select another assistant or None.
+
+The assistant button or gesture opens the selected chat. With no agent, it opens setup.
+The button and gesture depend on the phone and its navigation settings. OpenBot does not
+listen for a wake word or use the contents of the screen.
+
+Start voice automatically is off by default. It applies to the selected agent on this phone.
+Changing the agent turns it off. A voice start needs an unlocked phone, an unlocked app,
+an online server and permission to chat. An existing call takes priority.
+
+Android binds the voice interaction service in `modules/shortcuts/android`. Only a system
+gesture can issue a single-use voice request. The app checks that OpenBot is still the active
+assistant when it consumes the request. A public `ACTION_ASSIST` intent alone can open the
+app without starting the microphone. The Android service needs a new native build.
+
+To check the flow on a test emulator, use the English `cache.seedSession` light workload
+and turn on gesture navigation. Select OpenBot as the default in Android. Open Settings >
+Digital assistant in OpenBot and select None for the agent. With the device session open,
+run `bun scripts/mobile-assistant-e2e.ts <agent-device-command> <screen-height-in-pixels>`
+from the repository root. Use the command bound to that test emulator. The test changes
+the selection, checks the voice switch and uses the corner swipe twice. It leaves Agent 2
+selected with voice off. The report is in `.openbot-build/mobile-assistant-e2e/report.json`.
+
 ## iOS shortcuts
+
+Go to Settings > Shortcuts in OpenBot and select an agent. Say “Siri, talk to my agent in
+OpenBot” or open Shortcuts and select OpenBot. On an iPhone with an Action Button, go to
+Settings > Action Button > Shortcut and select Talk to Agent under OpenBot. To remove the
+shortcut from the button, select another action there. Siri stays the system assistant.
 
 The Shortcuts app of iOS 26 and later has four OpenBot shortcuts: List Agents, Send Message, Open
 Agent and Talk to Agent. An older iOS has none: their cards need `SnippetIntent`.
@@ -533,7 +565,7 @@ src/
     search/             search model, controls, results, and screen
     servers/            server drawer and joining a server
     settings/           account settings screen
-    shortcuts/          iOS shortcuts: the data that the native intents read, and Settings > Shortcuts
+    shortcuts/          iOS shortcuts, Android digital assistant and their agent selection
     workspace/          remote directory, WebRTC transport, live events, and workspace state
   shared/
     components/         UI used by more than one feature

@@ -746,6 +746,17 @@ export const messages = {
     "Нажмите и удерживайте значок OpenBot, чтобы увидеть эти действия. Можно включить до {count}.",
   "mobile.settings.quickActions.latestChat": "Последний чат",
   "mobile.settings.quickActions.secondChat": "Предпоследний чат",
+  "mobile.settings.assistant.title": "Цифровой помощник",
+  "mobile.settings.assistant.set": "Сделать помощником по умолчанию",
+  "mobile.settings.assistant.selected": "OpenBot — ваш помощник по умолчанию.",
+  "mobile.settings.assistant.choose":
+    "В разделе «Приложения по умолчанию» выберите «Цифровой помощник», затем OpenBot.",
+  "mobile.settings.assistant.voice": "Автозапуск голосового режима",
+  "mobile.settings.assistant.detail":
+    "Кнопка или жест вызова помощника открывает чат. Включите эту настройку, чтобы также включать микрофон.",
+  "mobile.settings.assistant.chatOnly":
+    "Android открывает только чат. Для голосового режима выберите другого помощника, а затем снова OpenBot.",
+  "mobile.settings.shortcuts.setup": "Siri и кнопка действия",
   "mobile.settings.shortcuts.title": "Быстрые команды",
   "mobile.settings.shortcuts.agent": "Агент",
   "mobile.settings.shortcuts.none": "Нет",
@@ -780,9 +791,10 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Все агенты, с кнопками голоса и сообщений",
   "mobile.settings.shortcuts.useWith": "Использовать с",
   "mobile.settings.shortcuts.actionButton.title": "Кнопка действия",
-  "mobile.settings.shortcuts.actionButton.detail": "Настройки > Кнопка действия > Быстрая команда",
+  "mobile.settings.shortcuts.actionButton.detail":
+    "Настройки > Кнопка действия > Быстрая команда > OpenBot > Talk to Agent",
   "mobile.settings.shortcuts.siri.title": "Siri",
-  "mobile.settings.shortcuts.siri.detail": "Попросите Siri поговорить с вашим агентом",
+  "mobile.settings.shortcuts.siri.detail": "“Siri, talk to my agent in OpenBot”",
   "mobile.settings.shortcuts.app.title": "Приложение «Команды»",
   "mobile.settings.shortcuts.app.detail": "Добавьте действия OpenBot в свои быстрые команды",
   "mobile.settings.shortcuts.send.sent": "Отправлено",

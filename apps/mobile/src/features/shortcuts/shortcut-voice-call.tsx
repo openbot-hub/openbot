@@ -123,13 +123,17 @@ function endCall(callId: string): void {
   else closeVoiceCall(callId);
 }
 
-function useAgentAccess(serverId: string, agentId: string) {
+export function useAgentAccess(serverId: string, agentId: string) {
   const access = useAgentAccessLevels(serverId);
   const level = access.level(agentId);
-  return { known: !access.limited || level !== null, viewOnly: level === "view" };
+  return {
+    known: !access.limited || level !== null,
+    viewOnly: level === "view" || level === "none",
+    denied: level === "none",
+  };
 }
 
-function useVoiceChoice(serverId: string) {
+export function useVoiceChoice(serverId: string) {
   const serverLiveVoice = useMobileWorkspaceSelector((current) => current.canUseLiveVoice(serverId));
   const gptLiveChosen = useVoiceSettings((state) => state.gptLive);
   const gptLiveMissing = useGptLiveMissing(serverId);

@@ -2,6 +2,7 @@ import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { type NativeModule, requireOptionalNativeModule } from "expo";
 import { type SupportLogLevel, supportLog } from "@/features/support/model/support-log";
 import { pendingNavigation } from "@/shared/lib/pending-navigation";
+import { resetShortcutAgent } from "./model/shortcut-agent";
 import type { ShortcutOpenTarget } from "./model/shortcut-target";
 
 export type ShortcutSendAnswer = "sent" | "failed" | "unconfirmed" | "declined";
@@ -192,6 +193,7 @@ export function setShortcutNavigator(open: (target: ShortcutOpenTarget) => void)
 
 export function resetShortcuts(): void {
   opener.reset();
+  resetShortcutAgent();
 }
 
 export function handleShortcutSends(send: ShortcutSendHandler): () => void {
