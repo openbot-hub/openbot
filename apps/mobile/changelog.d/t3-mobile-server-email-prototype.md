@@ -17,6 +17,8 @@
 
 ### Fixed
 
+- Mail refreshes the unread count once per server update. It also does less work when you scroll
+  through mail in an account with many folders.
 - A right swipe on a closed mail row no longer blocks the Back gesture.
 - When you remove a message, the next row moves up. The mailbox title used to move down.
 - The envelope beside the send status stays in view. It used to bounce past the edge of the line.

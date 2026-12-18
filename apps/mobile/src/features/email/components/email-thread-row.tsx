@@ -1,13 +1,18 @@
-import type { EmailTag } from "@openbot/contracts/ipc";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { memo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { HueDot, SenderPicture, TagChip } from "@/features/email/components/email-marks";
+import {
+  sameThreadMenu,
+  type ThreadMenuContext,
+  threadMenuActions,
+  threadTags,
+} from "@/features/email/components/email-thread-menu";
 import { type EmailListItem, emailRowTime, type SenderPictures, senderName } from "@/features/email/model/email-model";
 import { useAppDrawer } from "@/features/servers/components/app-drawer-shell";
-import { type MenuAction, type MenuComponentRef, MenuView } from "@/shared/components/menu-view";
+import { type MenuComponentRef, MenuView } from "@/shared/components/menu-view";
 import { SwipeActionRow } from "@/shared/components/swipe-action-row";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
@@ -24,12 +29,11 @@ export interface EmailThreadRowProps {
   item: EmailListItem;
   accountHue: number | null;
   accountAddress: string | null;
-  tags: EmailTag[];
+  menuContext: ThreadMenuContext;
   draft: boolean;
   canArchive: boolean;
   pictures: SenderPictures;
   width: number | undefined;
-  actions: MenuAction[];
   onOpen: (item: EmailListItem) => void;
   onAction: (item: EmailListItem, id: string) => void;
 }
@@ -46,25 +50,24 @@ export const EmailThreadRow = memo(
     previous.width === next.width &&
     previous.onOpen === next.onOpen &&
     previous.onAction === next.onAction &&
-    previous.tags.map((tag) => `${tag.id}:${tag.name}:${tag.hue}`).join("|") ===
-      next.tags.map((tag) => `${tag.id}:${tag.name}:${tag.hue}`).join("|") &&
-    JSON.stringify(previous.actions) === JSON.stringify(next.actions),
+    sameThreadMenu(next.item, previous.menuContext, next.menuContext),
 );
 
 function EmailThreadRowContent({
   item,
   accountHue,
   accountAddress,
-  tags,
+  menuContext,
   draft,
   canArchive,
   pictures,
   width,
-  actions,
   onOpen,
   onAction,
 }: EmailThreadRowProps) {
   const { t, format } = useText();
+  const tags = threadTags(item, menuContext);
+  const actions = threadMenuActions(item, menuContext, { archive: canArchive });
   const { theme } = useUniwind();
   const { openingGesture } = useAppDrawer();
   const menuRef = useRef<MenuComponentRef | null>(null);

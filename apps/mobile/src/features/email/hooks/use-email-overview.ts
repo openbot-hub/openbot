@@ -1,8 +1,6 @@
 import type { EmailOverview } from "@openbot/contracts/ipc";
-import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
-import { subscribeEmailEvents } from "@/features/email/model/email-events";
 import { type QueryScope, queryKeys } from "@/features/workspace/model/query-keys";
 import { useEmailHost } from "./use-email-host";
 
@@ -17,8 +15,7 @@ export function emailInboxUnread(overview: EmailOverview): number {
 export function useEmailOverview(serverId: string, options?: { enabled?: boolean }) {
   const host = useEmailHost(serverId);
   const queryScope = useQueryScope();
-  const queryClient = useQueryClient();
-  const query = useQuery({
+  return useQuery({
     queryKey: queryKeys.emailOverview(queryScope, serverId),
     enabled: host !== null && options?.enabled !== false,
     retry: false,
@@ -28,14 +25,4 @@ export function useEmailOverview(serverId: string, options?: { enabled?: boolean
       return host.overview();
     },
   });
-  useEffect(
-    () =>
-      subscribeEmailEvents((eventServerId, event) => {
-        if (eventServerId !== serverId) return;
-        if (event.type === "changed" || event.type === "resync")
-          void refreshEmailOverview(queryClient, queryScope, serverId);
-      }),
-    [queryClient, queryScope, serverId],
-  );
-  return query;
 }

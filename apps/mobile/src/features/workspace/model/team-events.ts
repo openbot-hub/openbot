@@ -106,6 +106,8 @@ export function syncEventQueries(
     return;
   }
   applyTaskEvent(queryClient, scope, serverId, event);
+  if (event.type === "email-changed" || event.type === "runtime-snapshot")
+    void queryClient.invalidateQueries({ queryKey: queryKeys.emailOverview(scope, serverId), exact: true });
   if (event.type === "runtime-snapshot") void refreshAgentUsageLimits(queryClient, scope, serverId);
   if (event.type === "agent-voices-changed") {
     queryClient.setQueryData(queryKeys.agentVoices(scope, serverId), event.agents);

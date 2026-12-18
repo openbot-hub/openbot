@@ -19,7 +19,7 @@ import { EmailPlaceTitle } from "@/features/email/components/email-large-title";
 import { EmailFilterChips, EmailSearchField } from "@/features/email/components/email-list-header";
 import { EmailSendFlightLayer, EmailSendLine, useMailboxNotice } from "@/features/email/components/email-send-line";
 import { EmailStatusNote } from "@/features/email/components/email-status-note";
-import { runThreadAction, threadMenuActions } from "@/features/email/components/email-thread-menu";
+import { runThreadAction } from "@/features/email/components/email-thread-menu";
 import { EmailThreadRow } from "@/features/email/components/email-thread-row";
 import { useEmailMailbox, useMailboxState, useVisibleThreads } from "@/features/email/hooks/use-email-mailbox";
 import { useSenderPictures } from "@/features/email/hooks/use-sender-pictures";
@@ -35,7 +35,6 @@ import {
   isDraftsFolder,
   placeSources,
   senderLabelIn,
-  tagsOf,
 } from "@/features/email/model/email-model";
 import {
   openConnect,
@@ -329,12 +328,11 @@ export function EmailMailboxScreen() {
           item={item}
           accountHue={twoAccounts && account ? account.hue : null}
           accountAddress={twoAccounts && account ? account.address : null}
-          tags={tagsOf(overview, item.tagIds)}
+          menuContext={menuContext}
           draft={access.drafts && isDraftsFolder(overview, item.accountId, item.folderPath)}
           pictures={pictures}
           width={listWidth}
           canArchive={canArchive}
-          actions={threadMenuActions(item, menuContext, { archive: canArchive })}
           onOpen={onOpen}
           onAction={onAction}
         />

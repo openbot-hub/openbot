@@ -21,63 +21,113 @@ export interface ThreadMenuContext {
 
 const INDENT = "\u2003";
 
+function accountMenu(context: ThreadMenuContext, accountId: string) {
+  const { overview, drafts } = context;
+  const folders = folderTree(overview, accountId, drafts).map(({ folder, depth }) => ({
+    path: folder.path,
+    title: `${INDENT.repeat(depth)}${folder.icon ? `${folder.icon} ` : ""}${folder.name}`,
+    hasIcon: Boolean(folder.icon),
+  }));
+  const tags = sortedTags(overview);
+  const inbox = inboxPath(overview, accountId);
+  return {
+    tags,
+    inbox,
+    key: JSON.stringify([folders, tags, inbox]),
+    move: folderTargets(folders, context.t, "move"),
+    rule: folderTargets(folders, context.t, "rule"),
+  };
+}
+
+const menus = new WeakMap<ThreadMenuContext, Map<string, ReturnType<typeof accountMenu>>>();
+
+function menuFor(context: ThreadMenuContext, accountId: string) {
+  let accounts = menus.get(context);
+  if (!accounts) {
+    accounts = new Map();
+    menus.set(context, accounts);
+  }
+  const cached = accounts.get(accountId);
+  if (cached) return cached;
+  const menu = accountMenu(context, accountId);
+  accounts.set(accountId, menu);
+  return menu;
+}
+
+export function sameThreadMenu(item: EmailListItem, previous: ThreadMenuContext, next: ThreadMenuContext): boolean {
+  if (previous === next) return true;
+  const { accountId, from } = item;
+  return (
+    previous.t === next.t &&
+    previous.sender === next.sender &&
+    menuFor(previous, accountId).key === menuFor(next, accountId).key &&
+    ruleOf(previous.overview, accountId, from.address)?.folderPath ===
+      ruleOf(next.overview, accountId, from.address)?.folderPath
+  );
+}
+
+export function threadTags(item: EmailListItem, context: ThreadMenuContext) {
+  return menuFor(context, item.accountId).tags.filter((tag) => item.tagIds.includes(tag.id));
+}
+
 function inboxPath(overview: EmailOverview | null, accountId: string): string | undefined {
   return overview ? roleFolder(overview, accountId, "inbox")?.path : undefined;
 }
 
 function folderTargets(
-  item: EmailListItem,
-  context: ThreadMenuContext,
+  folders: { path: string; title: string; hasIcon: boolean }[],
+  t: MobileTranslate,
   prefix: "move" | "rule",
-  here: (path: string | null) => boolean,
-): MenuAction[] {
-  const { t, overview } = context;
+) {
   const targets: MenuAction[] = [
     {
       id: `${prefix}-inbox`,
       title: t("mobile.email.place.inbox"),
       image: "tray",
-      state: here(null) ? "on" : "off",
-      attributes: { disabled: here(null) },
+      state: "off",
+      attributes: { disabled: false },
     },
   ];
-  for (const entry of folderTree(overview, item.accountId, context.drafts)) {
-    const current = here(entry.folder.path);
+  const indices = new Map<string | null, number>([[null, 0]]);
+  for (const folder of folders) {
+    indices.set(folder.path, targets.length);
     targets.push({
-      id: `${prefix}:${entry.folder.path}`,
-      title: `${INDENT.repeat(entry.depth)}${entry.folder.icon ? `${entry.folder.icon} ` : ""}${entry.folder.name}`,
-      ...(entry.folder.icon ? {} : { image: "folder" as const }),
-      state: current ? "on" : "off",
-      attributes: { disabled: current },
+      id: `${prefix}:${folder.path}`,
+      title: folder.title,
+      ...(folder.hasIcon ? {} : { image: "folder" as const }),
+      state: "off",
+      attributes: { disabled: false },
     });
   }
-  return [
-    { id: `${prefix}-targets`, title: "", displayInline: true, subactions: targets },
-    {
-      id: `${prefix}-new-group`,
-      title: "",
-      displayInline: true,
-      subactions: [{ id: `${prefix}-new`, title: t("mobile.email.folders.new"), image: "folder.badge.plus" }],
-    },
-  ];
+  const create: MenuAction = {
+    id: `${prefix}-new-group`,
+    title: "",
+    displayInline: true,
+    subactions: [{ id: `${prefix}-new`, title: t("mobile.email.folders.new"), image: "folder.badge.plus" }],
+  };
+  return (selected: string | null): MenuAction[] => {
+    const index = indices.get(selected);
+    const subactions = targets.slice();
+    if (index !== undefined) {
+      const current = targets[index];
+      if (current) subactions[index] = { ...current, state: "on", attributes: { disabled: true } };
+    }
+    return [{ id: `${prefix}-targets`, title: "", displayInline: true, subactions }, create];
+  };
 }
 
 export function moveActions(item: EmailListItem, context: ThreadMenuContext): MenuAction[] {
-  const inbox = inboxPath(context.overview, item.accountId);
-  return folderTargets(item, context, "move", (path) =>
-    path === null ? inbox === item.folderPath : item.folderPath === path,
-  );
+  const menu = menuFor(context, item.accountId);
+  return menu.move(menu.inbox === item.folderPath ? null : item.folderPath);
 }
 
 export function senderActions(item: EmailListItem, context: ThreadMenuContext): MenuAction[] {
   const rule = ruleOf(context.overview, item.accountId, item.from.address);
-  return folderTargets(item, context, "rule", (path) =>
-    path === null ? rule === undefined : rule?.folderPath === path,
-  );
+  return menuFor(context, item.accountId).rule(rule?.folderPath ?? null);
 }
 
 export function tagActions(item: EmailListItem, context: ThreadMenuContext): MenuAction[] {
-  const tags = sortedTags(context.overview);
+  const { tags } = menuFor(context, item.accountId);
   const items: MenuAction[] = [];
   if (tags.length > 0)
     items.push({

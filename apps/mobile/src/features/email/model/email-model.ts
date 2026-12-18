@@ -331,14 +331,23 @@ export function folderTree(overview: EmailOverview | null, accountId: string, wi
     }
     return null;
   };
-  const entries = custom.filter((folder) => shown.has(folder.path));
+  const childrenByParent = new Map<string | null, EmailFolder[]>();
+  for (const folder of custom) {
+    if (!shown.has(folder.path)) continue;
+    const parent = parentOf(folder);
+    const children = childrenByParent.get(parent);
+    if (children) children.push(folder);
+    else childrenByParent.set(parent, [folder]);
+  }
   const order = (overview?.order?.folders ?? [])
     .filter((place) => place.accountId === accountId)
     .map((place) => place.path);
   const list: EmailFolderEntry[] = [];
   const walk = (parent: string | null, depth: number) => {
+    const entries = childrenByParent.get(parent);
+    if (!entries) return;
     const children = inOrder(
-      entries.filter((folder) => parentOf(folder) === parent),
+      entries,
       order,
       (folder) => folder.path,
       (folder) => folder.name,
