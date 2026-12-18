@@ -274,12 +274,13 @@ function StopSlider(props: { index: number; currency: BillingCurrency; onChange:
   const [crowded, setCrowded] = createSignal<ReadonlySet<number>>(new Set());
   const labels = createMemo(() => creditStops(props.currency).map((stop) => credit.short(stop.credits)));
   let track: HTMLDivElement | undefined;
+  const layoutWidth = (element: HTMLElement) => Number.parseFloat(getComputedStyle(element).width);
   const measure = () => {
     if (!track || track.clientWidth === 0) return;
-    const widths = [...track.querySelectorAll<HTMLElement>(".credit-stop")].map((label) => label.offsetWidth);
+    const widths = [...track.querySelectorAll<HTMLElement>(".credit-stop")].map(layoutWidth);
     setCrowded(
       crowdedStops(
-        track.clientWidth,
+        layoutWidth(track),
         widths,
         untrack(() => props.index),
       ),
