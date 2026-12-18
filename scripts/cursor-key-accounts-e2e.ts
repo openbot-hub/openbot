@@ -156,7 +156,7 @@ try {
     accounts: store.list("cursor").length,
     processes: (await acpStarts(seen)).length,
   };
-  assert.equal(refused, sourceText("error.provider.accountKeyRefused", { provider: "Cursor" }));
+  assert.equal(refused, sourceText("error.provider.accountKeyRefused", { provider: "Grok Build" }));
   assert.equal(store.list("cursor").length, 0, "a refused key leaves no account");
   assert.equal((await acpStarts(seen)).length, 0, "a refused key starts no Cursor process");
   assert.equal(accountRows(runtime, "cursor")?.length, 1);
@@ -165,7 +165,7 @@ try {
   const unreachable = await failureOf(runtime.connectProviderAccountKey("cursor", null, GOOD_KEY));
   serverError = false;
   report.unreachable = { error: unreachable, accounts: store.list("cursor").length };
-  assert.equal(unreachable, sourceText("error.provider.accountKeyUnreachable", { provider: "Cursor" }));
+  assert.equal(unreachable, sourceText("error.provider.accountKeyUnreachable", { provider: "Grok Build" }));
   assert.equal(store.list("cursor").length, 0);
   assert.equal(credentials.accountKey("cursor", "a0000000000000000"), null);
 
@@ -212,7 +212,7 @@ try {
     assert.equal(entry.authToken, "absent", "the own sign-in keeps the environment of the user");
   }
 
-  const needsKey = sourceText("error.provider.accountNeedsKey", { provider: "Cursor" });
+  const needsKey = sourceText("error.provider.accountNeedsKey", { provider: "Grok Build" });
   const opened: string[] = [];
   const open = async (url: string) => void opened.push(url);
   report.browserSignIn = {
@@ -231,11 +231,11 @@ try {
     state: kept.state,
     keyKept: credentials.accountKey("cursor", account.id) === GOOD_KEY,
   };
-  assert.equal(replaceRefused, sourceText("error.provider.accountKeyRefused", { provider: "Cursor" }));
+  assert.equal(replaceRefused, sourceText("error.provider.accountKeyRefused", { provider: "Grok Build" }));
   assert.equal(credentials.accountKey("cursor", account.id), GOOD_KEY);
 
   const duplicate = await failureOf(runtime.connectProviderAccountKey("cursor", "a00000000000000ff", GOOD_KEY));
-  assert.equal(duplicate, sourceText("error.provider.accountNotFound", { provider: "Cursor" }));
+  assert.equal(duplicate, sourceText("error.provider.accountNotFound", { provider: "Grok Build" }));
   await stop(runtime);
   runtime = undefined;
 
@@ -257,7 +257,7 @@ try {
   await runCauseEffect(runtime.ensureProvider("cursor"));
   const signedOut = await accountInState(runtime, "cursor", account.id, "signed-out");
   report.revoked = { state: signedOut.state, message: signedOut.message };
-  assert.equal(signedOut.message, sourceText("error.provider.accountKeySignedOut", { provider: "Cursor" }));
+  assert.equal(signedOut.message, sourceText("error.provider.accountKeySignedOut", { provider: "Grok Build" }));
 
   seen = (await starts()).length;
   await installFakeAgent(executable, "cursor-key-accounts", { FAKE_LOG: log, FAKE_GOOD_KEY: SECOND_GOOD_KEY });
@@ -336,7 +336,7 @@ try {
   };
   assert.deepEqual(report.oldCli, {
     accounts: false,
-    error: sourceText("error.provider.accountsUnsupported", { provider: "Cursor" }),
+    error: sourceText("error.provider.accountsUnsupported", { provider: "Grok Build" }),
     keyProcesses: 0,
   });
 

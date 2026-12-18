@@ -1855,7 +1855,7 @@ export const messages = {
   "mobile.server.planLimits.window.minutes": "{minutes} นาที",
   "mobile.server.planLimits.window.group": "{group} · {window}",
   "mobile.server.planLimits.window.total": "ทั้งหมด",
-  "mobile.server.planLimits.window.cursorModels": "โมเดล Cursor",
+  "mobile.server.planLimits.window.cursorModels": "โมเดล Grok Build",
   "mobile.server.planLimits.window.otherModels": "โมเดลอื่น",
   "mobile.server.planLimits.money.balance": "ยอดคงเหลือ",
   "mobile.server.planLimits.money.spentThisMonth": "ใช้ไปเดือนนี้",

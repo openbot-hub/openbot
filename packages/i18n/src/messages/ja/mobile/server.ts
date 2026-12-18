@@ -1677,7 +1677,7 @@ export const messages = {
   "mobile.server.planLimits.window.minutes": "{minutes} 分",
   "mobile.server.planLimits.window.group": "{group} · {window}",
   "mobile.server.planLimits.window.total": "合計",
-  "mobile.server.planLimits.window.cursorModels": "Cursor モデル",
+  "mobile.server.planLimits.window.cursorModels": "Grok Build モデル",
   "mobile.server.planLimits.window.otherModels": "その他のモデル",
   "mobile.server.planLimits.money.balance": "残高",
   "mobile.server.planLimits.money.spentThisMonth": "今月の利用額",

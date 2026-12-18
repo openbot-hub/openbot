@@ -1582,7 +1582,7 @@ export const messages = {
   "mobile.server.planLimits.window.minutes": "{minutes} 分",
   "mobile.server.planLimits.window.group": "{group} · {window}",
   "mobile.server.planLimits.window.total": "总计",
-  "mobile.server.planLimits.window.cursorModels": "Cursor 模型",
+  "mobile.server.planLimits.window.cursorModels": "Grok Build 模型",
   "mobile.server.planLimits.window.otherModels": "其他模型",
   "mobile.server.planLimits.money.balance": "余额",
   "mobile.server.planLimits.money.spentThisMonth": "本月已用",

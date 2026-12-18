@@ -1697,7 +1697,7 @@ export const messages = {
   "mobile.server.planLimits.window.minutes": "{minutes} dk",
   "mobile.server.planLimits.window.group": "{group} · {window}",
   "mobile.server.planLimits.window.total": "Toplam",
-  "mobile.server.planLimits.window.cursorModels": "Cursor modelleri",
+  "mobile.server.planLimits.window.cursorModels": "Grok Build modelleri",
   "mobile.server.planLimits.window.otherModels": "Diğer modeller",
   "mobile.server.planLimits.money.balance": "Bakiye",
   "mobile.server.planLimits.money.spentThisMonth": "Bu ay harcanan",

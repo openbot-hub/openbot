@@ -2218,7 +2218,7 @@ export const messages = {
   "mobile.server.planLimits.window.minutes": "{minutes} دقيقة",
   "mobile.server.planLimits.window.group": "{group} · {window}",
   "mobile.server.planLimits.window.total": "الإجمالي",
-  "mobile.server.planLimits.window.cursorModels": "نماذج Cursor",
+  "mobile.server.planLimits.window.cursorModels": "نماذج Grok Build",
   "mobile.server.planLimits.window.otherModels": "نماذج أخرى",
   "mobile.server.planLimits.money.balance": "الرصيد",
   "mobile.server.planLimits.money.spentThisMonth": "المنفَق هذا الشهر",

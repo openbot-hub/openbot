@@ -1640,7 +1640,7 @@ export const messages = {
   "mobile.server.planLimits.window.minutes": "{minutes}분",
   "mobile.server.planLimits.window.group": "{group} · {window}",
   "mobile.server.planLimits.window.total": "전체",
-  "mobile.server.planLimits.window.cursorModels": "Cursor 모델",
+  "mobile.server.planLimits.window.cursorModels": "Grok Build 모델",
   "mobile.server.planLimits.window.otherModels": "기타 모델",
   "mobile.server.planLimits.money.balance": "잔액",
   "mobile.server.planLimits.money.spentThisMonth": "이번 달 사용액",
