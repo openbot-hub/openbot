@@ -1239,6 +1239,14 @@ async function main(): Promise<void> {
       assert.equal(await lockSize(fullWorkspace), SKILL_LIMIT);
     });
 
+    await scenario("create from a skill folder with another name at the limit saves nothing", async () => {
+      const before = await librarySize();
+      await writeSkill(fullWorkspace, ".agents/skills/odd-folder", namedSkill("odd-name", "Do it."));
+      assert.ok(refusedAtLimit(await runLimited("full", "create_skill", { sourcePath: ".agents/skills/odd-folder" })));
+      assert.equal(await librarySize(), before);
+      assert.equal(await lockSize(fullWorkspace), SKILL_LIMIT);
+    });
+
     await scenario("two creates at one free slot install one and save only that one", async () => {
       for (let index = 1; index < SKILL_LIMIT; index += 1)
         assert.ok(Exit.isSuccess(await createNamed("race", raceWorkspace, `race-skill-${index}`)));

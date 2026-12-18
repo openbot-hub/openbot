@@ -1068,12 +1068,18 @@ export class SkillMarketplaceService {
       Effect.gen({ self: this }, function* () {
         const agent = yield* skillSync(() => this.requireAgent(input.agentId));
         const limit = this.skillLimit();
-        if (input.checkCapacity && (yield* this.lockedSkillIds(agent.id)).length >= limit)
-          return yield* new SkillMarketplaceFailure({
-            cause: new Error(sourceText("error.skill.tooManySkills", { limit })),
-          });
+        const full = (yield* this.lockedSkillIds(agent.id)).length >= limit;
+        const tooManySkills = new SkillMarketplaceFailure({
+          cause: new Error(sourceText("error.skill.tooManySkills", { limit })),
+        });
+        if (full && input.checkCapacity) return yield* tooManySkills;
         const skill = yield* input.create.pipe(toSkillMarketplaceFailure);
         if (!input.installs(skill)) return { skill, installFailure: null };
+        if (full) {
+          const library = yield* skillSync(() => this.requireLocalLibrary());
+          yield* library.delete(skill.id).pipe(toSkillMarketplaceFailure);
+          return yield* tooManySkills;
+        }
         const installed = yield* Effect.result(
           this.localRevision(skill.id, skill.version).pipe(
             Effect.flatMap(({ detail, bundle }) =>
