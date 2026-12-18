@@ -362,13 +362,13 @@ export function EmailThreadScreen() {
       </AndroidBlurTarget>
       <LargeTitleBar
         scroll={scroll}
-        title={notice.headerTitle ? undefined : item?.subject}
+        title={item?.subject}
+        subtitleHeight={notice.subtitleHeight}
+        surfaceOnScroll
         surface="sheet"
         blurTarget={blurTarget}
         insetRight={(isAndroid ? 72 : 78) + (BAR_BUTTONS_RIGHT - 1) * (isAndroid ? 48 : 46)}
-      >
-        {notice.headerBackground}
-      </LargeTitleBar>
+      />
       {item && access.available ? <EmailBottomBar items={barItems} /> : null}
       <EmailSendFlightLayer serverId={serverId} />
     </View>

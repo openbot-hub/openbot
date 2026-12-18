@@ -583,7 +583,7 @@ export function ComposeEditor({
     setChecked(false);
     apply(value);
   };
-  useOpenFocus(opened, () => {
+  useOpenFocus(opened && !reopened, () => {
     if (!source.editable) return null;
     if (compose && initial.to.trim() === "") return toInput.current ? { input: toInput.current, caret: null } : null;
     return bodyInput.current

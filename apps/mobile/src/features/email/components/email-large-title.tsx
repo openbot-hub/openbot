@@ -10,7 +10,7 @@ import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { typeScale } from "@/shared/lib/type-scale";
 import { ChevronDown } from "@/shared/ui/icons";
 
-const TITLE_BOTTOM_PADDING = isAndroid ? 16 : 10;
+export const TITLE_BOTTOM_PADDING = isAndroid ? 16 : 10;
 const TITLE_FADE = 24;
 
 function useTitleFade(scroll: LargeTitleScroll) {

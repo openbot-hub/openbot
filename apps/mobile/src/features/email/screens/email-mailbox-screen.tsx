@@ -480,12 +480,12 @@ export function EmailMailboxScreen() {
       </AndroidBlurTarget>
       <LargeTitleBar
         scroll={scroll}
-        title={notice.headerTitle ? undefined : title}
+        title={title}
+        subtitleHeight={notice.subtitleHeight}
+        surfaceOnScroll
         surface="sheet"
         blurTarget={blurTarget}
-      >
-        {notice.headerBackground}
-      </LargeTitleBar>
+      />
       {ready ? <EmailBottomBar items={barItems} /> : null}
       <EmailSendFlightLayer serverId={serverId} />
     </View>

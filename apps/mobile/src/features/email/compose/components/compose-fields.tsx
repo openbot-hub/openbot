@@ -284,7 +284,7 @@ export function ComposeFields(props: ComposeFieldsProps) {
             accessibilityLabel={t("mobile.emailCompose.otherAddress")}
             value={other}
             editable={editable}
-            autoFocus
+            autoFocus={other === ""}
             placeholder={
               otherDomain
                 ? t("mobile.emailCompose.otherPlaceholder", { domain: otherDomain })

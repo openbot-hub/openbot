@@ -5,7 +5,10 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { AccessibilityInfo, Pressable, View, type ViewInstance } from "react-native";
 import Animated, {
   Easing,
+  FadeIn,
   FadeInDown,
+  FadeOut,
+  FadeOutDown,
   FadeOutUp,
   interpolate,
   interpolateColor,
@@ -24,6 +27,7 @@ import {
   EnvelopeFlap,
   useEnvelopeColors,
 } from "@/features/email/components/email-envelope";
+import { TITLE_BOTTOM_PADDING } from "@/features/email/components/email-large-title";
 import { useMailboxState } from "@/features/email/hooks/use-email-mailbox";
 import type { EmailMailbox, MailboxNotice } from "@/features/email/model/email-mailbox-store";
 import {
@@ -36,9 +40,10 @@ import {
   type WindowRect,
 } from "@/features/email/model/send-status";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
-import type { LargeTitleScroll } from "@/shared/components/large-title";
+import { type LargeTitleScroll, SUBTITLE_TRANSITION } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { isAndroid } from "@/shared/lib/platform";
 import { type MobileText, useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 import { Check, Mail } from "@/shared/ui/icons";
@@ -49,10 +54,12 @@ const FLIGHT_MS = 640;
 const TICK_MS = 250;
 const LINE_ENTER = FadeInDown.duration(220).withInitialValues({ transform: [{ translateY: 5 }] });
 const LINE_EXIT = FadeOutUp.duration(160).withTargetValues({ transform: [{ translateY: -5 }] });
+const BAR_EXIT = FadeOutDown.duration(160).withTargetValues({ transform: [{ translateY: 5 }] });
 const ICON_ENTER = ZoomIn.duration(220).easing(Easing.out(Easing.cubic));
 const FLIGHT_EASING = Easing.bezier(0.45, 0, 0.2, 1);
 
 type LineMode = "idle" | "sending" | "sent";
+type NoticePosition = "inline" | "bar" | "collapsed";
 
 function measureInWindow(view: ViewInstance | null): Promise<WindowRect | null> {
   return new Promise((resolve) => {
@@ -98,13 +105,22 @@ function UndoButton({ label, onPress }: { label: string; onPress: () => void }) 
   );
 }
 
-function NoticeLine({ notice }: { notice: MailboxNotice }) {
+function NoticeLine({ notice, compact = false }: { notice: MailboxNotice; compact?: boolean }) {
+  const reduced = useReducedMotion();
   const { t } = useText();
   const success = String(useThemeColor("success"));
   return (
-    <Animated.View entering={LINE_ENTER} exiting={LINE_EXIT} className="min-w-0 flex-row items-center gap-1.5">
+    <Animated.View
+      entering={reduced ? FadeIn.duration(150) : LINE_ENTER}
+      exiting={reduced ? FadeOut.duration(150) : compact ? BAR_EXIT : LINE_EXIT}
+      className="min-w-0 flex-row items-center gap-1.5"
+    >
       <Check size={16} color={success} />
-      <Typography.Paragraph className="shrink text-muted" numberOfLines={1} style={typeScale.caption}>
+      <Typography.Paragraph
+        className={compact ? "shrink text-foreground" : "shrink text-muted"}
+        numberOfLines={1}
+        style={typeScale.caption}
+      >
         {notice.label}
       </Typography.Paragraph>
       {notice.undo ? <UndoButton label={t("mobile.email.toast.undo")} onPress={notice.undo} /> : null}
@@ -117,38 +133,53 @@ export function useMailboxNotice(mailbox: EmailMailbox, serverId: string, scroll
   const sending = useEmailSendStatus((state) => state.status?.serverId === serverId && state.status.kind === "sending");
   const focused = useIsFocused();
   const { scrolled, titleHeight } = scroll;
-  const [hidden, setHidden] = useState(false);
-  useAnimatedReaction(
-    () => scrolled.get() > (thread ? Math.max(0, titleHeight.get() - 36) : 12),
+  const [position, setPosition] = useState<NoticePosition>("inline");
+  const reduced = useReducedMotion();
+  useAnimatedReaction<NoticePosition>(
+    () => {
+      const height = titleHeight.get();
+      const offset = scrolled.get();
+      if (height > 0 && offset > height - TITLE_BOTTOM_PADDING) return "collapsed";
+      return offset > (thread ? Math.max(0, height - 36) : 12) ? "bar" : "inline";
+    },
     (next, previous) => {
-      if (next !== previous) scheduleOnRN(setHidden, next);
+      if (next !== previous) scheduleOnRN(setPosition, next);
     },
   );
   useEffect(() => {
     if (focused && notice) AccessibilityInfo.announceForAccessibility(notice.label);
   }, [focused, notice]);
-  const compact = notice && (hidden || sending) ? notice : null;
+  const compact = position !== "inline" || sending ? notice : null;
   const width = useColumnWidth();
   const inset = thread ? 124 : 78;
+  const titleHeightInBar = isAndroid ? typeScale.barTitleAndroid.lineHeight : typeScale.barTitle.lineHeight;
+  const offset = position === "collapsed" ? titleHeightInBar / 2 : 0;
   const headerTitle = useCallback(
-    () =>
-      compact ? (
-        <View className="h-10 justify-center" style={{ width: Math.max(0, width - inset * 2) }}>
-          <NoticeLine key={compact.id} notice={compact} />
-        </View>
-      ) : null,
-    [compact, width, inset],
+    () => (
+      <View
+        pointerEvents={compact ? "box-none" : "none"}
+        className="justify-center"
+        style={{ width: Math.max(0, width - inset * 2), height: titleHeightInBar + typeScale.caption.lineHeight }}
+      >
+        <Animated.View
+          collapsable={false}
+          style={{
+            height: typeScale.caption.lineHeight,
+            transform: [{ translateY: offset }],
+            transitionProperty: "transform",
+            ...(reduced ? { transitionDuration: 0 } : SUBTITLE_TRANSITION),
+          }}
+        >
+          {compact ? <NoticeLine key={compact.id} notice={compact} compact /> : null}
+        </Animated.View>
+      </View>
+    ),
+    [compact, width, inset, titleHeightInBar, offset, reduced],
   );
   return {
     inline: compact ? null : notice,
-    headerTitle: compact ? headerTitle : "",
-    headerBackground: compact ? (
-      <View
-        pointerEvents="none"
-        className="absolute inset-x-0 top-0 bg-sheet"
-        style={{ height: scroll.headerHeight }}
-      />
-    ) : null,
+    headerTitle,
+    subtitleHeight: compact ? typeScale.caption.lineHeight : 0,
   };
 }
 

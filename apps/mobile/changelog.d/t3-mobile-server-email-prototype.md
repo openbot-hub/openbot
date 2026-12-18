@@ -17,6 +17,9 @@
 
 ### Fixed
 
+- The mail title moves smoothly when a status and Undo appear or disappear. The update time stays
+  clear at the top of the list. The header blurs the messages as you scroll.
+- When you undo a send, the message opens with the keyboard hidden until you tap a field.
 - The message preview opens faster when you use a signature card without a template.
 - The Email unread count in the sidebar uses the same color as the Members count.
 - Mail refreshes the unread count once per server update. It also does less work when you scroll
