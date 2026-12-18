@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- The Email unread count in the sidebar uses the same color as the Members count.
 - Mail refreshes the unread count once per server update. It also does less work when you scroll
   through mail in an account with many folders.
 - A right swipe on a closed mail row no longer blocks the Back gesture.

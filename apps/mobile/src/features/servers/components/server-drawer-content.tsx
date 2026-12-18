@@ -769,7 +769,6 @@ function DrawerServerTools({
             icon: Mail,
             label: t("mobile.email.title"),
             value: emailUnread > 0 ? format.number(emailUnread) : null,
-            accentValue: emailUnread > 0,
             disabled: emailRow === "disabled",
           },
     routines: { icon: CalendarClock, label: t("mobile.app.route.schedule"), value: values.nextRoutine },
