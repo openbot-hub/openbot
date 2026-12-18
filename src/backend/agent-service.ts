@@ -907,6 +907,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     string,
     { by: "self" } | { by: "teammate"; requesterId: string } | { by: "routine"; deliveryId: string }
   >();
+  readonly #listedAfterStart = new WeakSet<AgentClient>();
   #slotRetryQueued = false;
   readonly #settlingStaleTaskTurns = new Set<string>();
   readonly signInWaits = new ProviderSignInWaits((agentId) => this.#store.get(agentId) !== undefined);
@@ -1591,6 +1592,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         captureConfigRevision: () => this.#endpoints.committedRevision(),
         endpointsPending: (harness) => this.#endpoints.pending(harness),
         onModelsRelisted: (provider, configRevision) => {
+          this.#noteListedAfterStart(this.#providers.currentClient(provider));
           if (isCustomProviderHarness(provider)) this.#endpoints.clearReleased(provider, configRevision);
           this.#returnToListedModels(provider);
         },
@@ -2081,6 +2083,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             if (Result.isFailure(yield* Effect.result(this.#providers.ensureProvider(fallback.provider)))) continue;
             model = modelOf(fallback);
             selected = fallback;
+          }
+          if (!model && !background && Result.isSuccess(leadStarted) && this.#listPendingAtStart(lead.provider)) {
+            model = savedModelOption(lead);
+            selected = lead;
+            logger.info("A channel routes with the lead's saved model because its provider is still listing models.", {
+              provider: lead.provider,
+              model: lead.model,
+            });
           }
           if (!model) {
             if (Result.isFailure(leadStarted)) return yield* Effect.fail(leadStarted.failure);
@@ -3976,6 +3986,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return accountId === undefined
       ? undefined
       : this.#providers.accountModels(provider, accountId).find((option) => option.id === model);
+  }
+
+  #noteListedAfterStart(client: AgentClient | null): void {
+    if (client) this.#listedAfterStart.add(client);
+  }
+
+  #listPendingAtStart(provider: AgentProvider): boolean {
+    const client = this.#providers.currentClient(provider);
+    return (
+      client !== null &&
+      requireProviderDriver(provider).catalog?.partialListAtStart === true &&
+      !this.#listedAfterStart.has(client)
+    );
   }
 
   #agentModels(agent: { provider: AgentProvider; providerAccountId?: string | undefined }): AgentModelOption[] {
@@ -5946,7 +5969,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* Effect.sleep(PARTIAL_LIST_RECHECK_MS);
     const refreshed = yield* this.#providers.refreshModels();
     if (!refreshed.has(provider)) return false;
-    return source === this.#providers.currentClient(provider);
+    if (source !== this.#providers.currentClient(provider)) return false;
+    this.#noteListedAfterStart(source);
+    return true;
   });
 
   readonly #prepareQueuedProvider = Effect.fn("AgentService.prepareQueuedProvider")(function* (
@@ -10663,5 +10688,16 @@ function codexCommandCertificates(
   return () => {
     const variables = credentials.providerEnvironment?.("codex") ?? {};
     return "SSL_CERT_FILE" in variables || "SSL_CERT_DIR" in variables ? {} : { SSL_CERT_FILE: file };
+  };
+}
+
+function savedModelOption(agent: AgentSummary): AgentModelOption {
+  return {
+    provider: agent.provider,
+    id: agent.model,
+    name: agent.model,
+    description: "",
+    defaultReasoningEffort: agent.reasoningEffort,
+    supportedReasoningEfforts: [agent.reasoningEffort],
   };
 }
