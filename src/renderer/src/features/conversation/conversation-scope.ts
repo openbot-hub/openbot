@@ -1424,7 +1424,8 @@ export function createConversationViewScope(props: ConversationProps) {
       }
     };
     const inVoiceConversation = controller.voiceSessions.active(target.agentId);
-    if (!inVoiceConversation && !(await saveLargerModel(false))) return;
+    if (inVoiceConversation) forgetVoiceLanguageNotice();
+    else if (!(await saveLargerModel(false))) return;
     let ready = false;
     try {
       const status = await voice.downloadModel({ modelId: "whisper-turbo" });
@@ -1434,9 +1435,7 @@ export function createConversationViewScope(props: ConversationProps) {
     } catch (error) {
       setConversationError(target, errorMessage(error, t("settings.voice.downloadFailed")));
     }
-    if (!inVoiceConversation) return;
-    if (ready) await saveLargerModel(true);
-    else forgetVoiceLanguageNotice();
+    if (inVoiceConversation && ready && (await saveLargerModel(true))) markVoiceLanguageNoticeShown();
   };
   createEffect(
     () => shownVoiceStopNotice() !== null && !currentDraft().text.trim(),
