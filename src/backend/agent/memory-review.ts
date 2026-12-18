@@ -475,6 +475,7 @@ export class MemoryReview {
             skillId: skill.skillId,
             name: redact(skill.name),
             description: skill.description === undefined ? undefined : redact(skill.description),
+            updatable: skill.updatable,
           })),
           earlierSuggestions: earlierSkillLines(messages).map(redact),
           automatic: mode === "automatic" && skillLearner !== undefined,
