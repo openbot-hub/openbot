@@ -154,6 +154,7 @@ export interface EmailMailbox {
   setEditing: (editing: boolean) => void;
   toggleCollapsed: (id: string) => void;
   loadMore: () => void;
+  refresh: () => Promise<void>;
   retry: () => void;
   openThread: (key: string) => void;
   reloadThread: (key: string) => void;
@@ -651,7 +652,7 @@ function createMailbox(serverId: string): EmailMailbox {
         shown = showThreads(items, run);
       }
       cachePlace(cacheKey, shown);
-      set({ loading: false, updatedAt: Date.now() });
+      set({ loading: false, failed: false, updatedAt: Date.now() });
       if (mode !== "more") void warmPlaces();
     } catch (error) {
       if (run !== listRun) return;
@@ -1199,6 +1200,7 @@ function createMailbox(serverId: string): EmailMailbox {
       if (get().loading || !get().more) return;
       void loadThreads("more");
     },
+    refresh: () => loadThreads("refresh"),
     retry() {
       if (!rawOverview) {
         link.refreshOverview();

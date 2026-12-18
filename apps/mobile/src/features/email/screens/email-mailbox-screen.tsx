@@ -2,8 +2,9 @@ import type { EmailOverview } from "@openbot/contracts/ipc";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
+import { useThemeColor } from "heroui-native/hooks";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { View, type ViewInstance } from "react-native";
+import { RefreshControl, View, type ViewInstance } from "react-native";
 import Animated, { FadeIn, LinearTransition, useAnimatedReaction } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SearchBarCommands } from "react-native-screens";
@@ -49,6 +50,7 @@ import { AndroidBlurTarget } from "@/shared/components/android-header-blur";
 import { LargeTitleBar, useLargeTitleScroll } from "@/shared/components/large-title";
 import type { MenuAction } from "@/shared/components/menu-view";
 import { toolbarMenuItems } from "@/shared/components/toolbar-menu-items";
+import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { type MobileText, useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
@@ -122,6 +124,8 @@ export function EmailMailboxScreen() {
   const blurTarget = useRef<ViewInstance>(null);
   const [listWidth, setListWidth] = useState<number>();
   const [atTop, setAtTop] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const accent = String(useThemeColor("accent"));
   const searchBar = useRef<SearchBarCommands>(null);
   const bottomSearch = isIOS && isLiquidGlassAvailable();
   const now = useNow();
@@ -129,6 +133,17 @@ export function EmailMailboxScreen() {
 
   const hasAccounts = (overview?.accounts.length ?? 0) > 0;
   const ready = access.available && hasAccounts;
+  async function refresh() {
+    if (!ready || refreshing) return;
+    setRefreshing(true);
+    void haptics.impact("light");
+    try {
+      await Promise.all([mailbox.refresh(), overviewQuery.refetch()]);
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   const title = ready ? placeName(overview, place, t) : t("mobile.email.title");
   const viewedFolder =
     place.kind === "folder" && query === "" ? folderOf(overview, place.accountId, place.path) : undefined;
@@ -142,7 +157,7 @@ export function EmailMailboxScreen() {
         ? (folderOf(overview, place.accountId, place.path)?.unread ?? 0)
         : threads.filter((entry) => entry.unread).length;
   const updatedLine =
-    loading && updatedAt === null
+    refreshing || (loading && updatedAt === null)
       ? t("mobile.email.status.updating")
       : updatedAt === null
         ? null
@@ -403,7 +418,18 @@ export function EmailMailboxScreen() {
         <Animated.FlatList
           className="flex-1"
           style={{ marginLeft: insets.left, marginRight: insets.right }}
-          alwaysBounceVertical={false}
+          alwaysBounceVertical={ready}
+          refreshControl={
+            ready ? (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={refresh}
+                progressViewOffset={scroll.ownsInset ? scroll.headerHeight : 0}
+                tintColor={accent}
+                colors={[accent]}
+              />
+            ) : undefined
+          }
           contentInsetAdjustmentBehavior={scroll.ownsInset ? "never" : "always"}
           contentContainerClassName="pb-safe-offset-5"
           contentContainerStyle={[
@@ -425,7 +451,7 @@ export function EmailMailboxScreen() {
           renderItem={renderItem}
           initialNumToRender={INITIAL_ROWS}
           onEndReachedThreshold={0.6}
-          onEndReached={() => mailbox.loadMore()}
+          onEndReached={refreshing ? undefined : () => mailbox.loadMore()}
           ListHeaderComponent={
             <>
               {largeTitle}

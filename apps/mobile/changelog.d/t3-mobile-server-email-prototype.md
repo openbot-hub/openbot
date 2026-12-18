@@ -12,6 +12,8 @@
   A full left swipe archives the message. In Archive, a left swipe shows only More.
 - The mail header now shows Undo when you archive or move mail, add a tag, or change a sender rule.
   You can also use Undo after you scroll down.
+- Pull down at the top of a mailbox to refresh messages and unread counts. A spinner shows progress.
+  If haptics are on, you feel a light tap when the refresh starts.
 
 ### Fixed
 
