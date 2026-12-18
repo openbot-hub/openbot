@@ -359,7 +359,15 @@ svg.credit-target-logo {
 .credit-page .credit-stop[data-active] {
   color: var(--openbot-text-primary);
   font-weight: var(--openbot-weight-semibold);
-  scale: 1.12;
+  scale: var(--credit-stop-active-scale);
+}
+
+.credit-page .credit-stop:not([data-crowded]) {
+  z-index: 1;
+}
+
+.credit-page .credit-stop[data-crowded] .credit-stop-label {
+  visibility: hidden;
 }
 
 .credit-slider-field .ui-slider-header {
@@ -544,6 +552,17 @@ svg.credit-target-logo {
 
 .credit-page .credit-split-pay {
   width: 100%;
+}
+
+@container credit-packs (width < 720px) {
+  .credit-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .credit-split-side {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--openbot-border-strong);
+  }
 }
 
 .credit-pack-grid {
