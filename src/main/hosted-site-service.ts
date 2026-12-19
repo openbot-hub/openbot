@@ -9,6 +9,7 @@ import {
   HOSTED_SITE_HOST_ID_HEADER,
   HOSTED_SITE_HOST_TOKEN_HEADER,
   HOSTED_SITE_MIME_TYPES,
+  HOSTED_SITE_RELEASE_ON_FAILURE_HEADER,
   HOSTED_SITE_UNLINKED_LIMIT,
   HOSTED_SITE_UPLOAD_LIMITS,
   type HostedSiteLimitReason,
@@ -241,6 +242,25 @@ export class HostedSiteDesktopService {
         entry.createdAt = Date.now();
         return this.performUpload(input, siteId, prepared, entry);
       }),
+      Effect.mapError((failure) => {
+        if (siteId !== null || !entry.session) return failure;
+        if (authErrorCode(failure.cause) === "upload_released") {
+          this.#pendingUploads.delete(signature);
+          return new HostedSiteFailure({
+            cause: new Error(sourceText("error.site.uploadReleased", { reason: uploadFailureReason(failure) })),
+          });
+        }
+        if (authErrorCode(failure.cause) !== "auth_api_error" && !isTransportFailure(failure.cause)) return failure;
+        const remaining = Date.parse(entry.session.expiresAt) - Date.now();
+        if (remaining <= 0) return failure;
+        const lifetime = HOSTED_SITE_UPLOAD_LIMITS.uploadLifetimeMs;
+        const minutes = Math.ceil((Number.isFinite(remaining) ? Math.min(remaining, lifetime) : lifetime) / 60_000);
+        return new HostedSiteFailure({
+          cause: new Error(
+            sourceText("error.site.uploadUnconfirmed", { minutes, reason: uploadFailureReason(failure) }),
+          ),
+        });
+      }),
       Effect.catch((failure) => this.siteLimitFailure(failure, entry.serverScoped)),
       Effect.tap(() => Effect.sync(() => this.#pendingUploads.delete(signature))),
       Effect.onExit((exit) => Deferred.done(done, exit)),
@@ -288,6 +308,8 @@ export class HostedSiteDesktopService {
       };
       const session = pending.session ?? (yield* this.createSession(createSession, siteId));
       pending.session = session;
+      const releaseHeaders: Record<string, string> =
+        siteId === null ? { [HOSTED_SITE_RELEASE_ON_FAILURE_HEADER]: pending.uploadKey } : {};
       for (const file of prepared.files) {
         if (pending.uploadedPaths.has(file.path)) continue;
         yield* retryTransport(() =>
@@ -295,7 +317,7 @@ export class HostedSiteDesktopService {
             `/v1/sites/uploads/${encodeURIComponent(session.uploadId)}/file?path=${encodeURIComponent(file.path)}`,
             {
               method: "PUT",
-              headers: { "Content-Type": file.mimeType },
+              headers: { "Content-Type": file.mimeType, ...releaseHeaders },
               body: arrayBuffer(file.bytes),
             },
             decodeUploadResult,
@@ -307,7 +329,7 @@ export class HostedSiteDesktopService {
       return yield* retryTransport(() =>
         this.auth.requestAuthorized(
           `/v1/sites/uploads/${encodeURIComponent(session.uploadId)}/activate`,
-          { method: "POST", headers: { "Idempotency-Key": pending.activationKey } },
+          { method: "POST", headers: { "Idempotency-Key": pending.activationKey, ...releaseHeaders } },
           decodeSite,
           30_000,
         ),
@@ -576,6 +598,12 @@ function uploadSignature(input: PublishHostedSiteInput, siteId: string | null, p
   );
   for (const file of prepared.files) hash.update(file.bytes);
   return hash.digest("hex");
+}
+
+function uploadFailureReason(failure: HostedSiteFailure): string {
+  return failure.cause instanceof Error && failure.cause.message
+    ? failure.cause.message
+    : sourceText("error.auth.serviceError");
 }
 
 function authErrorCode(error: unknown): string | null {

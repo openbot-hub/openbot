@@ -3,7 +3,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOSTED_SITE_HOST_ID_HEADER, HOSTED_SITE_HOST_TOKEN_HEADER } from "@openbot/contracts/hosted-sites";
+import {
+  HOSTED_SITE_HOST_ID_HEADER,
+  HOSTED_SITE_HOST_TOKEN_HEADER,
+  HOSTED_SITE_RELEASE_ON_FAILURE_HEADER,
+} from "@openbot/contracts/hosted-sites";
 import { z } from "zod";
 import { readAppsD1Truth, requireAppsD1TruthOnMain } from "./apps-d1-truth";
 import { developmentChildEnvironment } from "./development-environment";
@@ -20,6 +24,7 @@ const SCENARIOS = [
   "account-cap",
   "replace-retry",
   "idle-new-upload",
+  "failed-new-upload",
   "leaked-claim",
 ] as const;
 type Scenario = (typeof SCENARIOS)[number];
@@ -227,11 +232,12 @@ class Account {
 
   async start(server: Server | null, siteId: string | null = null) {
     const body = "<!doctype html><title>e2e</title>";
+    const uploadKey = `e2e-${crypto.randomUUID()}`;
     const response = await fetch(`${this.api}/v1/sites/`, {
       method: "POST",
       headers: this.headers(server, {
         "Content-Type": "application/json",
-        "Idempotency-Key": `e2e-${crypto.randomUUID()}`,
+        "Idempotency-Key": uploadKey,
       }),
       body: JSON.stringify({
         title: "Site limits e2e",
@@ -243,7 +249,7 @@ class Account {
       }),
     });
     const json = z.unknown().parse(await response.json());
-    if (response.status === 201) return { ok: true as const, upload: uploadSchema.parse(json), body };
+    if (response.status === 201) return { ok: true as const, upload: uploadSchema.parse(json), body, uploadKey };
     const { error } = errorSchema.parse(json);
     return { ok: false as const, status: response.status, code: error.code, message: error.message };
   }
@@ -262,10 +268,13 @@ class Account {
     return this.activate(upload);
   }
 
-  async activate(upload: z.infer<typeof uploadSchema>): Promise<Publish> {
+  async activate(upload: z.infer<typeof uploadSchema>, releaseKey?: string): Promise<Publish> {
     const activate = await fetch(`${this.api}/v1/sites/uploads/${upload.uploadId}/activate`, {
       method: "POST",
-      headers: this.headers(null, { "Idempotency-Key": `e2e-${crypto.randomUUID()}` }),
+      headers: this.headers(null, {
+        "Idempotency-Key": `e2e-${crypto.randomUUID()}`,
+        ...(releaseKey ? { [HOSTED_SITE_RELEASE_ON_FAILURE_HEADER]: releaseKey } : {}),
+      }),
     });
     if (activate.ok) return { ok: true, siteId: upload.site.id };
     const { error } = errorSchema.parse(await activate.json());
@@ -538,6 +547,31 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       reason: "shared",
       sites: 1,
     });
+  },
+
+  async "failed-new-upload"(account) {
+    const server = account.addServer("pool");
+    const started = await account.start(server);
+    if (!started.ok) throw new Error(`The upload was refused: ${started.code} ${started.message}`);
+    const { upload, uploadKey } = started;
+    async function check(step: string, key: string | undefined, expected: string) {
+      const result = await account.activate(upload, key);
+      const code = result.ok ? "published" : result.code;
+      record("failed-new-upload", step, code === expected, code);
+    }
+    await check("an older client can still send the missing file", undefined, "upload_incomplete");
+    await check("another upload key cannot free the slot", crypto.randomUUID(), "upload_incomplete");
+    account.leakClaim(upload.uploadId, 0);
+    await check("an active file upload keeps its slot", uploadKey, "upload_incomplete");
+    account.leakClaim(upload.uploadId, 91_000);
+    await check("the failed upload releases the slot", uploadKey, "upload_released");
+    await expectList("failed-new-upload", "the empty list has a free slot", account, server, {
+      limit: 1,
+      used: 0,
+      reason: "shared",
+      sites: 0,
+    });
+    expectPublished("failed-new-upload", "the next publish starts immediately", await account.publish(server));
   },
 
   async "leaked-claim"(account) {
