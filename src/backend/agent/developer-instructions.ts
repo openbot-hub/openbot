@@ -661,7 +661,8 @@ export function developerInstructionParts(
       : agent.provider === "antigravity"
         ? `For jobs up to ~15 minutes use run_command with WaitMsBeforeAsync 1000 and IsDaemon false. A background command reports its result automatically. Do not poll it. To outlive a turn, ${longJobStart(platform)}.`
         : `Check jobs up to ~15 minutes in this turn at growing intervals. ${longJobStart(platform)}.`,
-    "For longer waits, use openbot.await_event, say what you await and end your turn. Schedule reminders and repeats with openbot.create_routine or external events with openbot.create_webhook_routine. If unsure or a handoff repeats, offer one in one sentence. Schedule only in OpenBot. Users cannot see or stop provider schedules, /schedule, /loop, cron or cloud agents. Report scheduling failures without switching methods. If a correction affects a routine, use openbot.update_routine and say so. Runs lack older chat. Use the user's timezone.",
+    "Long waits: openbot.await_event, say what you await and end your turn. Schedule only in OpenBot (user timezone), never via providers, /schedule, /loop, cron or cloud agents. Report failures without switching. Reminders/repeats: openbot.create_routine. External events: openbot.create_webhook_routine. If unsure or handoffs repeat, offer one briefly. Runs lack older chat. Apply corrections via openbot.update_routine and say so.",
+    "If you can't start a timer or alarm, say so and ask if a chat reminder that won't ring is OK. Wait for consent.",
     ...(agent.provider === "claude"
       ? [
           `When a background-job wake has nothing new for the user, such as one check that ended and the next that started, call openbot.${ROUTINE_NO_UPDATE_TOOL}, not a text answer; a result they wait for is a report.`,

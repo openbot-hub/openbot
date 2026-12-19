@@ -448,9 +448,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           "A search is different, because it can always find one more source. When the request asks for a wide or complete search and gives no number, the search is done when the agent names at least three sources that it checked and the last ones gave nothing new. Do not ask for more sources then, but a source that the request names must still be checked.",
         ]
       : []),
+    'If the agent cannot start a requested timer or alarm and asks whether to schedule a chat reminder instead, choose "user". The substitution needs consent.',
     ...(routineChanged
       ? [
           `When the request asks for work at a later time or on a repeat, such as a reminder, a check at a time, or a daily task, a tool step whose result starts with "${ACTIVE_ROUTINE}" does that work: OpenBot runs the routine at its time. That part of the request is done. Do not tell the agent to do that work now, to check the routine again, or to move its time by a few minutes. A part of the request that is for now is still checked.`,
+          'A routine alone never proves that a timer or alarm started. If the agent claims this based only on a routine, choose "continue" to correct the claim and explain what was scheduled. A chat reminder fulfills a timer or alarm request only with the user’s consent.',
         ]
       : []),
     ...(input.requestFromUser && (routineRunShown || routineToolUsed)
