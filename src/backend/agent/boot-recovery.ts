@@ -1,5 +1,6 @@
 import {
   type AgentSummary,
+  type AgentTaskOutcome,
   agentProviderDescriptor,
   type ConversationMessage,
   isAgentAnswer,
@@ -13,6 +14,7 @@ import { type AgentClient, type AgentProvider, MissingPiSessionError, RequestTim
 import type { AgentStore } from "../agent-store";
 import { mergeConversationSnapshots } from "../conversation-snapshots";
 import { FIRST_RETENTION_PRUNE_CURSOR, type RetentionPruneCursor } from "../database/retention-pruner";
+import { withTransaction } from "../database/sqlite-transaction";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import { LineTooLongError } from "../jsonl";
 import type { DeliveryContext, MailboxStore } from "../mailbox-store";
@@ -95,6 +97,7 @@ function firstDeliveryId(deliveryId: string, batchIds: ReadonlySet<string> | nul
 export interface BootRecoveryHooks {
   executionThreads(): Array<{ id: string; threadId: string; channelId?: string }>;
   taskThreads(): Array<{ id: string; threadId: string }>;
+  recoverTaskTurn(threadId: string, turnId: string, outcome: AgentTaskOutcome): void;
   deliveryThreadId(deliveryId: string): string | null;
   recoverRoutineReport(deliveryId: string): Effect.Effect<void>;
   deliverySettled(deliveryId: string, terminal: "completed" | "failed" | "interrupted"): void;
@@ -762,13 +765,17 @@ export class BootRecovery {
               }
             : null;
         if (stoppedLine) changedMessages.push(stoppedLine);
-        const revision = this.#store.database.persistConversationChanges({
+        const revision = this.#persistRecoveredTurn({
           agentId: agent.id,
           threadId,
           activeTurnId,
           changedMessages,
           eventType: "turn.reconciled-after-restart",
-          detail: { turnId: delivery.turnId, status: terminal },
+          detail: {
+            turnId: this.#conversation.isTaskThread(threadId) ? target.turnId : delivery.turnId,
+            status: terminal,
+          },
+          pending: Boolean(continuation) || requeued.has(delivery.id),
         });
         if (restartLine) this.#restartNoticeThreads.add(threadId);
         const snapshot = structuredClone(this.#conversation.ensureSnapshot(agent.id, threadId));
@@ -799,6 +806,27 @@ export class BootRecovery {
     this.#unclosedChats.set(delivery.id, { delivery, lane, threadId: target?.threadId ?? null, close });
     yield* this.#closeChat(delivery.id);
   });
+
+  #persistRecoveredTurn(input: {
+    agentId: string;
+    threadId: string;
+    activeTurnId: string | null;
+    changedMessages: ConversationMessage[];
+    eventType: "turn.reconciled-after-restart" | "turn.interrupted-by-restart";
+    detail: { turnId: string | null; status?: AgentTaskOutcome };
+    pending: boolean;
+  }): number {
+    const { pending, ...changes } = input;
+    const { turnId, status = "interrupted" } = changes.detail;
+    const database = this.#store.database;
+    const save = () => database.persistConversationChanges(changes);
+    if (pending || !turnId || !this.#conversation.isTaskThread(changes.threadId)) return save();
+    return withTransaction(database.connection, () => {
+      const revision = save();
+      this.#hooks.recoverTaskTurn(changes.threadId, turnId, status);
+      return revision;
+    });
+  }
 
   recoverPersistedTurns(): void {
     const deliveryTurnIds = new Set<string>();
@@ -839,13 +867,14 @@ export class BootRecovery {
             : [];
         });
       if (turnId === null && !changedMessages.length && !staleTurns.length) continue;
-      const revision = this.#store.database.persistConversationChanges({
+      const revision = this.#persistRecoveredTurn({
         agentId: agent.id,
         threadId: agent.threadId,
         activeTurnId: null,
         changedMessages,
         eventType: "turn.interrupted-by-restart",
         detail: { turnId },
+        pending: turnId !== null && deliveryTurnIds.has(turnId),
       });
       const snapshot = structuredClone(this.#conversation.ensureSnapshot(agent.id, agent.threadId));
       const changedById = new Map(changedMessages.map((message) => [message.id, message]));

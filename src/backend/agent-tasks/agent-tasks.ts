@@ -1096,6 +1096,11 @@ export class AgentTasks implements TaskLanes {
     return this.#store.taskForThread(threadId)?.taskId ?? null;
   }
 
+  recoverTurn(threadId: string, turnId: string, outcome: AgentTaskOutcome): void {
+    const task = this.#taskOf(threadId);
+    if (task && this.#store.setRecoveredOutcome(threadId, turnId, outcome)) this.#progress.delete(task.taskId);
+  }
+
   threadIdsForAgent(agentId: string): string[] {
     return this.#store.threadIdsForAgent(agentId);
   }
