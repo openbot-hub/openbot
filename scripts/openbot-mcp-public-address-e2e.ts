@@ -259,6 +259,7 @@ function startHost() {
     savePeer: () => Effect.succeed([]),
     removeServer: () => Effect.succeed([]),
     listServers: () => [],
+    checkLink: () => Effect.succeed(null),
     linkRequest: () => Effect.succeed({ status: 502, body: "" }),
     publicAddress: {
       available: () => hosted,

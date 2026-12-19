@@ -256,7 +256,7 @@ export type TeamApiAgents = TeamApiAgentMethods & {
 };
 
 export interface TeamApiOpenBotMcp {
-  manage(input: McpManagementInput): Effect.Effect<McpManagementState, unknown>;
+  manage(input: McpManagementInput, includeLinkIssues?: boolean): Effect.Effect<McpManagementState, unknown>;
 }
 
 export type TeamApiMcpServers = Pick<
