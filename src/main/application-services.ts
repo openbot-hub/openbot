@@ -405,6 +405,7 @@ import { localRoutineFeedDocument } from "./local-routine-calendar";
 import {
   formatLocalServerMembersRequest,
   type LocalServerChildEnvironment,
+  LocalServerKeys,
   LocalServerMarketplace,
   LocalServerMembers,
   reportLocalServerWorkingAgents,
@@ -3610,6 +3611,7 @@ export async function createApplicationServices({
     githubTokens: () => githubConnector.accessTokens(),
     ingress: () => signalIngress,
   });
+  const localKeys = new LocalServerKeys((line) => process.stdout.write(line));
   const localServerMarketplace = new LocalServerMarketplace(
     (line) => process.stdout.write(line),
     (path) => centralAuth.resolveApiUrl(path),
@@ -4756,6 +4758,7 @@ export async function createApplicationServices({
       centralAuth.updateRemoteHostAppearance(hostId, appearance).pipe(toRemoteWorkflowError),
     localDevelopmentHost: developmentRemoteRole === "host",
     passwordOwner: localServerChild !== null,
+    ...(localServerChild ? { localKeys } : {}),
     logDirectory: join(app.getPath("userData"), "logs", "remote"),
     removeLegacyRemoteDesktopCredential: () =>
       Effect.tryPromise({
@@ -5314,6 +5317,9 @@ export async function createApplicationServices({
                 state.status === "loading" || (state.status === "error" && state.issue.code === "auth_api_unavailable")
               );
             },
+            handOver: (handover) =>
+              centralAuth.handOverRemoteHostKey(handover.hostId, handover).pipe(toRemoteWorkflowError),
+            onKeyRotated: () => remoteServers.requestDirectoryRefresh(),
             register: (input) => centralAuth.registerRemoteHost(input).pipe(Effect.asVoid, toRemoteWorkflowError),
             registerRetryAfterMs: (cause) =>
               isFinalClientError(cause) ? null : (authApiRateLimit(cause)?.retryAfterSeconds ?? 0) * 1_000,
@@ -5375,6 +5381,7 @@ export async function createApplicationServices({
         writeReady: (line) => process.stdout.write(line),
         members: localServerMembers,
         marketplace: localServerMarketplace,
+        keys: localKeys,
         setTelemetryOff: (off) => telemetry.set(off),
         readCommands: (onLine) => {
           if (localServerControl) createInterface({ input: localServerControl }).on("line", onLine);
