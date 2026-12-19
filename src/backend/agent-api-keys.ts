@@ -21,6 +21,8 @@ export interface SavedApiKey {
   source?: "vault";
 }
 
+export type UnreadableOwnKeys = "fail" | "skip";
+
 export class AgentApiKeyFailed extends Schema.TaggedError<AgentApiKeyFailed>()("AgentApiKeyFailed", {
   cause: Schema.Defect(),
 }) {}
@@ -97,12 +99,22 @@ export class AgentApiKeys {
     return (this.#readyVault()?.apiKeys(agentId) ?? []).some((key) => key.own && key.name === name);
   });
 
-  readonly list = Effect.fn("AgentApiKeys.list")(function* (this: AgentApiKeys, agentId: string) {
+  readonly list = Effect.fn("AgentApiKeys.list")(function* (
+    this: AgentApiKeys,
+    agentId: string,
+    unreadableOwnKeys: UnreadableOwnKeys = "fail",
+  ) {
     const folder = yield* this.#agentFolder(agentId);
     return yield* this.#files.withPermit(
       Effect.gen({ self: this }, function* () {
         yield* this.#moveIntoVault(agentId).pipe(Effect.catch(skipSync("move")));
-        const own = yield* this.#plainKeys(agentId);
+        const own = yield* this.#plainKeys(agentId).pipe(
+          Effect.catch((failure) =>
+            unreadableOwnKeys === "skip"
+              ? skipSync("own keys")(failure).pipe(Effect.as<SavedApiKey[]>([]))
+              : Effect.fail(failure),
+          ),
+        );
         const vault = yield* this.#writeAgent(folder, agentId).pipe(
           Effect.catch((failure) =>
             skipSync("vault copies")(failure).pipe(Effect.andThen(this.#readableVaultKeys(folder, agentId))),

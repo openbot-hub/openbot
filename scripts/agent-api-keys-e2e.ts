@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -36,6 +36,7 @@ import { VaultStore } from "../src/main/vault-store";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-api-keys-e2e");
 const AGENT = "agent-1";
 const THREAD = "thread-1";
+const AGENT_IN_VAULT = { id: AGENT, name: "Coder" };
 const KEY = "e2e-key-value-4be1c0d7";
 const NEW_KEY = "e2e-key-replaced-77c1a0b2";
 const VAULT_KEY = "e2e-vault-key-5d0e9a41";
@@ -891,6 +892,47 @@ try {
     assert.deepEqual(await Effect.runPromise(keys.list("agent-4")), []);
     await assert.rejects(stat(join(root, "private-api-keys", ".vault", "agent-4", "PRIVATE_TOKEN")));
   });
+
+  await step(
+    "list_api_keys shows the Vault keys when the older key folder or its index cannot be read (#34468)",
+    async () => {
+      const { vault, keys } = await vaultRegistry("unreadable");
+      await Effect.runPromise(vault.items.saveApiKey({ name: "VAULT_TOKEN", key: VAULT_KEY }, AGENT_IN_VAULT, true));
+      const vaultFolder = join(root, "unreadable-api-keys", ".vault", AGENT);
+      const oldFolder = join(root, "unreadable-api-keys", AGENT);
+      const index = join(oldFolder, ".openbot-keys");
+      const listed = async () => {
+        const listedKeys = await Effect.runPromise(keys.list(AGENT, "skip"));
+        for (const key of listedKeys) assert.equal(key.path, join(vaultFolder, key.name));
+        return listedKeys.map((key) => key.name);
+      };
+      const strictFails = () => assert.rejects(Effect.runPromise(keys.list(AGENT)));
+      assert.deepEqual(await listed(), ["VAULT_TOKEN"]);
+
+      await mkdir(oldFolder, { recursive: true });
+      await writeFile(join(oldFolder, "OLD_TOKEN"), KEY, { mode: 0o600 });
+      await chmod(oldFolder, 0o300);
+      assert.deepEqual(await listed(), ["VAULT_TOKEN"], "folder with no read access");
+      await strictFails();
+      await chmod(oldFolder, 0o700);
+      assert.deepEqual(await listed(), ["OLD_TOKEN", "VAULT_TOKEN"], "folder access restored");
+      const moved = vault.items.apiKeys(AGENT).find((key) => key.name === "OLD_TOKEN");
+      assert.equal(moved?.value, KEY, "the older key moved into the Vault with its value");
+
+      await writeFile(index, "");
+      await chmod(index, 0o000);
+      assert.deepEqual(await listed(), ["OLD_TOKEN", "VAULT_TOKEN"], "index with no read access");
+      await strictFails();
+      await chmod(index, 0o600);
+
+      await rm(oldFolder, { recursive: true, force: true });
+      await writeFile(oldFolder, "");
+      assert.deepEqual(await listed(), ["OLD_TOKEN", "VAULT_TOKEN"], "file in place of the folder");
+      await strictFails();
+      await rm(oldFolder, { force: true });
+      return { keys: await listed() };
+    },
+  );
 
   await step("a pasted SSH private key reaches the agent as a file that ssh accepts", async () => {
     const keyFolder = await mkdtemp(join(root, "ssh-key-"));
