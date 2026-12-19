@@ -282,6 +282,8 @@ export const messages = {
     "El turno de este agente trabaja en tu mensaje y también en un mensaje del usuario o de otro agente. Solo el usuario puede detenerlo, con Detener agente en el chat de ese agente.",
   "error.backend.interruptStarting":
     "Este agente aún está iniciando un turno. Inténtalo de nuevo cuando empiece el turno.",
+  "error.backend.interruptStartingCancelled":
+    "Se cancelaron tus solicitudes en cola. El turno aún se está iniciando. Para detenerlo, vuelve a intentarlo cuando empiece.",
   "error.backend.interruptNoSession":
     "OpenBot no puede interrumpir este agente porque su sesión del proveedor no está disponible.",
   "error.backend.memoryTextRequired": "Se requiere el texto del recuerdo.",

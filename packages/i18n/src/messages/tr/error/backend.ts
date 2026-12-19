@@ -266,6 +266,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "Bu ajanın turu mesajınız ve ayrıca kullanıcıdan ya da başka bir ajandan gelen bir mesaj üzerinde çalışıyor. Onu yalnızca kullanıcı, o ajanın sohbetindeki Ajanı durdur ile durdurabilir.",
   "error.backend.interruptStarting": "Bu ajan bir tura başlamak üzere. Tur başladıktan sonra yeniden deneyin.",
+  "error.backend.interruptStartingCancelled":
+    "Sıradaki istekleriniz iptal edildi. Tur hâlâ başlatılıyor. Durdurmak için tur başladıktan sonra tekrar deneyin.",
   "error.backend.interruptNoSession": "OpenBot, sağlayıcı oturumu kullanılamadığı için bu ajanı kesemiyor.",
   "error.backend.memoryTextRequired": "Anı metni gerekli.",
   "error.backend.memoryTextTooLong": "Anı metni çok uzun.",

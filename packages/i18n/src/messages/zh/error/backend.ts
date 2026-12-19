@@ -231,6 +231,7 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "该助手的这一轮在处理你的消息，同时也在处理来自用户或其他助手的消息。只有用户可以在该助手的聊天中用“停止助手”停止它。",
   "error.backend.interruptStarting": "该助手仍在启动一轮。请在该轮开始后重试。",
+  "error.backend.interruptStartingCancelled": "已取消你在队列中的请求。该轮仍在启动。要停止该轮，请在启动后重试。",
   "error.backend.interruptNoSession": "OpenBot 无法中断该助手，因为它的服务商会话不可用。",
   "error.backend.memoryTextRequired": "需要记忆文本。",
   "error.backend.memoryTextTooLong": "记忆文本太长。",

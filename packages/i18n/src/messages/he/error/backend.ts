@@ -249,6 +249,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "התור של הסוכן הזה עובד על ההודעה שלך וגם על הודעה מהמשתמש או מסוכן אחר. רק המשתמש יכול לעצור אותו, באמצעות עצירת הסוכן בצ'אט של הסוכן הזה.",
   "error.backend.interruptStarting": "הסוכן הזה עדיין מתחיל תור. יש לנסות שוב אחרי שהתור יתחיל.",
+  "error.backend.interruptStartingCancelled":
+    "הבקשות שלך בתור בוטלו. הפעולה עדיין מתחילה. כדי לעצור אותה, יש לנסות שוב אחרי שתתחיל.",
   "error.backend.interruptNoSession": "OpenBot אינו יכול להפסיק את הסוכן הזה כי סשן הספק שלו אינו זמין.",
   "error.backend.memoryTextRequired": "נדרש טקסט לזיכרון.",
   "error.backend.memoryTextTooLong": "טקסט הזיכרון ארוך מדי.",

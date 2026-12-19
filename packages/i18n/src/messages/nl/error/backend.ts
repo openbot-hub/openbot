@@ -282,6 +282,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "De beurt van deze agent werkt aan je bericht en ook aan een bericht van de gebruiker of een andere agent. Alleen de gebruiker kan hem stoppen, met Agent stoppen in de chat van die agent.",
   "error.backend.interruptStarting": "Deze agent start nog een beurt. Probeer het opnieuw als de beurt is gestart.",
+  "error.backend.interruptStartingCancelled":
+    "Je verzoeken in de wachtrij zijn geannuleerd. De beurt wordt nog gestart. Probeer de beurt opnieuw te stoppen zodra deze is begonnen.",
   "error.backend.interruptNoSession":
     "OpenBot kan deze agent niet onderbreken, omdat de sessie bij de aanbieder niet beschikbaar is.",
   "error.backend.memoryTextRequired": "Tekst voor de herinnering is verplicht.",

@@ -282,6 +282,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "Il turno di questo agente lavora sul tuo messaggio e anche su un messaggio dell'utente o di un altro agente. Solo l'utente può fermarlo, con Ferma l'agente nella chat di quell'agente.",
   "error.backend.interruptStarting": "Questo agente sta ancora avviando un turno. Riprova dopo l’avvio del turno.",
+  "error.backend.interruptStartingCancelled":
+    "Le tue richieste in coda sono state annullate. Il turno si sta ancora avviando. Per fermarlo, riprova dopo che è iniziato.",
   "error.backend.interruptNoSession":
     "OpenBot non può interrompere questo agente perché la sessione del suo provider non è disponibile.",
   "error.backend.memoryTextRequired": "Serve il testo della memoria.",

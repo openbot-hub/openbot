@@ -235,6 +235,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "รอบของเอเจนต์นี้ทำงานกับข้อความของคุณและข้อความจากผู้ใช้หรือเอเจนต์อื่นด้วย เฉพาะผู้ใช้เท่านั้นที่หยุดได้ โดยใช้ หยุดเอเจนต์ ในแชทของเอเจนต์นั้น",
   "error.backend.interruptStarting": "เอเจนต์นี้ยังกำลังเริ่มรอบ ลองอีกครั้งหลังจากรอบเริ่มแล้ว",
+  "error.backend.interruptStartingCancelled":
+    "ยกเลิกคำขอของคุณที่อยู่ในคิวแล้ว รอบยังอยู่ระหว่างเริ่มต้น หากต้องการหยุดรอบนี้ ให้ลองอีกครั้งหลังจากรอบเริ่มแล้ว",
   "error.backend.interruptNoSession": "OpenBot ขัดจังหวะเอเจนต์นี้ไม่ได้ เพราะเซสชันของผู้ให้บริการไม่พร้อมใช้งาน",
   "error.backend.memoryTextRequired": "ต้องระบุข้อความความจำ",
   "error.backend.memoryTextTooLong": "ข้อความความจำยาวเกินไป",

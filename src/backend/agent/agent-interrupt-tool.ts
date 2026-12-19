@@ -68,15 +68,21 @@ export class AgentInterruptTool {
       return yield* new ToolOperationFailed({ cause: new Error(unknownAgentMessage(agentId, candidates)) });
     }
 
+    const cancelledMessages = yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
     if (this.#mailbox.startingDeliveryForAgent(agentId, null)) {
       const task = this.#drain.taskFor(agentId);
       if (task) yield* task.pipe(toToolOperationFailed);
     }
     if (this.#mailbox.startingDeliveryForAgent(agentId, null)) {
-      return openBotToolFailure(sourceText("error.backend.interruptStarting"));
+      const state = { cancelledMessages, starting: true };
+      if (cancelledMessages === 0) return openBotToolFailure(sourceText("error.backend.interruptStarting"), state);
+      return openBotToolResult({
+        ...state,
+        interruptedTurnId: null,
+        note: sourceText("error.backend.interruptStartingCancelled"),
+      });
     }
 
-    const cancelledMessages = yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
     const refuse = (message: string) =>
       openBotToolFailure(message, cancelledMessages > 0 ? { cancelledMessages } : undefined);
 
