@@ -121,6 +121,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "이 요청이 라우팅 컨텍스트 한도를 넘었어요. 멤버를 선택하거나 더 짧은 요청을 보내세요.",
   "error.backend.channelTaskMemberRequired": "이 작업을 맡을 멤버를 선택하세요.",
+  "error.backend.channelPromptBlocked":
+    "Codex가 작업을 시작하기 전에 요청을 차단했습니다. 요청을 변경하거나 작업을 다시 배정하세요.",
   "error.backend.channelTaskStopped": "중지됨. 이 작업을 계속하거나 다시 배정하세요.",
   "error.backend.channelSteerUnconfirmed":
     "에이전트가 새 메시지를 받았는지 확인하지 않았습니다. 마지막 답변을 확인한 다음 이 작업을 계속하거나 다시 배정하세요.",

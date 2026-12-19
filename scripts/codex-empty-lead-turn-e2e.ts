@@ -28,6 +28,7 @@ const countsFile = join(root, "empty-counts.json");
 const releaseFile = join(root, "release-held-teammate");
 const PRIMARY = defaultProviderModel("codex");
 const BACKUP = `${PRIMARY}-backup`;
+const BLOCK = "UserPromptSubmit operation blocked by hook: Request refused.";
 const NO_ANSWER = sourceText("error.provider.acpNoAnswer", { provider: agentProviderDescriptor("codex").displayName });
 const CHANNEL_NO_ANSWER = sourceText("error.provider.channelNoAnswer", {
   provider: agentProviderDescriptor("codex").displayName,
@@ -95,6 +96,15 @@ const narrate = (threadId, turnId, id, text) => {
 const finish = (turn) => {
   const { threadId, turnId } = turn;
   if (turn.hold && !existsSync(turn.hold)) return setTimeout(() => finish(turn), 25);
+  if (turn.hook) {
+    const run = { eventName: "userPromptSubmit", status: turn.hook, entries: [{ kind: "warning", text: "Notice" }, { kind: "feedback", text: "Request refused." }] };
+    if (turn.noReason) run.entries = [];
+    write({ method: "hook/completed", params: { threadId, turnId: turn.foreign ? "another-turn" : turn.noReason ? null : turnId, run } });
+  }
+  if (turn.other) {
+    const item = { type: "agentMessage", id: "other-" + turnId, text: "Here is the result.", phase: "final_answer" };
+    write({ method: "item/completed", params: { threadId, turnId, item } });
+  }
   if (turn.kind === "narration") {
     const hex = Buffer.from(turnId).toString("hex");
     if (turn.only) {
@@ -133,7 +143,7 @@ const finish = (turn) => {
   if (turn.empty) {
     const item = { type: "reasoning", id: "reasoning-" + turnId, summary: ["Reading the results."], content: [] };
     write({ method: "item/completed", params: { threadId, turnId, item } });
-  } else {
+  } else if (turn.reply !== null) {
     const item = { type: "agentMessage", id: "message-" + turnId, text: turn.reply, phase: "final_answer" };
     write({ method: "item/completed", params: { threadId, turnId, item } });
   }
@@ -177,6 +187,20 @@ const decide = (text, model) => {
   if (result) {
     const mode = result[1];
     const run = nextRun(mode);
+    if (mode.startsWith("channel-hook-")) {
+      const base = { kind: "result", mode, calls: [], empty: false, reply: ${JSON.stringify(BLOCK)} };
+      switch (mode) {
+        case "channel-hook-event": return { ...base, hook: "blocked", reply: null };
+        case "channel-hook-unnamed": return { ...base, hook: "blocked", noReason: true, reply: null };
+        case "channel-hook-text": return base;
+        case "channel-hook-quote": return { ...base, reply: "The error was " + base.reply };
+        case "channel-hook-step": return { ...base, step: true };
+        case "channel-hook-other": return { ...base, other: true };
+        case "channel-hook-result": return { ...base, calls: [{ tool: "channel_result", arguments: { text: "Posted." } }] };
+        case "channel-hook-foreign": return { ...base, hook: "blocked", foreign: true, reply: "Done." };
+        case "channel-hook-warning": return { ...base, hook: "completed", reply: "Done." };
+      }
+    }
     if (mode === "channel-narration-only" || mode === "channel-narration-after-step") return { kind: "narration", mode, after: true, only: mode === "channel-narration-only", calls: [], empty: false, reply: "" };
     if (mode === "late-quiet" || mode === "late-user" || mode === "thread-ack-quiet" || mode === "channel-return-quiet") return { kind: "result", mode, calls: [{ tool: "routine_no_update", arguments: {} }], empty: true, reply: "" };
     const empty = (mode === "empty-until-note" && !text.includes(EMPTY_NOTE)) || mode === "empty-always" || mode === "pending-empty" || mode === "repeat-new" || (mode === "repeat" && run > 1) || mode === "thread-empty-always" || mode === "chat-empty-always" || mode === "channel-empty-always" || mode === "channel-return-empty" || ((mode === "empty-once" || mode === "thread-empty-once" || mode === "chat-empty-once" || mode === "channel-empty-once") && run === 1) || ((mode === "empty-on-primary" || mode === "channel-retry-backup") && model === PRIMARY) || (mode === "restart-replay" && run > 1);
@@ -1502,6 +1526,46 @@ try {
     assert.doesNotMatch(result.text, /The user must fix the cause/u);
     return { request: request?.status, text: result.text };
   });
+
+  for (const [mode, reason] of [
+    ["text", BLOCK],
+    ["event", "Request refused."],
+    ["unnamed", sourceText("error.backend.channelPromptBlocked")],
+    ["quote", null],
+    ["step", null],
+    ["other", null],
+    ["result", null],
+    ["foreign", null],
+    ["warning", null],
+  ] as const) {
+    await check(`channel prompt hook with ${mode}`, async () => {
+      const outcome = await askInChannel(lead.id, `channel-hook-${mode}`);
+      const status = reason ? "failed" : "completed";
+      assert.equal(outcome.turns.length, 1, JSON.stringify(outcome));
+      assert.equal(outcome.state, status, JSON.stringify(outcome));
+      assert.equal(outcome.error, reason);
+      const [assignment] = agents.channels.store.assignments(outcome.channelId);
+      assert.ok(assignment?.deliveryId && assignment.turnId);
+      assert.equal(assignment.turnId, outcome.turns[0]?.turnId);
+      assert.equal(assignment.state, status);
+      const delivery = mailbox.getDelivery(assignment.deliveryId)?.delivery;
+      assert.equal(delivery?.status, status);
+      assert.equal(delivery?.error, reason);
+      const turn = database.connection
+        .prepare("SELECT status FROM projection_turns WHERE turn_id = ?")
+        .get(assignment.turnId);
+      assert.equal(turn?.status, status);
+      if (mode === "text") {
+        const [reply] = database.readTurnAssistantMessages(lead.id, assignment.turnId);
+        assert.equal(reply?.text, BLOCK);
+        assert.equal(reply?.status, "failed");
+        assert.equal(agents.channels.store.message(outcome.channelId, reply.id)?.message.status, "failed");
+        assert.equal(outcome.reply, BLOCK);
+      }
+      if (mode === "result") assert.equal(outcome.reply, "Posted.");
+      return outcome;
+    });
+  }
 
   await check("in a channel, an empty lead turn runs once more and its answer completes the task", async () => {
     const outcome = await askInChannel(lead.id, "channel-empty-once");

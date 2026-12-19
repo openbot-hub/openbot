@@ -127,6 +127,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "To żądanie przekracza limit kontekstu kierowania. Wybierz członka lub wyślij krótsze żądanie.",
   "error.backend.channelTaskMemberRequired": "Wybierz członka do tego zadania.",
+  "error.backend.channelPromptBlocked":
+    "Codex zablokował prośbę przed rozpoczęciem zadania. Zmień prośbę lub przydziel zadanie ponownie.",
   "error.backend.channelTaskStopped": "Zatrzymano. Kontynuuj lub przydziel ponownie to zadanie.",
   "error.backend.channelSteerUnconfirmed":
     "Agent nie potwierdził, że otrzymał Twoją nową wiadomość. Sprawdź jego ostatnią odpowiedź, a potem kontynuuj lub przydziel to zadanie ponownie.",

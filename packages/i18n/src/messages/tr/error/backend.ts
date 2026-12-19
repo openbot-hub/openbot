@@ -124,6 +124,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "Bu istek yönlendirme bağlamı sınırını aşıyor. Bir üye seçin ya da daha kısa bir istek iletin.",
   "error.backend.channelTaskMemberRequired": "Bu göreve bir üye seçin.",
+  "error.backend.channelPromptBlocked":
+    "Codex, görev başlamadan önce isteği engelledi. İsteği değiştirin veya görevi yeniden atayın.",
   "error.backend.channelTaskStopped": "Durduruldu. Bu göreve devam edin veya yeniden atayın.",
   "error.backend.channelSteerUnconfirmed":
     "Ajan yeni mesajını aldığını onaylamadı. Son yanıtını kontrol et, sonra bu göreve devam et veya görevi yeniden ata.",
