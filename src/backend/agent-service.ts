@@ -5863,6 +5863,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             undefined,
             "next-turn",
           );
+          this.#drain.forgetStartRetries(agentId);
           return true;
         }),
       )
