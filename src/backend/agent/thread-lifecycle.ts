@@ -297,7 +297,7 @@ export class ThreadLifecycle {
   readonly #pendingHandoffs = new Map<string, string>();
   readonly #routineSources = new Map<string, { threadId: string; messageId: string }>();
   readonly #failedTurnImages = new Map<string, readonly string[]>();
-  readonly #givenTurnContext = new Map<string, string>();
+  readonly #givenTurnContext = new Map<string, string | null>();
   readonly #handoffWrites = Semaphore.makeUnsafe(1);
   readonly #archiveRetries: CodexArchiveRetries;
   readonly #pendingRuntimeRefreshes = new Set<string>();
@@ -382,7 +382,9 @@ export class ThreadLifecycle {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     if (!agent) throw new Error(sourceText("error.agent.selectedGone"));
     if (skillSource === "automatic" && !RUNTIME_RELOADED_ON_RESUME.has(agent.provider)) {
-      this.#conversation.unloadAgentThreads(agentId);
+      for (const [threadId] of this.#conversation.openAgentThreads(agentId)) {
+        if (this.#givenTurnContext.has(threadId)) this.#givenTurnContext.set(threadId, null);
+      }
       return;
     }
     this.#pendingRuntimeRefreshes.add(agentId);
