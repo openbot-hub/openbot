@@ -88,6 +88,7 @@ import { decodeCapturedSteps, readCapturedSteps } from "./handoff-tool-steps";
 import { mcpFallbackRunsServer, mcpToolCallFallback } from "./mcp-tools";
 import { isProviderTimeout } from "./provider-status";
 import { sessionSettingsIdentity } from "./session-settings";
+import type { SkillInstallSource } from "./skill-learning";
 import { isArchivedThreadError, isMissingProviderSessionError, providerLabel } from "./thread-items";
 import { toolCatalogNames, visibleDynamicTools } from "./tool-catalog";
 import {
@@ -376,9 +377,14 @@ export class ThreadLifecycle {
   readonly refreshAgentRuntime = Effect.fn("ThreadLifecycle.refreshAgentRuntime")(function* (
     this: ThreadLifecycle,
     agentId: string,
+    skillSource?: SkillInstallSource,
   ) {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     if (!agent) throw new Error(sourceText("error.agent.selectedGone"));
+    if (skillSource === "automatic" && !RUNTIME_RELOADED_ON_RESUME.has(agent.provider)) {
+      this.#conversation.unloadAgentThreads(agentId);
+      return;
+    }
     this.#pendingRuntimeRefreshes.add(agentId);
     yield* this.applyPendingRuntimeRefresh(agent);
   }, Effect.uninterruptible).bind(this);
