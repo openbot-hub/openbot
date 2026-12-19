@@ -20,6 +20,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
+import { handleMcpServerTool, mcpServersFromGateway } from "../src/backend/agent/mcp-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { toMcpOperationError } from "../src/backend/mcp-effects";
 import {
@@ -664,6 +665,7 @@ async function startResourceServer(authorizationServer: string) {
   const waiters: Array<() => void> = [];
   const valid = new Set(["access-on-file"]);
   let refusing = false;
+  let requiredScope: string | null = null;
   const sessions = new Map<string, StreamableHTTPServerTransport>();
   const clients: Array<ReturnType<Server["getClientVersion"]>> = [];
   const server = createServer(async (request, response) => {
@@ -691,6 +693,11 @@ async function startResourceServer(authorizationServer: string) {
     const emptyReplies = url.pathname === EMPTY_REPLIES_PATH;
     if (url.pathname !== "/mcp" && !emptyReplies) return json(response, 404, {});
     const bearer = request.headers.authorization?.replace(/^Bearer /u, "") ?? "";
+    if (requiredScope !== null && request.method === "POST") {
+      const scope = requiredScope ? `, scope="${requiredScope}"` : "";
+      response.writeHead(403, { "www-authenticate": `Bearer error="insufficient_scope"${scope}` });
+      return response.end();
+    }
     if (!valid.has(bearer) || refusing) {
       const error = refusing ? 'error="insufficient_scope", ' : "";
       response.writeHead(401, {
@@ -730,6 +737,9 @@ async function startResourceServer(authorizationServer: string) {
     hits,
     clients,
     valid,
+    requireScope: (scope: string | null) => {
+      requiredScope = scope;
+    },
     setRefusing: (refuse: boolean) => {
       refusing = refuse;
     },
@@ -859,7 +869,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
   try {
     await runCauseEffect(database.initialize());
     const servers = new McpServerStore(database);
-    const row = (name: string, path: string): McpServerConfig =>
+    const row = (name: string, path: string, headers = [{ key: "X-Row-Key", value: "row-secret" }]): McpServerConfig =>
       servers.save({
         id: "",
         name,
@@ -871,7 +881,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
         envPassthrough: [],
         workingDirectory: "",
         url: `${resource.base}${path}`,
-        headers: [{ key: "X-Row-Key", value: "row-secret" }],
+        headers,
       });
     const direct = row("Resource", "/mcp");
     const moved = row("Moved", "/moved");
@@ -1076,6 +1086,53 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     assert.equal(textOf(await movedClient.callTool({ name: "echo", arguments: { text: "moved" } })), "moved");
     const refused = { otherHost: 403, otherRouteBearer: 403, crossOriginRedirect: 502, sameOriginRedirect: "followed" };
 
+    const testConnection = async (config: McpServerConfig) => {
+      const cards: string[] = [];
+      const response = await runCauseEffect(
+        handleMcpServerTool(mcpServersFromGateway(gateway), {
+          tool: "test_mcp_server",
+          agentId: "chief",
+          inAgentTask: false,
+          arguments: { name: config.name },
+          approve: () => Effect.succeed(false),
+          keysFromPerson: () => Effect.succeed(false),
+          requestSignIn: (server) =>
+            Effect.sync(() => {
+              cards.push(server.id);
+            }),
+          added: () => Effect.void,
+          removed: () => Effect.void,
+        }),
+      );
+      const item = response.contentItems[0];
+      assert.ok(response.success && item?.type === "inputText");
+      const result = JSON.parse(item.text);
+      assert.deepEqual(cards, result.status === "needs_sign_in" ? [config.id] : []);
+      return result;
+    };
+    const original = records.get(direct.url);
+    assert.ok(original?.tokens);
+    records.set(direct.url, { ...original, tokens: { ...original.tokens, scope: "account:read" } });
+    resource.requireScope("account:read billing:read row-secret access-on-file");
+    const denied = await client
+      .callTool({ name: "echo", arguments: { text: "more" } })
+      .catch((error: unknown) => error);
+    assert.ok(denied instanceof McpError && denied.code === -32001);
+    resource.requireScope(null);
+    const permission = await testConnection(direct);
+    assert.equal(permission.status, "needs_sign_in");
+    assert.equal(permission.server.signedIn, false);
+    assert.equal(permission.server.needsSignIn, true);
+    assert.equal(permission.observation, sourceText("error.backend.mcpOAuthScopeNeeded"));
+    assert.deepEqual(permission.requestedScopes, ["billing:read"]);
+    assert.equal(textOf(await client.callTool({ name: "echo", arguments: { text: "still works" } })), "still works");
+    records.set(direct.url, original);
+    const restored = await testConnection(direct);
+    assert.equal(restored.status, "ready");
+    assert.equal(restored.observation, undefined);
+    assert.equal(restored.requestedScopes, undefined);
+    const scopeTest = { named: permission.requestedScopes, signInKept: true, cleared: true };
+
     resource.valid.clear();
     resource.valid.add("access-rotated");
     auth.reset();
@@ -1084,7 +1141,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     assert.equal(resource.hits.at(-1)?.authorization, "Bearer access-rotated");
     const midSessionRefresh = { refreshes: 1, text: "renewed" };
 
-    const account = row("Resource Work", "/mcp#account-e2e-work");
+    const account = row("Resource Work", "/mcp#account-e2e-work", []);
     const accountRecord = freshRecord(auth.base, account.url);
     records.set(
       account.url,
@@ -1107,6 +1164,19 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     assert.equal(records.get(direct.url)?.tokens?.access_token, "access-rotated");
     assert.ok(!resource.hits.some((hit) => hit.path.includes("account")), "The account fragment went upstream.");
     const accountRefresh = { ownSignInRefreshed: true, fragmentUpstream: false };
+
+    const savedAccount = records.get(account.url);
+    assert.ok(savedAccount?.tokens);
+    auth.reset();
+    resource.requireScope("");
+    const unnamed = await testConnection(account);
+    resource.requireScope(null);
+    assert.equal(unnamed.status, "needs_sign_in");
+    assert.equal(unnamed.observation, sourceText("error.backend.mcpOAuthScopeNeeded"));
+    assert.equal(unnamed.requestedScopes, undefined);
+    assert.equal(auth.hits.filter((hit) => hit.path === "/token").length, 0);
+    assert.equal(records.get(account.url)?.tokens?.access_token, savedAccount.tokens.access_token);
+    records.set(account.url, savedAccount);
 
     const staleToken = () => {
       const current = records.get(direct.url);
@@ -1146,6 +1216,11 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     assert.ok(unrenewed.message.includes(sourceText("error.backend.mcpOAuthSignInNeeded")), unrenewed.message);
     assert.equal(records.get(direct.url)?.tokens?.access_token, "access-stale", "A failed renewal ended the sign-in.");
     assert.equal(typeof records.get(direct.url)?.renewalFailedAt, "number");
+    const failed = records.get(direct.url);
+    assert.ok(failed);
+    records.set(direct.url, { ...failed, neededScope: "billing:read" });
+    assert.equal(gateway.additionalScopes(direct), undefined);
+    records.set(direct.url, failed);
     assert.equal(oauth.signedIn(direct.url), true);
     assert.equal(oauth.needsSignIn(direct.url), true);
     assert.equal(textOf(await client.callTool({ name: "echo", arguments: { text: "again" } })), "again");
@@ -1277,6 +1352,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
       clientIdentity,
       refused,
       midSessionRefresh,
+      scopeTest,
       accountRefresh,
       refusedWithSignIn,
       unusableSignInEnded,

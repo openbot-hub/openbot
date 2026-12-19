@@ -49,6 +49,7 @@ import {
   mcpLaunchEnvironment,
   NO_MCP_TOOL_RUNTIMES,
   type ResolvedMcpServer,
+  toMcpShapeFailed,
   type UsableMcpServer,
   usableMcpServer,
 } from "./mcp-provider-shapes";
@@ -76,6 +77,7 @@ const MCP_PROBE_TOOL_NAMES = 50;
 export interface McpProbeOutcome extends McpProbeResult {
   tools: string[];
   needs: McpProbeNeed | null;
+  scopeRefused?: true;
 }
 
 class McpProbeFailure extends Schema.TaggedError<McpProbeFailure>()("McpProbeFailure", {
@@ -103,6 +105,7 @@ export const inspectMcpServer = Effect.fnUntraced(function* (
   tools: McpToolRuntimes = NO_MCP_TOOL_RUNTIMES,
   oauth?: Pick<McpOAuthAuthority, "accessToken" | "signIn">,
   signInPlace: McpSignInPlace | null = null,
+  recordScopeRefusal?: McpOAuthAuthority["recordScopeRefusal"],
 ) {
   clearMcpCommandCache();
   return yield* Effect.acquireUseRelease(
@@ -119,7 +122,7 @@ export const inspectMcpServer = Effect.fnUntraced(function* (
                   .pipe(Effect.map((authorization) => ({ url: subject.url, authorization, proxied: false })))
             : undefined,
         );
-        return yield* probeMcpServerEffect(server, timeoutMs, signIn, signInPlace);
+        return yield* probeMcpServerEffect(server, timeoutMs, signIn, signInPlace, recordScopeRefusal);
       }),
     (signIn) => Effect.sync(() => signIn?.abandon()),
   );
@@ -445,7 +448,8 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
   timeoutMs: number,
   signIn: McpSignIn | null,
   signInPlace: McpSignInPlace | null,
-): Effect.fn.Return<McpProbeOutcome> {
+  recordScopeRefusal?: McpOAuthAuthority["recordScopeRefusal"],
+): Effect.fn.Return<McpProbeOutcome, McpShapeFailed> {
   const { config } = server;
   if (server.reason === "command_not_found" && isPaperDesktopServer(config))
     return { toolCount: 0, error: sourceText("error.backend.mcpPaperDesktopMissing"), tools: [], needs: null };
@@ -488,6 +492,16 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
     return begun.success ? yield* afterSignIn(signIn) : found(first.success);
   }
   const unexplained = seen.challenge;
+  if (
+    !signIn &&
+    recordScopeRefusal &&
+    server.authorization &&
+    unexplained?.scope !== undefined &&
+    !hasCredentialHeader(config)
+  ) {
+    yield* recordScopeRefusal(config.url, server.authorization, unexplained.scope).pipe(toMcpShapeFailed);
+    return { ...failure(first.failure.cause), scopeRefused: true };
+  }
   if (!signIn && signInPlace !== null && unexplained && !hasCredentialHeader(config)) {
     const lookupMs = timeoutMs - (Date.now() - startedAt);
     if (unexplained.status === 401 && !unexplained.bearer)

@@ -233,6 +233,7 @@ export interface McpOAuthAuthority {
   finishSignInAddress: (url: string, address: string) => Effect.Effect<McpSignInAddressOutcome>;
   signedIn: (url: string) => boolean;
   needsSignIn: (url: string) => boolean;
+  additionalScopes: (url: string) => string[] | undefined;
   hasSignIn: (url: string) => boolean;
   signInOffer: (url: string) => Effect.Effect<McpSignInOffer>;
   signOut: (url: string) => Effect.Effect<void, McpOperationError>;
@@ -692,6 +693,33 @@ export class McpOAuth implements McpOAuthAuthority {
     const record = key === null ? undefined : this.#options.storage.read(key);
     if (record?.tokens) return needsNewGrant(record);
     return record?.lostAt !== undefined || record?.app !== undefined;
+  }
+
+  additionalScopes(url: string): string[] | undefined {
+    const key = mcpOAuthAccountKey(url);
+    const record = key === null ? undefined : this.#options.storage.read(key);
+    if (
+      !record?.tokens ||
+      record.neededScope === undefined ||
+      record.renewalFailedAt !== undefined ||
+      expiringSoon(record, 0)
+    )
+      return undefined;
+    const granted = new Set(record.tokens.scope?.split(/\s+/));
+    const secrets = [
+      record.tokens.access_token,
+      record.tokens.refresh_token,
+      record.app?.clientSecret,
+      record.client?.client_secret,
+    ];
+    return record.neededScope
+      .split(/\s+/)
+      .filter(
+        (scope) =>
+          !granted.has(scope) &&
+          /^[a-zA-Z0-9][a-zA-Z0-9:._/-]*$/u.test(scope) &&
+          !secrets.some((value) => value && scope.includes(value)),
+      );
   }
 
   hasSignIn(url: string): boolean {
