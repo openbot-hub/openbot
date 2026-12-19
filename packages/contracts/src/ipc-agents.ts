@@ -31,6 +31,7 @@ import { isHiddenAt } from "./ipc-hidden-agents";
 import { type BusyMessageMode, isBusyMessageMode } from "./ipc-queue";
 import type { SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import { type CodexLiveVoice, isCodexLiveVoice, isSpeechVoice, type SpeechVoice } from "./ipc-voice";
+import { isWorkflowBuilderAgentId } from "./ipc-workflow-builder";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
 export const AGENT_ACCESS_MODES = ["full", "workspace"] as const;
@@ -107,9 +108,10 @@ export function isAgentDefaults(value: unknown): value is AgentDefaults {
 }
 
 export function agentAutomationAllowed(
-  agent: { allowAutomation?: boolean | undefined },
+  agent: { id: string; allowAutomation?: boolean | undefined },
   defaults: AgentDefaults,
 ): boolean {
+  if (isWorkflowBuilderAgentId(agent.id)) return false;
   return agent.allowAutomation ?? defaults.allowAutomation;
 }
 
