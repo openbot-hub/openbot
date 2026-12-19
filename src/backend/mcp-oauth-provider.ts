@@ -1173,12 +1173,18 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         sent = retry;
         response = await fetch(input, retry);
       }
-      const otherPath =
-        response.status === 401 || response.status === 403
-          ? this.#withOtherPath(request)
-          : (await replacesRedirectAddress(response, sent))
-            ? this.#withOtherPath(sent)
-            : null;
+      let otherPath: RequestInit | null = null;
+      if (response.status === 401 || response.status === 403) {
+        otherPath = this.#withOtherPath(request);
+      } else if (
+        sent !== request &&
+        this.#options.firstRedirectUrl === this.#options.redirectUrl &&
+        (await refusesRedirectAddress(response))
+      ) {
+        otherPath = this.#withOtherPath(request, this.#options.redirectUrl);
+      } else if (await replacesRedirectAddress(response, sent)) {
+        otherPath = this.#withOtherPath(sent);
+      }
       const retried = otherPath ? await fetch(input, otherPath) : null;
       if (retried?.ok) response = retried;
       this.#registrationStatus = response.status;
@@ -1204,11 +1210,11 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     return registrationBodySchema.parse(JSON.parse(sent.body)).redirect_uris?.includes(deepLink) ?? false;
   }
 
-  #withOtherPath(init: RequestInit): RequestInit | null {
+  #withOtherPath(init: RequestInit, from?: string): RequestInit | null {
     if (typeof init.body !== "string") return null;
     const body = registrationBodySchema.parse(JSON.parse(init.body));
     const sent = body.redirect_uris?.length === 1 ? body.redirect_uris[0] : undefined;
-    const other = this.#otherRedirectPath(sent);
+    const other = this.#otherRedirectPath(from ?? sent);
     return other ? { ...init, body: JSON.stringify({ ...body, redirect_uris: [other] }) } : null;
   }
 
