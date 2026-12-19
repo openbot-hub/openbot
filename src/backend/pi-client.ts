@@ -245,6 +245,8 @@ interface PiTurn {
   startedAt: number;
   messageIndex: number;
   items: Map<string, ThreadItem>;
+  failedAnswerIds: string[];
+  retriedAnswerIds: string[];
   stopped: boolean;
   failure: string | null;
   failureCause: CauseCode | null;
@@ -1189,6 +1191,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       startedAt: Date.now() / 1_000,
       messageIndex: 0,
       items: new Map(),
+      failedAnswerIds: [],
+      retriedAnswerIds: [],
       stopped: false,
       failure: null,
       failureCause: null,
@@ -1275,6 +1279,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   );
 
   #addUserMessage(turn: PiTurn, message: string): void {
+    turn.failedAnswerIds = [];
+    turn.retriedAnswerIds = [];
     const id = `${turn.id}:user:${randomUUID()}`;
     const text = redactMcpValues(redactSecrets(message), this.#secretValues(), redactSecrets);
     turn.items.set(id, { id, type: "userMessage", content: [{ type: "text", text }] });
@@ -1336,6 +1342,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       params: {
         threadId: thread.id,
         ...(thread.turn ? { turnId: thread.turn.id } : {}),
+        ...(method === "error" && params.willRetry === true ? { retriedAnswerIds: thread.turn?.retriedAnswerIds } : {}),
         ...(isRecord(safe) ? safe : {}),
       },
     });
@@ -1397,6 +1404,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
           turn.stalled ? "stalled" : (turn.failureCause ?? undefined),
         ),
       );
+    } else if (record.type === "auto_retry_start") {
+      turn.retriedAnswerIds = [...turn.retriedAnswerIds, ...turn.failedAnswerIds];
+      turn.failedAnswerIds = [];
+      this.#notify("error", thread, { willRetry: true });
     } else if (record.type === "compaction_start" || record.type === "compaction_end") {
       turn.compacting = record.type === "compaction_start";
     } else if (record.type === "message_update") {
@@ -1425,6 +1436,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       });
     } else if (record.type === "message_end") {
       const message = getRecord(record, "message");
+      if (getString(message, "role") === "user") {
+        turn.failedAnswerIds = [];
+        turn.retriedAnswerIds = [];
+      }
       if (getString(message, "role") !== "assistant") return;
       this.#observeCacheWrite(thread.id, getRecord(message, "usage"));
       const id = `${turn.id}:message:${turn.messageIndex++}`;
@@ -1434,9 +1449,19 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       if (turn.writesFileChange && !toolsWillRun)
         this.#notify("openbot/turn-progress", thread, { detail: sourceText("status.messaging.working") });
       turn.writesFileChange = false;
+      turn.failedAnswerIds = [];
       for (const item of piMessageItems(message, id)) {
         if (item.id) turn.items.set(item.id, item);
         if (toolsWillRun && item.type === "dynamicToolCall") continue;
+        if (item.id && item.phase === "final_answer" && item.text?.trim()) {
+          if (stop === "error") turn.failedAnswerIds.push(item.id);
+          if (stop === "stop" && !turn.stopped && !turn.stalled && turn.retriedAnswerIds.length > 0) {
+            for (const replaced of turn.retriedAnswerIds) turn.items.delete(replaced);
+            turn.retriedAnswerIds = [];
+            this.#notify("item/completed", thread, { item: { ...item, replacesRetriedAnswers: true } });
+            continue;
+          }
+        }
         this.#notify("item/completed", thread, { item });
       }
       turn.failure = stop === "error" ? this.#failureText(getString(message, "errorMessage")) : null;
