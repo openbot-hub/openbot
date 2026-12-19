@@ -17,6 +17,7 @@ import { classifyUserError } from "@openbot/user-errors";
 import { Deferred, Effect, Result, Schema } from "effect";
 import {
   type AgentProvider,
+  ProviderExitedBeforeStartError,
   ProviderModelLimitedError,
   ProviderModelNotOfferedError,
   ProviderSessionBusyError,
@@ -648,10 +649,10 @@ export class DrainScheduler {
     Effect.runFork(recheck.pipe(Effect.delay(STOPPED_TURN_RECHECK_MS)));
   }
 
-  #mayRetryResume(agentId: string, lane: string): boolean {
+  #mayRetryResume(agentId: string, lane: string, limit: number): boolean {
     const entry = this.#busyRetryEntry(agentId);
     const tries = entry.resumeTimeouts.get(lane) ?? 0;
-    if (tries >= SESSION_RESUME_TIMEOUT_RETRIES) {
+    if (tries >= limit) {
       entry.resumeTimeouts.delete(lane);
       if (entry.resumeTimeouts.size === 0 && !entry.waiting) this.#busyRetries.delete(agentId);
       return false;
@@ -1507,6 +1508,7 @@ export class DrainScheduler {
             this.#mayRetryResume(
               delivery.recipientAgentId,
               laneKey({ agentId: delivery.recipientAgentId, taskId: laneId }),
+              error instanceof ProviderExitedBeforeStartError ? 1 : SESSION_RESUME_TIMEOUT_RETRIES,
             );
           if (
             error instanceof ProviderTurnActiveError ||

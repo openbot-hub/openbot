@@ -6,7 +6,7 @@ import { type Client, ClientSideConnection, ndJsonStream } from "@agentclientpro
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect } from "effect";
-import { AgentProcessExitError, type DiagnosticOrigin } from "./agent-client";
+import { AgentProcessExitError, type DiagnosticOrigin, ProviderExitedBeforeStartError } from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { LineTooLongError, limitLineLength, PROVIDER_LINE_LIMIT_BYTES } from "./jsonl";
 import type { SpawnTarget } from "./process-confinement";
@@ -25,6 +25,7 @@ import { reportsWindowsFileBlock } from "./windows-file-block";
 import { endProcessTree } from "./windows-process-tree";
 
 const EXIT_REPORT_WAIT_MS = 2_000;
+const CONNECTION_CLOSED = "ACP connection closed";
 const CRASH_LINE =
   /^(?:F\d{4} \d\d:\d\d:\d\d|FATAL ERROR:|Fatal Python error:|\*\*\* SIG[A-Z]+ .*received|panic: |fatal error: )/u;
 const logger = createOpenBotLogger("acp-connection");
@@ -33,6 +34,7 @@ interface ProcessEnd {
   ending: string;
   detail: string | null;
 }
+export type AcpFailureContext = "beforePrompt" | "serverLost" | "request";
 export interface AcpConnectionOptions {
   provider: string;
   cli: AgentCliInfo;
@@ -59,6 +61,7 @@ export class AcpConnection {
   #lastOutputAt = 0;
   #lastStdoutAt = 0;
   readonly #stoppedProcesses = new WeakSet<StreamedProcess>();
+  readonly #unexpectedExits = new WeakSet<Deferred.Deferred<ProcessEnd>>();
   constructor(private readonly options: AcpConnectionOptions) {}
   get running(): boolean {
     return this.#process !== null && this.#process.exitCode === null && !this.#stopping;
@@ -212,6 +215,7 @@ export class AcpConnection {
     );
     child.once("error", (error) => this.#fail(error, child));
     child.once("exit", (code, signal) => {
+      if (this.#process === child && !this.#stopping) this.#unexpectedExits.add(ended);
       const suffix = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
       this.#fail(new Error(`ACP process exited with ${suffix}.`), child);
     });
@@ -263,13 +267,21 @@ export class AcpConnection {
     this: AcpConnection,
     error: unknown,
     ended: Deferred.Deferred<ProcessEnd> | null,
-    serverLost = false,
+    context: AcpFailureContext,
   ): Effect.fn.Return<unknown, ProviderClientOperationError> {
-    if (!ended || this.#stopping || (!serverLost && !isClosedConnection(error)))
-      return yield* providerSync(() => error);
-    const ending = yield* Deferred.await(ended).pipe(
-      Effect.timeoutOrElse({ duration: EXIT_REPORT_WAIT_MS, orElse: () => Effect.succeed(null) }),
-    );
+    if (!ended || (context !== "serverLost" && !isClosedConnection(error))) return yield* providerSync(() => error);
+    const ending = this.#stopping
+      ? null
+      : yield* Deferred.await(ended).pipe(
+          Effect.timeoutOrElse({ duration: EXIT_REPORT_WAIT_MS, orElse: () => Effect.succeed(null) }),
+        );
+    if (
+      context === "beforePrompt" &&
+      error instanceof Error &&
+      error.message === CONNECTION_CLOSED &&
+      this.#unexpectedExits.has(ended)
+    )
+      return new ProviderExitedBeforeStartError(this.options.label());
     if (ending === null) return yield* providerSync(() => error);
     return yield* providerCall(
       () =>
@@ -307,7 +319,7 @@ export class AcpConnection {
 
 function isClosedConnection(error: unknown): boolean {
   const message = error instanceof Error ? error.message : "";
-  return message === "ACP connection closed" || message === "ACP client is not running.";
+  return message === CONNECTION_CLOSED || message === "ACP client is not running.";
 }
 
 const endProcess = Effect.fn("AcpAgentClient.endProcess")(function* (child: StreamedProcess) {

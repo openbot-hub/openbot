@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { AGENT_PROVIDERS, type QueueDeliveryStatus } from "@openbot/contracts/ipc";
+import { Effect } from "effect";
+import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { installFakeAgent, readJsonl } from "./provider-fakes/host";
+
+const out = resolve(import.meta.dirname, "../.openbot-build/acp-provider-exit-e2e");
+const root = await mkdtemp(join(tmpdir(), "openbot-acp-provider-exit-"));
+process.env.HOME = root;
+const executable = join(root, "opencode");
+process.env.OPENBOT_OPENCODE_PATH = executable;
+
+const { AgentService } = await import("../src/backend/agent-service");
+const { AgentStore } = await import("../src/backend/agent-store");
+const { runCauseEffect } = await import("../src/backend/effect-boundary");
+const { MailboxStore } = await import("../src/backend/mailbox-store");
+const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+
+const unused = () => Effect.die(new Error("Not used by this check."));
+const browser: AgentBrowserHost = {
+  listTabs: () => [],
+  toolCanUseTab: () => false,
+  prepareSecret: unused,
+  beginTakeover: unused,
+  endTakeover: () => {},
+  resolveUploadTarget: unused,
+  handleDynamicTool: unused,
+  userControlTabFor: () => null,
+  awaitUserControlRelease: unused,
+  onChanged: () => () => {},
+  onControlChanged: () => () => {},
+  onDocumentChanged: () => () => {},
+  clearControls: () => {},
+  endControl: () => {},
+  close: () => Effect.void,
+  clearAgentSession: () => Effect.void,
+  shareTab: () => undefined,
+  unshareThread: () => undefined,
+  agentTab: () => null,
+};
+
+async function run(scenario: "once" | "always" | "sent" | "resume") {
+  const home = join(root, scenario);
+  const userData = join(home, "user-data");
+  const log = join(home, "requests.jsonl");
+  await mkdir(home);
+  await installFakeAgent(executable, "acp-provider-exit", {
+    FAKE_LOG: log,
+    FAKE_AGENTS_ROOT: join(home, "OpenBot", "Agents"),
+    FAKE_SCENARIO: scenario,
+  });
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, home, database);
+  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const agents = new AgentService({
+    store,
+    mailbox,
+    browser,
+    preferredProvider: "opencode",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode"),
+  });
+  try {
+    await runCauseEffect(agents.initialize());
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name: "Exit check",
+        description: "Checks message delivery.",
+        avatarSeed: "exit-check",
+        avatarHue: null,
+        initialMessage: "Check once.",
+      }),
+    );
+    const deadline = Date.now() + 45_000;
+    async function waitForDelivery(index: number): Promise<QueueDeliveryStatus> {
+      const first = mailbox.listQueue(agent.id).deliveries[index];
+      assert.ok(first);
+      for (;;) {
+        const deliveries = mailbox.listQueue(agent.id).deliveries;
+        assert.equal(deliveries.length, index + 1);
+        const delivery = deliveries[index];
+        assert.ok(delivery);
+        assert.equal(delivery.id, first.id);
+        assert.equal(delivery.messageId, first.messageId);
+        if (["completed", "failed", "interrupted"].includes(delivery.status)) return delivery.status;
+        if (Date.now() > deadline) throw new Error(`The ${scenario} delivery did not finish.`);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    }
+    let status = await waitForDelivery(0);
+    if (scenario === "resume") {
+      assert.equal(status, "completed");
+      await runCauseEffect(agents.restartProvider("opencode"));
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Continue." }));
+      status = await waitForDelivery(1);
+    }
+    const records = await readJsonl<{ event: string; session?: string }>(log);
+    if (scenario === "resume") assert.equal(new Set(records.flatMap((item) => item.session ?? [])).size, 1);
+    return { status, events: records.map((item) => item.event) };
+  } finally {
+    await runCauseEffect(agents.stop());
+    database.close();
+  }
+}
+
+type Result = Awaited<ReturnType<typeof run>>;
+const report: { passed: boolean; once?: Result; always?: Result; sent?: Result; resume?: Result } = { passed: false };
+try {
+  report.once = await run("once");
+  assert.deepEqual(report.once, { status: "completed", events: ["open", "open", "prompt"] });
+  report.always = await run("always");
+  assert.deepEqual(report.always, { status: "failed", events: ["open", "open"] });
+  const sent = await run("sent");
+  report.sent = sent;
+  assert.ok(sent.status === "failed" || sent.status === "interrupted");
+  assert.deepEqual(sent.events, ["open", "prompt"]);
+  report.resume = await run("resume");
+  assert.deepEqual(report.resume, { status: "completed", events: ["open", "prompt", "resume", "resume", "prompt"] });
+  report.passed = true;
+} finally {
+  await mkdir(out, { recursive: true });
+  await writeFile(join(out, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  await rm(root, { recursive: true, force: true });
+}

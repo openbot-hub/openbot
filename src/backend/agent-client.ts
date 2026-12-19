@@ -199,6 +199,12 @@ export class ProviderStoppedError extends Error {
   }
 }
 
+export class ProviderExitedBeforeStartError extends ProviderStoppedError {
+  constructor(providerName: string) {
+    super(providerName, sourceText("error.provider.stoppedBeforeStart", { provider: providerName }));
+  }
+}
+
 export class ProviderModelNotOfferedError extends Error {
   constructor(providerName: string, model: string) {
     super(sourceText("error.provider.acpModelNotOffered", { provider: providerName, model }));

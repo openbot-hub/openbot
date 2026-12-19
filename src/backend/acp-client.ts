@@ -46,7 +46,7 @@ import {
   currentModelFromSessionSetup,
   modelsFromSessionSetup,
 } from "./acp-configuration";
-import { AcpConnection, type AcpConnectionOptions } from "./acp-connection";
+import { AcpConnection, type AcpConnectionOptions, type AcpFailureContext } from "./acp-connection";
 import {
   type AcpCompactionNotice,
   type AcpConnectionFailure,
@@ -1559,7 +1559,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             : redacted,
         );
       }
-      return yield* providerFailure(yield* transport.explainEnd(error, ended));
+      const beforePrompt = method === "thread/start" || method === "thread/resume" || method === "turn/start";
+      return yield* providerFailure(
+        yield* transport.explainEnd(error, ended, beforePrompt ? "beforePrompt" : "request"),
+      );
     }
   });
 
@@ -1996,7 +1999,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const initialization = yield* this.#initializeConnection(connection).pipe(startTimeout);
       yield* (this.options.authenticate?.(connection, initialization) ?? Effect.void).pipe(startTimeout);
     }).pipe(
-      Effect.catch((failure) => this.#explainSessionEnd(transport, failure.cause).pipe(Effect.flatMap(Effect.fail))),
+      Effect.catch((failure) =>
+        this.#explainSessionEnd(transport, failure.cause, owner()?.activeTurn ? "request" : "beforePrompt").pipe(
+          Effect.flatMap(Effect.fail),
+        ),
+      ),
       Effect.onExit((exit) => {
         if (Exit.isSuccess(exit)) return Effect.void;
         this.#openingSessionProcesses.delete(transport);
@@ -2034,9 +2041,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #explainSessionEnd(
     transport: AcpConnection,
     error: unknown,
-    serverLost = false,
+    context: AcpFailureContext,
   ): Effect.Effect<ProviderClientOperationError> {
-    return transport.explainEnd(error, transport.ended, serverLost).pipe(
+    return transport.explainEnd(error, transport.ended, context).pipe(
       Effect.catch(() => Effect.succeed(error)),
       Effect.map(providerFailure),
     );
@@ -2604,7 +2611,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             }
             if (!this.#signedIn) return yield* providerFailure(new Error(this.options.signInMessage));
             if (error instanceof ProviderStoppedError) return yield* providerFailure(error);
-            return yield* transport ? yield* this.#explainSessionEnd(transport, error) : providerFailure(error);
+            return yield* transport
+              ? yield* this.#explainSessionEnd(transport, error, "beforePrompt")
+              : providerFailure(error);
           }
         }),
       (mcp) =>
@@ -3592,10 +3601,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         ? error
         : serverLost
           ? yield* this.#transport
-              .explainEnd(error, this.#transport.ended, true)
+              .explainEnd(error, this.#transport.ended, "serverLost")
               .pipe(Effect.catch(() => Effect.succeed(error)))
           : transport
-            ? (yield* this.#explainSessionEnd(transport, error, lost)).cause
+            ? (yield* this.#explainSessionEnd(transport, error, lost ? "serverLost" : "request")).cause
             : this.#transport.explainClose(error);
       if (lost && failure instanceof AgentProcessExitError) {
         if (!transport) return;
