@@ -169,7 +169,7 @@ import {
   type PathWatch,
   TRANSPORT_PROGRESS_MIN_BYTES,
 } from "./remote-path-watch";
-import { startRemoteRequestDeadline } from "./remote-recovery";
+import { createLegacyDownloadQueue, startRemoteRequestDeadline } from "./remote-recovery";
 import { createTeamRequestId } from "./request-id";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "./webrtc-framing";
 
@@ -622,6 +622,7 @@ export function createRemoteTeamPeer(
     return Math.max(0, signalRetryAt - Date.now());
   }
   const pendingRequests = new Map<string, PendingRequest>();
+  const legacyDownload = createLegacyDownloadQueue();
   const files = createRemoteFileSender(
     (data) =>
       Effect.suspend(() => {
@@ -1124,7 +1125,7 @@ export function createRemoteTeamPeer(
         }
         let reported = -1;
         let downloaded = -1;
-        const response = yield* requestEffect(
+        const request = requestEffect(
           command.method,
           command.path,
           command.body,
@@ -1153,6 +1154,22 @@ export function createRemoteTeamPeer(
                 },
               },
         );
+        const state = peer;
+        const response = yield* state &&
+        command.downloadSize !== undefined &&
+        !state.hostCapabilities.includes(FILE_REQUEST_ID_CAPABILITY)
+          ? legacyDownload(
+              state.hostId,
+              command.downloadSize,
+              Effect.suspend(() =>
+                peer === state
+                  ? request
+                  : Effect.fail(
+                      new RemotePeerError({ message: sourceText("error.remote.attachmentConnectionChanged") }),
+                    ),
+              ),
+            )
+          : request;
         return { commandId: command.id, ok: true, status: response.status, body: response.body };
       }).pipe(Effect.result);
       if (Result.isSuccess(result)) return result.success;
