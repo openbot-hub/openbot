@@ -41,7 +41,12 @@ import { composerDraftKey } from "../conversation-keys";
 import { conversationRuntime } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget } from "../conversation-types";
 import { conversationOwnerId } from "./composer-store";
-import type { PendingSend, PendingSendStore } from "./pending-send-store";
+import {
+  type DeliverPendingSend,
+  type PendingSend,
+  type PendingSendStore,
+  pendingSendHoldsQueue,
+} from "./pending-send-store";
 
 const { t, errorMessage } = currentText();
 
@@ -829,7 +834,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     stopTeamTyping();
     deps.setComposerError(null, target);
     deps.clearConversationError(target);
-    queueSend(target, draft, text, voice, steer);
+    queueSend(target, draft, text, { voice, steer });
     deps.clearSubmittedDraft(target, submittedSnapshot ?? draft);
     return true;
   }
@@ -865,8 +870,11 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     target: ConversationTarget,
     draft: ComposerDraft,
     text: string,
-    voice?: VoiceSend,
-    steer = false,
+    {
+      voice,
+      steer,
+      onResult,
+    }: { voice?: VoiceSend | undefined; steer?: boolean; onResult?: (send: PendingSend) => void } = {},
   ): void {
     const onScreen = () => targetShown(target);
     if (onScreen()) deps.followSentMessage();
@@ -884,7 +892,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     const dictatedSent = claimDictatedSend(target);
     const spoken = voice !== undefined;
     const input = { draft, text, retrySafe, voiceRecordingDraftId, spoken, queued, sentDuringWelcome };
-    deps.pendingSends.add(target, input, async (pending) => {
+    const deliver: DeliverPendingSend = async (pending) => {
       rememberAttachmentKinds(pending.draft.attachments);
       const result = await send(
         pending.text,
@@ -903,7 +911,8 @@ export function createComposerActions(deps: ComposerActionsDeps) {
         voice?.onFailed();
       }
       return result;
-    });
+    };
+    deps.pendingSends.add(target, input, deliver, onResult);
   }
 
   function retryPendingSend(clientMessageId: string): void {
@@ -1045,9 +1054,17 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     return true;
   }
 
-  function sendCardReplyNow(body: string, target = deps.currentTarget()): boolean {
-    if (!target || !targetShown(target) || sendWaits(target)) return false;
-    return sendCardMessage(body, target);
+  async function sendCardReplyNow(body: string, target = deps.currentTarget()): Promise<"sent" | "unconfirmed" | null> {
+    if (!target || !targetShown(target) || deps.submitting() || !deps.agentReady() || sendWaits(target)) return null;
+    if (deps.pendingSends.list(target).some(pendingSendHoldsQueue)) return null;
+    const send = await new Promise<PendingSend>((resolve) => {
+      queueSend(target, { text: body, attachments: [], replyToMessageId: null }, body, { onResult: resolve });
+    });
+    if (send.state === "sent") return "sent";
+    if (send.unconfirmed) return "unconfirmed";
+    deps.pendingSends.remove(target, send.clientMessageId);
+    if (send.error) throw new Error(send.error);
+    return null;
   }
 
   async function sendCardFile(body: string, file: File): Promise<boolean> {
