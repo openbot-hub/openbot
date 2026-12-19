@@ -195,7 +195,7 @@ export type McpSignInOffer = "none" | "offered" | "refused";
 
 export interface McpSignIn {
   readonly provider: OAuthClientProvider;
-  begin: (lookup?: AuthorizationServerLookup) => Effect.Effect<boolean, McpOperationError>;
+  begin: (lookup?: AuthorizationServerLookup, refusedToken?: string) => Effect.Effect<boolean, McpOperationError>;
   complete: () => Effect.Effect<void, McpOperationError>;
   abandon: () => void;
   secrets: () => string[];
@@ -528,10 +528,12 @@ export class McpOAuth implements McpOAuthAuthority {
     attempts.add(attempt);
     return {
       provider,
-      begin: (lookup) =>
+      begin: (lookup, refusedToken) =>
         Effect.gen({ self: this }, function* () {
           const stored = this.#options.storage.read(key);
-          if (cancelled || abandoned || (stored?.tokens && !needsNewGrant(stored))) return false;
+          if (cancelled || abandoned || provider.openedUrl) return false;
+          const refusedAccount = refusedToken !== undefined && stored?.tokens?.access_token === refusedToken;
+          if (stored?.tokens && !needsNewGrant(stored) && !refusedAccount) return false;
           const controller = new AbortController();
           const fetchFn = provider.watchRegistration(this.#fetch(key, controller.signal));
           const serverLookup = stored?.neededScope === undefined ? lookup : "this-server-or-origin";

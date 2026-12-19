@@ -102,7 +102,7 @@ function basicSecret(authorization: string | undefined): boolean {
   return Buffer.from(authorization.slice("Basic ".length), "base64").toString("utf8").endsWith(`:${CLIENT_SECRET}`);
 }
 
-async function fakeServer(
+export async function fakeServer(
   authMethods: string[],
   secretAccepted: SecretAccepted,
   registrationRefused: RegistrationRefusal | null,
@@ -209,6 +209,8 @@ async function fakeServer(
         return json(response, 200, { access_token: ACCESS_TOKEN, token_type: "Bearer", expires_in: 3600 });
       }
       if (path !== "/mcp") return json(response, 404, { error: "not found" });
+      if (request.headers.authorization === "Bearer refused-account")
+        return json(response, 403, { message: "Forbidden" });
       if (request.headers.authorization !== `Bearer ${ACCESS_TOKEN}`)
         return json(
           response,
@@ -298,6 +300,7 @@ async function runCase(
     accountRefused = null,
     tokenForbidden = false,
     storedTokens = false,
+    refusedToken = false,
     secretForPublic = false,
     methodRequired = false,
   }: {
@@ -313,6 +316,7 @@ async function runCase(
     accountRefused?: AccountRefusal | null;
     tokenForbidden?: boolean;
     storedTokens?: boolean;
+    refusedToken?: boolean;
     secretForPublic?: boolean;
     methodRequired?: boolean;
   } = {},
@@ -339,10 +343,15 @@ async function runCase(
       },
       ...(storedClientLost ? { lostAt: Date.now() } : {}),
     });
-  if (storedTokens)
+  if (storedTokens || refusedToken)
     records.set(server.url, {
       client: { client_id: "e2e-client", token_endpoint_auth_method: "none", redirect_uris: [] },
-      tokens: { access_token: ACCESS_TOKEN, token_type: "Bearer", expires_in: 3600 },
+      tokens: {
+        access_token: refusedToken ? "refused-account" : ACCESS_TOKEN,
+        token_type: "Bearer",
+        expires_in: 3600,
+        issuer: new URL(server.url).origin,
+      },
       obtainedAt: Date.now(),
       discovery: {
         authorizationServerUrl: new URL(server.url).origin,
@@ -596,6 +605,20 @@ async function main(): Promise<void> {
     check(gitlab, gitlab.silentTest?.needs === null, `the Test asked for: ${gitlab.silentTest?.needs}`);
     report.cases.push(gitlab);
 
+    const recovered = await runCase("saved-account-refused", ["none"], 1, { refusedToken: true });
+    check(recovered, recovered.pagesOpened === 1, "expected one sign-in page for the refused account");
+    check(recovered, recovered.attempts[0]?.toolCount === 1, "the new account could not list tools");
+    check(recovered, recovered.signedIn, "the new sign-in was not saved");
+    report.cases.push(recovered);
+
+    const refusedAgain = await runCase("both-accounts-refused", ["none"], 1, {
+      refusedToken: true,
+      accountRefused: "forbidden",
+    });
+    check(refusedAgain, refusedAgain.pagesOpened === 1, "expected just one sign-in page");
+    check(refusedAgain, refusedAgain.attempts[0]?.error === accountRefused, "the second refusal was lost");
+    report.cases.push(refusedAgain);
+
     const stepUp = await runCase("account-scope-step-up", ["none"], 0, {
       accountRefused: "insufficientScope",
       storedTokens: true,
@@ -633,6 +656,15 @@ async function main(): Promise<void> {
     );
     check(tokenRefused, !tokenRefused.signedIn, "a token is stored after a refused grant");
     report.cases.push(tokenRefused);
+
+    const failedExchange = await runCase("saved-account-exchange-forbidden", ["none"], 1, {
+      refusedToken: true,
+      tokenForbidden: true,
+    });
+    check(failedExchange, failedExchange.pagesOpened === 1, "the failed exchange opened another page");
+    check(failedExchange, failedExchange.attempts[0]?.error === notAccepted, "the exchange error was lost");
+    check(failedExchange, failedExchange.signedIn, "the failed exchange removed the previous sign-in");
+    report.cases.push(failedExchange);
 
     const dropbox = await runCase("registration-forbidden-except-callback", ["none"], 1, {
       registrationForbidden: "dropbox",
@@ -874,4 +906,4 @@ async function main(): Promise<void> {
   if (!report.passed) process.exitCode = 1;
 }
 
-await main();
+if (import.meta.main) await main();

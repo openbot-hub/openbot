@@ -332,6 +332,8 @@ export const messages = {
     "O servidor não aceitou o login. Entre novamente. Se o problema continuar, verifique se sua conta está no mesmo site ou região que este app.",
   "error.backend.mcpSignInAccountRefused":
     "O servidor recusou a conta com que você entrou. Verifique se essa conta pode usar o serviço. Para usar outra conta, saia e entre de novo.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "O servidor recusou esta conta. Verifique se a conta tem acesso ou troque de conta no navegador e tente novamente.",
   "error.backend.mcpSignInClientRefused":
     "O servidor de login não aceitou o OpenBot ao concluir o login. Entre de novo: o OpenBot se registra outra vez no servidor.",
   "error.backend.googleSignInNeedsAccount":

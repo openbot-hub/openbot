@@ -310,6 +310,8 @@ export const messages = defineMessages("error.backend", {
     "The server did not accept the sign-in. Sign in again. If the problem continues, make sure that your account is on the same site or region as this app.",
   "error.backend.mcpSignInAccountRefused":
     "The server refused the account that you signed in with. Check that this account can use the service. To use another account, sign out, then sign in again.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "The server refused this account. Check that the account has access, or switch accounts in your browser and try again.",
   "error.backend.mcpSignInClientRefused":
     "The sign-in server did not accept OpenBot when it completed the sign-in. Sign in again: OpenBot registers with the server again.",
   "error.backend.googleSignInNeedsAccount":

@@ -313,6 +313,8 @@ export const messages = {
     "Sunucu oturum açmayı kabul etmedi. Yeniden oturum açın. Sorun devam ederse hesabınızın bu uygulamayla aynı sitede veya bölgede olduğundan emin olun.",
   "error.backend.mcpSignInAccountRefused":
     "Sunucu, oturum açtığınız hesabı reddetti. Bu hesabın hizmeti kullanabildiğini kontrol edin. Başka bir hesap kullanmak için oturumu kapatıp yeniden açın.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "Sunucu bu hesabı reddetti. Hesabın erişim izni olduğunu kontrol edin veya tarayıcınızda hesap değiştirip tekrar deneyin.",
   "error.backend.mcpSignInClientRefused":
     "Oturum açma sunucusu, oturum açma tamamlanırken OpenBot'u kabul etmedi. Yeniden oturum açın: OpenBot sunucuya yeniden kaydolur.",
   "error.backend.googleSignInNeedsAccount":
