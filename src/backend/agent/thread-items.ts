@@ -635,10 +635,12 @@ function messageRecipients(item: ThreadItem): string[] {
     .slice(0, INPUT_LIMITS.messageRecipients);
 }
 
-export function toolTraceDetail(item: ThreadItem): { command: string | null; recipientAgentIds: string[] | null } {
+export function toolTraceDetail(item: ThreadItem, redact: (text: string) => string) {
   const command = getString(item, "command");
   const recipients = openBotTool(item) === "send_message" ? messageRecipients(item) : [];
-  return { command, recipientAgentIds: recipients.length > 0 ? recipients : null };
+  const name = toolCallName(item);
+  const toolName = name && /^[\p{L}\p{N}_.:-]+$/u.test(name) ? redactText(redact(name)) : null;
+  return { command, toolName, recipientAgentIds: recipients.length > 0 ? recipients : null };
 }
 
 export function toolFailed(item: ThreadItem): boolean {

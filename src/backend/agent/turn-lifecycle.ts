@@ -1386,6 +1386,7 @@ export class TurnLifecycle {
         return {
           ...step,
           ...(step.text === undefined ? {} : { text: redact(step.text) }),
+          ...(step.toolName === undefined ? {} : { toolName: redact(step.toolName) }),
           ...(step.command === undefined ? {} : { command: redact(step.command) }),
           ...(step.error === undefined ? {} : { error: redact(step.error) }),
           ...(outcome?.tool ? { tool: outcome.tool } : {}),
@@ -5473,7 +5474,7 @@ export class TurnLifecycle {
         shell: toolUsage(item)?.kind === "command",
         text: toolProgress,
         error: failure,
-        ...toolTraceDetail(item),
+        ...toolTraceDetail(item, (text) => this.#hooks.redactMcp(text)),
         ...(this.#hooks.checkFinish === undefined
           ? {}
           : {
