@@ -3313,7 +3313,7 @@ export class OpenBotToolRouter {
         return openBotToolFailure("A team member's message cannot use the CRM. Ask the member to use the CRM page.");
       if (this.#crmAgentVisibleToMembers(senderAgentId))
         return openBotToolFailure(
-          "Team members can see this agent, so it cannot use the CRM. Ask an owner or admin to set this agent to No access for Everyone and for each role, in the server's Roles settings.",
+          "Team members can see this agent, so it cannot use the CRM. Ask an owner or admin to open Server settings > Permissions. Under Everyone, set this agent to No access. Then remove this agent from each role that grants access to it. Give these steps using the labels in the user's app language.",
         );
       if (
         this.#messaging.store.linkForThread(executionThreadId) ||
