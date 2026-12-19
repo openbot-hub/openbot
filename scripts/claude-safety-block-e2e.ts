@@ -31,8 +31,8 @@ const home = join(root, "home");
 const providerState = join(root, "provider-state");
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const CLAUDE = agentProviderDescriptor("claude").displayName;
-const DROPPED = sourceText("error.provider.claudeSafetyBlocked", { provider: CLAUDE });
-const KEPT = sourceText("error.provider.claudeSafetyBlockedKept", { provider: CLAUDE });
+const DROPPED = sourceText("error.provider.claudeSafetyBlockedDroppedAdvice", { provider: CLAUDE });
+const KEPT = sourceText("error.provider.claudeSafetyBlockedKeptAdvice", { provider: CLAUDE });
 
 const requests: string[][] = [];
 const userTexts = (body: unknown): string[] =>
@@ -372,6 +372,15 @@ try {
     [KEPT],
     false,
   );
+  const followUp = await send("short follow-up", first.id, "E2E-hi");
+  if (followUp.sentToClaude?.some((text) => text.includes(BLOCKED))) {
+    expect("short follow-up", followUp, "failed", [DROPPED], false);
+  } else {
+    expect("short follow-up", followUp, "completed", [], true);
+  }
+  expect("repeat block", await send("repeat block", first.id, `E2E-${BLOCKED} again`), "failed", [DROPPED], false);
+  await runCauseEffect(agents.clearAgentContext(first.id));
+  expect("new chat", await send("new chat", first.id, "E2E-new chat"), "completed", [], true);
 
   report.passed = report.failures.length === 0;
 } catch (error) {

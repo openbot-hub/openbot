@@ -297,8 +297,8 @@ function safetyBlockText(block: SafetyBlock, reason: string, dropped: boolean, p
   const provider = agentProviderName(block.provider);
   if (block.provider === "claude")
     return dropped
-      ? sourceText("error.provider.claudeSafetyBlocked", { provider })
-      : sourceText("error.provider.claudeSafetyBlockedKept", { provider });
+      ? sourceText("error.provider.claudeSafetyBlockedDroppedAdvice", { provider })
+      : sourceText("error.provider.claudeSafetyBlockedKeptAdvice", { provider });
   const shortReason = shortSafetyReason(reason);
   if (block.stopsConversation) return sourceText(STOPPED_CONVERSATION_TEXT[place], { provider, reason: shortReason });
   return dropped

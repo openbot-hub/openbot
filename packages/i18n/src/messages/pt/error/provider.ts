@@ -535,6 +535,10 @@ export const messages = {
     "O {provider} bloqueou esta mensagem por causa das regras de segurança dele. O agente não vê mais esta mensagem, então ela não impede suas próximas mensagens. Envie sua solicitação de novo com outras palavras.",
   "error.provider.claudeSafetyBlockedKept":
     "O {provider} bloqueou esta mensagem por causa das regras de segurança dele. Se o {provider} também bloquear suas próximas mensagens, inicie um novo chat.",
+  "error.provider.claudeSafetyBlockedDroppedAdvice":
+    "O {provider} bloqueou esta mensagem por causa das regras de segurança dele. O agente não vê mais esta mensagem. Envie sua solicitação de novo com outras palavras. Se o {provider} também bloquear suas próximas mensagens, inicie um novo chat.",
+  "error.provider.claudeSafetyBlockedKeptAdvice":
+    "O {provider} bloqueou esta mensagem por causa das regras de segurança dele. Envie sua solicitação de novo com outras palavras. Se o {provider} também bloquear suas próximas mensagens, inicie um novo chat.",
   "error.provider.codexAudioRefused":
     "Este modelo não consegue ouvir áudio, por isso não aceitou o som deste chat. O OpenBot iniciou uma nova sessão do Codex com o histórico do chat. Para continuar, envie sua solicitação de novo e peça ao agente para trabalhar sem o som. Para verificar o som, selecione no menu de modelos do agente um modelo que consiga ouvir áudio.",
   "error.provider.codexAudioUnreadable":
