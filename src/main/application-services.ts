@@ -1370,7 +1370,7 @@ export async function createApplicationServices({
     ...(process.env.ELECTRON_RENDERER_URL
       ? { defaultPreference: { ...DEFAULT_DYNAMIC_ISLAND_PREFERENCE, enabled: false } }
       : {}),
-    createWindow: createDynamicIslandWindow,
+    createWindow: (bounds) => createDynamicIslandWindow(bounds, language.translate),
     loadWindow: (window, display) => loadDynamicIslandRenderer(window, display, appVariant),
     getDisplays: () => overlayScreen.getAllDisplays(),
     getPrimaryDisplay: () => overlayScreen.getPrimaryDisplay(),
@@ -1415,7 +1415,7 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.dynamicIsland, "the Dynamic Island", () => dynamicIsland.destroy());
   const agentDock = new AgentDockWindowController({
     windowKind,
-    createWindow: createAgentDockWindow,
+    createWindow: (bounds) => createAgentDockWindow(bounds, language.translate),
     loadWindow: loadAgentDockRenderer,
     screen: overlayScreen,
     getMainWindow: windows.getMainWindow,
@@ -1549,7 +1549,7 @@ export async function createApplicationServices({
     },
     getMainWindow: windows.getMainWindow,
     presentMainWindow: showMainWindow,
-    createWindow: createScreenAskWindow,
+    createWindow: (bounds) => createScreenAskWindow(bounds, language.translate),
     loadWindow: loadScreenAskRenderer,
     showInDock: (target, displayId) => agentDock.showScreenChat(target, displayId),
     reportFailure(reason) {
@@ -5611,7 +5611,7 @@ export async function createApplicationServices({
         ? null
         : {
             screen,
-            createWindow: createSelectionSpeechWindow,
+            createWindow: (bounds) => createSelectionSpeechWindow(bounds, language.translate),
             loadWindow: loadSelectionSpeechRenderer,
             watch: (changed) =>
               watchSelectedText(
