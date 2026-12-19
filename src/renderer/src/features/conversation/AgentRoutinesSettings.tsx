@@ -24,6 +24,7 @@ import type {
   WebhookTestResult,
 } from "@openbot/contracts/ipc-events";
 import type { AppTextKey } from "@openbot/i18n";
+import { routineOnceInstant } from "@openbot/team-client/routine-schedule";
 import {
   Button,
   CircleCheck,
@@ -52,7 +53,7 @@ import {
   type RoutineResultChoice,
   RoutineResultDestinationField,
 } from "@openbot/ui/features/conversation/RoutineResultDestinationField";
-import { RoutineRunHistory } from "@openbot/ui/features/conversation/RoutineRunHistory";
+import { ROUTINE_RUN_STATUS_LABEL, RoutineRunHistory } from "@openbot/ui/features/conversation/RoutineRunHistory";
 import { RoutineSchedulePicker } from "@openbot/ui/features/conversation/RoutineSchedulePicker";
 import { RoutineTimeField } from "@openbot/ui/features/conversation/RoutineTimeField";
 import { RoutineTriggerMenu } from "@openbot/ui/features/conversation/RoutineTriggerMenu";
@@ -223,6 +224,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   );
   const [draft, setDraft] = createSignal<RoutineDraft | null>(null);
   const [runs, setRuns] = createSignal<RoutineRunFields[]>([]);
+  const [onceRuns, setOnceRuns] = createStore<
+    Record<string, { updatedAt: string; status: RoutineRunFields["status"] }>
+  >({});
   const [resultOptions, setResultOptions] = createSignal<RoutineResultConnectionOption[]>([]);
   const [savedDestination, setSavedDestination] = createSignal<RoutineResultDestination | null>(null);
   const [deliveries, setDeliveries] = createSignal<RoutineResultDelivery[]>([]);
@@ -249,6 +253,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   onCleanup(scrollFades.stop);
 
   let listRequest = 0;
+  onCleanup(() => {
+    listRequest++;
+  });
   const wantedActive = new Map<string, boolean>();
   const savingActive = new Set<string>();
   const savedDuringList = new Map<string, number>();
@@ -268,6 +275,46 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     return next;
   }
 
+  function onceStatus(routine: RoutineEditorRecord) {
+    const run = onceRuns[routine.id];
+    return !routine.active && run?.updatedAt === routine.updatedAt ? run.status : undefined;
+  }
+
+  function listSummary(routine: RoutineEditorRecord) {
+    const schedule = routineListSummary(routine, text);
+    const status = onceStatus(routine);
+    if (!status) return schedule;
+    if (status === "succeeded") return t("routine.settings.completed", { schedule });
+    return [t(ROUTINE_RUN_STATUS_LABEL[status]), schedule].join(" · ");
+  }
+
+  async function loadOnceRuns(listed: RoutineEditorRecord[], request: number) {
+    const port = props.port;
+    for (const routine of listed) {
+      if (routine.active) continue;
+      const schedule = routineScheduleOf(routine);
+      if (schedule.kind !== "once") continue;
+      const status = onceStatus(routine);
+      if (status && status !== "queued" && status !== "running" && status !== "needs-attention") continue;
+      const scheduledFor = routineOnceInstant(schedule, routine.timezone).getTime();
+      if (Date.parse(routine.updatedAt) < scheduledFor) continue;
+      const history = await port.listRuns(routine.id, 1).catch(() => []);
+      if (request !== listRequest) return;
+      const candidates =
+        history[0]?.kind === "manual"
+          ? await port.listRuns(routine.id, INPUT_LIMITS.routineRunsPage).catch(() => [])
+          : history;
+      if (request !== listRequest) return;
+      const run = candidates.find(
+        (item) => item.kind === "scheduled" && Date.parse(item.scheduledFor) === scheduledFor,
+      );
+      setOnceRuns((state) => {
+        if (run) state[routine.id] = { updatedAt: routine.updatedAt, status: run.status };
+        else delete state[routine.id];
+      });
+    }
+  }
+
   async function loadRoutines(): Promise<void> {
     const request = ++listRequest;
     try {
@@ -275,6 +322,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       if (request !== listRequest) return;
       const next = withLocalToggles(listed, request);
       setRoutines(next);
+      void loadOnceRuns(next, request);
       setRoutinesLoaded(true);
       props.onCountChange(next.length);
       const selectedId = draft()?.id;
@@ -1146,7 +1194,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                                     : "agent-routine-status-icon-paused"
                                 }
                               >
-                                <Show when={!routineCompleted(routine())} fallback={<CircleCheck aria-hidden="true" />}>
+                                <Show
+                                  when={onceStatus(routine()) !== "succeeded"}
+                                  fallback={<CircleCheck aria-hidden="true" />}
+                                >
                                   <Show
                                     when={routineTriggerKind(routine()) === "webhook"}
                                     fallback={<Clock3 aria-hidden="true" />}
@@ -1157,11 +1208,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                               </span>
                               <span>
                                 <strong>{routine().name}</strong>
-                                <small>
-                                  {routineCompleted(routine())
-                                    ? t("routine.settings.completed", { schedule: routineListSummary(routine(), text) })
-                                    : routineListSummary(routine(), text)}
-                                </small>
+                                <small>{listSummary(routine())}</small>
                                 <Show when={routinePausedByRunLabel(routine(), text)}>
                                   {(reason) => <small>{reason()}</small>}
                                 </Show>
