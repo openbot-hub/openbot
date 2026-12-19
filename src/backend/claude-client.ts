@@ -446,6 +446,8 @@ interface ActiveTurn {
   retrying: boolean;
   retryStartedAt: number;
   retryAttempts: number;
+  scheduledRoutine: boolean;
+  connectionRetrySince: number | null;
   sandboxBlockedWarned: boolean;
   unprompted: boolean;
   prompt: { requestedId: string | null; message: SDKUserMessage; retries: number } | null;
@@ -454,7 +456,7 @@ interface ActiveTurn {
   hostToolCalls: Set<AbortController>;
   promptStarted: boolean;
   lastActivityAt: number;
-  stalled: boolean;
+  stalled: "silent" | "connection" | null;
   hostCallsStoppedAt: number | null;
   hostRequests: number;
   personRequests: number;
@@ -585,6 +587,8 @@ const CLAUDE_COPY_EXIT_WAIT = "10 seconds";
 const CLAUDE_CACHE_TTL_MS = { short: 5 * 60_000, long: 60 * 60_000 } as const;
 
 const CLAUDE_TURN_STALL_MS = 15 * 60_000;
+
+const CLAUDE_ROUTINE_CONNECTION_RETRY_MS = 10 * 60_000;
 
 const CLAUDE_TOOL_STALL_MS = 60 * 60_000;
 
@@ -1286,7 +1290,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         yield* this.#completeTurn(
           runtime,
           "failed",
-          sourceText("error.agent.turnStalled", { provider: agentProviderName("claude") }),
+          sourceText(
+            turn.stalled === "connection" ? "error.provider.serviceUnreachableTryAgain" : "error.agent.turnStalled",
+            {
+              provider: agentProviderName("claude"),
+            },
+          ),
           true,
         );
       else yield* this.#completeTurn(runtime, "interrupted", null, true);
@@ -1329,17 +1338,26 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       yield* Effect.sleep(CLAUDE_STALL_CHECK_MS);
       const turn = runtime.activeTurn;
       if (!turn) continue;
-      const asleep = Date.now() - before - CLAUDE_STALL_CHECK_MS;
-      if (asleep > CLAUDE_STALL_CHECK_MS) turn.lastActivityAt = Math.min(Date.now(), turn.lastActivityAt + asleep);
+      const now = Date.now();
+      const asleep = now - before - CLAUDE_STALL_CHECK_MS;
+      if (asleep > CLAUDE_STALL_CHECK_MS) {
+        turn.lastActivityAt = Math.min(now, turn.lastActivityAt + asleep);
+        if (turn.connectionRetrySince !== null)
+          turn.connectionRetrySince = Math.min(now, turn.connectionRetrySince + asleep);
+      }
       if (turn.personRequests > 0 || this.#waitsForPerson(runtime.id, turn.id)) {
-        turn.lastActivityAt = Date.now();
+        turn.lastActivityAt = now;
+        if (turn.connectionRetrySince !== null) turn.connectionRetrySince = now;
         continue;
       }
-      const silentFor = Date.now() - turn.lastActivityAt;
-      const limit = turn.toolCalls.size > 0 || runtime.compacting ? CLAUDE_TOOL_STALL_MS : CLAUDE_TURN_STALL_MS;
+      const silentFor = now - turn.lastActivityAt;
+      const toolOrCompaction = turn.toolCalls.size > 0 || runtime.compacting;
+      const limit = toolOrCompaction ? CLAUDE_TOOL_STALL_MS : CLAUDE_TURN_STALL_MS;
+      const retrySince =
+        turn.retrying && !toolOrCompaction && turn.hostToolCalls.size === 0 ? turn.connectionRetrySince : null;
       if (turn.stopRequested || this.#threads.get(runtime.id) !== runtime) continue;
       if (turn.hostCallsStoppedAt === null) {
-        if (silentFor < limit) continue;
+        if (retrySince === null ? silentFor < limit : now - retrySince < CLAUDE_ROUTINE_CONNECTION_RETRY_MS) continue;
         if (turn.hostToolCalls.size > 0) {
           queryLogger.warn("Stopped OpenBot tool calls that sent nothing past the stall limit.", {
             threadId: runtime.id,
@@ -1352,14 +1370,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           continue;
         }
       } else if (Date.now() - turn.hostCallsStoppedAt < CLAUDE_STOPPED_HOST_CALL_GRACE_MS) continue;
-      queryLogger.warn("Closed a Claude query that sent nothing past the stall limit.", {
+      turn.stalled = retrySince === null ? "silent" : "connection";
+      queryLogger.warn("Closed a stalled Claude query.", {
+        reason: turn.stalled,
         threadId: runtime.id,
         silentForMinutes: Math.floor(silentFor / 60_000),
         openToolCalls: turn.toolCalls.size,
         openHostRequests: turn.hostRequests,
         stoppedHostCalls: turn.hostCallsStoppedAt !== null,
       });
-      turn.stalled = true;
       for (const hostToolCall of turn.hostToolCalls) hostToolCall.abort();
       turn.hostToolCalls.clear();
       yield* (runtime.config.persistSession ? this.#threads.releaseNow(runtime) : this.#threads.close(runtime)).pipe(
@@ -2517,6 +2536,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         new ProviderStoppedError("Claude", sourceText("error.provider.stoppedBeforeStart", { provider: "Claude" })),
       );
     const turn = this.#beginTurn(runtime, turnId, false);
+    turn.scheduledRoutine = isRecord(params) && params.scheduledRoutine === true;
     const context = this.#turnContext.take(threadId, params, text.startsWith("/"));
     takePrompt(runtime, turnId);
     const message: SDKUserMessage = {
@@ -2903,6 +2923,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       retrying: false,
       retryStartedAt: 0,
       retryAttempts: 0,
+      scheduledRoutine: false,
+      connectionRetrySince: null,
       sandboxBlockedWarned: false,
       unprompted,
       prompt: null,
@@ -2911,7 +2933,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       hostToolCalls: new Set<AbortController>(),
       promptStarted: false,
       lastActivityAt: Date.now(),
-      stalled: false,
+      stalled: null,
       hostCallsStoppedAt: null,
       hostRequests: 0,
       personRequests: 0,
@@ -3214,7 +3236,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       return;
     }
     runtime.lastOutputAt = Date.now();
-    if (runtime.activeTurn && !isToolHeartbeat(message)) {
+    const apiRetry = message.type === "system" && message.subtype === "api_retry";
+    const unreachable = apiRetry && message.error_status === null && !message.no_response;
+    if (runtime.activeTurn && !isToolHeartbeat(message) && !(runtime.activeTurn.scheduledRoutine && unreachable)) {
       runtime.activeTurn.lastActivityAt = runtime.lastOutputAt;
       runtime.activeTurn.hostCallsStoppedAt = null;
     }
@@ -3264,11 +3288,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         runtime.activeTurn.refusedPrompt = message.refused_user_message_uuid;
       return;
     }
-    if (message.type === "system" && message.subtype === "api_retry") {
+    if (apiRetry) {
       const turn = runtime.activeTurn;
       if (!turn || typeof message.attempt !== "number" || typeof message.max_retries !== "number") return;
       const now = Date.now();
       if (!turn.retrying) turn.retryStartedAt = now;
+      if (turn.scheduledRoutine && unreachable) turn.connectionRetrySince ??= now;
+      else turn.connectionRetrySince = null;
       turn.retrying = true;
       turn.retryAttempts = message.attempt;
       const wait: TurnRetryWait = {
@@ -3281,16 +3307,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       this.#emitTurnProgress(
         runtime,
         turn,
-        sourceText(
-          message.error_status === null && !message.no_response
-            ? "status.provider.retryUnreachable"
-            : "status.provider.retryServerError",
-          {
-            provider: "Claude",
-            attempt: message.attempt,
-            maxAttempts: message.max_retries,
-          },
-        ),
+        sourceText(unreachable ? "status.provider.retryUnreachable" : "status.provider.retryServerError", {
+          provider: "Claude",
+          attempt: message.attempt,
+          maxAttempts: message.max_retries,
+        }),
         isTurnRetryWait(wait) ? wait : undefined,
       );
       return;
@@ -3301,6 +3322,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       runtime.activeTurn?.retrying
     ) {
       runtime.activeTurn.retrying = false;
+      runtime.activeTurn.connectionRetrySince = null;
       this.#emitTurnProgress(
         runtime,
         runtime.activeTurn,
