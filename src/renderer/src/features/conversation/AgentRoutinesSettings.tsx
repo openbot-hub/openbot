@@ -1005,8 +1005,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     };
   }
 
+  const selectedRoutineId = createMemo(() => draft()?.id);
   const savedRoutine = () => {
-    const id = draft()?.id;
+    const id = selectedRoutineId();
     return id ? routines().find((routine) => routine.id === id) : undefined;
   };
   const savedWebhook = () => {
@@ -1015,7 +1016,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   };
   const webhookActivity = () => {
     const events = props.port.events;
-    const id = draft()?.id;
+    const id = selectedRoutineId();
     return events && id && savedWebhook() ? { api: events.api, routine: { id, owner: events.owner } } : undefined;
   };
   createWebhookStatusRetry(
