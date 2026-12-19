@@ -1078,11 +1078,11 @@ export class ProviderAccounts {
     const running = this.#host.agentClient(account.provider, account.id);
     if (running) return yield* this.#storeUsage(account, running, yield* this.#host.readUsage(running, model));
     if (homeSupport(account.provider)?.usageLeavesSession) {
-      if (this.#usageFailures.get(account.id)) return this.#keptOrFailedUsage(account);
-      const kept = this.#usage.get(account.id);
-      if (!kept || !usageWindowResetSince(kept.limit, 0)) return kept?.limit ?? null;
       const idleRead = this.#host.readIdleUsage?.(account.provider, this.environment(account), model);
-      return idleRead ? yield* this.#storeReading(account, yield* idleRead, kept.resetCredits) : null;
+      if (!idleRead) return this.#keptOrFailedUsage(account);
+      const kept = this.#usage.get(account.id);
+      const limit = yield* this.#storeReading(account, yield* idleRead, kept?.resetCredits);
+      return limit ?? kept?.limit ?? null;
     }
     const cli = this.#host.cli(account.provider);
     if (!cli) return null;
