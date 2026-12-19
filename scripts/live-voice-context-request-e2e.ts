@@ -848,6 +848,10 @@ try {
   await askWhileBusy("Check the departure.");
   assert.equal(await server.speechAfter(() => Deferred.doneUnsafe(overlap, Effect.void)), queued);
   const delayCount = noticeDelays.length;
+  busy = false;
+  queueChanged();
+  busy = true;
+  queueChanged();
   await askWhileBusy("Check the connection.");
   queueChanged();
   assert.equal(noticeDelays.length, delayCount);

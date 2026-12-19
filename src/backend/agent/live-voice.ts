@@ -542,7 +542,7 @@ export class LiveVoice {
 
   #waitingDelivery(session: LiveSession): string | null {
     for (const [id, updates] of session.updates) {
-      if (updates.texts.size === 0 && this.#hooks.queued(id)) return this.#hooks.busy(session.agentId) ? id : null;
+      if (updates.texts.size === 0 && this.#hooks.queued(id)) return id;
     }
     return null;
   }
@@ -556,13 +556,14 @@ export class LiveVoice {
       Effect.runFork(Fiber.interrupt(notice.fiber));
     }
     session.queueNotice = null;
-    if (!deliveryId) return;
+    if (!deliveryId || !this.#hooks.busy(session.agentId)) return;
     const updates = session.updates.get(deliveryId);
     if (!updates) return;
     const request = { started: false };
     const speech = this.#hooks.queueNoticeDelay.pipe(
       Effect.map(() => {
-        if (!session.threadId || this.#waitingDelivery(session) !== deliveryId) return { text: "" };
+        if (!session.threadId || this.#waitingDelivery(session) !== deliveryId || !this.#hooks.busy(session.agentId))
+          return { text: "" };
         session.queueNotice = "spoken";
         request.started = true;
         return { text: QUEUED_NOTICE };
