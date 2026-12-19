@@ -153,6 +153,7 @@ export interface DrainHooks {
     channelLaneId: string | undefined,
   ): Effect.Effect<void> | null;
   orphanedDeliveryRecovery(agentId: string): Effect.Effect<void> | null;
+  forgetRequeuedProviderExit(deliveryId: string): void;
   turnRestarting(turnId: string): void;
   stopNote(threadId: string): StopNote | undefined;
   runsAgainAfterEmptyAnswer(deliveryId: string): boolean;
@@ -1520,7 +1521,11 @@ export class DrainScheduler {
               (this.#drainCalls.get(delivery.recipientAgentId) ?? 0) === drainCallsAtStart
             )
               this.#providerTurnHolds.add(laneKey({ agentId: delivery.recipientAgentId, taskId: laneId }));
-            for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+            for (const item of batch) {
+              yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+              if (resumeTimedOut && error instanceof ProviderExitedBeforeStartError)
+                this.#hooks.forgetRequeuedProviderExit(item.delivery.id);
+            }
             this.#mailboxSync.emitQueue(delivery.recipientAgentId);
             if (resumeTimedOut)
               logger.warn(

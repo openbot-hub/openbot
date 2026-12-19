@@ -105,7 +105,7 @@ export class BootRecovery {
   readonly #hooks: BootRecoveryHooks;
   readonly #orphanedDeliveryIds = new Set<string>();
   readonly #recoveringDeliveryIds = new Set<string>();
-  readonly #lostToProviderExit = new Map<string, string | null>();
+  readonly #lostToProviderExit = new Map<string, { lowMemoryStop: string | null }>();
   readonly #unreadableHistory = new Set<string>();
   readonly #restartNoticeThreads = new Set<string>();
   #historyCompacted = false;
@@ -166,7 +166,12 @@ export class BootRecovery {
   #orphanForProviderExit(deliveryId: string, lowMemoryStop: string | null): void {
     if (this.#orphanedDeliveryIds.has(deliveryId)) return;
     this.#orphanedDeliveryIds.add(deliveryId);
-    this.#lostToProviderExit.set(deliveryId, lowMemoryStop);
+    this.#lostToProviderExit.set(deliveryId, { lowMemoryStop });
+  }
+
+  forgetRequeuedProviderExit(deliveryId: string): void {
+    if (this.#mailbox.getDelivery(deliveryId)?.delivery.status !== "queued") return;
+    if (this.#lostToProviderExit.delete(deliveryId)) this.#orphanedDeliveryIds.delete(deliveryId);
   }
 
   #personTurnWithoutAnswer(
@@ -314,6 +319,8 @@ export class BootRecovery {
     delivery: UnresolvedDelivery,
     batchIds: ReadonlySet<string> | null,
   ) {
+    const providerExit = this.#lostToProviderExit.get(delivery.id);
+    const superseded = () => providerExit !== undefined && this.#lostToProviderExit.get(delivery.id) !== providerExit;
     const interrupted = {
       terminal: "interrupted" as const,
       reason: "OpenBot restarted before this delivery reached a confirmed terminal state.",
@@ -363,6 +370,7 @@ export class BootRecovery {
             ),
             toBootRecoveryFailed,
           );
+        if (superseded()) return interrupted;
         const turn = recovered ? { id: recovered.turnId, status: recovered.status } : undefined;
         if (turn && !delivery.turnId) {
           yield* this.#mailbox.markRunning(delivery.id, turn.id).pipe(toBootRecoveryFailed);
@@ -382,6 +390,7 @@ export class BootRecovery {
       }
       return interrupted;
     }).pipe(Effect.catch(() => Effect.succeed(interrupted)));
+    if (superseded()) return;
     const target = yield* recoveryStep(() => {
       const agent = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
       const threadId = this.#hooks.deliveryThreadId?.(delivery.id) ?? agent?.threadId;
@@ -395,7 +404,7 @@ export class BootRecovery {
         .filter((message) => message.turnId === recoveryTurnId && message.status === "streaming");
       return { agent, threadId, turnId: recoveryTurnId, streaming };
     });
-    const lowMemoryStop = this.#lostToProviderExit.get(delivery.id) ?? null;
+    const lowMemoryStop = providerExit?.lowMemoryStop ?? null;
     const cut =
       recovered.terminal === "interrupted" &&
       target?.streaming.some((message) => message.author === "assistant" && message.text.trim() !== "") === true;

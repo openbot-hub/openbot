@@ -52,6 +52,11 @@ async function run(scenario: "once" | "always" | "sent" | "resume") {
     FAKE_AGENTS_ROOT: join(home, "OpenBot", "Agents"),
     FAKE_SCENARIO: scenario,
   });
+  if (scenario === "once") {
+    const grok = join(home, "grok");
+    process.env.OPENBOT_GROK_PATH = grok;
+    await installFakeAgent(grok, "acp-provider-exit", { FAKE_LOG: log, FAKE_SCENARIO: "catalog" });
+  }
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -60,7 +65,13 @@ async function run(scenario: "once" | "always" | "sent" | "resume") {
     mailbox,
     browser,
     preferredProvider: "opencode",
-    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode"),
+    offProviders: AGENT_PROVIDERS.filter(
+      (provider) => provider !== "opencode" && !(scenario === "once" && provider === "grok"),
+    ),
+  });
+  const errors: string[] = [];
+  agents.on("event", (event) => {
+    if (event.type === "error" && event.agentId) errors.push(event.code);
   });
   try {
     await runCauseEffect(agents.initialize());
@@ -98,7 +109,11 @@ async function run(scenario: "once" | "always" | "sent" | "resume") {
     }
     const records = await readJsonl<{ event: string; session?: string }>(log);
     if (scenario === "resume") assert.equal(new Set(records.flatMap((item) => item.session ?? [])).size, 1);
-    return { status, events: records.map((item) => item.event) };
+    const snapshot = await runCauseEffect(agents.readConversation(agent.id));
+    const replies = snapshot.messages.filter(
+      (message) => message.author === "assistant" && message.text === "Done.",
+    ).length;
+    return { status, events: records.map((item) => item.event), errors, replies };
   } finally {
     await runCauseEffect(agents.stop());
     database.close();
@@ -109,15 +124,31 @@ type Result = Awaited<ReturnType<typeof run>>;
 const report: { passed: boolean; once?: Result; always?: Result; sent?: Result; resume?: Result } = { passed: false };
 try {
   report.once = await run("once");
-  assert.deepEqual(report.once, { status: "completed", events: ["open", "open", "prompt"] });
+  assert.deepEqual(report.once, {
+    status: "completed",
+    events: ["open", "open", "prompt", "models"],
+    errors: [],
+    replies: 1,
+  });
   report.always = await run("always");
-  assert.deepEqual(report.always, { status: "failed", events: ["open", "open"] });
+  assert.deepEqual(report.always, {
+    status: "failed",
+    events: ["open", "open"],
+    errors: ["delivery_start_failed"],
+    replies: 0,
+  });
   const sent = await run("sent");
   report.sent = sent;
   assert.ok(sent.status === "failed" || sent.status === "interrupted");
+  assert.ok(sent.errors.includes("agent_error"));
   assert.deepEqual(sent.events, ["open", "prompt"]);
   report.resume = await run("resume");
-  assert.deepEqual(report.resume, { status: "completed", events: ["open", "prompt", "resume", "resume", "prompt"] });
+  assert.deepEqual(report.resume, {
+    status: "completed",
+    events: ["open", "prompt", "resume", "resume", "prompt"],
+    errors: [],
+    replies: 2,
+  });
   report.passed = true;
 } finally {
   await mkdir(out, { recursive: true });
