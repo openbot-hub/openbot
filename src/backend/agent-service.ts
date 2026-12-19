@@ -2104,8 +2104,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           const client = this.#providers.createProfileClient(selected.provider, selected.providerAccountId);
           if (!background) this.#usageLimits.tryStarted(selected.id);
           let providerError: { causeCode: CauseCode; message: string } | null = null;
+          let certificateFailure = false;
           const observe = (notification: AppServerNotification) => {
             const params = notification.params;
+            if (notification.method === "turn/completed") {
+              const turn = getRecord(params, "turn");
+              const error = getRecord(turn, "error");
+              if (turn?.status === "failed" && routingCertificateFailure(error)) {
+                const cause = classifyFailure(error);
+                certificateFailure = cause === "provider_unavailable" || cause === "unknown";
+              }
+              return;
+            }
             if (notification.method !== "error" || !isRecord(params) || params.willRetry === true) return;
             const error = getRecord(params, "error");
             const message = getString(params, "message") ?? getString(error, "message") ?? "";
@@ -2114,6 +2124,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               message,
             );
             providerError = { causeCode, message };
+            certificateFailure = routingCertificateFailure(error, message);
           };
           return yield* this.#profileClients
             .run(client, (cancelled) => generateTextWithoutTools(client, turnModel, prompt, cancelled, observe))
@@ -2176,10 +2187,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 const ended =
                   failure instanceof ProfileGenerationFailed && failure.cause instanceof Error ? failure.cause : null;
                 const exited = ended?.message === sourceText("error.agent.profileDisconnected");
+                const cause = failed?.causeCode ?? "unknown";
+                const connectionFailed =
+                  certificateFailure && (cause === "provider_unavailable" || cause === "unknown");
                 const shown =
                   background || selected !== lead
                     ? null
-                    : ((failed ? channelLeadFailureText(failed.causeCode) : null) ??
+                    : (channelLeadFailureText(connectionFailed ? "network" : cause) ??
                       (exited ? channelLeadFailureText("provider_exited") : null));
                 return shown && ended && (exited || ended.message === sourceText("error.agent.profileFailed"))
                   ? new ProfileGenerationFailed({ cause: new Error(shown, { cause: ended }) })
@@ -10485,6 +10499,12 @@ const RUNTIME_UPDATE_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 const PROVIDER_BOUND_UPDATE_KEYS: ReadonlySet<string> = new Set(["access", "fastMode", "ultrafast"]);
+
+function routingCertificateFailure(error: DynamicRecord | null, message?: string): boolean {
+  return [message, getString(error, "message"), getString(error, "additionalDetails")].some(
+    (text) => text && /\b(?:tls|ssl|certificate)[ _]verif(?:y|ication)[ _]failed\b/iu.test(text),
+  );
+}
 
 function withoutRuntimeFields(update: AgentUpdate): AgentUpdate {
   const fields: AgentUpdate = { ...update };
