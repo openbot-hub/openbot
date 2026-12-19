@@ -41,7 +41,15 @@ import { Deferred, Effect, Exit, Fiber, Result, Scope } from "effect";
 import { getDomain } from "tldts";
 import { z } from "zod";
 import { runCauseEffect } from "./effect-boundary";
-import { type GoogleSignIn, grantableScope, isGoogleSignInApp, withGoogleTokenBroker } from "./google-mcp-sign-in";
+
+import {
+  type GoogleSignIn,
+  grantableScope,
+  isGoogleSignInApp,
+  withGoogleDiscoveryFallback,
+  withGoogleTokenBroker,
+} from "./google-mcp-sign-in";
+
 import type { GoogleMcpUsage } from "./google-mcp-usage";
 import { readLimitedBody } from "./limited-body";
 import { McpOperationError, mcpCall, mcpFailure, mcpSync, toMcpOperationError } from "./mcp-effects";
@@ -371,7 +379,19 @@ export class McpOAuth implements McpOAuthAuthority {
       secureOAuthFetch({ signal, resource, ...(lookup ? { lookup } : {}) }),
       resource,
     );
-    return googleSignIn ? withGoogleTokenBroker(base, googleSignIn, signal, { account: key, resource }) : base;
+    if (!googleSignIn) return base;
+    return withGoogleTokenBroker(this.#googleDiscovery(key, resource, base), googleSignIn, signal, {
+      account: key,
+      resource,
+    });
+  }
+
+  #googleDiscovery(key: string, resource: string, fetch: FetchLike): FetchLike {
+    if (!this.#options.googleSignIn || !Object.hasOwn(GOOGLE_MCP_SCOPES, resource)) return fetch;
+    const app = this.#options.storage.read(key)?.app;
+    return app && isGoogleSignInApp(resource, app)
+      ? withGoogleDiscoveryFallback(fetch, resource, this.#options.logger)
+      : fetch;
   }
 
   readonly #awaitRefresh = Effect.fn("McpOAuth.awaitRefresh")((exchange: Fiber.Fiber<McpRefreshOutcome>) =>
@@ -541,7 +561,7 @@ export class McpOAuth implements McpOAuthAuthority {
       registrationStatus: () => provider.registrationStatus,
       registrationRedirectRefused: () => provider.redirectRefused,
       signInServerHost: () => provider.signInServerHost,
-      watchRegistration: (fetch) => provider.watchRegistration(fetch),
+      watchRegistration: (fetch) => provider.watchRegistration(this.#googleDiscovery(key, resource, fetch)),
       cancelled: () => cancelled,
       exchangeFailed: () => exchangeFailed,
     };
