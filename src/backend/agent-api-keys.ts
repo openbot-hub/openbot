@@ -45,6 +45,13 @@ const skipSync = (step: string) => (failure: AgentApiKeyFailed) =>
     }),
   );
 
+const skipUnreadableOwnKeys = (failure: AgentApiKeyFailed) =>
+  Effect.sync(() =>
+    logger.warn("The older key folder of an agent could not be read, so only its Vault keys are listed", {
+      error: apiKeyFailureLog(failure),
+    }),
+  );
+
 export type AgentApiKeyVault = Pick<
   VaultItems,
   "ready" | "apiKeys" | "sharedApiKeys" | "saveApiKey" | "removeAgentApiKey"
@@ -110,8 +117,8 @@ export class AgentApiKeys {
         yield* this.#moveIntoVault(agentId).pipe(Effect.catch(skipSync("move")));
         const own = yield* this.#plainKeys(agentId).pipe(
           Effect.catch((failure) =>
-            unreadableOwnKeys === "skip"
-              ? skipSync("own keys")(failure).pipe(Effect.as<SavedApiKey[]>([]))
+            unreadableOwnKeys === "skip" && this.#readyVault()
+              ? skipUnreadableOwnKeys(failure).pipe(Effect.as<SavedApiKey[]>([]))
               : Effect.fail(failure),
           ),
         );

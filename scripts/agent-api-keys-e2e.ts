@@ -909,28 +909,34 @@ try {
       const strictFails = () => assert.rejects(Effect.runPromise(keys.list(AGENT)));
       assert.deepEqual(await listed(), ["VAULT_TOKEN"]);
 
-      await mkdir(oldFolder, { recursive: true });
-      await writeFile(join(oldFolder, "OLD_TOKEN"), KEY, { mode: 0o600 });
-      await chmod(oldFolder, 0o300);
-      assert.deepEqual(await listed(), ["VAULT_TOKEN"], "folder with no read access");
-      await strictFails();
-      await chmod(oldFolder, 0o700);
-      assert.deepEqual(await listed(), ["OLD_TOKEN", "VAULT_TOKEN"], "folder access restored");
-      const moved = vault.items.apiKeys(AGENT).find((key) => key.name === "OLD_TOKEN");
-      assert.equal(moved?.value, KEY, "the older key moved into the Vault with its value");
+      const accessModesWork = process.platform !== "win32" && process.getuid?.() !== 0;
+      if (accessModesWork) {
+        await mkdir(oldFolder, { recursive: true });
+        await writeFile(join(oldFolder, "OLD_TOKEN"), KEY, { mode: 0o600 });
+        await chmod(oldFolder, 0o300);
+        assert.deepEqual(await listed(), ["VAULT_TOKEN"], "folder with no read access");
+        await strictFails();
+        await chmod(oldFolder, 0o700);
+        assert.deepEqual(await listed(), ["OLD_TOKEN", "VAULT_TOKEN"], "folder access restored");
+        const moved = vault.items.apiKeys(AGENT).find((key) => key.name === "OLD_TOKEN");
+        assert.equal(moved?.value, KEY, "the older key moved into the Vault with its value");
 
-      await writeFile(index, "");
-      await chmod(index, 0o000);
-      assert.deepEqual(await listed(), ["OLD_TOKEN", "VAULT_TOKEN"], "index with no read access");
-      await strictFails();
-      await chmod(index, 0o600);
+        await writeFile(index, "");
+        await chmod(index, 0o000);
+        assert.deepEqual(await listed(), ["OLD_TOKEN", "VAULT_TOKEN"], "index with no read access");
+        await strictFails();
+        await chmod(index, 0o600);
+        await rm(oldFolder, { recursive: true, force: true });
+      }
 
-      await rm(oldFolder, { recursive: true, force: true });
       await writeFile(oldFolder, "");
-      assert.deepEqual(await listed(), ["OLD_TOKEN", "VAULT_TOKEN"], "file in place of the folder");
+      const shownKeys = accessModesWork ? ["OLD_TOKEN", "VAULT_TOKEN"] : ["VAULT_TOKEN"];
+      assert.deepEqual(await listed(), shownKeys, "file in place of the folder");
       await strictFails();
+      const noVault = new AgentApiKeys(join(root, "unreadable-api-keys"));
+      await assert.rejects(Effect.runPromise(noVault.list(AGENT, "skip")), "no Vault: the list does not look empty");
       await rm(oldFolder, { force: true });
-      return { keys: await listed() };
+      return { accessModesWork, keys: await listed() };
     },
   );
 
