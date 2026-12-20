@@ -506,7 +506,8 @@ export class DrainScheduler {
     if (this.#compactionHolds(lane)) return "compaction";
     if (!this.#routines.mayDrain(agentId)) return "routine";
     if (!this.#usageLimits.mayDrain(agentId) && !this.#usageLimits.mayTry(agentId)) return "usage-limit";
-    if (this.#usageLimits.passesOver(agentId) && this.#hooks.mayFailOver(agentId)) return "usage-limit";
+    if (this.#usageLimits.passesOver(agentId) && this.#hooks.mayFailOver(agentId))
+      return this.#usageLimits.failedWithoutLimit(agentId) ? "provider-failover" : "usage-limit";
     if (this.#hooks.pendingRuntimeWaits(agentId)) return "pending-runtime";
     if (taskId === null && this.#nextRunsOnMainThread(agentId) && this.#hooks.waitsForStoppedTurn(agentId))
       return "stopped-turn";
@@ -697,7 +698,11 @@ export class DrainScheduler {
     if (hold === "machine") this.#recoverIdleLane(lane);
     if (hold === "pending-runtime") queueMicrotask(() => this.#recoverIdleLane(lane));
     if (followUsageLimit && hold === "sign-in" && this.#hooks.followUsageLimit(lane.agentId, true)) return true;
-    if (followUsageLimit && (!hold || hold === "usage-limit") && this.#hooks.followUsageLimit(lane.agentId))
+    if (
+      followUsageLimit &&
+      (!hold || hold === "usage-limit" || hold === "provider-failover") &&
+      this.#hooks.followUsageLimit(lane.agentId)
+    )
       return true;
     if (hold) return false;
     this.#scheduledDrains.add(key);

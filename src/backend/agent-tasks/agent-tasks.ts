@@ -1691,6 +1691,8 @@ function publicHold(reason: string | null): AgentTaskHold | null {
       return "agent-restarting";
     case "usage-limit":
       return "usage-limit";
+    case "provider-failover":
+      return "agent-busy";
     case "machine":
       return "server-busy";
     case "one-turn":
