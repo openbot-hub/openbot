@@ -4374,6 +4374,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     if (update.sessionUpdate === "agent_thought_chunk" && update.content.type === "text") {
       if (update.content.text.trim()) turn.reasoned = true;
+      else if (!turn.thoughtStarted) return;
       const part = update.content.text ? this.#thoughtPart(update) : null;
       const opensPart = part !== null && turn.thoughtPart !== null && part !== turn.thoughtPart;
       turn.thoughtPart = part ?? turn.thoughtPart;
