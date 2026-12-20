@@ -1324,6 +1324,7 @@ function mailboxesView(
       const signatureId = library?.defaults.find((entry) => entry.accountId === account.id)?.signatureId;
       const signature = library?.signatures.find((entry) => entry.id === signatureId)?.name;
       return {
+        id: account.id,
         address: account.address,
         ...(name !== "" && name.toLowerCase() !== account.address.toLowerCase() ? { name } : {}),
         ...(account.aliases.length > 0 ? { aliases: account.aliases } : {}),

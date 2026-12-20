@@ -213,7 +213,7 @@ try {
   check(
     "a workflow search loads no other schema or guidance",
     ready.every((name) => name.includes("workflow")) &&
-      !(search.guidance ?? []).some((text) => text.includes("Manage scheduled work")),
+      !(search.guidance ?? []).some((text) => text.includes("Manage routines for yourself")),
     { ready, guidance: search.guidance },
   );
   const canvas = discoverTools(params("tool_search", { query: "create a canvas" }), "claude");
