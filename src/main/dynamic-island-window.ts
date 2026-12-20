@@ -343,19 +343,21 @@ export class DynamicIslandWindowController {
   refreshDisplays(): Effect.Effect<void> {
     const readNotches = this.#options.windowKind === "panel" ? this.#options.readNotches : undefined;
     if (!readNotches) return this.reconcileWindow();
-    return readNotches().pipe(
+    const measure = readNotches().pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          (this.#options.logger ?? logger).warn("Unable to read the MacBook notch size:", toLogValue(error.cause));
+          return new Map<number, DynamicIslandNotchSize | null>();
+        }),
+      ),
       Effect.tap((notches) =>
         Effect.sync(() => {
           this.#measuredNotches = notches;
         }),
       ),
-      Effect.catch((error) =>
-        Effect.sync(() =>
-          (this.#options.logger ?? logger).warn("Unable to read the MacBook notch size:", toLogValue(error.cause)),
-        ),
-      ),
-      Effect.andThen(this.reconcileWindow()),
+      Effect.andThen(this.#reconcileWindows()),
     );
+    return this.reconcileWindow().pipe(Effect.andThen(this.#windowReconciliation.withPermit(measure)));
   }
 
   readonly #reconcileWindows = Effect.fn("DynamicIsland.reconcileWindows")(function* (

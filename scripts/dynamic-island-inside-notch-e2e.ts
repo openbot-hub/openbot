@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { DynamicIslandPresentation } from "@openbot/contracts/ipc";
+import { DYNAMIC_ISLAND_SIZE_LIMITS, type DynamicIslandPresentation } from "@openbot/contracts/ipc";
 import { Schema } from "effect";
 import {
   buildHarness,
@@ -18,7 +18,7 @@ import {
 } from "./linux-above-apps-e2e";
 
 const NOTCH = { width: 185, height: 32 };
-const SMALLEST_WIDTH = 20;
+const SMALLEST_WIDTH = DYNAMIC_ISLAND_SIZE_LIMITS.widthPercent.min;
 const MESSAGE: DynamicIslandPresentation = {
   serverId: "local",
   mode: "message",
@@ -158,7 +158,7 @@ try {
   await app.eval(LEAVE, decodeBoolean);
   await until(async () => (await app.eval(SHAPE, decodeShape))?.expanded === false, "the shut message");
 
-  await app.width(SMALLEST_WIDTH + 5);
+  await app.width(SMALLEST_WIDTH + DYNAMIC_ISLAND_SIZE_LIMITS.widthPercent.step);
   await until(
     async () => await app.eval(`${ISLAND}?.classList.contains('dynamic-island-inside-notch') === false`, decodeBoolean),
     "the island above the smallest width",
