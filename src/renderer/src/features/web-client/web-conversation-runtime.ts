@@ -164,6 +164,7 @@ function webHostAdmin(
   emailSendEnabled?: () => boolean,
   signInReturnEnabled?: () => boolean,
   memorySourceSelfHostedEnabled?: () => boolean,
+  routineEndTimesEnabled?: () => boolean,
 ): NonNullable<ConversationRuntime["admin"]> {
   const eventRoutines = webEventRoutinesApi(
     (...args) => request()(...args),
@@ -175,6 +176,7 @@ function webHostAdmin(
     () => routinePauseReasonsEnabled?.() === true,
     () => webhookAgentSecretEnabled?.() === true,
     () => webhookDomainEnabled?.() === true,
+    () => routineEndTimesEnabled?.() === true,
   );
   const memorySource = webMemorySourceApi(
     request,
@@ -698,6 +700,7 @@ export function createWebConversationRuntime(
           () => canAdminister?.(AGENT_EMAIL_SEND_CAPABILITY) === true,
           () => hasCapability?.(SIGN_IN_RELAY_RETURN_CAPABILITY) === true,
           () => canAdminister?.(AGENT_MEMORY_SOURCE_SELF_HOSTED_CAPABILITY) === true,
+          routineEndTimesEnabled,
         )
       : undefined,
   };

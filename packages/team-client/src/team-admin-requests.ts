@@ -499,6 +499,7 @@ import type { PROVIDERS_V4_ROUTES } from "@openbot/contracts/team-protocol/provi
 import type { PROVIDERS_V5_ROUTES } from "@openbot/contracts/team-protocol/providers-v5";
 import { PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
 import { REMOTE_CHAT_CONTENT_ROUTES } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
+import { decodeRoutineEndTimes, ROUTINE_END_TIMES_ROUTES } from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import { ROUTINE_RECOVERY_ROUTES } from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_ROUTES } from "@openbot/contracts/team-protocol/routine-results-v1";
 import {
@@ -552,6 +553,7 @@ import {
 import {
   listRoutinePauseReasons,
   type TeamApiRequest,
+  withRoutineEndTimes,
   withRoutinePauseReasons,
   withRoutineRunPlaces,
 } from "./team-api-requests";
@@ -737,8 +739,9 @@ export function listEventRoutines(
   runPlaces = false,
   once = false,
   pauseReasons = false,
+  endTimes = false,
 ): Effect.Effect<EventRoutine[], TeamAdminRequestError> {
-  const routines = listReleasedEventRoutines(request, input, recovery, runPlaces, pauseReasons);
+  const routines = listReleasedEventRoutines(request, input, recovery, runPlaces, pauseReasons, endTimes);
   if (!once) return routines;
   const onceRoutines = adminCall(() => listOnceEventRoutines(onceSend(request), input.owner));
   return Effect.all([routines, onceRoutines], { concurrency: "unbounded" }).pipe(
@@ -752,17 +755,25 @@ function listReleasedEventRoutines(
   recovery: boolean,
   runPlaces: boolean,
   pauseReasons: boolean,
+  endTimes: boolean,
 ): Effect.Effect<EventRoutine[], TeamAdminRequestError> {
   const path = recovery ? ROUTINE_RECOVERY_ROUTES.listRoutines : EVENTS_ROUTES.listRoutines;
   const routines = adminCall(() => request("POST", path, decodeEventRoutines, eventBody(input)));
   const { owner } = input;
-  if (owner.kind !== "agent" || (!runPlaces && !pauseReasons)) return routines;
+  if (owner.kind !== "agent" || (!runPlaces && !pauseReasons && !endTimes)) return routines;
   const places = runPlaces
     ? adminCall(() => request("POST", ROUTINE_RUN_PLACE_ROUTES.list, decodeRoutineRunPlaces, { agentId: owner.id }))
     : Effect.succeed([]);
   const reasons = pauseReasons ? adminCall(() => listRoutinePauseReasons(request, owner.id)) : Effect.succeed([]);
-  return Effect.all([routines, places, reasons], { concurrency: "unbounded" }).pipe(
-    Effect.map(([list, entries, paused]) => withRoutinePauseReasons(withRoutineRunPlaces(list, entries), paused)),
+  const ends = endTimes
+    ? adminCall(() =>
+        request("POST", ROUTINE_END_TIMES_ROUTES.list, decodeRoutineEndTimes, { agentId: owner.id }),
+      ).pipe(Effect.orElseSucceed(() => []))
+    : Effect.succeed([]);
+  return Effect.all([routines, places, reasons, ends], { concurrency: "unbounded" }).pipe(
+    Effect.map(([list, entries, paused, ended]) =>
+      withRoutineEndTimes(withRoutinePauseReasons(withRoutineRunPlaces(list, entries), paused), ended),
+    ),
   );
 }
 

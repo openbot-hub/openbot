@@ -681,7 +681,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
           : result.routine;
       const kept = withKeptCheckScript(placed, current.id ? draftBase : null);
       if (endTime && !endTimeInSave && current.id === null) await saveNewEndTime(kept.id, endTime.set);
-      const saved = endTime ? withEndTime(kept, endTime.endsAt) : kept;
+      const saved = endTime
+        ? withEndTime(kept, endTime.endsAt)
+        : withKeptEndTime(kept, current.id ? draftBase : null, keepsEndTime(current));
       setRoutines((items) => {
         const next = items.some((routine) => routine.id === saved.id)
           ? items.map((routine) => (routine.id === saved.id ? saved : routine))
@@ -1550,6 +1552,23 @@ function agentScriptPath(name: string): string {
 function withKeptCheckScript(saved: RoutineEditorRecord, previous: RoutineEditorRecord | null): RoutineEditorRecord {
   const checkScript = previous?.id === saved.id ? previous.checkScript : undefined;
   return checkScript && saved.checkScript === undefined ? { ...saved, checkScript } : saved;
+}
+
+function keepsEndTime(draft: RoutineDraft): boolean {
+  return draft.triggerKind === "schedule" && draft.scheduleDraft.kind !== "once";
+}
+
+function withKeptEndTime(
+  saved: RoutineEditorRecord,
+  previous: RoutineEditorRecord | null,
+  keeps: boolean,
+): RoutineEditorRecord {
+  if (!keeps || previous?.id !== saved.id || saved.endsAt !== undefined || saved.ended !== undefined) return saved;
+  return {
+    ...saved,
+    ...(previous.endsAt ? { endsAt: previous.endsAt } : {}),
+    ...(previous.ended && !saved.active ? { ended: previous.ended } : {}),
+  };
 }
 
 function withEndTime(routine: RoutineEditorRecord, endsAt: string | null): RoutineEditorRecord {
