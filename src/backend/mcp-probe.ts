@@ -296,6 +296,7 @@ function describeProbeFailure(
   const otherAddress = signIn?.otherAddress();
   if (otherAddress) return sourceText("error.backend.mcpSignInOtherAddress", { url: otherAddress });
   if (signIn?.signInServerMissing()) return BEARER_KEY;
+  if (signIn?.signInPageMissing()) return sourceText("error.backend.mcpSignInMetadataUnreadable");
   if (signIn && isRegistrationRefusal(error, signIn))
     return signIn.registrationUnsupported() ? REGISTRATION_UNAVAILABLE : REGISTRATION_REFUSED;
   if (accountRefused) return sourceText("error.backend.mcpSignInAccountRefused");

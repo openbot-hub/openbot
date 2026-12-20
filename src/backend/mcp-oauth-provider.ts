@@ -127,6 +127,7 @@ export const mcpOAuthRecordSchema = z.object({
   lostAt: z.number().optional(),
   neededScope: z.string().optional(),
   renewalFailedAt: z.number().optional(),
+  signInPageMissingAt: z.number().optional(),
 });
 
 export type McpOAuthRecord = z.infer<typeof mcpOAuthRecordSchema>;
@@ -187,6 +188,7 @@ export interface McpSignIn {
   registrationFailed: () => boolean;
   registrationUnsupported: () => boolean;
   signInServerMissing: () => boolean;
+  signInPageMissing: () => boolean;
   otherAddress: () => string | null;
   registrationStatus: () => number | null;
   registrationRedirectRefused: () => boolean;
@@ -520,6 +522,7 @@ export class McpOAuth implements McpOAuthAuthority {
       registrationFailed: () => provider.registrationPending,
       registrationUnsupported: () => provider.registrationUnsupported,
       signInServerMissing: () => provider.signInServerMissing,
+      signInPageMissing: () => provider.signInPageMissing,
       otherAddress: () => provider.otherAddress,
       registrationStatus: () => provider.registrationStatus,
       registrationRedirectRefused: () => provider.redirectRefused,
@@ -610,12 +613,14 @@ export class McpOAuth implements McpOAuthAuthority {
   signedIn(url: string): boolean {
     const key = mcpOAuthAccountKey(url);
     const record = key === null ? undefined : this.#options.storage.read(key);
+    if (record?.signInPageMissingAt !== undefined) return false;
     return Boolean(record?.tokens && (record.tokens.refresh_token || !expiringSoon(record, 0)));
   }
 
   needsSignIn(url: string): boolean {
     const key = mcpOAuthAccountKey(url);
     const record = key === null ? undefined : this.#options.storage.read(key);
+    if (record?.signInPageMissingAt !== undefined) return false;
     if (record?.tokens) return needsNewGrant(record);
     return record?.lostAt !== undefined || record?.app !== undefined;
   }
@@ -874,6 +879,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   #registrationPending = false;
   #registrationStatus: number | null = null;
   #redirectRefused = false;
+  #signInPageMissing = false;
+  #registeredWithoutMetadata = false;
 
   constructor(options: ClientProviderOptions) {
     this.#options = options;
@@ -1046,6 +1053,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
 
   get signInServerMissing(): boolean {
     const discovery = this.#discoveryState;
+    if (this.#signInPageMissing) return !discovery?.resourceMetadata;
     return (
       this.#registrationPending &&
       this.#registrationStatus !== null &&
@@ -1053,6 +1061,10 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       !discovery.authorizationServerMetadata &&
       !discovery.resourceMetadata
     );
+  }
+
+  get signInPageMissing(): boolean {
+    return this.#signInPageMissing;
   }
 
   get otherAddress(): string | null {
@@ -1190,6 +1202,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   saveClientInformation(information: OAuthClientInformationFull): Promise<void> {
     return runCauseEffect(
       Effect.gen({ self: this }, function* () {
+        if (this.#registrationPending && !this.#discoveryState?.authorizationServerMetadata)
+          this.#registeredWithoutMetadata = true;
         this.#registrationPending = false;
         this.#registrationStatus = null;
         this.#redirectRefused = false;
@@ -1239,6 +1253,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
           obtainedAt: Date.now(),
           lostAt: undefined,
           renewalFailedAt: undefined,
+          signInPageMissingAt: undefined,
           ...(this.#exchangingCode ? { neededScope: undefined } : {}),
         });
         this.#registeredClient = undefined;
@@ -1344,6 +1359,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       Effect.gen({ self: this }, function* () {
         if (this.#options.isAbandoned() || this.#options.isSettled()) return;
         if (!this.#options.state) return yield* mcpFailure(new Error(sourceText("error.backend.mcpSignInNoBrowser")));
+        if (!this.#discoveryState?.authorizationServerMetadata && !this.#registeredWithoutMetadata)
+          return yield* this.#refuseGuessedSignInPage();
         if (!isAuthorizationUrlSafe(authorizationUrl))
           return yield* mcpFailure(new Error(sourceText("error.backend.mcpSignInNotWebPage")));
         const { app, neededScope, tokens } = this.#record();
@@ -1391,13 +1408,17 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         if (
           this.#options.hasUnboundCredentials &&
           (!this.#options.legacyIssuer || !issuersMatch(this.#options.legacyIssuer, discovery.authorizationServerUrl))
-        )
+        ) {
+          if (metadata && this.#record().signInPageMissingAt !== undefined)
+            yield* this.#save({ signInPageMissingAt: undefined });
           return;
+        }
         yield* this.#save({
           discovery: {
             authorizationServerUrl: discovery.authorizationServerUrl,
             resourceMetadataUrl: discovery.resourceMetadataUrl,
           },
+          ...(metadata ? { signInPageMissingAt: undefined } : {}),
         });
       }),
     );
@@ -1483,6 +1504,15 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       ? credential
       : undefined;
   }
+
+  readonly #refuseGuessedSignInPage = Effect.fn("McpOAuthClientProvider.refuseGuessedSignInPage")(function* (
+    this: McpOAuthClientProvider,
+  ): Effect.fn.Return<never, McpOperationError> {
+    this.#signInPageMissing = true;
+    if (!this.#discoveryState?.resourceMetadata)
+      yield* this.#save({ signInPageMissingAt: Date.now(), discovery: undefined });
+    return yield* mcpFailure(new Error(sourceText("error.backend.mcpSignInMetadataUnreadable")));
+  });
 
   readonly #save = Effect.fn("McpOAuthClientProvider.save")(function* (
     this: McpOAuthClientProvider,
