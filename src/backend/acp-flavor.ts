@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { win32 } from "node:path";
 import {
   type LoadSessionResponse,
@@ -201,6 +202,7 @@ export interface AcpFlavor {
   mcpListLimit?: { ms: number; since: string };
   relayStdioMcpServers?: true | "unconfined";
   mcpServerFailure?(method: string, params: DynamicRecord): AcpMcpServerFailure | null;
+  mcpStartupRefusal?(text: string, names: readonly string[]): string | null;
   mcpServerName?(name: string): string;
   ownMcpServerNames?(cwd: string, argv: readonly string[]): readonly string[];
   mcpServerLimit?: number;
@@ -786,6 +788,28 @@ const CUSTOM_ANTIGRAVITY_FLAVOR: AcpFlavor = {
   elicitationQuestionInTitle: true,
 };
 
+const DSH_MCP_STARTUP_REFUSAL =
+  /\bmcp-client\(([A-Za-z0-9_-]{1,32})\): initial connection or tool synchronization failed\b/u;
+const DSH_SERVER_NAME = /^[A-Za-z0-9_-]{1,32}$/u;
+
+function dshServerName(name: string): string {
+  if (DSH_SERVER_NAME.test(name)) return name;
+  const slug =
+    name
+      .normalize("NFKD")
+      .replace(/[^A-Za-z0-9_-]+/gu, "_")
+      .replace(/^_+|_+$/gu, "")
+      .slice(0, 20) || "server";
+  const digest = createHash("sha256").update(name).digest("hex").slice(0, 8);
+  return `${slug}_${digest}`.slice(0, 32);
+}
+
+function dshMcpStartupRefusal(text: string, names: readonly string[]): string | null {
+  const refused = DSH_MCP_STARTUP_REFUSAL.exec(text)?.[1];
+  if (refused === undefined) return null;
+  return names.find((name) => dshServerName(name) === refused) ?? null;
+}
+
 const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
   omp: OMP_ACP_FLAVOR,
   agy: CUSTOM_ANTIGRAVITY_FLAVOR,
@@ -839,6 +863,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
   },
   copilot: { ...CUSTOM_ACP_FLAVOR, openToolStallMs: 30 * 60_000 },
   devin: { ...CUSTOM_ACP_FLAVOR, compactsItself: true },
+  dsh: { ...CUSTOM_ACP_FLAVOR, mcpStartupRefusal: dshMcpStartupRefusal },
   "kiro-cli": { ...CUSTOM_ACP_FLAVOR, mcpToolCallLimitMs: 120_000, modelConfigId: "model" },
   opencode: { ...CUSTOM_ACP_FLAVOR, openCodeExecute: true },
 };

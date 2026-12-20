@@ -57,6 +57,7 @@ import {
   type AcpRetryCause,
   type AcpRetryNotice,
   PARTIAL_LIST_RECHECK_MS,
+  shownFailureDetail,
 } from "./acp-flavor";
 import {
   foldAcpSubagentTool,
@@ -2335,28 +2336,48 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                 ),
               );
             }
-            const sentAt = Date.now();
+            let sentAt = Date.now();
+            const openWithoutRefusedServers = <A>(
+              open: () => Effect.Effect<A, ProviderClientOperationError>,
+              method: string,
+            ) =>
+              Effect.gen({ self: this }, function* () {
+                for (;;) {
+                  sentAt = Date.now();
+                  const opened = yield* Effect.result(
+                    afterSignInRead(this.#boundSessionOpen(open(), method, sessionTransport)),
+                  );
+                  if (Result.isSuccess(opened)) return opened;
+                  const refused = this.#refusedMcpServer(opened.failure.cause, given);
+                  if (!refused) return opened;
+                  given = given.filter((entry) => entry !== refused);
+                  mcpServers = [...given, ...mcp.servers];
+                  this.#reportFailedMcpServer(
+                    cwd,
+                    refused.name,
+                    sourceText("error.backend.mcpServerFailedToStart", {
+                      reason: this.#redact(refusalReason(opened.failure.cause)),
+                    }),
+                  );
+                }
+              });
             if (resume && requestedThreadId) {
               const restoreMethod = this.#supportsSessionResume ? "resume" : "load";
-              const restored = this.#restoreSessionEffect(
-                connection,
-                { sessionId: requestedThreadId, cwd, ...directories, mcpServers, ...meta },
-                restoreMethod,
-              );
-              const response = providerResult(
-                yield* Effect.result(
-                  afterSignInRead(this.#boundSessionOpen(restored, `session/${restoreMethod}`, sessionTransport)),
-                ),
-              );
+              const restored = () =>
+                this.#restoreSessionEffect(
+                  connection,
+                  { sessionId: requestedThreadId, cwd, ...directories, mcpServers, ...meta },
+                  restoreMethod,
+                );
+              const response = providerResult(yield* openWithoutRefusedServers(restored, `session/${restoreMethod}`));
               id = requestedThreadId;
               configOptions = response.configOptions ?? [];
               currentModelId = currentModelFromSessionSetup(response);
               listsModels = modelsFromSessionSetup(response).length > 0;
             } else {
-              const created = providerCall(() => connection().newSession({ cwd, ...directories, mcpServers, ...meta }));
-              const response = providerResult(
-                yield* Effect.result(afterSignInRead(this.#boundSessionOpen(created, "session/new", sessionTransport))),
-              );
+              const created = () =>
+                providerCall(() => connection().newSession({ cwd, ...directories, mcpServers, ...meta }));
+              const response = providerResult(yield* openWithoutRefusedServers(created, "session/new"));
               id = response.sessionId;
               configOptions = response.configOptions ?? [];
               currentModelId = currentModelFromSessionSetup(response);
@@ -3893,6 +3914,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         ...(kind === "sign_in" ? { signIn: true } : {}),
       },
     ]);
+  }
+
+  #refusedMcpServer(error: unknown, given: readonly AcpMcpServer[]): AcpMcpServer | undefined {
+    const names = given.map((entry) => entry.name);
+    const refused = this.#flavor.mcpStartupRefusal?.(failureText(error), names);
+    return refused ? given.find((entry) => entry.name === refused) : undefined;
   }
 
   #reportFailedMcpServer(cwd: string, name: string, detail: string): void {
@@ -6519,6 +6546,10 @@ function dataHttpStatus(data: unknown): number | null {
     if (typeof value === "string" && /^\d{1,3}$/u.test(value)) return Number(value);
   }
   return null;
+}
+
+function refusalReason(error: unknown): string {
+  return shownFailureDetail((error instanceof RequestError && failureDetail(error)) || failureText(error));
 }
 
 function failureText(error: unknown): string {
