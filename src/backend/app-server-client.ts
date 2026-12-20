@@ -10,6 +10,7 @@ import { codexCommandSteerNote, isTurnContextBlock } from "./agent/developer-ins
 import { LOG_TIMESTAMP_PREFIX } from "./agent/provider-diagnostics";
 import { TurnContext } from "./agent/turn-context";
 import {
+  type AgentClient,
   AgentProcessExitError,
   type AgentProvider,
   type CommandWaitTarget,
@@ -83,6 +84,7 @@ const CODEX_STOP_GRACE_MS = 10_000;
 const CODEX_STEER_GRACE_MS = 1_000;
 const CODEX_THREAD_CLOSE_WAIT_MS = 10_000;
 const CODEX_MCP_RELOAD_TIMEOUT_MS = 5_000;
+const CODEX_APPROVAL_HOLD_TIMEOUT_MS = 5_000;
 const CODEX_MCP_RETRY_MS = { first: 60_000, max: 30 * 60_000 } as const;
 const ABANDONED_PROCESS_BACKGROUND_HOLD_MS = 10 * 60_000;
 const CODEX_TURN_STALL_MS = 15 * 60_000;
@@ -2082,6 +2084,23 @@ function freshCursor(
   }
   seenCursors.add(nextCursor);
   return nextCursor;
+}
+
+export function holdingCodexThreadForApproval<A, E, R>(
+  client: Pick<AgentClient, "request">,
+  threadId: string,
+  approval: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> {
+  const count = (method: string) =>
+    client.request(method, { threadId }, decodeRecordResponse, CODEX_APPROVAL_HOLD_TIMEOUT_MS);
+  return Effect.acquireUseRelease(
+    count("thread/increment_elicitation").pipe(
+      Effect.as(true),
+      Effect.catch((failure) => Effect.succeed(failure.cause instanceof RequestTimeoutError)),
+    ),
+    () => approval,
+    (held) => (held ? count("thread/decrement_elicitation").pipe(Effect.ignore) : Effect.void),
+  );
 }
 
 function redactDiagnostic(message: string): string {

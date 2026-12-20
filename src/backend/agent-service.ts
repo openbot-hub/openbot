@@ -440,6 +440,7 @@ import { type AgentTaskBranchFailed, AgentTasks, type ShownTaskReport } from "./
 import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
+import { holdingCodexThreadForApproval } from "./app-server-client";
 import { automationRunCommand } from "./automation-command";
 import { channelSync, toChannelOperationError } from "./channel-effects";
 import { type ChannelImageFile, ChannelImages } from "./channel-images";
@@ -990,17 +991,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         googleAppsStopped: (agentId, stop) => this.#tools.postGoogleAppsStop(agentId, stop),
         mcpApproval: (agentId, prompt, signal) => {
           const turn = this.#turn.turnForMcpTool(agentId, prompt.tool, prompt.origin);
-          return turn
-            ? this.#attention.awaitMcpApproval(
-                {
-                  ...turn,
-                  serverName: prompt.serverName,
-                  message: prompt.message,
-                  requestedSchema: prompt.requestedSchema,
-                },
-                signal,
-              )
-            : Effect.succeed(null);
+          if (!turn) return Effect.succeed(null);
+          const approval = this.#attention.awaitMcpApproval(
+            {
+              ...turn,
+              serverName: prompt.serverName,
+              message: prompt.message,
+              requestedSchema: prompt.requestedSchema,
+            },
+            signal,
+          );
+          const client = turn.provider === "codex" ? this.#turn.turnClient(turn.turnId) : undefined;
+          return client
+            ? holdingCodexThreadForApproval(client, prompt.origin.threadId ?? turn.threadId, approval)
+            : approval;
         },
       },
     });
