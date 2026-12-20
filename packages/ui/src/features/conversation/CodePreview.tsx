@@ -142,7 +142,7 @@ export function CodePreview(props: {
   const previewViews = (code: JSX.Element) => (
     <div class="message-preview-resize" ref={(element) => (resize = element)}>
       <SlidingTabs.ContentSlot class="message-preview-views" ref={(element) => (views = element)}>
-        <SlidingTabs.Panel value="preview" class="ui-sliding-tabs-content message-preview-view">
+        <SlidingTabs.Content value="preview" class="message-preview-view">
           <Show
             when={props.kind === "mermaid"}
             fallback={
@@ -160,10 +160,10 @@ export function CodePreview(props: {
               {content(false)}
             </ScrollEdges>
           </Show>
-        </SlidingTabs.Panel>
-        <SlidingTabs.Panel value="code" class="ui-sliding-tabs-content message-preview-view">
+        </SlidingTabs.Content>
+        <SlidingTabs.Content value="code" class="message-preview-view">
           {code}
-        </SlidingTabs.Panel>
+        </SlidingTabs.Content>
       </SlidingTabs.ContentSlot>
     </div>
   );

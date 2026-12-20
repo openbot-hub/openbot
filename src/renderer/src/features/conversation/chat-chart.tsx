@@ -10,6 +10,7 @@ const ChatChart = lazy(() => import("@openbot/charts/chat-chart").then((module) 
 const Sparkline = lazy(() => import("@openbot/charts/sparkline").then((module) => ({ default: module.Sparkline })));
 
 function LazySparkline(props: SparklineViewProps): JSX.Element {
+  const crosshair = () => (props.variant === "bar" ? "none" : "dashed");
   return (
     <Loading>
       <Sparkline
@@ -19,7 +20,7 @@ function LazySparkline(props: SparklineViewProps): JSX.Element {
         formatX={String}
         animate={false}
         dot={props.variant !== "bar"}
-        crosshair={props.variant === "bar" ? "none" : "dashed"}
+        crosshair={crosshair()}
       />
     </Loading>
   );
