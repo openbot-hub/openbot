@@ -39,11 +39,13 @@ import { summarizeHostedSiteMessages } from "../hosted-site-timeline";
 import {
   agentChatUpdate,
   type NarrationItemFilter,
+  NO_STEER_REPLIES,
   narrationRows,
   placeTurnRowsByTime,
   placeUpdatesAfterSteers,
   progressOrVisualUpdate,
   questionContextRows,
+  steerReplyIds,
   visualUpdate,
 } from "../narration-rows";
 import {
@@ -140,9 +142,13 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     return times;
   });
   const answerTexts = createTurnAnswers(chatMessages);
+  const steerReplies = createMemo(
+    () => (deps.props.channel ? NO_STEER_REPLIES : steerReplyIds(chatMessages(), deps.props.agent?.provider)),
+    { equals: (previous, next) => previous.size === next.size && [...next].every((id) => previous.has(id)) },
+  );
   const progressRows = (thinking: AgentMessage, shownItem: NarrationItemFilter): AgentMessage[] => {
     const channel = deps.props.channel;
-    if (!channel) return narrationRows(thinking, deps.props.agent?.provider, shownItem, answerTexts);
+    if (!channel) return narrationRows(thinking, deps.props.agent?.provider, shownItem, answerTexts, steerReplies());
     const answeredAt = thinking.turnId ? channelAnswerTimes().get(thinking.turnId) : undefined;
     return turnNarration(thinking, shownItem).filter(
       (row) => !answeredAt || !row.createdAt || row.createdAt <= answeredAt,

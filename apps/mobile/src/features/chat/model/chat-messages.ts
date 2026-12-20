@@ -7,7 +7,9 @@ import {
   isNarrationItemId,
   liftsVisualBlock,
   narrationKey,
+  type SteerReplyCandidate,
   showsNarration,
+  steerReplyNoteIds,
 } from "@openbot/contracts/conversation-narration";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
@@ -339,16 +341,41 @@ export interface ProgressUpdates {
 
 const NO_ASIDE_NOTES: ReadonlySet<string> = new Set();
 
+const NO_STEER_REPLIES: ReadonlySet<string> = new Set();
+
+function steerReplyIds(
+  messages: readonly ConversationMessage[],
+  provider: AgentProviderRef | undefined,
+): ReadonlySet<string> {
+  const steerTimes = new Map<string, string[]>();
+  const notes = new Map<string, SteerReplyCandidate[]>();
+  for (const message of messages) {
+    if (!message.turnId) continue;
+    if (message.steered) steerTimes.set(message.turnId, [...(steerTimes.get(message.turnId) ?? []), message.createdAt]);
+    else if (message.author === "assistant" && message.itemType === "commentary")
+      notes.set(message.turnId, [
+        ...(notes.get(message.turnId) ?? []),
+        { id: message.id, createdAt: message.createdAt },
+      ]);
+  }
+  if (steerTimes.size === 0) return NO_STEER_REPLIES;
+  return new Set(
+    [...steerTimes].flatMap(([turnId, times]) => steerReplyNoteIds(times, notes.get(turnId) ?? [], provider)),
+  );
+}
+
 function shownProgressUpdate(
   message: ConversationMessage,
   progressUpdates: ProgressUpdates,
   provider: AgentProviderRef | undefined,
   shown: Set<string>,
   asidesWithLaterNote: ReadonlySet<string>,
+  steerReplies: ReadonlySet<string>,
 ): boolean {
   return (
     message.status !== "streaming" &&
     (isChatProgressItemId(message.id, provider, asidesWithLaterNote) ||
+      steerReplies.has(message.id) ||
       (progressUpdates.acpNotes === true && isAcpNoteItemId(message.id, provider))) &&
     showsNarration(message.text, shown)
   );
@@ -365,10 +392,11 @@ function shownUpdate(
   provider: AgentProviderRef | undefined,
   shown: Set<string>,
   asidesWithLaterNote: ReadonlySet<string> = NO_ASIDE_NOTES,
+  steerReplies: ReadonlySet<string> = NO_STEER_REPLIES,
 ): boolean {
   return (
     (progressUpdates !== undefined &&
-      shownProgressUpdate(message, progressUpdates, provider, shown, asidesWithLaterNote)) ||
+      shownProgressUpdate(message, progressUpdates, provider, shown, asidesWithLaterNote, steerReplies)) ||
     shownVisualUpdate(message, shown)
   );
 }
@@ -807,6 +835,7 @@ export function projectChatMessages(
   const asidesWithLaterNote = progressUpdates
     ? claudeAsideNotesWithLaterNote(sorted.map((message) => message.id))
     : NO_ASIDE_NOTES;
+  const steerReplies = progressUpdates ? steerReplyIds(sorted, progressUpdates.provider(undefined)) : NO_STEER_REPLIES;
   const replacedIds = replacedConversationPlans(
     sorted.map((message) => ({
       id: message.id,
@@ -968,6 +997,7 @@ export function projectChatMessages(
           progressUpdates?.provider(undefined),
           shownNotes(key),
           asidesWithLaterNote,
+          steerReplies,
         );
       thinking.steps.push({
         id: message.id,

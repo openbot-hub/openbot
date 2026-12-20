@@ -7,6 +7,7 @@ import {
   isProgressBubbleItemId,
   type NarrationItem,
   showsNarration,
+  steerReplyNoteIds,
 } from "@openbot/contracts/conversation-narration";
 import type { AgentMessage } from "@openbot/ui/data";
 import { formatMessageTime } from "../../app-message-projection";
@@ -17,23 +18,39 @@ export type NarrationItemFilter = (
   provider: AgentProviderRef | undefined,
   lifted: ReadonlySet<string>,
   asidesWithLaterNote: ReadonlySet<string>,
+  steerReplies: ReadonlySet<string>,
 ) => boolean;
+
+export const NO_STEER_REPLIES: ReadonlySet<string> = new Set();
 
 const progressNote: NarrationItemFilter = (item, provider) => isProgressBubbleItemId(item.id, provider);
 
 export const visualUpdate: NarrationItemFilter = (item, _provider, lifted) => lifted.has(item.id);
 
-export const progressOrVisualUpdate: NarrationItemFilter = (item, provider, lifted, asidesWithLaterNote) =>
-  progressNote(item, provider, lifted, asidesWithLaterNote) ||
-  visualUpdate(item, provider, lifted, asidesWithLaterNote);
+export const progressOrVisualUpdate: NarrationItemFilter = (
+  item,
+  provider,
+  lifted,
+  asidesWithLaterNote,
+  steerReplies,
+) =>
+  progressNote(item, provider, lifted, asidesWithLaterNote, steerReplies) ||
+  visualUpdate(item, provider, lifted, asidesWithLaterNote, steerReplies);
 
-const chatProgressOrVisualUpdate: NarrationItemFilter = (item, provider, lifted, asidesWithLaterNote) =>
+const chatProgressOrVisualUpdate: NarrationItemFilter = (item, provider, lifted, asidesWithLaterNote, steerReplies) =>
   isChatProgressItemId(item.id, provider, asidesWithLaterNote) ||
-  visualUpdate(item, provider, lifted, asidesWithLaterNote);
+  (!item.streaming && steerReplies.has(item.id)) ||
+  visualUpdate(item, provider, lifted, asidesWithLaterNote, steerReplies);
 
-const chatProgressAcpNoteOrVisualUpdate: NarrationItemFilter = (item, provider, lifted, asidesWithLaterNote) =>
+const chatProgressAcpNoteOrVisualUpdate: NarrationItemFilter = (
+  item,
+  provider,
+  lifted,
+  asidesWithLaterNote,
+  steerReplies,
+) =>
   (!item.streaming && isAcpNoteItemId(item.id, provider)) ||
-  chatProgressOrVisualUpdate(item, provider, lifted, asidesWithLaterNote);
+  chatProgressOrVisualUpdate(item, provider, lifted, asidesWithLaterNote, steerReplies);
 
 export function agentChatUpdate(showAcpNotes: boolean): NarrationItemFilter {
   return showAcpNotes ? chatProgressAcpNoteOrVisualUpdate : chatProgressOrVisualUpdate;
@@ -52,6 +69,7 @@ interface NarrationInputs {
   readonly shownItem: NarrationItemFilter;
   readonly answerTexts: readonly string[];
   readonly answerAt: string | undefined;
+  readonly steerReplies: readonly boolean[];
 }
 
 const knownNarration = new WeakMap<AgentMessage, { inputs: NarrationInputs; rows: AgentMessage[] }>();
@@ -61,6 +79,7 @@ function narrationInputs(
   provider: AgentProviderRef | undefined,
   shownItem: NarrationItemFilter,
   answer: TurnAnswer | undefined,
+  steerReplies: ReadonlySet<string>,
 ): NarrationInputs {
   const items = thinking.items ?? [];
   return {
@@ -76,6 +95,7 @@ function narrationInputs(
     shownItem,
     answerTexts: [...(answer?.texts ?? [])],
     answerAt: answer?.at,
+    steerReplies: items.map((_, index) => steerReplies.has(thinking.itemIds?.[index] ?? "")),
   };
 }
 
@@ -92,7 +112,8 @@ function sameNarrationInputs(left: NarrationInputs, right: NarrationInputs): boo
     sameList(left.itemIds, right.itemIds) &&
     sameList(left.itemCreatedAt, right.itemCreatedAt) &&
     sameList(left.itemStreaming, right.itemStreaming) &&
-    sameList(left.answerTexts, right.answerTexts)
+    sameList(left.answerTexts, right.answerTexts) &&
+    sameList(left.steerReplies, right.steerReplies)
   );
 }
 
@@ -101,13 +122,14 @@ export function narrationRows(
   provider: AgentProviderRef | undefined,
   shownItem: NarrationItemFilter = progressNote,
   answers?: TurnAnswerLookup,
+  steerReplies: ReadonlySet<string> = NO_STEER_REPLIES,
 ): AgentMessage[] {
-  if (answers === undefined) return freshNarrationRows(thinking, provider, shownItem, answers);
+  if (answers === undefined) return freshNarrationRows(thinking, provider, shownItem, answers, steerReplies);
   const answer = thinking.turnId === undefined ? undefined : answers.get(thinking.turnId);
-  const inputs = narrationInputs(thinking, provider, shownItem, answer);
+  const inputs = narrationInputs(thinking, provider, shownItem, answer, steerReplies);
   const known = knownNarration.get(thinking);
   if (known && sameNarrationInputs(known.inputs, inputs)) return known.rows;
-  const fresh = freshNarrationRows(thinking, provider, shownItem, answers);
+  const fresh = freshNarrationRows(thinking, provider, shownItem, answers, steerReplies);
   const rows = known && sameRows(known.rows, fresh) ? known.rows : fresh;
   knownNarration.set(thinking, { inputs, rows });
   return rows;
@@ -136,6 +158,7 @@ function freshNarrationRows(
   provider: AgentProviderRef | undefined,
   shownItem: NarrationItemFilter,
   answers: TurnAnswerLookup | undefined,
+  steerReplies: ReadonlySet<string>,
 ): AgentMessage[] {
   const items = thinking.items ?? [];
   const rows: AgentMessage[] = [];
@@ -147,7 +170,7 @@ function freshNarrationRows(
     const id = thinking.itemIds?.[index];
     if (!id) continue;
     const item = { id, text: body, streaming: thinking.itemStreaming?.[index] === true };
-    if (!shownItem(item, provider, lifted, asidesWithLaterNote) || !showsNarration(body, shown)) continue;
+    if (!shownItem(item, provider, lifted, asidesWithLaterNote, steerReplies) || !showsNarration(body, shown)) continue;
     const createdAt = thinking.itemCreatedAt?.[index];
     rows.push({
       id,
@@ -177,13 +200,35 @@ function threadRows(
 ): AgentMessage[] {
   const turns: AgentMessage[][] = [];
   const answers = turnAnswers(messages);
+  const steerReplies = steerReplyIds(messages, provider);
   const listed = messages.flatMap((message) => {
     if (message.kind !== "thinking") return [message];
-    const rows = [...narrationRows(message, provider, shownItem, answers), message];
+    const rows = [...narrationRows(message, provider, shownItem, answers, steerReplies), message];
     turns.push(rows);
     return rows;
   });
   return placeUpdatesAfterSteers(listed, turns);
+}
+
+export function steerReplyIds(
+  messages: readonly AgentMessage[],
+  provider: AgentProviderRef | undefined,
+): ReadonlySet<string> {
+  const steerTimes = new Map<string, string[]>();
+  for (const message of messages)
+    if (message.steered && message.turnId && message.createdAt)
+      steerTimes.set(message.turnId, [...(steerTimes.get(message.turnId) ?? []), message.createdAt]);
+  if (steerTimes.size === 0) return NO_STEER_REPLIES;
+  const replies = new Set<string>();
+  for (const message of messages) {
+    const times = message.kind === "thinking" && message.turnId ? steerTimes.get(message.turnId) : undefined;
+    if (!times) continue;
+    const notes = (message.itemIds ?? []).flatMap((id, index) =>
+      id ? [{ id, createdAt: message.itemCreatedAt?.[index] }] : [],
+    );
+    for (const id of steerReplyNoteIds(times, notes, provider)) replies.add(id);
+  }
+  return replies;
 }
 
 export function naturalThreadRows(

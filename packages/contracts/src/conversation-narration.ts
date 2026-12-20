@@ -28,6 +28,30 @@ export function isAcpNoteItemId(id: string | undefined, provider: AgentProviderR
   return ACP_TEXT_BEFORE_STEP_ITEM_ID.test(id) || TURN_ANSWER_ITEM_ID.test(id);
 }
 
+export interface SteerReplyCandidate {
+  readonly id: string;
+  readonly createdAt: string | undefined;
+}
+
+export function steerReplyNoteIds(
+  steerTimes: readonly string[],
+  notes: readonly SteerReplyCandidate[],
+  provider: AgentProviderRef | undefined,
+): string[] {
+  const steers = [...steerTimes].sort();
+  return steers.flatMap((steerAt, index) => {
+    const nextSteerAt = steers[index + 1];
+    const reply = notes.find(
+      ({ id, createdAt }) =>
+        isAcpNoteItemId(id, provider) &&
+        createdAt !== undefined &&
+        createdAt >= steerAt &&
+        (nextSteerAt === undefined || createdAt < nextSteerAt),
+    );
+    return reply ? [reply.id] : [];
+  });
+}
+
 const CLAUDE_ASIDE_NOTE_PARTS = /^(.*):narration:(\d+):aside$/u;
 
 const CLAUDE_NOTE_PARTS = /^(.*):narration:(\d+)$/u;

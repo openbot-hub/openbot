@@ -1,5 +1,10 @@
 import { type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
+if (process.argv.includes("--version")) {
+  process.stdout.write("2.3.0\n");
+  process.exit(0);
+}
+
 const MODELS = {
   availableModels: [{ modelId: "opencode/fake-free", name: "Fake Free" }],
   currentModelId: "opencode/fake-free",
