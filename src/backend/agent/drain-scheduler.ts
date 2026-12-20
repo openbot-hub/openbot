@@ -76,6 +76,7 @@ import { RoutineStartRetry } from "./routine-start-retry";
 import { sessionSettingsOverrides } from "./session-settings";
 import {
   isCodexCompactionRefusal,
+  isCodexHistoryLocked,
   isCodexThreadInUse,
   isMissingProviderSessionError,
   isRequestTimeout,
@@ -1644,7 +1645,12 @@ export class DrainScheduler {
             stoppedKey && recipient
               ? sourceText(stoppedKey, { provider: providerLabel(providerForAgent(recipient)) })
               : null;
-          const reason = threadInUse ? sourceText("error.provider.codexThreadInUse") : (stoppedReason ?? detail);
+          const knownReason = threadInUse
+            ? sourceText("error.provider.codexThreadInUse")
+            : isCodexHistoryLocked(error)
+              ? sourceText("error.provider.codexHistoryBusy")
+              : null;
+          const reason = knownReason ?? stoppedReason ?? detail;
           if (!messagingDelivery && isPlanLimitDiagnostic(reason)) {
             if (!channelDelivery) {
               for (const item of batch)
@@ -1689,7 +1695,7 @@ export class DrainScheduler {
           else
             this.#hooks.emitError(
               "delivery_start_failed",
-              threadInUse || stoppedReason ? reason : error,
+              knownReason || stoppedReason ? reason : error,
               delivery.recipientAgentId,
             );
           this.scheduleDrain(delivery.recipientAgentId);
@@ -1984,6 +1990,7 @@ export class DrainScheduler {
 
   #startReason(recipient: AgentSummary | undefined, error: unknown): string | null {
     if (isCodexThreadInUse(error)) return sourceText("error.provider.codexThreadInUse");
+    if (isCodexHistoryLocked(error)) return sourceText("error.provider.codexHistoryBusy");
     if (!recipient || !(error instanceof Error)) return null;
     const provider = providerForAgent(recipient);
     const statusText =
