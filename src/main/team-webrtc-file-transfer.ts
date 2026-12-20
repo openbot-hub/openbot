@@ -363,7 +363,7 @@ export class TeamWebRtcFileTransfer {
     return yield* Effect.gen({ self: this }, function* () {
       yield* this.#waitUntilEffect(
         () => this.#reserveOutgoing(transfer),
-        deadline ?? Date.now() + (input.idleMilliseconds ?? this.#resumeMilliseconds),
+        deadline ?? Date.now() + this.#resumeMilliseconds,
       ).pipe(Effect.mapError((error) => this.#noRoomError(error)));
       recordRestartActivity();
       yield* this.#sendWithResumeEffect(transfer);
@@ -930,7 +930,8 @@ export class TeamWebRtcFileTransfer {
         Math.min(transfer.lastProgressAt + windowMilliseconds, Date.now() + 2_000),
       ).pipe(Effect.catch(() => Effect.void));
     }
-    if (transfer.idleMilliseconds !== undefined) return yield* stalled();
+    if (transfer.cancelled) return yield* new RemoteWorkflowError({ cause: transfer.cancelled });
+    if (transfer.idleMilliseconds !== undefined && !this.#stopped) return yield* stalled();
     return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.fileResumeFailed")) });
   });
 
