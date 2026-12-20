@@ -1426,9 +1426,15 @@ export class RoutineScheduler implements RoutineDueSource {
       if (!deliveryId)
         return yield* new RoutineOperationFailed({ cause: new Error("Unable to create the routine delivery.") });
       const queued = yield* routineStep(() => {
-        if (!this.#routines.activeRuns(run.agentId, run.routineId).some((entry) => entry.id === run.id)) {
+        const active = this.#routines.activeRuns(run.agentId, run.routineId).some((entry) => entry.id === run.id);
+        const endedWhileQueuing = active ? this.#cancelRunOfEnded(run) : null;
+        if (!active || endedWhileQueuing) {
           this.#cancelIfQueued(agent.id, deliveryId);
-          return this.#routines.listRuns(run.agentId, run.routineId).find((entry) => entry.id === run.id) ?? null;
+          return (
+            endedWhileQueuing ??
+            this.#routines.listRuns(run.agentId, run.routineId).find((entry) => entry.id === run.id) ??
+            null
+          );
         }
         try {
           return withDatabaseTransaction(this.#store.database, () => {
