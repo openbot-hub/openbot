@@ -1716,7 +1716,7 @@ function endTimeForSchedule(
   endsAt: string | null | undefined,
   currentEndsAt: string | undefined,
 ): string | null | undefined {
-  if (schedule?.kind !== "once") return endsAt;
+  if (schedule !== null && schedule.kind !== "once") return endsAt;
   return currentEndsAt ? null : undefined;
 }
 

@@ -437,6 +437,29 @@ try {
     return { created: once.endsAt ?? null, changed: changed.endsAt ?? null };
   });
 
+  await step("A routine that changes to a webhook keeps no end time", async () => {
+    setSystemTime(at("16:50"));
+    const watch = create("Webhook watch", at("17:00").toISOString());
+    const routines = new AgentRoutineStore(current().database);
+    routines.saveRecord(current().agentId, watch.id, {
+      name: watch.name,
+      instruction: watch.instruction,
+      active: true,
+      timezone: "UTC",
+      trigger: { kind: "webhook", eventType: null, filters: [], secretCiphertext: "e2e-sealed-secret" },
+    });
+    const record = () => {
+      const found = routines.getRecord(current().agentId, watch.id);
+      assert.ok(found, "The webhook routine exists.");
+      return found;
+    };
+    assert.equal(record().endsAt, undefined);
+    await pass(at("17:05"));
+    assert.equal(record().ended, undefined);
+    assert.equal(record().active, true);
+    return { endsAt: record().endsAt ?? null, active: record().active };
+  });
+
   await step("A routine that ends during its check script starts no model turn", async () => {
     setSystemTime(at("17:00"));
     const checked = create("Checked watch", at("18:00").toISOString(), undefined, { checkScript: "check.sh" });

@@ -657,7 +657,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     const action = current.id ? "update" : "create";
     const analytics = desktopAnalytics.scope();
     const endTimeInSave = props.port.endTimeInSave === true;
-    const endTimeAfterSave = draftBase !== null && routineScheduleOf(draftBase).kind === "once";
+    const endTimeAfterSave =
+      draftBase !== null &&
+      (routineTriggerKind(draftBase) === "webhook" || routineScheduleOf(draftBase).kind === "once");
     try {
       if (current.id && endTime && !endTimeInSave && !endTimeAfterSave) await endTime.set(current.id);
       const result = await props.port.save({
@@ -820,7 +822,11 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       trackRoutineAction(analytics, "update", tracked, startedAt, "succeeded");
       const placed =
         saved.runIn === undefined && routine.runIn !== undefined ? { ...saved, runIn: routine.runIn } : saved;
-      return withKeptCheckScript(placed, routine);
+      return withKeptEndTime(
+        withKeptCheckScript(placed, routine),
+        routine,
+        tracked.triggerKind === "schedule" && tracked.schedule.kind !== "once",
+      );
     } catch (caught) {
       trackRoutineAction(analytics, "update", tracked, startedAt, "failed", caught);
       throw caught;
@@ -1189,7 +1195,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                   class="agent-routine-active-toggle"
                   label={current().active ? t("routine.settings.active") : t("routine.settings.paused")}
                   checked={current().active}
-                  disabled={routineEndTimePassed(current())}
+                  disabled={endTimeShown() && routineEndTimePassed(current())}
                   onChange={(active) => changeDraft((value) => ({ ...value, active }))}
                 />
                 <div class="agent-routine-action-buttons">
