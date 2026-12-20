@@ -28,6 +28,7 @@ import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/clau
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Cause, Deferred, Effect, Exit, Fiber, Schema, type Scope, Semaphore } from "effect";
+import { PARTIAL_LIST_RECHECK_MS } from "./../acp-flavor";
 import { googleSignInByOpenBot, startAcpAuthentication } from "./../acp-sign-in";
 import type { AgentClient } from "./../agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./../cli";
@@ -148,6 +149,7 @@ export class ProviderAccounts {
   readonly #codeSignIns = new Set<string>();
   readonly #pasteLogins = new Map<string, CliCodeLogin>();
   readonly #checks = new Map<string, Fiber.Fiber<void>>();
+  readonly #modelRechecks = new Map<string, Fiber.Fiber<void>>();
   readonly #checkPermits = Semaphore.makeUnsafe(ACCOUNT_CLI_CONCURRENCY);
   readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
   readonly #usageGates = new Map<string, UsageReadGate>();
@@ -1058,17 +1060,44 @@ export class ProviderAccounts {
             usesApiKey,
           });
           if (limit) this.#host.usageChanged(limit);
-          const models = yield* this.#host.readModels(client);
-          if (models && this.#states.has(account.id)) {
-            if (!isDeepStrictEqual(this.#models.get(account.id), models)) this.#modelsRevision += 1;
-            this.#models.set(account.id, models);
-            this.#host.changed();
-            if (this.#host.modelsListed) yield* this.#host.modelsListed(provider, account.id);
-          }
+          yield* this.#storeModels(account, yield* this.#host.readModels(client));
         }),
-      ({ client }) => this.#host.stopClient(client),
+      ({ client }, exit) =>
+        Exit.isSuccess(exit) && relistsAfterStart(provider)
+          ? this.#recheckModelsThenStop(account, client)
+          : this.#host.stopClient(client),
     );
   });
+
+  #storeModels(account: StoredProviderAccount, models: AgentModelOption[] | null): Effect.Effect<void> {
+    if (!models || !this.#states.has(account.id)) return Effect.void;
+    if (!isDeepStrictEqual(this.#models.get(account.id), models)) this.#modelsRevision += 1;
+    this.#models.set(account.id, models);
+    this.#host.changed();
+    return this.#host.modelsListed?.(account.provider, account.id) ?? Effect.void;
+  }
+
+  #recheckModelsThenStop(account: StoredProviderAccount, client: AgentClient): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const recheck = Effect.sleep(PARTIAL_LIST_RECHECK_MS).pipe(
+        Effect.andThen(this.#host.readModels(client)),
+        Effect.flatMap((models) => this.#storeModels(account, models)),
+        Effect.ensuring(
+          this.#host.stopClient(client).pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                if (this.#modelRechecks.get(account.id) === fiber) this.#modelRechecks.delete(account.id);
+              }),
+            ),
+          ),
+        ),
+      );
+      const fiber: Fiber.Fiber<void> = yield* recheck.pipe(
+        Effect.forkIn(this.#host.scope(), { startImmediately: true }),
+      );
+      if (fiber.pollUnsafe() === undefined) this.#modelRechecks.set(account.id, fiber);
+    });
+  }
 
   readonly #readUsage = Effect.fn("ProviderAccounts.readUsage")(function* (
     this: ProviderAccounts,
@@ -1314,9 +1343,14 @@ export class ProviderAccounts {
   }
 
   #interrupt(accountId: string): Effect.Effect<void> {
-    const fibers = [this.#signIns.get(accountId), this.#checks.get(accountId)].filter((fiber) => fiber !== undefined);
+    const fibers = [
+      this.#signIns.get(accountId),
+      this.#checks.get(accountId),
+      this.#modelRechecks.get(accountId),
+    ].filter((fiber) => fiber !== undefined);
     this.#signIns.delete(accountId);
     this.#checks.delete(accountId);
+    this.#modelRechecks.delete(accountId);
     return Fiber.interruptAll(fibers);
   }
 
@@ -1364,6 +1398,11 @@ function isKeyAccount(account: StoredProviderAccount): boolean {
     (account.provider === "claude" && account.id === CLAUDE_API_KEY_ACCOUNT_ID) ||
     isKeyAccountSupport(ProviderAccounts.support(account.provider))
   );
+}
+
+function relistsAfterStart(provider: AgentProviderId): boolean {
+  const catalog = requireProviderDriver(provider).catalog;
+  return catalog?.partialListAtStart === true && catalog.relistAfterStart === true;
 }
 
 function homeSupport(provider: AgentProviderId): ProviderHomeAccountSupport | undefined {
