@@ -39,6 +39,7 @@ interface Report {
   automatic?: { compaction: AgentContextState["compaction"]; usedTokens: number | null };
   manual?: { compaction: AgentContextState["compaction"]; usedTokens: number | null };
   failed?: { compaction: AgentContextState["compaction"]; errors: string[] };
+  longTurns?: { compactions: number; errors: string[] };
   fake?: FakeLine[];
   error?: string;
 }
@@ -66,10 +67,12 @@ const browser: AgentBrowserHost = {
   agentTab: () => null,
 };
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 30_000): Promise<T> {
+type Reading<T> = T | null | undefined | false;
+
+async function waitFor<T>(label: string, read: () => Reading<T> | Promise<Reading<T>>, timeoutMs = 30_000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const value = read();
+    const value = await read();
     if (value) return value;
     if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
     await new Promise((done) => setTimeout(done, 25));
@@ -142,10 +145,49 @@ try {
   if (!report.failed.errors.includes("context_compaction_failed"))
     report.failures.push("The failed compaction did not report context_compaction_failed.");
 
+  const long = await runCauseEffect(
+    agents.createAgent({
+      name: "Long turns",
+      description: "Checks that long turns after a compaction do not stop compaction.",
+      avatarSeed: "opencode-compaction-long-turns",
+      avatarHue: null,
+      initialMessage: "Long turns.",
+    }),
+  );
+  let lastLong = await waitFor("the first long-turn compaction to end", () => idle(long.id) && finished(long.id));
+  for (let turn = 2; turn <= 5; turn += 1) {
+    const before = (await fake()).filter((line) => line.event === "prompt").length;
+    await runCauseEffect(agents.sendMessage({ agentId: long.id, text: "Long turns." }));
+    await waitFor(
+      `long turn ${turn} to end`,
+      async () => idle(long.id) && (await fake()).filter((line) => line.event === "prompt").length > before,
+    );
+    if (turn % 2 === 1) {
+      const previous = lastLong.id;
+      lastLong = await waitFor(
+        `long-turn compaction after turn ${turn}`,
+        () => idle(long.id) && finished(long.id, previous),
+      );
+    }
+  }
+  const longSession = (await fake()).find(
+    (line) => line.event === "prompt" && line.text?.includes("Long turns."),
+  )?.sessionId;
+  report.longTurns = {
+    compactions: (await fake()).filter((line) => line.event === "compact" && line.sessionId === longSession).length,
+    errors: errors.filter((error) => error.agentId === long.id).map((error) => error.code),
+  };
+  if (report.longTurns.errors.includes("context_compaction_ineffective"))
+    report.failures.push("Long turns after a compaction reported context_compaction_ineffective.");
+  if (report.longTurns.compactions !== 3)
+    report.failures.push(`The long-turn agent got ${report.longTurns.compactions} compactions, not 3.`);
+
   const lines = await fake();
   report.fake = lines;
-  const compacts = lines.filter((line) => line.event === "compact");
-  const prompted = new Set(lines.filter((line) => line.event === "prompt").map((line) => line.sessionId));
+  const compacts = lines.filter((line) => line.event === "compact" && line.sessionId !== longSession);
+  const prompted = new Set(
+    lines.filter((line) => line.event === "prompt" && line.sessionId !== longSession).map((line) => line.sessionId),
+  );
   const lastPrompt = lines.findLastIndex((line) => line.event === "prompt");
   const opensAfterPrompt = lines.slice(lastPrompt + 1).filter((line) => line.event === "session-new").length;
   if (prompted.size !== 2) report.failures.push(`OpenCode got messages in ${prompted.size} sessions, not 2.`);

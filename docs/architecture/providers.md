@@ -621,6 +621,10 @@ response. Claude manages compaction natively. OpenCode also uses turn events: `t
 sends a bare `/compact` prompt as a turn in the session itself, and the `opencode/compaction` marker
 ends it. A compaction turn that shows no completed marker fails. OpenCode 2.4.5 prepares its own
 summary in the background (`compaction.background`, on by default), and `/compact` takes that summary.
+OpenCode sends `usage_update` only at the end of a turn, so the first token count after a compaction
+already includes the next turn's work. Its flavor sets `usageOnlyAtTurnEnd`, and `ContextCompaction`
+does not count such a compaction as ineffective. The minimum-growth guard and the failed-compaction
+stop still apply. `scripts/opencode-compaction-e2e.ts` covers long turns after a compaction.
 Other ACP and custom ACP agents expose no explicit compaction operation to the OpenBot scheduler.
 Unsupported or native-managed clients cannot reserve its queue for a no-op request. Request
 completion clears the hold and keeps the minimum-growth guard.
