@@ -167,6 +167,13 @@ function cursorAt(text: string, anchorMessageId: string): string {
   return Buffer.from(JSON.stringify({ ...decodeCursor(text), anchorMessageId })).toString("base64url");
 }
 
+function quietly<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A | null, never, R> {
+  return effect.pipe(
+    Effect.catch(() => Effect.succeed(null)),
+    Effect.catchDefect(() => Effect.succeed(null)),
+  );
+}
+
 function readCursor(text: string) {
   try {
     return decodeCursor(text);
@@ -401,33 +408,30 @@ export class HistoryTools {
         limit: count,
         ...(input.after === undefined ? {} : { after: input.after }),
       });
-      return conversation.threadId === currentThreadId
-        ? page
-        : page.pipe(
-            Effect.catch(() => Effect.succeed(null)),
-            Effect.catchDefect(() => Effect.succeed(null)),
-          );
+      return conversation.threadId === currentThreadId ? page : quietly(page);
     };
     const found: Array<{ conversation: SearchConversation; page: SearchPage }> = [];
     let currentCursor: string | null = null;
+    let unread = false;
     for (const conversation of ordered) {
+      if (found.length > limit) break;
       const page = yield* read(conversation, 1);
       if (page === null) continue;
-      if (page.nextCursor !== null) result.more = true;
       if (conversation.threadId === currentThreadId) currentCursor = page.nextCursor;
       if (page.messages.length > 0) found.push({ conversation, page });
+      else if (page.nextCursor !== null) unread = true;
     }
-    if (found.length > limit) result.more = true;
     const shown = found.slice(0, limit);
     let spare = limit - shown.length;
     for (const item of shown) {
       if (spare === 0) break;
       if (item.page.nextCursor === null) continue;
-      const page = yield* read(item.conversation, 1 + spare);
+      const page = yield* quietly(read(item.conversation, 1 + spare));
       if (page === null || page.messages.length === 0) continue;
       item.page = page;
       spare -= page.messages.length - 1;
     }
+    result.more = capped || unread || found.length > limit || shown.some((item) => item.page.nextCursor !== null);
     const entries = [
       ...shown.map((item) => ({ item, message: item.page.messages[0] })),
       ...shown.flatMap((item) => item.page.messages.slice(1).map((message) => ({ item, message }))),
@@ -437,7 +441,6 @@ export class HistoryTools {
         ? message
         : { taskId: item.conversation.taskId, ...message };
     result.messages = entries.map(entry);
-    if (shown.some((item) => item.page.nextCursor !== null)) result.more = true;
     while (JSON.stringify(openBotToolResult(result)).length > SEARCH_ALL_CHARACTERS && result.messages.length > 1) {
       result.messages.pop();
       entries.pop();
@@ -448,7 +451,8 @@ export class HistoryTools {
       const kept = entries.filter(({ item }) => item === currentItem).map(({ message }) => message.messageId);
       const last = kept.at(-1);
       const whole = kept.length === currentItem.page.messages.length;
-      const cursor = whole ? currentItem.page.nextCursor : currentCursor && last ? cursorAt(currentCursor, last) : null;
+      const template = currentItem.page.nextCursor ?? currentCursor;
+      const cursor = whole ? currentItem.page.nextCursor : template && last ? cursorAt(template, last) : null;
       if (cursor !== null) result.nextCursor = cursor;
     } else if (currentCursor !== null) result.nextCursor = currentCursor;
     if (result.messages.length === 0 && !result.more) result.next = `${NO_MATCH_HINT} ${result.next}`;
