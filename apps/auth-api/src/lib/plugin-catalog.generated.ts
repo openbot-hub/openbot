@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "723cfb8f3f05014b612a2f4f2f132277c17c9b4043a115a06ebadc9daf93e95a",
+  catalogSha256: "d41be21639ba4225343ba7a5de2c4f1452d9131c46f77f94a85197dbbfddf74e",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -1381,6 +1381,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "101192feee1ccd70d263c3bab9cbba042dbabcc102dfd915c59d49aec5b32571",
+    },
+    {
+      slug: "solaraai",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "a6d77e980b3b4359858d0c81e06a1d3273d8077abd3420805aa5793ee753ca39",
     },
     {
       slug: "sonarqube",
@@ -9892,6 +9898,40 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://snaptrade.com",
     privacyPolicyUrl: "https://snaptrade.com/privacy-policy",
     termsUrl: "https://snaptrade.com/terms-and-conditions",
+    skills: [],
+  },
+  solaraai: {
+    slug: "solaraai",
+    name: "Solara AI",
+    tagline: "Videos that grow your business",
+    description:
+      "Solara AI makes videos that grow your business. With Solara AI, the AI video editor for talking-head videos, agents turn a recording you filmed into an edited, captioned short video in the style you pick, change the edit when you ask, export the video after you say yes, and ask to post it to your connected social accounts. Posts an AI agent prepares wait for your approval in Solara AI. Sign in to your Solara AI account through the browser.",
+    category: "design",
+    creatorName: "Solara AI",
+    iconUrl: "https://app.solaraai.com/solara-connector-icon-512.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-edit", text: "Turn the recording at this link into a captioned short video and show me the edit." },
+      { id: "prompt-styles", text: "Which video styles does Solara AI have?" },
+      { id: "prompt-calendar", text: "What's on my Solara AI posting calendar this week?" },
+    ],
+    apps: [
+      {
+        id: "app-solaraai-mcp",
+        name: "Solara AI",
+        description: "Video edits, exports and post requests, over Solara AI's MCP server with browser sign-in.",
+        iconUrl: "https://app.solaraai.com/solara-connector-icon-512.png",
+        server: {
+          name: "solaraai",
+          transport: "http",
+          url: "https://api.solaraai.com/mcp",
+          auth: [{ id: "solaraai-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://solaraai.com",
+    privacyPolicyUrl: "https://solaraai.com/privacy-policy",
+    termsUrl: "https://solaraai.com/terms-of-service",
     skills: [],
   },
   sonarqube: {

@@ -1365,6 +1365,12 @@
       "detailSha256": "101192feee1ccd70d263c3bab9cbba042dbabcc102dfd915c59d49aec5b32571"
     },
     {
+      "slug": "solaraai",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "a6d77e980b3b4359858d0c81e06a1d3273d8077abd3420805aa5793ee753ca39"
+    },
+    {
       "slug": "sonarqube",
       "version": "1.0.0",
       "featured": false,
