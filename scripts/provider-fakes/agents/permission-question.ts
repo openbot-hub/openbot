@@ -1,0 +1,103 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+
+const MODELS = { availableModels: [{ modelId: "fake", name: "Fake" }], currentModelId: "fake" };
+const PLAN_CHOICES = [
+  {
+    label: "Yes, auto-accept edits",
+    description: "Exit plan mode and implement with accept edits (no permission prompts)",
+  },
+  { label: "Cancel", description: "Stay in plan mode" },
+];
+const PERMISSION_OPTIONS = [
+  { optionId: "allow_once", kind: "allow_once", name: "Allow once" },
+  { optionId: "reject_once", kind: "reject_once", name: "Reject" },
+];
+let sessions = 0;
+let checks = 0;
+
+function promptText(request: AcpRequest): string {
+  return (request.params.prompt ?? [])
+    .map((block) => block.text ?? "")
+    .join("")
+    .replace(/^[\s\S]*<\/openbot-developer-instructions>/u, "")
+    .trim();
+}
+
+async function waitForFlag(name: string): Promise<void> {
+  const flag = join(process.env.FAKE_FLAGS ?? "", name);
+  while (!existsSync(flag)) await new Promise((settle) => setTimeout(settle, 20));
+}
+
+function outcomeOf(reply: unknown): string {
+  if (typeof reply !== "object" || reply === null) return "none";
+  if ("error" in reply) return "error";
+  const outcome = "outcome" in reply ? reply.outcome : null;
+  if (typeof outcome !== "object" || outcome === null) return "none";
+  return "optionId" in outcome && typeof outcome.optionId === "string" ? outcome.optionId : "cancelled";
+}
+
+function planQuestion(sessionId: string, toolCallId: string) {
+  return {
+    sessionId,
+    toolCall: {
+      toolCallId,
+      title: "Exit Plan: Exit plan mode and begin implementation?",
+      kind: "other",
+      status: "pending",
+      rawInput: {
+        question: "Exit plan mode and begin implementation?",
+        options: PLAN_CHOICES.map((choice) => choice.label),
+      },
+    },
+    options: PLAN_CHOICES.map((choice, index) => ({
+      optionId: `option_${index}`,
+      name: `${choice.label}: ${choice.description}`,
+      kind: "allow_once",
+    })),
+  };
+}
+
+function toolPermission(sessionId: string, toolCallId: string) {
+  return {
+    sessionId,
+    toolCall: { toolCallId, title: "Fetch a page", kind: "other", status: "pending", rawInput: {} },
+    options: PERMISSION_OPTIONS,
+  };
+}
+
+serveFakeAcpAgent({
+  initialize: (request, peer) =>
+    peer.reply(request, {
+      protocolVersion: 1,
+      agentInfo: { name: "command-code", version: "1.100.1" },
+      agentCapabilities: { loadSession: true },
+      authMethods: [],
+    }),
+  "session/new": (request, peer) => {
+    sessions += 1;
+    peer.reply(request, { sessionId: `cmd-${process.pid}-${sessions}`, models: MODELS });
+  },
+  "session/prompt": async (request, peer) => {
+    const sessionId = request.params.sessionId ?? "";
+    const mode = promptText(request);
+    checks += 1;
+    const toolCallId = `question-check-${checks}`;
+    const requestId = `question-${checks}`;
+    const answer = peer.ask(
+      "session/request_permission",
+      mode === "permission" ? toolPermission(sessionId, toolCallId) : planQuestion(sessionId, toolCallId),
+      requestId,
+    );
+    logEntry({ event: "asked", text: mode, sessionId });
+    if (mode === "provider cancel") {
+      await waitForFlag(mode);
+      peer.notify("$/cancel_request", { requestId });
+    }
+    const outcome = outcomeOf(await answer);
+    logEntry({ event: "outcome", text: mode, outcome });
+    peer.say(sessionId, `${mode}: ${outcome}`);
+    peer.reply(request, { stopReason: "end_turn" });
+  },
+});

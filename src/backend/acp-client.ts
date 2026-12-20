@@ -59,6 +59,7 @@ import {
   type AcpRetryNotice,
   PARTIAL_LIST_RECHECK_MS,
 } from "./acp-flavor";
+import { acpPermissionQuestion } from "./acp-permission-question";
 import {
   foldAcpSubagentTool,
   foldOpenCodeChildUpdate,
@@ -5869,7 +5870,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           ? "file-change"
           : "permissions";
     const namedToolCall = { ...toolCall, title: toolCall.title ?? turn?.toolNames.get(toolCallId) ?? null };
+    const question = acpPermissionQuestion(namedToolCall, toolKind, params.options);
+    if (question && !question.question) return { outcome: { outcome: "cancelled" } };
     if (
+      !question &&
       thread &&
       turn &&
       !turn.stopped &&
@@ -5905,18 +5909,22 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       turn,
       this.#serverRequests
         .call(
-          `item/${kind === "command" ? "commandExecution" : kind === "file-change" ? "fileChange" : "permissions"}/requestApproval`,
-          {
-            threadId: params.sessionId,
-            turnId,
-            command: toolKind === "execute" ? printableInput(toolCall.rawInput) : (mcpCall?.input ?? null),
-            reason: mcpCall?.reason ?? toolCall.title ?? null,
-            ...(mcpCall ? { appTool: mcpCall.appTool } : {}),
-            permissions: requestedPermissions,
-            grantRoot: filePaths.length === 1 ? filePaths[0] : null,
-            ...(filePaths.length > 0 ? { filePaths } : {}),
-            ...(this.options.confine && toolKind !== "move" ? { confinedWritePaths: filePaths } : {}),
-          },
+          question
+            ? "item/tool/requestUserInput"
+            : `item/${kind === "command" ? "commandExecution" : kind === "file-change" ? "fileChange" : "permissions"}/requestApproval`,
+          question?.question
+            ? { threadId: params.sessionId, turnId, questions: [question.question] }
+            : {
+                threadId: params.sessionId,
+                turnId,
+                command: toolKind === "execute" ? printableInput(toolCall.rawInput) : (mcpCall?.input ?? null),
+                reason: mcpCall?.reason ?? toolCall.title ?? null,
+                ...(mcpCall ? { appTool: mcpCall.appTool } : {}),
+                permissions: requestedPermissions,
+                grantRoot: filePaths.length === 1 ? filePaths[0] : null,
+                ...(filePaths.length > 0 ? { filePaths } : {}),
+                ...(this.options.confine && toolKind !== "move" ? { confinedWritePaths: filePaths } : {}),
+              },
           turn ? AbortSignal.any([turn.stop.signal, stoppedWaiting.signal]) : stoppedWaiting.signal,
         )
         .pipe(
@@ -5938,6 +5946,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const { result } = answer;
     if (answer.turnEnded || (result === null && stoppedWaiting.signal.aborted))
       return { outcome: { outcome: "cancelled" } };
+    if (question) {
+      const optionId = question.optionId(result);
+      return optionId ? { outcome: { outcome: "selected", optionId } } : { outcome: { outcome: "cancelled" } };
+    }
     const accepted =
       isRecord(result) &&
       (result.decision === "accept" ||
