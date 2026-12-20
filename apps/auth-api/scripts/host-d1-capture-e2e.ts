@@ -487,8 +487,8 @@ try {
   const cutSetWithoutHost = [...truthAddBackCuts({ TRUTH_ADD_BACK_CUTS: productionCutsWithoutHost })].sort();
   const compareCutSet = [...truthAddBackCuts({ TRUTH_ADD_BACK_CUTS: compareCuts })].sort();
   check(
-    "the host-d1-read member of the production TRUTH_ADD_BACK_CUTS and the host-d1-compare member add no add-back cut",
-    productionCuts.split(",").includes("host-d1-read") &&
+    "the host-d1-write member of the production TRUTH_ADD_BACK_CUTS and the host-d1-compare member add no add-back cut",
+    productionCuts.split(",").includes("host-d1-write") &&
       !productionCuts.split(",").includes("host-d1-compare") &&
       productionCutSet.length === 17 &&
       sameList(productionCutSet, cutSetWithoutHost) &&
@@ -509,7 +509,7 @@ try {
       hostD1Mode({ HOST_DB: hosts, HOST_D1_MODE: "write" }) === "write" &&
       hostD1Mode({ HOST_DB: hosts, HOST_D1_MODE: "write", TRUTH_ADD_BACK_CUTS: productionCuts }) === "write" &&
       hostD1Mode({ HOST_DB: hosts, HOST_D1_MODE: "read", TRUTH_ADD_BACK_CUTS: "host-d1-write" }) === "read" &&
-      hostD1Mode({ HOST_DB: hosts, TRUTH_ADD_BACK_CUTS: productionCuts }) === "read" &&
+      hostD1Mode({ HOST_DB: hosts, TRUTH_ADD_BACK_CUTS: productionCuts }) === "write" &&
       hostD1Mode({ TRUTH_ADD_BACK_CUTS: "host-d1-write" }) === "off" &&
       hostD1Mode({ TRUTH_ADD_BACK_CUTS: productionCuts }) === "off" &&
       hostD1Mode({ TRUTH_ADD_BACK_CUTS: compareCuts }) === "off" &&
@@ -825,7 +825,7 @@ try {
     { afterRetry, failedCounts },
   );
 
-  const readCuts = productionCuts;
+  const readCuts = `${productionCutsWithoutHost},host-d1-read`;
   const readBindings = (database: D1Database) => ({
     DB: main,
     HOST_DB: database,
@@ -845,7 +845,7 @@ try {
   const read = readBindings(countingD1(hosts, readCalls));
   const readSampled = hostD1Main(read);
   check(
-    "the production cuts with host-d1-read select read, and the request path gets one sampled main D1 handle for each isolate",
+    "the production cuts with host-d1-read in place of host-d1-write select read, and the request path gets one sampled main D1 handle for each isolate",
     hostD1Mode(read) === "read" && readSampled !== main && hostD1Main(read) === readSampled,
   );
   const stale = await settledHandle(read);

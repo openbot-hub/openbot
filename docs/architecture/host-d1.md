@@ -1,7 +1,11 @@
 # Host D1
 
-Status: production selects the mode `read` with the member `host-d1-read` of
-`TRUTH_ADD_BACK_CUTS` (see [Mode](#mode)). The cron keeps the capture on the main D1 on, copies the
+Status: production selects the mode `write` with the member `host-d1-write` of
+`TRUTH_ADD_BACK_CUTS` (see [Mode](#mode)), from the first deploy after 2026-12-20 (developer
+approval, 2026-12-20, after 7 days of compares with 0 differences in 1,093,189). In `write` the
+cron flips `host_d1_state.truth` to `host`, and `openbot-hosts` becomes the source of truth for the
+host tables (see [Dual write](#dual-write)). The text below describes the mode `read` that
+production ran before the switch. The cron keeps the capture on the main D1 on, copies the
 captured changes to `openbot-hosts` and compares sampled reads (see [Compare](#compare)). The
 display reads that can be 3 minutes old go to `HOST_DB` while the copy is synced (see [Read](#read)).
 `env.test` and `env.preview` set `HOST_D1_MODE` to `off`. Each request has a D1 session for
@@ -188,7 +192,7 @@ migrations to a local main D1 and a local `openbot-hosts`, and writes
   - `shadow` with no `HOST_DB`.
 - `truthAddBackCuts` gives the same 16 cuts for the production `TRUTH_ADD_BACK_CUTS` (read from
   `wrangler.jsonc`) with and without `host-d1-compare`, and with `host-d1-read` in place of it. The
-  production value does not have `host-d1-read`.
+  production value has `host-d1-write`.
 - `HOST_D1_MODE` takes precedence over `TRUTH_ADD_BACK_CUTS`. An empty `HOST_D1_MODE` uses
   `TRUTH_ADD_BACK_CUTS`. `HOST_D1_MODE` `read` selects `read`, also with the production cuts, and
   `HOST_D1_MODE` `compare` with `host-d1-read` selects `compare`. `host-d1-read` with no `HOST_DB`
@@ -208,7 +212,7 @@ migrations to a local main D1 and a local `openbot-hosts`, and writes
   The request path still reads the main D1 row, and the truth stays `main`.
 - `checkHostD1` (`api:host-d1:check`) on the local databases shows truth `main`, the capture on, 23
   tables backfilled, `settled` true, and `same` false with 1 difference.
-- The production cuts with `host-d1-read` in place of `host-d1-compare` select `read`. The request
+- The production cuts with `host-d1-read` in place of `host-d1-write` select `read`. The request
   path gets one sampled main D1 handle for each isolate.
 - In `read`, while `synced_at` is older than 3 minutes, `hostD1DisplayReads` gives the main D1
   handle, after 1 state read on `HOST_DB`.
@@ -294,7 +298,7 @@ databases (`d1SplitMode`), and the host split accepts these values:
 | `read` | As `compare`. Also, while the copy is settled for the current epoch, the display reads that can be 3 minutes old (`hostD1DisplayReads`) go to `HOST_DB` through the request session. If `host_d1_state.truth` is still `host` (during a rollback from `write`), requests keep using `HOST_DB` until the cron completes rollback to `main`. |
 | `write` | The cron fences `main`, drains pending changes, verifies aggregates and flips `host_d1_state.truth` to `host` with `reverse = 1`. Requests and Durable Objects resolve `host_d1_state.truth` via `withHostD1Truth` (2 s TTL during transitions, 60 s TTL when settled, invalidated immediately on `host_d1_moved` with body-cloned retry on `fetch`). |
 
-Unknown values run as `off`. `bun run test:host-d1-dual-write` (`apps/auth-api/scripts/host-d1-dual-write-e2e.ts`) verifies pre-cutover safety, `tickHostD1` cutover, in-flight `host_d1_moved` retry (including caught 500s), settled 60 s caching, `AccountLive` dynamic truth rebuild, pre-rollback safety, `tickHostD1` rollback, in-flight rollback retry and unreachable-`HOST_DB` fallback rules. Production remains at `host-d1-read` until the developer approves the `write` switch.
+Unknown values run as `off`. `bun run test:host-d1-dual-write` (`apps/auth-api/scripts/host-d1-dual-write-e2e.ts`) verifies pre-cutover safety, `tickHostD1` cutover, in-flight `host_d1_moved` retry (including caught 500s), settled 60 s caching, `AccountLive` dynamic truth rebuild, pre-rollback safety, `tickHostD1` rollback, in-flight rollback retry and unreachable-`HOST_DB` fallback rules. Production runs `host-d1-write` from the first deploy after 2026-12-20 (developer approval).
 
 #### Why `TRUTH_ADD_BACK_CUTS`
 
@@ -311,7 +315,8 @@ The value `on` turns on all cuts but selects no host mode, so `on` cannot start 
 `HOST_D1_MODE` stays the first choice, so the test and preview Workers stay `off`, and a later step
 can use `HOST_D1_MODE` in production when a text binding is free.
 
-Rollback: set `host-d1-compare` in place of `host-d1-read` and deploy. Then no request reads
+Rollback from `write`: set `host-d1-read` in place of `host-d1-write` and deploy (see
+[Switch](#switch)). Rollback from `read`: set `host-d1-compare` in place of `host-d1-read` and deploy. Then no request reads
 `HOST_DB`, and the compare continues. To stop the compare, set `host-d1-shadow` and deploy. The capture stays on, so the
 copy keeps its epoch and no backfill starts again. To stop the copy, remove the `host-d1-*` member
 and deploy. The next cron run turns the capture off and clears the outbox. `HOST_DB` keeps its copy.
@@ -1220,7 +1225,8 @@ rows of `host_auth_events` at the same age as `remote_auth_events`
 `hostD1WriteTruth(bindings)` (`host-d1.ts`) returns `primaryD1(HOST_DB)` when `hostD1Mode` is `read`
 or `write` and the resolved `host_d1_state.truth` (from `withHostD1Truth` or `truthCache`) is `host`
 (or when called outside a truth scope in `write` mode in direct unit tests). Else it gives `null`.
-No `wrangler.jsonc` and no `.env` file enables `write` yet.
+The production `wrangler.jsonc` enables `write` (member `host-d1-write`); `env.test` and
+`env.preview` stay `off`.
 
 `hostD1Rows(bindings)` gives `hostD1WriteTruth(bindings) ?? hostD1(bindings)`. With the gate off,
 it gives the same `DB` object as `hostD1`, so each call site sends the same SQL to the same database.
@@ -1860,9 +1866,8 @@ Each step is a separate PR. Each production switch needs the developer's approva
      and to `pruneDeliveredHostAuthEvents` behind the [Write gate](#write-gate). The gate also gives
      `HOST_DB` to `RemoteControlPlane`, to `HostState` and to `HostCopySink`, see
      [RemoteControlPlane in `write` mode](#remotecontrolplane-in-write-mode). Test:
-     `test:host-d1-write-rcp-wiring`. Not done: the blockers that are still open in
-     [Blockers for `write` mode](#blockers-for-write-mode), and the sweep for the account session
-     revoke.
+     `test:host-d1-write-rcp-wiring`. The blockers in [Blockers for `write` mode](#blockers-for-write-mode) and the
+     [Sweep](#sweep) for the account session revoke are done.
    - Main guard writes for `hosted-server-service.ts`, `requestPlanMove`,
      `issueTransferredOwnerSession` and `startSession`: done, see
      [Main guard writes in `write` mode](#main-guard-writes-in-write-mode). Test:
@@ -1873,8 +1878,10 @@ Each step is a separate PR. Each production switch needs the developer's approva
    on 2026-12-15, `api:host-d1:check` showed 23 of 23 tables backfilled, a settled copy and 0
    differences in 107,954 compares.
 7. Mode `write`, as in [Apps D1](apps-d1.md#modes): the truth move. It removes the copy lag, so the
-   host reads of `hostD1` can move to `HOST_DB` with it. It needs a plan for each of the
-   [Kept writes](#kept-writes) first.
+   host reads of `hostD1` can move to `HOST_DB` with it. Production runs it from the first deploy
+   after 2026-12-20 (developer approval). Before the switch, `host_d1_compare_counts` showed
+   1,093,189 same and 0 different reads from 2026-12-14 to 2026-12-20, and
+   `host_d1_compare_differences` was empty.
 
 ## Not confirmed
 
