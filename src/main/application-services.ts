@@ -53,6 +53,7 @@ import {
   latestTurnAnswer,
   type SidebarPin,
   sidebarPinKey,
+  withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
 import { decodeRecord, requiredString } from "@openbot/contracts/ipc-decoding";
 import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
@@ -3251,7 +3252,7 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.openbotMcp, "the OpenBot MCP server", () => Effect.runPromise(openbotMcp.stop()));
   const automation = new AutomationServer({
     root: store.automationRoot,
-    listAgents: () => service.listAgents(),
+    listAgents: () => withoutWorkflowBuilder(service.listAgents()),
     agentDefaults: () => agentDefaults.get(),
     agentModels: (choice) => service.agentModels(choice),
     poolModel: (provider, model) => service.poolModel(provider, model),
