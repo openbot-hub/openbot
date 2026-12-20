@@ -232,6 +232,8 @@ export const messages = {
   "error.agent.creditMediaDeclined":
     "De gebruiker heeft deze generatie niet toegestaan. Er zijn geen credits gebruikt.",
   "error.agent.creditMediaNotSaved": "Het bestand is gemaakt, maar OpenBot kon het niet in de chat opslaan.",
+  "error.agent.creditVideoAlwaysSound":
+    "{model} voegt altijd geluid toe en kan dus geen video zonder geluid maken. Er zijn geen credits gebruikt. Kies een model met een geluidsinstelling.",
   "error.agent.mcpServerDeclined":
     "De gebruiker heeft deze wijziging van de MCP-server niet toegestaan. Er is niets gewijzigd.",
   "error.agent.mcpToolDeclined": "De gebruiker heeft deze MCP-toolaanroep niet toegestaan. De tool is niet uitgevoerd.",

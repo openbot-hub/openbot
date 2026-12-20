@@ -219,6 +219,8 @@ export const messages = {
     "Użytkownik nie zezwolił na to przechwycenie ekranu. Nic nie zostało przechwycone.",
   "error.agent.creditMediaDeclined": "Użytkownik nie zezwolił na to generowanie. Nie wydano żadnych kredytów.",
   "error.agent.creditMediaNotSaved": "Plik został utworzony, ale OpenBot nie mógł zapisać go w czacie.",
+  "error.agent.creditVideoAlwaysSound":
+    "{model} zawsze dodaje dźwięk, więc nie może utworzyć filmu bez dźwięku. Nie wydano żadnych kredytów. Wybierz model z ustawieniem dźwięku.",
   "error.agent.mcpToolDeclined":
     "Użytkownik nie zezwolił na to wywołanie narzędzia MCP. Narzędzie nie zostało uruchomione.",
   "error.agent.screenCaptureWindowMissing":

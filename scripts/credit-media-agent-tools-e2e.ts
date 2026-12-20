@@ -535,6 +535,78 @@ async function flow() {
     { request: silent.submitted?.request, approvals: silent.approvals },
   );
 
+  catalogModels = [
+    model({ id: "video-loud", kind: "video", durations: [5], defaultDuration: 5, alwaysSound: true }),
+    ...MODELS,
+  ];
+  activeWorkflows = new CreditMediaWorkflows({
+    gateway,
+    warn: () => undefined,
+    creditsChanged: () => {
+      creditsChanges += 1;
+    },
+  });
+  const loudList = await call("list_media_models", { kind: "video" });
+  check(
+    "the model list shows a model that always adds sound",
+    loudList.data?.models?.some((listed) => listed.name === "video-loud" && listed.alwaysSound === true) === true,
+    loudList.data?.models,
+  );
+  const loudSilent = await call("generate_video", { prompt: "Quiet waves", model: "video-loud", audio: false });
+  check(
+    "a silent video on a model that always adds sound is refused before credits are spent",
+    !loudSilent.result.success &&
+      loudSilent.error === sourceText("error.agent.creditVideoAlwaysSound", { model: "video-loud" }) &&
+      loudSilent.submitted === undefined &&
+      loudSilent.approvals.length === 0 &&
+      loudSilent.creditsChanges === 0 &&
+      loudSilent.reports[0]?.outcome === "invalid",
+    { text: loudSilent.text, reports: loudSilent.reports },
+  );
+  const loudDefault = await call("generate_video", { prompt: "Quiet waves", duration: 8, audio: false });
+  check(
+    "a silent video with no model named skips a model that always adds sound",
+    loudDefault.result.success &&
+      loudDefault.submitted?.request.model === "video-both" &&
+      loudDefault.submitted.request.audio === false,
+    { text: loudDefault.text, request: loudDefault.submitted?.request },
+  );
+  const loudApproval = await call("generate_video", {
+    prompt: "Quiet waves at night",
+    duration: 8,
+    resolution: "1080p",
+    audio: false,
+  });
+  const offered = loudApproval.offers[0]?.models.map((offer) => offer.id) ?? [];
+  check(
+    "the approval of a silent video does not offer a model that always adds sound",
+    loudApproval.approvals.length === 1 && offered.includes("video-both") && !offered.includes("video-loud"),
+    { offered },
+  );
+  catalogModels = [model({ id: "video-loud", kind: "video", durations: [5], defaultDuration: 5, alwaysSound: true })];
+  activeWorkflows = new CreditMediaWorkflows({ gateway, warn: () => undefined, creditsChanged: () => undefined });
+  const onlyLoud = await call("generate_video", { prompt: "Quiet road", audio: false });
+  check(
+    "a silent video with only models that always add sound gives the always-sound refusal",
+    !onlyLoud.result.success &&
+      onlyLoud.error === sourceText("error.agent.creditVideoAlwaysSound", { model: "video-loud" }) &&
+      onlyLoud.submitted === undefined,
+    { text: onlyLoud.text },
+  );
+  catalogModels = [
+    model({ id: "video-loud", kind: "video", durations: [5], defaultDuration: 5, alwaysSound: true }),
+    ...MODELS,
+  ];
+  activeWorkflows = new CreditMediaWorkflows({ gateway, warn: () => undefined, creditsChanged: () => undefined });
+  const loudSound = await call("generate_video", { prompt: "Waves", model: "video-loud" });
+  check(
+    "a video with sound on a model that always adds sound still runs",
+    loudSound.result.success && loudSound.submitted?.request.model === "video-loud",
+    { text: loudSound.text, request: loudSound.submitted?.request },
+  );
+  catalogModels = MODELS;
+  activeWorkflows = workflows;
+
   const tooExpensive = await call("generate_video", { prompt: "Waves", duration: 8, resolution: "1080p" });
   check(
     "a price above the balance holds the call with the cost and the balance, and a skip charges nothing",

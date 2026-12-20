@@ -236,6 +236,8 @@ export const messages = {
     "L'utente non ha permesso questa acquisizione dello schermo. Non è stato acquisito nulla.",
   "error.agent.creditMediaDeclined": "L’utente non ha consentito questa generazione. Nessun credito è stato speso.",
   "error.agent.creditMediaNotSaved": "Il file è stato creato, ma OpenBot non è riuscito a salvarlo nella chat.",
+  "error.agent.creditVideoAlwaysSound":
+    "{model} aggiunge sempre l’audio, quindi non può creare un video senza audio. Nessun credito è stato speso. Scegli un modello con un’impostazione dell’audio.",
   "error.agent.mcpToolDeclined":
     "L'utente non ha permesso questa chiamata allo strumento MCP. Lo strumento non è stato eseguito.",
   "error.agent.screenCaptureWindowMissing":

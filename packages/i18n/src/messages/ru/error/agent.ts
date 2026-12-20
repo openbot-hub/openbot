@@ -218,6 +218,8 @@ export const messages = {
   "error.agent.screenCaptureDeclined": "Пользователь не разрешил этот снимок экрана. Ничего не снято.",
   "error.agent.creditMediaDeclined": "Пользователь не разрешил эту генерацию. Кредиты не списаны.",
   "error.agent.creditMediaNotSaved": "Файл создан, но OpenBot не смог сохранить его в чате.",
+  "error.agent.creditVideoAlwaysSound":
+    "{model} всегда добавляет звук, поэтому не может создать видео без звука. Кредиты не списаны. Выберите модель с настройкой звука.",
   "error.agent.mcpToolDeclined": "Пользователь не разрешил этот вызов инструмента MCP. Инструмент не был запущен.",
   "error.agent.screenCaptureWindowMissing":
     "Это окно сейчас не открыто. Вызовите list_capture_sources, чтобы получить текущие ID окон.",

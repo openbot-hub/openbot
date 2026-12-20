@@ -233,6 +233,8 @@ export const messages = {
     "ユーザーはこの画面キャプチャを許可しませんでした。何もキャプチャされていません。",
   "error.agent.creditMediaDeclined": "ユーザーはこの生成を許可しませんでした。クレジットは使われていません。",
   "error.agent.creditMediaNotSaved": "ファイルは作成されましたが、OpenBot はチャットに保存できませんでした。",
+  "error.agent.creditVideoAlwaysSound":
+    "{model} は常に音声を付けるため、音声なしの動画を作成できません。クレジットは使われていません。音声の設定があるモデルを選んでください。",
   "error.agent.mcpToolDeclined":
     "ユーザーはこの MCP ツールの呼び出しを許可しませんでした。ツールは実行されていません。",
   "error.agent.screenCaptureWindowMissing":

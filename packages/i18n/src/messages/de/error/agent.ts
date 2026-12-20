@@ -247,6 +247,8 @@ export const messages = {
   "error.agent.creditMediaDeclined":
     "Der Benutzer hat diese Erstellung nicht erlaubt. Es wurden keine Credits verbraucht.",
   "error.agent.creditMediaNotSaved": "Die Datei wurde erstellt, aber OpenBot konnte sie nicht im Chat speichern.",
+  "error.agent.creditVideoAlwaysSound":
+    "{model} fügt immer Ton hinzu und kann daher kein Video ohne Ton erstellen. Es wurden keine Credits verbraucht. Wähle ein Modell mit einer Ton-Einstellung.",
   "error.agent.mcpToolDeclined":
     "Der Benutzer hat diesen MCP-Toolaufruf nicht erlaubt. Das Tool wurde nicht ausgeführt.",
   "error.agent.screenCaptureWindowMissing":

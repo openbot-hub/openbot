@@ -81,6 +81,7 @@ export interface CreditMediaModel {
   promptRequired: boolean;
   prices: readonly CreditMediaPrice[];
   welcome?: true;
+  alwaysSound?: true;
 }
 
 export interface CreditMediaUnavailableModel {
@@ -332,6 +333,7 @@ export function parseCreditMediaModel(value: unknown): CreditMediaModel | null {
     prices,
   };
   if (value.welcome === true) model.welcome = true;
+  if (value.alwaysSound === true && !value.audio) model.alwaysSound = true;
   return model;
 }
 

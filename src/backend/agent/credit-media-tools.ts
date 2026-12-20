@@ -300,6 +300,7 @@ function listedModel(model: CreditMediaModel) {
           firstFrame: model.frames >= 1,
           lastFrame: model.frames >= 2,
           audio: model.audio,
+          ...(model.alwaysSound ? { alwaysSound: true } : {}),
         }
       : {}),
     referencePictures: model.references,
@@ -344,7 +345,7 @@ function requestProblemText(model: CreditMediaModel, problem: CreditMediaRequest
     case "prompt":
       return "prompt is required for this model.";
     case "audio":
-      return `${model.id} makes no sound.`;
+      return `${model.id} has no sound setting.`;
     case "count":
     case "model":
       return `${model.id} cannot make this request.`;
@@ -367,18 +368,23 @@ function extensionOf(mimeType: string): string {
   );
 }
 
+function ignoresSilence(model: CreditMediaModel, args: JobArguments): boolean {
+  return args.audio === false && model.alwaysSound === true;
+}
+
 function chosenModel(
   ofKind: readonly CreditMediaModel[],
-  requested: string | undefined,
+  args: JobArguments,
   defaultModels: readonly string[],
   inputs: Inputs,
 ): CreditMediaModel | undefined {
-  if (requested !== undefined) return ofKind.find((candidate) => candidate.id === requested);
+  if (args.model !== undefined) return ofKind.find((candidate) => candidate.id === args.model);
+  const fits = (candidate: CreditMediaModel) => takesInputs(candidate, inputs) && !ignoresSilence(candidate, args);
   for (const id of defaultModels) {
     const preferred = ofKind.find((candidate) => candidate.id === id);
-    if (preferred && takesInputs(preferred, inputs)) return preferred;
+    if (preferred && fits(preferred)) return preferred;
   }
-  return ofKind.find((candidate) => takesInputs(candidate, inputs));
+  return ofKind.find(fits) ?? ofKind.find((candidate) => takesInputs(candidate, inputs));
 }
 
 function plannedJob(
@@ -390,13 +396,15 @@ function plannedJob(
 ): PlannedJob | string {
   const ofKind = models.filter((model) => model.kind === kind);
   if (ofKind.length === 0) return `No ${kind} model is available now. Try again later.`;
-  const model = chosenModel(ofKind, args.model, defaultModels, inputs);
+  const model = chosenModel(ofKind, args, defaultModels, inputs);
   if (!model)
     return args.model === undefined
       ? `No ${kind} model takes these pictures. Call ${LIST_MEDIA_MODELS_TOOL}.`
       : `${args.model} is not a ${kind} model. Call ${LIST_MEDIA_MODELS_TOOL} for the model ids.`;
   const problem = inputProblem(model, inputs);
   if (problem) return problem;
+  if (ignoresSilence(model, args))
+    return sourceText("error.agent.creditVideoAlwaysSound", { model: listedModel(model).name });
   const job: Omit<CreditMediaJobRequest, "jobId"> = {
     model: model.id,
     prompt: args.prompt,
@@ -501,11 +509,16 @@ function approvalOffer(
   models: readonly CreditMediaModel[],
   kind: CreditMediaGenerationKind,
   planned: PlannedJob,
+  args: JobArguments,
   defaultModels: readonly string[],
   balance: CreditMediaBalance | null,
 ): MediaApprovalOffer {
   const others = models.filter(
-    (model) => model.kind === kind && model.id !== planned.model.id && inputProblem(model, planned.inputs) === null,
+    (model) =>
+      model.kind === kind &&
+      model.id !== planned.model.id &&
+      inputProblem(model, planned.inputs) === null &&
+      !ignoresSilence(model, args),
   );
   const offered = [planned.model, ...others].slice(0, MEDIA_APPROVAL_MODEL_LIMIT);
   return {
@@ -520,14 +533,15 @@ function approvalOffer(
   };
 }
 
-function argumentsOf(prompt: string, choice: MediaApprovalChoice): JobArguments {
+function argumentsOf(prompt: string, choice: MediaApprovalChoice, models: readonly CreditMediaModel[]): JobArguments {
+  const switchable = models.some((model) => model.id === choice.model && model.audio);
   return {
     prompt,
     model: choice.model,
     ...(choice.aspect === null ? {} : { aspect: choice.aspect }),
     ...(choice.resolution === null ? {} : { resolution: choice.resolution }),
     ...(choice.duration === null ? {} : { duration: choice.duration }),
-    audio: choice.audio,
+    ...(switchable ? { audio: choice.audio } : {}),
   };
 }
 
@@ -745,7 +759,7 @@ export class CreditMediaTools {
           ? sourceText("status.agent.creditImageApproval", { model: name, credits: first.cost })
           : sourceText("status.agent.creditVideoApproval", { model: name, credits: first.cost });
       const balance = yield* paying.balance();
-      const approval = yield* call.approve(reason, approvalOffer(models, kind, first, defaultModels, balance));
+      const approval = yield* call.approve(reason, approvalOffer(models, kind, first, args, defaultModels, balance));
       run.facts.approval = {
         accepted: approval.accepted,
         via: approval.via,
@@ -756,7 +770,13 @@ export class CreditMediaTools {
         return failure(sourceText("error.agent.creditMediaDeclined"));
       }
       if (approval.choice) {
-        const chosen = plannedJob(models, kind, argumentsOf(args.prompt, approval.choice), inputs, defaultModels);
+        const chosen = plannedJob(
+          models,
+          kind,
+          argumentsOf(args.prompt, approval.choice, models),
+          inputs,
+          defaultModels,
+        );
         if (typeof chosen === "string") {
           run.facts.outcome = "invalid";
           return failure(chosen);

@@ -188,6 +188,8 @@ export const messages = {
   "error.agent.screenCaptureDeclined": "用户没有允许此次屏幕截取。未截取任何内容。",
   "error.agent.creditMediaDeclined": "用户未允许此次生成。未花费任何积分。",
   "error.agent.creditMediaNotSaved": "文件已生成，但 OpenBot 无法将其保存到聊天中。",
+  "error.agent.creditVideoAlwaysSound":
+    "{model} 总是会添加声音，因此无法生成无声音的视频。未花费任何积分。选择有声音设置的模型。",
   "error.agent.mcpServerDeclined": "用户没有允许此次 MCP 服务器更改。未做任何更改。",
   "error.agent.mcpToolDeclined": "用户未允许这次 MCP 工具调用，工具没有运行。",
   "error.agent.mcpServerNotSaved": "MCP 服务器没有响应，因此未保存。{error}",
