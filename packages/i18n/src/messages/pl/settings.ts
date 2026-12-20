@@ -915,7 +915,7 @@ export const messages = {
   "settings.voice.language.automatic": "Automatycznie",
   "settings.voice.pause.title": "Pauza przed wysłaniem",
   "settings.voice.pause.description":
-    "W rozmowie głosowej OpenBot wysyła Twoje słowa, gdy przestaniesz mówić na tak długo. Wybierz dłuższą pauzę, jeśli mówisz wolno lub zatrzymujesz się, by pomyśleć. Głos na żywo Codex sam rozpoznaje koniec.",
+    "W rozmowie głosowej OpenBot wysyła Twoje słowa, gdy przestaniesz mówić na tak długo. Wybierz dłuższą pauzę, jeśli mówisz wolno lub zatrzymujesz się, by pomyśleć. Głos na żywo GPT sam rozpoznaje koniec.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Własna",
   "settings.voice.pause.range": "Wpisz czas od {min} do {max} sekund.",
@@ -940,11 +940,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Czytaj odpowiedzi na głos",
   "settings.voice.speech.readReplies.description":
     "Gdy dyktujesz wiadomość, odpowiedź jest czytana na głos. Aby ją zatrzymać, zacznij dyktować ponownie.",
-  "settings.voice.speech.codexLive.title": "Głos na żywo Codex",
+  "settings.voice.speech.codexLive.title": "Głos na żywo GPT",
   "settings.voice.speech.codexLive.description":
-    "Rozmowy głosowe z każdym agentem używają głosu na żywo OpenAI z Twoim logowaniem Codex. Twój głos, Twoje prośby i odpowiedzi agenta trafiają do OpenAI.",
+    "Rozmowy głosowe z każdym agentem używają głosu na żywo OpenAI z Twoim logowaniem ChatGPT. Twój głos, Twoje prośby i odpowiedzi agenta trafiają do OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Rozmowy głosowe z każdym agentem używają głosu na żywo OpenAI z logowaniem Codex serwera. Twój głos, Twoje prośby i odpowiedzi agenta trafiają do OpenAI.",
+    "Rozmowy głosowe z każdym agentem używają głosu na żywo OpenAI z logowaniem ChatGPT serwera. Twój głos, Twoje prośby i odpowiedzi agenta trafiają do OpenAI.",
   "settings.voice.geminiLive.title": "Głos na żywo Gemini",
   "settings.voice.geminiLive.description":
     "Rozmowy głosowe z każdym agentem używają Gemini 4 Live z Twoim kluczem API Gemini. Twój głos, Twoje prośby i odpowiedzi agenta trafiają do Google.",

@@ -125,6 +125,13 @@ export const messages = {
   "composer.voice.languageNotice":
     "O ditado detecta sozinho o idioma, entre 25 idiomas europeus como o inglês. Para outro idioma, ou quando suas palavras saem no idioma errado, use um modelo maior ({size}). O texto então aparece depois que você para.",
   "composer.voice.languageNotice.action": "Falo outro idioma",
+  "composer.voice.gptLiveNotice":
+    "Esta conversa por voz usa a voz deste computador. A voz ao vivo do GPT pode falar com você em tempo real com a sua sessão do ChatGPT. A sua voz, os seus pedidos e as respostas do agente vão então para a OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "A voz ao vivo do GPT está desativada. Ela fala com você em tempo real com a sessão do ChatGPT do servidor. A sua voz, os seus pedidos e as respostas do agente vão para a OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Usar a voz ao vivo do GPT",
+  "composer.voice.gptLiveNotice.saved":
+    "A voz ao vivo do GPT está ativada. Ela começa na sua próxima conversa por voz.",
   "composer.send.saveQueued": "Salvar a mensagem da fila",
   "composer.send.voice": "Enviar a mensagem de voz",
   "composer.send.message": "Enviar a mensagem",

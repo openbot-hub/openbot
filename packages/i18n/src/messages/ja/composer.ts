@@ -122,6 +122,12 @@ export const messages = {
   "composer.voice.languageNotice":
     "音声入力は英語など 25 のヨーロッパ言語から言語を自動で判別します。ほかの言語の場合や、違う言語で書かれる場合は、大きなモデル（{size}）を使ってください。その場合、テキストは停止後に表示されます。",
   "composer.voice.languageNotice.action": "別の言語を話す",
+  "composer.voice.gptLiveNotice":
+    "この音声会話はこのコンピューターの音声を使っています。GPT ライブ音声は、ChatGPT のサインインでリアルタイムに会話できます。その場合、音声、依頼、エージェントの返信は OpenAI に送られます。",
+  "composer.voice.gptLiveNotice.server":
+    "GPT ライブ音声はオフです。サーバーの ChatGPT のサインインでリアルタイムに会話します。音声、依頼、エージェントの返信は OpenAI に送られます。",
+  "composer.voice.gptLiveNotice.action": "GPT ライブ音声を使う",
+  "composer.voice.gptLiveNotice.saved": "GPT ライブ音声をオンにしました。次の音声会話から使われます。",
   "composer.send.saveQueued": "キューのメッセージを保存",
   "composer.send.voice": "音声メッセージを送信",
   "composer.send.message": "メッセージを送信",

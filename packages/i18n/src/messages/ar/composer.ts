@@ -124,6 +124,12 @@ export const messages = {
   "composer.voice.languageNotice":
     "يتعرّف الإملاء الصوتي على اللغة بنفسه، في 25 لغة أوروبية مثل الإنجليزية. للغة أخرى، أو عندما يظهر كلامك بلغة خاطئة، استخدم نموذجًا أكبر ({size}). يظهر النص بعد ذلك عندما تتوقف.",
   "composer.voice.languageNotice.action": "أتحدث لغة أخرى",
+  "composer.voice.gptLiveNotice":
+    "تستخدم هذه المحادثة الصوتية صوت هذا الحاسوب. يمكن لصوت GPT المباشر التحدث معك في الوقت الفعلي بتسجيل دخولك إلى ChatGPT. يُرسَل حينها صوتك وطلباتك وردود الوكيل إلى OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "صوت GPT المباشر متوقف. يتحدث معك في الوقت الفعلي بتسجيل دخول الخادم إلى ChatGPT. يُرسَل صوتك وطلباتك وردود الوكيل إلى OpenAI.",
+  "composer.voice.gptLiveNotice.action": "استخدام صوت GPT المباشر",
+  "composer.voice.gptLiveNotice.saved": "صوت GPT المباشر مُشغَّل. يبدأ في محادثتك الصوتية التالية.",
   "composer.send.saveQueued": "حفظ الرسالة في قائمة الانتظار",
   "composer.send.voice": "إرسال رسالة صوتية",
   "composer.send.message": "إرسال الرسالة",

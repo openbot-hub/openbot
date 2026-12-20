@@ -111,6 +111,7 @@ export interface ConversationRuntime {
   sideQuestionThreads?: boolean | undefined;
   dictation?: boolean | undefined;
   liveVoice?: CodexLivePort | undefined;
+  enableLiveVoice?: (() => void) | undefined;
   geminiLive?: GeminiLivePort | undefined;
   skillCatalog?: SkillCatalogCalls | undefined;
   withdrawFeedback?: ((input: { agentId: string; messageId: string }) => Promise<WithdrawFeedbackResult>) | undefined;

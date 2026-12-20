@@ -53,7 +53,9 @@ import { createScopeGuard } from "../../scope-lifetime";
 import { openEmailLink } from "../email/email-link-requests";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { codexLiveAccess } from "../speech/codex-live-access";
+import { speechPort } from "../speech/speech-port";
 import { followDictatedChannelReply } from "../speech/speech-replies";
+import { updateSpeechSettings } from "../speech/speech-speed";
 import { createAttachmentImportSounds } from "./attachment-import-sounds";
 import { createChangeMarkerActions } from "./change-marker-actions";
 import type { ChatSearchMatch } from "./chat-search";
@@ -241,6 +243,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setVoiceStopNotice,
     voiceLanguageChoice,
     setVoiceLanguageChoice,
+    gptLiveVoiceOffer,
+    setGptLiveVoiceOffer,
     markingRead,
     setMarkingRead,
     submitting,
@@ -1394,6 +1398,32 @@ export function createConversationViewScope(props: ConversationProps) {
     );
   };
   const dismissVoiceLanguageNotice = () => setVoiceLanguageChoice(null);
+  const gptLiveVoiceNotice = () => {
+    const offered = gptLiveVoiceOffer();
+    return offered &&
+      offered.agentId === conversationOwnerId(props) &&
+      offered.serverId === (props.server?.id ?? "local")
+      ? offered
+      : null;
+  };
+  const dismissGptLiveVoiceNotice = () => setGptLiveVoiceOffer(null);
+  const turnOnGptLiveVoice = async () => {
+    const offered = gptLiveVoiceOffer();
+    setGptLiveVoiceOffer(null);
+    if (!offered) return;
+    if (offered.startsCall) {
+      props.runtime?.enableLiveVoice?.();
+      controller.voiceSessions.start(offered.agentId);
+      return;
+    }
+    const { t, errorMessage } = currentText();
+    try {
+      await updateSpeechSettings(speechPort().voice, { codexLive: true, geminiLive: false });
+      toast.success(t("composer.voice.gptLiveNotice.saved"));
+    } catch (error) {
+      setConversationError(offered, errorMessage(error, t("settings.voice.saveFailed")));
+    }
+  };
   const chooseOtherVoiceLanguage = async () => {
     const target = voiceLanguageChoice();
     setVoiceLanguageChoice(null);
@@ -3083,7 +3113,8 @@ export function createConversationViewScope(props: ConversationProps) {
       ? !props.runtime
       : !props.runtime ||
         props.runtime.geminiLive !== undefined ||
-        (props.runtime.liveVoice !== undefined && codexLiveAccess(props.agentStatus.providers) !== "signIn");
+        (props.runtime.liveVoice !== undefined && codexLiveAccess(props.agentStatus.providers) !== "signIn") ||
+        (props.runtime.enableLiveVoice !== undefined && codexLiveAccess(props.agentStatus.providers) === "ready");
   function voiceConversationOpen() {
     const ownerId = conversationOwnerId(props);
     return Boolean(ownerId && controller.voiceSessions.active(ownerId));
@@ -3092,7 +3123,19 @@ export function createConversationViewScope(props: ConversationProps) {
     const ownerId = conversationOwnerId(props);
     if (!ownerId) return;
     if (controller.voiceSessions.active(ownerId)) controller.voiceSessions.stop(ownerId);
-    else if (voiceConversationAvailable()) controller.voiceSessions.start(ownerId);
+    else if (!voiceConversationAvailable()) return;
+    else if (liveVoiceOffOnServer())
+      setGptLiveVoiceOffer({
+        agentId: ownerId,
+        serverId: props.server?.id ?? "local",
+        startsCall: true,
+        serverSignIn: true,
+      });
+    else controller.voiceSessions.start(ownerId);
+  }
+  function liveVoiceOffOnServer() {
+    const runtime = props.runtime;
+    return Boolean(runtime?.enableLiveVoice && !runtime.liveVoice && !runtime.geminiLive);
   }
   function endVoiceConversation() {
     const ownerId = conversationOwnerId(props);
@@ -3470,6 +3513,9 @@ export function createConversationViewScope(props: ConversationProps) {
     dismissVoiceStopNotice,
     voiceLanguageNotice,
     dismissVoiceLanguageNotice,
+    gptLiveVoiceNotice,
+    dismissGptLiveVoiceNotice,
+    turnOnGptLiveVoice,
     chooseOtherVoiceLanguage,
     voiceLiveText,
     voicePhase,

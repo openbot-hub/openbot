@@ -115,6 +115,12 @@ export const messages = {
   "composer.voice.languageNotice":
     "การพิมพ์ด้วยเสียงตรวจหาภาษาเองได้ใน 25 ภาษายุโรป เช่น ภาษาอังกฤษ สำหรับภาษาอื่น หรือเมื่อคำพูดของคุณออกมาเป็นภาษาที่ไม่ถูกต้อง ให้ใช้โมเดลที่ใหญ่ขึ้น ({size}) จากนั้นข้อความจะแสดงหลังจากหยุดพูด",
   "composer.voice.languageNotice.action": "ฉันพูดภาษาอื่น",
+  "composer.voice.gptLiveNotice":
+    "บทสนทนาด้วยเสียงนี้ใช้เสียงของคอมพิวเตอร์นี้ เสียงสดของ GPT คุยกับคุณแบบเรียลไทม์ได้ผ่านการลงชื่อเข้าใช้ ChatGPT ของคุณ จากนั้นเสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง OpenAI",
+  "composer.voice.gptLiveNotice.server":
+    "เสียงสดของ GPT ปิดอยู่ เสียงนี้คุยกับคุณแบบเรียลไทม์ผ่านการลงชื่อเข้าใช้ ChatGPT ของเซิร์ฟเวอร์ เสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง OpenAI",
+  "composer.voice.gptLiveNotice.action": "ใช้เสียงสดของ GPT",
+  "composer.voice.gptLiveNotice.saved": "เปิดเสียงสดของ GPT แล้ว จะเริ่มใช้ในบทสนทนาด้วยเสียงครั้งถัดไป",
   "composer.send.saveQueued": "บันทึกข้อความในคิว",
   "composer.send.voice": "ส่งข้อความเสียง",
   "composer.send.message": "ส่งข้อความ",

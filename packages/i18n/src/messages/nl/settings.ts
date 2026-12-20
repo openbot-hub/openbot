@@ -877,7 +877,7 @@ export const messages = {
   "settings.voice.language.automatic": "Automatisch",
   "settings.voice.pause.title": "Pauze voor verzenden",
   "settings.voice.pause.description":
-    "In een spraakgesprek verstuurt OpenBot je woorden als je zo lang niet spreekt. Kies een langere pauze als je langzaam spreekt of stopt om na te denken. Codex live spraak vindt het einde zelf.",
+    "In een spraakgesprek verstuurt OpenBot je woorden als je zo lang niet spreekt. Kies een langere pauze als je langzaam spreekt of stopt om na te denken. GPT live spraak vindt het einde zelf.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Aangepast",
   "settings.voice.pause.range": "Voer een waarde van {min} tot {max} seconden in.",
@@ -902,11 +902,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Lees antwoorden voor",
   "settings.voice.speech.readReplies.description":
     "Als je een bericht dicteert, wordt het antwoord voorgelezen. Dicteer opnieuw om het te stoppen.",
-  "settings.voice.speech.codexLive.title": "Codex live spraak",
+  "settings.voice.speech.codexLive.title": "GPT live spraak",
   "settings.voice.speech.codexLive.description":
-    "Spraakgesprekken met elke agent gebruiken live spraak van OpenAI met je Codex-aanmelding. Je stem, je verzoeken en de antwoorden van de agent gaan naar OpenAI.",
+    "Spraakgesprekken met elke agent gebruiken live spraak van OpenAI met je ChatGPT-aanmelding. Je stem, je verzoeken en de antwoorden van de agent gaan naar OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Spraakgesprekken met elke agent gebruiken live spraak van OpenAI met de Codex-aanmelding van de server. Je stem, je verzoeken en de antwoorden van de agent gaan naar OpenAI.",
+    "Spraakgesprekken met elke agent gebruiken live spraak van OpenAI met de ChatGPT-aanmelding van de server. Je stem, je verzoeken en de antwoorden van de agent gaan naar OpenAI.",
   "settings.voice.geminiLive.title": "Gemini live spraak",
   "settings.voice.geminiLive.description":
     "Spraakgesprekken met elke agent gebruiken Gemini 4 Live met je Gemini API-sleutel. Je stem, je verzoeken en de antwoorden van de agent gaan naar Google.",

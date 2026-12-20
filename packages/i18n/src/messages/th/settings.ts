@@ -821,7 +821,7 @@ export const messages = {
   "settings.voice.language.automatic": "อัตโนมัติ",
   "settings.voice.pause.title": "หยุดชั่วครู่ก่อนส่ง",
   "settings.voice.pause.description":
-    "ในบทสนทนาด้วยเสียง OpenBot จะส่งคำพูดของคุณเมื่อคุณหยุดพูดนานเท่านี้ เลือกช่วงหยุดที่นานขึ้นหากคุณพูดช้าหรือหยุดคิด เสียงสดของ Codex จะตรวจหาจุดจบเอง",
+    "ในบทสนทนาด้วยเสียง OpenBot จะส่งคำพูดของคุณเมื่อคุณหยุดพูดนานเท่านี้ เลือกช่วงหยุดที่นานขึ้นหากคุณพูดช้าหรือหยุดคิด เสียงสดของ GPT จะตรวจหาจุดจบเอง",
   "settings.voice.pause.seconds": "{seconds} วินาที",
   "settings.voice.pause.custom": "กำหนดเอง",
   "settings.voice.pause.range": "ป้อนระยะเวลาตั้งแต่ {min} ถึง {max} วินาที",
@@ -867,11 +867,11 @@ export const messages = {
   "settings.voice.speech.model.description": "อ่านคำตอบออกเสียงบนคอมพิวเตอร์นี้ ใน 31 ภาษา",
   "settings.voice.speech.readReplies.title": "อ่านคำตอบออกเสียง",
   "settings.voice.speech.readReplies.description": "เมื่อคุณพิมพ์ข้อความด้วยเสียง คำตอบจะถูกอ่านออกเสียง พูดอีกครั้งเพื่อหยุด",
-  "settings.voice.speech.codexLive.title": "เสียงสดของ Codex",
+  "settings.voice.speech.codexLive.title": "เสียงสดของ GPT",
   "settings.voice.speech.codexLive.description":
-    "บทสนทนาด้วยเสียงกับเอเจนต์ใดก็ได้จะใช้เสียงสดของ OpenAI ผ่านการลงชื่อเข้าใช้ Codex ของคุณ เสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง OpenAI",
+    "บทสนทนาด้วยเสียงกับเอเจนต์ใดก็ได้จะใช้เสียงสดของ OpenAI ผ่านการลงชื่อเข้าใช้ ChatGPT ของคุณ เสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง OpenAI",
   "settings.voice.speech.codexLive.serverDescription":
-    "บทสนทนาด้วยเสียงกับเอเจนต์ใดก็ได้จะใช้เสียงสดของ OpenAI ผ่านการลงชื่อเข้าใช้ Codex ของเซิร์ฟเวอร์ เสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง OpenAI",
+    "บทสนทนาด้วยเสียงกับเอเจนต์ใดก็ได้จะใช้เสียงสดของ OpenAI ผ่านการลงชื่อเข้าใช้ ChatGPT ของเซิร์ฟเวอร์ เสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง OpenAI",
   "settings.voice.geminiLive.title": "เสียงสดของ Gemini",
   "settings.voice.geminiLive.description":
     "บทสนทนาด้วยเสียงกับเอเจนต์ใดก็ได้จะใช้ Gemini 4 Live ผ่าน Gemini API key ของคุณ เสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง Google",

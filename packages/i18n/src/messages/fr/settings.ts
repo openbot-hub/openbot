@@ -892,7 +892,7 @@ export const messages = {
   "settings.voice.language.automatic": "Automatique",
   "settings.voice.pause.title": "Pause avant l’envoi",
   "settings.voice.pause.description":
-    "Dans une conversation vocale, OpenBot envoie vos mots quand vous arrêtez de parler pendant cette durée. Choisissez une pause plus longue si vous parlez lentement ou vous arrêtez pour réfléchir. La voix en direct Codex détecte la fin elle-même.",
+    "Dans une conversation vocale, OpenBot envoie vos mots quand vous arrêtez de parler pendant cette durée. Choisissez une pause plus longue si vous parlez lentement ou vous arrêtez pour réfléchir. La voix en direct GPT détecte la fin elle-même.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Personnalisée",
   "settings.voice.pause.range": "Saisissez une durée de {min} à {max} secondes.",
@@ -917,11 +917,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Lire les réponses à voix haute",
   "settings.voice.speech.readReplies.description":
     "Quand vous dictez un message, la réponse est lue à voix haute. Dictez à nouveau pour l’arrêter.",
-  "settings.voice.speech.codexLive.title": "Voix en direct Codex",
+  "settings.voice.speech.codexLive.title": "Voix en direct GPT",
   "settings.voice.speech.codexLive.description":
-    "Les conversations vocales avec n’importe quel agent utilisent la voix en direct d’OpenAI avec votre connexion Codex. Votre voix, vos demandes et les réponses de l’agent sont envoyées à OpenAI.",
+    "Les conversations vocales avec n’importe quel agent utilisent la voix en direct d’OpenAI avec votre connexion ChatGPT. Votre voix, vos demandes et les réponses de l’agent sont envoyées à OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Les conversations vocales avec n’importe quel agent utilisent la voix en direct d’OpenAI avec la connexion Codex du serveur. Votre voix, vos demandes et les réponses de l’agent sont envoyées à OpenAI.",
+    "Les conversations vocales avec n’importe quel agent utilisent la voix en direct d’OpenAI avec la connexion ChatGPT du serveur. Votre voix, vos demandes et les réponses de l’agent sont envoyées à OpenAI.",
   "settings.voice.geminiLive.title": "Voix en direct Gemini",
   "settings.voice.geminiLive.description":
     "Les conversations vocales avec n’importe quel agent utilisent Gemini 4 Live avec votre clé d’API Gemini. Votre voix, vos demandes et les réponses de l’agent sont envoyées à Google.",

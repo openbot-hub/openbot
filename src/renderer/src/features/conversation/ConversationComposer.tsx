@@ -166,6 +166,9 @@ export function ConversationComposer() {
     dismissVoiceStopNotice,
     voiceLanguageNotice,
     dismissVoiceLanguageNotice,
+    gptLiveVoiceNotice,
+    dismissGptLiveVoiceNotice,
+    turnOnGptLiveVoice,
     chooseOtherVoiceLanguage,
     voiceLiveText,
     voicePhase: sharedVoicePhase,
@@ -868,6 +871,23 @@ export function ConversationComposer() {
                 }
                 onDismiss={() => {
                   dismissVoiceLanguageNotice();
+                  setComposerFocusRequest((current) => current + 1);
+                }}
+              />
+            )}
+          </ComposerStackCard>
+          <ComposerStackCard when={gptLiveVoiceNotice()}>
+            {(offer) => (
+              <ComposerNotice
+                tone="info"
+                body={t(offer().serverSignIn ? "composer.voice.gptLiveNotice.server" : "composer.voice.gptLiveNotice")}
+                action={
+                  <Button type="button" size="sm" onClick={() => void turnOnGptLiveVoice()}>
+                    {t("composer.voice.gptLiveNotice.action")}
+                  </Button>
+                }
+                onDismiss={() => {
+                  dismissGptLiveVoiceNotice();
                   setComposerFocusRequest((current) => current + 1);
                 }}
               />

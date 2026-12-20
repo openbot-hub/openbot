@@ -889,7 +889,7 @@ export const messages = {
   "settings.voice.language.automatic": "Rilevamento automatico",
   "settings.voice.pause.title": "Pausa prima dell’invio",
   "settings.voice.pause.description":
-    "In una conversazione vocale, OpenBot invia le tue parole quando smetti di parlare per questo tempo. Scegli una pausa più lunga se parli lentamente o ti fermi a pensare. La voce dal vivo di Codex trova la fine da sola.",
+    "In una conversazione vocale, OpenBot invia le tue parole quando smetti di parlare per questo tempo. Scegli una pausa più lunga se parli lentamente o ti fermi a pensare. La voce dal vivo di GPT trova la fine da sola.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Personalizzata",
   "settings.voice.pause.range": "Inserisci un valore da {min} a {max} secondi.",
@@ -914,11 +914,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Leggi le risposte ad alta voce",
   "settings.voice.speech.readReplies.description":
     "Quando detti un messaggio, la risposta viene letta ad alta voce. Detta di nuovo per fermarla.",
-  "settings.voice.speech.codexLive.title": "Voce dal vivo di Codex",
+  "settings.voice.speech.codexLive.title": "Voce dal vivo di GPT",
   "settings.voice.speech.codexLive.description":
-    "Le conversazioni vocali con qualsiasi agente usano la voce dal vivo di OpenAI con il tuo accesso a Codex. La tua voce, le tue richieste e le risposte dell'agente vanno a OpenAI.",
+    "Le conversazioni vocali con qualsiasi agente usano la voce dal vivo di OpenAI con il tuo accesso a ChatGPT. La tua voce, le tue richieste e le risposte dell'agente vanno a OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Le conversazioni vocali con qualsiasi agente usano la voce dal vivo di OpenAI con l'accesso a Codex del server. La tua voce, le tue richieste e le risposte dell'agente vanno a OpenAI.",
+    "Le conversazioni vocali con qualsiasi agente usano la voce dal vivo di OpenAI con l'accesso a ChatGPT del server. La tua voce, le tue richieste e le risposte dell'agente vanno a OpenAI.",
   "settings.voice.geminiLive.title": "Voce dal vivo di Gemini",
   "settings.voice.geminiLive.description":
     "Le conversazioni vocali con qualsiasi agente usano Gemini 4 Live con la tua chiave API di Gemini. La tua voce, le tue richieste e le risposte dell'agente vanno a Google.",

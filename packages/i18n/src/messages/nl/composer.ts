@@ -127,6 +127,12 @@ export const messages = {
   "composer.voice.languageNotice":
     "Dicteren herkent zelf de taal, in 25 Europese talen zoals Engels. Voor een andere taal, of als je woorden in de verkeerde taal verschijnen, gebruik je een groter model ({size}). De tekst verschijnt dan pas na het stoppen.",
   "composer.voice.languageNotice.action": "Ik spreek een andere taal",
+  "composer.voice.gptLiveNotice":
+    "Dit spraakgesprek gebruikt de stem van deze computer. GPT live spraak kan in realtime met je praten met je ChatGPT-aanmelding. Je stem, je verzoeken en de antwoorden van de agent gaan dan naar OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "GPT live spraak staat uit. Het praat in realtime met je met de ChatGPT-aanmelding van de server. Je stem, je verzoeken en de antwoorden van de agent gaan naar OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Gebruik GPT live spraak",
+  "composer.voice.gptLiveNotice.saved": "GPT live spraak staat aan. Het start bij je volgende spraakgesprek.",
   "composer.send.saveQueued": "Bericht in wachtrij opslaan",
   "composer.send.voice": "Spraakbericht sturen",
   "composer.send.message": "Bericht sturen",

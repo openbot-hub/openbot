@@ -822,7 +822,7 @@ export const messages = {
   "settings.voice.language.automatic": "自动识别",
   "settings.voice.pause.title": "发送前的停顿",
   "settings.voice.pause.description":
-    "在语音对话中，如果你在这段时间内没有说话，OpenBot 会发送你的话。如果你说话较慢或会停下来思考，请选择更长的停顿。Codex 实时语音会自行判断结束。",
+    "在语音对话中，如果你在这段时间内没有说话，OpenBot 会发送你的话。如果你说话较慢或会停下来思考，请选择更长的停顿。GPT 实时语音会自行判断结束。",
   "settings.voice.pause.seconds": "{seconds} 秒",
   "settings.voice.pause.custom": "自定义",
   "settings.voice.pause.range": "请输入 {min} 到 {max} 秒之间的时长。",
@@ -846,11 +846,11 @@ export const messages = {
   "settings.voice.speech.model.description": "在本机朗读回复，支持 31 种语言。",
   "settings.voice.speech.readReplies.title": "自动朗读回复",
   "settings.voice.speech.readReplies.description": "你用听写发送消息后，回复会被朗读出来。再次听写即可停止。",
-  "settings.voice.speech.codexLive.title": "Codex 实时语音",
+  "settings.voice.speech.codexLive.title": "GPT 实时语音",
   "settings.voice.speech.codexLive.description":
-    "与任何智能体的语音对话都会通过你的 Codex 登录使用 OpenAI 实时语音。你的语音、你的请求和智能体的回复会发送给 OpenAI。",
+    "与任何智能体的语音对话都会通过你的 ChatGPT 登录使用 OpenAI 实时语音。你的语音、你的请求和智能体的回复会发送给 OpenAI。",
   "settings.voice.speech.codexLive.serverDescription":
-    "与任何智能体的语音对话都会通过服务器的 Codex 登录使用 OpenAI 实时语音。你的语音、你的请求和智能体的回复会发送给 OpenAI。",
+    "与任何智能体的语音对话都会通过服务器的 ChatGPT 登录使用 OpenAI 实时语音。你的语音、你的请求和智能体的回复会发送给 OpenAI。",
   "settings.voice.geminiLive.title": "Gemini 实时语音",
   "settings.voice.geminiLive.description":
     "与任何助手的语音对话都会通过你的 Gemini API 密钥使用 Gemini 4 Live。你的语音、你的请求和助手的回复会发送给 Google。",

@@ -860,7 +860,7 @@ export const messages = defineMessages("settings", {
   "settings.voice.language.automatic": "Automatic",
   "settings.voice.pause.title": "Pause before sending",
   "settings.voice.pause.description":
-    "In a voice conversation, OpenBot sends your words when you stop speaking for this long. Choose a longer pause if you speak slowly or stop to think. Codex live voice finds the end itself.",
+    "In a voice conversation, OpenBot sends your words when you stop speaking for this long. Choose a longer pause if you speak slowly or stop to think. GPT live voice finds the end itself.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Custom",
   "settings.voice.pause.range": "Enter {min} to {max} seconds.",
@@ -907,11 +907,11 @@ export const messages = defineMessages("settings", {
   "settings.voice.speech.readReplies.title": "Read replies aloud",
   "settings.voice.speech.readReplies.description":
     "When you dictate a message, the reply is read aloud. Dictate again to stop it.",
-  "settings.voice.speech.codexLive.title": "Codex live voice",
+  "settings.voice.speech.codexLive.title": "GPT live voice",
   "settings.voice.speech.codexLive.description":
-    "Voice conversations with any agent use OpenAI live voice with your Codex sign-in. Your voice, your requests and the agent's replies go to OpenAI.",
+    "Voice conversations with any agent use OpenAI live voice with your ChatGPT sign-in. Your voice, your requests and the agent's replies go to OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Voice conversations with any agent use OpenAI live voice with the Codex sign-in of the server. Your voice, your requests and the agent's replies go to OpenAI.",
+    "Voice conversations with any agent use OpenAI live voice with the ChatGPT sign-in of the server. Your voice, your requests and the agent's replies go to OpenAI.",
   "settings.voice.geminiLive.title": "Gemini live voice",
   "settings.voice.geminiLive.description":
     "Voice conversations with any agent use Gemini 4 Live with your Gemini API key. Your voice, your requests and the agent's replies go to Google.",

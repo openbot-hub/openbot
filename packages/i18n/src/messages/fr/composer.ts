@@ -129,6 +129,13 @@ export const messages = {
   "composer.voice.languageNotice":
     "La dictée détecte seule la langue, parmi 25 langues européennes comme l’anglais. Pour une autre langue, ou si vos mots sortent dans la mauvaise langue, utilisez un modèle plus grand ({size}). Le texte s’affiche alors après l’arrêt.",
   "composer.voice.languageNotice.action": "Je parle une autre langue",
+  "composer.voice.gptLiveNotice":
+    "Cette conversation vocale utilise la voix de cet ordinateur. La voix en direct GPT peut vous parler en temps réel avec votre connexion ChatGPT. Votre voix, vos demandes et les réponses de l’agent sont alors envoyées à OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "La voix en direct GPT est désactivée. Elle vous parle en temps réel avec la connexion ChatGPT du serveur. Votre voix, vos demandes et les réponses de l’agent sont envoyées à OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Utiliser la voix en direct GPT",
+  "composer.voice.gptLiveNotice.saved":
+    "La voix en direct GPT est activée. Elle démarre lors de votre prochaine conversation vocale.",
   "composer.send.saveQueued": "Enregistrer le message en attente",
   "composer.send.voice": "Envoyer le message vocal",
   "composer.send.message": "Envoyer le message",

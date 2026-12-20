@@ -857,7 +857,7 @@ export const messages = {
   "settings.voice.language.automatic": "אוטומטי",
   "settings.voice.pause.title": "השהיה לפני שליחה",
   "settings.voice.pause.description":
-    "בשיחה קולית, OpenBot שולח את המילים שלך כשמפסיקים לדבר למשך הזמן הזה. מומלץ לבחור השהיה ארוכה יותר אם מדברים לאט או עוצרים לחשוב. הקול החי של Codex מזהה את הסוף בעצמו.",
+    "בשיחה קולית, OpenBot שולח את המילים שלך כשמפסיקים לדבר למשך הזמן הזה. מומלץ לבחור השהיה ארוכה יותר אם מדברים לאט או עוצרים לחשוב. הקול החי של GPT מזהה את הסוף בעצמו.",
   "settings.voice.pause.seconds": "{seconds} שנ'",
   "settings.voice.pause.custom": "מותאם אישית",
   "settings.voice.pause.range": "יש להזין ערך בין {min} ל־{max} שניות.",
@@ -882,11 +882,11 @@ export const messages = {
   "settings.voice.speech.model.description": "מקריא תשובות בקול במחשב הזה, ב-31 שפות.",
   "settings.voice.speech.readReplies.title": "הקראת תשובות בקול",
   "settings.voice.speech.readReplies.description": "כשמכתיבים הודעה, התשובה מוקראת בקול. הכתבה נוספת עוצרת אותה.",
-  "settings.voice.speech.codexLive.title": "קול חי של Codex",
+  "settings.voice.speech.codexLive.title": "קול חי של GPT",
   "settings.voice.speech.codexLive.description":
-    "שיחות קוליות עם כל סוכן משתמשות בקול החי של OpenAI עם ההתחברות שלך ל-Codex. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים ל-OpenAI.",
+    "שיחות קוליות עם כל סוכן משתמשות בקול החי של OpenAI עם ההתחברות שלך ל-ChatGPT. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים ל-OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "שיחות קוליות עם כל סוכן משתמשות בקול החי של OpenAI עם ההתחברות של השרת ל-Codex. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים ל-OpenAI.",
+    "שיחות קוליות עם כל סוכן משתמשות בקול החי של OpenAI עם ההתחברות של השרת ל-ChatGPT. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים ל-OpenAI.",
   "settings.voice.geminiLive.title": "קול חי של Gemini",
   "settings.voice.geminiLive.description":
     "שיחות קוליות עם כל סוכן משתמשות ב-Gemini 4 Live עם מפתח Gemini API שלך. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים ל-Google.",

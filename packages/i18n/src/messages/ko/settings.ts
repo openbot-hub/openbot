@@ -853,7 +853,7 @@ export const messages = {
   "settings.voice.language.automatic": "자동",
   "settings.voice.pause.title": "보내기 전 멈춤",
   "settings.voice.pause.description":
-    "음성 대화에서 이 시간 동안 말하지 않으면 OpenBot이 말을 보냅니다. 천천히 말하거나 생각하려고 멈춘다면 더 긴 멈춤을 선택하세요. Codex 라이브 음성은 끝을 스스로 찾습니다.",
+    "음성 대화에서 이 시간 동안 말하지 않으면 OpenBot이 말을 보냅니다. 천천히 말하거나 생각하려고 멈춘다면 더 긴 멈춤을 선택하세요. GPT 라이브 음성은 끝을 스스로 찾습니다.",
   "settings.voice.pause.seconds": "{seconds}초",
   "settings.voice.pause.custom": "직접 설정",
   "settings.voice.pause.range": "{min}초에서 {max}초 사이의 값을 입력하세요.",
@@ -878,11 +878,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "답변 소리 내어 읽기",
   "settings.voice.speech.readReplies.description":
     "음성으로 메시지를 입력하면 답변을 소리 내어 읽어줘요. 다시 음성 입력을 하면 멈춰요.",
-  "settings.voice.speech.codexLive.title": "Codex 라이브 음성",
+  "settings.voice.speech.codexLive.title": "GPT 라이브 음성",
   "settings.voice.speech.codexLive.description":
-    "모든 에이전트와의 음성 대화는 Codex 로그인으로 OpenAI 라이브 음성을 사용해요. 음성, 요청, 에이전트의 답변은 OpenAI로 전송돼요.",
+    "모든 에이전트와의 음성 대화는 ChatGPT 로그인으로 OpenAI 라이브 음성을 사용해요. 음성, 요청, 에이전트의 답변은 OpenAI로 전송돼요.",
   "settings.voice.speech.codexLive.serverDescription":
-    "모든 에이전트와의 음성 대화는 서버의 Codex 로그인으로 OpenAI 라이브 음성을 사용해요. 음성, 요청, 에이전트의 답변은 OpenAI로 전송돼요.",
+    "모든 에이전트와의 음성 대화는 서버의 ChatGPT 로그인으로 OpenAI 라이브 음성을 사용해요. 음성, 요청, 에이전트의 답변은 OpenAI로 전송돼요.",
   "settings.voice.geminiLive.title": "Gemini 라이브 음성",
   "settings.voice.geminiLive.description":
     "모든 에이전트와의 음성 대화는 Gemini API 키로 Gemini 4 Live를 사용해요. 음성, 요청, 에이전트의 답변은 Google로 전송돼요.",

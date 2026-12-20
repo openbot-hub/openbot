@@ -128,6 +128,12 @@ export const messages = {
   "composer.voice.languageNotice":
     "Das Diktat erkennt die Sprache selbst, in 25 europäischen Sprachen wie Englisch. Für eine andere Sprache, oder wenn deine Worte in der falschen Sprache erscheinen, verwende ein größeres Modell ({size}). Der Text erscheint dann erst nach dem Stoppen.",
   "composer.voice.languageNotice.action": "Ich spreche eine andere Sprache",
+  "composer.voice.gptLiveNotice":
+    "Dieses Sprachgespräch nutzt die Stimme dieses Computers. GPT-Live-Sprache kann mit deiner ChatGPT-Anmeldung in Echtzeit mit dir sprechen. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen dann an OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "GPT-Live-Sprache ist aus. Sie spricht mit der ChatGPT-Anmeldung des Servers in Echtzeit mit dir. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen an OpenAI.",
+  "composer.voice.gptLiveNotice.action": "GPT-Live-Sprache nutzen",
+  "composer.voice.gptLiveNotice.saved": "GPT-Live-Sprache ist an. Sie startet in deinem nächsten Sprachgespräch.",
   "composer.send.saveQueued": "Nachricht in der Warteschlange speichern",
   "composer.send.voice": "Sprachnachricht senden",
   "composer.send.message": "Nachricht senden",

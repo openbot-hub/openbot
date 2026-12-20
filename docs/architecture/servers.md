@@ -451,7 +451,9 @@ connections of that member. `POST /v1/live-voice/stop` with `{ sessionId }` stop
 caller only. The host also stops it when the last event connection of the logical session that started
 it closes. The host advertises this capability to clients on protocol 9 and later. The desktop
 and web clients use live voice on a joined server when the host advertises it and the user turns it on
-in Settings. The mobile app uses it in the voice conversation of an agent chat
+in Settings. While it is off and ChatGPT is ready, the first desktop voice conversation that uses the
+computer's voice shows a notice that turns GPT live voice on for the next one. In the web client an
+admin sees the voice button while it is off; the click asks to turn it on, then starts the call. The mobile app uses it in the voice conversation of an agent chat
 when the host advertises it, the user turned on GPT live voice in Settings → Voice, and the app binary
 has WebRTC (`react-native-webrtc`); otherwise the phone's own voice conversation runs. The phone sends
 a voice name only when the contract lists it.

@@ -179,11 +179,11 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     words: "hold keyboard shortcut hotkey hotkeys keybinding ptt",
   },
   "voice.codex-live": {
-    title: "Codex live voice",
+    title: "GPT live voice",
     place: `${APP} > Voice`,
     about:
-      "Voice conversations with any agent use OpenAI live voice with a Codex sign-in (a ChatGPT account). The voice, the requests and the replies go to OpenAI.",
-    words: "realtime live conversation talk openai chatgpt cloud speech to speech",
+      "Voice conversations with any agent use OpenAI live voice with a ChatGPT sign-in. The voice, the requests and the replies go to OpenAI.",
+    words: "realtime live conversation talk openai chatgpt codex gpt cloud speech to speech",
   },
   "voice.server": {
     title: "Voice server",
@@ -658,7 +658,7 @@ const CHAT_PLACES: readonly SettingLinkEntry[] = [
     place:
       "On a computer: in an agent or channel chat, the voice button beside the microphone (Start voice conversation). The voice bar has Mute the microphone, Interrupt, End voice conversation, and How you talk: Open microphone or Push to talk. On the phone app: in a chat with an agent or a channel, with an empty message box, the voice button in place of Send (Start a voice conversation). When the phone has no voice yet, it opens Settings > Voice. The button shows only where voice is available.",
     about:
-      "A continuous spoken conversation with the agent: OpenBot listens, the agent replies aloud, then OpenBot listens again, with no dictation for each message. It uses the voices of Settings > Voice. Codex live voice, an OpenAI voice with a ChatGPT sign-in, is optional, not required.",
+      "A continuous spoken conversation with the agent: OpenBot listens, the agent replies aloud, then OpenBot listens again, with no dictation for each message. It uses the voices of Settings > Voice. GPT live voice, an OpenAI voice with a ChatGPT sign-in, is optional, not required.",
     words: "talk talking speak spoken live realtime continuous handsfree hands call microphone listen",
   },
 ];

@@ -113,6 +113,12 @@ export const messages = {
   "composer.voice.languageNotice":
     "听写会在英语等 25 种欧洲语言中自动识别语言。如果你说其他语言，或者文字变成了错误的语言，请使用更大的模型（{size}）。文字随后会在你停止后显示。",
   "composer.voice.languageNotice.action": "我说其他语言",
+  "composer.voice.gptLiveNotice":
+    "这次语音对话使用本机的声音。GPT 实时语音可以通过你的 ChatGPT 登录与你实时对话。这时你的语音、你的请求和智能体的回复会发送给 OpenAI。",
+  "composer.voice.gptLiveNotice.server":
+    "GPT 实时语音已关闭。它会通过服务器的 ChatGPT 登录与你实时对话。你的语音、你的请求和智能体的回复会发送给 OpenAI。",
+  "composer.voice.gptLiveNotice.action": "使用 GPT 实时语音",
+  "composer.voice.gptLiveNotice.saved": "GPT 实时语音已打开。将从下一次语音对话开始使用。",
   "composer.send.saveQueued": "保存排队中的消息",
   "composer.send.voice": "发出语音消息",
   "composer.send.message": "发出消息",

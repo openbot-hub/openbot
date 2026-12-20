@@ -128,6 +128,13 @@ export const messages = {
   "composer.voice.languageNotice":
     "Dyktowanie samo rozpoznaje język spośród 25 języków europejskich, na przykład angielskiego. Dla innego języka albo gdy Twoje słowa pojawiają się w złym języku, użyj większego modelu ({size}). Tekst pojawi się wtedy po zatrzymaniu.",
   "composer.voice.languageNotice.action": "Mówię w innym języku",
+  "composer.voice.gptLiveNotice":
+    "Ta rozmowa głosowa używa głosu tego komputera. Głos na żywo GPT może rozmawiać z Tobą w czasie rzeczywistym z Twoim logowaniem ChatGPT. Twój głos, Twoje prośby i odpowiedzi agenta trafiają wtedy do OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "Głos na żywo GPT jest wyłączony. Rozmawia z Tobą w czasie rzeczywistym z logowaniem ChatGPT serwera. Twój głos, Twoje prośby i odpowiedzi agenta trafiają do OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Użyj głosu na żywo GPT",
+  "composer.voice.gptLiveNotice.saved":
+    "Głos na żywo GPT jest włączony. Zacznie działać w następnej rozmowie głosowej.",
   "composer.send.saveQueued": "Zapisz wiadomość z kolejki",
   "composer.send.voice": "Wyślij wiadomość głosową",
   "composer.send.message": "Wyślij wiadomość",

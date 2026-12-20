@@ -102,7 +102,13 @@ import { createWebAttachmentMedia, type WebAttachmentMedia } from "./web-attachm
 import { createWebAttachmentFiles, openWebLink } from "./web-attachments";
 import { webBrowserProfileCalls } from "./web-browser-profiles";
 import { webDictationPort } from "./web-dictation";
-import { useWebGeminiLive, useWebLiveVoice, webGeminiLivePort, webLiveVoicePort } from "./web-live-voice";
+import {
+  setWebLiveVoice,
+  useWebGeminiLive,
+  useWebLiveVoice,
+  webGeminiLivePort,
+  webLiveVoicePort,
+} from "./web-live-voice";
 import { webMemorySourceApi } from "./web-memory-source";
 import { openWebMessageLink, webMessageLinks } from "./web-message-link-relay";
 import { webNearWalletApi } from "./web-near-wallet";
@@ -573,6 +579,11 @@ export function createWebConversationRuntime(
       if (!adminRequest || !onHostEvent || hasCapability?.(LIVE_VOICE_CAPABILITY) !== true || !webLiveVoice())
         return undefined;
       return webLiveVoicePort(adminRequest, onHostEvent);
+    },
+    get enableLiveVoice() {
+      if (!adminRequest || !onHostEvent || hasCapability?.(LIVE_VOICE_CAPABILITY) !== true) return undefined;
+      const geminiChosen = webGeminiLive() && hasCapability?.(GEMINI_LIVE_VOICE_CAPABILITY) === true;
+      return webLiveVoice() || geminiChosen ? undefined : () => setWebLiveVoice(true);
     },
     get geminiLive() {
       if (!adminRequest || !onHostEvent || hasCapability?.(GEMINI_LIVE_VOICE_CAPABILITY) !== true || !webGeminiLive())
