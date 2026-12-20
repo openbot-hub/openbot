@@ -217,6 +217,8 @@ export const messages = {
     "Alleen werkruimte heeft de Codex-sandbox nodig, maar Codex kan die op deze computer niet starten, dus de opdrachten van de agent mislukken. Kies Eerst vragen of Volledige toegang in de instellingen van de agent.",
   "error.agent.codexSandboxLinkRefused":
     "‘Alleen werkruimte’ kan een map van deze agent niet gebruiken, omdat het pad via een koppeling loopt die een agent met ‘Alleen werkruimte’ kan wijzigen. Verwijder die koppeling of kies ‘Eerst vragen’ of ‘Volledige toegang’ in de agentinstellingen.",
+  "error.agent.codexFullAccessRefused":
+    "Een Codex-beleid op de computer waarop OpenBot draait, staat Volledige toegang en Eerst vragen niet toe. Kies Alleen werkruimte of een andere aanbieder in de instellingen van de agent en stuur je bericht dan opnieuw.",
   "error.agent.claudeSandboxUnavailable":
     "Alleen werkruimte heeft de Claude-sandbox nodig, maar Claude kan die op deze computer niet starten: {reason}. Kies Volledige toegang of een andere aanbieder in de instellingen van de agent.",
   "error.agent.claudeNoSandbox":

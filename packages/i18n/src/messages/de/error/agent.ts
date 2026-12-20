@@ -231,6 +231,8 @@ export const messages = {
     "„Nur Arbeitsbereich“ braucht die Codex-Sandbox, die Codex auf diesem Computer nicht starten kann. Deshalb schlagen die Befehle des Agenten fehl. Wähle „Erst fragen“ oder „Voller Zugriff“ in den Agenteneinstellungen.",
   "error.agent.codexSandboxLinkRefused":
     "„Nur Arbeitsbereich“ kann einen Ordner dieses Agenten nicht nutzen, weil sein Pfad über eine Verknüpfung führt, die ein Agent mit „Nur Arbeitsbereich“ ändern kann. Entferne die Verknüpfung oder wähle „Erst fragen“ oder „Voller Zugriff“ in den Agenteneinstellungen.",
+  "error.agent.codexFullAccessRefused":
+    "Eine Codex-Richtlinie auf dem Computer, auf dem OpenBot läuft, erlaubt „Voller Zugriff“ und „Erst fragen“ nicht. Wähle „Nur Arbeitsbereich“ oder einen anderen Anbieter in den Agenteneinstellungen und sende deine Nachricht dann erneut.",
   "error.agent.claudeSandboxUnavailable":
     "„Nur Arbeitsbereich“ braucht die Claude-Sandbox, die Claude auf diesem Computer nicht starten kann: {reason}. Wähle „Voller Zugriff“ oder einen anderen Anbieter in den Agenteneinstellungen.",
   "error.agent.claudeNoSandbox":

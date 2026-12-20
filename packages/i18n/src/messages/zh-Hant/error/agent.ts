@@ -178,6 +178,8 @@ export const messages = {
     "「僅工作區」需要 Codex 沙盒，但 Codex 無法在這台電腦上啟動它，所以助手的命令會失敗。請在助手設定中選擇先詢問或完全訪問。",
   "error.agent.codexSandboxLinkRefused":
     "此助手的一個資料夾路徑經過一個「僅工作區」助手可以更改的連結，因此「僅工作區」無法使用它。請刪除該連結，或在助手設定中選擇「先詢問」或「完全訪問」。",
+  "error.agent.codexFullAccessRefused":
+    "執行 OpenBot 的電腦上的一條 Codex 策略不允許「完全訪問」和「先詢問」。請在助手設定中選擇「僅限工作區」或其他供應商，然後重新發送訊息。",
   "error.agent.claudeSandboxUnavailable":
     "「僅工作區」需要 Claude 沙盒，但 Claude 無法在這台電腦上啟動它：{reason}。請在助手設定中選擇完全訪問或其他供應商。",
   "error.agent.claudeNoSandbox":

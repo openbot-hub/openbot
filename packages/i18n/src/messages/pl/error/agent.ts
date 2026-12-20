@@ -204,6 +204,8 @@ export const messages = {
     "Tryb „Tylko obszar roboczy” wymaga piaskownicy Codex, której Codex nie może uruchomić na tym komputerze, więc polecenia agenta kończą się błędem. Wybierz „Najpierw pytaj” lub „Pełny dostęp” w ustawieniach agenta.",
   "error.agent.codexSandboxLinkRefused":
     "„Tylko obszar roboczy” nie może użyć jednego z folderów tego agenta, bo jego ścieżka prowadzi przez link, który agent z „Tylko obszar roboczy” może zmienić. Usuń ten link albo wybierz „Najpierw pytaj” lub „Pełny dostęp” w ustawieniach agenta.",
+  "error.agent.codexFullAccessRefused":
+    "Zasady Codex na komputerze, na którym działa OpenBot, nie pozwalają na „Pełny dostęp” ani „Najpierw pytaj”. Wybierz „Tylko obszar roboczy” lub innego dostawcę w ustawieniach agenta, a potem wyślij wiadomość ponownie.",
   "error.agent.claudeSandboxUnavailable":
     "Tryb „Tylko obszar roboczy” wymaga piaskownicy Claude, której Claude nie może uruchomić na tym komputerze: {reason}. Wybierz pełny dostęp lub innego dostawcę w ustawieniach agenta.",
   "error.agent.claudeNoSandbox":

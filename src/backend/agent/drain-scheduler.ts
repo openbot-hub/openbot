@@ -75,8 +75,8 @@ import type { RoutineScheduler } from "./routine-scheduler";
 import { RoutineStartRetry } from "./routine-start-retry";
 import { sessionSettingsOverrides } from "./session-settings";
 import {
+  codexStartRefusal,
   isCodexCompactionRefusal,
-  isCodexThreadInUse,
   isMissingProviderSessionError,
   isRequestTimeout,
   providerForAgent,
@@ -1629,7 +1629,7 @@ export class DrainScheduler {
             return;
           }
           const detail = this.#hooks.redactMcp(error instanceof Error ? error.message : String(error));
-          const threadInUse = isCodexThreadInUse(error);
+          const refusal = codexStartRefusal(error);
           const stoppedKey = providerStopped
             ? "error.provider.stoppedBeforeStart"
             : sessionStartTimedOut
@@ -1641,7 +1641,7 @@ export class DrainScheduler {
             stoppedKey && recipient
               ? sourceText(stoppedKey, { provider: providerLabel(providerForAgent(recipient)) })
               : null;
-          const reason = threadInUse ? sourceText("error.provider.codexThreadInUse") : (stoppedReason ?? detail);
+          const reason = refusal ?? stoppedReason ?? detail;
           if (!messagingDelivery && isPlanLimitDiagnostic(reason)) {
             if (!channelDelivery) {
               for (const item of batch)
@@ -1686,7 +1686,7 @@ export class DrainScheduler {
           else
             this.#hooks.emitError(
               "delivery_start_failed",
-              threadInUse || stoppedReason ? reason : error,
+              refusal ?? stoppedReason ?? error,
               delivery.recipientAgentId,
             );
           this.scheduleDrain(delivery.recipientAgentId);
@@ -1980,7 +1980,8 @@ export class DrainScheduler {
   }
 
   #startReason(recipient: AgentSummary | undefined, error: unknown): string | null {
-    if (isCodexThreadInUse(error)) return sourceText("error.provider.codexThreadInUse");
+    const refusal = codexStartRefusal(error);
+    if (refusal) return refusal;
     if (!recipient || !(error instanceof Error)) return null;
     const provider = providerForAgent(recipient);
     const statusText =

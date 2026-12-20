@@ -220,6 +220,8 @@ export const messages = {
     "« Espace de travail uniquement » nécessite le bac à sable de Codex, que Codex ne peut pas démarrer sur cet ordinateur : les commandes de l’agent échouent. Choisissez « Demander d’abord » ou « Accès complet » dans les réglages de l’agent.",
   "error.agent.codexSandboxLinkRefused":
     "« Espace de travail seul » ne peut pas utiliser un dossier de cet agent, car son chemin passe par un lien qu’un agent en « Espace de travail seul » peut modifier. Supprimez ce lien, ou choisissez « Demander d’abord » ou « Accès complet » dans les réglages de l’agent.",
+  "error.agent.codexFullAccessRefused":
+    "Une règle Codex sur l’ordinateur qui exécute OpenBot n’autorise ni « Accès complet » ni « Demander d’abord ». Choisissez « Espace de travail seul » ou un autre fournisseur dans les réglages de l’agent, puis renvoyez votre message.",
   "error.agent.claudeSandboxUnavailable":
     "« Espace de travail uniquement » nécessite le bac à sable de Claude, que Claude ne peut pas démarrer sur cet ordinateur : {reason}. Choisissez « Accès complet » ou un autre fournisseur dans les réglages de l’agent.",
   "error.agent.claudeNoSandbox":

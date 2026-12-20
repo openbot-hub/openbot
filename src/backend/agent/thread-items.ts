@@ -125,6 +125,19 @@ export function isCodexThreadInUse(error: unknown): boolean {
   );
 }
 
+function isCodexFullAccessRefused(error: unknown): boolean {
+  return (
+    error instanceof AppServerError &&
+    error.message.includes("invalid value for `sandbox_mode`: `DangerFullAccess` is not in the allowed set")
+  );
+}
+
+export function codexStartRefusal(error: unknown): string | null {
+  if (isCodexThreadInUse(error)) return sourceText("error.provider.codexThreadInUse");
+  if (isCodexFullAccessRefused(error)) return sourceText("error.agent.codexFullAccessRefused");
+  return null;
+}
+
 function isForeignReasoningError(message: string): boolean {
   return (
     /\bencrypted_content\b.*\bnot issued to this caller\b/i.test(message) ||

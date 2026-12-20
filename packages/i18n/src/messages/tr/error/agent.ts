@@ -203,6 +203,8 @@ export const messages = {
     "“Yalnızca çalışma alanı” Codex korumalı alanına ihtiyaç duyar, ancak Codex bu bilgisayarda onu başlatamıyor, bu yüzden ajanın komutları başarısız oluyor. Ajan ayarlarından Önce sor'u veya Tam erişim'i seçin.",
   "error.agent.codexSandboxLinkRefused":
     '"Yalnızca çalışma alanı" bu ajanın klasörlerinden birini kullanamıyor, çünkü yolu "Yalnızca çalışma alanı" olan bir ajanın değiştirebileceği bir bağlantıdan geçiyor. Bu bağlantıyı kaldırın veya ajan ayarlarında "Önce sor" ya da "Tam erişim" seçin.',
+  "error.agent.codexFullAccessRefused":
+    "OpenBot'u çalıştıran bilgisayardaki bir Codex ilkesi Tam erişim ve Önce sor seçeneklerine izin vermiyor. Ajan ayarlarında Sadece çalışma alanı'nı veya başka bir sağlayıcıyı seçin, sonra mesajınızı yeniden gönderin.",
   "error.agent.claudeSandboxUnavailable":
     "“Yalnızca çalışma alanı” Claude korumalı alanına ihtiyaç duyar, ancak Claude bu bilgisayarda onu başlatamıyor: {reason}. Ajan ayarlarından Tam erişim'i veya başka bir sağlayıcıyı seçin.",
   "error.agent.claudeNoSandbox":
