@@ -42,7 +42,7 @@ import { backgroundWorkKey } from "../conversation/background-work-key";
 import { useConversation } from "../conversation/conversation-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
 import { agentConversationKey, composerDraftKey, promptRequestKey } from "../conversation/conversation-keys";
-import { latestIncomingConversationMessage } from "../conversation/conversation-read-state";
+import { isMessageShown, latestIncomingConversationMessage } from "../conversation/conversation-read-state";
 import { createPromptSuggestionTracker } from "../conversation/prompt-suggestions";
 import { noteSocialFollowReplyCompleted } from "../conversation/social-follow-prompt";
 import { appendTurnStepLine } from "../conversation/turn-step-lines";
@@ -243,21 +243,21 @@ export function AgentEventBridge() {
         {
           const existingUnreadCount = conversations[event.page.agentId]?.read?.unreadCount ?? 0;
           const trackingKey = agentConversationKey(activeServerId(), event.page.agentId);
+          const retryingRead = agentChatsToRetryRead.has(trackingKey);
+          const pageReply = latestIncomingConversationMessage(event.page.messages);
+          const replyShown = isMessageShown(conversations[event.page.agentId]?.messages, pageReply?.id);
           const markNewMessagesRead =
             isAgentChatReadable(event.page.agentId) &&
             (event.page.readState === undefined || event.page.readState.unreadCount > 0) &&
-            (existingUnreadCount === 0 ||
-              explicitlyOpenedAgentChatId() === event.page.agentId ||
-              agentChatsToRetryRead.has(trackingKey));
+            (retryingRead ||
+              (!replyShown && (existingUnreadCount === 0 || explicitlyOpenedAgentChatId() === event.page.agentId)));
           showNewAgentBackdrop(
             event.page.agentId,
             agentBackdropPages<AttachmentSummary, ConversationMessage>(event.page.messages),
             backdropPage,
           );
           const pageApplied = applyConversationPage(event.page, "latest", "latest");
-          const latestIncomingMessage = markNewMessagesRead
-            ? latestIncomingConversationMessage(event.page.messages)
-            : undefined;
+          const latestIncomingMessage = markNewMessagesRead ? pageReply : undefined;
           if (pageApplied && latestIncomingMessage) {
             autoMarkAgentMessageRead(event.page.agentId, latestIncomingMessage.id, existingUnreadCount === 0);
           }

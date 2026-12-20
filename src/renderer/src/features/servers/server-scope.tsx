@@ -28,6 +28,7 @@ import { useAgents } from "../agents/agents-context";
 import { useBrowserTabs } from "../browser/browser-context";
 import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
+import { latestVisibleAgentMessageId } from "../conversation/conversation-read-state";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { clearStorageUsageCache } from "../files/storage-usage";
 import { useSetup } from "../onboarding/onboarding-context";
@@ -341,11 +342,24 @@ const ServerScope = createSimpleContext({
     });
 
     onSettled(() => {
+      let chatAtBlur: { agentId: string; replyId: string | null } | null = null;
+      const latestReplyId = (agentId: string) => latestVisibleAgentMessageId(conversations[agentId]?.messages);
+      const handleWindowBlur = () => {
+        const agentId = activeAgent()?.id;
+        chatAtBlur = agentId ? { agentId, replyId: latestReplyId(agentId) } : null;
+      };
       const handleWindowFocus = () => {
         flush(() => {
           clearRecentReplies();
+          const blurredChat = chatAtBlur;
+          chatAtBlur = null;
           const agentId = activeAgent()?.id;
-          if (agentId && isAgentChatOpen(agentId) && (conversations[agentId]?.read?.unreadCount ?? 0) > 0) {
+          if (
+            agentId &&
+            isAgentChatOpen(agentId) &&
+            (conversations[agentId]?.read?.unreadCount ?? 0) > 0 &&
+            (blurredChat?.agentId !== agentId || blurredChat.replyId !== latestReplyId(agentId))
+          ) {
             requestConversationRead(agentId);
           }
           const memberId = activeDirectMemberId();
@@ -355,6 +369,7 @@ const ServerScope = createSimpleContext({
         });
       };
       window.addEventListener("focus", handleWindowFocus);
+      window.addEventListener("blur", handleWindowBlur);
       const handleNetworkRestored = () => recovery.networkRestored();
       window.addEventListener("online", handleNetworkRestored);
 
@@ -366,6 +381,7 @@ const ServerScope = createSimpleContext({
         loadGeneration += 1;
         recovery.dispose();
         window.removeEventListener("focus", handleWindowFocus);
+        window.removeEventListener("blur", handleWindowBlur);
         window.removeEventListener("online", handleNetworkRestored);
       };
     });

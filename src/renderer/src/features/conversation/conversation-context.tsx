@@ -56,6 +56,7 @@ import {
   decideAgentAutoRead,
   heldUnreadState,
   isIncomingAgentMessage,
+  isMessageShown,
   latestIncomingConversationMessage,
   latestVisibleAgentMessageId,
   markedReadState,
@@ -879,6 +880,8 @@ const Conversation = createSimpleContext({
           ? snapshot.messages.slice(-INACTIVE_SNAPSHOT_TAIL)
           : snapshot.messages;
       const activeTurnId = completedTurnByAgent.get(agentId) === snapshot.activeTurnId ? null : snapshot.activeTurnId;
+      const snapshotReply = markNewMessagesRead ? latestIncomingConversationMessage(snapshot.messages) : undefined;
+      const replyShown = isMessageShown(conversations[agentId]?.messages, snapshotReply?.id);
       updateConversation(agentId, (conversation) => {
         conversation.revision = snapshot.revision;
         conversation.loaded = true;
@@ -947,9 +950,8 @@ const Conversation = createSimpleContext({
         if (progress && progress.turnId !== snapshot.activeTurnId) delete current[agentId];
       });
       const readState = conversations[agentId]?.read;
-      const latestIncomingMessage = markNewMessagesRead
-        ? latestIncomingConversationMessage(snapshot.messages)
-        : undefined;
+      const retryingRead = agentChatsToRetryRead.has(agentConversationKey(activeServerId(), agentId));
+      const latestIncomingMessage = replyShown && !retryingRead ? undefined : snapshotReply;
       if (latestIncomingMessage) {
         autoMarkAgentMessageRead(agentId, latestIncomingMessage.id);
       } else if (readState) {
@@ -1036,7 +1038,7 @@ const Conversation = createSimpleContext({
         const trackedAutoRead = autoReadAgentMessages.get(agentConversationKey(activeServerId(), page.agentId));
         const latestIncomingMessage = latestIncomingConversationMessage(page.messages);
         const retainedState =
-          trackedAutoRead && trackedAutoRead.messageId === latestIncomingMessage?.id
+          trackedAutoRead?.status === "pending" && trackedAutoRead.messageId === latestIncomingMessage?.id
             ? retainedAutoReadState(trackedAutoRead)
             : null;
         applyConversationReadState(page.agentId, retainedState ?? page.readState);

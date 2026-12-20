@@ -69,6 +69,13 @@ export function latestIncomingConversationMessage<
   return undefined;
 }
 
+export function isMessageShown(
+  messages: readonly { readonly id: string }[] | undefined,
+  messageId: string | undefined,
+): boolean {
+  return messageId !== undefined && (messages?.some((message) => message.id === messageId) ?? false);
+}
+
 export function latestVisibleAgentMessageId(messages: readonly AgentMessage[] | undefined): string | null {
   if (!messages) return null;
   for (let index = messages.length - 1; index >= 0; index -= 1) {

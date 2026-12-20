@@ -378,6 +378,7 @@ import { Conversation, createConversationController } from "../conversation/Conv
 import { clearStoredQueueEdit } from "../conversation/composer-draft";
 import { ConversationControllerProvider } from "../conversation/conversation-controller-context";
 import { composerDraftKey } from "../conversation/conversation-keys";
+import { latestIncomingConversationMessage } from "../conversation/conversation-read-state";
 import type {
   AgentSettingsRequest,
   ConversationThreads,
@@ -2878,13 +2879,34 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       };
     },
   );
+  let replyReadWhileShown: { visit: string; messageId: string } | null = null;
   createEffect(
-    () =>
-      (readState()?.unreadCount ?? 0) > 0 && readsOpenChat()
-        ? (workspace.conversation()?.page?.messages.at(-1)?.id ?? null)
-        : null,
-    (unread) => {
-      if (unread)
+    () => channelOpen() || agentFormOpen(),
+    (chatLeft) => {
+      if (chatLeft) replyReadWhileShown = null;
+    },
+  );
+  createEffect(
+    () => {
+      if (!readsOpenChat()) return null;
+      const page = workspace.conversation()?.page;
+      const reply = latestIncomingConversationMessage(page?.messages ?? []);
+      const unread = (readState()?.unreadCount ?? 0) > 0;
+      return {
+        visit: `${workspace.state.host?.hostId ?? ""}:${workspace.state.selectedId ?? ""}:${page?.threadId ?? ""}`,
+        messageId: reply?.id ?? null,
+        unread,
+        readThrough: !unread && reply !== undefined && reply.status !== "streaming",
+      };
+    },
+    (shown) => {
+      if (!shown?.messageId) return;
+      if (shown.readThrough) {
+        replyReadWhileShown = { visit: shown.visit, messageId: shown.messageId };
+        return;
+      }
+      const replyRead = replyReadWhileShown?.visit === shown.visit && replyReadWhileShown.messageId === shown.messageId;
+      if (shown.unread && !replyRead)
         void workspace.markRead().catch(() =>
           toast.error(t("chat.unread.markReadFailed"), {
             report: { operation: "other", source: "system", cause_code: "unknown" },
@@ -3419,6 +3441,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   async function openAgentChat(id: string) {
     setCreating(false);
     setHeldUnreadAgentId(null);
+    replyReadWhileShown = null;
     showAgents();
     setMessageFocusRequest(null);
     channels.close();
