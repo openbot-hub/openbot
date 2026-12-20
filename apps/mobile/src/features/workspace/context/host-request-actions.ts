@@ -264,6 +264,7 @@ import {
   decodeRoutineEndTimes,
   ROUTINE_END_TIMES_CAPABILITY,
   ROUTINE_END_TIMES_ROUTES,
+  type RoutineEndTimeEntry,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import { ROUTINE_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-results-v1";
@@ -891,6 +892,14 @@ function decodeHostFile(value: unknown, savedFile?: string): RemoteFileUpload {
       ? { ref: savedFile, size: file.size }
       : null;
   return { name: value.name, mimeType: value.mimeType, base64: value.base64, ...(saved ? { file: saved } : {}) };
+}
+
+function withRoutineEndTimeEntry(
+  entries: readonly RoutineEndTimeEntry[],
+  saved: RoutineEndTimeEntry,
+): RoutineEndTimeEntry[] {
+  const others = entries.filter((entry) => entry.routineId !== saved.routineId);
+  return saved.endsAt === undefined && saved.ended === undefined ? others : [...others, saved];
 }
 
 function hidesAgentsOnHost(capabilities: readonly string[] | undefined): boolean {
@@ -1613,7 +1622,11 @@ export function createHostRequestActions({
     loadRoutineEndTimes: async (agentId, serverId) =>
       endTimesApi(serverId)("POST", ROUTINE_END_TIMES_ROUTES.list, decodeRoutineEndTimes, { agentId }),
     setRoutineEndTime: async (input, serverId) => {
-      await endTimesApi(serverId)("POST", ROUTINE_END_TIMES_ROUTES.set, decodeRoutineEndTime, input);
+      const saved = await endTimesApi(serverId)("POST", ROUTINE_END_TIMES_ROUTES.set, decodeRoutineEndTime, input);
+      queryClient.setQueryData<RoutineEndTimeEntry[]>(
+        queryKeys.agentRoutineEndTimes(queryScope, serverId, input.agentId),
+        (current) => current && withRoutineEndTimeEntry(current, saved),
+      );
     },
     deleteEventRoutine: (input, serverId) => runTeamRequest(deleteEventRoutine(eventsAdmin(serverId), input)),
     testEventRoutine: (input, serverId) => runTeamRequest(testEventRoutine(eventsAdmin(serverId), input)),
