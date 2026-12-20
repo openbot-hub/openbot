@@ -92,6 +92,8 @@ Every member reads the cards of each agent that they can see. A member changes a
 access to its agent. A card of an agent that they cannot see, or that the host does not have, gets
 404; each other refused change is 400. Each route answers the full snapshot that the member can see.
 The same capability sends the `dashboard-changed` event with the number of cards that the member can see.
+The desktop and web clients use the saved pin choice for the Dashboard button. The button is pinned
+by default. The page rail needs no card data. The Dashboard reads the snapshot when it opens.
 The read is a passive route. A deleted agent loses its cards. A host without the capability reads as
 null, and a change is refused before any request. The instance transfer does not carry the cards.
 
@@ -223,6 +225,30 @@ same key with WebCrypto and writes the decrypted page into the document. The sit
 page". The page keeps `published.access` (`salt`, `key`) on the host only; the list and the read routes
 give only `protected: true`. The content hash includes the salt, so a new password uploads the page
 again, and an update with no password field keeps the key with a new IV.
+
+The [chart skill](../../resources/managed-skills/openbot-charts/SKILL.md) gives agents the same
+chart format for chat, Dashboard cards and Markdown reports. A card stores the lines inside the
+fence. The Team API sends this source unchanged. The optional display settings go before the CSV
+header. Their values have no commas, so an older reader skips the settings and draws the base
+chart with the same data. The reader uses a setting only when the chart and its columns support it.
+A waterfall uses the signed change or absolute balance on each row. A box plot needs five ordered
+values. A forecast starts after the last observed row. The row label must be unique.
+
+The [chart generation check](../../scripts/chart-generation-e2e.ts) installs the skill, runs its
+examples through the Dashboard tool, reads the cards through the Team API and saves a local copy
+of a public report. Run `bun scripts/chart-generation-e2e.ts`. Published Markdown reports use
+static SVG and tables. They show the forecast period and references in text. On a small screen
+or for a chart with no static drawing, the report shows the data table.
+
+On desktop and web, a Dashboard card or report draws a chart when it first comes into view.
+It keeps the chart and its selected range when the user scrolls away. Charts in cards and
+Markdown reports have a Data table button. A chart with more than 50 rows shows 50 at a time and omits the duplicate
+hidden table. The host still sends the full chart. Table and range changes stay on the client.
+When a full-window page covers a chat with chart previews, the renderer hides the chat but
+keeps its layout. This preserves the scroll position. Skipping layout with `content-visibility`
+could stop the Electron renderer during a resize. The [chat chart check](../../scripts/chat-chart-e2e.ts)
+opens the Dashboard from a chart, returns to chat and repeats the switch at a narrow width.
+See the [Dashboard benchmark](../development-checks.md#dashboard-and-chart-checks).
 
 Mobile shows the Dashboard as a drawer tool (`apps/mobile/src/features/dashboard/`). As for Library,
 the row always shows; on a host without the capability the screen says that the server needs an update.
