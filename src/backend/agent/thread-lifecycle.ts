@@ -118,6 +118,11 @@ const NO_CODEX_OWN_SERVERS: CodexOwnServers = { disabled: {}, transports: {}, re
 
 const RUNTIME_RELOADED_ON_RESUME: ReadonlySet<AgentProvider> = new Set(["claude"]);
 
+const RUNTIME_REFRESH_WAITS_FOR_BACKGROUND: ReadonlySet<AgentProvider> = new Set([
+  ...RUNTIME_RELOADED_ON_RESUME,
+  "antigravity",
+]);
+
 export type RuntimeRefreshTiming = "now" | "after-background-work";
 
 type ProviderSessionStartReason =
@@ -1844,7 +1849,8 @@ export class ThreadLifecycle {
     let deferred = false;
     const threadIds = this.#store.database.activeProviderSessionThreads(agent.id);
     const reloadProvider = RUNTIME_RELOADED_ON_RESUME.has(agent.provider) ? agent.provider : null;
-    const waitsForBackground = reloadProvider !== null && !this.#mcpRuntimeRefreshes.has(agent.id);
+    const waitsForBackground =
+      RUNTIME_REFRESH_WAITS_FOR_BACKGROUND.has(agent.provider) && !this.#mcpRuntimeRefreshes.has(agent.id);
     for (const threadId of threadIds) {
       if (this.#activeTurnOf(agent.id, threadId) || (waitsForBackground && (yield* this.#runsBackgroundWork(threadId))))
         deferred = true;

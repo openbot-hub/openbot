@@ -2,6 +2,11 @@ import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
+if (process.argv.includes("--version")) {
+  process.stdout.write(`${process.env.FAKE_VERSION ?? "1.5.14"}\n`);
+  process.exit(0);
+}
+
 const MODELS = { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake" }], currentModelId: "gemini-fake" };
 const COMMAND = "tool-linger";
 const ownReply = process.env.FAKE_OWN_REPLY === "1";

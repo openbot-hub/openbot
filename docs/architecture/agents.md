@@ -1804,6 +1804,14 @@ again, so the chat showed the same answer twice in one message (#16149).
 `scripts/antigravity-steer-e2e.ts` checks a CLI that replies, a silent CLI, and a reply that starts a
 new command.
 
+While "Waiting for background work…" shows, and during the wake turn, `AcpAgentClient.holdsBackgroundWork`
+is true. A runtime refresh of a Gemini agent (for example after a skill install or a skill revision
+from the memory review) then waits, as it does for Claude (`RUNTIME_REFRESH_WAITS_FOR_BACKGROUND` in
+`thread-lifecycle.ts`), and applies before the next message. Before, the refresh closed the session at
+once, the wake watch stopped, and the agent never heard that its command ended (#35078). An MCP
+refresh that must apply now does not wait. `scripts/antigravity-refresh-background-wake-e2e.ts` checks
+the wake in the same session and the refresh at the next message.
+
 A message that comes while a turn starts, before the provider gave the turn id, cannot steer yet and
 stays in the queue. When the mode is "steer" and a delivery of the same lane is starting,
 `AgentService` keeps its delivery id (`#steersAfterTurnStart`) and steers it at `turn-started` of the

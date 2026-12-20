@@ -5680,6 +5680,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return Effect.succeed(this.#threads.get(threadId)?.showsCommandWait === true);
   }
 
+  holdsBackgroundWork(threadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
+    const thread = this.#threads.get(threadId);
+    return Effect.succeed(thread !== undefined && (thread.showsCommandWait || thread.activeTurn?.wake === true));
+  }
+
   #isApprovedEditSweep(turn: AcpTurn, update: AcpToolCallUpdate, toolKind: string): boolean {
     const sweep = this.#flavor.approvedEditSweep;
     if (!sweep) return false;
