@@ -636,12 +636,18 @@ export function RoutineEditor({
   async function save() {
     if (endTimeChanged && endsAt !== null && Date.parse(endsAt) <= Date.now())
       throw new Error(t("mobile.agent.record.endTime.passed"));
-    if (routine && endTimeChanged) {
+    const endTimeAfterSave = Boolean(routine && endTimeChanged && scheduleChanged && savedSchedule.kind === "once");
+    if (routine && endTimeChanged && !endTimeAfterSave) {
       await workspace.setRoutineEndTime({ agentId: agent.id, routineId: routine.id, endsAt }, agent.serverId);
       const releasedChanged =
         nameChanged || instructionChanged || scheduleChanged || webhookChanged || missedPolicyChanged || reopens;
       if (!releasedChanged && !resumes) return;
     }
+    await saveRoutine();
+    if (routine && endTimeAfterSave)
+      await workspace.setRoutineEndTime({ agentId: agent.id, routineId: routine.id, endsAt }, agent.serverId);
+  }
+  async function saveRoutine() {
     if (webhookRoutine || trigger === "webhook" || missedRuns) {
       const input: SaveEventRoutineInput = {
         ...(routine ? { id: routine.id } : {}),

@@ -79,7 +79,7 @@ export function RoutineEndTimeSection({
       footer={
         editable
           ? t(
-              routine.ended || routineEndTimePassed(routine)
+              routineEndTimePassed(routine)
                 ? "mobile.agent.record.endTime.resumeHint"
                 : "mobile.agent.record.endTime.help",
             )

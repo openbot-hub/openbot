@@ -657,8 +657,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     const action = current.id ? "update" : "create";
     const analytics = desktopAnalytics.scope();
     const endTimeInSave = props.port.endTimeInSave === true;
+    const endTimeAfterSave = draftBase !== null && routineScheduleOf(draftBase).kind === "once";
     try {
-      if (current.id && endTime && !endTimeInSave) await endTime.set(current.id);
+      if (current.id && endTime && !endTimeInSave && !endTimeAfterSave) await endTime.set(current.id);
       const result = await props.port.save({
         routineId: current.id,
         name: current.name.trim(),
@@ -681,6 +682,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
           : result.routine;
       const kept = withKeptCheckScript(placed, current.id ? draftBase : null);
       if (endTime && !endTimeInSave && current.id === null) await saveNewEndTime(kept.id, endTime.set);
+      if (endTime && !endTimeInSave && current.id && endTimeAfterSave) await endTime.set(current.id);
       const saved = endTime
         ? withEndTime(kept, endTime.endsAt)
         : withKeptEndTime(kept, current.id ? draftBase : null, keepsEndTime(current));
@@ -1457,7 +1459,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                   <Show when={endedRoutine()}>
                     {(routine) => (
                       <Text variant="caption" tone="muted">
-                        {[routineEndLabel(routine(), text), t("routine.settings.endTime.resumeHint")]
+                        {[
+                          routineEndLabel(routine(), text),
+                          routineEndTimePassed(routine()) ? t("routine.settings.endTime.resumeHint") : undefined,
+                        ]
                           .filter(Boolean)
                           .join(" ")}
                       </Text>
