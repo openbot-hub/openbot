@@ -1754,7 +1754,7 @@ function ChartRow(props: {
                 spec={chart().spec}
                 showTable={showTable()}
                 title={props.label(chart())}
-                fit={{ height: dashboardChartHeight(chart().spec), legend: true, narrow: false }}
+                fit={{ height: dashboardChartHeight(chart().spec), legend: true, narrow: false, spreadLabels: true }}
               />
             </PartFrame>
           );

@@ -33,6 +33,7 @@ const DEFAULT_NODE_PADDING = 24;
 const NODE_RADIUS = 4;
 const LABEL_OFFSET = 12;
 const VALUE_GAP = 16;
+const LABEL_SPACING = VALUE_GAP * 2;
 const NAME_CHARACTER_WIDTH = 7.5;
 const VALUE_CHARACTER_WIDTH = 6.5;
 const EDGE_ROOM = 8;
@@ -63,6 +64,7 @@ export type SankeyChartProps = Readonly<{
   nodePadding?: number;
   align?: SankeyAlign;
   labels?: boolean;
+  spreadLabels?: boolean;
   valueLabels?: boolean;
   valueLabel?: string;
   height?: number;
@@ -89,6 +91,7 @@ type FlowNode = Readonly<{
   y0: number;
   y1: number;
   leftSide: boolean;
+  labelY: number;
   enterStyle: JSX.CSSProperties;
   labelStyle: JSX.CSSProperties;
   valueStyle: JSX.CSSProperties;
@@ -175,6 +178,7 @@ export function SankeyChart(props: SankeyChartProps) {
         y0: node.y0 ?? 0,
         y1: node.y1 ?? 0,
         leftSide,
+        labelY: ((node.y0 ?? 0) + (node.y1 ?? 0)) / 2,
         enterStyle: { "animation-delay": `${delay}ms` },
         labelStyle: { "animation-delay": `${labelDelay}ms`, "--chart-label-from": `${from}px` },
         valueStyle: { "animation-delay": `${labelDelay + VALUE_LABEL_DELAY_MS}ms`, "--chart-label-from": `${from}px` },
@@ -204,7 +208,8 @@ export function SankeyChart(props: SankeyChartProps) {
         },
       ];
     });
-    return { nodes, links };
+    const spread = props.spreadLabels === true && showLabels() && showValues();
+    return { nodes: spread ? spreadLabelCenters(nodes, TOP_ROOM, height - bottom) : nodes, links };
   });
 
   const nodeByOrder = createMemo(() => new Map(graph().nodes.map((node) => [node.order, node])));
@@ -387,7 +392,7 @@ export function SankeyChart(props: SankeyChartProps) {
                     />
                     <Show when={showLabels()}>
                       <g
-                        transform={`translate(${node().leftSide ? node().x0 - LABEL_OFFSET : node().x1 + LABEL_OFFSET} ${(node().y0 + node().y1) / 2})`}
+                        transform={`translate(${node().leftSide ? node().x0 - LABEL_OFFSET : node().x1 + LABEL_OFFSET} ${node().labelY})`}
                       >
                         <text
                           class={["openbot-chart-sankey-name", { "openbot-chart-sankey-label-intro": grows() }]}
@@ -454,6 +459,28 @@ function SankeyDataTable(props: SankeyChartProps) {
       </table>
     </div>
   );
+}
+
+function spreadLabelCenters(nodes: readonly FlowNode[], top: number, bottom: number): FlowNode[] {
+  const columns = new Map<number, FlowNode[]>();
+  for (const node of nodes) columns.set(node.x0, [...(columns.get(node.x0) ?? []), node]);
+  const centers = new Map<number, number>();
+  for (const column of columns.values()) {
+    if ((column.length - 1) * LABEL_SPACING > bottom - top) continue;
+    const sorted = column.toSorted((first, second) => first.labelY - second.labelY);
+    const placed: number[] = [];
+    for (const node of sorted) {
+      const previous = placed.at(-1);
+      placed.push(previous === undefined ? node.labelY : Math.max(node.labelY, previous + LABEL_SPACING));
+    }
+    let next = bottom + LABEL_SPACING;
+    for (let index = placed.length - 1; index >= 0; index--) {
+      next = Math.min(placed[index] ?? next, next - LABEL_SPACING);
+      placed[index] = next;
+    }
+    for (const [index, node] of sorted.entries()) centers.set(node.order, placed[index] ?? node.labelY);
+  }
+  return nodes.map((node) => ({ ...node, labelY: centers.get(node.order) ?? node.labelY }));
 }
 
 function endpoint(end: number | string | LayoutNode): LayoutNode | null {
