@@ -582,6 +582,7 @@ export interface ProviderClientContext {
   readonly waitsForPerson?: (threadId: string, turnId: string) => boolean;
   readonly claudeCompactWindow?: () => number | null;
   readonly codexTurnContext?: TurnContext;
+  readonly claudeTurnContext?: TurnContext;
   readonly providerEnvironment?: (provider: ProviderEnvironmentProvider) => Readonly<Record<string, string>>;
   readonly fitImage?: ImageFitter | null;
 }
@@ -968,6 +969,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         context.waitsForPerson,
         claudeUserSetupDirectory(context),
         context.promptSuggestions,
+        context.claudeTurnContext,
       ),
     authState: (account) => ({ kind: "claude", email: account?.email ?? null }),
     validateAccount: () => undefined,
