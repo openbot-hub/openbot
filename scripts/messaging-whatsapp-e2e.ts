@@ -35,6 +35,7 @@ import {
 import { makeOpenBotSignalRepository } from "@openbot/whatsapp/signal-repository";
 import { gc } from "bun";
 import { Effect, Scope } from "effect";
+import { HistoryTools } from "../src/backend/agent/history-tools";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
@@ -468,6 +469,7 @@ const phone = new FakePhone();
 
 interface Booted {
   agents: AgentService;
+  store: AgentStore;
   messaging: MessagingService;
   runtime: WhatsAppRuntime;
   mailbox: MailboxStore;
@@ -515,7 +517,7 @@ async function boot<T>(use: (services: Booted) => Promise<T>): Promise<T> {
   });
   await runCauseEffect(messaging.start());
   try {
-    return await use({ agents, messaging, runtime, mailbox, database });
+    return await use({ agents, store, messaging, runtime, mailbox, database });
   } finally {
     await runCauseEffect(messaging.stop());
     await runCauseEffect(agents.stop());
@@ -689,7 +691,7 @@ async function run() {
     return { sealed: true };
   });
 
-  await boot(async ({ agents, messaging, runtime, mailbox, database }) => {
+  await boot(async ({ agents, store, messaging, runtime, mailbox, database }) => {
     await step("link without network: the link fails as unavailable, not as an expired code", async () => {
       phone.offline = true;
       await runCauseEffect(messaging.startWhatsAppLink(parseStartWhatsAppLinkInput({ method: "qr", ownNumber: true })));
@@ -959,6 +961,38 @@ async function run() {
       await until(() => told() === 1, "one notice about the other OpenBot");
       return { echoId: own.id, otherOpenBotNotices: told() };
     });
+
+    await step(
+      "own chat history: the agent's chat list names the owner's chat, and its read has both sides",
+      async () => {
+        const link = agents.messaging.store.linkByKey(connectionId(agents), OWNER_JID, "dm");
+        assert.ok(link, "No conversation for the owner's chat.");
+        const reply = "Your calendar is free tomorrow.";
+        await postAs(agents, link.agentId, OWNER_JID, reply);
+        const history = new HistoryTools({
+          store,
+          redact: (text) => text,
+          capturedSteps: () => Effect.succeed(null),
+          pageText: () => Effect.succeed(null),
+          recentThreads: () => [],
+          externalChats: (agentId, after) => agents.messaging.externalChats(agentId, after),
+        });
+        const listed = await runCauseEffect(history.threads(link.agentId, "thread-own-chat-e2e", {}));
+        const list = JSON.parse(listed.contentItems[0]?.text ?? "{}");
+        assert.ok(isDynamicRecord(list), "The chat list is not an object.");
+        const chats = Array.isArray(list.externalChats) ? list.externalChats.filter(isDynamicRecord) : [];
+        const own = chats.filter((chat) => chat.place === OWNER_JID);
+        assert.equal(own.length, 1, `The chat list does not name the owner's chat once: ${JSON.stringify(list)}`);
+        assert.equal(own[0]?.platform, "WhatsApp");
+        assert.equal(own[0]?.connection, connectionId(agents));
+        assert.match(String(list.next), /messaging_history/u, "The chat list does not say how to read the chat.");
+        const read = await readHistory(agents, { place: String(own[0]?.place) });
+        const texts = read.messages.map((entry) => entry.text);
+        assert.ok(texts.includes("What is on my calendar?"), "The read has no message of the owner.");
+        assert.ok(texts.includes(reply), "The read has no reply of the agent.");
+        return { externalChats: chats, messages: read.messages.length };
+      },
+    );
 
     await step(
       "held messages: after a wake, a synced number answers what WhatsApp held; a new link does not",

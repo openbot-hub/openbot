@@ -18,6 +18,7 @@ import type { DiscordEmbed } from "@openbot/contracts/signal-protocol/discord-ap
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Result, Schema, type Scope } from "effect";
+import type { ExternalChatEntry } from "../agent/history-tools";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
 import type { AttachmentOperationError } from "../attachment-effects";
 import { causeHelpers } from "../effect-boundary";
@@ -457,6 +458,31 @@ export class MessagingThreads {
     if (!outbound) return { failure: "not-running" };
     return yield* outbound.slack(connectionId, send);
   });
+
+  externalChats(agentId: string, after: string | null): ExternalChatEntry[] {
+    const enabled = new Map(
+      this.store
+        .connections()
+        .filter((record) => record.enabled)
+        .map((record) => [record.connectionId, record]),
+    );
+    const chats = new Map<string, ExternalChatEntry>();
+    for (const link of this.store.links(agentId)) {
+      const record = enabled.get(link.connectionId);
+      const key = `${link.connectionId}\n${link.platformChannelId}`;
+      if (!record || chats.has(key) || (after !== null && link.updatedAt < after)) continue;
+      const reason = this.#outbound?.stopped(record.connectionId);
+      chats.set(key, {
+        platform: PLATFORM_NAMES[record.platform],
+        name: link.title,
+        connection: link.connectionId,
+        place: link.platformChannelId,
+        lastActivityAt: link.updatedAt,
+        ...(reason ? { stopped: stoppedConnectionText(record.platform, reason) } : {}),
+      });
+    }
+    return [...chats.values()];
+  }
 
   readonly outboundTool = Effect.fn("MessagingThreads.outboundTool")(function* (
     this: MessagingThreads,
