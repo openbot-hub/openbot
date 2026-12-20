@@ -458,7 +458,10 @@ await step("Other server: email_read shows the conversation when the Sent search
   assert.equal(read.error, undefined, `email_read failed: ${read.error}`);
   assert.equal(read.messages?.length, 1, `expected the incoming message only: ${JSON.stringify(read)}`);
   assert.ok(ms < PLAIN_READ_LIMIT_MS, `email_read took ${ms} ms`);
-  return { ms, messages: read.messages };
+  const overview = await Effect.runPromise(plain.overview());
+  const mailbox = overview.accounts.find((entry) => entry.id === "plain-e2e");
+  assert.equal(mailbox?.state, "ok", `the mailbox shows an error after the read: ${mailbox?.errorCode}`);
+  return { ms, messages: read.messages, state: mailbox?.state };
 });
 
 await step("Other server: a read that needs the replies still fails when the Sent search does not answer", async () => {

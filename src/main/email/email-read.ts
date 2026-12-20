@@ -511,7 +511,7 @@ export type InFolder = <A>(
 export interface ThreadHints {
   listedIds: readonly string[] | null;
   empty: (folderPath: string) => boolean;
-  repliesOptional: boolean;
+  optionalReplies: InFolder | null;
 }
 
 export const readThread = Effect.fn("EmailRead.thread")(function* (
@@ -532,15 +532,20 @@ export const readThread = Effect.fn("EmailRead.thread")(function* (
     inFolder(folderPath, (session) => readFolder(session, scope(folderPath), uids, owner, cache, validity, threadIds));
   const byFolder = new Map<string, number[]>();
   for (const ref of refs) byFolder.set(ref.folderPath, [...(byFolder.get(ref.folderPath) ?? []), ref.uid]);
-  const searchReplies = (session: ImapSession, folderPath: string, ids: readonly string[], threads: string[] | null) =>
-    hints.repliesOptional
-      ? findReplies(session, folderPath, ids, threads).pipe(
-          Effect.timeoutOrElse({ duration: REPLY_SEARCH_TIMEOUT_MS, orElse: () => Effect.fail(emailError("timeout")) }),
+  const searchReplies = (folderPath: string, ids: readonly string[], threads: string[] | null) =>
+    hints.optionalReplies
+      ? hints.optionalReplies(folderPath, (session) =>
+          findReplies(session, folderPath, ids, threads).pipe(
+            Effect.timeoutOrElse({
+              duration: REPLY_SEARCH_TIMEOUT_MS,
+              orElse: () => Effect.fail(emailError("timeout")),
+            }),
+          ),
         )
-      : findReplies(session, folderPath, ids, threads);
+      : inFolder(folderPath, (session) => findReplies(session, folderPath, ids, threads));
   const repliesIn = (folderPath: string, ids: readonly string[], threads: string[] | null) =>
     Effect.flatMap(
-      inFolder(folderPath, (session) => searchReplies(session, folderPath, ids, threads)),
+      searchReplies(folderPath, ids, threads),
       (replies): Effect.Effect<FoundReplies | null, EmailError> =>
         replies === null
           ? Effect.succeed(null)
@@ -556,7 +561,7 @@ export const readThread = Effect.fn("EmailRead.thread")(function* (
     if (folderPath === null || ids.length === 0 || byFolder.has(folderPath) || hints.empty(folderPath))
       return Effect.succeed(NO_REPLIES);
     const found = repliesIn(folderPath, ids, threads);
-    return hints.repliesOptional ? Effect.catch(found, () => Effect.succeed({ reads: [], complete: false })) : found;
+    return hints.optionalReplies ? Effect.catch(found, () => Effect.succeed({ reads: [], complete: false })) : found;
   };
   const allReplies = (ids: readonly string[], threads: string[] | null) =>
     Effect.all([repliesFrom(sentFolder, ids, threads), repliesFrom(draftsFolder, ids, threads)], {

@@ -456,6 +456,14 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     );
   }
 
+  function untrackedSession<A>(
+    accountId: string,
+    operation: (session: ImapSession) => Effect.Effect<A, EmailError>,
+    mailbox: string,
+  ): Effect.Effect<A, EmailError> {
+    return Effect.flatMap(requireAccess(accountId), (access) => pool.use(access, operation, mailbox));
+  }
+
   function rememberIds(accountId: string, listed: readonly ListedMessage[]): void {
     for (const message of listed)
       listedIds.set(listedKey({ accountId, folderPath: message.folderPath }, message.uid), message.messageId);
@@ -883,7 +891,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const found = yield* readThread(inFolder, access.account, input.refs, { sent, drafts }, messages, {
       listedIds: listedIdsOf(accountId, input.refs),
       empty: (folderPath) => emptyFolder(accountId, folderPath),
-      repliesOptional: !requireReplies,
+      optionalReplies: requireReplies ? null : (folderPath, use) => untrackedSession(accountId, use, folderPath),
     });
     const depends = [
       ...new Set([...refFolders, ...(sent === null ? [] : [sent]), ...(drafts === null ? [] : [drafts])]),
@@ -1593,7 +1601,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       {
         listedIds: null,
         empty: () => false,
-        repliesOptional: false,
+        optionalReplies: null,
       },
     );
     const incoming = thread.reads.find(
