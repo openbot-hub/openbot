@@ -1606,7 +1606,7 @@ export class OpenBotToolRouter {
         ),
       );
     if (params.tool === "list_api_keys")
-      return yield* apiKeys.list(agentId).pipe(
+      return yield* apiKeys.list(agentId, "skip").pipe(
         Effect.map((keys) => openBotToolResult({ keys })),
         Effect.catch((failure) =>
           Effect.sync(() => {
