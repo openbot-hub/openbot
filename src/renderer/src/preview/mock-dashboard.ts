@@ -26,12 +26,12 @@ function chart(options: readonly string[], header: string, rows: readonly string
 }
 
 const RUNS = chart(
-  ["type: line", "title: Weekly runs by agent"],
+  ["type: line", "title: Weekly runs by agent", "labels: true"],
   "week,Chief,Research,Sales Outbound",
   weeks.map((week) => `${isoDay(week * 7)},${wave(1, week, 64, 3)},${wave(2, week, 38, 6)},${wave(3, week, 30, 0.2)}`),
 );
 const SPEND = chart(
-  ["type: area", "title: Spend per week", "unit: USD"],
+  ["type: area", "title: Spend per week", "unit: USD", "target: 35 | Weekly budget"],
   "week,Spend",
   weeks.map((week) => `${isoDay(week * 7)},${wave(4, week, 18, 1.4)}`),
 );
@@ -45,7 +45,7 @@ const MONTHLY_RUNS = chart(["type: bar", "title: Runs per month", "stacked: true
 ]);
 const PROVIDER_ROWS = ["Claude,4820000", "Codex,3140000", "Gemini,960000", "Pi,410000"];
 const TOKENS = chart(
-  ["type: bar", "title: Tokens this month by provider", "horizontal: true"],
+  ["type: bar", "title: Tokens this month by provider", "horizontal: true", "labels: true"],
   "provider,Tokens",
   PROVIDER_ROWS,
 );
@@ -263,6 +263,74 @@ export const MOCK_DASHBOARD_USAGE: DashboardSnapshot = {
   ],
 };
 
+const BALANCE = chart(["type: bar", "variant: waterfall", "title: Cash balance", "unit: USD"], "Item,Change,Balance", [
+  "Start,,1200",
+  "Sales,600,",
+  "Parts,-250,",
+  "Rent,-400,",
+  "End,,1150",
+]);
+const LATENCY = chart(
+  ["type: bar", "variant: boxplot", "title: Response time by route", "unit: ms"],
+  "Route,Min,Q1,Median,Q3,Max",
+  ["Search,82,96,124,165,221", "Cart,49,65,84,108,136", "Pay,95,124,183,217,310"],
+);
+const TEMPERATURE = chart(
+  ["type: line", "variant: band", "title: Daily temperatures", "unit: °C"],
+  "Day,Low,High,Mean",
+  ["Mon,9,17,13", "Tue,7,15,12", "Wed,10,19,15", "Thu,12,22,17", "Fri,10,20,16", "Sat,9,16,12", "Sun,11,18,14"],
+);
+const ORDERS = chart(["type: bar", "marks: bar line", "title: Orders against plan"], "Month,Orders,Plan", [
+  "Jun,42,45",
+  "Jul,51,48",
+  "Aug,53,55",
+  "Sep,62,60",
+  "Oct,76,65",
+  "Nov,72,70",
+]);
+const DELIVERY = chart(
+  [
+    "type: line",
+    "title: Deliveries with a weekend forecast",
+    "range: 70..90 | Usual",
+    "marker: Wed | New route",
+    "forecastAfter: Fri",
+  ],
+  "Day,Deliveries",
+  ["Mon,68", "Tue,72", "Wed,83", "Thu,95", "Fri,93", "Sat,80", "Sun,75"],
+);
+const INCOME = chart(["type: area", "variant: profit-loss", "title: Net income", "unit: USD"], "Month,Income", [
+  "Jun,-210",
+  "Jul,-340",
+  "Aug,0",
+  "Sep,120",
+  "Oct,245",
+  "Nov,185",
+]);
+const SUPPORT = chart(
+  ["type: line", "title: Open tickets", "curve: step", "trend: true", "brush: true"],
+  "Day,Tickets",
+  Array.from({ length: 60 }, (_, day) => `${isoDay(day)},${wave(2, day, 42, -0.5)}`),
+);
+const REQUESTS = chart(
+  ["type: bar", "variant: lollipop", "horizontal: true", "labels: true", "title: Requests by channel"],
+  "Channel,Requests",
+  ["Search,845", "Direct,513", "Partners,207", "Other,0"],
+);
+const GOALS = chart(["type: bar", "variant: rings", "title: Weekly goals"], "Team,Done,Goal", [
+  "Sales,42,50",
+  "Research,28,40",
+  "Support,24,30",
+]);
+const BY_HOUR = chart(
+  ["type: bar", "variant: radial", "title: Runs by hour"],
+  "Hour,Runs",
+  Array.from(
+    { length: 24 },
+    (_, hour) => `${String(hour).padStart(2, "0")}:00,${wave(hour, hour, 9, 0) + (hour >= 8 && hour < 18 ? 20 : 0)}`,
+  ),
+);
+
 const ALL_CHARTS: readonly [string, string, DashboardCardBody][] = [
   ["line", "chief", RUNS],
   ["area", "chief", SPEND],
@@ -277,6 +345,16 @@ const ALL_CHARTS: readonly [string, string, DashboardCardBody][] = [
   ["gauge", "chief", BUDGET],
   ["candlestick", "research", NEAR_PRICE],
   ["gantt", "chief", LAUNCH],
+  ["waterfall", "chief", BALANCE],
+  ["boxplot", "research", LATENCY],
+  ["band", "research", TEMPERATURE],
+  ["composed", "sales", ORDERS],
+  ["forecast", "sales", DELIVERY],
+  ["profit-loss", "chief", INCOME],
+  ["brush", "research", SUPPORT],
+  ["lollipop", "research", REQUESTS],
+  ["rings", "chief", GOALS],
+  ["radial", "chief", BY_HOUR],
 ];
 
 function chartTitle(body: DashboardCardBody): string {
