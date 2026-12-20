@@ -445,6 +445,7 @@ import {
 import {
   DASHBOARD_CAPABILITY,
   DASHBOARD_NUMBER_FORMS_CAPABILITY,
+  DASHBOARD_REFRESH_CAPABILITY,
   DASHBOARD_ROUTES,
 } from "@openbot/contracts/team-protocol/dashboard-v1";
 import { CUSTOM_WIDGETS_CAPABILITY, CUSTOM_WIDGETS_ROUTES } from "@openbot/contracts/team-protocol/custom-widgets-v1";
@@ -27022,6 +27023,43 @@ try {
         badRun === "output" &&
         isDeepStrictEqual(storedCard("card-ada")?.body, { kind: "numbers", items }),
       [summary(statWithForms), summary(statPlain), summary(numbersWithForms), summary(numbersPlain), badRun],
+    );
+
+    const refreshCard = (json: Json, capabilities = [DASHBOARD_CAPABILITY, DASHBOARD_REFRESH_CAPABILITY]) =>
+      call("POST", DASHBOARD_ROUTES.refresh, { protocol: TEAM_PROTOCOL_V10, capabilities, token: bobToken, json });
+    await Effect.runPromise(
+      dashboardStore.mutate({
+        type: "update",
+        cardId: "card-ada",
+        patch: { refresh: { command: jsonOutput({ number: "88", caption: "users online" }), everySeconds: 3_600 } },
+      }),
+    );
+    const refreshed = await refreshCard({ cardId: "card-ada" });
+    const refreshUnsupported = await refreshCard({ cardId: "card-ada" }, [DASHBOARD_CAPABILITY]);
+    const refreshMalformed = await refreshCard({ cardId: 7 });
+    const refreshExtraField = await refreshCard({ cardId: "card-ada", command: "exit 1" });
+    const refreshUnknown = await refreshCard({ cardId: "card-missing" });
+    const actionMalformed = await act(bobToken, { type: "explode", cardId: "card-ada" });
+    check(
+      "a member refreshes one card through dashboard-refresh-v1 with no model turn, a client without it gets 400, a malformed body gets 400, and an unknown card gets 404",
+      list(field(compatibility.body, "capabilities")).includes(DASHBOARD_REFRESH_CAPABILITY) &&
+        !list(field(withoutCompatibility.body, "capabilities")).includes(DASHBOARD_REFRESH_CAPABILITY) &&
+        refreshed.status === 200 &&
+        isDeepStrictEqual(refreshed.body, { ok: true }) &&
+        isDeepStrictEqual(storedCard("card-ada")?.body, { kind: "stat", value: "88", caption: "users online" }) &&
+        errorIs(refreshUnsupported, 400, sourceText("error.team.dashboardUnsupported")) &&
+        errorIs(refreshMalformed, 400, "A valid JSON object is required.") &&
+        errorIs(refreshExtraField, 400, "A valid JSON object is required.") &&
+        errorIs(refreshUnknown, 404, sourceText("error.backend.dashboardCardGone")) &&
+        errorIs(actionMalformed, 400, "A valid JSON object is required."),
+      [
+        summary(refreshed),
+        summary(refreshUnsupported),
+        summary(refreshMalformed),
+        summary(refreshExtraField),
+        summary(refreshUnknown),
+        summary(actionMalformed),
+      ],
     );
     await Effect.runPromise(dashboardRefresher.dispose());
 

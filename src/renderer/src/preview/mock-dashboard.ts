@@ -379,19 +379,6 @@ export const MOCK_DASHBOARD_ALL_CHARTS: DashboardSnapshot = {
   }),
 };
 
-const MOCK_REVENUE_UPDATE = {
-  type: "update",
-  cardId: "revenue",
-  patch: {
-    body: {
-      ...revenue,
-      value: "$8,100",
-      trend: [...revenue.trend.slice(1), 8100],
-      sparkline: { ...revenue.sparkline, labels: [...fortnight.slice(1), "Apr 15"] },
-    },
-  },
-} satisfies DashboardChange;
-
 const NUMBER_FORMS: readonly [string, string, DashboardCardBody][] = [
   ["plain", "Leads found", { kind: "stat", value: "1,240", caption: "Since Monday" }],
   ["revenue", "Revenue", revenue],
@@ -476,7 +463,6 @@ export const MOCK_DASHBOARD_NUMBER_FORMS: DashboardSnapshot = {
 async function mockCardRefresh(card: DashboardCard): Promise<DashboardChange | null> {
   await new Promise<void>((resolve) => window.setTimeout(resolve, 600));
   if (!card.refresh || card.refresh.failure) return null;
-  if (card.id === MOCK_REVENUE_UPDATE.cardId) return MOCK_REVENUE_UPDATE;
   const body = card.body;
   if (card.id === "runs-week" && body.kind === "stat") {
     return { type: "update", cardId: card.id, patch: { body: { ...body, value: String(Number(body.value) + 1) } } };
