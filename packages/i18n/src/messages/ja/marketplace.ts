@@ -170,6 +170,7 @@ export const messages = {
   "marketplace.app.access.noAgents": "エージェントなし",
   "marketplace.app.access.agentsOf": "{name} を使用できるエージェント",
   "marketplace.app.access.chooseAgents": "{name}: {summary}。エージェントを選択",
+  "marketplace.app.access.discardDescription": "{name} を使用できるエージェントへの変更は失われます。",
   "marketplace.app.access.level": "{name} に対する {role} のアクセス",
   "marketplace.app.setup.account": "ブラウザーで {name} アカウントにサインインします。",
   "marketplace.app.setup.key": "{name} アカウントの API キーが必要です。",

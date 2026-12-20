@@ -192,6 +192,7 @@ export const messages = {
   "marketplace.app.access.noAgents": "אין סוכנים",
   "marketplace.app.access.agentsOf": "סוכנים שיכולים להשתמש ב-{name}",
   "marketplace.app.access.chooseAgents": "{name}: {summary}. בחירת סוכנים",
+  "marketplace.app.access.discardDescription": "השינויים בסוכנים שיכולים להשתמש ב-{name} יאבדו.",
   "marketplace.app.access.level": "גישה של {role} אל {name}",
   "marketplace.app.setup.account": "יש להתחבר לחשבון {name} שלך בדפדפן.",
   "marketplace.app.setup.key": "נדרש מפתח API מחשבון {name} שלך.",

@@ -176,6 +176,7 @@ export const messages = {
   "marketplace.app.access.noAgents": "Nenhum agente",
   "marketplace.app.access.agentsOf": "Agentes que podem usar {name}",
   "marketplace.app.access.chooseAgents": "{name}: {summary}. Escolher agentes",
+  "marketplace.app.access.discardDescription": "As alterações nos agentes que podem usar {name} serão perdidas.",
   "marketplace.app.access.level": "Acesso de {role} a {name}",
   "marketplace.app.setup.account": "Entre com sua conta do {name} no navegador.",
   "marketplace.app.setup.key": "Precisa de uma chave de API da sua conta do {name}.",

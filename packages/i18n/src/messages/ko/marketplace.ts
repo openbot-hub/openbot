@@ -162,6 +162,7 @@ export const messages = {
   "marketplace.app.access.noAgents": "에이전트 없음",
   "marketplace.app.access.agentsOf": "{name}을(를) 사용할 수 있는 에이전트",
   "marketplace.app.access.chooseAgents": "{name}: {summary}. 에이전트 선택",
+  "marketplace.app.access.discardDescription": "{name}을(를) 사용할 수 있는 에이전트에 대한 변경 사항이 사라져요.",
   "marketplace.app.access.level": "{name}에 대한 {role}의 접근 권한",
   "marketplace.app.setup.account": "브라우저에서 {name} 계정으로 로그인해요.",
   "marketplace.app.setup.key": "{name} 계정의 API 키가 필요해요.",

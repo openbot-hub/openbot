@@ -200,6 +200,7 @@ export const messages = {
   "marketplace.app.access.noAgents": "لا يوجد وكلاء",
   "marketplace.app.access.agentsOf": "الوكلاء الذين يمكنهم استخدام {name}",
   "marketplace.app.access.chooseAgents": "{name}: {summary}. اختر الوكلاء",
+  "marketplace.app.access.discardDescription": "ستفقد تغييراتك على الوكلاء الذين يمكنهم استخدام {name}.",
   "marketplace.app.access.level": "وصول {role} إلى {name}",
   "marketplace.app.setup.account": "سجّل الدخول بحساب {name} في المتصفح.",
   "marketplace.app.setup.key": "يحتاج إلى مفتاح API من حساب {name}.",

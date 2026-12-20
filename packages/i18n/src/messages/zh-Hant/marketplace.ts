@@ -167,6 +167,7 @@ export const messages = {
   "marketplace.app.access.noAgents": "無助手",
   "marketplace.app.access.agentsOf": "可使用 {name} 的助手",
   "marketplace.app.access.chooseAgents": "{name}：{summary}。選擇助手",
+  "marketplace.app.access.discardDescription": "你對可使用 {name} 的助手所做的更改將會丟失。",
   "marketplace.app.access.level": "{role} 對 {name} 的存取權限",
   "marketplace.app.setup.account": "在瀏覽器中使用你的 {name} 帳號登入。",
   "marketplace.app.setup.key": "需要你的 {name} 帳號中的 API 金鑰。",

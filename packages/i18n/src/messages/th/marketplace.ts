@@ -171,6 +171,7 @@ export const messages = {
   "marketplace.app.access.noAgents": "ไม่มีเอเจนต์",
   "marketplace.app.access.agentsOf": "เอเจนต์ที่ใช้ {name} ได้",
   "marketplace.app.access.chooseAgents": "{name}: {summary} เลือกเอเจนต์",
+  "marketplace.app.access.discardDescription": "การเปลี่ยนแปลงเอเจนต์ที่ใช้ {name} ได้จะหายไป",
   "marketplace.app.access.level": "การเข้าถึง {name} ของ {role}",
   "marketplace.app.setup.account": "ลงชื่อเข้าใช้ด้วยบัญชี {name} ของคุณในเบราว์เซอร์",
   "marketplace.app.setup.key": "ต้องใช้คีย์ API จากบัญชี {name} ของคุณ",

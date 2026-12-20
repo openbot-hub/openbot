@@ -191,6 +191,8 @@ export const messages = {
   "marketplace.app.access.noAgents": "Нет агентов",
   "marketplace.app.access.agentsOf": "Агенты, которые могут использовать «{name}»",
   "marketplace.app.access.chooseAgents": "«{name}»: {summary}. Выбрать агентов",
+  "marketplace.app.access.discardDescription":
+    "Изменения в списке агентов, которые могут использовать «{name}», пропадут.",
   "marketplace.app.access.level": "Доступ роли {role} к «{name}»",
   "marketplace.app.setup.account": "Войдите в аккаунт {name} в браузере.",
   "marketplace.app.setup.key": "Нужен ключ API из аккаунта {name}.",

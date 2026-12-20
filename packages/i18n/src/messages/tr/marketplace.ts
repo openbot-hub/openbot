@@ -180,6 +180,7 @@ export const messages = {
   "marketplace.app.access.noAgents": "Ajan yok",
   "marketplace.app.access.agentsOf": "{name} kullanabilen ajanlar",
   "marketplace.app.access.chooseAgents": "{name}: {summary}. Ajanları seç",
+  "marketplace.app.access.discardDescription": "{name} kullanabilen ajanlardaki değişiklikleriniz kaybolacak.",
   "marketplace.app.access.level": "{role} rolünün {name} erişimi",
   "marketplace.app.setup.account": "Tarayıcıda {name} hesabınızla oturum açın.",
   "marketplace.app.setup.key": "{name} hesabınızdan bir API anahtarı gerekir.",

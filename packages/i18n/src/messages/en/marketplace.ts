@@ -184,6 +184,7 @@ export const messages = defineMessages("marketplace", {
   "marketplace.app.access.noAgents": "No agents",
   "marketplace.app.access.agentsOf": "Agents that can use {name}",
   "marketplace.app.access.chooseAgents": "{name}: {summary}. Choose agents",
+  "marketplace.app.access.discardDescription": "Your changes to the agents that can use {name} will be lost.",
   "marketplace.app.access.level": "Access of {role} to {name}",
   "marketplace.app.setup.account": "Sign in with your {name} account in the browser.",
   "marketplace.app.setup.key": "Needs an API key from your {name} account.",
