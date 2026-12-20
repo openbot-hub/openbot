@@ -1080,7 +1080,8 @@ export class ProviderAccounts {
     if (homeSupport(account.provider)?.usageLeavesSession) {
       if (this.#usageFailures.get(account.id)) return this.#keptOrFailedUsage(account);
       const kept = this.#usage.get(account.id);
-      if (!kept || !usageWindowResetSince(kept.limit, 0)) return kept?.limit ?? null;
+if (!kept) return null;
+      if (!usageWindowResetSince(kept.limit, 0)) return kept.limit;
       const idleRead = this.#host.readIdleUsage?.(account.provider, this.environment(account), model);
       return idleRead ? yield* this.#storeReading(account, yield* idleRead, kept.resetCredits) : null;
     }
