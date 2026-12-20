@@ -2609,6 +2609,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           : {}),
         awaitsChannelResult: (agentId, taskId, turnIds) =>
           this.#channelRequestReturns.awaitsResult(agentId, taskId, turnIds),
+        briefedTaskWorks: (agentId, taskId, turnIds) => this.#tasks.briefedTaskWorks(agentId, taskId, turnIds),
         emitToolUsage: (usage) => this.emit("toolUsage", usage),
         turnModel: (agentId, turnId) => this.#drain.modelForTurn(agentId, turnId),
         turnAccount: (agentId, turnId) => this.#drain.accountForTurn(agentId, turnId),

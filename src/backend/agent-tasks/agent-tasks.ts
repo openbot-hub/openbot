@@ -136,7 +136,13 @@ export interface AgentTasksHooks {
 export interface AgentTaskCaller {
   agentId: string;
   inExecutionThread: boolean;
+  laneTaskId: string | null;
   requesterIds: readonly string[];
+}
+
+interface TaskBrief {
+  turnId: string;
+  laneTaskId: string | null;
 }
 
 export class AgentTaskBranchFailed extends Schema.TaggedError<AgentTaskBranchFailed>()("AgentTaskBranchFailed", {
@@ -177,7 +183,7 @@ export class AgentTasks implements TaskLanes {
   readonly #pendingReports = new Map<string, number>();
   readonly #archiveWhenIdle = new Map<string, string>();
   readonly #pendingRoutineArchives = new Map<string, { agentId: string; threadId: string; background: boolean }>();
-  readonly #briefTurns = new Map<string, string>();
+  readonly #briefTurns = new Map<string, TaskBrief>();
   readonly #notedReports = new Set<string>();
   readonly #directReports = new Set<string>();
   readonly #branches = Semaphore.makeUnsafe(1);
@@ -877,7 +883,7 @@ export class AgentTasks implements TaskLanes {
         ),
       );
     if (queued === false) return openBotToolFailure(sourceText("error.backend.taskMessageFailed"));
-    this.#briefedIn(task.taskId, params.turnId);
+    this.#briefedIn(task.taskId, { turnId: params.turnId, laneTaskId: caller.laneTaskId });
     this.changed(caller.agentId);
     if (queued) this.#hooks.messagedTask(caller.agentId, task.threadId, queued);
     this.#hooks.queued(caller.agentId);
@@ -958,7 +964,7 @@ export class AgentTasks implements TaskLanes {
       if (archived.length > 0) this.changed(caller.agentId);
       return openBotToolFailure(sourceText("error.backend.taskStartFailed"));
     }
-    this.#briefedIn(task.taskId, params.turnId);
+    this.#briefedIn(task.taskId, { turnId: params.turnId, laneTaskId: caller.laneTaskId });
     this.changed(caller.agentId);
     this.#hooks.queued(caller.agentId);
     return this.#startedResult(task);
@@ -1286,18 +1292,26 @@ export class AgentTasks implements TaskLanes {
     );
   }
 
-  #briefedIn(taskId: string, turnId: string): void {
+  briefedTaskWorks(agentId: string, laneTaskId: string | null, turnIds: ReadonlySet<string> | null): boolean {
+    for (const [taskId, brief] of this.#briefTurns) {
+      if (brief.laneTaskId !== laneTaskId || (turnIds !== null && !turnIds.has(brief.turnId))) continue;
+      const task = this.#startedBy(agentId, taskId);
+      if (task && !this.#finished(task)) return true;
+    }
+    return false;
+  }
+
+  #briefedIn(taskId: string, brief: TaskBrief): void {
     this.#briefTurns.delete(taskId);
-    this.#briefTurns.set(taskId, turnId);
+    this.#briefTurns.set(taskId, brief);
     const oldest = this.#briefTurns.keys().next().value;
     if (this.#briefTurns.size > BRIEF_TURNS_KEPT && oldest !== undefined) this.#briefTurns.delete(oldest);
   }
 
   #briefedWithOtherTasks(taskId: string): boolean {
-    const turnId = this.#briefTurns.get(taskId);
+    const turnId = this.#briefTurns.get(taskId)?.turnId;
     if (turnId === undefined) return false;
-    for (const [otherId, otherTurnId] of this.#briefTurns)
-      if (otherId !== taskId && otherTurnId === turnId) return true;
+    for (const [otherId, other] of this.#briefTurns) if (otherId !== taskId && other.turnId === turnId) return true;
     return false;
   }
 
