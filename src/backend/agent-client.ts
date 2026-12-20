@@ -51,6 +51,7 @@ export interface AgentClient {
   contextWindow?(externalThreadId: string): number | null;
   servesLocalModel?(externalThreadId: string): boolean;
   readonly compactsItself?: (externalThreadId: string) => boolean;
+  readonly usageOnlyAtTurnEnd?: boolean;
   readonly provisionalAnswers?: boolean;
   readonly turnContext?: boolean;
   readonly userInputNote?: boolean;

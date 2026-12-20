@@ -487,7 +487,7 @@ export class ContextCompaction {
     budget.awaitingUsage = false;
     if (afterCompaction) {
       budget.compactionResultTokens = usedTokens;
-      this.#checkCompaction(budget, agentId);
+      this.#checkCompaction(budget, agentId, client?.usageOnlyAtTurnEnd === true);
     }
     if (agentId && client && budget.phase === "idle" && !this.#compacting.has(threadId) && !stopped(budget))
       this.#background.observe(agentId, threadId, client, {
@@ -573,9 +573,9 @@ export class ContextCompaction {
     return budget && budget.contextWindow > 1 ? Math.round((budget.usedTokens / budget.contextWindow) * 100) : null;
   }
 
-  #checkCompaction(budget: ThreadContextBudget, agentId: string | undefined): void {
+  #checkCompaction(budget: ThreadContextBudget, agentId: string | undefined, usageOnlyAtTurnEnd: boolean): void {
     const share = budget.usedTokens / budget.compactionWindow;
-    if (share < INEFFECTIVE_COMPACTION_SHARE) {
+    if (usageOnlyAtTurnEnd || share < INEFFECTIVE_COMPACTION_SHARE) {
       budget.ineffectiveCompactions = 0;
       return;
     }

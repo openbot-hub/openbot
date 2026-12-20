@@ -404,6 +404,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   unsentBackgroundTurns: true,
   backgroundJobTurns: true,
   contextCompaction: "events",
+  usageOnlyAtTurnEnd: true,
   reopenKeepsPrompts: true,
   keepsFailedPrompts: true,
   modelRetryUpdate: isOpenCodeTimeoutRetry,

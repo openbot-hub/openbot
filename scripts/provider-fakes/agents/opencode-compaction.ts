@@ -4,6 +4,7 @@ const MODEL = "opencode/big-pickle";
 const WINDOW_TOKENS = 200_000;
 const FULL_TOKENS = 180_000;
 const COMPACTED_TOKENS = 20_000;
+const LONG_TURN_TOKENS = [180_000, 150_000, 180_000, 150_000, 180_000];
 
 if (process.argv.includes("--version")) {
   process.stdout.write("2.4.5\n");
@@ -15,6 +16,7 @@ const setup = (sessionId: string | undefined) => ({
   models: { availableModels: [{ modelId: MODEL, name: "Big Pickle" }], currentModelId: MODEL },
 });
 const failing = new Set<string>();
+const longTurns = new Map<string, number>();
 let sessions = 0;
 let compactions = 0;
 
@@ -51,16 +53,19 @@ serveFakeAcpAgent({
           },
         },
       });
-      if (!failed)
+      if (!failed && !longTurns.has(sessionId))
         peer.update(sessionId, { sessionUpdate: "usage_update", used: COMPACTED_TOKENS, size: WINDOW_TOKENS });
       peer.reply(request, { stopReason: "end_turn" });
       return;
     }
     const text = blocks.map((block) => block.text ?? "").join(" ");
     if (text.includes("Fail first.")) failing.add(sessionId);
+    if (text.includes("Long turns.")) longTurns.set(sessionId, (longTurns.get(sessionId) ?? 0) + 1);
     logEntry({ event: "prompt", sessionId, text: text.slice(-120) });
     peer.say(sessionId, "Done.");
-    peer.update(sessionId, { sessionUpdate: "usage_update", used: FULL_TOKENS, size: WINDOW_TOKENS });
+    const longTurn = longTurns.get(sessionId);
+    const used = longTurn === undefined ? FULL_TOKENS : (LONG_TURN_TOKENS[longTurn - 1] ?? FULL_TOKENS);
+    peer.update(sessionId, { sessionUpdate: "usage_update", used, size: WINDOW_TOKENS });
     peer.reply(request, { stopReason: "end_turn" });
   },
 });
