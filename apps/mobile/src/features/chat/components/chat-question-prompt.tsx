@@ -22,7 +22,11 @@ import { ChatVaultRequest } from "@/features/chat/components/chat-vault-request"
 import type { QuestionPromptController } from "@/features/chat/components/use-question-prompt";
 import { healthRequestOf } from "@/features/chat/model/health-request";
 import { isLocationRequest } from "@/features/chat/model/location-request";
-import { answeredPromptResolution, promptAnswerLabel } from "@/features/chat/model/question-prompt";
+import {
+  answeredPromptResolution,
+  promptAnswerLabel,
+  secretQuestionsLast,
+} from "@/features/chat/model/question-prompt";
 import { vaultRequestOf } from "@/features/chat/model/vault-request";
 import { useRemoteChatContent } from "@/features/servers/model/use-remote-chat-content";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
@@ -144,7 +148,7 @@ export function ChatQuestionPrompt({
         {confirm ? (
           <ConfirmBody spec={confirm} closed selectValue={answeredSelect(prompt, resolution, t)} />
         ) : (
-          prompt.questions.map((item) => (
+          secretQuestionsLast(prompt.questions).map((item) => (
             <View key={item.id} className="gap-1">
               <QuestionText
                 question={item.question}
