@@ -75,7 +75,7 @@ export interface AgentEmail {
   settings(): Effect.Effect<EmailSettings, AgentEmailFailure>;
   overview(): Effect.Effect<EmailOverview, AgentEmailFailure>;
   list(input: EmailListInput): Effect.Effect<EmailListPage, AgentEmailFailure>;
-  thread(input: EmailThreadInput): Effect.Effect<EmailThread, AgentEmailFailure>;
+  thread(input: EmailThreadInput, requireReplies?: boolean): Effect.Effect<EmailThread, AgentEmailFailure>;
   apply(change: EmailChange): Effect.Effect<EmailApplyResult, AgentEmailFailure>;
   send(input: EmailSendInput): Effect.Effect<EmailSendResult, AgentEmailFailure>;
   saveDraft(input: EmailDraftInput): Effect.Effect<EmailDraftResult, AgentEmailFailure>;
@@ -788,7 +788,7 @@ export class AgentEmailTools {
         const found = overview.accounts.find((entry) => entry.id === handle.accountId);
         if (!found) return fail(UNKNOWN_ID);
         account = found;
-        const thread = yield* email.thread({ accountId: account.id, refs: handle.refs, drafts: true });
+        const thread = yield* email.thread({ accountId: account.id, refs: handle.refs, drafts: true }, true);
         const messages = thread.messages.filter((message) => message.draft !== true);
         const incoming = [...messages].reverse().find((message) => !message.outgoing);
         const last = messages.at(-1);

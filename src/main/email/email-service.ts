@@ -456,6 +456,14 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     );
   }
 
+  function untrackedSession<A>(
+    accountId: string,
+    operation: (session: ImapSession) => Effect.Effect<A, EmailError>,
+    mailbox: string,
+  ): Effect.Effect<A, EmailError> {
+    return Effect.flatMap(requireAccess(accountId), (access) => pool.use(access, operation, mailbox));
+  }
+
   function rememberIds(accountId: string, listed: readonly ListedMessage[]): void {
     for (const message of listed)
       listedIds.set(listedKey({ accountId, folderPath: message.folderPath }, message.uid), message.messageId);
@@ -846,7 +854,11 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     return !disposed && preferences.get().enabled;
   }
 
-  function readAndStore(input: EmailThreadInput, key: string): Effect.Effect<EmailThread, EmailError> {
+  function readAndStore(
+    input: EmailThreadInput,
+    key: string,
+    requireReplies = false,
+  ): Effect.Effect<EmailThread, EmailError> {
     return Effect.suspend(() => {
       const done = Deferred.makeUnsafe<void>();
       reading.set(key, done);
@@ -854,11 +866,15 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
         if (reading.get(key) === done) reading.delete(key);
         Deferred.doneUnsafe(done, Effect.void);
       });
-      return Effect.ensuring(readFresh(input, key), finish);
+      return Effect.ensuring(readFresh(input, key, requireReplies), finish);
     });
   }
 
-  const readFresh = Effect.fn("EmailService.readFresh")(function* (input: EmailThreadInput, key: string) {
+  const readFresh = Effect.fn("EmailService.readFresh")(function* (
+    input: EmailThreadInput,
+    key: string,
+    requireReplies: boolean,
+  ) {
     const accountId = input.accountId;
     const mark = threads.mark(accountId);
     const versions = sync.cachedFolders(accountId)?.versions ?? {};
@@ -875,6 +891,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const found = yield* readThread(inFolder, access.account, input.refs, { sent, drafts }, messages, {
       listedIds: listedIdsOf(accountId, input.refs),
       empty: (folderPath) => emptyFolder(accountId, folderPath),
+      optionalReplies: requireReplies ? null : (folderPath, use) => untrackedSession(accountId, use, folderPath),
     });
     const depends = [
       ...new Set([...refFolders, ...(sent === null ? [] : [sent]), ...(drafts === null ? [] : [drafts])]),
@@ -888,6 +905,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       versions: Object.fromEntries(read.depends.map((path) => [path, versions[path] ?? null])),
       at: Date.now(),
     };
+    if (!found.complete) return threadView(threads.get(key) ?? cached);
     if (!caching() || !threads.setIfCurrent(key, cached, mark)) return threadView(cached);
     persistThreadsLater();
     return threadView(threads.get(key) ?? cached);
@@ -947,7 +965,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     Effect.runFork(Effect.forkIn(work, background));
   }
 
-  const thread = Effect.fn("EmailService.thread")(function* (input: EmailThreadInput) {
+  const thread = Effect.fn("EmailService.thread")(function* (input: EmailThreadInput, requireReplies = false) {
     yield* load;
     yield* requireAccess(input.accountId);
     const key = threadKey(input.accountId, input.refs, input.drafts === true);
@@ -955,7 +973,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     if (running && !threads.get(key)) yield* Deferred.await(running);
     const cached = threads.get(key);
     if (cached && !sameValidity(cached)) threads.forgetKey(key);
-    if (!cached || !sameValidity(cached)) return yield* readAndStore(input, key);
+    if (!cached || !sameValidity(cached)) return yield* readAndStore(input, key, requireReplies);
     if (threadStale(cached)) refreshThread(input, key, cached);
     return threadView(cached);
   });
@@ -1583,6 +1601,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       {
         listedIds: null,
         empty: () => false,
+        optionalReplies: null,
       },
     );
     const incoming = thread.reads.find(

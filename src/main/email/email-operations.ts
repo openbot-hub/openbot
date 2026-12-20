@@ -67,7 +67,7 @@ export interface EmailOperations {
   updateAccount(patch: EmailAccountPatch): Effect.Effect<EmailAccountResult, EmailError>;
   removeAccount(ref: EmailAccountRef): Effect.Effect<EmailApplyResult, EmailError>;
   list(input: EmailListInput): Effect.Effect<EmailListPage, EmailError>;
-  thread(input: EmailThreadInput): Effect.Effect<EmailThread, EmailError>;
+  thread(input: EmailThreadInput, requireReplies?: boolean): Effect.Effect<EmailThread, EmailError>;
   apply(change: EmailChange): Effect.Effect<EmailApplyResult, EmailError>;
   send(input: EmailSendInput): Effect.Effect<EmailSendResult, EmailError>;
   saveDraft(input: EmailDraftInput): Effect.Effect<EmailDraftResult, EmailError>;
