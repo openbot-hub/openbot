@@ -5468,7 +5468,7 @@ export function turnStoppedNotice(turnId: string): ConversationMessage {
   };
 }
 
-function turnFailureNotice(turnId: string, failure: string, provider: AgentProviderId): ConversationMessage {
+export function turnFailureNotice(turnId: string, failure: string, provider: AgentProviderId): ConversationMessage {
   const fallback = sourceText("error.provider.acpRefusedNoReason", {
     provider: agentProviderDescriptor(provider).displayName,
   });
