@@ -156,7 +156,7 @@ async function chooseVoiceKind(
   if (ports.gemini) return "gemini-live";
   if (ports.codex) return "codex-live";
   const remote = server?.kind === "remote";
-  const codex = (!remote || serverSupportsCapability(server, "live-voice-v1")) && codexSignedIn;
+  const codex = remote ? serverSupportsCapability(server, "live-voice-v1") : codexSignedIn;
   const gemini = !remote || serverSupportsCapability(server, "gemini-live-voice-v1");
   if (!codex && !gemini) return "transcribed";
   const settings = await speechPort().voice.getSpeechSettings();
