@@ -341,6 +341,7 @@ SELECT cursor, passes, updated_at FROM host_truth_sweep;
 | `sync.deferred`, `sync.timeout` | Hosts that the lane sent to the outbox after its round limit, or after a round ran past its time limit. |
 | `sync.stale-lane` | A caller found a lane runner older than 30 s, so the platform cancelled that runner. |
 | `outbox.failed`, `outbox.repaired`, `outbox.dropped` | Result of the outbox retry. |
+| `live.host.<place>.<reason>.<time>` | A host live socket (`/v2/remote/hosts/:id/live`) got an HTTP 5xx. `<place>` is the Cloudflare location (`HKG`, or `other`). `<reason>` is the steps of the credential check joined by `.`: `read.<state>` (first object read: `slow`, `failed`, `stale`, `unsynced`), `reread.<state>` (the read after a D1 repair), `recalled` (an earlier answer was used), `aborted` (the client left during the check), `upgrade_failed` (the object upgrade failed), or `unknown`. `<time>` is `under1s`, `1to5s`, `5to10s` or `over10s` from the start of the check. These counts are approximate; see below. |
 
 The object also keeps its own counts in `truth_difference`. `truthCopy()` returns them.
 
@@ -352,8 +353,15 @@ to D1:
 
 | Value | Effect |
 | --- | --- |
-| `d1` (production and `preview`) | Each isolate writes its read counters to D1 with one upsert. This is the earlier behaviour. |
-| `object` (`test`) | Each isolate sends its read counters to one `TruthCounterSink` object (binding `TRUTH_COUNTERS`, objects Worker). The sink writes the sum of all isolates to D1 with one batch about once a minute. |
+| `d1` (`preview`) | Each isolate writes its read counters to D1 with one upsert. This is the earlier behaviour. |
+| `object` (production and `test`) | Each isolate sends its read counters to one `TruthCounterSink` object (binding `TRUTH_COUNTERS`, objects Worker). The sink writes the sum of all isolates to D1 with one batch about once a minute. |
+
+The `live.host.*` counts go only through the sink and never to D1 directly. When the sink is off,
+they are not counted. Each isolate sends its first failure at once and then at most one call every
+10 s with the sum, so counts that wait in an isolate that ends, or in a sink object that ends before
+its flush, are lost. They show where and why live connections fail, not exact totals. The host
+live E2E (`npm run test:host-live`) checks the reason for a slow read, a failed read with and
+without a recalled answer, and a lost upgrade.
 
 The sink uses the same upsert into `host_truth_differences`, so the gate queries do not change. The
 difference kinds (`compare.*`, `stale.*`, `check.*` and the others in the table above) do not go

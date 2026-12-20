@@ -12,9 +12,12 @@ import { issueAccessToken } from "../src/server/access-tokens";
 import { accountLiveResponse } from "../src/server/account-live-route";
 import { liveActivityLimitKey } from "../src/server/apns-relay-bindings";
 import { hostTruthStore } from "../src/server/host-truth";
+import { sendLiveFailures } from "../src/server/live-failure-counts";
 import { rememberD1Overload } from "../src/server/observed-d1";
 import { SESSION_IDLE_TIMEOUT_MS } from "../src/server/session-policy";
 import { syncSessionTruthUsers } from "../src/server/session-truth";
+import { TruthCounterSink } from "../src/server/truth-counter-sink-object";
+import { TRUTH_COUNTER_SINK_NAME } from "../src/server/truth-counters";
 import type { WorkerBindings } from "../src/server/types";
 import { createWorkerHandler } from "../src/server/worker-handler";
 import { MeasuredAccountLive, measuredQueries, measuredRowsWritten, measureRows } from "./measured-account-live";
@@ -64,6 +67,12 @@ export class PushHostState extends MeasuredHostState {
   }
 }
 
+export class ProbeTruthCounterSink extends TruthCounterSink {
+  async flushNow(): Promise<void> {
+    await this.alarm();
+  }
+}
+
 export class ThrowingHostState extends HostState {
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get("x-probe-live") === "overload") return new Response(null, { status: 500 });
@@ -76,6 +85,7 @@ interface ProbeBindings extends WorkerBindings {
   readonly HOST_STATE_PUSH: DurableObjectNamespace<PushHostState>;
   readonly HOST_STATE_THROWS: DurableObjectNamespace<ThrowingHostState>;
   readonly ACCOUNT_LIVE: DurableObjectNamespace<MeasuredAccountLive>;
+  readonly TRUTH_COUNTERS: DurableObjectNamespace<ProbeTruthCounterSink>;
   readonly LIVE_ACTIVITY_RATE_LIMITER: RateLimit;
   readonly STRICT_LIVE_ACTIVITY_RATE_LIMITER: RateLimit;
   readonly PROBE_STRICT_LIMIT_HOST_ID: string;
@@ -84,6 +94,7 @@ interface ProbeBindings extends WorkerBindings {
 export type ProbeRequest =
   | { op: "sync"; id: string }
   | { op: "live-calls" }
+  | { op: "live-failures" }
   | { op: "host"; hostId: string; push?: boolean }
   | { op: "restart-host"; hostId: string }
   | { op: "repeat-reads"; hostId: string }
@@ -108,6 +119,7 @@ export interface ProbeResult {
   releasedDecoderDrops?: boolean;
   presenceDecoded?: boolean;
   reads?: string[];
+  failures?: Record<string, number>;
 }
 
 function hostObjects(env: ProbeBindings, push: boolean | undefined): DurableObjectNamespace<MeasuredHostState> {
@@ -116,6 +128,14 @@ function hostObjects(env: ProbeBindings, push: boolean | undefined): DurableObje
 
 async function probe(request: ProbeRequest, env: ProbeBindings): Promise<ProbeResult> {
   if (request.op === "live-calls") return { ok: true, calls: calls.splice(0) };
+  if (request.op === "live-failures") {
+    await Effect.runPromise(sendLiveFailures(env, Date.now()));
+    await env.TRUTH_COUNTERS.get(env.TRUTH_COUNTERS.idFromName(TRUTH_COUNTER_SINK_NAME)).flushNow();
+    const { results } = await env.DB.prepare(
+      "SELECT kind, SUM(count) AS count FROM host_truth_differences WHERE kind LIKE 'live.host.%' GROUP BY kind",
+    ).all<{ kind: string; count: number }>();
+    return { ok: true, failures: Object.fromEntries(results.map(({ kind, count }) => [kind, count])) };
+  }
   if (request.op === "sync") {
     const bindings = { ...env, ...objectSource };
     const hosts = hostTruthStore(bindings);

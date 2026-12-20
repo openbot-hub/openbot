@@ -11,7 +11,7 @@ import type {
   HostTruthStartInput,
 } from "./host-truth-object";
 import { hostTruthSource } from "./host-truth-outbox";
-import { CheckingLiveCredential, LIVE_CREDENTIAL_READ_LIMIT } from "./live-credential";
+import { CheckingLiveCredential, LIVE_CREDENTIAL_READ_LIMIT, noteLiveCheck } from "./live-credential";
 import { locationTruthAnswerCache, type TruthAnswerCache } from "./truth-answer-cache";
 
 const HOST_TRUTH_ANSWER_MAX_AGE_MS = 60_000;
@@ -184,9 +184,12 @@ export function hostTruthSourceStore(
     firstLimit: Duration.Input = OBJECT_CALL_LIMIT,
   ) {
     const first = yield* objectCall(call, firstLimit);
+    if (first.state !== "valid") yield* noteLiveCheck(`read.${first.state}`);
     if (!needsRepair(first.state)) return first;
     yield* options.repair(hostId, now);
-    return yield* objectCall(call);
+    const second = yield* objectCall(call);
+    if (second.state !== "valid") yield* noteLiveCheck(`reread.${second.state}`);
+    return second;
   });
 
   const settleHost = Effect.fn("HostTruthSource.settleHost")(function* (
@@ -207,7 +210,10 @@ export function hostTruthSourceStore(
     const live = yield* CheckingLiveCredential;
     const cached = yield* cache.get(key, live ? Date.now() : now, HOST_TRUTH_ANSWER_MAX_AGE_MS);
     const found = cached === null ? null : Option.getOrNull(decodeHost(cached));
-    if (found?.state === "valid") return { ...found, recalled: true };
+    if (found?.state === "valid") {
+      yield* noteLiveCheck("recalled");
+      return { ...found, recalled: true };
+    }
     return live ? UNAVAILABLE : (found ?? UNAVAILABLE);
   });
 

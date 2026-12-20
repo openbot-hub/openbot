@@ -1,0 +1,47 @@
+import { Effect } from "effect";
+import {
+  TRUTH_COUNTER_SINK_NAME,
+  type TruthCounterBindings,
+  truthCounterDay,
+  truthCounterSink,
+} from "./truth-counters";
+
+export const LIVE_FAILURE_SEND_MS = 10_000;
+const LIVE_FAILURE_CALL_LIMIT = "5 seconds";
+const PLACE = /^[A-Z]{3}$/;
+
+const pending: { readonly counts: Map<string, number>; sentAt: number | null } = {
+  counts: new Map(),
+  sentAt: null,
+};
+
+function elapsedBucket(elapsedMs: number): string {
+  if (elapsedMs < 1_000) return "under1s";
+  if (elapsedMs < 5_000) return "1to5s";
+  if (elapsedMs < 10_000) return "5to10s";
+  return "over10s";
+}
+
+export function liveFailureKind(colo: unknown, steps: readonly string[], elapsedMs: number): string {
+  const place = typeof colo === "string" && PLACE.test(colo) ? colo : "other";
+  const reason = steps.length > 0 ? steps.join(".") : "unknown";
+  return `live.host.${place}.${reason}.${elapsedBucket(elapsedMs)}`;
+}
+
+export function countLiveFailure(bindings: TruthCounterBindings, kind: string, now: number): Effect.Effect<void> {
+  if (!truthCounterSink(bindings)) return Effect.void;
+  pending.counts.set(kind, (pending.counts.get(kind) ?? 0) + 1);
+  if (pending.sentAt !== null && now - pending.sentAt < LIVE_FAILURE_SEND_MS) return Effect.void;
+  return sendLiveFailures(bindings, now);
+}
+
+export function sendLiveFailures(bindings: TruthCounterBindings, now: number): Effect.Effect<void> {
+  const sink = truthCounterSink(bindings);
+  if (!sink || pending.counts.size === 0) return Effect.void;
+  const counts = Object.fromEntries(pending.counts);
+  pending.counts.clear();
+  pending.sentAt = now;
+  return Effect.tryPromise(() =>
+    sink.get(sink.idFromName(TRUTH_COUNTER_SINK_NAME)).add("host", truthCounterDay(now), counts),
+  ).pipe(Effect.timeout(LIVE_FAILURE_CALL_LIMIT), Effect.ignore);
+}
