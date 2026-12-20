@@ -3,6 +3,7 @@ import { readFile, statfs } from "node:fs/promises";
 import { cpus, freemem, totalmem } from "node:os";
 import type { MachineMetrics } from "@openbot/contracts/ipc";
 import { Deferred, Effect } from "effect";
+import { availableBytes, readVolumeFreeSpace } from "../backend/volume-free-space";
 import { isMemoryLow, readCgroupRoot, readLinuxMemory } from "./server-memory";
 
 const VM_STAT_TIMEOUT_MS = 5_000;
@@ -164,13 +165,19 @@ function cpuListSize(list: string): number | null {
 
 const readDisk = Effect.fn("MachineMetrics.disk")((path: string) =>
   Effect.tryPromise(() => statfs(path)).pipe(
-    Effect.map((filesystem): DiskReading | null => {
+    Effect.flatMap((filesystem) => {
       const usedBytes = (filesystem.blocks - filesystem.bfree) * filesystem.bsize;
       const freeBytes = filesystem.bavail * filesystem.bsize;
       const totalBytes = filesystem.blocks * filesystem.bsize;
-      return [usedBytes, freeBytes, totalBytes].every((value) => Number.isSafeInteger(value) && value >= 0)
-        ? { usedBytes, freeBytes, totalBytes }
-        : null;
+      if (![usedBytes, freeBytes, totalBytes].every((value) => Number.isSafeInteger(value) && value >= 0))
+        return Effect.succeed(null);
+      return readVolumeFreeSpace(path).pipe(
+        Effect.map((importantBytes): DiskReading => {
+          if (importantBytes === null) return { usedBytes, freeBytes, totalBytes };
+          const available = availableBytes(freeBytes, totalBytes, importantBytes);
+          return { usedBytes: totalBytes - available, freeBytes: available, totalBytes };
+        }),
+      );
     }),
     Effect.catch(() => Effect.succeed(null)),
   ),
