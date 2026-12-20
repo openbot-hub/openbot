@@ -51,9 +51,18 @@ async function openAgent(page: Page, name: string): Promise<number> {
   return Math.round(performance.now() - start);
 }
 
+function removeIfEmpty(path: string) {
+  try {
+    rmdirSync(path);
+  } catch {
+    return;
+  }
+}
+
 async function checkNewHomeSkillAfterSwitch(page: Page) {
-  const root = join(homedir(), ".agents", "skills");
-  const rootExisted = existsSync(root);
+  const agentsFolder = join(homedir(), ".agents");
+  const root = join(agentsFolder, "skills");
+  const createdFolders = [root, agentsFolder].filter((path) => !existsSync(path));
   const slug = `web-agent-switch-e2e-${process.pid}`;
   const directory = join(root, slug);
   mkdirSync(directory, { recursive: true });
@@ -80,7 +89,7 @@ async function checkNewHomeSkillAfterSwitch(page: Page) {
     await page.keyboard.press("Backspace");
   } finally {
     rmSync(directory, { recursive: true, force: true });
-    if (!rootExisted) rmdirSync(root);
+    for (const folder of createdFolders) removeIfEmpty(folder);
   }
 }
 

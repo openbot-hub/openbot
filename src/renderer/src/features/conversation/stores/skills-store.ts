@@ -181,7 +181,9 @@ export function createSkillsStore(deps: SkillsStoreDeps) {
         agentsToRevalidate.delete(agentId);
       });
       showLoadedSkills(agentIds);
-      const failed = results.some((result) => result.status === "rejected");
+      const failed = results.some(
+        (result, index) => result.status === "rejected" && !skillsByAgent.has(toFetch[index] ?? ""),
+      );
       failedInstalledSkillsAttempt = failed ? { serverId, sourceId, connectionSequence } : undefined;
       setInstalledSkillsLoadFailed(failed);
     });
