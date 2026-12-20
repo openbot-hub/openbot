@@ -6,7 +6,7 @@ import {
   truthCounterSink,
 } from "./truth-counters";
 
-export const LIVE_FAILURE_SEND_MS = 10_000;
+const LIVE_FAILURE_SEND_MS = 10_000;
 const LIVE_FAILURE_CALL_LIMIT = "5 seconds";
 const PLACE = /^[A-Z]{3}$/;
 
