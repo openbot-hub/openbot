@@ -1229,9 +1229,13 @@ command that runs in the background does the same when it ends (#7713). The flag
   its text when the step ends, so a replay can find it empty first. As for Claude
   (#1904), no delivery attaches to that turn, and a message sent meanwhile fails with
   `ProviderTurnActiveError` and waits in the queue.
-- OpenBot ends that turn when the session sends nothing new for 15 seconds and no tool call is open,
-  or after the stall limit while one is. A step that writes for longer can split one turn in two;
-  nothing is lost. A stop cancels the turn and marks its open tool calls as stopped. For 30 seconds
+- OpenBot ends that turn when the session sends nothing new for 15 seconds and no tool call is open.
+  While a tool call is open, the turn uses the open-step limit of a prompted turn
+  (`AcpFlavor.openToolStallMs`, 30 minutes for OpenCode). At that limit OpenBot sends
+  `session/cancel` and ends the turn as failed ("stopped responding"), and the open tool calls end as
+  failed. Thus a stuck step does not show as completed work (#34872). A flavor with no open-step
+  limit, or a turn with an OpenBot tool call in progress, still ends as completed after the stall
+  limit. A step that writes for longer can split one turn in two; nothing is lost. A stop cancels the turn and marks its open tool calls as stopped. For 30 seconds
   after any turn that does not complete, a replay marks new entries as shown and does not show
   them, because OpenCode can go on with a stopped turn (#2858).
 
