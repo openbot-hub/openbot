@@ -105,6 +105,7 @@ export interface RoutineHooks {
   scheduleDrain(agentId: string): void;
   interrupt(agentId: string, turnId: string): Effect.Effect<void, RoutineOperationFailed>;
   awaitDrain(agentId: string): Effect.Effect<void, RoutineOperationFailed> | undefined;
+  endMcpStartWait?(agentId: string, deliveryId: string): void;
   syncMailboxMessages(snapshot: ConversationSnapshot): void;
   listAgents(): AgentSummary[];
   excludedAgents(): ReadonlySet<string>;
@@ -1426,12 +1427,13 @@ export class RoutineScheduler implements RoutineDueSource {
     runs: RoutineRun[],
     action: "stop" | "delete",
   ) {
-    const startingRun = runs.find((run) => {
-      if (!run.deliveryId) return false;
+    const startingDeliveryIds = runs.flatMap((run) => {
+      if (!run.deliveryId) return [];
       const delivery = this.#mailbox.getDelivery(run.deliveryId)?.delivery;
-      return delivery?.status === "starting" && !delivery.turnId;
+      return delivery?.status === "starting" && !delivery.turnId ? [run.deliveryId] : [];
     });
-    if (startingRun) {
+    if (startingDeliveryIds.length > 0) {
+      for (const deliveryId of startingDeliveryIds) this.#hooks.endMcpStartWait?.(agentId, deliveryId);
       const drain = this.#hooks.awaitDrain(agentId);
       if (drain) yield* drain;
     }

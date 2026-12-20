@@ -207,7 +207,12 @@ export class McpGateway {
       return { error: sourceText("error.backend.mcpOAuthProxyUnavailable") };
     }
     this.#handoff.recordSecret(route.success.bearer);
-    return { url: route.success.url, authorization: route.success.bearer, proxied: true };
+    return {
+      url: route.success.url,
+      authorization: route.success.bearer,
+      proxied: true,
+      ...(this.#oauth?.signedIn(config.url) === false ? { signInEnded: true as const } : {}),
+    };
   });
 
   readonly #githubAuthorization = Effect.fnUntraced(function* (this: McpGateway) {

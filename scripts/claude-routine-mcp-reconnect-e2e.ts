@@ -11,7 +11,7 @@ import { makeGitWorkspace, removeRun } from "./claude-agent-harness";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-routine-mcp-reconnect-e2e");
 const MODEL = "claude-haiku-5-5";
-const FAIL_MS = 8_000;
+const FAIL_MS = 60_000;
 const TURN_DEADLINE_MS = 180_000;
 const MARKER = "REPORT-16316-OK";
 const PROMPT =
@@ -19,7 +19,7 @@ const PROMPT =
   "If you cannot find or call that tool, reply UNAVAILABLE.";
 
 interface ScenarioReport {
-  scenario: "routine" | "chat";
+  scenario: "routine" | "routine-thread" | "chat";
   persistSession: boolean;
   threadStartMs: number;
   toolCalled: boolean;
@@ -86,7 +86,7 @@ function httpServer(url: string): McpServerConfig {
 }
 
 async function runScenario(root: string, scenario: ScenarioReport["scenario"]): Promise<ScenarioReport> {
-  const persistSession = scenario === "chat";
+  const persistSession = scenario !== "routine";
   const workspace = join(root, scenario);
   mkdirSync(workspace, { recursive: true });
   await makeGitWorkspace(workspace);
@@ -144,6 +144,7 @@ async function runScenario(root: string, scenario: ScenarioReport["scenario"]): 
           model: MODEL,
           developerInstructions: "You are Ada, an assistant that runs daily routines.",
           persistSession,
+          ...(scenario === "chat" ? {} : { routineThreadId: `${scenario}-e2e` }),
         },
         (value) => getString(getRecord(value, "thread"), "id") ?? "",
       ),
@@ -166,18 +167,19 @@ async function runScenario(root: string, scenario: ScenarioReport["scenario"]): 
 
 const root = await realpath(await mkdtemp(join(tmpdir(), "openbot-claude-routine-mcp-reconnect-e2e-")));
 const routine = await runScenario(root, "routine");
+const routineThread = await runScenario(root, "routine-thread");
 const chat = await runScenario(root, "chat");
 await removeRun(root);
 await rm(root, { recursive: true, force: true });
-const passed =
-  routine.error === null &&
-  routine.toolCalled &&
-  routine.answer.includes(MARKER) &&
-  routine.failedNotices.length === 0 &&
-  routine.serverLog.some((line) => line.endsWith(" 502")) &&
-  routine.serverLog.some((line) => line.endsWith(" initialize")) &&
-  chat.error === null;
-const result = { model: MODEL, failForMs: FAIL_MS, passed, routine, chat };
+const recovered = (report: ScenarioReport) =>
+  report.error === null &&
+  report.toolCalled &&
+  report.answer.includes(MARKER) &&
+  report.failedNotices.length === 0 &&
+  report.serverLog.some((line) => line.endsWith(" 502")) &&
+  report.serverLog.some((line) => line.endsWith(" initialize"));
+const passed = recovered(routine) && recovered(routineThread) && chat.error === null && chat.threadStartMs < 10_000;
+const result = { model: MODEL, failForMs: FAIL_MS, passed, routine, routineThread, chat };
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, "report.json"), `${JSON.stringify(result, null, 2)}\n`);
 process.stdout.write(`${JSON.stringify(result, null, 2)}\nReport: ${join(OUT, "report.json")}\n`);

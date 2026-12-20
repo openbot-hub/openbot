@@ -751,9 +751,10 @@ export class ThreadLifecycle {
     };
   }
 
-  #routineParams(agentId: string, params: DynamicRecord): DynamicRecord {
+  #routineParams(agentId: string, params: DynamicRecord, publicThreadId: string): DynamicRecord {
     return {
       ...waitingForMcpStartup(params),
+      routineThreadId: publicThreadId,
       ...(this.#hooks.shortRoutineCache(agentId) ? { shortPromptCache: true } : {}),
     };
   }
@@ -769,7 +770,7 @@ export class ThreadLifecycle {
       .request(
         "thread/start",
         {
-          ...this.#routineParams(owner.id, params),
+          ...this.#routineParams(owner.id, params, publicThreadId),
           ephemeral: false,
           persistSession: false,
         },
@@ -921,7 +922,7 @@ export class ThreadLifecycle {
       .request(
         "thread/start",
         {
-          ...(routine ? this.#routineParams(agent.id, params) : params),
+          ...(routine ? this.#routineParams(agent.id, params, publicThreadId) : params),
           ephemeral: false,
           ...(projectId ? { projectId } : {}),
         },
@@ -1644,7 +1645,7 @@ export class ThreadLifecycle {
     const threadParams = yield* this.threadParams(agent, client, externalThreadId);
     const publicThreadId = this.#conversation.publicThreadId(agent.id, externalThreadId);
     const params = this.#hooks.isRoutineThread(publicThreadId)
-      ? this.#routineParams(agent.id, threadParams)
+      ? this.#routineParams(agent.id, threadParams, publicThreadId)
       : threadParams;
     const resumed = yield* Effect.result(
       client.request("thread/resume", params, decodeRecordResponse).pipe(toThreadOperationFailed),

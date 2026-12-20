@@ -42,6 +42,7 @@ export interface McpEndpoint {
   url: string;
   authorization: string | null;
   proxied: boolean;
+  signInEnded?: true;
 }
 
 export interface McpEndpointRefusal {
@@ -98,6 +99,7 @@ export type UsableMcpServer =
       url: string;
       authorization: string | null;
       proxied: boolean;
+      signInEnded?: true;
       error?: undefined;
       reason?: undefined;
     }
@@ -110,6 +112,7 @@ export type UsableMcpServer =
       url?: undefined;
       authorization?: undefined;
       proxied?: undefined;
+      signInEnded?: undefined;
       error: string;
       reason: Exclude<McpDropReason, "working_directory_unsupported" | "name_conflict" | "provider_limit">;
     };
