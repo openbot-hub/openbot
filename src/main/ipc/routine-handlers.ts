@@ -70,6 +70,8 @@ import {
   updateAgentRoutineOnce,
 } from "@openbot/team-client/routines-once";
 import {
+  isOnceRoutine,
+  routineEndTimeInput,
   withRoutineCheckScripts,
   withRoutineEndTime,
   withRoutineEndTimes,
@@ -125,7 +127,8 @@ export function routineIpcHandlers({
       }),
       createRoutine: scopedHandler(parseLocalCreateRoutine, {
         local: (parsed) => service.createRoutine(parsed),
-        remote: async ({ endsAt, ...input }, serverId) => {
+        remote: async ({ endsAt: requestedEndsAt, ...input }, serverId) => {
+          const endsAt = routineEndTimeInput(input.schedule, requestedEndsAt);
           requireRemoteEndTimes(remoteServers, serverId, endsAt);
           const created = await createReleasedRemoteRoutine(remoteServers, serverId, input);
           if (endsAt === undefined) return created;
@@ -368,17 +371,21 @@ async function removeRemoteCheckScript(
 async function updateRemoteRoutine(
   remoteServers: RemoteServerManager,
   serverId: string,
-  { checkScript, endsAt, ...input }: UpdateRoutineInput,
+  { checkScript, endsAt: requestedEndsAt, ...input }: UpdateRoutineInput,
 ): Promise<Routine> {
+  const endsAt = routineEndTimeInput(input.schedule, requestedEndsAt);
   requireRemoteEndTimes(remoteServers, serverId, endsAt);
-  const endTime =
-    endsAt === undefined
-      ? undefined
-      : await setRemoteEndTime(remoteServers, serverId, {
-          agentId: input.agentId,
-          routineId: input.routineId,
-          endsAt,
-        });
+  const setEndTime = (value: string | null) =>
+    setRemoteEndTime(remoteServers, serverId, { agentId: input.agentId, routineId: input.routineId, endsAt: value });
+  const setAfterUpdate =
+    endsAt !== undefined &&
+    input.schedule !== undefined &&
+    isOnceRoutine(
+      (await remoteRoutines(remoteServers, serverId, input.agentId)).find(
+        (candidate) => candidate.id === input.routineId,
+      ),
+    );
+  const endTime = endsAt === undefined || setAfterUpdate ? undefined : await setEndTime(endsAt);
   if (checkScript === null) await removeRemoteCheckScript(remoteServers, serverId, input);
   if (Object.keys(input).length === 2) {
     const routine = (await remoteRoutines(remoteServers, serverId, input.agentId)).find(
@@ -388,7 +395,8 @@ async function updateRemoteRoutine(
     return routine;
   }
   const released = await updateReleasedRemoteRoutine(remoteServers, serverId, input);
-  const updated = endTime ? withRoutineEndTime(released, endTime) : released;
+  const finalEndTime = setAfterUpdate && endsAt !== undefined ? await setEndTime(endsAt) : endTime;
+  const updated = finalEndTime ? withRoutineEndTime(released, finalEndTime) : released;
   if (checkScript !== null) return updated;
   const { checkScript: _removed, ...rest } = updated;
   return rest;

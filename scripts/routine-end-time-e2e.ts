@@ -8,6 +8,8 @@ import type {
   AgentEvent,
   ConversationMessage,
   Routine,
+  RoutineMissedPolicy,
+  RoutineRun,
   RoutineSchedule,
   UpdateRoutineInput,
 } from "@openbot/contracts/ipc";
@@ -46,6 +48,8 @@ interface Fixture {
 }
 
 let usageLimited = false;
+let checkScriptGate: Promise<boolean> = Promise.resolve(false);
+const forkedRuns: Promise<void>[] = [];
 
 async function openFixture(root: string): Promise<Fixture> {
   const database = new OpenBotDatabase(join(root, "state"));
@@ -113,10 +117,10 @@ async function openFixture(root: string): Promise<Fixture> {
         waitThread: () => null,
         queueHold: () => null,
         routineDeleted: () => Effect.void,
-        checkScriptSkips: () => Effect.succeed(false),
+        checkScriptSkips: () => Effect.promise(() => checkScriptGate),
         endNoticeShown: (report) => Effect.sync(() => shownNotices.push(report.messageId)),
         forkRun: (run) => {
-          Effect.runFork(run);
+          forkedRuns.push(Effect.runPromise(run));
         },
       },
     });
@@ -206,19 +210,32 @@ function queuedOf(id: string): number {
   }).length;
 }
 
-function create(name: string, endsAt?: string, schedule?: RoutineSchedule): Routine {
+function create(
+  name: string,
+  endsAt?: string,
+  schedule?: RoutineSchedule,
+  extra: { missedPolicy?: RoutineMissedPolicy; checkScript?: string } = {},
+): Routine {
   return current().scheduler.create(
-    parseLocalCreateRoutine({
-      agentId: current().agentId,
-      name,
-      instruction: `Watch for the reply to ${name}.`,
-      active: true,
-      timezone: "UTC",
-      schedule: schedule ?? { kind: "custom", expression: "*/15 * * * *" },
-      ...(endsAt ? { endsAt } : {}),
-    }),
+    {
+      ...parseLocalCreateRoutine({
+        agentId: current().agentId,
+        name,
+        instruction: `Watch for the reply to ${name}.`,
+        active: true,
+        timezone: "UTC",
+        schedule: schedule ?? { kind: "custom", expression: "*/15 * * * *" },
+        ...(endsAt ? { endsAt } : {}),
+        ...(extra.missedPolicy ? { missedPolicy: extra.missedPolicy } : {}),
+      }),
+      ...(extra.checkScript ? { checkScript: extra.checkScript } : {}),
+    },
     { recordConversationEvent: false },
   );
+}
+
+function runsOf(id: string): RoutineRun[] {
+  return current().scheduler.listRuns({ agentId: current().agentId, routineId: id, limit: 50 }, true);
 }
 
 function personUpdate(fields: Omit<UpdateRoutineInput, "agentId">): Routine {
@@ -412,6 +429,50 @@ try {
     assert.equal(changed.endsAt, undefined);
     assert.deepEqual(current().errors, []);
     return { created: once.endsAt ?? null, changed: changed.endsAt ?? null };
+  });
+
+  await step("A routine that ends during its check script starts no model turn", async () => {
+    setSystemTime(at("17:00"));
+    const checked = create("Checked watch", at("18:00").toISOString(), undefined, { checkScript: "check.sh" });
+    let releaseCheck: (skips: boolean) => void = () => {};
+    checkScriptGate = new Promise((resolve) => {
+      releaseCheck = resolve;
+    });
+    forkedRuns.length = 0;
+    await pass(at("17:15"));
+    assert.ok(forkedRuns.length > 0, "The check script runs in a forked dispatch.");
+    const completed = await agentTool(COMPLETE_ROUTINE_TOOL, { routineId: checked.id });
+    assert.equal(JSON.parse(completed.text).completed, true);
+    releaseCheck(false);
+    await Promise.all(forkedRuns);
+    checkScriptGate = Promise.resolve(false);
+    assert.equal(deliveries(checked.id), 0, "The ended routine queues no model turn after its check script.");
+    assert.deepEqual(
+      runsOf(checked.id).map((run) => run.status),
+      ["cancelled"],
+    );
+    return { ended: routine(checked.id).ended, runs: runsOf(checked.id).map((run) => run.status) };
+  });
+
+  await step("A restart after the end time records no missed run at or after the end time", async () => {
+    setSystemTime(at("17:20"));
+    const watch = create("Restart watch", at("18:00").toISOString(), undefined, { missedPolicy: "run-once" });
+    current().close();
+    fixture = undefined;
+    setSystemTime(at("19:10"));
+    fixture = await openFixture(root);
+    current().scheduler.skipMissed(at("19:10"));
+    await runCauseEffect(current().scheduler.resumePendingRuns());
+    const missed = runsOf(watch.id);
+    assert.ok(missed.length > 0, "The restart records the runs it missed before the end time.");
+    assert.ok(
+      missed.every((run) => Date.parse(run.missed?.until ?? run.scheduledFor) < at("18:00").getTime()),
+      "No missed run is at or after the end time.",
+    );
+    await pass(at("19:10"));
+    assert.equal(deliveries(watch.id), 0, "The restart starts no catch-up model turn after the end time.");
+    assert.equal(routine(watch.id).ended?.reason, "cutoff");
+    return { missed: missed.map((run) => ({ from: run.scheduledFor, ...run.missed })), ended: routine(watch.id).ended };
   });
 
   report.passed = true;

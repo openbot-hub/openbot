@@ -929,8 +929,16 @@ export class RoutineStore {
         );
         continue;
       }
-      const missed = missedOccurrences(trigger.schedule, routine.timezone, new Date(due), now);
-      const catchUp = missedPolicy === "run-once";
+      const endsAt = routine.endsAt ? Date.parse(routine.endsAt) : null;
+      if (endsAt !== null && due >= endsAt) continue;
+      const endPassed = endsAt !== null && endsAt <= now.getTime();
+      const missed = missedOccurrences(
+        trigger.schedule,
+        routine.timezone,
+        new Date(due),
+        endPassed ? new Date(endsAt - 1) : now,
+      );
+      const catchUp = missedPolicy === "run-once" && !endPassed;
       const until = catchUp ? missed.previous : missed.last;
       const next = catchUp ? missed.last : missed.next;
       if (catchUp && this.#latestScheduledRun(trigger.id, missed.last.toISOString(), missed.last.toISOString())) {
