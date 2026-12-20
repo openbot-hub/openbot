@@ -254,6 +254,7 @@ interface ToolArguments {
   routineId: string;
   endsAt?: string | null;
   active?: boolean;
+  schedule?: RoutineSchedule;
 }
 
 async function agentTool(tool: string, args: ToolArguments): Promise<{ success: boolean; text: string }> {
@@ -307,8 +308,13 @@ try {
   await step("The agent cannot move the end time later or remove it, but can move it earlier", async () => {
     const later = await agentTool("update_routine", { routineId: followUpId, endsAt: at("13:00").toISOString() });
     const removed = await agentTool("update_routine", { routineId: followUpId, endsAt: null });
+    const once = await agentTool("update_routine", {
+      routineId: followUpId,
+      schedule: { kind: "once", date: DAY, time: "12:00" },
+    });
     assert.equal(later.success, false);
     assert.equal(removed.success, false);
+    assert.equal(once.success, false, "The agent cannot drop the end time with a once schedule.");
     assert.match(later.text, /Only a person's message/);
     assert.equal(routine(followUpId).endsAt, at("11:00").toISOString());
     const earlier = await agentTool("update_routine", { routineId: followUpId, endsAt: at("10:50").toISOString() });
@@ -458,6 +464,28 @@ try {
       ["cancelled"],
     );
     return { ended: routine(checked.id).ended, runs: runsOf(checked.id).map((run) => run.status) };
+  });
+
+  await step("A run whose check script ends after the end time starts no model turn", async () => {
+    setSystemTime(at("17:30"));
+    const slow = create("Slow check watch", at("17:50").toISOString(), undefined, { checkScript: "check.sh" });
+    let releaseCheck: (skips: boolean) => void = () => {};
+    checkScriptGate = new Promise((resolve) => {
+      releaseCheck = resolve;
+    });
+    forkedRuns.length = 0;
+    await pass(at("17:45"));
+    assert.ok(forkedRuns.length > 0, "The check script runs in a forked dispatch.");
+    setSystemTime(at("17:55"));
+    releaseCheck(false);
+    await Promise.all(forkedRuns);
+    checkScriptGate = Promise.resolve(false);
+    assert.equal(queuedOf(slow.id), 0, "A run past the end time queues no model turn.");
+    assert.deepEqual(
+      runsOf(slow.id).map((run) => run.status),
+      ["cancelled"],
+    );
+    return { runs: runsOf(slow.id).map((run) => run.status) };
   });
 
   await step("A routine that ends while its delivery is made starts no model turn", async () => {
