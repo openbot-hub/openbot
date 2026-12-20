@@ -540,7 +540,7 @@ export class DynamicIslandWindowController {
   }
 }
 
-export function dynamicIslandNotchSizeForDisplay(
+function dynamicIslandNotchSizeForDisplay(
   display: Pick<Display, "bounds" | "internal">,
   platform: NodeJS.Platform,
 ): DynamicIslandNotchSize | undefined {
