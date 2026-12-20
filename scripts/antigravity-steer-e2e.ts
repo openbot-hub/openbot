@@ -53,6 +53,7 @@ interface Report {
   steered?: Finished & { turnId: string; prompts: LogEntry[]; cancelSent: boolean };
   twice?: Finished & { prompts: LogEntry[] };
   answerBeforeSteer?: { status: string | null; items: CompletedItem[] };
+  replyAfterSteer?: { fromUser: CompletedItem[]; fromTeammate: CompletedItem[]; lateTake: CompletedItem[] };
   beforeAnswer?: Finished & { events: string[] };
   wrongTurn?: { refused: string; prompts: number };
   afterTurn?: { refused: string; prompts: number };
@@ -156,6 +157,7 @@ function steer(
   turnId: string,
   text: string,
   steerDuringCommand = false,
+  fromUser = false,
 ): Promise<string | null> {
   return runCauseEffect(
     client.request(
@@ -165,6 +167,7 @@ function steer(
         expectedTurnId: turnId,
         clientUserMessageId: `delivery-${text}`,
         steerDuringCommand,
+        ...(fromUser ? { fromUser: true } : {}),
         input: [{ type: "text", text, text_elements: [] }],
       },
       (value) => getString(value, "turnId"),
@@ -377,6 +380,57 @@ try {
   assert.ok(
     completedItems.every((item) => item.text !== EXPLANATION || item.phase === "final_answer"),
     "The answer before a steer must not also show as a step note.",
+  );
+
+  const researchReplies = async (fromUser: boolean, prompt = "research") => {
+    const items: CompletedItem[] = [];
+    const collect = (notification: AppServerNotification) => {
+      if (notification.method !== "item/completed" || getString(notification.params, "threadId") !== thread) return;
+      const item = getRecord(notification.params, "item");
+      if (getString(item, "type") !== "agentMessage") return;
+      items.push({
+        id: getString(item, "id"),
+        type: "agentMessage",
+        phase: getString(item, "phase"),
+        text: getString(item, "text"),
+      });
+    };
+    client.on("notification", collect);
+    const research = await startTurn(client, thread, log, prompt);
+    assert.equal(await steer(client, thread, research.id, "how far are you", false, fromUser), research.id);
+    const finished = await research.done;
+    client.off("notification", collect);
+    assert.equal(finished.status, "completed");
+    return items;
+  };
+  const fromUser = await researchReplies(true);
+  const fromTeammate = await researchReplies(false);
+  const lateTake = await researchReplies(true, "research late");
+  report.replyAfterSteer = { fromUser, fromTeammate, lateTake };
+  assert.deepEqual(
+    fromUser.map(({ phase, text }) => ({ phase, text })),
+    [
+      { phase: "final_answer", text: "Halfway: how far are you" },
+      { phase: "final_answer", text: "All 6 files are done." },
+    ],
+    "The reply to a user's message during a tool call must stay a reply when another tool call follows it.",
+  );
+  assert.deepEqual(
+    fromTeammate.map(({ phase, text }) => ({ phase, text })),
+    [
+      { phase: "commentary", text: "Halfway: how far are you" },
+      { phase: "final_answer", text: "All 6 files are done." },
+    ],
+    "Text after a message that is not from the user must stay a step note.",
+  );
+  assert.deepEqual(
+    lateTake.map(({ phase, text }) => ({ phase, text })),
+    [
+      { phase: "commentary", text: "Looking at the logs." },
+      { phase: "final_answer", text: "Halfway: how far are you" },
+      { phase: "final_answer", text: "All 6 files are done." },
+    ],
+    "A note that the agent writes before it takes the user's message must stay a step note.",
   );
 
   const slow = await startTurn(client, thread, log, "slow start");

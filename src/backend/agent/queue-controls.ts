@@ -337,6 +337,7 @@ export class QueueControls {
             ? { steerDuringCommand: true }
             : {}),
           ...(provider === "claude" && busyModeSteer && !userSteer ? { waitsForRunningTools: true } : {}),
+          ...(provider !== "codex" && userSteer ? { fromUser: true } : {}),
           input: [
             ...(note ? [{ type: "text" as const, text: note }] : []),
             ...deliveryPromptInput(context, {

@@ -6,6 +6,8 @@ const MODELS = { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake"
 const open = new Map<string, AcpRequest>();
 const waiting = new Set<string>();
 const explaining = new Set<string>();
+const researching = new Set<string>();
+const lateTakes = new Set<string>();
 const sessionCwds = new Map<string, string>();
 const STARTED_AT = new Date().toISOString();
 let sessions = 0;
@@ -85,6 +87,17 @@ serveFakeAcpAgent(
         });
         return;
       }
+      if (previous && lateTakes.delete(sessionId)) {
+        peer.say(sessionId, "Looking at the logs.");
+        peer.update(sessionId, {
+          sessionUpdate: "tool_call",
+          toolCallId: "tool-late",
+          title: "tail app.log",
+          kind: "execute",
+          status: "in_progress",
+        });
+        peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-late", status: "completed" });
+      }
       if (previous) {
         open.delete(sessionId);
         answer(peer, previous);
@@ -128,6 +141,25 @@ serveFakeAcpAgent(
             peer.say(sessionId, `steered: ${text}`);
             answer(peer, request);
           });
+          return;
+        }
+        if (researching.delete(sessionId)) {
+          peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-1", status: "completed" });
+          peer.say(sessionId, `Halfway: ${text}`);
+          peer.update(sessionId, {
+            sessionUpdate: "tool_call",
+            toolCallId: "tool-research",
+            title: "grep -r release",
+            kind: "execute",
+            status: "in_progress",
+          });
+          peer.update(sessionId, {
+            sessionUpdate: "tool_call_update",
+            toolCallId: "tool-research",
+            status: "completed",
+          });
+          peer.say(sessionId, "All 6 files are done.");
+          answer(peer, request);
           return;
         }
         if (text.startsWith("more")) {
@@ -250,7 +282,9 @@ serveFakeAcpAgent(
         });
         return;
       }
-      if (text !== "work" && text !== "parallel work") {
+      if (text === "research" || text === "research late") researching.add(sessionId);
+      if (text === "research late") lateTakes.add(sessionId);
+      if (text !== "work" && text !== "parallel work" && !researching.has(sessionId)) {
         peer.say(sessionId, "ok");
         answer(peer, request);
         return;

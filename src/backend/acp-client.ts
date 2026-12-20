@@ -416,6 +416,8 @@ interface AcpTurn {
   textMessageStart: number;
   leadingThought: LeadingThoughtSplitter;
   steeredReplyId: string | null;
+  userReply: PendingUserReply | null;
+  readonly userReplyItemIds: Set<string>;
   readonly heldReplies: ThreadItem[];
   messageChunks: number;
   lastChunkAt: number | null;
@@ -1622,10 +1624,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         if (turnChanged() || (!steer && !turn.answered))
           return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
         turn.quietNoUpdate = false;
-        if (steer) yield* this.#steerSession(steer, thread, turn, getString(params, "clientUserMessageId"), blocks);
+        const fromUser = isRecord(params) && params.fromUser === true;
+        if (steer)
+          yield* this.#steerSession(steer, thread, turn, getString(params, "clientUserMessageId"), blocks, fromUser);
         else
           yield* turn.steerLock.withPermit(
-            this.#steerByPrompt(thread, turn, blocks, isRecord(params) && params.steerDuringCommand === true),
+            this.#steerByPrompt(thread, turn, blocks, isRecord(params) && params.steerDuringCommand === true, fromUser),
           );
         turn.lastActivityAt = Date.now();
         turn.modelRetries = 0;
@@ -3116,6 +3120,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       textMessageStart: 0,
       leadingThought: new LeadingThoughtSplitter(),
       steeredReplyId: null,
+      userReply: null,
+      userReplyItemIds: new Set(),
       heldReplies: [],
       messageChunks: 0,
       lastChunkAt: null,
@@ -3570,14 +3576,19 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn: AcpTurn,
     messageId: string | null,
     blocks: ContentBlock[],
+    fromUser: boolean,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     if (messageId !== null) turn.unreadSteers.set(messageId, false);
     const openReplyId = openReplyMessageId(turn);
+    const earlierUserReply = turn.userReply;
+    const userReply = fromUser ? userReplyMark(turn) : null;
+    if (userReply) turn.userReply = userReply;
     const sent = yield* Effect.exit(
       steer(this.#sessionConnection(thread), { sessionId: thread.id, messageId, blocks }),
     );
     if (Exit.isFailure(sent)) {
       if (messageId !== null) turn.unreadSteers.delete(messageId);
+      if (userReply && turn.userReply === userReply) turn.userReply = earlierUserReply;
       return yield* Effect.failCause(sent.cause);
     }
     if (thread.activeTurn !== turn || turn.completing)
@@ -3592,10 +3603,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn: AcpTurn,
     prompt: ContentBlock[],
     userSteer: boolean,
+    fromUser: boolean,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     if (thread.activeTurn !== turn || turn.stopped || turn.completing || turn.waitingOnUser > 0)
       return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
     const open = turn.lastPrompt;
+    let refused = false;
     const running = userSteer ? this.#backgroundCommandIds(turn) : [];
     if (running.length) prompt.unshift({ type: "text", text: geminiCommandSteerNote(running.length) });
     const reply = Deferred.makeUnsafe<Result.Result<PromptResponse, ProviderClientOperationError>>();
@@ -3607,6 +3620,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#scope,
       { startImmediately: true },
     );
+    if (fromUser) {
+      const awaitReply = Effect.sync(() => {
+        if (!refused && thread.activeTurn === turn && !turn.completing) turn.userReply = userReplyMark(turn);
+      });
+      yield* Effect.forkIn(open ? Deferred.await(open).pipe(Effect.andThen(awaitReply)) : awaitReply, this.#scope, {
+        startImmediately: true,
+      });
+    }
     if (this.#flavor.steerByPromptSince === undefined || !open || Deferred.isDoneUnsafe(open)) return;
     const first = yield* Effect.raceFirst(
       Effect.raceFirst(Deferred.await(reply), Deferred.await(open).pipe(Effect.as("taken" as const))),
@@ -3621,6 +3642,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (index >= 0) turn.steerReplies.splice(index, 1);
     turn.lastPrompt = open;
     turn.commandReplyPending = false;
+    refused = true;
     logger.warn("An ACP agent refused a steer prompt. The message waits in the queue.", {
       provider: this.provider,
       cause: this.#redact(failureText(first.failure.cause)),
@@ -4384,7 +4406,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       turn.receivedOutput = true;
       if (update.sessionUpdate === "tool_call") {
         this.#completeThought(thread, turn);
-        this.#completeMessage(thread, turn, "commentary");
+        this.#completeTextBeforeStep(thread, turn);
       }
       const name = update.name ?? update.title ?? turn.toolNames.get(update.toolCallId) ?? "tool";
       turn.toolNames.set(update.toolCallId, name);
@@ -4477,6 +4499,19 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#holdReply(turn, "final_answer");
   }
 
+  #completeTextBeforeStep(thread: AcpThread, turn: AcpTurn): void {
+    if (!repliesToUser(turn)) {
+      this.#completeMessage(thread, turn, "commentary");
+      return;
+    }
+    this.#settleHeldReplies(thread, turn, "commentary");
+    const interruptedAnswer = turn.interruptedAnswer;
+    const itemId = turn.itemId;
+    this.#completeMessage(thread, turn, "final_answer");
+    turn.interruptedAnswer = interruptedAnswer;
+    turn.userReplyItemIds.add(itemId);
+  }
+
   #settleHeldReplies(thread: AcpThread, turn: AcpTurn, phase: "commentary" | "final_answer"): void {
     for (const held of turn.heldReplies.splice(0)) {
       held.phase ??= phase;
@@ -4560,7 +4595,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (waitText === undefined) return;
     const answered = turn.messages
       .slice(index + 1)
-      .some((item) => item.type === "agentMessage" && item.phase === "final_answer" && item.text?.trim());
+      .some(
+        (item) =>
+          item.type === "agentMessage" &&
+          item.phase === "final_answer" &&
+          item.text?.trim() &&
+          !(item.id !== undefined && turn.userReplyItemIds.has(item.id)),
+      );
     if (answered) return;
     const item = { ...waitText, phase: "final_answer" } satisfies ThreadItem;
     turn.messages[index] = item;
@@ -4638,10 +4679,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.messages.push(item);
     this.emit("notification", { method: "item/completed", params: { threadId: thread.id, turnId: turn.id, item } });
     if (phase === "commentary") this.#countRepeatedText(thread, turn, "commentary", turn.text);
+    else if (hasTextAfterUserMessage(turn)) turn.userReply = null;
     this.#endMessage(turn);
   }
 
   #endMessage(turn: AcpTurn): void {
+    if (turn.userReply?.openItemId === turn.itemId) {
+      turn.userReply.openItemId = null;
+      turn.userReply.openTextLength = 0;
+    }
     turn.text = "";
     turn.sdkFailureAt = null;
     turn.textToolCallAt = null;
@@ -4695,7 +4741,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       turn.sdkFailureAt === null &&
       turn.textToolCallAt === null;
     if (resumes) turn.answerPaused = true;
-    else if (!this.#flavor.thoughtsInsideAnswer) this.#completeMessage(thread, turn, "commentary");
+    else if (!this.#flavor.thoughtsInsideAnswer) this.#completeTextBeforeStep(thread, turn);
     if (!turn.thoughtStarted) {
       turn.thoughtStarted = true;
       this.emit("notification", {
@@ -6357,6 +6403,31 @@ function withLeadingThought(item: ThreadItem): ThreadItem[] {
 function openReplyMessageId(turn: AcpTurn): string | null {
   if (turn.leadingThought.hidden) return turn.leadingThought.messageId;
   return turn.text ? turn.textMessageId : null;
+}
+
+interface PendingUserReply {
+  openItemId: string | null;
+  openTextLength: number;
+}
+
+function userReplyMark(turn: AcpTurn): PendingUserReply {
+  return turn.text.trim()
+    ? { openItemId: turn.itemId, openTextLength: turn.text.length }
+    : { openItemId: null, openTextLength: 0 };
+}
+
+function hasTextAfterUserMessage(turn: AcpTurn): boolean {
+  const reply = turn.userReply;
+  return reply !== null && (reply.openItemId !== turn.itemId || turn.text.length > reply.openTextLength);
+}
+
+function repliesToUser(turn: AcpTurn): boolean {
+  return (
+    hasTextAfterUserMessage(turn) &&
+    turn.text.trim() !== "" &&
+    turn.sdkFailureAt === null &&
+    turn.textToolCallAt === null
+  );
 }
 
 function answersSteer(turn: AcpTurn): boolean {
