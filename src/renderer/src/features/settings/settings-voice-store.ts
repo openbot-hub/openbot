@@ -141,6 +141,18 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       .catch((error: unknown) => {
         if (!closed) fail(error, "settings.voice.loadFailed");
       });
+    void voice
+      .getGeminiLiveStatus(LOCAL_SERVER_ID)
+      .then(
+        (gemini) => gemini.available,
+        () => false,
+      )
+      .then((available) => {
+        if (closed) return;
+        setState((draft) => {
+          draft.geminiLiveKey = available;
+        });
+      });
     return () => {
       closed = true;
       stopModel();
