@@ -251,6 +251,21 @@ mkdirSync(OUT, { recursive: true });
 const report: { case: string; checks: Check[]; local?: unknown; remote?: unknown } = { case: caseName, checks };
 const host = await connectWhenReady("app");
 const client = await connectWhenReady("test-client");
+const servers = await client.page.evaluate(() => window.openbot.servers.list());
+if (servers.some((server) => server.id === LOCAL_SERVER_ID)) {
+  assert.ok(
+    deleteClientServer,
+    "The test client still has its own server. Run again with --delete-test-client-server to delete it through the app.",
+  );
+  logger.info("Deleting the own server of the test client, as on a computer that only joins a server.");
+  await client.page
+    .evaluate((id) => window.openbot.localServers.delete(id), LOCAL_SERVER_ID)
+    .catch((error: unknown) => logger.info("The test client quit during the delete.", { error: String(error) }));
+  logger.info(
+    "The dev stack stops with the test client. Start `OPENBOT_DEV_CLIENT_TRANSPORT=webrtc bun run dev:test-client` again, then run this again.",
+  );
+  process.exit(2);
+}
 const original = { host: await savedLiveVoice(host.page), client: await savedLiveVoice(client.page) };
 try {
   for (const page of [host.page, client.page]) page.setDefaultTimeout(30_000);
@@ -284,21 +299,6 @@ try {
     await closeVoiceConversation(host.page);
   }
 
-  const servers = await client.page.evaluate(() => window.openbot.servers.list());
-  if (servers.some((server) => server.id === LOCAL_SERVER_ID)) {
-    assert.ok(
-      deleteClientServer,
-      "The test client still has its own server. Run again with --delete-test-client-server to delete it through the app.",
-    );
-    logger.info("Deleting the own server of the test client, as on a computer that only joins a server.");
-    await client.page
-      .evaluate((id) => window.openbot.localServers.delete(id), LOCAL_SERVER_ID)
-      .catch((error: unknown) => logger.info("The test client quit during the delete.", { error: String(error) }));
-    logger.info(
-      "The dev stack stops with the test client. Start `OPENBOT_DEV_CLIENT_TRANSPORT=webrtc bun run dev:test-client` again, then run this again.",
-    );
-    process.exit(2);
-  }
   const after = await client.page.evaluate(async () => {
     const deadline = Date.now() + 60_000;
     for (;;) {
