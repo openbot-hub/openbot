@@ -1226,6 +1226,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.ignore);
       yield* thread.rpc.request({ type: "abort" }).pipe(Effect.ignore);
     }
+    if (thread.turn !== turn) return;
     yield* this.#finish(thread, "failed", failure, "stalled");
   });
 
@@ -1238,7 +1239,6 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     this.emit("diagnostic", `Pi compacted for ${PI_COPY_COMPACTION_TIMEOUT_MS} ms; stopping it in turn ${turn.id}.`);
     this.#notify("openbot/context-compaction", thread, { status: "failed" });
     turn.compaction = null;
-    if (reason === "overflow") return yield* this.#endStalledTurn(thread, turn, true);
     thread.heldRecords ??= [];
     const cleared = yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.option);
     const unanswered = Option.match(cleared, {
@@ -1250,8 +1250,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       Effect.catch(() => Effect.succeed(false)),
     );
     thread.compacting = false;
+    if (thread.turn !== turn) return;
     if (turn.stopped) return yield* this.#finish(thread, "interrupted");
-    if (unanswered || !stopped) return yield* this.#endStalledTurn(thread, turn, false);
+    if (reason === "overflow" || unanswered || !stopped) return yield* this.#endStalledTurn(thread, turn, false);
     yield* this.#finish(thread, "completed");
   });
 
