@@ -975,7 +975,7 @@ async function run() {
           capturedSteps: () => Effect.succeed(null),
           pageText: () => Effect.succeed(null),
           recentThreads: () => [],
-          externalChats: (agentId, after) => agents.messaging.externalChats(agentId, after),
+          externalChats: (agentId) => agents.messaging.externalChats(agentId),
         });
         const listed = await runCauseEffect(history.threads(link.agentId, "thread-own-chat-e2e", {}));
         const list = JSON.parse(listed.contentItems[0]?.text ?? "{}");

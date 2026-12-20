@@ -459,7 +459,7 @@ export class MessagingThreads {
     return yield* outbound.slack(connectionId, send);
   });
 
-  externalChats(agentId: string, after: string | null): ExternalChatEntry[] {
+  externalChats(agentId: string): ExternalChatEntry[] {
     const enabled = new Map(
       this.store
         .connections()
@@ -470,7 +470,7 @@ export class MessagingThreads {
     for (const link of this.store.links(agentId)) {
       const record = enabled.get(link.connectionId);
       const key = `${link.connectionId}\n${link.platformChannelId}`;
-      if (!record || chats.has(key) || (after !== null && link.updatedAt < after)) continue;
+      if (!record || chats.has(key)) continue;
       const reason = this.#outbound?.stopped(record.connectionId);
       chats.set(key, {
         platform: PLATFORM_NAMES[record.platform],
