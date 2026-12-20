@@ -376,7 +376,8 @@ export class RoutineScheduler implements RoutineDueSource {
       routine?.missedPolicy !== "run-once" ||
       routine.trigger.kind !== "schedule" ||
       routine.trigger.id !== run.triggerId ||
-      Date.parse(routine.updatedAt) > Date.parse(run.createdAt)
+      Date.parse(routine.updatedAt) > Date.parse(run.createdAt) ||
+      routineEndReached(routine)
     )
       return false;
     if (routine.trigger.schedule.kind === "once") return true;
@@ -632,7 +633,8 @@ export class RoutineScheduler implements RoutineDueSource {
   }
 
   #cancelRunOfEnded(run: RoutineRun): RoutineRun | null {
-    if (run.source === "test" || !this.#routines.getRecord(run.agentId, run.routineId)?.ended) return null;
+    const routine = this.#routines.getRecord(run.agentId, run.routineId);
+    if (run.source === "test" || !routine || !routineEndReached(routine)) return null;
     const cancelled = this.#routines.updateRunStatus(run.id, "cancelled", null);
     this.stateChanged(run.agentId);
     return cancelled;
@@ -1840,9 +1842,13 @@ export class RoutineOperationFailed extends Schema.TaggedError<RoutineOperationF
 
 const { sync: routineStep, rewrap: toRoutineOperationFailed } = causeHelpers(RoutineOperationFailed);
 
+function routineEndReached(routine: OwnedRoutineRecord, now = Date.now()): boolean {
+  return routine.ended !== undefined || (routine.endsAt !== undefined && Date.parse(routine.endsAt) <= now);
+}
+
 function refuseEndTimeExtension(current: OwnedRoutineRecord, input: UpdateRoutineInput): void {
   const reopens = input.active === true && current.ended !== undefined;
-  const removes = input.endsAt === null && current.endsAt !== undefined;
+  const removes = current.endsAt !== undefined && (input.endsAt === null || input.schedule?.kind === "once");
   const moves =
     typeof input.endsAt === "string" &&
     current.endsAt !== undefined &&

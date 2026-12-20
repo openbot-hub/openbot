@@ -1150,7 +1150,10 @@ export function withRoutineEndTimes<R extends { id: string; endsAt?: string; end
   });
 }
 
-export function withRoutineEndTime(routine: Routine, entry: RoutineEndTimeEntry): Routine {
+export function withRoutineEndTime<R extends { active: boolean; endsAt?: string; ended?: RoutineEnded }>(
+  routine: R,
+  entry: RoutineEndTimeEntry,
+): Omit<R, "endsAt" | "ended"> & { endsAt?: string; ended?: RoutineEnded } {
   const { endsAt: _endsAt, ended: _ended, ...rest } = routine;
   return {
     ...rest,

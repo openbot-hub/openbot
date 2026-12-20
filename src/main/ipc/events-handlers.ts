@@ -59,6 +59,7 @@ import {
 } from "@openbot/team-client/routines-once";
 import {
   routineEndTimeInput,
+  withRoutineEndTime,
   withRoutineEndTimes,
   withRoutinePauseReasons,
   withRoutineRunPlaces,
@@ -326,13 +327,5 @@ export function eventsIpcHandlers({ events, remoteServers }: EventsIpcDependenci
 }
 
 function withSavedEndTime(saved: SaveEventRoutineResult, entry: RoutineEndTimeEntry): SaveEventRoutineResult {
-  const { endsAt: _endsAt, ended: _ended, ...routine } = saved.routine;
-  return {
-    ...saved,
-    routine: {
-      ...routine,
-      ...(entry.endsAt ? { endsAt: entry.endsAt } : {}),
-      ...(entry.ended && !saved.routine.active ? { ended: entry.ended } : {}),
-    },
-  };
+  return { ...saved, routine: withRoutineEndTime(saved.routine, entry) };
 }
