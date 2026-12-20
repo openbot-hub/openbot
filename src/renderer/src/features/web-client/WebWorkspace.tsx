@@ -448,7 +448,11 @@ import {
 } from "../servers/server-capabilities";
 import { createServerConnectionToast } from "../servers/server-connection-toast";
 import { createServerOpenTiming } from "../servers/server-open-timing";
-import { type HostPersonalityCalls, loadServerPersonality, serverResponseStyle } from "../servers/server-personality";
+import {
+  type HostPersonalityCalls,
+  readServerPersonalityOnChange,
+  serverResponseStyle,
+} from "../servers/server-personality";
 import {
   offerServerUpdate,
   ServerUpdateDialogHost,
@@ -2211,12 +2215,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         setHostSharedInstructions(hostRequest(serverId), instructions).pipe(Effect.mapError((error) => error.cause)),
       ),
   };
-  createEffect(
-    () => (workspace.state.status === "online" ? server()?.id : undefined),
-    (serverId) => {
-      if (serverId) loadServerPersonality(serverId, hostPersonalityCalls);
-    },
-  );
+  readServerPersonalityOnChange(() => {
+    const serverId = workspace.state.status === "online" ? server()?.id : undefined;
+    return serverId ? { serverId, occasion: workspace.state.selectedId ?? "" } : undefined;
+  }, hostPersonalityCalls);
   const responseStyle = () => {
     const serverId = server()?.id;
     return serverId ? serverResponseStyle(serverId) : undefined;

@@ -117,7 +117,6 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     else await connection.connect(provider, "composer");
   };
   const signInWithCode = (provider: AgentProviderId) => connection.alternative(provider, "composer");
-  const responseStyle = createServerResponseStyle(activeServer, window.openbot.hostAdmin);
   const { customAgents } = useCustomAgents();
   const localEndpoints = useCustomProviders();
   const {
@@ -132,6 +131,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     updateAgent,
     setAgentAvatar,
   } = useAgents();
+  const responseStyle = createServerResponseStyle(activeServer, window.openbot.hostAdmin, () => activeAgent()?.id);
   const {
     contextStates,
     threadContextStates,
