@@ -217,6 +217,7 @@ export class ProviderAccounts {
     provider: AgentProviderId,
     defaultEmail: string | null,
     defaultMessage: string | null,
+    defaultUsesApiKey = this.#host.defaultUsesApiKey(provider),
   ): ProviderAccountStatus[] | undefined {
     if (!this.#support(provider)) return undefined;
     return [
@@ -226,11 +227,11 @@ export class ProviderAccounts {
         email: defaultEmail,
         state: this.#host.defaultSignedOut(provider) ? "signed-out" : "connected",
         message: defaultMessage,
-        ...(this.#host.defaultUsesApiKey(provider) ? { usesApiKey: true } : {}),
+        ...(defaultUsesApiKey ? { usesApiKey: true } : {}),
       },
       ...this.#store
         .list(provider)
-        .filter((account) => !isKeyAccount(account) || !this.#host.defaultUsesApiKey(provider))
+        .filter((account) => !isKeyAccount(account) || !defaultUsesApiKey)
         .map((account) => {
           const state = this.#states.get(account.id);
           const models = this.#models.get(account.id);
