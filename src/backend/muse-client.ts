@@ -128,11 +128,14 @@ interface MuseThread {
   resolvedApprovals: Set<string>;
   replayed: Set<string>;
   backgroundWork: boolean;
+  liveSubagents: Set<string>;
+  museRuns: boolean;
 }
 
 const logger = createOpenBotLogger("muse-client");
 const MUSE_FAILURE_REASON_LIMIT = 500;
 const MUSE_WAITING_EVENTS = new Set(["view/gap", "approval/requested", "approval/updated", "userInput/requested"]);
+const MUSE_LIVE_SUBAGENT_STATUSES = new Set(["accepted", "running"]);
 
 const MUSE_MODEL_UNAVAILABLE = /\bmodel\b.{0,80}\bdoes not exist or you lack access\b/iu;
 const MUSE_CREDENTIAL_FAILURE =
@@ -184,8 +187,9 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     [...this.#children.values()].every((child) => child.#idle());
   canReleaseProcess = (): boolean => !this.runsBackgroundWork() && this.#idle();
   runsBackgroundWork = (): boolean =>
-    [...this.#threads.values()].some((thread) => thread.backgroundWork) ||
-    [...this.#children.values()].some((child) => child.runsBackgroundWork());
+    [...this.#threads.values()].some(
+      (thread) => thread.backgroundWork || thread.liveSubagents.size > 0 || (thread.museRuns && !thread.turn),
+    ) || [...this.#children.values()].some((child) => child.runsBackgroundWork());
   notify(): void {}
   respond(id: RequestId, result: unknown): void {
     this.#requests.resolve(id, result);
@@ -676,6 +680,8 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         resolvedApprovals: new Set(),
         replayed: new Set(),
         backgroundWork: false,
+        liveSubagents: new Set(),
+        museRuns: false,
       };
       this.#threads.set(id, thread);
       const model = getString(params, "model");
@@ -922,6 +928,10 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     if (!thread) return;
     const cursor = getString(params, "viewCursor");
     if (!replay && cursor && thread.replayed.delete(cursor)) return;
+    if (method === "session/statusChanged") {
+      thread.museRuns = getString(params, "status") === "running";
+      return;
+    }
     if (method === "view/gap") {
       let after = yield* providerSync(() => requiredString(params, "after"));
       const next = yield* providerSync(() => requiredString(params, "next"));
@@ -1010,6 +1020,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     if (method === "item/started" || method === "item/updated" || method === "item/completed") {
       const event = yield* this.#decode(Schema.Struct({ item: MuseItem }), params);
       this.#publish(thread, event.item);
+      if (event.item.kind === "subagent") noteSubagent(thread, event.item);
       if (
         event.item.background === true ||
         event.item.kind === "backgroundTerminalCompletion" ||
@@ -1284,6 +1295,12 @@ function isNamespace(value: unknown): value is DynamicToolNamespace {
 }
 function isToolResult(value: unknown): value is DynamicToolResult {
   return isRecord(value) && typeof value.success === "boolean" && Array.isArray(value.contentItems);
+}
+
+function noteSubagent(thread: MuseThread, item: MuseItem): void {
+  if (item.status === "inProgress" && MUSE_LIVE_SUBAGENT_STATUSES.has(item.controlStatus ?? ""))
+    thread.liveSubagents.add(item.itemId);
+  else thread.liveSubagents.delete(item.itemId);
 }
 
 function isModelText(item: MuseItem, field: string): boolean {
