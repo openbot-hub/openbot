@@ -12,7 +12,7 @@ import { type DevInstanceRecord, readDevInstanceRecords } from "./dev-automation
 declare global {
   interface Window {
     openbot: OpenBotDesktopApi;
-    remoteCodexLiveE2E?: { audioOffers: () => number };
+    remoteCodexLiveE2E?: { connectedAudioPeers: () => number };
     remoteCodexLiveToasts?: string[];
   }
 }
@@ -22,6 +22,7 @@ const AGENT = "Chief";
 const PHASE_TIMEOUT_MS = 90_000;
 const t = translateFor("en");
 const serverSignIn = process.argv.includes("--server-sign-in");
+const deleteClientServer = process.argv.includes("--delete-test-client-server");
 const caseName = serverSignIn ? "server-sign-in" : "signed-in";
 const logger = createOpenBotLogger("remote-codex-live-voice-e2e");
 
@@ -128,6 +129,12 @@ async function closeSettings(page: Page): Promise<void> {
   await settingsTitle(page).waitFor({ state: "hidden" });
 }
 
+const savedLiveVoice = (page: Page) =>
+  page.evaluate(async () => {
+    const { codexLive, geminiLive } = await window.openbot.voice.getSpeechSettings();
+    return { codexLive, geminiLive };
+  });
+
 const savedCodexLive = (page: Page) =>
   page.evaluate(async () => (await window.openbot.voice.getSpeechSettings()).codexLive);
 
@@ -184,10 +191,10 @@ async function installMicrophoneAndOfferProbe(page: Page): Promise<void> {
     }
     window.RTCPeerConnection = RecordedPeerConnection;
     window.remoteCodexLiveE2E = {
-      audioOffers: () =>
+      connectedAudioPeers: () =>
         connections.filter(
           (connection) =>
-            connection.localDescription?.type === "offer" &&
+            connection.connectionState === "connected" &&
             connection.getTransceivers().some((transceiver) => transceiver.receiver.track.kind === "audio"),
         ).length,
     };
@@ -202,7 +209,7 @@ const pillState = (page: Page) =>
       phase: pill?.querySelector(".voice-pill-phase")?.textContent?.trim() ?? null,
       error: pill?.querySelector(".voice-pill-error")?.textContent?.trim() ?? null,
       speedButton: pill?.querySelector(".voice-pill-speed") !== null && pill !== null,
-      audioOffers: window.remoteCodexLiveE2E?.audioOffers() ?? 0,
+      connectedAudioPeers: window.remoteCodexLiveE2E?.connectedAudioPeers() ?? 0,
     };
   });
 
@@ -226,7 +233,7 @@ async function closeVoiceConversation(page: Page): Promise<void> {
   await pill.waitFor({ state: "detached" });
 }
 
-async function waitForLivePhase(page: Page) {
+async function waitForLiveStart(page: Page) {
   const phases: string[] = [];
   const deadline = Date.now() + PHASE_TIMEOUT_MS;
   let state = await pillState(page);
@@ -234,14 +241,8 @@ async function waitForLivePhase(page: Page) {
     state = await pillState(page);
     const label = `${state.phase}${state.error ? ` | ${state.error}` : ""}`;
     if (phases.at(-1) !== label) phases.push(label);
-    if (state.error || (state.phase !== null && state.phase !== t("conversation.voice.phase.starting"))) break;
+    if (state.error || state.connectedAudioPeers > 0) break;
     await page.waitForTimeout(100);
-  }
-  if (!state.error) {
-    await page.waitForTimeout(3_000);
-    state = await pillState(page);
-    const label = `${state.phase}${state.error ? ` | ${state.error}` : ""}`;
-    if (phases.at(-1) !== label) phases.push(label);
   }
   return { ...state, phases };
 }
@@ -250,7 +251,7 @@ mkdirSync(OUT, { recursive: true });
 const report: { case: string; checks: Check[]; local?: unknown; remote?: unknown } = { case: caseName, checks };
 const host = await connectWhenReady("app");
 const client = await connectWhenReady("test-client");
-const original = { host: await savedCodexLive(host.page), client: await savedCodexLive(client.page) };
+const original = { host: await savedLiveVoice(host.page), client: await savedLiveVoice(client.page) };
 try {
   for (const page of [host.page, client.page]) page.setDefaultTimeout(30_000);
   assert.equal(await host.page.evaluate(() => document.documentElement.lang), "en", "Set the app language to English.");
@@ -272,12 +273,12 @@ try {
     await turnOnCodexLive(host.page, "local");
     await installMicrophoneAndOfferProbe(host.page);
     await openVoiceConversation(host.page);
-    const local = await waitForLivePhase(host.page);
+    const local = await waitForLiveStart(host.page);
     report.local = local;
     await host.page.screenshot({ path: join(OUT, `${caseName}-local-conversation.png`) });
     check(
       "local: the voice conversation uses Codex live voice",
-      local.error === null && local.phases.length > 1 && !local.speedButton && local.audioOffers > 0,
+      local.error === null && local.connectedAudioPeers > 0 && !local.speedButton,
       local,
     );
     await closeVoiceConversation(host.page);
@@ -285,6 +286,10 @@ try {
 
   const servers = await client.page.evaluate(() => window.openbot.servers.list());
   if (servers.some((server) => server.id === LOCAL_SERVER_ID)) {
+    assert.ok(
+      deleteClientServer,
+      "The test client still has its own server. Run again with --delete-test-client-server to delete it through the app.",
+    );
     logger.info("Deleting the own server of the test client, as on a computer that only joins a server.");
     await client.page
       .evaluate((id) => window.openbot.localServers.delete(id), LOCAL_SERVER_ID)
@@ -315,7 +320,7 @@ try {
   await turnOnCodexLive(client.page, "remote");
   await installMicrophoneAndOfferProbe(client.page);
   await openVoiceConversation(client.page);
-  const conversation = await waitForLivePhase(client.page);
+  const conversation = await waitForLiveStart(client.page);
   report.remote = conversation;
   await client.page.screenshot({ path: join(OUT, `${caseName}-remote-conversation.png`) });
   if (serverSignIn)
@@ -327,23 +332,20 @@ try {
   else
     check(
       "remote: the voice conversation uses Codex live voice through the server",
-      conversation.error === null &&
-        conversation.phases.length > 1 &&
-        !conversation.speedButton &&
-        conversation.audioOffers > 0,
+      conversation.error === null && conversation.connectedAudioPeers > 0 && !conversation.speedButton,
       conversation,
     );
   await closeVoiceConversation(client.page);
 } finally {
-  for (const [page, codexLive] of [
+  for (const [page, live] of [
     [host.page, original.host],
     [client.page, original.client],
   ] as const)
     await page
       .evaluate(async (value) => {
         const settings = await window.openbot.voice.getSpeechSettings();
-        await window.openbot.voice.setSpeechSettings({ ...settings, codexLive: value });
-      }, codexLive)
+        await window.openbot.voice.setSpeechSettings({ ...settings, ...value });
+      }, live)
       .catch(() => undefined);
   writeFileSync(join(OUT, `${caseName}-report.json`), `${JSON.stringify(report, null, 2)}\n`);
   await host.close().catch(() => undefined);
