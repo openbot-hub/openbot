@@ -593,7 +593,13 @@ export function RoutineEditor({
   const savedEndsAt = routine?.endsAt ?? null;
   const endsAt = edits.endsAt === undefined ? savedEndsAt : edits.endsAt;
   const endTimeChanged = showsEndTime && managesAgent && !sameRoutineEndTime(endsAt, savedEndsAt);
-  const resumes = Boolean(routine?.ended && endTimeChanged && (endsAt === null || Date.parse(endsAt) > Date.now()));
+  const resumes = Boolean(
+    routine &&
+      !routine.active &&
+      routine.ended &&
+      endTimeChanged &&
+      (endsAt === null || Date.parse(endsAt) > Date.now()),
+  );
   const dirty = routine
     ? nameChanged || instructionChanged || scheduleChanged || webhookChanged || missedPolicyChanged || endTimeChanged
     : draft !==

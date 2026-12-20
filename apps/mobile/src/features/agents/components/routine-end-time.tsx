@@ -20,12 +20,17 @@ const END_TIME_FORMAT: Intl.DateTimeFormatOptions = {
 
 export function routineEndText(routine: RoutineEndState, { t, format }: Pick<MobileText, "t" | "format">) {
   const time = (value: string) => format.date(Date.parse(value), END_TIME_FORMAT);
-  if (routine.ended)
-    return t(routine.ended.reason === "done" ? "mobile.agent.record.endedDone" : "mobile.agent.record.endedCutoff", {
-      time: time(routine.ended.at),
+  const ended = routineEndedState(routine);
+  if (ended)
+    return t(ended.reason === "done" ? "mobile.agent.record.endedDone" : "mobile.agent.record.endedCutoff", {
+      time: time(ended.at),
     });
   if (routine.active && routine.endsAt) return t("mobile.agent.record.endsAt", { time: time(routine.endsAt) });
   return null;
+}
+
+function routineEndedState(routine: RoutineEndState): RoutineEnded | undefined {
+  return routine.active ? undefined : routine.ended;
 }
 
 export function routineEndTimePassed(routine: RoutineEndState, now = Date.now()): boolean {
@@ -68,7 +73,7 @@ export function RoutineEndTimeSection({
 }) {
   const text = useText();
   const { t } = text;
-  const status = editable && !routine.ended ? null : routineEndText(routine, text);
+  const status = editable && !routineEndedState(routine) ? null : routineEndText(routine, text);
   if (!editable && !status) return null;
   const shown = value === null ? null : new Date(value);
   const day = shown ? localDay(shown) : "";
