@@ -360,7 +360,8 @@ export const messages = {
   "settings.notch.servers.description": "選擇在靈動島中顯示事項的伺服器。",
   "settings.notch.servers.later": "顯示你之後新增的伺服器",
   "settings.notch.size.title": "大小",
-  "settings.notch.size.description": "在有劉海的顯示器上，靈動島不會比劉海更小。",
+  "settings.notch.size.description":
+    "在有劉海的顯示器上，靈動島不會比劉海更小。寬度設為最小時，靈動島會留在劉海內，只在你開啟時顯示狀態。",
   "settings.notch.size.reset": "還原為預設值",
   "settings.notch.size.width": "寬",
   "settings.notch.size.height": "高",

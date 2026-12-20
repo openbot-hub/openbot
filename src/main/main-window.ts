@@ -6,6 +6,7 @@ import {
   type ChatWindowTarget,
   type ComputerUseHighlightPlacement,
   type DashboardWindowTarget,
+  type DynamicIslandNotchSize,
   type EmailWindowTarget,
   type HostStatus,
   IPC_ENDPOINTS,
@@ -48,7 +49,6 @@ import { allowPinchZoom } from "../backend/pinch-zoom";
 import type { HighlightDisplay } from "./computer-use-highlight-window";
 import type { PermissionGuide } from "./computer-use-permission-help-window";
 import { shouldShowDevelopmentWindow } from "./development-profile";
-import { dynamicIslandNotchSizeForDisplay } from "./dynamic-island-window";
 import { type InterfaceSizeService, type InterfaceSizeStep, interfaceSizeShortcut } from "./interface-size-service";
 import { withLocalHostSummary } from "./ipc/team-handlers";
 import { keepOverlayOnAllHyprlandWorkspaces } from "./linux-hyprland-overlay";
@@ -1299,7 +1299,12 @@ export function loadAgentDockRenderer(window: BrowserWindow): Promise<void> {
   return window.loadURL(url.toString());
 }
 
-export function loadDynamicIslandRenderer(window: BrowserWindow, display: Display, variant: AppVariant): Promise<void> {
+export function loadDynamicIslandRenderer(
+  window: BrowserWindow,
+  display: Display,
+  variant: AppVariant,
+  notch: DynamicIslandNotchSize | undefined,
+): Promise<void> {
   const displayMode = process.platform === "darwin" && display.internal ? "notch" : "island";
   const developmentUrl = process.env.ELECTRON_RENDERER_URL;
   const url = helperRendererUrl(developmentUrl);
@@ -1307,7 +1312,6 @@ export function loadDynamicIslandRenderer(window: BrowserWindow, display: Displa
   url.searchParams.set("display", displayMode);
   if (display.internal) url.searchParams.set("built-in", "true");
   url.searchParams.set("variant", variant);
-  const notch = dynamicIslandNotchSizeForDisplay(display, process.platform);
   if (notch) {
     url.searchParams.set("notch-width", String(notch.width));
     url.searchParams.set("notch-height", String(notch.height));

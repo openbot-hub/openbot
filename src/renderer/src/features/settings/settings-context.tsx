@@ -719,12 +719,18 @@ const Settings = createSimpleContext({
         .getApprovalAutomation()
         .then(setApprovalAutomation)
         .catch(() => undefined);
-      if (platform.secondaryWindow) return;
-      void settingsPort()
-        .dynamicIsland.getBuiltInDisplayGeometry()
-        .then((geometry) => setBuiltInDisplayGeometry(geometry))
-        .catch(() => undefined);
     });
+
+    createEffect(
+      () => appSettingsOpen() && !platform.secondaryWindow,
+      (load) => {
+        if (!load) return;
+        void settingsPort()
+          .dynamicIsland.getBuiltInDisplayGeometry()
+          .then((geometry) => setBuiltInDisplayGeometry(geometry))
+          .catch(() => undefined);
+      },
+    );
 
     const sendTestNotification = () => settingsPort().notifications.test();
     const openNotificationSettings = () => settingsPort().notifications.openSettings();

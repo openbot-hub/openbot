@@ -16,6 +16,7 @@ import { registerIpcGroup } from "../src/main/ipc/define-ipc-group";
 import { dynamicIslandIpcHandlers } from "../src/main/ipc/dynamic-island-handlers";
 import { aboveAppsWindowKind, usesX11Windows } from "../src/main/linux-wayland-output";
 import { createDynamicIslandWindow, loadDynamicIslandRenderer } from "../src/main/main-window";
+import { sendToRenderer } from "../src/main/renderer-ipc";
 
 process.stdout.on("error", () => undefined);
 process.stderr.on("error", () => undefined);
@@ -77,6 +78,8 @@ const CommandSchema = Schema.Union([
   Schema.Struct({ id: Schema.Number, op: Schema.Literal("island") }),
   Schema.Struct({ id: Schema.Number, op: Schema.Literal("stats") }),
   Schema.Struct({ id: Schema.Number, op: Schema.Literal("publish"), presentation: Schema.Unknown }),
+  Schema.Struct({ id: Schema.Number, op: Schema.Literal("notch"), width: Schema.Number, height: Schema.Number }),
+  Schema.Struct({ id: Schema.Number, op: Schema.Literal("width"), percent: Schema.Number }),
   Schema.Struct({
     id: Schema.Number,
     op: Schema.Literal("eval"),
@@ -107,6 +110,23 @@ async function run(command: Command): Promise<void> {
     case "publish":
       if (!isDynamicIslandPresentation(command.presentation)) throw new Error("The presentation is invalid.");
       controller.publish(command.presentation);
+      answer(command.id, null);
+      return;
+    case "notch": {
+      const window = islandWindow();
+      if (!window) throw new Error("No island window.");
+      const url = new URL(window.webContents.getURL());
+      url.searchParams.set("display", "notch");
+      url.searchParams.set("built-in", "true");
+      url.searchParams.set("notch-width", String(command.width));
+      url.searchParams.set("notch-height", String(command.height));
+      await window.loadURL(url.toString());
+      sendToRenderer(window, IPC_ENDPOINTS.dynamicIsland.geometry, { width: command.width, height: command.height });
+      answer(command.id, null);
+      return;
+    }
+    case "width":
+      await Effect.runPromise(controller.setPreference({ ...controller.preference, widthPercent: command.percent }));
       answer(command.id, null);
       return;
     case "eval": {
@@ -167,7 +187,7 @@ async function start(): Promise<void> {
       });
       return window;
     },
-    loadWindow: (window, display) => loadDynamicIslandRenderer(window, display, "production"),
+    loadWindow: (window, display, notch) => loadDynamicIslandRenderer(window, display, "production", notch),
     getDisplays: () => screen.getAllDisplays(),
     getPrimaryDisplay: () => screen.getPrimaryDisplay(),
     getMainWindow: () => mainWindow,
