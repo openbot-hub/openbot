@@ -1767,6 +1767,45 @@ async function run() {
       },
     );
 
+    await reactionStep("own number direct chat: a note about the turn itself reaches no contact (#34807)", async () => {
+      const chat = `${MENU_CONTACT}@s.whatsapp.net`;
+      const ownNumber = messaging.whatsappOverview().accounts[0]?.ownNumber === true;
+      await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, true));
+      try {
+        const sentBefore = phone.sent.length;
+        const answers = [
+          ["turn-note-leak", "I ended the turn with no text, as instructed."],
+          ["turn-note-marker", "NO_REPLY — the contact only sent a question mark."],
+          ["turn-note-formatted", "`NO_REPLY`\n\nThis message is for the user, not for me."],
+          ["turn-note-plain", "NO_REPLY"],
+          ["turn-note-reply", "I sent the photos as instructed, no message needed."],
+        ] as const;
+        for (const [turnId, answer] of answers) {
+          const incoming = message({ chat, text: `? ${turnId}` });
+          phone.current().receive([incoming]);
+          await finishMessage(chat, incoming.key.id ?? "", turnId, answer);
+        }
+        await until(
+          () => phone.textsTo(chat).includes("I sent the photos as instructed, no message needed."),
+          "the real short reply",
+        );
+        const texts = phone.sent
+          .slice(sentBefore)
+          .filter((sent) => sent.jid === chat)
+          .flatMap((sent) =>
+            "text" in sent.content && typeof sent.content.text === "string" ? [sent.content.text] : [],
+          );
+        assert.deepEqual(
+          texts,
+          ["I sent the photos as instructed, no message needed."],
+          "A note about the turn, or a quiet marker with a note, reached the contact.",
+        );
+        return { texts };
+      } finally {
+        await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, ownNumber));
+      }
+    });
+
     await reactionStep("WhatsApp failure notices go to the selected chat of the linked number (#34326)", async () => {
       const personal = messaging.whatsappOverview().accounts[0]?.ownNumber === true;
       const settings = () => messaging.whatsappOverview().accounts[0]?.failureNotices;

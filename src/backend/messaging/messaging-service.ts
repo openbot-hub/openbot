@@ -3068,6 +3068,18 @@ function isQuietLine(text: string): boolean {
   return text.trim().replace(/^[`*_"']+|[`*_"'.]+$/g, "") === QUIET_ANSWER;
 }
 
+const OWNER_TURN_NOTE_LIMIT = 160;
+const LEADING_QUIET_MARKER = new RegExp(`^[\`*_"']*${QUIET_ANSWER}(?!\\w)`);
+const TURN_END = /\b(?:end|ends|ended|ending|finish|finished|finishing)\s+(?:the|this|my)\s+turn\b/i;
+const NO_ANSWER =
+  /\b(?:no|without(?:\s+a|\s+any)?)\s+(?:text|reply|answer|response|message)\b|\b(?:stay|stayed|staying)\s+(?:quiet|silent|out)\b/i;
+
+function isOwnerChatTurnNote(answer: string): boolean {
+  const text = answer.trim();
+  if (LEADING_QUIET_MARKER.test(text)) return true;
+  return text.length <= OWNER_TURN_NOTE_LIMIT && !text.includes("\n") && TURN_END.test(text) && NO_ANSWER.test(text);
+}
+
 function token(): string {
   return randomBytes(16).toString("hex");
 }
@@ -3137,12 +3149,12 @@ function finalPost(
       ? delegated(true)
       : null;
   if (quietHandoff) return { answer: false, text: quietHandoff, status: "delegated", reaction };
-  if (activity.answer && isQuietAnswer(activity.answer) && whatsapp)
+  const quietAnswer =
+    !!activity.answer &&
+    (isQuietAnswer(activity.answer) || (quiet && activity.link.isDirect && isOwnerChatTurnNote(activity.answer)));
+  if (quietAnswer && whatsapp)
     return { answer: false, text: "", reaction: null, ...(reacts ? { clearsReceived: true } : {}) };
-  if (
-    activity.answer &&
-    (isQuietAnswer(activity.answer) || (activity.teammateRequest && RESULT_REPORT.test(activity.answer)))
-  )
+  if (activity.answer && (quietAnswer || (activity.teammateRequest && RESULT_REPORT.test(activity.answer))))
     return { answer: false, text: "", reaction };
   if (activity.answer) return { answer: true, text: redactPostText(activity.answer), reaction };
   if (answerOnly || activity.teammateRequest) return { answer: false, text: "", reaction };
