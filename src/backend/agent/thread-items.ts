@@ -43,7 +43,7 @@ import {
   isRequestBodyLimitDiagnostic,
   isUnreadableContentDiagnostic,
 } from "./provider-diagnostics";
-import { stepLabel } from "./step-labels";
+import { appToolLabel, stepLabel, toolLabel } from "./step-labels";
 import { BUILTIN_TOOL_CATALOG } from "./tool-catalog";
 
 export function isNonActionableCodexWarning(message: string): boolean {
@@ -769,7 +769,7 @@ export function toolProgressText(item: ThreadItem, completed: boolean): string |
   const label = completed ? null : stepLabel(item);
   if (label) return label;
   if (isToolLoading(item, openBot)) {
-    return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.toolStepWorking");
+    return completed ? TOOL_RESULT_PROGRESS : toolLoadingProgress(item, openBot);
   }
   for (const [pattern, running, reviewing] of toolProgressMessages) {
     if (pattern.test(descriptor)) return sourceText(completed ? reviewing : running);
@@ -777,7 +777,21 @@ export function toolProgressText(item: ThreadItem, completed: boolean): string |
   if (!completed && isShellCommand(item)) {
     return sourceText("status.agent.commandRunningUnnamed");
   }
-  return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.toolStepWorking");
+  if (completed) return TOOL_RESULT_PROGRESS;
+  return namedToolProgress(item, openBot) ?? sourceText("status.agent.toolStepWorking");
+}
+
+function toolLoadingProgress(item: ThreadItem, openBot: string | null): string {
+  const describes = [openBot, getString(item, "name"), getString(item, "tool")].some(
+    (name) => name?.toLowerCase() === "tool_describe",
+  );
+  return sourceText(describes ? "status.agent.toolsReading" : "status.agent.toolsFinding");
+}
+
+function namedToolProgress(item: ThreadItem, openBot: string | null): string | null {
+  if (openBot) return toolLabel(openBot);
+  const usage = toolUsage(item);
+  return usage?.kind === "mcp" && usage.server && usage.tool ? appToolLabel(usage.server, usage.tool) : null;
 }
 
 const TOOL_USAGE_ACTIVITIES: Readonly<Record<ToolUsageKind, AgentStepActivity>> = {
