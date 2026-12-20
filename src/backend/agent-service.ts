@@ -2456,18 +2456,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           if (this.#requestedNewChats.delete(agentId))
             logger.info(`Agent ${agentId} dropped its new chat request: a turn in its chat started first.`);
         },
-        followPendingRuntime: (agentId) => this.#startPendingRuntime(agentId),
         pendingRuntimeWaits: (agentId) =>
           Boolean(this.#store.get(agentId)?.pendingRuntime) && this.#runtimeHandoverBusy(agentId),
         settleStaleTaskTurns: (agentId) => this.#settleStaleTaskTurnsOnce(agentId),
         signInWait: (agentId, provider) => this.signInWaits.note(agentId, provider),
         stoppedTurnBlocks: (agentId) => this.#stoppedTurnBlocks(agentId),
         waitsForStoppedTurn: (agentId) => this.#waitsForStoppedTurn(agentId),
-        followUsageLimit: (agentId) => {
+        followUsageLimit: (agentId, returnOnly = false) => {
           if (this.#startPendingRuntime(agentId)) return true;
-          if (!this.#usageLimitMove(agentId)) return false;
+          if (!this.#usageLimitMove(agentId, returnOnly)) return false;
           Effect.runFork(
-            this.#followUsageLimit(agentId).pipe(
+            this.#followUsageLimit(agentId, returnOnly).pipe(
               Effect.tap((moved) =>
                 moved || this.#usageLimits.mayDrain(agentId)
                   ? Effect.void
@@ -5431,10 +5430,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return agent;
   }, Effect.uninterruptible);
 
-  #usageLimitMove(agentId: string): { input: UpdateAgentInput; move: ModelMove | null } | null {
+  #usageLimitMove(agentId: string, returnOnly = false): { input: UpdateAgentInput; move: ModelMove | null } | null {
     const agent = this.#store.get(agentId);
     if (!agent) return null;
     const pooled =
+      returnOnly ||
       this.#runsTurn(agentId) ||
       this.#mailbox.hasStartedDelivery(agentId) ||
       !this.#movesInPool(agent) ||
@@ -5471,6 +5471,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         move: check === "trial" ? "trial-return" : "return",
       };
+    if (returnOnly) return null;
     const limited = !this.#usageLimits.mayDrain(agentId);
     if (limited && this.#usageLimits.mayTry(agentId) && this.#modelChoiceReady(agentModelChoice(agent))) return null;
     const failed = !limited && this.#usageLimits.passesOver(agentId);
@@ -5894,11 +5895,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #followUsageLimit = Effect.fn("AgentService.followUsageLimit")(function* (
     this: AgentService,
     agentId: string,
+    returnOnly: boolean,
   ) {
     return yield* this.#endpoints
       .runExclusive(() =>
         Effect.gen({ self: this }, function* () {
-          const move = this.#removal.deleting().has(agentId) ? null : this.#usageLimitMove(agentId);
+          const move = this.#removal.deleting().has(agentId) ? null : this.#usageLimitMove(agentId, returnOnly);
           if (!move) return false;
           if (move.move === "pool" && (yield* this.#poolMoveWaits(agentId))) {
             logger.info("A pool move waits: the agent's Claude session still runs background work.", { agentId });
