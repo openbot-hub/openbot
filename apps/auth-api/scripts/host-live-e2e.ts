@@ -589,7 +589,11 @@ async function checkCredentialOutage(service: Unstable_DevWorker) {
   await probe({ op: "rotate", hostId: id, hash: tokenHash(replacement) }, service);
   await probe({ op: "sync", id }, service);
   await attempt("an outage asks a host with a new token to retry", id, replacement, "outage", 503);
-  await checkLiveFailureCount(service, "a recalled answer that does not match", ".read.failed.recalled.under1s");
+  await checkLiveFailureCount(
+    service,
+    "a recalled answer that does not match",
+    ".read.failed.connection_lost.recalled.under1s",
+  );
   await attempt("a recalled answer cannot extend the old host token", id, original, "direct", 401);
   await attempt("a fresh answer accepts the new host token", id, replacement, "direct", 101);
 
@@ -601,7 +605,7 @@ async function checkCredentialOutage(service: Unstable_DevWorker) {
   await probe({ op: "sync", id: DELETED_HOST }, service);
   await attempt("a fresh deletion rejects the last valid token", DELETED_HOST, lastToken, "direct", 401);
   await attempt("an outage cannot confirm an old deletion", DELETED_HOST, lastToken, "outage", 503);
-  await checkLiveFailureCount(service, "a failed read with no recalled answer", ".read.failed.under1s");
+  await checkLiveFailureCount(service, "a failed read with no recalled answer", ".read.failed.connection_lost.under1s");
 }
 
 async function rowsWhilePending(
@@ -669,12 +673,24 @@ async function checkCredentialWait(service: Unstable_DevWorker) {
   }
 }
 
+async function checkHeldFailureSent(service: Unstable_DevWorker) {
+  await probe({ op: "held-failure" }, service);
+  const failures = await liveFailureCounted(service, ".probe_held.under1s", true).catch(
+    (error: Error) => error.message,
+  );
+  check("a held-back failure count is sent without a later failure", typeof failures !== "string", failures);
+}
+
 const LIVE_FAILURE_KIND = /^live\.host\.([A-Z]{3}|other)\.[a-z_.]+\.(under1s|1to5s|5to10s|over10s)$/;
 
-async function liveFailureCounted(service: Unstable_DevWorker, reason: string): Promise<Record<string, number>> {
+async function liveFailureCounted(
+  service: Unstable_DevWorker,
+  reason: string,
+  held = false,
+): Promise<Record<string, number>> {
   let failures: Record<string, number> = {};
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    failures = (await probe({ op: "live-failures" }, service)).failures ?? {};
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    failures = (await probe({ op: "live-failures", held }, service)).failures ?? {};
     if (Object.keys(failures).some((kind) => LIVE_FAILURE_KIND.test(kind) && kind.endsWith(reason))) return failures;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
@@ -867,6 +883,7 @@ const delayed = await startProbe();
 try {
   await checkCredentialOutage(delayed);
   await checkCredentialWait(delayed);
+  await checkHeldFailureSent(delayed);
 } catch (error) {
   check("credential checks completed", false, error instanceof Error ? error.message : String(error));
 } finally {

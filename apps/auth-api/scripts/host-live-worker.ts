@@ -12,7 +12,7 @@ import { issueAccessToken } from "../src/server/access-tokens";
 import { accountLiveResponse } from "../src/server/account-live-route";
 import { liveActivityLimitKey } from "../src/server/apns-relay-bindings";
 import { hostTruthStore } from "../src/server/host-truth";
-import { sendLiveFailures } from "../src/server/live-failure-counts";
+import { countLiveFailure, sendLiveFailures } from "../src/server/live-failure-counts";
 import { rememberD1Overload } from "../src/server/observed-d1";
 import { SESSION_IDLE_TIMEOUT_MS } from "../src/server/session-policy";
 import { syncSessionTruthUsers } from "../src/server/session-truth";
@@ -94,7 +94,8 @@ interface ProbeBindings extends WorkerBindings {
 export type ProbeRequest =
   | { op: "sync"; id: string }
   | { op: "live-calls" }
-  | { op: "live-failures" }
+  | { op: "live-failures"; held?: boolean }
+  | { op: "held-failure" }
   | { op: "host"; hostId: string; push?: boolean }
   | { op: "restart-host"; hostId: string }
   | { op: "repeat-reads"; hostId: string }
@@ -126,10 +127,16 @@ function hostObjects(env: ProbeBindings, push: boolean | undefined): DurableObje
   return push ? env.HOST_STATE_PUSH : env.HOST_STATE;
 }
 
-async function probe(request: ProbeRequest, env: ProbeBindings): Promise<ProbeResult> {
+async function probe(request: ProbeRequest, env: ProbeBindings, context: ExecutionContext): Promise<ProbeResult> {
   if (request.op === "live-calls") return { ok: true, calls: calls.splice(0) };
+  if (request.op === "held-failure") {
+    const now = Date.now();
+    for (const kind of ["live.host.other.probe_sent.under1s", "live.host.other.probe_held.under1s"])
+      context.waitUntil(Effect.runPromise(countLiveFailure(env, kind, now)));
+    return { ok: true };
+  }
   if (request.op === "live-failures") {
-    await Effect.runPromise(sendLiveFailures(env, Date.now()));
+    if (!request.held) await Effect.runPromise(sendLiveFailures(env, Date.now()));
     await env.TRUTH_COUNTERS.get(env.TRUTH_COUNTERS.idFromName(TRUTH_COUNTER_SINK_NAME)).flushNow();
     const { results } = await env.DB.prepare(
       "SELECT kind, SUM(count) AS count FROM host_truth_differences WHERE kind LIKE 'live.host.%' GROUP BY kind",
@@ -297,7 +304,7 @@ function measuredStub<T extends StubMethods>(stub: T, delay: number): T {
         calls.push(property);
         if (property === "readTruth" || property === "sessionTruthRead") {
           const mode = readMode.getStore();
-          if (mode === "outage") throw new Error("The object is unavailable.");
+          if (mode === "outage") throw new Error("Network connection lost.");
           if (mode === "measure" && delay) await new Promise((resolve) => setTimeout(resolve, delay));
         }
         const response = await Function.prototype.apply.call(method, target, args);
@@ -331,11 +338,11 @@ function measuredNamespace<T extends Rpc.DurableObjectBranded>(
 }
 
 export default {
-  async fetch(request: Request, env: ProbeBindings): Promise<Response> {
+  async fetch(request: Request, env: ProbeBindings, context: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/__probe" && request.method === "POST") {
       const body: ProbeRequest = await request.json();
-      return Response.json(await probe(body, env));
+      return Response.json(await probe(body, env, context));
     }
     const mode = request.headers.get("x-probe-live");
     if (mode === "measure" || mode === "direct" || mode === "outage" || mode === "expire-on-store") {
