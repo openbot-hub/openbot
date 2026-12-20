@@ -3,7 +3,7 @@ import type { AgentProvider } from "../agent-client";
 const DELAYS_MS: readonly number[] = [5 * 60_000, 15 * 60_000, 30 * 60_000];
 
 export interface RoutineStartRetryOptions {
-  retry(deliveryId: string, agentId: string, provider: AgentProvider): void;
+  retry(deliveryId: string, agentId: string, provider: AgentProvider, isCurrent: () => boolean): void;
 }
 
 interface Wait {
@@ -24,7 +24,7 @@ export class RoutineStartRetry {
   schedule(deliveryId: string, agentId: string, provider: AgentProvider, repeatLast = false): boolean {
     const current = this.#waits.get(deliveryId);
     if (current?.timer) clearTimeout(current.timer);
-    const attempts = current?.attempts ?? 0;
+    const attempts = current?.provider === provider ? current.attempts : 0;
     const delayMs = DELAYS_MS[attempts] ?? (repeatLast ? DELAYS_MS.at(-1) : undefined);
     if (delayMs === undefined) {
       if (current) current.timer = null;
@@ -34,7 +34,7 @@ export class RoutineStartRetry {
       const wait = this.#waits.get(deliveryId);
       if (wait?.timer !== timer) return;
       wait.timer = null;
-      this.#retry(deliveryId, agentId, provider);
+      this.#retry(deliveryId, agentId, provider, () => this.#waits.get(deliveryId) === wait);
     }, delayMs);
     timer.unref?.();
     this.#waits.set(deliveryId, { agentId, provider, attempts: attempts + 1, timer });

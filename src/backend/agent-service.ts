@@ -2451,6 +2451,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         pendingRuntimeWaits: (agentId) =>
           Boolean(this.#store.get(agentId)?.pendingRuntime) && this.#runtimeHandoverBusy(agentId),
+        followPendingRuntime: (agentId) => this.#startPendingRuntime(agentId),
         settleStaleTaskTurns: (agentId) => this.#settleStaleTaskTurnsOnce(agentId),
         signInWait: (agentId, provider) => this.signInWaits.note(agentId, provider),
         stoppedTurnBlocks: (agentId) => this.#stoppedTurnBlocks(agentId),
@@ -4850,9 +4851,27 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#endpoints
       .runExclusive(() => {
         const before = this.#store.get(input.agentId);
-        return this.#applyAgentUpdate(this.#withAccountModel(input), initiatingAgentId, null, queueWhileBusy).pipe(
-          Effect.tap((agent) => Effect.sync(() => this.#modelChosen(before, agent))),
-        );
+        const recoveringRoutine =
+          (!queueWhileBusy || input.leaveUsageLimit === true) &&
+          before !== undefined &&
+          input.provider !== undefined &&
+          input.provider !== providerForAgent(before) &&
+          this.#drain.onlyProviderBlockedRoutinesQueued(before.id, providerForAgent(before));
+        const update = this.#applyAgentUpdate(
+          this.#withAccountModel(input),
+          initiatingAgentId,
+          null,
+          queueWhileBusy,
+          null,
+          recoveringRoutine,
+        ).pipe(Effect.tap((agent) => Effect.sync(() => this.#modelChosen(before, agent))));
+        return recoveringRoutine
+          ? Effect.acquireUseRelease(
+              Effect.sync(() => this.#drain.holdSessionSettings(input.agentId)),
+              () => update,
+              (release) => Effect.sync(release),
+            )
+          : update;
       })
       .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "updateAgent", cause: failure.cause })));
   }
@@ -5054,17 +5073,27 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     move: ModelMove | null = null,
     queueWhileBusy = false,
     returnWhenListed: AgentUsageLimitReturn | null = null,
+    recoveringRoutine = false,
   ) {
     const returning = move === "return" || move === "trial-return";
     const failingOver = move === "provider-error";
     const idleRefusal = (previous: AgentSummary) => {
-      const hasPendingWork = this.#deliveryBlocksProviderChange(input.agentId, move);
+      const onlyBlockedRoutines =
+        recoveringRoutine && this.#drain.onlyProviderBlockedRoutinesQueued(input.agentId, providerForAgent(previous));
+      const hasPendingWork = onlyBlockedRoutines
+        ? this.#mailbox.hasStartedDelivery(input.agentId)
+        : this.#deliveryBlocksProviderChange(input.agentId, move);
       const activeTurn =
         this.#conversation.anyWorkingSnapshot(input.agentId)?.activeTurnId ??
         (previous.threadId ? this.#store.database.readActiveTurnId(input.agentId, previous.threadId) : null);
       if (this.#conversation.workingTaskSnapshots(input.agentId).length > 0)
         return sourceText("error.agent.waitForTasksBeforeProviderChange");
-      if (hasPendingWork || activeTurn) return sourceText("error.agent.waitBeforeProviderChange");
+      if (
+        hasPendingWork ||
+        activeTurn ||
+        (recoveringRoutine && (this.#runsTurn(input.agentId) || this.#drain.taskFor(input.agentId)))
+      )
+        return sourceText("error.agent.waitBeforeProviderChange");
       return null;
     };
     const requireIdle = (previous: AgentSummary) => {
@@ -5250,7 +5279,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const steps = yield* this.#threads.readWorkSteps(session);
         if (steps !== null) captures.push([session, steps]);
       }
-      yield* lifecycleStep("validate agent update", () => requireIdle(previous));
+      if (move === "next-turn") {
+        if (this.#runtimeHandoverBusy(input.agentId)) return previous;
+      } else {
+        yield* lifecycleStep("validate agent update", () => requireIdle(previous));
+      }
     }
     if (requestedProvider && (input.provider || input.model))
       yield* lifecycleStep("check provider switch", () => this.#providers.requireProviderOn(requestedProvider));
@@ -5302,7 +5335,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ? { providerAccountId: requestedAccount }
           : {}),
         ...(usageLimitReturn !== undefined ? { usageLimitReturn } : {}),
-        ...(runtimeFields && (queueWhileBusy || providerChanged) ? { pendingRuntime: null } : {}),
+        ...(runtimeFields && (queueWhileBusy || providerChanged || move === "next-turn")
+          ? { pendingRuntime: null }
+          : {}),
         ...pin,
       },
       initiatingAgentId,
@@ -5804,12 +5839,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #startPendingRuntime(agentId: string): boolean {
-    if (!this.#pendingRuntimeDue(agentId)) return false;
+    if (this.#stopping || !this.#pendingRuntimeDue(agentId)) return false;
+    if (this.#drain.holdsSessionSettings(agentId)) return true;
+    const release = this.#drain.holdSessionSettings(agentId);
     Effect.runFork(
       this.#followPendingRuntime(agentId).pipe(
-        Effect.andThen((moved) =>
-          Effect.sync(() => this.#drain.scheduleDrain(agentId, moved || !this.#pendingRuntimeDue(agentId))),
+        Effect.onExit((exit) =>
+          Effect.sync(() => release((Exit.isSuccess(exit) && exit.value) || !this.#pendingRuntimeDue(agentId))),
         ),
+        Effect.ensuring(Effect.sync(() => release(false))),
         Effect.forkIn(this.#scope, { startImmediately: true }),
       ),
     );
@@ -5830,8 +5868,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     const result = yield* Effect.result(change);
     if (Result.isSuccess(result)) return result.success;
-    this.#emitError("pending_runtime_switch_failed", result.failure, agentId);
     if (this.#runtimeHandoverBusy(agentId)) return false;
+    this.#emitError("pending_runtime_switch_failed", result.failure, agentId);
     const agent = this.#store.get(agentId);
     const stalePin =
       agent?.pinnedAccountId !== undefined &&
