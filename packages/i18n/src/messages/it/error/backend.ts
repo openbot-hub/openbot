@@ -237,6 +237,8 @@ export const messages = {
     "Il destinatario è in fase di eliminazione. Riprova quando l’eliminazione è terminata.",
   "error.backend.recipientHidden": "Questo agente è nascosto. Ripristinalo per inviare messaggi.",
   "error.backend.agentIdUnknown": "Nessun agente ha l'ID {id}. Ottieni gli ID con openbot.list_agents, poi riprova.",
+  "error.backend.workflowBuilderPeerTool":
+    "Puoi modificare solo il flusso di lavoro aperto. Non puoi inviare messaggi ad altri agenti né fermare il loro lavoro. Di' alla persona di chiedere a uno dei suoi agenti.",
   "error.backend.agentIdNear":
     "Nessun agente ha l'ID {id}. L'agente {name} ha l'ID {nearId}, quasi uguale. Se intendi quell'agente, riprova con il suo ID.",
   "error.backend.attachBetween": "Allega un numero di file compreso tra 1 e {limit}.",

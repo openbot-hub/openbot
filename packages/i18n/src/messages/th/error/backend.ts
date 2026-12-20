@@ -192,6 +192,8 @@ export const messages = {
   "error.backend.recipientDeleting": "ผู้รับกำลังถูกลบ ลองอีกครั้งหลังจากลบเสร็จ",
   "error.backend.recipientHidden": "เอเจนต์นี้ถูกซ่อนอยู่ กู้คืนเพื่อส่งข้อความ",
   "error.backend.agentIdUnknown": "ไม่มีเอเจนต์ที่มี id {id} ดู id จาก openbot.list_agents แล้วลองอีกครั้ง",
+  "error.backend.workflowBuilderPeerTool":
+    "คุณเปลี่ยนได้เฉพาะเวิร์กโฟลว์ที่เปิดอยู่ คุณส่งข้อความถึงเอเจนต์อื่นหรือหยุดงานของเอเจนต์อื่นไม่ได้ บอกผู้ใช้ให้ขอให้เอเจนต์ของตัวเองตัวใดตัวหนึ่งทำแทน",
   "error.backend.agentIdNear":
     "ไม่มีเอเจนต์ที่มี id {id} เอเจนต์ {name} มี id {nearId} ซึ่งเกือบเหมือนกัน หากหมายถึงเอเจนต์นั้น ให้ลองอีกครั้งด้วย id ของเอเจนต์นั้น",
   "error.backend.replyReferenceUnknown":

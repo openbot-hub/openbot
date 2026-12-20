@@ -190,6 +190,8 @@ export const messages = {
   "error.backend.recipientDeleting": "该收件人正在删除。请在删除完成后重试。",
   "error.backend.recipientHidden": "该助手已隐藏。请先恢复它，再发送消息。",
   "error.backend.agentIdUnknown": "没有 ID 为 {id} 的助手。请用 openbot.list_agents 获取 ID，然后重试。",
+  "error.backend.workflowBuilderPeerTool":
+    "你只能修改当前打开的工作流。你不能给其他助手发消息，也不能停止它们的工作。请让对方去问他们自己的某个助手。",
   "error.backend.agentIdNear":
     "没有 ID 为 {id} 的助手。助手 {name} 的 ID {nearId} 几乎相同。如果你指的是该助手，请用它的 ID 重试。",
   "error.backend.attachBetween": "附加 1 到 {limit} 个文件。",

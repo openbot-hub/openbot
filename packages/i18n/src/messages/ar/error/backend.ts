@@ -210,6 +210,8 @@ export const messages = {
   "error.backend.recipientHidden": "هذا الوكيل مخفي. استعده لإرسال الرسائل.",
   "error.backend.agentIdUnknown":
     "لا يوجد وكيل بالمعرّف {id}. احصل على المعرّفات من openbot.list_agents، ثم حاول مرة أخرى.",
+  "error.backend.workflowBuilderPeerTool":
+    "يمكنك تغيير سير العمل المفتوح فقط. لا يمكنك إرسال رسائل إلى وكلاء آخرين أو إيقاف عملهم. اطلب من الشخص أن يسأل أحد وكلائه.",
   "error.backend.agentIdNear":
     "لا يوجد وكيل بالمعرّف {id}. للوكيل {name} المعرّف {nearId}، وهو مشابه جدًا. إذا كنت تقصد هذا الوكيل، فحاول مرة أخرى بمعرّفه.",
   "error.backend.attachBetween": "أرفق من 1 إلى {limit} ملفات.",

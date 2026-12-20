@@ -238,6 +238,8 @@ export const messages = {
   "error.backend.recipientHidden": "Deze agent is verborgen. Herstel de agent om berichten te sturen.",
   "error.backend.agentIdUnknown":
     "Geen agent heeft de id {id}. Haal de id's op met openbot.list_agents en probeer het opnieuw.",
+  "error.backend.workflowBuilderPeerTool":
+    "Je kunt alleen de geopende workflow wijzigen. Je kunt geen berichten naar andere agents sturen en hun werk niet stoppen. Zeg tegen de persoon dat die het aan een van de eigen agents vraagt.",
   "error.backend.agentIdNear":
     "Geen agent heeft de id {id}. Agent {name} heeft de id {nearId}, die bijna gelijk is. Bedoel je die agent, probeer het dan opnieuw met die id.",
   "error.backend.attachBetween": "Voeg tussen 1 en {limit} bestanden toe.",

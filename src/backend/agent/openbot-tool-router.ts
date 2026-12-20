@@ -2690,6 +2690,8 @@ export class OpenBotToolRouter {
   ) {
     const senderAgentId = this.#conversation.agentForThread(params.threadId);
     if (!senderAgentId) throw new Error("The sending OpenBot agent is unknown.");
+    if (isWorkflowBuilderAgentId(senderAgentId) && WORKFLOW_BUILDER_REFUSED_TOOLS.has(params.tool))
+      return openBotToolFailure(sourceText("error.backend.workflowBuilderPeerTool"));
 
     if (LOCAL_SKILL_TOOL_DEFINITIONS.some((tool) => tool.name === params.tool)) {
       const reportFailure = (error: unknown) =>
@@ -5173,6 +5175,12 @@ export class OpenBotToolRouter {
     Effect.uninterruptible,
   );
 }
+
+const WORKFLOW_BUILDER_REFUSED_TOOLS: ReadonlySet<string> = new Set([
+  "send_message",
+  "send_to_channel",
+  "interrupt_agent",
+]);
 
 function sendsOnlyToSelf(args: unknown, senderAgentId: string): boolean {
   return (

@@ -237,6 +237,8 @@ export const messages = {
   "error.backend.recipientHidden": "Este agente está oculto. Restaure-o para enviar mensagens.",
   "error.backend.agentIdUnknown":
     "Nenhum agente tem o ID {id}. Obtenha os IDs com openbot.list_agents e tente novamente.",
+  "error.backend.workflowBuilderPeerTool":
+    "Você só pode alterar o fluxo de trabalho aberto. Você não pode enviar mensagens a outros agentes nem parar o trabalho deles. Diga à pessoa para pedir a um dos agentes dela.",
   "error.backend.agentIdNear":
     "Nenhum agente tem o ID {id}. O agente {name} tem o ID {nearId}, quase igual. Se você quer esse agente, tente novamente com o ID dele.",
   "error.backend.attachBetween": "Anexe entre 1 e {limit} arquivos.",

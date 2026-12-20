@@ -224,6 +224,8 @@ export const messages = {
   "error.backend.recipientHidden": "Bu ajan gizli. Mesaj göndermek için onu geri yükleyin.",
   "error.backend.agentIdUnknown":
     "{id} kimliğine sahip bir ajan yok. Kimlikleri openbot.list_agents ile alın ve tekrar deneyin.",
+  "error.backend.workflowBuilderPeerTool":
+    "Yalnızca açık iş akışını değiştirebilirsiniz. Diğer ajanlara mesaj gönderemez veya işlerini durduramazsınız. Kişiye kendi ajanlarından birine sormasını söyleyin.",
   "error.backend.agentIdNear":
     "{id} kimliğine sahip bir ajan yok. {name} ajanının kimliği {nearId} ve neredeyse aynı. Bu ajanı kastediyorsanız onun kimliğiyle tekrar deneyin.",
   "error.backend.attachBetween": "1 ile {limit} arasında dosya ekleyin.",

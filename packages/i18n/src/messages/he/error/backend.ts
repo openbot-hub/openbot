@@ -205,6 +205,8 @@ export const messages = {
   "error.backend.recipientDeleting": "הנמען נמחק. יש לנסות שוב אחרי שהמחיקה תסתיים.",
   "error.backend.recipientHidden": "הסוכן הזה מוסתר. יש לשחזר אותו כדי לשלוח הודעות.",
   "error.backend.agentIdUnknown": "לאף סוכן אין את המזהה {id}. יש לקבל את המזהים מ-openbot.list_agents ולנסות שוב.",
+  "error.backend.workflowBuilderPeerTool":
+    "אפשר לשנות רק את תהליך העבודה הפתוח. אי אפשר לשלוח הודעות לסוכנים אחרים או לעצור את העבודה שלהם. יש לבקש מהאדם לפנות לאחד הסוכנים שלו.",
   "error.backend.agentIdNear":
     "לאף סוכן אין את המזהה {id}. לסוכן {name} יש את המזהה {nearId}, שהוא כמעט זהה. אם הכוונה לסוכן הזה, יש לנסות שוב עם המזהה שלו.",
   "error.backend.replyReferenceUnknown":

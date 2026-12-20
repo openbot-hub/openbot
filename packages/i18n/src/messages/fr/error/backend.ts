@@ -241,6 +241,8 @@ export const messages = {
   "error.backend.recipientHidden": "Cet agent est masqué. Restaurez-le pour envoyer des messages.",
   "error.backend.agentIdUnknown":
     "Aucun agent n’a l’identifiant {id}. Obtenez les identifiants avec openbot.list_agents, puis réessayez.",
+  "error.backend.workflowBuilderPeerTool":
+    "Vous pouvez seulement modifier le workflow ouvert. Vous ne pouvez pas envoyer de messages aux autres agents ni arrêter leur travail. Dites à la personne de demander à l’un de ses agents.",
   "error.backend.agentIdNear":
     "Aucun agent n’a l’identifiant {id}. L’agent {name} a l’identifiant {nearId}, presque identique. S’il s’agit de cet agent, réessayez avec son identifiant.",
   "error.backend.attachBetween": "Joignez entre 1 et {limit} fichiers.",

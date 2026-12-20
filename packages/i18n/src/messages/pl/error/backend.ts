@@ -229,6 +229,8 @@ export const messages = {
   "error.backend.recipientHidden": "Ten agent jest ukryty. Przywróć go, aby wysyłać wiadomości.",
   "error.backend.agentIdUnknown":
     "Żaden agent nie ma identyfikatora {id}. Pobierz identyfikatory z openbot.list_agents i spróbuj ponownie.",
+  "error.backend.workflowBuilderPeerTool":
+    "Możesz zmieniać tylko otwarty przepływ. Nie możesz wysyłać wiadomości do innych agentów ani zatrzymywać ich pracy. Powiedz tej osobie, aby poprosiła jednego ze swoich agentów.",
   "error.backend.agentIdNear":
     "Żaden agent nie ma identyfikatora {id}. Agent {name} ma prawie taki sam identyfikator {nearId}. Jeśli chodzi o tego agenta, spróbuj ponownie z jego identyfikatorem.",
   "error.backend.attachBetween": "Załącz od 1 do {limit} plików.",

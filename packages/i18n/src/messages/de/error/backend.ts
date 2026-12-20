@@ -246,6 +246,8 @@ export const messages = {
   "error.backend.recipientHidden": "Dieser Agent ist ausgeblendet. Stelle ihn wieder her, um Nachrichten zu senden.",
   "error.backend.agentIdUnknown":
     "Kein Agent hat die ID {id}. Hole die IDs mit openbot.list_agents und versuche es erneut.",
+  "error.backend.workflowBuilderPeerTool":
+    "Du kannst nur den geöffneten Workflow ändern. Du kannst anderen Agenten keine Nachrichten senden und ihre Arbeit nicht stoppen. Sag der Person, dass sie einen ihrer Agenten fragen soll.",
   "error.backend.agentIdNear":
     "Kein Agent hat die ID {id}. Der Agent {name} hat die fast gleiche ID {nearId}. Wenn du diesen Agenten meinst, versuche es mit seiner ID erneut.",
   "error.backend.attachBetween": "Hänge zwischen 1 und {limit} Dateien an.",

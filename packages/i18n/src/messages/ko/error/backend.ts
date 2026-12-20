@@ -218,6 +218,8 @@ export const messages = {
   "error.backend.recipientHidden": "이 에이전트는 숨겨져 있어요. 메시지를 보내려면 복원하세요.",
   "error.backend.agentIdUnknown":
     "ID가 {id}인 에이전트가 없어요. openbot.list_agents에서 ID를 가져온 후 다시 시도해 주세요.",
+  "error.backend.workflowBuilderPeerTool":
+    "열린 워크플로만 변경할 수 있어요. 다른 에이전트에게 메시지를 보내거나 그 작업을 멈출 수 없어요. 사용자에게 자신의 에이전트 중 하나에게 요청하라고 알려 주세요.",
   "error.backend.agentIdNear":
     "ID가 {id}인 에이전트가 없어요. 에이전트 {name}의 ID {nearId}가 거의 같아요. 이 에이전트를 말한 거라면 해당 ID로 다시 시도해 주세요.",
   "error.backend.attachBetween": "파일을 1개에서 {limit}개 사이로 첨부하세요.",

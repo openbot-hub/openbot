@@ -238,6 +238,8 @@ export const messages = {
   "error.backend.recipientHidden": "このエージェントは非表示です。メッセージを送るには元に戻してください。",
   "error.backend.agentIdUnknown":
     "ID {id} のエージェントはありません。openbot.list_agents で ID を取得してから、もう一度お試しください。",
+  "error.backend.workflowBuilderPeerTool":
+    "変更できるのは開いているワークフローだけです。ほかのエージェントにメッセージを送ったり、その作業を止めたりすることはできません。ユーザーに、自分のエージェントのどれかに頼むよう伝えてください。",
   "error.backend.agentIdNear":
     "ID {id} のエージェントはありません。エージェント {name} の ID {nearId} がほぼ同じです。このエージェントのことなら、その ID でもう一度お試しください。",
   "error.backend.attachBetween": "1 〜 {limit} 個のファイルを添付してください。",
