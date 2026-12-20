@@ -2,6 +2,7 @@ import {
   applyDashboardChange,
   type DashboardCard,
   type DashboardCardBody,
+  type DashboardChange,
   type DashboardSnapshot,
   dashboardNearestSize,
   dashboardSizeFits,
@@ -12,6 +13,13 @@ const DAY_MS = 86_400_000;
 const FIRST_DAY = Date.UTC(2026, 8, 7);
 const UPDATED_AT = "2026-12-04T08:30:00.000Z";
 const weeks = Array.from({ length: 12 }, (_, index) => index);
+const fortnight = Array.from({ length: 14 }, (_, day) => `Apr ${day + 1}`);
+const revenue = {
+  kind: "stat",
+  value: "$7,800",
+  trend: [4200, 4800, 4600, 5500, 5750, 4900, 5200, 6150, 5800, 6400, 7250, 6800, 7100, 7800],
+  sparkline: { variant: "area", unit: "$", labels: fortnight },
+} satisfies DashboardCardBody;
 
 function isoDay(offset: number): string {
   return new Date(FIRST_DAY + offset * DAY_MS).toISOString().slice(0, 10);
@@ -160,6 +168,7 @@ export const MOCK_DASHBOARD: DashboardSnapshot = {
         value: "27",
         change: { text: "4 fewer", direction: "down", tone: "bad" },
         trend: [18, 22, 31, 29, 35, 33, 31, 27],
+        sparkline: { labels: ["Nov 27", "Nov 28", "Nov 29", "Nov 30", "Dec 1", "Dec 2", "Dec 3", "Dec 4"] },
       },
       2,
       1,
@@ -201,7 +210,7 @@ export const MOCK_DASHBOARD: DashboardSnapshot = {
       1,
       "Keep a note of new replies",
     ),
-    card("weekly-runs", "chief", "Weekly runs by agent", RUNS, 3, 2, "Chart how much each agent works"),
+    card("weekly-runs", "chief", "Weekly runs by agent", RUNS, 4, 2, "Chart how much each agent works"),
     { ...card("budget", "chief", "Budget this month", BUDGET, 1, 2), refresh: { everySeconds: 3600, failure: "exit" } },
     card("provider-tokens", "research", "Tokens by provider", TOKENS, 2, 2, "Compare token use by provider"),
     card("token-share", "chief", "Token share", SHARE, 2, 2),
@@ -299,6 +308,11 @@ const DELIVERY = chart(
   "Day,Deliveries",
   ["Mon,68", "Tue,72", "Wed,83", "Thu,95", "Fri,93", "Sat,80", "Sun,75"],
 );
+const WEEKEND_DELIVERIES = chart(
+  ["type: bar", "marks: bar line", "title: Weekend deliveries against forecast"],
+  "Day,Delivered,Forecast",
+  ["Sat,82,80", "Sun,77,75"],
+);
 const INCOME = chart(["type: area", "variant: profit-loss", "title: Net income", "unit: USD"], "Month,Income", [
   "Jun,-210",
   "Jul,-340",
@@ -370,8 +384,101 @@ export const MOCK_DASHBOARD_ALL_CHARTS: DashboardSnapshot = {
   }),
 };
 
+export const MOCK_WEEKEND_UPDATE = {
+  type: "update",
+  cardId: "forecast",
+  patch: { title: chartTitle(WEEKEND_DELIVERIES), body: WEEKEND_DELIVERIES },
+} satisfies DashboardChange;
+
+export const MOCK_REVENUE_UPDATE = {
+  type: "update",
+  cardId: "revenue",
+  patch: {
+    body: {
+      ...revenue,
+      value: "$8,100",
+      trend: [...revenue.trend.slice(1), 8100],
+      sparkline: { ...revenue.sparkline, labels: [...fortnight.slice(1), "Apr 15"] },
+    },
+  },
+} satisfies DashboardChange;
+
+export const MOCK_DASHBOARD_SPARKLINES: DashboardSnapshot = {
+  revision: 1,
+  cards: [
+    { ...card("revenue", "chief", "Revenue", revenue, 1, 1), refresh: { everySeconds: 300 } },
+    card(
+      "conversion",
+      "chief",
+      "Conversion",
+      {
+        kind: "stat",
+        value: "4.20%",
+        trend: [3.1, 3.2, 3.8, 3.4, 3.5, 3.8, 3.9, 3.6, 3.4, 3.8, 3.85, 4.1, 4, 4.2],
+        sparkline: { variant: "line", labels: fortnight, unit: "%", decimals: 2 },
+      },
+      1,
+      1,
+    ),
+    card(
+      "orders",
+      "chief",
+      "Orders",
+      {
+        kind: "stat",
+        value: "182",
+        trend: [96, 123, 108, 136, 108, 78, 99, 121, 145, 178, 153, 162, 149, 182],
+        sparkline: { variant: "bar", labels: fortnight },
+      },
+      1,
+      1,
+    ),
+    card(
+      "response",
+      "chief",
+      "Response time",
+      {
+        kind: "stat",
+        value: "137 ms",
+        trend: [325, 280, 313, 220, 253, 231, 173, 202, 180, 239, 154, 131, 142, 137],
+        sparkline: { labels: fortnight, unit: "ms" },
+        change: { text: "58%", direction: "down", tone: "good" },
+      },
+      1,
+      1,
+    ),
+    card(
+      "balance",
+      "chief",
+      "Daily cash flow",
+      {
+        kind: "stat",
+        value: "$1,150",
+        trend: [320, -150, 425, 0, 630, -225, 900, 705, -300, -650, 625, 550, 940, 1150],
+        sparkline: { variant: "bar", labels: fortnight, unit: "$" },
+      },
+      2,
+      2,
+    ),
+    card(
+      "visitors",
+      "chief",
+      "Visitors",
+      {
+        kind: "stat",
+        value: "12,400",
+        trend: [3400, 3950, 5510, 4950, 4125, 6210, 6890, 9340, 8670, 8400, 11400, 11200, 10940, 12400],
+        sparkline: { labels: fortnight },
+      },
+      2,
+      2,
+    ),
+  ],
+};
+
 const NUMBER_FORMS: readonly [string, string, DashboardCardBody][] = [
   ["plain", "Leads found", { kind: "stat", value: "1,240", caption: "Since Monday" }],
+  ["revenue", "Revenue", revenue],
   [
     "change",
     "Runs this week",
@@ -450,13 +557,34 @@ export const MOCK_DASHBOARD_NUMBER_FORMS: DashboardSnapshot = {
   ),
 };
 
+export async function mockCardRefresh(card: DashboardCard): Promise<DashboardChange | null> {
+  await new Promise<void>((resolve) => window.setTimeout(resolve, 600));
+  if (!card.refresh || card.refresh.failure) return null;
+  if (card.id === MOCK_REVENUE_UPDATE.cardId) return MOCK_REVENUE_UPDATE;
+  const body = card.body;
+  if (card.id === "runs-week" && body.kind === "stat") {
+    return { type: "update", cardId: card.id, patch: { body: { ...body, value: String(Number(body.value) + 1) } } };
+  }
+  return null;
+}
+
 export function createMockDashboard(
   seed: DashboardSnapshot,
   onChanged: (cards: number) => void,
-): Pick<StorageDesktopApi, "getDashboard" | "changeDashboard"> {
+): Pick<StorageDesktopApi, "getDashboard" | "changeDashboard" | "refreshDashboardCard"> {
   let dashboard = structuredClone(seed);
   return {
     getDashboard: async () => structuredClone(dashboard),
+    refreshDashboardCard: async ({ cardId }) => {
+      const card = dashboard.cards.find((item) => item.id === cardId);
+      if (!card) return { ok: false };
+      if (!card.refresh) return { ok: true, card: structuredClone(card) };
+      const change = await mockCardRefresh(card);
+      if (!change || !dashboard.cards.includes(card)) return { ok: false };
+      dashboard = applyDashboardChange(dashboard, change, new Date().toISOString());
+      onChanged(dashboard.cards.length);
+      return { ok: true };
+    },
     changeDashboard: async (action) => {
       dashboard = applyDashboardChange(dashboard, action, new Date().toISOString());
       onChanged(dashboard.cards.length);

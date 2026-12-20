@@ -1,6 +1,6 @@
 ---
 name: openbot-charts
-description: Create or revise charts in OpenBot chat, Dashboard cards and reports. Use for chart selection, data columns, goals, overlays and comparisons.
+description: Create or revise charts in OpenBot chat, Dashboard cards and reports. Use for chart selection, data columns, sparklines, goals, overlays and comparisons.
 ---
 
 # Charts in OpenBot
@@ -158,20 +158,23 @@ Pay,95,124,183,217,310
 
 The desktop grid has four columns. Plan each row before you add the cards. Lead with the main result and its comparison. Follow with the chart that explains it. Use short titles and keep the reporting period clear.
 
-- A number or a goal uses one cell by default. Allow two columns for a number with a trend or for a group of numbers. Use one row for these readings.
+- A number, a goal or a number with `sparkline` uses one cell by default. Allow two columns for a trend without display settings or for a group of numbers. Use one row for these readings.
 - Put two related charts side by side with `cols: 2` and `rows: 2` each. Use `cols: 4` for a long time series or many category names. Give radar and calendar heatmaps three rows and timelines four rows.
 - Use the default sizes for a single card. Keep the saved size and order when you change its data. Check the returned cards for gaps, duplicates and missing units.
 
 For a compact Dashboard card, use `number` with `trend` for a sparkline of 2 to 60 readings, or `progress` with `value`, `max` and `shape` (`bar` or `ring`) for one goal. Choose one. A `change` can go with either. Set its direction from the data and its tone from the effect on the user. Fewer errors is down and good. Use `numbers` for 2 to 4 related facts.
 
-To add a small chart to a number, update the existing card by `cardId`. Keep its title, position, size and units. Send the formatted latest reading in `number` and the readings in `trend`, oldest first. If the history is missing, get it from the source or ask for it.
+To add a small chart to a number, update the existing card by `cardId`. Keep its title, position, size and units. Send the formatted latest reading in `number` and the readings in `trend`, oldest first. Keep each label with its reading when you sort. If the history is missing, get it from the source or ask for it.
 
-- A refresh command must output the complete number and trend together as JSON.
+- Set `sparkline.labels` to one short date or label per reading. Omit unknown dates. Never use the refresh time as a sample date.
+- Set `sparkline.unit` to a symbol or unit such as `$`, `%` or `ms`. Set `sparkline.decimals` only for fixed precision.
+- Use `sparkline.variant` with `area` for a continuous measure, `line` for a thin trace or `bar` for separate periods. The card shows the selected date and value.
+- A refresh command must output the complete number, trend and sparkline together as JSON.
 
 Here are separate examples for new cards. Check existing cards first and use the user's words for `request`.
 
 ```json
-{"action":"add","title":"Revenue","request":"Show daily revenue for two weeks","number":"$7,800","trend":[4200,4800,4600,5500,5750,4900,5200,6150,5800,6400,7250,6800,7100,7800],"refresh":{"command":"python3 scripts/revenue_card.py","everySeconds":3600}}
+{"action":"add","title":"Revenue","request":"Show daily revenue for two weeks","number":"$7,800","trend":[4200,4800,4600,5500,5750,4900,5200,6150,5800,6400,7250,6800,7100,7800],"sparkline":{"variant":"area","unit":"$","labels":["Apr 1","Apr 2","Apr 3","Apr 4","Apr 5","Apr 6","Apr 7","Apr 8","Apr 9","Apr 10","Apr 11","Apr 12","Apr 13","Apr 14"]},"refresh":{"command":"python3 scripts/revenue_card.py","everySeconds":3600}}
 ```
 
 ```json

@@ -321,6 +321,11 @@ To check a saved report without a model call, run
 a `results` array with an `id` and a `reply` for each prompt. The check compares the data,
 marks, gaps, events and forecast dates with the requests.
 
+### Dashboard checks
+
+Run `bun run test:dashboard-number-forms` to check saved data and updates from agents and refresh commands.
+This check uses local fixtures.
+
 ## Test environment guard
 
 `tools/vitest/hermetic-setup.ts` is the first setup file of the `node` and `renderer` projects, so it

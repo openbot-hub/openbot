@@ -91,9 +91,20 @@ the `storage:getDashboard` and `storage:changeDashboard` IPC of this computer an
 Every member reads the cards of each agent that they can see. A member changes a card only with `chat`
 access to its agent. A card of an agent that they cannot see, or that the host does not have, gets
 404; each other refused change is 400. Each route answers the full snapshot that the member can see.
-The same capability sends the `dashboard-changed` event with the number of cards that the member can see. The read is a passive route. A
-deleted agent loses its cards. A host without the capability reads as null, and a change is refused
-before any request. The instance transfer does not carry the cards.
+The same capability sends the `dashboard-changed` event with the number of cards that the member can see.
+The read is a passive route. A deleted agent loses its cards. A host without the capability reads as
+null, and a change is refused before any request. The instance transfer does not carry the cards.
+
+With the optional `dashboard-refresh-v1` capability, `POST /v1/dashboard/refresh` and
+`storage:refreshDashboardCard` accept only `{ cardId }`. The member needs at least `chat` access to
+the agent. For a card without a command, the host returns `{ ok: true, card }`. This read keeps
+the card time and Dashboard revision. The client applies the reply only if the card is still
+the one it requested. For a card with a command, the host runs it and returns `{ ok }`.
+The command stays on the host.
+Requests for the same card share a running command. At most two Dashboard commands run at once,
+including automatic updates. A failure keeps the last value. The usual `dashboard-changed` event
+reports a change. Refresh never calls the agent. The card menu has a separate action to ask
+the agent for an update.
 
 The optional `custom-widgets-v1` capability (`team-protocol/custom-widgets-v1.ts`, protocol 10 only)
 adds `POST /v1/custom-widgets` and `POST /v1/custom-widgets/actions` for the custom Home Screen
@@ -133,13 +144,21 @@ opens `openbot://widget/refresh`, and the app updates that widget. A small iPhon
 target, so a tap on it updates it when its design has a refresh button.
 
 A number card (`stat`) can also have a `change` (text, direction and tone), a `trend` (2 to 60
-values, drawn as a line) or a `progress` (value, max, and the `bar` or `ring` shape), and a `numbers`
+values) or a `progress` (value, max, and the `bar` or `ring` shape), and a `numbers`
 card shows 2 to 4 values with labels side by side. Older clients refuse unknown keys, so the host
 sends these forms only to a client that has the optional `dashboard-number-forms-v1` capability. To
-other clients, `dashboardSnapshotWithPlainNumbers` (`ipc-dashboard.ts`) changes each card to a plain
-value and caption. The saved file has version 2 since these forms, so an older app keeps the file and
-does not set it aside as damaged. A refresh command gives a number form as one JSON object with
-`number` or `numbers`. The value text of the desktop card scales with the card size.
+other clients, `dashboardCardWithPlainNumbers` (`ipc-dashboard.ts`) changes each card to a plain
+value and caption.
+
+A trend can have a `sparkline` with a variant (`area`, `line` or `bar`), one label per point, a unit
+and a decimal count. Supply at least one setting. A new card with these settings uses one grid cell
+by default. A trend without settings keeps the two-column default. An update keeps the existing size.
+A client with `dashboard-number-forms-v1` also
+needs `dashboard-sparkline-v1` to receive these settings. Without it, the host sends the original trend
+and omits the settings. The file uses version 3 for these settings, version 2 for other number forms
+and version 1 for plain cards. Older apps keep a file with a newer version intact. A refresh command
+returns the full number form in one JSON object with `number` or `numbers`. The value text of the
+desktop card scales with the card size.
 
 The optional `dashboard-pages-v1` capability (`team-protocol/dashboard-pages-v1.ts`, protocol 10 only)
 adds Dashboard pages: Markdown or HTML reports that agents keep. `POST /v1/dashboard/pages` lists the pages

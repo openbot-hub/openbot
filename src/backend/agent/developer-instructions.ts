@@ -57,7 +57,7 @@ const CHART_GUIDANCE = [
   "W1,82",
   "```",
   "Use line or area for time, bar to compare (horizontal: true, stacked: true), radar for 3+ metrics: label or YYYY-MM-DD, then up to 8 values. pie or funnel label,value; scatter x,y[,group]; heatmap date,value; sankey from,to,value; gantt task,start,end[,group]; candlestick date,open,high,low,close[,volume]; gauge one row value[,max].",
-  "The openbot-charts skill covers mixed charts, ranges, forecasts, markers and Dashboard layouts.",
+  "The openbot-charts skill covers sparklines, mixed charts, ranges, forecasts, markers and Dashboard layouts.",
 ].join("\n");
 
 function computerUseNotReadyRule(serverHost: boolean): string {
