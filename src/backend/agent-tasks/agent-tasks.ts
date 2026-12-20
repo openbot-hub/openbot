@@ -22,10 +22,11 @@ import {
   type ConversationMessage,
   type ConversationSnapshot,
   fitAgentTaskTitle,
+  type QueueDelivery,
 } from "@openbot/contracts/ipc";
 import { agentThreadRequestsOf } from "@openbot/contracts/team-protocol/agent-thread-requests-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { Deferred, Effect, Schema, Semaphore } from "effect";
 import { z } from "zod";
 import type { ConversationRuntime } from "../agent/conversation-runtime";
@@ -97,6 +98,7 @@ const taskIdSchema = z.string().trim().min(1).max(INPUT_LIMITS.identifier);
 
 export const messageTaskToolSchema = z.strictObject({
   taskId: taskIdSchema,
+  expectsReply: z.boolean().optional(),
   text: z.string().trim().min(1).max(INPUT_LIMITS.messageText),
 });
 
@@ -217,6 +219,22 @@ export class AgentTasks implements TaskLanes {
   oneTurnAtATime(agentId: string): boolean {
     const agent = this.#hooks.agent(agentId);
     return agent !== undefined && !agentProviderDescriptor(agent.provider).concurrentTurns;
+  }
+
+  followUpFailure(taskId: string, delivery: QueueDelivery, reason: string): string | null {
+    if (
+      delivery.sender.kind !== "agent" ||
+      delivery.sender.agentId !== delivery.recipientAgentId ||
+      !this.#mailbox.isTaskFollowUp(delivery.messageId)
+    )
+      return null;
+    const task = this.#store.task(taskId);
+    if (!task || !isStartedTask(task)) return null;
+    return sourceText("error.backend.taskFollowUpFailed", {
+      title: redactText(task.title),
+      time: delivery.createdAt.slice(11, 19),
+      reason: redactText(reason),
+    });
   }
 
   failed(taskId: string, message: string): void {
@@ -850,7 +868,8 @@ export class AgentTasks implements TaskLanes {
     const idempotencyKey = `message-task:${createHash("sha256")
       .update(JSON.stringify([caller.agentId, params.turnId, params.callId]))
       .digest("hex")}`;
-    if (this.#mailbox.deliveryForKey(idempotencyKey)) return messagedTaskResult(task, false);
+    const previous = this.#mailbox.deliveryForKey(idempotencyKey);
+    if (previous) return messagedTaskResult(task, false, previous.delivery.expectsReply);
     const running = task.closedAt === null && !this.#finished(task);
     if (!running && this.#unfinishedTasks(caller.agentId) >= AGENT_STARTED_UNFINISHED_TASKS)
       return openBotToolFailure(
@@ -870,6 +889,7 @@ export class AgentTasks implements TaskLanes {
         taskId: task.taskId,
         recipientAgentIds: [caller.agentId],
         text: input.text,
+        expectsReply: input.expectsReply,
         replyToMessageId: null,
         idempotencyKey,
       })
@@ -887,7 +907,7 @@ export class AgentTasks implements TaskLanes {
     this.changed(caller.agentId);
     if (queued) this.#hooks.messagedTask(caller.agentId, task.threadId, queued);
     this.#hooks.queued(caller.agentId);
-    return messagedTaskResult(task, running);
+    return messagedTaskResult(task, running, input.expectsReply);
   });
 
   readonly #close = Effect.fn("AgentTasks.close")(function* (
@@ -1531,12 +1551,14 @@ function startedTaskResult(task: AgentThreadRecord, waiting: readonly string[]):
   });
 }
 
-function messagedTaskResult(task: AgentThreadRecord, running: boolean): OpenBotToolResponse {
+function messagedTaskResult(task: AgentThreadRecord, running: boolean, expectsReply = true): OpenBotToolResponse {
   return openBotToolResult({
     taskId: task.taskId,
     title: task.title,
     state: running ? "queued after the current turn of the task" : "sent",
-    note: "The task answers in its own conversation, and OpenBot shows that answer to the user in your main chat. Continue with other work or end your turn.",
+    note: !expectsReply
+      ? "Information sent. No reply is required."
+      : "The task answers in its own conversation, and OpenBot shows that answer to the user in your main chat. Continue with other work or end your turn.",
   });
 }
 
