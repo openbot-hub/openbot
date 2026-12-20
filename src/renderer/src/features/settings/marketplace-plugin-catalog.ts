@@ -9571,6 +9571,46 @@ const SNAPTRADE: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/snaptrade",
 };
 
+const SOLARAAI: MarketplacePluginDetail = {
+  id: "plugin-solaraai",
+  slug: "solaraai",
+  name: "Solara AI",
+  tagline: "Videos that grow your business",
+  description:
+    "Solara AI makes videos that grow your business. With Solara AI, the AI video editor for talking-head videos, agents turn a recording you filmed into an edited, captioned short video in the style you pick, change the edit when you ask, export the video after you say yes, and ask to post it to your connected social accounts. Posts an AI agent prepares wait for your approval in Solara AI. Sign in to your Solara AI account through the browser.",
+  category: "design",
+  creatorName: "Solara AI",
+  iconUrl: "https://app.solaraai.com/solara-connector-icon-512.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-edit", text: "Turn the recording at this link into a captioned short video and show me the edit." },
+    { id: "prompt-styles", text: "Which video styles does Solara AI have?" },
+    { id: "prompt-calendar", text: "What's on my Solara AI posting calendar this week?" },
+  ],
+  apps: [
+    {
+      id: "app-solaraai-mcp",
+      name: "Solara AI",
+      description: "Video edits, exports and post requests, over Solara AI's MCP server with browser sign-in.",
+      iconUrl: "https://app.solaraai.com/solara-connector-icon-512.png",
+      server: {
+        name: "solaraai",
+        transport: "http",
+        url: "https://api.solaraai.com/mcp",
+        auth: [{ id: "solaraai-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://solaraai.com",
+  privacyPolicyUrl: "https://solaraai.com/privacy-policy",
+  termsUrl: "https://solaraai.com/terms-of-service",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/solaraai",
+};
+
 const SONARQUBE: MarketplacePluginDetail = {
   id: "plugin-sonarqube",
   slug: "sonarqube",
@@ -11457,6 +11497,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   SERVICEM8,
   SMARTLEAD,
   SNAPTRADE,
+  SOLARAAI,
   SONARQUBE,
   SPACEFAST,
   SPEKO,

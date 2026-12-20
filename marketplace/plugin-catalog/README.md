@@ -525,3 +525,22 @@ The agent works only on the apps of the signed-in Outer account, with the same r
 account. It can also delete apps, restore a database from a backup, set app secrets and custom
 domains, and add collaborators by email. Outer marks logs, database rows and diffs that can hold
 visitor text as untrusted.
+
+## Solara AI
+
+The listing connects to Solara AI's own MCP server at `https://api.solaraai.com/mcp`
+(<https://docs.solaraai.com/agents/connect>). It answers 401 with a `Bearer` challenge. The
+protected-resource metadata names `https://api.solaraai.com`, which has dynamic client registration
+(a loopback redirect on any port and path), client ID metadata documents and S256, so the user signs
+in through the browser, chooses Allow on Solara AI's consent page and types no key.
+
+Agents bring in a recording (an upload or a public link), start an edit in a style, read and change
+the edit, export the video and get its download link, read the posting calendar, and ask to post a
+video, photos or text. A post request publishes nothing: the user approves each one in Solara AI, and
+no tool can approve it. An export uses one of the videos of the workspace's plan.
+
+Troubleshooting:
+
+- A post stays pending: it waits for the user's approval in Solara AI.
+- A tool asks to sign in again: the user disconnected the app in Solara AI (Settings › Connected
+  apps). Select Sign out on the Solara AI server in the MCP servers settings, then Sign in.
