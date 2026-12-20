@@ -307,6 +307,20 @@ Run a new test or E2E check once on the code before the fix, and see it fail. A 
 on the broken code proves nothing. For example, Chrome's `--disable-smooth-scrolling` also makes
 `scrollTo({ behavior: "smooth" })` instant, so a check with that switch passes on a smooth-scroll bug.
 
+### Chart checks
+
+To test chart generation with the signed-in ChatGPT account, run
+`bun scripts/chat-chart-agent-bench.ts --skill --provider=codex --concurrency=1`.
+This sends four separate requests with the OpenBot chart skill to the default GPT model.
+Use `--model` to select a model or `--only=balance,latency` to limit the requests.
+With no provider or model, the benchmark uses Claude Haiku. Live tests can use paid credits.
+
+The script writes the replies and scores to `.openbot-build/chat-chart-agent-bench/`.
+To check a saved report without a model call, run
+`bun scripts/chat-chart-agent-bench.ts --skill --replay=report.json`. The JSON report needs
+a `results` array with an `id` and a `reply` for each prompt. The check compares the data,
+marks, gaps, events and forecast dates with the requests.
+
 ## Test environment guard
 
 `tools/vitest/hermetic-setup.ts` is the first setup file of the `node` and `renderer` projects, so it
