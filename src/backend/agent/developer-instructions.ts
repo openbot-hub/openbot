@@ -794,7 +794,7 @@ function longJobStart(platform: NodeJS.Platform) {
 }
 
 const CODEX_SANDBOX_LONG_JOB =
-  "start your own long job as a normal command with a short yield_time_ms and end your turn: it keeps running. Never detach it with setsid, nohup or &, because your sandbox ends a detached job when its command returns. Tell the user that Stop, a restart or an update ends the job";
+  "start your own long job as a normal command with a short yield_time_ms, do not wait for it with write_stdin, and end your turn: it keeps running. Never detach it with setsid, nohup or &, because your sandbox ends a detached job when its command returns. Tell the user that a restart or an update ends the job";
 
 function automationInstructions(
   agentId: string,

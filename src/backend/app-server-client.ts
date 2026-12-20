@@ -197,7 +197,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #liveTurns = new Set<string>();
   readonly #unsandboxedTurns = new Set<string>();
   readonly #linuxSandboxTurns = new Set<string>();
-  readonly #linuxSandboxCommands = new Map<string, string>();
+  readonly #linuxSandboxCommands = new Map<string, { threadId: string; items: Set<string> }>();
   readonly #stopWatches = new Map<string, { timer: ReturnType<typeof setTimeout>; requests: RequestId[] }>();
   readonly #abandonedTurns = new Map<string, { threadId: string; at: number }>();
   readonly #subagentParents = new Map<string, string>();
@@ -580,9 +580,13 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   }
 
   #trackLinuxSandboxCommand(method: string, threadId: string, itemId: string, turnKey: string): void {
-    const key = JSON.stringify([threadId, itemId]);
-    if (method === "item/completed") this.#linuxSandboxCommands.delete(key);
-    else if (this.#linuxSandboxTurns.has(turnKey)) this.#linuxSandboxCommands.set(key, threadId);
+    const running = this.#linuxSandboxCommands.get(turnKey);
+    if (method === "item/completed") {
+      running?.items.delete(itemId);
+      if (running?.items.size === 0) this.#linuxSandboxCommands.delete(turnKey);
+    } else if (running) running.items.add(itemId);
+    else if (this.#linuxSandboxTurns.has(turnKey))
+      this.#linuxSandboxCommands.set(turnKey, { threadId, items: new Set([itemId]) });
   }
 
   runsBackgroundWork(): boolean {
@@ -594,7 +598,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   }
 
   backgroundWorkThreads(): string[] {
-    return [...new Set(this.#linuxSandboxCommands.values())];
+    return [...new Set(Array.from(this.#linuxSandboxCommands.values(), (running) => running.threadId))];
   }
 
   #endLateCommands(threadId: string, commands: ReadonlyMap<string, string | null>): void {
@@ -1563,6 +1567,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       params: { threadId, turn: { id: activeId, status } },
     });
     this.#abandonedTurns.set(JSON.stringify([threadId, activeId]), { threadId, at: Date.now() });
+    this.#linuxSandboxCommands.delete(key);
+    this.#linuxSandboxCommands.delete(JSON.stringify([threadId, activeId]));
     this.#turnContext.resend(threadId);
     for (const id of requests) {
       const pending = this.#pending.get(id);
