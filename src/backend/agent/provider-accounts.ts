@@ -1079,7 +1079,11 @@ export class ProviderAccounts {
 
   #recheckModelsThenStop(account: StoredProviderAccount, client: AgentClient): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
-      const recheck = Effect.sleep(PARTIAL_LIST_RECHECK_MS).pipe(
+      let ownsClient = false;
+      const recheck = Effect.sync(() => {
+        ownsClient = true;
+      }).pipe(
+        Effect.andThen(Effect.sleep(PARTIAL_LIST_RECHECK_MS)),
         Effect.andThen(this.#host.readModels(client)),
         Effect.flatMap((models) => this.#storeModels(account, models)),
         Effect.ensuring(
@@ -1095,6 +1099,7 @@ export class ProviderAccounts {
       const fiber: Fiber.Fiber<void> = yield* recheck.pipe(
         Effect.forkIn(this.#host.scope(), { startImmediately: true }),
       );
+      if (!ownsClient) return yield* this.#host.stopClient(client);
       if (fiber.pollUnsafe() === undefined) this.#modelRechecks.set(account.id, fiber);
     });
   }
