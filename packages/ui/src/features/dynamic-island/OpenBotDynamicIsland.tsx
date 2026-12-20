@@ -446,6 +446,10 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
       },
     };
   });
+  const insideNotch = () =>
+    props.displayMode !== "island" &&
+    props.notchSize !== undefined &&
+    widthPercent() === DYNAMIC_ISLAND_SIZE_LIMITS.widthPercent.min;
   const idleFoldedIntoNotch = () =>
     props.idleInsideNotch === true &&
     props.displayMode !== "island" &&
@@ -453,6 +457,7 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
     compactLayoutPresentation().mode === "idle" &&
     !hovered();
   const compactWidth = () => {
+    if (insideNotch()) return props.notchSize?.width;
     const geometry = compactGeometry();
     if (geometry) return props.displayMode === "island" ? geometry.island.width : geometry.notch.width;
     if (idleFoldedIntoNotch()) return props.notchSize?.width;
@@ -622,6 +627,7 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
             `dynamic-island-${visiblePresentation().mode === "message" ? "message-first" : visiblePresentation().mode}`,
             config().badge ? "dynamic-island-status" : undefined,
             idleFoldedIntoNotch() ? "dynamic-island-idle-in-notch" : undefined,
+            insideNotch() ? "dynamic-island-inside-notch" : undefined,
             visiblePresentation().mode !== "idle" && visiblePresentation().mode !== "working"
               ? "dynamic-island-panel-wide"
               : undefined,

@@ -383,7 +383,8 @@ export const messages = {
   "settings.notch.servers.description": "Wybierz serwery, których elementy pokazuje wyspa.",
   "settings.notch.servers.later": "Pokazuj serwery dodane później",
   "settings.notch.size.title": "Rozmiar",
-  "settings.notch.size.description": "Na ekranie z wycięciem wyspa nigdy nie jest mniejsza niż wycięcie.",
+  "settings.notch.size.description":
+    "Na ekranie z wycięciem wyspa nigdy nie jest mniejsza niż wycięcie. Przy najmniejszej szerokości zostaje w wycięciu i pokazuje status dopiero po otwarciu.",
   "settings.notch.size.reset": "Przywróć domyślne",
   "settings.notch.size.width": "Szerokość",
   "settings.notch.size.height": "Wysokość",

@@ -382,7 +382,8 @@ export const messages = {
   "settings.notch.servers.description": "Kies de servers die items in het eiland tonen.",
   "settings.notch.servers.later": "Toon servers die je later toevoegt",
   "settings.notch.size.title": "Grootte",
-  "settings.notch.size.description": "Op een scherm met een notch is het eiland nooit kleiner dan de notch.",
+  "settings.notch.size.description":
+    "Op een scherm met een notch is het eiland nooit kleiner dan de notch. Bij de kleinste breedte blijft het in de notch en toont het de status pas als je het opent.",
   "settings.notch.size.reset": "Standaard herstellen",
   "settings.notch.size.width": "Breedte",
   "settings.notch.size.height": "Hoogte",
