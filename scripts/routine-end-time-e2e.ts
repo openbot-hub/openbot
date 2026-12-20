@@ -18,6 +18,7 @@ import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { RoutineScheduler } from "../src/backend/agent/routine-scheduler";
 import { COMPLETE_ROUTINE_TOOL } from "../src/backend/agent/routine-tools";
+import { AgentRoutineStore } from "../src/backend/agent-routine-store";
 import { AgentStore } from "../src/backend/agent-store";
 import { AgentWaitStore } from "../src/backend/agent-waits/agent-wait-store";
 import { AgentWaits } from "../src/backend/agent-waits/agent-waits";
@@ -50,6 +51,7 @@ interface Fixture {
 let usageLimited = false;
 let checkScriptGate: Promise<boolean> = Promise.resolve(false);
 const forkedRuns: Promise<void>[] = [];
+let onRoutineThread: (() => void) | null = null;
 
 async function openFixture(root: string): Promise<Fixture> {
   const database = new OpenBotDatabase(join(root, "state"));
@@ -78,6 +80,7 @@ async function openFixture(root: string): Promise<Fixture> {
       () => store.list(),
     );
     const runtime = conversation;
+    const threads = routineTestThreads(store, mailbox, runtime);
     const timer = new RoutineTimer(
       () => [],
       () => false,
@@ -113,7 +116,10 @@ async function openFixture(root: string): Promise<Fixture> {
         excludedAgents: () => new Set(),
         isRunning: () => false,
         usageLimited: () => usageLimited,
-        routineThread: routineTestThreads(store, mailbox, runtime),
+        routineThread: (agentId, routineId, routineName) => {
+          onRoutineThread?.();
+          return threads(agentId, routineId, routineName);
+        },
         waitThread: () => null,
         queueHold: () => null,
         routineDeleted: () => Effect.void,
@@ -452,6 +458,26 @@ try {
       ["cancelled"],
     );
     return { ended: routine(checked.id).ended, runs: runsOf(checked.id).map((run) => run.status) };
+  });
+
+  await step("A routine that ends while its delivery is made starts no model turn", async () => {
+    setSystemTime(at("17:00"));
+    const late = create("Late end watch", at("18:00").toISOString());
+    const routines = new AgentRoutineStore(current().database);
+    onRoutineThread = () => {
+      onRoutineThread = null;
+      routines.endRoutine(current().agentId, late.id, "done");
+    };
+    await pass(at("17:15"));
+    await Promise.all(forkedRuns);
+    onRoutineThread = null;
+    assert.equal(routine(late.id).ended?.reason, "done");
+    assert.equal(queuedOf(late.id), 0, "The ended routine keeps no queued model turn.");
+    assert.deepEqual(
+      runsOf(late.id).map((run) => run.status),
+      ["cancelled"],
+    );
+    return { ended: routine(late.id).ended, runs: runsOf(late.id).map((run) => run.status) };
   });
 
   await step("A restart after the end time records no missed run at or after the end time", async () => {
