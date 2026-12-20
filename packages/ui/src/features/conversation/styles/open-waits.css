@@ -7,13 +7,6 @@
   font-size: var(--openbot-text-sm);
 }
 
-.open-waits .task-list-items:has(> :nth-child(7)) {
-  grid-auto-rows: max-content;
-  max-height: 325px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
 .open-waits-row {
   align-items: flex-start;
 }
