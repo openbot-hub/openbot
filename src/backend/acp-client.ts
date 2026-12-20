@@ -184,6 +184,8 @@ const RESTORE_START_RETRY_MS = 2_000;
 
 const SESSION_SIGN_IN_RETRY_MS = 2_000;
 
+export const SESSION_MODELS_RETRY_DELAYS_MS: readonly number[] = [5_000, 15_000];
+
 const SESSION_LIST_PAGES = 50;
 
 const UNCLAIMED_MCP_FAILURE_MS = 60_000;
@@ -2196,15 +2198,21 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #openThreadWithModels(
     params: unknown,
     resume: boolean,
+    retryDelaysMs: readonly number[] = SESSION_MODELS_RETRY_DELAYS_MS,
   ): Effect.Effect<{ thread: { id: string } }, ProviderClientOperationError> {
+    const [delayMs, ...laterDelaysMs] = retryDelaysMs;
     return this.#openThread(params, resume).pipe(
       Effect.catchIf(
-        (failure) => failure.cause instanceof SessionModelsNotLoadedError,
+        (failure) => delayMs !== undefined && failure.cause instanceof SessionModelsNotLoadedError,
         () => {
           logger.warn("An agent session opened without its model list. The session opens again.", {
             provider: this.provider,
+            delayMs,
+            retriesLeft: laterDelaysMs.length,
           });
-          return this.#openThread(params, resume);
+          return Effect.sleep(delayMs ?? 0).pipe(
+            Effect.andThen(this.#openThreadWithModels(params, resume, laterDelaysMs)),
+          );
         },
       ),
     );
