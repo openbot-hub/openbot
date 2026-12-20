@@ -168,7 +168,7 @@ export interface LiveVoiceHooks {
   ): Effect.Effect<string, { readonly cause: unknown }>;
   reply(agentId: string, deliveryId: string): LiveVoiceReply | null;
   turn(deliveryId: string): string | null;
-  questions(requestId: string | number): readonly AgentPromptQuestion[] | null;
+  questions(agentId: string, turnId: string, requestId: string | number): readonly AgentPromptQuestion[] | null;
   busy(agentId: string): boolean;
   answer(agentId: string, threadId: string, turnId: string): string | null;
   summarize(agentId: string, prompt: string): Effect.Effect<string, { readonly cause: unknown }>;
@@ -571,7 +571,7 @@ export class LiveVoice {
       this.#say(
         session,
         Effect.sync((): SpokenLine => {
-          const questions = this.#hooks.questions(requestId);
+          const questions = this.#hooks.questions(agentId, turnId, requestId);
           return { label: "Final answer", text: questions ? spokenCard(questions) : "" };
         }),
       );

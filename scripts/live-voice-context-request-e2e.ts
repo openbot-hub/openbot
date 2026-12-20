@@ -194,7 +194,8 @@ const voice = new LiveVoice({
     }),
   reply: () => answer,
   turn: () => "agent-turn",
-  questions: (requestId) => pendingCards.get(requestId) ?? null,
+  questions: (agentId, turnId, requestId) =>
+    agentId === agent.id && turnId === "agent-turn" ? (pendingCards.get(requestId) ?? null) : null,
   busy: () => busy,
   answer: (_agentId, _threadId, turnId) => (turnId === "typed-turn" ? "Typed **private**-value." : "Already spoken."),
   summarize: (_agentId, prompt) =>
