@@ -597,6 +597,7 @@ interface TemplateArgs {
 const mailboxesSchema = z.object({
   mailboxes: z.array(
     z.object({
+      id: z.string(),
       address: z.string(),
       aliases: z.array(z.string()).optional(),
       default: z.boolean().optional(),
@@ -1047,6 +1048,10 @@ try {
       all.mailboxes.map((entry) => entry.address),
       [SUPPORT.address, BILLING.address],
     );
+    assert.deepEqual(
+      all.mailboxes.map((entry) => entry.id),
+      [SUPPORT.id, BILLING.id],
+    );
     const support = all.mailboxes[0];
     assert.ok(support);
     assert.deepEqual(support.aliases, ["help@acme.test"]);
@@ -1055,6 +1060,10 @@ try {
     assert.ok(inbox && inbox.total > 0 && (inbox.unread ?? 0) > 0, "the inbox counts are missing");
     assert.deepEqual(all.tags, [{ tag: "VIP", color: "red" }]);
     const one = mailboxesSchema.parse((await call("email_mailboxes", { mailbox: "Acme Billing" })).json);
+    assert.deepEqual(
+      one.mailboxes.map((entry) => entry.id),
+      [BILLING.id],
+    );
     assert.deepEqual(
       one.mailboxes.map((entry) => entry.address),
       [BILLING.address],
