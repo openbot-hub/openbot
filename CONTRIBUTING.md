@@ -83,11 +83,20 @@ Type-only imports (`import type`) are erased by the compiler and stay allowed in
 ## Pull requests
 
 1. Make sure that the change is one you can send: see [What you can send](#what-you-can-send).
-2. Create a branch from `main`.
+2. Start a new branch from the current `main`. If `origin` points to this repository, run
+   `git fetch origin main` and `git switch -c my-change origin/main`. For a fork, use the
+   remote that points to `openbot-hub/openbot` in both commands.
 3. Test behavior changes and reproduced bugs as [AGENTS.md, Tests](AGENTS.md#tests) describes.
 4. Run `bun run check`. Coding agents do not: see [AGENTS.md, Checks](AGENTS.md#checks).
 5. Describe user-visible changes, risks, and manual verification in the pull request. Link the
    issue that the pull request closes.
+
+The `Main history` check rejects branches that include the old history, even after you merge
+the current `main` into them. To reuse work from an old branch, start a new branch as in step 2.
+Use `git cherry-pick <commit>` for each new change, oldest first. Check the result with
+`git diff origin/main...HEAD` before you open a new pull request.
+
+Keep the branch up to date with `main`. After the required checks pass, use **Squash and merge**.
 
 Do not commit generated `out`, `dist`, coverage, local browser profiles, Electron `userData`, CLI
 state, `.env` files, credentials, real conversations, or user attachments.
