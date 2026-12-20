@@ -2598,6 +2598,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(options.finishCheck === true
           ? {
               checkFinish: (agentId: string, input: FinishCheckInput) => this.#checkFinish(agentId, input),
+              skipsFinishCheck: (agentId: string) => this.#sideRequestsShareEndpointCache(agentId),
               requestTimezone: (deliveryId: string) => this.#routines.deliveryTimezone(deliveryId),
             }
           : {}),
@@ -4027,6 +4028,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #sharesAgentEndpointCache(agent: AgentSummary, model: AgentModelOption): boolean {
     return model.id === agent.model && this.#endpoints.isEndpointModel(model.id, model.provider);
+  }
+
+  #sideRequestsShareEndpointCache(agentId: string): boolean {
+    const agent = this.listAgents().find((candidate) => candidate.id === agentId);
+    const model = agent && backgroundModel(agent, this.#agentModels(agent));
+    return agent !== undefined && !!model && this.#sharesAgentEndpointCache(agent, model);
   }
 
   readonly saveSkillSuggestion = Effect.fn("AgentService.saveSkillSuggestion")(function* (

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
 import { homedir, tmpdir } from "node:os";
@@ -12,7 +12,7 @@ import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { ProviderClientContext } from "../src/backend/provider-drivers";
 
 type Harness = "pi" | "opencode";
-type RequestKind = "turn" | "tool-result" | "finish-check" | "thread-title" | "other";
+type RequestKind = "turn" | "tool-result" | "finish-check" | "thread-title" | "continuation" | "other";
 
 interface RequestRecord {
   turn: number;
@@ -40,6 +40,8 @@ const ENDPOINT_ID = "lab";
 const MODEL = "lab-model";
 const TURNS = 3;
 const TURN_TEXT = "PREFIX_CACHE_TURN";
+const CONTINUATION_NOTE = "OpenBot note, not a message from the user";
+const LATER_STEP_ANSWER = "I read the notes. I will update the summary.";
 
 const harnessArgument = process.argv.indexOf("--harness");
 const only = harnessArgument >= 0 ? process.argv[harnessArgument + 1] : undefined;
@@ -73,6 +75,12 @@ if (only !== "pi" && only !== "opencode") {
 }
 
 const harness: Harness = only;
+if (!existsSync(CLI[harness])) {
+  process.stdout.write(
+    `REPORT ${JSON.stringify({ harness, cli: CLI[harness], requests: [], passed: false, error: `No ${harness} CLI at ${CLI[harness]}. Set OPENBOT_REAL_${harness.toUpperCase()}_PATH.` })}\n`,
+  );
+  process.exit(1);
+}
 const root = await mkdtemp(join(tmpdir(), `openbot-prefix-cache-${harness}-`));
 for (const key of ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) {
   process.env[key] = join(root, key.toLowerCase());
@@ -114,6 +122,7 @@ function requestKind(messages: readonly unknown[]): RequestKind {
   const text = messages.map(messageText).join("\n");
   if (text.includes("Choose one verdict")) return "finish-check";
   if (text.includes("OpenBot thread title")) return "thread-title";
+  if (messageText(last).includes(CONTINUATION_NOTE)) return "continuation";
   return messageText(last).includes(TURN_TEXT) ? "turn" : "other";
 }
 
@@ -150,7 +159,9 @@ function reply(kind: RequestKind, tools: readonly unknown[]): { message: Dynamic
       ? '{"verdict":"done","otherSubject":false}'
       : kind === "thread-title"
         ? '{"title":"Lab notes"}'
-        : "I read the notes.";
+        : kind === "tool-result" && turn === TURNS - 1
+          ? LATER_STEP_ANSWER
+          : "I read the notes.";
   return { message: { role: "assistant", content }, finish: "stop" };
 }
 
@@ -310,6 +321,10 @@ try {
     assert.ok(report.requests.some((entry) => entry.turn === index - 1 && entry.kind === "tool-result"));
     assert.equal(first.reusedChars, first.previousChars, `turn ${index}: the cached prompt is a prefix`);
   }
+  assert.ok(
+    report.requests.some((entry) => entry.turn === TURNS - 1 && entry.kind === "continuation"),
+    "An answer that names a later step still gets its next-step turn.",
+  );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? error.message : String(error);
