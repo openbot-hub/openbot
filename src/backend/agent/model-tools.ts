@@ -42,6 +42,17 @@ function providerDefault(provider: AgentProvider, models: AgentModelOption[]): A
 
 export type ProviderAccountRows = (provider: AgentProvider) => ProviderAccountStatus[] | undefined;
 
+function connectedAccountDefault(
+  provider: AgentProvider,
+  rows: ProviderAccountStatus[] | undefined,
+): AgentModelOption | null {
+  const connected = (rows ?? []).filter((account) => account.state === "connected");
+  return providerDefault(
+    provider,
+    connected.flatMap((account) => account.models ?? []),
+  );
+}
+
 interface ProviderModels {
   provider: AgentProvider;
   defaultModel: string;
@@ -283,7 +294,8 @@ export function listModelsPayload(
     !inUseKeys.has(`${model.provider}\u0000${model.id}`);
   const providers = AGENT_PROVIDERS.filter((id) => request.provider === undefined || id === request.provider).flatMap(
     (id) => {
-      const fallback = providerDefault(id, models);
+      const rows = accounts(id);
+      const fallback = providerDefault(id, models) ?? connectedAccountDefault(id, rows);
       if (!fallback || !providerCanRun(id, statuses)) return [];
       const inUse = (request.inUse ?? []).filter((choice) => choice.provider === id).map((choice) => choice.model);
       const own = models.filter((model) => model.provider === id && !turnedOff(model));
@@ -296,7 +308,6 @@ export function listModelsPayload(
         listed = shortList(own, new Set([fallback.id, ...inUse]));
       }
       const omitted = candidates.length - listed.length;
-      const rows = accounts(id);
       const off = models.filter(
         (model) => model.provider === id && turnedOff(model) && (words.length === 0 || matchesQuery(model, words)),
       );
