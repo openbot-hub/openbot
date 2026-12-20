@@ -1249,8 +1249,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       Effect.as(true),
       Effect.catch(() => Effect.succeed(false)),
     );
-    thread.compacting = false;
     if (thread.turn !== turn) return;
+    thread.compacting = false;
     if (turn.stopped) return yield* this.#finish(thread, "interrupted");
     if (reason === "overflow" || unanswered || !stopped) return yield* this.#endStalledTurn(thread, turn, false);
     yield* this.#finish(thread, "completed");
