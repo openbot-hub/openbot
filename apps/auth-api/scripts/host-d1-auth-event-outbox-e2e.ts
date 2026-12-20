@@ -46,9 +46,14 @@ const decodeCronBaseline = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Array(Schema.String))),
 );
 const ProductionVars = Schema.Struct({ vars: Schema.Struct({ TRUTH_ADD_BACK_CUTS: Schema.String }) });
-const PRODUCTION_CUTS = Schema.decodeUnknownSync(Schema.fromJsonString(ProductionVars))(
-  readFileSync(join(ROOT, "apps", "auth-api", "wrangler.jsonc"), "utf8"),
-).vars.TRUTH_ADD_BACK_CUTS;
+const READ_CUTS = [
+  ...Schema.decodeUnknownSync(Schema.fromJsonString(ProductionVars))(
+    readFileSync(join(ROOT, "apps", "auth-api", "wrangler.jsonc"), "utf8"),
+  )
+    .vars.TRUTH_ADD_BACK_CUTS.split(",")
+    .filter((name) => !name.startsWith("host-d1-")),
+  "host-d1-read",
+].join(",");
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gu;
 
 function user(id: string): AuthUser {
@@ -1209,7 +1214,7 @@ async function runCron(settings: CronSettings): Promise<CronRun> {
 const GATE_OFF: readonly [string, CronSettings][] = [
   ["no HOST_DB", { host: false }],
   ["HOST_DB with no host member", { host: true }],
-  ["HOST_DB with the production TRUTH_ADD_BACK_CUTS", { host: true, cuts: PRODUCTION_CUTS }],
+  ["HOST_DB with the production TRUTH_ADD_BACK_CUTS in read mode", { host: true, cuts: READ_CUTS }],
   ["HOST_DB with host-d1-write and HOST_D1_MODE off", { host: true, cuts: "host-d1-write", mode: "off" }],
   ["host-d1-write with no HOST_DB", { host: false, cuts: "host-d1-write" }],
 ];
@@ -1232,7 +1237,7 @@ async function cronGateOffKeepsStatements() {
         same(state.site, [{ user_id: NEW_OWNER.id, server_id: HOST }]),
       { state, hostStatements: cron.log.filter((entry) => entry.startsWith("host ")).length },
     );
-    if (!settings.host || settings.cuts === PRODUCTION_CUTS) continue;
+    if (!settings.host || settings.cuts === READ_CUTS) continue;
     check(
       `gate off (${name}): the cron sends no statement to HOST_DB`,
       cron.log.every((entry) => entry.startsWith("main ")),
