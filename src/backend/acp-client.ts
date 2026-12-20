@@ -5429,6 +5429,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.retriedAttemptItemId = null;
     const answer = turn.text;
     const failureReport = status === "failed" && this.#flavor.failureReport?.test(answer) === true;
+    if (turn.stopped && turn.text.trim() && turn.interruptedAnswer === null && turn.sdkFailureAt === null) {
+      this.#settleHeldReplies(thread, turn, "final_answer");
+      this.#completeMessage(thread, turn, "commentary");
+    }
     this.#completeMessage(thread, turn, "final_answer", failureReport);
     this.#answerWithWaitText(thread, turn, status);
     if (status === "failed" && error) {
