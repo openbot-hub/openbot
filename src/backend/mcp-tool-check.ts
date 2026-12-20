@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { compareReleases, isVersion } from "@openbot/contracts/cli-version";
 import { COMPUTER_USE_MCP_SERVER_ID, GITHUB_CONNECTOR_MCP_SERVER_ID } from "@openbot/contracts/ipc";
 import { Deferred, Effect, Exit, Option, type Scope } from "effect";
 import { findUnsupportedMcpTool, type McpToolRule, type UnsupportedMcpTool } from "./mcp-probe";
@@ -10,7 +11,7 @@ import {
   type ResolvedMcpServer,
   type UsableMcpServer,
 } from "./mcp-provider-shapes";
-import { hasSchemaLoop } from "./mcp-schema-loops";
+import { followsOnlyRootPointers, hasSchemaLoop } from "./mcp-schema-loops";
 
 const MUSE_WAIT_MS = 15_000;
 const MUSE_LIMIT_MS = 2 * 60_000;
@@ -19,12 +20,22 @@ const RECHECK_MS = 30 * 60_000;
 const RETRY_MS = 5 * 60_000;
 const KIMI_SCHEMA_BYTES = 15_000;
 const KIMI_CLI_FUNCTION_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/u;
+const MUSE_OWN_LOOP_FILTER_VERSION = "1.5.1-R11278.1";
 
 const kimiSchema: McpToolRule = (_name, schema) =>
   Buffer.byteLength(JSON.stringify(schema ?? {})) > KIMI_SCHEMA_BYTES ? "unsupported_schema" : null;
 
+const museLoop: McpToolRule = (_name, schema) => (hasSchemaLoop(schema) ? "unsupported_schema" : null);
+
+const museMissedLoop: McpToolRule = (_name, schema) =>
+  hasSchemaLoop(schema) && !followsOnlyRootPointers(schema) ? "unsupported_schema" : null;
+
+export function museToolRule(version: string): McpToolRule {
+  return isVersion(version) && compareReleases(version, MUSE_OWN_LOOP_FILTER_VERSION) >= 0 ? museMissedLoop : museLoop;
+}
+
 const rules = {
-  muse: (_name, schema) => (hasSchemaLoop(schema) ? "unsupported_schema" : null),
+  muse: museLoop,
   kimi: kimiSchema,
   "kimi-cli": (name, schema) =>
     KIMI_CLI_FUNCTION_NAME.test(name) ? kimiSchema(name, schema) : "unsupported_tool_name",
@@ -43,6 +54,7 @@ export class McpToolCheck {
     private readonly kind: keyof typeof rules,
     private readonly scope: Scope.Scope,
     private readonly confined = false,
+    private readonly rule: McpToolRule = rules[kind],
   ) {}
 
   readonly handoff = Effect.fn("McpToolCheck.handoff")(function* (
@@ -88,7 +100,7 @@ export class McpToolCheck {
     if (!known) {
       this.#checks.set(key, check);
       yield* Effect.forkIn(
-        findUnsupportedMcpTool(server, limit, rules[this.kind]).pipe(
+        findUnsupportedMcpTool(server, limit, this.rule).pipe(
           Effect.onExit((done) => {
             if (Exit.hasInterrupts(done)) {
               this.#checks.delete(key);

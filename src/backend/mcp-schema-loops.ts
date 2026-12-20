@@ -106,6 +106,25 @@ function resolvedRef(ref: string, base: string, resources: SchemaResources): Ref
   return node === undefined ? undefined : { key, node };
 }
 
+const ROOT_POINTER = /^#(?:\/[^%~]*)?$/u;
+
+export function followsOnlyRootPointers(schema: unknown): boolean {
+  const plain = (node: unknown, depth: number): boolean => {
+    if (depth > MAX_DEPTH) return false;
+    if (Array.isArray(node)) return node.every((item) => plain(item, depth + 1));
+    if (!isDynamicRecord(node)) return true;
+    if (typeof node.$id === "string" || RECURSIVE_KEYS.some((key) => typeof node[key] === "string")) return false;
+    if (typeof node.$ref === "string" && !ROOT_POINTER.test(node.$ref)) return false;
+    return Object.entries(node).every(([key, value]) => {
+      if (DATA_KEYS.has(key)) return true;
+      if (SCHEMA_MAPS.has(key) && isDynamicRecord(value))
+        return Object.values(value).every((child) => plain(child, depth + 1));
+      return plain(value, depth + 1);
+    });
+  };
+  return plain(schema, 0);
+}
+
 export function hasSchemaLoop(schema: unknown): boolean {
   const resources = schemaResources(schema);
   const open = new Set<string>();

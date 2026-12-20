@@ -40,7 +40,7 @@ import {
   redactMcpModelText,
   redactMcpValues,
 } from "./mcp-redaction";
-import { McpToolCheck } from "./mcp-tool-check";
+import { McpToolCheck, museToolRule } from "./mcp-tool-check";
 import {
   isShownMuseItem,
   MuseApproval,
@@ -174,7 +174,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     super();
     this.#cli = cli;
     this.#options = options;
-    this.#schemaChecks = schemaChecks ?? new McpToolCheck("muse", this.#scope);
+    this.#schemaChecks = schemaChecks ?? new McpToolCheck("muse", this.#scope, false, museToolRule(cli.version));
   }
   get running(): boolean {
     return this.#running;
