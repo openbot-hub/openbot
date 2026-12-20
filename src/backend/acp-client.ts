@@ -3368,7 +3368,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         }
       }
       if (!thread.mcpListed)
-        thread.mcpListed = this.#listedInTime(thread.mcp, sentAt) || thread.mcp.calledSince(sentAt);
+        thread.mcpListed =
+          this.#listedInTime(thread.mcp, sentAt) ||
+          this.#listedInTime(thread.mcp, thread.mcpSentAt) ||
+          thread.mcp.calledSince(sentAt);
       if (
         !promptedAgain &&
         !turn.wake &&
