@@ -15,7 +15,9 @@ const pending: { readonly counts: Map<string, number>; sentAt: number | null } =
   sentAt: null,
 };
 
-function elapsedBucket(elapsedMs: number): string {
+type ElapsedBucket = "under1s" | "1to5s" | "5to10s" | "over10s";
+
+function elapsedBucket(elapsedMs: number): ElapsedBucket {
   if (elapsedMs < 1_000) return "under1s";
   if (elapsedMs < 5_000) return "1to5s";
   if (elapsedMs < 10_000) return "5to10s";
