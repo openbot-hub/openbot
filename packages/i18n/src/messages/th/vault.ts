@@ -78,6 +78,7 @@ export const messages = {
   "vault.field.email": "ที่อยู่อีเมล",
   "vault.field.variableName": "ชื่อตัวแปร",
   "vault.variableNameHint": "ตัวแปรสภาพแวดล้อมที่โปรแกรมอ่าน เช่น OPENAI_API_KEY เอเจนต์จะหาคีย์จากชื่อนี้",
+  "vault.variableNameInvalid": "ใช้เฉพาะตัวอักษร A–Z ตัวเลข และ _ และขึ้นต้นด้วยตัวอักษร",
   "vault.field.apiKey": "API key",
   "vault.removeSite": "ลบ {site}",
   "vault.placeholder.website": "example.com",

@@ -10294,6 +10294,7 @@
   "vault.untitledContact": ["de", "es", "fr", "it", "ja", "ko", "ru", "tr"],
   "vault.untitledLogin": ["de", "es", "fr", "it", "ja", "ko", "ru", "tr"],
   "vault.variableNameHint": ["de", "es", "fr", "it", "ja", "ko", "nl", "ru", "tr", "zh"],
+  "vault.variableNameInvalid": ["de", "es", "fr", "it", "ja", "ko", "nl", "ru", "tr", "zh"],
   "webClient.extension.allow": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "webClient.extension.description": [
     "ar",

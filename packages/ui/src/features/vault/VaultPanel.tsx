@@ -1180,6 +1180,10 @@ function ItemDialog(props: {
   const [expiryLeft, setExpiryLeft] = createSignal(false);
   const expiryInvalid = (card: CardDraft) =>
     expiryLeft() && card.expiry.trim() !== "" && parseExpiry(card.expiry) === null;
+  const nameInvalid = (apiKey: ApiKeyDraft) => {
+    const name = apiKey.name.trim();
+    return name !== "" && !API_KEY_NAME_PATTERN.test(name);
+  };
   const startSetup = () => {
     const login = loginDraft();
     if (login) set(login, { twoStepKey: "" });
@@ -1494,7 +1498,12 @@ function ItemDialog(props: {
       <Match when={apiKeyDraft()}>
         {(apiKey) => (
           <div class="vault-fields">
-            <Field label={t("vault.field.variableName")} description={t("vault.variableNameHint")} class="vault-wide">
+            <Field
+              label={t("vault.field.variableName")}
+              description={t("vault.variableNameHint")}
+              error={nameInvalid(apiKey()) ? t("vault.variableNameInvalid") : undefined}
+              class="vault-wide"
+            >
               <Input
                 placeholder={t("vault.placeholder.variableName")}
                 autocomplete="off"

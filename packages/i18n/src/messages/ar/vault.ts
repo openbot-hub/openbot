@@ -78,6 +78,7 @@ export const messages = {
   "vault.field.email": "عنوان البريد الإلكتروني",
   "vault.field.variableName": "اسم المتغير",
   "vault.variableNameHint": "متغير البيئة الذي يقرؤه البرنامج، مثل OPENAI_API_KEY. يجد الوكلاء المفتاح بهذا الاسم.",
+  "vault.variableNameInvalid": "استخدم الحروف A–Z والأرقام و _ فقط، وابدأ بحرف.",
   "vault.field.apiKey": "مفتاح API",
   "vault.removeSite": "إزالة {site}",
   "vault.placeholder.website": "example.com",

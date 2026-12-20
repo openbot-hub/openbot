@@ -78,6 +78,7 @@ export const messages = defineMessages("vault", {
   "vault.field.variableName": "Variable name",
   "vault.variableNameHint":
     "The environment variable that a program reads, such as OPENAI_API_KEY. Agents find the key by this name.",
+  "vault.variableNameInvalid": "Use only the letters A–Z, numbers and _. Start with a letter.",
   "vault.field.apiKey": "API key",
   "vault.removeSite": "Remove {site}",
   "vault.placeholder.website": "example.com",

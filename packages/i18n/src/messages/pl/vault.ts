@@ -80,6 +80,7 @@ export const messages = {
   "vault.field.variableName": "Nazwa zmiennej",
   "vault.variableNameHint":
     "Zmienna środowiskowa, którą odczytuje program, np. OPENAI_API_KEY. Agenci znajdują klucz po tej nazwie.",
+  "vault.variableNameInvalid": "Używaj tylko liter A–Z, cyfr i _. Zacznij od litery.",
   "vault.field.apiKey": "Klucz API",
   "vault.removeSite": "Usuń {site}",
   "vault.placeholder.website": "example.com",

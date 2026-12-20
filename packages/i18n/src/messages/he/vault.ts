@@ -78,6 +78,7 @@ export const messages = {
   "vault.field.email": "כתובת אימייל",
   "vault.field.variableName": "שם משתנה",
   "vault.variableNameHint": "משתנה הסביבה שתוכנית קוראת, כמו OPENAI_API_KEY. הסוכנים מוצאים את המפתח לפי השם הזה.",
+  "vault.variableNameInvalid": "יש להשתמש רק באותיות A–Z, בספרות וב-_, ולהתחיל באות.",
   "vault.field.apiKey": "מפתח API",
   "vault.removeSite": "הסרת {site}",
   "vault.placeholder.website": "example.com",
