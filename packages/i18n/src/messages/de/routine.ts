@@ -388,5 +388,7 @@ export const messages = {
   "routine.webhook.domainHint":
     "Ein Proxy auf dieser Domain muss jede Anfrage unverändert an hooks.openbot.run senden. Alle Webhook-Endpunkte auf diesem Server verwenden sie. Leer lassen, um die Standarddomain zu verwenden.",
   "routine.webhook.domainChecking": "Domain wird geprüft…",
+  "routine.end.cutoffNotice":
+    "Die Routine „{name}“ hat ihre Endzeit erreicht und wurde beendet. Es laufen keine weiteren Prüfungen.",
   "routine.webhook.domainFailed": "Die Domain konnte nicht gespeichert werden.",
 } as const satisfies PartialTranslation<typeof source>;

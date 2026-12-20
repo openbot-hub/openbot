@@ -393,5 +393,6 @@ export const messages = {
   "routine.webhook.domainHint":
     "此域名上的代理必须将每个请求原样发送到 hooks.openbot.run。此服务器的所有 Webhook 端点都会使用它。留空则使用默认域名。",
   "routine.webhook.domainChecking": "正在检查域名…",
+  "routine.end.cutoffNotice": "自动化任务“{name}”已到结束时间，已经停止。不会再进行检查。",
   "routine.webhook.domainFailed": "无法保存域名。",
 } as const satisfies PartialTranslation<typeof source>;

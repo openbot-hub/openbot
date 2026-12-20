@@ -373,5 +373,7 @@ export const messages = {
   "routine.webhook.domainHint":
     "このドメインのプロキシは、各リクエストを変更せずに hooks.openbot.run へ送る必要があります。このサーバーのすべての Webhook エンドポイントで使われます。空欄にすると既定のドメインを使います。",
   "routine.webhook.domainChecking": "ドメインを確認しています…",
+  "routine.end.cutoffNotice":
+    "ルーティン「{name}」は終了時刻に達したため停止しました。これ以上のチェックは行われません。",
   "routine.webhook.domainFailed": "ドメインを保存できませんでした。",
 } as const satisfies PartialTranslation<typeof source>;

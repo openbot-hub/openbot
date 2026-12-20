@@ -409,5 +409,6 @@ export const messages = {
   "routine.webhook.domainHint":
     "פרוקסי בדומיין הזה חייב לשלוח כל בקשה ללא שינוי אל hooks.openbot.run. כל נקודות הקצה של Webhook בשרת הזה משתמשות בו. השאר ריק כדי להשתמש בברירת המחדל.",
   "routine.webhook.domainChecking": "בודק את הדומיין…",
+  "routine.end.cutoffNotice": "השגרה ״{name}״ הגיעה לשעת הסיום שלה ונעצרה. לא יתבצעו עוד בדיקות.",
   "routine.webhook.domainFailed": "לא ניתן לשמור את הדומיין.",
 } as const satisfies PartialTranslation<typeof source>;

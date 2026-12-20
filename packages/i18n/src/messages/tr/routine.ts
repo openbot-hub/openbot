@@ -389,5 +389,6 @@ export const messages = {
   "routine.webhook.domainHint":
     "Bu alan adındaki bir proxy her isteği değiştirmeden hooks.openbot.run adresine göndermelidir. Bu sunucudaki tüm webhook uç noktaları onu kullanır. Varsayılanı kullanmak için boş bırakın.",
   "routine.webhook.domainChecking": "Alan adı denetleniyor…",
+  "routine.end.cutoffNotice": '"{name}" rutini bitiş zamanına ulaştı ve durdu. Başka kontrol yapılmayacak.',
   "routine.webhook.domainFailed": "Alan adı kaydedilemedi.",
 } as const satisfies PartialTranslation<typeof source>;

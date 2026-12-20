@@ -385,5 +385,6 @@ export const messages = {
   "routine.webhook.domainHint":
     "Un proxy en este dominio debe enviar cada solicitud sin cambios a hooks.openbot.run. Todos los endpoints de webhook de este servidor lo usan. Déjalo vacío para usar el predeterminado.",
   "routine.webhook.domainChecking": "Comprobando el dominio…",
+  "routine.end.cutoffNotice": "La rutina «{name}» llegó a su hora de fin y se detuvo. No se harán más comprobaciones.",
   "routine.webhook.domainFailed": "No se pudo guardar el dominio.",
 } as const satisfies PartialTranslation<typeof source>;

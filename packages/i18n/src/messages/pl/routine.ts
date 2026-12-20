@@ -444,5 +444,7 @@ export const messages = {
   "routine.webhook.domainHint":
     "Proxy w tej domenie musi wysyłać każde żądanie bez zmian do hooks.openbot.run. Wszystkie endpointy webhooków na tym serwerze jej używają. Zostaw puste, aby użyć domyślnej.",
   "routine.webhook.domainChecking": "Sprawdzanie domeny…",
+  "routine.end.cutoffNotice":
+    "Rutyna „{name}” osiągnęła czas zakończenia i została zatrzymana. Kolejne sprawdzenia nie będą wykonywane.",
   "routine.webhook.domainFailed": "Nie udało się zapisać domeny.",
 } as const satisfies PartialTranslation<typeof source>;

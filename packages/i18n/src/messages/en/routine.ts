@@ -403,5 +403,6 @@ export const messages = defineMessages("routine", {
   "routine.webhook.domainHint":
     "A proxy on this domain must send each request unchanged to hooks.openbot.run. All webhook endpoints on this server use it. Leave empty to use the default.",
   "routine.webhook.domainChecking": "Checking the domain…",
+  "routine.end.cutoffNotice": 'Routine "{name}" reached its end time and stopped. No more checks will run.',
   "routine.webhook.domainFailed": "Could not save the domain.",
 });

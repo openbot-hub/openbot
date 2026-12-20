@@ -494,5 +494,6 @@ export const messages = {
   "routine.webhook.domainHint":
     "يجب أن يرسل الوكيل على هذا النطاق كل طلب دون تغيير إلى hooks.openbot.run. تستخدمه جميع نقاط نهاية الويب هوك على هذا الخادم. اتركه فارغًا لاستخدام النطاق الافتراضي.",
   "routine.webhook.domainChecking": "جارٍ التحقق من النطاق…",
+  "routine.end.cutoffNotice": "وصلت المهمة الدورية «{name}» إلى وقت انتهائها وتوقفت. لن تُجرى فحوصات أخرى.",
   "routine.webhook.domainFailed": "تعذّر حفظ النطاق.",
 } as const satisfies PartialTranslation<typeof source>;

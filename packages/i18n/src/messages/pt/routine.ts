@@ -379,5 +379,7 @@ export const messages = {
   "routine.webhook.domainHint":
     "Um proxy neste domínio deve enviar cada solicitação sem alterações para hooks.openbot.run. Todos os endpoints de webhook deste servidor o usam. Deixe vazio para usar o padrão.",
   "routine.webhook.domainChecking": "Verificando o domínio…",
+  "routine.end.cutoffNotice":
+    "A rotina “{name}” chegou à hora de término e parou. Nenhuma outra verificação será feita.",
   "routine.webhook.domainFailed": "Não foi possível salvar o domínio.",
 } as const satisfies PartialTranslation<typeof source>;

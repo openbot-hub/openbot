@@ -366,5 +366,6 @@ export const messages = {
   "routine.webhook.domainHint":
     "พร็อกซีบนโดเมนนี้ต้องส่งคำขอแต่ละรายการไปยัง hooks.openbot.run โดยไม่เปลี่ยนแปลง ปลายทางเว็บฮุกทั้งหมดบนเซิร์ฟเวอร์นี้ใช้โดเมนนี้ เว้นว่างไว้เพื่อใช้ค่าเริ่มต้น",
   "routine.webhook.domainChecking": "กำลังตรวจสอบโดเมน…",
+  "routine.end.cutoffNotice": "งานประจำ “{name}” ถึงเวลาสิ้นสุดแล้วและหยุดทำงาน จะไม่มีการตรวจสอบอีก",
   "routine.webhook.domainFailed": "บันทึกโดเมนไม่ได้",
 } as const satisfies PartialTranslation<typeof source>;

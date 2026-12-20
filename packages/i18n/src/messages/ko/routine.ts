@@ -392,5 +392,6 @@ export const messages = {
   "routine.webhook.domainHint":
     "이 도메인의 프록시는 각 요청을 변경하지 않고 hooks.openbot.run으로 보내야 합니다. 이 서버의 모든 웹훅 엔드포인트가 이 도메인을 사용합니다. 기본 도메인을 사용하려면 비워 두세요.",
   "routine.webhook.domainChecking": "도메인을 확인하는 중…",
+  "routine.end.cutoffNotice": '루틴 "{name}"이(가) 종료 시간에 도달해 멈췄어요. 더 이상 확인하지 않아요.',
   "routine.webhook.domainFailed": "도메인을 저장하지 못했습니다.",
 } as const satisfies PartialTranslation<typeof source>;
