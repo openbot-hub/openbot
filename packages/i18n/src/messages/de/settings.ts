@@ -385,7 +385,8 @@ export const messages = {
   "settings.notch.servers.description": "Server auswählen, deren Einträge die Insel anzeigt.",
   "settings.notch.servers.later": "Später hinzugefügte Server anzeigen",
   "settings.notch.size.title": "Größe",
-  "settings.notch.size.description": "Auf einem Display mit Aussparung ist die Insel nie kleiner als die Aussparung.",
+  "settings.notch.size.description":
+    "Die Insel ist nie höher als die Menüleiste. Auf einem Display mit Aussparung ist sie nie kleiner als die Aussparung.",
   "settings.notch.size.reset": "Auf Standard zurücksetzen",
   "settings.notch.size.width": "Breite",
   "settings.notch.size.height": "Höhe",

@@ -382,7 +382,8 @@ export const messages = {
   "settings.notch.servers.description": "Escolha os servidores cujos itens a ilha mostra.",
   "settings.notch.servers.later": "Mostrar servidores adicionados depois",
   "settings.notch.size.title": "Tamanho",
-  "settings.notch.size.description": "Em uma tela com entalhe, a ilha nunca fica menor que o entalhe.",
+  "settings.notch.size.description":
+    "A ilha nunca fica mais alta que a barra de menus. Em uma tela com entalhe, ela nunca fica menor que o entalhe.",
   "settings.notch.size.reset": "Restaurar o padrão",
   "settings.notch.size.width": "Largura",
   "settings.notch.size.height": "Altura",

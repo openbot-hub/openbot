@@ -48,7 +48,7 @@ import { allowPinchZoom } from "../backend/pinch-zoom";
 import type { HighlightDisplay } from "./computer-use-highlight-window";
 import type { PermissionGuide } from "./computer-use-permission-help-window";
 import { shouldShowDevelopmentWindow } from "./development-profile";
-import { dynamicIslandNotchSizeForDisplay } from "./dynamic-island-window";
+import { dynamicIslandMenuBarHeight, dynamicIslandNotchSizeForDisplay } from "./dynamic-island-window";
 import { type InterfaceSizeService, type InterfaceSizeStep, interfaceSizeShortcut } from "./interface-size-service";
 import { withLocalHostSummary } from "./ipc/team-handlers";
 import { keepOverlayOnAllHyprlandWorkspaces } from "./linux-hyprland-overlay";
@@ -1312,6 +1312,8 @@ export function loadDynamicIslandRenderer(window: BrowserWindow, display: Displa
     url.searchParams.set("notch-width", String(notch.width));
     url.searchParams.set("notch-height", String(notch.height));
   }
+  const menuBarHeight = dynamicIslandMenuBarHeight(display, process.platform);
+  if (menuBarHeight !== undefined) url.searchParams.set("menu-bar-height", String(menuBarHeight));
   return window.loadURL(url.toString());
 }
 

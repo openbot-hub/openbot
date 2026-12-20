@@ -36,6 +36,7 @@ export interface DynamicIslandProps {
   compactTrailing?: JSX.Element;
   compactWidth?: number | undefined;
   compactHeight?: number | undefined;
+  heightLimit?: number | undefined;
   expandedContent: JSX.Element;
   state: DynamicIslandViewState;
   onStateChange: (state: DynamicIslandViewState, reason: DynamicIslandStateChangeReason) => void;
@@ -58,6 +59,7 @@ const HOVER_EXIT_DELAY = 100;
 const HOVER_WIDTH_GROWTH = 32;
 const DEFAULT_COMPACT_HEIGHT = 32;
 const HOVER_HEIGHT_GROWTH = 8;
+const HOVER_HIT_ROOM = 6;
 const CONTENT_EXIT_LEAD = 90;
 const PANEL_EXIT_DURATION = CONTENT_EXIT_LEAD + 450;
 const OPEN_SPRING = { response: 0.42, dampingFraction: 1 } as const;
@@ -285,7 +287,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
     trailing: () => hoverTrailingContent,
     active: () => isHovering() && viewState() !== "expanded" && (local.hoverBehavior ?? "none") !== "none",
     state: viewState,
-    motion: () => local.hoverContentMotion ?? DEFAULT_HOVER_CONTENT_MOTION,
+    motion: () => limitedHoverContentMotion(local.hoverContentMotion ?? DEFAULT_HOVER_CONTENT_MOTION, local),
   });
   createSpringContentTransition({
     content: () => panelContent,
@@ -425,11 +427,12 @@ function dynamicIslandStyle(props: DynamicIslandProps): string | undefined {
     (props.displayMode !== "island" && props.notchSize !== undefined
       ? props.notchSize.width + DYNAMIC_ISLAND_COMPACT_EAR_TRACK_WIDTH * 2
       : undefined);
-  const compactHeight = props.compactHeight ?? props.notchSize?.height;
+  const compactHeight = limitedCompactHeight(props);
   const styles = [
     compactWidth === undefined ? undefined : `--dynamic-island-compact-width: ${compactWidth}px`,
     props.notchSize === undefined ? undefined : `--dynamic-island-notch-width: ${props.notchSize.width}px`,
     compactHeight === undefined ? undefined : `--dynamic-island-notch-height: ${compactHeight}px`,
+    ...heightLimitStyles(props),
   ].filter((style): style is string => style !== undefined);
   return styles.length > 0 ? styles.join("; ") : undefined;
 }
@@ -460,9 +463,50 @@ interface IslandSilhouetteGeometry {
   capsuleRadius?: number | undefined;
 }
 
-function compactHeightScale(props: Pick<DynamicIslandProps, "compactHeight" | "notchSize">): number {
+function compactHeightScale(props: Pick<DynamicIslandProps, "compactHeight" | "heightLimit" | "notchSize">): number {
   const base = props.notchSize?.height ?? DEFAULT_COMPACT_HEIGHT;
-  return (props.compactHeight ?? base) / base;
+  return (limitedCompactHeight(props) ?? base) / base;
+}
+
+function naturalCompactHeight(props: Pick<DynamicIslandProps, "compactHeight" | "notchSize">): number | undefined {
+  return props.compactHeight ?? props.notchSize?.height;
+}
+
+function limitedCompactHeight(
+  props: Pick<DynamicIslandProps, "compactHeight" | "heightLimit" | "notchSize">,
+): number | undefined {
+  const natural = naturalCompactHeight(props);
+  if (props.heightLimit === undefined || props.heightLimit <= 0) return natural;
+  return Math.min(natural ?? DEFAULT_COMPACT_HEIGHT, props.heightLimit);
+}
+
+function limitedHoverGrowth(props: Pick<DynamicIslandProps, "compactHeight" | "heightLimit" | "notchSize">): number {
+  const limited = limitedCompactHeight(props);
+  if (props.heightLimit === undefined || props.heightLimit <= 0 || limited === undefined) return HOVER_HEIGHT_GROWTH;
+  return Math.min(HOVER_HEIGHT_GROWTH, Math.max(0, props.heightLimit - limited));
+}
+
+function limitedHoverContentMotion(
+  motion: DynamicIslandHoverContentMotion,
+  props: Pick<DynamicIslandProps, "compactHeight" | "heightLimit" | "notchSize">,
+): DynamicIslandHoverContentMotion {
+  const growth = limitedHoverGrowth(props);
+  if (growth === HOVER_HEIGHT_GROWTH) return motion;
+  return { ...motion, translateY: (motion.translateY * growth) / HOVER_HEIGHT_GROWTH };
+}
+
+function heightLimitStyles(props: Pick<DynamicIslandProps, "compactHeight" | "heightLimit" | "notchSize">): string[] {
+  const limited = limitedCompactHeight(props);
+  if (props.heightLimit === undefined || props.heightLimit <= 0 || limited === undefined) return [];
+  const room = Math.max(0, props.heightLimit - limited);
+  const growth = limitedHoverGrowth(props);
+  return [
+    `--dynamic-island-hover-height-growth: ${growth}px`,
+    "--dynamic-island-hover-hit-top: 0px",
+    `--dynamic-island-hover-hit-bottom: ${Math.min(HOVER_HIT_ROOM, room)}px`,
+    `--dynamic-island-hover-retention-bottom: ${Math.min(HOVER_HIT_ROOM, room - growth)}px`,
+    `--dynamic-island-expanded-top: ${naturalCompactHeight(props) ?? DEFAULT_COMPACT_HEIGHT}px`,
+  ];
 }
 
 function islandSilhouetteTarget(

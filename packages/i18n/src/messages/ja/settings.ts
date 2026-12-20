@@ -379,7 +379,8 @@ export const messages = {
   "settings.notch.servers.description": "アイランドに項目を表示するサーバーを選択します。",
   "settings.notch.servers.later": "後で追加するサーバーを表示",
   "settings.notch.size.title": "サイズ",
-  "settings.notch.size.description": "ノッチのあるディスプレイでは、アイランドはノッチより小さくなりません。",
+  "settings.notch.size.description":
+    "アイランドはメニューバーより高くなりません。ノッチのあるディスプレイでは、ノッチより小さくなりません。",
   "settings.notch.size.reset": "デフォルトに戻す",
   "settings.notch.size.width": "幅",
   "settings.notch.size.height": "高さ",

@@ -47,6 +47,7 @@ export function DynamicIslandSurface() {
           height: readPositivePixelValue(query.get("notch-height"), DEFAULT_NOTCH_HEIGHT),
         };
   const [notchSize, setNotchSize] = createSignal<DynamicIslandNotchSize | undefined>(initialNotchSize);
+  const [menuBarHeight, setMenuBarHeight] = createSignal(readMenuBarHeight(query.get("menu-bar-height")));
   const [presentation, setPresentation] = createSignal(IDLE_DYNAMIC_ISLAND_PRESENTATION);
   const [preference, setPreference] = createSignal<DynamicIslandPreference>({
     ...DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
@@ -64,7 +65,17 @@ export function DynamicIslandSurface() {
   const followedMotions = new WeakSet<Animation>();
   let shapeStopped = false;
   const shapeObserver = SHAPED_WINDOW ? new MutationObserver(() => followShape()) : undefined;
-  const visible = () => presentation().mode !== "idle" || preference().idleVisible;
+  const heightLimit = () => {
+    const menuBar = menuBarHeight();
+    if (menuBar === undefined) return undefined;
+    const notch = displayMode === "notch" ? (notchSize()?.height ?? 0) : 0;
+    return Math.max(menuBar, notch);
+  };
+  const restsWithoutRoom = () =>
+    heightLimit() === 0 &&
+    viewState() === "compact" &&
+    (presentation().mode === "idle" || presentation().mode === "working");
+  const visible = () => (presentation().mode !== "idle" || preference().idleVisible) && !restsWithoutRoom();
 
   function sendShape(parts: readonly ShapeBox[]): void {
     const shape = windowShape(parts);
@@ -116,6 +127,9 @@ export function DynamicIslandSurface() {
     queueMicrotask(followShape);
   }
   createEffect(visible, () => queueMicrotask(followShape));
+  createEffect(restsWithoutRoom, (hidden) => {
+    if (hidden) closeInteraction();
+  });
 
   function applyPresentation(next: DynamicIslandPresentation): void {
     if (
@@ -271,7 +285,10 @@ export function DynamicIslandSurface() {
       .catch(() => undefined);
     const stopPreference = dynamicIslandPort().dynamicIsland.onPreference(applyPreference);
     const stopPresentation = dynamicIslandPort().dynamicIsland.onPresentation(applyPresentation);
-    const stopGeometry = dynamicIslandPort().dynamicIsland.onGeometry((next) => setNotchSize(next ?? undefined));
+    const stopGeometry = dynamicIslandPort().dynamicIsland.onGeometry((next) => {
+      setNotchSize(next.notch ?? undefined);
+      setMenuBarHeight(next.menuBarHeight ?? undefined);
+    });
     const close = () => {
       pointerInside = false;
       focusInside = false;
@@ -320,6 +337,7 @@ export function DynamicIslandSurface() {
             notchSize={displayMode === "notch" ? notchSize() : undefined}
             widthPercent={preference().widthPercent}
             heightPercent={preference().heightPercent}
+            heightLimit={heightLimit()}
             extendedHoverArea
             idleInsideNotch
             inlineReply
@@ -340,6 +358,12 @@ function isTextField(target: EventTarget | null): target is HTMLInputElement | H
 
 function readAppVariant(value: string | null): AppVariant {
   return value === "dev" || value === "preview" ? value : "production";
+}
+
+function readMenuBarHeight(value: string | null): number | undefined {
+  if (value === null) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
 function readPositivePixelValue(value: string | null, fallback: number): number {

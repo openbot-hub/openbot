@@ -81,7 +81,7 @@
 
 .dynamic-island[data-layout-state="expanded"] .dynamic-island-size-target {
   width: min(var(--dynamic-island-expanded-width), calc(100vw - var(--openbot-space-6)));
-  padding-top: var(--dynamic-island-notch-height);
+  padding-top: var(--dynamic-island-expanded-top, var(--dynamic-island-notch-height));
 }
 
 .dynamic-island-silhouette {
@@ -271,7 +271,7 @@
 
 .dynamic-island-panel[data-phase="leaving"] {
   position: absolute;
-  top: var(--dynamic-island-notch-height);
+  top: var(--dynamic-island-expanded-top, var(--dynamic-island-notch-height));
   left: 50%;
   transform: translateX(-50%);
 }

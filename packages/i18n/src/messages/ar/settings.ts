@@ -378,7 +378,8 @@ export const messages = {
   "settings.notch.servers.description": "اختر الخوادم التي تعرض عناصر في الجزيرة.",
   "settings.notch.servers.later": "عرض الخوادم التي تضيفها لاحقًا",
   "settings.notch.size.title": "الحجم",
-  "settings.notch.size.description": "على شاشة ذات نتوء، لا تكون الجزيرة أصغر من النتوء أبدًا.",
+  "settings.notch.size.description":
+    "لا تكون الجزيرة أطول من شريط القوائم أبدًا. وعلى شاشة ذات نتوء، لا تكون أصغر من النتوء أبدًا.",
   "settings.notch.size.reset": "إعادة التعيين إلى الافتراضي",
   "settings.notch.size.width": "العرض",
   "settings.notch.size.height": "الارتفاع",

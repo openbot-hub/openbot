@@ -386,7 +386,8 @@ export const messages = {
   "settings.notch.servers.description": "Scegli i server di cui l'isola mostra gli elementi.",
   "settings.notch.servers.later": "Mostra i server aggiunti in seguito",
   "settings.notch.size.title": "Dimensioni",
-  "settings.notch.size.description": "Su un display con notch, l’isola non è mai più piccola del notch.",
+  "settings.notch.size.description":
+    "L’isola non è mai più alta della barra dei menu. Su un display con notch, non è mai più piccola del notch.",
   "settings.notch.size.reset": "Torna al valore predefinito",
   "settings.notch.size.width": "Larghezza",
   "settings.notch.size.height": "Altezza",

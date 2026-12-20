@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import type {
   AgentDockInputRect,
   DynamicIslandAction,
+  DynamicIslandDisplayGeometry,
   DynamicIslandNotchSize,
   DynamicIslandPreference,
   DynamicIslandPresentation,
@@ -75,7 +76,7 @@ export class DynamicIslandWindowController {
   readonly #windows = new Map<number, BrowserWindow>();
   readonly #interactiveDisplays = new Set<number>();
   readonly #criticalActions = new Map<string, Deferred.Deferred<void, DynamicIslandFailed>>();
-  readonly #notchSizes = new Map<number, { width: number; height: number }>();
+  readonly #geometries = new Map<number, DynamicIslandDisplayGeometry>();
   readonly #collapseTimers = new Map<number, ReturnType<typeof setTimeout>>();
   readonly #inputRegions = new Map<number, AgentDockInputRect[]>();
   readonly #appliedShapes = new WeakMap<BrowserWindow, string>();
@@ -350,7 +351,7 @@ export class DynamicIslandWindowController {
       if (displayIds.has(displayId) && !window.isDestroyed()) continue;
       this.#windows.delete(displayId);
       this.#interactiveDisplays.delete(displayId);
-      this.#notchSizes.delete(displayId);
+      this.#geometries.delete(displayId);
       this.#inputRegions.delete(displayId);
       this.#keyboardReturn.delete(displayId);
       this.#cancelCollapse(displayId);
@@ -360,7 +361,6 @@ export class DynamicIslandWindowController {
     for (const display of displays) {
       if (this.#destroyed) return;
       const bounds = this.#islandBounds(display);
-      const notchSize = this.#notchSize(display);
       const current = this.#windows.get(display.id);
       if (current && !current.isDestroyed()) {
         current.setBounds(
@@ -371,11 +371,9 @@ export class DynamicIslandWindowController {
           ),
           false,
         );
-        if (notchSizeChanged(this.#notchSizes.get(display.id), notchSize)) {
-          if (sendToRenderer(current, IPC_ENDPOINTS.dynamicIsland.geometry, notchSize ?? null)) {
-            this.#rememberNotchSize(display.id, notchSize);
-          }
-        }
+        const geometry = this.#geometry(display);
+        if (!isDeepStrictEqual(this.#geometries.get(display.id), geometry))
+          this.#sendGeometry(display.id, current, geometry);
         this.#show(current);
         current.webContents.invalidate();
         continue;
@@ -432,10 +430,7 @@ export class DynamicIslandWindowController {
       const currentDisplay = this.#options.getDisplays().find((candidate) => candidate.id === display.id) ?? display;
       sendToRenderer(window, IPC_ENDPOINTS.dynamicIsland.presentation, this.#presentation);
       sendToRenderer(window, IPC_ENDPOINTS.dynamicIsland.preference, this.#preference);
-      const notchSize = this.#notchSize(currentDisplay);
-      if (sendToRenderer(window, IPC_ENDPOINTS.dynamicIsland.geometry, notchSize ?? null)) {
-        this.#rememberNotchSize(display.id, notchSize);
-      }
+      this.#sendGeometry(display.id, window, this.#geometry(currentDisplay));
     });
     window.once("ready-to-show", () => {
       if (this.#windows.get(display.id) !== window || window.isDestroyed()) return;
@@ -460,7 +455,7 @@ export class DynamicIslandWindowController {
       if (this.#windows.get(display.id) === window) {
         this.#windows.delete(display.id);
         this.#interactiveDisplays.delete(display.id);
-        this.#notchSizes.delete(display.id);
+        this.#geometries.delete(display.id);
         this.#inputRegions.delete(display.id);
         this.#keyboardReturn.delete(display.id);
         this.#cancelCollapse(display.id);
@@ -473,7 +468,7 @@ export class DynamicIslandWindowController {
       Effect.tapError(() =>
         Effect.sync(() => {
           if (this.#windows.get(display.id) === window) this.#windows.delete(display.id);
-          this.#notchSizes.delete(display.id);
+          this.#geometries.delete(display.id);
           if (!window.isDestroyed()) window.destroy();
         }),
       ),
@@ -491,9 +486,18 @@ export class DynamicIslandWindowController {
     }
   }
 
-  #rememberNotchSize(displayId: number, notchSize: DynamicIslandNotchSize | undefined): void {
-    if (notchSize) this.#notchSizes.set(displayId, notchSize);
-    else this.#notchSizes.delete(displayId);
+  #geometry(display: Pick<Display, "bounds" | "internal" | "workArea">): DynamicIslandDisplayGeometry {
+    return {
+      notch: this.#notchSize(display) ?? null,
+      menuBarHeight:
+        this.#options.windowKind === "panel" ? (dynamicIslandMenuBarHeight(display, "darwin") ?? null) : null,
+    };
+  }
+
+  #sendGeometry(displayId: number, window: BrowserWindow, geometry: DynamicIslandDisplayGeometry): void {
+    if (sendToRenderer(window, IPC_ENDPOINTS.dynamicIsland.geometry, geometry))
+      this.#geometries.set(displayId, geometry);
+    else this.#geometries.delete(displayId);
   }
 
   private destroyWindows(): void {
@@ -501,7 +505,7 @@ export class DynamicIslandWindowController {
     const windows = [...this.#windows.values()];
     this.#windows.clear();
     this.#interactiveDisplays.clear();
-    this.#notchSizes.clear();
+    this.#geometries.clear();
     this.#inputRegions.clear();
     this.#keyboardReturn.clear();
     for (const window of windows) {
@@ -518,18 +522,19 @@ export function dynamicIslandNotchSizeForDisplay(
   return dynamicIslandNotchSize(display);
 }
 
+export function dynamicIslandMenuBarHeight(
+  display: Pick<Display, "bounds" | "workArea">,
+  platform: NodeJS.Platform,
+): number | undefined {
+  if (platform !== "darwin") return undefined;
+  return Math.max(0, display.workArea.y - display.bounds.y);
+}
+
 function isRecognizedNotchedMacBookDisplay(display: Pick<Display, "bounds">): boolean {
   const { width, height } = display.bounds;
   if (width <= 0 || height <= 0) return false;
   const referenceAspectRatio = MACBOOK_NOTCH_REFERENCE.displayWidth / MACBOOK_NOTCH_REFERENCE.displayHeight;
   return Math.abs(width / height - referenceAspectRatio) <= MACBOOK_NOTCH_ASPECT_RATIO_TOLERANCE;
-}
-
-function notchSizeChanged(
-  previous: { width: number; height: number } | undefined,
-  next: { width: number; height: number } | undefined,
-): boolean {
-  return previous?.width !== next?.width || previous?.height !== next?.height;
 }
 
 function criticalActionKey(action: CriticalAction): string {

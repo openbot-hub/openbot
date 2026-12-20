@@ -388,7 +388,8 @@ export const messages = {
   "settings.notch.servers.description": "Choisissez les serveurs dont l’îlot affiche les éléments.",
   "settings.notch.servers.later": "Afficher les serveurs ajoutés plus tard",
   "settings.notch.size.title": "Taille",
-  "settings.notch.size.description": "Sur un écran avec encoche, l’îlot n’est jamais plus petit que l’encoche.",
+  "settings.notch.size.description":
+    "L’îlot n’est jamais plus haut que la barre des menus. Sur un écran avec encoche, il n’est jamais plus petit que l’encoche.",
   "settings.notch.size.reset": "Rétablir par défaut",
   "settings.notch.size.width": "Largeur",
   "settings.notch.size.height": "Hauteur",

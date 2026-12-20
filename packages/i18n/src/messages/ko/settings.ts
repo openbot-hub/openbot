@@ -373,7 +373,8 @@ export const messages = {
   "settings.notch.servers.description": "아일랜드에 항목을 표시할 서버를 선택해요.",
   "settings.notch.servers.later": "나중에 추가하는 서버도 표시",
   "settings.notch.size.title": "크기",
-  "settings.notch.size.description": "노치가 있는 디스플레이에서는 아일랜드가 노치보다 작아지지 않아요.",
+  "settings.notch.size.description":
+    "아일랜드는 메뉴 막대보다 높아지지 않아요. 노치가 있는 디스플레이에서는 노치보다 작아지지 않아요.",
   "settings.notch.size.reset": "기본값으로 재설정",
   "settings.notch.size.width": "너비",
   "settings.notch.size.height": "높이",

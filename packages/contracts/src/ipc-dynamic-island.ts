@@ -193,6 +193,11 @@ export interface DynamicIslandNotchSize {
 
 export type DynamicIslandGeometry = DynamicIslandNotchSize | null;
 
+export interface DynamicIslandDisplayGeometry {
+  notch: DynamicIslandNotchSize | null;
+  menuBarHeight: number | null;
+}
+
 export const IDLE_DYNAMIC_ISLAND_PRESENTATION: DynamicIslandPresentation = { serverId: "local", mode: "idle" };
 
 export function isDynamicIslandPreference(value: unknown): value is DynamicIslandPreference {
@@ -257,6 +262,15 @@ export function isDynamicIslandPublishWake(value: unknown): value is DynamicIsla
 
 export function isDynamicIslandNotchSize(value: unknown): value is DynamicIslandNotchSize {
   return isDynamicRecord(value) && isPositiveFiniteNumber(value.width) && isPositiveFiniteNumber(value.height);
+}
+
+export function isDynamicIslandDisplayGeometry(value: unknown): value is DynamicIslandDisplayGeometry {
+  return (
+    isDynamicRecord(value) &&
+    (value.notch === null || isDynamicIslandNotchSize(value.notch)) &&
+    (value.menuBarHeight === null ||
+      (isNumber(value.menuBarHeight) && Number.isFinite(value.menuBarHeight) && value.menuBarHeight >= 0))
+  );
 }
 
 export function isDynamicIslandPresentation(value: unknown): value is DynamicIslandPresentation {

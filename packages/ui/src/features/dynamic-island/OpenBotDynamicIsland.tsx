@@ -85,6 +85,7 @@ export interface OpenBotDynamicIslandProps {
   variant?: AppVariant;
   widthPercent?: number;
   heightPercent?: number;
+  heightLimit?: number | undefined;
   extendedHoverArea?: boolean;
   idleInsideNotch?: boolean;
   suppressInitialHover?: boolean;
@@ -608,6 +609,7 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
           onStateChange={changeState}
           compactWidth={compactWidth()}
           compactHeight={compactHeight()}
+          heightLimit={props.heightLimit}
           compactContentFollowsResize={!modeTransitioning()}
           sharedMotion={{
             leading: sharedLeading()?.[props.displayMode === "island" ? "island" : "notch"],
