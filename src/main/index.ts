@@ -806,12 +806,12 @@ function attachWindowsSessionEndHandlers(window: BrowserWindow): void {
   });
 }
 
-function routinesAndSignInsAfterWake(service: ApplicationServices["service"]): RoutineWakeOptions["routines"] {
+function routinesAndProvidersAfterWake(service: ApplicationServices["service"]): RoutineWakeOptions["routines"] {
   return {
     suspendRoutines: () => service.suspendRoutines(),
     resumeRoutines: () => {
       service.resumeRoutines();
-      service.recheckProviderSignInsAfterWake();
+      service.recheckProvidersAfterWake();
     },
   };
 }
@@ -2007,7 +2007,7 @@ if (!hasSingleInstanceLock) {
         );
       if (localServerChild) {
         const childRoutineWake = new RoutineWake({
-          routines: routinesAndSignInsAfterWake(service),
+          routines: routinesAndProvidersAfterWake(service),
           isOnline: () => net.isOnline(),
         });
         powerMonitor.on("suspend", () => childRoutineWake.suspend());
@@ -2225,7 +2225,7 @@ if (!hasSingleInstanceLock) {
       powerMonitor.on("resume", () => built.messaging.resume());
       powerMonitor.on("resume", renewHostSignal);
       const routineWake = new RoutineWake({
-        routines: routinesAndSignInsAfterWake(service),
+        routines: routinesAndProvidersAfterWake(service),
         isOnline: () => net.isOnline(),
       });
       powerMonitor.on("suspend", () => routineWake.suspend());

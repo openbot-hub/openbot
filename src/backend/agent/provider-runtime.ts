@@ -1614,6 +1614,10 @@ export class ProviderRuntime implements ProviderPort {
       if (key.startsWith(releasedUsageKey(provider, ""))) this.#releasedUsage.delete(key);
   }
 
+  #retryUsageAfterRecovery(provider: AgentProvider): void {
+    if (requireProviderDriver(provider).retriesUsageAfterRecovery) this.#usageGates.get(provider)?.endFailureWait();
+  }
+
   #usageGate(provider: AgentProvider): UsageReadGate {
     let gate = this.#usageGates.get(provider);
     if (!gate) {
@@ -3763,6 +3767,7 @@ export class ProviderRuntime implements ProviderPort {
         }
         if (previousClient && previousClient !== client) yield* this.#stopReplacedClient(provider, previousClient);
         if (disposed()) return;
+        this.#retryUsageAfterRecovery(provider);
         if (provider === "codex") yield* this.#refreshUsage(client).pipe(Effect.ignore, Effect.forkIn(this.#scope));
         if (this.#providerAccounts && provider !== "acp") yield* this.#providerAccounts.checkAll(provider);
         if (notifyReady && !disposed()) yield* this.#hooks.onProvidersReady().pipe(toProviderOperationFailed);
@@ -4207,6 +4212,7 @@ export class ProviderRuntime implements ProviderPort {
           this.#compactionModes.set(provider, candidate.contextCompaction ?? "unsupported");
           this.#activatedAt.set(provider, Date.now());
           this.#setOwnAccount(provider, authenticated);
+          this.#retryUsageAfterRecovery(provider);
           activated.push(provider);
           this.#setStatus({
             providers: updateProviderStatus(this.#status.providers, provider, {
@@ -4783,10 +4789,11 @@ export class ProviderRuntime implements ProviderPort {
     return this.#signInRechecks.has(provider);
   }
 
-  recheckSignInsAfterWake(): void {
+  recheckAfterWake(): void {
     if (this.#hooks.isStopping()) return;
     for (const driver of BUILT_IN_PROVIDER_DRIVERS) {
       const provider = driver.id;
+      this.#retryUsageAfterRecovery(provider);
       if (
         !driver.hasSavedSignIn?.() ||
         !this.signInRequired(provider) ||

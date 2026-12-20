@@ -63,6 +63,13 @@ export class UsageReadGate {
     });
   }
 
+  endFailureWait(): void {
+    if (this.#failures === 0) return;
+    this.#generation += 1;
+    this.#failures = 0;
+    this.#nextReadAt = 0;
+  }
+
   #failed(generation: number): void {
     if (generation !== this.#generation) return;
     this.#failures += 1;
