@@ -437,6 +437,7 @@ function createBackgroundWindow(): BaseWindow {
 }
 
 const MIN_HIDDEN_VIEWPORT = { width: 800, height: 600 };
+const MAX_DOCK_PAGE_SPACE_SHARE = 1 / 3;
 const CHROME_TOOLBAR_HEIGHT = 85;
 
 function browserWebPreferences(preload: string | undefined) {
@@ -648,6 +649,7 @@ export class BrowserHost {
   #activeTabId: string | null = null;
   #visible = false;
   #bounds: BrowserBounds | null = null;
+  #dockPageSpace = 0;
   #attachedView: WebContentsView | null = null;
   #pictureInPictureWindow: BrowserWindow | null = null;
   #pictureInPictureShortcuts = false;
@@ -1884,6 +1886,7 @@ export class BrowserHost {
           const error = operationFailure.cause;
           tab.diagnostics.clearDiagnostics();
           this.#takeoverTabIds.delete(tabId);
+          this.#syncAttachedView();
           return yield* browserFailure(error);
         }),
       ),
@@ -1904,6 +1907,7 @@ export class BrowserHost {
     this.#userControlTabIds.set(tabId, holder);
     stopCookieBanners(tab.contents);
     tab.diagnostics.clearDiagnostics();
+    this.#syncAttachedView();
     this.#emitChanged();
     yield* this.#enqueue(tabId, () => this.#recorder.discard(tabId, "tab-closed"), true).pipe(
       Effect.catch((operationFailure) =>
@@ -2033,6 +2037,7 @@ export class BrowserHost {
     this.#userControlTabIds.delete(tabId);
     this.#teachRecordings.delete(tabId);
     this.#completeUserControlWaiters(tabId);
+    this.#syncAttachedView();
     this.#emitChanged();
   }
 
@@ -5019,7 +5024,7 @@ export class BrowserHost {
       width: this.#bounds.width * zoomFactor,
       height: this.#bounds.height * zoomFactor,
     });
-    tab.view.setBounds(bounds);
+    tab.view.setBounds({ ...bounds, height: bounds.height - this.#heldPageSpace(tab.id, bounds.height, zoomFactor) });
     this.#unthrottle(tab);
     tab.view.setVisible(true);
     this.#attachedViewShown = true;
@@ -5031,6 +5036,17 @@ export class BrowserHost {
       tab.focusOnVisible = false;
       tab.contents.focus();
     }
+  }
+
+  setDockPageSpace(space: number): void {
+    if (space === this.#dockPageSpace) return;
+    this.#dockPageSpace = space;
+    this.#syncAttachedView();
+  }
+
+  #heldPageSpace(tabId: string, height: number, zoomFactor: number): number {
+    if (this.#target !== "main" || (!this.#takeoverTabIds.has(tabId) && !this.#userControlTabIds.has(tabId))) return 0;
+    return Math.min(Math.round(this.#dockPageSpace * zoomFactor), Math.floor(height * MAX_DOCK_PAGE_SPACE_SHARE));
   }
 
   #hideAttachedView(): void {
