@@ -315,6 +315,12 @@
       "detailSha256": "36585a592a36d0cf39eaad48eb5f297dbaed2d54cfa62e08af0c47e998dafb54"
     },
     {
+      "slug": "werepost",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "3fd127b1fe96761527e1905c6135516d1d4b7400d90fb016c7e40a019bd41acc"
+    },
+    {
       "slug": "composio",
       "version": "1.2.1",
       "featured": false,

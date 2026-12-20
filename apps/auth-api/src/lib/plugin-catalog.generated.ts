@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "723cfb8f3f05014b612a2f4f2f132277c17c9b4043a115a06ebadc9daf93e95a",
+  catalogSha256: "8dc413a52059feab537df4549d88382d45ab7d91b82aa0da687c3dba2bf8410a",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -331,6 +331,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "36585a592a36d0cf39eaad48eb5f297dbaed2d54cfa62e08af0c47e998dafb54",
+    },
+    {
+      slug: "werepost",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "3fd127b1fe96761527e1905c6135516d1d4b7400d90fb016c7e40a019bd41acc",
     },
     {
       slug: "composio",
@@ -3695,6 +3701,61 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.bulkpublish.com",
     privacyPolicyUrl: "https://www.bulkpublish.com/privacy/",
     termsUrl: "https://www.bulkpublish.com/terms/",
+    skills: [],
+  },
+  werepost: {
+    slug: "werepost",
+    name: "WeRepost",
+    tagline: "Publish videos and photos across social networks",
+    description:
+      "Use WeRepost to schedule a video or photo on several social networks at once. Connect with a WeRepost API key to see your accounts, check delivery on each network and cancel scheduled posts. You can publish to TikTok, Instagram, YouTube, Facebook, LinkedIn and other networks. Review the caption and accounts before you approve a post. It can go live immediately.",
+    category: "automation",
+    creatorName: "WeRepost",
+    iconUrl: "https://werepost.ai/icons/werepost-icon-192.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-accounts", text: "Which social accounts are connected to WeRepost?" },
+      { id: "prompt-status", text: "Check my latest WeRepost post and show me the live link for each network." },
+      {
+        id: "prompt-plan",
+        text: "Help me plan a video for TikTok and Instagram. Show me the caption and posting time before you schedule it.",
+      },
+    ],
+    apps: [
+      {
+        id: "app-werepost-mcp",
+        name: "WeRepost",
+        description:
+          "Upload media, schedule or publish posts, check delivery and cancel scheduled posts with a WeRepost API key.",
+        iconUrl: "https://werepost.ai/icons/werepost-icon-192.png",
+        server: {
+          name: "werepost",
+          transport: "http",
+          url: "https://werepost.ai/mcp",
+          auth: [
+            {
+              id: "werepost-key",
+              kind: "key",
+              label: "API key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "API key",
+                  header: "Authorization",
+                  prefix: "Bearer ",
+                  hint: "In WeRepost, switch to Dev, open API Keys and select + Create key. Paste only the key here.",
+                },
+              ],
+              docsUrl: "https://werepost.ai/agents",
+              docsLabel: "Get a key",
+            },
+          ],
+        },
+      },
+    ],
+    websiteUrl: "https://werepost.ai/agents",
+    privacyPolicyUrl: "https://werepost.ai/privacy-policy",
+    termsUrl: "https://werepost.ai/terms-of-service",
     skills: [],
   },
   composio: {

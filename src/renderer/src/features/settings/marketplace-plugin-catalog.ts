@@ -2356,6 +2356,67 @@ const BULKPUBLISH: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/bulkpublish",
 };
 
+const WEREPOST: MarketplacePluginDetail = {
+  id: "plugin-werepost",
+  slug: "werepost",
+  name: "WeRepost",
+  tagline: "Publish videos and photos across social networks",
+  description:
+    "Use WeRepost to schedule a video or photo on several social networks at once. Connect with a WeRepost API key to see your accounts, check delivery on each network and cancel scheduled posts. You can publish to TikTok, Instagram, YouTube, Facebook, LinkedIn and other networks. Review the caption and accounts before you approve a post. It can go live immediately.",
+  category: "automation",
+  creatorName: "WeRepost",
+  iconUrl: "https://werepost.ai/icons/werepost-icon-192.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-accounts", text: "Which social accounts are connected to WeRepost?" },
+    { id: "prompt-status", text: "Check my latest WeRepost post and show me the live link for each network." },
+    {
+      id: "prompt-plan",
+      text: "Help me plan a video for TikTok and Instagram. Show me the caption and posting time before you schedule it.",
+    },
+  ],
+  apps: [
+    {
+      id: "app-werepost-mcp",
+      name: "WeRepost",
+      description:
+        "Upload media, schedule or publish posts, check delivery and cancel scheduled posts with a WeRepost API key.",
+      iconUrl: "https://werepost.ai/icons/werepost-icon-192.png",
+      server: {
+        name: "werepost",
+        transport: "http",
+        url: "https://werepost.ai/mcp",
+        auth: [
+          {
+            id: "werepost-key",
+            kind: "key",
+            label: "API key",
+            fields: [
+              {
+                id: "api-key",
+                label: "API key",
+                header: "Authorization",
+                prefix: "Bearer ",
+                hint: "In WeRepost, switch to Dev, open API Keys and select + Create key. Paste only the key here.",
+              },
+            ],
+            docsUrl: "https://werepost.ai/agents",
+            docsLabel: "Get a key",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://werepost.ai/agents",
+  privacyPolicyUrl: "https://werepost.ai/privacy-policy",
+  termsUrl: "https://werepost.ai/terms-of-service",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/werepost",
+};
+
 const COMPOSIO: MarketplacePluginDetail = {
   id: "plugin-composio",
   slug: "composio",
@@ -11282,6 +11343,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   POSTIZ,
   TRYPOST,
   BULKPUBLISH,
+  WEREPOST,
   COMPOSIO,
   CLICKUP,
   COINBASE,
