@@ -251,7 +251,7 @@ interface PiTurn {
   lastActivityAt: number;
   openTools: Set<string>;
   waitingOnUser: number;
-  compacting: boolean;
+  compaction: { reason: string | null; startedAt: number } | null;
   stalled: string | null;
   unprompted: boolean;
 }
@@ -1179,7 +1179,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       lastActivityAt: Date.now(),
       openTools: new Set(),
       waitingOnUser: 0,
-      compacting: false,
+      compaction: null,
       stalled: null,
       unprompted,
     };
@@ -1200,18 +1200,65 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     turn: PiTurn,
   ) {
     while (thread.turn === turn && !turn.finishing && !turn.stopped) {
+      const limitedCompaction = turn.compaction?.reason === "manual" ? null : turn.compaction;
+      const compactionLeft = limitedCompaction
+        ? limitedCompaction.startedAt + PI_COPY_COMPACTION_TIMEOUT_MS - Date.now()
+        : Number.POSITIVE_INFINITY;
+      if (compactionLeft <= 0) {
+        yield* this.#endStalledCompaction(thread, turn);
+        continue;
+      }
       const silentFor = Date.now() - turn.lastActivityAt;
-      if (silentFor < PI_TURN_STALL_MS || turn.openTools.size > 0 || turn.waitingOnUser > 0 || turn.compacting) {
-        yield* Effect.sleep(silentFor < PI_TURN_STALL_MS ? PI_TURN_STALL_MS - silentFor : PI_TURN_STALL_MS);
+      if (silentFor < PI_TURN_STALL_MS || turn.openTools.size > 0 || turn.waitingOnUser > 0 || turn.compaction) {
+        const silenceLeft = silentFor < PI_TURN_STALL_MS ? PI_TURN_STALL_MS - silentFor : PI_TURN_STALL_MS;
+        yield* Effect.sleep(Math.min(silenceLeft, compactionLeft));
         continue;
       }
       this.emit("diagnostic", `Pi sent nothing for ${silentFor} ms; ending turn ${turn.id}.`);
-      const failure = sourceText("error.agent.turnStalled", { provider: agentProviderName(this.provider) });
-      turn.stalled = failure;
+      yield* this.#endStalledTurn(thread, turn, true);
+    }
+  });
+
+  readonly #endStalledTurn = Effect.fn("PiAgentClient.endStalledTurn")(function* (
+    this: PiAgentClient,
+    thread: PiThread,
+    turn: PiTurn,
+    stopPi: boolean,
+  ) {
+    const failure = sourceText("error.agent.turnStalled", { provider: agentProviderName(this.provider) });
+    turn.stalled = failure;
+    if (stopPi) {
       yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.ignore);
       yield* thread.rpc.request({ type: "abort" }).pipe(Effect.ignore);
-      yield* this.#finish(thread, "failed", failure, "stalled");
     }
+    if (thread.turn !== turn) return;
+    yield* this.#finish(thread, "failed", failure, "stalled");
+  });
+
+  readonly #endStalledCompaction = Effect.fn("PiAgentClient.endStalledCompaction")(function* (
+    this: PiAgentClient,
+    thread: PiThread,
+    turn: PiTurn,
+  ) {
+    const reason = turn.compaction?.reason ?? null;
+    this.emit("diagnostic", `Pi compacted for ${PI_COPY_COMPACTION_TIMEOUT_MS} ms; stopping it in turn ${turn.id}.`);
+    this.#notify("openbot/context-compaction", thread, { status: "failed" });
+    turn.compaction = null;
+    thread.heldRecords ??= [];
+    const cleared = yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.option);
+    const unanswered = Option.match(cleared, {
+      onNone: () => true,
+      onSome: (queue) => getArray(queue, "steering").length + getArray(queue, "followUp").length > 0,
+    });
+    const stopped = yield* thread.rpc.request({ type: "abort" }).pipe(
+      Effect.as(true),
+      Effect.catch(() => Effect.succeed(false)),
+    );
+    if (thread.turn !== turn) return;
+    thread.compacting = false;
+    if (turn.stopped) return yield* this.#finish(thread, "interrupted");
+    if (reason === "overflow" || unanswered || !stopped) return yield* this.#endStalledTurn(thread, turn, false);
+    yield* this.#finish(thread, "completed");
   });
 
   readonly #steer = Effect.fn("PiAgentClient.steer")(function* (
@@ -1370,8 +1417,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
           turn.stalled ? "stalled" : (turn.failureCause ?? undefined),
         ),
       );
-    } else if (record.type === "compaction_start" || record.type === "compaction_end") {
-      turn.compacting = record.type === "compaction_start";
+    } else if (record.type === "compaction_start") {
+      turn.compaction = { reason: getString(record, "reason") ?? null, startedAt: Date.now() };
+    } else if (record.type === "compaction_end") {
+      turn.compaction = null;
     } else if (record.type === "message_update") {
       const update = getRecord(record, "assistantMessageEvent");
       const kind = getString(update, "type");
