@@ -745,6 +745,9 @@ try {
       "I'm running into a permission error.",
       "I'm checking with the team.",
       "Estou vendo um erro de permissão no log.",
+      "Estou rodando como o usuário ubuntu.",
+      "Já respondi: estou rodando no servidor Linux.",
+      "I'm running as the ubuntu user.",
     ];
     for (const answer of answers) {
       const mark = loggedTurns().length;
@@ -851,6 +854,8 @@ try {
       "I found the sheet. I'll check the price now.",
       "Estou consultando o conector do Drive.",
       "Consultando o conector…",
+      "Estou rodando os testes agora.",
+      "I'm running the tests.",
       "I'm checking the connector now.",
       "Let me query the connector.",
       "Deixa eu dar uma olhada no conector.",
