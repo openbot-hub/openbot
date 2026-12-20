@@ -47,6 +47,7 @@ import {
   isCustomProviderInputs,
   isCustomProviderMaxOutput,
   isCustomProviderModelEfforts,
+  isRoutineEndTime,
   isServerNotificationLevel,
   isSpeechVoice,
   type ListChannelRoutineRunsInput,
@@ -276,6 +277,7 @@ interface TransferWebhookRoutine {
   limitPolicy?: string;
   missedPolicy?: string;
   runIn?: string;
+  endsAt?: string;
 }
 
 export interface InstanceTransferOptions extends TransferStorage {
@@ -1550,6 +1552,7 @@ export class InstanceTransferService {
               ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
               ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
               ...(routine.runIn ? { runIn: routine.runIn } : {}),
+              ...(owner.kind === "agent" && routine.endsAt ? { endsAt: routine.endsAt } : {}),
             },
           ]
         : [],
@@ -1571,17 +1574,20 @@ export class InstanceTransferService {
     for (const value of values) {
       const routine = decodeWebhookRoutine(value);
       if (!routine) continue;
+      const endsAt = owner.kind === "agent" ? routine.endsAt : undefined;
+      const endOpen = endsAt !== undefined && Date.parse(endsAt) > this.#now().getTime();
       const saved = yield* Effect.result(
         port.save({
           owner,
           name: routine.name,
           instruction: routine.instruction,
-          active: routine.active && !routinesOff,
+          active: routine.active && !routinesOff && (endsAt === undefined || endOpen),
           timezone: validTimezone(routine.timezone) ? routine.timezone : fallbackTimezone,
           trigger: routine.trigger,
           ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
           ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
           ...(owner.kind === "agent" && routine.runIn ? { runIn: routine.runIn } : {}),
+          ...(endsAt && endOpen ? { endsAt } : {}),
         }),
       );
       if (Result.isFailure(saved)) {
@@ -2092,7 +2098,8 @@ function named(name: string): (reason: string) => string {
 
 function decodeWebhookRoutine(value: unknown) {
   if (!isDynamicRecord(value)) return null;
-  const { key, name, instruction, active, timezone, eventType, filters, limitPolicy, missedPolicy, runIn } = value;
+  const { key, name, instruction, active, timezone, eventType, filters, limitPolicy, missedPolicy, runIn, endsAt } =
+    value;
   const trigger = { kind: "webhook" as const, eventType, filters };
   if (
     typeof key !== "string" ||
@@ -2114,6 +2121,7 @@ function decodeWebhookRoutine(value: unknown) {
     limitPolicy: ROUTINE_LIMIT_POLICIES.find((known) => known === limitPolicy),
     missedPolicy: ROUTINE_MISSED_POLICIES.find((known) => known === missedPolicy),
     runIn: ROUTINE_RUN_PLACES.find((known) => known === runIn),
+    endsAt: isRoutineEndTime(endsAt) ? endsAt : undefined,
   };
 }
 

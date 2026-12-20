@@ -624,12 +624,18 @@ export class RoutineScheduler implements RoutineDueSource {
       .filter(
         (run) =>
           !this.#dispatching.has(run.id) &&
-          run.deliveryId !== null &&
-          this.#mailbox.getDelivery(run.deliveryId)?.delivery.status === "queued",
+          (run.deliveryId === null || this.#mailbox.getDelivery(run.deliveryId)?.delivery.status === "queued"),
       );
     if (!queued.length) return;
     for (const run of queued) this.#cancelRun(run);
     this.#hooks.emitQueue(agentId);
+  }
+
+  #cancelRunOfEnded(run: RoutineRun): RoutineRun | null {
+    if (run.source === "test" || !this.#routines.getRecord(run.agentId, run.routineId)?.ended) return null;
+    const cancelled = this.#routines.updateRunStatus(run.id, "cancelled", null);
+    this.stateChanged(run.agentId);
+    return cancelled;
   }
 
   #cancelRun(run: RoutineRun): void {
@@ -1343,6 +1349,8 @@ export class RoutineScheduler implements RoutineDueSource {
     sideThreadId?: string | null,
   ) {
     const record = yield* routineStep(() => this.#routines.getRecord(run.agentId, run.routineId));
+    const endedFirst = yield* routineStep(() => this.#cancelRunOfEnded(run));
+    if (endedFirst) return endedFirst;
     const skipped = yield* routineStep(() => {
       if (record?.limitPolicy !== "skip" || !this.#hooks.usageLimited(run.agentId)) return null;
       const cancelled = this.cards.endedBeforeStart(run, "cancelled", null, sideThreadId);
@@ -1369,6 +1377,8 @@ export class RoutineScheduler implements RoutineDueSource {
         this.stateChanged(run.agentId);
         return settled;
       }
+      const endedDuringCheck = yield* routineStep(() => this.#cancelRunOfEnded(run));
+      if (endedDuringCheck) return endedDuringCheck;
     }
     recordRestartActivity();
     const validateRecipient = yield* routineStep(() => this.#mailbox.prepareDelivery([run.agentId]));
