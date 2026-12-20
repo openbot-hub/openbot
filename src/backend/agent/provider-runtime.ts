@@ -3729,6 +3729,7 @@ export class ProviderRuntime implements ProviderPort {
                   : provider;
               const primaryAccount = this.#accounts.get(primaryProvider);
               if (previousClient) this.#conversation.unloadClientThreads(previousClient);
+              this.#retryUsageAfterRecovery(provider);
               this.#setStatus({
                 phase: "ready",
                 cliVersion: this.#cli.get(primaryProvider)?.version ?? null,
@@ -3767,7 +3768,6 @@ export class ProviderRuntime implements ProviderPort {
         }
         if (previousClient && previousClient !== client) yield* this.#stopReplacedClient(provider, previousClient);
         if (disposed()) return;
-        this.#retryUsageAfterRecovery(provider);
         if (provider === "codex") yield* this.#refreshUsage(client).pipe(Effect.ignore, Effect.forkIn(this.#scope));
         if (this.#providerAccounts && provider !== "acp") yield* this.#providerAccounts.checkAll(provider);
         if (notifyReady && !disposed()) yield* this.#hooks.onProvidersReady().pipe(toProviderOperationFailed);
