@@ -90,8 +90,6 @@ try {
     }
   }
   const account = site.getWorker("openbot-auth-api");
-  // In the production mode `write`, each API request reads `host_d1_state` on HOST_DB first, so the
-  // local HOST_DB gets the migrations that `openbot-hosts` has.
   const hosts: D1Database = (await account.getEnv()).HOST_DB;
   const migrations = join(root, "apps/auth-api/migrations-hosts");
   for (const file of (await readdir(migrations)).filter((name) => name.endsWith(".sql")).sort()) {
