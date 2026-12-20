@@ -1470,6 +1470,14 @@ export class MailboxStore {
     return [...new Set(turnIds)];
   }
 
+  runningTurnIdsOutsideFinishCheck(agentId: string): string[] {
+    if (this.#inFinishCheck(agentId)) return [];
+    const turnIds = this.#openDeliveriesOf(agentId).flatMap((delivery) =>
+      delivery.status === "running" && delivery.turnId !== null ? [delivery.turnId] : [],
+    );
+    return [...new Set(turnIds)];
+  }
+
   laneQueuedIds(agentId: string, taskId: string | null): string[] {
     const messages = this.#messagesById();
     return this.#queuedFor(agentId)

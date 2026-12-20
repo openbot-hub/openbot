@@ -337,6 +337,7 @@ export interface TurnHooks {
   emitError(code: string, error: unknown, agentId?: string, context?: FailureContext, link?: string): void;
   emitRuntimeSnapshot(): void;
   scheduleDrain(agentId: string): void;
+  settleEndedTurnDeliveries(agentId: string): void;
   steerAgentMessage(recipientAgentId: string, deliveryId: string): Effect.Effect<void>;
   dropRefusedSession(
     agentId: string,
@@ -4317,6 +4318,7 @@ export class TurnLifecycle {
                 this.#completingTurns.delete(turnId);
                 this.#quietChannelTurns.delete(turnId);
                 if (this.#mailbox.releaseMainLaneAfterFinishCheck(turnId)) this.#hooks.scheduleDrain(agentId);
+                else this.#hooks.settleEndedTurnDeliveries(agentId);
               }),
               () => this.#closeRoutineSession(threadId, this.#archivableRoutineSessions.delete(threadId)),
             ),

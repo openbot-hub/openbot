@@ -296,6 +296,22 @@ export class ConversationQueries {
     return row ? optionalStringColumn(row, "active_turn_id") : null;
   }
 
+  readEndedTurn(agentId: string, turnId: string): { threadId: string; status: string } | null {
+    const row = databaseRow(
+      this.#core.connection
+        .prepare(
+          `SELECT turn.thread_id AS thread_id, turn.status AS status
+           FROM projection_turns AS turn
+           JOIN projection_threads AS thread ON thread.thread_id = turn.thread_id
+           WHERE turn.turn_id = ? AND thread.agent_id = ? AND turn.completed_at IS NOT NULL AND turn.status <> 'running'`,
+        )
+        .get(turnId, agentId),
+    );
+    return row
+      ? { threadId: requiredStringColumn(row, "thread_id"), status: requiredStringColumn(row, "status") }
+      : null;
+  }
+
   readLatestMessageTimes(notAfter: string): Map<string, number> {
     const times = new Map<string, number>();
     for (const row of databaseRows(

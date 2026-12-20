@@ -30,6 +30,7 @@ export interface AgentRemovalHooks {
   folderHeld(agentId: string): boolean;
   currentClient(provider: AgentProvider): AgentClient | null;
   usageLimitHolds(agentId: string): boolean;
+  settleEndedTurnDeliveries(agentId: string): Effect.Effect<void>;
   settleModelMoves(agentId: string): Effect.Effect<void>;
 }
 
@@ -111,10 +112,12 @@ export class AgentRemoval {
   }
 
   readonly ensureDeletable = Effect.fn("AgentRemoval.ensureDeletable")(function* (this: AgentRemoval, agentId: string) {
+    yield* this.#hooks.settleEndedTurnDeliveries(agentId);
     yield* removalStep(() => this.#deletable(agentId));
   });
 
   readonly #deleteAgent = Effect.fn("AgentRemoval.delete")(function* (this: AgentRemoval, agentId: string) {
+    yield* this.#hooks.settleEndedTurnDeliveries(agentId);
     const agent = yield* removalStep(() => this.#deletable(agentId));
     yield* Effect.acquireUseRelease(
       removalStep(() => {

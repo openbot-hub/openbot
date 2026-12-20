@@ -870,6 +870,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #requestedNewChats = new Set<string>();
   #slotRetryQueued = false;
   readonly #settlingStaleTaskTurns = new Set<string>();
+  readonly #settlingEndedTurnDeliveries = new Set<string>();
+  readonly #endedTurnSettleAttempts = new Set<string>();
   readonly signInWaits = new ProviderSignInWaits((agentId) => this.#store.get(agentId) !== undefined);
   #signInProviders: ReadonlySet<AgentProvider> = new Set();
   readonly #planContinuation = new PlanContinuation({ limit: 30 });
@@ -2459,6 +2461,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         pendingRuntimeWaits: (agentId) =>
           Boolean(this.#store.get(agentId)?.pendingRuntime) && this.#runtimeHandoverBusy(agentId),
         settleStaleTaskTurns: (agentId) => this.#settleStaleTaskTurnsOnce(agentId),
+        settleEndedTurnDeliveries: (agentId) => this.#settleEndedTurnDeliveriesOnce(agentId),
         signInWait: (agentId, provider) => this.signInWaits.note(agentId, provider),
         stoppedTurnBlocks: (agentId) => this.#stoppedTurnBlocks(agentId),
         waitsForStoppedTurn: (agentId) => this.#waitsForStoppedTurn(agentId),
@@ -2594,6 +2597,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#emitError(code, error, agentId, context, link, this.#retryOffer(agentId, context?.turnId)),
         emitRuntimeSnapshot: () => this.#emitRuntimeSnapshot(),
         scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
+        settleEndedTurnDeliveries: (agentId) => this.#settleEndedTurnDeliveriesOnce(agentId),
         steerAgentMessage: (recipientAgentId, deliveryId) =>
           this.#steerAgentMessage(recipientAgentId, deliveryId, false).pipe(Effect.asVoid),
         dropRefusedSession: (agentId, externalThreadId, failedTurnImages) =>
@@ -2733,6 +2737,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         folderHeld: (agentId) => this.#folderHeld(agentId),
         currentClient: (provider) => this.#providers.currentClient(provider),
         usageLimitHolds: (agentId) => !this.#usageLimits.mayDrain(agentId),
+        settleEndedTurnDeliveries: (agentId) => this.#settledEndedTurnDeliveries(agentId, true),
         settleModelMoves: () => this.#endpoints.runExclusive(() => Effect.void),
       },
     });
@@ -4955,6 +4960,74 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#settleStaleTaskTurns(agentId).pipe(
         Effect.catch((failure) => Effect.sync(() => this.#emitError("stale_task_settlement_failed", failure, agentId))),
         Effect.ensuring(Effect.sync(() => this.#settlingStaleTaskTurns.delete(agentId))),
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+      ),
+    );
+  }
+
+  #endedTurnSettlement(
+    agentId: string,
+    turnId: string,
+    retry: boolean,
+  ): { threadId: string | null; terminal: "failed" | "interrupted" } | null {
+    if (
+      this.#stopping ||
+      (!retry && this.#endedTurnSettleAttempts.has(turnId)) ||
+      this.#turn.turnStartedAt(turnId) !== null ||
+      this.#turn.isCompleting(turnId) ||
+      this.#conversation.snapshotWithTurn(agentId, turnId) !== undefined
+    )
+      return null;
+    const stored = this.#store.database.readEndedTurn(agentId, turnId);
+    if (!stored && !this.#turn.hasEnded(turnId) && !this.#unsavedTurnEnds.has(turnId)) return null;
+    if (!this.#closedTurnRunsNowhere(agentId, turnId)) return null;
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    const firstDelivery = deliveries[0]?.delivery.id;
+    if (!firstDelivery || deliveries.some(({ delivery }) => this.#boot.isOrphanedDelivery(delivery.id))) return null;
+    return {
+      threadId: stored?.threadId ?? this.#deliveryThreadId(firstDelivery),
+      terminal: stored?.status === "failed" ? "failed" : "interrupted",
+    };
+  }
+
+  readonly #settleEndedTurnDeliveries = Effect.fn("AgentService.settleEndedTurnDeliveries")(function* (
+    this: AgentService,
+    agentId: string,
+    retry: boolean,
+  ) {
+    const turnIds = yield* lifecycleStep("find running turns", () =>
+      this.#mailbox.runningTurnIdsOutsideFinishCheck(agentId),
+    );
+    for (const turnId of turnIds) {
+      const settlement = yield* lifecycleStep("find ended turn", () =>
+        this.#endedTurnSettlement(agentId, turnId, retry),
+      );
+      if (!settlement) continue;
+      logger.warn("A message stayed running after its turn ended. It ends with its turn.", { agentId, turnId });
+      this.#endedTurnSettleAttempts.add(turnId);
+      yield* this.#turn.settleOrphanedTurn(agentId, settlement.threadId, turnId, settlement.terminal);
+      const open = yield* lifecycleStep("find open deliveries", () =>
+        this.#mailbox.findDeliveriesByTurn(agentId, turnId),
+      );
+      if (open.length === 0) this.#endedTurnSettleAttempts.delete(turnId);
+    }
+  });
+
+  #settledEndedTurnDeliveries(agentId: string, retry: boolean): Effect.Effect<void> {
+    return this.#settleEndedTurnDeliveries(agentId, retry).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => this.#emitError("ended_turn_delivery_settlement_failed", failure, agentId)),
+      ),
+    );
+  }
+
+  #settleEndedTurnDeliveriesOnce(agentId: string): void {
+    if (this.#stopping || this.#settlingEndedTurnDeliveries.has(agentId)) return;
+    if (this.#mailbox.runningTurnIdsOutsideFinishCheck(agentId).length === 0) return;
+    this.#settlingEndedTurnDeliveries.add(agentId);
+    Effect.runFork(
+      this.#settledEndedTurnDeliveries(agentId, false).pipe(
+        Effect.ensuring(Effect.sync(() => this.#settlingEndedTurnDeliveries.delete(agentId))),
         Effect.forkIn(this.#scope, { startImmediately: true }),
       ),
     );
