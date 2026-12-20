@@ -699,6 +699,27 @@ async function main(): Promise<void> {
     recordCases("crashed-tool-call-stops");
     await close(crashing.tab.id);
 
+    phase("crashed-open");
+    const tabsBeforeCrashedOpen = host.listTabs().length;
+    const crashNewTab = (_event: Electron.Event, contents: Electron.WebContents) => {
+      if (contents === window?.webContents) return;
+      contents.once("dom-ready", () => contents.forcefullyCrashRenderer());
+    };
+    app.on("web-contents-created", crashNewTab);
+    const crashedOpenStarted = Date.now();
+    const crashedOpen = await call("open", { url: `${origin}/form` });
+    app.off("web-contents-created", crashNewTab);
+    measurements.crashedOpenMs = Date.now() - crashedOpenStarted;
+    assert.equal(crashedOpen.success, false, "An open whose page crashed did not fail.");
+    assert(text(crashedOpen).includes("The page crashed"), text(crashedOpen));
+    assert(measurements.crashedOpenMs < 15_000, "An open whose page crashed waited for its deadline.");
+    assert.equal(host.listTabs().length, tabsBeforeCrashedOpen, "An open whose page crashed left its tab open.");
+    const afterCrashedOpen = await call("open", { url: `${origin}/form` });
+    assert.equal(afterCrashedOpen.success, true, text(afterCrashedOpen));
+    const reopened = snapshotSchema.parse(parseBrowserToolText(text(afterCrashedOpen)));
+    recordCases("crashed-open-stops", "open-works-after-crashed-open");
+    await close(reopened.tabId);
+
     phase("busy-page-after-navigation");
     const busy = await open("/form");
     const busyStarted = Date.now();

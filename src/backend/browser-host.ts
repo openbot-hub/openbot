@@ -261,6 +261,7 @@ const DIALOG_ACTION_WAIT_MS = 10_000;
 const OPEN_REDIRECT_WAIT_MS = 5_000;
 const AGENT_OPEN_LOAD_TIMEOUT_MS = 30_000;
 const AGENT_OPEN_SETTLE_MS = 5_000;
+const AGENT_OPEN_SETTLE_LIMIT_MS = 7_000;
 const SIGN_IN_STORAGE_WRITE_TIMEOUT_MS = 5_000;
 const SIGN_IN_STORAGE_WORLD = 1_021;
 const SERVICE_WORKER_CLEAR_WAIT_MS = 10_000;
@@ -3025,29 +3026,43 @@ export class BrowserHost {
           "ready",
         );
         this.#controls.updateTab(params, tab.id);
-        yield* this.#enqueue(tab.id, (current) =>
-          current.engine.settle(AGENT_OPEN_SETTLE_MS, startedAt).pipe(Effect.ignore),
-        ).pipe(Effect.ignore);
-        let read = yield* Effect.result(this.#finalStepsSnapshot(params, tab.id));
-        for (
-          let again = 0;
-          again < OPEN_REDIRECT_READS &&
-          Result.isFailure(read) &&
-          read.failure.cause instanceof Error &&
-          read.failure.cause.message === SNAPSHOT_NAVIGATED_MESSAGE;
-          again += 1
-        ) {
-          const contents = this.#tabs.get(tab.id)?.contents;
-          if (contents?.isLoadingMainFrame())
-            yield* waitForLoading(contents, OPEN_REDIRECT_WAIT_MS).pipe(Effect.ignore);
-          read = yield* Effect.result(this.#finalStepsSnapshot(params, tab.id));
-        }
-        if (Result.isSuccess(read)) return snapshotTextResult(this.#snapshotReader(params), read.success);
-        const error = read.failure.cause;
-        return textResult({
-          tab,
-          snapshotError: redactText(error instanceof Error ? error.message : String(error)),
-        });
+        if ((this.#tabs.get(tab.id)?.crashes ?? 0) > 0) return yield* this.#crashedOpenFailure(tab.id, args.url);
+        const opened = yield* Effect.raceFirst(
+          Effect.gen({ self: this }, function* () {
+            yield* this.#enqueue(tab.id, (current, keepQueueBlocked) =>
+              boundEngineOperation(
+                current,
+                current.engine.settle(AGENT_OPEN_SETTLE_MS, startedAt),
+                AGENT_OPEN_SETTLE_LIMIT_MS,
+                "Browser action timed out.",
+                keepQueueBlocked,
+              ).pipe(Effect.ignore),
+            ).pipe(Effect.ignore);
+            let read = yield* Effect.result(this.#finalStepsSnapshot(params, tab.id));
+            for (
+              let again = 0;
+              again < OPEN_REDIRECT_READS &&
+              Result.isFailure(read) &&
+              read.failure.cause instanceof Error &&
+              read.failure.cause.message === SNAPSHOT_NAVIGATED_MESSAGE;
+              again += 1
+            ) {
+              const contents = this.#tabs.get(tab.id)?.contents;
+              if (contents?.isLoadingMainFrame())
+                yield* waitForLoading(contents, OPEN_REDIRECT_WAIT_MS).pipe(Effect.ignore);
+              read = yield* Effect.result(this.#finalStepsSnapshot(params, tab.id));
+            }
+            if (Result.isSuccess(read)) return snapshotTextResult(this.#snapshotReader(params), read.success);
+            const error = read.failure.cause;
+            return textResult({
+              tab,
+              snapshotError: redactText(error instanceof Error ? error.message : String(error)),
+            });
+          }),
+          this.#rendererGone(tab.id).pipe(Effect.as(null)),
+        );
+        if (opened === null) return yield* this.#crashedOpenFailure(tab.id, args.url);
+        return opened;
       }),
     list_tabs: (_call, params) => browserSync(() => textResult(this.#toolTabs(params))),
     status: (_call, params) =>
@@ -5210,6 +5225,15 @@ export class BrowserHost {
       this.#attachedView = null;
       this.#attachedViewShown = false;
     }
+  }
+
+  #crashedOpenFailure(tabId: string, url: string): Effect.Effect<never, BrowserOperationError> {
+    return Effect.gen({ self: this }, function* () {
+      yield* this.close(tabId).pipe(Effect.ignore);
+      return yield* browserFailure(
+        new Error(sourceText("error.backend.browserOpenFailed", { url, reason: BROWSER_PAGE_CRASH_KEPT })),
+      );
+    });
   }
 
   #rendererGone(tabId: string): Effect.Effect<BrowserStepOutcome> {
