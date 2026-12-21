@@ -46,16 +46,19 @@ export interface ClientComputer {
 }
 
 const SHARING_STEPS =
-  "in the OpenBot desktop app on the computer to share, open the server that runs you, then Server settings > General > Your computer, and turn on Share this computer with agents. The desktop app and this server must be version 0.90.0 or later. The web app and the phone app do not have this switch.";
+  "in the OpenBot desktop app on that computer, open the server that runs you, then Server settings > General > Your computer, and make sure that Share this computer with agents is on. The desktop app and this server must be version 0.90.0 or later. The web app and the phone app do not have this switch.";
 
-const NOT_SHARED = `The person who sent this message does not share a computer with this server now. Tell the person: ${SHARING_STEPS} Do not try another way to reach their computer.`;
+const NOT_REACHABLE = `This server cannot reach a computer of the person who sent this message now. Sharing can be off for this server, or the computer can be offline or have OpenBot closed. Tell the person: ${SHARING_STEPS} If it is already on, they can try again in a minute. Do not try another way to reach their computer.`;
+
+const NOT_PERSON_TURN =
+  "This turn cannot use the person's computer, and sharing is not the cause. A shared computer works only in a turn whose messages all come from the one person who shares it, and this turn did not come only from that person (for example, it also holds a message from another agent, a routine or another person). Tell the person to send the request again in their own message. Do not try another way to reach their computer.";
 
 const TYPED_HERE =
   "The person typed this message in OpenBot on the computer that runs you, so you already run on their computer. Use your own shell, files and browser for it. They do not need to share this computer.";
 
 const FAILURES: Record<ClientComputerFailureCode, string> = {
   denied: "The person denied this action on their computer. Do not try it again in another way; tell the person.",
-  "not-shared": NOT_SHARED,
+  "not-shared": NOT_REACHABLE,
   "not-found": "The file or folder does not exist on the person's computer.",
   timeout: "The person's computer sent no answer in time. The person may not have answered the approval request.",
   failed: "The action failed on the person's computer.",
@@ -70,8 +73,8 @@ function failure(text: string): DynamicToolResult {
   return { success: false, contentItems: [{ type: "inputText", text }] };
 }
 
-function computerRequester(requesters: readonly string[]): string | null {
-  return requesters.length === 1 ? (requesters[0] ?? null) : null;
+function personTurn(requesters: readonly string[] | null): requesters is readonly string[] {
+  return requesters !== null && requesters.length <= 1;
 }
 
 function optionalText(value: unknown): string | null {
@@ -228,16 +231,18 @@ export function userComputerTurnNote(computers: readonly ClientComputerInfo[]): 
 
 export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   computer: ClientComputer | null,
-  requesters: readonly string[],
+  requesters: readonly string[] | null,
   agent: { id: string; name: string },
   args: unknown,
   typedHere = false,
 ) {
-  const memberId = computerRequester(requesters);
-  const computers = computer && memberId ? computer.computers(memberId) : [];
+  if (!computer) return failure(NOT_REACHABLE);
+  if (!personTurn(requesters)) return failure(NOT_PERSON_TURN);
+  const [memberId] = requesters;
+  const computers = memberId === undefined ? [] : computer.computers(memberId);
   const namesComputer = isRecord(args) && optionalText(args.machine) !== null;
   if (typedHere && computers.length === 0 && !namesComputer) return failure(TYPED_HERE);
-  if (!computer || !memberId || computers.length === 0) return failure(NOT_SHARED);
+  if (memberId === undefined || computers.length === 0) return failure(NOT_REACHABLE);
   if (isRecord(args) && args.action === "list_machines")
     return { success: true, contentItems: [{ type: "inputText", text: machinesText(computers) }] };
   const command = userComputerCommand(args);
