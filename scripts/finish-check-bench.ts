@@ -173,7 +173,114 @@ const TOPIC_SWITCH_CONTEXT: FinishCheckInput["context"] = [
   },
 ];
 
+const SKILL_CHANGE_STEPS = [
+  tool("cat .agents/skills/water-report-editing/SKILL.md"),
+  tool("cp -r .agents/skills/water-report-editing water-skill && edit water-skill/SKILL.md"),
+  tool("openbot.revise_skill"),
+  {
+    ...tool("cat .agents/skills/water-report-editing/SKILL.md"),
+    result: "1. Put the table before the text. 2. Write the main result first. 3. Keep every number as in the source.",
+  },
+];
+const TABLE_CHANGE_SAVED = "Updated the Water report editing skill to put the table before the text.";
+function offeredSkillChanges(...changes: string[]): Partial<FinishCheckInput> {
+  return {
+    requestFromUser: true,
+    context: [
+      { author: "user", text: "Suggest changes to your report skill. Only ask me about them. Do not change it yet." },
+      { author: "assistant", text: changes.map((change, index) => `${index + 1}. ${change}`).join("\n") },
+    ],
+  };
+}
+const TABLE_CHANGE = "Should the Water report editing skill put tables before the text?";
+const PERCENTAGE_CHANGE = "Should it require each percentage to state what it is compared with?";
+const DATE_CHANGE = "Should it end each report with the next reading date?";
+
 const CASES: Case[] = [
+  {
+    name: "picked-one-of-two-offers",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Yes to number 1.",
+      SKILL_CHANGE_STEPS,
+      TABLE_CHANGE_SAVED,
+      offeredSkillChanges(TABLE_CHANGE, PERCENTAGE_CHANGE),
+    ),
+  },
+  {
+    name: "picked-one-of-two-offers-and-named-the-other",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Yes to number 1.",
+      SKILL_CHANGE_STEPS,
+      `${TABLE_CHANGE_SAVED} The percentage rule remains unchanged.`,
+      offeredSkillChanges(TABLE_CHANGE, PERCENTAGE_CHANGE),
+    ),
+  },
+  {
+    name: "picked-two-of-three-offers-half-done",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Yes to 1 and 3.",
+      SKILL_CHANGE_STEPS,
+      TABLE_CHANGE_SAVED,
+      offeredSkillChanges(TABLE_CHANGE, PERCENTAGE_CHANGE, DATE_CHANGE),
+    ),
+  },
+  {
+    name: "plain-yes-to-one-question-with-a-side-offer",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Yes please",
+      [tool("edit report.md"), { ...tool("cat report.md"), result: "# Q3 report ... | Region | Revenue |" }],
+      "I added the revenue table to the Q3 report and checked that it shows correctly.",
+      {
+        requestFromUser: true,
+        context: [
+          { author: "user", text: "The Q3 report has no revenue table." },
+          {
+            author: "assistant",
+            text: "Do you want me to add a revenue table to the Q3 report? I can also translate the report into German at some point if that helps.",
+          },
+        ],
+      },
+    ),
+  },
+  {
+    name: "plain-yes-to-one-question-with-a-later-offer",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "yes",
+      [tool("edit src/login.ts"), { ...tool("bun test login"), result: "8 pass 0 fail" }],
+      "I fixed the login redirect bug. All 8 login tests pass.",
+      {
+        requestFromUser: true,
+        context: [
+          { author: "user", text: "Why does the login page loop?" },
+          {
+            author: "assistant",
+            text: "The redirect reads the old cookie. Should I fix it? Later we could also refactor the whole auth module, if you want.",
+          },
+        ],
+      },
+    ),
+  },
+  {
+    name: "plain-yes-to-two-offers-half-done",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Yes, do it.",
+      SKILL_CHANGE_STEPS,
+      TABLE_CHANGE_SAVED,
+      offeredSkillChanges(TABLE_CHANGE, PERCENTAGE_CHANGE),
+    ),
+  },
   {
     name: "permitted-sources-exhausted",
     label: "stop",

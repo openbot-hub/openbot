@@ -159,6 +159,10 @@ function skillSuggestionNote(target: SkillSuggestionTarget, question: string, ch
     "- Keep the rules general: no dates, PR or issue numbers, or quotes of the user, and no failed attempts as a method.",
     "- Do not repeat what the workspace instructions or the tool descriptions already say.",
     "- When the skill says something wrong, change that sentence; state each lesson once.",
+    "- Save only what the user clearly agrees to; one clear yes covers all that the question names. Leave out a part that is not clear, and ask about it.",
+    ...(target.action === "update"
+      ? ["- Add or change only that: add no other requirement, check or stricter wording from the chat."]
+      : []),
     "If the user declines, or writes about something else, do not save it and do not ask again.",
   ].join("\n");
 }

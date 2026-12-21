@@ -72,7 +72,8 @@ export function skillWriterPrompt(
     "- Write for the agent, in the imperative, in concise Markdown.",
     ...(current
       ? [
-          "- Keep each part of the current text that the chat does not show is wrong. When it says something wrong, change that sentence; state each lesson once. Do not add a history of changes.",
+          "- Add or change only what the lesson says. Use the chat and the work steps only to understand it: add no other requirement, check or stricter wording from them.",
+          "- Keep each part of the current text that the lesson does not show is wrong. When it says something wrong, change that sentence; state each lesson once. Do not add a history of changes.",
         ]
       : []),
     "- The description says in one or two sentences what the skill does and when to use it.",

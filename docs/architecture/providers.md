@@ -452,7 +452,7 @@ After the review commits its memory changes, a second profile-client generation 
 writes the skill (`agent/skill-learning.ts`, after the Hermes skill review): the procedure first,
 pitfalls on their steps, general rules only, in the user's language. It reads the lesson, the
 redacted reviewed chat and its work steps, and for an update the current description and
-instructions; it keeps every part that the chat does not show is wrong. It answers
+instructions; it keeps every part that the lesson does not show is wrong. It answers
 `{description, instructions}` as JSON, at most 500 and 12,000 characters. Main's
 `localSkillLearner` saves it in the local library: a new skill gets a YAML-safe `SKILL.md`, and an
 update keeps the other files and frontmatter keys of the current revision, at that revision. The new
@@ -462,6 +462,13 @@ review reads it as an earlier skill line, so it does not save the same lesson ag
 does not rewrite a skill whose text the redaction changes. When that is the case, when no
 profile-client slot is free, or when the writer, the save or the install fails, the review shows
 the question instead, so the lesson is not lost.
+
+A lesson comes only from what the user said or from what the work steps show worked. A note of another
+agent (the transcript names it "Another agent") is not a lesson unless the user accepts it, and a mixed
+lesson keeps only its supported part. An update adds or changes only what the lesson says, because the
+writer also reads the whole chat and would copy other notes from it as rules. A new skill still takes its
+procedure from the chat. These limits are prompt text: `revisionKeepsSkill` finds only text that a
+revision drops, not a rule that it adds.
 
 The answer's optional `skill` field is decoded apart from the operations, so a bad suggestion is
 dropped and the memory changes still apply. The review also drops an update of a skill that is not
@@ -506,13 +513,14 @@ later message gets no note. Dismiss and undo use the local dismissals of Marketp
 When skill learning is Automatic, an agent can also fix one of its local skills in the turn, without
 a question first. This follows the skill patch of Hermes Agent: the developer instructions
 (`skillRevision`) tell the agent to revise a `local-skill-` skill when the user corrects how it
-follows that skill, or when a step fails and it finds the fix, and to change only that step. Not for
-a one-time preference. Ask first and Off leave the line out, and they also replace the general skill
-line ("Keep reusable procedures in skills") with one that tells the agent to save a skill only when
-the user asks or agrees to a skill question. So in these modes the agent does not save a skill that
-nobody asked for. The `create_skill` and `revise_skill` tools stay, so a request from the user still
-works. The line is not in `tools/agent-context/budget.json`, because that fixture has no setting; the
-fixture measures the Ask first and Off line, which has the same length as the general line of Automatic.
+follows that skill, or when a step fails and it finds the fix, and to change only that step. It
+changes what a rule requires only when the user clearly decided it. Not for a one-time preference.
+Ask first and Off leave the line out, and they also replace the general skill line ("Keep reusable
+procedures in skills") with one that tells the agent to save a skill only when the user asks or
+agrees to a skill question. So in these modes the agent does not save a skill that nobody asked for.
+The `create_skill` and `revise_skill` tools stay, so a request from the user still works. The line
+is not in `tools/agent-context/budget.json`, because that fixture has no setting; the fixture
+measures the Ask first and Off line, which has the same length as the general line of Automatic.
 
 `revise_skill` publishes the next revision and installs it for the calling agent when that agent has
 the skill (`installedRevision` is not null), so the chat shows one "Revised skill" line. Other agents

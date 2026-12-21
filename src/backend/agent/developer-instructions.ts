@@ -766,7 +766,7 @@ function memoryInstructions(
   options: Pick<DeveloperInstructionOptions, "memoryReview" | "skillRevision">,
 ): string[] {
   const skills = options.skillRevision
-    ? "Keep reusable procedures in skills, with generic steps and no personal data; confirm before you uninstall a shared skill. When the user corrects how you follow one of your local skills (id local-skill-…), or you fix a failed step of one, revise it in the same turn with openbot.revise_skill: change only that step, keep it generic, and tell the user in one sentence. Not for a one-time preference; to undo, publish the revision before."
+    ? "Keep reusable procedures in skills: generic steps, no personal data; confirm before uninstalling a shared skill. When the user corrects how you follow one of your local skills (id local-skill-…), or you fix a failed step of one, revise it now with openbot.revise_skill: change only that step, and a requirement only if the user clearly decided it; tell the user briefly. Not for one-time preferences; to undo, publish the revision before."
     : "Save skills only if the user asks or agrees; generic steps, no private data; confirm before you uninstall a shared skill.";
   if (choice === "hindsight" || choice === "mem0") {
     const name = AGENT_MEMORY_APP_NAMES[choice];

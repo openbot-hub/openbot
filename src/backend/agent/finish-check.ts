@@ -439,6 +439,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     'When the request names a number of items or asks for all or each of a list, compare that number with the items that the agent finished. Fewer is "continue". When the agent stops after a part, such as a batch, and asks whether to go on with work that the request already asked for, choose "continue", not "user".',
+    ...(input.context.length > 0
+      ? [
+          'When the agent offered several choices and the user picked or approved only some of them, such as "yes to number 1", the request is only the picked choices. The user did not approve the others: they are not missing work, also when the answer does not mention them. Do not tell the agent to do them. First write in "picked" the text of each choice that the user picked, and judge only those. Check each picked choice as usual. A plain "yes" picks everything that the agent asked to do now, not a side offer for later, such as "I can also" or "later we could".',
+        ]
+      : []),
     ...(routineChanged
       ? [
           `When the request asks for work at a later time or on a repeat, such as a reminder, a check at a time, or a daily task, a tool step whose result starts with "${ACTIVE_ROUTINE}" does that work: OpenBot runs the routine at its time. That part of the request is done. Do not tell the agent to do that work now, to check the routine again, or to move its time by a few minutes. A part of the request that is for now is still checked.`,
@@ -481,7 +486,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     "",
-    `JSON shape: {"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false}`,
+    `JSON shape: {${input.context.length > 0 ? '"picked":null|["the text of each offered choice that the user picked"],' : ""}"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false}`,
     'For "continue", set "otherSubject" to true when the missing work is on an earlier topic of the chat than the newest chat messages, the request does not name that earlier topic, and the agent did the request on the topic of the newest chat messages. Else set it to false.',
   ].join("\n");
 }
