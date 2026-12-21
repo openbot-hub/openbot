@@ -24,40 +24,55 @@ function setup(request: AcpRequest, peer: AcpPeer, sessionId: string): void {
   });
 }
 
-function answerWhenReleased(text: string, answer: () => void): void {
+const cancels = new Map<string, () => void>();
+
+function answerWhenReleased(sessionId: string, text: string, answer: (stopReason: string) => void): void {
   if (!text.includes("hold")) {
-    answer();
+    answer("end_turn");
     return;
   }
   const timer = setInterval(() => {
     if (!existsSync(join(control, "go"))) return;
-    clearInterval(timer);
-    answer();
+    finish("end_turn");
   }, 20);
+  const finish = (stopReason: string) => {
+    clearInterval(timer);
+    cancels.delete(sessionId);
+    answer(stopReason);
+  };
+  cancels.set(sessionId, () => finish("cancelled"));
 }
 
 let sessions = 0;
-serveFakeAcpAgent({
-  initialize: (request, peer) =>
-    peer.reply(request, {
-      protocolVersion: 1,
-      agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } },
-      authMethods: [],
-    }),
-  "session/new": (request, peer) => {
-    sessions += 1;
-    setup(request, peer, `${provider}-${process.pid}-${sessions}`);
+serveFakeAcpAgent(
+  {
+    initialize: (request, peer) =>
+      peer.reply(request, {
+        protocolVersion: 1,
+        agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } },
+        authMethods: [],
+      }),
+    "session/new": (request, peer) => {
+      sessions += 1;
+      setup(request, peer, `${provider}-${process.pid}-${sessions}`);
+    },
+    "session/resume": (request, peer) => setup(request, peer, request.params.sessionId ?? ""),
+    "session/load": (request, peer) => setup(request, peer, request.params.sessionId ?? ""),
+    "session/list": (request, peer) => peer.reply(request, { sessions: [] }),
+    "session/prompt": (request, peer) => {
+      const sessionId = request.params.sessionId ?? "";
+      const text = promptText(request).slice(-300);
+      logEntry({ event: "prompt", provider, model: flavor.model, text });
+      answerWhenReleased(sessionId, text, (stopReason) => {
+        logEntry({ event: "prompt-end", provider, stopReason });
+        if (stopReason === "end_turn") peer.say(sessionId, "Done.");
+        peer.reply(request, { stopReason });
+      });
+    },
   },
-  "session/resume": (request, peer) => setup(request, peer, request.params.sessionId ?? ""),
-  "session/load": (request, peer) => setup(request, peer, request.params.sessionId ?? ""),
-  "session/list": (request, peer) => peer.reply(request, { sessions: [] }),
-  "session/prompt": (request, peer) => {
-    const sessionId = request.params.sessionId ?? "";
-    const text = promptText(request).slice(-300);
-    logEntry({ event: "prompt", provider, model: flavor.model, text });
-    answerWhenReleased(text, () => {
-      peer.say(sessionId, "Done.");
-      peer.reply(request, { stopReason: "end_turn" });
-    });
+  {
+    onNotification: (method, params) => {
+      if (method === "session/cancel") cancels.get(params.sessionId ?? "")?.();
+    },
   },
-});
+);
