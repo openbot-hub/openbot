@@ -62,7 +62,7 @@ const firstChatSchema: z.ZodType<FirstChat> = z.discriminatedUnion("action", [
     answers: z.object({
       name: z.string(),
       experience: z.enum(["new", "familiar", "expert"]).optional(),
-      focus: z.enum(["email", "research", "writing", "coding"]).optional(),
+      focus: z.enum(["daily", "email", "research", "writing", "coding"]).optional(),
       task: z.string(),
       applied: z.boolean(),
       specialists: z.array(

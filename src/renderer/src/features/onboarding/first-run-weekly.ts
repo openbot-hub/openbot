@@ -4,6 +4,12 @@ import type { FirstRunAnswers, OnboardingFocus } from "./first-run-profile";
 
 function weeklyTopics(t: AppTranslate, focus: OnboardingFocus) {
   switch (focus) {
+    case "daily":
+      return {
+        question: t("onboarding.chat.daily.weekly"),
+        topics: [t("onboarding.chat.daily.week"), t("onboarding.chat.daily.meals"), t("onboarding.chat.daily.weekend")],
+        instruction: (topic: string) => t("onboarding.chat.daily.instruction", { topic }),
+      };
     case "research":
       return {
         question: t("onboarding.chat.research.weekly"),

@@ -39,10 +39,7 @@ export function createFirstRunSuggestions(
     const id = provider();
     return id ? sourceNames[id] : "";
   };
-  const enabled = () => Boolean(provider());
-  const candidates = createMemo(() =>
-    enabled() ? suggestedSpecialists(state.summary ?? null, focus(), t, format) : [],
-  );
+  const candidates = createMemo(() => suggestedSpecialists(state.summary ?? null, focus(), t, format));
   const selected = createMemo(() => candidates().filter((item) => state.choices.includes(item.role)));
   const names = () => format.list(selected().map((item) => item.specialist.name));
   const title = () => t("onboarding.history.question");
@@ -113,7 +110,6 @@ export function createFirstRunSuggestions(
   };
 
   return {
-    enabled,
     retry: () => load(provider()),
     selected,
     title,

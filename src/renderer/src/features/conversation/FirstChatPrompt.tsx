@@ -108,9 +108,11 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
         run: () => view.props.onSelectAgent(specialist.id, MAIN_THREAD_ID),
       });
     }
-    if (applied && focus === "email" && serverHasEmail(view.props.server) && usage.emailEnabled()) {
-      priority.push({
+    const inbox: FirstChatChoice[] = [];
+    if (focus === "email" && serverHasEmail(view.props.server) && usage.emailEnabled()) {
+      inbox.push({
         label: t("agent.dock.openPage", { title: t("app.rail.email") }),
+        description: t("onboarding.chat.email.connect"),
         run: pages.openEmail,
       });
     } else if (applied && focus === "writing" && view.agentReady()) {
@@ -124,8 +126,9 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
     const starter = goal && !task ? draft(goal.starter) : draft(t("onboarding.chat.planTask"), task);
     const example = goal && !task ? draft(goal.example) : draft(t("onboarding.chat.followUp"), task);
     const showExample = !task && experience === "new";
-    if (weekly && !task) priority.push({ label: t("onboarding.chat.weekly.once"), draft: weekly.instruction });
-    else if (!weekly) options.push(showExample ? example : starter);
+    const tryOnce = weekly && !task && focus !== "email";
+    if (tryOnce) priority.push({ label: t("onboarding.chat.weekly.once"), draft: weekly.instruction });
+    else if (!weekly || !task) options.push(showExample ? example : starter);
     if (pinned.library && view.agentReady()) {
       options.push({ label: t("composer.add.files"), run: view.openAttachmentPicker });
     } else if (pinned.crm && serverCanAdminister(view.props.server, CRM_CAPABILITY) && usage.crmEnabled()) {
@@ -151,10 +154,10 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
     if (
       task &&
       task !== install?.label &&
-      ![...priority, ...specialists, ...options].some((choice) => choice.label === task)
+      ![...inbox, ...priority, ...specialists, ...options].some((choice) => choice.label === task)
     )
       priority.unshift(draft(task));
-    const actions = [...review, ...priority, ...specialists];
+    const actions = [...inbox, ...review, ...priority, ...specialists];
     if (actions.length < 3) actions.push(...options.slice(0, 3 - actions.length));
     if (install) actions.push(install);
     return actions;

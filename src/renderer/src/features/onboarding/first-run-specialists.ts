@@ -115,6 +115,7 @@ const roles = {
 >;
 
 const startingRoles = {
+  daily: ["plan", "research", "write"],
   coding: ["build", "debug", "review"],
   writing: ["write", "research", "language"],
   email: ["inbox", "plan", "write"],

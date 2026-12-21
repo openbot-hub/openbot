@@ -21,21 +21,8 @@ import { agentsPort } from "../agents/agents-port";
 import { agentInstructionsCalls } from "../conversation/agent-folders-port";
 import { firstRunPortrait } from "./first-run-portrait";
 import { type FirstRunAnswers, firstRunTasks } from "./first-run-profile";
-import { type FirstRunSpecialist, isSuggestedSpecialist } from "./first-run-specialists";
+import { isSuggestedSpecialist } from "./first-run-specialists";
 import { FREE_PROVIDER } from "./onboarding-provider-rows";
-
-const SPECIALISTS = {
-  research: {
-    name: "Scout",
-    avatarSeed: "scout",
-    avatarHue: 150,
-  },
-  coding: {
-    name: "Forge",
-    avatarSeed: "forge",
-    avatarHue: 215,
-  },
-} as const;
 
 export const GUIDE_NAME = "OpenBot";
 const GUIDE_SEED = avatarSeedForFace("openbot", { shape: "carre", expression: "neutre" }, "plush");
@@ -116,11 +103,7 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
   }
 
   function setupAgent(item: ClientAgentSummary) {
-    if (item.setupGuide) return true;
-    if (isSuggestedSpecialist(item.name, item.avatarSeed)) return true;
-    return Object.values(SPECIALISTS).some(
-      (specialist) => item.name === specialist.name && item.avatarSeed === specialist.avatarSeed,
-    );
+    return item.setupGuide || isSuggestedSpecialist(item.name, item.avatarSeed);
   }
 
   async function availableModel(provider: AgentProviderId) {
@@ -144,6 +127,13 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
     if (current()) await api.updateAgent({ agentId: agent.id, provider, model: next }, serverId);
   }
 
+  function weeklyStart(answers: FirstRunAnswers | undefined) {
+    if (!answers?.weekly) return;
+    return !answers.task && answers.focus === "email"
+      ? t("onboarding.chat.email.ready")
+      : t("onboarding.chat.weekly.ready");
+  }
+
   function create(input: CreateAgentInput) {
     if (!current()) throw new Error(t("onboarding.error.finish"));
     return api.createAgent(input, serverId);
@@ -165,7 +155,7 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
     if (guideId && !guide) throw new Error(t("onboarding.error.finish"));
     guideId = guide?.id ?? guideId;
     if (!guide) {
-      const start = answers?.weekly ? t("onboarding.chat.weekly.ready") : answers?.task ? undefined : task?.start;
+      const start = weeklyStart(answers) ?? (answers?.task ? undefined : task?.start);
       guide = await create({
         ...choice,
         ...(ownComputer ? { setupGuide: true } : {}),
@@ -197,12 +187,8 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
       if (file.text !== text && (!file.text || writtenBySetup(file.text))) await files.save(agentId, text, file.text);
     }
     if (!current()) return;
-    const selected: FirstRunSpecialist[] = [...(answers?.specialists ?? [])];
-    if (!selected.length && answers?.applied && task && (task.focus === "research" || task.focus === "coding")) {
-      selected.push({ ...SPECIALISTS[task.focus], description: task.label, intro: task.start });
-    }
     const specialistIds: string[] = [];
-    for (const specialist of selected) {
+    for (const specialist of answers?.specialists ?? []) {
       if (!current()) return;
       const { name, avatarSeed, avatarHue, description, intro, instruction } = specialist;
       const savedId = specialists.get(name);

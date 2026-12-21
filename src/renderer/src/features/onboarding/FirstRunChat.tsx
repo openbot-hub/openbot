@@ -1,8 +1,7 @@
 import { OPENBOT_MARK } from "@norbert_bodziony/bloub/openbot/appearance";
 import { PlatformLogo, ProviderLogo } from "@openbot/brand";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { type AgentProviderId, SETUP_HISTORY_PROVIDERS } from "@openbot/contracts/ipc";
-import { isOneOf } from "@openbot/contracts/runtime-values";
+import type { AgentProviderId } from "@openbot/contracts/ipc";
 import {
   ArrowRight,
   Bell,
@@ -27,8 +26,10 @@ import {
   GitCommitHorizontal,
   GitPullRequest,
   Globe2,
+  IconButton,
   Inbox,
   Input,
+  ListChecks,
   Mail,
   MessageCircle,
   MessagesSquare,
@@ -36,12 +37,12 @@ import {
   MousePointer2,
   Pencil,
   PencilLine,
-  Pin,
   Progress,
   Reply,
   Search,
   Sparkles,
   Spinner,
+  Sun,
   UsersRound,
 } from "@openbot/ui";
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
@@ -123,12 +124,9 @@ function savedPlace(draft: FirstRunDraft | undefined): SavedPlace | undefined {
     : undefined;
 }
 
-function continuedPlace(
-  place: SavedPlace | undefined,
-  shown: { agents: boolean; computer: boolean; notify: boolean },
-): SavedPlace {
+function continuedPlace(place: SavedPlace | undefined, shown: { computer: boolean; notify: boolean }): SavedPlace {
   if (!place) return { step: "work" };
-  if (place.step === "agents" || place.step === "done") return { step: shown.agents ? "agents" : "done" };
+  if (place.step === "agents" || place.step === "done") return { step: "agents" };
   if (place.step === "computer" && !shown.computer) return { step: "tools" };
   if (place.step === "notify" && !shown.notify) return { step: "phone" };
   return place;
@@ -178,18 +176,16 @@ export function FirstRunChat(props: FirstRunChatProps) {
   const { t, format } = useText();
   const saved = untrack(() => props.draft);
   let continueAt = savedPlace(saved);
-  const placeAfterPlan = (agents: boolean) => {
+  const placeAfterPlan = () => {
     const place = continuedPlace(continueAt, {
-      agents,
       computer: props.computer === true,
       notify: props.onNotifications !== undefined,
     });
     continueAt = undefined;
     return place;
   };
-  const historyAvailable = () => isOneOf(SETUP_HISTORY_PROVIDERS, props.historyProvider);
   const [state, setState] = createStore<ChatState>({
-    ...untrack((): SavedPlace => (props.plan ? { step: "plan" } : placeAfterPlan(historyAvailable()))),
+    ...untrack((): SavedPlace => (props.plan ? { step: "plan" } : placeAfterPlan())),
     picks: { ...saved?.picks },
     pages: [...(saved?.pages ?? [])],
     name: saved?.name || untrack(() => props.initialName),
@@ -198,7 +194,11 @@ export function FirstRunChat(props: FirstRunChatProps) {
     typing: false,
   });
   const interview = createMemo(() =>
-    firstRunQuestions(t, state.picks.work, { crm: props.crmAvailable, routines: props.routinesAvailable }),
+    firstRunQuestions(t, state.picks.work, {
+      crm: props.crmAvailable,
+      email: props.emailAvailable,
+      routines: props.routinesAvailable,
+    }),
   );
   const pick = (step: PickStep) => pickLabel(interview()[step]?.[0]?.options ?? [], state.picks[step]);
   const chosenPages = () => interview().pages.filter(({ page }) => state.pages.includes(page));
@@ -234,13 +234,8 @@ export function FirstRunChat(props: FirstRunChatProps) {
   const skipDisabled = () => busy() || answerPending();
   const offer = () => {
     const choice = selected();
-    if (choice?.focus === "research" || choice?.focus === "coding") {
-      if (suggestions.enabled() && !state.applied) return;
-      if (suggestions.selected().length) return;
-    }
-    if (choice?.focus === "email" && !props.emailAvailable) return;
-    if (choice?.focus === "writing" && (!voice.bytes() || pendingVoice())) return;
-    return choice;
+    if (choice?.focus === "email") return props.emailAvailable ? choice : undefined;
+    if (choice?.focus === "writing") return voice.bytes() && !pendingVoice() ? choice : undefined;
   };
   const readyMessage = () => {
     if (writing() && voice.ready()) return t("onboarding.chat.writing.confirmation");
@@ -298,7 +293,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
     if ((wantsSchedule() || state.step === "topic") && interview().weekly) steps.push("topic");
     if (props.onNotifications) steps.push("notify");
     steps.push("phone");
-    if (suggestions.enabled()) steps.push("agents");
+    steps.push("agents");
     return steps;
   });
   const step = () => {
@@ -329,9 +324,11 @@ export function FirstRunChat(props: FirstRunChatProps) {
     }
     if (state.step === "topic") {
       const weekly = interview().weekly;
-      if (label === weekly?.skip) return <Pin />;
+      if (label === weekly?.skip) return <Clock3 />;
       const index = weekly?.options.findIndex((option) => option.label === label);
       switch (selected()?.focus) {
+        case "daily":
+          return index === 0 ? <CalendarDays /> : index === 1 ? <ListChecks /> : <Sun />;
         case "email":
           return index === 0 ? <Inbox /> : index === 1 ? <Reply /> : <CalendarDays />;
         case "writing":
@@ -354,6 +351,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
       return <MessageCircle />;
     }
     const focus = interview().task(label)?.focus;
+    if (focus === "daily") return <CalendarDays />;
     if (focus === "email") return <Mail />;
     if (focus === "research") return <Search />;
     if (focus === "writing") return <PencilLine />;
@@ -479,7 +477,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
 
   createEffect(connected, (ready) => {
     if (!ready) return;
-    const place = untrack(() => placeAfterPlan(historyAvailable()));
+    const place = untrack(() => placeAfterPlan());
     setState((draft) => {
       advance(draft, place.step);
       draft.detail = place.detail;
@@ -570,7 +568,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
     if (!plan || busy()) return;
     const choice = interview().planChoice(value);
     const saved = selection("plan", value);
-    const place: SavedPlace = choice === "free" ? placeAfterPlan(false) : { step: "connect" };
+    const place: SavedPlace = choice === "free" ? placeAfterPlan() : { step: "connect" };
     props.onClearError?.();
     setState((draft) => {
       draft.picks.plan = saved;
@@ -680,9 +678,11 @@ export function FirstRunChat(props: FirstRunChatProps) {
       </div>
       <section class="setup-chat">
         <header class="setup-bar">
-          <Button
-            size="sm"
-            variant="ghost"
+          <IconButton
+            class="setup-back"
+            size="icon"
+            variant="secondary"
+            label={t("common.back")}
             disabled={busy()}
             onClick={() => {
               if (state.step === firstStep() || phoneSetup()) back();
@@ -690,11 +690,16 @@ export function FirstRunChat(props: FirstRunChatProps) {
             }}
           >
             <ChevronLeft />
-            {t("common.back")}
-          </Button>
+          </IconButton>
           <FirstRunProgress position={step() + 1} total={allSteps().length} />
           <Show when={state.step !== "done" && state.step !== "agents" && !phoneSetup()}>
-            <Button size="sm" variant="ghost" disabled={skipDisabled()} onClick={() => props.onFinish()}>
+            <Button
+              class="setup-skip"
+              size="sm"
+              variant="ghost"
+              disabled={skipDisabled()}
+              onClick={() => props.onFinish()}
+            >
               {t("onboarding.chat.skip")}
             </Button>
           </Show>

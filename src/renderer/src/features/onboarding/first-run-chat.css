@@ -46,25 +46,26 @@
 
 .setup-meet .setup-bar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
-  padding: var(--openbot-space-6);
+  gap: var(--openbot-space-3);
+  width: min(100% - 2 * var(--setup-gutter), 480px);
+  min-height: var(--openbot-control-lg);
+  margin-block: var(--openbot-space-6);
+  margin-inline: auto;
 }
 
-.setup-meet .setup-bar .ui-button {
-  justify-self: start;
-  max-width: 100%;
-  height: auto;
-  min-height: var(--openbot-control-sm);
-  white-space: normal;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
-  color: var(--openbot-text-secondary);
+.setup-meet .setup-back {
+  border-radius: var(--openbot-radius-pill);
   -webkit-app-region: no-drag;
 }
 
-.setup-meet .setup-bar .ui-button:last-child {
+.setup-meet .setup-skip {
   justify-self: end;
+  margin-inline-end: calc(-1 * var(--openbot-space-3));
+  border-radius: var(--openbot-radius-pill);
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
 }
 
 .setup-meet .setup-bar .onboarding-progress {
@@ -843,10 +844,7 @@
     grid-template-rows: min(32vh, 70vw, max(0px, 100% - 500px)) minmax(0, 1fr);
   }
   .setup-meet .setup-bar {
-    padding: var(--openbot-space-3) var(--openbot-space-2);
-  }
-  .setup-meet .setup-bar .ui-button {
-    padding-inline: var(--openbot-space-2);
+    margin-block: var(--openbot-space-3);
   }
   .setup-meet .setup-bar .onboarding-progress {
     gap: var(--openbot-space-1);
@@ -896,7 +894,7 @@
 
 @media (max-height: 620px) {
   .setup-meet .setup-bar {
-    padding-block: var(--openbot-space-3);
+    margin-block: var(--openbot-space-3);
   }
   .setup-meet .setup-footer {
     gap: var(--openbot-space-1);
