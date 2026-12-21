@@ -749,7 +749,9 @@ The optional `routine-calendar-pages-v1` capability (protocol 10 only) adds
 The host excludes the end and checks agent and channel access on each request. The reply contains
 `routines`, `runs`, `days`, `total`, `asOf` and `next`. The last page has `next: null`.
 The cursor keeps the same reference time for scheduled runs. Edits and access changes can change
-the result between requests. A client starts a fresh read on a change.
+the result between requests. The phone refreshes the week on a change. It keeps the pages of an
+open day while the user scrolls. It reads them again when the user reopens the day. A change to
+access clears the pages immediately.
 
 - `week` returns the count, the first four runs and up to six upcoming active runs for each local
   day. The phone requests the seven days it displays. It uses local midnight at both ends, including
@@ -757,6 +759,7 @@ the result between requests. A client starts a fresh read on a change.
 - `day` returns up to 80 runs in time order. The routine ID and recorded run ID break ties.
 - `drawer` returns up to 12 upcoming runs of active agent routines. `widget` returns up to 64
   upcoming runs and the most recent failure that is still the latest result of its routine.
+  These previews return an empty `days` list.
 - `records` returns up to 2,048 schedules and 20,000 recorded runs within the frame budget.
   The order is by owner and routine ID. The desktop and web clients calculate upcoming runs from
   these schedules. Phone search uses the schedules alone. For this request `total` is the number of

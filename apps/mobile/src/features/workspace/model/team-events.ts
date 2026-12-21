@@ -1,7 +1,7 @@
 import type { AgentEvent, TeamRealtimeEvent } from "@openbot/contracts/ipc";
 import { type PlanLimits, withUsageEvent } from "@openbot/team-client/plan-limits";
 import { reconcilePendingRequests } from "@openbot/team-client/runtime-attention";
-import { type InfiniteData, type QueryClient, replaceEqualDeep } from "@tanstack/react-query";
+import { type QueryClient, replaceEqualDeep } from "@tanstack/react-query";
 import { decodeMobileBrowserTabs, mobileHttpSignIns } from "@/features/browser/model/browser-tabs";
 import { forgetRoutineReads } from "@/features/workspace/model/routine-read-cache";
 import type { LiveWorkspaceStore } from "./live-workspace-store";
@@ -225,7 +225,7 @@ export function resetRoutineQueries(client: QueryClient, scope: QueryScope, serv
   });
 }
 
-export function scheduleRoutineRefresh(client: QueryClient, scope: QueryScope, serverId: string): void {
+function scheduleRoutineRefresh(client: QueryClient, scope: QueryScope, serverId: string): void {
   forgetRoutineReads(serverId);
   const scheduled = scheduledRoutineChanges.get(client) ?? new Map<string, { pending: boolean }>();
   scheduledRoutineChanges.set(client, scheduled);
@@ -241,17 +241,10 @@ export function scheduleRoutineRefresh(client: QueryClient, scope: QueryScope, s
     if (scheduled.get(id) !== refresh) return;
     refresh.pending = false;
     const calendars = { queryKey: queryKeys.serverRoutines(scope, serverId) };
-    const widget = { queryKey: queryKeys.widgetRoutines(scope, serverId) };
-    const reading = client.isFetching(calendars) + client.isFetching(widget) > 0;
-    client.setQueriesData<InfiniteData<unknown>>(
-      { ...calendars, predicate: ({ queryKey }) => queryKey.at(-2) === "day" },
-      (data) =>
-        data && data.pages.length > 1
-          ? { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) }
-          : undefined,
-    );
+    const reading = client.isFetching(calendars) > 0;
+    void client.invalidateQueries({ queryKey: queryKeys.widgetRoutines(scope, serverId), refetchType: "none" });
     await Promise.all(
-      [calendars, widget, { queryKey: queryKeys.routineWebhooks(serverId) }].map((filters) =>
+      [calendars, { queryKey: queryKeys.routineWebhooks(serverId) }].map((filters) =>
         client.invalidateQueries(filters, { cancelRefetch: false }),
       ),
     );

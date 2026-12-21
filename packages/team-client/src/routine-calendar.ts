@@ -163,16 +163,16 @@ function sequence(count: number, at: (index: number) => number): Occurrences {
   };
 }
 
-export function calendarOccurrences(range: CalendarRange, now: Date, limit?: number) {
+export function calendarOccurrences(range: CalendarRange, now: Date) {
   const start = Math.max(range.from.getTime() - 1, now.getTime());
   const end = range.to.getTime();
   const empty = sequence(0, () => Number.NaN);
   const known = new Map<string, Occurrences>();
   let retained = 0;
-  return (routine: RoutineCalendarRoutine): Occurrences => {
+  return (routine: RoutineCalendarRoutine, limit?: number): Occurrences => {
     if (start >= end - 1) return empty;
     const { schedule, timezone } = routine;
-    const key = JSON.stringify([timezone, schedule]);
+    const key = JSON.stringify([timezone, schedule, limit]);
     const cached = known.get(key);
     if (cached) return cached;
     let result = empty;
@@ -211,13 +211,13 @@ export function calendarHistory({ routine, history }: CalendarRow, range: Calend
 }
 
 export function calendarExpansion(range: CalendarRange, now: Date, limit?: number, pausedDayTimeZone?: string) {
-  const occurrences = calendarOccurrences(range, now, limit);
+  const occurrences = calendarOccurrences(range, now);
   const dayOf = pausedDayTimeZone ? dayFinder(pausedDayTimeZone) : null;
   return (row: CalendarRow): RoutineCalendarRun[] => {
     const { routine } = row;
     const runs = calendarHistory(row, range);
     const made = runs.length ? new Set(runs.map((run) => Date.parse(run.at))) : null;
-    const times = occurrences(routine);
+    const times = occurrences(routine, limit);
     for (let i = 0; i < times.count; i++) {
       const at = times.at(i);
       if (made?.has(at)) continue;
@@ -316,6 +316,7 @@ export const readCalendarRecords = Effect.fn("RoutineCalendar.records")(function
   const seen = new Set<string>();
   let page = yield* load();
   const expand = calendarExpansion(range, new Date(page.asOf));
+  let lastYield = Date.now();
   for (;;) {
     const history = new Map<string, CalendarRow["history"]>();
     for (const run of page.runs) {
@@ -329,6 +330,10 @@ export const readCalendarRecords = Effect.fn("RoutineCalendar.records")(function
       seen.add(routine.id);
       calendar.routines.push(routine);
       for (const run of expand({ routine, history: history.get(routine.id) ?? [] })) calendar.runs.push(run);
+      if (Date.now() - lastYield >= 8) {
+        yield* Effect.yieldNow;
+        lastYield = Date.now();
+      }
     }
     if (!page.next) break;
     if (!page.routines.length) throw new Error("Empty routine calendar page.");

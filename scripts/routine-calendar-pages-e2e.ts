@@ -137,10 +137,33 @@ do {
 assert.equal(routines.size, summary.total);
 if (legacy) assert.equal(routines.size, legacy.routines.length);
 const drawer = await page("drawer");
+assert.deepEqual(drawer.days, []);
 assert.ok(drawer.routines.every((routine) => routine.owner.kind === "agent" && routine.active));
 assert.ok(drawer.runs.length <= 12);
 const widget = await page("widget");
+assert.deepEqual(widget.days, []);
+assert.ok(widget.runs.filter((run) => run.status !== "failed").length <= 64);
 assert.ok(widget.runs.filter((run) => run.status === "failed").length <= 1);
+if (legacy && Date.parse(from) > widget.asOf) {
+  const active = new Map(
+    legacy.routines.filter((routine) => routine.active).map((routine) => [routine.id, routine.owner]),
+  );
+  const upcoming = legacy.runs
+    .filter((run) => active.has(run.routineId) && (run.status === "scheduled" || run.status === "queued"))
+    .sort(
+      (a, b) =>
+        Date.parse(a.at) - Date.parse(b.at) || (a.routineId < b.routineId ? -1 : a.routineId > b.routineId ? 1 : 0),
+    );
+  const agentRuns = upcoming.filter((run) => active.get(run.routineId)?.kind === "agent");
+  assert.deepEqual(
+    drawer.runs.map((run) => run.id),
+    agentRuns.slice(0, 12).map((run) => run.id),
+  );
+  assert.deepEqual(
+    widget.runs.map((run) => run.id),
+    upcoming.slice(0, 64).map((run) => run.id),
+  );
+}
 mkdirSync(out, { recursive: true });
 const report = resolve(out, `${routines.size}-${day}.json`);
 writeFileSync(

@@ -389,7 +389,6 @@ import {
   applyBrowserEvent,
   invalidateAgentsChangedQueries,
   resetRoutineQueries,
-  scheduleRoutineRefresh,
   syncEventQueries,
 } from "@/features/workspace/model/team-events";
 import { runTeamRequest } from "@/features/workspace/model/team-request";
@@ -1244,7 +1243,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           const previous = calendarChannels.current.get(serverId);
           calendarChannels.current.set(serverId, open);
           if (previous !== undefined && previous !== open) {
-            scheduleRoutineRefresh(queryClient, queryScope, serverId);
+            resetRoutineQueries(queryClient, queryScope, serverId);
           }
           const pinned = preferencesRef.current[serverId]?.pinnedChannels;
           if (!pinned?.length) return;

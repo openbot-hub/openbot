@@ -214,13 +214,20 @@ export function ServerRoutinesScreen() {
   const paged = view === "day" && (countByDay.get(anchor) ?? 0) > preview.length;
   const dayRange = scheduleRange(anchor, 1);
   const detail = useInfiniteQuery({
-    queryKey: [...queryKeys.serverRoutines(queryScope, serverId, dayRange.from, dayRange.to), "day", timeZone],
+    queryKey: [
+      ...queryKeys.serverRoutines(queryScope, serverId, dayRange.from, dayRange.to),
+      "day",
+      paged ? timeZone : null,
+    ],
     enabled: paged && online && ready,
     initialPageParam: "",
     queryFn: ({ pageParam }) => loadCompactRoutineCalendar(dayRange, serverId, { cursor: pageParam }),
     getNextPageParam: (page) => page.next ?? undefined,
     retry: false,
-    staleTime: 60000,
+    staleTime: ({ state }) =>
+      (state.data?.pages.length ?? 0) > 1 || (state.fetchStatus === "fetching" && state.fetchMeta?.fetchMore)
+        ? "static"
+        : 60_000,
     gcTime: 0,
   });
   const loadedDay = useMemo(
@@ -230,9 +237,10 @@ export function ServerRoutinesScreen() {
       ),
     [detail.data, anchor, timeZone],
   );
-  const dayEntries = paged ? (loadedDay ?? []) : preview;
+  const dayEntries = paged ? (loadedDay ?? preview) : preview;
   const showDay = view === "day" && ready && !failed;
   const more = paged && detail.hasNextPage;
+  const offlineDay = showDay && paged && !online && (!loadedDay || more);
   const showNextRuns = showDay && showUpcoming && (!paged || (!more && detail.isSuccess));
   const upcoming = upcomingEntries(entriesByDay, today, now.getTime());
   const nextWeek = addCalendarDays(lastWeek, 7);
@@ -414,6 +422,7 @@ export function ServerRoutinesScreen() {
         renderScroll={(scrollProps, largeTitle) => (
           <Animated.FlatList
             {...scrollProps}
+            key={view === "day" ? anchor : "week"}
             data={showDay ? dayEntries : []}
             initialNumToRender={10}
             maxToRenderPerBatch={8}
@@ -514,9 +523,9 @@ export function ServerRoutinesScreen() {
                     <Typography type="body-xs" className="px-4 pb-2 text-grouped-secondary">
                       {dayTitle(anchor)}
                     </Typography>
-                  ) : paged && detail.isPending ? (
+                  ) : paged && detail.isPending && online ? (
                     <SettingsNote>{t("mobile.server.routines.loading")}</SettingsNote>
-                  ) : paged && detail.isError ? null : (
+                  ) : offlineDay || (paged && detail.isError) ? null : (
                     <SettingsSection title={dayTitle(anchor)}>
                       {emptyRow("mobile.server.routines.dayEmpty")}
                     </SettingsSection>
@@ -526,14 +535,20 @@ export function ServerRoutinesScreen() {
             }
             ListFooterComponent={
               <View className="gap-7 px-4 pt-7">
-                {paged && detail.isError ? (
+                {offlineDay ? (
+                  <ServerUnavailableView
+                    serverId={server.id}
+                    cause="offline"
+                    message={t("mobile.server.routines.offline")}
+                  />
+                ) : paged && detail.isError ? (
                   <RetryLine
                     message={t("mobile.server.routines.loadFailed")}
                     retrying={detail.isFetching}
                     onRetry={() => void (detail.isFetchNextPageError ? detail.fetchNextPage() : detail.refetch())}
                   />
                 ) : null}
-                {paged && detail.isFetchingNextPage ? (
+                {paged && online && detail.isFetchingNextPage ? (
                   <SettingsNote>{t("mobile.server.routines.loading")}</SettingsNote>
                 ) : null}
                 {showNextRuns ? (

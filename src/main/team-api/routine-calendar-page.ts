@@ -117,7 +117,7 @@ function firstEntries(limit: number, cursor: Cursor | null = null) {
   };
 }
 
-function windows(input: PageInput) {
+function windows(input: PageInput, previewLimit: number | undefined) {
   const from = input.from.getTime(),
     to = input.to.getTime();
   const dayOf = dayFinder(input.timeZone);
@@ -134,14 +134,7 @@ function windows(input: PageInput) {
         else end = mid;
       }
     }
-    const limit =
-      input.kind === "week"
-        ? WEEK_PREVIEW_SIZE
-        : input.kind === "day"
-          ? DAY_PAGE_SIZE + 1
-          : input.kind === "widget"
-            ? 64
-            : 12;
+    const limit = previewLimit ?? (input.kind === "week" ? WEEK_PREVIEW_SIZE : DAY_PAGE_SIZE + 1);
     result.push({
       start,
       end,
@@ -223,8 +216,9 @@ export const routineCalendarPage = Effect.fn("RoutineCalendar.page")(function* (
   const asOf = input.cursor?.asOf ?? Date.now();
   const now = new Date(asOf);
   if (input.kind === "records") return yield* recordsPage(input, now, source);
-  const slots = windows(input);
-  const background = input.kind === "drawer" || input.kind === "widget";
+  const previewLimit = input.kind === "drawer" ? 12 : input.kind === "widget" ? 64 : undefined;
+  const slots = windows(input, previewLimit);
+  const background = previewLimit !== undefined;
   const occurrences = calendarOccurrences(input, now);
   let failure: Entry | undefined;
   let total = 0;
@@ -237,7 +231,7 @@ export const routineCalendarPage = Effect.fn("RoutineCalendar.page")(function* (
     const made = new Set<number>();
     for (const run of history) {
       const at = Date.parse(run.at);
-      made.add(at);
+      if (at > asOf) made.add(at);
       if (input.kind === "widget" && at <= asOf && (!latest || at > latest.at)) latest = { routine, at, run };
       if (background && (!routine.active || run.status !== "queued" || at < asOf)) continue;
       const slot = slots.find((item) => at >= item.start && at < item.end);
@@ -249,7 +243,7 @@ export const routineCalendarPage = Effect.fn("RoutineCalendar.page")(function* (
     }
     if (latest?.run?.status === "failed" && (!failure || latest.at > failure.at)) failure = latest;
     if (background && !routine.active) return true;
-    const times = occurrences(routine);
+    const times = occurrences(routine, background ? previewLimit + made.size : undefined);
     if (!times.count) return true;
     for (const slot of slots) {
       const from = times.lowerBound(slot.start),
@@ -281,7 +275,7 @@ export const routineCalendarPage = Effect.fn("RoutineCalendar.page")(function* (
     if (last) next = JSON.stringify({ asOf, at: last.at, routineId: last.routine.id, id: last.run?.id ?? "" });
   }
   const routines = [...new Map(entries.map(({ routine }) => [routine.id, routine])).values()];
-  const days = slots.map(({ day, count }) => ({ day, count }));
+  const days = background ? [] : slots.map(({ day, count }) => ({ day, count }));
   const page: RoutineCalendarPage = { routines, runs: entries.map(entryRun), total, days, next, asOf };
   return { page, found: true };
 });
