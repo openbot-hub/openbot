@@ -55,6 +55,7 @@ export const messages = {
   "onboarding.provider.hermesNous": "Nous Portal-abonnement of je Hermes-configuratie",
   "onboarding.provider.inceptionKey": "Mercury-modellen met een Inception-API-sleutel",
   "onboarding.provider.deepseekKey": "DeepSeek-modellen met een DeepSeek-API-sleutel",
+  "onboarding.provider.deepseekHarness": "DeepSeek Harness op deze computer",
   "onboarding.provider.openrouterKey": "Veel modellen met een OpenRouter-API-sleutel",
   "onboarding.provider.tryFree": "Probeer gratis",
   "onboarding.provider.noSignIn": "Inloggen niet nodig",

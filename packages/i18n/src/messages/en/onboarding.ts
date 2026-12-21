@@ -54,6 +54,7 @@ export const messages = defineMessages("onboarding", {
   "onboarding.provider.hermesNous": "Nous Portal plan or your Hermes setup",
   "onboarding.provider.inceptionKey": "Mercury models with an Inception API key",
   "onboarding.provider.deepseekKey": "DeepSeek models with a DeepSeek API key",
+  "onboarding.provider.deepseekHarness": "DeepSeek Harness on this computer",
   "onboarding.provider.openrouterKey": "Many models with an OpenRouter API key",
   "onboarding.provider.tryFree": "Try it free",
   "onboarding.provider.noSignIn": "No sign-in needed",

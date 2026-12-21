@@ -54,6 +54,7 @@ export const messages = {
   "onboarding.provider.hermesNous": "خطة Nous Portal أو إعداد Hermes الخاص بك",
   "onboarding.provider.inceptionKey": "نماذج Mercury مع مفتاح API من Inception",
   "onboarding.provider.deepseekKey": "نماذج DeepSeek مع مفتاح API من DeepSeek",
+  "onboarding.provider.deepseekHarness": "DeepSeek Harness على هذا الكمبيوتر",
   "onboarding.provider.openrouterKey": "نماذج كثيرة مع مفتاح API من OpenRouter",
   "onboarding.provider.tryFree": "جرّبه مجانًا",
   "onboarding.provider.noSignIn": "لا حاجة إلى تسجيل الدخول",

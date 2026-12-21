@@ -402,6 +402,7 @@ export const messages = {
   "error.provider.devinSignIn": "ลงชื่อเข้าใช้ด้วย Devin เพื่อใช้ Devin",
   "error.provider.copilotSignIn": "ลงชื่อเข้าใช้ด้วย GitHub หรือตั้งค่า COPILOT_GITHUB_TOKEN เพื่อใช้ GitHub Copilot",
   "error.provider.mistralSignIn": "ลงชื่อเข้าใช้ด้วย Mistral หรือตั้งค่า MISTRAL_API_KEY เพื่อใช้ Mistral",
+  "error.provider.dshSignIn": "ลงชื่อเข้าใช้ด้วย DeepSeek ในแอป DeepSeek Harness แล้วลองใหม่อีกครั้ง",
   "error.provider.hermesMissing": "ยังไม่ได้ติดตั้ง Hermes Agent ติดตั้งแล้วลองอีกครั้ง",
   "error.provider.hermesNotStarted": "Hermes Agent เริ่มทำงานไม่ได้ รัน `hermes --version` ในเทอร์มินัล",
   "error.provider.hermesVersionUnreadable": "อ่านเวอร์ชันของ Hermes Agent ไม่ได้",

@@ -54,6 +54,7 @@ export const messages = {
   "onboarding.provider.hermesNous": "Nous Portal 요금제 또는 내 Hermes 설정",
   "onboarding.provider.inceptionKey": "Inception API 키로 쓰는 Mercury 모델",
   "onboarding.provider.deepseekKey": "DeepSeek API 키로 쓰는 DeepSeek 모델",
+  "onboarding.provider.deepseekHarness": "이 컴퓨터의 DeepSeek Harness",
   "onboarding.provider.openrouterKey": "OpenRouter API 키로 쓰는 다양한 모델",
   "onboarding.provider.tryFree": "무료로 사용해 보기",
   "onboarding.provider.noSignIn": "로그인 필요 없음",

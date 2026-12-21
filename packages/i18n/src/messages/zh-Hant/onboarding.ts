@@ -54,6 +54,7 @@ export const messages = {
   "onboarding.provider.hermesNous": "Nous Portal 方案或你的 Hermes 設定",
   "onboarding.provider.inceptionKey": "使用 Inception API 金鑰執行 Mercury 模型",
   "onboarding.provider.deepseekKey": "使用 DeepSeek API 金鑰的 DeepSeek 模型",
+  "onboarding.provider.deepseekHarness": "此電腦上的 DeepSeek Harness",
   "onboarding.provider.openrouterKey": "使用 OpenRouter API 金鑰的眾多模型",
   "onboarding.provider.tryFree": "免費體驗",
   "onboarding.provider.noSignIn": "不用登入",

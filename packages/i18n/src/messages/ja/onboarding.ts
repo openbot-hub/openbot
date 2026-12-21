@@ -57,6 +57,7 @@ export const messages = {
   "onboarding.provider.hermesNous": "Nous Portal プランまたはお使いの Hermes の設定",
   "onboarding.provider.inceptionKey": "Inception API キーで Mercury モデル",
   "onboarding.provider.deepseekKey": "DeepSeek API キーで使う DeepSeek モデル",
+  "onboarding.provider.deepseekHarness": "このコンピューターの DeepSeek Harness",
   "onboarding.provider.openrouterKey": "OpenRouter API キーで使う多数のモデル",
   "onboarding.provider.tryFree": "無料で試す",
   "onboarding.provider.noSignIn": "サインイン不要",

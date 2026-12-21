@@ -3087,6 +3087,15 @@ when a session opens, Vibe asks Mistral (`api.mistral.ai`) for the models of you
 same API key, and keeps the list in `model_catalog_cache.json` in `~/.vibe`, or in `$VIBE_HOME`.
 Mistral's terms apply. Team members see the host's Mistral agents when their app supports Mistral.
 
+### DeepSeek Harness
+
+OpenBot does not download DeepSeek Harness. It starts the `dsh` that you installed, with
+`dsh --profile acp`, as a local process. Prompts, attachments, tool results, the model list and
+account details go through DeepSeek Harness to DeepSeek, with the sign-in that the app has.
+DeepSeek Harness keeps its sessions, attachments, settings and saved credentials in `~/.dsh` (or
+`$DSH_HOME`). DeepSeek's terms apply. Team members see the host's DeepSeek Harness agents when
+their app supports the provider.
+
 ### Hermes
 
 OpenBot does not download Hermes Agent. It starts the `hermes` that you installed, with `hermes acp`,

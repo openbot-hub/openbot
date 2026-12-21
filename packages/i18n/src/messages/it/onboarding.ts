@@ -56,6 +56,7 @@ export const messages = {
   "onboarding.provider.hermesNous": "Piano Nous Portal o la tua configurazione di Hermes",
   "onboarding.provider.inceptionKey": "Modelli Mercury con una chiave API di Inception",
   "onboarding.provider.deepseekKey": "Modelli DeepSeek con una chiave API di DeepSeek",
+  "onboarding.provider.deepseekHarness": "DeepSeek Harness su questo computer",
   "onboarding.provider.openrouterKey": "Molti modelli con una chiave API di OpenRouter",
   "onboarding.provider.tryFree": "Provalo gratuitamente",
   "onboarding.provider.noSignIn": "Non serve accedere",

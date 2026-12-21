@@ -398,6 +398,7 @@ export const messages = {
   "error.provider.devinSignIn": "請使用 Devin 登入以使用 Devin。",
   "error.provider.copilotSignIn": "請使用 GitHub 登入，或設定 COPILOT_GITHUB_TOKEN 以使用 GitHub Copilot。",
   "error.provider.mistralSignIn": "請使用 Mistral 登入，或設定 MISTRAL_API_KEY 以使用 Mistral。",
+  "error.provider.dshSignIn": "在 DeepSeek Harness 應用中登入 DeepSeek，然後重試。",
   "error.provider.hermesMissing": "未安裝 Hermes Agent。請安裝後重試。",
   "error.provider.hermesNotStarted": "無法啟動 Hermes Agent。請在終端中執行 `hermes --version`。",
   "error.provider.hermesVersionUnreadable": "無法讀取 Hermes Agent 的版本。",

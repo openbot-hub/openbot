@@ -54,6 +54,7 @@ export const messages = {
   "onboarding.provider.hermesNous": "תוכנית Nous Portal או ההגדרה שלך ב-Hermes",
   "onboarding.provider.inceptionKey": "מודלים של Mercury עם מפתח API של Inception",
   "onboarding.provider.deepseekKey": "מודלים של DeepSeek עם מפתח API של DeepSeek",
+  "onboarding.provider.deepseekHarness": "DeepSeek Harness במחשב הזה",
   "onboarding.provider.openrouterKey": "מודלים רבים עם מפתח API של OpenRouter",
   "onboarding.provider.tryFree": "אפשר לנסות בחינם",
   "onboarding.provider.noSignIn": "בלי צורך בהתחברות",

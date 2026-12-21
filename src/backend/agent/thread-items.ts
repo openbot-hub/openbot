@@ -352,6 +352,7 @@ export function isMissingProviderSessionError(error: unknown, provider: AgentPro
       provider !== "copilot" &&
       provider !== "mistral" &&
       provider !== "hermes" &&
+      provider !== "dsh" &&
       provider !== "acp") ||
     !(error instanceof Error)
   ) {

@@ -293,6 +293,7 @@ const SPAWN_ENVIRONMENT_PROVIDERS: readonly AgentProvider[] = [
   "copilot",
   "mistral",
   "hermes",
+  "dsh",
   "acp",
 ];
 
