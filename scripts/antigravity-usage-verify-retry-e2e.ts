@@ -162,8 +162,11 @@ const agents = new AgentService({
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
 });
 
-async function pollAfter(minutes: number): Promise<Poll> {
-  skewMs += minutes * MINUTE;
+let lastPollAt = 0;
+
+async function pollAt(at: number): Promise<Poll> {
+  skewMs += at - Date.now();
+  lastPollAt = Date.now();
   const before = usageRuns();
   const usage = await runCauseEffect(agents.getUsage());
   const limit: AccountUsageLimit | undefined = usage.limits.find((entry) => entry.id === "antigravity");
@@ -172,6 +175,10 @@ async function pollAfter(minutes: number): Promise<Poll> {
     reading: Boolean(limit?.primary || limit?.secondary),
     verifyAccount: limit?.readFailedReason === "accountVerification",
   };
+}
+
+function pollAfter(minutes: number): Promise<Poll> {
+  return pollAt(Date.now() + minutes * MINUTE);
 }
 
 try {
@@ -201,7 +208,7 @@ try {
   assert.equal(failedAgain.sent, 1);
   assert.ok(failedAgain.verifyAccount);
   const waits: { minutes: number; early: number; due: number }[] = [];
-  for (const minutes of [1, 2, 4, 5, 5]) {
+  for (const minutes of [1, 2, 4, 4, 4]) {
     const before = await pollAfter(minutes - 0.25);
     const due = await pollAfter(0.25 + 1 / 60);
     assert.equal(before.sent, 0, `No read during the ${minutes} minute wait.`);
@@ -209,7 +216,15 @@ try {
     assert.ok(due.verifyAccount, "Each failed read shows the verification status.");
     waits.push({ minutes, early: before.sent, due: due.sent });
   }
-  report.cases.push({ name: "verification reads wait longer each time, up to five minutes", details: { waits } });
+  report.cases.push({ name: "verification reads wait longer each time, up to four minutes", details: { waits } });
+
+  const polls: Poll[] = [];
+  for (let index = 0; index < 3; index += 1) polls.push(await pollAt(lastPollAt + 5 * MINUTE));
+  assert.ok(
+    polls.every((poll) => poll.sent === 1 && poll.verifyAccount),
+    `Each poll five minutes after the last poll started reads: ${JSON.stringify(polls)}`,
+  );
+  report.cases.push({ name: "the five-minute usage poll reads at each turn", details: { polls } });
 
   await rm(verifyFlag);
   const recovered = await pollAfter(5 + 1 / 60);

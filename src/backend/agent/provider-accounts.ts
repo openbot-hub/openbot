@@ -1158,12 +1158,13 @@ export class ProviderAccounts {
     const running = this.#host.agentClient(account.provider, account.id);
     if (running) return yield* this.#storeUsage(account, running, yield* this.#host.readUsage(running, model));
     if (homeSupport(account.provider)?.usageLeavesSession) {
-      const unverified = this.#usageFailures.get(account.id) === "accountVerification";
       const kept = this.#usage.get(account.id);
-      if (!unverified && (!kept || !usageWindowResetSince(kept.limit, 0))) return kept?.limit ?? null;
+      const retry =
+        this.#usageFailures.get(account.id) === "accountVerification" || (!kept && this.#usageFailures.has(account.id));
+      if (!retry && (!kept || !usageWindowResetSince(kept.limit, 0))) return kept?.limit ?? null;
       const idleRead = this.#host.readIdleUsage?.(account.provider, this.environment(account), model);
       const reading = idleRead ? yield* this.#storeReading(account, yield* idleRead, kept?.resetCredits) : null;
-      return reading ?? (unverified ? this.#keptOrFailedUsage(account) : null);
+      return reading ?? (retry ? this.#keptOrFailedUsage(account) : null);
     }
     const readPlanUsage = keyPlanUsage(account.provider);
     if (readPlanUsage) {
