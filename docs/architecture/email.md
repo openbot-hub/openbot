@@ -670,7 +670,10 @@ Agents read and send the mail of the server's mailboxes with the `openbot` email
 and no capability or client change is needed. `application-services.ts` gives the router the
 `EmailService` through `AgentServiceOptions.email`.
 
-- `email_mailboxes` shows each mailbox with its aliases, the selectable folders in the saved order
+- `email_mailboxes` gives the account ID of each mailbox as `connectionId`. Copy it into the
+  `connectionId` field of an email trigger in `edit_workflow`. The optional `folder` must match the
+  exact path of the inbox or a destination of a sender rule.
+  The tool also shows the aliases, the selectable folders in the saved order
   (role, icon, unread and total counts), the sorting rules (sender address or domain to folder), the
   default signature, and the tags with a color name in the saved order. It also shows the signatures
   and the templates with the start of their text. When a mailbox has more than 60 folders, it leaves out the empty folders that have no role, no

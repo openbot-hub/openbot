@@ -287,7 +287,7 @@ export const EMAIL_TOOL_DEFINITIONS = [
   {
     name: "email_mailboxes",
     description:
-      "Show the Email page mailboxes with folders (unread and total counts), sorting rules, tags, signatures, templates and send mode.",
+      "List mailboxes with connectionId, folder counts (unread, total), sorting rules, tags, signatures, templates and send mode.",
     shape: mailboxesSchema.shape,
   },
   {
@@ -1324,6 +1324,7 @@ function mailboxesView(
       const signatureId = library?.defaults.find((entry) => entry.accountId === account.id)?.signatureId;
       const signature = library?.signatures.find((entry) => entry.id === signatureId)?.name;
       return {
+        connectionId: account.id,
         address: account.address,
         ...(name !== "" && name.toLowerCase() !== account.address.toLowerCase() ? { name } : {}),
         ...(account.aliases.length > 0 ? { aliases: account.aliases } : {}),

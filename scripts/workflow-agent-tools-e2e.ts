@@ -204,6 +204,24 @@ try {
   const search = discoverTools(params("tool_search", { query: "create workflow routine with approval" }), "codex");
   report.bytes.search = Buffer.byteLength(JSON.stringify(search));
   const ready = search.tools.filter((tool) => "inputSchema" in tool).map((tool) => tool.name);
+  const runTool = search.tools.find((tool) => tool.name === "openbot.run_workflow");
+  const runSchema = z.object({ properties: z.object({ only: z.object({ type: z.literal("boolean") }) }) });
+  check(
+    "run_workflow advertises only as a boolean",
+    runTool !== undefined && "inputSchema" in runTool && runSchema.safeParse(runTool.inputSchema).success,
+    runTool,
+  );
+  check(
+    "workflow discovery gives the email trigger, its mailbox selector and its output fields",
+    (search.guidance ?? []).some(
+      (text) =>
+        text.includes("trigger=email") &&
+        text.includes("connectionId") &&
+        text.includes("openbot.email_mailboxes") &&
+        text.includes("from_name"),
+    ),
+    search.guidance,
+  );
   check(
     "a workflow search gives all 6 workflow tools with schemas, and the guidance",
     ready.filter((name) => name.includes("workflow") && !name.endsWith(".workflow_answer")).length === 6 &&

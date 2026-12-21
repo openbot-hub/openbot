@@ -544,6 +544,7 @@ interface TemplateArgs {
 const mailboxesSchema = z.object({
   mailboxes: z.array(
     z.object({
+      connectionId: z.string(),
       address: z.string(),
       aliases: z.array(z.string()).optional(),
       default: z.boolean().optional(),
@@ -910,8 +911,11 @@ try {
   await step("email_mailboxes shows the folders with counts, the tags with colors and the aliases", async () => {
     const all = mailboxesSchema.parse((await call("email_mailboxes", {})).json);
     assert.deepEqual(
-      all.mailboxes.map((entry) => entry.address),
-      [SUPPORT.address, BILLING.address],
+      all.mailboxes.map((entry) => [entry.address, entry.connectionId]),
+      [
+        [SUPPORT.address, SUPPORT.id],
+        [BILLING.address, BILLING.id],
+      ],
     );
     const support = all.mailboxes[0];
     assert.ok(support);

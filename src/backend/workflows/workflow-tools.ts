@@ -133,7 +133,7 @@ export const WORKFLOW_TOOL_DEFINITIONS = [
   {
     name: "edit_workflow",
     description:
-      "Create a workflow, a canvas of steps (no workflowId, title required), or change one: rename, and apply ops in order to nodes and edges. A trigger is optional: without one, run_workflow runs all steps. One agent's scheduled task is a routine.",
+      "Create a workflow canvas (title required, omit workflowId) or edit one. Apply ops in order. With no trigger, all steps run. Schedule one agent's task as a routine.",
     shape: editSchema.shape,
   },
   {
@@ -144,7 +144,7 @@ export const WORKFLOW_TOOL_DEFINITIONS = [
   {
     name: "run_workflow",
     description:
-      "Run a workflow, from one node with the newest answers before it, or only that node. Triggers output input.",
+      "Run a workflow or start at fromNodeId with the latest prior answers. For one step, use only=true (boolean) with fromNodeId and omit input. Only full runs and runs from a trigger take input.",
     shape: runSchema.shape,
   },
   {
