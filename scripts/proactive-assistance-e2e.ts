@@ -2663,6 +2663,35 @@ try {
   await reviewPlans([jakartaFlight.replace("14.20", "2.20 siang WIT"), jakartaMeeting], "id", null, null, false);
   pass("Skip Indonesian plans with an explicit time zone");
 
+  await reviewPlans(schedules.id.another, "id", schedules.id, schedules.id);
+  const jakartaOffers = (await snapshot()).offers;
+  const jakartaReviews = starts.length;
+  for (const confirmation of [
+    "Rapat saya di Jakarta besok pukul 13.35 tidak dibatalkan.",
+    "Pesawat saya mendarat di Jakarta besok pukul 14.20 tidak terlambat.",
+  ]) {
+    say(confirmation);
+    await fire();
+    assert.deepEqual((await snapshot()).offers, jakartaOffers, confirmation);
+  }
+  say("Rapat saya di Jakarta besok pukul 13.35 dibatalkan.");
+  await fire();
+  assert.deepEqual((await snapshot()).offers, []);
+  assert.equal(starts.length, jakartaReviews);
+  pass("An Indonesian confirmation keeps the conflict until the meeting is cancelled");
+
+  await reviewPlans([schedules.id.arrival, schedules.id.meeting], "id", schedules.id, schedules.id);
+  const kaiOffers = (await snapshot()).offers;
+  const kaiReviews = starts.length;
+  say("Saya batal bertemu Mia.");
+  await fire();
+  assert.deepEqual((await snapshot()).offers, kaiOffers);
+  say("Saya batal bertemu dengan Kai.");
+  await fire();
+  assert.deepEqual((await snapshot()).offers, []);
+  assert.equal(starts.length, kaiReviews);
+  pass("An Indonesian cancellation names the person whose meeting was cancelled");
+
   for (const [locale, confirmation, denial] of [
     ["de", "keine Verspätung", schedules.de.arrival.replace("in Berlin", "nicht in Berlin")],
     ["fr", "pas de retard", schedules.fr.arrival.replace("arrive", "n’arrive pas")],
@@ -2898,11 +2927,13 @@ try {
 
   await freshDay("2035-02-05T09:00:00Z");
   const guest = "member-without-a-primary-agent";
-  const canPromise = () =>
-    service
-      .chatGuidance(agent.id, agent.threadId, guest, "I will send my quote by 14:00 today.")
-      ?.includes("I'll check in before then.");
+  const canPromise = (message = "I will send my quote by 14:00 today.") =>
+    service.chatGuidance(agent.id, agent.threadId, guest, message)?.includes("I'll check in before then.");
   assert.equal(canPromise(), true);
+  assert.equal(canPromise("I will send my 30 min recording by 14:00 today."), true);
+  assert.equal(canPromise("I will send my 30 min recording by 14:00."), false);
+  assert.equal(canPromise("Saya akan mengirim rekaman saya hari Min pukul 14.00."), true);
+  pass("A duration in minutes does not set a Sunday deadline");
   const beforeShared = legacy;
   charge = 0.35;
   assert.equal((await snapshot()).account?.dailyLimitCents, null);

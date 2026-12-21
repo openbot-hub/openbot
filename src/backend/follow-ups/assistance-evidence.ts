@@ -18,7 +18,7 @@ import {
 import { conflictLocale, languageOf, wrongLanguage } from "./assistance-language";
 import type { Proposal } from "./assistance-review";
 import { type AssistanceState, fingerprint, nextRevision, type SavedOffer } from "./assistance-store";
-import { calendarDayWord, clockTime, statedTimeWithinSevenDays } from "./date-evidence";
+import { calendarDayWord, clockTime, mentionsClockTime, statedTimeWithinSevenDays } from "./date-evidence";
 import { DAY, HOUR, iso } from "./policy";
 import type { ReviewInput } from "./review";
 import type { MailCheck } from "./sources";
@@ -580,10 +580,6 @@ export function reviewBatch(inputs: readonly Input[]) {
 
 export function highPriority(text: string) {
   return (
-    references(text).size > 0 ||
-    supersedes(text) ||
-    hasWork(text) ||
-    eventMention(text) ||
-    /\p{Nd}{1,2}:\p{Nd}{2}/u.test(text)
+    references(text).size > 0 || supersedes(text) || hasWork(text) || eventMention(text) || mentionsClockTime(text)
   );
 }

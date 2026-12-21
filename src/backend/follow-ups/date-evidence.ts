@@ -31,6 +31,10 @@ function normalizedDateText(quote: string) {
 const clockPattern =
   /(?<!\d)(?:(上午|早上|午前|오전|下午|晚上|午後|오후)\s*)?([01]?\d|2[0-3])(?:[:h]([0-5]\d)|([時时点點시])(?!間|间|간)(?:\s*([0-5]?\d)[分분]?|半| 반)?)?(?:\s*([ap]\.?m\.?|[صم](?!\p{L})))?(?!\d)/gu;
 
+export function mentionsClockTime(quote: string) {
+  return /\d{1,2}:\d{2}/u.test(normalizedDateText(quote));
+}
+
 export function withoutClockTime(quote: string) {
   return normalizedDateText(quote)
     .toLowerCase()
@@ -174,6 +178,7 @@ export function dateMatches(quote: string, sourceDay: string, day: string, langu
   const eastAsian = text.match(/(\d{1,2})[月월]\s*(\d{1,2})[日일]/u);
   if (eastAsian) return Number(eastAsian[1]) === month && Number(eastAsian[2]) === date;
   const phrase = ` ${words(text.replace(/\b\d{1,2}:\d{2}\b/g, ""))} `
+    .replace(/ \d+ min(?= )/gu, " ")
     .replace(/ (?:por|de) la mañana(?= )/gu, "")
     .replace(/ mon (?=train |vol |bus |avion |arrivée |rendez vous )/gu, " ");
   const has = (name: string) => containsTerm(phrase, name);

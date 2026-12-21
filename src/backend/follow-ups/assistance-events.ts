@@ -50,7 +50,7 @@ const tentative =
 const negativePlan =
   /(?<!\p{L})(?:tidak|batal|dibatalkan|nie|nicht|kein\p{L}*|no (?:tengo|llego|llega|voy|hay|podré)|non|pas|niet|geen|não|не|нет|لا|لن|ليس|לא|אין|iptal)(?!\p{L})|ません|しない|不[会會]|取消|취소|않아|안 만나|ยกเลิก|ไม่ได้|buluşmayacağ/iu;
 const unchanged =
-  /\b(?:(?:not|(?:did|has|have|was|were|is|are)n['’]t)\s+(?:been\s+)?(?:cancel\w*|mov\w*|chang\w*|reschedul\w*|delay\w*)|(?:no|without) (?:changes?|delay))\b/iu;
+  /\b(?:(?:not|(?:did|has|have|was|were|is|are)n['’]t)\s+(?:been\s+)?(?:cancel\w*|mov\w*|chang\w*|reschedul\w*|delay\w*)|(?:no|without) (?:changes?|delay)|tidak\s+(?:batal|dibatalkan|terlambat|ditunda|berubah))\b/iu;
 
 export function uncertainSchedule(text: string) {
   return (
@@ -212,7 +212,9 @@ function meetingWith(text: string) {
   const name = text
     .normalize("NFKC")
     .toLowerCase()
-    .match(/\b(?:meet(?:ing)?(?: with)?|(?:appointment|dinner|lunch|interview) with)\s+([\p{L}\p{M}’'-]+)/u)?.[1];
+    .match(
+      /\b(?:meet(?:ing)?(?: with)?|(?:appointment|dinner|lunch|interview) with|(?:bertemu(?: dengan)?|(?:rapat|pertemuan|janji temu) dengan)(?!\s+(?:di|pukul|jam|dengan|pada|untuk)\b))\s+([\p{L}\p{M}’'-]+)/u,
+    )?.[1];
   if (
     !name ||
     calendarDayWord(name) ||
