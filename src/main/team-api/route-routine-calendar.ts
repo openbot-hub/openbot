@@ -101,8 +101,7 @@ export async function routeRoutineCalendar(
       ),
   };
   if (pageInput) {
-    const { page, found } = await runCauseEffect(routineCalendarPage(pageInput, source));
-    if (!found) throw new HttpError(409, sourceText("error.team.routineCalendarInvalid"));
+    const page = await runCauseEffect(routineCalendarPage(pageInput, source));
     if (Buffer.byteLength(JSON.stringify(page)) > WEBRTC_FRAME_BODY_BUDGET)
       throw new HttpError(413, sourceText("error.team.routineCalendarInvalid"));
     return json(200, page);

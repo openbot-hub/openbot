@@ -1,7 +1,7 @@
 import type { AgentEvent, TeamRealtimeEvent } from "@openbot/contracts/ipc";
 import { type PlanLimits, withUsageEvent } from "@openbot/team-client/plan-limits";
 import { reconcilePendingRequests } from "@openbot/team-client/runtime-attention";
-import { type QueryClient, replaceEqualDeep } from "@tanstack/react-query";
+import { type QueryClient, type QueryFilters, replaceEqualDeep } from "@tanstack/react-query";
 import { decodeMobileBrowserTabs, mobileHttpSignIns } from "@/features/browser/model/browser-tabs";
 import { forgetRoutineReads } from "@/features/workspace/model/routine-read-cache";
 import type { LiveWorkspaceStore } from "./live-workspace-store";
@@ -211,12 +211,21 @@ const AGENTS_CHANGED_QUERIES_MS = 250;
 const scheduledAgentsChanged = new WeakMap<QueryClient, Set<string>>();
 const scheduledRoutineChanges = new WeakMap<QueryClient, Map<string, { pending: boolean }>>();
 
-export function resetRoutineQueries(client: QueryClient, scope: QueryScope, serverId: string): void {
+export function resetRoutineQueries(
+  client: QueryClient,
+  scope: QueryScope,
+  serverId: string,
+  action: "reset" | "remove" = "reset",
+): void {
   forgetRoutineReads(serverId);
   scheduledRoutineChanges.get(client)?.delete(JSON.stringify([...scope, serverId]));
-  void client.resetQueries({ queryKey: queryKeys.serverRoutines(scope, serverId) });
-  void client.resetQueries({ queryKey: queryKeys.widgetRoutines(scope, serverId) });
-  void client.resetQueries({
+  const clear = (filters: QueryFilters) => {
+    if (action === "remove") client.removeQueries(filters);
+    else void client.resetQueries(filters);
+  };
+  clear({ queryKey: queryKeys.serverRoutines(scope, serverId) });
+  clear({ queryKey: queryKeys.widgetRoutines(scope, serverId) });
+  clear({
     predicate: ({ queryKey }) =>
       (queryKey[0] === "agent-info" || queryKey[0] === "channel-info") &&
       scope.every((part, index) => queryKey[index + 1] === part) &&

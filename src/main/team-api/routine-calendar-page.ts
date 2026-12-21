@@ -184,14 +184,10 @@ const recordsPage = Effect.fn("RoutineCalendar.records")(function* (
       source.routines(owner).pipe(Effect.map((list) => [...list].sort((a, b) => compare(a.id, b.id)))),
     runs: source.runs,
   };
-  let found = !after;
   let bytes = 0;
   let next: string | null = null;
   yield* visitRoutineCalendar(input, now, sorted, (row) => {
-    if (!found) {
-      found = row.routine.id === after?.routineId && ownerKey(row.routine.owner) === after.id;
-      return true;
-    }
+    if (after && ownerKey(row.routine.owner) === after.id && row.routine.id <= after.routineId) return true;
     const history = calendarHistory(row, input);
     bytes += Buffer.byteLength(JSON.stringify([row.routine, history])) + 4;
     const previous = routines.at(-1);
@@ -206,7 +202,7 @@ const recordsPage = Effect.fn("RoutineCalendar.records")(function* (
     runs.push(...history);
     return true;
   });
-  return { page: { routines, runs, total: routines.length, days: [], next, asOf: now.getTime() }, found };
+  return { routines, runs, total: routines.length, days: [], next, asOf: now.getTime() } satisfies RoutineCalendarPage;
 });
 
 export const routineCalendarPage = Effect.fn("RoutineCalendar.page")(function* (
@@ -276,6 +272,5 @@ export const routineCalendarPage = Effect.fn("RoutineCalendar.page")(function* (
   }
   const routines = [...new Map(entries.map(({ routine }) => [routine.id, routine])).values()];
   const days = background ? [] : slots.map(({ day, count }) => ({ day, count }));
-  const page: RoutineCalendarPage = { routines, runs: entries.map(entryRun), total, days, next, asOf };
-  return { page, found: true };
+  return { routines, runs: entries.map(entryRun), total, days, next, asOf } satisfies RoutineCalendarPage;
 });

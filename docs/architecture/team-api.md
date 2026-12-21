@@ -761,8 +761,9 @@ access clears the pages immediately.
   upcoming runs and the most recent failure that is still the latest result of its routine.
   These previews return an empty `days` list.
 - `records` returns up to 2,048 schedules and 20,000 recorded runs within the frame budget.
-  The order is by owner and routine ID. The desktop and web clients calculate upcoming runs from
-  these schedules. Phone search uses the schedules alone. For this request `total` is the number of
+  The order is by owner and routine ID. A page starts after the last pair on the previous page,
+  even if that routine is no longer visible. The desktop and web clients calculate upcoming runs
+  from these schedules. Phone search uses the schedules alone. For this request `total` is the number of
   routines on the page. For the other requests it is the number of visible scheduled routines.
 
 The range limit is 44 days for records, 48 hours for day and 240 hours for the other requests.
