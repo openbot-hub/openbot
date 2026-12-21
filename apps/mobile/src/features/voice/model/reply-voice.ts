@@ -193,7 +193,7 @@ export function streamReply(handlers: ReplyHandlers, choice?: ReplyVoiceChoice):
     wake?.();
     handlers.onDone();
   };
-  const heard = () => parts.slice(0, Math.max(lastStarted, lastDone) + 1).join(" ");
+  const heard = () => parts.slice(0, lastStarted + 1).join(" ");
   const settings = useVoiceSettings.getState();
   const engine = choice?.engine ?? settings.engine;
   const elevenLabsVoice = choice?.engine === "elevenlabs" ? choice.elevenLabsVoice : settings.elevenLabsVoice;

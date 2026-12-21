@@ -569,7 +569,7 @@ export interface SpokenCall {
 }
 
 const SPOKEN_CALL_NOTE =
-  "This message comes from a voice call. The user's app reads your answer aloud word for word. Unless the user asks for detail, answer in one to three short spoken sentences, with no tables, links, lists, code or Markdown.";
+  "This message comes from a voice call. The user's app reads your answer aloud word for word. Unless the user asks for detail, answer in one to three short spoken sentences. Never use tables, links, lists, code or Markdown.";
 
 function spokenCallNote({ interruptedReplyHeard }: SpokenCall): string {
   if (!interruptedReplyHeard) return SPOKEN_CALL_NOTE;

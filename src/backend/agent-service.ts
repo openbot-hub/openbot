@@ -9049,7 +9049,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       }
     }
     if (!relayed && input.spoken === true) {
-      this.#spokenCalls.set(delivery.delivery.id, { interruptedReplyHeard: input.interruptedReplyHeard ?? null });
+      this.#spokenCalls.set(delivery.delivery.id, {
+        interruptedReplyHeard: input.interruptedReplyHeard
+          ? this.#mcp.redactForAgent(input.interruptedReplyHeard)
+          : null,
+      });
       for (const deliveryId of this.#spokenCalls.keys()) {
         if (this.#spokenCalls.size <= SPOKEN_CALL_LIMIT) break;
         this.#spokenCalls.delete(deliveryId);

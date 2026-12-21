@@ -313,7 +313,7 @@ function createController({
   let userSpokeAt: number | null = null;
   let heardAt: number | null = null;
   let watching = false;
-  let interruption: { reply: string; timer: ReturnType<typeof setTimeout> } | null = null;
+  let interruption: { reply: string; heard: string; timer: ReturnType<typeof setTimeout> } | null = null;
   let graceTimer: ReturnType<typeof setTimeout> | null = null;
   let sessionListened = false;
   let cueStarted = false;
@@ -377,16 +377,16 @@ function createController({
     watchForInterruption();
   }
 
-  function noteInterruptedReply(): void {
-    const heardPart = reading?.heard().trim();
-    if (heardPart) interruptedReplyHeard = heardPart;
+  function noteInterruptedReply(heardPart = reading?.heard() ?? ""): void {
+    if (heardPart.trim()) interruptedReplyHeard = heardPart.trim();
   }
 
   function acceptInterruption(text: string): void {
+    const heardPart = interruption?.heard;
     clearInterruption();
     cueDue = false;
     supportLog.add("info", "app", "Voice conversation: the user interrupted the reply");
-    noteInterruptedReply();
+    noteInterruptedReply(heardPart);
     generation += 1;
     clearTimers();
     stopSpeaking();
@@ -737,7 +737,11 @@ function createController({
       cancelAnimation(speechLevel);
       speechLevel.set(0);
       void haptics.impact("light");
-      interruption = { reply: replyText(), timer: setTimeout(resumeReply, INTERRUPTION_CONFIRM_MS) };
+      interruption = {
+        reply: replyText(),
+        heard: reading?.heard() ?? "",
+        timer: setTimeout(resumeReply, INTERRUPTION_CONFIRM_MS),
+      };
       if (!dictation()?.capture) speechNative?.cancelCapture?.();
       if (!dictation()?.start("")) resumeReply();
     },
@@ -801,7 +805,7 @@ function createController({
     interrupt(): void {
       if (!open || exiting || (phase !== "thinking" && phase !== "speaking")) return;
       void haptics.impact("light");
-      noteInterruptedReply();
+      noteInterruptedReply(interruption?.heard);
       listen();
       cueDue = false;
     },

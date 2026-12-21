@@ -209,7 +209,7 @@ try {
     name: "a spoken message in a new turn gets the voice call note and no interruption note",
     passed:
       spoken.includes(CALL_NOTE) &&
-      spoken.includes("one to three short spoken sentences") &&
+      spoken.includes("one to three short spoken sentences. Never use tables, links, lists, code or Markdown.") &&
       !spoken.includes(INTERRUPTED_NOTE) &&
       spoken.indexOf(CALL_NOTE) < spoken.indexOf("What is the plan for tomorrow?"),
     status: spokenStatus,
