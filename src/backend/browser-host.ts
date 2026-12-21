@@ -780,6 +780,7 @@ export class BrowserHost {
         const tab = this.#tabs.get(tabId);
         if (!tab) return;
         tab.recording = recording;
+        tab.engine.setTabRecording(recording);
         this.#emitChanged();
       },
       {
