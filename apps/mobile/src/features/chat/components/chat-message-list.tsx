@@ -1232,7 +1232,7 @@ const MessageRow = memo(function MessageRow({
           {withReactions}
         </ChatMessageGesture>
       )}
-      {message.author === "user" && message.status === "failed" ? (
+      {message.author === "user" && message.status === "failed" && !message.failureOnReply ? (
         <TurnFailure
           reason={message.failureReason}
           link={message.failureLink}
@@ -1242,7 +1242,7 @@ const MessageRow = memo(function MessageRow({
         />
       ) : null}
       {message.author === "agent" && replyStopped(message) ? (
-        <ReplyStoppedNotice onKeepWorking={canAnswer ? shared.keepWorking : undefined} />
+        <ReplyStoppedNotice reason={message.failureReason} onKeepWorking={canAnswer ? shared.keepWorking : undefined} />
       ) : null}
       {outbox ? <ChatOutboxStatus status={outbox} /> : null}
       {messageActions.open && shared.screenReaderEnabled ? (
@@ -1891,14 +1891,26 @@ function PlanStoppedNotice({ text, onKeepWorking }: { text: string; onKeepWorkin
   );
 }
 
-function ReplyStoppedNotice({ onKeepWorking }: { onKeepWorking: (() => void) | undefined }) {
-  const { t } = useText();
+function ReplyStoppedNotice({
+  reason,
+  onKeepWorking,
+}: {
+  reason: string | undefined;
+  onKeepWorking: (() => void) | undefined;
+}) {
+  const { t, errorMessage } = useText();
+  const action = onKeepWorking ? { label: t("mobile.chat.keepWorking"), onPress: onKeepWorking } : null;
+  if (reason === undefined)
+    return <ChatAgentNotice icon={CirclePause} tone="muted" text={t("mobile.chat.replyStopped")} action={action} />;
+  const text = errorMessage(reason, t("mobile.chat.replyStopped"));
   return (
     <ChatAgentNotice
-      icon={CirclePause}
-      tone="muted"
-      text={t("mobile.chat.replyStopped")}
-      action={onKeepWorking ? { label: t("mobile.chat.keepWorking"), onPress: onKeepWorking } : null}
+      icon={CircleX}
+      tone="danger"
+      text={text}
+      accessibilityLabel={`${t("mobile.chat.failure.title")}. ${text}`}
+      alert
+      action={action}
     />
   );
 }
