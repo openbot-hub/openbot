@@ -1,7 +1,7 @@
 import { AVATAR_HUES, SETUP_HISTORY_PROVIDERS } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
 import { z } from "zod";
-import type { FirstRunDraft } from "./first-run-profile";
+import { type FirstRunDraft, GOAL_IDS } from "./first-run-profile";
 import type { FirstChat } from "./onboarding-context";
 
 const FIRST_CHAT_STORAGE_KEY = "openbot:first-chat";
@@ -9,6 +9,7 @@ const SETUP_DRAFT_STORAGE_KEY = "openbot:setup-draft";
 
 const pickSchema = z.union([z.object({ index: z.number().int().nonnegative() }), z.object({ text: z.string() })]);
 const pageSchema = z.enum(["schedule", "crm", "library"]);
+const goalsSchema = z.array(z.enum(GOAL_IDS));
 const phoneSchema = z.enum(["ios", "android"]);
 
 const draftSchema: z.ZodType<FirstRunDraft> = z.object({
@@ -27,9 +28,10 @@ const draftSchema: z.ZodType<FirstRunDraft> = z.object({
     "done",
   ]),
   detail: z.enum(["permission", "install"]).optional(),
+  goals: goalsSchema,
+  task: z.string(),
   picks: z.object({
     plan: pickSchema.optional(),
-    work: pickSchema.optional(),
     experience: pickSchema.optional(),
     computer: pickSchema.optional(),
     topic: pickSchema.optional(),
@@ -62,9 +64,9 @@ const firstChatSchema: z.ZodType<FirstChat> = z.discriminatedUnion("action", [
     answers: z.object({
       name: z.string(),
       experience: z.enum(["new", "familiar", "expert"]).optional(),
-      focus: z.enum(["daily", "email", "research", "writing", "coding"]).optional(),
+      goals: goalsSchema,
       task: z.string(),
-      applied: z.boolean(),
+      offer: z.enum(["email", "dictation"]).optional(),
       specialists: z.array(
         z.object({
           name: z.string(),
@@ -77,7 +79,7 @@ const firstChatSchema: z.ZodType<FirstChat> = z.discriminatedUnion("action", [
       ),
       pages: z.partialRecord(pageSchema, z.boolean()),
       phone: phoneSchema.optional(),
-      weekly: z.object({ name: z.string(), instruction: z.string() }).optional(),
+      weekly: z.object({ name: z.string(), instruction: z.string(), inbox: z.boolean() }).optional(),
     }),
     specialistIds: z.array(z.string()),
     reviewOnly: z.boolean().optional(),

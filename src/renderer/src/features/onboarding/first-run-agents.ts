@@ -4,6 +4,7 @@ import {
   isFreeOpencodeModel,
   OPENCODE_RECOMMENDED_FREE_MODELS,
 } from "@openbot/contracts/agent-providers";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentModelId,
   type AgentProviderId,
@@ -20,7 +21,7 @@ import { createScopeGuard } from "../../scope-lifetime";
 import { agentsPort } from "../agents/agents-port";
 import { agentInstructionsCalls } from "../conversation/agent-folders-port";
 import { firstRunPortrait } from "./first-run-portrait";
-import { type FirstRunAnswers, firstRunTasks } from "./first-run-profile";
+import { type FirstRunAnswers, firstRunGoals, goalLabels } from "./first-run-profile";
 import { isSuggestedSpecialist } from "./first-run-specialists";
 import { FREE_PROVIDER } from "./onboarding-provider-rows";
 
@@ -49,11 +50,11 @@ function writtenBySetup(text: string): boolean {
   }
 }
 
-function instructions(answers: FirstRunAnswers, language: string) {
+function instructions(answers: FirstRunAnswers, language: string, interests: readonly string[]) {
   const preferences = {
     name: answers.name || undefined,
     experience: answers.experience,
-    firstInterest: answers.task || answers.focus,
+    firstInterest: interests.join("; ") || undefined,
   };
   return [
     GUIDE_ROLE,
@@ -91,6 +92,7 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
   const api = agentsPort().agent;
   const files = agentInstructionsCalls(serverId);
   let guideId = resumeId;
+  let setupDescription = "";
   let newWorkspace: boolean | undefined;
   const specialists = new Map<string, string>();
   const ownComputer = serverId === LOCAL_SERVER_ID;
@@ -129,9 +131,13 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
 
   function weeklyStart(answers: FirstRunAnswers | undefined) {
     if (!answers?.weekly) return;
-    return !answers.task && answers.focus === "email"
-      ? t("onboarding.chat.email.ready")
-      : t("onboarding.chat.weekly.ready");
+    return t(answers.weekly.inbox ? "onboarding.chat.email.ready" : "onboarding.chat.weekly.ready");
+  }
+
+  function goalStart(answers: FirstRunAnswers | undefined) {
+    if (!answers?.goals.length) return;
+    if (answers.task || answers.goals.length > 1) return t("onboarding.chat.goals.start");
+    return firstRunGoals(t).find(({ id }) => id === answers.goals[0])?.start;
   }
 
   function create(input: CreateAgentInput) {
@@ -144,8 +150,8 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
     const model = preference.model ?? (provider === FREE_PROVIDER ? await availableModel(provider) : null);
     if (!current()) return;
     const choice = { provider, ...(model ? { model } : {}) };
-    const task = firstRunTasks(t).find((item) => item.focus === answers?.focus);
-    const description = task?.label ?? "";
+    const interests = answers ? goalLabels(t, answers) : [];
+    const description = interests.join(" · ").slice(0, INPUT_LIMITS.agentDescription);
     const roster = await api.listAgents(serverId);
     if (!current()) return;
     newWorkspace ??= ownComputer ? roster.every(setupAgent) : roster.length === 0;
@@ -155,7 +161,7 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
     if (guideId && !guide) throw new Error(t("onboarding.error.finish"));
     guideId = guide?.id ?? guideId;
     if (!guide) {
-      const start = weeklyStart(answers) ?? (answers?.task ? undefined : task?.start);
+      const start = weeklyStart(answers) ?? goalStart(answers);
       guide = await create({
         ...choice,
         ...(ownComputer ? { setupGuide: true } : {}),
@@ -170,10 +176,11 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
     } else if (!resumeId) await retryProvider(guide, provider, model);
     if (!current()) return;
     const agentId = guide.id;
-    const defaults = ["", ...firstRunTasks(t).map((item) => item.label)];
-    const descriptionChanged =
-      guide.description !== description && (!resumeId || defaults.includes(guide.description ?? ""));
-    if (descriptionChanged) await api.updateAgent({ agentId, description }, serverId);
+    const fromSetup = !resumeId || [undefined, "", setupDescription].includes(guide.description);
+    if (fromSetup && (guide.description ?? "") !== description) {
+      await api.updateAgent({ agentId, description }, serverId);
+    }
+    setupDescription = description;
     if (!current()) return;
     if (!guide.avatarUrl) {
       const image = await firstRunPortrait();
@@ -181,7 +188,7 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
     }
     if (!current()) return;
     if (answers && options.instructionsAllowed()) {
-      const text = instructions(answers, appLanguageOption(locale()).label);
+      const text = instructions(answers, appLanguageOption(locale()).label, interests);
       const file = await files.read(agentId);
       if (!current()) return;
       if (file.text !== text && (!file.text || writtenBySetup(file.text))) await files.save(agentId, text, file.text);
@@ -227,6 +234,6 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
     const agents = await api.listAgents(serverId);
     const main = agents.find((item) => item.id === agentId);
     if (!main) throw new Error(t("onboarding.error.finish"));
-    return { agents, main, task, specialistIds, newWorkspace, model };
+    return { agents, main, specialistIds, newWorkspace, model };
   };
 }

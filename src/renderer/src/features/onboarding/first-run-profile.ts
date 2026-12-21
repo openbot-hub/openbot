@@ -2,13 +2,16 @@ import { AGENT_PROVIDERS, agentProviderDescriptor } from "@openbot/contracts/age
 import type { AgentPromptQuestion, AgentProviderId } from "@openbot/contracts/ipc";
 import type { AppTranslate } from "@openbot/i18n";
 import type { FirstRunSpecialist } from "./first-run-specialists";
-import { weeklyFollowUp } from "./first-run-weekly";
+import { weeklyFollowUp, weeklyTopics } from "./first-run-weekly";
 
 export const setupQuestions = ["plan", "work", "name", "experience"] as const;
 export type FirstRunPlan = AgentProviderId | "other" | "free";
 const PLAN_PROVIDERS = ["codex", "claude", "antigravity"] as const satisfies readonly AgentProviderId[];
 const TYPED_PROVIDERS = AGENT_PROVIDERS.filter((provider) => provider !== "opencode" && provider !== "acp");
 export type OnboardingFocus = "daily" | "email" | "research" | "writing" | "coding";
+export const GOAL_IDS = ["week", "meals", "inbox", "shopping", "summary", "letter", "app"] as const;
+export type GoalId = (typeof GOAL_IDS)[number];
+export type SetupOffer = "email" | "dictation";
 export type Experience = "new" | "familiar" | "expert";
 export type FirstRunPage = "schedule" | "crm" | "library";
 export type PhonePlatform = "ios" | "android";
@@ -23,11 +26,13 @@ export type SetupQuestion =
 export type FirstRunChatStep = SetupQuestion | "connect" | "done";
 export type FirstRunPick = { index: number } | { text: string };
 
-export type PickStep = Exclude<SetupQuestion, "name" | "tools" | "agents">;
+export type PickStep = Exclude<SetupQuestion, "work" | "name" | "tools" | "agents">;
 
 export interface FirstRunDraft {
   step: FirstRunChatStep;
   detail?: "permission" | "install" | undefined;
+  goals: GoalId[];
+  task: string;
   picks: Partial<Record<PickStep, FirstRunPick | undefined>>;
   pages: FirstRunPage[];
   name: string;
@@ -43,69 +48,91 @@ export function pickLabel(options: readonly { label: string }[], pick: FirstRunP
 export interface FirstRunAnswers {
   name: string;
   experience?: Experience | undefined;
-  focus?: OnboardingFocus | undefined;
+  goals: GoalId[];
   task: string;
-  applied: boolean;
+  offer?: SetupOffer | undefined;
   specialists: FirstRunSpecialist[];
   pages: Partial<Record<FirstRunPage, boolean>>;
   phone?: PhonePlatform | undefined;
-  weekly?: { name: string; instruction: string } | undefined;
+  weekly?: { name: string; instruction: string; inbox: boolean } | undefined;
 }
 
-export function firstRunTasks(t: AppTranslate) {
-  return [
-    {
-      focus: "daily",
-      matches: /\b(meals?|recipes?|trips?|travel|holidays?|shopping|errands?|everyday)\b/iu,
-      label: t("onboarding.chat.daily.label"),
-      schedule: t("onboarding.chat.daily.schedule"),
-      start: t("onboarding.chat.daily.start"),
-      starter: t("onboarding.chat.daily.starter"),
-      example: t("onboarding.chat.daily.example"),
+const goalFocus = {
+  week: "daily",
+  meals: "daily",
+  inbox: "email",
+  shopping: "research",
+  summary: "research",
+  letter: "writing",
+  app: "coding",
+} as const satisfies Record<GoalId, OnboardingFocus>;
+
+const typedFocus = [
+  ["daily", /\b(meals?|recipes?|trips?|travel|holidays?|shopping|errands?|everyday)\b/iu],
+  ["email", /\b(inbox|e-?mails?|repl(?:y|ies)|gmail)\b/iu],
+  ["research", /\b(research|compar(?:e|ing|ison)|search|sources|study)\b/iu],
+  ["writing", /\b(writ(?:e|ing)|edit(?:ing)?|drafts?|documents?|posts?|notes)\b/iu],
+  ["coding", /\b(cod(?:e|ing)|software|programming|bugs?|developers?|development)\b/iu],
+] as const satisfies readonly (readonly [OnboardingFocus, RegExp])[];
+
+export function goalFocuses(goals: readonly GoalId[], task: string): OnboardingFocus[] {
+  const typed = typedFocus.find(([, matches]) => matches.test(task))?.[0];
+  return Array.from(new Set([...goals.map((goal) => goalFocus[goal]), ...(typed ? [typed] : [])]));
+}
+
+export function firstRunGoals(t: AppTranslate) {
+  const texts = {
+    week: {
+      label: t("onboarding.chat.goals.week.label"),
+      start: t("onboarding.chat.goals.week.start"),
+      starter: t("onboarding.chat.goals.week.starter"),
+      example: t("onboarding.chat.goals.week.example"),
     },
-    {
-      focus: "email",
-      matches: /\b(inbox|e-?mails?|repl(?:y|ies)|gmail)\b/iu,
-      label: t("onboarding.chat.email.label"),
-      schedule: t("onboarding.chat.email.schedule"),
-      offer: t("onboarding.chat.email.offer"),
-      action: t("onboarding.chat.email.action"),
-      confirmation: t("onboarding.chat.email.confirmation"),
-      start: t("onboarding.chat.email.start"),
-      starter: t("onboarding.chat.email.starter"),
-      example: t("onboarding.chat.email.example"),
+    meals: {
+      label: t("onboarding.chat.goals.meals.label"),
+      start: t("onboarding.chat.goals.meals.start"),
+      starter: t("onboarding.chat.goals.meals.starter"),
+      example: t("onboarding.chat.goals.meals.example"),
     },
-    {
-      focus: "research",
-      matches: /\b(research|compar(?:e|ing|ison)|search|sources|study)\b/iu,
-      label: t("onboarding.chat.research.label"),
-      schedule: t("onboarding.chat.research.schedule"),
-      start: t("onboarding.chat.research.start"),
-      starter: t("onboarding.chat.research.starter"),
-      example: t("onboarding.chat.research.example"),
+    inbox: {
+      label: t("onboarding.chat.goals.inbox.label"),
+      start: t("onboarding.chat.goals.inbox.start"),
+      starter: t("onboarding.chat.goals.inbox.starter"),
+      example: t("onboarding.chat.goals.inbox.example"),
     },
-    {
-      focus: "writing",
-      matches: /\b(writ(?:e|ing)|edit(?:ing)?|drafts?|documents?|posts?|notes)\b/iu,
-      label: t("onboarding.chat.writing.label"),
-      schedule: t("onboarding.chat.writing.schedule"),
-      offer: t("onboarding.chat.writing.offer"),
-      action: t("onboarding.chat.writing.action"),
-      confirmation: t("onboarding.chat.writing.confirmation"),
-      start: t("onboarding.chat.writing.start"),
-      starter: t("onboarding.chat.writing.starter"),
-      example: t("onboarding.chat.writing.example"),
+    shopping: {
+      label: t("onboarding.chat.goals.shopping.label"),
+      start: t("onboarding.chat.goals.shopping.start"),
+      starter: t("onboarding.chat.goals.shopping.starter"),
+      example: t("onboarding.chat.goals.shopping.example"),
     },
-    {
-      focus: "coding",
-      matches: /\b(cod(?:e|ing)|software|programming|bugs?|developers?|development)\b/iu,
-      label: t("onboarding.chat.coding.label"),
-      schedule: t("onboarding.chat.coding.schedule"),
-      start: t("onboarding.chat.coding.start"),
-      starter: t("onboarding.chat.coding.starter"),
-      example: t("onboarding.chat.coding.example"),
+    summary: {
+      label: t("onboarding.chat.goals.summary.label"),
+      start: t("onboarding.chat.goals.summary.start"),
+      starter: t("onboarding.chat.goals.summary.starter"),
+      example: t("onboarding.chat.goals.summary.example"),
     },
-  ] as const;
+    letter: {
+      label: t("onboarding.chat.goals.letter.label"),
+      start: t("onboarding.chat.goals.letter.start"),
+      starter: t("onboarding.chat.goals.letter.starter"),
+      example: t("onboarding.chat.goals.letter.example"),
+    },
+    app: {
+      label: t("onboarding.chat.goals.app.label"),
+      start: t("onboarding.chat.goals.app.start"),
+      starter: t("onboarding.chat.goals.app.starter"),
+      example: t("onboarding.chat.goals.app.example"),
+    },
+  } as const satisfies Record<GoalId, { label: string; start: string; starter: string; example: string }>;
+  return GOAL_IDS.map((id) => ({ id, focus: goalFocus[id], ...texts[id] }));
+}
+
+export function goalLabels(t: AppTranslate, { goals, task }: { goals: readonly GoalId[]; task: string }): string[] {
+  const labels = firstRunGoals(t)
+    .filter(({ id }) => goals.includes(id))
+    .map(({ label }) => label);
+  return task ? [...labels, task] : labels;
 }
 
 export function firstRunQuestion(
@@ -145,7 +172,7 @@ function firstRunPlans(t: AppTranslate) {
 
 export function firstRunQuestions(
   t: AppTranslate,
-  work: FirstRunPick | undefined,
+  work: { goals: readonly GoalId[]; task: string },
   available: { crm: boolean; email: boolean; routines: boolean },
 ) {
   const plans = firstRunPlans(t);
@@ -158,20 +185,18 @@ export function firstRunQuestions(
     },
     { level: "expert", label: t("onboarding.chat.levels.expert"), guidance: t("onboarding.chat.guidance.expert") },
   ] as const;
-  const tasks = firstRunTasks(t);
-  const task = (answer: string) =>
-    tasks.find((item) => item.label === answer) ?? tasks.find((item) => item.matches.test(answer));
-  const workLabel = pickLabel(tasks, work);
-  const selected = task(workLabel);
-  const customTask = work && "text" in work ? work.text : "";
-  const inboxMissing = selected?.focus === "email" && !available.email;
-  const weekly = inboxMissing ? undefined : weeklyFollowUp(t, selected?.focus, customTask);
+  const focuses = goalFocuses(work.goals, work.task);
+  const weeklyFocuses = focuses.filter((focus) => focus !== "email" || available.email);
+  const weekly = weeklyFollowUp(t, weeklyFocuses, work.task);
+  const mainFocus = weeklyFocuses[0];
   const computer = [{ label: t("onboarding.chat.computer.yes") }, { label: t("onboarding.chat.computer.no") }] as const;
   const schedule = {
     page: "schedule",
     label: t("app.rail.schedule"),
     description: available.routines
-      ? (!inboxMissing && selected?.schedule) || t("onboarding.chat.tools.schedule")
+      ? mainFocus
+        ? weeklyTopics(t, mainFocus).schedule
+        : t("onboarding.chat.tools.schedule")
       : t("routine.calendar.upcoming"),
   } as const;
   const crm = { page: "crm", label: t("app.rail.crm"), description: t("onboarding.chat.tools.crm") } as const;
@@ -181,7 +206,7 @@ export function firstRunQuestions(
     description: t("onboarding.chat.tools.library"),
   } as const;
   const suggested =
-    selected?.focus === "writing" || selected?.focus === "coding" ? [library, schedule, crm] : [schedule, library, crm];
+    focuses[0] === "writing" || focuses[0] === "coding" ? [library, schedule, crm] : [schedule, library, crm];
   const tools = suggested.filter(({ page }) => page !== "crm" || available.crm);
   const notify = [{ label: t("onboarding.chat.notify.yes") }, { label: t("onboarding.chat.notify.no") }] as const;
   const phones = [
@@ -194,7 +219,6 @@ export function firstRunQuestions(
     planChoice: (answer: string): FirstRunPlan =>
       plans.find((item) => item.label === answer)?.plan ?? typedProvider(answer) ?? "other",
     experience: firstRunQuestion("experience", t("onboarding.chat.experience"), levels),
-    work: firstRunQuestion("work", t("onboarding.chat.first"), tasks),
     computer: firstRunQuestion("computer", t("onboarding.chat.computer.question"), computer),
     computerAllowed: (answer: string) => answer === computer[0].label,
     tools: firstRunQuestion("tools", t("onboarding.chat.tools.question"), tools, {
@@ -204,13 +228,11 @@ export function firstRunQuestions(
     pages: tools,
     weekly,
     topic: weekly ? firstRunQuestion("topic", weekly.question, weekly.options) : undefined,
-    customTask,
     notify: firstRunQuestion("notify", t("onboarding.chat.notify.question"), notify),
     notifyAllowed: (answer: string) => answer === notify[0].label,
     phone: firstRunQuestion("phone", t("onboarding.chat.phone.question"), phones),
     phonePlatform: (answer: string) => phones.find((item) => item.label === answer)?.platform,
     level: (answer: string) => levels.find((item) => item.label === answer),
-    task,
-    selected,
+    focuses,
   };
 }

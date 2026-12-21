@@ -142,15 +142,15 @@ const followUpRole = {
 
 export function suggestedSpecialists(
   summary: SetupHistorySummary | null,
-  focus: OnboardingFocus | undefined,
+  focuses: readonly OnboardingFocus[],
   t: AppTranslate,
   format: AppFormat,
 ) {
   const history = summary?.matches ?? [];
   const matches: SetupHistoryMatch[] = [...history];
-  const goals = startingRoles[focus ?? "other"];
+  const goals = focuses.length ? focuses.map((focus) => startingRoles[focus]) : [startingRoles.other];
   const related = history.map((item) => followUpRole[item.role]);
-  for (const role of [goals[0], ...related, ...goals]) {
+  for (const role of [...goals.map(([lead]) => lead), ...related, ...goals.flat()]) {
     if (matches.length === 3) break;
     if (matches.some((item) => item.role === role)) continue;
     const source = history.find((item) => followUpRole[item.role] === role);

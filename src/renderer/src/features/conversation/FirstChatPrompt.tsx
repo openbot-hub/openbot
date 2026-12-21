@@ -3,7 +3,7 @@ import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread
 import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, Loading, onSettled, Show } from "solid-js";
 import { serverHasEmail } from "../email/email-access";
-import { firstRunQuestion, firstRunTasks } from "../onboarding/first-run-profile";
+import { firstRunGoals, firstRunQuestion, goalFocuses } from "../onboarding/first-run-profile";
 import { type FirstChat, useSetup } from "../onboarding/onboarding-context";
 import { serverCanAdminister, serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useSettings } from "../settings/settings-context";
@@ -13,6 +13,7 @@ import { QuestionPromptBubble } from "./conversation-cards";
 import { useConversationViewScope } from "./conversation-scope";
 
 const GREETING_WAIT_MS = 8_000;
+const GOAL_ACTIONS = 5;
 
 type FirstChatChoice = { label: string; description?: string } & (
   | { draft: string }
@@ -71,7 +72,9 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
       ];
     }
 
-    const { task, focus, experience, applied, pages: pinned, phone } = target.answers;
+    const { task, experience, offer, pages: pinned, phone } = target.answers;
+    const chosen = firstRunGoals(t).filter(({ id }) => target.answers.goals.includes(id));
+    const several = chosen.length + (task ? 1 : 0) > 1;
     const canSchedule =
       serverRoleCanAdminister(view.props.server) && (!view.props.runtime || view.props.runtime.routines);
     const weekly = canSchedule && pinned.schedule ? target.answers.weekly : undefined;
@@ -81,7 +84,8 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
             label: t("onboarding.chat.weekly.review", { name: weekly.name }),
             run: () =>
               view.openRoutineSettings({
-                ...weekly,
+                name: weekly.name,
+                instruction: weekly.instruction,
                 schedule: { kind: "weekly", weekday: 1, time: "09:00" },
                 onCreated: () => {
                   const latest = setup.firstChat();
@@ -109,26 +113,31 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
       });
     }
     const inbox: FirstChatChoice[] = [];
-    if (focus === "email" && serverHasEmail(view.props.server) && usage.emailEnabled()) {
+    if (
+      goalFocuses(target.answers.goals, task).includes("email") &&
+      serverHasEmail(view.props.server) &&
+      usage.emailEnabled()
+    ) {
       inbox.push({
         label: t("agent.dock.openPage", { title: t("app.rail.email") }),
         description: t("onboarding.chat.email.connect"),
         run: pages.openEmail,
       });
-    } else if (applied && focus === "writing" && view.agentReady()) {
+    }
+    if (offer === "dictation" && view.agentReady()) {
       priority.push({
         label: t("onboarding.chat.dictate"),
         run: () => void view.startVoiceRecording(),
       });
     }
 
-    const goal = firstRunTasks(t).find((item) => item.focus === focus);
-    const starter = goal && !task ? draft(goal.starter) : draft(t("onboarding.chat.planTask"), task);
-    const example = goal && !task ? draft(goal.example) : draft(t("onboarding.chat.followUp"), task);
+    const goal = several ? undefined : chosen[0];
+    const starter = goal ? draft(goal.starter) : draft(t("onboarding.chat.planTask"), task);
+    const example = goal ? draft(goal.example) : draft(t("onboarding.chat.followUp"), task);
     const showExample = !task && experience === "new";
-    const tryOnce = weekly && !task && focus !== "email";
+    const tryOnce = weekly && !task && !weekly.inbox;
     if (tryOnce) priority.push({ label: t("onboarding.chat.weekly.once"), draft: weekly.instruction });
-    else if (!weekly || !task) options.push(showExample ? example : starter);
+    else if (!several && (!weekly || !task)) options.push(showExample ? example : starter);
     if (pinned.library && view.agentReady()) {
       options.push({ label: t("composer.add.files"), run: view.openAttachmentPicker });
     } else if (pinned.crm && serverCanAdminister(view.props.server, CRM_CAPABILITY) && usage.crmEnabled()) {
@@ -142,7 +151,7 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
         run: pages.openSchedule,
       });
     }
-    if (!weekly) options.push(showExample ? starter : example);
+    if (!several && !weekly) options.push(showExample ? starter : example);
     let install: FirstChatChoice | undefined;
     if (phone) {
       const platform = phone === "ios" ? t("sidebar.mobileApp.iphone") : t("sidebar.mobileApp.android");
@@ -157,7 +166,12 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
       ![...inbox, ...priority, ...specialists, ...options].some((choice) => choice.label === task)
     )
       priority.unshift(draft(task));
-    const actions = [...inbox, ...review, ...priority, ...specialists];
+    const actions = [...inbox, ...review, ...priority];
+    if (several) {
+      const goals = chosen.filter(({ focus }) => focus !== "email" || !inbox.length).map((item) => draft(item.starter));
+      actions.push(...goals.slice(0, Math.max(1, GOAL_ACTIONS - actions.length)));
+    }
+    actions.push(...specialists);
     if (actions.length < 3) actions.push(...options.slice(0, 3 - actions.length));
     if (install) actions.push(install);
     return actions;

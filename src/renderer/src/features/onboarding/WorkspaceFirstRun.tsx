@@ -106,12 +106,12 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
     if (!result || !scopeIsCurrent()) return;
     if (!selected()) throw new Error(t("onboarding.error.finish"));
     setSaveStatus(t("common.saving"));
-    const { main, task } = result;
+    const { main } = result;
     agents.applyStoredAgents(result.agents);
     const openChat = () => {
       if (!scopeIsCurrent() || !selected()) return;
       setSaveStatus(t("onboarding.opening"));
-      const pinEmail = Boolean(answers?.applied && task?.focus === "email" && emailAvailable());
+      const pinEmail = answers?.offer === "email" && emailAvailable();
       const pages: Partial<Record<PageRailPinnablePage, boolean>> = { ...answers?.pages };
       if (pinEmail) pages.email = true;
       if (result.newWorkspace && !resume) layout.setFirstRunPins(pages);
@@ -130,7 +130,7 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
         setup.setFirstChat({
           ...target,
           action: "start",
-          answers: { ...answers, applied: task?.focus === "email" ? pinEmail : answers.applied },
+          answers: { ...answers, offer: answers.offer === "email" && !pinEmail ? undefined : answers.offer },
           specialistIds: result.specialistIds,
         });
       }

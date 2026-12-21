@@ -64,9 +64,14 @@ import {
   type FirstRunDraft,
   type FirstRunPick,
   type FirstRunPlan,
+  firstRunGoals,
+  firstRunQuestion,
   firstRunQuestions,
+  goalFocuses,
+  goalLabels,
   type PickStep,
   pickLabel,
+  type SetupOffer,
   type SetupQuestion,
   setupQuestions,
 } from "./first-run-profile";
@@ -185,6 +190,8 @@ export function FirstRunChat(props: FirstRunChatProps) {
   };
   const [state, setState] = createStore<ChatState>({
     ...untrack((): SavedPlace => (props.plan ? { step: "plan" } : placeAfterPlan())),
+    goals: [...(saved?.goals ?? [])],
+    task: saved?.task ?? "",
     picks: { ...saved?.picks },
     pages: [...(saved?.pages ?? [])],
     name: saved?.name || untrack(() => props.initialName),
@@ -193,19 +200,27 @@ export function FirstRunChat(props: FirstRunChatProps) {
     typing: false,
   });
   const interview = createMemo(() =>
-    firstRunQuestions(t, state.picks.work, {
-      crm: props.crmAvailable,
-      email: props.emailAvailable,
-      routines: props.routinesAvailable,
-    }),
+    firstRunQuestions(
+      t,
+      { goals: state.goals, task: state.task },
+      {
+        crm: props.crmAvailable,
+        email: props.emailAvailable,
+        routines: props.routinesAvailable,
+      },
+    ),
+  );
+  const goals = createMemo(() => firstRunGoals(t));
+  const workQuestion = createMemo(() =>
+    firstRunQuestion("work", t("onboarding.chat.work.question"), goals(), { multiSelect: true }),
   );
   const pick = (step: PickStep) => pickLabel(interview()[step]?.[0]?.options ?? [], state.picks[step]);
   const chosenPages = () => interview().pages.filter(({ page }) => state.pages.includes(page));
   const pageLabels = () => chosenPages().map(({ label }) => label);
   const wantsSchedule = () => props.routinesAvailable && state.pages.includes("schedule");
   const weekly = () =>
-    wantsSchedule() ? weeklySuggestion(t, interview().weekly, interview().customTask, pick("topic")) : undefined;
-  const selected = () => interview().selected;
+    wantsSchedule() ? weeklySuggestion(t, interview().weekly, state.task, pick("topic")) : undefined;
+  const focuses = () => interview().focuses;
   const connected = () => state.step === "connect" && props.plan?.connected;
   const planChoice = () => interview().planChoice(pick("plan"));
   const historyProvider = createMemo((previous: AgentProviderId | null | undefined) => {
@@ -214,11 +229,15 @@ export function FirstRunChat(props: FirstRunChatProps) {
   });
   const suggestions = createFirstRunSuggestions(
     historyProvider,
-    () => selected()?.focus,
+    focuses,
     () => state.step === "agents" && !state.typing && !props.hidden,
   );
   const [answerPending, setAnswerPending] = createSignal(false);
-  const writing = () => selected()?.focus === "writing";
+  const offerable = (): SetupOffer | undefined => {
+    if (focuses().includes("email") && props.emailAvailable) return "email";
+    return focuses().includes("writing") ? "dictation" : undefined;
+  };
+  const writing = () => offerable() === "dictation";
   const voice = createFirstRunVoice(writing);
   const phone = createFirstRunPhone(() => props.mobileConnect, finishPhone);
   const applying = () => writing() && voice.state.downloading;
@@ -231,16 +250,28 @@ export function FirstRunChat(props: FirstRunChatProps) {
   };
   const busy = () => props.busy || applying();
   const skipDisabled = () => busy() || answerPending();
-  const offer = () => {
-    const choice = selected();
-    if (choice?.focus === "email") return props.emailAvailable ? choice : undefined;
-    if (choice?.focus === "writing") return voice.bytes() && !pendingVoice() ? choice : undefined;
-  };
+  const offer = createMemo(() => {
+    const kind = offerable();
+    if (kind === "email")
+      return {
+        kind,
+        text: t("onboarding.chat.email.offer"),
+        action: t("onboarding.chat.email.action"),
+        confirmation: t("onboarding.chat.email.confirmation"),
+      };
+    if (kind === "dictation" && voice.bytes() && !pendingVoice())
+      return {
+        kind,
+        text: t("onboarding.chat.writing.offer"),
+        action: t("onboarding.chat.writing.action"),
+        confirmation: t("onboarding.chat.writing.confirmation"),
+      };
+  });
   const readyMessage = () => {
     if (writing() && voice.ready()) return t("onboarding.chat.writing.confirmation");
     if (suggestions.selected().length && !offer()) return t("onboarding.history.add", { names: suggestions.names() });
     if (state.applied) return offer()?.confirmation ?? t("onboarding.chat.ready");
-    return offer()?.offer ?? t("onboarding.chat.ready");
+    return offer()?.text ?? t("onboarding.chat.ready");
   };
   const phoneSetup = () => state.detail === "install" && interview().phonePlatform(pick("phone"));
   const permissionsShown = () => state.detail === "permission";
@@ -248,10 +279,12 @@ export function FirstRunChat(props: FirstRunChatProps) {
     const current = state.step;
     if (props.hidden || state.detail || current === "name" || current === "connect" || current === "done") return;
     if (current === "agents") return suggestions.questions();
+    if (current === "work") return workQuestion();
     return interview()[current];
   };
   const initialPicks = (): Record<string, string[]> | undefined => {
     const step = state.step;
+    if (step === "work") return { work: goalLabels(t, { goals: state.goals, task: "" }) };
     if (step === "tools") return { tools: pageLabels() };
     if (step === "agents") return { agents: suggestions.selected().map((item) => item.label) };
     if (step === "connect" || step === "done" || step === "name") return;
@@ -268,14 +301,14 @@ export function FirstRunChat(props: FirstRunChatProps) {
   const drafts = () => {
     const step = state.step;
     if (step !== "plan" && step !== "work" && step !== "topic") return;
-    const saved = state.picks[step];
+    const saved = step === "work" ? { text: state.task } : state.picks[step];
     const text = unfinished.get(step) ?? (saved && "text" in saved ? saved.text : undefined);
     return text ? { [step]: text } : undefined;
   };
   const submitLabel = () => {
     if (state.step === "agents")
       return suggestions.selected().length ? t("common.continue") : t("prompt.question.skip");
-    if (state.step === "tools") return t("common.continue");
+    if (state.step === "work" || state.step === "tools") return t("common.continue");
   };
   const customPlaceholder = () => {
     if (state.step === "plan") return t("onboarding.chat.plans.other");
@@ -324,8 +357,9 @@ export function FirstRunChat(props: FirstRunChatProps) {
     if (state.step === "topic") {
       const weekly = interview().weekly;
       if (label === weekly?.skip) return <Clock3 />;
-      const index = weekly?.options.findIndex((option) => option.label === label);
-      switch (selected()?.focus) {
+      const topic = weekly?.find(label);
+      const index = topic?.index;
+      switch (topic?.focus) {
         case "daily":
           return index === 0 ? <CalendarDays /> : index === 1 ? <ListChecks /> : <Sun />;
         case "email":
@@ -349,12 +383,22 @@ export function FirstRunChat(props: FirstRunChatProps) {
       if (level === "expert") return <Bot />;
       return <MessageCircle />;
     }
-    const focus = interview().task(label)?.focus;
-    if (focus === "daily") return <CalendarDays />;
-    if (focus === "email") return <Mail />;
-    if (focus === "research") return <Search />;
-    if (focus === "writing") return <PencilLine />;
-    return <Code />;
+    switch (goals().find((goal) => goal.label === label)?.id) {
+      case "week":
+        return <CalendarDays />;
+      case "meals":
+        return <ListChecks />;
+      case "inbox":
+        return <Mail />;
+      case "shopping":
+        return <Search />;
+      case "summary":
+        return <FileText />;
+      case "letter":
+        return <PencilLine />;
+      default:
+        return <Code />;
+    }
   };
   const downloadShown = () => Boolean(props.plan?.downloading) && planChoice() === "free" && state.step !== "done";
   const planReply = () => {
@@ -376,7 +420,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
       case "work":
         return t("onboarding.chat.work.reply");
       case "tools":
-        if (wantsSchedule() && interview().customTask) return t("onboarding.chat.weekly.reply");
+        if (wantsSchedule() && state.task) return t("onboarding.chat.weekly.reply");
         return chosenPages().length ? t("onboarding.chat.tools.reply") : t("onboarding.chat.tools.later");
       case "topic":
         return weekly() ? t("onboarding.chat.weekly.reply") : t("onboarding.chat.tools.reply");
@@ -413,6 +457,12 @@ export function FirstRunChat(props: FirstRunChatProps) {
         question: suggestions.title(),
         answer: suggestions.names() || t("onboarding.history.none"),
         reply: undefined,
+      };
+    if (previous === "work")
+      return {
+        question: t("onboarding.chat.work.question"),
+        answer: goalLabels(t, state).join(" · ") || t("onboarding.chat.tools.none"),
+        reply: reply(previous),
       };
     const question = interview()[previous]?.[0]?.question;
     if (!question) return;
@@ -584,6 +634,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
 
   function chooseMultiple(id: string, values: readonly string[]) {
     if (id === "agents") return suggestions.choose(values);
+    if (id === "work") return changeGoals(values, state.task);
     if (id !== "tools") return;
     const pages = interview()
       .pages.filter(({ label }) => values.includes(label))
@@ -593,13 +644,32 @@ export function FirstRunChat(props: FirstRunChatProps) {
     });
   }
 
-  function answer(value: string) {
+  function changeGoals(labels: readonly string[], task: string) {
+    const chosen = goals()
+      .filter(({ label }) => labels.includes(label))
+      .map(({ id }) => id);
+    if (task === state.task && chosen.join() === state.goals.join()) return;
+    unfinished.delete("topic");
+    setState((draft) => {
+      draft.goals = chosen;
+      draft.task = task;
+      delete draft.picks.topic;
+      if (!goalFocuses(chosen, task).includes("email")) draft.applied = false;
+    });
+  }
+
+  function answer(values: readonly string[]) {
+    const value = values[0] ?? "";
     const current = state.step;
     if (current === "plan") return choosePlan(value);
     if (current === "connect" || current === "done" || current === "name") return;
     props.onClearError?.();
+    if (current === "work") {
+      const typed = values.find((label) => !goals().some((goal) => goal.label === label)) ?? "";
+      changeGoals(values, typed);
+    }
     const next = nextStep();
-    if (current === "tools" || current === "agents") {
+    if (current === "work" || current === "tools" || current === "agents") {
       setState((draft) => {
         advance(draft, next);
       });
@@ -608,13 +678,8 @@ export function FirstRunChat(props: FirstRunChatProps) {
     if (current === "notify" && pick("notify") !== value) props.onNotifications?.(interview().notifyAllowed(value));
     const showPermissions = current === "computer" && interview().computerAllowed(value);
     const showPhone = current === "phone" && interview().phonePlatform(value);
-    const changedGoal = current === "work" && pick("work") !== value;
-    const changedOffer = changedGoal && selected()?.focus !== interview().task(value)?.focus;
     const saved = selection(current, value);
-    if (changedGoal) unfinished.delete("topic");
     setState((draft) => {
-      if (changedGoal) delete draft.picks.topic;
-      if (changedOffer) draft.applied = false;
       draft.picks[current] = saved;
       if (showPhone) draft.detail = "install";
       else if (showPermissions) {
@@ -650,13 +715,12 @@ export function FirstRunChat(props: FirstRunChatProps) {
       return;
     }
     const experience = interview().level(pick("experience"));
-    const task = selected();
     props.onFinish({
       name: name(),
       experience: experience?.level,
-      focus: task?.focus,
-      task: interview().customTask,
-      applied: applied() && (task?.focus !== "email" || props.emailAvailable) && (writing() || Boolean(offer())),
+      goals: [...state.goals],
+      task: state.task,
+      offer: applied() ? offerable() : undefined,
       specialists: suggestions.selected().map((item) => item.specialist),
       pages: Object.fromEntries(interview().pages.map(({ page }) => [page, state.pages.includes(page)])),
       weekly: weekly(),
@@ -673,7 +737,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
       hidden={props.hidden}
     >
       <div class="setup-scene" aria-hidden="true">
-        <FirstRunScene step={sceneStep()} name={name()} focus={selected()?.focus} companions={companions()} />
+        <FirstRunScene step={sceneStep()} name={name()} focus={focuses()[0]} companions={companions()} />
       </div>
       <section class="setup-chat">
         <header class="setup-bar">
@@ -811,8 +875,8 @@ export function FirstRunChat(props: FirstRunChatProps) {
                       onOpenLink={(url) => void onboardingPort().openUrl(url)}
                       onSubmit={async (answers) => {
                         if (!Object.keys(answers).length) return false;
-                        const value = Object.values(answers)[0]?.[0] ?? "";
-                        await changeTurn(() => answer(value));
+                        const values = Object.values(answers)[0] ?? [];
+                        await changeTurn(() => answer(values));
                         return true;
                       }}
                     />
@@ -880,10 +944,10 @@ export function FirstRunChat(props: FirstRunChatProps) {
                       <Show when={applied()}>
                         <Check />
                       </Show>
-                      <Show when={choice.focus === "email" && !applied()}>
+                      <Show when={choice.kind === "email" && !applied()}>
                         <Mail />
                       </Show>
-                      <Show when={choice.focus === "writing"}>
+                      <Show when={choice.kind === "dictation"}>
                         <Mic />
                       </Show>
                       {choice.action}

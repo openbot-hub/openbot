@@ -503,7 +503,9 @@
   height: 20px;
 }
 
-.setup-meet:is([data-step="tools"], [data-step="agents"]) .question-prompt-options > .question-prompt-option {
+.setup-meet:is([data-step="work"], [data-step="tools"], [data-step="agents"])
+  .question-prompt-options
+  > .question-prompt-option {
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
@@ -530,21 +532,21 @@
   text-align: right;
 }
 
-.setup-meet:is([data-step="tools"], [data-step="agents"]) .question-prompt-option > .ui-checkbox {
+.setup-meet:is([data-step="work"], [data-step="tools"], [data-step="agents"]) .question-prompt-option > .ui-checkbox {
   order: 1;
 }
 
-.setup-meet:is([data-step="tools"], [data-step="agents"]) .question-prompt-option-description {
+.setup-meet:is([data-step="work"], [data-step="tools"], [data-step="agents"]) .question-prompt-option-description {
   color: color-mix(in srgb, var(--openbot-text-muted) 75%, var(--openbot-text-secondary));
 }
 
-.setup-meet:is([data-step="tools"], [data-step="agents"]) .question-prompt-footer {
+.setup-meet:is([data-step="work"], [data-step="tools"], [data-step="agents"]) .question-prompt-footer {
   padding-inline: 0;
 }
 
 .setup-meet .question-prompt-cancel,
 .setup-meet .question-prompt-actions > .question-prompt-pill:not(:last-child),
-.setup-meet:not([data-step="tools"], [data-step="agents"])
+.setup-meet:not([data-step="work"], [data-step="tools"], [data-step="agents"])
   .question-prompt-form:not(:has(.question-prompt-custom[data-checked]))
   .question-prompt-fold {
   display: none;
@@ -867,16 +869,16 @@
     gap: var(--openbot-space-4);
   }
 
-  .onboarding-screen.setup-meet:has(.setup-phone) {
+  .onboarding-screen.setup-meet:is([data-step="work"], :has(.setup-phone)) {
     grid-template-rows: min(32vh, 70vw, max(0px, 100% - 620px)) minmax(0, 1fr);
   }
 }
 
 @media (max-width: 780px) and (max-height: 720px) {
-  .onboarding-screen.setup-meet:has(.setup-phone) {
+  .onboarding-screen.setup-meet:is([data-step="work"], :has(.setup-phone)) {
     grid-template-rows: 0 minmax(0, 1fr);
   }
-  .setup-meet:has(.setup-phone) .setup-scene {
+  .setup-meet:is([data-step="work"], :has(.setup-phone)) .setup-scene {
     visibility: hidden;
   }
 }

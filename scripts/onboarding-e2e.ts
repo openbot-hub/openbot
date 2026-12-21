@@ -219,15 +219,23 @@ async function checkPhoneInstall(
   assert.deepEqual(await calls.jsonValue(), { opened: url, copied: url, created: 0, cancelled: 0 });
 }
 
-async function answerProfile(page: Page, choice: string) {
-  await select(page, choice);
+const goal = (page: Page, label: string) => page.getByRole("checkbox", { name: label, exact: true });
+
+async function chooseGoals(page: Page, labels: string[], tr = t) {
+  await page.getByRole("group", { name: tr("onboarding.chat.work.question"), exact: true }).waitFor();
+  for (const label of labels) await goal(page, label).check();
+  await button(page, tr("common.continue")).click();
+}
+
+async function answerProfile(page: Page, label: string) {
+  await chooseGoals(page, [label]);
   await nameField(page).fill("Alex");
   await nameField(page).press("Enter");
   await select(page, t("onboarding.chat.levels.new"));
 }
 
-async function interview(page: Page, choice: string) {
-  await answerProfile(page, choice);
+async function interview(page: Page, label: string) {
+  await answerProfile(page, label);
   await extras(page);
 }
 
@@ -271,7 +279,7 @@ async function failSave(page: Page) {
   assert.equal(await page.getByText(t("onboarding.chat.ready")).count(), 0);
 }
 
-async function checkChat(page: Page, focus: string) {
+async function checkChat(page: Page, interest: string) {
   await composer(page).waitFor();
   const main = (await roster(page)).find((agent) => agent.setupGuide);
   assert.ok(main?.avatarUrl);
@@ -282,7 +290,7 @@ async function checkChat(page: Page, focus: string) {
   assert.equal(main.provider, state.preferredProvider);
   if (main.provider === "opencode") assert.equal(main.model, state.preferredModel);
   const file = await page.evaluate((id) => window.openbot.agent.readAgentInstructions(id), main.id);
-  assert.ok(file.text.includes("Alex") && file.text.includes(focus));
+  assert.ok(file.text.includes("Alex") && file.text.includes(interest));
   assert.ok((await pins(page)).items.some((pin) => pin.kind === "agent" && pin.id === main.id));
   const history = await page.evaluate((id) => window.openbot.agent.readConversation(id), main.id);
   assert.equal(
@@ -304,7 +312,7 @@ try {
       assert.deepEqual(await calls.jsonValue(), []);
       await subscription(page);
       assert.deepEqual(await calls.jsonValue(), ["claude"]);
-      await select(page, t("onboarding.chat.coding.label"));
+      await chooseGoals(page, [t("onboarding.chat.goals.app.label")]);
       await nameField(page).fill("Alex");
       assert.equal(await page.getByRole("checkbox").count(), 0);
       await nameField(page).press("Enter");
@@ -338,7 +346,7 @@ try {
         { agentId: design.id, expected: profile.text },
       );
       await retry(page);
-      await checkChat(page, "coding");
+      await checkChat(page, t("onboarding.chat.goals.app.label"));
       assert.deepEqual((await roster(page)).map((item) => item.id).sort(), created.map((item) => item.id).sort());
       assert.deepEqual(await specialistShapes(page), { Pixel: "poulpe", Quill: "nuage" });
       assert.equal(
@@ -355,9 +363,9 @@ try {
   await run("Use a background result that arrives during the phone step", "new-workspace", async (page) => {
     const pending = await delayCodexHistory(page);
     await select(page, "ChatGPT");
-    await choice(page, t("onboarding.chat.research.label")).waitFor();
+    await goal(page, t("onboarding.chat.goals.shopping.label")).waitFor();
     assert.deepEqual(await pending.evaluate((state) => state.calls), ["codex"]);
-    await answerProfile(page, t("onboarding.chat.research.label"));
+    await answerProfile(page, t("onboarding.chat.goals.shopping.label"));
     const platform = t("sidebar.mobileApp.iphone");
     await extras(page, [], t, platform);
     const install = page.getByRole("heading", { name: t("onboarding.chat.phone.install", { platform }) });
@@ -370,7 +378,7 @@ try {
     await ideas.getByRole("checkbox", { name: /Pilot/ }).check();
     await button(page, t("common.continue")).click();
     await open(page);
-    await checkChat(page, "research");
+    await checkChat(page, t("onboarding.chat.goals.shopping.label"));
     assert.deepEqual((await roster(page)).map((item) => item.name).sort(), ["OpenBot", "Pilot"]);
     await choice(page, t("onboarding.chat.phone.install", { platform })).waitFor();
     assert.deepEqual(await pending.evaluate((state) => state.calls), ["codex"]);
@@ -379,7 +387,7 @@ try {
   await run("Keep the last question and choices stable when history arrives late", "new-workspace", async (page) => {
     const pending = await delayCodexHistory(page);
     await select(page, "ChatGPT");
-    await interview(page, t("onboarding.chat.coding.label"));
+    await interview(page, t("onboarding.chat.goals.app.label"));
     const ideas = await uncheckedSuggestions(page);
     await page.getByText(t("onboarding.history.goal")).waitFor();
     const labels = await ideas.innerText();
@@ -388,7 +396,7 @@ try {
     await ideas.getByRole("checkbox", { name: /Kit/ }).check();
     await button(page, t("common.continue")).click();
     await open(page);
-    await checkChat(page, "coding");
+    await checkChat(page, t("onboarding.chat.goals.app.label"));
     assert.deepEqual((await roster(page)).map((item) => item.name).sort(), ["Kit", "OpenBot"]);
     assert.deepEqual(await pending.evaluate((state) => state.calls), ["codex"]);
   });
@@ -396,11 +404,11 @@ try {
   await run("Skip a slow Codex check and open the chat before it finishes", "new-workspace", async (page) => {
     const pending = await delayCodexHistory(page);
     await select(page, "ChatGPT");
-    await interview(page, t("onboarding.chat.email.label"));
+    await interview(page, t("onboarding.chat.goals.inbox.label"));
     await page.getByText(t("onboarding.history.goal")).waitFor();
     await skipSuggestions(page);
     await open(page);
-    await checkChat(page, "email");
+    await checkChat(page, t("onboarding.chat.goals.inbox.label"));
     await pending.evaluate((state) => state.release());
     assert.deepEqual(await pending.evaluate((state) => state.calls), ["codex"]);
     assert.deepEqual(
@@ -412,10 +420,10 @@ try {
   await run("Ignore an old history result after switching from Codex to Claude", "new-workspace", async (page) => {
     const pending = await delayCodexHistory(page);
     await select(page, "ChatGPT");
-    await choice(page, t("onboarding.chat.coding.label")).waitFor();
+    await goal(page, t("onboarding.chat.goals.app.label")).waitFor();
     await button(page, t("common.back")).click();
     await subscription(page);
-    await interview(page, t("onboarding.chat.coding.label"));
+    await interview(page, t("onboarding.chat.goals.app.label"));
     const ideas = await uncheckedSuggestions(page);
     const design = ideas.getByRole("checkbox", { name: /Pixel/ });
     await design.check();
@@ -426,7 +434,7 @@ try {
     assert.deepEqual(await pending.evaluate((state) => state.calls), ["codex", "claude"]);
     await button(page, t("common.continue")).click();
     await open(page);
-    await checkChat(page, "coding");
+    await checkChat(page, t("onboarding.chat.goals.app.label"));
     assert.deepEqual((await roster(page)).map((item) => item.name).sort(), ["OpenBot", "Pixel"]);
   });
 
@@ -436,7 +444,7 @@ try {
     async (page) => {
       const calls = await observeHistory(page);
       await select(page, "Gemini");
-      await select(page, t("onboarding.chat.research.label"));
+      await chooseGoals(page, [t("onboarding.chat.goals.shopping.label")]);
       await nameField(page).fill("Alex");
       await nameField(page).press("Enter");
       await select(page, t("onboarding.chat.levels.expert"));
@@ -449,7 +457,7 @@ try {
       await group.getByRole("checkbox", { name: /Relay.*Gmail/ }).check();
       await button(page, t("common.continue")).click();
       await open(page);
-      await checkChat(page, "research");
+      await checkChat(page, t("onboarding.chat.goals.shopping.label"));
       assert.deepEqual((await roster(page)).map((item) => item.name).sort(), ["Atlas", "Delta", "OpenBot", "Relay"]);
       assert.deepEqual(await specialistShapes(page), { Atlas: "meduse", Delta: "carre", Relay: "fantome" });
       await choice(page, t("onboarding.chat.weekly.review", { name: topic })).waitFor();
@@ -462,7 +470,7 @@ try {
 
   await run("Keep the Email action with all three Codex agents", "new-workspace", async (page) => {
     await select(page, "ChatGPT");
-    await select(page, t("onboarding.chat.email.label"));
+    await chooseGoals(page, [t("onboarding.chat.goals.inbox.label")]);
     await nameField(page).fill("Alex");
     await nameField(page).press("Enter");
     await select(page, t("onboarding.chat.levels.new"));
@@ -472,7 +480,7 @@ try {
     await button(page, t("common.continue")).click();
     await button(page, t("onboarding.chat.email.action")).click();
     await open(page);
-    await checkChat(page, "email");
+    await checkChat(page, t("onboarding.chat.goals.inbox.label"));
     await openInbox(page).waitFor();
     assert.deepEqual(await specialistShapes(page), { Patch: "poulpe", Quinn: "carre", Pilot: "fantome" });
     for (const name of ["Patch", "Quinn", "Pilot"]) await chatWith(page, name).waitFor();
@@ -494,7 +502,7 @@ try {
         });
       });
       await subscription(page);
-      await select(page, t("onboarding.chat.coding.label"));
+      await chooseGoals(page, [t("onboarding.chat.goals.app.label")]);
       await nameField(page).fill("Alex");
       await nameField(page).press("Enter");
       await select(page, t("onboarding.chat.levels.new"));
@@ -508,7 +516,7 @@ try {
       assert.equal(await cards.getByRole("checkbox", { checked: true }).count(), 3);
       await button(page, t("common.continue")).click();
       await open(page);
-      await checkChat(page, "coding");
+      await checkChat(page, t("onboarding.chat.goals.app.label"));
       assert.deepEqual(await specialistShapes(page), { Pixel: "poulpe", Patch: "fantome", Loop: "nuage" });
     },
   );
@@ -521,7 +529,7 @@ try {
       });
     });
     await select(page, "ChatGPT");
-    await select(page, t("onboarding.chat.coding.label"));
+    await chooseGoals(page, [t("onboarding.chat.goals.app.label")]);
     await nameField(page).fill("Alex");
     await nameField(page).press("Enter");
     await select(page, t("onboarding.chat.levels.expert"));
@@ -538,7 +546,7 @@ try {
     await ideas.getByRole("checkbox", { name: /Quinn.*Python/ }).check();
     await button(page, t("common.continue")).click();
     await open(page);
-    await checkChat(page, "coding");
+    await checkChat(page, t("onboarding.chat.goals.app.label"));
     const saved = await roster(page);
     assert.deepEqual(saved.map((item) => item.name).sort(), ["OpenBot", "Quinn"]);
     const tester = saved.find((item) => item.name === "Quinn");
@@ -552,7 +560,7 @@ try {
   await run("Clear a selection and skip suggestions without a second check on Back", "new-workspace", async (page) => {
     const calls = await observeHistory(page);
     await subscription(page);
-    await select(page, t("onboarding.chat.coding.label"));
+    await chooseGoals(page, [t("onboarding.chat.goals.app.label")]);
     await nameField(page).fill("Alex");
     await nameField(page).press("Enter");
     await select(page, t("onboarding.chat.levels.new"));
@@ -576,7 +584,7 @@ try {
     await design.uncheck();
     await skipSuggestions(page);
     await open(page);
-    await checkChat(page, "coding");
+    await checkChat(page, t("onboarding.chat.goals.app.label"));
     assert.deepEqual(await calls.jsonValue(), ["claude"]);
     assert.deepEqual(
       (await roster(page)).map((item) => item.name),
@@ -598,7 +606,7 @@ try {
         return calls;
       });
       await select(page, "ChatGPT");
-      await select(page, t("onboarding.chat.writing.label"));
+      await chooseGoals(page, [t("onboarding.chat.goals.letter.label")]);
       await nameField(page).fill("Alex");
       await nameField(page).press("Enter");
       await select(page, t("onboarding.chat.levels.new"));
@@ -614,13 +622,13 @@ try {
       const back = button(page, t("common.back"));
       for (let step = 0; step < 7; step++) await back.click();
       await subscription(page);
-      await select(page, t("onboarding.chat.writing.label"));
+      await chooseGoals(page, [t("onboarding.chat.goals.letter.label")]);
       await nameField(page).press("Enter");
       await select(page, t("onboarding.chat.levels.new"));
       await extras(page);
       await skipSuggestions(page);
       await open(page);
-      await checkChat(page, "writing");
+      await checkChat(page, t("onboarding.chat.goals.letter.label"));
       assert.deepEqual(await calls.jsonValue(), ["codex", "codex", "claude"]);
       assert.equal((await roster(page)).length, 1);
     },
@@ -631,7 +639,7 @@ try {
     "setup-firstrunflow--limited-access",
     async (page) => {
       await free(page);
-      await select(page, t("onboarding.chat.email.label"));
+      await chooseGoals(page, [t("onboarding.chat.goals.inbox.label")]);
       await nameField(page).press("Enter");
       await select(page, t("onboarding.chat.levels.new"));
       await page.getByText(t("routine.calendar.upcoming"), { exact: true }).waitFor();
@@ -645,7 +653,7 @@ try {
 
   await run("Review, cancel and save one weekly research routine", "new-workspace", async (page) => {
     await free(page);
-    await select(page, t("onboarding.chat.research.label"));
+    await chooseGoals(page, [t("onboarding.chat.goals.shopping.label")]);
     await nameField(page).fill("Alex");
     await nameField(page).press("Enter");
     await select(page, t("onboarding.chat.levels.new"));
@@ -675,7 +683,7 @@ try {
     await select(page, t("onboarding.chat.phone.no"));
     await skipSuggestions(page);
     await open(page);
-    const main = await checkChat(page, "research");
+    const main = await checkChat(page, t("onboarding.chat.goals.shopping.label"));
     const routines = () =>
       page.evaluate(
         ({ id, serverId }) => window.openbot.events.listRoutines({ owner: { kind: "agent", id } }, serverId),
@@ -730,7 +738,7 @@ try {
     async (page) => {
       const back = button(page, t("common.back"));
       await free(page);
-      await select(page, t("onboarding.chat.email.label"));
+      await chooseGoals(page, [t("onboarding.chat.goals.inbox.label")]);
       await nameField(page).fill("Alex");
       await nameField(page).press("Enter");
       await select(page, t("onboarding.chat.levels.expert"));
@@ -748,8 +756,9 @@ try {
       await back.click();
       await back.click();
       await back.click();
-      assert.ok(await choice(page, t("onboarding.chat.email.label")).isChecked());
-      await select(page, t("onboarding.chat.writing.label"));
+      assert.ok(await goal(page, t("onboarding.chat.goals.inbox.label")).isChecked());
+      await goal(page, t("onboarding.chat.goals.inbox.label")).uncheck();
+      await chooseGoals(page, [t("onboarding.chat.goals.letter.label")]);
       assert.equal(await nameField(page).inputValue(), "Alex");
       await nameField(page).press("Enter");
       assert.ok(await choice(page, t("onboarding.chat.levels.expert")).isChecked());
@@ -766,7 +775,7 @@ try {
       await extras(page);
       await skipSuggestions(page);
       await open(page);
-      await checkChat(page, "writing");
+      await checkChat(page, t("onboarding.chat.goals.letter.label"));
       await openPage(page, t("app.rail.crm")).waitFor();
       const name = t("onboarding.chat.writing.newsletter");
       assert.equal(await choice(page, t("onboarding.chat.weekly.review", { name })).count(), 0);
@@ -781,7 +790,7 @@ try {
     async (page) => {
       await free(page);
       const task = `Collect release notes for ${"project-".repeat(12)}alpha`;
-      const field = customAnswer(page, t("onboarding.chat.first"));
+      const field = customAnswer(page, t("onboarding.chat.work.question"));
       await field.fill(task);
       await button(page, t("common.back")).click();
       await free(page);
@@ -848,7 +857,7 @@ try {
     assert.ok(challenge.status === "code_sent" && challenge.developmentCode);
     await field.fill(challenge.developmentCode.replaceAll("-", ""));
     await select(page, pl("onboarding.chat.plans.free"));
-    await select(page, pl("onboarding.chat.research.label"));
+    await chooseGoals(page, [pl("onboarding.chat.goals.shopping.label")], pl);
     const name = page.getByRole("textbox", { name: pl("onboarding.chat.name") });
     await name.fill("Ola");
     await name.press("Enter");
@@ -859,7 +868,7 @@ try {
     await page.getByRole("group", { name: pl("onboarding.history.question"), exact: true }).waitFor();
     await button(page, pl("prompt.question.skip")).click();
     await button(page, pl("onboarding.action.open")).click();
-    await choice(page, pl("onboarding.chat.research.example")).waitFor();
+    await choice(page, pl("onboarding.chat.goals.shopping.example")).waitFor();
     await page.getByRole("radiogroup", { name: pl("onboarding.chat.nextNamed", { name: "Ola" }) }).waitFor();
     const [main] = await roster(page);
     assert.ok(main);
@@ -870,7 +879,7 @@ try {
     const history = await page.evaluate((id) => window.openbot.agent.readConversation(id), main.id);
     assert.ok(
       history.messages.some(
-        (item) => item.author === "assistant" && item.text.includes(pl("onboarding.chat.research.start")),
+        (item) => item.author === "assistant" && item.text.includes(pl("onboarding.chat.goals.shopping.start")),
       ),
     );
   });
@@ -886,7 +895,7 @@ try {
       await page.getByText(t("onboarding.consent.analyticsTitle"), { exact: true }).click();
       await analyticsBox(page, true).waitFor();
       await free(page);
-      await choice(page, t("onboarding.chat.research.label")).waitFor();
+      await goal(page, t("onboarding.chat.goals.shopping.label")).waitFor();
       assert.equal(await analyticsEnabled(page), true);
       await button(page, t("common.back")).click();
       await analyticsBox(page, true).uncheck();
@@ -908,7 +917,7 @@ try {
     await plan.waitFor();
     assert.equal(await plan.isChecked(), false);
     await plan.click();
-    await select(page, t("onboarding.chat.research.label"));
+    await chooseGoals(page, [t("onboarding.chat.goals.shopping.label")]);
     const name = nameField(page);
     await name.fill("Alex");
     await name.press("Enter");
@@ -929,7 +938,7 @@ try {
     await button(page, t("onboarding.consent.privacyLink")).click();
     await analyticsBox(page, true).uncheck();
     await free(page);
-    await choice(page, t("onboarding.chat.research.label")).waitFor();
+    await goal(page, t("onboarding.chat.goals.shopping.label")).waitFor();
     assert.equal(await analyticsEnabled(page), false);
     await button(page, t("common.back")).click();
     await analyticsBox(page, false).waitFor();
@@ -941,14 +950,15 @@ try {
     await button(page, t("common.continue")).click();
     await free(page);
     await page.getByText(t("onboarding.chat.free"), { exact: true }).waitFor();
-    await select(page, t("onboarding.chat.email.label"));
+    await chooseGoals(page, [t("onboarding.chat.goals.inbox.label")]);
     await nameField(page).fill("Alex");
     await button(page, t("common.back")).click();
-    const email = choice(page, t("onboarding.chat.email.label"));
+    const email = goal(page, t("onboarding.chat.goals.inbox.label"));
     assert.equal(await email.isChecked(), true);
     await button(page, t("common.back")).click();
     await free(page);
-    await email.click();
+    assert.equal(await email.isChecked(), true);
+    await button(page, t("common.continue")).click();
     assert.equal(await nameField(page).inputValue(), "Alex");
     await nameField(page).press("Enter");
     await select(page, t("onboarding.chat.levels.new"));
@@ -977,15 +987,15 @@ try {
     assert.equal(await pin.getAttribute("aria-pressed"), "true");
     assert.equal((await roster(page)).length, 0);
     await open(page);
-    const main = await checkChat(page, "email");
+    const main = await checkChat(page, t("onboarding.chat.goals.inbox.label"));
     assert.equal(main.model, OPENCODE_DEFAULT_FREE_MODEL);
     await page.getByRole("button", { name: t("app.rail.email"), exact: true }).waitFor();
     await firstQuestion(page, "Alex").waitFor();
     await openInbox(page).click();
     await composer(page).waitFor({ state: "hidden" });
     await button(page, t("app.rail.agents")).click();
-    await choice(page, t("onboarding.chat.email.example")).click();
-    await composer(page).getByText(t("onboarding.chat.email.example")).waitFor();
+    await choice(page, t("onboarding.chat.goals.inbox.example")).click();
+    await composer(page).getByText(t("onboarding.chat.goals.inbox.example")).waitFor();
     await firstQuestion(page, "Alex").waitFor({ state: "hidden" });
     const history = await page.evaluate((id) => window.openbot.agent.readConversation(id), main.id);
     assert.equal(history.messages.filter((entry) => entry.author === "user").length, 1);
@@ -1003,13 +1013,13 @@ try {
     assert.equal(main.description, "");
     assert.equal((await page.evaluate((id) => window.openbot.agent.readAgentInstructions(id), main.id)).text, "");
     await choice(page, t("onboarding.chat.resume")).click();
-    await interview(page, t("onboarding.chat.research.label"));
+    await interview(page, t("onboarding.chat.goals.shopping.label"));
     const cards = await uncheckedSuggestions(page);
     await cards.getByRole("checkbox", { name: /Iris/ }).check();
     await button(page, t("common.continue")).click();
     await button(page, t("onboarding.action.open")).waitFor();
     await open(page);
-    assert.equal((await checkChat(page, "research")).id, main.id);
+    assert.equal((await checkChat(page, t("onboarding.chat.goals.shopping.label"))).id, main.id);
     const agents = await roster(page);
     assert.equal(agents.length, 2);
     assert.equal(agents.find((agent) => agent.name === "Iris")?.provider, "claude");
@@ -1020,17 +1030,17 @@ try {
     const calls = await observeHistory(page);
     await button(page, t("onboarding.chat.skip")).click();
     await choice(page, t("onboarding.chat.resume")).click();
-    await interview(page, t("onboarding.chat.research.label"));
+    await interview(page, t("onboarding.chat.goals.shopping.label"));
     await skipSuggestions(page);
     await open(page);
-    await checkChat(page, "research");
+    await checkChat(page, t("onboarding.chat.goals.shopping.label"));
     assert.deepEqual(await calls.jsonValue(), []);
     assert.equal((await roster(page)).length, 1);
   });
 
   await run("Skip the first question and type a message without sending it", "new-workspace", async (page) => {
     await free(page);
-    await select(page, t("onboarding.chat.research.label"));
+    await chooseGoals(page, [t("onboarding.chat.goals.shopping.label")]);
     const name = "Alex [QA](https://example.com)";
     await nameField(page).fill(name);
     await nameField(page).press("Enter");
@@ -1075,12 +1085,13 @@ try {
         text,
       });
       await resume.click();
-      const work = page.getByRole("radio", { name: t("onboarding.chat.research.label") });
+      const work = goal(page, t("onboarding.chat.goals.shopping.label"));
       await work.press("a");
-      const answer = customAnswer(page, t("onboarding.chat.first"));
+      const answer = customAnswer(page, t("onboarding.chat.work.question"));
       assert.equal(await answer.inputValue(), "a");
       await answer.press("Backspace");
-      await work.click();
+      await work.check();
+      await button(page, t("common.continue")).click();
       await nameField(page).fill("");
       await nameField(page).press("Enter");
       const level = page.getByRole("radio", { name: t("onboarding.chat.levels.new") });
@@ -1091,7 +1102,7 @@ try {
       await skipSuggestions(page);
       assert.deepEqual(await calls.jsonValue(), []);
       await open(page);
-      const example = choice(page, t("onboarding.chat.research.example"));
+      const example = choice(page, t("onboarding.chat.goals.shopping.example"));
       await firstQuestion(page).waitFor();
       await example.waitFor();
       assert.equal((await page.evaluate((id) => window.openbot.agent.readAgentInstructions(id), main.id)).text, text);
@@ -1120,14 +1131,14 @@ try {
     "new-workspace",
     async (page) => {
       await free(page);
-      await interview(page, t("onboarding.chat.coding.label"));
+      await interview(page, t("onboarding.chat.goals.app.label"));
       await (await uncheckedSuggestions(page)).getByRole("checkbox", { name: /Kit/ }).check();
       await button(page, t("common.continue")).click();
       await failSave(page);
       const before = await roster(page);
       assert.deepEqual(before.map((agent) => agent.name).sort(), ["Kit", "OpenBot"]);
       await retry(page);
-      await checkChat(page, "coding");
+      await checkChat(page, t("onboarding.chat.goals.app.label"));
       assert.deepEqual(
         (await roster(page)).map((agent) => agent.id),
         before.map((agent) => agent.id),
@@ -1146,7 +1157,7 @@ try {
       await button(page, t("common.continue")).click();
     };
     await free(page);
-    await interview(page, t("onboarding.chat.research.label"));
+    await interview(page, t("onboarding.chat.goals.shopping.label"));
     await addAtlas();
     await failSave(page);
     const before = await roster(page);
@@ -1154,11 +1165,11 @@ try {
     assert.ok(before.every((agent) => agent.provider === "opencode"));
     for (let index = 0; index < 8; index++) await button(page, t("common.back")).click();
     await subscription(page);
-    await answerProfile(page, t("onboarding.chat.research.label"));
+    await answerProfile(page, t("onboarding.chat.goals.shopping.label"));
     await extras(page);
     await addAtlas();
     await open(page);
-    await checkChat(page, "research");
+    await checkChat(page, t("onboarding.chat.goals.shopping.label"));
     const after = await roster(page);
     assert.deepEqual(
       after.map((agent) => agent.id),
@@ -1191,16 +1202,16 @@ try {
     await gemini();
     await button(page, t("onboarding.choice.startFreeInstead")).click();
     await page.getByText(t("onboarding.chat.free"), { exact: true }).waitFor();
-    await interview(page, t("onboarding.chat.research.label"));
+    await interview(page, t("onboarding.chat.goals.shopping.label"));
     await skipSuggestions(page);
     await open(page);
-    assert.equal((await checkChat(page, "research")).provider, "opencode");
+    assert.equal((await checkChat(page, t("onboarding.chat.goals.shopping.label"))).provider, "opencode");
     assert.deepEqual(await calls.jsonValue(), ["codex"]);
   });
 
   await run("Cancel a dictation download, retry, and wait for the local model", "new-workspace", async (page) => {
     await free(page);
-    await interview(page, t("onboarding.chat.writing.label"));
+    await interview(page, t("onboarding.chat.goals.letter.label"));
     await skipSuggestions(page);
     const enable = page.getByRole("button", { name: t("onboarding.chat.writing.action") });
     await enable.click();
@@ -1219,7 +1230,7 @@ try {
     await enable.click();
     await page.getByText(t("onboarding.chat.writing.confirmation"), { exact: true }).waitFor();
     await open(page);
-    await checkChat(page, "writing");
+    await checkChat(page, t("onboarding.chat.goals.letter.label"));
     assert.equal(await page.evaluate(async () => (await window.openbot.voice.getModelStatus()).phase), "ready");
     await page.evaluate(() => {
       navigator.mediaDevices.getUserMedia = async () => {
@@ -1228,17 +1239,17 @@ try {
     });
     await choice(page, t("onboarding.chat.dictate")).click();
     await page.getByText(t("composer.voice.blocked"), { exact: true }).waitFor();
-    await choice(page, t("onboarding.chat.writing.starter")).click();
-    await composer(page).getByText(t("onboarding.chat.writing.starter")).waitFor();
+    await choice(page, t("onboarding.chat.goals.letter.starter")).click();
+    await composer(page).getByText(t("onboarding.chat.goals.letter.starter")).waitFor();
   });
 
   await run("Hide, restore and move the OpenBot card without a Delete action", "new-workspace", async (page) => {
     await page.evaluate((key) => localStorage.setItem(key, "false"), LEFT_PANEL_COLLAPSED_STORAGE_KEY);
     await free(page);
-    await interview(page, t("onboarding.chat.research.label"));
+    await interview(page, t("onboarding.chat.goals.shopping.label"));
     await skipSuggestions(page);
     await open(page);
-    const main = await checkChat(page, "research");
+    const main = await checkChat(page, t("onboarding.chat.goals.shopping.label"));
     const pin = button(page, t("sidebar.pinned.agent", { name: main.name }));
     const row = page.locator(".sidebar .agent-row:not(.sidebar-pinned-row)").filter({
       has: page.getByText(main.name, { exact: true }),
@@ -1333,8 +1344,8 @@ try {
     );
     await free(page);
     const task = "Sort my holiday photos";
-    await customAnswer(page, t("onboarding.chat.first")).fill(task);
-    await button(page, t("common.done")).click();
+    await customAnswer(page, t("onboarding.chat.work.question")).fill(task);
+    await button(page, t("common.continue")).click();
     await nameField(page).fill("Alex");
     await button(page, t("common.continue")).click();
     await select(page, t("onboarding.chat.levels.new"));
@@ -1376,8 +1387,8 @@ try {
     async (page) => {
       await free(page);
       const task = "I need to sort my inbox";
-      await customAnswer(page, t("onboarding.chat.first")).fill(task);
-      await button(page, t("common.done")).click();
+      await customAnswer(page, t("onboarding.chat.work.question")).fill(task);
+      await button(page, t("common.continue")).click();
       await nameField(page).fill("Alex");
       await nameField(page).press("Enter");
       await select(page, t("onboarding.chat.levels.expert"));
@@ -1402,7 +1413,7 @@ try {
     "new-workspace",
     async (page) => {
       await free(page);
-      await select(page, t("onboarding.chat.coding.label"));
+      await chooseGoals(page, [t("onboarding.chat.goals.app.label")]);
       await nameField(page).fill("Alex");
       await nameField(page).press("Enter");
       await select(page, t("onboarding.chat.levels.expert"));
@@ -1446,7 +1457,7 @@ try {
       await button(page, t("onboarding.chat.phone.no")).click();
       await skipSuggestions(page);
       await open(page);
-      await checkChat(page, "coding");
+      await checkChat(page, t("onboarding.chat.goals.app.label"));
       assert.equal(await qr.count(), 0);
       await openPage(page, t("app.rail.schedule")).click();
       await composer(page).waitFor({ state: "hidden" });
@@ -1477,7 +1488,7 @@ try {
       async (page) => {
         if (withPlan) await subscription(page);
         else await free(page);
-        await answerProfile(page, t("onboarding.chat.research.label"));
+        await answerProfile(page, t("onboarding.chat.goals.shopping.label"));
         const agent = withPlan ? /Pixel/ : /Atlas/;
         const calls = await phoneActions(page);
         const iphone = t("sidebar.mobileApp.iphone");
@@ -1538,7 +1549,7 @@ try {
         await chosen.waitFor();
         await button(page, t("common.continue")).click();
         await open(page);
-        await checkChat(page, "research");
+        await checkChat(page, t("onboarding.chat.goals.shopping.label"));
         await firstQuestion(page, "Alex").waitFor();
         await chatWith(page, withPlan ? "Pixel" : "Atlas").waitFor();
         assert.equal(await choice(page, t("onboarding.chat.phone.install", { platform })).count(), 0);
@@ -1553,7 +1564,7 @@ try {
     "new-workspace-with-slow-greeting",
     async (page) => {
       await free(page);
-      await select(page, t("onboarding.chat.research.label"));
+      await chooseGoals(page, [t("onboarding.chat.goals.shopping.label")]);
       await nameField(page).fill("Alex");
       await nameField(page).press("Enter");
       await select(page, t("onboarding.chat.levels.expert"));
@@ -1561,22 +1572,22 @@ try {
       await skipSuggestions(page);
       await open(page);
       await firstQuestion(page, "Alex").waitFor();
-      assert.equal(await page.getByText(t("onboarding.chat.research.start"), { exact: false }).count(), 0);
+      assert.equal(await page.getByText(t("onboarding.chat.goals.shopping.start"), { exact: false }).count(), 0);
       await openPage(page, t("app.rail.crm")).click();
       await composer(page).waitFor({ state: "hidden" });
       await button(page, t("app.rail.agents")).click();
-      const starter = t("onboarding.chat.research.starter");
+      const starter = t("onboarding.chat.goals.shopping.starter");
       await choice(page, starter).press("a");
       await composer(page).getByText(starter).waitFor();
       assert.ok(await composer(page).isEditable());
       await composer(page).fill("Compare the two proposals.");
-      await checkChat(page, "research");
+      await checkChat(page, t("onboarding.chat.goals.shopping.label"));
     },
   );
 
   await run("Reject paid models and retry with another free model", "new-workspace", async (page) => {
     await free(page);
-    await interview(page, t("onboarding.chat.research.label"));
+    await interview(page, t("onboarding.chat.goals.shopping.label"));
     await skipSuggestions(page);
     await page.evaluate(() => {
       const agent = window.openbot.agent;
@@ -1598,7 +1609,7 @@ try {
     assert.equal((await setup(page)).completed, false);
     assert.deepEqual(await roster(page), []);
     await retry(page);
-    assert.equal((await checkChat(page, "research")).model, "opencode/big-pickle");
+    assert.equal((await checkChat(page, t("onboarding.chat.goals.shopping.label"))).model, "opencode/big-pickle");
   });
 
   await run("Open an existing server without creating agents", "onboarding", async (page) => {
@@ -1617,16 +1628,16 @@ try {
     await free(page);
     const server = await page.evaluate(async () => (await window.openbot.servers.list()).find((entry) => entry.active));
     assert.equal(server?.kind, "local");
-    await interview(page, t("onboarding.chat.research.label"));
+    await interview(page, t("onboarding.chat.goals.shopping.label"));
     await skipSuggestions(page);
     await open(page);
-    await checkChat(page, "research");
+    await checkChat(page, t("onboarding.chat.goals.shopping.label"));
     assert.deepEqual(await calls.jsonValue(), []);
     assert.equal((await roster(page)).length, 1);
   });
   await run("Keep the answers and later pins after a skip in the middle of setup", "new-workspace", async (page) => {
     await free(page);
-    await select(page, t("onboarding.chat.research.label"));
+    await chooseGoals(page, [t("onboarding.chat.goals.shopping.label")]);
     await nameField(page).fill("Alex");
     await nameField(page).press("Enter");
     const level = choice(page, t("onboarding.chat.levels.new"));
@@ -1652,7 +1663,7 @@ try {
     await extras(page, ["crm"]);
     await skipSuggestions(page);
     await open(page);
-    await checkChat(page, "research");
+    await checkChat(page, t("onboarding.chat.goals.shopping.label"));
     const rail = await page.evaluate((key) => localStorage.getItem(key), RAIL_PINS_STORAGE_KEY);
     const choices = JSON.parse(rail ?? "{}");
     assert.equal(choices.library, true);
@@ -1662,7 +1673,7 @@ try {
 
   await run("Continue at the same question after a reload", "new-workspace", async (page) => {
     await free(page);
-    await select(page, t("onboarding.chat.coding.label"));
+    await chooseGoals(page, [t("onboarding.chat.goals.app.label")]);
     await nameField(page).fill("Alex");
     await nameField(page).press("Enter");
     const level = choice(page, t("onboarding.chat.levels.new"));
@@ -1675,7 +1686,7 @@ try {
     await extras(page);
     await skipSuggestions(page);
     await open(page);
-    const main = await checkChat(page, "coding");
+    const main = await checkChat(page, t("onboarding.chat.goals.app.label"));
     const saved = await page.evaluate(() => ({
       draft: localStorage.getItem("openbot:setup-draft"),
       chat: localStorage.getItem("openbot:first-chat"),
@@ -1686,7 +1697,7 @@ try {
 
   await run("Show the first question only after the greeting", "new-workspace", async (page) => {
     await free(page);
-    await interview(page, t("onboarding.chat.research.label"));
+    await interview(page, t("onboarding.chat.goals.shopping.label"));
     await skipSuggestions(page);
     const shown = await page.evaluateHandle(
       (name) => {
@@ -1704,13 +1715,13 @@ try {
     );
     await open(page);
     await firstQuestion(page, "Alex").waitFor();
-    await checkChat(page, "research");
+    await checkChat(page, t("onboarding.chat.goals.shopping.label"));
     assert.deepEqual(await shown.evaluate((states) => [...states]), ["greeted"]);
   });
 
   await run("Show the first prompt again after a restart and ignore damaged saved data", "playground", async (page) => {
     const save = (value: string) => page.evaluate((saved) => localStorage.setItem("openbot:first-chat", saved), value);
-    const answers = { name: "Alex", task: "", focus: "research", applied: false, specialists: [], pages: {} };
+    const answers = { name: "Alex", task: "", goals: ["shopping"], specialists: [], pages: {} };
     const target = { serverId: LOCAL_SERVER_ID, agentId: "sales", threadId: "thread-sales", action: "start" };
     const openSales = async () => {
       await page.reload({ waitUntil: "domcontentloaded" });
@@ -1758,7 +1769,7 @@ try {
     "setup-firstrunflow--free-still-downloading",
     async (page) => {
       await free(page);
-      await answerProfile(page, t("onboarding.chat.research.label"));
+      await answerProfile(page, t("onboarding.chat.goals.shopping.label"));
       const wait = page.getByRole("progressbar", { name: t("onboarding.launch.downloading") });
       const cancel = button(page, t("common.cancel"));
       await button(page, t("onboarding.chat.skip")).click();
@@ -1775,7 +1786,7 @@ try {
 
   await run("Keep the weekly review and the focus after a message", "new-workspace", async (page) => {
     await free(page);
-    await select(page, t("onboarding.chat.research.label"));
+    await chooseGoals(page, [t("onboarding.chat.goals.shopping.label")]);
     await nameField(page).fill("Alex");
     await nameField(page).press("Enter");
     await select(page, t("onboarding.chat.levels.new"));
@@ -1783,7 +1794,7 @@ try {
     await extras(page, ["schedule"], t, t("onboarding.chat.phone.no"), topic);
     await skipSuggestions(page);
     await open(page);
-    const main = await checkChat(page, "research");
+    const main = await checkChat(page, t("onboarding.chat.goals.shopping.label"));
     await firstQuestion(page, "Alex").waitFor();
     await composer(page).fill("Hello");
     await composer(page).press("Enter");
@@ -1798,9 +1809,7 @@ try {
 
   await run("Plan everyday tasks and open the first draft without AI knowledge", "new-workspace", async (page) => {
     await free(page);
-    const goals = page.getByRole("radiogroup", { name: t("onboarding.chat.first"), exact: true });
-    await goals.getByRole("radio", { name: t("onboarding.chat.daily.label") }).waitFor();
-    await answerProfile(page, t("onboarding.chat.daily.label"));
+    await answerProfile(page, t("onboarding.chat.goals.meals.label"));
     const topic = t("onboarding.chat.daily.meals");
     await extras(page, ["schedule"], t, t("onboarding.chat.phone.no"), topic);
     const ideas = await uncheckedSuggestions(page);
@@ -1808,21 +1817,80 @@ try {
     await ideas.getByRole("checkbox", { name: /Milo/ }).check();
     await button(page, t("common.continue")).click();
     await open(page);
-    await checkChat(page, "daily");
+    await checkChat(page, t("onboarding.chat.goals.meals.label"));
     await chatWith(page, "Milo").waitFor();
     await choice(page, t("onboarding.chat.weekly.review", { name: topic })).waitFor();
     await choice(page, t("onboarding.chat.weekly.once")).click();
     await composer(page).getByText(t("onboarding.chat.daily.instruction", { topic })).waitFor();
   });
 
+  await run(
+    "Choose several tasks, add one, and see each of them in the first chat",
+    "new-workspace",
+    async (page) => {
+      const labels = [
+        t("onboarding.chat.goals.week.label"),
+        t("onboarding.chat.goals.inbox.label"),
+        t("onboarding.chat.goals.letter.label"),
+      ];
+      const typed = "Learn Spanish for my trip";
+      const back = button(page, t("common.back"));
+      const field = customAnswer(page, t("onboarding.chat.work.question"));
+      await free(page);
+      await goal(page, t("onboarding.chat.goals.week.label")).waitFor();
+      await page.screenshot({ path: resolve(out, "goals.png") });
+      await field.fill(typed);
+      await chooseGoals(page, labels);
+      await page
+        .getByRole("log")
+        .getByText([...labels, typed].join(" · "), { exact: true })
+        .waitFor();
+      await nameField(page).fill("Alex");
+      await back.click();
+      for (const label of labels) assert.ok(await goal(page, label).isChecked());
+      assert.equal(await page.getByRole("checkbox", { checked: true }).count(), labels.length);
+      assert.equal(await field.inputValue(), typed);
+      await field.fill("");
+      await button(page, t("common.continue")).click();
+      await nameField(page).press("Enter");
+      await select(page, t("onboarding.chat.levels.new"));
+      await chooseTools(page, ["schedule"]);
+      const topics = page.getByRole("radiogroup", { name: t("onboarding.chat.weekly.question"), exact: true });
+      for (const topic of [
+        t("onboarding.chat.daily.week"),
+        t("onboarding.chat.email.unread"),
+        t("onboarding.chat.writing.update"),
+      ])
+        await topics.getByRole("radio", { name: topic }).waitFor();
+      const topic = t("onboarding.chat.writing.update");
+      await select(page, topic);
+      await select(page, t("onboarding.chat.notify.no"));
+      await select(page, t("onboarding.chat.phone.no"));
+      await uncheckedSuggestions(page);
+      await button(page, t("prompt.question.skip")).click();
+      await open(page);
+      const main = await checkChat(page, labels.join("; "));
+      assert.equal(main.description, labels.join(" · "));
+      await openInbox(page).waitFor();
+      await choice(page, t("onboarding.chat.weekly.review", { name: topic })).waitFor();
+      await page.screenshot({ path: resolve(out, "goals-first-chat.png") });
+      const once = choice(page, t("onboarding.chat.weekly.once"));
+      await once.waitFor();
+      await choice(page, t("onboarding.chat.goals.letter.starter")).waitFor();
+      await choice(page, t("onboarding.chat.goals.week.starter")).click();
+      await composer(page).getByText(t("onboarding.chat.goals.week.starter")).waitFor();
+    },
+    380,
+  );
+
   await run("Offer the inbox before a weekly email task", "new-workspace", async (page) => {
     await free(page);
-    await answerProfile(page, t("onboarding.chat.email.label"));
+    await answerProfile(page, t("onboarding.chat.goals.inbox.label"));
     const topic = t("onboarding.chat.email.replies");
     await extras(page, ["schedule"], t, t("onboarding.chat.phone.no"), topic);
     await skipSuggestions(page);
     await open(page);
-    const main = await checkChat(page, "email");
+    const main = await checkChat(page, t("onboarding.chat.goals.inbox.label"));
     const inbox = openInbox(page);
     await inbox.waitFor();
     const review = choice(page, t("onboarding.chat.weekly.review", { name: topic }));
@@ -1839,24 +1907,26 @@ try {
 
   await run("Save changed answers after an interrupted save", "new-workspace", async (page) => {
     await free(page);
-    await interview(page, t("onboarding.chat.research.label"));
+    await interview(page, t("onboarding.chat.goals.shopping.label"));
     await skipSuggestions(page);
     await failSave(page);
     const [main] = await roster(page);
     assert.ok(main);
     const read = () => page.evaluate((id) => window.openbot.agent.readAgentInstructions(id), main.id);
-    assert.ok((await read()).text.includes("research"));
-    const work = choice(page, t("onboarding.chat.coding.label"));
+    const before = t("onboarding.chat.goals.shopping.label");
+    assert.ok((await read()).text.includes(before));
+    const work = goal(page, t("onboarding.chat.goals.app.label"));
     const back = button(page, t("common.back"));
     while (!(await work.isVisible())) await back.click();
-    await work.click();
+    await goal(page, before).uncheck();
+    await chooseGoals(page, [t("onboarding.chat.goals.app.label")]);
     await nameField(page).press("Enter");
     await select(page, t("onboarding.chat.levels.expert"));
     await extras(page);
     await skipSuggestions(page);
     await open(page);
-    assert.equal((await checkChat(page, "coding")).id, main.id);
-    assert.ok(!(await read()).text.includes("research"));
+    assert.equal((await checkChat(page, t("onboarding.chat.goals.app.label"))).id, main.id);
+    assert.ok(!(await read()).text.includes(before));
   });
   report.passed = true;
 } finally {

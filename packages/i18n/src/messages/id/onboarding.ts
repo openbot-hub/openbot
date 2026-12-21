@@ -215,7 +215,6 @@ export const messages = {
   "onboarding.chat.email.ready":
     "Saya sudah menyiapkan tugas mingguan untuk Anda. Hubungkan kotak masuk dulu, lalu periksa dan simpan tugasnya.",
   "onboarding.chat.email.connect": "Hubungkan kotak masuk Anda agar saya dapat membantu",
-  "onboarding.chat.daily.label": "Merencanakan minggu saya dan urusan sehari-hari",
   "onboarding.chat.daily.schedule": "Dapatkan rencana sederhana setiap minggu",
   "onboarding.chat.daily.weekly": "Apa yang perlu saya bantu setiap minggu?",
   "onboarding.chat.daily.week": "Rencana minggu saya",
@@ -223,11 +222,11 @@ export const messages = {
   "onboarding.chat.daily.weekend": "Ide untuk akhir pekan",
   "onboarding.chat.daily.instruction":
     "Bantu saya dengan “{topic}” untuk minggu depan. Buat versi awal yang sederhana, lalu tanyakan detail yang dapat memperbaikinya.",
-  "onboarding.chat.daily.start":
+  "onboarding.chat.goals.week.start":
     "Ceritakan apa saja urusan Anda minggu ini. Saya akan mengubahnya menjadi rencana sederhana.",
-  "onboarding.chat.daily.starter": "Bantu saya merencanakan minggu ini",
-  "onboarding.chat.daily.example": "Rencanakan lima makan malam mudah dan daftar belanja",
-  "onboarding.chat.email.label": "Memilah kotak masuk dan membuat draf balasan",
+  "onboarding.chat.goals.week.starter": "Bantu saya merencanakan minggu ini",
+  "onboarding.chat.goals.meals.starter": "Rencanakan lima makan malam mudah dan daftar belanja",
+  "onboarding.chat.goals.inbox.label": "Memilah kotak masuk dan membuat draf balasan",
   "onboarding.chat.email.schedule": "Dapatkan ringkasan kotak masuk mingguan",
   "onboarding.chat.email.weekly": "Apa yang perlu saya cari di kotak masuk Anda setiap minggu?",
   "onboarding.chat.email.unread": "Pesan yang belum dibaca",
@@ -240,11 +239,10 @@ export const messages = {
   "onboarding.chat.email.action": "Tambahkan Email",
   "onboarding.chat.email.confirmation":
     "Saya akan menambahkan Email ke bilah sisi Anda. Anda dapat menghubungkan kotak masuk di sana.",
-  "onboarding.chat.email.start":
+  "onboarding.chat.goals.inbox.start":
     "Tempel email dan beri tahu saya apa yang ingin Anda sampaikan. Saya akan membuat draf balasan untuk Anda tinjau.",
-  "onboarding.chat.email.starter": "Bantu saya membalas email",
-  "onboarding.chat.email.example": "Buat draf email untuk memindahkan rapat ke hari Senin",
-  "onboarding.chat.research.label": "Mencari informasi dan membandingkan pilihan",
+  "onboarding.chat.goals.inbox.starter": "Bantu saya membalas email",
+  "onboarding.chat.goals.inbox.example": "Buat draf email untuk memindahkan rapat ke hari Senin",
   "onboarding.chat.research.schedule": "Dapatkan ringkasan riset mingguan",
   "onboarding.chat.research.weekly": "Apa yang perlu saya pantau setiap minggu?",
   "onboarding.chat.research.news": "Berita dunia",
@@ -252,10 +250,9 @@ export const messages = {
   "onboarding.chat.research.trends": "Tren industri",
   "onboarding.chat.research.instruction":
     "Teliti “{topic}” selama tujuh hari terakhir. Ringkas tiga perubahan terpenting dan sertakan tautan ke setiap sumber. Jika perlu mengetahui bidang atau perusahaan saya, tanyakan dulu kepada saya.",
-  "onboarding.chat.research.start": "Saya dapat membandingkan pilihan dan memeriksa sumbernya untuk Anda.",
-  "onboarding.chat.research.starter": "Bantu saya membandingkan dua pilihan",
-  "onboarding.chat.research.example": "Sebaiknya beli mobil atau sewa jangka panjang?",
-  "onboarding.chat.writing.label": "Menulis dan mengedit dokumen",
+  "onboarding.chat.goals.shopping.start": "Saya dapat membandingkan pilihan dan memeriksa sumbernya untuk Anda.",
+  "onboarding.chat.goals.shopping.starter": "Bantu saya membandingkan dua pilihan",
+  "onboarding.chat.goals.shopping.example": "Sebaiknya beli mobil atau sewa jangka panjang?",
   "onboarding.chat.writing.schedule": "Buat draf kabar mingguan",
   "onboarding.chat.writing.weekly": "Draf apa yang perlu saya buat setiap minggu?",
   "onboarding.chat.writing.update": "Kabar proyek",
@@ -266,10 +263,10 @@ export const messages = {
   "onboarding.chat.writing.offer": "Anda dapat mendiktekan draf pertama. Saya akan membantu mengeditnya.",
   "onboarding.chat.writing.action": "Aktifkan dikte",
   "onboarding.chat.writing.confirmation": "Dikte sudah siap. Pilih mikrofon untuk mengucapkan catatan Anda.",
-  "onboarding.chat.writing.start": "Kirimkan catatan kasar Anda dan beri tahu saya siapa yang akan membaca drafnya.",
-  "onboarding.chat.writing.starter": "Ubah catatan saya menjadi draf pertama",
-  "onboarding.chat.writing.example": "Tulis ucapan terima kasih untuk rekan kerja",
-  "onboarding.chat.coding.label": "Membuat aplikasi dan bekerja dengan kode",
+  "onboarding.chat.goals.letter.start":
+    "Kirimkan catatan kasar Anda dan beri tahu saya siapa yang akan membaca drafnya.",
+  "onboarding.chat.goals.letter.starter": "Ubah catatan saya menjadi draf pertama",
+  "onboarding.chat.goals.letter.example": "Tulis ucapan terima kasih untuk rekan kerja",
   "onboarding.chat.coding.schedule": "Tinjau kode setiap minggu",
   "onboarding.chat.coding.weekly": "Apa yang perlu saya tinjau setiap minggu?",
   "onboarding.chat.coding.changes": "Perubahan kode terbaru",
@@ -277,10 +274,27 @@ export const messages = {
   "onboarding.chat.coding.bugs": "Bug baru",
   "onboarding.chat.coding.instruction":
     "Tinjau “{topic}” di proyek saya. Ringkas risiko utamanya dan sertakan tautan ke kode atau issue yang relevan. Jangan ubah file apa pun.",
-  "onboarding.chat.coding.start":
-    "Bagikan kode dan beri tahu saya apa yang seharusnya dilakukan kode itu. Saya dapat membantu menemukan dan memperbaiki bug.",
-  "onboarding.chat.coding.starter": "Bantu saya meninjau perubahan kode",
-  "onboarding.chat.coding.example": "Tunjukkan contoh bug pendaftaran dan cara memperbaikinya",
+  "onboarding.chat.work.question": "Apa yang bisa saya bantu?",
+  "onboarding.chat.goals.week.label": "Merencanakan minggu saya",
+  "onboarding.chat.goals.week.example": "Buat daftar tugas untuk besok",
+  "onboarding.chat.goals.meals.label": "Merencanakan menu makan dan daftar belanja",
+  "onboarding.chat.goals.meals.start": "Beri tahu saya makanan yang Anda suka dan untuk berapa orang Anda memasak.",
+  "onboarding.chat.goals.meals.example": "Beri saya ide makan malam dari isi kulkas saya",
+  "onboarding.chat.goals.shopping.label": "Membandingkan barang sebelum membeli",
+  "onboarding.chat.goals.summary.label": "Merangkum dokumen yang panjang",
+  "onboarding.chat.goals.summary.start":
+    "Tambahkan dokumen atau tempelkan teksnya. Saya akan memberikan poin utamanya.",
+  "onboarding.chat.goals.summary.starter": "Beri saya poin utama dari sebuah dokumen",
+  "onboarding.chat.goals.summary.example": "Jelaskan sebuah kontrak dengan kata-kata sederhana",
+  "onboarding.chat.goals.letter.label": "Menulis surat, postingan, atau pidato",
+  "onboarding.chat.goals.app.label": "Membuat situs web atau aplikasi",
+  "onboarding.chat.goals.app.start":
+    "Beri tahu saya apa yang ingin Anda buat. Kita mulai dengan versi pertama yang sederhana.",
+  "onboarding.chat.goals.app.starter": "Bantu saya membuat situs web sederhana",
+  "onboarding.chat.goals.app.example": "Buat halaman untuk usaha kecil",
+  "onboarding.chat.goals.start":
+    "Daftar Anda sudah saya terima. Pilih satu tugas di obrolan kita, lalu kita mulai dari situ.",
+  "onboarding.chat.weekly.question": "Apa yang perlu saya lakukan untuk Anda setiap minggu?",
   "onboarding.chat.ready": "Semuanya siap. Anda dapat memberi saya tugas di obrolan kita.",
   "onboarding.chat.skip": "Lewati penyiapan",
   "onboarding.chat.resume": "Siapkan sekarang",

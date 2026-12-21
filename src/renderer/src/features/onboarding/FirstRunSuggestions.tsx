@@ -23,7 +23,7 @@ interface SuggestionState {
 
 export function createFirstRunSuggestions(
   providerId: () => AgentProviderId | null,
-  focus: () => OnboardingFocus | undefined,
+  focuses: () => readonly OnboardingFocus[],
   visible: () => boolean,
 ) {
   const { t, format } = useText();
@@ -39,7 +39,7 @@ export function createFirstRunSuggestions(
     const id = provider();
     return id ? sourceNames[id] : "";
   };
-  const candidates = createMemo(() => suggestedSpecialists(state.summary ?? null, focus(), t, format));
+  const candidates = createMemo(() => suggestedSpecialists(state.summary ?? null, focuses(), t, format));
   const selected = createMemo(() => candidates().filter((item) => state.choices.includes(item.role)));
   const names = () => format.list(selected().map((item) => item.specialist.name));
   const title = () => t("onboarding.history.question");
