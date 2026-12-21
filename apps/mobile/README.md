@@ -713,12 +713,20 @@ the probes above. Build the app with `EXPO_PUBLIC_OPENBOT_SCREEN_METRICS=1` and
 - For each added latency in `--latencies=` (default `0,150,400` ms), it opens the screen `--runs=`
   times (default 3) with an empty cache, and one time with the cache. The latency is added before
   each team request, so a slow network costs as much as its round trips.
-- The report has the time until the routines show, the time until all loaded weeks arrive, the
-  number of team requests, and the blocked frame time and the longest frame while the screen loads.
+- The report gives the time to first display and completion, the number of team requests, blocked
+  frame time and the longest frame. Completion now means that all visible weeks are ready.
+  `runs` counts the rows that arrived. On a host with calendar pages, `representedRuns` gives the
+  full count for the visible dates. Use `--prefetch` to include opens after the side menu starts a read.
 
-For a host with many routines, seed it with `bun run dev:seed --scale=agents:40,channels:10,routines:3`.
-The seeded routines are inactive, so they do not start agent turns. Use `--baseline=<earlier report>`
-to compare. It writes `.openbot-build/mobile-routines-perf/<label>.json`.
+Use an isolated host profile for measurements. Check the active state and trigger times of all
+sample routines before you start the host. A sample routine can start a real agent turn.
+Use `--baseline=<earlier report>` to compare full builds on the same device and data.
+The script writes `.openbot-build/mobile-routines-perf/<label>.json`.
+
+To compare a full day with the released route on a built local host, use
+`bun scripts/routine-calendar-pages-e2e.ts <development-connection-file> 2026-12-21T23:00Z 2026-12-22T23:00Z Europe/Warsaw`.
+Use a local development member connection. Keep that file private. The script reads every page
+for the day and writes counts and timings to `.openbot-build/routine-calendar-pages/`.
 
 ### Many routines
 
