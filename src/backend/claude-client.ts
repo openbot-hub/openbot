@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { randomUUID, type UUID } from "node:crypto";
+import { createHash, randomUUID, type UUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -5472,7 +5472,11 @@ function claudeStepTarget(name: string, input: unknown): Record<string, string> 
 }
 
 function completedToolInput(input: unknown): Record<string, string> {
-  const kept: Record<string, string> = {};
+  const kept: Record<string, string> = {
+    inputDigest: createHash("sha256")
+      .update(JSON.stringify(input) ?? "")
+      .digest("base64url"),
+  };
   if (!isRecord(input)) return kept;
   for (const key of ["skill", "command", "file_path", "path"])
     if (typeof input[key] === "string") kept[key] = input[key];
