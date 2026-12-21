@@ -1120,6 +1120,7 @@ export class DrainScheduler {
             const routineRun =
               item.delivery.sender.kind === "routine" ? this.#routines.runForDelivery(item.delivery.id) : null;
             const followsUpOwnAnswer = this.#mailbox.followsUpOwnAnswer(item.delivery);
+            const progressReply = this.#mailbox.isProgressReply(item.delivery.messageId);
             return deliveryPromptInput(repeated ? rest : item, {
               agentNames,
               snapshot,
@@ -1139,12 +1140,13 @@ export class DrainScheduler {
                 item.delivery.sender.kind === "routine"
                   ? this.#routines.endTimeForDelivery(item.delivery.id)
                   : undefined,
-              answeredRoutine: followsUpOwnAnswer
-                ? null
-                : routineTaskOnce(this.answeredRoutine(item.delivery), item.delivery, routineTasksSent),
+              answeredRoutine:
+                followsUpOwnAnswer || progressReply
+                  ? null
+                  : routineTaskOnce(this.answeredRoutine(item.delivery), item.delivery, routineTasksSent),
               followsUpOwnAnswer,
               repeatsHandledResult: this.#mailbox.answersHandledRequest(item.delivery.id),
-              progressReply: this.#mailbox.isProgressReply(item.delivery.messageId),
+              progressReply,
               taskReport: this.taskReport(item),
               taskReportWaiting: this.taskReportWaiting(item),
               meetingContext: index === openThreadsItem ? meetingContext : undefined,

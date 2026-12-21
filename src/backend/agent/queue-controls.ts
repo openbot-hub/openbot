@@ -363,7 +363,9 @@ export class QueueControls {
                 context.delivery.sender.kind === "routine"
                   ? this.#routines.endTimeForDelivery(input.deliveryId)
                   : undefined,
-              answeredRoutine: this.#drain.answeredRoutine(context.delivery),
+              answeredRoutine: this.#mailbox.isProgressReply(context.delivery.messageId)
+                ? null
+                : this.#drain.answeredRoutine(context.delivery),
               followsUpOwnAnswer: this.#mailbox.followsUpOwnAnswer(context.delivery),
               repeatsHandledResult: this.#mailbox.answersHandledRequest(input.deliveryId),
               progressReply: this.#mailbox.isProgressReply(context.delivery.messageId),
