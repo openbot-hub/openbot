@@ -202,13 +202,13 @@ export function createAgentFolders(source: () => AgentFolderSource | undefined) 
         return;
       case "refused":
         if (change.refusal === "limit") toast.error(t("agentSettings.folders.limit", { count: AGENT_FOLDER_LIMIT }));
-        else if (change.refusal === "missing") toast.error(t("agentSettings.folders.missing", { folder }));
-        else
+        else if (change.refusal === "protected")
           toast.error(
             t(isWholeDrivePath(change.path) ? "agentSettings.folders.wholeDrive" : "agentSettings.folders.protected", {
               folder,
             }),
           );
+        else toast.error(t("agentSettings.folders.missing", { folder }));
         return;
     }
   }
