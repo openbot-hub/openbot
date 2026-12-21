@@ -129,7 +129,7 @@ export const messages = {
   "workflow.image.aspect": "Rasio aspek",
   "workflow.image.aspect.square": "Persegi",
   "workflow.image.aspect.landscape": "Lanskap",
-  "workflow.image.aspect.wide": "Renggang",
+  "workflow.image.aspect.wide": "Lebar",
   "workflow.image.aspect.cinema": "Sinema",
   "workflow.image.aspect.tall": "Tinggi",
   "workflow.image.aspect.portrait": "Potret",

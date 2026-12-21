@@ -317,7 +317,7 @@ export const messages = {
   "server.rail.mute": "Bisukan server",
   "server.rail.notificationSettings": "Pengaturan notifikasi",
   "server.rail.settings": "Pengaturan server",
-  "server.rail.remove": "Hapus server",
+  "server.rail.remove": "Cabut pendaftaran server",
   "server.rail.restart": "Mulai ulang server",
   "server.rail.leave": "Keluar dari server",
   "server.rail.delete": "Hapus server",
@@ -631,14 +631,14 @@ export const messages = {
   "server.settings.hostKeyChangedDescription":
     "{date}. Kunci sebelumnya dan kunci baru sama-sama menandatangani perubahan ini.",
   "server.settings.hostKeyOwnerOnly": "Hanya pemilik yang dapat mengganti kunci server.",
-  "server.settings.removeTitle": "Hapus server",
+  "server.settings.removeTitle": "Cabut pendaftaran server",
   "server.settings.removeDescription":
     "Hapus server ini dari layanan akun untuk semua anggota. Gunakan opsi ini jika komputernya sudah tidak tersedia.",
-  "server.settings.removeConfirmTitle": "Hapus {name}?",
+  "server.settings.removeConfirmTitle": "Cabut pendaftaran {name}?",
   "server.settings.removeConfirmDescription":
     "Server akan dihapus dari layanan akun untuk semua anggota dan akses jarak jauh akan berakhir. File dan obrolan di komputernya tetap utuh. Untuk menggunakannya kembali, daftarkan dari komputer tersebut.",
-  "server.settings.removing": "Menghapus…",
-  "server.settings.removedTitle": "{name} dihapus",
+  "server.settings.removing": "Mencabut pendaftaran…",
+  "server.settings.removedTitle": "Pendaftaran {name} dicabut",
   "server.settings.leaveTitle": "Keluar dari server",
   "server.settings.leaveDescription": "Hapus server ini dari daftar server Anda. Server dan anggota lainnya tetap ada.",
   "server.settings.leaveConfirmTitle": "Keluar dari {name}?",

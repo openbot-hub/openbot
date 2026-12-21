@@ -30,7 +30,7 @@ export const messages = {
   "dashboard.empty.example.issues": "Tampilkan jumlah isu GitHub yang terbuka dan perbarui setiap jam.",
   "dashboard.empty.example.leads": "Catat secara singkat calon pelanggan baru hari ini.",
   "dashboard.size.small": "Kecil",
-  "dashboard.size.wide": "Renggang",
+  "dashboard.size.wide": "Lebar",
   "dashboard.size.tall": "Tinggi",
   "dashboard.size.large": "Besar",
   "dashboard.size.largeTall": "Besar, tinggi",

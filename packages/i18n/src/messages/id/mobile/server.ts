@@ -181,7 +181,7 @@ export const messages = {
   "mobile.server.remoteDesktop.help.display.body":
     "Pilih layar komputer lain atau ubah kualitas di menu •••. Opsi Cepat hanya membantu jika layar komputer menampilkan 120 bingkai per detik. Gunakan Hemat data di jaringan seluler.",
   "mobile.server.remoteDesktop.help.typing": "Mengetik",
-  "mobile.server.remoteDesktop.help.type.title": "Jenis",
+  "mobile.server.remoteDesktop.help.type.title": "Ketik",
   "mobile.server.remoteDesktop.help.type.body":
     "Ketuk tombol papan ketik. Deretan tombol di atas papan ketik menyediakan Esc, Tab, dan tombol panah.",
   "mobile.server.remoteDesktop.help.shortcut.title": "Pintasan",
@@ -223,7 +223,7 @@ export const messages = {
   "mobile.server.drawer.usage": "Penggunaan",
   "mobile.server.drawer.editOrder": "Edit urutan",
   "mobile.server.drawer.leaveFailed": "Gagal keluar dari {name}",
-  "mobile.server.drawer.removeFailed": "Gagal menyingkirkan {name}",
+  "mobile.server.drawer.removeFailed": "Gagal mencabut pendaftaran {name}",
   "mobile.server.drawer.deleteFailed": "Gagal menghapus {name}",
   "mobile.server.drawer.hide": "Sembunyikan server",
   "mobile.server.drawer.show": "Tampilkan server",
@@ -486,10 +486,10 @@ export const messages = {
   "mobile.server.settings.leaveTitle": "Keluar dari {name}?",
   "mobile.server.settings.leaveBody": "Anda memerlukan undangan baru untuk bergabung kembali.",
   "mobile.server.settings.leave": "Keluar dari server",
-  "mobile.server.settings.removeTitle": "Hapus {name}?",
+  "mobile.server.settings.removeTitle": "Cabut pendaftaran {name}?",
   "mobile.server.settings.removeBody":
     "Server akan dihapus dari layanan akun untuk semua anggota. File dan obrolan di komputernya tetap ada. Untuk menggunakannya lagi, daftarkan dari komputer tersebut.",
-  "mobile.server.settings.remove": "Hapus server",
+  "mobile.server.settings.remove": "Cabut pendaftaran server",
   "mobile.server.settings.hide": "Sembunyikan server",
   "mobile.server.settings.show": "Tampilkan server",
   "mobile.server.settings.deleteTitle": "Hapus {name}?",
@@ -1348,7 +1348,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.description":
     "Tautkan nomor WhatsApp ke server ini. WhatsApp Orchestrator bertanya kepada agen yang sesuai lalu membalas.",
   "mobile.server.connectors.whatsapp.attention": { other: "{count} nomor perlu perhatian" },
-  "mobile.server.connectors.whatsapp.numbersTitle": "Angka",
+  "mobile.server.connectors.whatsapp.numbersTitle": "Nomor telepon",
   "mobile.server.connectors.whatsapp.linkNumber": "Tautkan nomor",
   "mobile.server.connectors.whatsapp.ownNumberNote":
     "Anda dapat menghubungi OpenBot melalui obrolan “Kirim pesan ke diri sendiri”. Orang yang Anda izinkan juga dapat menghubunginya.",

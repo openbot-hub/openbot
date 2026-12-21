@@ -74,7 +74,7 @@ export const messages = {
   "mobile.browser.help.tabs.body":
     "Ketuk tombol tab di bilah bawah untuk beralih tab, membuka tab baru, atau menutup tab ini.",
   "mobile.browser.help.typing": "Mengetik dan menggunakan papan klip",
-  "mobile.browser.help.type.title": "Jenis",
+  "mobile.browser.help.type.title": "Ketik",
   "mobile.browser.help.type.body": "Ketuk tombol papan ketik di bilah bawah.",
   "mobile.browser.help.clipboard.title": "Salin dan tempel",
   "mobile.browser.help.clipboard.body":

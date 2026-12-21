@@ -842,7 +842,7 @@ export const messages = {
   "mobile.chat.healthRequest.unit.mg": "{value} mg",
   "mobile.chat.healthRequest.unit.g": "{value} g",
   "mobile.chat.healthRequest.unit.min": "{value} mnt",
-  "mobile.chat.healthRequest.activity.running": "Berjalan",
+  "mobile.chat.healthRequest.activity.running": "Berlari",
   "mobile.chat.healthRequest.activity.walking": "Berjalan",
   "mobile.chat.healthRequest.activity.cycling": "Bersepeda",
   "mobile.chat.healthRequest.activity.swimming": "Berenang",

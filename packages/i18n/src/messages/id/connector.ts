@@ -317,7 +317,7 @@ export const messages = {
   "connector.whatsapp.connect": "Tautkan WhatsApp",
   "connector.whatsapp.addAgent": "Tambah agen",
   "connector.whatsapp.actionFailed": "WhatsApp menolak perubahan",
-  "connector.whatsapp.numbersTitle": "Angka",
+  "connector.whatsapp.numbersTitle": "Nomor telepon",
   "connector.whatsapp.linkNumber": "Tautkan nomor",
   "connector.whatsapp.ownNumberNote":
     "Anda dapat menghubungi OpenBot melalui obrolan “Kirim pesan ke diri sendiri”. Orang yang Anda izinkan juga dapat menghubunginya.",
