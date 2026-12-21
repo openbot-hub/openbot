@@ -587,6 +587,14 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     return visitUnread().messageId ?? boundary;
   }
 
+  let unreadJumpMessageId: string | undefined;
+
+  function takeUnreadJump(messageId: string): boolean {
+    if (unreadJumpMessageId !== messageId) return false;
+    unreadJumpMessageId = undefined;
+    return true;
+  }
+
   async function jumpToUnreadMessages(): Promise<void> {
     const scrollElement = deps.elements.scrollElement();
     const unreadMessagesDivider = deps.elements.unreadMessagesDivider();
@@ -596,11 +604,18 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       if (deps.props.firstUnreadMessageId) await markUnreadMessages();
       return;
     }
-    if (!unreadMessagesDivider && deps.props.onOpenSearchMessage) {
-      await deps.props.onOpenSearchMessage(storedUnreadMessageId(unreadBoundary));
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    if (!unreadMessagesDivider) {
+      if (!deps.props.onOpenSearchMessage) return;
+      unreadJumpMessageId = storedUnreadMessageId(unreadBoundary);
+      try {
+        await deps.props.onOpenSearchMessage(unreadJumpMessageId);
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      } finally {
+        unreadJumpMessageId = undefined;
+      }
+      await markUnreadMessages();
+      return;
     }
-    if (!unreadMessagesDivider) return;
     const divider = unreadMessagesDivider;
     const firstUnreadMessage = divider.nextElementSibling instanceof HTMLElement ? divider.nextElementSibling : divider;
     deps.sticky.setStickToLatest(false);
@@ -652,6 +667,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     scheduleUnreadDividerVisibilityUpdate,
     markUnreadMessages,
     jumpToUnreadMessages,
+    takeUnreadJump,
     jumpToLatestMessage,
   };
 }
