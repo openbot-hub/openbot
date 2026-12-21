@@ -8,6 +8,7 @@ import { Cause, Effect, Exit } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { pickPoolAccount } from "../src/backend/agent/provider-account-pool";
 import { ProviderAccountStore } from "../src/backend/agent/provider-account-store";
+import { ProviderAccounts } from "../src/backend/agent/provider-accounts";
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -157,6 +158,7 @@ interface Report {
   pool?: { members: PoolMember[] };
   secondAccount?: { members: PoolMember[] };
   limitHit?: { from: string; to: string | null };
+  refusalScope?: { opencode: boolean; cursor: boolean };
   browserSignIn?: { add: string | null; reconnect: string | null; opened: string[] };
   restart?: { state: string; members: string[] };
   revoked?: { state: string; members: string[] };
@@ -272,6 +274,15 @@ try {
     to: pickPoolAccount(runtime.poolMembers("opencode", MODEL), account.id, Date.now() / 1000, true),
   };
   assert.equal(report.limitHit.to, second.id, "the pool moves off the key account at its Go limit");
+  report.refusalScope = {
+    opencode: ProviderAccounts.signInCoversAccount("opencode"),
+    cursor: ProviderAccounts.signInCoversAccount("cursor"),
+  };
+  assert.deepEqual(
+    report.refusalScope,
+    { opencode: false, cursor: true },
+    "a refused OpenCode model holds only that model, because an OpenCode key covers only its Go models",
+  );
   await runCauseEffect(runtime.setProviderAccountPool("opencode", true, []));
 
   const needsKey = sourceText("error.provider.accountNeedsKey", { provider: "OpenCode" });

@@ -201,6 +201,11 @@ export class ProviderAccounts {
     return provider === "acp" ? undefined : requireProviderDriver(provider).accounts;
   }
 
+  static signInCoversAccount(provider: AgentProviderId): boolean {
+    const support = ProviderAccounts.support(provider);
+    return support !== undefined && !(isKeyAccountSupport(support) && support.keyCoversSomeModels === true);
+  }
+
   static signOutCommand(provider: AgentProviderId): BuiltInProviderDriver["signOut"] {
     return homeSupport(provider)?.signOut ?? requireProviderDriver(provider).signOut;
   }

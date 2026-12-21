@@ -246,6 +246,7 @@ export interface ProviderKeyAccountSupport {
   readonly keyEnvironment: (key: string) => Readonly<Record<string, string>>;
   readonly checkKey?: (key: string) => Effect.Effect<boolean, { readonly cause: unknown }>;
   readonly readPlanUsage?: (key: string) => Effect.Effect<AccountRateLimitsReadResult, { readonly cause: unknown }>;
+  readonly keyCoversSomeModels?: true;
   supports?(cli: AgentCliInfo): boolean;
 }
 
@@ -1079,6 +1080,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       keyEnvironment: (key) => ({ [OPENCODE_ACCOUNT_KEY_VARIABLE]: key }),
       checkKey: checkOpenCodeGoKey,
       readPlanUsage: (key) => readOpenCodeGoUsage(key),
+      keyCoversSomeModels: true,
     },
     createClient: (cli, timeout, context, confinement) =>
       new AcpAgentClient(cli, timeout, {
@@ -1180,7 +1182,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         profileGeneration: true,
         env: {},
         encodesModelIds: "afterProvider",
-        redactValues: openCodeEndpointSecrets(context),
+        redactValues: openCodeSecrets(context),
         extraEnv: () => ({
           ...opencodeEnv(cli),
           ...openCodeConfigEnv(OPENCODE_PROFILE_CONFIG, openCodeEndpoints(context), openCodeGoKey(context)),
