@@ -5227,6 +5227,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       modelChosen &&
       initiatingAgentId === undefined &&
       previous &&
+      !previous.pendingRuntime &&
       nextChoice &&
       sameAgentModelChoice(agentModelChoice(previous), nextChoice);
     const pinnedAccountId = keepsUserChoice
@@ -5890,7 +5891,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return Effect.succeed<boolean>(false);
       const { provider, model, reasoningEffort, providerAccountId } = queued;
       const update = { agentId, provider, model, reasoningEffort, providerAccountId: providerAccountId ?? null };
-      return this.#applyAgentUpdate(update, undefined, "next-turn").pipe(Effect.as(true));
+      return this.#applyAgentUpdate(update, undefined, "next-turn", false, null, true).pipe(Effect.as(true));
     });
     const result = yield* Effect.result(change);
     if (Result.isSuccess(result)) return result.success;
