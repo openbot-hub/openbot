@@ -433,6 +433,22 @@ runs the real driver behind the tap on Xvfb and checks that typed text reaches a
 and that no extra master device appears. When a driver release fixes trycua/cua#7930, the rewrite
 can go.
 
+On a Linux desktop where the driver uses its Wayland routes (`cuaDriverDrivesWayland`), drivers
+0.41.3 to 0.82.1 start one libei worker for each process and hold its Remote Desktop portal session
+for the life of the process. When the compositor closes that session, the worker drops the EIS
+connection and does not open a new one, so each later click, key or scroll times out with
+`foreground_timeout` until the process ends (#10082). The tap marks each input call, also a
+`run_steps` call with an input step, and reports its answer to the runtime. An answer that worked
+arms the runtime. A failed answer with `foreground_timeout` or a libei or EIS error, while armed,
+restarts the driver one time, 1 s after the answer goes to the agent. The new process reads the
+saved portal restore token, so no consent dialog shows while that grant is valid. The runtime does
+not restart before an input worked in the process, because a first click can time out while the
+consent dialog is open, and it does not restart again until an input works again. The restart
+closes active Computer Use connections, as above, so the agent gets Computer Use back after the
+tool refresh, usually in its next turn. The driver does not resend the failed action.
+`scripts/computer-use-wayland-input-restart-e2e.ts` checks these rules with a fake driver. When a
+driver release opens a new portal session after a lost one, the restart can go.
+
 iPhone Mirroring (`com.apple.ScreenContinuity`) drops the window routes of drivers 0.52.9 to 0.73.7 on macOS 26,
 and the driver answers `unverifiable` (#14837). A background click stamps the screen point, which
 the mirror does not map to the phone (upstream trycua/cua#4920; #5492 changes this only on macOS 27).

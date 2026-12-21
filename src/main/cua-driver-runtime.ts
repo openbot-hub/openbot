@@ -21,6 +21,7 @@ import { agentDisplayEnvironment } from "./agent-display";
 import {
   type ComputerUseAgentSession,
   CuaDriverActionTap,
+  type CuaInputOutcome,
   type ObservedAction,
   type ObservedPointer,
 } from "./cua-driver-action-tap";
@@ -45,6 +46,7 @@ const WAYLAND_INPUT_CHECK_TIMEOUT_MS = 4_000;
 const WAYLAND_BACKEND_CHECK = "wayland_backend";
 const RECHECK_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000] as const;
 const RECHECK_STABLE_MS = 5 * 60_000;
+const INPUT_LOSS_RESTART_DELAY_MS = 1_000;
 
 const EMBEDDED_ENV = "CUA_DRIVER_EMBEDDED";
 const PARENT_LIVENESS_ENV = "CUA_DRIVER_PARENT_LIVENESS_STDIN";
@@ -174,6 +176,8 @@ export class CuaDriverRuntime {
   #restartRequired = false;
   #recheckTimer: ReturnType<typeof setTimeout> | null = null;
   #recheckAttempt = 0;
+  #inputWorked = false;
+  #inputRestartTimer: ReturnType<typeof setTimeout> | null = null;
   #readySince: number | null = null;
   #permissionsRead = false;
   #browserProfileAccess: boolean | undefined;
@@ -184,6 +188,7 @@ export class CuaDriverRuntime {
     this.#executable = options.executable;
     this.#tap = options.actionTap ?? new CuaDriverActionTap();
     this.#tap.onAccessibilityRefused(() => this.#requireRestart());
+    this.#tap.onInputAnswered((outcome) => this.#inputAnswered(outcome));
     this.#state = { ...this.#initialState(), browserProfileAccess: true };
   }
 
@@ -307,6 +312,7 @@ export class CuaDriverRuntime {
 
   stop(): Effect.Effect<void, CuaDriverFailure> {
     this.#cancelRecheck();
+    this.#cancelInputRestart();
     return this.#lifecycle.stop(() => this.#stop());
   }
 
@@ -451,6 +457,7 @@ export class CuaDriverRuntime {
     yield* cuaIO(() => mkdir(this.#options.stateDirectory, { recursive: true, mode: 0o700 }));
     this.#command = yield* this.#linkCommandAlias(executable);
     const tapListening = yield* this.#startTap(socketPath);
+    this.#inputWorked = false;
     const serveArguments = [
       "serve",
       "--socket",
@@ -611,6 +618,45 @@ export class CuaDriverRuntime {
       );
     }, delay);
     this.#recheckTimer.unref?.();
+  }
+
+  #inputAnswered(outcome: CuaInputOutcome): void {
+    if (outcome === "worked") {
+      this.#inputWorked = true;
+      return;
+    }
+    if (outcome !== "lost" || !this.#inputWorked || !cuaDriverDrivesWayland(this.#options.platform)) return;
+    this.#inputWorked = false;
+    this.#scheduleInputRestart();
+  }
+
+  #scheduleInputRestart(): void {
+    const child = this.#child;
+    if (!child || this.#inputRestartTimer || this.#options.quitting?.()) return;
+    this.#options.onDiagnostic?.("OpenBot: Wayland input of the Computer Use driver stopped; restarting the driver.\n");
+    this.#inputRestartTimer = setTimeout(() => {
+      this.#inputRestartTimer = null;
+      Effect.runFork(this.#restartAfterInputLoss(child));
+    }, INPUT_LOSS_RESTART_DELAY_MS);
+    this.#inputRestartTimer.unref?.();
+  }
+
+  #restartAfterInputLoss(child: ChildProcess): Effect.Effect<void> {
+    return this.#checks
+      .withPermit(
+        Effect.gen({ self: this }, function* () {
+          if (this.#child !== child || this.#options.quitting?.()) return;
+          yield* this.stop();
+          const state = yield* this.#check();
+          if (state.status === "error") this.#scheduleRecheck();
+        }),
+      )
+      .pipe(Effect.catch(() => Effect.void));
+  }
+
+  #cancelInputRestart(): void {
+    if (this.#inputRestartTimer) clearTimeout(this.#inputRestartTimer);
+    this.#inputRestartTimer = null;
   }
 
   #cancelRecheck(): void {
