@@ -277,6 +277,10 @@ export const messages = {
   "mobile.settings.appearance.fullVisuals": "Tampilkan pratinjau visual lengkap",
   "mobile.settings.appearance.fullVisualsFooter":
     "Visual dari agen ditampilkan dengan tinggi penuh di obrolan. Jika opsi ini nonaktif, visual yang tinggi dipotong dan Anda dapat mengetuknya untuk melihat seluruhnya.",
+  "mobile.settings.gestures.title": "Gerakan",
+  "mobile.settings.gestures.drawerSwipe": "Geser kembali untuk membuka bilah sisi",
+  "mobile.settings.gestures.drawerSwipeFooter":
+    "Jika opsi ini nonaktif, geser kembali dari tab utama untuk kembali ke daftar agen.",
   "mobile.settings.animations.title": "Animasi",
   "mobile.settings.animations.fullMotion": "Gerakan penuh",
   "mobile.settings.animations.reduced": "Dikurangi",
