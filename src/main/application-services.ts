@@ -2232,6 +2232,7 @@ export async function createApplicationServices({
     isProviderOn: (provider) => !providerUse.off().includes(provider),
     root: providerRuntimesRoot,
     downloadRoot: providerDownloads,
+    fetch: (url, init) => net.fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
     hermesInstaller,
     ...(processLauncher ? { launchProcess: processLauncher.launch } : {}),
     updateRuntime: (runtime, install, signal, onWait) => {
