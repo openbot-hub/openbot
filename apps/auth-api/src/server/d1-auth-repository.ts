@@ -19,7 +19,7 @@ import { sha256 } from "./crypto";
 import { CheckingLiveCredential } from "./live-credential";
 import { clientReplicaD1, d1Wrote, primaryD1, replicaD1 } from "./observed-d1";
 import { RequestSessionOwners } from "./request-session-owners";
-import type { CachedSession, SessionCache, SessionCacheKey, SessionCacheSubject } from "./session-cache";
+import type { CachedSession, SessionCache, SessionCacheKey, SessionCacheSubject, SessionMiss } from "./session-cache";
 import {
   rememberSessionTokenOwner,
   type SessionOwnerSharing,
@@ -74,6 +74,10 @@ function sessionUserSql(locator: SessionLocator): string {
        AND auth_sessions.revoked_at IS NULL
        AND auth_sessions.expires_at > ?
        AND auth_sessions.last_used_at > ?`;
+}
+
+function sessionMissPath(locator: SessionLocator, miss: SessionMiss = "absent"): string {
+  return `miss.${"tokenHash" in locator ? "token" : "session"}.${miss}`;
 }
 
 function sessionCacheKey(locator: SessionLocator): SessionCacheKey {
@@ -397,7 +401,14 @@ export class D1AuthRepository implements AuthRepository {
     const mark = lookup?.mark ?? null;
     const truth = this.#sessionTruth;
     if (truth?.source === "object") {
-      const path = reads === "strict" ? "strict" : !cache ? "uncached" : mark === null ? "unready" : "miss";
+      const path =
+        reads === "strict"
+          ? "strict"
+          : !cache
+            ? "uncached"
+            : mark === null
+              ? "unready"
+              : sessionMissPath(locator, lookup?.miss);
       if ("tokenHash" in locator) {
         const owner = yield* this.#tokenOwner(database, locator.tokenHash, cache, now);
         return owner ? yield* this.#objectSession(truth, locator, owner, cache, mark, now, path) : null;
