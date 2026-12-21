@@ -141,7 +141,7 @@ const ARCHIVE_KEPT_MS = 14 * DAY_MS;
 const POOL_UNPAID_ARCHIVE_AFTER_MS = 3 * DAY_MS;
 const CHANGED_DURING_ARCHIVE = "changed";
 const ENDED_SERVER_DATA_KEPT_MS = 14 * DAY_MS;
-const OPEN_STATUSES_SQL = "('active', 'trialing', 'past_due', 'unpaid', 'paused')";
+const OPEN_STATUSES: ReadonlySet<string> = new Set(["active", "trialing", "past_due", "unpaid", "paused"]);
 const ENDED_SUBSCRIPTION_STATUSES = new Set(["canceled", "incomplete_expired"]);
 const SUBSCRIPTION_PATTERN = /^sub_[A-Za-z0-9]{1,250}$/u;
 const OBJECT_KEY_PATTERN = /^[a-z]{2}\/[A-Za-z0-9:_-]{1,128}\/\d{13}\.tar(?:\.zst)?\.age$/u;
@@ -164,19 +164,23 @@ const wranglerErrorSchema = z.object({
 });
 
 type D1Target = "production" | "test" | "local";
+type D1Store = "main" | "hosts";
 
-const D1_TARGET_ARGS: Record<D1Target, string[]> = {
-  production: ["openbot-auth", "--remote"],
-  test: ["openbot-auth-test", "--env", "test", "--remote"],
-  local: ["openbot-auth", "--local"],
+const D1_TARGET_ARGS: Record<D1Target, Record<D1Store, string[]>> = {
+  production: { main: ["openbot-auth", "--remote"], hosts: ["openbot-hosts", "--remote"] },
+  test: {
+    main: ["openbot-auth-test", "--env", "test", "--remote"],
+    hosts: ["openbot-hosts-test", "--env", "test", "--remote"],
+  },
+  local: { main: ["openbot-auth", "--local"], hosts: ["openbot-hosts", "--local"] },
 };
 
-function d1Statement(sql: string, database: D1Target) {
+function d1Statement(sql: string, database: D1Target, store: D1Store = "main") {
   let output: string;
   try {
     output = execFileSync(
       "bunx",
-      ["wrangler", "d1", "execute", ...D1_TARGET_ARGS[database], "--json", `--command=${sql}`],
+      ["wrangler", "d1", "execute", ...D1_TARGET_ARGS[database][store], "--json", `--command=${sql}`],
       { cwd: AUTH_API, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
     );
   } catch (error) {
@@ -191,6 +195,120 @@ function d1Statement(sql: string, database: D1Target) {
   return first;
 }
 
+const HOST_D1_MOVES = "The host tables move between the D1 databases now. Run the command again in a few minutes.";
+
+function missingTable(error: unknown, table: string): boolean {
+  return error instanceof Error && error.message.includes(`no such table: ${table}`);
+}
+
+function mainHostTablesOpen(database: D1Target): boolean {
+  try {
+    const [capture] = z
+      .array(z.object({ closed: z.number() }))
+      .parse(d1Statement("SELECT closed FROM host_d1_capture WHERE id = 1", database, "main").results);
+    return capture?.closed !== 1;
+  } catch (error) {
+    if (missingTable(error, "host_d1_capture")) return true;
+    throw error;
+  }
+}
+
+function hostTablesStore(database: D1Target): D1Store {
+  let state: { truth: string; closed: number } | undefined;
+  try {
+    [state] = z
+      .array(z.object({ truth: z.string(), closed: z.number() }))
+      .parse(d1Statement("SELECT truth, closed FROM host_d1_state WHERE id = 1", database, "hosts").results);
+  } catch (error) {
+    if (!missingTable(error, "host_d1_state")) throw error;
+  }
+  if (state?.closed === 1) throw new Error(HOST_D1_MOVES);
+  if (state?.truth === "host") return "hosts";
+  if (!mainHostTablesOpen(database)) throw new Error(HOST_D1_MOVES);
+  return "main";
+}
+
+type D1Execute = (sql: string) => { results: unknown[] };
+type D1Stores = { hosts: D1Execute; main: D1Execute };
+
+function d1Stores(database: D1Target): D1Stores & { hostStore: D1Store } {
+  const hostStore = hostTablesStore(database);
+  return {
+    hostStore,
+    hosts: (sql) => d1Statement(sql, database, hostStore),
+    main: (sql) => d1Statement(sql, database, "main"),
+  };
+}
+
+const LOOKUP_CHUNK = 100;
+
+function lookupRows<Row>(
+  execute: D1Execute,
+  ids: readonly string[],
+  pattern: RegExp,
+  query: (list: string) => string,
+  schema: z.ZodType<Row>,
+): Row[] {
+  const unique = [...new Set(ids)];
+  const rows: Row[] = [];
+  for (let start = 0; start < unique.length; start += LOOKUP_CHUNK) {
+    const list = unique
+      .slice(start, start + LOOKUP_CHUNK)
+      .map((id) => literal(id, pattern))
+      .join(", ");
+    rows.push(...z.array(schema).parse(execute(query(list)).results));
+  }
+  return rows;
+}
+
+const subscriptionRowSchema = z.object({
+  server_id: z.string(),
+  user_id: z.string(),
+  stripe_subscription_id: z.string(),
+  status: z.string(),
+  cancel_at_period_end: z.number(),
+  current_period_end: z.number().nullable(),
+  updated_at: z.number(),
+});
+type SubscriptionRow = z.infer<typeof subscriptionRowSchema>;
+
+function subscriptionsOf(main: D1Execute, serverIds: readonly string[]): Map<string, SubscriptionRow[]> {
+  const rows = lookupRows(
+    main,
+    serverIds,
+    SERVER_ID_PATTERN,
+    (list) =>
+      `SELECT server_id, user_id, stripe_subscription_id, status, cancel_at_period_end, current_period_end, updated_at
+       FROM billing_subscriptions WHERE server_id IN (${list})`,
+    subscriptionRowSchema,
+  );
+  const byServer = new Map<string, SubscriptionRow[]>();
+  for (const row of rows) byServer.set(row.server_id, [...(byServer.get(row.server_id) ?? []), row]);
+  return byServer;
+}
+
+function emailsOf(main: D1Execute, userIds: readonly string[]): Map<string, string> {
+  const rows = lookupRows(
+    main,
+    userIds,
+    ACCOUNT_ID_PATTERN,
+    (list) => `SELECT id, email FROM users WHERE id IN (${list})`,
+    z.object({ id: z.string(), email: z.string() }),
+  );
+  return new Map(rows.map((row) => [row.id, row.email]));
+}
+
+function withEmails<Row extends { owner_user_id: string }>(
+  main: D1Execute,
+  rows: readonly Row[],
+): (Omit<Row, "owner_user_id"> & { email: string | null })[] {
+  const emails = emailsOf(
+    main,
+    rows.map((row) => row.owner_user_id),
+  );
+  return rows.map(({ owner_user_id, ...row }) => ({ ...row, email: emails.get(owner_user_id) ?? null }));
+}
+
 function hostAssignments(host: string) {
   return `SELECT server_id FROM hosted_servers WHERE operator_host = ${host}
     OR (delivery_host = ${host} AND desired_state = 'running' AND observed_state = 'awaiting_payment')`;
@@ -198,33 +316,39 @@ function hostAssignments(host: string) {
 
 const pendingDelivery = `configuration IS NOT NULL AND desired_state = 'running' AND observed_state = 'awaiting_payment'
   AND operator_host IS NULL AND start_requested_at IS NOT NULL
-  AND (deletion_scheduled_at IS NULL OR deletion_scheduled_at > unixepoch() * 1000)
-  AND EXISTS(SELECT 1 FROM billing_subscriptions b WHERE b.server_id = hosted_servers.server_id
-    AND b.user_id = hosted_servers.owner_user_id AND b.status = 'active')`;
+  AND (deletion_scheduled_at IS NULL OR deletion_scheduled_at > unixepoch() * 1000)`;
 
 const deliveryRow = z.object({
   server_id: z.string().regex(SERVER_ID_PATTERN),
   configuration: z.string(),
   start_requested_at: z.number(),
   delivery_host: z.string().nullable(),
+  owner_user_id: z.string(),
 });
 
-type DeliveryDatabase = (sql: string) => { results: unknown[] };
-
-export function pendingDeliveries(execute: DeliveryDatabase) {
-  return z.array(deliveryRow).parse(
-    execute(
-      `SELECT server_id, configuration, start_requested_at, delivery_host FROM hosted_servers
+export function pendingDeliveries({ hosts, main }: D1Stores) {
+  const rows = z.array(deliveryRow).parse(
+    hosts(
+      `SELECT server_id, configuration, start_requested_at, delivery_host, owner_user_id FROM hosted_servers
      WHERE ${pendingDelivery} ORDER BY start_requested_at`,
     ).results,
   );
+  const subscriptions = subscriptionsOf(
+    main,
+    rows.map((row) => row.server_id),
+  );
+  return rows.filter((row) =>
+    (subscriptions.get(row.server_id) ?? []).some(
+      (subscription) => subscription.user_id === row.owner_user_id && subscription.status === "active",
+    ),
+  );
 }
 
-export function assignDelivery(execute: DeliveryDatabase, serverId: string, vpsId: string, apply: boolean) {
+export function assignDelivery(stores: D1Stores, serverId: string, vpsId: string, apply: boolean) {
   if (!VPS_ID_PATTERN.test(vpsId)) throw new Error("Give a Leaseweb VPS ID.");
   const server = literal(serverId, SERVER_ID_PATTERN);
   const host = literal(`leaseweb:${vpsId}`, HOST_ID_PATTERN);
-  const row = pendingDeliveries(execute).find((entry) => entry.server_id === serverId);
+  const row = pendingDeliveries(stores).find((entry) => entry.server_id === serverId);
   if (!row) throw new Error("This server has no paid order that waits for delivery.");
   const order = parseConfiguredServer(row.configuration);
   if (!order) throw new Error("The server configuration is invalid.");
@@ -235,13 +359,14 @@ export function assignDelivery(execute: DeliveryDatabase, serverId: string, vpsI
          AND o.removed_at IS NULL AND o.assign_token_hash IS NOT NULL AND o.seen_at > ${seenAfter})`
     : "delivery_host IS NULL";
   const condition = `server_id = ${server} AND ${pendingDelivery} AND ${reservation}
+    AND owner_user_id = ${literal(row.owner_user_id, ACCOUNT_ID_PATTERN)}
     AND configuration = ${literal(row.configuration, /^[a-zA-Z0-9.-]+$/u)}
     AND EXISTS(SELECT 1 FROM operator_hosts o WHERE o.host_id = ${host} AND o.removed_at IS NULL
       AND o.location = ${literal(order.location.code, LOCATION_PATTERN)}
       AND o.product = ${literal(order.machine.product, PRODUCT_PATTERN)} AND o.storage_gb >= ${literal(order.storageGb)}
       AND o.assign_token_hash IS NOT NULL AND o.seen_at > ${seenAfter})
     AND NOT EXISTS(${hostAssignments(host)})`;
-  const result = execute(
+  const result = stores.hosts(
     apply
       ? `UPDATE hosted_servers SET delivery_host = ${host} WHERE ${condition} RETURNING server_id`
       : `SELECT server_id FROM hosted_servers WHERE ${condition}`,
@@ -256,10 +381,13 @@ const workRowSchema = z.object({
   operator_host: z.string().regex(HOST_ID_PATTERN),
 });
 type WorkRow = z.infer<typeof workRowSchema>;
-const archiveRowSchema = workRowSchema.extend({
+const archiveHostRowSchema = workRowSchema.extend({
   plan: z.string(),
-  email: z.string().nullable(),
   plan_ended_at: z.number().int(),
+  owner_user_id: z.string(),
+});
+const archiveRowSchema = archiveHostRowSchema.omit({ owner_user_id: true }).extend({
+  email: z.string().nullable(),
   subscription: z.string().regex(SUBSCRIPTION_PATTERN).nullable(),
 });
 type ArchiveRow = z.infer<typeof archiveRowSchema>;
@@ -719,6 +847,7 @@ class Pool {
   readonly #claimsToken: string | undefined;
   readonly #environment: NodeJS.ProcessEnv;
   readonly #contabo: ContaboApi | undefined;
+  #d1: (D1Stores & { hostStore: D1Store }) | undefined;
 
   constructor(
     apply: boolean,
@@ -753,12 +882,29 @@ class Pool {
     return isPoolReference(reference) || this.#testMachine(reference);
   }
 
+  #stores(): D1Stores & { hostStore: D1Store } {
+    this.#d1 ??= d1Stores(this.#database);
+    return this.#d1;
+  }
+
   #rows<Row>(sql: string, schema: z.ZodType<Row>): Row[] {
-    return z.array(schema).parse(d1Statement(sql, this.#database).results);
+    return z.array(schema).parse(this.#stores().hosts(sql).results);
   }
 
   #write(sql: string): number {
-    return d1Statement(`${sql.trimEnd()}\nRETURNING 1 AS changed`, this.#database).results.length;
+    return this.#stores().hosts(`${sql.trimEnd()}\nRETURNING 1 AS changed`).results.length;
+  }
+
+  #mainRows<Row>(sql: string, schema: z.ZodType<Row>): Row[] {
+    return z.array(schema).parse(this.#stores().main(sql).results);
+  }
+
+  #withEmails<Row extends { owner_user_id: string }>(rows: readonly Row[]) {
+    return withEmails(this.#stores().main, rows);
+  }
+
+  #subscriptions(serverIds: readonly string[]) {
+    return subscriptionsOf(this.#stores().main, serverIds);
   }
 
   #leaseweb(key: string, path: string, init: RequestInit = {}, timeoutMs = 30_000): Promise<Response> {
@@ -867,28 +1013,37 @@ class Pool {
       ...this.#serviceWork(),
       move: this.#planMoves(),
       reinstall: this.#machineRows("desired_state = 'deleted' AND observed_state = 'deleted'"),
-      archive: this.#rows(
-        `SELECT h.server_id, h.operator_host, h.plan, h.plan_ended_at,
-           (SELECT u.email FROM users u WHERE u.id = h.owner_user_id) AS email,
-           (SELECT s.stripe_subscription_id FROM billing_subscriptions s WHERE s.server_id = h.server_id
-            ORDER BY COALESCE(s.current_period_end, 0) DESC, s.updated_at DESC LIMIT 1) AS subscription
-         FROM hosted_servers h
-         WHERE h.operator_host IS NOT NULL AND h.desired_state = 'stopped' AND h.observed_error = 'plan_ended'
-           AND h.plan_ended_at IS NOT NULL AND NOT COALESCE(${POOL_FIRST_START_SQL}, 0)
-           AND NOT EXISTS(SELECT 1 FROM billing_subscriptions s WHERE s.server_id = h.server_id
-             AND s.status IN ${OPEN_STATUSES_SQL})
-           AND NOT EXISTS(SELECT 1 FROM hosted_server_archives a WHERE a.server_id = h.server_id
-             AND a.deleted_at IS NULL)
-         ORDER BY h.plan_ended_at`,
-        archiveRowSchema,
-      ),
+      archive: this.#archiveWork(),
     };
   }
 
+  #archiveWork(): ArchiveRow[] {
+    const ended = this.#rows(
+      `SELECT h.server_id, h.operator_host, h.plan, h.plan_ended_at, h.owner_user_id
+       FROM hosted_servers h
+       WHERE h.operator_host IS NOT NULL AND h.desired_state = 'stopped' AND h.observed_error = 'plan_ended'
+         AND h.plan_ended_at IS NOT NULL AND NOT COALESCE(${POOL_FIRST_START_SQL}, 0)
+         AND NOT EXISTS(SELECT 1 FROM hosted_server_archives a WHERE a.server_id = h.server_id
+           AND a.deleted_at IS NULL)
+       ORDER BY h.plan_ended_at`,
+      archiveHostRowSchema,
+    );
+    const subscriptions = this.#subscriptions(ended.map((row) => row.server_id));
+    return this.#withEmails(ended).flatMap((row) => {
+      const own = subscriptions.get(row.server_id) ?? [];
+      if (own.some((subscription) => OPEN_STATUSES.has(subscription.status))) return [];
+      const [latest] = own.toSorted(
+        (left, right) =>
+          (right.current_period_end ?? 0) - (left.current_period_end ?? 0) || right.updated_at - left.updated_at,
+      );
+      return [archiveRowSchema.parse({ ...row, subscription: latest?.stripe_subscription_id ?? null })];
+    });
+  }
+
   #planMoves(serverId?: string) {
-    return this.#rows(
+    const rows = this.#rows(
       `SELECT h.server_id, h.operator_host, h.plan, h.currency, o.product, h.move_requested_at, h.move_started_at,
-         (SELECT u.email FROM users u WHERE u.id = h.owner_user_id) AS email
+         h.owner_user_id
        FROM hosted_servers h JOIN operator_hosts o ON o.host_id = h.operator_host
        WHERE h.desired_state = 'running' AND h.deletion_scheduled_at IS NULL
          ${serverId === undefined ? "" : `AND h.server_id = ${literal(serverId, SERVER_ID_PATTERN)}`}
@@ -898,8 +1053,9 @@ class Pool {
          AND NOT EXISTS(SELECT 1 FROM hosted_server_archives a WHERE a.server_id = h.server_id
            AND a.deleted_at IS NULL AND a.restored_at IS NULL AND a.plan_ended_at IS NOT h.move_started_at)
        ORDER BY COALESCE(h.move_started_at, h.updated_at)`,
-      planMoveRowSchema,
+      planMoveRowSchema.omit({ email: true }).extend({ owner_user_id: z.string() }),
     );
+    return this.#withEmails(rows);
   }
 
   #dueArchives() {
@@ -920,31 +1076,36 @@ class Pool {
   }
 
   boat() {
-    const onBoat = `h.operator_host IS NULL AND h.provider_sandbox_id IS NOT NULL AND h.deleted_at IS NULL
-      AND h.desired_state != 'deleted'`;
-    const subscription = (condition: string) =>
-      `EXISTS(SELECT 1 FROM billing_subscriptions b WHERE b.server_id = h.server_id AND ${condition})`;
-    const paid = subscription("b.status IN ('active', 'trialing') AND b.cancel_at_period_end = 0");
-    const toMove = this.#rows(
-      `SELECT h.server_id, h.plan, h.currency, h.observed_state FROM hosted_servers h WHERE ${onBoat} AND ${paid}
+    const onBoat = this.#rows(
+      `SELECT h.server_id, h.plan, h.currency, h.observed_state FROM hosted_servers h
+       WHERE h.operator_host IS NULL AND h.provider_sandbox_id IS NOT NULL AND h.deleted_at IS NULL
+         AND h.desired_state != 'deleted'
        ORDER BY h.created_at`,
       z.object({ server_id: z.string(), plan: z.string(), currency: z.string(), observed_state: z.string() }),
     );
+    const subscriptions = this.#subscriptions(onBoat.map((row) => row.server_id));
+    const has = (serverId: string, matches: (subscription: SubscriptionRow) => boolean) =>
+      (subscriptions.get(serverId) ?? []).some(matches);
+    const current = (subscription: SubscriptionRow) =>
+      subscription.status === "active" || subscription.status === "trialing";
+    const paid = (serverId: string) =>
+      has(serverId, (subscription) => current(subscription) && subscription.cancel_at_period_end === 0);
+    const toMove = onBoat.filter((row) => paid(row.server_id));
     for (const row of toMove) {
       logger.info(`Move ${row.server_id}: ${row.plan}, ${row.currency}, ${row.observed_state} on boat.`);
     }
     if (toMove.length === 0) logger.info("No server with a paid plan is on boat.");
-    const [others] = this.#rows(
-      `SELECT
-         SUM(${subscription("b.status IN ('active', 'trialing') AND b.cancel_at_period_end = 1")}) AS ending,
-         SUM(${subscription("b.status IN ('past_due', 'unpaid')")}) AS past_due,
-         SUM(NOT ${subscription("b.status IN ('active', 'trialing', 'past_due', 'unpaid')")}) AS ended
-       FROM hosted_servers h WHERE ${onBoat} AND NOT ${paid}`,
-      z.object({ ending: z.number().nullable(), past_due: z.number().nullable(), ended: z.number().nullable() }),
-    );
-    logger.info(
-      `Also on boat: ${others?.ending ?? 0} whose plan ends, ${others?.past_due ?? 0} past due, ${others?.ended ?? 0} with no plan.`,
-    );
+    const others = onBoat.filter((row) => !paid(row.server_id)).map((row) => row.server_id);
+    const pastDue = (subscription: SubscriptionRow) =>
+      subscription.status === "past_due" || subscription.status === "unpaid";
+    const ending = others.filter((id) =>
+      has(id, (subscription) => current(subscription) && subscription.cancel_at_period_end === 1),
+    ).length;
+    const pastDueCount = others.filter((id) => has(id, pastDue)).length;
+    const ended = others.filter(
+      (id) => !has(id, (subscription) => current(subscription) || pastDue(subscription)),
+    ).length;
+    logger.info(`Also on boat: ${ending} whose plan ends, ${pastDueCount} past due, ${ended} with no plan.`);
   }
 
   status() {
@@ -1185,12 +1346,14 @@ class Pool {
   }
 
   async #nameMachines() {
-    const rows = this.#rows(
-      `SELECT h.server_id, h.operator_host, u.email FROM hosted_servers h JOIN users u ON u.id = h.owner_user_id
-       WHERE h.operator_host IS NOT NULL AND h.retired_sandbox_id IS NULL AND h.provider_template IS NULL
-         AND h.claim_redeemed_at IS NOT NULL AND h.observed_state = 'running'`,
-      workRowSchema.extend({ email: z.string().min(3) }),
-    );
+    const rows = this.#withEmails(
+      this.#rows(
+        `SELECT h.server_id, h.operator_host, h.owner_user_id FROM hosted_servers h
+         WHERE h.operator_host IS NOT NULL AND h.retired_sandbox_id IS NULL AND h.provider_template IS NULL
+           AND h.claim_redeemed_at IS NOT NULL AND h.observed_state = 'running'`,
+        workRowSchema.extend({ owner_user_id: z.string() }),
+      ),
+    ).flatMap(({ email, ...row }) => (email !== null && email.length >= 3 ? [{ ...row, email }] : []));
     const free = this.#rows(
       `SELECT p.host_id FROM operator_hosts p WHERE p.removed_at IS NULL
          AND NOT EXISTS(${hostAssignments("p.host_id")})`,
@@ -1974,17 +2137,17 @@ exit "$started"`,
   }
 
   async #checkMoves(serverId?: string) {
-    const rows = this.#rows(
-      `SELECT a.object_key, a.version_id, h.server_id, h.operator_host, h.plan,
-         (SELECT u.email FROM users u WHERE u.id = h.owner_user_id) AS email
+    const moved = this.#rows(
+      `SELECT a.object_key, a.version_id, h.server_id, h.operator_host, h.plan, h.owner_user_id
        FROM hosted_server_archives a JOIN hosted_servers h ON h.server_id = a.server_id
        WHERE a.deleted_at IS NULL AND a.restored_at <= ${literal(Date.now() - MOVE_CHECK_AFTER_MS)}
          AND a.plan_ended_at IS NOT h.plan_ended_at AND h.operator_host IS NOT NULL
          AND h.desired_state = 'running' AND h.observed_state = 'running'
          ${serverId === undefined ? "" : `AND h.server_id = ${literal(serverId, SERVER_ID_PATTERN)}`}
        ORDER BY a.restored_at`,
-      movedArchiveSchema,
+      movedArchiveSchema.omit({ email: true }).extend({ owner_user_id: z.string() }),
     );
+    const rows = this.#withEmails(moved);
     let failed = 0;
     for (const row of rows) {
       try {
@@ -2806,7 +2969,7 @@ ${compress ? INSTALL_ZSTD : ""}
   }
 
   #checkOwner(owner: string, hosts: string[]) {
-    const [user] = this.#rows(
+    const [user] = this.#mainRows(
       `SELECT id FROM users WHERE email = ${literal(owner, EMAIL_PATTERN)}`,
       z.object({ id: z.string().regex(ACCOUNT_ID_PATTERN) }),
     );
@@ -3013,8 +3176,9 @@ bash ${MACHINE_HOSTING}/leaseweb-bootstrap.sh '${keys}'
 
   #announceServersChanged(host: string) {
     const now = literal(Date.now());
+    const outbox = this.#stores().hostStore === "hosts" ? "host_auth_events" : "remote_auth_events";
     const members = this.#rows(
-      `INSERT INTO remote_auth_events(event_id, payload, created_at, attempts, next_attempt_at)
+      `INSERT INTO ${outbox}(event_id, payload, created_at, attempts, next_attempt_at)
        SELECT lower(hex(randomblob(16))), json_object('type', 'account-servers-changed', 'userId', user_id), ${now}, 0, ${now}
          FROM remote_memberships WHERE host_id = ${literal(host, REMOTE_HOST_PATTERN)} AND status = 'active'
        RETURNING event_id`,
@@ -3178,13 +3342,16 @@ exit "$status"`;
       logger.info(`${step}: ${seconds(now - last)} s (total ${seconds(now - started)} s).`);
       last = now;
     };
-    const [row] = this.#rows(
-      `SELECT h.plan, h.size, h.desired_state, h.observed_state, h.observed_error, h.provider_sandbox_id, h.operator_host,
-         h.currency, u.email FROM hosted_servers h JOIN users u ON u.id = h.owner_user_id
-       WHERE h.server_id = ${literal(serverId, SERVER_ID_PATTERN)}`,
-      moveRowSchema,
+    const [hostRow] = this.#withEmails(
+      this.#rows(
+        `SELECT h.plan, h.size, h.desired_state, h.observed_state, h.observed_error, h.provider_sandbox_id,
+           h.operator_host, h.currency, h.owner_user_id FROM hosted_servers h
+         WHERE h.server_id = ${literal(serverId, SERVER_ID_PATTERN)}`,
+        moveRowSchema.omit({ email: true }).extend({ owner_user_id: z.string() }),
+      ),
     );
-    if (!row) throw new Error(`There is no server ${serverId}.`);
+    if (!hostRow?.email) throw new Error(`There is no server ${serverId}.`);
+    const row = { ...hostRow, email: hostRow.email };
     if (!isOneOf(BILLING_PLAN_IDS, row.plan)) {
       throw new Error(`Server ${serverId} has the plan ${row.plan}. No machine is set for this plan.`);
     }
@@ -3526,9 +3693,9 @@ async function main(args: string[]) {
   const keys = option("keys");
   const environment = option("env");
   if (environment !== undefined && environment !== "test" && environment !== "local") throw new Error(USAGE);
-  const execute = (sql: string) => d1Statement(sql, environment ?? "production");
+  const stores = () => d1Stores(environment ?? "production");
   if (command === "orders" && operands.length === 0) {
-    const deliveries = pendingDeliveries(execute);
+    const deliveries = pendingDeliveries(stores());
     for (const row of deliveries) {
       const order = parseConfiguredServer(row.configuration);
       if (!order) throw new Error("The server configuration is invalid.");
@@ -3541,7 +3708,7 @@ async function main(args: string[]) {
   }
   if (command === "deliver" && operands.length === 2 && operands[0] && operands[1]) {
     const apply = args.includes("--apply");
-    const config = assignDelivery(execute, operands[0], operands[1], apply);
+    const config = assignDelivery(stores(), operands[0], operands[1], apply);
     logger.info(`${apply ? "Reserved" : "Would reserve"} Leaseweb VPS ${operands[1]} for ${operands[0]} (${config}).`);
     return;
   }
