@@ -572,6 +572,7 @@ function AuthenticatedStack() {
           }}
         />
         <Stack.Screen name="add-server" options={formSheet([0.85])} />
+        <Stack.Screen name="install-mcp-server" options={formSheet([0.85])} />
         <Stack.Screen name="hosted-server" options={formSheet([0.85])} />
         <Stack.Screen name="hidden-chats" options={formSheet([0.85])} />
         <Stack.Screen name="deleted-chats" options={formSheet([0.85])} />
@@ -606,6 +607,7 @@ function AuthenticatedStack() {
         <Stack.Screen name="message-actions" options={formSheet([0.6])} />
         <Stack.Screen name="pinned-messages" options={formSheet([0.6, 0.85])} />
         <Stack.Screen name="queued-messages" options={formSheet([0.85])} />
+        <Stack.Screen name="channel-waits" options={formSheet([0.85])} />
         <Stack.Screen name="vault-request" options={formSheet([0.85])} />
         <Stack.Screen name="extension-sign-in" options={formSheet([0.85])} />
         <Stack.Screen name="turn-thinking" options={formSheet([0.85])} />
