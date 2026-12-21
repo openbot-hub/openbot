@@ -237,6 +237,8 @@ export function ComposeEditor({
     source.replyAll.every((address) => ccList.some((entry) => entry.toLowerCase() === address.toLowerCase()));
 
   const files = useComposeFiles(host, initial.attachments);
+  const hasAttachments = files.attached.length > 0;
+  const draftOmitsAttachments = hasAttachments || files.uploads.length > 0;
   const dictation = useComposeDictation({
     host,
     enabled: isFocused && host !== null && source.editable,
@@ -245,7 +247,7 @@ export function ComposeEditor({
     onBody: setBody,
   });
   const busy = closing || dictation.busy || rewriting;
-  const hasContent = body.trim().length > 0 || files.attached.length > 0;
+  const hasContent = body.trim().length > 0 || hasAttachments;
   const canSend =
     host !== null &&
     account !== undefined &&
@@ -319,7 +321,7 @@ export function ComposeEditor({
     (compose && (to.trim() !== "" || subject.trim() !== ""));
   const openedKey = useRef(contentKey);
   const changed = reopened || contentKey !== openedKey.current;
-  const unsaved = source.editable && (files.attached.length > 0 || files.busy || (typed && (!drafts || changed)));
+  const unsaved = source.editable && (hasAttachments || files.busy || (typed && (!drafts || changed)));
   const [released, setReleased] = useState(false);
   const stopEditing = () => {
     leaving.current = true;
@@ -363,7 +365,7 @@ export function ComposeEditor({
       return;
     }
     const saveButton = {
-      text: t("mobile.emailCompose.saveDraft"),
+      text: t(draftOmitsAttachments ? "mobile.emailCompose.saveWithoutAttachments" : "mobile.emailCompose.saveDraft"),
       onPress: () => void keepDraft(leave),
     };
     Alert.alert(
@@ -621,7 +623,11 @@ export function ComposeEditor({
       : rewriting
         ? t("mobile.emailCompose.rewriting")
         : status && drafts
-          ? t(STATUS_KEYS[status])
+          ? t(
+              status === "saved" && draftOmitsAttachments
+                ? "mobile.emailCompose.savedWithoutAttachments"
+                : STATUS_KEYS[status],
+            )
           : null;
   const pushPage = (page: ComposePage) => openComposePage(page, serverId);
   const toolbarClearance = source.editable ? keyboardGap + GLASS_CAPSULE_HEIGHT : insets.bottom;

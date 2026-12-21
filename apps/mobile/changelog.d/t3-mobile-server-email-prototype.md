@@ -21,6 +21,7 @@
 
 - A new message uses the default account. Replies use the Reply-To address. Reply All keeps the
   addresses you put in Cc.
+- The save button and the draft status tell you when the draft excludes attachments.
 - If Save draft fails, the editor stays open. When you change the sender, the previous draft
   stays until the new account saves or sends the message.
 - When an admin turns off Email, the app clears the mailbox and hides the Email entry.
