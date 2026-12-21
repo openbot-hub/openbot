@@ -247,7 +247,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     } catch (error) {
       releaseMicrophone?.();
       if (cloud && resources.voiceCloudStream === cloud) cancelCloudStream();
-      if (resources.voiceDisposed || resources.voiceRequestGeneration !== generation) return;
+      if (resources.voiceRequestGeneration !== generation) return;
       deps.setVoicePhase("idle");
       fail(voiceCaptureError(error));
     }

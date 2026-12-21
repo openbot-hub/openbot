@@ -978,15 +978,17 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       return;
     }
     if (voiceHoldsSend() || !deps.agentReady()) return;
-    void submitMessage().then(dropVoiceStartAfterSend);
+    dropVoiceStartBeforeSend(deps.currentDraft());
+    void submitMessage();
   }
 
   function voiceHoldsSend(): boolean {
     return deps.voicePhase() !== "idle" && !deps.voiceDownloading();
   }
 
-  function dropVoiceStartAfterSend(sent: boolean): void {
-    if (sent && deps.voiceThreadKey() === undefined) deps.dropVoiceStart();
+  function dropVoiceStartBeforeSend(draft: ComposerDraft): void {
+    const hasContent = draft.text.trim().length > 0 || draft.attachments.length > 0;
+    if (hasContent && deps.voiceDownloading() && deps.voiceThreadKey() === undefined) deps.dropVoiceStart();
   }
 
   function contextSendHold() {
@@ -1021,8 +1023,8 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       onHeld("too-long");
       return true;
     }
+    dropVoiceStartBeforeSend({ ...draft, text });
     void submitMessage({ ...draft, text }, undefined, draft, undefined, false, true).then((sent) => {
-      dropVoiceStartAfterSend(sent);
       if (sent) onSent();
       else onHeld("sending");
     });
@@ -1039,7 +1041,8 @@ export function createComposerActions(deps: ComposerActionsDeps) {
 
   function steerComposer(): void {
     if (deps.attachmentBusy() || deps.uploadFailed() || voiceHoldsSend() || !deps.agentReady()) return;
-    void submitMessage(undefined, undefined, undefined, undefined, !hostSteers()).then(dropVoiceStartAfterSend);
+    dropVoiceStartBeforeSend(deps.currentDraft());
+    void submitMessage(undefined, undefined, undefined, undefined, !hostSteers());
   }
 
   async function sendSelectionInstruction(messageId: string, body: string): Promise<boolean> {

@@ -733,7 +733,7 @@ export function AgentDockComposer(props: {
       return;
     }
     if (transcribing()) return;
-    if (voiceDownloading() && props.draft.trim()) props.voice?.onCancel();
+    if (voiceDownloading() && !props.sending && props.draft.trim()) props.voice?.onCancel();
     props.onSend();
   }
   function sendButton() {

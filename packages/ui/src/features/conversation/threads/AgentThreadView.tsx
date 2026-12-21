@@ -666,9 +666,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const text = props.draft.trim();
     if (draftEmpty() || sending() || voiceBusy()) return;
     setSending(true);
+    if (voiceDownloading()) props.voice?.onCancel();
     try {
       await props.onSend(text);
-      if (voiceDownloading()) props.voice?.onCancel();
     } finally {
       setSending(false);
     }
