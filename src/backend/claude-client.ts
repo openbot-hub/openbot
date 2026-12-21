@@ -497,6 +497,7 @@ interface ThreadRuntime {
   usageCounterId: string;
   usageCost: number;
   resumedUsage: boolean;
+  restartedUsage: boolean;
   contextRequest: number;
   contextBaseline: ClaudeContextBaseline | null;
   liveContext: { messageId: string; usedTokens: number } | null;
@@ -2261,6 +2262,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       usageCounterId: `claude-session:${threadId}`,
       usageCost: 0,
       resumedUsage: resume,
+      restartedUsage: false,
       contextRequest: 0,
       contextBaseline: null,
       liveContext: null,
@@ -3620,7 +3622,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       message.total_cost_usd !== undefined &&
       message.total_cost_usd < runtime.usageCost
     )
-      runtime.usageCounterId = randomUUID();
+      runtime.restartedUsage = true;
     if (message.subtype === "success" || (message.total_cost_usd ?? 0) > runtime.usageCost)
       runtime.usageCost = message.total_cost_usd ?? runtime.usageCost;
     if (runtime.activeTurn && message.modelUsage) {
@@ -3635,9 +3637,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...(runtime.resumedUsage
             ? { turnModelUsage: claudeTurnModelUsage(runtime.activeTurn.requestUsage.values()) }
             : {}),
+          ...(runtime.restartedUsage ? { restartedTotals: true } : {}),
         },
       });
       runtime.resumedUsage = false;
+      runtime.restartedUsage = false;
     }
     runtime.activeTurn?.requestUsage.clear();
     const result = message.subtype === "success" ? message : null;

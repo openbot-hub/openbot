@@ -71,6 +71,7 @@ const total = restores ? JSON.parse(fs.readFileSync(file, "utf8")) : { ...empty 
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 let requests = 0;
 const turn = (message) => {
+  if (JSON.stringify(message).includes("usage-reset")) Object.assign(total, empty);
   const prompts = (/usage-prompts=([0-9,]+)/.exec(JSON.stringify(message))?.[1] ?? "100").split(",").map(Number);
   for (const text of ["No response requested.", "Working."])
     write({ type: "assistant", message: { id: randomUUID(), type: "message", role: "assistant", model: "<synthetic>",
@@ -351,14 +352,15 @@ let requestsSoFar = 0;
 interface TurnShape {
   send?: boolean;
   helper?: boolean;
+  reset?: boolean;
   estimated?: boolean;
 }
 
 async function runTurn(agentId: string, name: string, prompts: number[], shape: TurnShape = {}) {
-  const { send = true, helper = false, estimated = false } = shape;
+  const { send = true, helper = false, reset = false, estimated = false } = shape;
   const index = send ? turnsOf(agentId).length : 0;
   if (send) {
-    const text = `usage-prompts=${prompts.join(",")}${helper ? " usage-helper" : ""}`;
+    const text = `usage-prompts=${prompts.join(",")}${helper ? " usage-helper" : ""}${reset ? " usage-reset" : ""}`;
     const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
     const deliveryId = receipt.deliveries[0]?.id;
     assert.ok(deliveryId, `${name}: no delivery`);
@@ -443,20 +445,35 @@ try {
     output: saved.outputTokens,
   };
   await runTurn(agent.id, "second turn after the resume", [6000]);
+  await runTurn(agent.id, "turn after the totals drop in a running process", [6500], { reset: true });
+
+  const resumeAgain = async () => {
+    const before = spawns().length;
+    const latest = claudeClients.at(-1);
+    assert.ok(latest, "The service made no Claude client.");
+    await runCauseEffect(latest.releaseIdleThreads());
+    return () =>
+      assert.equal(spawns().length, before + 1, "The idle release ends the process, and the next turn starts one.");
+  };
+  const afterDrop = await resumeAgain();
+  await runTurn(agent.id, "first turn after a resume that follows the drop", [6600]);
+  afterDrop();
 
   writeFileSync(forgetTotals, "");
-  const beforeRestart = spawns().length;
-  const latest = claudeClients.at(-1);
-  assert.ok(latest, "The service made no Claude client.");
-  await runCauseEffect(latest.releaseIdleThreads());
-  await runTurn(agent.id, "first turn after a resume that starts the totals at zero", [7000], { estimated: true });
-  assert.equal(spawns().length, beforeRestart + 1, "The idle release ends the process, and the next turn starts one.");
+  const afterForget = await resumeAgain();
+  await runTurn(
+    agent.id,
+    "first turn after a resume that starts the totals at zero, larger than all earlier usage",
+    Array.from({ length: 45 }, () => 1000),
+    { estimated: true },
+  );
+  afterForget();
   await runTurn(agent.id, "second turn after the totals start at zero", [8000]);
 
   const today = new Date().toISOString().slice(0, 10);
   const analytics = agents.getAnalytics({ agentId: agent.id, startDate: today, endDate: today, timeZone: "UTC" });
   const all = sum(report.turns.map((turn) => turn.expected));
-  assert.equal(analytics.totals.turns, 6, "Analytics count six turns.");
+  assert.equal(analytics.totals.turns, 8, "Analytics count eight turns.");
   assert.equal(
     analytics.totals.processedTokens,
     (all.uncachedInput ?? 0) + (all.cachedInput ?? 0) + (all.cacheCreation ?? 0) + (all.output ?? 0),
