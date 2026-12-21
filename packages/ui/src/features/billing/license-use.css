@@ -1,4 +1,4 @@
-.license-reminder.ui-dialog-content {
+.license-use.ui-dialog-content {
   width: min(440px, 100%);
   max-height: calc(100dvh - 2 * var(--openbot-space-6));
   overflow: auto;
@@ -11,7 +11,7 @@
   outline: 0;
 }
 
-.license-reminder .license-reminder-art {
+.license-use .license-use-art {
   position: relative;
   height: 140px;
   margin: calc(-1 * var(--openbot-space-6)) calc(-1 * var(--openbot-space-8)) var(--openbot-space-2);
@@ -20,7 +20,7 @@
   background: radial-gradient(ellipse at 50% 40%, var(--openbot-file-pink-soft), transparent 60%);
 }
 
-.license-reminder-art::before {
+.license-use-art::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -29,16 +29,16 @@
   opacity: 0.35;
 }
 
-.license-reminder-art .license-arm {
+.license-use-art .license-arm {
   position: absolute;
   inset: 0;
 }
 
-.license-reminder-art .license-arm-right {
+.license-use-art .license-arm-right {
   scale: -1 1;
 }
 
-.license-reminder-art .license-hand {
+.license-use-art .license-hand {
   position: absolute;
   right: calc(50% + 36px);
   top: var(--openbot-space-6);
@@ -48,11 +48,11 @@
   transform-origin: 70% 50%;
 }
 
-.license-reminder-art .license-arm-right .license-hand {
+.license-use-art .license-arm-right .license-hand {
   background-image: url("../../assets/onboarding/robot-hand-more.webp");
 }
 
-.license-reminder-art .license-heart {
+.license-use-art .license-heart {
   position: absolute;
   left: 50%;
   top: 44%;
@@ -62,7 +62,7 @@
   filter: drop-shadow(0 0 8px currentColor);
 }
 
-.license-reminder-art .license-spark {
+.license-use-art .license-spark {
   position: absolute;
   width: var(--openbot-space-3);
   aspect-ratio: 1;
@@ -85,33 +85,33 @@
   left: 41%;
 }
 
-.license-reminder-art .license-spark:nth-last-child(2) {
+.license-use-art .license-spark:nth-last-child(2) {
   left: 55%;
   top: 63%;
   background: var(--openbot-onboarding-more);
 }
 
-.license-reminder-art .license-spark:last-child {
+.license-use-art .license-spark:last-child {
   left: 45%;
   top: 70%;
   width: var(--openbot-space-2);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .license-reminder-art .license-hand {
+  .license-use-art .license-hand {
     animation: license-hand-float 4s ease-in-out -1s infinite;
     transition: translate var(--openbot-duration-overlay) var(--openbot-ease-out);
   }
 
-  .license-reminder-art .license-arm-right .license-hand {
+  .license-use-art .license-arm-right .license-hand {
     animation-delay: -3s;
   }
 
-  .license-reminder:has([aria-haspopup="dialog"]:is(:hover, :focus-visible)) .license-hand {
+  .license-use:has([aria-haspopup="dialog"]:is(:hover, :focus-visible)) .license-hand {
     translate: var(--openbot-space-2) 0;
   }
 
-  .license-reminder:has([aria-haspopup="dialog"]:is(:hover, :focus-visible)) .license-heart {
+  .license-use:has([aria-haspopup="dialog"]:is(:hover, :focus-visible)) .license-heart {
     animation: license-heart-beat 1s ease-in-out infinite;
   }
 }
@@ -141,7 +141,7 @@
   }
 }
 
-.license-reminder h2 {
+.license-use h2 {
   margin: 0;
   text-align: center;
   font-size: var(--openbot-text-3xl);
@@ -149,62 +149,48 @@
   font-weight: var(--openbot-weight-semibold);
 }
 
-.license-reminder p {
+.license-use p {
   margin: var(--openbot-space-2) 0 0;
   text-align: center;
   text-wrap: balance;
   color: var(--openbot-text-secondary);
 }
 
-.license-reminder .license-reminder-price {
-  color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-semibold);
-}
-
-.license-reminder ul {
+.license-use-choices {
   display: grid;
-  gap: var(--openbot-space-4);
-  margin: var(--openbot-space-6) 0;
-  padding: 0;
-  list-style: none;
+  gap: var(--openbot-space-2);
+  margin-top: var(--openbot-space-6);
 }
 
-.license-reminder li {
-  display: flex;
+.license-use-choice.ui-button {
+  justify-content: flex-start;
   gap: var(--openbot-space-3);
+  width: 100%;
+  height: auto;
+  padding: var(--openbot-space-3) var(--openbot-space-4);
+  text-align: start;
+  white-space: normal;
   color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-regular);
   line-height: var(--openbot-leading-sm);
 }
 
-.license-reminder li strong {
+.license-use-choice strong {
   display: block;
-  margin-bottom: var(--openbot-space-0-5);
   color: var(--openbot-text-primary);
   font-size: var(--openbot-text-md);
   font-weight: var(--openbot-weight-semibold);
   line-height: var(--openbot-leading-md);
 }
 
-.license-reminder li > svg,
-.license-reminder li .credit-icon {
+.license-use-choice.ui-button > svg {
   width: var(--openbot-leading-md);
   height: var(--openbot-leading-md);
   flex: none;
   color: var(--openbot-file-blue);
 }
 
-.license-reminder li:last-child > svg {
-  color: var(--openbot-file-pink);
-}
-
-.license-reminder footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--openbot-space-2);
-}
-
-.license-reminder-overlay:where([data-openbot-no-blur] *) {
+.license-use-overlay:where([data-openbot-no-blur] *) {
   background: var(--openbot-media-control-scrim);
 }

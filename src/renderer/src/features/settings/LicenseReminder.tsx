@@ -1,15 +1,22 @@
 import { isOpenBillingStatus } from "@openbot/contracts/billing";
 import type { LicenseDesktopApi, SentMessageStats } from "@openbot/contracts/ipc";
 import type { LicenseState } from "@openbot/contracts/license";
-import { dialogOpen } from "@openbot/ui";
+import { dialogOpen, toast } from "@openbot/ui";
 import type { BillingDetailsCalls } from "@openbot/ui/features/billing/BillingDetailsFields";
-import { LicenseReminderDialog } from "@openbot/ui/features/billing/LicenseReminderDialog";
 import { BuyLicenseDialog } from "@openbot/ui/features/billing/LicenseSection";
+import { type LicenseUse, LicenseUseDialog } from "@openbot/ui/features/billing/LicenseUseDialog";
 import { createLicenseStore } from "@openbot/ui/features/billing/license-store";
-import { createEffect, createSignal, onSettled, Show } from "solid-js";
+import { useText } from "@openbot/ui/text";
+import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
 import { trackLicenseEvent } from "./license-analytics";
-import { claimLicenseReminder, licenseReminderDue, prepareLicenseReminder } from "./license-reminder";
+import {
+  claimLicenseReminder,
+  licenseReminderDue,
+  postponedLicenseReminderDue,
+  postponeLicenseReminder,
+  prepareLicenseReminder,
+} from "./license-reminder";
 
 interface LicenseActions {
   license: LicenseDesktopApi;
@@ -28,7 +35,7 @@ interface ReminderProps extends LicenseActions {
 }
 
 export function LicenseReminder(props: ReminderProps) {
-  const [offer, setOffer] = createSignal<LicenseState | null>(null);
+  const [offer, setOffer] = createSignal<{ state: LicenseState; again: boolean } | null>(null);
   createEffect(
     () => props.accountId,
     () => {
@@ -50,6 +57,7 @@ export function LicenseReminder(props: ReminderProps) {
       let timer: number | undefined;
       let readyAt = Date.now() + OPEN_DELAY_MS;
       let claimed = false;
+      let again = false;
       const stop = () => {
         controller.abort();
         window.clearTimeout(timer);
@@ -79,12 +87,13 @@ export function LicenseReminder(props: ReminderProps) {
             )
               return stop();
             if (!claimed) {
+              again = postponedLicenseReminderDue(id);
               if (!licenseReminderDue(id, email) || !(await claimLicenseReminder(id, license))) return stop();
               claimed = true;
               if (waitForPause()) return;
             }
             stop();
-            setOffer(state);
+            setOffer({ state, again });
           })
           .catch(stop);
       }
@@ -100,12 +109,14 @@ export function LicenseReminder(props: ReminderProps) {
   );
   return (
     <Show when={offer()} keyed>
-      {(state) => (
+      {(shown) => (
         <LicenseReminderFlow
-          state={state}
+          state={shown.state}
+          again={shown.again}
           license={props.license}
           billing={props.billing}
           onContactUs={props.onContactUs}
+          onRemindLater={() => postponeLicenseReminder(props.accountId)}
           onClose={() => setOffer(null)}
         />
       )}
@@ -113,34 +124,48 @@ export function LicenseReminder(props: ReminderProps) {
   );
 }
 
-export function LicenseReminderFlow(props: LicenseActions & { state: LicenseState; onClose: () => void }) {
-  const [buying, setBuying] = createSignal(false);
+export function LicenseReminderFlow(
+  props: LicenseActions & { state: LicenseState; again?: boolean; onRemindLater: () => void; onClose: () => void },
+) {
+  const { t } = useText();
+  const again = untrack(() => props.again === true);
+  const [buying, setBuying] = createSignal(again);
   const analytics = desktopAnalytics.scope();
   const track = (event: DesktopAnalyticsProperties<"license_action">) =>
     trackLicenseEvent({ ...event, entry_point: "reminder" }, analytics);
   onSettled(() => {
-    track({ action: "reminder_shown" });
+    track({ action: again ? "reminder_shown_again" : "reminder_shown" });
   });
   const store = createLicenseStore(
     () => props.license,
     () => false,
     track,
   );
-  function buy() {
-    store.track("buy_opened");
-    setBuying(true);
+  function answer(use: LicenseUse) {
+    track({ action: "reminder_answered", license_use: use });
+    if (use === "work") {
+      store.track("buy_opened");
+      setBuying(true);
+      return;
+    }
+    toast.success(t("billing.license.reminder.thanks"));
+    props.onClose();
+  }
+  function remindLater() {
+    track({ action: "reminder_postponed" });
+    props.onRemindLater();
+    props.onClose();
   }
   return (
     <Show
       when={buying()}
       fallback={
-        <LicenseReminderDialog
-          state={props.state}
+        <LicenseUseDialog
+          onAnswer={answer}
           onDismiss={(method) => {
             track({ action: "reminder_dismissed", dismiss_method: method });
             props.onClose();
           }}
-          onBuy={buy}
         />
       }
     >
@@ -148,6 +173,8 @@ export function LicenseReminderFlow(props: LicenseActions & { state: LicenseStat
         state={props.state}
         store={store}
         billingDetails={props.billing}
+        declineLabel={t("billing.license.reminder.notNow")}
+        onRemindLater={again ? undefined : remindLater}
         onContactUs={() => {
           analytics.track("sales_contact_clicked", { entry_point: "license_reminder" });
           props.onContactUs();

@@ -555,6 +555,8 @@ export function BuyLicenseDialog(props: {
   billingDetails: BillingDetailsCalls | undefined;
   onContactUs: (() => void) | undefined;
   onCheckoutClick?: () => void;
+  onRemindLater?: (() => void) | undefined;
+  declineLabel?: string;
   onClose: (reason: "dismissed" | "checkout") => void;
 }): JSX.Element {
   const { t, format } = useText();
@@ -601,11 +603,16 @@ export function BuyLicenseDialog(props: {
   return (
     <ConfirmDialog
       open
+      class={props.onRemindLater ? "billing-license-buy-three-actions" : undefined}
       tone="default"
       icon={<ShieldCheck />}
       title={t("billing.license.buy")}
       description={t("billing.license.buy.description")}
       confirmLabel={confirmLabel()}
+      {...(props.declineLabel ? { cancelLabel: props.declineLabel } : {})}
+      {...(props.onRemindLater
+        ? { secondaryLabel: t("billing.license.reminder.later"), onSecondary: props.onRemindLater }
+        : {})}
       pendingLabel={t("billing.opening")}
       pending={props.store.state.pending === "checkout" || details.saving()}
       error={details.error() ?? props.store.state.actionError ?? undefined}

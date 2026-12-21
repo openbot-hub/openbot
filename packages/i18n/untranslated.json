@@ -481,7 +481,6 @@
   "billing.credits.you": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "billing.license.action.changeToTeam": ["nl"],
   "billing.license.action.changeToYear": ["nl"],
-  "billing.license.buy.confirm": ["nl"],
   "billing.license.buy.description": ["nl"],
   "billing.license.change.increaseYear": ["nl"],
   "billing.license.current": ["nl"],

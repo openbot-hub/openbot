@@ -2501,6 +2501,9 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
   pause. It keeps the original claim.
   A client with the old local `shown` flag makes the same request without opening the reminder.
   The local `claimed` flag then prevents further requests. Account deletion clears the account flag.
+  The reminder asks how the user uses OpenBot. The answer goes only to analytics. "Remind me in
+  2 weeks" replaces the local flag with `{ remindAt }`. After that time, the same client opens the
+  purchase dialog one more time with no new claim. Other clients stay closed.
 - The other routes are `GET /v1/me/license`, and `POST /v1/me/license/checkout`, `/users`, `/plan` and `/renewal`. The
   state is `available: false` only when the Worker has no billing, and the app then shows nothing.
   When Stripe has no active license price (it is archived to pause sales), checkout returns 503

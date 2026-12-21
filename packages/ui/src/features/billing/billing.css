@@ -150,6 +150,18 @@
   border-top: 1px solid var(--openbot-border);
 }
 
+.billing-license-buy-three-actions .ui-confirm-dialog-actions {
+  flex-wrap: wrap;
+}
+
+.billing-license-buy-three-actions .ui-confirm-dialog-actions .ui-button {
+  flex: 1 0 auto;
+}
+
+.billing-license-buy-three-actions .ui-confirm-dialog-actions .ui-confirm-dialog-confirm {
+  flex-basis: 100%;
+}
+
 .billing-license-change {
   display: flex;
   flex-direction: column;

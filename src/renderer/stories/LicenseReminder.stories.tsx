@@ -14,7 +14,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-function ReminderStory() {
+function ReminderStory(props: { again?: boolean }) {
   const app = createAppDom();
   const state: LicenseState = {
     available: true,
@@ -33,9 +33,11 @@ function ReminderStory() {
       <Show when={app.dom.sidebar && open()}>
         <LicenseReminderFlow
           state={state}
+          again={props.again === true}
           license={license}
           billing={billing}
           onContactUs={() => setOpen(false)}
+          onRemindLater={() => setOpen(false)}
           onClose={() => setOpen(false)}
         />
       </Show>
@@ -43,4 +45,5 @@ function ReminderStory() {
   );
 }
 
-export const CommercialUse: Story = { render: () => <ReminderStory /> };
+export const Question: Story = { render: () => <ReminderStory /> };
+export const TwoWeeksLater: Story = { render: () => <ReminderStory again /> };

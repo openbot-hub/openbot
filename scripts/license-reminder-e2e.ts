@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { parseLicenseReminderClaim } from "@openbot/contracts/license";
 import { Schema } from "effect";
 import { chromium, type Page } from "playwright-core";
@@ -9,6 +9,7 @@ import { readDevStackRecords } from "./dev-automation/stack-registry";
 import { developmentChildEnvironment } from "./development-environment";
 import { signInDevHost } from "./remote-perf-support";
 
+const DAY = 86_400_000;
 const decodeFlags = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Array(
@@ -16,6 +17,7 @@ const decodeFlags = Schema.decodeUnknownSync(
     ),
   ),
 );
+const decodePostponed = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ remindAt: Schema.Number })));
 
 function devAccountFlag(accountId: string, value?: 0 | 1) {
   assert.match(accountId, /^[a-f0-9-]{36}$/u);
@@ -62,13 +64,16 @@ try {
     };
   });
   const originalFlag = devAccountFlag(accountId);
-  const reminderOn = (client: Page) => client.getByRole("dialog", { name: "Using OpenBot for work?" });
+  const reminderOn = (client: Page) => client.getByRole("dialog", { name: "How do you use OpenBot?" });
   const reminder = reminderOn(page);
   const buy = page.getByRole("alertdialog", { name: "Buy a license" });
   const focus = await page.context().newCDPSession(page);
   await focus.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.bringToFront();
   await page.clock.install();
+  async function picture(name: string) {
+    await page.screenshot({ path: resolve(dirname(writeReport(`license-reminder-${kind}`, { kind })), `${name}.png`) });
+  }
   async function visit(client = page) {
     await client.reload();
     await client.locator(".composer [contenteditable=true]").first().waitFor();
@@ -142,7 +147,9 @@ try {
       const other = webClaimed ? page : web;
       await reminderOn(winner).waitFor();
       assert.equal(await reminderOn(other).isVisible(), false);
-      await reminderOn(winner).getByRole("button", { name: "Not now" }).click();
+      await reminderOn(winner)
+        .getByRole("button", { name: /^Personal/u })
+        .click();
       await reminderOn(winner).waitFor({ state: "hidden" });
       checks.push("Only one of the desktop and web sessions shows the reminder for the same account.");
 
@@ -203,22 +210,27 @@ try {
     assert.equal(devAccountFlag(accountId), 0);
     assert.equal(await reminder.isVisible(), false);
     checks.push("The reminder stays closed after 13 days, even with 100 messages.");
-    for (const action of ["cancel", "dismiss"]) {
-      if (action === "dismiss") devAccountFlag(accountId, 0);
+    for (const action of ["Not now", "Personal", "Escape"]) {
+      if (action !== "Not now") devAccountFlag(accountId, 0);
       await visitWithHistory();
       await page.clock.fastForward(210000);
       assert.equal(await reminder.isVisible(), false);
       await page.clock.fastForward(35000);
       await reminder.waitFor();
-      if (action === "cancel") {
+      if (action === "Not now") {
         checks.push("The reminder opens after 14 days and the initial wait.");
-        await reminder.getByRole("button", { name: "Buy a license" }).click();
+        await picture("question");
+        await reminder.getByRole("button", { name: /^For work/u }).click();
         await buy.getByRole("button", { name: "Continue to payment" }).waitFor();
-        await buy.getByRole("button", { name: "Cancel" }).click();
+        await picture("purchase");
+        await buy.getByRole("button", { name: action }).click();
         await buy.waitFor({ state: "hidden" });
-        checks.push("The purchase form opens and can be canceled.");
+        checks.push("The answer For work opens the price and the payment button, and Not now closes them.");
+      } else if (action === "Personal") {
+        await reminder.getByRole("button", { name: /^Personal/u }).click();
+        await page.getByText("Thank you. Personal use is free.").waitFor();
       } else {
-        await reminder.getByRole("button", { name: "Not now" }).click();
+        await page.keyboard.press(action);
       }
       await reminder.waitFor({ state: "hidden" });
       await visit();
@@ -232,6 +244,37 @@ try {
     await waitForClaim();
     assert.equal(await reminder.isVisible(), false);
     checks.push("The reminder stays closed when the local flag is missing.");
+
+    devAccountFlag(accountId, 0);
+    await visitWithHistory();
+    await page.clock.fastForward(245000);
+    await reminder.getByRole("button", { name: /^For work/u }).click();
+    await buy.getByRole("button", { name: "Remind me in 2 weeks" }).click();
+    await buy.waitFor({ state: "hidden" });
+    const saved = await page.evaluate((key) => ({ value: localStorage.getItem(key), now: Date.now() }), key);
+    const wait = decodePostponed(saved.value).remindAt - saved.now;
+    assert.ok(wait > 13.9 * DAY && wait <= 14 * DAY, `The reminder waits ${wait} ms.`);
+    await visit();
+    await page.clock.fastForward(245000);
+    assert.equal(await reminder.isVisible(), false);
+    assert.equal(await buy.isVisible(), false);
+    checks.push("Remind me in 2 weeks saves the date and keeps the reminder closed before it.");
+
+    await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ remindAt: Date.now() - 1 })), key);
+    await visit();
+    await page.clock.fastForward(245000);
+    await buy.getByRole("button", { name: "Continue to payment" }).waitFor();
+    assert.equal(await reminder.isVisible(), false);
+    assert.equal(await buy.getByRole("button", { name: "Remind me in 2 weeks" }).count(), 0);
+    assert.equal(devAccountFlag(accountId), 1);
+    await picture("two-weeks-later");
+    await buy.getByRole("button", { name: "Not now" }).click();
+    await buy.waitFor({ state: "hidden" });
+    await visit();
+    await page.clock.fastForward(245000);
+    await waitForClaim();
+    assert.equal(await buy.isVisible(), false);
+    checks.push("After 2 weeks, the price and the payment button open one more time with no new claim.");
 
     devAccountFlag(accountId, 0);
     await page.evaluate((key) => localStorage.setItem(key, "shown"), key);

@@ -322,8 +322,12 @@ interface DesktopAnalyticsEvents {
   license_action: {
     entry_point?: "reminder";
     dismiss_method?: "not_now" | "escape" | "outside" | "other";
+    license_use?: "personal" | "work";
     action:
       | "reminder_shown"
+      | "reminder_shown_again"
+      | "reminder_answered"
+      | "reminder_postponed"
       | "reminder_dismissed"
       | "buy_dismissed"
       | "checkout_clicked"
@@ -480,7 +484,7 @@ const EVENT_PROPERTY_ALLOWLIST = {
   hosted_server_upsell: ["action", "entry_point"],
   hosted_server_plans_action: ["action", "entry_point", "plan", "interval", "currency", "failure_code"],
   limit_reached: ["kind", "action", "role"],
-  license_action: ["action", "entry_point", "dismiss_method", "result", "direction", "failure_code"],
+  license_action: ["action", "entry_point", "dismiss_method", "license_use", "result", "direction", "failure_code"],
   sales_contact_clicked: ["entry_point"],
   billing_return_viewed: ["outcome", "kind"],
   usage_limit_action: ["action", "from_provider", "to_provider", "to_model"],
@@ -671,6 +675,9 @@ const EVENT_ACTIONS: Partial<Record<AnalyticsEventName, readonly string[]>> = {
   limit_reached: ["shown", "manage_clicked", "confirmed", "dismissed", "contact_clicked"],
   license_action: [
     "reminder_shown",
+    "reminder_shown_again",
+    "reminder_answered",
+    "reminder_postponed",
     "reminder_dismissed",
     "buy_dismissed",
     "checkout_clicked",
@@ -705,7 +712,11 @@ const EVENT_ENUMS: Partial<Record<AnalyticsEventName, Readonly<Record<string, re
   voice_conversation_action: { trigger: ["button", "voice"] },
   hosted_server_plans_action: { entry_point: HOSTED_SERVER_ENTRY_POINTS },
   limit_reached: { kind: ["servers", "members", "license_users"] },
-  license_action: { entry_point: ["reminder"], dismiss_method: ["not_now", "escape", "outside", "other"] },
+  license_action: {
+    entry_point: ["reminder"],
+    dismiss_method: ["not_now", "escape", "outside", "other"],
+    license_use: ["personal", "work"],
+  },
   sales_contact_clicked: { entry_point: ["add_server", "license", "license_reminder", "members"] },
   billing_return_viewed: { kind: ["plan", "license", "portal"] },
   agent_template_action: { entry_point: ["deep_link", "in_app"] },

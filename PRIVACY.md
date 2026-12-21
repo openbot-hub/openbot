@@ -379,6 +379,10 @@ Only the first device that sets the flag can show the reminder. The app then rep
 counts, server IDs and first date with a flag. The account service clears its flag when it
 deletes your account.
 
+The reminder asks if you use OpenBot for yourself or for work. If you choose to be reminded in
+2 weeks, the app replaces the flag on that device with the date of the next reminder. After that
+date, the app shows the reminder one more time on that device only.
+
 Earlier versions saved the flag only on the device that showed the reminder. When you open a
 workspace on that device after the update, the app copies the flag to your account. Until
 then, another device can show the reminder.
@@ -428,7 +432,8 @@ permission, help link, channel, server export and import, Usage view, and confir
 application-version-change actions. Plans and license events send the plan, billing interval,
 currency, where the plans were opened, and whether a license user count went up or down; they do
 not send a price, a payment detail or a Stripe ID. The app records when it shows the license
-reminder, how you close it, and whether you open or close the purchase dialog, select checkout
+reminder, whether you answer personal or work, how you close it, whether you ask to be reminded
+later, and whether you open or close the purchase dialog, select checkout
 or contact sales from the reminder. These events contain no message counts, message dates or email
 domains. Connector events name only the connector type,
 such as Slack; channel events send no channel name. Message events can send the kinds of the

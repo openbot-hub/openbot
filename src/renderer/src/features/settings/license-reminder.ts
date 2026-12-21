@@ -54,6 +54,8 @@ const decodeUsage = Schema.decodeUnknownOption(
   ),
 );
 
+const decodePostponed = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ remindAt: Schema.Finite })));
+
 function storageKey(accountId: string): string {
   return `openbot:license-reminder:v1:${accountId}`;
 }
@@ -125,7 +127,25 @@ export function noteLicenseReminderSend(accountId: string | null, serverId: stri
   }
 }
 
+export function postponeLicenseReminder(accountId: string): void {
+  try {
+    window.localStorage.setItem(storageKey(accountId), JSON.stringify({ remindAt: Date.now() + REMINDER_AFTER_MS }));
+  } catch {
+    return;
+  }
+}
+
+export function postponedLicenseReminderDue(accountId: string): boolean {
+  try {
+    const postponed = Option.getOrNull(decodePostponed(window.localStorage.getItem(storageKey(accountId))));
+    return postponed !== null && Date.now() >= postponed.remindAt;
+  } catch {
+    return false;
+  }
+}
+
 export function licenseReminderDue(accountId: string, email: string): boolean {
+  if (postponedLicenseReminderDue(accountId)) return true;
   const domain = emailDomainOf(email);
   const requiredMessages =
     !isEmailAddress(email) || COMMON_DOMAINS.has(domain) || REGIONAL_PROVIDERS.test(domain)
@@ -148,6 +168,10 @@ export async function claimLicenseReminder(
   accountId: string,
   license: Pick<LicenseDesktopApi, "claimReminder">,
 ): Promise<boolean> {
+  if (postponedLicenseReminderDue(accountId)) {
+    window.localStorage.setItem(storageKey(accountId), "claimed");
+    return true;
+  }
   const claimed = await license.claimReminder(accountId);
   window.localStorage.setItem(storageKey(accountId), "claimed");
   return claimed;
