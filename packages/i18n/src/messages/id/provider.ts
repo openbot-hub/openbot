@@ -219,6 +219,11 @@ export const messages = {
   "provider.cursorKey.descriptionHost":
     "Setiap akun Cursor setelah akun pertama menggunakan kunci API. Buat kunci di bagian Integrations di dasbor Cursor dan tempel di sini. Kunci disimpan di host.",
   "provider.cursorKey.label": "Kunci API Cursor",
+  "provider.openCodeAccountKey.title": "Tambahkan akun OpenCode Go",
+  "provider.openCodeAccountKey.description":
+    "Setiap akun OpenCode setelah akun pertama menggunakan kunci OpenCode Go. Buat kunci di konsol OpenCode, lalu tempel di sini. Kunci disimpan di komputer ini.",
+  "provider.openCodeAccountKey.descriptionHost":
+    "Setiap akun OpenCode setelah akun pertama menggunakan kunci OpenCode Go. Buat kunci di konsol OpenCode, lalu tempel di sini. Kunci disimpan di host.",
   "provider.inceptionKey.title": "Kunci API Inception",
   "provider.inceptionKey.description":
     "Simpan kunci API Inception di komputer ini untuk menggunakan model Mercury. OpenBot menjalankannya di CLI Pi yang diunduhnya.",

@@ -40,12 +40,19 @@ import {
   isKeyAccountSupport,
   type ProviderAccountSupport,
   type ProviderHomeAccountSupport,
+  type ProviderKeyAccountSupport,
   requireProviderDriver,
 } from "./../provider-drivers";
 import type { ProviderTempOptions } from "./../provider-temp";
 import { shortenDiagnostic } from "./../stderr-diagnostics";
 import { stopProcessTree } from "../windows-process-tree";
-import { type ModelAccountUsage, readFailedUsageLimit, UsageReadFailed, usageWindowResetSince } from "./account-usage";
+import {
+  type ModelAccountUsage,
+  normalizeAccountUsage,
+  readFailedUsageLimit,
+  UsageReadFailed,
+  usageWindowResetSince,
+} from "./account-usage";
 import { captureBrowser, signInPageByOpenBot } from "./browser-capture";
 import { type CliCodeLogin, type CliCodePrompt, pasteCodeLoginSupported, startCliCodeLogin } from "./cli-code-login";
 import { signInCodexAccountWithAppServer } from "./codex-account-login";
@@ -192,6 +199,11 @@ export class ProviderAccounts {
 
   static support(provider: AgentProviderId): ProviderAccountSupport | undefined {
     return provider === "acp" ? undefined : requireProviderDriver(provider).accounts;
+  }
+
+  static signInCoversAccount(provider: AgentProviderId): boolean {
+    const support = ProviderAccounts.support(provider);
+    return support !== undefined && !(isKeyAccountSupport(support) && support.keyCoversSomeModels === true);
   }
 
   static signOutCommand(provider: AgentProviderId): BuiltInProviderDriver["signOut"] {
@@ -724,7 +736,7 @@ export class ProviderAccounts {
     if (!this.#support(provider)) return [];
     return this.#store
       .list(provider)
-      .filter((account) => !this.#usesKey(account) && this.#states.get(account.id)?.state === "connected")
+      .filter((account) => !this.#planless(account) && this.#states.get(account.id)?.state === "connected")
       .map((account) => account.id);
   }
 
@@ -846,7 +858,7 @@ export class ProviderAccounts {
   ) {
     if (!this.#support(provider)) return [];
     const readings = yield* Effect.forEach(
-      this.#store.list(provider).filter((account) => !this.#usesKey(account)),
+      this.#store.list(provider).filter((account) => !this.#planless(account)),
       (account) => this.#accountUsage(account, model),
       { concurrency: ACCOUNT_CLI_CONCURRENCY },
     );
@@ -1053,7 +1065,7 @@ export class ProviderAccounts {
             .readUsage(client, defaultUsageModel(provider))
             .pipe(Effect.flatMap((usage) => this.#storeUsage(account, client, usage)));
           const limit =
-            agentProviderDescriptor(provider).reportsUsage && !isKeyAccount(account) && !usesApiKey
+            agentProviderDescriptor(provider).reportsUsage && !isPlanlessKeyAccount(account) && !usesApiKey
               ? yield* reading.pipe(
                   Effect.catchIf(
                     (error) => afterSignIn || !isSignInError(error),
@@ -1137,6 +1149,15 @@ export class ProviderAccounts {
       const idleRead = this.#host.readIdleUsage?.(account.provider, this.environment(account), model);
       return idleRead ? yield* this.#storeReading(account, yield* idleRead, kept.resetCredits) : null;
     }
+    const readPlanUsage = keyPlanUsage(account.provider);
+    if (readPlanUsage) {
+      const key = this.#host.accountKey(account.provider, account.id);
+      if (!key) return null;
+      const rateLimits = yield* readPlanUsage(key).pipe(
+        Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })),
+      );
+      return yield* this.#storeReading(account, normalizeAccountUsage(rateLimits, model), null);
+    }
     const cli = this.#host.cli(account.provider);
     if (!cli) return null;
     return yield* Effect.acquireUseRelease(
@@ -1210,6 +1231,10 @@ export class ProviderAccounts {
 
   #usesKey(account: StoredProviderAccount): boolean {
     return isKeyAccount(account) || this.#usesKeyLogin(account);
+  }
+
+  #planless(account: StoredProviderAccount): boolean {
+    return this.#usesKey(account) && !keyPlanUsage(account.provider);
   }
 
   #signedOutMessage(account: StoredProviderAccount): string {
@@ -1396,6 +1421,15 @@ function isKeyAccount(account: StoredProviderAccount): boolean {
     (account.provider === "claude" && account.id === CLAUDE_API_KEY_ACCOUNT_ID) ||
     isKeyAccountSupport(ProviderAccounts.support(account.provider))
   );
+}
+
+function isPlanlessKeyAccount(account: StoredProviderAccount): boolean {
+  return isKeyAccount(account) && !keyPlanUsage(account.provider);
+}
+
+function keyPlanUsage(provider: AgentProviderId): ProviderKeyAccountSupport["readPlanUsage"] {
+  const support = ProviderAccounts.support(provider);
+  return isKeyAccountSupport(support) ? support.readPlanUsage : undefined;
 }
 
 function relistsAfterStart(provider: AgentProviderId): boolean {
