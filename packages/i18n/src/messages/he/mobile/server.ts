@@ -1810,6 +1810,7 @@ export const messages = {
   "mobile.server.mcp.gone": "שרת ה-MCP הזה כבר לא נמצא בשרת הזה.",
   "mobile.server.mcp.addTitle": "הוספת שרת MCP",
   "mobile.server.mcp.addConfirm": "הוספה",
+  "mobile.server.mcp.fromLink": "הערכים האלה הגיעו מקישור חיצוני. בדוק את השם והכתובת לפני שתוסיף את השרת.",
   "mobile.server.mcp.name": "שם",
   "mobile.server.mcp.namePlaceholder": "שם שרת ה-MCP",
   "mobile.server.mcp.nameReserved": "OpenBot כבר משתמש בשם {name}.",

@@ -1388,6 +1388,7 @@ export const messages = {
   "mobile.server.mcp.gone": "此 MCP 服务器已不在该服务器上。",
   "mobile.server.mcp.addTitle": "新增 MCP 服务器",
   "mobile.server.mcp.addConfirm": "新增",
+  "mobile.server.mcp.fromLink": "这些值来自外部链接。添加服务器前，请检查名称和地址。",
   "mobile.server.mcp.name": "名字",
   "mobile.server.mcp.namePlaceholder": "MCP 服务器的名字",
   "mobile.server.mcp.nameReserved": "OpenBot 已在使用名称 {name}。",

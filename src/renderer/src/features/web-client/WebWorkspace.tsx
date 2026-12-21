@@ -49,6 +49,7 @@ import {
 } from "@openbot/contracts/ipc";
 import type { PricingOrder } from "@openbot/contracts/license";
 import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
+import type { McpInstallRequest, McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-access-v1";
 import { AGENT_BACKUP_MODELS_ROUTES } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
@@ -456,6 +457,7 @@ import {
 } from "../servers/server-update-flow";
 import { LicenseReminder } from "../settings/LicenseReminder";
 import { licenseContactUs, trackLicenseEvent } from "../settings/license-analytics";
+import { McpInstallLinkPrompt } from "../settings/McpInstallLinkPrompt";
 import type { HostClaudeUserSetupCalls } from "../settings/provider-claude-user-setup";
 import type { HostContextCompactionSizesCalls } from "../settings/provider-context-compaction-sizes";
 import type { HostProviderEnvironmentCalls } from "../settings/provider-environment";
@@ -592,6 +594,8 @@ type WebWorkspaceProps = {
   onPluginSlugConsumed?: () => void;
   marketplaceListing?: MarketplaceListingLink | null;
   onMarketplaceListingConsumed?: () => void;
+  mcpInstallRequest?: McpInstallRequest | null;
+  onMcpInstallRequestConsumed?: () => void;
   emailLink?: EmailLink | null;
   onEmailLinkConsumed?: () => void;
   start?: WebAppStart | null;
@@ -1839,6 +1843,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (link) openMarketplace();
     },
   );
+  const [mcpInstallServer, setMcpInstallServer] = createSignal<McpInstallServer | null>(null);
   async function openLinkedEmail(link: EmailLink): Promise<void> {
     if (!workspace.state.hosts.some((host) => host.hostId === link.serverId)) {
       actionToast.error(t("email.link.noServer"));
@@ -3938,6 +3943,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                               }}
                               marketplaceListing={props.marketplaceListing}
                               onMarketplaceListingConsumed={props.onMarketplaceListingConsumed}
+                              mcpInstall={mcpInstallServer()}
+                              onMcpInstallConsumed={() => setMcpInstallServer(null)}
                               mcpSignInRequest={mcpSignInRequest()}
                               onMcpSignInRequestHandled={() => setMcpSignInRequest(null)}
                               onMcpSignIns={(serverId, states) => setMcpSignIns({ serverId, states })}
@@ -4515,6 +4522,25 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         usage={usageCalls}
                       />
                     </Loading>
+                  </Show>
+                  <Show when={workspace.state.hostsLoaded ? props.mcpInstallRequest : null} keyed>
+                    {(request) => (
+                      <McpInstallLinkPrompt
+                        request={request}
+                        servers={servers()}
+                        activeServerId={untrack(server)?.id}
+                        selectServer={(serverId) => {
+                          selectServer(serverId);
+                          return Promise.resolve(true);
+                        }}
+                        onOpen={(target) => {
+                          props.onMcpInstallRequestConsumed?.();
+                          setMcpInstallServer(target);
+                          openMarketplace();
+                        }}
+                        onClose={() => props.onMcpInstallRequestConsumed?.()}
+                      />
+                    )}
                   </Show>
                   <SharedAgentInstallOverlay
                     templateId={props.agentTemplateId}

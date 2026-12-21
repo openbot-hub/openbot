@@ -79,6 +79,7 @@ import { useServerSettings } from "./features/servers/server-settings";
 import { useServerSwitch } from "./features/servers/server-switch";
 import { useServers } from "./features/servers/servers-context";
 import { serversPort } from "./features/servers/servers-port";
+import { McpInstallLinkPrompt } from "./features/settings/McpInstallLinkPrompt";
 import type { HostProviderSettings } from "./features/settings/ProviderSettingsSection";
 import { useSettings } from "./features/settings/settings-context";
 import { settingsPort } from "./features/settings/settings-port";
@@ -139,6 +140,7 @@ export function WorkspaceOverlays(props: AccountProps) {
   return (
     <>
       <SharedAgentInstall />
+      <McpInstallLink />
       <JoinServer account={props.account} />
       <AddServer />
       <CreateLocalServer />
@@ -265,6 +267,8 @@ export function SkillsMarketplace() {
     setPendingPluginConnect,
     pendingMarketplaceListing,
     setPendingMarketplaceListing,
+    pendingMcpInstallServer,
+    setPendingMcpInstallServer,
     pendingMcpSignIn,
     setPendingMcpSignIn,
     setMcpSignIns,
@@ -309,6 +313,8 @@ export function SkillsMarketplace() {
       }}
       marketplaceListing={pendingMarketplaceListing()}
       onMarketplaceListingConsumed={() => setPendingMarketplaceListing(null)}
+      mcpInstall={pendingMcpInstallServer()}
+      onMcpInstallConsumed={() => setPendingMcpInstallServer(null)}
       connectors={connectors.active}
       macOS={platform.appInfo() ? platform.appInfo()?.platform === "darwin" : undefined}
       mcpToolRuntimeNote={mcpRuntimeNote()}
@@ -329,6 +335,35 @@ function PlanReminder() {
         planDeletesAt={callbacks.planDeletesAt}
         onRenew={callbacks.onRenewPlan}
       />
+    </Show>
+  );
+}
+
+function McpInstallLink() {
+  const {
+    pendingMcpInstallRequest,
+    setPendingMcpInstallRequest,
+    setPendingMcpInstallServer,
+    setSkillsMarketplaceOpen,
+  } = useSettings();
+  const { servers, serversLoaded, activeServer } = useServers();
+  const { selectServer } = useServerSelection();
+  return (
+    <Show when={serversLoaded() ? pendingMcpInstallRequest() : null} keyed>
+      {(request) => (
+        <McpInstallLinkPrompt
+          request={request}
+          servers={servers()}
+          activeServerId={untrack(activeServer)?.id}
+          selectServer={(serverId) => selectServer(serverId)}
+          onOpen={(server) => {
+            setPendingMcpInstallRequest(null);
+            setPendingMcpInstallServer(server);
+            setSkillsMarketplaceOpen(true);
+          }}
+          onClose={() => setPendingMcpInstallRequest(null)}
+        />
+      )}
     </Show>
   );
 }

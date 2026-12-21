@@ -1985,6 +1985,7 @@ export const messages = {
   "mobile.server.mcp.gone": "لم يعد خادم MCP هذا على هذا الخادم.",
   "mobile.server.mcp.addTitle": "إضافة خادم MCP",
   "mobile.server.mcp.addConfirm": "إضافة",
+  "mobile.server.mcp.fromLink": "تأتي هذه القيم من رابط خارجي. تحقّق من الاسم والعنوان قبل إضافة الخادم.",
   "mobile.server.mcp.name": "الاسم",
   "mobile.server.mcp.namePlaceholder": "اسم خادم MCP",
   "mobile.server.mcp.nameReserved": "يستخدم OpenBot الاسم {name} مسبقًا.",

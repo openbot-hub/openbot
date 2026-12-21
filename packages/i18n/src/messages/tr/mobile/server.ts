@@ -1483,6 +1483,8 @@ export const messages = {
   "mobile.server.mcp.gone": "Bu MCP sunucusu artık bu sunucuda değil.",
   "mobile.server.mcp.addTitle": "MCP sunucusu ekle",
   "mobile.server.mcp.addConfirm": "Ekle",
+  "mobile.server.mcp.fromLink":
+    "Bu değerler harici bir bağlantıdan geliyor. Sunucuyu eklemeden önce adı ve adresi kontrol et.",
   "mobile.server.mcp.name": "Ad",
   "mobile.server.mcp.namePlaceholder": "MCP sunucusu adı",
   "mobile.server.mcp.nameReserved": "OpenBot {name} adını zaten kullanıyor.",
