@@ -53,8 +53,7 @@ const NOT_REACHABLE = `This server cannot reach a computer of the person who sen
 const NOT_PERSON_TURN =
   "This turn cannot use the person's computer, and sharing is not the cause. A shared computer works only in a turn whose messages all come from the one person who shares it, and this turn did not come only from that person (for example, it also holds a message from another agent, a routine or another person). Tell the person to send the request again in their own message. Do not try another way to reach their computer.";
 
-const TYPED_HERE =
-  "The person typed this message in OpenBot on the computer that runs you, so you already run on their computer. Use your own shell, files and browser for it. They do not need to share this computer.";
+const TYPED_HERE = `The person typed this message in OpenBot on the computer that runs you, so you already run on that computer: use your own shell, files and browser for it, with no sharing. No other computer of theirs is shared with this server now. When they mean another computer, tell them: ${SHARING_STEPS} Do not try another way to reach that computer.`;
 
 const FAILURES: Record<ClientComputerFailureCode, string> = {
   denied: "The person denied this action on their computer. Do not try it again in another way; tell the person.",
