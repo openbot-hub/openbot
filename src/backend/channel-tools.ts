@@ -79,7 +79,7 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
   {
     name: "channel_forget_memory",
     description:
-      "Delete one saved channel memory when the user asks the channel to forget it. Give the memoryId from its line.",
+      "Delete one channel memory when the user asks or channel_remember says the channel is full. Give its memoryId.",
     shape: { memoryId: z.string().max(INPUT_LIMITS.agentMemoryText).optional() },
   },
   {

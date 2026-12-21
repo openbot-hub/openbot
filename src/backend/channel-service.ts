@@ -3734,6 +3734,9 @@ export class ChannelService {
           accepted: false,
           reason: `A channel memory has at most ${INPUT_LIMITS.agentMemoryText} characters, and this text has ${text.length}. Save each fact as its own shorter memory.`,
         };
+      const fullMemories = yield* channelSync(() => this.memories.memoriesWhenFullFor(channelId, text));
+      if (fullMemories)
+        return { accepted: false, reason: channelMemoryFullReason(fullMemories, this.memories.limit()) };
       yield* channelSync(() => this.memories.saveFromTool(channelId, text, turnId, `channel-memory:${operationId}`));
       this.hooks.memoriesChanged?.(channelId);
       return { accepted: true };
@@ -4490,6 +4493,14 @@ export function descendants(tasks: readonly ChannelTask[], id: string): ChannelT
   }
   return tasks.filter((task) => selected.has(task.id) && !terminal(task));
 }
+function channelMemoryFullReason(memories: readonly ChannelMemory[], limit: number): string {
+  const full = `This channel has ${memories.length} of ${limit} memories.`;
+  const agentSaved = memories.filter((memory) => memory.origin === "automatic").map((memory) => memory.id);
+  if (agentSaved.length === 0)
+    return `${full} People saved all of them, so do not forget any. Tell the user that this fact was not saved, and that they can delete old memories in the Memories panel of this channel.`;
+  return `${full} To make room, forget a memory that is no longer true, or forget two related memories and then save their combined text. Forget only memories that agents saved: ${agentSaved.join(", ")}. Tell the user which memories you forgot. Then try again.`;
+}
+
 function resourcesConflict(left: string[], right: string[]): boolean {
   return conflictingResource(left, right) !== undefined;
 }
