@@ -92,6 +92,20 @@ serveFakeAcpAgent(
       const noWork = words.find((word) => word.startsWith("NOWORK:"))?.slice(7);
       if (noWork) {
         const reply = NO_WORK_REPLIES.get(noWork);
+        if (noWork === "BUDGET_RESENT") {
+          const messageId = `m-${Date.now()}`;
+          for (const text of [BUDGET_NOTICE.slice(0, 20), BUDGET_NOTICE.slice(20, 60), BUDGET_NOTICE.slice(60)])
+            peer.update(sessionId, {
+              sessionUpdate: "agent_message_chunk",
+              messageId,
+              content: { type: "text", text },
+            });
+          peer.update(sessionId, {
+            sessionUpdate: "agent_message_chunk",
+            messageId,
+            content: { type: "text", text: BUDGET_NOTICE },
+          });
+        }
         if (reply) peer.say(sessionId, reply);
         const usage = noWork === "CHECK_USAGE" ? { inputTokens: 10, outputTokens: 5, totalTokens: 15 } : undefined;
         peer.reply(request, { stopReason: "end_turn", usage });

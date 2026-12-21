@@ -3380,6 +3380,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         }
       }
       if (!turn.providerError && !turn.stopped && response.stopReason === "end_turn") {
+        this.#dropStreamedCopy(turn);
         const reported = this.#flavor.failureFromReply?.(turn.text, response, (text) => this.#redact(text));
         if (reported) {
           turn.text = "";

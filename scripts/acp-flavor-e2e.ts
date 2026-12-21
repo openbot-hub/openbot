@@ -40,6 +40,7 @@ const BUDGET_NOTICE =
 const CHECK_NOTICE =
   "That content did not pass our automated check. Try asking again - a small rephrase usually helps.";
 const NO_WORK_FLAVORS = ["hermes", "copilot", "other-agent"] as const;
+const RESENT_NOTICE = "BUDGET_RESENT";
 const NO_WORK_CASES = [
   ["BUDGET", "context_too_long", BUDGET_NOTICE],
   ["CHECK", "content_blocked", CHECK_NOTICE],
@@ -320,6 +321,14 @@ try {
     client.on("notification", (n) => {
       if (n.method === "error") cause = getString(n.params, "causeCode");
     });
+    if (flavor === "hermes") {
+      cause = null;
+      const resent = await runTurn(client, threadId, { text: `NOWORK:${RESENT_NOTICE}`, timeoutMs: 10_000 });
+      report.noWorkNotices.push({ flavor, reply: RESENT_NOTICE, status: resent.status, cause, error: resent.error });
+      assert.equal(resent.status, "failed", "custom hermes: a notice that is streamed and then sent again fails.");
+      assert.equal(cause, "context_too_long", "custom hermes: the cause of the resent notice.");
+      assert.equal(resent.error, BUDGET_NOTICE, "custom hermes: the resent notice is the turn error once.");
+    }
     for (const [reply, expectedCause, expectedError] of NO_WORK_CASES) {
       cause = null;
       const result = await runTurn(client, threadId, { text: `NOWORK:${reply}`, timeoutMs: 10_000 });
