@@ -243,11 +243,11 @@ function PanelContent({ gesture, hasScreenshot }: PanelProps) {
       ? live?.error || live?.caption || null
       : microphoneOff
         ? t("mobile.chat.dictation.microphoneOffTitle")
-        : chat.failed
-          ? t("mobile.chat.outbox.failed")
+        : chat.status
+          ? chat.status
           : screenHint
             ? t("mobile.settings.assistant.screenUnavailable")
-            : !chat.online && chat.canSend && (canSend || chat.reply !== null)
+            : !chat.online && chat.canSend && canSend
               ? t("mobile.chat.outbox.sendsWhenOnline")
               : chat.reply !== null
                 ? chat.reply || t("mobile.chat.activity.thinking")

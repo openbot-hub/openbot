@@ -1,4 +1,4 @@
-import { latestTurnAnswer } from "@openbot/contracts/ipc";
+import { isNoAnswerNotice, isTurnFailureNotice, latestTurnAnswer } from "@openbot/contracts/ipc";
 import { useCallback, useEffect, useId, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { create } from "zustand";
@@ -7,6 +7,8 @@ import { useMobileSession } from "@/features/auth/context/mobile-session-context
 import type { ChatAttachment } from "@/features/chat/components/use-chat-attachments";
 import { useOutbox } from "@/features/chat/context/outbox-context";
 import { liveReplyTurn } from "@/features/chat/model/live-conversation";
+import { type OutboxMessage, outboxRetrySafe, outboxTargetKey } from "@/features/chat/model/outbox";
+import type { OutboxSnapshot } from "@/features/chat/model/outbox-store";
 import { replyVoiceReady } from "@/features/voice/model/reply-voice";
 import type { VoiceCallMode } from "@/features/voice/model/voice-call";
 import {
@@ -14,6 +16,7 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
+import { type MobileText, useText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { assistant } from "./assistant-native";
 import { shortcutAccountKey, useShortcutAgent } from "./model/shortcut-agent";
@@ -30,7 +33,7 @@ interface PanelChat {
   startVoice: boolean;
   send: (text: string, file: ChatAttachment | null) => boolean;
   reply: string | null;
-  failed: boolean;
+  status: string | null;
 }
 
 interface PanelState {
@@ -101,6 +104,25 @@ function AssistantPanelController({ gesture }: { gesture: string }) {
   );
 }
 
+function deliveryStatus(snapshot: OutboxSnapshot, message: OutboxMessage, online: boolean, t: MobileText["t"]) {
+  if (message.state === "sent") return null;
+  if (message.state === "failed") {
+    const failure = outboxRetrySafe(message, Date.now())
+      ? t("mobile.chat.outbox.failed")
+      : t("mobile.chat.outbox.unconfirmed");
+    return snapshot.storageFailed ? `${failure}\n${t("mobile.chat.outbox.saveFailed")}` : failure;
+  }
+  if (snapshot.storageFailed) return t("mobile.chat.outbox.saveFailed");
+  if (message.state !== "waiting") return null;
+  const key = outboxTargetKey(message.target);
+  const first = snapshot.messages.find(
+    (item) =>
+      item.state !== "sent" && !snapshot.editing.has(item.clientMessageId) && outboxTargetKey(item.target) === key,
+  );
+  if (first?.state === "failed") return t("mobile.chat.outbox.waitingForFailed");
+  return online ? t("mobile.chat.outbox.waiting") : t("mobile.chat.outbox.sendsWhenOnline");
+}
+
 function PanelConversation({
   gesture,
   agent,
@@ -110,6 +132,7 @@ function PanelConversation({
   startVoice,
 }: Pick<PanelChat, "agent" | "serverName" | "online" | "canSend" | "startVoice"> & { gesture: string }) {
   const recipient = useId();
+  const { t, sourceText } = useText();
   const { serverId, id: agentId } = agent;
   const voice = useVoiceChoice(serverId);
   const voiceMode = voice.gptLive ? "gpt" : voice.phoneVoice && replyVoiceReady() ? "phone" : null;
@@ -131,10 +154,34 @@ function PanelConversation({
     [conversations, agentId],
   );
   const messages = useSyncExternalStore(subscribe, () => conversations.get(agentId)?.messages);
-  const turn = messages && messageId ? liveReplyTurn(messages, [], messageId) : null;
+  const message = messageId ? messages?.find((item) => item.id === messageId) : undefined;
+  const turn = message?.delivery
+    ? message.turnId
+    : messages && messageId
+      ? liveReplyTurn(messages, [], messageId)
+      : null;
   const answer = messages && turn ? latestTurnAnswer(messages, turn) : undefined;
+  const notice = turn
+    ? messages?.findLast((item) => item.turnId === turn && (isNoAnswerNotice(item) || isTurnFailureNotice(item)))
+    : undefined;
+  const delivery = message?.delivery?.status;
+  const failed =
+    delivery === "failed" ||
+    delivery === "interrupted" ||
+    delivery === "cancelled" ||
+    message?.status === "failed" ||
+    answer?.status === "failed" ||
+    answer?.status === "interrupted";
   const reply = sent ? (answer?.text ?? "") : null;
-  const failed = outgoing?.state === "failed" || answer?.status === "failed";
+  const status = notice
+    ? sourceText(notice.text)
+    : failed
+      ? t("mobile.chat.failure.title")
+      : delivery === "queued"
+        ? t("mobile.chat.queue.waitingTitle")
+        : outgoing
+          ? deliveryStatus(snapshot, outgoing, online, t)
+          : null;
   const send = useCallback(
     (text: string, file: ChatAttachment | null) => {
       if (!panelActive(gesture) || !canSend || (!text && !file) || useAssistantPanel.getState().chat?.agent !== agent)
@@ -162,10 +209,10 @@ function PanelConversation({
         startVoice,
         send,
         reply,
-        failed,
+        status,
       },
     });
-  }, [gesture, recipient, agent, serverName, online, canSend, voice.ready, voiceMode, startVoice, send, reply, failed]);
+  }, [gesture, recipient, agent, serverName, online, canSend, voice.ready, voiceMode, startVoice, send, reply, status]);
   useLayoutEffect(
     () => () => {
       if (useAssistantPanel.getState().gesture === gesture) useAssistantPanel.setState({ chat: null });
