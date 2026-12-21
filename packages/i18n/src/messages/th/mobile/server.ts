@@ -1666,6 +1666,7 @@ export const messages = {
   "mobile.server.mcp.gone": "เซิร์ฟเวอร์ MCP นี้ไม่อยู่บนเซิร์ฟเวอร์นี้แล้ว",
   "mobile.server.mcp.addTitle": "เพิ่มเซิร์ฟเวอร์ MCP",
   "mobile.server.mcp.addConfirm": "เพิ่ม",
+  "mobile.server.mcp.fromLink": "ค่าเหล่านี้มาจากลิงก์ภายนอก ตรวจสอบชื่อและที่อยู่ก่อนเพิ่มเซิร์ฟเวอร์",
   "mobile.server.mcp.name": "ชื่อ",
   "mobile.server.mcp.namePlaceholder": "ชื่อเซิร์ฟเวอร์ MCP",
   "mobile.server.mcp.nameReserved": "OpenBot ใช้ชื่อ {name} อยู่แล้ว",

@@ -77,7 +77,7 @@ import type { AttentionBrowserHost, AttentionRegistry, CodexSubagentParent } fro
 import type { BrowserUploadTarget } from "./browser-uploads";
 import { type ContextCompaction, compactsOnRequest } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
-import { HANDOFF_START } from "./delivery-content";
+import { HANDOFF_START, isPastedTextFile } from "./delivery-content";
 import type { DeltaBuffer } from "./delta-buffer";
 import { type OpenBotStop, openBotStopNote, type StopNote } from "./developer-instructions";
 import type { FailureContext, FailureSignal } from "./failure-signal";
@@ -92,6 +92,7 @@ import {
   finishCheckGap,
   namesRoutineOnlyTool,
   ROUTINE_RUN_AUTHOR,
+  requestAttachmentLine,
   routineResultSummary,
   shownFileNames,
   skippedFormLine,
@@ -511,6 +512,7 @@ interface RunningTurn {
   toolsSinceCompaction: Set<string>;
   startedBackgroundWork: boolean;
   narration: string | null;
+  lastNote: string | null;
   narrationStepKnown: boolean;
   narrationOpenTools: ReadonlySet<string>;
   openTools: Set<string>;
@@ -1259,6 +1261,13 @@ export class TurnLifecycle {
     if (request.length === 0) return Effect.succeed(null);
     const requestDeliveries = linked && origin ? [origin] : deliveries;
     const requestFromUser = requestDeliveries.every(({ delivery }) => delivery.sender.kind === "user");
+    const requestAttachments = requestDeliveries.flatMap(({ delivery, managedAttachments }) =>
+      delivery.sender.kind === "user"
+        ? managedAttachments
+            .filter((attachment) => !isPastedTextFile(attachment))
+            .map((attachment) => redact(requestAttachmentLine(attachment)))
+        : [],
+    );
     const firstRequest = requestDeliveries[0]?.delivery;
     const zone = firstRequest && this.#hooks.requestTimezone?.(firstRequest.id);
     const userTurn =
@@ -1312,6 +1321,7 @@ export class TurnLifecycle {
     );
     const input: FinishCheckInput = {
       request,
+      ...(requestAttachments.length > 0 ? { requestAttachments } : {}),
       ...(requestFromUser ? { requestFromUser } : {}),
       ...(replies.length > 0 ? { replies } : {}),
       ...(later.length > 0 ? { later } : {}),
@@ -1572,7 +1582,11 @@ export class TurnLifecycle {
     if (
       this.#conversation.channelForThread(snapshot.threadId) === null &&
       deliveries.every(({ channelId }) => channelId === undefined) &&
-      this.#answerWithNarration(messages, turnId, running.narration)
+      this.#answerWithNarration(
+        messages,
+        turnId,
+        running.narration ?? noteBeforeLastSteps(source.provider, deliveries, running),
+      )
     ) {
       logger.info("A turn's last narration became its answer.", { agentId, turnId, provider: source.provider });
       return false;
@@ -2237,6 +2251,7 @@ export class TurnLifecycle {
           toolsSinceCompaction: new Set(),
           startedBackgroundWork: false,
           narration: null,
+          lastNote: null,
           narrationStepKnown: false,
           narrationOpenTools: new Set(),
           openTools: new Set(),
@@ -2351,6 +2366,7 @@ export class TurnLifecycle {
             item.text.trim()
           ) {
             running.narration = itemId;
+            running.lastNote = itemId;
             running.narrationStepKnown = false;
             running.narrationOpenTools = new Set(running.openTools);
           }
@@ -5491,6 +5507,15 @@ function turnFailureNotice(turnId: string, failure: string, provider: AgentProvi
     itemType: TURN_FAILURE_NOTICE_ITEM_TYPE,
     text: redactText(userErrorMessage(failure, fallback)),
   };
+}
+
+function noteBeforeLastSteps(
+  provider: AgentProviderId,
+  deliveries: readonly DeliveryContext[],
+  running: RunningTurn,
+): string | null {
+  const userRequest = deliveries.every(({ delivery }) => delivery.sender.kind === "user");
+  return provider === "antigravity" && userRequest ? running.lastNote : null;
 }
 
 const NO_ANSWER_CHECKED_PROVIDERS: ReadonlySet<AgentProviderId> = new Set([
