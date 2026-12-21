@@ -29,6 +29,7 @@ import { awaitingReplyEnded } from "@openbot/ui/features/conversation/AwaitingRe
 import type { QuoteRequest } from "@openbot/ui/features/conversation/ComposerEditor";
 import type { AgentThreadVoice } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import { canSendToThread, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
+import { scrollToUnreadBoundary } from "@openbot/ui/features/conversation/UnreadMessages";
 import { currentText } from "@openbot/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@openbot/ui/utils";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
@@ -1100,6 +1101,7 @@ export function createConversationViewScope(props: ConversationProps) {
     scheduleUnreadDividerVisibilityUpdate,
     markUnreadMessages,
     jumpToUnreadMessages,
+    takeUnreadJump,
     jumpToLatestMessage,
   } = scroll;
   const selectedMeet = createMemo(() => {
@@ -2197,6 +2199,12 @@ export function createConversationViewScope(props: ConversationProps) {
             return;
           }
           handledMessageFocusRequests.add(request);
+          const unreadJump = takeUnreadJump(request.messageId);
+          const place = () => {
+            const divider = unreadJump ? unreadMessagesDivider : undefined;
+            if (divider?.isConnected && scrollElement) scrollToUnreadBoundary(scrollElement, divider, "auto");
+            else target.scrollIntoView({ behavior: "auto", block: "center", inline: "nearest" });
+          };
           unreadOpening = { ...unreadOpening, pending: false, holding: false };
           stickToLatest = false;
           if (latestScrollFrame !== undefined) cancelAnimationFrame(latestScrollFrame);
@@ -2205,13 +2213,14 @@ export function createConversationViewScope(props: ConversationProps) {
           latestScrollSettleFrame = undefined;
           stopChatGlides();
           updateVirtualScrollMargin();
-          target.scrollIntoView({ behavior: "auto", block: "center", inline: "nearest" });
+          place();
           updateScrollFade();
           updateUnreadDividerVisibility();
           requestAnimationFrame(() => {
             if (stickToLatest || !target.isConnected) return;
-            target.scrollIntoView({ behavior: "auto", block: "center", inline: "nearest" });
+            place();
             updateScrollFade();
+            updateUnreadDividerVisibility();
           });
         });
       focus(0);
