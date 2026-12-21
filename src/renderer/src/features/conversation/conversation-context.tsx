@@ -10,6 +10,7 @@ import {
   type ConversationSnapshot,
   keepsEarlierMessages,
   openExchangesOutside,
+  REACTION_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { THREAD_MESSAGE_SEARCH_PAGE_LIMIT } from "@openbot/contracts/team-protocol/thread-message-search-v1";
 import {
@@ -127,7 +128,12 @@ function selectInactiveLatestTail(
     if ((message.delivery?.status === "queued" || message.delivery?.status === "cancelled") && !message.routine) {
       continue;
     }
-    if (message.itemType === AGENT_WELCOME_ITEM_TYPE || message.itemType === CHANNEL_RESUME_ITEM_TYPE) continue;
+    if (
+      message.itemType === AGENT_WELCOME_ITEM_TYPE ||
+      message.itemType === CHANNEL_RESUME_ITEM_TYPE ||
+      message.itemType === REACTION_ANSWER_ITEM_TYPE
+    )
+      continue;
     if (isNextStepContinuationNotice(message)) continue;
     if (message.author === "assistant" && message.itemType === "commentary") {
       const key = message.turnId ?? message.id;

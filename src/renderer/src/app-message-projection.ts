@@ -28,6 +28,7 @@ import {
   mcpSignInEvent,
   modelSwitchReason,
   parseConversationPlanText,
+  REACTION_ANSWER_ITEM_TYPE,
   replacedConversationPlans,
   routineCardMessageId,
   routineConversationEvent,
@@ -296,7 +297,12 @@ export function isHiddenConversationMessage(message: ConversationMessage): boole
   if ((message.delivery?.status === "queued" || message.delivery?.status === "cancelled") && !message.routine) {
     return true;
   }
-  if (message.itemType === AGENT_WELCOME_ITEM_TYPE || message.itemType === CHANNEL_RESUME_ITEM_TYPE) return true;
+  if (
+    message.itemType === AGENT_WELCOME_ITEM_TYPE ||
+    message.itemType === CHANNEL_RESUME_ITEM_TYPE ||
+    message.itemType === REACTION_ANSWER_ITEM_TYPE
+  )
+    return true;
   return isNextStepContinuationNotice(message);
 }
 

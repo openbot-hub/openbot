@@ -12513,6 +12513,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(welcome ? { welcome } : {}),
         ...(agentSetup ? { agentSetup } : {}),
         ...(takeoverAnswer ? { takeoverAnswer } : {}),
+        ...(reaction ? { reactionAnswer: true } : {}),
         ...(requestTurnId ? { requestTurnId } : {}),
         ...(fromScript ? { fromScript } : {}),
       })
@@ -12562,7 +12563,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!task) this.#mailboxSync.syncMailboxMessages(snapshot);
     if (!welcome && !agentSetup && !takeoverAnswer && delivery.delivery.sender.kind === "user")
       this.#checkFeedback(snapshot);
-    if (!task && !welcome && !takeoverAnswer) {
+    if (!task && !welcome && !takeoverAnswer && !reaction) {
       const { text, attachments } = delivery.delivery;
       yield* this.#updateMessagePreview(
         agent.id,
