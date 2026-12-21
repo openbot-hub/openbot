@@ -26,6 +26,7 @@ const runId = argument("run-id");
 const THREAD_ID = "fixture-thread";
 const MARK = "aria-hidden:true";
 const LABEL = "Dialog marked aria-hidden:";
+const SECRET = "fixture-dialog-secret-4417";
 
 const STYLE = `<style>body{margin:0;font:16px sans-serif} header{padding:16px} .layer{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.4)} .panel{background:#fff;padding:24px;width:320px} .panel input,.panel button{display:block;margin:8px 0;width:100%}</style>`;
 
@@ -49,6 +50,11 @@ const PAGES: Record<string, string> = {
 <div class="layer" role="dialog" aria-hidden="true" style="display:none"><div class="panel"><button>Hidden sign in</button></div></div>
 <div class="layer" role="dialog" aria-hidden="true"><div class="panel"><button>Covered sign in</button></div></div>
 <div style="position:fixed;inset:0;z-index:5;background:#fff"></div>`,
+  "/sheet": `<!doctype html><meta charset="utf-8"><title>sheet</title>${STYLE}
+<header><button>Page action</button><p>Sheet page</p></header>
+<div role="dialog" aria-hidden="true" style="position:fixed;inset:0;pointer-events:none">
+  <div style="position:absolute;left:0;right:0;bottom:0;height:35%;background:#fff;pointer-events:auto"><button>Sheet action</button></div>
+</div>`,
   "/hidden-main": `<!doctype html><meta charset="utf-8"><title>hidden-main</title>${STYLE}
 <main aria-hidden="true"><p>Main text</p><button>Main button</button></main>`,
 };
@@ -178,6 +184,15 @@ async function main(): Promise<void> {
     await waitUntil(faulty.contents, "window.signedIn === 'user@example.com'");
     recordCases("refs-type-and-click-in-hidden-dialog");
 
+    await faulty.contents.executeJavaScript(
+      `document.querySelector('input[type=password]').value = ${JSON.stringify(SECRET)}; true`,
+      true,
+    );
+    const filled = await call("snapshot", { tabId: faulty.tabId, image: "never" });
+    assert.equal(filled.success, true, text(filled));
+    assert(!text(filled).includes(SECRET), "The snapshot shows the dialog password.");
+    recordCases("dialog-password-value-not-shown");
+
     const correct = await openPage("/correct");
     const modal = await snapshot(correct.tabId, "correct");
     const proceed = named(modal.elements, "Continue");
@@ -193,6 +208,12 @@ async function main(): Promise<void> {
     assert.equal(named(covered.elements, "Covered sign in"), undefined);
     assert(!covered.pageText.includes(LABEL), covered.pageText);
     recordCases("closed-or-covered-dialogs-skipped");
+
+    const sheet = await openPage("/sheet");
+    const bottom = await snapshot(sheet.tabId, "sheet");
+    assert(marked(named(bottom.elements, "Sheet action")), JSON.stringify(bottom.elements));
+    assert(named(bottom.elements, "Page action"));
+    recordCases("bottom-sheet-with-pass-through-root-listed");
 
     const hiddenMain = await openPage("/hidden-main");
     const fallback = await snapshot(hiddenMain.tabId, "hidden-main");

@@ -56,8 +56,14 @@ const HIDDEN_OVERLAY_ROOTS = `(() => {
     if (!box) continue;
     const left = Math.max(box.left, 0);
     const top = Math.max(box.top, 0);
-    const hit = document.elementFromPoint((left + Math.min(box.right, width)) / 2, (top + Math.min(box.bottom, height)) / 2);
-    if (hit && node.contains(hit)) overlays.push(node);
+    const spanX = Math.min(box.right, width) - left;
+    const spanY = Math.min(box.bottom, height) - top;
+    const points = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
+    const onTop = points.some(([x, y]) => {
+      const hit = document.elementFromPoint(left + spanX * x, top + spanY * y);
+      return !!hit && node.contains(hit);
+    });
+    if (onTop) overlays.push(node);
   }
   return overlays;
 })()`;
