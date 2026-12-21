@@ -216,6 +216,8 @@ export const messages = {
     "Claude tidak dapat menggunakan sandbox di komputer ini sehingga izin Hanya ruang kerja tidak berfungsi untuk Claude. Pilih Akses penuh atau penyedia lain di pengaturan agen.",
   "error.agent.claudeSandboxBlocked":
     "Izin Hanya ruang kerja memerlukan sandbox Claude. Claude tidak dapat memulainya di komputer ini sehingga perintah agen gagal. Pilih Akses penuh atau penyedia lain di pengaturan agen.",
+  "error.agent.claudeModelRestricted":
+    "Organisasi Anda tidak mengizinkan {requested}. Claude menggunakan {effective} sebagai gantinya.",
   "error.agent.screenCaptureOff":
     "Pengambilan tangkapan layar dinonaktifkan untuk agen ini. Pengguna dapat mengaktifkan Kendali Komputer di pengaturan agen.",
   "error.agent.screenCaptureUnavailable": "Tangkapan layar tidak tersedia di komputer ini.",
