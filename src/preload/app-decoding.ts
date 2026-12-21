@@ -194,6 +194,7 @@ import {
   isOneOf,
   isString,
 } from "@openbot/contracts/runtime-values";
+import { parseWebPageUrl } from "@openbot/contracts/web-page-links";
 
 export function decodeAppInfo(value: unknown): AppInfo {
   const info = decodeRecord(value, "app info");
@@ -821,6 +822,10 @@ export function decodePendingMarketplaceListing(value: unknown): MarketplaceList
   if (value.kind === "agent" && isMarketplaceAgentId(value.id)) return { kind: "agent", id: value.id };
   if (value.kind === "skill" && isMarketplaceSkillSlug(value.id)) return { kind: "skill", id: value.id };
   return null;
+}
+
+export function decodePendingWebPage(value: unknown): string | null {
+  return typeof value === "string" ? parseWebPageUrl(value) : null;
 }
 
 export function decodeAgentImportSkill(value: unknown): string {

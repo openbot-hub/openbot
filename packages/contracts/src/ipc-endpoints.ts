@@ -2518,6 +2518,10 @@ export const IPC_ENDPOINTS = {
     openInMainWindow: request<EmailLink, void>()("email-links:open-in-main-window"),
     open: event<EmailLink>()("email-links:open"),
   },
+  webPages: {
+    takePending: request<undefined, string | null>()("web-pages:take-pending"),
+    open: event<string>()("web-pages:open"),
+  },
   host: {
     getStatus: request<undefined, HostStatus>()("host:get-status"),
     configure: request<ConfigureHostInput, HostStatus>()("host:configure"),
@@ -2645,6 +2649,7 @@ export const IPC_GROUP_PATHS = {
   plugins: "plugins",
   marketplace: "marketplace",
   emailLinks: "emailLinks",
+  webPages: "webPages",
   host: "host",
   events: "events",
   remoteDesktop: "remoteDesktop",

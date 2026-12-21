@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isIP } from "node:net";
 import { basename, extname, join } from "node:path";
+import { BROWSER_PASSKEY_ARGUMENT } from "@openbot/contracts/browser-passkey";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentBrowserProfile,
@@ -106,6 +107,7 @@ import {
   waitForLoading,
 } from "./browser-navigation";
 import { BrowserPageRequests } from "./browser-page-requests";
+import type { BrowserPasskeyBridge } from "./browser-passkeys";
 import {
   browserLoadOptions,
   browserRequestHeaders,
@@ -439,10 +441,10 @@ function createBackgroundWindow(): BaseWindow {
 const MIN_HIDDEN_VIEWPORT = { width: 800, height: 600 };
 const CHROME_TOOLBAR_HEIGHT = 85;
 
-function browserWebPreferences(preload: string | undefined) {
-  return preload === undefined
-    ? BROWSER_WEB_PREFERENCES
-    : { ...BROWSER_WEB_PREFERENCES, preload, nodeIntegrationInSubFrames: true };
+function browserWebPreferences(preload: string | undefined, passkeys: boolean) {
+  if (preload === undefined) return BROWSER_WEB_PREFERENCES;
+  const withPreload = { ...BROWSER_WEB_PREFERENCES, preload, nodeIntegrationInSubFrames: true };
+  return passkeys ? { ...withPreload, additionalArguments: [BROWSER_PASSKEY_ARGUMENT] } : withPreload;
 }
 
 export interface AgentScriptTab {
@@ -693,6 +695,7 @@ export class BrowserHost {
   readonly #runningThreadIds: () => ReadonlySet<string>;
   readonly #webPreferences: ReturnType<typeof browserWebPreferences>;
   readonly #serviceWorkerPreload: string | undefined;
+  readonly #passkeys: BrowserPasskeyBridge | null;
 
   constructor(
     window: BrowserWindow,
@@ -726,6 +729,7 @@ export class BrowserHost {
         roomMs?: number;
       };
       runningThreadIds?: () => ReadonlySet<string>;
+      passkeys?: BrowserPasskeyBridge;
       siteMemories?: (agentId: string, hostname: string) => BrowserSiteMemory[];
       userBrowsing?: BrowserUserBrowsing;
       hideFromWindowSwitchers?: (window: BaseWindow) => void;
@@ -765,7 +769,8 @@ export class BrowserHost {
     this.#siteMemories = options.siteMemories ?? (() => []);
     this.#userBrowsing = options.userBrowsing ?? null;
     this.#hideFromWindowSwitchers = options.hideFromWindowSwitchers ?? (() => {});
-    this.#webPreferences = browserWebPreferences(options.pagePreload);
+    this.#passkeys = options.pagePreload === undefined ? null : (options.passkeys ?? null);
+    this.#webPreferences = browserWebPreferences(options.pagePreload, this.#passkeys !== null);
     this.#serviceWorkerPreload = options.serviceWorkerPreload;
     this.#downloadsRoot = downloadsRoot;
     this.#downloadStallMs = options.downloadStallMs ?? DOWNLOAD_STALL_MS;
@@ -4495,6 +4500,7 @@ export class BrowserHost {
   #bindTabEvents(tab: BrowserHostTab): void {
     const contents = tab.contents;
     const changed = () => this.#emitChanged();
+    this.#passkeys?.attach(contents, () => this.#passkeyWindow(tab));
     tab.engine.acceptPageAlerts((message) => {
       if (tab.closing || !this.#agentRunsTab(tab)) return false;
       tab.diagnostics.add({ kind: "console", level: "warning", message: `${PAGE_ALERT_ACCEPTED}${message}` });
@@ -4872,6 +4878,13 @@ export class BrowserHost {
         },
       };
     });
+  }
+
+  #passkeyWindow(tab: BrowserHostTab): BrowserWindow | null {
+    if (this.#tabs.get(tab.id) !== tab || tab.closing || this.#activeTabId !== tab.id || !this.#viewShown(tab.view))
+      return null;
+    const window = this.#mountedViews.get(tab.view);
+    return window && !window.isDestroyed() && window.isVisible() && window.isFocused() ? window : null;
   }
 
   #shortcutWindow(view: WebContentsView): BrowserWindow | null {

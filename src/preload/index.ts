@@ -280,6 +280,7 @@ import {
   decodePendingEmailLink,
   decodePendingListing,
   decodePendingMarketplaceListing,
+  decodePendingWebPage,
   decodeProviderDetectionSettings,
   decodeReferralState,
   decodeRemoteDesktopSetupFromMain,
@@ -2014,6 +2015,10 @@ const openbotApi: OpenBotDesktopApi = {
     takePending: decodePendingEmailLink,
     openInMainWindow: decodeVoid,
     open: dropInvalid(decodePendingEmailLink),
+  }),
+  webPages: bridgeGroup(IPC_ENDPOINTS.webPages, {
+    takePending: decodePendingWebPage,
+    open: dropInvalid(decodePendingWebPage),
   }),
   host: bridgeGroup(IPC_ENDPOINTS.host, {
     getStatus: decodeHostStatus,

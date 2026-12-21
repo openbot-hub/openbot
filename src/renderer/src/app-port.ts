@@ -63,6 +63,7 @@ export interface AppPort {
   plugins: Pick<OpenBotDesktopApi["plugins"], "onOpenListing" | "takePendingListing">;
   marketplace: Pick<OpenBotDesktopApi["marketplace"], "onOpenListing" | "takePendingListing">;
   emailLinks: Pick<OpenBotDesktopApi["emailLinks"], "onOpen" | "takePending" | "openInMainWindow">;
+  webPages: OpenBotDesktopApi["webPages"];
   servers: Pick<
     OpenBotDesktopApi["servers"],
     "onInvite" | "takePendingInvite" | "getOwnerTransfer" | "startOwnerTransfer" | "cancelOwnerTransfer"

@@ -61,7 +61,7 @@ import { type BackgroundTray, createBackgroundTray } from "./background-tray";
 import { removeClaudeCodeSessionEnvironment } from "./claude-session-environment";
 import { guardConsoleOutput } from "./console-output";
 import type { ComputerUseAgentSession } from "./cua-driver-action-tap";
-import { type DeepLink, findDeepLink, parseDeepLink } from "./deep-link-router";
+import { type DeepLink, findDeepLink, parseDeepLink, parseOutsideLink } from "./deep-link-router";
 import { requestNotificationPermission, showRetainedNotification } from "./desktop-notifications";
 import {
   developmentUserDataName,
@@ -145,6 +145,7 @@ import { terminalIpcHandlers } from "./ipc/terminal-handlers";
 import { updateIpcHandlers } from "./ipc/update-handlers";
 import { vaultIpcHandlers } from "./ipc/vault-handlers";
 import { voiceIpcHandlers } from "./ipc/voice-handlers";
+import { webPageLinkIpcHandlers } from "./ipc/web-page-link-handlers";
 import { workflowIpcHandlers } from "./ipc/workflow-handlers";
 import { KeepAwake } from "./keep-awake";
 import { stopAppImageCrashpadHandlerAtExit } from "./linux-appimage-crashpad";
@@ -1179,6 +1180,9 @@ function registerIpcHandlers({
       takePending: () => takePendingDeepLink("email")?.link ?? null,
       openInMainWindow: (link) => acceptDeepLink({ kind: "email", link }),
     }),
+    ...webPageLinkIpcHandlers({
+      takePending: () => takePendingDeepLink("web-page")?.url ?? null,
+    }),
     ...memoryIpcHandlers({ service, remoteServers }),
     ...sharedTableIpcHandlers({ service, remoteServers }),
     ...routineIpcHandlers({ service, remoteServers, workflows }),
@@ -1551,6 +1555,8 @@ function sendDeepLink(window: BrowserWindow, link: RendererDeepLink): boolean {
       return sendToRenderer(window, IPC_ENDPOINTS.marketplace.openListing, link.link);
     case "email":
       return sendToRenderer(window, IPC_ENDPOINTS.emailLinks.open, link.link);
+    case "web-page":
+      return sendToRenderer(window, IPC_ENDPOINTS.webPages.open, link.url);
   }
 }
 
@@ -1644,7 +1650,7 @@ function receiveMcpAuthorizationCode(state: string, code: string): void {
 }
 
 app.on("open-url", (event, url) => {
-  const link = parseDeepLink(url, inviteLinkOptions);
+  const link = parseOutsideLink(url, inviteLinkOptions);
   if (!link) return;
   event.preventDefault();
   acceptDeepLink(link);

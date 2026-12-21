@@ -15,6 +15,7 @@ export function AppBootstrap() {
     setPendingAgentTemplateId,
     setPendingPluginSlug,
     setPendingMarketplaceListing,
+    setPendingWebPage,
     setSkillsMarketplaceOpen,
     openAppSettingRow,
   } = useSettings();
@@ -53,6 +54,12 @@ export function AppBootstrap() {
     const unsubscribeAgentTemplate = appPort().agentTemplates.onOpenLink((id) => {
       receiveAgentTemplate(id);
     });
+    const receiveWebPage = (url: string) => {
+      flush(() => setPendingWebPage({ url, agentId: null }));
+    };
+    const unsubscribeWebPage = appPort().webPages.onOpen((url) => {
+      receiveWebPage(url);
+    });
     void appPort()
       .servers.takePendingInvite()
       .then((inviteUrl) => inviteUrl && receiveInvite(inviteUrl))
@@ -69,11 +76,16 @@ export function AppBootstrap() {
       .agentTemplates.takePendingLink()
       .then((id) => id && receiveAgentTemplate(id))
       .catch(() => undefined);
+    void appPort()
+      .webPages.takePending()
+      .then((url) => url && receiveWebPage(url))
+      .catch(() => undefined);
     return () => {
       unsubscribeInvite();
       unsubscribePlugin();
       unsubscribeMarketplace();
       unsubscribeAgentTemplate();
+      unsubscribeWebPage();
     };
   });
 

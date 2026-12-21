@@ -113,6 +113,7 @@ const Settings = createSimpleContext({
     }
     const [pendingMarketplaceListing, setPendingMarketplaceListing] = createSignal<MarketplaceListingLink | null>(null);
     const [pendingAgentTemplateId, setPendingAgentTemplateId] = createSignal<string | null>(null);
+    const [pendingWebPage, setPendingWebPage] = createSignal<PendingWebPage | null>(null);
     const [appSettingsOpen, setAppSettingsOpen] = createSignal(false);
     const [appSettingsOpenRequest, setAppSettingsOpenRequest] = createSignal(0);
     const [appSettingsTab, setAppSettingsTab] = createSignal<SettingsTab | undefined>();
@@ -767,9 +768,16 @@ const Settings = createSimpleContext({
       setPendingMarketplaceListing,
       pendingAgentTemplateId,
       setPendingAgentTemplateId,
+      pendingWebPage,
+      setPendingWebPage,
     };
   },
 });
+
+export interface PendingWebPage {
+  url: string;
+  agentId: string | null;
+}
 
 export const SettingsProvider = Settings.provider;
 export const useSettings = Settings.use;

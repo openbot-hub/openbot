@@ -101,6 +101,8 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     generalSettings,
     openNotificationLevels,
     openAppSettingRow,
+    pendingWebPage,
+    setPendingWebPage,
   } = useSettings();
   const {
     providerRuntimeStatuses,
@@ -616,6 +618,8 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
           !platform.landingPreview && !platform.chatWindow && activeServerSupportsCapability("browser-control")
         }
         openLinksInBrowser={generalSettings().externalLinkTarget.kind === "openbot"}
+        outsideWebPage={platform.chatWindow ? null : pendingWebPage()}
+        onOutsideWebPageTaken={() => setPendingWebPage(null)}
         remoteDesktopSessionActive={Boolean(activeRemoteDesktopSession())}
         remoteDesktopVisible={remoteDesktopWorkspaceVisible()}
         remoteDesktopEnabled={

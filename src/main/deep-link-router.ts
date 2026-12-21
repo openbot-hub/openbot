@@ -3,6 +3,7 @@ import { type EmailLink, parseOpenBotEmailUrl } from "@openbot/contracts/email-l
 import { type InviteLinkOptions, parseInviteUrl } from "@openbot/contracts/invite-links";
 import { type MarketplaceListingLink, parseMarketplaceUrl } from "@openbot/contracts/marketplace-links";
 import { parsePluginUrl } from "@openbot/contracts/plugin-links";
+import { parseWebPageUrl } from "@openbot/contracts/web-page-links";
 
 export type DeepLink =
   | { kind: "invite"; url: string }
@@ -13,7 +14,8 @@ export type DeepLink =
   | { kind: "mcp-auth"; state: string; code: string }
   | { kind: "slack-workspace"; nonce: string; grant: string }
   | { kind: "discord-guild"; nonce: string; grant: string }
-  | { kind: "near-signature"; nonce: string; data: string };
+  | { kind: "near-signature"; nonce: string; data: string }
+  | { kind: "web-page"; url: string };
 
 export const MCP_OAUTH_REDIRECT_URL = "openbot://mcp-auth";
 
@@ -84,6 +86,13 @@ function parseMcpAuthUrl(value: string): DeepLink | null {
   const state = url.searchParams.get("state");
   if (!code || !state) return null;
   return { kind: "mcp-auth", state, code };
+}
+
+export function parseOutsideLink(value: string, options: InviteLinkOptions = {}): DeepLink | null {
+  const link = parseDeepLink(value, options);
+  if (link) return link;
+  const url = parseWebPageUrl(value);
+  return url ? { kind: "web-page", url } : null;
 }
 
 export function findDeepLink(values: string[], options: InviteLinkOptions = {}): DeepLink | null {
