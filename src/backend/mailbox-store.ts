@@ -2979,7 +2979,7 @@ export class MailboxStore {
 
   answersRequestOf(agentId: string, messageId: string): boolean {
     const reply = this.#messageById(messageId);
-    return reply !== undefined && isAnswer(reply) && this.#answeredRequestOf(agentId, reply) !== undefined;
+    return reply !== undefined && isResult(reply) && this.#answeredRequestOf(agentId, reply) !== undefined;
   }
 
   userRequestOfReply(agentId: string, messageId: string): DeliveryContext | null {
@@ -3265,7 +3265,8 @@ export class MailboxStore {
   ): boolean {
     const turnIds = this.#sourceTurnIds();
     return this.#state.messages.some((message) => {
-      if (message.sender.kind !== "agent" || message.sender.agentId !== agentId) return false;
+      if (message.sender.kind !== "agent" || message.sender.agentId !== agentId || message.progress === true)
+        return false;
       if (turnIds.get(message.id) !== turnId || !counts(message)) return false;
       if (message.replyToMessageId !== null && turnRequestIds.has(message.replyToMessageId)) return false;
       return this.#deliveriesOfMessage(message.id).some((delivery) => delivery.recipientAgentId === recipientAgentId);
@@ -3279,6 +3280,7 @@ export class MailboxStore {
         message.sender.kind === "agent" &&
         message.sender.agentId === agentId &&
         message.replyToMessageId === requestId &&
+        message.progress !== true &&
         turnIds.get(message.id) === turnId &&
         this.#deliveriesOfMessage(message.id).some((delivery) => delivery.recipientAgentId === recipientAgentId),
     );
