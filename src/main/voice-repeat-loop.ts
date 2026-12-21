@@ -2,6 +2,8 @@ import { deflateSync } from "node:zlib";
 
 const REPEAT_LOOP_COMPRESSION_RATIO = 2.4;
 const MAXIMUM_LETTERS_PER_SECOND = 12;
+const SHORT_AUDIO_SECONDS = 10;
+const SHORT_AUDIO_MAXIMUM_LETTERS_PER_SECOND = 10;
 
 function compressionRatio(text: string): number {
   const codes = new Map<string, number>();
@@ -15,5 +17,7 @@ function compressionRatio(text: string): number {
 
 export function isDenseRepeatLoop(text: string, audioSeconds: number): boolean {
   const letters = Array.from(text).filter((character) => /[\p{L}\p{N}]/u.test(character)).length;
-  return letters > audioSeconds * MAXIMUM_LETTERS_PER_SECOND && compressionRatio(text) > REPEAT_LOOP_COMPRESSION_RATIO;
+  const lettersPerSecond =
+    audioSeconds <= SHORT_AUDIO_SECONDS ? SHORT_AUDIO_MAXIMUM_LETTERS_PER_SECOND : MAXIMUM_LETTERS_PER_SECOND;
+  return letters > audioSeconds * lettersPerSecond && compressionRatio(text) > REPEAT_LOOP_COMPRESSION_RATIO;
 }
