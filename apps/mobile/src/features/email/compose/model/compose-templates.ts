@@ -37,7 +37,7 @@ function plainPicture(picture: EmailTemplatePicture | null): EmailTemplatePictur
   return picture && { id: picture.id, width: picture.width, height: picture.height };
 }
 
-export function templateStyle(template: EmailTemplateStyle): EmailTemplateStyle {
+function templateStyle(template: EmailTemplateStyle): EmailTemplateStyle {
   return {
     design: template.design,
     color: template.color,

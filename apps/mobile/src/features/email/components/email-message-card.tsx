@@ -109,7 +109,7 @@ function FileRow({
   );
 }
 
-export function EmailMessageCard({
+function EmailMessageCard({
   message,
   collapsed,
   reader,

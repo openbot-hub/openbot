@@ -1,7 +1,7 @@
 import type { EmailSuggestedReply } from "@openbot/contracts/ipc";
 import { createContext, type PropsWithChildren, type RefObject, useContext, useRef } from "react";
 
-export interface ComposeSuggestRequest {
+interface ComposeSuggestRequest {
   instruction: string;
   fresh: boolean;
 }

@@ -6,12 +6,11 @@ import {
   type EmailPerson,
   emailDomainOf,
   emailReplyRecipient,
-  ownsEmailAddress,
 } from "@openbot/contracts/ipc";
 
 const REPLY_PREFIX = /^re:\s/iu;
 
-export function replySubject(subject: string): string {
+function replySubject(subject: string): string {
   return REPLY_PREFIX.test(subject) ? subject : `Re: ${subject}`;
 }
 
@@ -51,13 +50,6 @@ export function replyTarget(messages: readonly EmailMessage[]): ReplyTarget {
 export function sendableFrom(account: EmailAccount | undefined, address: string): string {
   if (!account) return address;
   return canSendFromEmailAddress(account, address) ? address : account.address;
-}
-
-export function senderAccount(accounts: readonly EmailAccount[], address: string): EmailAccount | undefined {
-  return (
-    accounts.find((account) => ownsEmailAddress(account, address)) ??
-    accounts.find((account) => canSendFromEmailAddress(account, address))
-  );
 }
 
 export function otherAddress(account: EmailAccount, typed: string): string {

@@ -9,11 +9,7 @@ import { useEmailHost } from "./use-email-host";
 
 const NO_CARDS: readonly EmailSignatureCardEntry[] = [];
 
-export async function refreshEmailTemplates(
-  queryClient: QueryClient,
-  scope: QueryScope,
-  serverId: string,
-): Promise<void> {
+async function refreshEmailTemplates(queryClient: QueryClient, scope: QueryScope, serverId: string): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.emailTemplates(scope, serverId), exact: true }),
     queryClient.invalidateQueries({ queryKey: queryKeys.emailSignatureCards(scope, serverId), exact: true }),

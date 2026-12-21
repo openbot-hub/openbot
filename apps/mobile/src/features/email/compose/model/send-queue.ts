@@ -7,7 +7,7 @@ import { currentText } from "@/shared/lib/text";
 import { COMPOSE_ERROR_KEYS } from "./compose-errors";
 import { plainRef } from "./compose-reply";
 
-export const UNDO_SEND_MS = 5_000;
+const UNDO_SEND_MS = 5_000;
 
 type ToastManager = ReturnType<typeof useToast>["toast"];
 

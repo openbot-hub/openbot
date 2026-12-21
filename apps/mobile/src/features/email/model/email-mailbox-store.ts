@@ -46,7 +46,7 @@ const PLACE_FRESH_MS = 15_000;
 const MAILBOX_MEMORY = 4;
 const WARM_PLACES = ["inbox", "unread", "starred", "sent", "archive"] as const;
 
-export interface MailboxToast {
+interface MailboxToast {
   label: string;
   description?: string;
   variant?: "default" | "success" | "warning" | "danger";
@@ -64,7 +64,7 @@ export interface MailboxToaster {
   hide: (id: string) => void;
 }
 
-export interface MailboxLink {
+interface MailboxLink {
   host: MobileEmailHost | null;
   drafts: boolean;
   sync: boolean;
@@ -72,7 +72,7 @@ export interface MailboxLink {
   refreshOverview: () => void;
 }
 
-export interface EmailOpenThread {
+interface EmailOpenThread {
   key: string;
   messages: EmailMessage[];
 }

@@ -16,7 +16,7 @@ import type { OpenBotIcon } from "@/shared/ui/icons";
 export const ANDROID_BOTTOM_BAR_HEIGHT = 64;
 const GROUP_GAP = 8;
 
-export type EmailBarIcon = NonNullable<ComponentProps<typeof Stack.Toolbar.Button>["icon"]>;
+type EmailBarIcon = NonNullable<ComponentProps<typeof Stack.Toolbar.Button>["icon"]>;
 
 export type EmailBarItem =
   | {

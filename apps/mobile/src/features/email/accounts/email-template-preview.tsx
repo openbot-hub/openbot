@@ -188,7 +188,7 @@ const SignaturePreview = memo(function SignaturePreview({ text, card, label }: C
   );
 });
 
-export function EmailHtmlPreview({ html, label }: { html: string; label: string }) {
+function EmailHtmlPreview({ html, label }: { html: string; label: string }) {
   const shown = usePreviewValue(html);
   const [height, setHeight] = useState(MIN_HEIGHT);
   return (

@@ -1,7 +1,7 @@
 import type { EmailSyncStatus } from "@openbot/contracts/ipc";
 import type { RemoteTeamEvent } from "@openbot/team-client/remote-peer";
 
-export type EmailHostEvent =
+type EmailHostEvent =
   | { type: "changed" }
   | { type: "templates" }
   | { type: "resync" }

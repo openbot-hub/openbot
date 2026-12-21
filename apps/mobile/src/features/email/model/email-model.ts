@@ -154,7 +154,7 @@ const GREETING = /^(hi|hello|hey|dear)\b[^.!?]*,$/iu;
 const OUTLOOK_CONDITION =
   /(?:<!--|<)!?\[if\s+[^\]<>\n]*\bmso\b[^\]<>\n]*\]>(?:<!-->)?|(?:<!--)?(?:<!|<!--)\[endif\](?:--)?>/giu;
 
-export function paragraphsOf(text: string): string[] {
+function paragraphsOf(text: string): string[] {
   return text
     .replace(OUTLOOK_CONDITION, "")
     .split(/\n\s*\n/u)
@@ -268,10 +268,6 @@ export function folderOf(overview: EmailOverview | null, accountId: string, path
 export function ruleOf(overview: EmailOverview | null, accountId: string, address: string): EmailRule | undefined {
   const lower = address.toLowerCase();
   return overview?.rules.find((rule) => rule.accountId === accountId && rule.address.toLowerCase() === lower);
-}
-
-export function rulesIn(overview: EmailOverview | null, accountId: string, path: string): EmailRule[] {
-  return (overview?.rules ?? []).filter((rule) => rule.accountId === accountId && rule.folderPath === path);
 }
 
 function inOrder<T>(
@@ -546,7 +542,7 @@ function siteLabels(labels: string[]): string[] | null {
   return labels.slice(regional ? -3 : -2);
 }
 
-export function senderSiteIcons(address: string): string[] {
+function senderSiteIcons(address: string): string[] {
   const labels = publicLabels(address.slice(address.lastIndexOf("@") + 1));
   const site = labels ? siteLabels(labels) : null;
   if (!labels || !site || SHARED_MAIL_NAMES.has(site[0] ?? "")) return [];

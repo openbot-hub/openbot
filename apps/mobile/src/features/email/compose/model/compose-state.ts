@@ -1,7 +1,7 @@
 import type { AttachmentSummary, EmailDraftRef, EmailMessageRef } from "@openbot/contracts/ipc";
 import type { ComposeTemplate } from "./compose-templates";
 
-export const COMPOSE_MODES = ["new", "reply", "replyAll", "draft"] as const;
+const COMPOSE_MODES = ["new", "reply", "replyAll", "draft"] as const;
 export type ComposeMode = (typeof COMPOSE_MODES)[number];
 
 export function composeModeOf(value: string | undefined): ComposeMode {

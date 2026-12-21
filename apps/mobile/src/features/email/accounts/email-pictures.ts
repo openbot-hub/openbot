@@ -34,7 +34,7 @@ function pictureType(type: string | undefined): EmailPictureType | undefined {
   return EMAIL_PICTURE_TYPES.find((entry) => entry === type);
 }
 
-export function pictureUri(picture: PreparedPicture): string {
+function pictureUri(picture: PreparedPicture): string {
   return `data:${picture.type};base64,${picture.data}`;
 }
 
