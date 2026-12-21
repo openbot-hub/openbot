@@ -82,7 +82,7 @@ export function McpInstallLinkDialog(props: {
           </div>
         )}
       </Show>
-      <Show when={usable() && props.servers.length > 1}>
+      <Show when={usable() && (props.servers.length > 1 || props.servers[0]?.id !== props.initialServerId)}>
         <RadioGroup.Root
           class="settings-mobile-route-choice"
           aria-label={t("mcp.installLink.server")}

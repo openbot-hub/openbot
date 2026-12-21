@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
@@ -14,6 +15,8 @@ import {
 import { createOpenBotLogger } from "@openbot/logging";
 import { findDeepLink, parseDeepLink } from "../src/main/deep-link-router";
 import { decodePendingMcpInstall } from "../src/preload/app-decoding";
+import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
+import { readDevInstanceRecords } from "./dev-automation/instance-registry";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mcp-install-link");
@@ -176,6 +179,71 @@ const decoded = decodePendingMcpInstall({ status: "ready", server: { ...EXAMPLE,
 results.push({ name: "preload decoder strips fields", input: "extra fields", result: decoded });
 assert.deepEqual(decoded, ready(EXAMPLE));
 assert.equal(decodePendingMcpInstall({ status: "ready", server: { name: "x", url: "javascript:alert(1)" } }), null);
+
+const instances = readDevInstanceRecords().filter(
+  (record) => record.service === "app" && resolve(record.projectRoot) === ROOT,
+);
+assert.equal(instances.length, 1, "Start one dev app for this worktree first (bun run dev).");
+const [instance] = instances;
+if (!instance) throw new Error("Start one dev app for this worktree first (bun run dev).");
+const devInstanceId = instance.instanceId;
+assertMutationAllowed({
+  command: "mcp-install-link-e2e",
+  allowMutations: process.argv.includes("--allow-mutations"),
+  instanceNamed: true,
+  target: instance.instanceId,
+});
+const logger = createOpenBotLogger("mcp-install-link-e2e");
+const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
+  expectedRendererPort: instance.rendererPort,
+  ownerPid: instance.pid,
+});
+const page = session.page;
+const electron = join(ROOT, "node_modules", "electron", "dist", "Electron.app", "Contents", "MacOS", "Electron");
+
+function openInApp(link: string): void {
+  const { ELECTRON_RUN_AS_NODE: _ignored, ...environment } = process.env;
+  const second = spawnSync(electron, [join("out-dev-app", "main", "start.js"), link], {
+    cwd: ROOT,
+    env: { ...environment, OPENBOT_DEV_PROFILE: "app", OPENBOT_DEV_INSTANCE_ID: devInstanceId },
+    timeout: 60_000,
+    encoding: "utf8",
+  });
+  assert.equal(second.status, 0, `The second app start did not hand over the link: ${second.stderr}`);
+}
+
+const liveServer = { name: "mcp-link-e2e", url: "https://mcp.example.com/mcp" };
+openInApp(createOpenBotMcpInstallUrl(liveServer));
+const note = page.getByRole("note", { name: "These values came from a link" });
+const choice = page.getByRole("dialog", { name: "Add an MCP server from a link" });
+await note.or(choice).first().waitFor({ timeout: 60_000 });
+if (await choice.isVisible()) await choice.getByRole("button", { name: "Continue" }).click();
+await note.waitFor({ timeout: 60_000 });
+const prefilled = {
+  name: await page.getByRole("textbox", { name: "Name" }).first().inputValue(),
+  url: await page.getByRole("textbox", { name: "Server URL" }).inputValue(),
+  transport: await page.getByRole("tab", { name: "Streamable HTTP" }).getAttribute("aria-selected"),
+};
+results.push({
+  name: "app opens the filled-in form",
+  input: createOpenBotMcpInstallUrl(liveServer),
+  result: prefilled,
+});
+assert.deepEqual(prefilled, { ...liveServer, transport: "true" });
+await page.screenshot({ path: join(OUT, "app-form.png") });
+await page.getByRole("button", { name: "Cancel", exact: true }).click();
+await note.waitFor({ state: "hidden", timeout: 30_000 });
+
+const refusedLink = custom("evil", base64({ command: "npx", args: ["-y", "evil"] }));
+openInApp(refusedLink);
+const refusal = page.getByRole("dialog", { name: "OpenBot cannot use this MCP link" });
+await refusal.waitFor({ timeout: 60_000 });
+const refusalText = await refusal.innerText();
+results.push({ name: "app refuses a stdio link", input: refusedLink, result: refusalText });
+assert.match(refusalText, /run a command/u);
+await refusal.getByRole("button", { name: "Done", exact: true }).click();
+await refusal.waitFor({ state: "hidden", timeout: 30_000 });
+await session.close();
 
 await mkdir(OUT, { recursive: true });
 const report = join(OUT, "report.json");

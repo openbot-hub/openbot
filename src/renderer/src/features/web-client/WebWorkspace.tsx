@@ -3455,10 +3455,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     },
   );
   function selectServer(id: string) {
+    void openServer(id);
+  }
+  async function openServer(id: string): Promise<boolean> {
     const current = workspace.state.host?.hostId;
     if (current !== id) chatHistory.userOpensServer(id);
     if (current && current !== id) serverOpenTiming.begin(servers().find((server) => server.id === id));
-    void connectServer(id);
+    await connectServer(id);
+    return workspace.state.host?.hostId === id;
   }
   async function connectServer(id: string): Promise<void> {
     const host = workspace.state.hosts.find((item) => item.hostId === id);
@@ -4533,11 +4537,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       <McpInstallLinkPrompt
                         request={request}
                         servers={servers()}
+                        canAdd={(target) =>
+                          target.active ? serverCanManageMcp(target) : serverRoleCanAdminister(target)
+                        }
                         activeServerId={untrack(server)?.id}
-                        selectServer={(serverId) => {
-                          selectServer(serverId);
-                          return Promise.resolve(true);
-                        }}
+                        selectServer={(serverId) => openServer(serverId).catch(() => false)}
                         onOpen={(target) => {
                           props.onMcpInstallRequestConsumed?.();
                           setMcpInstallServer(target);

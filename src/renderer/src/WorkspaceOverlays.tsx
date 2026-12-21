@@ -71,6 +71,7 @@ import type { ServerCopyOptions } from "./features/servers/ServerTransferPanel";
 import { useServerActions } from "./features/servers/server-actions";
 import {
   serverCanAdminister,
+  serverCanManageMcp,
   serverRotatesHostKey,
   serverSupportsCapability,
 } from "./features/servers/server-capabilities";
@@ -348,14 +349,30 @@ function McpInstallLink() {
   } = useSettings();
   const { servers, serversLoaded, activeServer } = useServers();
   const { selectServer } = useServerSelection();
+  const targetsKnown = () =>
+    serversLoaded() &&
+    !servers().some(
+      (server) =>
+        server.kind === "remote" && server.state === "connecting" && !server.compatibility?.capabilities.length,
+    );
+  const switchServer = (serverId: string) =>
+    selectServer(serverId).catch((error: unknown) => {
+      const text = currentText();
+      actionToast.error(text.t("server.select.failedTitle"), {
+        description: text.errorMessage(error, text.t("server.select.failedDescription")),
+        report: { operation: "other", source: "action", cause_code: classifyFailure(error) },
+      });
+      return false;
+    });
   return (
-    <Show when={serversLoaded() ? pendingMcpInstallRequest() : null} keyed>
+    <Show when={targetsKnown() ? pendingMcpInstallRequest() : null} keyed>
       {(request) => (
         <McpInstallLinkPrompt
           request={request}
           servers={servers()}
+          canAdd={serverCanManageMcp}
           activeServerId={untrack(activeServer)?.id}
-          selectServer={(serverId) => selectServer(serverId)}
+          selectServer={switchServer}
           onOpen={(server) => {
             setPendingMcpInstallRequest(null);
             setPendingMcpInstallServer(server);

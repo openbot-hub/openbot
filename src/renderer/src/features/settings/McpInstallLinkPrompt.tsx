@@ -2,20 +2,18 @@ import type { ServerSummary } from "@openbot/contracts/ipc";
 import type { McpInstallRequest, McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import { McpInstallLinkDialog } from "@openbot/ui/features/marketplace/McpInstallLinkDialog";
 import { createMemo, onSettled, Show, untrack } from "solid-js";
-import { serverCanManageMcp } from "../servers/server-capabilities";
 
 export function McpInstallLinkPrompt(props: {
   request: McpInstallRequest;
   servers: readonly ServerSummary[];
+  canAdd: (server: ServerSummary) => boolean;
   activeServerId: string | undefined;
   selectServer: (serverId: string) => Promise<boolean>;
   onOpen: (server: McpInstallServer) => void;
   onClose: () => void;
 }) {
   const targets = createMemo(() =>
-    props.servers
-      .filter((server) => serverCanManageMcp(server))
-      .map((server) => ({ id: server.id, name: server.name })),
+    props.servers.filter((server) => props.canAdd(server)).map((server) => ({ id: server.id, name: server.name })),
   );
   const direct = untrack(() => {
     const only = targets().length === 1 ? targets()[0] : undefined;
