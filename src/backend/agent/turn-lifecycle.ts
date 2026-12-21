@@ -77,7 +77,7 @@ import type { AttentionBrowserHost, AttentionRegistry, CodexSubagentParent } fro
 import type { BrowserUploadTarget } from "./browser-uploads";
 import { type ContextCompaction, compactsOnRequest } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
-import { HANDOFF_START } from "./delivery-content";
+import { HANDOFF_START, isPastedTextFile } from "./delivery-content";
 import type { DeltaBuffer } from "./delta-buffer";
 import { type OpenBotStop, openBotStopNote, type StopNote } from "./developer-instructions";
 import type { FailureContext, FailureSignal } from "./failure-signal";
@@ -92,6 +92,7 @@ import {
   finishCheckGap,
   namesRoutineOnlyTool,
   ROUTINE_RUN_AUTHOR,
+  requestAttachmentLine,
   routineResultSummary,
   shownFileNames,
   skippedFormLine,
@@ -1260,6 +1261,13 @@ export class TurnLifecycle {
     if (request.length === 0) return Effect.succeed(null);
     const requestDeliveries = linked && origin ? [origin] : deliveries;
     const requestFromUser = requestDeliveries.every(({ delivery }) => delivery.sender.kind === "user");
+    const requestAttachments = requestDeliveries.flatMap(({ delivery, managedAttachments }) =>
+      delivery.sender.kind === "user"
+        ? managedAttachments
+            .filter((attachment) => !isPastedTextFile(attachment))
+            .map((attachment) => redact(requestAttachmentLine(attachment)))
+        : [],
+    );
     const firstRequest = requestDeliveries[0]?.delivery;
     const zone = firstRequest && this.#hooks.requestTimezone?.(firstRequest.id);
     const userTurn =
@@ -1313,6 +1321,7 @@ export class TurnLifecycle {
     );
     const input: FinishCheckInput = {
       request,
+      ...(requestAttachments.length > 0 ? { requestAttachments } : {}),
       ...(requestFromUser ? { requestFromUser } : {}),
       ...(replies.length > 0 ? { replies } : {}),
       ...(later.length > 0 ? { later } : {}),

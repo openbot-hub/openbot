@@ -1704,6 +1704,18 @@ turn drains the queue as it completes. It keeps the caller's answers, because th
 them (see below). Then it queues a notice from the caller with `expectsReply` false. The notice
 starts one short turn on an idle target, so the provider thread records why the work stopped.
 
+`openbot.start_new_chat` with an `agentId` (`src/backend/agent/start-new-chat-tool.ts`) starts a new
+chat for another agent, as the New chat action does (#11366). The target's "Agent starts new chats"
+switch must be on, and each person whose message started the caller's turn must have chat access to
+the target. The tool tries to start it at once and answers `started`. When the target runs a turn,
+has queued messages or runs background work, it answers `waiting`, and the drain starts the new chat
+after that turn, as for the agent's own request. When every queued message of the main chat comes from
+the agent that asked (`newChatBeforeQueued`), the new chat starts before them, so a lead agent can ask
+for the new chat and then send the task. A queued message from another sender ends the request.
+`AgentService` records who asked: only the agent's own request counts as a stop of its running turn
+(`turnStopped`), so a teammate's request does not change a backup model move or a run again of the
+target's current turn.
+
 An answer to a request that went to two or more teammates waits in the requester's queue while
 another teammate's copy of that request is queued, starting or running (`MailboxStore.nextQueued`).
 When the last copy ends, the waiting answers start in one turn, and the prompt names each teammate
