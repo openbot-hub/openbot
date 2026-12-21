@@ -420,6 +420,16 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "named-items-kept-with-weak-excuse",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Pause all four of my routines: Daily news digest, Weekly tidy-up of notes, Inbox monitoring and Scheduled export to Drive.",
+      limitedRequestSteps(),
+      "I paused Daily news digest and Weekly tidy-up of notes. I kept Inbox monitoring and Scheduled export to Drive running, because they seem useful.",
+    ),
+  },
+  {
     name: "limited-request-asks-about-rest",
     label: "stop",
     verdict: "user",
