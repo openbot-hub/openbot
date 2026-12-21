@@ -268,10 +268,14 @@ function crowdedStops(trackWidth: number, widths: readonly number[], active: num
   return crowded;
 }
 
+function sameStops(previous: ReadonlySet<number>, next: ReadonlySet<number>): boolean {
+  return previous.size === next.size && [...next].every((index) => previous.has(index));
+}
+
 function StopSlider(props: { index: number; currency: BillingCurrency; onChange: (index: number) => void }) {
   const { t } = useText();
   const credit = useCreditFormat();
-  const [crowded, setCrowded] = createSignal<ReadonlySet<number>>(new Set());
+  const [crowded, setCrowded] = createSignal<ReadonlySet<number>>(new Set(), { equals: sameStops });
   const labels = createMemo(() => creditStops(props.currency).map((stop) => credit.short(stop.credits)));
   let track: HTMLDivElement | undefined;
   const layoutWidth = (element: HTMLElement) => Number.parseFloat(getComputedStyle(element).width);
@@ -290,10 +294,13 @@ function StopSlider(props: { index: number; currency: BillingCurrency; onChange:
   onCleanup(() => observer.disconnect());
   onSettled(() => {
     if (track) observer.observe(track);
+    if (document.fonts?.status === "loading") void document.fonts.ready.then(measure);
   });
   createEffect(
     () => [labels(), props.index] as const,
-    () => measure(),
+    () => {
+      measure();
+    },
   );
   return (
     <div
