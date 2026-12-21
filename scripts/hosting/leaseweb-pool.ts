@@ -315,6 +315,10 @@ function freeMachineText(machine: Vps) {
     : `${machine.host} is free. sync prepares it at its end.`;
 }
 
+function movingSql() {
+  return `move_started_at >= ${literal(Date.now() - DIRECT_MOVE_LEASE_MS)}`;
+}
+
 function hostAssignments(host: string) {
   return `SELECT server_id FROM hosted_servers WHERE operator_host = ${host}
     OR (delivery_host = ${host} AND desired_state = 'running' AND observed_state = 'awaiting_payment')`;
@@ -1359,16 +1363,7 @@ class Pool {
       z.object({ host_id: z.string().regex(HOST_ID_PATTERN) }),
     );
     if (unoffered.length === 0) return 0;
-    const moving = this.#rows(
-      `SELECT server_id FROM hosted_servers WHERE move_started_at >= ${literal(Date.now() - DIRECT_MOVE_LEASE_MS)} LIMIT 1`,
-      z.object({ server_id: z.string() }),
-    );
-    if (moving[0]) {
-      logger.warn(
-        `Server ${moving[0].server_id} moves, and its target machine has no offer. The free machines are not prepared. Run sync again after the move.`,
-      );
-      return 1;
-    }
+    if (this.#warnIfMoving()) return 1;
     let release: Release;
     try {
       release = await this.#release();
@@ -1378,14 +1373,27 @@ class Pool {
     }
     let failed = 0;
     for (const { host_id: id } of unoffered) {
+      if (this.#warnIfMoving()) return failed + 1;
       try {
-        await this.#prepareFree(id, release, false);
+        await this.#prepareFree(id, release, false, true);
       } catch (error) {
         failed += 1;
         logger.error(`${id} is free and was not prepared. Run prepare for it.`, toLogValue(error));
       }
     }
     return failed;
+  }
+
+  #warnIfMoving() {
+    const [moving] = this.#rows(
+      `SELECT server_id FROM hosted_servers WHERE ${movingSql()} LIMIT 1`,
+      z.object({ server_id: z.string() }),
+    );
+    if (!moving) return false;
+    logger.warn(
+      `Server ${moving.server_id} moves, and its target machine has no offer. The free machines are not prepared. Run sync again after the move.`,
+    );
+    return true;
   }
 
   async #nameMachines() {
@@ -2690,16 +2698,23 @@ ${compress ? INSTALL_ZSTD : ""}
     if (used[0]) throw new Error(`The new server ${used[0].server_id} got ${id} first. It is not free.`);
   }
 
-  async #offer(machine: Vps) {
+  async #offer(machine: Vps, unlessMoving = false) {
     const host = literal(machine.host, HOST_ID_PATTERN);
     const token = randomBytes(32).toString("base64url");
     const hash = literal(createHash("sha256").update(token).digest("base64url"), TOKEN_HASH_PATTERN);
+    const noMove = unlessMoving ? `AND NOT EXISTS(SELECT 1 FROM hosted_servers WHERE ${movingSql()})` : "";
     const changes = this.#write(
       `UPDATE operator_hosts SET assign_token_hash = ${hash}, seen_at = NULL
        WHERE host_id = ${host} AND removed_at IS NULL
-         AND NOT EXISTS(${hostAssignments(host)})`,
+         AND NOT EXISTS(${hostAssignments(host)}) ${noMove}`,
     );
-    if (changes !== 1) throw new Error(`${machine.host} is not a free machine of the pool any more.`);
+    if (changes !== 1) {
+      throw new Error(
+        unlessMoving
+          ? `${machine.host} is not a free machine of the pool any more, or a server moves. It has no offer.`
+          : `${machine.host} is not a free machine of the pool any more.`,
+      );
+    }
     try {
       this.#remote(machine, "bash -s", { input: `${hostingCopy()}${INSTALL_ZSTD}\n` });
       this.#remote(machine, `bash ${MACHINE_HOSTING}/move-from-boat.sh offer ${machine.host}`, {
@@ -2761,7 +2776,7 @@ ${compress ? INSTALL_ZSTD : ""}
     if (!this.#apply) logger.info("Nothing changed. Run again with --apply.");
   }
 
-  async #prepareFree(id: string, release: Release, reinstall: boolean) {
+  async #prepareFree(id: string, release: Release, reinstall: boolean, unlessMoving = false) {
     const machine = await this.#freeMachine(id);
     const stopped = this.#stoppedAtLeaseweb(machine);
     if (!this.#apply && stopped) {
@@ -2814,7 +2829,7 @@ ${compress ? INSTALL_ZSTD : ""}
     if (erase || !state?.user) await this.#prepareMachine(machine, release);
     else if (upgrade) this.#upgradeMachine(machine, release, password);
     if (bootstrapKeys !== undefined) await this.#bootstrapMachine(machine, bootstrapKeys, password);
-    await this.#offer(machine);
+    await this.#offer(machine, unlessMoving);
     logger.info(`${id} is prepared and ready for a new server in ${seconds(Date.now() - started)} s.`);
   }
 
@@ -3423,51 +3438,77 @@ exit "$status"`;
       logger.info("Nothing changed. Run again with --apply.");
       return;
     }
-    for (;;) {
-      if (!state?.user) this.#operatorKeys();
-      try {
-        this.#withdrawOffer(vpsId);
-        break;
-      } catch (error) {
-        if (target !== "auto") throw error;
-        logger.warn(`${vpsId} is not free any more. Select the next machine.`, toLogValue(error));
-        machine = await this.#firstFreeMachine(candidates.slice(candidates.indexOf(vpsId) + 1), product);
-        vpsId = machine.host;
-        state = this.#machineState(machine);
-        logger.info(`Move server ${serverId} to ${vpsId} (${machine.location} ${machine.product}).`);
+    const server = literal(serverId, SERVER_ID_PATTERN);
+    const boatRow = `server_id = ${server} AND provider_sandbox_id = ${literal(sandbox, SANDBOX_PATTERN)} AND operator_host IS NULL`;
+    const claim = literal(Date.now());
+    const claimed = this.#write(
+      `UPDATE hosted_servers SET move_started_at = ${claim}, updated_at = ${claim}
+       WHERE ${boatRow} AND (move_started_at IS NULL OR NOT ${movingSql()})`,
+    );
+    if (claimed !== 1) {
+      throw new Error(
+        `Server ${serverId} has a move that started in the last ${DIRECT_MOVE_LEASE_MS / 3_600_000} hours, or its row changed. Nothing changed.`,
+      );
+    }
+    let machineState: NonNullable<typeof state>;
+    try {
+      for (;;) {
+        if (!state?.user) this.#operatorKeys();
+        try {
+          this.#withdrawOffer(vpsId);
+          break;
+        } catch (error) {
+          if (target !== "auto") throw error;
+          logger.warn(`${vpsId} is not free any more. Select the next machine.`, toLogValue(error));
+          machine = await this.#firstFreeMachine(candidates.slice(candidates.indexOf(vpsId) + 1), product);
+          vpsId = machine.host;
+          state = this.#machineState(machine);
+          logger.info(`Move server ${serverId} to ${vpsId} (${machine.location} ${machine.product}).`);
+        }
       }
-    }
 
-    if (!state?.user) {
-      await this.#prepareMachine(machine, release);
-      state = this.#machineState(machine);
-    } else if (!state.data && isOlder(state.version, release.version)) {
-      logger.info(`Install OpenBot ${release.version} over ${state.version}.`);
-      this.#upgradeMachine(machine, release);
-      state = this.#machineState(machine);
-    } else {
-      this.#remote(machine, "bash -s", {
-        input: `${hostingCopy()}\nbash ${MACHINE_HOSTING}/move-from-boat.sh withdraw\n`,
-      });
+      if (!state?.user) {
+        await this.#prepareMachine(machine, release);
+        state = this.#machineState(machine);
+      } else if (!state.data && isOlder(state.version, release.version)) {
+        logger.info(`Install OpenBot ${release.version} over ${state.version}.`);
+        this.#upgradeMachine(machine, release);
+        state = this.#machineState(machine);
+      } else {
+        this.#remote(machine, "bash -s", {
+          input: `${hostingCopy()}\nbash ${MACHINE_HOSTING}/move-from-boat.sh withdraw\n`,
+        });
+      }
+      if (state?.user !== "user" || state.data || state.enabled === "enabled") {
+        throw new Error(`${vpsId} is not a prepared machine with no data and with OpenBot disabled.`);
+      }
+      if (!/^ssh-ed25519 [A-Za-z0-9+/]+=*$/u.test(state.hostKey)) throw new Error(`${vpsId} has no ed25519 host key.`);
+      machineState = state;
+      lap("Machine prepared");
+    } catch (error) {
+      this.#write(
+        `UPDATE hosted_servers SET move_started_at = NULL, updated_at = ${literal(Date.now())}
+         WHERE ${boatRow} AND move_started_at = ${claim}`,
+      );
+      throw error;
     }
-    if (state?.user !== "user" || state.data || state.enabled === "enabled") {
-      throw new Error(`${vpsId} is not a prepared machine with no data and with OpenBot disabled.`);
-    }
-    if (!/^ssh-ed25519 [A-Za-z0-9+/]+=*$/u.test(state.hostKey)) throw new Error(`${vpsId} has no ed25519 host key.`);
-    const machineState = state;
-    lap("Machine prepared");
 
     const host = literal(vpsId, HOST_ID_PATTERN);
-    const server = literal(serverId, SERVER_ID_PATTERN);
     const changes = this.#write(
       `UPDATE hosted_servers SET operator_host = ${host}, retired_sandbox_id = provider_sandbox_id,
-         size = ${literal(planSize, STATE_PATTERN)},
+         size = ${literal(planSize, STATE_PATTERN)}, move_started_at = NULL,
          provider_sandbox_id = NULL, desired_state = 'running', observed_state = 'running', observed_error = NULL,
          updated_at = ${literal(Date.now())}
-       WHERE server_id = ${server} AND provider_sandbox_id = ${literal(sandbox, SANDBOX_PATTERN)} AND operator_host IS NULL
+       WHERE ${boatRow} AND move_started_at = ${claim}
          AND plan = ${literal(row.plan, STATE_PATTERN)} AND desired_state IN ('running', 'idle')`,
     );
-    if (changes !== 1) throw new Error(`The row of server ${serverId} changed. Nothing moved.`);
+    if (changes !== 1) {
+      this.#write(
+        `UPDATE hosted_servers SET move_started_at = NULL, updated_at = ${literal(Date.now())}
+         WHERE ${boatRow} AND move_started_at = ${claim}`,
+      );
+      throw new Error(`The row of server ${serverId} changed. Nothing moved.`);
+    }
     lap("Row written");
 
     let packages: string[];
