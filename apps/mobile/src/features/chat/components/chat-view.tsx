@@ -9,7 +9,7 @@ import { router, useIsFocused } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, useColorScheme, View } from "react-native";
+import { Keyboard, Pressable, useColorScheme, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardGestureArea } from "react-native-keyboard-controller";
 import Animated, { useSharedValue } from "react-native-reanimated";
@@ -76,11 +76,11 @@ import { showsOnline } from "@/features/workspace/model/server-status";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
-import { END_X } from "@/shared/lib/text-direction";
+import { END_X, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { useAppActive } from "@/shared/lib/use-app-active";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { useReducedTransparency } from "@/shared/lib/use-reduced-transparency";
-import { ArrowDown } from "@/shared/ui/icons";
+import { ArrowDown, ChevronRight } from "@/shared/ui/icons";
 import { mentionDraft } from "../model/chat-mentions";
 import type { ChatTarget } from "../model/chat-target";
 import { getComposerDraft, useComposerDraftSetter } from "../model/composer-drafts";
@@ -144,6 +144,7 @@ export interface ChatViewProps {
   canSend: boolean;
   notice?: string | null;
   statusNotes?: readonly string[];
+  statusSummary?: { label: string; open: () => void } | null;
   readOnly?: boolean;
   activity?: MobileAgentActivity;
   activities?: MobileAgentActivity[];
@@ -260,6 +261,7 @@ export function ChatView({
   canSend,
   notice = null,
   statusNotes,
+  statusSummary = null,
   readOnly = false,
   activity,
   activities,
@@ -1483,6 +1485,30 @@ export function ChatView({
                         {note}
                       </Typography.Paragraph>
                     ))}
+                {statusSummary && !notice ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLiveRegion="polite"
+                    accessibilityLabel={statusSummary.label}
+                    className="flex-row items-center gap-1 py-1.5"
+                    style={({ pressed }) => ({
+                      opacity: pressed ? 0.55 : 1,
+                      backgroundColor: chatBackground,
+                      paddingLeft: insets.left + 16,
+                      paddingRight: insets.right + 16,
+                    })}
+                    onPress={statusSummary.open}
+                  >
+                    <Typography.Paragraph
+                      type="body-xs"
+                      numberOfLines={1}
+                      className="min-w-0 flex-1 text-text-secondary"
+                    >
+                      {statusSummary.label}
+                    </Typography.Paragraph>
+                    <ChevronRight size={14} color={muted} style={MIRROR_IN_RTL} />
+                  </Pressable>
+                ) : null}
                 {queue && !notice ? (
                   <ChatQueueButton
                     queue={queue}
