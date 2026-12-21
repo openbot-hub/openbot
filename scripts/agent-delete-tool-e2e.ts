@@ -404,16 +404,24 @@ try {
   const held = await profile("Held Release");
   await runCauseEffect(agents.sendMessage({ agentId: held.id, text: `${HOLD_MARK} Hello.` }, PERSON));
   await idle(held.id);
+  const heldTask = await runCauseEffect(agents.startTask({ agentId: held.id, text: `${HOLD_MARK} Task.` }, PERSON));
+  await waitFor("the held task to end", () =>
+    agents.listTasks(held.id).tasks.some((task) => task.id === heldTask.id && task.state === "idle"),
+  );
   const deleteStarted = Date.now();
   await runCauseEffect(agents.deleteAgent(held.id));
   const deleteMs = Date.now() - deleteStarted;
   pass(
-    "The provider did not answer the session release of the deleted agent",
-    heldReleases().some((entry) => entry.at >= deleteStarted),
+    "The provider did not answer the session release of the deleted agent and of its task",
+    new Set(
+      heldReleases()
+        .filter((entry) => entry.at >= deleteStarted)
+        .map((entry) => entry.threadId),
+    ).size >= 2,
     JSON.stringify(heldReleases()),
   );
   pass(
-    "A delete ends before the provider request limit when the provider does not release the session",
+    "A delete ends before the provider request limit when the provider does not release the sessions",
     !exists(held.id) && deleteMs < 25_000,
     `${deleteMs} ms`,
   );

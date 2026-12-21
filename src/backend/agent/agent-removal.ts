@@ -259,6 +259,7 @@ export class AgentRemoval {
     const providerSessions = yield* removalStep(() =>
       agent.threadId ? this.#store.database.listProviderSessions(agent.threadId) : [],
     );
+    const openThreads = this.#conversation.openAgentThreads(agent.id).map(([externalThreadId]) => externalThreadId);
     yield* this.#providerStep(
       "provider-sessions",
       agent.id,
@@ -271,6 +272,9 @@ export class AgentRemoval {
       ),
       undefined,
     );
+    yield* removalStep(() => {
+      for (const externalThreadId of openThreads) this.#conversation.unloadThread(externalThreadId);
+    });
     let stage = "provider-files";
     let orchestratorOf: readonly string[] = [];
     let processKeptForWork = false;
