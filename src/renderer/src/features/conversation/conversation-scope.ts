@@ -29,7 +29,6 @@ import { awaitingReplyEnded } from "@openbot/ui/features/conversation/AwaitingRe
 import type { QuoteRequest } from "@openbot/ui/features/conversation/ComposerEditor";
 import type { AgentThreadVoice } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import { canSendToThread, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
-import { scrollToUnreadBoundary } from "@openbot/ui/features/conversation/UnreadMessages";
 import { currentText } from "@openbot/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@openbot/ui/utils";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
@@ -116,6 +115,7 @@ const READER_BOTTOM_MARGIN = 80;
 const handledSettingsRequests = new WeakSet<AgentSettingsRequest>();
 
 const handledMessageFocusRequests = new WeakSet<NonNullable<ConversationProps["messageFocusRequest"]>>();
+const unreadJumpFocusRequests = new WeakSet<NonNullable<ConversationProps["messageFocusRequest"]>>();
 const MESSAGE_FOCUS_ROW_FRAMES = 4;
 
 function builtInBrowserPage(url: string): boolean {
@@ -2176,6 +2176,7 @@ export function createConversationViewScope(props: ConversationProps) {
     }),
     ({ request, agentId, loaded }) => {
       if (!request || request.agentId !== agentId || !loaded || handledMessageFocusRequests.has(request)) return;
+      if (takeUnreadJump(request.messageId)) unreadJumpFocusRequests.add(request);
       const focus = (frame: number) =>
         requestAnimationFrame(() => {
           if (handledMessageFocusRequests.has(request)) return;
@@ -2199,10 +2200,9 @@ export function createConversationViewScope(props: ConversationProps) {
             return;
           }
           handledMessageFocusRequests.add(request);
-          const unreadJump = takeUnreadJump(request.messageId);
           const place = () => {
-            const divider = unreadJump ? unreadMessagesDivider : undefined;
-            if (divider?.isConnected && scrollElement) scrollToUnreadBoundary(scrollElement, divider, "auto");
+            const divider = unreadJumpFocusRequests.has(request) ? unreadMessagesDivider : undefined;
+            if (divider?.isConnected && scrollElement) scrollToUnreadDivider(scrollElement);
             else target.scrollIntoView({ behavior: "auto", block: "center", inline: "nearest" });
           };
           unreadOpening = { ...unreadOpening, pending: false, holding: false };

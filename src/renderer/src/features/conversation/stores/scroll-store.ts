@@ -604,12 +604,18 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       if (deps.props.firstUnreadMessageId) await markUnreadMessages();
       return;
     }
-    if (!unreadMessagesDivider && deps.props.onOpenSearchMessage) {
+    if (!unreadMessagesDivider) {
+      if (!deps.props.onOpenSearchMessage) return;
       unreadJumpMessageId = storedUnreadMessageId(unreadBoundary);
-      await deps.props.onOpenSearchMessage(unreadJumpMessageId);
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      try {
+        await deps.props.onOpenSearchMessage(unreadJumpMessageId);
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      } finally {
+        unreadJumpMessageId = undefined;
+      }
+      await markUnreadMessages();
+      return;
     }
-    if (!unreadMessagesDivider) return;
     const divider = unreadMessagesDivider;
     const firstUnreadMessage = divider.nextElementSibling instanceof HTMLElement ? divider.nextElementSibling : divider;
     deps.sticky.setStickToLatest(false);
