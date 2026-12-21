@@ -75,6 +75,10 @@ function previewRows(rows: readonly RunRow[], limit: number): readonly RunRow[] 
   return rows.length <= limit + 1 ? rows : rows.slice(-limit);
 }
 
+function nextPageCount(hidden: number): number {
+  return hidden <= ROUTINE_PAGE_ROWS + 1 ? hidden : ROUTINE_PAGE_ROWS;
+}
+
 export function createClock(running: () => boolean) {
   const [now, setNow] = createSignal(Date.now());
   createEffect(running, (active) => {
@@ -329,9 +333,8 @@ export function RunGroup(props: {
   const single = () => props.group.kind === "routines" && total() === 1;
   const expanded = () => single() || (choice() ?? running() > 0);
   const [limit, setLimit] = createSignal(ROUTINE_PREVIEW_ROWS);
-  const shownRows = createMemo(() =>
-    props.group.kind === "routines" && running() === 0 ? previewRows(rows(), limit()) : rows(),
-  );
+  const finishedRoutines = () => props.group.kind === "routines" && running() === 0;
+  const shownRows = createMemo(() => (finishedRoutines() ? previewRows(rows(), limit()) : rows()));
   const hiddenCount = () => total() - shownRows().length;
   const toggle = () => {
     if (expanded()) setLimit(ROUTINE_PREVIEW_ROWS);
@@ -391,7 +394,7 @@ export function RunGroup(props: {
           now={now}
           selectedId={props.selectedId}
           menu={props.menu}
-          compact={props.group.kind === "routines" && !single()}
+          compact={finishedRoutines() && !single()}
           header={
             <Show when={hiddenCount() > 0}>
               <li>
@@ -402,7 +405,7 @@ export function RunGroup(props: {
                   onClick={() => setLimit((current) => current + ROUTINE_PAGE_ROWS)}
                 >
                   <ChevronUp class="subagents-more-icon" aria-hidden="true" />
-                  <span>{t("routine.card.showEarlier", { count: Math.min(hiddenCount(), ROUTINE_PAGE_ROWS) })}</span>
+                  <span>{t("routine.card.showEarlier", { count: nextPageCount(hiddenCount()) })}</span>
                 </Button>
               </li>
             </Show>
