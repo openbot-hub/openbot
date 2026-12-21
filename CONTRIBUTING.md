@@ -147,7 +147,7 @@ the check fails and the last completed report stays on the PR.
 
 ### The reviewer
 
-NorbiAI uses `claude-opus-5-5` through Claude Code CLI (`claude`) on the runner Mac, always at `high`
+NorbiAI uses `claude-opus-5-6` through Claude Code CLI (`claude`) on the runner Mac, always at `high`
 effort.
 
 The [workflow](.github/workflows/norbiai-review.yml) loads the runner, the
@@ -221,7 +221,7 @@ original commit messages, prior findings or expected answers.
 - Add `--case=34502` for one pair. By default, the benchmark reads the local runner, profile and
   directory rules once at the start. To compare the same cases across the input reduction,
   run with `--reviewer=bf21c48fad` and then with `--reviewer=937dc880fc`.
-- Add `--live` to use the signed-in local `claude` with `claude-opus-5-5` at high effort. A full
+- Add `--live` to use the signed-in local `claude` with `claude-opus-5-6` at high effort. A full
   benchmark uses 40 reviews in sequence. GitHub stays local to the test. The benchmark does not run in CI.
 - Read `.openbot-build/norbiai-review-bench-*.json`. Only a complete live run gives a score.
   A match needs a blocker in the expected file and line range. Its text must match patterns for
