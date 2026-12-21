@@ -13,7 +13,7 @@ import {
   customAgentStatePaths,
   type SpawnTarget,
 } from "../process-confinement";
-import { windowsPowerShellPathEnv } from "../windows-powershell-path";
+import { windowsPowerShellFolder, windowsPowerShellPathEnv } from "../windows-powershell-path";
 import { workspaceExcludedFolders, workspaceWritableRoots } from "./workspace-sandbox";
 
 export const ROUTINE_CHECK_SCRIPT_FOLDER = "scripts";
@@ -95,12 +95,6 @@ const resolveScript = Effect.fn("routineCheckScript.resolve")(function* (workspa
   return realScript;
 });
 
-function windowsPowerShell(environment: NodeJS.ProcessEnv): string {
-  const systemRoot = environment.SystemRoot || environment.windir;
-  const folder = systemRoot && /^[a-zA-Z]:[\\/]/u.test(systemRoot) ? systemRoot : "C:\\Windows";
-  return win32.join(folder, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-}
-
 export function routineCheckScriptLaunch(
   script: string,
   environment: NodeJS.ProcessEnv = process.env,
@@ -108,7 +102,7 @@ export function routineCheckScriptLaunch(
 ): SpawnTarget {
   if (platform !== "win32" || extname(script).toLowerCase() !== ".ps1") return cliSpawnTarget(script, [], platform);
   return {
-    command: windowsPowerShell(environment),
+    command: win32.join(windowsPowerShellFolder(environment), "powershell.exe"),
     args: ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script],
     windowsVerbatimArguments: false,
   };
