@@ -7,6 +7,7 @@ import {
   agentExclusionPlace,
   agentFolderName,
   agentFolderParent,
+  isWholeDrivePath,
 } from "@openbot/contracts/ipc";
 import {
   Button,
@@ -201,9 +202,10 @@ export function createAgentFolders(source: () => AgentFolderSource | undefined) 
         return;
       case "refused":
         if (change.refusal === "limit") toast.error(t("agentSettings.folders.limit", { count: AGENT_FOLDER_LIMIT }));
+        else if (change.refusal === "missing") toast.error(t("agentSettings.folders.missing", { folder }));
         else
           toast.error(
-            t(change.refusal === "protected" ? "agentSettings.folders.protected" : "agentSettings.folders.missing", {
+            t(isWholeDrivePath(change.path) ? "agentSettings.folders.wholeDrive" : "agentSettings.folders.protected", {
               folder,
             }),
           );
