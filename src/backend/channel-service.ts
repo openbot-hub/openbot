@@ -3734,6 +3734,9 @@ export class ChannelService {
           accepted: false,
           reason: `A channel memory has at most ${INPUT_LIMITS.agentMemoryText} characters, and this text has ${text.length}. Save each fact as its own shorter memory.`,
         };
+      const memoryCommandId = `channel-memory:${operationId}`;
+      if ((yield* channelSync(() => this.store.database.commandResult(memoryCommandId))) !== undefined)
+        return { accepted: true };
       const forgetMemoryIds = [
         ...new Set(
           (Array.isArray(args.forgetMemoryIds) ? args.forgetMemoryIds : [])
@@ -3753,9 +3756,7 @@ export class ChannelService {
       );
       if (fullMemories)
         return { accepted: false, reason: channelMemoryFullReason(fullMemories, this.memories.limit()) };
-      yield* channelSync(() =>
-        this.memories.saveFromTool(channelId, text, turnId, `channel-memory:${operationId}`, forgetMemoryIds),
-      );
+      yield* channelSync(() => this.memories.saveFromTool(channelId, text, turnId, memoryCommandId, forgetMemoryIds));
       this.hooks.memoriesChanged?.(channelId);
       return { accepted: true };
     }
