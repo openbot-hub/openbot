@@ -609,7 +609,7 @@ export class TurnLifecycle {
   readonly #completingTurns = new Set<string>();
   readonly #lastEventAt = new Map<string, number>();
   readonly #codexChildren = new Map<string, CodexSubagentParent>();
-  readonly #codexChildUsage = new Map<string, CodexSubagentParent & { model: string | null }>();
+  readonly #codexChildUsage = new Map<string, CodexSubagentParent & { model: string | null; spawned: boolean }>();
   readonly #unlinkedCodexChildUsage = new Map<string, { params: unknown; source: AgentClient }>();
   readonly #codexChildTurns = new Map<string, { turnId: string; client: AgentClient }>();
   readonly #subagentTurns = new Map<string, Set<string>>();
@@ -5127,6 +5127,8 @@ export class TurnLifecycle {
   }
 
   #applyCodexSubagents(agentId: string, threadId: string, turnId: string, item: DynamicRecord): void {
+    for (const receiver of getArray(item, "receiverThreadIds").filter(isString))
+      this.#linkCodexChildUsage(receiver, { agentId, threadId, turnId }, null, item.tool === "spawnAgent");
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
     const current = snapshot.messages.find((candidate) => candidate.id === `${turnId}:subagents`)?.subagents ?? [];
     const subagents = foldCodexSubagentItem(current, item, new Date().toISOString());
@@ -5135,10 +5137,10 @@ export class TurnLifecycle {
     for (const subagent of clamped)
       if (subagent.status === "running") {
         this.#codexChildren.set(subagent.id, { agentId, threadId, turnId });
-        this.#linkCodexChildUsage(subagent.id, { agentId, threadId, turnId }, subagent.agentType);
+        this.#linkCodexChildUsage(subagent.id, { agentId, threadId, turnId }, subagent.agentType, true);
       } else {
         this.#codexChildren.delete(subagent.id);
-        if (this.hasEnded(turnId)) this.#codexChildUsage.delete(subagent.id);
+        if (!this.#runningTurns.has(turnId)) this.#codexChildUsage.delete(subagent.id);
       }
     this.#applySubagents(agentId, threadId, turnId, clamped);
   }
@@ -5151,8 +5153,8 @@ export class TurnLifecycle {
     if (starts && (kind === "started" || !this.#codexChildren.has(childThreadId)))
       this.#codexChildren.set(childThreadId, { agentId, threadId, turnId });
     const parent = this.#codexChildren.get(childThreadId) ?? { agentId, threadId, turnId };
-    if (starts) this.#linkCodexChildUsage(childThreadId, parent, getString(item, "model"));
-    else if (this.hasEnded(parent.turnId)) this.#codexChildUsage.delete(childThreadId);
+    if (starts) this.#linkCodexChildUsage(childThreadId, parent, getString(item, "model"), kind === "started");
+    else if (!this.#runningTurns.has(parent.turnId)) this.#codexChildUsage.delete(childThreadId);
     const snapshot = this.#conversation.ensureSnapshot(parent.agentId, parent.threadId);
     const id = `${parent.turnId}:subagents`;
     const current =
@@ -5210,9 +5212,18 @@ export class TurnLifecycle {
     return this.#codexChildren.get(childThreadId);
   }
 
-  #linkCodexChildUsage(childThreadId: string, parent: CodexSubagentParent, model: string | null): void {
-    const known = this.#codexChildUsage.get(childThreadId)?.model ?? null;
-    this.#codexChildUsage.set(childThreadId, { ...parent, model: model ?? known });
+  #linkCodexChildUsage(
+    childThreadId: string,
+    parent: CodexSubagentParent,
+    model: string | null,
+    spawned: boolean,
+  ): void {
+    const known = this.#codexChildUsage.get(childThreadId);
+    this.#codexChildUsage.set(childThreadId, {
+      ...parent,
+      model: model ?? known?.model ?? null,
+      spawned: spawned || (known?.spawned ?? false),
+    });
     const unlinked = this.#unlinkedCodexChildUsage.get(childThreadId);
     if (!unlinked) return;
     this.#unlinkedCodexChildUsage.delete(childThreadId);
@@ -5236,7 +5247,7 @@ export class TurnLifecycle {
         this.#store.database.usage,
         usage.agent,
         usage.session,
-        { threadId: childThreadId, turnId: child.turnId, model: child.model },
+        { threadId: childThreadId, turnId: child.turnId, model: child.model, spawned: child.spawned },
         params,
       );
     } catch {

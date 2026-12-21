@@ -72,6 +72,15 @@ const runSubagents = (threadId, turnId) => {
   request("child-2", "child-turn-2", 7000);
   request(threadId, turnId, 15000);
 };
+const followUp = (threadId, turnId) => {
+  const parent = (method, item) => write({ method, params: { threadId, turnId, item } });
+  parent("item/completed", { type: "collabAgentToolCall", id: "send-1", tool: "sendInput", status: "completed", senderThreadId: threadId, receiverThreadIds: ["child-1"], prompt: "One more check.", model: null, agentsStates: { "child-1": { status: "running", message: null } } });
+  parent("item/completed", { type: "subAgentActivity", id: "activity-old", kind: "interacted", agentThreadId: "child-old", agentPath: "/root/old", model: "gpt-5.6-luna" });
+  request("child-1", "child-turn-3", 9000);
+  usage.set("child-old", { input: 500000, cached: 400000, written: 50000, output: 5000, prompt: 4000 });
+  request("child-old", "child-turn-old", 4000);
+  request(threadId, turnId, 21000);
+};
 const answer = (message) => {
   const params = message.params || {};
   switch (message.method) {
@@ -98,6 +107,7 @@ const answer = (message) => {
       }
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       if (input.includes("use subagents")) runSubagents(params.threadId, turnId);
+      else if (input.includes("follow up")) followUp(params.threadId, turnId);
       else request(params.threadId, turnId, 20000);
       setTimeout(() => {
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" } } });
@@ -167,6 +177,7 @@ interface UsageRecord {
 const report: {
   subagentTurn?: { turnId: string; records: UsageRecord[]; expected: Expected[] };
   laterTurn?: { turnId: string; records: UsageRecord[] };
+  followUpTurn?: { turnId: string; records: UsageRecord[]; expected: Expected[] };
   childCounters?: Record<string, UsageTokens>;
   analytics?: { estimatedCostUsd: number | null; processedTokens: number; unpricedRecords: number };
   passed: boolean;
@@ -346,6 +357,28 @@ try {
   assert.equal(laterRecords.length, 1, "A later turn without subagents records only its own request.");
   assert.deepEqual(laterRecords[0]?.tokens, request("parent", "gpt-6-luna", 20000, 15000).tokens);
   assert.deepEqual(childCounters(agent.id), counters, "The subagent counters do not change in a later turn.");
+
+  const followUpReceipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Please follow up." }));
+  assert.ok(followUpReceipt.deliveries[0]?.id);
+  const followUpTurn = await waitFor("the follow-up turn", () => turnsOf(chatThread)[2]);
+  await waitFor(
+    "the follow-up turn to end",
+    () => new Set(records(followUpTurn).map((record) => record.model)).size === 2 && idle(agent.id),
+  );
+  const followUpExpected = [
+    request("child-1 again, model from the parent turn", "gpt-6-luna", 9000, 8000),
+    request("older child, only its newest request", "gpt-5.6-luna", 4000, 4000),
+    request("parent", "gpt-6-luna", 21000, 20000),
+  ];
+  const followUpRecords = records(followUpTurn);
+  report.followUpTurn = { turnId: followUpTurn, records: followUpRecords, expected: followUpExpected };
+  for (const model of Object.keys(RATES))
+    assert.equal(
+      sumTokens(followUpRecords.filter((record) => record.model === model)),
+      sumTokens(followUpExpected.filter((entry) => entry.model === model)),
+      `${model}: a child used again counts its new requests, and an older child does not count its old total`,
+    );
+  assert.deepEqual(childCounters(agent.id)["child-2"], counters["child-2"], "child-2 does not change.");
   assert.deepEqual(records(subagentTurn), got, "The subagent turn keeps its records.");
 
   const today = new Date().toISOString().slice(0, 10);
@@ -355,7 +388,7 @@ try {
     processedTokens: analytics.totals.processedTokens,
     unpricedRecords: analytics.totals.unpricedRecords,
   };
-  const all = [...got, ...laterRecords];
+  const all = [...got, ...laterRecords, ...followUpRecords];
   assert.equal(analytics.totals.unpricedRecords, 0, "Every record is priced.");
   assert.equal(analytics.totals.processedTokens, sumTokens(all), "Usage counts parent and subagent tokens once.");
   const cost = all.reduce((sum, record) => sum + (record.cost ?? 0), 0);

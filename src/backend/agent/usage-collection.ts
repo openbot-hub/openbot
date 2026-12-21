@@ -203,7 +203,7 @@ export function collectCodexChildUsage(
   usage: AgentUsage,
   agent: Pick<AgentSummary, "id" | "model">,
   session: Pick<ProviderSession, "id" | "provider">,
-  child: { threadId: string; turnId: string; model: string | null },
+  child: { threadId: string; turnId: string; model: string | null; spawned: boolean },
   params: unknown,
 ): void {
   if (session.provider !== "codex") return;
@@ -214,7 +214,7 @@ export function collectCodexChildUsage(
     model: () =>
       isAgentModel(child.model) ? child.model : (usage.turnModel(agent.id, session.id, child.turnId) ?? agent.model),
     counterId: `${session.id}:codex:subagent:${child.threadId}`,
-    startsAtZero: true,
+    startsAtZero: child.spawned,
   });
 }
 
