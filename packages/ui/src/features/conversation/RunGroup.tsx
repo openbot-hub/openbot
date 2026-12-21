@@ -1,5 +1,4 @@
 import type { ConversationSubagentStatus, ConversationSubagentStepKind } from "@openbot/contracts/ipc";
-import type { AppFormat } from "@openbot/i18n";
 import {
   Badge,
   Brain,
@@ -28,6 +27,7 @@ import { prefersReducedMotion } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, For, Match, Show, Switch, untrack } from "solid-js";
 import { ActivityShine } from "./ActivityShine";
+import { formatChatTimestamp } from "./chat-timestamp";
 
 export type RunStatus = ConversationSubagentStatus | "queued" | "waiting";
 
@@ -280,7 +280,7 @@ function RunList(props: {
                 </span>
                 <Show when={props.compact} fallback={<span class="subagents-elapsed">{elapsed(row())}</span>}>
                   <time class="subagents-row-time" datetime={row().startedAt}>
-                    {runTime(row().startedAt, format)}
+                    {formatChatTimestamp(new Date(row().startedAt), format, { compact: true })}
                   </time>
                 </Show>
                 <Show when={!props.compact}>
@@ -294,22 +294,6 @@ function RunList(props: {
       </For>
     </ul>
   );
-}
-
-function runTime(startedAt: string, format: AppFormat): string {
-  const date = new Date(startedAt);
-  const today = new Date();
-  const sameYear = date.getFullYear() === today.getFullYear();
-  if (sameYear && date.getMonth() === today.getMonth() && date.getDate() === today.getDate()) {
-    return format.date(date, { hour: "numeric", minute: "2-digit" });
-  }
-  return format.date(date, {
-    year: sameYear ? undefined : "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
 }
 
 function expandedState(row: RunRow): "true" | "false" | undefined {
