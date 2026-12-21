@@ -12,10 +12,7 @@ import {
   AGENT_THREAD_BRANCHES_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-thread-branches-v1";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
-import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createElement, Fragment } from "react";
-import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
+import { createTaskReadScreen } from "../apps/mobile/scripts/task-read-screen";
 import { type QueryScope, queryKeys } from "../apps/mobile/src/features/workspace/model/query-keys";
 import { createReadScheduler } from "../apps/mobile/src/features/workspace/model/request-lanes";
 import { applyTaskEvent } from "../apps/mobile/src/features/workspace/model/task-cache";
@@ -28,7 +25,6 @@ const require = createRequire(import.meta.url);
 const { JSDOM }: { JSDOM: new () => { window: Window } } = require("jsdom");
 const dom = new JSDOM();
 Object.assign(globalThis, { window: dom.window, document: dom.window.document });
-const screen = createRoot(document.createElement("div"));
 const scope: QueryScope = ["local", "member", 1];
 let sessionScope = scope;
 const serverId = "host";
@@ -125,7 +121,7 @@ const {
 }: {
   createHostRequestActions: (options: {
     queryScope: QueryScope;
-    queryClient: QueryClient;
+    queryClient: typeof client;
     teamApi: () => TeamApiRequest;
     capabilities: Map<string, string[]>;
   }) => { actions: { loadAgentTasks: (agentId: string, serverId: string) => Promise<AgentTasksSnapshot> } };
@@ -169,17 +165,7 @@ function Threads() {
   threads.retry = useServerTaskLists(serverId).retry;
   return null;
 }
-function render(showThreads = true) {
-  flushSync(() =>
-    screen.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(Fragment, null, createElement(Home), showThreads ? createElement(Threads) : null),
-      ),
-    ),
-  );
-}
+const { render, unmount } = createTaskReadScreen(Home, Threads);
 async function until(test: () => boolean) {
   const limit = performance.now() + 5000;
   while (!test()) {
@@ -371,7 +357,7 @@ try {
 } finally {
   hold?.resolve();
   holdBranches?.resolve();
-  screen.unmount();
+  unmount();
   client.clear();
   dom.window.close();
   await mkdir(out, { recursive: true });
