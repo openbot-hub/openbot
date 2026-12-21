@@ -122,10 +122,7 @@ import {
   AGENT_TASK_LIMIT_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
-import {
-  AGENT_THREAD_BRANCHES_CAPABILITY,
-  withAgentThreadBranches,
-} from "@openbot/contracts/team-protocol/agent-thread-branches-v1";
+import { AGENT_THREAD_BRANCHES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import { AGENT_THREAD_PAGES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-pages-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
@@ -587,6 +584,7 @@ import {
   requireCapability,
   type ServerCapabilities,
 } from "@/features/workspace/model/server-capabilities";
+import { loadNewestAgentTasks } from "@/features/workspace/model/task-cache";
 import { runTeamRequest } from "@/features/workspace/model/team-request";
 import { decodeAgentSummaries, ignoreResponse } from "@/features/workspace/model/workspace-records";
 import type {
@@ -1972,12 +1970,15 @@ export function createHostRequestActions({
         serverId,
       );
     },
-    loadAgentTasks: async (agentId, serverId) => {
-      const snapshot = await runTeamRequest(listAgentTasks(tasksApi(serverId), agentId));
-      if (!has(serverId, AGENT_THREAD_BRANCHES_CAPABILITY)) return snapshot;
-      const links = await runTeamRequest(listAgentThreadBranches(threadBranchesApi(serverId), agentId));
-      return withAgentThreadBranches(snapshot, links);
-    },
+    loadAgentTasks: (agentId, serverId) =>
+      loadNewestAgentTasks(
+        queryClient,
+        queryKeys.agentTasks(queryScope, serverId, agentId),
+        () => runTeamRequest(listAgentTasks(tasksApi(serverId), agentId)),
+        has(serverId, AGENT_THREAD_BRANCHES_CAPABILITY)
+          ? () => runTeamRequest(listAgentThreadBranches(threadBranchesApi(serverId), agentId))
+          : undefined,
+      ),
     followUpStatus: (serverId, preferences) =>
       requestFollowUpStatus(capabilityApi(serverId, FOLLOW_UPS_CAPABILITY, "error.agent.followUpsRead"), preferences),
     followUpServer: (serverId, change) =>
