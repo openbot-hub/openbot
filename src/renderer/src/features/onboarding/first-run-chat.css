@@ -869,16 +869,16 @@
     gap: var(--openbot-space-4);
   }
 
-  .onboarding-screen.setup-meet:is([data-step="work"], :has(.setup-phone)) {
+  .onboarding-screen.setup-meet:has(.setup-phone) {
     grid-template-rows: min(32vh, 70vw, max(0px, 100% - 620px)) minmax(0, 1fr);
   }
 }
 
 @media (max-width: 780px) and (max-height: 720px) {
-  .onboarding-screen.setup-meet:is([data-step="work"], :has(.setup-phone)) {
+  .onboarding-screen.setup-meet:has(.setup-phone) {
     grid-template-rows: 0 minmax(0, 1fr);
   }
-  .setup-meet:is([data-step="work"], :has(.setup-phone)) .setup-scene {
+  .setup-meet:has(.setup-phone) .setup-scene {
     visibility: hidden;
   }
 }

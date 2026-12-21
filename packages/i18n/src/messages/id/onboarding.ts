@@ -225,7 +225,6 @@ export const messages = {
   "onboarding.chat.goals.week.start":
     "Ceritakan apa saja urusan Anda minggu ini. Saya akan mengubahnya menjadi rencana sederhana.",
   "onboarding.chat.goals.week.starter": "Bantu saya merencanakan minggu ini",
-  "onboarding.chat.goals.meals.starter": "Rencanakan lima makan malam mudah dan daftar belanja",
   "onboarding.chat.goals.inbox.label": "Memilah kotak masuk dan membuat draf balasan",
   "onboarding.chat.email.schedule": "Dapatkan ringkasan kotak masuk mingguan",
   "onboarding.chat.email.weekly": "Apa yang perlu saya cari di kotak masuk Anda setiap minggu?",
@@ -277,21 +276,8 @@ export const messages = {
   "onboarding.chat.work.question": "Apa yang bisa saya bantu?",
   "onboarding.chat.goals.week.label": "Merencanakan minggu saya",
   "onboarding.chat.goals.week.example": "Buat daftar tugas untuk besok",
-  "onboarding.chat.goals.meals.label": "Merencanakan menu makan dan daftar belanja",
-  "onboarding.chat.goals.meals.start": "Beri tahu saya makanan yang Anda suka dan untuk berapa orang Anda memasak.",
-  "onboarding.chat.goals.meals.example": "Beri saya ide makan malam dari isi kulkas saya",
   "onboarding.chat.goals.shopping.label": "Membandingkan barang sebelum membeli",
-  "onboarding.chat.goals.summary.label": "Merangkum dokumen yang panjang",
-  "onboarding.chat.goals.summary.start":
-    "Tambahkan dokumen atau tempelkan teksnya. Saya akan memberikan poin utamanya.",
-  "onboarding.chat.goals.summary.starter": "Beri saya poin utama dari sebuah dokumen",
-  "onboarding.chat.goals.summary.example": "Jelaskan sebuah kontrak dengan kata-kata sederhana",
   "onboarding.chat.goals.letter.label": "Menulis surat, postingan, atau pidato",
-  "onboarding.chat.goals.app.label": "Membuat situs web atau aplikasi",
-  "onboarding.chat.goals.app.start":
-    "Beri tahu saya apa yang ingin Anda buat. Kita mulai dengan versi pertama yang sederhana.",
-  "onboarding.chat.goals.app.starter": "Bantu saya membuat situs web sederhana",
-  "onboarding.chat.goals.app.example": "Buat halaman untuk usaha kecil",
   "onboarding.chat.goals.start":
     "Daftar Anda sudah saya terima. Pilih satu tugas di obrolan kita, lalu kita mulai dari situ.",
   "onboarding.chat.weekly.question": "Apa yang perlu saya lakukan untuk Anda setiap minggu?",

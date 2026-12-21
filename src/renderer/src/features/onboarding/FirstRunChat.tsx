@@ -18,7 +18,6 @@ import {
   ChartNoAxesColumnIncreasing,
   Check,
   Clock3,
-  Code,
   ErrorReference,
   FileText,
   FolderOpen,
@@ -386,18 +385,12 @@ export function FirstRunChat(props: FirstRunChatProps) {
     switch (goals().find((goal) => goal.label === label)?.id) {
       case "week":
         return <CalendarDays />;
-      case "meals":
-        return <ListChecks />;
       case "inbox":
         return <Mail />;
       case "shopping":
         return <Search />;
-      case "summary":
-        return <FileText />;
-      case "letter":
-        return <PencilLine />;
       default:
-        return <Code />;
+        return <PencilLine />;
     }
   };
   const downloadShown = () => Boolean(props.plan?.downloading) && planChoice() === "free" && state.step !== "done";

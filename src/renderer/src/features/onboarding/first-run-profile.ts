@@ -9,7 +9,7 @@ export type FirstRunPlan = AgentProviderId | "other" | "free";
 const PLAN_PROVIDERS = ["codex", "claude", "antigravity"] as const satisfies readonly AgentProviderId[];
 const TYPED_PROVIDERS = AGENT_PROVIDERS.filter((provider) => provider !== "opencode" && provider !== "acp");
 export type OnboardingFocus = "daily" | "email" | "research" | "writing" | "coding";
-export const GOAL_IDS = ["week", "meals", "inbox", "shopping", "summary", "letter", "app"] as const;
+export const GOAL_IDS = ["week", "inbox", "shopping", "letter"] as const;
 export type GoalId = (typeof GOAL_IDS)[number];
 export type SetupOffer = "email" | "dictation";
 export type Experience = "new" | "familiar" | "expert";
@@ -59,12 +59,9 @@ export interface FirstRunAnswers {
 
 const goalFocus = {
   week: "daily",
-  meals: "daily",
   inbox: "email",
   shopping: "research",
-  summary: "research",
   letter: "writing",
-  app: "coding",
 } as const satisfies Record<GoalId, OnboardingFocus>;
 
 const typedFocus = [
@@ -88,12 +85,6 @@ export function firstRunGoals(t: AppTranslate) {
       starter: t("onboarding.chat.goals.week.starter"),
       example: t("onboarding.chat.goals.week.example"),
     },
-    meals: {
-      label: t("onboarding.chat.goals.meals.label"),
-      start: t("onboarding.chat.goals.meals.start"),
-      starter: t("onboarding.chat.goals.meals.starter"),
-      example: t("onboarding.chat.goals.meals.example"),
-    },
     inbox: {
       label: t("onboarding.chat.goals.inbox.label"),
       start: t("onboarding.chat.goals.inbox.start"),
@@ -106,23 +97,11 @@ export function firstRunGoals(t: AppTranslate) {
       starter: t("onboarding.chat.goals.shopping.starter"),
       example: t("onboarding.chat.goals.shopping.example"),
     },
-    summary: {
-      label: t("onboarding.chat.goals.summary.label"),
-      start: t("onboarding.chat.goals.summary.start"),
-      starter: t("onboarding.chat.goals.summary.starter"),
-      example: t("onboarding.chat.goals.summary.example"),
-    },
     letter: {
       label: t("onboarding.chat.goals.letter.label"),
       start: t("onboarding.chat.goals.letter.start"),
       starter: t("onboarding.chat.goals.letter.starter"),
       example: t("onboarding.chat.goals.letter.example"),
-    },
-    app: {
-      label: t("onboarding.chat.goals.app.label"),
-      start: t("onboarding.chat.goals.app.start"),
-      starter: t("onboarding.chat.goals.app.starter"),
-      example: t("onboarding.chat.goals.app.example"),
     },
   } as const satisfies Record<GoalId, { label: string; start: string; starter: string; example: string }>;
   return GOAL_IDS.map((id) => ({ id, focus: goalFocus[id], ...texts[id] }));
