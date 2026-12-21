@@ -238,8 +238,10 @@ layout as an iPad.
 - Phones use portrait except in the agent browser, its tabs, and its help. Those routes follow the
   system orientation. A landscape phone keeps the browser at full width without the chat pane.
   Tabs and Help use native form sheets in both orientations. In landscape they open from the
-  bottom at 70% height. Help has a close button because the iPhone can hide the grabber in
-  compact height. Tabs keeps the address field on the same screen when the phone rotates.
+  bottom at 70% height. Keep a visible way to dismiss Help in landscape. The iPhone can hide
+  the grabber in compact height. On Android, the native stack showed no grabber in the Pixel 9
+  Release test. Close replaces Back in the same header position. Back returns in portrait.
+  Tabs keeps the address field on the same screen when the phone rotates.
 - The iPad and Android displays with a smallest width of 600 dp or more can rotate across the app.
   The Android activity maps portrait requests to the display policy in
   `plugins/with-android-large-screen-rotation.js` and applies it again after a fold or unfold.
