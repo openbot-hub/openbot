@@ -39,6 +39,8 @@ const REDIRECTED_HTML_DRAFT = "r-e2e-draft-redirected-html";
 const LONG_REDIRECTED_DRAFT = "r-e2e-draft-redirected-long";
 const LONG_TARGETS = Array.from({ length: 7 }, (_, index) => `https://www.example.com/${"a".repeat(230)}/${index}`);
 const ENTITY_TARGET = "https://html.example.com/entity";
+const PUNCTUATED_DRAFT = "r-e2e-draft-redirected-punctuated";
+const PUNCTUATED_TARGETS = ["https://cjk.example.com/a", "https://quote.example.com/b", "https://paren.example.com/c"];
 const ORIGINAL_LINK = "https://www.example.com/release/demo/123";
 const BARE_DOMAIN_LINK = "http://example.org/release/demo/123";
 const HREF_LINK = "https://docs.example.net/guide";
@@ -176,6 +178,21 @@ const drafts = new Map<string, { messageId: string; payload: unknown; refuse?: b
             },
           },
         ],
+      },
+    },
+  ],
+  [
+    PUNCTUATED_DRAFT,
+    {
+      messageId: "m-redirected-punctuated",
+      payload: {
+        mimeType: "text/plain",
+        headers: [{ name: "To", value: "label@example.com" }],
+        body: {
+          data: b64(
+            `リンク：${wrapped(PUNCTUATED_TARGETS[0] ?? "")}。次へ\n“${wrapped(PUNCTUATED_TARGETS[1] ?? "")}”\n（${wrapped(PUNCTUATED_TARGETS[2] ?? "")}）`,
+          ),
+        },
       },
     },
   ],
@@ -636,6 +653,18 @@ try {
       late,
     );
     return { waiting: waiting.note, late: late.slice(0, 300) };
+  });
+
+  await step("changed links followed by full-width or curly punctuation are found", async () => {
+    const card = await showDraft(PUNCTUATED_DRAFT);
+    assert.deepEqual(card.draft.redirectedLinks, PUNCTUATED_TARGETS);
+    await press(card.id, card.spec, "cancel");
+    const note = agentAnswer(client.answers.get(card.id)).note ?? "";
+    assert.ok(
+      PUNCTUATED_TARGETS.every((target) => note.includes(target)),
+      note,
+    );
+    return card.draft.redirectedLinks;
   });
 
   await step("a draft with no changed links has no warning and no note", async () => {

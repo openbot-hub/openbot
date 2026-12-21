@@ -14,7 +14,8 @@ const PREVIEW_PART_LIMIT = 3_500;
 const REDIRECT_LIST_LIMIT = 5;
 const REDIRECT_LINK_SHOWN = 160;
 const REDIRECT_PREVIEW_RESERVE = 1_300;
-const GMAIL_REDIRECT_LINK = /https?:\/\/(?:www\.)?google\.com\/url\?[^\s"'<>]+/giu;
+const GMAIL_REDIRECT_LINK =
+  /https?:\/\/(?:www\.)?google\.com\/url\?[^\s"'<>\u00AB\u00BB\u2018-\u201F\u2026\u3000-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]+/giu;
 
 export interface GmailAccountToken {
   name: string;
