@@ -187,7 +187,7 @@ import {
   knownReservationFree,
   rememberReservationFree,
 } from "./hosted-absence-cache";
-import { CheckingLiveCredential } from "./live-credential";
+import { CheckingLiveCredential, noteLiveCheck } from "./live-credential";
 import { type MembershipTruth, membershipTruth } from "./membership-truth";
 import {
   clientReplicaD1,
@@ -6173,11 +6173,14 @@ export class RemoteControlPlane {
     answer: SourceHost,
     checkedAt: number,
   ): Effect.fn.Return<void, RemoteFailure, RemoteDependencies> {
-    if (answer.state === "unavailable") return yield* hostTruthUnavailable();
+    const live = yield* CheckingLiveCredential;
+    if (answer.state === "unavailable") {
+      if (live) return yield* this.#liveStoredCredential(hostId, provided);
+      return yield* hostTruthUnavailable();
+    }
     if (answer.state !== "valid" || !machineTokenMatches(answer.host, provided)) {
-      if (answer.state === "valid" && answer.recalled && (yield* CheckingLiveCredential)) {
-        return yield* hostTruthUnavailable();
-      }
+      if (answer.state === "valid" && answer.recalled && live)
+        return yield* this.#liveStoredCredential(hostId, provided);
       return yield* new RemoteControlPlaneError(401, "host_unauthorized", "The host credential is invalid.");
     }
     if (answer.recalled) return;
@@ -6188,6 +6191,20 @@ export class RemoteControlPlane {
     const kept = hostTruth.keepCredential(hostId, provided, checkedAt);
     if (dependencies.schedule) dependencies.schedule(kept);
     else yield* kept;
+  });
+
+  readonly #liveStoredCredential = Effect.fn("RemoteControlPlane.liveStoredCredential")(function* (
+    this: RemoteControlPlane,
+    hostId: string,
+    provided: string,
+  ): Effect.fn.Return<void, RemoteFailure, RemoteDependencies> {
+    yield* noteLiveCheck("database");
+    const stored = (reads: RemoteReads) => this.#host(hostId, reads).pipe(Effect.orElseSucceed(() => undefined));
+    const replica = yield* stored("replica");
+    const host = replica && machineTokenMatches(replica, provided) ? replica : yield* stored("primary");
+    if (host && machineTokenMatches(host, provided)) return;
+    yield* noteLiveCheck(host === undefined ? "failed" : "unmatched");
+    return yield* hostTruthUnavailable();
   });
 
   readonly #assertHostHash = Effect.fn("RemoteControlPlane.assertHostHash")(
