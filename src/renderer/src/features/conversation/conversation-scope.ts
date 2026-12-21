@@ -1200,6 +1200,29 @@ export function createConversationViewScope(props: ConversationProps) {
   const [conversationWidth, setConversationWidth] = createSignal(0);
   const narrowSidePanel = () => sidePanelOpen() && sidePanelCoversChat(conversationWidth());
   const sidePanelMaximized = () => sidePanelOpen() && sidePanel().maximized;
+  const startNewMainChat = createMemo(() => {
+    const start = props.onClearAgentContext;
+    if (!start) return undefined;
+    return async () => {
+      const agentId = props.agent?.id;
+      const serverId = props.server?.id;
+      const fromSideThread = sideThreadOpen();
+      await start();
+      if (!fromSideThread || !agentId) return;
+      const { t } = currentText();
+      actionToast.success(t("conversation.newChat.mainChatStarted"), {
+        id: "agent-main-chat-new-chat",
+        action: {
+          label: t("conversation.header.mainChat"),
+          onClick: () => {
+            if (props.server?.id !== serverId) return;
+            props.onSelectAgent(agentId, MAIN_THREAD_ID);
+            if (narrowSidePanel() || sidePanelMaximized()) closeSidePanel();
+          },
+        },
+      });
+    };
+  });
   const activeSearch = () => (sideThreadOpen() ? threadSearch : search);
   const activeSearchOpen = () => (sideThreadOpen() ? threadSearchOpen() : chatSearchOpen());
   const threadQueue = createThreadQueue({
@@ -3277,6 +3300,7 @@ export function createConversationViewScope(props: ConversationProps) {
     sidePanelOpen,
     sidePanelMaximized,
     narrowSidePanel,
+    startNewMainChat,
     setSidePanelMaximized,
     openSidePanelPane,
     selectedMeet,
