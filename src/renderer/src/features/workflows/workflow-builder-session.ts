@@ -296,8 +296,11 @@ export function createWorkflowBuilderSession(options: {
     const provider = state.runtime?.provider;
     const rows = options.status().providers ?? [];
     if (state.sending || !rows.some((row) => row.id === provider && row.off === true)) return null;
+    const models = options.models();
     return rows
-      .filter((row) => row.off !== true && row.state === "available")
+      .filter(
+        (row) => row.off !== true && row.state === "available" && models.some((model) => model.provider === row.id),
+      )
       .map((row) => row.id)
       .join(",");
   });
