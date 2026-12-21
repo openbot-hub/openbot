@@ -555,7 +555,10 @@ function safeFileName(name: string): string {
 
 interface PendingSave {
   claims: symbol[];
+  choices: number;
   reservedEmptyFile: boolean;
+  written: boolean;
+  replaced: { choice: number; bytes: Uint8Array } | null;
 }
 
 const pendingSaves = new Map<string, PendingSave>();
@@ -568,26 +571,44 @@ const isEmptyFile = (filePath: string) =>
 
 async function saveDownloadTo(filePath: string, download: () => Promise<Uint8Array | null>): Promise<void> {
   const claim = Symbol(filePath);
-  const pending = pendingSaves.get(filePath) ?? { claims: [], reservedEmptyFile: false };
+  const pending = pendingSaves.get(filePath) ?? {
+    claims: [],
+    choices: 0,
+    reservedEmptyFile: false,
+    written: false,
+    replaced: null,
+  };
   pendingSaves.set(filePath, pending);
   pending.claims.push(claim);
+  const choice = ++pending.choices;
   if (pending.claims.length === 1) {
     pending.reservedEmptyFile = await writeFile(filePath, new Uint8Array(), { mode: 0o600, flag: "wx" }).then(
       () => true,
       () => false,
     );
   }
+  const finish = () => {
+    pending.claims = [];
+    if (pendingSaves.get(filePath) === pending) pendingSaves.delete(filePath);
+  };
   const settle = async (bytes: Uint8Array | null) => {
-    const chosenLast = pending.claims.at(-1) === claim;
-    pending.claims = chosenLast && bytes ? [] : pending.claims.filter((other) => other !== claim);
-    if (pending.claims.length === 0 && pendingSaves.get(filePath) === pending) pendingSaves.delete(filePath);
-    if (chosenLast && bytes) {
+    if (pending.written) return;
+    if (bytes && pending.claims.at(-1) === claim) {
+      pending.written = true;
+      finish();
       await writeFile(filePath, bytes, { mode: 0o600 });
       return;
     }
-    if (pending.claims.length === 0 && pending.reservedEmptyFile && (await isEmptyFile(filePath))) {
-      await rm(filePath, { force: true });
+    pending.claims = pending.claims.filter((other) => other !== claim);
+    if (bytes && (pending.replaced?.choice ?? 0) < choice) pending.replaced = { choice, bytes };
+    if (pending.claims.length > 0) return;
+    finish();
+    if (pending.replaced) {
+      pending.written = true;
+      await writeFile(filePath, pending.replaced.bytes, { mode: 0o600 });
+      return;
     }
+    if (pending.reservedEmptyFile && (await isEmptyFile(filePath))) await rm(filePath, { force: true });
   };
   const bytes = await download().catch(async (error: unknown) => {
     await settle(null);
