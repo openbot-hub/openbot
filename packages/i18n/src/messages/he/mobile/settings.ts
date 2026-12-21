@@ -698,8 +698,19 @@ export const messages = {
   "mobile.settings.assistant.selected": "OpenBot הוא עוזר ברירת המחדל שלך.",
   "mobile.settings.assistant.choose": "באפליקציות ברירת המחדל יש לבחור באפליקציית העוזר הדיגיטלי ואז ב-OpenBot.",
   "mobile.settings.assistant.voice": "הפעלה אוטומטית של שיחה קולית",
-  "mobile.settings.assistant.detail":
-    "כפתור העוזר או המחווה פותחים את הצ׳אט. אפשר להפעיל אפשרות זו כדי להדליק גם את המיקרופון.",
+  "mobile.settings.assistant.panel": "הצגה מעל אפליקציות אחרות",
+  "mobile.settings.assistant.screen": "הצעת צילום מסך",
+  "mobile.settings.assistant.screenDetail":
+    "כשהאפשרות מופעלת, Android יכול להעביר ל־OpenBot צילום מסך ונתוני אפליקציה בכל פתיחה של החלונית. OpenBot מתעלם מנתוני האפליקציה. רק צילומים שצירפת ושלחת יגיעו לסוכן.",
+  "mobile.settings.assistant.direct": "לחצן העוזר או המחווה שלו פותחים את הצ׳אט ב־OpenBot.",
+  "mobile.settings.assistant.attach": "צירוף צילום מסך",
+  "mobile.settings.assistant.askScreen": "שאלה על המסך הזה",
+  "mobile.settings.assistant.screenshot": "צילום מסך",
+  "mobile.settings.assistant.ready": "מוכן לשליחה",
+  "mobile.settings.assistant.followUp": "שאלת המשך",
+  "mobile.settings.assistant.screenUnavailable":
+    "אין צילום מסך זמין. יש לבדוק את הגישה למסך בהגדרות העוזר של Android. חלק מהאפליקציות חוסמות צילומי מסך.",
+  "mobile.settings.assistant.detail": "הפעלת אפשרות זו תפעיל את המיקרופון בעת שימוש בלחצן העוזר או במחווה שלו.",
   "mobile.settings.assistant.chatOnly":
     "Android פותח רק את הצ׳אט. להפעלת שיחה קולית יש לבחור בעוזר אחר ואז שוב ב-OpenBot.",
   "mobile.settings.shortcuts.setup": "Siri וכפתור הפעולה",

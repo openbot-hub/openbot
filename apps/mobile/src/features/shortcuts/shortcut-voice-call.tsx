@@ -20,6 +20,7 @@ import {
 import { useVoiceSettings } from "@/features/voice/model/voice-settings";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { showsOnline } from "@/features/workspace/model/server-status";
+import { useAppActive } from "@/shared/lib/use-app-active";
 import { type ShortcutVoiceCallRequest, useShortcutVoiceCall } from "./model/shortcut-voice-request";
 import {
   logShortcutVoice,
@@ -66,8 +67,8 @@ function startFromIntent({ agentId, serverId }: ShortcutVoiceRequest): Promise<S
   return placeRequest(agentId, serverId, background, BACKGROUND_READY_LIMIT_MS);
 }
 
-export function startShortcutVoiceCall(agentId: string, serverId: string): void {
-  const background = AppState.currentState !== "active" && voiceCallRunsInBackground;
+export function startShortcutVoiceCall(agentId: string, serverId: string, liveActivityStarted = false): void {
+  const background = liveActivityStarted && AppState.currentState !== "active" && voiceCallRunsInBackground;
   const placed = placeRequest(agentId, serverId, background, LAUNCH_READY_LIMIT_MS);
   const own = sequence;
   void placed.then((answer) => {
@@ -217,6 +218,7 @@ function PendingVoiceCall({
   const { agentId, serverId } = request;
   const openChatRef = useRef(openChat);
   openChatRef.current = openChat;
+  const active = useAppActive();
   const agentLoaded = useMobileWorkspaceSelector((current) =>
     current.agents.some((agent) => agent.id === agentId && agent.serverId === serverId),
   );
@@ -225,7 +227,7 @@ function PendingVoiceCall({
   );
   const { known: accessKnown, viewOnly } = useAgentAccess(serverId, agentId);
   const { ready: voiceReady, gptLive, phoneVoice } = useVoiceChoice(serverId);
-  const ready = agentLoaded && online && accessKnown && voiceReady;
+  const ready = active && agentLoaded && online && accessKnown && voiceReady;
 
   useEffect(() => {
     request.answer("started");

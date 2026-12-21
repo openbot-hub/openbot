@@ -709,8 +709,20 @@ export const messages = {
   "mobile.settings.assistant.choose":
     "Varsayılan uygulamalar bölümünde Dijital asistan uygulaması’nı, ardından OpenBot’u seçin.",
   "mobile.settings.assistant.voice": "Sesli sohbeti otomatik başlat",
+  "mobile.settings.assistant.panel": "Diğer uygulamaların üzerinde göster",
+  "mobile.settings.assistant.screen": "Ekran görüntüsü öner",
+  "mobile.settings.assistant.screenDetail":
+    "Bu seçenek açıkken paneli her açtığınızda Android, OpenBot’a ekran görüntüsü ve uygulama verileri verebilir. OpenBot uygulama verilerini yok sayar. Yalnızca ekleyip gönderdiğiniz görüntüler asistana iletilir.",
+  "mobile.settings.assistant.direct": "Asistan düğmesi veya hareketi OpenBot’ta sohbeti açar.",
+  "mobile.settings.assistant.attach": "Ekran görüntüsü ekle",
+  "mobile.settings.assistant.askScreen": "Bu ekranı sor",
+  "mobile.settings.assistant.screenshot": "Ekran görüntüsü",
+  "mobile.settings.assistant.ready": "Gönderilmeye hazır",
+  "mobile.settings.assistant.followUp": "Devamını sor",
+  "mobile.settings.assistant.screenUnavailable":
+    "Ekran görüntüsü yok. Android asistan ayarlarında ekran erişimini kontrol edin. Bazı uygulamalar ekran görüntülerini engeller.",
   "mobile.settings.assistant.detail":
-    "Asistan düğmesi veya hareketi sohbeti açar. Mikrofonu da açmak için bu seçeneği etkinleştirin.",
+    "Asistan düğmesini veya hareketini kullandığınızda mikrofonu açmak için bu seçeneği etkinleştirin.",
   "mobile.settings.assistant.chatOnly":
     "Android yalnızca sohbeti açar. Sesli sohbet için başka bir asistanı, ardından tekrar OpenBot’u seçin.",
   "mobile.settings.shortcuts.setup": "Siri ve Eylem Düğmesi",

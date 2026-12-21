@@ -727,8 +727,20 @@ export const messages = {
   "mobile.settings.assistant.choose":
     "Wähle unter Standard-Apps die App für den digitalen Assistenten und dann OpenBot.",
   "mobile.settings.assistant.voice": "Sprachchat automatisch starten",
+  "mobile.settings.assistant.panel": "Über anderen Apps anzeigen",
+  "mobile.settings.assistant.screen": "Screenshot anbieten",
+  "mobile.settings.assistant.screenDetail":
+    "Wenn diese Option aktiviert ist, kann Android beim Öffnen des Fensters einen Screenshot und App-Daten an OpenBot übergeben. OpenBot ignoriert die App-Daten. Nur Screenshots, die du anhängst und sendest, gehen an den Agenten.",
+  "mobile.settings.assistant.direct": "Die Assistenztaste oder -geste öffnet den Chat in OpenBot.",
+  "mobile.settings.assistant.attach": "Screenshot anhängen",
+  "mobile.settings.assistant.askScreen": "Zum Bildschirm fragen",
+  "mobile.settings.assistant.screenshot": "Screenshot",
+  "mobile.settings.assistant.ready": "Bereit zum Senden",
+  "mobile.settings.assistant.followUp": "Weiterfragen",
+  "mobile.settings.assistant.screenUnavailable":
+    "Kein Screenshot verfügbar. Prüfe den Bildschirmzugriff in den Android-Assistenzeinstellungen. Manche Apps blockieren Screenshots.",
   "mobile.settings.assistant.detail":
-    "Die Assistententaste oder -geste öffnet den Chat. Aktiviere diese Option, um auch das Mikrofon einzuschalten.",
+    "Aktiviere diese Option, um das Mikrofon mit der Assistenztaste oder -geste einzuschalten.",
   "mobile.settings.assistant.chatOnly":
     "Android öffnet nur den Chat. Wähle für den Sprachchat erst einen anderen Assistenten und dann wieder OpenBot.",
   "mobile.settings.shortcuts.setup": "Siri und Aktionstaste",

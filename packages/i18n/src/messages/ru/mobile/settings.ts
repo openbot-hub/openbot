@@ -752,8 +752,19 @@ export const messages = {
   "mobile.settings.assistant.choose":
     "В разделе «Приложения по умолчанию» выберите «Цифровой помощник», затем OpenBot.",
   "mobile.settings.assistant.voice": "Автозапуск голосового режима",
-  "mobile.settings.assistant.detail":
-    "Кнопка или жест вызова помощника открывает чат. Включите эту настройку, чтобы также включать микрофон.",
+  "mobile.settings.assistant.panel": "Поверх других приложений",
+  "mobile.settings.assistant.screen": "Предлагать снимок экрана",
+  "mobile.settings.assistant.screenDetail":
+    "Если включить эту настройку, Android сможет передавать OpenBot снимок экрана и данные приложения при каждом открытии панели. OpenBot игнорирует данные приложения. Агент получит только те снимки, которые вы прикрепите и отправите.",
+  "mobile.settings.assistant.direct": "Кнопка или жест ассистента открывает чат в OpenBot.",
+  "mobile.settings.assistant.attach": "Прикрепить снимок экрана",
+  "mobile.settings.assistant.askScreen": "Спросить об экране",
+  "mobile.settings.assistant.screenshot": "Снимок экрана",
+  "mobile.settings.assistant.ready": "Готов к отправке",
+  "mobile.settings.assistant.followUp": "Задайте ещё вопрос",
+  "mobile.settings.assistant.screenUnavailable":
+    "Снимок недоступен. Проверьте доступ к экрану в настройках ассистента Android. Некоторые приложения запрещают снимки экрана.",
+  "mobile.settings.assistant.detail": "Включите, чтобы кнопка или жест ассистента включали микрофон.",
   "mobile.settings.assistant.chatOnly":
     "Android открывает только чат. Для голосового режима выберите другого помощника, а затем снова OpenBot.",
   "mobile.settings.shortcuts.setup": "Siri и кнопка действия",

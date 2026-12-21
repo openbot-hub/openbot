@@ -616,8 +616,19 @@ export const messages = {
   "mobile.settings.assistant.selected": "OpenBot is je standaardassistent.",
   "mobile.settings.assistant.choose": "Kies bij Standaard-apps de app voor de digitale assistent en daarna OpenBot.",
   "mobile.settings.assistant.voice": "Spraak automatisch starten",
-  "mobile.settings.assistant.detail":
-    "De knop of het gebaar voor de assistent opent de chat. Schakel dit in om ook de microfoon aan te zetten.",
+  "mobile.settings.assistant.panel": "Boven andere apps tonen",
+  "mobile.settings.assistant.screen": "Schermafbeelding aanbieden",
+  "mobile.settings.assistant.screenDetail":
+    "Als dit aanstaat, kan Android bij het openen van het paneel een schermafbeelding en appgegevens aan OpenBot geven. OpenBot negeert de appgegevens. De agent ontvangt alleen schermafbeeldingen die je toevoegt en verstuurt.",
+  "mobile.settings.assistant.direct": "De assistentknop of het gebaar opent de chat in OpenBot.",
+  "mobile.settings.assistant.attach": "Schermafbeelding toevoegen",
+  "mobile.settings.assistant.askScreen": "Vraag over dit scherm",
+  "mobile.settings.assistant.screenshot": "Schermafbeelding",
+  "mobile.settings.assistant.ready": "Klaar om te versturen",
+  "mobile.settings.assistant.followUp": "Stel een vervolgvraag",
+  "mobile.settings.assistant.screenUnavailable":
+    "Geen schermafbeelding beschikbaar. Controleer de schermtoegang in de assistentinstellingen van Android. Sommige apps blokkeren schermafbeeldingen.",
+  "mobile.settings.assistant.detail": "Zet dit aan om de microfoon te starten met de assistentknop of het gebaar.",
   "mobile.settings.assistant.chatOnly":
     "Android opent alleen de chat. Kies een andere assistent en daarna weer OpenBot om spraak in te schakelen.",
   "mobile.settings.shortcuts.setup": "Siri en actieknop",

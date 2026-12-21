@@ -9,3 +9,8 @@ version = '1.0.0'
 android {
   namespace "run.openbot.shortcuts"
 }
+
+dependencies {
+  implementation 'com.facebook.react:react-android'
+  implementation project(':car-play')
+}

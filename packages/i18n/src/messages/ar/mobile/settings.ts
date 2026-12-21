@@ -742,8 +742,19 @@ export const messages = {
   "mobile.settings.assistant.selected": "OpenBot هو مساعدك التلقائي.",
   "mobile.settings.assistant.choose": "في التطبيقات التلقائية، اختر تطبيق المساعد الرقمي ثم OpenBot.",
   "mobile.settings.assistant.voice": "بدء المحادثة الصوتية تلقائيًا",
-  "mobile.settings.assistant.detail":
-    "استخدم زر المساعد أو الإيماءة لفتح المحادثة. فعّل هذا الخيار لتشغيل الميكروفون أيضًا.",
+  "mobile.settings.assistant.panel": "العرض فوق التطبيقات الأخرى",
+  "mobile.settings.assistant.screen": "اقتراح لقطة شاشة",
+  "mobile.settings.assistant.screenDetail":
+    "عند التفعيل، يمكن أن يزوّد Android تطبيق OpenBot بلقطة شاشة وبيانات التطبيق كلما فتحت اللوحة. يتجاهل OpenBot بيانات التطبيق. لا يتلقى الوكيل إلا اللقطات التي ترفقها وترسلها.",
+  "mobile.settings.assistant.direct": "يفتح زر المساعد أو إيماءته المحادثة في OpenBot.",
+  "mobile.settings.assistant.attach": "إرفاق لقطة شاشة",
+  "mobile.settings.assistant.askScreen": "اسأل عن هذه الشاشة",
+  "mobile.settings.assistant.screenshot": "لقطة شاشة",
+  "mobile.settings.assistant.ready": "جاهزة للإرسال",
+  "mobile.settings.assistant.followUp": "اطرح سؤالاً آخر",
+  "mobile.settings.assistant.screenUnavailable":
+    "لا تتوفر لقطة شاشة. تحقق من إذن الوصول إلى الشاشة في إعدادات مساعد Android. تمنع بعض التطبيقات لقطات الشاشة.",
+  "mobile.settings.assistant.detail": "فعّل هذا الخيار لتشغيل الميكروفون عند استخدام زر المساعد أو إيماءته.",
   "mobile.settings.assistant.chatOnly":
     "يفتح Android المحادثة فقط. لتفعيل الصوت، اختر مساعدًا آخر ثم اختر OpenBot مرة أخرى.",
   "mobile.settings.shortcuts.setup": "Siri وزر الإجراءات",

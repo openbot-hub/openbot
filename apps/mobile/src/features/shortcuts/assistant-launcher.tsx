@@ -17,7 +17,10 @@ const CONNECT_LIMIT_MS = 12_000;
 
 export function AssistantLauncher({ openChat }: { openChat: OpenChat }) {
   const [request, setRequest] = useState<AssistantRequest | null>(null);
-  useEffect(() => assistantNavigation.setNavigator(setRequest), []);
+  useEffect(() => {
+    if (assistant?.panelVisible?.()) return;
+    return assistantNavigation.setNavigator(setRequest);
+  }, []);
   if (!request) return null;
   return <PendingAssistant request={request} openChat={openChat} clear={setRequest} />;
 }

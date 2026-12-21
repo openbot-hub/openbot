@@ -111,7 +111,12 @@ function decodeOpenTarget(payload: string): ShortcutOpenTarget | null {
     return { screen: "chat", agentId: value.agentId, draft };
   }
   if (value.screen === "voice" && isString(value.agentId) && isString(value.serverId))
-    return { screen: "voice", agentId: value.agentId, serverId: value.serverId };
+    return {
+      screen: "voice",
+      agentId: value.agentId,
+      serverId: value.serverId,
+      background: value.activity === "started",
+    };
   return { screen: value.screen === "settings" ? "settings" : "home" };
 }
 
@@ -180,7 +185,7 @@ export function installShortcuts(): void {
   native.addListener("onShortcutOpen", ({ payload }) => {
     const target = decodeOpenTarget(payload);
     if (target?.screen === "voice") {
-      logVoiceLaunch(payload);
+      if (target.background) logVoiceLaunch(payload);
       noteVoiceRequest();
     }
     opener.receive(target);

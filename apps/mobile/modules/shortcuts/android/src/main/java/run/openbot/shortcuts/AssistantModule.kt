@@ -39,6 +39,25 @@ class AssistantModule : Module() {
       appContext.currentActivity?.let { AssistantGesture.take(it, id) } ?: false
     }
 
+    Function("panelVisible") { AssistantPanelActivity.current() != null }
+    Function("panelActive") { id: String -> AssistantPanelActivity.current()?.owns(id) == true }
+    Function("preferences") {
+      val prefs = appContext.reactContext?.assistantSettings
+      mapOf("panel" to (prefs?.getBoolean(PANEL, true) ?: true),
+        "screenshot" to (prefs?.getBoolean(SCREENSHOT, false) ?: false))
+    }
+    Function("configure") { panel: Boolean, screenshot: Boolean ->
+      if (!panel || !screenshot) AssistantPanelActivity.current()?.discardScreenshot()
+      appContext.reactContext?.assistantSettings?.edit()
+        ?.putBoolean(PANEL, panel)?.putBoolean(SCREENSHOT, panel && screenshot)?.apply()
+    }
+    AsyncFunction("screenshot") { id: String -> AssistantPanelActivity.current()?.screenshot(id) }
+    AsyncFunction("closePanel") { id: String, open: Boolean ->
+      AssistantPanelActivity.current()?.let { activity ->
+        if (activity.owns(id)) activity.dismissPanel(open)
+      }
+    }.runOnQueue(Queues.MAIN)
+
     OnStartObserving {
       synchronized(this@AssistantModule) { observing = true }
       receive(appContext.currentActivity?.intent)

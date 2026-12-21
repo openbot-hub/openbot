@@ -707,8 +707,19 @@ export const messages = {
   "mobile.settings.assistant.choose":
     "「デフォルトのアプリ」で「デジタル アシスタント アプリ」を選び、OpenBot を選択します。",
   "mobile.settings.assistant.voice": "音声会話を自動で開始",
-  "mobile.settings.assistant.detail":
-    "アシスタントのボタンやジェスチャーでチャットが開きます。オンにするとマイクも起動します。",
+  "mobile.settings.assistant.panel": "他のアプリの上に表示",
+  "mobile.settings.assistant.screen": "スクリーンショットを提案",
+  "mobile.settings.assistant.screenDetail":
+    "オンにすると、パネルを開くたびに Android が OpenBot にスクリーンショットとアプリデータを提供できるようになります。OpenBot はアプリデータを無視します。エージェントに届くのは、添付して送信した画像だけです。",
+  "mobile.settings.assistant.direct": "アシスタントのボタンまたはジェスチャーで OpenBot のチャットが開きます。",
+  "mobile.settings.assistant.attach": "スクリーンショットを添付",
+  "mobile.settings.assistant.askScreen": "この画面について質問",
+  "mobile.settings.assistant.screenshot": "スクリーンショット",
+  "mobile.settings.assistant.ready": "送信できます",
+  "mobile.settings.assistant.followUp": "続けて質問",
+  "mobile.settings.assistant.screenUnavailable":
+    "スクリーンショットがありません。Android のアシスタント設定で画面へのアクセスを確認してください。撮影を禁止しているアプリもあります。",
+  "mobile.settings.assistant.detail": "オンにすると、アシスタントのボタンまたはジェスチャーでマイクが起動します。",
   "mobile.settings.assistant.chatOnly":
     "Android ではチャットのみが開きます。音声を有効にするには別のアシスタントを選び、再度 OpenBot を選択してください。",
   "mobile.settings.shortcuts.setup": "Siri とアクションボタン",

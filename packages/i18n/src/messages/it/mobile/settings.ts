@@ -717,8 +717,20 @@ export const messages = {
   "mobile.settings.assistant.selected": "OpenBot è il tuo assistente predefinito.",
   "mobile.settings.assistant.choose": "In App predefinite, scegli App assistente digitale, poi OpenBot.",
   "mobile.settings.assistant.voice": "Avvia la voce automaticamente",
+  "mobile.settings.assistant.panel": "Mostra sopra le altre app",
+  "mobile.settings.assistant.screen": "Proponi uno screenshot",
+  "mobile.settings.assistant.screenDetail":
+    "Se attivi questa opzione, Android può fornire a OpenBot uno screenshot e i dati dell’app ogni volta che apri il pannello. OpenBot ignora i dati dell’app. L’agente riceve solo gli screenshot che alleghi e invii.",
+  "mobile.settings.assistant.direct": "Il pulsante o il gesto dell’assistente apre la chat in OpenBot.",
+  "mobile.settings.assistant.attach": "Allega screenshot",
+  "mobile.settings.assistant.askScreen": "Chiedi della schermata",
+  "mobile.settings.assistant.screenshot": "Screenshot",
+  "mobile.settings.assistant.ready": "Pronto per l’invio",
+  "mobile.settings.assistant.followUp": "Fai un’altra domanda",
+  "mobile.settings.assistant.screenUnavailable":
+    "Nessuno screenshot disponibile. Controlla l’accesso allo schermo nelle impostazioni dell’assistente Android. Alcune app bloccano gli screenshot.",
   "mobile.settings.assistant.detail":
-    "Il tasto o il gesto dell’assistente apre la chat. Attiva questa opzione per accendere anche il microfono.",
+    "Attiva questa opzione per accendere il microfono con il pulsante o il gesto dell’assistente.",
   "mobile.settings.assistant.chatOnly":
     "Android apre solo la chat. Per attivare la voce, scegli un altro assistente e poi di nuovo OpenBot.",
   "mobile.settings.shortcuts.setup": "Siri e tasto Azione",

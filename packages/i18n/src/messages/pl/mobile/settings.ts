@@ -752,8 +752,19 @@ export const messages = {
   "mobile.settings.assistant.choose":
     "W sekcji Aplikacje domyślne wybierz Aplikacja asystenta cyfrowego, a następnie OpenBot.",
   "mobile.settings.assistant.voice": "Automatycznie włączaj tryb głosowy",
-  "mobile.settings.assistant.detail":
-    "Przycisk lub gest asystenta otwiera czat. Włącz tę opcję, aby uruchomić też mikrofon.",
+  "mobile.settings.assistant.panel": "Pokazuj nad innymi aplikacjami",
+  "mobile.settings.assistant.screen": "Proponuj zrzut ekranu",
+  "mobile.settings.assistant.screenDetail":
+    "Gdy ta opcja jest włączona, Android może przekazać aplikacji OpenBot zrzut ekranu i dane aplikacji przy każdym otwarciu panelu. OpenBot ignoruje dane aplikacji. Agent otrzyma tylko te zrzuty, które dołączysz i wyślesz.",
+  "mobile.settings.assistant.direct": "Przycisk lub gest asystenta otwiera czat w OpenBocie.",
+  "mobile.settings.assistant.attach": "Dołącz zrzut ekranu",
+  "mobile.settings.assistant.askScreen": "Zapytaj o ten ekran",
+  "mobile.settings.assistant.screenshot": "Zrzut ekranu",
+  "mobile.settings.assistant.ready": "Gotowy do wysłania",
+  "mobile.settings.assistant.followUp": "Dopytaj",
+  "mobile.settings.assistant.screenUnavailable":
+    "Zrzut ekranu jest niedostępny. Sprawdź dostęp do ekranu w ustawieniach asystenta w Androidzie. Niektóre aplikacje blokują zrzuty ekranu.",
+  "mobile.settings.assistant.detail": "Włącz tę opcję, aby uruchamiać mikrofon przyciskiem lub gestem asystenta.",
   "mobile.settings.assistant.chatOnly":
     "Android otwiera tylko czat. Aby włączyć tryb głosowy, wybierz innego asystenta, a potem ponownie OpenBot.",
   "mobile.settings.shortcuts.setup": "Siri i przycisk czynności",

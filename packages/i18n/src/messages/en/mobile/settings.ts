@@ -799,8 +799,20 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.assistant.selected": "OpenBot is your default assistant.",
   "mobile.settings.assistant.choose": "In Default apps, select Digital assistant app, then OpenBot.",
   "mobile.settings.assistant.voice": "Start voice automatically",
+  "mobile.settings.assistant.panel": "Show over other apps",
+  "mobile.settings.assistant.screen": "Offer a screenshot",
+  "mobile.settings.assistant.screenDetail":
+    "If enabled, Android can give OpenBot a screenshot and app data each time you open the panel. OpenBot ignores the app data. Only screenshots you attach and send go to the agent.",
+  "mobile.settings.assistant.direct": "The assistant button or gesture opens the chat in OpenBot.",
+  "mobile.settings.assistant.attach": "Attach screenshot",
+  "mobile.settings.assistant.askScreen": "Ask about this screen",
+  "mobile.settings.assistant.screenshot": "Screenshot",
+  "mobile.settings.assistant.ready": "Ready to send",
+  "mobile.settings.assistant.followUp": "Ask a follow-up",
+  "mobile.settings.assistant.screenUnavailable":
+    "No screenshot is available. Check screen access in Android assistant settings. Some apps block screenshots.",
   "mobile.settings.assistant.detail":
-    "Use the assistant button or gesture to open the chat. Turn this on to start the microphone too.",
+    "Turn this on to start the microphone when you use the assistant button or gesture.",
   "mobile.settings.assistant.chatOnly":
     "Android opens the chat only. To enable voice, select another assistant, then select OpenBot again.",
   "mobile.settings.shortcuts.setup": "Siri and the Action Button",

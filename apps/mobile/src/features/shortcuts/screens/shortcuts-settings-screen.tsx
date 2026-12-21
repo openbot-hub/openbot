@@ -85,6 +85,7 @@ function AssistantSettings({ device }: { device: NonNullable<typeof assistant> }
   const saving = useShortcutAgent((state) => state.saving);
   const failed = useShortcutAgent((state) => state.failed);
   const [status, setStatus] = useState(() => device.status());
+  const [preferences, setPreferences] = useState(() => device.preferences?.());
   const selected = status !== "other";
   const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
 
@@ -112,6 +113,38 @@ function AssistantSettings({ device }: { device: NonNullable<typeof assistant> }
           </Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>
+      {preferences && status === "active" ? (
+        <SettingsSection
+          footer={t(preferences.panel ? "mobile.settings.assistant.screenDetail" : "mobile.settings.assistant.direct")}
+        >
+          <SettingsRow>
+            <SettingsSwitch
+              label={t("mobile.settings.assistant.panel")}
+              dark={theme === "dark"}
+              disabled={false}
+              value={preferences.panel}
+              onValueChange={(panel) => {
+                device.configure(panel, false);
+                setPreferences(device.preferences());
+              }}
+            />
+          </SettingsRow>
+          {preferences.panel ? (
+            <SettingsRow>
+              <SettingsSwitch
+                label={t("mobile.settings.assistant.screen")}
+                dark={theme === "dark"}
+                disabled={false}
+                value={preferences.screenshot}
+                onValueChange={(screen) => {
+                  device.configure(true, screen);
+                  setPreferences(device.preferences());
+                }}
+              />
+            </SettingsRow>
+          ) : null}
+        </SettingsSection>
+      ) : null}
       <SettingsSection
         footer={
           failed

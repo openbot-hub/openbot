@@ -690,8 +690,19 @@ export const messages = {
   "mobile.settings.assistant.selected": "OpenBot이 기본 어시스턴트입니다.",
   "mobile.settings.assistant.choose": "기본 앱에서 디지털 어시스턴트 앱을 선택한 후 OpenBot을 선택하세요.",
   "mobile.settings.assistant.voice": "음성 대화 자동 시작",
-  "mobile.settings.assistant.detail":
-    "어시스턴트 버튼이나 동작으로 채팅을 엽니다. 이 옵션을 켜면 마이크도 함께 켜집니다.",
+  "mobile.settings.assistant.panel": "다른 앱 위에 표시",
+  "mobile.settings.assistant.screen": "스크린샷 제안",
+  "mobile.settings.assistant.screenDetail":
+    "이 옵션을 켜면 패널을 열 때마다 Android가 OpenBot에 스크린샷과 앱 데이터를 제공할 수 있습니다. OpenBot은 앱 데이터를 무시합니다. 직접 첨부하여 보낸 스크린샷만 에이전트에게 전달됩니다.",
+  "mobile.settings.assistant.direct": "어시스턴트 버튼이나 동작으로 OpenBot에서 채팅을 엽니다.",
+  "mobile.settings.assistant.attach": "스크린샷 첨부",
+  "mobile.settings.assistant.askScreen": "이 화면에 대해 질문",
+  "mobile.settings.assistant.screenshot": "스크린샷",
+  "mobile.settings.assistant.ready": "전송 준비 완료",
+  "mobile.settings.assistant.followUp": "이어서 질문하기",
+  "mobile.settings.assistant.screenUnavailable":
+    "스크린샷을 사용할 수 없습니다. Android 어시스턴트 설정에서 화면 접근 권한을 확인하세요. 일부 앱은 스크린샷을 차단합니다.",
+  "mobile.settings.assistant.detail": "어시스턴트 버튼이나 동작을 사용할 때 마이크를 켜려면 이 옵션을 켜세요.",
   "mobile.settings.assistant.chatOnly":
     "Android에서 채팅만 열립니다. 음성을 사용하려면 다른 어시스턴트를 선택한 다음 OpenBot을 다시 선택하세요.",
   "mobile.settings.shortcuts.setup": "Siri 및 동작 버튼",

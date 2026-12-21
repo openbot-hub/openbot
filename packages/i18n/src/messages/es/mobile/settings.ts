@@ -728,8 +728,20 @@ export const messages = {
   "mobile.settings.assistant.choose":
     "En Aplicaciones predeterminadas, elige Aplicación de asistente digital y luego OpenBot.",
   "mobile.settings.assistant.voice": "Iniciar voz automáticamente",
+  "mobile.settings.assistant.panel": "Mostrar sobre otras apps",
+  "mobile.settings.assistant.screen": "Ofrecer una captura de pantalla",
+  "mobile.settings.assistant.screenDetail":
+    "Si activas esta opción, Android puede dar a OpenBot una captura y datos de la app cada vez que abras el panel. OpenBot ignora esos datos. El agente solo recibe las capturas que adjuntes y envíes.",
+  "mobile.settings.assistant.direct": "El botón o el gesto del asistente abre el chat en OpenBot.",
+  "mobile.settings.assistant.attach": "Adjuntar captura de pantalla",
+  "mobile.settings.assistant.askScreen": "Preguntar por la pantalla",
+  "mobile.settings.assistant.screenshot": "Captura de pantalla",
+  "mobile.settings.assistant.ready": "Lista para enviar",
+  "mobile.settings.assistant.followUp": "Haz otra pregunta",
+  "mobile.settings.assistant.screenUnavailable":
+    "No hay ninguna captura disponible. Revisa el acceso a la pantalla en los ajustes del asistente de Android. Algunas apps bloquean las capturas.",
   "mobile.settings.assistant.detail":
-    "El botón o gesto del asistente abre el chat. Activa esta opción para encender también el micrófono.",
+    "Activa esta opción para encender el micrófono al usar el botón o el gesto del asistente.",
   "mobile.settings.assistant.chatOnly":
     "Android solo abre el chat. Para activar la voz, elige otro asistente y vuelve a elegir OpenBot.",
   "mobile.settings.shortcuts.setup": "Siri y botón de acción",

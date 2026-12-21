@@ -7,6 +7,8 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.os.BadParcelableException
 import android.os.Build
 import android.os.Bundle
@@ -42,15 +44,29 @@ internal fun Context.assistantActive(): Boolean =
 
 internal object AssistantGesture {
   private var id: String? = null
+  private var image: Bitmap? = null
   private var deadline = 0L
   private var delivered = false
 
   @Synchronized
-  fun issue(): String {
+  fun issue(screenshot: Bitmap?): String {
+    image = screenshot
     delivered = false
     deadline = SystemClock.elapsedRealtime() + GESTURE_LIMIT_MS
-    return UUID.randomUUID().toString().also { id = it }
+    val next = UUID.randomUUID().toString()
+    id = next
+    Handler(Looper.getMainLooper()).postDelayed({ expire(next) }, GESTURE_LIMIT_MS)
+    return next
   }
+
+  @Synchronized
+  private fun expire(candidate: String) {
+    if (candidate == id) cancel()
+  }
+
+  @Synchronized
+  fun takeImage(candidate: String): Bitmap? =
+    if (candidate == id) image.also { image = null } else null
 
   @Synchronized
   fun deliver(intent: Intent): String? {
@@ -73,6 +89,7 @@ internal object AssistantGesture {
   @Synchronized
   fun cancel() {
     id = null
+    image = null
   }
 
   @Synchronized
@@ -86,13 +103,24 @@ internal object AssistantGesture {
 }
 
 class AssistantService : VoiceInteractionService() {
+  private val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> updateContext() }
+
   override fun onReady() {
     super.onReady()
-    setDisabledShowContext(VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT)
+    assistantSettings.registerOnSharedPreferenceChangeListener(changed)
+    updateContext()
+  }
+
+  private fun updateContext() {
+    val enabled = assistantSettings.getBoolean(PANEL, true) && assistantSettings.getBoolean(SCREENSHOT, false)
+    setDisabledShowContext(if (enabled) 0 else
+      VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT)
   }
 
   override fun onShutdown() {
+    assistantSettings.unregisterOnSharedPreferenceChangeListener(changed)
     AssistantGesture.cancel()
+    AssistantPanelActivity.current()?.finish()
     super.onShutdown()
   }
 }
@@ -102,6 +130,10 @@ class AssistantSessionService : VoiceInteractionSessionService() {
 }
 
 private class AssistantSession(context: Context) : VoiceInteractionSession(context) {
+  private val handler = Handler(Looper.getMainLooper())
+  private var waiting = false
+  private val timeout = Runnable { completeScreenshot(null) }
+
   override fun onCreate() {
     super.onCreate()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) setUiEnabled(false)
@@ -109,13 +141,46 @@ private class AssistantSession(context: Context) : VoiceInteractionSession(conte
 
   override fun onShow(args: Bundle?, showFlags: Int) {
     super.onShow(args, showFlags)
+    waiting = false
+    handler.removeCallbacks(timeout)
+    if (AssistantPanelActivity.current() != null) {
+      handler.post { finish() }
+      return
+    }
     AssistantGesture.cancel()
     val source = showFlags and (SHOW_SOURCE_ASSIST_GESTURE or SHOW_SOURCE_PUSH_TO_TALK)
     val fromApp = showFlags and (SHOW_SOURCE_APPLICATION or SHOW_SOURCE_ACTIVITY) != 0
-    val intent = Intent(context, AssistantActivity::class.java)
-    if (source != 0 && !fromApp && context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false) {
-      intent.putExtra(GESTURE_EXTRA, AssistantGesture.issue())
+    val trusted = source != 0 && !fromApp &&
+      context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
+    val panel = trusted && context.assistantSettings.getBoolean(PANEL, true)
+    if (panel && showFlags and SHOW_WITH_SCREENSHOT != 0 && context.assistantSettings.getBoolean(SCREENSHOT, false)) {
+      waiting = true
+      handler.postDelayed(timeout, 450)
+    } else {
+      launch(trusted, panel, null)
     }
+  }
+
+  override fun onHandleScreenshot(screenshot: Bitmap?) = completeScreenshot(screenshot)
+
+  private fun completeScreenshot(screenshot: Bitmap?) {
+    if (!waiting) return
+    waiting = false
+    handler.removeCallbacks(timeout)
+    launch(true, true, screenshot)
+  }
+
+  override fun onHide() {
+    waiting = false
+    handler.removeCallbacks(timeout)
+    super.onHide()
+  }
+
+  private fun launch(trusted: Boolean, panel: Boolean, screenshot: Bitmap?) {
+    val activity = if (panel) AssistantPanelActivity::class.java else AssistantActivity::class.java
+    val intent = Intent(context, activity)
+    if (panel) intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+    if (trusted) intent.putExtra(GESTURE_EXTRA, AssistantGesture.issue(screenshot))
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         startAssistantActivity(intent)
@@ -127,7 +192,7 @@ private class AssistantSession(context: Context) : VoiceInteractionSession(conte
     } catch (_: SecurityException) {
       AssistantGesture.cancel()
     } finally {
-      Handler(Looper.getMainLooper()).post { finish() }
+      handler.post { finish() }
     }
   }
 }
