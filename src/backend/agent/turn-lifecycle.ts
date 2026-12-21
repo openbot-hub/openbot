@@ -5128,7 +5128,12 @@ export class TurnLifecycle {
 
   #applyCodexSubagents(agentId: string, threadId: string, turnId: string, item: DynamicRecord): void {
     for (const receiver of getArray(item, "receiverThreadIds").filter(isString))
-      this.#linkCodexChildUsage(receiver, { agentId, threadId, turnId }, null, item.tool === "spawnAgent");
+      this.#linkCodexChildUsage(
+        receiver,
+        { agentId, threadId, turnId },
+        getString(item, "model"),
+        item.tool === "spawnAgent",
+      );
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
     const current = snapshot.messages.find((candidate) => candidate.id === `${turnId}:subagents`)?.subagents ?? [];
     const subagents = foldCodexSubagentItem(current, item, new Date().toISOString());
@@ -5137,7 +5142,7 @@ export class TurnLifecycle {
     for (const subagent of clamped)
       if (subagent.status === "running") {
         this.#codexChildren.set(subagent.id, { agentId, threadId, turnId });
-        this.#linkCodexChildUsage(subagent.id, { agentId, threadId, turnId }, subagent.agentType, true);
+        this.#linkCodexChildUsage(subagent.id, { agentId, threadId, turnId }, subagent.agentType, false);
       } else {
         this.#codexChildren.delete(subagent.id);
         if (!this.#runningTurns.has(turnId)) this.#codexChildUsage.delete(subagent.id);
@@ -5194,6 +5199,7 @@ export class TurnLifecycle {
     const parent = this.#codexChildren.get(childThreadId);
     if (!parent || this.#runningTurns.has(parent.turnId)) return;
     this.#codexChildren.delete(childThreadId);
+    this.#codexChildUsage.delete(childThreadId);
     const snapshot = this.#conversation.ensureSnapshot(parent.agentId, parent.threadId);
     const id = `${parent.turnId}:subagents`;
     const current =

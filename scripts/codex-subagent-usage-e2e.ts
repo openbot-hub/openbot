@@ -76,10 +76,14 @@ const followUp = (threadId, turnId) => {
   const parent = (method, item) => write({ method, params: { threadId, turnId, item } });
   parent("item/completed", { type: "collabAgentToolCall", id: "send-1", tool: "sendInput", status: "completed", senderThreadId: threadId, receiverThreadIds: ["child-1"], prompt: "One more check.", model: null, agentsStates: { "child-1": { status: "running", message: null } } });
   parent("item/completed", { type: "subAgentActivity", id: "activity-old", kind: "interacted", agentThreadId: "child-old", agentPath: "/root/old", model: "gpt-5.6-luna" });
+  parent("item/completed", { type: "collabAgentToolCall", id: "spawn-3", tool: "spawnAgent", status: "completed", senderThreadId: threadId, receiverThreadIds: ["child-3"], prompt: "Check the tests.", model: "gpt-5.6-luna", agentsStates: { "child-3": { status: "running", message: null } } });
   request("child-1", "child-turn-3", 9000);
-  usage.set("child-old", { input: 500000, cached: 400000, written: 50000, output: 5000, prompt: 4000 });
-  request("child-old", "child-turn-old", 4000);
   request(threadId, turnId, 21000);
+  setTimeout(() => {
+    usage.set("child-old", { input: 500000, cached: 400000, written: 50000, output: 5000, prompt: 4000 });
+    request("child-old", "child-turn-old", 4000);
+    request("child-3", "child-turn-4", 3000);
+  }, 300);
 };
 const answer = (message) => {
   const params = message.params || {};
@@ -112,7 +116,7 @@ const answer = (message) => {
       setTimeout(() => {
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" } } });
         write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
-      }, 50);
+      }, input.includes("follow up") ? 800 : 50);
       return;
     }
     case "turn/interrupt": {
@@ -361,15 +365,18 @@ try {
   const followUpReceipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Please follow up." }));
   assert.ok(followUpReceipt.deliveries[0]?.id);
   const followUpTurn = await waitFor("the follow-up turn", () => turnsOf(chatThread)[2]);
-  await waitFor(
-    "the follow-up turn to end",
-    () => new Set(records(followUpTurn).map((record) => record.model)).size === 2 && idle(agent.id),
-  );
   const followUpExpected = [
     request("child-1 again, model from the parent turn", "gpt-6-luna", 9000, 8000),
     request("older child, only its newest request", "gpt-5.6-luna", 4000, 4000),
+    request("new child in the follow-up turn", "gpt-5.6-luna", 3000, 0),
     request("parent", "gpt-6-luna", 21000, 20000),
   ];
+  const ownModel = (entries: readonly { model: string; tokens: UsageTokens }[]) =>
+    sumTokens(entries.filter((entry) => entry.model === "gpt-5.6-luna"));
+  await waitFor(
+    "the follow-up turn to end",
+    () => idle(agent.id) && ownModel(records(followUpTurn)) >= ownModel(followUpExpected),
+  );
   const followUpRecords = records(followUpTurn);
   report.followUpTurn = { turnId: followUpTurn, records: followUpRecords, expected: followUpExpected };
   for (const model of Object.keys(RATES))
