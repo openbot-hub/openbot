@@ -391,6 +391,7 @@ import { SIDE_QUESTION_CHAT_MESSAGES, sideQuestionPrompt } from "./agent/side-qu
 import type { AgentSidebar } from "./agent/sidebar-tools";
 import type { SkillLearner } from "./agent/skill-learning";
 import type { LocalSkillTools } from "./agent/skill-tools";
+import type { NewChatStart } from "./agent/start-new-chat-tool";
 import {
   agentProviderAccount,
   isCodexTurnNotRunning,
@@ -870,7 +871,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #failedStops = new Map<string, string>();
   readonly #steersAfterTurnStart = new Map<string, { agentId: string; taskId: string | null; threadId: string }>();
 
-  readonly #requestedNewChats = new Set<string>();
+  readonly #requestedNewChats = new Map<string, { by: "self" } | { by: "teammate"; requesterId: string }>();
   #slotRetryQueued = false;
   readonly #settlingStaleTaskTurns = new Set<string>();
   readonly signInWaits = new ProviderSignInWaits((agentId) => this.#store.get(agentId) !== undefined);
@@ -2450,11 +2451,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         runsAgainAfterEmptyAnswer: (deliveryId) => this.#turn.runsAgainAfterEmptyAnswer(deliveryId),
         clearStopNote: (threadId, sent) => this.#turn.clearStopNote(threadId, sent),
         deliveriesStarting: (deliveryIds, start) => this.#turn.deliveriesStarting(deliveryIds, start),
-        startRequestedNewChat: (agentId, queuedRuns) => this.#startRequestedNewChat(agentId, queuedRuns),
+        startRequestedNewChat: (agentId, queuedRuns) =>
+          this.#startRequestedNewChat(agentId, queuedRuns).pipe(Effect.asVoid),
         dropRequestedNewChat: (agentId) => {
           if (this.#requestedNewChats.delete(agentId))
             logger.info(`Agent ${agentId} dropped its new chat request: a turn in its chat started first.`);
         },
+        newChatBeforeQueued: (agentId, deliveryIds) =>
+          deliveryIds.every((id) => this.#waitsForTeammateNewChat(agentId, id)),
         pendingRuntimeWaits: (agentId) =>
           Boolean(this.#store.get(agentId)?.pendingRuntime) && this.#runtimeHandoverBusy(agentId),
         settleStaleTaskTurns: (agentId) => this.#settleStaleTaskTurnsOnce(agentId),
@@ -2638,7 +2642,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         conversationTurnEnded: (agentId, sideThreadId, counts, memoryCommitted) =>
           this.#memoryReview.turnEnded(agentId, sideThreadId, counts, memoryCommitted),
         turnStopped: (agentId, taskId, turnId) =>
-          this.#stoppedTurn(agentId, taskId) === turnId || (taskId === null && this.#requestedNewChats.has(agentId)),
+          this.#stoppedTurn(agentId, taskId) === turnId ||
+          (taskId === null && this.#requestedNewChats.get(agentId)?.by === "self"),
         newChatRequested: (agentId) => this.#requestedNewChats.has(agentId),
         hasOpenWait: (agentId, deliveryIds) =>
           this.#waits
@@ -2915,7 +2920,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         reportRoutineFailure: (agentId, turnId, reason, channelRun) =>
           this.#turn.reportRoutineFailure(agentId, turnId, reason, channelRun),
         requestNewChat: (agentId) => {
-          this.#requestedNewChats.add(agentId);
+          this.#requestedNewChats.set(agentId, { by: "self" });
+        },
+        startNewChatFor: (agentId, requesterId) => {
+          if (!this.#requestedNewChats.has(agentId))
+            this.#requestedNewChats.set(agentId, { by: "teammate", requesterId });
+          const target = this.#store.get(agentId);
+          if (target && this.#mainChatBusy(target)) return Effect.succeed("waiting");
+          return this.#startRequestedNewChat(agentId);
         },
         steerAgentMessage: (recipientAgentId, deliveryId) =>
           this.#steerAgentMessage(recipientAgentId, deliveryId, true),
@@ -6115,6 +6127,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#threads.refreshAgentRuntime(agentId);
   }
 
+  #mainChatBusy(agent: AgentSummary, queuedRuns: readonly string[] = []): boolean {
+    const activeTurn =
+      this.#conversation.workingSnapshot(agent.id)?.activeTurnId ??
+      (agent.threadId ? this.#store.database.readActiveTurnId(agent.id, agent.threadId) : null);
+    return (
+      Boolean(activeTurn) ||
+      this.#mailbox.hasUnfinishedDeliveryOutsideTasks(agent.id, this.#tasks.oneTurnAtATime(agent.id), queuedRuns) ||
+      this.#threads.mainContextBusy(agent)
+    );
+  }
+
   readonly clearAgentContext = Effect.fn("AgentService.clearAgentContext")(function* (
     this: AgentService,
     agentId: string,
@@ -6123,14 +6146,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#drain.endPlanContinuation(agentId, null);
     const threadId = yield* lifecycleStep("clear agent context", () => {
       const agent = this.#conversation.requireKnownAgent(agentId);
-      const activeTurn =
-        this.#conversation.workingSnapshot(agentId)?.activeTurnId ??
-        (agent.threadId ? this.#store.database.readActiveTurnId(agentId, agent.threadId) : null);
-      if (
-        activeTurn ||
-        this.#mailbox.hasUnfinishedDeliveryOutsideTasks(agentId, this.#tasks.oneTurnAtATime(agentId), queuedRuns) ||
-        this.#threads.mainContextBusy(agent)
-      ) {
+      if (this.#mainChatBusy(agent, queuedRuns)) {
         throw new ContextResetBusyError(sourceText("error.agent.waitBeforeClearContext"));
       }
       const database = this.#store.database;
@@ -6539,31 +6555,31 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#providers.lastCompactionMode(agent) ?? fixedContextCompaction(agent.provider);
   }
 
-  #startRequestedNewChat(agentId: string, queuedRuns: readonly string[] = []): Effect.Effect<void> {
-    if (!this.#requestedNewChats.has(agentId)) return Effect.void;
+  #startRequestedNewChat(agentId: string, queuedRuns: readonly string[] = []): Effect.Effect<NewChatStart> {
+    if (!this.#requestedNewChats.has(agentId)) return Effect.succeed("failed");
     const agent = this.#store.get(agentId);
     if (!agent || !agentNewChatAllowed(agent, this.#store.agentDefaults())) {
       this.#requestedNewChats.delete(agentId);
-      return Effect.void;
+      return Effect.succeed("failed");
     }
     const startNewChat = this.clearAgentContext(agentId, queuedRuns).pipe(
-      Effect.tap(() =>
-        Effect.sync(() => {
-          this.#requestedNewChats.delete(agentId);
-          logger.info(`Agent ${agentId} started a new chat.`);
-        }),
-      ),
+      Effect.map((): "started" => {
+        this.#requestedNewChats.delete(agentId);
+        logger.info(`Agent ${agentId} started a new chat.`);
+        return "started";
+      }),
       Effect.catch((failure) =>
-        Effect.sync(() => {
-          if (failure.cause instanceof ContextResetBusyError) return;
+        Effect.sync((): "waiting" | "failed" => {
+          if (failure.cause instanceof ContextResetBusyError) return "waiting";
           this.#requestedNewChats.delete(agentId);
           this.#emitError("agent_new_chat_failed", failure.cause, agentId);
+          return "failed";
         }),
       ),
     );
     return this.#threads
       .runsBackgroundWorkIn(agent.threadId ? [agent.threadId] : [])
-      .pipe(Effect.flatMap((background) => (background ? Effect.void : startNewChat)));
+      .pipe(Effect.flatMap((background) => (background ? Effect.succeed<NewChatStart>("waiting") : startNewChat)));
   }
 
   resolveChannelImage(channelId: string): ChannelImageFile | null {
@@ -9306,6 +9322,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const agent = this.#store.get(agentId);
     const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
     if (!agent || delivery?.status !== "queued" || delivery.steerFallback) return;
+    if (taskId === null && this.#waitsForTeammateNewChat(agentId, deliveryId)) return;
     const task = taskId === null ? null : this.#runningTask(agentId, taskId);
     if (taskId !== null && !task) return;
     const snapshot = task?.snapshot ?? this.#conversation.ensureSnapshot(agentId, threadId);
@@ -9327,10 +9344,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
+  #waitsForTeammateNewChat(agentId: string, deliveryId: string): boolean {
+    const request = this.#requestedNewChats.get(agentId);
+    const sender = this.#mailbox.getDelivery(deliveryId)?.delivery.sender;
+    return request?.by === "teammate" && sender?.kind === "agent" && sender.agentId === request.requesterId;
+  }
+
   #steerAgentMessage(recipientAgentId: string, deliveryId: string, wait: boolean): Effect.Effect<AgentMessageSteer> {
     const agent = this.#store.get(recipientAgentId);
     if (!agent || !this.#mailbox.joinsRunningTurn(deliveryId)) return Effect.succeed(null);
     const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
+    if (taskId === null && this.#waitsForTeammateNewChat(recipientAgentId, deliveryId)) return Effect.succeed(null);
     const task = taskId === null ? null : this.#runningTask(recipientAgentId, taskId);
     const snapshot = taskId === null ? this.#conversation.snapshotToUpdate(recipientAgentId) : task?.snapshot;
     if (!snapshot) return Effect.succeed(null);
