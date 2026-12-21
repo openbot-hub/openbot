@@ -57,8 +57,10 @@ function endPanelCall(owner: VoiceCallOwner) {
 function PanelContent({ gesture, hasScreenshot }: PanelProps) {
   const { t } = useText();
   const { gesture: current, chat: active, missing } = useAssistantPanel();
-  const locked = useAppLock((state) => state.locked || state.covered || state.status === "failed");
-  const chat = !locked && current === gesture ? active : null;
+  const locked = useAppLock((state) => state.locked || state.status === "failed");
+  const covered = useAppLock((state) => state.covered);
+  const hidden = locked || covered;
+  const chat = !hidden && current === gesture ? active : null;
   const agent = chat?.agent;
   const [text, setText] = useState("");
   const [file, setFile] = useState<ChatAttachment | null>(null);
@@ -126,11 +128,11 @@ function PanelContent({ gesture, hasScreenshot }: PanelProps) {
   }, [recipient, owner]);
 
   useEffect(() => {
-    if (locked || (calling && !writable)) {
+    if (hidden || (calling && !writable)) {
       interacted.current = true;
       endPanelCall(owner);
     }
-  }, [locked, calling, writable, owner]);
+  }, [hidden, calling, writable, owner]);
 
   const start = useCallback(
     (automatic: boolean) => {
@@ -224,7 +226,7 @@ function PanelContent({ gesture, hasScreenshot }: PanelProps) {
     }
   }
 
-  const subtitle = locked
+  const subtitle = hidden
     ? t("mobile.widget.locked.detail")
     : !chat
       ? missing

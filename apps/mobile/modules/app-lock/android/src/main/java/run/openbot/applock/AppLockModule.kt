@@ -37,8 +37,8 @@ class AppLockModule : Module() {
   private var watchPhoneLock = false
   private var awaySince: Long? = null
   private var phoneLocked = false
-  private val started = mutableSetOf<Activity>()
-  private val userLeaving = Runnable { markAway() }
+  private val started = mutableMapOf<Activity, Runnable>()
+  private var pendingLeave: Pair<Activity, Long>? = null
   private var callbacks: Application.ActivityLifecycleCallbacks? = null
   private var screenReceiver: BroadcastReceiver? = null
 
@@ -69,7 +69,7 @@ class AppLockModule : Module() {
       val application = appContext.reactContext?.applicationContext as? Application
       callbacks?.let { application?.unregisterActivityLifecycleCallbacks(it) }
       callbacks = null
-      started.toList().forEach(::stopWatching)
+      started.keys.toList().forEach(::stopWatching)
       setScreenReceiver(false)
     }
   }
@@ -78,6 +78,7 @@ class AppLockModule : Module() {
     this.enabled = enabled
     this.watchPhoneLock = enabled && watchPhoneLock
     if (!enabled) {
+      pendingLeave = null
       awaySince = null
       phoneLocked = false
     }
@@ -87,15 +88,23 @@ class AppLockModule : Module() {
   }
 
   private fun markAway() {
-    if (enabled && awaySince == null) awaySince = SystemClock.elapsedRealtime()
+    if (enabled && awaySince == null) awaySince = pendingLeave?.second ?: SystemClock.elapsedRealtime()
+    pendingLeave = null
   }
 
   private fun watch(activity: Activity) {
-    if (started.add(activity)) (activity as? OnUserLeaveHintProvider)?.addOnUserLeaveHintListener(userLeaving)
+    if (activity in started) return
+    val listener = Runnable {
+      if (enabled) pendingLeave = activity to SystemClock.elapsedRealtime()
+    }
+    started[activity] = listener
+    (activity as? OnUserLeaveHintProvider)?.addOnUserLeaveHintListener(listener)
   }
 
   private fun stopWatching(activity: Activity) {
-    if (started.remove(activity)) (activity as? OnUserLeaveHintProvider)?.removeOnUserLeaveHintListener(userLeaving)
+    if (pendingLeave?.first === activity) pendingLeave = null
+    val listener = started.remove(activity) ?: return
+    (activity as? OnUserLeaveHintProvider)?.removeOnUserLeaveHintListener(listener)
   }
 
   private fun listen() {
@@ -106,13 +115,17 @@ class AppLockModule : Module() {
 
       override fun onActivityStarted(activity: Activity) = watch(activity)
 
-      override fun onActivityResumed(activity: Activity) = Unit
+      override fun onActivityResumed(activity: Activity) {
+        val leaving = pendingLeave ?: return
+        if (leaving.first === activity) pendingLeave = null else markAway()
+      }
 
       override fun onActivityPaused(activity: Activity) = Unit
 
       override fun onActivityStopped(activity: Activity) {
+        val last = started.size == 1 && activity in started
+        if (!activity.isChangingConfigurations && (last || pendingLeave?.first === activity)) markAway()
         stopWatching(activity)
-        if (started.isEmpty() && !activity.isChangingConfigurations) markAway()
       }
 
       override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit

@@ -44,7 +44,7 @@ object HeadlessReact {
 
   fun assistantHost(container: ViewGroup?) {
     main.post {
-      if (surface?.view?.parent != null) stopSurface()
+      if (surface?.view?.parent != null || (container == null && !car)) stopSurface()
       panel = container?.let { WeakReference(it) }
       if (container != null) appContext = container.context.applicationContext
       if (activities == 0 && (car || container != null)) startSurface()
