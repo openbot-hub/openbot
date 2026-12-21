@@ -657,6 +657,12 @@
       "detailSha256": "0346e266ba6db541e8155987349f0a79b0cbcb4513292e81771eeaf8ca903c8b"
     },
     {
+      "slug": "datapipe",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "b92d427181eabaf0f6bd886e007d36aa0f478975446f0792a5d264071c37f04e"
+    },
+    {
       "slug": "dealroom",
       "version": "1.0.0",
       "featured": false,
