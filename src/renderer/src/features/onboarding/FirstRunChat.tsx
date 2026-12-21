@@ -3,6 +3,7 @@ import { PlatformLogo, ProviderLogo } from "@openbot/brand";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentProviderId } from "@openbot/contracts/ipc";
 import {
+  ArrowLeft,
   ArrowRight,
   Bell,
   BellOff,
@@ -16,7 +17,6 @@ import {
   CalendarDays,
   ChartNoAxesColumnIncreasing,
   Check,
-  ChevronLeft,
   Clock3,
   Code,
   ErrorReference,
@@ -26,7 +26,6 @@ import {
   GitCommitHorizontal,
   GitPullRequest,
   Globe2,
-  IconButton,
   Inbox,
   Input,
   ListChecks,
@@ -678,19 +677,19 @@ export function FirstRunChat(props: FirstRunChatProps) {
       </div>
       <section class="setup-chat">
         <header class="setup-bar">
-          <IconButton
+          <Button
             class="setup-back"
-            size="icon"
-            variant="secondary"
-            label={t("common.back")}
+            size="sm"
+            variant="ghost"
             disabled={busy()}
             onClick={() => {
               if (state.step === firstStep() || phoneSetup()) back();
               else void changeTurn(back);
             }}
           >
-            <ChevronLeft />
-          </IconButton>
+            <ArrowLeft />
+            {t("common.back")}
+          </Button>
           <FirstRunProgress position={step() + 1} total={allSteps().length} />
           <Show when={state.step !== "done" && state.step !== "agents" && !phoneSetup()}>
             <Button
@@ -701,6 +700,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
               onClick={() => props.onFinish()}
             >
               {t("onboarding.chat.skip")}
+              <ArrowRight />
             </Button>
           </Show>
         </header>
