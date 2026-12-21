@@ -4,13 +4,14 @@ import { LanguageWheel } from "@openbot/ui/features/account/LanguageWheel";
 import { TextProvider } from "@openbot/ui/text";
 import { createSignal, onSettled } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
-import { useI18n } from "../../i18n-context";
+import { createLoadedLocale, useI18n } from "../../i18n-context";
 
 export function LanguageStep(props: { variant: AppVariant; reopened: boolean; onDone: () => void }) {
   const i18n = useI18n();
   const [chosen, setChosen] = createSignal<TranslatedLocale | null>(null);
   const language = () => chosen() ?? i18n.locale();
-  const formatLanguage = (): AppLanguage => (language() === i18n.locale() ? i18n.language() : language());
+  const { shown: previewLocale } = createLoadedLocale(language);
+  const formatLanguage = (): AppLanguage => (previewLocale() === i18n.locale() ? i18n.language() : previewLocale());
 
   onSettled(() => {
     if (!props.reopened) desktopAnalytics.track("onboarding_step", { step: "language", action: "viewed" });
@@ -24,10 +25,11 @@ export function LanguageStep(props: { variant: AppVariant; reopened: boolean; on
 
   return (
     <TextProvider
-      locale={language()}
-      formatLocale={formatLocale(formatLanguage(), navigator.language, i18n.hourCycle())}
+      locale={previewLocale()}
+      formatLocale={formatLocale(formatLanguage(), navigator.language, i18n.hourCycle(), "desktop")}
     >
       <LanguageWheel
+        desktop
         variant={props.variant}
         systemLocale={navigator.language}
         language={language()}

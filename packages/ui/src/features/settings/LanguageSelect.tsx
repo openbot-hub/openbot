@@ -3,15 +3,18 @@ import {
   type AppLanguage,
   type AppLanguageOption,
   appLanguageOption,
+  DESKTOP_LANGUAGE_OPTIONS,
 } from "@openbot/i18n/languages";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { useText } from "../../text";
 
-const options: AppLanguageOption[] = [...APP_LANGUAGE_OPTIONS];
+const sharedOptions = [...APP_LANGUAGE_OPTIONS];
+const desktopOptions = [...DESKTOP_LANGUAGE_OPTIONS];
 
 export interface LanguageSelectProps {
   value: AppLanguage;
+  desktop?: boolean;
   label?: string;
   onChange: (value: AppLanguage) => void;
   disabled?: boolean | undefined;
@@ -25,7 +28,7 @@ export function LanguageSelect(props: LanguageSelectProps): JSX.Element {
   return (
     <Select<AppLanguageOption>
       class="settings-modal-select"
-      options={options}
+      options={props.desktop ? desktopOptions : sharedOptions}
       optionValue="id"
       optionTextValue={label}
       value={appLanguageOption(props.value)}

@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isAppLanguage } from "@openbot/contracts/app-language";
 import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
-import { en, TRANSLATED_LOCALES, type TranslatedLocale, translateFor } from "@openbot/i18n";
+import { en, localeDirection, TRANSLATED_LOCALES, type TranslatedLocale, translateFor } from "@openbot/i18n";
 import { type AppLanguage, appLanguageOption } from "@openbot/i18n/languages";
 import { createOpenBotLogger } from "@openbot/logging";
 import { userErrorMessage } from "@openbot/user-errors";
@@ -19,7 +19,11 @@ declare global {
 }
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/i18n-e2e");
-const LOCALES = TRANSLATED_LOCALES.filter((locale) => locale !== "en");
+const requestedLocale = process.argv.find((arg) => arg.startsWith("--locale="))?.slice("--locale=".length);
+const LOCALES = TRANSLATED_LOCALES.filter(
+  (locale) => locale !== "en" && (requestedLocale === undefined || locale === requestedLocale),
+);
+assert.ok(LOCALES.length > 0, `Choose a translated locale other than English, got "${requestedLocale}".`);
 const KEYS = new Set(Object.keys(en));
 const PLACEHOLDER = /\{[a-zA-Z]\w*\}/g;
 
@@ -119,6 +123,11 @@ try {
   for (const locale of LOCALES) {
     await chooseLanguage(page, shown, locale);
     await page.waitForFunction((lang) => document.documentElement.lang === lang, locale);
+    assert.equal(
+      await page.locator("html").getAttribute("dir"),
+      localeDirection(locale),
+      `The document has the wrong direction for ${locale}.`,
+    );
     shown = locale;
     const t = translateFor(locale);
     await languageButton(page, t("settings.language.title")).waitFor();

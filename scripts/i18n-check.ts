@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import type { Message, PluralMessage } from "@openbot/i18n";
-import { TRANSLATED_LOCALES } from "@openbot/i18n";
+import { SHARED_TRANSLATED_LOCALES, TRANSLATED_LOCALES } from "@openbot/i18n";
 import { matchingSourceKeys } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { HANT_LOCALE, HANT_SOURCE_LOCALE, staleHantFiles, writeHantCatalog } from "./i18n-hant";
@@ -216,11 +216,16 @@ for (const locale of TRANSLATED_LOCALES.filter((locale) => locale !== "en")) {
   const paths = modulePaths(locale);
   coverage[locale] = {};
   untranslated[locale] = [];
+  const supportsMobile = SHARED_TRANSLATED_LOCALES.some((shared) => shared === locale);
   for (const name of paths.keys()) {
     if (!english.has(name)) failures.push(`${locale}/${name}.ts has no English module.`);
   }
   for (const [name, source] of english) {
     const path = paths.get(name);
+    if (name.startsWith("mobile/") && !supportsMobile) {
+      if (path) failures.push(`${locale}/${name}.ts is a mobile module for a desktop-only locale.`);
+      continue;
+    }
     if (!path) failures.push(`${locale}/${name}.ts is missing. Create it, even when it is empty.`);
     const translation = path ? await loadModule(path) : {};
     if (path && !isInOrder(Object.keys(translation), Object.keys(source))) {

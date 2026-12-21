@@ -1,0 +1,78 @@
+import type { PartialTranslation } from "../../../message";
+import type { messages as source } from "../../en/error/skill";
+
+export const messages = {
+  "error.skill.symlinks": "بسته‌های مهارت نمی‌توانند حاوی پیوندهای نمادین باشند.",
+  "error.skill.expandedTooLarge": "مهارت توسعه یافته باید کمتر از 10 مگابایت باشد.",
+  "error.skill.irregularEntry": "بسته‌های مهارت فقط می توانند حاوی فایل‌ها و پوشه‌های معمولی باشند.",
+  "error.skill.packageTooLarge": "بسته مهارت باید کمتر از 10 مگابایت باشد.",
+  "error.skill.missingSkillFile": "بسته مهارت باید در ریشه خود حاوی SKILL.md باشد.",
+  "error.skill.frontmatterMissing": "SKILL.md باید با پیشتاز YAML شروع شود.",
+  "error.skill.metadataInvalid": "فراداده SKILL.md نامعتبر است.",
+  "error.skill.nameAndDescriptionRequired": "SKILL.md به یک نام و توضیحات معتبر نیاز دارد.",
+  "error.skill.zipInvalid": "ZIP انتخاب شده نامعتبر است.",
+  "error.skill.fileCountInvalid": "بسته مهارت دارای تعداد فایل نامعتبر است.",
+  "error.skill.slugInvalid": "نام مهارت نمی‌تواند یک اسلاگ معتبر تشکیل دهد.",
+  "error.skill.tooManyFiles": "یک مهارت حداکثر می تواند حاوی فایل‌های {limit} باشد.",
+  "error.skill.unsafeFile": "بسته مهارت حاوی یک فایل ناامن است: {name}",
+  "error.skill.markdownTooLarge": "SKILL.md بزرگتر از 256 کیلوبایت است.",
+  "error.skill.markdownUnreadable": "SKILL.md خوانده نشد.",
+  "error.skill.frontmatterInvalid": "قسمت جلویی SKILL.md YAML معتبر نیست.",
+  "error.skill.descriptionLength": "SKILL.md به شرحی از 1 تا {limit} نیاز دارد.",
+  "error.skill.nameMismatch": 'SKILL.md به "نام: {slug}" نیاز دارد، مانند نام پوشه آن.',
+  "error.skill.draftExpired": "بسته مهارت انتخاب شده منقضی شده است. دوباره انتخابش کن",
+  "error.skill.localHasNoVersion": "یک مهارت محلی نسخه منتشر شده ای ندارد.",
+  "error.skill.publishLocalFirst": "قبل از انتشار این عامل، مهارت‌های محلی را جداگانه منتشر کنید.",
+  "error.skill.bundleMismatch": "مهارت دانلود شده با رکورد کاتالوگ امضا شده آن مطابقت نداشت.",
+  "error.skill.metadataMismatch": "ابرداده مهارت دانلود شده با کاتالوگ مطابقت ندارد.",
+  "error.skill.folderTaken": "یکی دیگر از مهارت‌های نصب شده از این نام پوشه استفاده می کند.",
+  "error.skill.replaceModified": "این مهارت تغییرات محلی دارد. برای ادامه جایگزینی را تأیید کنید.",
+  "error.skill.removeModified": "این مهارت تغییرات محلی دارد. برای حذف آنها حذف را تأیید کنید.",
+  "error.skill.notFound": "مهارت پیدا نشد",
+  "error.skill.disableModified":
+    "این مهارت تغییرات محلی دارد. قبل از غیرفعال کردن، هر دو نسخه ارائه دهنده را ذخیره یا تطبیق دهید.",
+  "error.skill.disableNeedsRepair": "این مهارت قبل از غیرفعال شدن نیاز به تعمیر دارد.",
+  "error.skill.enableNeedsRepair": "این مهارت قبل از اینکه فعال شود نیاز به تعمیر دارد.",
+  "error.skill.providerFolderOccupied":
+    "پوشه ارائه دهنده این مهارت اشغال شده است. قبل از فعال کردن فایل‌های آن را جابه‌جا کرده یا تطبیق دهید.",
+  "error.skill.chooseLocalAgent": "ابتدا یک عامل محلی انتخاب کنید.",
+  "error.skill.localLibraryUnavailable": "کتابخانه مهارت محلی در دسترس نیست.",
+  "error.skill.lockInvalid": "رکورد مهارت نصب شده نامعتبر است. بدون تغییر رها شد.",
+  "error.skill.installPathSymlink": "مسیرهای نصب مهارت نمی‌توانند حاوی پیوندهای نمادین باشند.",
+  "error.skill.duplicateSlug": 'دو مهارت "{slug}" نام دارند. قبل از انتشار نام یکی از آنها را تغییر دهید.',
+  "error.skill.publishNeedsRepair": "{name} تغییرات محلی دارد یا قبل از انتشار نیاز به تعمیر دارد.",
+  "error.skill.publishUntracked":
+    "{name} قبل از ردیابی نسخه دقیق نصب شده بود. قبل از انتشار آن را به‌روز کنید یا تعمیر کنید.",
+  "error.skill.tooManySkills": "یک عامل می تواند تا {limit} مهارت داشته باشد.",
+  "error.skill.ownSkillExists":
+    "این عامل قبلاً مهارت خود را به نام {slug} دارد. از عامل بخواهید نام آن مهارت را تغییر دهد یا حذف کند، سپس دوباره این مهارت را اضافه کند.",
+  "error.skill.managedSlug": "OpenBot به هر عاملی مهارت {slug} خود را می دهد. نام دیگری به این مهارت بدهید.",
+  "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md بزرگتر از 64 کیلوبایت است. قبل از انتشار آن را کوتاه کنید.",
+  "error.skill.localNoRevisions": "مهارت محلی هیچ بازبینی منتشر شده ای ندارد.",
+  "error.skill.localNotFound": "این مهارت محلی وجود ندارد. شناسه آن را در لیست مهارت‌های محلی بررسی کنید.",
+  "error.skill.localRevisionNotFound":
+    "این مهارت محلی هیچ تجدیدنظری در {revision} ندارد. آخرین ویرایش آن {latest} است.",
+  "error.skill.localRevisionAhead":
+    "ویرایش {revision} این مهارت هنوز وجود ندارد. آخرین ویرایش آن {latest} است. expectRevision را روی {latest} تنظیم کنید.",
+  "error.skill.localRevisionChanged":
+    "این مهارت پس از ویرایش {revision} تغییر کرد. آخرین ویرایش آن {latest} است. قبل از اصلاح آن را بخوانید.",
+  "error.skill.localNameTaken": "یک مهارت محلی با این نام از قبل وجود دارد. در عوض آن را اصلاح کنید.",
+  "error.skill.localNameClash":
+    'این نام و مهارت محلی "{name}" هر دو به "{slug}" تبدیل می شوند. برای تغییر آن مهارت، آن را اصلاح کنید. برای افزودن یک مهارت جدید، حروف یا اعداد لاتین را در این نام تغییر دهید.',
+  "error.skill.localKeepName": "نام مهارت را هنگام بازبینی بدون تغییر نگه دارید.",
+  "error.skill.localRelativeFolder": "از یک پوشه مهارت نسبی در فضای کاری عامل فعلی استفاده کنید.",
+  "error.skill.localSourceOutside": "منبع مهارت باید در فضای کاری عامل باشد.",
+  "error.skill.localSourceNotFolder": "منبع مهارت باید یک پوشه باشد.",
+  "error.skill.localMissingSkillFile": "پوشه skill در ریشه خود به SKILL.md نیاز دارد.",
+  "error.skill.pathSymlink": "مسیرهای مهارت نمی‌توانند حاوی پیوندهای نمادین باشند.",
+  "error.skill.folderNotRead": "{provider} {folder} را نمی‌خواند. این پوشه را در {target} کپی کنید.",
+  "error.skill.githubLinkInvalid": "پیوندی را به یک مخزن یا پوشه GitHub بچسبانید.",
+  "error.skill.githubNotFound": "OpenBot نمی‌تواند {repository} را باز کند. مخزن خصوصی است یا وجود ندارد.",
+  "error.skill.githubNoSkills": "در {folder} SKILL.md وجود ندارد.",
+  "error.skill.githubUnavailable": "OpenBot اکنون نمی‌تواند GitHub را بخواند. بعداً دوباره امتحان کنید.",
+  "error.skill.githubRateLimited":
+    "GitHub تعداد دفعاتی که OpenBot می تواند آن را بدون حساب بخواند محدود می کند. یک ساعت دیگر دوباره امتحان کنید.",
+  "error.skill.githubTooLarge": "OpenBot نمی‌تواند همه فایل‌های {repository} را بخواند. مخزن خیلی بزرگ است.",
+  "error.skill.githubHostTooOld": "برای افزودن مهارت‌های GitHub، این سرور را به‌روز کنید.",
+  "error.skill.publishGithub": "{name} از GitHub می آید. شما می توانید فقط مهارت‌هایی را که ایجاد کرده اید منتشر کنید.",
+} as const satisfies PartialTranslation<typeof source>;

@@ -15,8 +15,8 @@ syncColorScheme(() => "system");
 render(
   () => (
     <StaticI18nProvider
-      locale={resolveLocale("system", navigator.language)}
-      formatLocale={formatLocale("system", navigator.language)}
+      locale={resolveLocale("system", navigator.language, "desktop")}
+      formatLocale={formatLocale("system", navigator.language, undefined, "desktop")}
     >
       <ServerSetupScreen />
     </StaticI18nProvider>

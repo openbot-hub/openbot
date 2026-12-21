@@ -1,4 +1,4 @@
-import { TRANSLATED_LOCALES } from "@openbot/i18n";
+import { SHARED_TRANSLATED_LOCALES } from "@openbot/i18n";
 import { detectAll } from "tinyld";
 
 const languageNames = new Intl.DisplayNames("en", { type: "language", fallback: "none" });
@@ -34,7 +34,7 @@ export function conflictInstruction(language: string | null) {
 }
 
 export function conflictLocale(language: string) {
-  return TRANSLATED_LOCALES.find((locale) => locale === (language === "zh-Hans" ? "zh" : language));
+  return SHARED_TRANSLATED_LOCALES.find((locale) => locale === (language === "zh-Hans" ? "zh" : language));
 }
 
 export function otherLanguage(text: string) {

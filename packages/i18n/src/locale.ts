@@ -6,6 +6,7 @@ export const TRANSLATED_LOCALES = [
   "ar",
   "de",
   "es",
+  "fa",
   "fr",
   "he",
   "it",
@@ -23,8 +24,13 @@ export const TRANSLATED_LOCALES = [
 
 export type TranslatedLocale = (typeof TRANSLATED_LOCALES)[number];
 
-function isTranslatedLocale(value: string): value is TranslatedLocale {
-  return TRANSLATED_LOCALES.some((locale) => locale === value);
+export const SHARED_TRANSLATED_LOCALES = TRANSLATED_LOCALES.filter((locale) => locale !== "fa");
+
+type LocaleScope = "shared" | "desktop";
+
+function isTranslatedLocale(value: string, scope: LocaleScope): value is TranslatedLocale {
+  const locales = scope === "desktop" ? TRANSLATED_LOCALES : SHARED_TRANSLATED_LOCALES;
+  return locales.some((locale) => locale === value);
 }
 
 const TRADITIONAL_CHINESE_REGIONS: ReadonlySet<string> = new Set(["tw", "hk", "mo"]);
@@ -35,23 +41,32 @@ function chineseScript(subtags: readonly string[]): TranslatedLocale {
   return "zh";
 }
 
-function systemTranslatedLocale(systemLocale: string): TranslatedLocale {
+function systemTranslatedLocale(systemLocale: string, scope: LocaleScope): TranslatedLocale {
   const subtags = systemLocale.toLowerCase().split(/[-_]/u);
   const language = subtags[0] ?? "";
   if (language === "zh") return chineseScript(subtags);
   if (language === "yue") return subtags.includes("hans") ? "zh" : "zh-Hant";
-  return isTranslatedLocale(language) ? language : "en";
+  return isTranslatedLocale(language, scope) ? language : "en";
 }
 
-export function resolveLocale(language: AppLanguage, systemLocale: string): TranslatedLocale {
+export function resolveLocale(
+  language: AppLanguage,
+  systemLocale: string,
+  scope: LocaleScope = "shared",
+): TranslatedLocale {
   if (language !== "system") {
-    return isTranslatedLocale(language) ? language : "en";
+    return isTranslatedLocale(language, scope) ? language : "en";
   }
-  return systemTranslatedLocale(systemLocale);
+  return systemTranslatedLocale(systemLocale, scope);
 }
 
-export function formatLocale(language: AppLanguage, systemLocale: string, hourCycle?: HourCycle): string {
-  return withHourCycle(dateLocale(language, systemLocale), hourCycle);
+export function formatLocale(
+  language: AppLanguage,
+  systemLocale: string,
+  hourCycle?: HourCycle,
+  scope: LocaleScope = "shared",
+): string {
+  return withHourCycle(dateLocale(language, systemLocale, scope), hourCycle);
 }
 
 export function withHourCycle(tag: string, hourCycle: HourCycle | undefined): string {
@@ -74,10 +89,10 @@ function withScriptOf(systemTag: string, locale: TranslatedLocale): string {
   return new Intl.Locale(systemTag, { ...(script ? { script } : {}), ...(hourCycle ? { hourCycle } : {}) }).toString();
 }
 
-function dateLocale(language: AppLanguage, systemLocale: string): string {
-  const locale = resolveLocale(language, systemLocale);
+function dateLocale(language: AppLanguage, systemLocale: string, scope: LocaleScope): string {
+  const locale = resolveLocale(language, systemLocale, scope);
   if (language !== "system" && languageFamily(systemLocale) !== languageFamily(locale)) return locale;
-  const systemTranslated = systemTranslatedLocale(systemLocale);
+  const systemTranslated = systemTranslatedLocale(systemLocale, scope);
   try {
     const systemTag = Intl.getCanonicalLocales(systemLocale)[0];
     if (!systemTag) return locale;
@@ -87,7 +102,7 @@ function dateLocale(language: AppLanguage, systemLocale: string): string {
   }
 }
 
-const RIGHT_TO_LEFT_LOCALES: ReadonlySet<TranslatedLocale> = new Set(["ar", "he"]);
+const RIGHT_TO_LEFT_LOCALES: ReadonlySet<TranslatedLocale> = new Set(["ar", "fa", "he"]);
 
 export type LayoutDirection = "ltr" | "rtl";
 

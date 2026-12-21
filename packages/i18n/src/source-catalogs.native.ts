@@ -5,6 +5,7 @@ import { source as en } from "./messages/en/source";
 export function sourceTranslation(locale: TranslatedLocale): PartialTranslation<typeof en> {
   switch (locale) {
     case "en":
+    case "fa":
       return en;
     case "ar": {
       const catalog: typeof import("./messages/ar/source") = require("./messages/ar/source");

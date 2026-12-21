@@ -9,7 +9,7 @@ import {
   CONTACT_FREQUENCIES,
   decodeAssistanceResponse,
 } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
-import { createFormat, TRANSLATED_LOCALES, type TranslatedLocale, translateFor } from "@openbot/i18n";
+import { createFormat, SHARED_TRANSLATED_LOCALES, type TranslatedLocale, translateFor } from "@openbot/i18n";
 import { followUpSourceStatus } from "@openbot/team-client/follow-ups";
 import { Effect } from "effect";
 import { sideSessionUsageObserver } from "../src/backend/agent/usage-collection";
@@ -2550,7 +2550,7 @@ try {
       draft: t("followUps.conflictRequest", { arrival: "14:20" }),
     };
   }
-  for (const locale of TRANSLATED_LOCALES) {
+  for (const locale of SHARED_TRANSLATED_LOCALES) {
     const example = schedules[locale];
     const { arrival, meeting, message, place, elsewhere, tentative } = example;
     const language = locale === "zh" ? "zh-Hans" : locale;

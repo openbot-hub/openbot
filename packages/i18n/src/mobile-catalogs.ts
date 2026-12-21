@@ -22,6 +22,7 @@ const catalogs = {
   ar: arMobile,
   de: deMobile,
   es: esMobile,
+  fa: enMobile,
   en: enMobile,
   fr: frMobile,
   he: heMobile,

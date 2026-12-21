@@ -1,4 +1,4 @@
-import type { TranslatedLocale } from "@openbot/i18n";
+import type { SHARED_TRANSLATED_LOCALES } from "@openbot/i18n";
 
 interface Schedule {
   arrival: string;
@@ -197,7 +197,10 @@ export const schedules = {
     place: "柏林",
     elsewhere: "里斯本",
   },
-} satisfies Record<TranslatedLocale, Schedule & { tentative: string; joined: string; another: [string, string] }>;
+} satisfies Record<
+  (typeof SHARED_TRANSLATED_LOCALES)[number],
+  Schedule & { tentative: string; joined: string; another: [string, string] }
+>;
 
 export const otherSchedules = {
   sv: {

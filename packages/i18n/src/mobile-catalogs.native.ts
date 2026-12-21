@@ -5,6 +5,7 @@ import { type AppMobileMessages, enMobile } from "./messages/en/mobile";
 export function mobileCatalog(locale: TranslatedLocale): PartialTranslation<AppMobileMessages> {
   switch (locale) {
     case "en":
+    case "fa":
       return enMobile;
     case "de": {
       const catalog: typeof import("./messages/de/mobile") = require("./messages/de/mobile");

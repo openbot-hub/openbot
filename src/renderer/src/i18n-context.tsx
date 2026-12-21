@@ -38,7 +38,7 @@ interface LoadedLocale {
   ready: () => boolean;
 }
 
-function createLoadedLocale(requested: () => TranslatedLocale): LoadedLocale {
+export function createLoadedLocale(requested: () => TranslatedLocale): LoadedLocale {
   const [loads, setLoads] = createSignal(0);
   const [failed, setFailed] = createSignal<TranslatedLocale | null>(null);
   createEffect(requested, (next) => {
@@ -71,7 +71,7 @@ function createI18nValue(): I18nValue {
   let confirmed: AppLanguage = DEFAULT_APP_LANGUAGE;
   let latestRequest = 0;
   let pending = 0;
-  const loaded = createLoadedLocale(() => resolveLocale(language(), navigator.language));
+  const loaded = createLoadedLocale(() => resolveLocale(language(), navigator.language, "desktop"));
   const locale = loaded.shown;
   const translate = createMemo(() => translateFor(locale()));
   const t: AppTranslate = (key, ...params) => translate()(key, ...params);
@@ -135,8 +135,8 @@ function createI18nValue(): I18nValue {
 
 const FALLBACK: I18nValue = {
   language: () => DEFAULT_APP_LANGUAGE,
-  locale: () => resolveLocale(DEFAULT_APP_LANGUAGE, navigator.language),
-  t: translateFor(resolveLocale(DEFAULT_APP_LANGUAGE, navigator.language)),
+  locale: () => resolveLocale(DEFAULT_APP_LANGUAGE, navigator.language, "desktop"),
+  t: translateFor(resolveLocale(DEFAULT_APP_LANGUAGE, navigator.language, "desktop")),
   changeLanguage: () => undefined,
   hourCycle: () => undefined,
   ready: () => true,
@@ -151,7 +151,7 @@ export function I18nProvider(props: ParentProps<{ waitForLanguage?: boolean }>):
     <I18nContext value={value}>
       <TextProvider
         locale={value.locale()}
-        formatLocale={formatLocale(value.language(), navigator.language, value.hourCycle())}
+        formatLocale={formatLocale(value.language(), navigator.language, value.hourCycle(), "desktop")}
       >
         <Show when={started()}>{props.children}</Show>
       </TextProvider>

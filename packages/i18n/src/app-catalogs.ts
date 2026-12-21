@@ -4,6 +4,7 @@ import { ar } from "./messages/ar/index";
 import { de } from "./messages/de/index";
 import { type AppMessages, en } from "./messages/en/index";
 import { es } from "./messages/es/index";
+import { fa } from "./messages/fa/index";
 import { fr } from "./messages/fr/index";
 import { he } from "./messages/he/index";
 import { it } from "./messages/it/index";
@@ -18,7 +19,7 @@ import { tr } from "./messages/tr/index";
 import { zh } from "./messages/zh/index";
 import { zhHant } from "./messages/zh-Hant/index";
 
-const catalogs = { en, ar, de, es, fr, he, it, ja, ko, nl, pl, pt, ru, th, tr, zh, "zh-Hant": zhHant } as const;
+const catalogs = { en, ar, de, es, fa, fr, he, it, ja, ko, nl, pl, pt, ru, th, tr, zh, "zh-Hant": zhHant } as const;
 
 export function appTranslation(locale: TranslatedLocale): PartialTranslation<AppMessages> | undefined {
   return catalogs[locale];

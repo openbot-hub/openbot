@@ -4,6 +4,7 @@ import { source as ar } from "./messages/ar/source";
 import { source as de } from "./messages/de/source";
 import { source as en } from "./messages/en/source";
 import { source as es } from "./messages/es/source";
+import { source as fa } from "./messages/fa/source";
 import { source as fr } from "./messages/fr/source";
 import { source as he } from "./messages/he/source";
 import { source as it } from "./messages/it/source";
@@ -18,7 +19,7 @@ import { source as tr } from "./messages/tr/source";
 import { source as zh } from "./messages/zh/source";
 import { source as zhHant } from "./messages/zh-Hant/source";
 
-const catalogs = { en, ar, de, es, fr, he, it, ja, ko, nl, pl, pt, ru, th, tr, zh, "zh-Hant": zhHant } as const;
+const catalogs = { en, ar, de, es, fa, fr, he, it, ja, ko, nl, pl, pt, ru, th, tr, zh, "zh-Hant": zhHant } as const;
 
 export function sourceTranslation(locale: TranslatedLocale): PartialTranslation<typeof en> | undefined {
   return catalogs[locale];

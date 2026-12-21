@@ -10,6 +10,7 @@ export {
   type LayoutDirection,
   localeDirection,
   resolveLocale,
+  SHARED_TRANSLATED_LOCALES,
   TRANSLATED_LOCALES,
   type TranslatedLocale,
   withHourCycle,

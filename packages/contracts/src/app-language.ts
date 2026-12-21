@@ -4,6 +4,7 @@ export const APP_LANGUAGES = [
   "ar",
   "de",
   "es",
+  "fa",
   "fr",
   "he",
   "it",

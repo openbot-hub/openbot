@@ -1,13 +1,14 @@
 import { AppLogo } from "@openbot/brand";
 import type { AppVariant } from "@openbot/contracts/ipc";
-import { resolveLocale, TRANSLATED_LOCALES, type TranslatedLocale } from "@openbot/i18n";
-import { APP_LANGUAGE_OPTIONS, type AppLanguageOption } from "@openbot/i18n/languages";
+import { localeDirection, resolveLocale, TRANSLATED_LOCALES, type TranslatedLocale } from "@openbot/i18n";
+import { APP_LANGUAGE_OPTIONS, type AppLanguageOption, DESKTOP_LANGUAGE_OPTIONS } from "@openbot/i18n/languages";
 import { ArrowRight, Button, ChevronDown, ChevronUp, IconButton, RadioGroup } from "@openbot/ui";
 import { createSignal, createStore, For, onSettled } from "solid-js";
 import { useText } from "../../text";
 
 interface LanguageWheelProps {
   variant: AppVariant;
+  desktop?: boolean;
   systemLocale: string;
   language: TranslatedLocale;
   onChange: (language: TranslatedLocale) => void;
@@ -22,16 +23,22 @@ interface WheelEntry {
 const PRODUCT_NAME = "OpenBot";
 const TITLE_ID = "language-wheel-title";
 
-const WHEEL: readonly WheelEntry[] = APP_LANGUAGE_OPTIONS.flatMap((option) => {
-  const id = TRANSLATED_LOCALES.find((locale) => locale === option.id);
-  return id ? [{ id, option }] : [];
-});
+function wheelEntries(options: readonly AppLanguageOption[]): WheelEntry[] {
+  return options.flatMap((option) => {
+    const id = TRANSLATED_LOCALES.find((locale) => locale === option.id);
+    return id ? [{ id, option }] : [];
+  });
+}
+
+const sharedWheel = wheelEntries(APP_LANGUAGE_OPTIONS);
+const desktopWheel = wheelEntries(DESKTOP_LANGUAGE_OPTIONS);
 
 const FLAG_REGION: Record<TranslatedLocale, string> = {
   en: "US",
   ar: "SA",
   de: "DE",
   es: "ES",
+  fa: "IR",
   fr: "FR",
   he: "IL",
   it: "IT",
@@ -49,7 +56,7 @@ const FLAG_REGION: Record<TranslatedLocale, string> = {
 
 function speaksSystemLanguage(id: TranslatedLocale, locale: Intl.Locale, systemLocale: string): boolean {
   if (id === "en" && locale.language !== "en") return false;
-  return resolveLocale("system", systemLocale) === id;
+  return resolveLocale("system", systemLocale, "desktop") === id;
 }
 
 function flagFor(id: TranslatedLocale, systemLocale: string): string {
@@ -67,12 +74,12 @@ const DRAG_THRESHOLD_PX = 6;
 
 const WHEEL_KEY_STEP: Record<string, number> = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
 
-function wheelIndex(index: number): number {
-  return ((index % WHEEL.length) + WHEEL.length) % WHEEL.length;
+function wheelIndex(index: number, size: number): number {
+  return ((index % size) + size) % size;
 }
 
-function wheelOffset(row: number, position: number): number {
-  return wheelIndex(row - position + WHEEL.length / 2) - WHEEL.length / 2;
+function wheelOffset(row: number, position: number, size: number): number {
+  return wheelIndex(row - position + size / 2, size) - size / 2;
 }
 
 function isTextEntry(target: EventTarget | null): boolean {
@@ -82,6 +89,7 @@ function isTextEntry(target: EventTarget | null): boolean {
 }
 
 function LanguageWheelPicker(props: {
+  entries: readonly WheelEntry[];
   systemLocale: string;
   language: TranslatedLocale;
   onChange: (language: TranslatedLocale) => void;
@@ -93,10 +101,10 @@ function LanguageWheelPicker(props: {
   const index = () =>
     Math.max(
       0,
-      WHEEL.findIndex((entry) => entry.id === props.language),
+      props.entries.findIndex((entry) => entry.id === props.language),
     );
   const move = (to: number) => {
-    const next = WHEEL[wheelIndex(to)];
+    const next = props.entries[wheelIndex(to, props.entries.length)];
     if (next && next.id !== props.language) props.onChange(next.id);
   };
   const position = () => (drag.active ? drag.anchor + drag.offset / drag.row : index());
@@ -178,8 +186,8 @@ function LanguageWheelPicker(props: {
       const step = WHEEL_KEY_STEP[event.key];
       let to: number;
       if (event.key === "Home") to = 0;
-      else if (event.key === "End") to = WHEEL.length - 1;
-      else if (step !== undefined) to = wheelIndex(index() + step);
+      else if (event.key === "End") to = props.entries.length - 1;
+      else if (step !== undefined) to = wheelIndex(index() + step, props.entries.length);
       else return;
       event.preventDefault();
       move(to);
@@ -216,19 +224,19 @@ function LanguageWheelPicker(props: {
           aria-labelledby={TITLE_ID}
           value={props.language}
           onChange={(value) => {
-            const entry = WHEEL.find((candidate) => candidate.id === value);
+            const entry = props.entries.find((candidate) => candidate.id === value);
             if (entry) props.onChange(entry.id);
           }}
         >
-          <For each={WHEEL}>
+          <For each={props.entries}>
             {(entry, row) => (
               <RadioGroup.Item
                 class="language-wheel-item"
                 value={entry.id}
                 lang={entry.option.lang}
                 style={{
-                  "--offset": wheelOffset(row(), position()),
-                  "--distance": Math.min(3, Math.abs(wheelOffset(row(), position()))),
+                  "--offset": wheelOffset(row(), position(), props.entries.length),
+                  "--distance": Math.min(3, Math.abs(wheelOffset(row(), position(), props.entries.length))),
                 }}
               >
                 <RadioGroup.ItemInput />
@@ -260,7 +268,7 @@ function LanguageWheelPicker(props: {
 export function LanguageWheel(props: LanguageWheelProps) {
   const { t } = useText();
   return (
-    <main class="account-login-screen" lang={props.language}>
+    <main class="account-login-screen" lang={props.language} dir={localeDirection(props.language)}>
       <div class="language-wheel-shell">
         <header class="account-login-brand-lockup">
           <AppLogo variant={props.variant} animation="blink" interactive class="account-login-logo" />
@@ -270,6 +278,7 @@ export function LanguageWheel(props: LanguageWheelProps) {
           {t("account.language.title")}
         </h1>
         <LanguageWheelPicker
+          entries={props.desktop ? desktopWheel : sharedWheel}
           systemLocale={props.systemLocale}
           language={props.language}
           onChange={props.onChange}

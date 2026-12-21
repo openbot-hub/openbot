@@ -499,7 +499,12 @@ function AppearanceRows(props: SettingsGeneralTabProps) {
               <ItemDescription>{i18n.t("settings.language.description")}</ItemDescription>
             </ItemContent>
             <ItemActions>
-              <LanguageSelect value={i18n.language()} onChange={i18n.changeLanguage} mount={props.selectMount} />
+              <LanguageSelect
+                desktop
+                value={i18n.language()}
+                onChange={i18n.changeLanguage}
+                mount={props.selectMount}
+              />
             </ItemActions>
           </Item>
           <Item data-settings-row="settings.interfaceSize.title" class="settings-modal-row">

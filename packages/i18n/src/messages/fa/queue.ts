@@ -1,0 +1,36 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/queue";
+
+export const messages = {
+  "queue.label": "صف پیام",
+  "queue.moved": "پیام در صف به موقعیت {position} از {total} منتقل شد.",
+  "queue.attachment": "پیوست",
+  "queue.hold.named": "انتظار - {name} در {channel} کار می کند",
+  "queue.hold.unnamed": "در حال انتظار - این عامل در {channel} کار می کند",
+  "queue.hold.providerRestart": "در انتظار - {provider} با پایان یافتن وظایف در حال اجرا، مجدداً راه‌اندازی می شود",
+  "queue.hold.signIn": "در انتظار - {provider} نیاز به ورود به سیستم دارد",
+  "queue.item.label": "پیام در صف {position}: {preview}",
+  "queue.item.labelEditing": "پیام در صف {position}، ویرایش: {preview}",
+  "queue.item.editing": "در حال ویرایش",
+  "queue.item.steerLabel": "پیام {position} در صف را هدایت کنید",
+  "queue.item.steerTooltip": "پیام هدایت",
+  "queue.item.steering": "فرمان",
+  "queue.item.steer": "هدایت",
+  "queue.item.sendNowLabel": "عامل را متوقف کنید و پیام {position} را در صف ارسال کنید",
+  "queue.item.sendNowTooltip": "عامل را متوقف کنید و این پیام را اکنون ارسال کنید",
+  "queue.item.sendNow": "اکنون ارسال کنید",
+  "queue.item.notSteered": "هدایت نمی‌شود",
+  "queue.item.steerFallback.steerFailed": "فرمان موفقیت آمیز نبود، بنابراین پیام در صف منتظر می ماند.",
+  "queue.item.steerFallback.routineRun": "یک روال در حال اجرا است، بنابراین پیام در صف منتظر می ماند.",
+  "queue.item.steerFallback.agentRequest":
+    "درخواست یک عامل دیگر اکنون در حال اجرا است، بنابراین پیام در صف منتظر می ماند.",
+  "queue.item.runAsTask": "در تاپیک جدید اجرا کنید",
+  "queue.item.runAsTaskLabel": "پیام در صف {position} را در یک موضوع جدید اجرا کنید",
+  "queue.item.deleteLabel": "حذف پیام در صف {position}",
+  "queue.item.deleteTooltip": "حذف پیام",
+  "queue.item.editLabel": "ویرایش پیام در صف {position}",
+  "queue.item.editTooltip": "ویرایش پیام",
+  "queue.deleteHeld.title": "پیام در صف حذف شود؟",
+  "queue.deleteHeld.body": "دستگاه دیگری در حال ویرایش این پیام است. عامل آن را دریافت نخواهد کرد.",
+  "queue.deleteHeld.keep": "نگه داشتن",
+} as const satisfies PartialTranslation<typeof source>;

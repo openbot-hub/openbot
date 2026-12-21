@@ -83,9 +83,10 @@ export function createFormat(locale: TranslatedLocale, intlLocale: string | null
   const t = createTranslate({ source: en, translation, locale, sourceLocale: "en" });
   const oneDecimal = (value: number) =>
     numberFormat(tag, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }).format(value);
+  const wholeNumber = numberFormat(tag, { maximumFractionDigits: 0, useGrouping: false });
   const fileSizeAmount = (bytes: number, exponent: number, base = 1024) => {
-    if (exponent === 0) return String(bytes);
-    if (exponent === 1) return String(Math.round(bytes / base));
+    if (exponent === 0) return wholeNumber.format(bytes);
+    if (exponent === 1) return wholeNumber.format(Math.round(bytes / base));
     return oneDecimal(bytes / base ** exponent);
   };
   const sizeText = (bytes: number, base: number) => {

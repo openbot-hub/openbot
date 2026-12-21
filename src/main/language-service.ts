@@ -25,7 +25,7 @@ export class LanguageService {
   }
 
   get locale(): TranslatedLocale {
-    return resolveLocale(this.#preference.language, this.#systemLocale);
+    return resolveLocale(this.#preference.language, this.#systemLocale, "desktop");
   }
 
   load(): Effect.Effect<AppLanguagePreference, PreferenceFileFailure> {

@@ -20,7 +20,7 @@ function report(message: string, error: unknown): void {
 }
 
 async function showDamagedInstallation(): Promise<void> {
-  const translate = translateFor(resolveLocale("system", app.getLocale()));
+  const translate = translateFor(resolveLocale("system", app.getLocale(), "desktop"));
   const { response } = await dialog.showMessageBox({
     type: "error",
     message: translate("startup.failedTitle"),

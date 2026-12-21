@@ -656,8 +656,9 @@ const windows = createMainWindowController({
   isQuitting: () => isQuitting,
   keepRunningInBackground: () => services?.appBehavior.keepRunningInBackground ?? false,
   getServices: () => services,
-  getTranslate: () => services?.language.translate ?? translateFor(resolveLocale("system", app.getLocale())),
-  getLayoutDirection: () => localeDirection(services?.language.locale ?? resolveLocale("system", app.getLocale())),
+  getTranslate: () => services?.language.translate ?? translateFor(resolveLocale("system", app.getLocale(), "desktop")),
+  getLayoutDirection: () =>
+    localeDirection(services?.language.locale ?? resolveLocale("system", app.getLocale(), "desktop")),
   onRendererLoadStarted: resetRendererSession,
   onRendererGone: () => {
     resetRendererSession();
@@ -1393,7 +1394,7 @@ async function recoverFromStartLoop(): Promise<
   logger.info(
     `Recovery window: ${summary.damagedDatabase ? "damaged database, " : ""}database schema ${databaseSchemaVersion ?? "unknown"}, last good version ${summary.lastGoodVersion ?? "none"} (schema ${summary.lastGoodSchemaVersion ?? "unknown"}), offered release: ${previousRelease ?? "latest"}.`,
   );
-  const locale = resolveLocale("system", app.getLocale());
+  const locale = resolveLocale("system", app.getLocale(), "desktop");
   const recovery = openStartRecoveryWindow({
     summary,
     previousRelease,
@@ -2361,7 +2362,7 @@ if (!hasSingleInstanceLock) {
         return;
       }
       if (!serverMode && !hostedServer && !localServerChild) {
-        const locale = services?.language.locale ?? resolveLocale("system", app.getLocale());
+        const locale = services?.language.locale ?? resolveLocale("system", app.getLocale(), "desktop");
         const translate = services?.language.translate ?? translateFor(locale);
         if (error instanceof NewerDatabaseError) {
           recoverFromNewerDatabase({
