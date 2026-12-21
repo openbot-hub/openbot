@@ -115,6 +115,7 @@ import type {
   RespondToBrowserTakeoverInput,
   RespondToPromptInput,
   Routine,
+  RoutineCalendarOwner,
   RoutineRun,
   RunQueuedMessageAsTaskInput,
   SaveAgentProfileInput,
@@ -504,7 +505,12 @@ import { providerHistoryPersistence } from "./provider-history-persistence";
 import { recordAgentRestartActivity } from "./restart-activity";
 import type { RoutineFlowTools } from "./routine-flows/routine-flow-tools";
 import { RoutineRecords } from "./routine-records";
-import { type ImportedRoutineRun, type RoutineHoldWindow, routineHoldUntilStart } from "./routine-store";
+import {
+  type ImportedRoutineRun,
+  type RoutineHoldWindow,
+  readRoutineCalendarRows,
+  routineHoldUntilStart,
+} from "./routine-store";
 import { type RoutineDueSource, RoutineTimer } from "./routine-timer";
 import type { SidebarLayoutStore } from "./sidebar-layout-store";
 import { shortenDiagnostic } from "./stderr-diagnostics";
@@ -3423,6 +3429,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   releaseRoutines(): void {
     this.#routineTimer.release();
+  }
+
+  routineCalendarRows(owners: RoutineCalendarOwner[], range: { from: Date; to: Date } | null) {
+    return readRoutineCalendarRows(this.#store.database, owners, range);
   }
 
   listRoutines(agentId: string): Routine[] {

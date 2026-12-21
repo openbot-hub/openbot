@@ -358,7 +358,6 @@ import {
 import { NO_PROMPT_SUGGESTIONS, reducePromptSuggestions } from "@/features/workspace/model/prompt-suggestions";
 import { type QueryScope, queryKeys } from "@/features/workspace/model/query-keys";
 import { createDownloadQueue, SMALL_DOWNLOADS_IN_FLIGHT } from "@/features/workspace/model/request-lanes";
-import { forgetRoutineReads } from "@/features/workspace/model/routine-read-cache";
 import {
   hasCapability,
   requireCapability,
@@ -389,6 +388,8 @@ import {
   applyAgentError,
   applyBrowserEvent,
   invalidateAgentsChangedQueries,
+  resetRoutineQueries,
+  scheduleRoutineRefresh,
   syncEventQueries,
 } from "@/features/workspace/model/team-events";
 import { runTeamRequest } from "@/features/workspace/model/team-request";
@@ -1243,8 +1244,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           const previous = calendarChannels.current.get(serverId);
           calendarChannels.current.set(serverId, open);
           if (previous !== undefined && previous !== open) {
-            forgetRoutineReads(serverId);
-            void queryClient.invalidateQueries({ queryKey: queryKeys.serverRoutines(queryScope, serverId) });
+            scheduleRoutineRefresh(queryClient, queryScope, serverId);
           }
           const pinned = preferencesRef.current[serverId]?.pinnedChannels;
           if (!pinned?.length) return;
@@ -1898,6 +1898,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         );
       }
       serverCapabilities.current.set(serverId, compatibility.capabilities);
+      resetRoutineQueries(queryClient, queryScope, serverId);
       const pinsInFolders = compatibility.capabilities.includes(SIDEBAR_FOLDER_PINS_CAPABILITY);
       setFolderPinServers((current) =>
         current.has(serverId) === pinsInFolders ? current : withMember(current, serverId, pinsInFolders),
@@ -2629,6 +2630,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const hostRequests = useMemo(
     () =>
       createHostRequestActions({
+        whenConnected: connectionWaits.whenConnected,
         request,
         teamApi,
         queryClient,
@@ -2638,7 +2640,16 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         largeAttachmentDownloads,
         synced: syncCollections,
       }),
-    [request, teamApi, queryClient, queryScope, attachmentDownloads, largeAttachmentDownloads, syncCollections],
+    [
+      connectionWaits,
+      request,
+      teamApi,
+      queryClient,
+      queryScope,
+      attachmentDownloads,
+      largeAttachmentDownloads,
+      syncCollections,
+    ],
   );
   useSyncedNotificationLevelsLoader({
     servers,

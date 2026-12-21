@@ -286,6 +286,7 @@ export const queryKeys = {
     serverId,
     ...range,
   ],
+  widgetRoutines: (scope: QueryScope, serverId: string) => ["widget-routines", ...scope, serverId],
   serverRoutineSearch: (scope: QueryScope, serverId: string, ownerKey: string) => [
     ...queryKeys.serverRoutines(scope, serverId),
     "search",
