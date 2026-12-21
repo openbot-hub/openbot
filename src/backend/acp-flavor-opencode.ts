@@ -10,6 +10,7 @@ import {
   type AcpRetryCause,
   shownFailureDetail,
 } from "./acp-flavor";
+import { acpToolPlanSteps } from "./agent/plan-updates";
 import {
   isContextTooSmallFailure,
   isImageCountDiagnostic,
@@ -30,6 +31,19 @@ function isOpenCodeTimeoutRetry(update: SessionUpdate): boolean {
   const retry = update._meta["opencode/retry"];
   if (retry === null) return true;
   return isRecord(retry) && isRecord(retry.error) && /\btimed out\b/iu.test(String(retry.error.message ?? ""));
+}
+
+const OPENCODE_HEADER_WAIT_MS = 300_000;
+
+const OPENCODE_LONG_HEADER_WAIT_MS = 600_000;
+
+const OPENCODE_LONG_HEADER_MODELS = ["gemini", "deepseek"];
+
+function openCodeHeaderWaitFactor(modelId: string | null): number {
+  const parts = modelId?.toLowerCase().split("/") ?? [];
+  return parts.some((part) => OPENCODE_LONG_HEADER_MODELS.some((prefix) => part.startsWith(prefix)))
+    ? OPENCODE_LONG_HEADER_WAIT_MS / OPENCODE_HEADER_WAIT_MS
+    : 1;
 }
 
 function openCodeFinishedCompaction(update: SessionUpdate): string | null {
@@ -106,6 +120,8 @@ function isOpenCodeServiceFailure(error: unknown): boolean {
 }
 
 const OPENCODE_PROMPT_MEDIA_BASE64_BYTES = 8 * 1024 * 1024;
+
+const OPENCODE_LOADING_REFUSAL_MS = 4_000;
 
 export const OPENCODE_INTERNAL_FAILURE = "Internal error: Internal service failure";
 
@@ -334,7 +350,8 @@ function openCodeFailureCause(error: unknown, endpoint: AcpCustomEndpoint | null
 }
 
 export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
-  planTool: "todowrite",
+  toolPlan: (name, update) =>
+    name === "todowrite" && update.status === "completed" ? acpToolPlanSteps(update.rawOutput) : null,
   sessionNotFound: (error, sessionId) =>
     error.code === -32602
       ? isRecord(error.data) &&
@@ -396,6 +413,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   },
   keepModelsOnRefreshFailure: true,
   partialModelsAtStart: true,
+  loadingRefusalMs: OPENCODE_LOADING_REFUSAL_MS,
   modelNotOffered: (error) => error.code === -32602 && isRecord(error.data) && typeof error.data.modelId === "string",
   streamAnswerBeforePromptReturns: true,
   thoughtsInsideAnswer: true,
@@ -407,6 +425,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   reopenKeepsPrompts: true,
   keepsFailedPrompts: true,
   modelRetryUpdate: isOpenCodeTimeoutRetry,
+  modelStallFactor: openCodeHeaderWaitFactor,
   retryUpdate: openCodeRetryUpdate,
   attemptRetry: isOpenCodeAttemptRetry,
   finishedCompaction: openCodeFinishedCompaction,

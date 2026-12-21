@@ -21,9 +21,12 @@ turn with no more text. Without the variable, Claude Code asked the model for a 
 the agent wrote its result again (#6923). The CLI reads only direct tool names, not a `tool_call`.
 The two tools are always loaded (`alwaysLoad`): behind the CLI's tool search the model did not see
 them, and it used `tool_call`, as the channel instructions say for a tool that is not in its list.
+The model still used `tool_call` for them when it called another channel tool that way (#8416), so a
+`tool_call` of these two tools does not run: it gets a failed call that names the direct tool.
 Claude gets a refused call of these tools (`accepted: false`) as a failed call, so the CLI still asks
-for an answer after it. The other providers keep the refusal as a result. Other threads do not get
-these tools, so their requests do not grow.
+for an answer after it. A refusal that tells the agent to wait and end its turn (`endTurn: true`) is a
+result, so the turn ends with no text (#8416). The other providers keep each refusal as a result.
+Other threads do not get these tools, so their requests do not grow.
 
 Every Claude session also names `routine_no_update` in `CLAUDE_CODE_TERMINAL_MCP_TOOLS`. Its `quiet`
 result tells the agent to end the turn with no text. Without it, the CLI asked again, and after a
@@ -990,6 +993,23 @@ and does not connect again while the settings stay the same (#10749). When the b
 its tools within that time after the session request, OpenBot gives the directory a new token and
 resumes the session once. The earlier tokens stay valid until the last session of the directory closes.
 
+The relay does not cover the MCP servers in the user's own OpenCode config. OpenCode starts them one
+time for each directory, and keeps them until the directory has had no session activity for
+`experimental.location_idle_timeout` (60 minutes by default). OpenBot keeps one OpenCode process for
+all agents, so on a busy server each agent folder kept its own copies, and the memory guard held
+messages (#20781). For OpenCode 2.4.3 and later, `opencode-agent-defaults.ts` sets the value to
+10 minutes, the same as the idle stop of a provider CLI. A running session or a background job keeps
+a directory loaded, and the next message starts the servers again. Older releases accept the key
+(since 2.1.2), but their ACP adapter does not add the session's MCP servers again after an unload,
+so the next message could lose OpenBot's tools; on 2.2.5 the E2E also saw the first message after an
+unload without the config server's tool. 2.4.3 adds them again on `location.shutdown`. The value goes in the
+`OPENCODE_CONFIG` file, so a value in the project's `opencode.json` wins. The driver adds no value when
+a global config file sets one, also `false`, or when the user sets `OPENCODE_CONFIG`. An
+organization's remote config comes before that file, so OpenBot's value replaces a value set there.
+`bun scripts/opencode-idle-folder-mcp-e2e.ts` (add `--user-timeout` for the user's own value) runs
+the real driver and CLI with a stdio MCP server in the global config, and writes
+`.openbot-build/opencode-idle-folder-mcp/<case>-<version>.json`.
+
 On Windows, OpenCode picks PowerShell 7 first and accepts its Microsoft Store alias in `WindowsApps`.
 Its process service (`@opencode/pty` 0.6.0) starts that alias only some of the time: Windows refuses it
 with error 5 while another process of the Store package runs (anomalyco/opencode#64803). When `pwsh` on
@@ -1138,6 +1158,14 @@ model that its session lists: the model change gets -32602 `Unknown model ID: <i
 flavor sets `listedModelRefused` to match only that error, so the refusal also becomes
 `ProviderModelNotOfferedError`, and the agent moves to its next backup model (#20373).
 
+The refusal is not final while OpenCode still loads the plugins of the agent's folder. OpenCode adds
+custom providers after its plugins. It waits up to 5 s for them on each request, then answers with the
+same -32602, although it lists the model a moment later (#35690, OpenCode 2.6.6). A loaded OpenCode
+refuses a missing model in less than 0.3 s. So the flavor sets `loadingRefusalMs`: when a refusal took
+at least 4 s, `applyConfig` asks for the model again, for up to 30 s (`MODEL_LOAD_WAIT_MS`). A quick
+refusal, or a refusal at the end of that time, fails the turn as before. When OpenCode answers only
+after it finished its load (anomalyco/opencode#68905), this wait can go.
+
 The CLI reports no Go quota over ACP. `readOpenCodeGoUsage` (`src/backend/opencode-usage.ts`)
 sends `opencode.ai/zen/go/v1/usage` the key the CLI uses. A saved key is the only key: the CLI
 applies config `options.apiKey` last. With no saved key, it reads the CLI's own keys in the order
@@ -1275,6 +1303,19 @@ the first timeout retry notice after other output or a steer counts as activity:
 does not answer the retry fails the turn after about 11 minutes, with the stall message, and not
 after all four attempts with OpenCode's raw error text. A retry after a rate limit, a provider
 failure or a lost network comes sooner, and each of its notices keeps the turn open as before.
+
+OpenCode 2.4.4 and later wait 600 s, not 300 s, for the headers of a model whose catalog family
+starts with `gemini` or `deepseek`: Gemini can think for minutes before a large tool call, and
+DeepSeek keeps a queued request open for up to 10 minutes. With the plain limit, OpenBot ended these
+turns at 360 s, before OpenCode could retry (#31317). `modelStallFactor` of `OPENCODE_ACP_FLAVOR`
+doubles the limit for a model whose ID has a `/` part that starts with one of these names (an ID can
+end in an effort variant, such as `opencode/deepseek-v4.1-flash/high`), so the
+first retry notice again comes first: about 12 minutes, or about 22 minutes when the retry also gets
+no answer. The rule reads the model ID, not OpenCode's catalog family, so a model that OpenCode
+counts in one of these families under another name keeps the plain limit. A custom endpoint keeps its
+own 30-minute limit. The longer limit holds for the whole turn, also after the first token. OpenCode
+waits 15 minutes between streamed chunks, so OpenBot still ends a stream that stops for longer than
+about 12 minutes.
 
 A provider failure, such as the 502 or 504 of an overloaded endpoint, gets 10 attempts in about 90 s.
 `retryUpdate` of `OPENCODE_ACP_FLAVOR` shows each retry after a provider failure (`provider.internal`),

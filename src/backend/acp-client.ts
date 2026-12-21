@@ -61,8 +61,7 @@ import {
 import {
   foldAcpSubagentTool,
   foldOpenCodeChildUpdate,
-  markOpenCodeBackground,
-  noteOpenCodeLaunch,
+  foldOpenCodeLaunch,
   OPENCODE_CHILD_SESSION_UPDATES,
   OPENCODE_CHILD_UPDATE_METHOD,
   type OpenCodeLaunches,
@@ -77,7 +76,7 @@ import {
 } from "./agent/developer-instructions";
 import type { GeneratedMediaKind } from "./agent/image-generation";
 import type { ImageFitter } from "./agent/image-reader";
-import { acpPlanSteps, acpToolPlanSteps, PLAN_UPDATED_METHOD, type PlanUpdateStep } from "./agent/plan-updates";
+import { acpPlanSteps, PLAN_UPDATED_METHOD, type PlanUpdateStep } from "./agent/plan-updates";
 import { acpElicitationQuestions, elicitationValue, isElicitationChoiceAnswer } from "./agent/prompts";
 import {
   isMcpSessionClosingDiagnostic,
@@ -805,7 +804,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #mainSignInCheck: Deferred.Deferred<boolean> | null = null;
   readonly #subagents = newSubagentState();
   readonly #subagentThreads = new Map<string, string>();
-  readonly #openCodeLaunches: OpenCodeLaunches = new Map();
+  readonly #openCodeLaunches = new Map<string, OpenCodeLaunches>();
   readonly #selfWakes = new WeakMap<AcpThread, { left: number; until: number; commands: string }>();
 
   constructor(
@@ -832,6 +831,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       setsConfigOnlyOnChange: options.flavor.setsConfigOnlyOnChange === true,
       modelSetUnsaved: options.flavor.modelSetUnsaved,
       modelNotOffered: options.flavor.modelNotOffered,
+      loadingRefusalMs: options.flavor.loadingRefusalMs,
       listedModelRefused: options.flavor.listedModelRefused,
       modelConfigId: options.flavor.modelConfigId,
       configSetUnsaved: options.flavor.configSetUnsaved,
@@ -4438,8 +4438,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           item: shown,
         },
       });
-      const toolPlan =
-        update.status === "completed" && name === this.#flavor.planTool ? acpToolPlanSteps(update.rawOutput) : null;
+      const toolPlan = this.#flavor.toolPlan?.(name, update, item.arguments) ?? null;
       if (toolPlan) this.#showPlan(thread, turn, toolPlan);
       if (reported === "completed" || reported === "failed") {
         if (!turn.stopped) {
@@ -4828,7 +4827,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const grace = this.#flavor.modelRetryUpdate ? ACP_MODEL_RETRY_GRACE : 1;
     let answeredAt = 0;
     while (thread.activeTurn === turn && !turn.completing && !turn.stopped) {
-      const limit = (this.options.customEndpoint?.(thread.currentModelId)?.stallMs ?? agentLimit) * grace;
+      const limit = this.#modelStallMs(thread, agentLimit) * grace;
       if (this.#flavor.promptOpenForBackgroundTasks) {
         const silentFor = Date.now() - Math.max(turn.lastActivityAt, answeredAt);
         if (silentFor < limit) {
@@ -4870,6 +4869,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.stoppedByOpenBot = true;
     yield* this.#abandonTurn(thread, turn, "failed", failure);
   });
+
+  #modelStallMs(thread: AcpThread, agentLimit: number): number {
+    const endpoint = this.options.customEndpoint?.(thread.currentModelId);
+    if (endpoint) return endpoint.stallMs ?? agentLimit;
+    return agentLimit * (this.#flavor.modelStallFactor?.(thread.currentModelId) ?? 1);
+  }
 
   #stallFailure(thread: AcpThread, turn: AcpTurn): string {
     const openStep = [...turn.toolItems.values()].at(-1);
@@ -5253,8 +5258,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#emitSubagents(foldAcpSubagentTool(this.#subagents, turn.id, subagentTools, call, new Date().toISOString()));
     }
     if (this.#flavor.childSessionUpdates) {
-      noteOpenCodeLaunch(this.#openCodeLaunches, call);
-      if (call.status === "completed") this.#emitSubagents(markOpenCodeBackground(this.#subagents, call.rawOutput));
+      const launches = this.#openCodeLaunches.get(thread.id) ?? new Map();
+      this.#openCodeLaunches.set(thread.id, launches);
+      this.#emitSubagents(foldOpenCodeLaunch(this.#subagents, launches, call));
     }
   }
 
@@ -5320,7 +5326,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#emitSubagents(
       foldOpenCodeChildUpdate(
         this.#subagents,
-        this.#openCodeLaunches,
+        thread && this.#openCodeLaunches.get(thread.id),
         turn?.id ?? null,
         params,
         new Date().toISOString(),
@@ -5345,6 +5351,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #stopThreadSubagents(threadId: string): void {
+    this.#openCodeLaunches.delete(threadId);
     const turnIds = new Set<string>();
     for (const [turnId, owner] of this.#subagentThreads) if (owner === threadId) turnIds.add(turnId);
     if (turnIds.size === 0) return;
@@ -5446,6 +5453,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#flavor.wakesAfterPromptEnds === true && this.#steersByPrompt && status === "completed" && !turn.stopped
         ? this.#selfWakesStarted(turn) + (commandWake ? 1 : 0)
         : 0;
+    this.#openCodeLaunches.delete(thread.id);
     this.#emitSubagents(endSubagentTurn(this.#subagents, turn.id, new Date().toISOString()));
     if (!this.#subagents.turns.has(turn.id)) this.#subagentThreads.delete(turn.id);
     this.#dropStreamedCopy(turn);
