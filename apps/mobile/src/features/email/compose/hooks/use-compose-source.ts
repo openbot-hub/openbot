@@ -31,6 +31,7 @@ export interface ComposeParams {
   accountId: string | undefined;
   refs: string | undefined;
   to: string | undefined;
+  subject?: string;
   restore: string | undefined;
 }
 
@@ -85,7 +86,7 @@ function newSource(params: ComposeParams, account: EmailAccount): ComposeSource 
     replyAll: [],
     savedDraft: null,
     editable: true,
-    initial: blankSnapshot(account.id, account.address, to),
+    initial: { ...blankSnapshot(account.id, account.address, to), subject: params.subject ?? "" },
   };
 }
 

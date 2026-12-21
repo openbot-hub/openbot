@@ -58,7 +58,7 @@ export function useEmailMailbox(serverId: string, { live = false }: { live?: boo
     mailbox.receiveOverview(overview.data);
   }, [mailbox, overview.data]);
   useEffect(() => (live ? mailbox.retain() : undefined), [mailbox, live]);
-  return { mailbox, access, overviewQuery: overview };
+  return { mailbox, access, host, overviewQuery: overview };
 }
 
 export function useMailboxState<T>(mailbox: EmailMailbox, selector: (state: MailboxState) => T): T {

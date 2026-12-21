@@ -459,21 +459,24 @@ their client sees.
   peer ignores both fields.
   When a thread is larger than one WebRTC frame, the host first removes `html` and `inline` from the
   oldest messages, and then removes messages. Such a message shows its plain text.
-- The renderer cleans the HTML again (`packages/ui/src/features/email/email-html.ts`): it removes
+- Desktop, web and mobile clean the HTML again with `packages/brand/src/email-html.ts`. This removes
   scripts, frames, forms, embedded objects, SVG, `meta`, `base` and `link`, all `on*` attributes, and
-  each link that is not `http`, `https` or `mailto`. It then shows the HTML in an `iframe` with
+  each link that is not `http`, `https` or `mailto`. Each client shows the HTML in an `iframe` with
   `sandbox="allow-same-origin"` (no scripts), `srcdoc`, no referrer and its own Content Security
   Policy: `default-src 'none'`, `img-src data:`, inline styles only, no forms and no base URL. The
   parent frame policy also applies.
 - A click on an `http` or `https` link opens the system browser through `openUrl`. A `mailto` link
   opens a new email with its recipients and subject. Other links do nothing.
 - Remote pictures and remote style URLs do not load, so a sender cannot see when the mail is read.
-  "Show pictures" adds `https:` to `img-src` for that message until the thread closes, and changes
-  `http` picture URLs to `https`.
+  "Show pictures" adds `https:` to `img-src` for the open message and changes `http` picture URLs
+  to `https`. On mobile, collapsing the message resets the choice.
 - `cid:` pictures load through `email:inlinePicture` (desktop) or `EMAIL_ROUTES.attachment` (web
-  client), with the capability `email-files-v1`. The client accepts only PNG, JPEG, GIF, WebP and BMP
-  bytes up to `EMAIL_LIMITS.inlinePictureBytes` (5 MB) and shows them as `data:` URLs. It keeps the
-  newest 60 pictures. Without the capability the message shows with no inline pictures.
+  and mobile), with the capability `email-files-v1`. The client accepts only PNG, JPEG, GIF, WebP and BMP
+  bytes up to `EMAIL_LIMITS.inlinePictureBytes` (5 MB) and shows them as `data:` URLs.
+  Desktop and web keep the newest 60 pictures. Mobile keeps pictures only while the message is open.
+  Without the capability the message shows with no inline pictures.
+- On mobile, only expanded messages load the HTML reader. The reader fits the message to the
+  available width and reports its height to the thread. If the reader fails, the app shows plain text.
 - In plain text messages, `http` and `https` URLs are links.
 
 ## Dictation
@@ -612,15 +615,13 @@ text has no `-- ` sign-off, the host sends no card.
 
 A host advertises `email-signature-cards-v1` with email. The routes `signature-cards` and
 `save-signature-card` (`EMAIL_SIGNATURE_CARD_ROUTES`) need it, and an older host refuses the unknown
-`signature` field, so the desktop with a joined server and the web client show the Text/Card switch
-and send the ID only with the capability. Mobile has no email feature.
+`signature` field, so clients on a joined server send the ID only with the capability.
 
 In the template HTML, `http`/`https` URLs and email addresses in the text become links. The HTML has
 `<meta name="openbot-email-design" content="<design>">`. When the host reads a message with this
 marker (`readEmailDesignMarker`) in an outgoing message, `EmailMessage.template` has the design, and
-the thread shows the message in its design with the same preview as the composer. An incoming
-message keeps the plain text view: its picture IDs are those of the sender's host. The preview is not clickable; the
-recipient's mail app opens the links. An `email-v1` client ignores the optional field.
+the thread shows the message with the same design as the composer. For incoming messages, the
+reader uses the HTML and inline pictures in the message. An `email-v1` client ignores the optional field.
 
 While a template is chosen, a preview of the HTML shows under the composer. The renderer makes it
 with the same `renderEmailDesign` call (`@openbot/brand/email-designs`) as the host, in a sandboxed

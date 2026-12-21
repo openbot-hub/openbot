@@ -18,6 +18,8 @@
 
 ### Fixed
 
+- Mail now shows formatted messages with their original layout, links and embedded pictures.
+  Tap Show pictures to load external pictures for that message.
 - Sent now shows the recipient's name or email address and picture. It used to show your own.
   Update the server to see recipients.
 - On Android, screen readers no longer find an extra unnamed button when you open a menu.

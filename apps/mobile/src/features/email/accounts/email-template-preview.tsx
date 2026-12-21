@@ -23,7 +23,7 @@ const MIN_HEIGHT = 240;
 const MAX_HEIGHT = 1_600;
 const HEIGHT_REPORT = `(()=>{const root=document.documentElement;let last=-1,queued=false;const report=()=>{queued=false;const height=Math.ceil(root.getBoundingClientRect().height);if(height===last)return;last=height;window.ReactNativeWebView.postMessage(String(height));};const queue=()=>{if(queued)return;queued=true;requestAnimationFrame(report);};new ResizeObserver(queue).observe(root);report();})();true;`;
 
-function designPicture(picture: EmailTemplatePicture | null, uri: string | null): EmailDesignPicture | null {
+export function designPicture(picture: EmailTemplatePicture | null, uri: string | null): EmailDesignPicture | null {
   return picture && uri ? { src: uri, width: picture.width, height: picture.height } : null;
 }
 

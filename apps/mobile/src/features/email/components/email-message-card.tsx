@@ -5,19 +5,19 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
 import { SenderPicture } from "@/features/email/components/email-marks";
+import { EmailMessageBody, type EmailReaderAccount } from "@/features/email/components/email-message-body";
 import {
   type EmailThreadFile,
   emailFullTime,
-  keyedParagraphs,
   messageFiles,
   type SenderPictures,
+  sameName,
   senderName,
   snippetOf,
 } from "@/features/email/model/email-model";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
-import { lineDirectionStyle } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
 import { ChevronsUpDown, Download, FileText } from "@/shared/ui/icons";
 
@@ -37,6 +37,11 @@ function useCardMotion() {
 
 function peopleText(people: readonly EmailPerson[]): string {
   return people.map((person) => senderName(person)).join(", ");
+}
+
+function addressText(person: EmailPerson): string {
+  const name = senderName(person);
+  return sameName(name, person.address) || !person.address ? name : `${name} <${person.address}>`;
 }
 
 function DetailLine({ label, value }: { label: string; value: string }) {
@@ -107,13 +112,13 @@ function FileRow({
 export function EmailMessageCard({
   message,
   collapsed,
-  canSave,
+  reader,
   pictures,
   onSave,
 }: {
   message: EmailMessage;
   collapsed: boolean;
-  canSave: boolean;
+  reader: EmailReaderAccount;
   pictures: SenderPictures;
   onSave: (file: EmailThreadFile) => Promise<void>;
 }) {
@@ -181,34 +186,13 @@ export function EmailMessageCard({
           </Pressable>
           {details ? (
             <Animated.View entering={motion.entering} exiting={motion.exiting} className="gap-1">
-              <DetailLine label={t("mobile.email.thread.from")} value={`${name} <${message.from.address}>`} />
-              <DetailLine
-                label={t("mobile.email.thread.toLabel")}
-                value={message.to.map((person) => `${senderName(person)} <${person.address}>`).join(", ")}
-              />
-              <DetailLine
-                label={t("mobile.email.thread.cc")}
-                value={message.cc.map((person) => `${senderName(person)} <${person.address}>`).join(", ")}
-              />
+              <DetailLine label={t("mobile.email.thread.from")} value={addressText(message.from)} />
+              <DetailLine label={t("mobile.email.thread.toLabel")} value={message.to.map(addressText).join(", ")} />
+              <DetailLine label={t("mobile.email.thread.cc")} value={message.cc.map(addressText).join(", ")} />
             </Animated.View>
           ) : null}
           <Animated.View layout={motion.layout} className="gap-3">
-            {message.template ? (
-              <Typography.Paragraph className="text-muted" style={typeScale.small}>
-                {t("mobile.email.thread.designPlain")}
-              </Typography.Paragraph>
-            ) : null}
-            <View className="gap-3">
-              {keyedParagraphs(message.text).map((paragraph) => (
-                <Typography.Paragraph
-                  key={paragraph.key}
-                  selectable
-                  style={[typeScale.body, lineDirectionStyle(paragraph.text)]}
-                >
-                  {paragraph.text}
-                </Typography.Paragraph>
-              ))}
-            </View>
+            <EmailMessageBody message={message} {...reader} />
             {message.truncated ? (
               <Typography.Paragraph className="text-muted" style={typeScale.caption}>
                 {t("mobile.email.thread.truncated")}
@@ -217,7 +201,7 @@ export function EmailMessageCard({
             {files.length > 0 ? (
               <View className="gap-2" accessibilityLabel={t("mobile.email.thread.attachments")}>
                 {files.map((file) => (
-                  <FileRow key={file.key} file={file} canSave={canSave} onSave={onSave} />
+                  <FileRow key={file.key} file={file} canSave={reader.files} onSave={onSave} />
                 ))}
               </View>
             ) : null}
@@ -230,12 +214,12 @@ export function EmailMessageCard({
 
 export function EmailThreadMessages({
   messages,
-  canSave,
+  reader,
   pictures,
   onSave,
 }: {
   messages: EmailMessage[];
-  canSave: boolean;
+  reader: EmailReaderAccount;
   pictures: SenderPictures;
   onSave: (file: EmailThreadFile) => Promise<void>;
 }) {
@@ -276,7 +260,7 @@ export function EmailThreadMessages({
                 <EmailMessageCard
                   message={message}
                   collapsed={index < messages.length - 1}
-                  canSave={canSave}
+                  reader={reader}
                   pictures={pictures}
                   onSave={onSave}
                 />

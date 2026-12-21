@@ -55,7 +55,7 @@ const BAR_BUTTONS_RIGHT = 2;
 export function EmailThreadScreen() {
   const { t } = useText();
   const { serverId, key } = useLocalSearchParams<{ serverId: string; accountId: string; key: string }>();
-  const { mailbox, access } = useEmailMailbox(serverId, { live: true });
+  const { mailbox, access, host } = useEmailMailbox(serverId, { live: true });
   const overview = useMailboxState(mailbox, (state) => state.overview);
   const sender = useMailboxState(mailbox, (state) => state.sender);
   const placeKind = useMailboxState(mailbox, (state) => state.place.kind);
@@ -281,7 +281,13 @@ export function EmailThreadScreen() {
   ) : !item ? (
     <EmailStatusNote icon={Mail} body={t("mobile.email.thread.gone")} />
   ) : messages ? (
-    <EmailThreadMessages key={key} messages={messages} canSave={access.files} pictures={pictures} onSave={saveFile} />
+    <EmailThreadMessages
+      key={key}
+      messages={messages}
+      reader={{ serverId, accountId: item.accountId, host, files: access.files, templates: access.templates }}
+      pictures={pictures}
+      onSave={saveFile}
+    />
   ) : threadFailed && !threadLoading ? (
     <EmailStatusNote
       icon={CircleAlert}

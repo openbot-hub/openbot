@@ -21,6 +21,7 @@ export function EmailComposeScreen() {
     accountId?: string;
     refs?: string;
     to?: string;
+    subject?: string;
     restore?: string;
   }>();
   const compose = useMemo<ComposeParams>(
@@ -30,9 +31,10 @@ export function EmailComposeScreen() {
       accountId: params.accountId,
       refs: params.refs,
       to: params.to,
+      subject: params.subject,
       restore: params.restore,
     }),
-    [params.serverId, params.mode, params.accountId, params.refs, params.to, params.restore],
+    [params.serverId, params.mode, params.accountId, params.refs, params.to, params.subject, params.restore],
   );
   const state = useComposeSource(compose);
   const opened = useSheetOpened();
