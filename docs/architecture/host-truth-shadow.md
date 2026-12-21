@@ -666,7 +666,7 @@ sessions, the revoke trigger) stay on D1 and reach the object through the inline
 ### Add-back cuts
 
 `TRUTH_ADD_BACK_CUTS` (`truth-add-back-cuts.ts`) lowers the main D1 queries that the object source
-adds back. It is `list,notices,list-store,hosted-list,claim,hosted-lifecycle,credits,start,owner,activity,register,ingress,ticket,flush,batch,members,host-d1-write,ticket-host,ticket-account` in production (`list` from 2026-12-07, `start`, `owner`, `activity`, `register` and `ingress` from 2026-12-13, `ticket`, `flush`, `batch` and `members` with `HOST_TRUTH_SOURCE` `object`, `ticket-host` from the first deploy after 2026-12-15, `host-d1-write` in place of `host-d1-read` from the first deploy after 2026-12-20, `ticket-account` from the first deploy after 2026-12-21, the others from 2026-12-12), `list-store,hosted-list,claim,hosted-lifecycle,credits` in env.test and `off` in env.preview
+adds back. It is `list,notices,list-store,hosted-list,claim,hosted-lifecycle,credits,start,owner,activity,register,ingress,ticket,flush,batch,members,host-d1-write,ticket-host,ticket-account,session-open` in production (`list` from 2026-12-07, `start`, `owner`, `activity`, `register` and `ingress` from 2026-12-13, `ticket`, `flush`, `batch` and `members` with `HOST_TRUTH_SOURCE` `object`, `ticket-host` from the first deploy after 2026-12-15, `host-d1-write` in place of `host-d1-read` from the first deploy after 2026-12-20, `ticket-account` from the first deploy after 2026-12-21, `session-open` from its first deploy, the others from 2026-12-12), `list-store,hosted-list,claim,hosted-lifecycle,credits` in env.test and `off` in env.preview
 of `wrangler.jsonc`. The value is `on` (all cuts), `off`, or a list of
 cut names separated by commas. The members `host-d1-shadow`, `host-d1-compare`, `host-d1-read` and `host-d1-write` are not cuts: they
 select the mode of the host D1 split (see [Host D1 mode](host-d1.md#mode)). `truthAddBackCuts`
@@ -686,6 +686,12 @@ ignores them, and `on` does not select them:
 - **`ticket-account`.** With the `ticket` cut and `TRUTH_LOCAL_CACHE` `on`, `TicketTruth` keeps the
   AccountLive `sessionTruthTicket` answer of a session ticket and a session start in the local
   answer cache. See [Session ticket account entries](#session-ticket-account-entries).
+- **`session-open`.** With `TRUTH_LOCAL_CACHE` `on`, `HostTruthSource.session` (the remote session
+  open check and the session lookup across the hosts of a user) uses the same local `hostsession:`
+  entries as `ticket-host`. A valid entry that is not expired answers with no HostState
+  `readTruthSession` call. Only a `valid` object answer is kept, the `host:<hostId>` purge drops it,
+  and a live credential check always asks the object. The auth session owner check still runs on
+  each answer. The counters are `open.session.cached` and `open.session.read`.
 - **`flush`.** The copy batch has only `COPY_SESSIONS`. The object reads the `RETURNING` rows, and
   a second batch (`CLOSED_END_EVENTS`) runs only when an open outbox row did not stay open. Each
   such row carries its close time: the `ended_at` that D1 returned, or the copy time when D1 has no

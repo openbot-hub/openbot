@@ -79,10 +79,26 @@ export interface HostTruthSourceStore {
   readonly copy: (hostId: string) => Effect.Effect<void>;
 }
 
+export interface HostTruthSourceSessions {
+  readonly cached: (
+    hostId: string,
+    sessionId: string,
+    now: number,
+  ) => Effect.Effect<Valid<HostTruthSessionAnswer> | null>;
+  readonly keep: (
+    hostId: string,
+    sessionId: string,
+    answer: Valid<HostTruthSessionAnswer>,
+    cachedAt: number,
+  ) => Effect.Effect<void>;
+  readonly count: (kind: string, now: number) => void;
+}
+
 export interface HostTruthSourceOptions {
   readonly repair: (hostId: string, now: number) => Effect.Effect<void>;
   readonly schedule: ((work: Effect.Effect<void>) => void) | null;
   readonly cache?: TruthAnswerCache;
+  readonly sessions?: HostTruthSourceSessions | undefined;
 }
 
 const Role = Schema.Literals(["owner", "admin", "member"]);
@@ -275,16 +291,33 @@ export function hostTruthSourceStore(
     return found ?? UNAVAILABLE;
   });
 
+  const sessions = options.sessions;
+  const later = (work: Effect.Effect<void>): Effect.Effect<void> => {
+    if (!options.schedule) return work;
+    options.schedule(work);
+    return Effect.void;
+  };
+
   const session = Effect.fn("HostTruthSource.session")(function* (
     hostId: string,
     sessionId: string,
     now: number,
   ): Effect.fn.Return<SourceSession> {
+    const local = sessions && !(yield* CheckingLiveCredential) ? sessions : null;
+    const cached = local ? yield* local.cached(hostId, sessionId, now) : null;
+    if (local && cached && cached.session.expires_at > now) {
+      local.count("open.session.cached", now);
+      return cached;
+    }
     const reply = yield* ask<HostTruthSessionAnswer>(
       hostId,
       now,
       async () => await stub(hostId).readTruthSession(sessionId, now),
     );
+    if (local) {
+      local.count("open.session.read", now);
+      if (reply.state === "valid") yield* later(local.keep(hostId, sessionId, reply, now));
+    }
     return yield* settleSession(hostId, sessionId, reply, now);
   });
 
