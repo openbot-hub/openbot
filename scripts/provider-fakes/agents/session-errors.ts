@@ -44,6 +44,11 @@ const LOAD_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpErr
   }),
   "unknown-id": (sessionId) => ({ code: -32602, message: `Session not found: ${sessionId}` }),
   "unknown-id-other": () => ({ code: -32602, message: "Session not found: another-session" }),
+  "internal-sign-in": () => ({
+    code: -32603,
+    message: "Internal error",
+    data: { details: "Authentication failed: token expired" },
+  }),
   "internal-then-not-found": (sessionId) => ({ code: -32002, message: "Resource not found", data: { sessionId } }),
 };
 
@@ -51,7 +56,6 @@ function invalidSessionIdentifier(sessionId: string): string {
   return `Invalid session identifier "${sessionId}".\n  Searched for sessions in /workspace/.chats.\n  Use --list-sessions to see available sessions.`;
 }
 
-/** The error of only the first `session/load` of the process, as for a short fault. */
 const FIRST_LOAD_ERRORS: Readonly<Partial<Record<string, () => AcpError>>> = {
   "internal-once": () => ({ code: -32603, message: "Internal error", data: { details: "database is locked" } }),
   "internal-then-not-found": () => ({

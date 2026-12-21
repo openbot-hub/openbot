@@ -777,8 +777,6 @@ const CUSTOM_ACP_FLAVOR: AcpFlavor = {
   emptyAnswerFailure: customEmptyAnswerFailure,
   turnFailure: customTurnFailure,
   failureCause: customFailureCause,
-  // A restore that the agent refuses twice with an internal error opens a new session with the
-  // chat's history, as for a missing session. No prompt reached the agent (#7769).
   restoreRefusalReplaces: true,
 };
 

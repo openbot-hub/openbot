@@ -185,7 +185,6 @@ const RESTORE_START_RETRY_MS = 2_000;
 
 const SESSION_SIGN_IN_RETRY_MS = 2_000;
 
-/** How long the second restore waits after a refusal that can replace the session (`restoreRefusalReplaces`). */
 const RESTORE_REFUSAL_RETRY_MS = 2_000;
 
 const SESSION_LIST_PAGES = 50;
@@ -2656,7 +2655,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (recovery === "replace-if-refused-again") {
       yield* Effect.sleep(RESTORE_REFUSAL_RETRY_MS);
       try {
-        // The process can have stopped during the wait; this reports that instead of a closed stream.
         return providerResult(yield* Effect.result(providerSync(connection).pipe(Effect.flatMap(restore))));
       } catch (error) {
         if (
@@ -2668,8 +2666,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           );
         if (this.#flavor.sessionBusy?.(error)) return yield* providerFailure(new ProviderSessionBusyError(this.#label));
         if (!this.#restoreRefusalReplaces(error, request.sessionId)) return yield* providerFailure(error);
-        // Only to the log: OpenBot opens a new session, so the user has nothing to act on. A
-        // "diagnostic" shows as an error notification. The text can quote the MCP servers sent with the request.
         logger.warn("A custom agent refused to restore a session twice.", {
           provider: this.provider,
           reason: redactMcpValues(this.#redact(failureText(error)), mcpSecretValues(this.options.mcpServers?.() ?? [])),
@@ -2702,19 +2698,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
   });
 
-  /**
-   * Whether a refused `session/load` or `session/resume` can open a new session, when the agent
-   * refuses it twice (`restoreRefusalReplaces`). Only an internal error: a sign-in, a timeout or an
-   * ended process is not about this session. A lost turn that the agent refuses is discarded, and the
-   * session opens again (`#discardLostTurns`). A refusal or a lost server that a restart clears
-   * restarts the agent, and keeps the session. An error that names another session is not about this one.
-   */
   #restoreRefusalReplaces(error: unknown, sessionId: string): boolean {
     return (
       this.#flavor.restoreRefusalReplaces === true &&
       error instanceof RequestError &&
       error.code === -32603 &&
       !namesOtherSession(error, sessionId) &&
+      !isAuthenticationError(error) &&
+      !SESSION_UNRELATED_CAUSES.has(classifyFailure(failureText(error))) &&
       !this.#flavor.lostTurns?.refusal.test(failureText(error)) &&
       !this.#flavor.refusesUntilRestart?.(error) &&
       !this.#flavor.lostServerUntilRestart?.(error) &&
@@ -6533,6 +6524,8 @@ const DAMAGED_SESSION_STORE =
   /\bdatabase disk image is malformed\b|\bfile is not a database\b|\bdatabase (?:is )?corrupt/iu;
 
 const UNREADABLE_SESSION_STORE = /^Invalid Unified session store:/u;
+
+const SESSION_UNRELATED_CAUSES: ReadonlySet<CauseCode> = new Set(["authentication", "timeout", "network"]);
 
 const OTHER_SESSION_DETAIL =
   /^(?:Unsupported ACP session: |ACP session not found: |Invalid session identifier ")([^"\n]+)/u;

@@ -18,13 +18,10 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-flavor-e2e");
 const COMMANDS = ["omp", "other-agent"] as const;
 type Command = (typeof COMMANDS)[number];
 type Outcome = "replaced" | "kept" | "restored";
-/** What OpenBot does after each `session/load` error, and how many loads it sends. */
 type Expected = readonly [Outcome, number];
 const BOTH_REPLACED: Readonly<Record<Command, Expected>> = { omp: ["replaced", 1], "other-agent": ["replaced", 1] };
 const BOTH_KEPT: Readonly<Record<Command, Expected>> = { omp: ["kept", 1], "other-agent": ["kept", 1] };
 const CUSTOM_AGENT_ONLY: Readonly<Record<Command, Expected>> = { omp: ["kept", 1], "other-agent": ["replaced", 1] };
-// Another agent loads once more after an internal error: a second refusal replaces the session
-// (#7769), and a load that then works keeps it.
 const REFUSED_TWICE: Readonly<Record<Command, Expected>> = { omp: ["kept", 1], "other-agent": ["replaced", 2] };
 const LOAD_ERRORS = [
   ["unsupported", BOTH_REPLACED],
@@ -34,6 +31,7 @@ const LOAD_ERRORS = [
   ["session-not-found-other", BOTH_KEPT],
   ["internal", REFUSED_TWICE],
   ["internal-once", { omp: ["kept", 1], "other-agent": ["restored", 2] }],
+  ["internal-sign-in", BOTH_KEPT],
   ["internal-then-not-found", { omp: ["kept", 1], "other-agent": ["replaced", 2] }],
   ["damaged-store", BOTH_REPLACED],
   ["unreadable-store", BOTH_REPLACED],
@@ -50,7 +48,6 @@ interface CaseResult {
   loadError: LoadError;
   loads: number;
   outcome: Outcome;
-  /** The `diagnostic` events of the resume, which the app shows as error notifications. */
   diagnostics: string[];
 }
 
@@ -225,7 +222,6 @@ try {
     assert.equal(result.loads, agent.loads, `${agent.id}: the new process loads the saved session ${agent.loads}x.`);
     assert.equal(result.outcome, agent.outcome, `${agent.id}: the ${agent.loadError} error.`);
     if (agent.outcome !== "kept") {
-      // OpenBot recovers from the failed load, so the user gets no error notification (#7769).
       assert.deepEqual(result.diagnostics, [], `${agent.id}: a recovered load reports no diagnostic.`);
     }
   }
