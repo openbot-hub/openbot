@@ -1616,7 +1616,9 @@ export function withFailureReasons(
     if (message.author !== "user" || message.status !== "failed") return message;
     const failure = failures.get(message.id);
     if (!failure) return message;
-    const onReply = !failure.link && !failure.retry && failure.turnId !== null && stoppedReplies.has(failure.turnId);
+    const replyIndex = failure.turnId ? stoppedReplies.get(failure.turnId) : undefined;
+    const onReply =
+      !failure.link && !failure.retry && replyIndex !== undefined && reasonOnReply.get(replyIndex) === failure.reason;
     return failedBubble(message, {
       ...(onReply ? { failureOnReply: true as const } : { failureReason: failure.reason }),
       ...(failure.link ? { failureLink: failure.link } : {}),
