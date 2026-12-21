@@ -256,6 +256,7 @@ import { handleDataTool } from "./data-tools";
 import { handleDeleteAgentTool } from "./delete-agent-tool";
 import {
   backdropMessageId,
+  hasResultStatusLine,
   responseAttachmentMessageId,
   visualReplyFileName,
   visualReplyMessageId,
@@ -5148,6 +5149,11 @@ export class OpenBotToolRouter {
       const taskId = answerTaskId && this.#tasks.threadId(answerTaskId) !== null ? answerTaskId : undefined;
       const messaging = this.#mailbox.answerReturn(answeredRequestIds, recipientValues);
       const text = params.arguments.text;
+      const progress =
+        replyTo &&
+        expectsReply === false &&
+        !hasResultStatusLine(text) &&
+        this.#mailbox.awaitsResultFrom(senderAgentId, replyTo, recipientValues);
       const receipt = yield* this.#mailbox
         .enqueue({
           sender: { kind: "agent", agentId: senderAgentId },
@@ -5157,6 +5163,7 @@ export class OpenBotToolRouter {
           sourcePaths: paths,
           replyToMessageId: replyTo,
           ...(expectsReply === undefined ? {} : { expectsReply }),
+          ...(progress ? { progress } : {}),
           ...(messaging ? { messaging } : {}),
           ...(messagingReturn ? { messagingReturn } : {}),
           ...(senderTaskId ? { senderTaskId } : {}),

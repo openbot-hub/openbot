@@ -19,6 +19,7 @@ const install = join(root, "antigravity");
 const fakeAgy = join(install, "1.5.4", "bin", "antigravity");
 const logPath = join(root, "agy.jsonl");
 const BACKUP = "gemini-flash";
+const TEAMMATE_RESULT = "Status: done\nResult: TEAMMATE-REPLY";
 const CONTINUATION =
   "The previous provider stopped after starting this task: it reached its usage limit or failed with an error.";
 
@@ -200,7 +201,7 @@ function teammateTurn(message, params, text) {
   }
   const args = model === "gemini-reply-c"
     ? { recipientAgentIds: [sender], text: "PROGRESS-NOTE", expectsReply: false }
-    : { recipientAgentIds: [sender], text: "TEAMMATE-REPLY", replyToMessageId: replyTo, expectsReply: false };
+    : { recipientAgentIds: [sender], text: ${JSON.stringify(TEAMMATE_RESULT)}, replyToMessageId: replyTo, expectsReply: false };
   const callId = "send-" + Date.now();
   const shown = model !== "gemini-reply-b";
   if (shown) update(sessionId, { sessionUpdate: "tool_call", toolCallId: callId, title: "openbot / tool_call", kind: "other", status: "in_progress", rawInput: { name: "openbot.send_message" } });
@@ -833,7 +834,7 @@ try {
     ["teammate replied, then a network error, tool call hidden", "gemini-reply-b"],
   ] as const) {
     const { teammate, result, replies } = await askTeammate(name, model);
-    assert.deepEqual(replies, ["TEAMMATE-REPLY"], `${name}: the asker gets exactly one reply`);
+    assert.deepEqual(replies, [TEAMMATE_RESULT], `${name}: the asker gets exactly one reply`);
     assert.deepEqual(
       result.prompts.map((prompt) => prompt.model),
       [model],
@@ -851,7 +852,7 @@ try {
   }
 
   const lockedTeammate = await askTeammate("teammate replied, then Google locked the plan", "gemini-reply-q");
-  assert.deepEqual(lockedTeammate.replies, ["TEAMMATE-REPLY"], "After a plan lock, the asker gets exactly one reply.");
+  assert.deepEqual(lockedTeammate.replies, [TEAMMATE_RESULT], "After a plan lock, the asker gets exactly one reply.");
   assert.deepEqual(
     lockedTeammate.result.prompts.map((prompt) => prompt.model),
     ["gemini-reply-q"],

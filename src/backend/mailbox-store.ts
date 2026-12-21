@@ -135,6 +135,7 @@ interface StoredMessage {
   voiceRecording?: StoredAttachment;
   replyToMessageId: string | null;
   expectsReply?: false;
+  progress?: true;
   welcome?: true;
   agentSetup?: true;
   reminder?: true;
@@ -318,6 +319,7 @@ interface EnqueueInput {
   text: string;
   replyToMessageId?: string | null;
   expectsReply?: boolean | undefined;
+  progress?: boolean;
   welcome?: boolean;
   agentSetup?: boolean;
   reminder?: { ref: ReminderReference; current(): boolean };
@@ -748,7 +750,7 @@ export class MailboxStore {
           (delivery) => delivery.messageId === request.id && delivery.recipientAgentId === agentId,
         ) &&
         !this.#state.messages.some(
-          (answer) => isAnswer(answer) && answer.sender.agentId === agentId && answer.replyToMessageId === request.id,
+          (answer) => isResult(answer) && answer.sender.agentId === agentId && answer.replyToMessageId === request.id,
         ),
     );
   }
@@ -905,6 +907,7 @@ export class MailboxStore {
         ...(voiceRecording ? { voiceRecording } : {}),
         replyToMessageId: input.replyToMessageId ?? null,
         ...(input.expectsReply === false ? { expectsReply: false as const } : {}),
+        ...(input.progress ? { progress: true as const } : {}),
         ...(input.welcome ? { welcome: true as const } : {}),
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
         ...(input.reminder ? { reminder: true as const, reminderRef: input.reminder.ref } : {}),
@@ -1638,7 +1641,7 @@ export class MailboxStore {
       this.#state.messages,
       () => new Set(),
       (index, answer) => {
-        if (isAnswer(answer)) index.add(`${answer.replyToMessageId}:${answer.sender.agentId}`);
+        if (isResult(answer)) index.add(`${answer.replyToMessageId}:${answer.sender.agentId}`);
       },
     );
     return this.#keptAnsweredKeys.index;
@@ -2523,7 +2526,7 @@ export class MailboxStore {
 
   #hasAnswered(requestId: string, agentId: string): boolean {
     return this.#state.messages.some(
-      (message) => isAnswer(message) && message.sender.agentId === agentId && message.replyToMessageId === requestId,
+      (message) => isResult(message) && message.sender.agentId === agentId && message.replyToMessageId === requestId,
     );
   }
 
@@ -3026,6 +3029,26 @@ export class MailboxStore {
     return this.#messageById(messageId)?.expectsReply !== false;
   }
 
+  isProgressReply(messageId: string): boolean {
+    return this.#messageById(messageId)?.progress === true;
+  }
+
+  awaitsResultFrom(agentId: string, requestId: string, recipientAgentIds: readonly string[]): boolean {
+    const request = this.#messageById(requestId);
+    if (request?.sender.kind !== "agent") return false;
+    const requesterId = request.sender.agentId;
+    return (
+      requesterId !== agentId &&
+      request.expectsReply !== false &&
+      request.replyToMessageId === null &&
+      request.channelId === undefined &&
+      recipientAgentIds.length === 1 &&
+      recipientAgentIds[0] === requesterId &&
+      this.#deliveriesOfMessage(requestId).some((delivery) => delivery.recipientAgentId === agentId) &&
+      !this.hasReplyFrom(agentId, requestId)
+    );
+  }
+
   taskHasSender(taskId: string, match: (memberId: string) => boolean) {
     return this.#state.messages.some(
       (message) => message.taskId === taskId && message.senderMember && match(message.senderMember.id),
@@ -3058,7 +3081,7 @@ export class MailboxStore {
       this.#state.messages,
       () => new Set(),
       (index, message) => {
-        if (message.sender.kind === "agent" && message.replyToMessageId !== null)
+        if (message.sender.kind === "agent" && message.replyToMessageId !== null && message.progress !== true)
           index.add(`${message.replyToMessageId}:${message.sender.agentId}`);
       },
     );
@@ -3090,7 +3113,8 @@ export class MailboxStore {
           (message) =>
             message.sender.kind === "agent" &&
             message.sender.agentId === delivery.recipientAgentId &&
-            message.replyToMessageId === delivery.messageId,
+            message.replyToMessageId === delivery.messageId &&
+            message.progress !== true,
         )
         .map((message) => message.id),
     );
@@ -3120,7 +3144,7 @@ export class MailboxStore {
       const answer = messages.get(earlier.messageId);
       return (
         answer !== undefined &&
-        isAnswer(answer) &&
+        isResult(answer) &&
         !failedRequestNotes.has(answer.id) &&
         answersSameRequest(answer, reply)
       );
@@ -5336,6 +5360,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.voiceRecording === undefined || isStoredAttachment(value.voiceRecording)) &&
     (isString(value.replyToMessageId) || value.replyToMessageId === null) &&
     (value.expectsReply === undefined || value.expectsReply === false) &&
+    (value.progress === undefined || value.progress === true) &&
     (value.welcome === undefined || value.welcome === true) &&
     (value.agentSetup === undefined || value.agentSetup === true) &&
     (value.reminder === undefined || value.reminder === true) &&
@@ -5451,6 +5476,12 @@ function isAnswer(
   message: StoredMessage,
 ): message is StoredMessage & { sender: { kind: "agent"; agentId: string }; replyToMessageId: string } {
   return isTeammateReply(message) && message.expectsReply === false;
+}
+
+function isResult(
+  message: StoredMessage,
+): message is StoredMessage & { sender: { kind: "agent"; agentId: string }; replyToMessageId: string } {
+  return isAnswer(message) && message.progress !== true;
 }
 
 function isTeammateReply(

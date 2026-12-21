@@ -1144,6 +1144,7 @@ export class DrainScheduler {
                 : routineTaskOnce(this.answeredRoutine(item.delivery), item.delivery, routineTasksSent),
               followsUpOwnAnswer,
               repeatsHandledResult: this.#mailbox.answersHandledRequest(item.delivery.id),
+              progressReply: this.#mailbox.isProgressReply(item.delivery.messageId),
               taskReport: this.taskReport(item),
               taskReportWaiting: this.taskReportWaiting(item),
               meetingContext: index === openThreadsItem ? meetingContext : undefined,
