@@ -102,7 +102,6 @@ export interface BrowserStoreDeps {
   takeoverPageRequest: () => { agentId: string; tabId: string } | null;
   setTakeoverPageRequest: (request: null) => void;
   setComposerError: (error: string | null, targetOverride?: ConversationTarget, cause?: unknown) => void;
-  browserWindowOpen: () => boolean;
   panels: BrowserPanels;
 }
 
