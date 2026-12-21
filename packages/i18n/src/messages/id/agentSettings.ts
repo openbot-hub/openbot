@@ -242,7 +242,7 @@ export const messages = {
     "Izinkan skrip di host mengirim pesan, menjalankan rutinitas, menjawab pertanyaan, serta menyetujui atau menolak permintaan",
   "agentSettings.agentNewChat.title": "Agen memulai obrolan baru",
   "agentSettings.agentNewChat.description":
-    "Izinkan agen memulai obrolan baru saat obrolannya panjang. Agen menyimpan catatan terlebih dahulu.",
+    "Izinkan agen ini memulai obrolan baru saat obrolannya sudah panjang. Agen ini menyimpan catatan terlebih dahulu. Agen lain juga dapat memulai obrolan baru untuk agen ini.",
   "agentSettings.quickAcknowledgement.title": "Tampilkan rencana sebelum tugas panjang",
   "agentSettings.quickAcknowledgement.description": "Sebelum memulai tugas panjang, agen menampilkan rencananya.",
   "agentSettings.emailSendWithoutAsking.title": "Kirim email tanpa bertanya",

@@ -518,7 +518,7 @@ export const messages = {
   "mobile.agent.newChat.unsupported": "Host ini tidak dapat memulai obrolan baru dari perangkat jarak jauh.",
   "mobile.agent.agentNewChat.title": "Agen memulai obrolan baru",
   "mobile.agent.agentNewChat.footer":
-    "Izinkan agen memulai obrolan baru saat obrolannya panjang. Agen menyimpan catatan terlebih dahulu.",
+    "Izinkan agen ini memulai obrolan baru saat obrolannya sudah panjang. Agen ini menyimpan catatan terlebih dahulu. Agen lain juga dapat memulai obrolan baru untuk agen ini.",
   "mobile.agent.tables.title": "Tabel",
   "mobile.agent.tables.loading": "Memuat tabel…",
   "mobile.agent.tables.failed": "Gagal memuat tabel.",

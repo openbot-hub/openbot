@@ -876,6 +876,7 @@ export class ProviderAccounts {
     if (state === "checking" || state === "error") return Effect.succeed(readingSince(0));
     if (state !== "connected") return Effect.succeed(null);
     const forgets = this.#usageForgets.get(account.id) ?? 0;
+    let signedOut = false;
     return this.#usageGate(account.id)
       .run({
         read: this.#readUsage(account, model),
@@ -892,12 +893,23 @@ export class ProviderAccounts {
               provider: account.provider,
               message: this.#message(account.provider, error),
             });
+            signedOut = this.#signedOutByUsageRead(account, error, forgets);
+            if (signedOut) return null;
             this.#noteUsageFailure(account.id, error, forgets);
             return this.#keptOrFailedUsage(account, kept());
           }),
         ),
-        Effect.map((limit) => limit ?? this.#unreadIdleAccountUsage(account)),
+        Effect.map((limit) => (signedOut ? null : (limit ?? this.#unreadIdleAccountUsage(account)))),
       );
+  }
+
+  #signedOutByUsageRead(account: StoredProviderAccount, error: unknown, forgets: number): boolean {
+    if (!isSignInError(error)) return false;
+    if ((this.#usageForgets.get(account.id) ?? 0) !== forgets) return false;
+    if (this.#states.get(account.id)?.state !== "connected") return false;
+    if (this.foundSignedOut(account) === null) return false;
+    this.#forgetUsage(account.id);
+    return true;
   }
 
   #unreadIdleAccountUsage(account: StoredProviderAccount): AccountUsageLimit | null {
