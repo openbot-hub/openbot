@@ -82,7 +82,7 @@ and thread routes already take one `accountId`, so they need no change.
   the flag false, and the next start tries again.
 - `catchAll` (an entry without it reads as false) lets the account send from each address on the
   domain of its primary address. The user changes it in the Aliases dialog.
-- `email-preferences.json`: the switch `enabled` (off when the file or the field is missing), tags (`id`, `name`, `hue`), sender rules (`accountId`, `address`,
+- `email-preferences.json`: the switch `enabled` (on when the file or the field is missing), tags (`id`, `name`, `hue`), sender rules (`accountId`, `address`,
   `folderPath`), domain rules (`domainRules`: `accountId`, `domain` in lower case, `folderPath`; a file
   without the field reads as no domain rules) and folder icons (`accountId`, `path`, `icon`: one emoji). A folder rename or delete
   moves or removes its icon and the icons of its subfolders, and the sender and domain rules that
@@ -392,7 +392,7 @@ their client sees.
   global server ID maps to the `local` server.
 - The web client reads the link from the address at start, removes it from the address, and opens
   it after sign-in.
-- The phone has no Email page. It shows a sheet that tells the user to open the email on a computer,
+- For an email link in a chat, the phone shows a sheet to open the email on a computer,
   with a button that opens the web link.
 
 ## Cc, Bcc and attachments
@@ -780,7 +780,6 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
 ## Not in v1
 
 - OAuth sign-in (Outlook.com, Microsoft 365, Gmail without an app password).
-- The phone app.
 - Attachments and signature cards in mail that an agent sends. A draft keeps the text of a template,
   not its design.
 - Agent changes to the default mailbox, the Email switch and the mailbox accounts. Only owners and

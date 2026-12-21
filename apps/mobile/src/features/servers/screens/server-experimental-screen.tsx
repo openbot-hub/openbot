@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
+import { useEmailEntry } from "@/features/email/hooks/use-email-access";
 import {
   SettingsContent,
   SettingsNote,
@@ -7,17 +8,13 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
-import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
-import { serverRowState } from "@/features/workspace/model/server-row-state";
 import { useText } from "@/shared/lib/text";
 import { Mail } from "@/shared/ui/icons";
 
 export function ServerExperimentalScreen() {
   const { t } = useText();
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
-  const email = useMobileWorkspaceSelector((workspace) =>
-    serverRowState(workspace, serverId, (checks) => checks.canUseEmail(serverId)),
-  );
+  const email = useEmailEntry(serverId);
   return (
     <SettingsContent>
       {email === "hidden" ? (

@@ -7,6 +7,7 @@ import { View } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { confirmOwner } from "@/features/app-lock/model/app-lock";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
+import { useEmailEntry } from "@/features/email/hooks/use-email-access";
 import { hostedServerCalls } from "@/features/servers/api/hosted-servers";
 import { MeetModelMenu } from "@/features/servers/components/meet-model-menu";
 import { ServerAgentDefaultsSections } from "@/features/servers/components/server-agent-defaults-sections";
@@ -223,7 +224,7 @@ export function ServerDataSections({ serverId }: { serverId: string }) {
 
 export function ServerExperimentalSection({ serverId }: { serverId: string }) {
   const { t } = useText();
-  const emailShown = useServerRowShown(serverId, "canUseEmail");
+  const emailShown = useEmailEntry(serverId) !== "hidden";
   if (!emailShown) return null;
   return (
     <SettingsSection title={t("mobile.server.settings.experimentalSection")}>

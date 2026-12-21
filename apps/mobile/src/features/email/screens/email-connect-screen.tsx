@@ -23,9 +23,9 @@ import {
   serverDraft,
   serverOf,
 } from "@/features/email/accounts/email-server-fields";
-import { useEmailAccess } from "@/features/email/hooks/use-email-access";
+import { canConnectAccount, useEmailAccess } from "@/features/email/hooks/use-email-access";
 import { useEmailHost } from "@/features/email/hooks/use-email-host";
-import { refreshEmailOverview } from "@/features/email/hooks/use-email-overview";
+import { refreshEmailOverview, useEmailOverview } from "@/features/email/hooks/use-email-overview";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
@@ -38,12 +38,20 @@ export function EmailConnectScreen() {
   const { t } = useText();
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
   const access = useEmailAccess(serverId);
+  const overview = useEmailOverview(serverId);
   if (!access.canManage) return <EmailAccountsNote text={t("mobile.emailAccounts.connect.ask")} />;
   if (!access.available) return <EmailAccountsNote text={t("mobile.emailAccounts.offline")} />;
-  return <ConnectForm serverId={serverId} />;
+  if (!overview.data)
+    return (
+      <EmailAccountsNote text={t(overview.isError ? "mobile.email.page.failed" : "mobile.emailCompose.loading")} />
+    );
+  const blocked = canConnectAccount(access, overview.data.accounts.length)
+    ? null
+    : t(access.multipleAccounts ? "error.email.limit" : "mobile.email.unsupported");
+  return <ConnectForm serverId={serverId} blocked={blocked} />;
 }
 
-function ConnectForm({ serverId }: { serverId: string }) {
+function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string | null }) {
   const { t, errorMessage } = useText();
   const host = useEmailHost(serverId);
   const queryClient = useQueryClient();
@@ -72,7 +80,7 @@ function ConnectForm({ serverId }: { serverId: string }) {
   const imapServer = serverOf(imap);
   const smtpServer = serverOf(smtp);
   const canConnect =
-    host !== null && ready && !oauthOnly && password !== "" && imapServer !== null && smtpServer !== null;
+    !blocked && host !== null && ready && !oauthOnly && password !== "" && imapServer !== null && smtpServer !== null;
   const provider = detected?.providerId ? EMAIL_PROVIDER_NAMES[detected.providerId] : undefined;
   const found =
     ready && detected?.imap && detected.smtp
@@ -84,6 +92,8 @@ function ConnectForm({ serverId }: { serverId: string }) {
 
   useDiscardGuard(!finished && (typed !== "" || password !== "" || checking), { busy: () => pending.current });
   useBackWhenFinished(finished);
+
+  if (blocked && !checking && !finished) return <EmailAccountsNote text={blocked} />;
 
   async function detect() {
     if (!host || !isEmailAddress(typed) || typed === detectedFor) return;

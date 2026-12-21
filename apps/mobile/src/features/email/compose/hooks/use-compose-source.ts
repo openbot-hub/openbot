@@ -4,6 +4,8 @@ import {
   type EmailMessage,
   type EmailMessageRef,
   type EmailOverview,
+  emailReplyAllAddresses,
+  emailReplyFrom,
 } from "@openbot/contracts/ipc";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -11,19 +13,11 @@ import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useEmailAccess } from "@/features/email/hooks/use-email-access";
 import { useEmailHost } from "@/features/email/hooks/use-email-host";
 import { useEmailOverview } from "@/features/email/hooks/use-email-overview";
-import {
-  editableDraft,
-  newestDraft,
-  plainRef,
-  replyAllAddresses,
-  replyFrom,
-  replyTarget,
-  sendableFrom,
-  sentMessages,
-} from "../model/compose-reply";
+import { sentMessages } from "@/features/email/model/email-model";
+import { editableDraft, newestDraft, plainRef, replyTarget, sendableFrom } from "../model/compose-reply";
 import { forgetComposeRestore, readComposeRestore } from "../model/compose-restore";
 import { blankSnapshot, type ComposeMode, type ComposeSource } from "../model/compose-state";
-import { addressList, validAddresses } from "../model/compose-text";
+import { addressList, validAddresses, withRecipients } from "../model/compose-text";
 
 export interface ComposeParams {
   serverId: string;
@@ -95,10 +89,10 @@ function replySource(params: ComposeParams, account: EmailAccount, messages: rea
   const target = replyTarget(sent);
   const existing = editableDraft(newestDraft(messages));
   const picked = existing?.from.address;
-  const from = picked && sendableFrom(account, picked) === picked ? picked : replyFrom(account, sent);
-  const replyAll = replyAllAddresses(account, messages, [target.to, from]);
+  const from = picked && sendableFrom(account, picked) === picked ? picked : emailReplyFrom(account, sent);
+  const replyAll = emailReplyAllAddresses(account, sent, [target.to, from]);
   const savedCc = validAddresses(existing?.cc.map((person) => person.address) ?? []);
-  const cc = savedCc.length > 0 ? savedCc : params.mode === "replyAll" ? replyAll : [];
+  const cc = params.mode === "replyAll" ? withRecipients(savedCc, replyAll) : savedCc;
   const bcc = validAddresses(existing?.bcc?.map((person) => person.address) ?? []);
   return {
     serverId: params.serverId,
@@ -152,7 +146,10 @@ function draftSource(params: ComposeParams, account: EmailAccount, messages: rea
 
 function accountFor(overview: EmailOverview | undefined, accountId: string | undefined): EmailAccount | undefined {
   const accounts = overview?.accounts ?? [];
-  return accounts.find((account) => account.id === accountId) ?? (accountId ? undefined : accounts[0]);
+  return (
+    accounts.find((account) => account.id === (accountId ?? overview?.defaultAccountId)) ??
+    (accountId ? undefined : accounts[0])
+  );
 }
 
 export function useComposeSource(params: ComposeParams): ComposeSourceState {
@@ -184,7 +181,8 @@ export function useComposeSource(params: ComposeParams): ComposeSourceState {
     return params.mode === "draft" ? draftSource(params, account, messages) : replySource(params, account, messages);
   }, [restored, account, threaded, messages, params]);
 
-  if (source) return { kind: "ready", key: params.restore ?? `${params.mode}:${account?.id ?? ""}`, source };
+  if (access.disabled) return { kind: "unavailable" };
+  if (source) return { kind: "ready", key: params.restore ?? `${params.mode}:${params.accountId ?? ""}`, source };
   if (!access.available) return { kind: "unavailable" };
   if (overview.isError) return { kind: "failed", retry: () => void overview.refetch() };
   if (overview.data && !account) return { kind: "noAccount" };

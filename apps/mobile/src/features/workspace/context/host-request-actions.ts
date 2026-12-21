@@ -188,6 +188,7 @@ import {
   EMAIL_BCC_CAPABILITY,
   EMAIL_CAPABILITY,
   EMAIL_FILES_CAPABILITY,
+  EMAIL_MULTI_ACCOUNT_CAPABILITY,
   EMAIL_ORDER_CAPABILITY,
   EMAIL_ROUTES,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
@@ -1014,6 +1015,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canAttachEmailFiles: (serverId) => has(serverId, EMAIL_CAPABILITY) && has(serverId, EMAIL_FILES_CAPABILITY),
     canUseEmailTemplates: (serverId) => has(serverId, EMAIL_CAPABILITY) && has(serverId, EMAIL_TEMPLATES_CAPABILITY),
     canUseEmailDrafts: (serverId) => has(serverId, EMAIL_CAPABILITY) && has(serverId, EMAIL_DRAFTS_CAPABILITY),
+    canAddEmailAccounts: (serverId) => has(serverId, EMAIL_CAPABILITY) && has(serverId, EMAIL_MULTI_ACCOUNT_CAPABILITY),
     canOrderEmail: (serverId) => has(serverId, EMAIL_CAPABILITY) && has(serverId, EMAIL_ORDER_CAPABILITY),
     canFollowEmailSync: (serverId) => has(serverId, EMAIL_CAPABILITY) && has(serverId, EMAIL_SYNC_CAPABILITY),
     canSendEmailBcc: (serverId) => has(serverId, EMAIL_CAPABILITY) && has(serverId, EMAIL_BCC_CAPABILITY),
@@ -1589,13 +1591,16 @@ export function createHostRequestActions({
     emailHost: (serverId) =>
       createEmailHost({
         request: emailApi(serverId),
-        attachment: (input) =>
+        attachment: (input, download) =>
           request(
             "POST",
             EMAIL_ROUTES.attachment,
-            (value) => decodeHostFile(value),
+            (value) => decodeHostFile(value, download?.file),
             decodeTeamProtocolV2Json(input),
             serverId,
+            undefined,
+            undefined,
+            download,
           ),
         addFile: (file) => runTeamRequest(uploadAttachmentDraft(emailApi(serverId), file)),
         discardFile: (id) => runTeamRequest(discardAttachmentDraft(emailApi(serverId), id)),

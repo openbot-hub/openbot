@@ -18,6 +18,7 @@ import {
 } from "@/features/email/components/email-mailbox-menus";
 import { FolderGlyph, HueDot, SenderPicture } from "@/features/email/components/email-marks";
 import { EmailStatusNote } from "@/features/email/components/email-status-note";
+import { canConnectAccount } from "@/features/email/hooks/use-email-access";
 import { useEmailMailbox, useMailboxState } from "@/features/email/hooks/use-email-mailbox";
 import { useSenderPictures } from "@/features/email/hooks/use-sender-pictures";
 import {
@@ -299,6 +300,7 @@ export function EmailMailboxesScreen() {
     overview,
     drafts: access.drafts,
     canManage: access.canManage,
+    canConnect: canConnectAccount(access, overview?.accounts.length ?? 0),
     canOrder: access.order,
     templates: access.templates,
     t,

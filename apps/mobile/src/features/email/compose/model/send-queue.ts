@@ -41,8 +41,10 @@ async function sendWithDraft(entry: QueuedSend): Promise<EmailSendResult> {
   const draft = await entry.draft.catch(() => null);
   if (draft === null) return entry.host.send(entry.input);
   if (draft.accountId === entry.input.accountId) return entry.host.send({ ...entry.input, draft: plainRef(draft.ref) });
-  void entry.host.deleteDraft({ accountId: draft.accountId, ref: plainRef(draft.ref) }).catch(() => undefined);
-  return entry.host.send(entry.input);
+  const result = await entry.host.send(entry.input);
+  if (result.ok)
+    void entry.host.deleteDraft({ accountId: draft.accountId, ref: plainRef(draft.ref) }).catch(() => undefined);
+  return result;
 }
 
 function deliver(entry: QueuedSend): void {

@@ -7,6 +7,11 @@ export function addressList(text: string): string[] {
     .filter(Boolean);
 }
 
+export function withRecipients(typed: readonly string[], added: readonly string[]): string[] {
+  const seen = new Set(typed.map((address) => address.toLowerCase()));
+  return [...typed, ...added.filter((address) => !seen.has(address.toLowerCase()))];
+}
+
 export function isAddressList(text: string): boolean {
   const parts = addressList(text);
   return parts.length > 0 && parts.every((part) => isEmailAddress(part));

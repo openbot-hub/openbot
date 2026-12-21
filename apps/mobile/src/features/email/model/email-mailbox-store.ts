@@ -135,8 +135,7 @@ interface MovedGroup {
 
 interface Relocation {
   saved: EmailListItem[];
-  restore: () => void;
-  done: Promise<MovedGroup[] | null>;
+  done: Promise<MovedGroup[] | null | "incomplete">;
 }
 
 export type EmailRefreshResult = "updated" | "failed" | "superseded";
@@ -145,6 +144,7 @@ type LoadMode = "reset" | "refresh" | "more";
 
 export interface EmailMailbox {
   store: StoreApi<MailboxState>;
+  clear: () => void;
   link: (next: Partial<MailboxLink>) => void;
   retain: () => () => void;
   receiveOverview: (overview: EmailOverview | undefined) => void;
@@ -179,15 +179,6 @@ export interface EmailMailbox {
   deleteTag: (tagId: string) => void;
   reorderTags: (tagIds: string[]) => void;
   reorderFolders: (accountId: string, paths: string[]) => void;
-  saveAttachment: (
-    accountId: string,
-    ref: EmailMessageRef,
-    part: string,
-  ) => Promise<{
-    name: string;
-    mimeType: string;
-    base64: string;
-  } | null>;
   failed: (error: unknown) => void;
 }
 
@@ -786,14 +777,19 @@ function createMailbox(serverId: string): EmailMailbox {
     return { entries, saved };
   }
 
-  function restoreItems(saved: readonly EmailListItem[]): void {
-    const { place, keptUnread, threads: current } = get();
-    const shown = newestFirst([...current, ...saved]).filter((candidate) => placeMatches(place, candidate, keptUnread));
-    set({ threads: reconciled(current, shown) });
+  function reconcileChanges(): void {
+    cacheEpoch += 1;
+    places.clear();
+    scheduleRefresh();
+    link.refreshOverview();
   }
 
-  async function moveGroups(groups: readonly MovedGroup[], to: string | null): Promise<MovedGroup[] | null> {
+  async function moveGroups(
+    groups: readonly MovedGroup[],
+    to: string | null,
+  ): Promise<MovedGroup[] | null | "incomplete"> {
     const moved: MovedGroup[] = [];
+    let complete = true;
     for (const group of groups) {
       for (const refs of chunks(group.refs, EMAIL_LIMITS.refs)) {
         const change: EmailChange =
@@ -801,19 +797,22 @@ function createMailbox(serverId: string): EmailMailbox {
             ? { kind: "archive", accountId: group.accountId, refs }
             : { kind: "move", accountId: group.accountId, refs, to };
         const result = await send(change);
-        if (!result?.ok) return moved.length > 0 ? moved : null;
+        if (!result?.ok) return null;
+        if (result.refs.length !== refs.length) complete = false;
         moved.push({ accountId: group.accountId, folderPath: group.folderPath, refs: result.refs });
       }
     }
-    return moved;
+    return complete ? moved : "incomplete";
   }
 
   async function moveBack(groups: readonly MovedGroup[]): Promise<void> {
-    for (const group of groups) {
-      if (group.refs.length === 0) continue;
-      await send({ kind: "move", accountId: group.accountId, refs: group.refs, to: group.folderPath });
-    }
-    scheduleRefresh();
+    await holdRefresh(async () => {
+      for (const group of groups) {
+        const result = await send({ kind: "move", accountId: group.accountId, refs: group.refs, to: group.folderPath });
+        if (!result?.ok) break;
+      }
+    });
+    reconcileChanges();
   }
 
   function groupsOf(items: readonly EmailListItem[]): MovedGroup[] {
@@ -827,56 +826,56 @@ function createMailbox(serverId: string): EmailMailbox {
     return [...groups.values()];
   }
 
-  function moveCounts(saved: readonly EmailListItem[], to: string | null, sign: 1 | -1) {
+  function moveCounts(saved: readonly EmailListItem[], to: string | null) {
     return (overview: EmailOverview) => {
       for (const entry of saved) {
         const unread = entry.unread ? 1 : 0;
         const target = to ?? archivePath(overview, entry.accountId);
-        countIn(overview, entry.accountId, entry.folderPath, -sign * unread, -sign * entry.count);
-        if (target !== null) countIn(overview, entry.accountId, target, sign * unread, sign * entry.count);
+        countIn(overview, entry.accountId, entry.folderPath, -unread, -entry.count);
+        if (target !== null) countIn(overview, entry.accountId, target, unread, entry.count);
       }
     };
   }
 
   function relocate(keys: readonly string[], to: string | null): Relocation {
-    const { place, query } = get();
     const { entries, saved } = hideItems(keys);
-    const restore = () => {
-      for (const entry of entries) pending.delete(entry);
-      if (get().place === place && get().query === query) restoreItems(saved);
-      else scheduleRefresh();
-    };
-    if (saved.length === 0) return { saved, restore, done: Promise.resolve([]) };
-    const counts = editOverview(moveCounts(saved, to, 1));
+    if (saved.length === 0) return { saved, done: Promise.resolve([]) };
+    const counts = editOverview(moveCounts(saved, to));
     const done = holdRefresh(() => moveGroups(groupsOf(saved), to)).then((moved) => {
       settleOverview(counts, moved !== null);
-      if (moved === null) {
-        restore();
-        return null;
+      for (const entry of entries) {
+        if (moved === null) pending.delete(entry);
+        else if (pending.has(entry)) pending.set(entry, listRun);
       }
-      for (const entry of entries) if (pending.has(entry)) pending.set(entry, listRun);
+      if (!Array.isArray(moved)) reconcileChanges();
       return moved;
     });
-    return { saved, restore, done };
+    return { saved, done };
   }
 
-  function undoRelocation(relocation: Relocation, to: string | null): void {
-    relocation.restore();
-    const counts = editOverview(moveCounts(relocation.saved, to, -1));
-    void holdRefresh(async () => {
-      const moved = await relocation.done;
-      if (moved !== null) await moveBack(moved);
-      return moved !== null;
-    }).then((movedBack) => settleOverview(counts, movedBack));
+  function showRelocation(relocation: Relocation, message: string, undoRule?: () => void): void {
+    const dismiss = showNotice(message);
+    const notice = get().notice;
+    void relocation.done.then((moved) => {
+      if (moved === null) {
+        dismiss();
+        return;
+      }
+      if (moved === "incomplete" || get().notice !== notice || !notice) return;
+      const undo = () => {
+        if (!dismiss()) return;
+        undoRule?.();
+        if (moved.length > 0) void moveBack(moved);
+      };
+      clearTimeout(noticeTimer);
+      set({ notice: { ...notice, undo } });
+      noticeTimer = setTimeout(dismiss, NOTICE_MS);
+    });
   }
 
   function relocateWithUndo(keys: readonly string[], to: string | null, message: string): void {
     const relocation = relocate(keys, to);
-    if (relocation.saved.length === 0) return;
-    const dismiss = showNotice(message, () => undoRelocation(relocation, to));
-    void relocation.done.then((moved) => {
-      if (!moved) dismiss();
-    });
+    if (relocation.saved.length > 0) showRelocation(relocation, message);
   }
 
   function setTag(key: string, tagId: string, on: boolean) {
@@ -900,9 +899,23 @@ function createMailbox(serverId: string): EmailMailbox {
     );
     const tag = get().overview?.tags.find((entry) => entry.id === tagId);
     if (on && tag) {
-      const dismiss = showNotice(currentText().t("mobile.email.toast.tagged", { name: tag.name }), () =>
-        setTag(key, tagId, false),
-      );
+      const dismiss = showNotice(currentText().t("mobile.email.toast.tagged", { name: tag.name }), () => {
+        void done.then(async (ok) => {
+          if (!ok) return;
+          const change: EmailChange = {
+            kind: "tags",
+            accountId: target.accountId,
+            refs: [...target.refs],
+            add: [],
+            remove: [tagId],
+          };
+          const current = item(key);
+          if (current && refsId(current.refs) === refsId(target.refs)) {
+            await editItem(key, (entry) => ({ ...entry, tagIds: entry.tagIds.filter((id) => id !== tagId) }), change);
+          } else await send(change);
+          reconcileChanges();
+        });
+      });
       void done.then((ok) => {
         if (!ok) dismiss();
       });
@@ -1040,20 +1053,19 @@ function createMailbox(serverId: string): EmailMailbox {
             .map((entry) => entry.key);
     const rule = await changeSetting({ kind: "rule-set", accountId, address, folderPath });
     if (!rule?.ok) return;
-    const relocation = folderPath === null ? null : relocate(keys, folderPath);
     const undo = () => {
       void changeSetting({ kind: "rule-set", accountId, address, folderPath: previous });
-      if (relocation) undoRelocation(relocation, folderPath);
     };
     if (folderPath === null) {
       showNotice(t("mobile.email.toast.senderInbox", { name }), undo);
       return;
     }
-    const count = relocation?.saved.length ?? 0;
+    const relocation = relocate(keys, folderPath);
+    const count = relocation.saved.length;
     const label = t("mobile.email.toast.senderTo", { name, folder: folderName(accountId, folderPath) });
     const detail =
       count > 0 ? t("mobile.email.toast.senderMoved", { count }) : t("mobile.email.toast.senderNew", { address });
-    showNotice([label, detail].join(" · "), undo);
+    showRelocation(relocation, [label, detail].join(" · "), undo);
   }
 
   function setPlace(place: EmailPlace): void {
@@ -1152,6 +1164,22 @@ function createMailbox(serverId: string): EmailMailbox {
 
   return {
     store,
+    clear() {
+      link.host = null;
+      listRun += 1;
+      openKey = null;
+      rawOverview = null;
+      sources = [];
+      syncStatus = [];
+      pending.clear();
+      overviewEdits.length = 0;
+      clearTimeout(noticeTimer);
+      clearTimeout(changeTimer);
+      clearTimeout(searchTimer);
+      forgetCache();
+      set({ ...INITIAL });
+      showSync();
+    },
     link(next) {
       const hadHost = link.host !== null;
       link = { ...link, ...next };
@@ -1183,7 +1211,10 @@ function createMailbox(serverId: string): EmailMailbox {
       const first = rawOverview === null;
       const accountsChanged = !first && accountsKey(rawOverview) !== accountsKey(overview);
       rawOverview = overview;
-      if (accountsChanged) forgetCache();
+      if (accountsChanged) {
+        forgetCache();
+        set({ thread: null, threadLoading: false, threadFailed: false, threads: [], keptUnread: null, notice: null });
+      }
       for (let index = overviewEdits.length - 1; index >= 0; index -= 1)
         if (overviewEdits[index]?.settled) overviewEdits.splice(index, 1);
       showOverview();
@@ -1326,15 +1357,23 @@ function createMailbox(serverId: string): EmailMailbox {
     markFolderRead(accountId, path) {
       const inFolder = (entry: { accountId: string; folderPath: string }) =>
         entry.accountId === accountId && entry.folderPath === path;
-      for (const entry of places.values())
-        entry.threads = entry.threads.map((target) => (inFolder(target) ? { ...target, unread: false } : target));
-      set({ threads: get().threads.map((entry) => (inFolder(entry) ? { ...entry, unread: false } : entry)) });
+      const changed = new Set<EmailListItem>();
+      const markRead = (entry: EmailListItem) => {
+        if (!entry.unread || !inFolder(entry)) return entry;
+        const read = { ...entry, unread: false };
+        changed.add(read);
+        return read;
+      };
+      for (const entry of places.values()) entry.threads = entry.threads.map(markRead);
+      set({ threads: get().threads.map(markRead) });
       void changeOverview({ kind: "folder-read", accountId, path }, (overview) =>
         editFolder(overview, accountId, path, (folder) => {
           folder.unread = 0;
         }),
       ).then((result) => {
-        if (!result?.ok) void loadThreads("reset");
+        if (result?.ok) return;
+        set({ threads: get().threads.map((entry) => (changed.has(entry) ? { ...entry, unread: true } : entry)) });
+        reconcileChanges();
       });
     },
     async createTag(name, hue) {
@@ -1378,17 +1417,6 @@ function createMailbox(serverId: string): EmailMailbox {
           folders: [...others, ...paths.map((path) => ({ accountId, path }))],
         };
       });
-    },
-    async saveAttachment(accountId, ref, part) {
-      const host = link.host;
-      if (!host) return null;
-      try {
-        const file = await host.attachment({ accountId, ref: { folderPath: ref.folderPath, uid: ref.uid }, part });
-        return { name: file.name, mimeType: file.mimeType, base64: file.base64 };
-      } catch (error) {
-        failed(error);
-        return null;
-      }
     },
     failed,
   };

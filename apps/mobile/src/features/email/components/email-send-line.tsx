@@ -147,8 +147,8 @@ export function useMailboxNotice(mailbox: EmailMailbox, serverId: string, scroll
     },
   );
   useEffect(() => {
-    if (focused && notice) AccessibilityInfo.announceForAccessibility(notice.label);
-  }, [focused, notice]);
+    if (focused && notice?.id && notice.label) AccessibilityInfo.announceForAccessibility(notice.label);
+  }, [focused, notice?.label, notice?.id]);
   const compact = position !== "inline" || sending ? notice : null;
   const width = useColumnWidth();
   const inset = thread ? 124 : 78;

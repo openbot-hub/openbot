@@ -23,11 +23,13 @@ const INDENT = "\u2003";
 
 function accountMenu(context: ThreadMenuContext, accountId: string) {
   const { overview, drafts } = context;
-  const folders = folderTree(overview, accountId, drafts).map(({ folder, depth }) => ({
-    path: folder.path,
-    title: `${INDENT.repeat(depth)}${folder.icon ? `${folder.icon} ` : ""}${folder.name}`,
-    hasIcon: Boolean(folder.icon),
-  }));
+  const folders = folderTree(overview, accountId, drafts)
+    .filter(({ folder }) => folder.selectable)
+    .map(({ folder, depth }) => ({
+      path: folder.path,
+      title: `${INDENT.repeat(depth)}${folder.icon ? `${folder.icon} ` : ""}${folder.name}`,
+      hasIcon: Boolean(folder.icon),
+    }));
   const tags = sortedTags(overview);
   const inbox = inboxPath(overview, accountId);
   return {

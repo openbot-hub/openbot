@@ -26,6 +26,7 @@ import { useCSSVariable, useUniwind } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import type { MobileSession } from "@/features/auth/api/mobile-auth";
 import { mobileUserName } from "@/features/auth/api/mobile-user-name";
+import { useEmailEntry } from "@/features/email/hooks/use-email-access";
 import { emailInboxUnread, useEmailOverview } from "@/features/email/hooks/use-email-overview";
 import { hostedServerCalls } from "@/features/servers/api/hosted-servers";
 import {
@@ -734,9 +735,7 @@ function DrawerServerTools({
   const workflowsRow = useMobileWorkspaceSelector((current) =>
     serverRowState(current, serverId, (checks) => checks.canUseWorkflows(serverId)),
   );
-  const emailRow = useMobileWorkspaceSelector((current) =>
-    serverRowState(current, serverId, (checks) => checks.canUseEmail(serverId)),
-  );
+  const emailRow = useEmailEntry(serverId);
   const emailOverview = useEmailOverview(serverId, { enabled: open && emailRow === "enabled" }).data;
   const emailUnread = emailOverview ? emailInboxUnread(emailOverview) : 0;
   const routes = useMemo(

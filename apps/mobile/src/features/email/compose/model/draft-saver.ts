@@ -17,7 +17,7 @@ export interface DraftContent {
 
 export interface DraftSaver {
   save(content: DraftContent | null): void;
-  flush(): void;
+  flush(): Promise<boolean>;
   discard(): void;
   adopt(saved: Promise<EmailDraftRef | null>): void;
   detach(): Promise<EmailDraftRef | null>;
@@ -38,7 +38,7 @@ export function createDraftSaver(
   let saved = initial;
   let pending: DraftContent | null | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let chain: Promise<void> = Promise.resolve();
+  let chain = Promise.resolve(true);
   let muted = false;
   const mark = (status: DraftStatus | null) => {
     if (!muted) onStatus(status);
@@ -54,13 +54,9 @@ export function createDraftSaver(
       saved = null;
       mark(null);
       if (current) await erase(current);
-      return;
+      return true;
     }
     const replaces = current && current.accountId === content.accountId ? current : null;
-    if (current && !replaces) {
-      saved = null;
-      await erase(current);
-    }
     mark("saving");
     try {
       const result = await host.saveDraft({
@@ -74,20 +70,28 @@ export function createDraftSaver(
         replyTo: content.replyTo && plainRef(content.replyTo),
         replaces: replaces && plainRef(replaces.ref),
       });
-      if (result.ok) saved = { accountId: content.accountId, ref: plainRef(result.ref) };
-      else saved = result.error === "missing" ? null : replaces;
-      mark(result.ok ? "saved" : "failed");
+      if (!result.ok) {
+        if (replaces && result.error === "missing") saved = null;
+        mark("failed");
+        return false;
+      }
+      saved = { accountId: content.accountId, ref: plainRef(result.ref) };
+      if (current && !replaces) await erase(current);
+      mark("saved");
+      return true;
     } catch {
       mark("failed");
+      return false;
     }
   };
   const run = () => {
     clearTimeout(timer);
     timer = undefined;
     const content = pending;
-    if (content === undefined) return;
+    if (content === undefined) return chain;
     pending = undefined;
     chain = chain.then(() => write(content));
+    return chain;
   };
   return {
     save(content) {
@@ -101,14 +105,11 @@ export function createDraftSaver(
       run();
     },
     adopt(found) {
-      chain = chain
-        .then(() => found)
-        .then(
-          (ref) => {
-            if (saved === null && pending === undefined) saved = ref;
-          },
-          () => undefined,
-        );
+      chain = chain.then(async (ok) => {
+        const ref = await found.catch(() => null);
+        saved ??= ref;
+        return ok;
+      });
     },
     detach() {
       clearTimeout(timer);

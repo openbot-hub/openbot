@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { router, useIsFocused } from "expo-router";
 import { useToast } from "heroui-native";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useStore } from "zustand";
@@ -22,6 +23,10 @@ export function useEmailMailbox(serverId: string, { live = false }: { live?: boo
   const host = useEmailHost(serverId);
   const access = useEmailAccess(serverId);
   const overview = useEmailOverview(serverId);
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (focused && access.disabled && router.canGoBack()) router.back();
+  }, [access.disabled, focused]);
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const latest = useRef({ queryClient, scope });
@@ -55,9 +60,9 @@ export function useEmailMailbox(serverId: string, { live = false }: { live?: boo
     });
   }, [mailbox, host, access.drafts, access.sync, toaster, serverId]);
   useEffect(() => {
-    mailbox.receiveOverview(overview.data);
-  }, [mailbox, overview.data]);
-  useEffect(() => (live ? mailbox.retain() : undefined), [mailbox, live]);
+    if (host) mailbox.receiveOverview(overview.data);
+  }, [mailbox, host, overview.data]);
+  useEffect(() => (live && host ? mailbox.retain() : undefined), [mailbox, live, host]);
   return { mailbox, access, host, overviewQuery: overview };
 }
 

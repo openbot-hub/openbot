@@ -43,7 +43,8 @@ export const messages = defineMessages("mobile.emailCompose", {
   "mobile.emailCompose.discardBody": "The text, the attachments and the saved draft are deleted.",
   "mobile.emailCompose.saveDraft": "Save draft",
   "mobile.emailCompose.saveDraftTitle": "Save this email as a draft?",
-  "mobile.emailCompose.saveDraftBody": "If you discard it, the text, the attachments and the saved draft are deleted.",
+  "mobile.emailCompose.saveDraftBody":
+    "Drafts do not include attachments. If you discard this email, you also delete the saved draft.",
   "mobile.emailCompose.attach": "Attach files",
   "mobile.emailCompose.attachPhotos": "Photos",
   "mobile.emailCompose.attachFiles": "Files",

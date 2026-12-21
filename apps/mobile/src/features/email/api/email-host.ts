@@ -64,7 +64,7 @@ import {
   decodeRemoteEmailTemplateResult,
   decodeRemoteEmailThread,
 } from "@openbot/team-client/email-decoding";
-import type { RemoteFileUpload } from "@openbot/team-client/remote-peer";
+import type { RemoteFileUpload, RemoteLargeDownload } from "@openbot/team-client/remote-peer";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 
 export interface MobileEmailHost {
@@ -92,14 +92,14 @@ export interface MobileEmailHost {
   addPicture(input: EmailPictureUpload): Promise<EmailPictureResult>;
   picture(input: EmailTemplateRef): Promise<EmailPictureData>;
   suggest(input: EmailSuggestInput): Promise<EmailSuggestResult>;
-  attachment(input: EmailAttachmentInput): Promise<RemoteFileUpload>;
+  attachment(input: EmailAttachmentInput, download?: RemoteLargeDownload): Promise<RemoteFileUpload>;
   addFile(file: RemoteFileUpload): Promise<AttachmentSummary>;
   discardFile(id: string): Promise<void>;
 }
 
 export interface EmailHostTransport {
   request: TeamApiRequest;
-  attachment: (input: EmailAttachmentInput) => Promise<RemoteFileUpload>;
+  attachment: (input: EmailAttachmentInput, download?: RemoteLargeDownload) => Promise<RemoteFileUpload>;
   addFile: (file: RemoteFileUpload) => Promise<AttachmentSummary>;
   discardFile: (id: string) => Promise<void>;
 }

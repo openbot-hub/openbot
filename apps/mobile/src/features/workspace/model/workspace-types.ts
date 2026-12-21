@@ -799,6 +799,7 @@ export interface MobileWorkspaceContextValue {
   canAttachEmailFiles: (serverId: string) => boolean;
   canUseEmailTemplates: (serverId: string) => boolean;
   canUseEmailDrafts: (serverId: string) => boolean;
+  canAddEmailAccounts: (serverId: string) => boolean;
   canOrderEmail: (serverId: string) => boolean;
   canFollowEmailSync: (serverId: string) => boolean;
   canSendEmailBcc: (serverId: string) => boolean;
@@ -1123,6 +1124,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canAttachEmailFiles"
   | "canUseEmailTemplates"
   | "canUseEmailDrafts"
+  | "canAddEmailAccounts"
   | "canOrderEmail"
   | "canFollowEmailSync"
   | "canSendEmailBcc"

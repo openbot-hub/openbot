@@ -55,6 +55,7 @@ export function useComposeFiles(host: MobileEmailHost | null, initial: readonly 
   const { t, errorMessage } = useText();
   const { toast } = useToast();
   const [attached, setAttachedState] = useState<AttachmentSummary[]>(() => [...initial]);
+  const [picking, setPicking] = useState(false);
   const [uploads, setUploadsState] = useState<ComposeUpload[]>([]);
   const attachedRef = useRef(attached);
   const uploadsRef = useRef(uploads);
@@ -73,6 +74,7 @@ export function useComposeFiles(host: MobileEmailHost | null, initial: readonly 
 
   const failed = useCallback(
     (error: unknown) => {
+      if (!mounted.current) return;
       void haptics.notification("error");
       toast.show({
         variant: "danger",
@@ -86,7 +88,7 @@ export function useComposeFiles(host: MobileEmailHost | null, initial: readonly 
   const addPicked = useCallback(
     async (files: readonly PickedFile[]) => {
       const current = hostRef.current;
-      if (!current || files.length === 0) return;
+      if (!mounted.current || !current || files.length === 0) return;
       const sized = files.map((file) => ({ file, size: new File(file.uri).size ?? 0 }));
       const held = [...attachedRef.current, ...uploadsRef.current];
       const bytes = [...held.map((entry) => entry.size), ...sized.map((entry) => entry.size)].reduce(
@@ -104,7 +106,10 @@ export function useComposeFiles(host: MobileEmailHost | null, initial: readonly 
       setUploads([...uploadsRef.current, ...started.map((entry) => entry.upload)]);
       for (const entry of started) {
         try {
-          const added = await current.addFile(await uploadOf(entry.file, entry.size));
+          if (!mounted.current) return;
+          const file = await uploadOf(entry.file, entry.size);
+          if (!mounted.current) return;
+          const added = await current.addFile(file);
           const live = mounted.current && uploadsRef.current.some((upload) => upload.key === entry.upload.key);
           if (live) setAttached([...attachedRef.current, added]);
           else void current.discardFile(added.id).catch(() => undefined);
@@ -119,6 +124,8 @@ export function useComposeFiles(host: MobileEmailHost | null, initial: readonly 
   );
 
   const choosePhotos = useCallback(() => {
+    if (picking) return;
+    setPicking(true);
     void (async () => {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images", "videos"],
@@ -130,23 +137,34 @@ export function useComposeFiles(host: MobileEmailHost | null, initial: readonly 
       if (result.canceled) return;
       const picked: PickedFile[] = [];
       for (const asset of result.assets) {
+        if (!mounted.current) return;
         const name = photoName(asset);
         const photo = asset.type === "video" ? { uri: asset.uri, name } : await smallerPhoto(asset.uri, name);
         picked.push({ uri: photo.uri, name: photo.name, mimeType: null });
       }
       await addPicked(picked);
-    })().catch(failed);
-  }, [addPicked, failed]);
+    })()
+      .catch(failed)
+      .finally(() => {
+        if (mounted.current) setPicking(false);
+      });
+  }, [addPicked, failed, picking]);
 
   const chooseFiles = useCallback(() => {
+    if (picking) return;
+    setPicking(true);
     void (async () => {
       const result = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
       if (result.canceled) return;
       await addPicked(
         result.assets.map((asset) => ({ uri: asset.uri, name: asset.name, mimeType: asset.mimeType ?? null })),
       );
-    })().catch(failed);
-  }, [addPicked, failed]);
+    })()
+      .catch(failed)
+      .finally(() => {
+        if (mounted.current) setPicking(false);
+      });
+  }, [addPicked, failed, picking]);
 
   const remove = useCallback(
     (file: AttachmentSummary) => {
@@ -172,5 +190,5 @@ export function useComposeFiles(host: MobileEmailHost | null, initial: readonly 
     };
   }, []);
 
-  return { attached, uploads, busy: uploads.length > 0, choosePhotos, chooseFiles, remove, take };
+  return { attached, uploads, busy: picking || uploads.length > 0, choosePhotos, chooseFiles, remove, take };
 }

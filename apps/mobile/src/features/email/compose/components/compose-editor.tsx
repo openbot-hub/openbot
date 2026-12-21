@@ -52,6 +52,7 @@ import {
   signatureText,
   validAddresses,
   withoutSignature,
+  withRecipients,
   withSignature,
 } from "../model/compose-text";
 import { useDictationCleanup } from "../model/dictation-cleanup";
@@ -165,6 +166,7 @@ export function ComposeEditor({
   const [picked, setPicked] = useState(initial.signatureId);
   const [undo, setUndo] = useState<Rewritten[]>([]);
   const [rewriting, setRewriting] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [status, setStatus] = useState<DraftStatus | null>(null);
 
   const account = accounts.find((entry) => entry.id === accountId);
@@ -229,7 +231,10 @@ export function ComposeEditor({
   const ccValid = !ccShown || cc.trim() === "" || isAddressList(cc);
   const bccValid = bccList.length === 0 || isAddressList(bcc);
   const tooMany = recipientCount([toList, ccList, bccList]) > EMAIL_LIMITS.sendRecipients;
-  const replyingAll = ccShown && source.replyAll.length > 0 && cc === source.replyAll.join(", ");
+  const replyingAll =
+    ccShown &&
+    source.replyAll.length > 0 &&
+    source.replyAll.every((address) => ccList.some((entry) => entry.toLowerCase() === address.toLowerCase()));
 
   const files = useComposeFiles(host, initial.attachments);
   const dictation = useComposeDictation({
@@ -239,7 +244,7 @@ export function ComposeEditor({
     body,
     onBody: setBody,
   });
-  const busy = dictation.busy || rewriting;
+  const busy = closing || dictation.busy || rewriting;
   const hasContent = body.trim().length > 0 || files.attached.length > 0;
   const canSend =
     host !== null &&
@@ -293,10 +298,10 @@ export function ComposeEditor({
       savedKey.current = contentKey;
       return;
     }
-    if (!drafts || savedKey.current === contentKey || leaving.current) return;
+    if (!drafts || !account || savedKey.current === contentKey || leaving.current) return;
     savedKey.current = contentKey;
     saverRef.current?.save(contentRef.current);
-  }, [contentKey, drafts]);
+  }, [contentKey, drafts, account]);
 
   useEffect(() => {
     mounted.current = true;
@@ -307,7 +312,11 @@ export function ComposeEditor({
     };
   }, []);
 
-  const typed = body.trim() !== "" || (compose && (to.trim() !== "" || subject.trim() !== ""));
+  const typed =
+    body.trim() !== "" ||
+    cc.trim() !== "" ||
+    bcc.trim() !== "" ||
+    (compose && (to.trim() !== "" || subject.trim() !== ""));
   const openedKey = useRef(contentKey);
   const changed = reopened || contentKey !== openedKey.current;
   const unsaved = files.attached.length > 0 || files.busy || (typed && (!drafts || changed));
@@ -320,12 +329,23 @@ export function ComposeEditor({
     stopEditing();
     saverRef.current?.discard();
   };
-  const keepDraft = () => {
-    stopEditing();
+  const keepDraft = async (leave: () => void) => {
     const latest = contentRef.current;
-    if (!latest) return;
-    saverRef.current?.save(latest);
-    saverRef.current?.flush();
+    const saver = saverRef.current;
+    if (!latest || !saver) return;
+    setClosing(true);
+    if (dictation.listening) dictation.stop();
+    saver.save(latest);
+    const ok = await saver.flush();
+    if (!mounted.current) return;
+    setClosing(false);
+    if (!ok) {
+      toast.show({ variant: "danger", label: t("mobile.emailCompose.saveFailed") });
+      return;
+    }
+    if (draftContentKey(contentRef.current) !== draftContentKey(latest)) return;
+    stopEditing();
+    leave();
   };
   const askToLeave = (leave: () => void) => {
     void haptics.notification("warning");
@@ -338,16 +358,13 @@ export function ComposeEditor({
         leave();
       },
     };
-    if (!drafts) {
+    if (!drafts || !contentRef.current || !saverRef.current) {
       Alert.alert(t("mobile.emailCompose.discardTitle"), t("mobile.emailCompose.discardBody"), [cancel, discardButton]);
       return;
     }
     const saveButton = {
       text: t("mobile.emailCompose.saveDraft"),
-      onPress: () => {
-        keepDraft();
-        leave();
-      },
+      onPress: () => void keepDraft(leave),
     };
     Alert.alert(
       t("mobile.emailCompose.saveDraftTitle"),
@@ -356,7 +373,7 @@ export function ComposeEditor({
     );
   };
   usePreventRemove(unsaved && !released, ({ repeat }) => {
-    if (queuedSend.current) return;
+    if (queuedSend.current || closing) return;
     const leave = () => {
       setReleased(true);
       repeat();
@@ -558,13 +575,11 @@ export function ComposeEditor({
     requestAnimationFrame(show);
   };
   const toggleReplyAll = () => {
-    if (replyingAll) {
-      setCc("");
-      setCcShown(false);
-      return;
-    }
-    setCc(source.replyAll.join(", "));
-    setCcShown(true);
+    const next = replyingAll
+      ? ccList.filter((entry) => !source.replyAll.some((address) => entry.toLowerCase() === address.toLowerCase()))
+      : withRecipients(ccList, source.replyAll);
+    setCc(next.join(", "));
+    setCcShown(next.length > 0);
   };
 
   const designName = (design: keyof typeof COMPOSE_DESIGN_NAMES) => t(COMPOSE_DESIGN_NAMES[design]);
@@ -621,7 +636,7 @@ export function ComposeEditor({
         <Stack.Screen options={{ title: t(titleKey(source)) }} />
         <SheetCloseAction
           onPress={() => {
-            if (wrapping) return;
+            if (wrapping || closing) return;
             void haptics.impact("soft");
             router.back();
           }}
@@ -773,7 +788,7 @@ export function ComposeEditor({
                 : null
             }
             dictation={dictation}
-            disabled={host === null}
+            disabled={closing || host === null}
             onCleanup={() => pushPage("cleanup")}
           />
         </Animated.View>

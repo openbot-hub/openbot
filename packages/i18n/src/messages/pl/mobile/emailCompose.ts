@@ -45,7 +45,7 @@ export const messages = {
   "mobile.emailCompose.saveDraft": "Zapisz wersję roboczą",
   "mobile.emailCompose.saveDraftTitle": "Zapisać ten e-mail jako wersję roboczą?",
   "mobile.emailCompose.saveDraftBody":
-    "Jeśli go odrzucisz, tekst, załączniki i zapisana wersja robocza zostaną usunięte.",
+    "Wersje robocze nie zawierają załączników. Jeśli odrzucisz ten e-mail, usuniesz też zapisaną wersję roboczą.",
   "mobile.emailCompose.attach": "Dołącz pliki",
   "mobile.emailCompose.attachPhotos": "Zdjęcia",
   "mobile.emailCompose.attachFiles": "Pliki",

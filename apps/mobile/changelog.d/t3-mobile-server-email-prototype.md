@@ -11,6 +11,7 @@
 - Swipe left on a message for More and Archive. To mark a message as read or unread, tap More.
   A full left swipe archives the message. In Archive, a left swipe shows only More.
 - The mail header now shows Undo when you archive or move mail, add a tag, or change a sender rule.
+  For moves and archives, Undo needs the new message IDs from the mail server.
   You can also use Undo after you scroll down.
 - Pull down at the top of a mailbox to refresh messages and unread counts.
   The envelope stays visible while mail updates. With haptics on, you feel small taps as you pull
@@ -18,6 +19,12 @@
 
 ### Fixed
 
+- A new message uses the default account. Replies use the Reply-To address. Reply All keeps the
+  addresses you put in Cc.
+- If Save draft fails, the editor stays open. When you change the sender, the previous draft
+  stays until the new account saves or sends the message.
+- When an admin turns off Email, the app clears the mailbox and hides the Email entry.
+- You can download email attachments larger than 10 MB. The server limit is 100 MB.
 - Formatted mail opens faster and keeps its layout, links and embedded pictures.
   The app reuses recently opened messages in memory and no longer shows a plain text copy
   while the formatted message loads.

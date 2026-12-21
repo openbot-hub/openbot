@@ -26,6 +26,7 @@ export interface MailboxMenuContext {
   overview: EmailOverview | null;
   drafts: boolean;
   canManage: boolean;
+  canConnect: boolean;
   canOrder: boolean;
   templates: boolean;
   t: MobileTranslate;
@@ -255,7 +256,9 @@ export function sheetMenuActions(editing: boolean, context: MailboxMenuContext):
             { id: "signatures", title: t("mobile.email.signatures"), image: "signature" as const },
           ]
         : []),
-      ...(context.canManage ? [{ id: "connect", title: t("mobile.email.connect.title"), image: "plus" as const }] : []),
+      ...(context.canConnect
+        ? [{ id: "connect", title: t("mobile.email.connect.title"), image: "plus" as const }]
+        : []),
     ]),
   ];
 }

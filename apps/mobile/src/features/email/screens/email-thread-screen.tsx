@@ -1,3 +1,4 @@
+import { EMAIL_LIMITS } from "@openbot/contracts/ipc";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -5,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { Pressable, View, type ViewInstance } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { shareLocalAttachment } from "@/features/chat/components/attachment-preview";
+import { shareDownloadedAttachment } from "@/features/chat/components/attachment-preview";
 import {
   ANDROID_BOTTOM_BAR_HEIGHT,
   AndroidGlassIcon,
@@ -73,7 +74,8 @@ export function EmailThreadScreen() {
   const [warning, foreground] = useThemeColor(["warning", "foreground"]);
   const last = useRef<EmailListItem | undefined>(undefined);
   if (found) last.current = found;
-  const item = found ?? (last.current?.key === key ? last.current : undefined);
+  const candidate = found ?? (last.current?.key === key ? last.current : undefined);
+  const item = candidate && access.available && accountById(overview, candidate.accountId) ? candidate : undefined;
   const available = item !== undefined && access.available;
 
   useEffect(() => {
@@ -127,10 +129,16 @@ export function EmailThreadScreen() {
     return person ? senderName(person) : address;
   };
   const saveFile = async (file: EmailThreadFile) => {
-    if (!item) return;
-    const data = await mailbox.saveAttachment(item.accountId, file.ref, file.part);
-    if (data)
-      await shareLocalAttachment({ name: data.name || file.name, mimeType: data.mimeType, base64: data.base64 });
+    if (!item || !host) return;
+    try {
+      if (file.size > EMAIL_LIMITS.fileBytes) throw new Error(t("error.email.tooLarge"));
+      const ref = { folderPath: file.ref.folderPath, uid: file.ref.uid };
+      await shareDownloadedAttachment(file.name, (uri) =>
+        host.attachment({ accountId: item.accountId, ref, part: file.part }, { maxBytes: file.size, file: uri }),
+      );
+    } catch (error) {
+      mailbox.failed(error);
+    }
   };
 
   const moreActions: MenuAction[] = item

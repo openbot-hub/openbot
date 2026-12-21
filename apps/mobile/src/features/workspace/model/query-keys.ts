@@ -204,6 +204,7 @@ export const queryKeys = {
   ],
   serverDisk: (scope: QueryScope, serverId: string) => ["server-disk", ...scope, serverId],
   serverSites: (scope: QueryScope, serverId: string) => ["server-sites", ...scope, serverId],
+  emailSettings: (scope: QueryScope, serverId: string) => ["email-settings", ...scope, serverId],
   emailOverview: (scope: QueryScope, serverId: string) => ["email-overview", ...scope, serverId],
   emailTemplates: (scope: QueryScope, serverId: string) => ["email-templates", ...scope, serverId],
   emailSignatureCards: (scope: QueryScope, serverId: string) => ["email-signature-cards", ...scope, serverId],
