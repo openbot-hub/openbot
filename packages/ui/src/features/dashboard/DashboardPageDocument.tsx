@@ -158,7 +158,7 @@ type Comments = {
   edit: (id: string) => void;
 };
 type StatusKind = "sending" | "waiting" | "sent" | "failed";
-type Status = { kind: StatusKind; pageId: string; updatedAt: string; reason?: string };
+type Status = { kind: StatusKind; pageId: string; updatedAt: string; error?: unknown };
 type PromptGroup = { partId: string; block: string; notes: string[] };
 
 const STATS_LANGUAGE = "stats";
@@ -1026,8 +1026,8 @@ function AskTrigger(props: {
   );
 }
 
-function PageStatus(props: { kind: StatusKind; agent: string; reason: string; onOpenChat: (() => void) | undefined }) {
-  const { t } = useText();
+function PageStatus(props: { kind: StatusKind; agent: string; error: unknown; onOpenChat: (() => void) | undefined }) {
+  const { t, errorMessage } = useText();
   return (
     <p class="dashboard-ask-status" role="status" data-kind={props.kind}>
       <Switch>
@@ -1040,7 +1040,7 @@ function PageStatus(props: { kind: StatusKind; agent: string; reason: string; on
         </Match>
         <Match when={props.kind === "failed"}>
           <TriangleAlert aria-hidden="true" />
-          <span>{`${t("dashboard.error.askUpdate")} ${props.reason}`}</span>
+          <span>{`${t("dashboard.error.askUpdate")} ${errorMessage(props.error, t("dashboard.error.tryAgain"))}`}</span>
         </Match>
       </Switch>
       <Show when={props.kind !== "failed" && props.onOpenChat}>
@@ -1072,7 +1072,7 @@ export function createDashboardPageDraft() {
 }
 
 export function DashboardPageDocument(props: DashboardPageDocumentProps) {
-  const { t, format, errorMessage } = useText();
+  const { t, format } = useText();
   const now = createClock();
   const document = createMemo<ReturnType<typeof pageSections>>((previous) =>
     pageSections(props.page.markdown ?? "", previous?.charts ?? new Map()),
@@ -1349,7 +1349,7 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
       await props.onSend(text);
     } catch (error) {
       if (state.disposed) return;
-      setStatus({ kind: "failed", pageId, updatedAt, reason: errorMessage(error, t("dashboard.error.tryAgain")) });
+      setStatus({ kind: "failed", pageId, updatedAt, error });
       setComments((list) => list.map((item) => (item.sent === batch ? { ...item, sent: false } : item)));
       setChoices((list) => list.map((item) => (item.sent === batch ? { ...item, sent: false } : item)));
       if (restore) setDraft((current) => (current ? [restore, current].join("\n") : restore));
@@ -1629,12 +1629,7 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
           <form class="dashboard-ask" onSubmit={submit}>
             <Show when={statusKind()}>
               {(kind) => (
-                <PageStatus
-                  kind={kind()}
-                  agent={agent()}
-                  reason={status()?.reason ?? t("dashboard.error.tryAgain")}
-                  onOpenChat={props.onOpenChat}
-                />
+                <PageStatus kind={kind()} agent={agent()} error={status()?.error} onOpenChat={props.onOpenChat} />
               )}
             </Show>
             <Show when={hasNotes()}>
