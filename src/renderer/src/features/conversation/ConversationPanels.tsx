@@ -248,6 +248,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     openExternalMessageUrl,
     openRoutineRunMessage,
     openSharedFile,
+    openFileFromThread,
     previewAttachment,
     openSidebarFileExternally,
     openWorkspaceFolder,
@@ -785,7 +786,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                 conversationTitle={filesTitle()}
                 canManage={canManageStorage(server())}
                 onClose={() => closeSidePanelPane("files")}
-                onPreviewFile={(file) => void previewAttachment(file)}
+                onPreviewFile={(file) =>
+                  openFileFromThread(props.threads?.open?.id, () => void previewAttachment(file))
+                }
                 onShowMessage={showFileMessage}
                 calls={props.runtime?.storageCalls}
                 workspaceAgents={workspaceAgents()}
