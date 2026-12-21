@@ -460,6 +460,7 @@ try {
       "helper-read": { tool: "dashboard_page", args: { action: "read", pageId: "private" } },
       "mcp-approved": { tool: "send_message", args: { recipientAgentIds: [helper.id], text: "STEP:mcp-loop" } },
       "mcp-loop": { tool: "list_agents", args: {} },
+      "mcp-malformed": { tool: "send_message", args: '{"recipientAgentIds": [' },
       "mcp-delegate": { tool: "send_message", args: { recipientAgentIds: [helper.id], text: "MCP forwarding" } },
       "member-list": { tool: "list_agents", args: {} },
       "person-list": { tool: "list_agents", args: {} },
@@ -692,6 +693,12 @@ try {
     "A granted agent can ask a paired specialist for an answer",
     onward.success && onward.text.includes("Done."),
     onward.text,
+  );
+  const malformed = await stepResult("mcp-malformed");
+  pass(
+    "A permitted delegation with broken arguments keeps the argument error",
+    !malformed.success && malformed.text.includes(sourceText("error.agent.toolCallArgumentsNotObject")),
+    malformed.text,
   );
   const loop = await stepResult("mcp-loop");
   pass(
