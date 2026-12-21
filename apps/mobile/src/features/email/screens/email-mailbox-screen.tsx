@@ -146,7 +146,7 @@ export function EmailMailboxScreen() {
   const open = (item: EmailListItem) => {
     if (access.drafts && isDraftsFolder(overview, item.accountId, item.folderPath)) openDraft(serverId, item);
     else {
-      mailbox.prefetchThread(item);
+      void mailbox.prefetchThread(item);
       openThreadPage(serverId, item);
     }
   };

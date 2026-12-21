@@ -109,7 +109,7 @@ export function useComposeDictation({
 
   const toggle = useCallback(() => {
     if (active) {
-      finish();
+      void finish();
       return;
     }
     if (cleaning) {

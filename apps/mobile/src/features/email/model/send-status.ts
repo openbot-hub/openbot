@@ -48,7 +48,7 @@ let sentTimer: ReturnType<typeof setTimeout> | undefined;
 let flightTimer: ReturnType<typeof setTimeout> | undefined;
 const targets: { serverId: string; measure: FlightTarget }[] = [];
 
-export function nextSendId(): number {
+export function nextSendId() {
   lastId += 1;
   return lastId;
 }

@@ -307,7 +307,7 @@ export function ComposeEditor({
     mounted.current = true;
     return () => {
       mounted.current = false;
-      if (!leaving.current) saverRef.current?.flush();
+      if (!leaving.current) void saverRef.current?.flush();
       saverRef.current?.mute();
     };
   }, []);

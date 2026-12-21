@@ -88,7 +88,7 @@ export function EmailThreadScreen() {
   const go = (target: EmailListItem | undefined) => {
     if (!target) return;
     void haptics.selection();
-    mailbox.prefetchThread(target);
+    void mailbox.prefetchThread(target);
     router.setParams({ key: target.key, accountId: target.accountId });
   };
   const leave = (action: () => void) => {
