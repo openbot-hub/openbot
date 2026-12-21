@@ -1,7 +1,16 @@
 import { type ExecFileException, execFile, execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { accessSync, constants, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import {
+  accessSync,
+  constants,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
@@ -72,6 +81,12 @@ const STRIPPED_REVIEWER_ENV_KEYS = new Set<string>([
   "ACTIONS_RUNTIME_TOKEN",
   "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
 ]);
+const CLAUDE_AUTH_ENV_KEYS = [
+  "ANTHROPIC_BASE_URL",
+  "ANTHROPIC_AUTH_TOKEN",
+  "ANTHROPIC_API_KEY",
+  "CLAUDE_CODE_OAUTH_TOKEN",
+];
 const IGNORED_FILE =
   /(^|\/)(bun\.lock|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$|\.(generated|gen|min)\.[^/]+$|\.(map|snap|png|jpe?g|gif|webp|ico|woff2?|ttf|eot|otf|mp[34]|wav|mov|pdf|zip|tar|gz|wasm|sqlite3?|db)$/i;
 const RELEASE_NOTE = /^(apps\/mobile\/)?changelog\.d\/(?!README\.md$)[^/]+\.md$/;
@@ -264,6 +279,24 @@ function buildReviewerEnv(gitEnv: { developerDir: string; realGitDir: string }):
   if (gitEnv.realGitDir) env.PATH = env.PATH ? `${gitEnv.realGitDir}:${env.PATH}` : gitEnv.realGitDir;
   env.GIT_CONFIG_GLOBAL = "/dev/null";
   env.GIT_CONFIG_NOSYSTEM = "1";
+  env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB = "1";
+  return { ...env, ...readClaudeAuthEnv() };
+}
+
+function readClaudeAuthEnv(): NodeJS.ProcessEnv {
+  const configDir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
+  let settings: JsonValue | undefined;
+  try {
+    settings = parseJson(readFileSync(join(configDir, "settings.json"), "utf8"));
+  } catch {
+    return {};
+  }
+  if (!isJsonObject(settings) || !isJsonObject(settings.env)) return {};
+  const env: NodeJS.ProcessEnv = {};
+  for (const key of CLAUDE_AUTH_ENV_KEYS) {
+    const value = settings.env[key];
+    if (typeof value === "string" && value) env[key] = value;
+  }
   return env;
 }
 
@@ -853,6 +886,8 @@ async function runClaudeReviewer(
       REVIEW_TOOLS.join(","),
       "--permission-mode",
       "dontAsk",
+      "--permission-prompts",
+      "none",
       "--settings",
       settingsPath,
       "--setting-sources",
