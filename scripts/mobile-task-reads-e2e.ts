@@ -176,7 +176,7 @@ async function until(test: () => boolean) {
 const settle = () => until(() => client.isFetching() === 0 && pending === 0);
 const checks: { name: string; passed: boolean; count?: number }[] = [];
 function check(name: string, passed: boolean, count?: number) {
-  checks.push({ name, passed, count });
+  checks.push(count === undefined ? { name, passed } : { name, passed, count });
 }
 function publish(tasks: AgentTask[]) {
   const snapshot = { agentId: "agent-0", tasks, limit: 4 };
