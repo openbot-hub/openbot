@@ -1,7 +1,11 @@
 import { avatarHeadColor, serverPlushHex } from "@openbot/brand/bloub-avatar";
 import { coordinatorText } from "@openbot/contracts/coordinator-text";
 import type { ChannelSummary, ConversationMessage, SidebarLayoutSnapshot, SidebarPin } from "@openbot/contracts/ipc";
-import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
+import {
+  markdownPlainText,
+  markdownPreviewSource,
+  markdownPreviewText,
+} from "@openbot/contracts/markdown-preview-text";
 import {
   WATCH_APPROVAL_LIMIT,
   WATCH_CHANNEL_MEMBERS,
@@ -228,8 +232,8 @@ function lastReply(messages: readonly ConversationMessage[] | undefined): string
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     if (!message || (message.author !== "assistant" && message.author !== "agent")) continue;
-    const text = cleanAgentMessageText(message.text);
-    if (text.trim()) return watchText(text, WATCH_REPLY_LIMIT);
+    const reply = agentReply(cleanAgentMessageText(message.text));
+    if (reply) return reply;
   }
   return null;
 }
@@ -341,16 +345,38 @@ function watchChannel(
   };
 }
 
-const CHANNEL_REPLY_CACHE_LIMIT = 500;
+const WATCH_TEXT_CACHE_LIMIT = 500;
 const channelReplies = new Map<string, string | null>();
+const agentReplies = new Map<string, string | null>();
+const agentPreviews = new Map<string, string | null>();
+
+function cachedWatchText(
+  cache: Map<string, string | null>,
+  text: string,
+  convert: (text: string) => string | null,
+): string | null {
+  const known = cache.get(text);
+  if (known !== undefined) return known;
+  if (cache.size >= WATCH_TEXT_CACHE_LIMIT) cache.clear();
+  const converted = convert(text);
+  cache.set(text, converted);
+  return converted;
+}
 
 function channelReply(text: string): string | null {
-  const known = channelReplies.get(text);
-  if (known !== undefined) return known;
-  if (channelReplies.size >= CHANNEL_REPLY_CACHE_LIMIT) channelReplies.clear();
-  const reply = watchText(markdownPreviewText(text), WATCH_REPLY_LIMIT);
-  channelReplies.set(text, reply);
-  return reply;
+  return cachedWatchText(channelReplies, text, (source) => watchText(markdownPreviewText(source), WATCH_REPLY_LIMIT));
+}
+
+function watchAgentReply(text: string): string | null {
+  return watchText(markdownPlainText(markdownPreviewSource(text)), WATCH_REPLY_LIMIT);
+}
+
+function agentReply(text: string): string | null {
+  return cachedWatchText(agentReplies, text, watchAgentReply);
+}
+
+function agentPreview(text: string): string | null {
+  return cachedWatchText(agentPreviews, text, (source) => watchText(markdownPreviewText(source), 160));
 }
 
 export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
@@ -388,11 +414,11 @@ export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
         position,
         unread: unreadIds.has(agent.id) ? Math.max(1, live.unreadCounts[agent.id] ?? 1) : 0,
         state,
-        detail: watchText(state === "working" ? (activity?.detail ?? null) : agent.preview, 160),
+        detail: state === "working" ? watchText(activity?.detail ?? null, 160) : agentPreview(agent.preview),
         updated: agent.updatedLabel || null,
         ...watchTimestamp(agent.updatedAt),
         turnId: activity?.turnId ?? null,
-        reply: lastReply(conversation?.messages) ?? watchText(agent.preview, WATCH_REPLY_LIMIT),
+        reply: lastReply(conversation?.messages) ?? agentReply(agent.preview),
         wait,
       });
     }
