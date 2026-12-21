@@ -212,8 +212,11 @@ its base does not have the code unit that holds the bug, and its change adds tha
 unit is the declaration, class member, switch case or object property around the target lines. If
 one unit is 150 lines or more, the benchmark goes into its outermost block that holds the target
 lines. The result file gives the added lines in `added`. The fixed review gets the real fix as its
-change. A blocker after the fix is then a possible false alarm. Each run has a separate temporary repository
-with a neutral title and no original commit messages, prior findings or expected answers.
+change, with the real title and body of the fix pull request from
+[`norbiai-review-case-prs.json`](scripts/norbiai-review-case-prs.json), as CI sends them. A blocker
+after the fix is then a possible false alarm. The broken review gets a neutral title and no body,
+because the real text describes the bug. Each run has a separate temporary repository with no
+original commit messages, prior findings or expected answers.
 
 - Add `--case=34502` for one pair. By default, the benchmark reads the local runner, profile and
   directory rules once at the start. To compare the same cases across the input reduction,
