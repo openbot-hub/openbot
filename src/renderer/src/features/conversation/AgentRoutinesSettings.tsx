@@ -47,20 +47,24 @@ import {
 } from "@openbot/ui";
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import { SettingsBackIcon, SettingsForwardIcon } from "@openbot/ui/components/SettingsPanel";
+import { RoutineDateField } from "@openbot/ui/features/conversation/RoutineDateField";
 import {
   type RoutineResultChoice,
   RoutineResultDestinationField,
 } from "@openbot/ui/features/conversation/RoutineResultDestinationField";
 import { RoutineRunHistory } from "@openbot/ui/features/conversation/RoutineRunHistory";
 import { RoutineSchedulePicker } from "@openbot/ui/features/conversation/RoutineSchedulePicker";
+import { RoutineTimeField } from "@openbot/ui/features/conversation/RoutineTimeField";
 import { RoutineTriggerMenu } from "@openbot/ui/features/conversation/RoutineTriggerMenu";
 import {
   RoutineWebhookTrigger,
   type RoutineWebhookTriggerProps,
 } from "@openbot/ui/features/conversation/RoutineWebhookTrigger";
 import {
+  parseRoutineDateKey,
   ROUTINE_EVERY_DAY,
   type RoutineScheduleDraft,
+  routineDateKey,
   switchDraftKind,
 } from "@openbot/ui/features/conversation/routine-schedule-draft";
 import {
@@ -83,6 +87,8 @@ import { trackRoutineAction } from "./routine-analytics";
 import {
   isEventRoutine,
   routineActiveSaveInput,
+  routineEndLabel,
+  routineEndTimePassed,
   routineListSummary,
   routinePausedByRunLabel,
   routineScheduleOf,
@@ -121,6 +127,7 @@ interface RoutineDraft {
   eventType: string;
   eventFilters: EventFilterDraft[];
   destination: RoutineResultChoice | null | undefined;
+  endsAt: string | null;
 }
 
 interface WebhookEditorState {
@@ -444,6 +451,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
             ? (routine.missedPolicy ?? "skip")
             : current.missedPolicy,
         runIn: current.runIn === (base.runIn ?? "chat") ? (routine.runIn ?? "chat") : current.runIn,
+        endsAt: current.endsAt === (base.endsAt ?? null) ? (routine.endsAt ?? null) : current.endsAt,
         ...(triggerEdited || scheduleEdited || webhookEdited ? {} : triggerDraftOf(routine)),
       };
     });
@@ -465,6 +473,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       runIn: routine.runIn ?? "chat",
       ...triggerDraftOf(routine),
       destination: undefined,
+      endsAt: routine.endsAt ?? null,
     });
     resetWebhookState();
     setShowErrors(false);
@@ -495,6 +504,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       eventType: "",
       eventFilters: [],
       destination: undefined,
+      endsAt: null,
     });
     resetWebhookState();
     setShowErrors(false);
@@ -623,11 +633,21 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     setDirty(true);
   }
 
+  function changeEndTime(endsAt: string | null): void {
+    const resumes = draftBase?.ended !== undefined;
+    changeDraft((value) => ({ ...value, endsAt, ...(resumes ? { active: true } : {}) }));
+  }
+
   async function saveDraft(): Promise<void> {
     const current = draft();
     if (!current || !dirty() || saving()) return;
     if (!validDraft(current)) {
       setShowErrors(true);
+      return;
+    }
+    const endTime = endTimeChange(current);
+    if (endTime?.endsAt && Date.parse(endTime.endsAt) <= Date.now()) {
+      setError(t("error.backend.routineEndTimePassed"));
       return;
     }
     const savingRevision = draftRevision;
@@ -636,7 +656,12 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     const startedAt = performance.now();
     const action = current.id ? "update" : "create";
     const analytics = desktopAnalytics.scope();
+    const endTimeInSave = props.port.endTimeInSave === true;
+    const endTimeAfterSave =
+      draftBase !== null &&
+      (routineTriggerKind(draftBase) === "webhook" || routineScheduleOf(draftBase).kind === "once");
     try {
+      if (current.id && endTime && !endTimeInSave && !endTimeAfterSave) await endTime.set(current.id);
       const result = await props.port.save({
         routineId: current.id,
         name: current.name.trim(),
@@ -651,12 +676,18 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         ...(props.port.runIn && current.runIn !== ((current.id ? draftBase?.runIn : undefined) ?? "chat")
           ? { runIn: current.runIn }
           : {}),
+        ...(endTime && endTimeInSave ? { endsAt: endTime.endsAt } : {}),
       });
       const placed =
         props.port.runIn && result.routine.runIn === undefined
           ? { ...result.routine, runIn: current.runIn }
           : result.routine;
-      const saved = withKeptCheckScript(placed, current.id ? draftBase : null);
+      const kept = withKeptCheckScript(placed, current.id ? draftBase : null);
+      if (endTime && !endTimeInSave && current.id === null) await saveNewEndTime(kept.id, endTime.set);
+      if (endTime && !endTimeInSave && current.id && endTimeAfterSave) await endTime.set(current.id);
+      const saved = endTime
+        ? withEndTime(kept, endTime.endsAt)
+        : withKeptEndTime(kept, current.id ? draftBase : null, keepsEndTime(current));
       setRoutines((items) => {
         const next = items.some((routine) => routine.id === saved.id)
           ? items.map((routine) => (routine.id === saved.id ? saved : routine))
@@ -689,6 +720,26 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       setError(errorMessage(caught, t("routine.settings.saveFailed")));
     } finally {
       setSaving(false);
+    }
+  }
+
+  function endTimeChange(
+    current: RoutineDraft,
+  ): { endsAt: string | null; set: (routineId: string) => Promise<void> } | null {
+    const setEndTime = props.port.setEndTime;
+    if (!setEndTime || current.triggerKind !== "schedule" || current.scheduleDraft.kind === "once") return null;
+    const savedEndsAt = (current.id ? draftBase?.endsAt : undefined) ?? null;
+    if (current.endsAt === savedEndsAt) return null;
+    const endsAt = current.endsAt;
+    return { endsAt, set: (routineId) => setEndTime(routineId, endsAt) };
+  }
+
+  async function saveNewEndTime(routineId: string, set: (routineId: string) => Promise<void>): Promise<void> {
+    try {
+      await set(routineId);
+    } catch (caught) {
+      await props.port.remove(routineId).catch(() => undefined);
+      throw caught;
     }
   }
 
@@ -771,7 +822,11 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       trackRoutineAction(analytics, "update", tracked, startedAt, "succeeded");
       const placed =
         saved.runIn === undefined && routine.runIn !== undefined ? { ...saved, runIn: routine.runIn } : saved;
-      return withKeptCheckScript(placed, routine);
+      return withKeptEndTime(
+        withKeptCheckScript(placed, routine),
+        routine,
+        tracked.triggerKind === "schedule" && tracked.schedule.kind !== "once",
+      );
     } catch (caught) {
       trackRoutineAction(analytics, "update", tracked, startedAt, "failed", caught);
       throw caught;
@@ -970,6 +1025,21 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     showWebhookStatus,
   );
 
+  const endTimeShown = () => {
+    const current = draft();
+    return Boolean(
+      props.port.endTimes &&
+        props.port.setEndTime &&
+        current?.triggerKind === "schedule" &&
+        current.scheduleDraft.kind !== "once",
+    );
+  };
+  const endedRoutine = () => {
+    const routine = savedRoutine();
+    if (!routine || draft()?.active) return undefined;
+    return routine.ended || routineEndTimePassed(routine) ? routine : undefined;
+  };
+
   const savedCheckScript = () =>
     props.port.checkScripts && props.port.removeCheckScript ? savedRoutine()?.checkScript : undefined;
 
@@ -1094,12 +1164,18 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                                 <Show when={routinePausedByRunLabel(routine(), text)}>
                                   {(reason) => <small>{reason()}</small>}
                                 </Show>
+                                <Show when={routineEndLabel(routine(), text)}>
+                                  {(ending) => <small>{ending()}</small>}
+                                </Show>
+                                <Show when={routineEndTimePassed(routine())}>
+                                  <small>{t("routine.settings.endTime.resumeHint")}</small>
+                                </Show>
                               </span>
                             </Button>
                             <Switch
                               aria-label={routine().name}
                               checked={routine().active}
-                              disabled={routineCompleted(routine())}
+                              disabled={routineCompleted(routine()) || routineEndTimePassed(routine())}
                               onChange={(active) => void setRoutineActive(routine(), active)}
                             />
                           </div>
@@ -1119,6 +1195,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                   class="agent-routine-active-toggle"
                   label={current().active ? t("routine.settings.active") : t("routine.settings.paused")}
                   checked={current().active}
+                  disabled={endTimeShown() && routineEndTimePassed(current())}
                   onChange={(active) => changeDraft((value) => ({ ...value, active }))}
                 />
                 <div class="agent-routine-action-buttons">
@@ -1345,6 +1422,61 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                 </div>
               </Show>
 
+              <Show when={endTimeShown()}>
+                <div class="settings-field agent-routine-end-time">
+                  <span id="agent-routine-end-time-label">{t("routine.settings.endTime.label")}</span>
+                  <Show
+                    when={current().endsAt}
+                    fallback={
+                      <div class="agent-routine-end-time-row">
+                        <Button
+                          variant="secondary"
+                          type="button"
+                          size="sm"
+                          aria-describedby="agent-routine-end-time-label"
+                          onClick={() => changeEndTime(defaultEndTime(new Date()))}
+                        >
+                          {t("routine.settings.endTime.add")}
+                        </Button>
+                      </div>
+                    }
+                  >
+                    {(endsAt) => (
+                      <div class="agent-routine-end-time-row">
+                        <RoutineDateField
+                          value={routineDateKey(new Date(endsAt()))}
+                          today={new Date()}
+                          onChange={(day) => changeEndTime(endTimeWithDay(endsAt(), day))}
+                        />
+                        <RoutineTimeField
+                          label={t("routine.picker.time")}
+                          value={clockOf(new Date(endsAt()))}
+                          onChange={(clock) => changeEndTime(endTimeWithClock(endsAt(), clock))}
+                        />
+                        <Button variant="secondary" type="button" size="sm" onClick={() => changeEndTime(null)}>
+                          {t("routine.settings.endTime.remove")}
+                        </Button>
+                      </div>
+                    )}
+                  </Show>
+                  <Text variant="caption" tone="muted">
+                    {t("routine.settings.endTime.help")}
+                  </Text>
+                  <Show when={endedRoutine()}>
+                    {(routine) => (
+                      <Text variant="caption" tone="muted">
+                        {[
+                          routineEndLabel(routine(), text),
+                          routineEndTimePassed(routine()) ? t("routine.settings.endTime.resumeHint") : undefined,
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                      </Text>
+                    )}
+                  </Show>
+                </div>
+              </Show>
+
               <Show when={savedCheckScript()}>
                 {(script) => (
                   <div class="settings-field agent-routine-check-script">
@@ -1431,6 +1563,53 @@ function agentScriptPath(name: string): string {
 function withKeptCheckScript(saved: RoutineEditorRecord, previous: RoutineEditorRecord | null): RoutineEditorRecord {
   const checkScript = previous?.id === saved.id ? previous.checkScript : undefined;
   return checkScript && saved.checkScript === undefined ? { ...saved, checkScript } : saved;
+}
+
+function keepsEndTime(draft: RoutineDraft): boolean {
+  return draft.triggerKind === "schedule" && draft.scheduleDraft.kind !== "once";
+}
+
+function withKeptEndTime(
+  saved: RoutineEditorRecord,
+  previous: RoutineEditorRecord | null,
+  keeps: boolean,
+): RoutineEditorRecord {
+  if (!keeps || previous?.id !== saved.id || saved.endsAt !== undefined || saved.ended !== undefined) return saved;
+  return {
+    ...saved,
+    ...(previous.endsAt ? { endsAt: previous.endsAt } : {}),
+    ...(previous.ended && !saved.active ? { ended: previous.ended } : {}),
+  };
+}
+
+function withEndTime(routine: RoutineEditorRecord, endsAt: string | null): RoutineEditorRecord {
+  const { endsAt: _previous, ...rest } = routine;
+  return endsAt ? { ...rest, endsAt } : rest;
+}
+
+function defaultEndTime(now: Date): string {
+  const next = new Date(now);
+  next.setDate(next.getDate() + 1);
+  next.setMinutes(0, 0, 0);
+  return next.toISOString();
+}
+
+function clockOf(date: Date): string {
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+function endTimeWithDay(endsAt: string, day: string): string {
+  const current = new Date(endsAt);
+  const next = parseRoutineDateKey(day);
+  next.setHours(current.getHours(), current.getMinutes(), 0, 0);
+  return next.toISOString();
+}
+
+function endTimeWithClock(endsAt: string, clock: string): string {
+  const [hours = 0, minutes = 0] = clock.split(":").map(Number);
+  const next = new Date(endsAt);
+  next.setHours(hours, minutes, 0, 0);
+  return next.toISOString();
 }
 
 function withoutCheckScript(routine: RoutineEditorRecord): RoutineEditorRecord {

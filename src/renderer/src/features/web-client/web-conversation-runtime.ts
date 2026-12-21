@@ -36,6 +36,7 @@ import { GEMINI_LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/g
 import { LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { NEAR_WALLET_CAPABILITY } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { ROUTINE_CHECK_SCRIPTS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-check-scripts-v1";
+import { ROUTINE_END_TIMES_CAPABILITY } from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import {
   ROUTINE_PAUSE_REASONS_CAPABILITY,
   ROUTINE_PAUSE_REASONS_ROUTES,
@@ -163,6 +164,7 @@ function webHostAdmin(
   emailSendEnabled?: () => boolean,
   signInReturnEnabled?: () => boolean,
   memorySourceSelfHostedEnabled?: () => boolean,
+  routineEndTimesEnabled?: () => boolean,
 ): NonNullable<ConversationRuntime["admin"]> {
   const eventRoutines = webEventRoutinesApi(
     (...args) => request()(...args),
@@ -174,6 +176,7 @@ function webHostAdmin(
     () => routinePauseReasonsEnabled?.() === true,
     () => webhookAgentSecretEnabled?.() === true,
     () => webhookDomainEnabled?.() === true,
+    () => routineEndTimesEnabled?.() === true,
   );
   const memorySource = webMemorySourceApi(
     request,
@@ -286,6 +289,7 @@ export function createWebConversationRuntime(
   const routinesOnceEnabled = () => hasCapability?.(ROUTINES_ONCE_CAPABILITY) === true;
   const routinePauseReasonsEnabled = () => hasCapability?.(ROUTINE_PAUSE_REASONS_CAPABILITY) === true;
   const routineCheckScriptsEnabled = () => canAdminister?.(ROUTINE_CHECK_SCRIPTS_CAPABILITY) === true;
+  const routineEndTimesEnabled = () => hasCapability?.(ROUTINE_END_TIMES_CAPABILITY) === true;
   const webLiveVoice = useWebLiveVoice();
   const webGeminiLive = useWebGeminiLive();
   const listeners = new Set<(event: AttachmentImportEvent) => void>();
@@ -668,6 +672,7 @@ export function createWebConversationRuntime(
             routinesOnceEnabled,
             routinePauseReasonsEnabled,
             routineCheckScriptsEnabled,
+            routineEndTimesEnabled,
           ),
           onEvent: (listener) =>
             onHostEvent?.((event) => {
@@ -695,6 +700,7 @@ export function createWebConversationRuntime(
           () => canAdminister?.(AGENT_EMAIL_SEND_CAPABILITY) === true,
           () => hasCapability?.(SIGN_IN_RELAY_RETURN_CAPABILITY) === true,
           () => canAdminister?.(AGENT_MEMORY_SOURCE_SELF_HOSTED_CAPABILITY) === true,
+          routineEndTimesEnabled,
         )
       : undefined,
   };

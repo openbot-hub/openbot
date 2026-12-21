@@ -241,6 +241,42 @@ released routine routes and the once routes do not carry the field, so the remot
 scripts from the capability's list route and send a removal to its remove route. Instance transfer
 keeps the script name.
 
+## Routine end times
+
+A temporary routine, such as a follow-up that waits for a reply or an event, has an end time (#34476).
+Migration 87 adds `ends_at`, `ended_at` and `end_reason` to `projection_agent_routines`; channel routines
+do not have them. The routine record shows `endsAt` and, while the routine is paused, `ended` with the
+time and the reason: `done` or `cutoff`.
+
+- The routine ends at the first of two events: the agent calls `complete_routine` in a routine run
+  when the reply or event comes, or the scheduler reaches `endsAt`. `RoutineStore.endRoutine` writes
+  the end only where `ended_at IS NULL`, so a duplicate call, a late run or a restart does not end the
+  routine again. An ended routine starts no run, and a webhook event for it is ignored.
+- At `endsAt` the scheduler (`RoutineScheduler.#endDueRoutines`) pauses the routine and, in the same
+  transaction, adds one fixed message to the main chat (`routine.end.cutoffNotice`, event type
+  `routine.end-notice`) with no model turn. The message reaches the user also when the agent is at its
+  usage limit or has no model. A paused routine also ends at its end time, but gets no message. When
+  the message cannot be added, the routine ends with no message, so the scheduler does not try again.
+- When a routine ends, its runs that wait in the queue are cancelled, so no model turn starts after
+  the end. A run that has started can finish.
+- A `once` routine has no end time: a save with a `once` schedule removes it. A copy of a routine keeps
+  the end time only while it is in the future, and a copy of an ended routine is paused.
+- Only the local routine IPC accepts `endsAt` in a create or an update. The released Team API routine
+  routes and the automation server ignore it; joined servers use `/v1/routine-end-times`.
+- Only a person can move the end time later, remove it, or resume an ended routine: the routine tools
+  refuse these changes when no person asked for them (`refuseEndTimeExtension`). The routine settings
+  can do all three. Resuming needs an end time in the future or no end time.
+- To skip a run with nothing new, the agent gives the routine a check script (see
+  [Routine check scripts](#routine-check-scripts)). The check runs before the model and costs no turn.
+
+On a joined host the routine settings use the optional `routine-end-times-v1` capability
+(`packages/contracts/src/team-protocol/routine-end-times-v1.ts`, host route `routeRoutineEndTimes` in
+`src/main/team-api/route-routine-end-times.ts`). An older host ignores `endsAt` on the released create
+and update routes, so the clients send it only to the set route of the capability, and merge the list
+route into their routine lists. A member reads the end times of a visible agent; a change needs manage
+access. A client of an older host does not show the field. Instance transfer keeps a future end time and
+imports a routine whose end time has passed as paused, with no end time.
+
 ## Personal follow-ups
 
 A follow-up belongs to a person. The list includes all connected servers that support
@@ -1674,6 +1710,18 @@ turn drains the queue as it completes. It keeps the caller's answers, because th
 them (see below). Then it queues a notice from the caller with `expectsReply` false. The notice
 starts one short turn on an idle target, so the provider thread records why the work stopped.
 
+`openbot.start_new_chat` with an `agentId` (`src/backend/agent/start-new-chat-tool.ts`) starts a new
+chat for another agent, as the New chat action does (#11366). The target's "Agent starts new chats"
+switch must be on, and each person whose message started the caller's turn must have chat access to
+the target. The tool tries to start it at once and answers `started`. When the target runs a turn,
+has queued messages or runs background work, it answers `waiting`, and the drain starts the new chat
+after that turn, as for the agent's own request. When every queued message of the main chat comes from
+the agent that asked (`newChatBeforeQueued`), the new chat starts before them, so a lead agent can ask
+for the new chat and then send the task. A queued message from another sender ends the request.
+`AgentService` records who asked: only the agent's own request counts as a stop of its running turn
+(`turnStopped`), so a teammate's request does not change a backup model move or a run again of the
+target's current turn.
+
 An answer to a request that went to two or more teammates waits in the requester's queue while
 another teammate's copy of that request is queued, starting or running (`MailboxStore.nextQueued`).
 When the last copy ends, the waiting answers start in one turn, and the prompt names each teammate
@@ -1750,6 +1798,13 @@ or an image, or teammates or subagents still work for it. A teammate's such turn
 its work (#8214). Voice on the desktop does not read the answer again when it read that narration as
 a progress update.
 `scripts/codex-empty-lead-turn-e2e.ts` checks these paths.
+
+Gemini (Antigravity) can write its reply and then run one more tool step before the turn ends
+(#34041). The ACP client keeps text before a tool step as a step note, and Antigravity gets no
+"no answer" notice, so the chat showed no reply. For a completed main-chat turn that only the user
+asked for and that has no answer, `TurnLifecycle` makes the last note of an Antigravity turn the
+answer, also when tool steps came after it (`noteBeforeLastSteps`). A later reply still wins, and
+the other providers keep the rule above. `scripts/antigravity-reply-before-step-e2e.ts` checks it.
 
 A message to an agent that runs a turn follows the busy-message mode: "steer" takes it into the
 running turn, "queue" starts it after the turn. The default is "steer" (`DEFAULT_BUSY_MESSAGE_MODE`).

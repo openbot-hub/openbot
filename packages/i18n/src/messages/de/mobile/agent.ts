@@ -310,6 +310,17 @@ export const messages = {
     "Vor jedem geplanten Lauf führt OpenBot dieses Skript aus dem Skriptordner des Agenten aus. Findet das Skript nichts Neues, endet der Lauf ohne das Modell.",
   "mobile.agent.record.checkScript.remove": "Skript entfernen",
   "mobile.agent.record.checkScript.removeFailed": "Das Prüfskript wurde nicht entfernt. Versuche es erneut.",
+  "mobile.agent.record.endTime": "Endzeit",
+  "mobile.agent.record.endTime.help":
+    "Zu dieser Zeit beendet OpenBot die Routine und schreibt ein Update in den Chat. Der Agent kann sie früher beenden, wenn die Aufgabe erledigt ist.",
+  "mobile.agent.record.endTime.set": "Endzeit festlegen",
+  "mobile.agent.record.endTime.remove": "Endzeit entfernen",
+  "mobile.agent.record.endTime.passed": "Die Endzeit muss in der Zukunft liegen.",
+  "mobile.agent.record.endTime.resumeHint":
+    "Um die Routine fortzusetzen, lege eine spätere Endzeit fest oder entferne sie.",
+  "mobile.agent.record.endsAt": "Endet {time}",
+  "mobile.agent.record.endedDone": "Abgeschlossen · {time}",
+  "mobile.agent.record.endedCutoff": "Zur Endzeit beendet · {time}",
   "mobile.agent.record.resultDestination": "Antworten senden an",
   "mobile.agent.record.resultDestination.none": "Nur dieser Chat",
   "mobile.agent.record.resultDestination.unavailable": "{place} (aus)",
@@ -518,7 +529,7 @@ export const messages = {
   "mobile.agent.newChat.unsupported": "Dieser Host kann keinen neuen Chat von einem Remote-Gerät aus starten.",
   "mobile.agent.agentNewChat.title": "Agent startet neue Chats",
   "mobile.agent.agentNewChat.footer":
-    "Der Agent darf einen neuen Chat starten, wenn sein Chat lang wird. Er speichert vorher Notizen.",
+    "Der Agent darf einen neuen Chat starten, wenn sein Chat lang wird. Er speichert vorher Notizen. Andere Agenten können auch einen für ihn starten.",
   "mobile.agent.tables.title": "Tabellen",
   "mobile.agent.tables.loading": "Tabellen werden geladen…",
   "mobile.agent.tables.failed": "Die Tabellen konnten nicht geladen werden.",
