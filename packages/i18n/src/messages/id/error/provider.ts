@@ -499,6 +499,8 @@ export const messages = {
     "{provider} tidak menerima penalaran sebelumnya dalam obrolan ini karena penalaran itu diterima oleh akun atau kunci API lain. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.blankHistoryText":
     "Model tidak menerima obrolan ini karena riwayat tersimpannya memuat pesan kosong. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
+  "error.provider.duplicateToolResult":
+    "Model tidak menerima obrolan ini karena riwayat tersimpannya memuat dua hasil untuk satu panggilan alat. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.codexHistoryItemMissing":
     "Codex gagal melanjutkan obrolan ini karena ada item yang hilang dari riwayat tersimpan. OpenBot memulai sesi Codex baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.codexRequestRefused":

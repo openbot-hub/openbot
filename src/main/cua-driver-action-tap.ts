@@ -72,7 +72,9 @@ interface ObservedRequest {
   action: ObservedAction | null;
   pointer: ObservedPointer | "unplaced" | null;
   sessionId: string | null;
+  endsSession: boolean;
   typesText: boolean;
+  input: boolean;
   element: ElementTarget | null;
   readScope: WindowReadScope | null;
 }
@@ -96,6 +98,12 @@ interface TypingWaiter {
   resume: () => void;
 }
 
+function forgetSession(agent: AgentTap, sessionId: string): void {
+  agent.sessionIds.delete(sessionId);
+  agent.endedSessionIds.delete(sessionId);
+  agent.reviveSessionIds.delete(sessionId);
+}
+
 function isStopped(agent: AgentTap | null): boolean {
   return agent !== null && agent.stoppedThreadIds.size > 0;
 }
@@ -106,7 +114,9 @@ const NOTHING: ObservedRequest = {
   action: null,
   pointer: null,
   sessionId: null,
+  endsSession: false,
   typesText: false,
+  input: false,
   element: null,
   readScope: null,
 };
@@ -131,6 +141,21 @@ const FOREGROUND = "foreground";
 
 const POINTER_TOOLS = new Set(["click", "move_cursor", "scroll"]);
 
+const INPUT_TOOLS = new Set([
+  "click",
+  "double_click",
+  "right_click",
+  "drag",
+  "mouse_drag",
+  "parallel_mouse_drag",
+  "mouse_button_down",
+  "mouse_button_up",
+  "scroll",
+  "type_text",
+  "press_key",
+  "hotkey",
+]);
+
 function readRequest(line: string, at: number, screenshotWidth: (windowId: number) => number | null): ObservedRequest {
   let parsed: unknown;
   try {
@@ -141,20 +166,30 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
   if (!isDynamicRecord(parsed)) return NOTHING;
   const sessionId = typeof parsed.session_id === "string" ? parsed.session_id : null;
   if (parsed.method === "list") return { ...TOOL_LIST, sessionId };
+  if (parsed.method === "session_end") return { ...NOTHING, sessionId, endsSession: true };
   if (parsed.method !== "call") return { ...NOTHING, sessionId };
   const tool = parsed.name;
   if (typeof tool !== "string") return { ...NOTHING, sessionId };
   const args: DynamicRecord = isDynamicRecord(parsed.args) ? parsed.args : {};
   const readScope = readScopeOf(tool, args);
   if (tool === RUN_STEPS_TOOL)
-    return { tool, list: false, sessionId, readScope, ...readSteps(args, at, screenshotWidth, sessionId) };
+    return {
+      tool,
+      list: false,
+      sessionId,
+      endsSession: false,
+      readScope,
+      ...readSteps(args, at, screenshotWidth, sessionId),
+    };
   return {
     tool,
     list: false,
     sessionId,
+    endsSession: false,
     action: readTarget(tool, args, at),
     pointer: readPointer(tool, args, at, screenshotWidth),
     typesText: tool === TYPE_TEXT_TOOL,
+    input: INPUT_TOOLS.has(tool),
     element: elementOf(tool, args, sessionId, at),
     readScope,
   };
@@ -170,12 +205,13 @@ function readSteps(
   at: number,
   screenshotWidth: (windowId: number) => number | null,
   sessionId: string | null,
-): Pick<ObservedRequest, "action" | "pointer" | "typesText" | "element"> {
+): Pick<ObservedRequest, "action" | "pointer" | "typesText" | "input" | "element"> {
   let context = windowOf(args);
   let action: ObservedAction | null = null;
   let pointer: ObservedPointer | "unplaced" | null = null;
   let element: ElementTarget | null = null;
   let typesText = false;
+  let input = false;
   for (const raw of Array.isArray(args.steps) ? args.steps : []) {
     const step = readStep(raw);
     if (!step) continue;
@@ -193,8 +229,9 @@ function readSteps(
       pointer = null;
     }
     typesText ||= step.tool === TYPE_TEXT_TOOL;
+    input ||= INPUT_TOOLS.has(step.tool);
   }
-  return { action, pointer, typesText, element };
+  return { action, pointer, typesText, input, element };
 }
 
 function readStep(raw: unknown): { tool: string; args: DynamicRecord } | null {
@@ -369,9 +406,12 @@ export interface ActionTapAddresses {
   removeStaleAgentAddress?: boolean;
 }
 
+export type CuaInputOutcome = "worked" | "failed" | "lost" | "dead";
+
 interface PendingCall {
   tool: string;
   at: number;
+  input: boolean;
   settle?: (() => void) | undefined;
   onAnswer?: ((answer: DynamicRecord) => void) | undefined;
 }
@@ -393,6 +433,7 @@ class CallAnswerLines extends Transform {
   readonly #answered: (tool: string, ms: number) => void;
   readonly #captured: (windowId: number, width: number) => void;
   readonly #refused: () => void;
+  readonly #inputAnswered: (outcome: CuaInputOutcome) => void;
   readonly #now: () => number;
   readonly #compact: CompactScreenshot | null;
   readonly #listed: (line: Buffer) => Buffer;
@@ -401,6 +442,7 @@ class CallAnswerLines extends Transform {
     answered: (tool: string, ms: number) => void,
     captured: (windowId: number, width: number) => void,
     refused: () => void,
+    inputAnswered: (outcome: CuaInputOutcome) => void,
     now: () => number,
     compact: CompactScreenshot | null,
     listed: (line: Buffer) => Buffer,
@@ -409,6 +451,7 @@ class CallAnswerLines extends Transform {
     this.#answered = answered;
     this.#captured = captured;
     this.#refused = refused;
+    this.#inputAnswered = inputAnswered;
     this.#now = now;
     this.#compact = compact;
     this.#listed = listed;
@@ -506,6 +549,7 @@ class CallAnswerLines extends Transform {
         : undefined;
       this.push(withCopy(line, read, this.#compact));
       if (isAccessibilityRefusal(line)) this.#refused();
+      if (call?.input) this.#inputAnswered(inputOutcome(line));
     }
   }
 
@@ -515,9 +559,28 @@ class CallAnswerLines extends Transform {
   };
 }
 
+function isFailedAnswer(line: Buffer): boolean {
+  return line.includes('"ok":false') || line.includes('"isError":true');
+}
+
 function isAccessibilityRefusal(line: Buffer): boolean {
   if (!line.includes("kAXErrorAPIDisabled") && !line.includes("AXError -25211")) return false;
-  return line.includes('"ok":false') || line.includes('"isError":true');
+  return isFailedAnswer(line);
+}
+
+const INPUT_LOSS_MARKERS = [
+  "foreground_timeout",
+  "libei input backend did not become ready",
+  "EIS did not acknowledge input",
+  "EIS connection unavailable",
+];
+
+const DEAD_INPUT_MARKERS = ["libei worker channel closed", "libei worker reply channel closed"];
+
+function inputOutcome(line: Buffer): CuaInputOutcome {
+  if (!isFailedAnswer(line)) return "worked";
+  if (DEAD_INPUT_MARKERS.some((marker) => line.includes(marker))) return "dead";
+  return INPUT_LOSS_MARKERS.some((marker) => line.includes(marker)) ? "lost" : "failed";
 }
 
 function withListedTools(
@@ -617,6 +680,7 @@ export class CuaDriverActionTap {
   #now: () => number;
   #logger: Logger;
   #onAccessibilityRefused: (() => void) | null = null;
+  #onInputAnswered: ((outcome: CuaInputOutcome) => void) | null = null;
   readonly #toolCallListeners = new Set<() => void>();
   readonly #compact: CompactScreenshot | null;
   readonly #foregroundInput: boolean;
@@ -642,6 +706,10 @@ export class CuaDriverActionTap {
 
   onAccessibilityRefused(listener: () => void): void {
     this.#onAccessibilityRefused = listener;
+  }
+
+  onInputAnswered(listener: (outcome: CuaInputOutcome) => void): void {
+    this.#onInputAnswered = listener;
   }
 
   onToolCall(listener: () => void): () => void {
@@ -914,6 +982,7 @@ export class CuaDriverActionTap {
       (tool, ms) => this.#logAnswered(tool, ms),
       (windowId, width) => this.#keepScreenshotWidth(windowId, width),
       () => this.#onAccessibilityRefused?.(),
+      (outcome) => this.#onInputAnswered?.(outcome),
       this.#now,
       this.#compact,
       (line) => this.#listed(line),
@@ -966,8 +1035,11 @@ export class CuaDriverActionTap {
       const onAnswer = readScope
         ? (answer: DynamicRecord) => this.#keepSnapshot(sessionId, readScope, answer)
         : undefined;
-      answers.expect(list ? "list" : tool === null ? null : { tool, at, settle, onAnswer });
-      if (agent && sessionId) agent.sessionIds.add(sessionId);
+      answers.expect(list ? "list" : tool === null ? null : { tool, at, input: request.input, settle, onAnswer });
+      if (agent && sessionId) {
+        if (request.endsSession) forgetSession(agent, sessionId);
+        else agent.sessionIds.add(sessionId);
+      }
       if (action) this.#action = action;
       if (pointer) this.#pointer = pointer === "unplaced" ? null : pointer;
       if (element) this.#placeOnElement(agent, element);
