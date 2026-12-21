@@ -102,7 +102,10 @@ export function ChatAudioAttachment(props: AudioAttachmentProps) {
 type MediaFileQuery = ReturnType<typeof useMediaFile>;
 
 function AudioWithPlayer(props: AudioAttachmentProps & { query: MediaFileQuery; uri: string }) {
-  const player = useVideoPlayer(props.uri);
+  const player = useVideoPlayer(props.uri, (created) => {
+    // expo-video defaults preservesPitch to false on Android, which shifts the pitch with the speed.
+    created.preservesPitch = true;
+  });
   return <AudioCard {...props} player={player} />;
 }
 
