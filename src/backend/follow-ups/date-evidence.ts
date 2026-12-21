@@ -1,28 +1,32 @@
 import { APP_LANGUAGE_OPTIONS } from "@openbot/i18n/languages";
 import { DAY } from "./policy";
 
-function digits(quote: string) {
-  return quote.normalize("NFKC").replace(/\p{Decimal_Number}/gu, (digit) => {
-    const code = digit.codePointAt(0);
-    if (!code || code <= 57) return digit;
-    let start = code;
-    while (/\p{Decimal_Number}/u.test(String.fromCodePoint(start - 1))) start--;
-    return String((code - start) % 10);
-  });
+function normalizedDateText(quote: string) {
+  return quote
+    .normalize("NFKC")
+    .replace(/\p{Decimal_Number}/gu, (digit) => {
+      const code = digit.codePointAt(0);
+      if (!code || code <= 57) return digit;
+      let start = code;
+      while (/\p{Decimal_Number}/u.test(String.fromCodePoint(start - 1))) start--;
+      return String((code - start) % 10);
+    })
+    .replace(/\b((?:pukul|jam)\s+(?:[01]?\d|2[0-3]))\.(?=[0-5]\d\b(?!\.\d))/giu, "$1:");
 }
 
 const clockPattern =
   /(?<!\d)(?:(上午|早上|午前|오전|下午|晚上|午後|오후)\s*)?([01]?\d|2[0-3])(?:[:h]([0-5]\d)|([時时点點시])(?!間|间|간)(?:\s*([0-5]?\d)[分분]?|半| 반)?)?(?:\s*([ap]\.?m\.?|[صم](?!\p{L})))?(?!\d)/gu;
 
 export function withoutClockTime(quote: string) {
-  return digits(quote)
+  return normalizedDateText(quote)
     .toLowerCase()
     .replace(clockPattern, (value) => (/^\d+$/u.test(value) ? value : ""))
     .trim();
 }
 
 export function clockTime(quote: string): string | null {
-  const time = digits(quote);
+  const time = normalizedDateText(quote);
+  if (/\d:\d\d\s*(?:WIB|WITA|WIT)\b/iu.test(time)) return null;
   if (/\b(?:UTC|GMT|[PMCE][DS]T|CEST|CET|BST|IST|JST|PT|ET)\b|\dZ\b|[A-Za-z]+\/[A-Za-z_]+/.test(time)) return null;
   let found: string | null = null;
   for (const match of time.toLowerCase().matchAll(clockPattern)) {
@@ -137,7 +141,7 @@ export function outerDay(text: string) {
 }
 
 export function dateMatches(quote: string, sourceDay: string, day: string, language?: string) {
-  const text = digits(quote);
+  const text = normalizedDateText(quote);
   const target = new Date(day);
   const year = target.getUTCFullYear();
   const month = target.getUTCMonth() + 1;

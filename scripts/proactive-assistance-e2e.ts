@@ -2597,12 +2597,14 @@ try {
   pass("Keep an ambiguous short draft. Correct a different script without changing the explanation");
   await reviewPlans([schedules.es.joined.replace("y tengo", "pero mi hermana tiene")], "es", schedules.es, null, false);
   await reviewPlans([schedules.fr.joined.replace("et j’ai", "et ma sœur a")], "fr", schedules.fr, null, false);
+  await reviewPlans([schedules.id.joined.replace("dan saya", "dan adik saya")], "id", schedules.id, null, false);
   await reviewPlans([schedules.zh.joined.replace("但我", "但我昨天")], "zh", schedules.zh, null, false);
   pass("Do not use a relative's meeting or a past appointment as today's conflict");
 
   for (const [locale, relative] of [
     ["es", "mi hermana"],
     ["fr", "ma sœur"],
+    ["id", "adik saya"],
   ] as const) {
     const example = schedules[locale];
     await reviewPlans(
@@ -2614,9 +2616,15 @@ try {
   }
   pass("A meeting with a relative belongs to the user");
 
+  const [jakartaFlight, jakartaMeeting] = schedules.id.another;
+  await reviewPlans([jakartaFlight.replace("14.20", "14.20 WIB"), jakartaMeeting], "id", null, null, false);
+  await reviewPlans([jakartaFlight, jakartaMeeting.replace("13.35", "13.35 WITA")], "id", null, null, false);
+  pass("Skip Indonesian plans with an explicit time zone");
+
   for (const [locale, confirmation, denial] of [
     ["de", "keine Verspätung", schedules.de.arrival.replace("in Berlin", "nicht in Berlin")],
     ["fr", "pas de retard", schedules.fr.arrival.replace("arrive", "n’arrive pas")],
+    ["id", "tidak terlambat", schedules.id.arrival.replace("tiba", "tidak tiba")],
   ] as const) {
     const example = schedules[locale];
     await reviewPlans([example.arrival, example.meeting], locale, example, example);
