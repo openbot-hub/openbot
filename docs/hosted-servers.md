@@ -366,10 +366,12 @@ self-hosted host that has a plan.
   enterprise customer's, from 1 to 100. The row names the account that owns the server and applies
   only while that account owns it, as a plan does. The key is the server ID, so the row stays when
   the owner deletes the host and registers it again; it stops when the account is deleted. No route
-  writes it; add, change or delete it by hand (`openbot-auth-test` for the test Worker):
+  writes it; add, change or delete it by hand in the D1 that holds the host tables: `openbot-hosts`
+  while `host_d1_state.truth = 'host'` in `openbot-hosts`, else `openbot-auth`
+  ([Host D1](architecture/host-d1.md)). The test Worker uses `openbot-auth-test`:
 
   ```sh
-  bunx wrangler d1 execute openbot-auth --cwd apps/auth-api --remote --command \
+  bunx wrangler d1 execute openbot-hosts --cwd apps/auth-api --remote --command \
     "INSERT INTO server_member_limits(server_id, owner_user_id, member_limit, created_at, updated_at)
      SELECT host_id, owner_user_id, 50, unixepoch() * 1000, unixepoch() * 1000
        FROM remote_hosts WHERE host_id = '<server id>'
@@ -2289,11 +2291,12 @@ then stops as before, and the Worker releases the server after 3 hours.
 
 After `POOL_RESTORE_MAX_FAILURES` (2) failed restores, the Worker gives the server no more machines, so a
 damaged archive does not take all of the pool, and posts one `🛠️ Restore waits` alert. Examine the
-archive and the machines, then set the count back:
+archive and the machines, then set the count back in the D1 that holds the host tables
+(`openbot-hosts` while `host_d1_state.truth = 'host'`, else `openbot-auth`):
 
 ```bash
 bunx @dotenvx/dotenvx@2.38.2 run -f apps/auth-api/.env.production -fk <root>/.env.keys -- \
-  bunx wrangler d1 execute openbot-auth --remote --command \
+  bunx wrangler d1 execute openbot-hosts --remote --command \
   "UPDATE hosted_servers SET restore_failures = 0 WHERE server_id = '<server ID>'"
 ```
 
