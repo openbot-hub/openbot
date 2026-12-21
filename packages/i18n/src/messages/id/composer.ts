@@ -8,10 +8,6 @@ export const messages = {
   "composer.feedbackFix.body":
     "Mengoreksi laporan #{number}. Kirim permintaan atau batalkan agar laporan tetap seperti semula.",
   "composer.feedbackFix.cancel": "Batal",
-  "composer.browserTab.opened": "{name} membuka {title} di browser.",
-  "composer.browserTab.openedMany": { other: "{name} membuka {count} halaman di browser." },
-  "composer.browserTab.open": "Buka halaman",
-  "composer.browserTab.hide": "Sembunyikan",
   "composer.providerWait.offlineTitle": "Tidak ada koneksi internet",
   "composer.providerWait.offline": "{provider} tidak dapat membalas hingga komputer ini kembali online.",
   "composer.providerWait.silent": "{provider} belum mengirim pembaruan selama {duration}.",
