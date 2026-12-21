@@ -67,6 +67,7 @@ import {
   isEmptyHistoryScope,
   resolveHistoryScope,
   runHistoryFilter,
+  runHistoryScope,
   scanHistory,
 } from "./channel-history-scope";
 import type { ChannelImages } from "./channel-images";
@@ -3744,6 +3745,12 @@ export class ChannelService {
             .map((id) => /^\[?([^\]\s]+)/u.exec(id.trim())?.[1] ?? ""),
         ),
       ];
+      const memoriesHidden = runHistoryScope(tasks, task) !== undefined;
+      if (memoriesHidden && forgetMemoryIds.length > 0)
+        return {
+          accepted: false,
+          reason: "This request leaves out the saved channel memories, so it cannot forget any. Nothing was saved.",
+        };
       const memories = yield* channelSync(() => this.memories.list(channelId));
       const agentSaved = new Set(memories.filter((memory) => memory.origin === "automatic").map((memory) => memory.id));
       if (forgetMemoryIds.some((memoryId) => !agentSaved.has(memoryId)))
@@ -3755,7 +3762,10 @@ export class ChannelService {
         this.memories.memoriesWhenFullFor(channelId, text, forgetMemoryIds.length),
       );
       if (fullMemories)
-        return { accepted: false, reason: channelMemoryFullReason(fullMemories, this.memories.limit()) };
+        return {
+          accepted: false,
+          reason: channelMemoryFullReason(fullMemories, this.memories.limit(), memoriesHidden),
+        };
       yield* channelSync(() => this.memories.saveFromTool(channelId, text, turnId, memoryCommandId, forgetMemoryIds));
       this.hooks.memoriesChanged?.(channelId);
       return { accepted: true };
@@ -4512,11 +4522,11 @@ export function descendants(tasks: readonly ChannelTask[], id: string): ChannelT
   }
   return tasks.filter((task) => selected.has(task.id) && !terminal(task));
 }
-function channelMemoryFullReason(memories: readonly ChannelMemory[], limit: number): string {
+function channelMemoryFullReason(memories: readonly ChannelMemory[], limit: number, memoriesHidden: boolean): string {
   const full = `This channel has ${memories.length} of ${limit} memories.`;
   const agentSaved = memories.filter((memory) => memory.origin === "automatic").map((memory) => memory.id);
-  if (agentSaved.length === 0)
-    return `${full} People saved all of them, so do not forget any. Tell the user that this fact was not saved, and that they can delete old memories in the Memories panel of this channel.`;
+  if (memoriesHidden || agentSaved.length === 0)
+    return `${full} ${memoriesHidden ? "This request leaves out the saved memories" : "People saved all of them"}, so do not forget any. Tell the user that this fact was not saved, and that they can delete old memories in the Memories panel of this channel.`;
   return `${full} To make room, call channel_remember again with forgetMemoryIds: the ids of memories that are no longer true, or of two related memories when you save their combined text. Only these memories, which agents saved, can be forgotten: ${agentSaved.join(", ")}. Tell the user which memories you forgot.`;
 }
 
