@@ -253,13 +253,16 @@ export function shownFileNames(
   return [];
 }
 
+const fileListLines = (files: readonly string[]) =>
+  files.slice(-SHOWN_FILES).map((file) => `- ${clip(oneLine(file).replace(/[<>]/g, ""), STEP_CHARACTERS)}`);
+
 function shownFileLines(files: readonly string[]): string[] {
   if (files.length === 0) return [];
   return [
     "",
     "Files that OpenBot already showed to the user in the chat for this request, with the agent's answers:",
     "<shown-files>",
-    ...files.slice(-SHOWN_FILES).map((file) => `- ${clip(oneLine(file).replace(/[<>]/g, ""), STEP_CHARACTERS)}`),
+    ...fileListLines(files),
     "</shown-files>",
   ];
 }
@@ -273,9 +276,7 @@ function requestAttachmentLines(attachments: readonly string[]): string[] {
   return [
     "Files that the user attached to the request. You cannot see their content:",
     "<request-attachments>",
-    ...attachments
-      .slice(-SHOWN_FILES)
-      .map((attachment) => `- ${clip(oneLine(attachment).replace(/[<>]/g, ""), STEP_CHARACTERS)}`),
+    ...fileListLines(attachments),
     "</request-attachments>",
   ];
 }
