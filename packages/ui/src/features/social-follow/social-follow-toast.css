@@ -31,6 +31,12 @@
     translate var(--openbot-duration-normal) var(--openbot-ease-out);
 }
 
+:where(:root[data-openbot-ambient-motion-paused])
+  .social-follow-plush
+  :is(.ui-plush-body, .ui-plush-eyes, .ui-plush-eye) {
+  animation-play-state: paused;
+}
+
 .social-follow-toast-plush[data-face="wide"] .social-follow-plush {
   rotate: 6deg;
   translate: 2px -2px;
