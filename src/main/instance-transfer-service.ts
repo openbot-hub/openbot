@@ -47,6 +47,7 @@ import {
   isCustomProviderInputs,
   isCustomProviderMaxOutput,
   isCustomProviderModelEfforts,
+  isRoutineEndTime,
   isServerNotificationLevel,
   isSpeechVoice,
   type ListChannelRoutineRunsInput,
@@ -276,6 +277,7 @@ interface TransferWebhookRoutine {
   limitPolicy?: string;
   missedPolicy?: string;
   runIn?: string;
+  endsAt?: string;
 }
 
 export interface InstanceTransferOptions extends TransferStorage {
@@ -1550,6 +1552,7 @@ export class InstanceTransferService {
               ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
               ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
               ...(routine.runIn ? { runIn: routine.runIn } : {}),
+              ...(owner.kind === "agent" && routine.endsAt ? { endsAt: routine.endsAt } : {}),
             },
           ]
         : [],
@@ -1571,17 +1574,20 @@ export class InstanceTransferService {
     for (const value of values) {
       const routine = decodeWebhookRoutine(value);
       if (!routine) continue;
+      const endsAt = owner.kind === "agent" ? routine.endsAt : undefined;
+      const endOpen = endsAt !== undefined && Date.parse(endsAt) > this.#now().getTime();
       const saved = yield* Effect.result(
         port.save({
           owner,
           name: routine.name,
           instruction: routine.instruction,
-          active: routine.active && !routinesOff,
+          active: routine.active && !routinesOff && (endsAt === undefined || endOpen),
           timezone: validTimezone(routine.timezone) ? routine.timezone : fallbackTimezone,
           trigger: routine.trigger,
           ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
           ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
           ...(owner.kind === "agent" && routine.runIn ? { runIn: routine.runIn } : {}),
+          ...(endsAt && endOpen ? { endsAt } : {}),
         }),
       );
       if (Result.isFailure(saved)) {
@@ -1823,19 +1829,21 @@ export class InstanceTransferService {
 
           const routinesOff = hiddenAgentWasStopped(source.preferences);
           for (const routine of transferRoutines(source)) {
+            const endOpen = routine.endsAt !== undefined && Date.parse(routine.endsAt) > this.#now().getTime();
             const created = yield* archiveSync(() =>
               this.options.agents.createRoutine(
                 {
                   agentId: agent.id,
                   name: routine.name,
                   instruction: routine.instruction,
-                  active: routine.active && !routinesOff,
+                  active: routine.active && !routinesOff && (routine.endsAt === undefined || endOpen),
                   timezone: validTimezone(routine.timezone) ? routine.timezone : fallbackTimezone,
                   schedule: routine.schedule,
                   ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
                   ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
                   ...(routine.runIn ? { runIn: routine.runIn } : {}),
                   ...(routine.checkScript ? { checkScript: routine.checkScript } : {}),
+                  ...(routine.endsAt && endOpen ? { endsAt: routine.endsAt } : {}),
                 },
                 { recordConversationEvent: false },
               ),
@@ -2090,7 +2098,8 @@ function named(name: string): (reason: string) => string {
 
 function decodeWebhookRoutine(value: unknown) {
   if (!isDynamicRecord(value)) return null;
-  const { key, name, instruction, active, timezone, eventType, filters, limitPolicy, missedPolicy, runIn } = value;
+  const { key, name, instruction, active, timezone, eventType, filters, limitPolicy, missedPolicy, runIn, endsAt } =
+    value;
   const trigger = { kind: "webhook" as const, eventType, filters };
   if (
     typeof key !== "string" ||
@@ -2112,6 +2121,7 @@ function decodeWebhookRoutine(value: unknown) {
     limitPolicy: ROUTINE_LIMIT_POLICIES.find((known) => known === limitPolicy),
     missedPolicy: ROUTINE_MISSED_POLICIES.find((known) => known === missedPolicy),
     runIn: ROUTINE_RUN_PLACES.find((known) => known === runIn),
+    endsAt: isRoutineEndTime(endsAt) ? endsAt : undefined,
   };
 }
 
@@ -2140,6 +2150,7 @@ function transferRoutine(routine: Routine | ChannelRoutine): TransferAgent["rout
     ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
     ...("runIn" in routine && routine.runIn ? { runIn: routine.runIn } : {}),
     ...("checkScript" in routine && routine.checkScript ? { checkScript: routine.checkScript } : {}),
+    ...("endsAt" in routine && routine.endsAt ? { endsAt: routine.endsAt } : {}),
   };
 }
 
