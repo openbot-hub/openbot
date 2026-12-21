@@ -4239,7 +4239,7 @@ export class TurnLifecycle {
       if (
         outcome === "completed" &&
         ownLane &&
-        !routineSession &&
+        !transientRoutine &&
         publicThreadId === this.#store.get(agentId)?.threadId &&
         this.#onlyTeammatesAsked(agentId, deliveries)
       ) {
