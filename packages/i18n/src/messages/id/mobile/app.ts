@@ -19,6 +19,7 @@ export const messages = {
   "mobile.app.route.deletedChannels": "Saluran yang dihapus",
   "mobile.app.route.cropPhoto": "Geser dan atur ukuran",
   "mobile.app.route.queuedMessages": "Pesan dalam antrean",
+  "mobile.app.route.channelWaits": "Menunggu",
   "mobile.app.route.pinnedMessages": "Pesan tersemat",
   "mobile.app.route.thinking": "Berpikir",
   "mobile.app.route.subagents": "Subagen",

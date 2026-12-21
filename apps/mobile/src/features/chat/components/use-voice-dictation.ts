@@ -34,6 +34,7 @@ import {
   isRepeatedFinal,
   microphoneOffNotice,
   pickRecognitionLocale,
+  recognizerLanguage,
   retriesWithSystemService,
   spokenText,
 } from "../model/voice-dictation";
@@ -123,20 +124,27 @@ function supportedLocales(module: Recognizer): Promise<SupportedLocales> {
   return cachedLocales;
 }
 
-function keyboardLanguage(chosen: string): Promise<string | null> {
-  if (chosen !== AUTOMATIC_DICTATION_LANGUAGE) return Promise.resolve(null);
+function keyboardLanguage(): Promise<string | null> {
   return speechNative?.keyboardLanguage?.().catch(() => null) ?? Promise.resolve(null);
+}
+
+async function automaticLocale(supported: readonly string[], keyboard: Promise<string | null>): Promise<string> {
+  const listedKeyboard = supported.length > 0 ? await keyboard : null;
+  const preferred = [
+    ...(listedKeyboard ? [listedKeyboard] : []),
+    ...phoneLanguages(),
+    Intl.DateTimeFormat().resolvedOptions().locale,
+  ];
+  return pickRecognitionLocale(preferred, supported);
 }
 
 async function recognitionOptions(module: Recognizer, supported: Promise<SupportedLocales>) {
   const chosen = useDictationLanguage.getState().value;
-  const [locales, keyboard] = await Promise.all([supported, keyboardLanguage(chosen)]);
-  const listedKeyboard = keyboard && locales.locales.length > 0 ? [keyboard] : [];
-  const preferred =
-    chosen !== AUTOMATIC_DICTATION_LANGUAGE
-      ? [chosen]
-      : [...listedKeyboard, ...phoneLanguages(), Intl.DateTimeFormat().resolvedOptions().locale];
-  const lang = pickRecognitionLocale(preferred, locales.locales);
+  const automatic = chosen === AUTOMATIC_DICTATION_LANGUAGE;
+  const automaticKeyboard = automatic ? keyboardLanguage() : null;
+  const locales = await supported;
+  const choice = automatic ? null : recognizerLanguage(chosen, locales.locales, phoneLanguages());
+  const lang = choice ?? (await automaticLocale(locales.locales, automaticKeyboard ?? keyboardLanguage()));
   const requiresOnDeviceRecognition =
     isIOS || (module.supportsOnDeviceRecognition() && hasRecognitionLocale(lang, locales.installedLocales));
   return { lang, requiresOnDeviceRecognition };

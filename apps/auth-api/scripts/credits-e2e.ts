@@ -2297,8 +2297,15 @@ async function hostWalletAccess() {
     exec: (sql) => hosts.exec(sql),
     dump: () => hosts.dump(),
     withSession(constraint) {
-      sessions.push(String(constraint));
-      return hosts.withSession(constraint);
+      const session = hosts.withSession(constraint);
+      return {
+        prepare: (sql) => {
+          if (sql.includes("remote_memberships")) sessions.push(String(constraint));
+          return session.prepare(sql);
+        },
+        batch: (statements) => session.batch(statements),
+        getBookmark: () => session.getBookmark(),
+      };
     },
   };
   const inMode = (mode: "read" | "write") => {

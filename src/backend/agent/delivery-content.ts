@@ -16,7 +16,7 @@ import type {
   RoutineRun,
   WorkflowRunSource,
 } from "@openbot/contracts/ipc";
-import { isEmailAddress, ROUTINE_MISSED_COUNT_LIMIT } from "@openbot/contracts/ipc";
+import { isEmailAddress, ROUTINE_MISSED_COUNT_LIMIT, type TeamRole } from "@openbot/contracts/ipc";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets, redactText } from "@openbot/logging";
@@ -145,6 +145,7 @@ export interface DeliveryPromptSources {
   sendsVoiceAudio?: boolean;
   sharedComputers?: readonly ClientComputerInfo[];
   sender?: ConversationMessageSender | undefined;
+  senderRole?: TeamRole | null;
   closedQuestions?: readonly string[];
   chatGuidance?: ChatGuidance | undefined;
   steerFramedAsUser?: boolean;
@@ -787,7 +788,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     sources.executionText === undefined &&
     !sources.externalChat
   ) {
-    text = `This message is from ${personLabel(sources.sender)}.\n${text}`;
+    text = `This message is from ${senderRoleLabel(sources.senderRole)}${personLabel(sources.sender)}.\n${text}`;
   }
   const skillSuggestion = pendingSkillSuggestionNote(
     delivery,
@@ -1153,6 +1154,16 @@ export function renderHandoffMessage(
       : "";
   const body = displayMessageReferences(message.text, message.attachments ?? [], agentNames);
   return [`[${message.createdAt}] ${message.author}${sender}:`, body, attachmentMetadata].filter(Boolean).join("\n");
+}
+
+const SENDER_ROLE_LABELS: Record<TeamRole, string> = {
+  owner: "the owner of this server, ",
+  admin: "an admin of this server, ",
+  member: "a member of this server, ",
+};
+
+function senderRoleLabel(role: TeamRole | null | undefined): string {
+  return role ? SENDER_ROLE_LABELS[role] : "";
 }
 
 function personLabel(sender: ConversationMessageSender): string {
