@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
-import { isNarrationItemId, narrationKey, showsNarration } from "@openbot/contracts/conversation-narration";
+import { isNarrationItemId, showsNarration } from "@openbot/contracts/conversation-narration";
 import type {
   AgentEvent,
   AgentPromptQuestion,
@@ -538,9 +538,10 @@ export class LiveVoice {
     if (turnId && session.answeredTurns.has(turnId)) return;
     if (turnId) session.answeredTurns.add(turnId);
     const speech = this.#speech(session.agentId, reply);
+    const shortSpeech = reply.success ? shortAnswer(this.#hooks.redact(reply.text)) : null;
     this.#say(
       session,
-      Effect.suspend(() => (spokeAsUpdate(session, deliveryIds, reply.text) ? Effect.succeed({ text: "" }) : speech)),
+      Effect.suspend(() => (spokeAsUpdate(session, deliveryIds, shortSpeech) ? Effect.succeed({ text: "" }) : speech)),
     );
   }
 
@@ -566,7 +567,7 @@ export class LiveVoice {
           const request = { started: false };
           const fiber = this.#say(session, Effect.succeed({ text }), true, (spoken) => {
             request.started = true;
-            noteSpokenUpdate(session, deliveryId, message.text, spoken);
+            noteSpokenUpdate(session, deliveryId, text, spoken);
           });
           updates.speech.set(fiber, request);
           fiber.addObserver(() => updates.speech.delete(fiber));
@@ -810,8 +811,8 @@ function trackTranscript(session: LiveSession, role: LiveVoiceLine["role"], fina
 
 function noteSpokenUpdate(session: LiveSession, deliveryId: string, text: string, spoken: boolean): void {
   const said = session.spokenUpdates.get(deliveryId) ?? new Set<string>();
-  if (spoken) said.add(narrationKey(text));
-  else said.delete(narrationKey(text));
+  if (spoken) said.add(transcriptKey(text));
+  else said.delete(transcriptKey(text));
   session.spokenUpdates.delete(deliveryId);
   session.spokenUpdates.set(deliveryId, said);
   for (const oldest of session.spokenUpdates.keys()) {
@@ -820,11 +821,11 @@ function noteSpokenUpdate(session: LiveSession, deliveryId: string, text: string
   }
 }
 
-function spokeAsUpdate(session: LiveSession, deliveryIds: readonly string[], text: string): boolean {
-  const key = narrationKey(text);
+function spokeAsUpdate(session: LiveSession, deliveryIds: readonly string[], shortSpeech: string | null): boolean {
+  const key = shortSpeech === null ? null : transcriptKey(shortSpeech);
   let said = false;
   for (const deliveryId of deliveryIds) {
-    if (session.spokenUpdates.get(deliveryId)?.has(key)) said = true;
+    if (key !== null && session.spokenUpdates.get(deliveryId)?.has(key)) said = true;
     session.spokenUpdates.delete(deliveryId);
   }
   return said;

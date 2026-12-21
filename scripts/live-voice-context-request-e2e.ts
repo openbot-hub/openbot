@@ -503,6 +503,33 @@ try {
     lateText,
     "An answer is said when the voice refused the same text as an update.",
   );
+
+  deliveryTurn = "gate-turn";
+  await sendRequest("gate", "Fix the gate.");
+  const gateUpdate = await server.speechAfter(() =>
+    voice.observe(updateSnapshot("gate-turn", "I fixed the **gate**.", "commentary")),
+  );
+  answer = { success: true, text: "I fixed the gate", turnId: "gate-turn" };
+  completed("gate-turn");
+  assert.equal(await server.speechAfter(() => completed("gate-flush")), "Already spoken.");
+  assert.equal(
+    server.spoken.filter((text) => text.replace(/\.$/u, "") === gateUpdate.replace(/\.$/u, "")).length,
+    1,
+    "An answer that sounds the same as an update of the same request is said once.",
+  );
+
+  deliveryTurn = "table-turn";
+  await sendRequest("train-times", "Show the train times.");
+  const rows = Array.from({ length: 40 }, (_, index) => `| Train ${index + 1} | ${6 + (index % 12)}:15 |`).join("\n");
+  const tableText = `Here are the results.\n\n| Train | Time |\n| --- | --- |\n${rows}`;
+  assert.ok(Buffer.byteLength(tableText) > 600);
+  await server.speechAfter(() => voice.observe(updateSnapshot("table-turn", tableText, "commentary")));
+  answer = { success: true, text: tableText, turnId: "table-turn" };
+  const tableAnswer = await server.speechAfter(() => completed("table-turn"));
+  assert.ok(
+    tableAnswer.startsWith("Long answer: "),
+    "A long answer is said after an update with the same text, so its table is not lost.",
+  );
   deliveryTurn = "agent-turn";
 
   server.userSays("Give me the details.");
