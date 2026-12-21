@@ -21,9 +21,12 @@ turn with no more text. Without the variable, Claude Code asked the model for a 
 the agent wrote its result again (#6923). The CLI reads only direct tool names, not a `tool_call`.
 The two tools are always loaded (`alwaysLoad`): behind the CLI's tool search the model did not see
 them, and it used `tool_call`, as the channel instructions say for a tool that is not in its list.
+The model still used `tool_call` for them when it called another channel tool that way (#8416), so a
+`tool_call` of these two tools does not run: it gets a failed call that names the direct tool.
 Claude gets a refused call of these tools (`accepted: false`) as a failed call, so the CLI still asks
-for an answer after it. The other providers keep the refusal as a result. Other threads do not get
-these tools, so their requests do not grow.
+for an answer after it. A refusal that tells the agent to wait and end its turn (`endTurn: true`) is a
+result, so the turn ends with no text (#8416). The other providers keep each refusal as a result.
+Other threads do not get these tools, so their requests do not grow.
 
 Every Claude session also names `routine_no_update` in `CLAUDE_CODE_TERMINAL_MCP_TOOLS`. Its `quiet`
 result tells the agent to end the turn with no text. Without it, the CLI asked again, and after a
