@@ -1637,6 +1637,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           turn.stopped ||
           turn.completing ||
           turn.stallCancel !== null ||
+          turn.stoppedAtUsageLimit ||
           turn.userAnswered !== null ||
           (!steer && (turn.unprompted || turn.waitingOnUser > 0));
         if (turnChanged()) return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
@@ -3625,7 +3626,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     prompt: ContentBlock[],
     userSteer: boolean,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
-    if (thread.activeTurn !== turn || turn.stopped || turn.completing || turn.waitingOnUser > 0)
+    if (
+      thread.activeTurn !== turn ||
+      turn.stopped ||
+      turn.completing ||
+      turn.stoppedAtUsageLimit ||
+      turn.waitingOnUser > 0
+    )
       return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
     const open = turn.lastPrompt;
     const running = userSteer ? this.#backgroundCommandIds(turn) : [];

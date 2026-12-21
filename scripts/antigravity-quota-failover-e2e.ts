@@ -44,7 +44,7 @@ if (process.argv[2] === "--version") {
 }
 const log = (entry) => fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify(entry) + NL);
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
-const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-license-long", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-reset", "gemini-locked-a", "gemini-locked-b", "gemini-parallel", "gemini-asker", "gemini-reply-a", "gemini-reply-b", "gemini-reply-c", "gemini-reply-q", "gemini-open-a", "gemini-open-b", "gemini-open-c", "gemini-open-d", "gemini-flash"];
+const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-license-long", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-reset", "gemini-locked-a", "gemini-locked-b", "gemini-parallel", "gemini-asker", "gemini-reply-a", "gemini-reply-b", "gemini-reply-c", "gemini-reply-q", "gemini-open-a", "gemini-open-b", "gemini-open-c", "gemini-open-d", "gemini-open-e", "gemini-open-f", "gemini-flash"];
 const servers = new Map();
 const models = { availableModels: MODELS.map((modelId) => ({ modelId, name: modelId })) };
 const current = new Map();
@@ -55,7 +55,7 @@ function handle(message) {
   const params = message.params ?? {};
   if (message.id === undefined) return;
   if (message.method === "initialize")
-    return write({ id: message.id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } } } });
+    return write({ id: message.id, result: { protocolVersion: 1, authMethods: [], agentInfo: { name: "antigravity", version: "1.5.4" }, agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } } } });
   if (message.method === "session/new") {
     const sessionId = "agy-" + process.pid + "-" + ++sessions;
     servers.set(sessionId, params.mcpServers ?? []);
@@ -104,8 +104,11 @@ function handle(message) {
       if (text.includes("ACT-FIRST"))
         update(params.sessionId, { sessionUpdate: "tool_call", toolCallId: "read-" + Date.now(), title: "Read notes.txt", kind: "read", status: "completed", rawInput: { path: "notes.txt" } });
       const lock = "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 166h57m22s.";
+      if (text.includes("SAY-FIRST"))
+        update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "I will check the notes." } });
       const headed = model === "gemini-open-a" || model === "gemini-open-b";
-      update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: NL + (headed ? "\u26A0 Usage Limit Reached" + NL + NL + lock : "\u26A0 " + lock) } });
+      const notice = headed ? "\u26A0 Usage Limit Reached" + NL + NL + lock : model === "gemini-open-e" ? "\u26A0 Agent execution error: " + lock : "\u26A0 " + lock;
+      update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: NL + notice } });
       return;
     }
     if (locked) {
@@ -512,6 +515,7 @@ try {
     ["quota notice with the prompt left open, after work", "gemini-open-b", "ACT-FIRST OPEN-NOW"],
     ["bare quota line with the prompt left open, before work", "gemini-open-d", "OPEN-NOW"],
     ["bare quota line with the prompt left open, after work", "gemini-open-c", "ACT-FIRST OPEN-NOW"],
+    ["execution error quota line with the prompt left open, before work", "gemini-open-e", "OPEN-NOW"],
   ] as const) {
     const open = await runCase(name, model, true, text);
     const worked = text.includes("ACT-FIRST");
@@ -524,6 +528,75 @@ try {
       `${name}: the backup takes over without waiting for the open prompt.`,
     );
     open.passed = true;
+  }
+
+  {
+    const name = "message sent while the quota stop waits for the open prompt";
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name,
+        description: "Checks a message during a quota stop.",
+        avatarSeed: "gemini-open-f",
+        avatarHue: null,
+        provider: "antigravity",
+        model: "gemini-open-f",
+        initialMessage: "Hello.",
+      }),
+    );
+    await waitFor(`${name}: the first turn`, () => idle(agent.id));
+    await runCauseEffect(
+      agents.updateAgent({
+        agentId: agent.id,
+        backupModels: { automatic: true, order: [{ provider: "antigravity", model: BACKUP }] },
+      }),
+    );
+    const before = prompts().length;
+    const first = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "SAY-FIRST OPEN-NOW" }));
+    await waitFor(`${name}: the quota notice`, () =>
+      prompts()
+        .slice(before)
+        .some((prompt) => prompt.model === "gemini-open-f" && prompt.quota),
+    );
+    const second = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "FOLLOW-UP-NOTE" }));
+    const turnId = agents.getRuntimeSnapshot().activeTurns.find((turn) => turn.agentId === agent.id)?.turnId;
+    const secondId = second.deliveries[0]?.id;
+    if (turnId && secondId)
+      await runCauseEffect(
+        agents.steerQueuedMessage({ agentId: agent.id, deliveryId: secondId, expectedTurnId: turnId }),
+      ).catch(() => undefined);
+    const ended = (deliveryId: string | undefined) => {
+      const value = deliveryId ? mailbox.getDelivery(deliveryId)?.delivery.status : undefined;
+      return value === "completed" || value === "failed" || value === "interrupted" ? value : null;
+    };
+    const statuses = await waitFor(`${name}: both messages to end`, () => {
+      const a = ended(first.deliveries[0]?.id);
+      const b = ended(second.deliveries[0]?.id);
+      return a && b ? [a, b] : null;
+    });
+    const sent = prompts().slice(before);
+    assert.deepEqual(statuses, ["completed", "completed"], `${name}: both messages complete`);
+    assert.ok(
+      sent.every((prompt) => prompt.model !== "gemini-open-f" || !prompt.text.includes("FOLLOW-UP-NOTE")),
+      `${name}: the message does not go to the session at its quota`,
+    );
+    assert.ok(
+      sent.some((prompt) => prompt.model === BACKUP && prompt.text.includes("FOLLOW-UP-NOTE")),
+      `${name}: the backup gets the message`,
+    );
+    report.cases.push({
+      name,
+      status: statuses.join(", "),
+      model: store.list().find((candidate) => candidate.id === agent.id)?.model,
+      prompts: sent.map((prompt) => ({
+        model: prompt.model,
+        quota: prompt.quota,
+        rate: prompt.rate,
+        continuation: prompt.text.includes(CONTINUATION),
+        workSteps: prompt.text.includes("Read notes.txt"),
+      })),
+      errors: 0,
+      passed: true,
+    });
   }
 
   {
