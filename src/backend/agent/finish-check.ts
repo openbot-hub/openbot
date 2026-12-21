@@ -26,6 +26,8 @@ const RESULT_CHARACTERS = 240;
 const MISSING_CHARACTERS = 600;
 const EARLIER_ANSWERS = 3;
 const EARLIER_ANSWER_CHARACTERS = 2_000;
+const PROGRESS_MESSAGES = 30;
+const PROGRESS_MESSAGE_CHARACTERS = 200;
 const FORM_LINES = 10;
 const SHOWN_FILES = 20;
 
@@ -60,6 +62,7 @@ export interface FinishCheckInput {
   steps: readonly FinishCheckStep[];
   plan: ConversationPlan | null;
   answer: string;
+  progressMessages?: readonly string[];
   earlierAnswers?: readonly string[];
   earlierGaps?: readonly string[];
   completedForms?: readonly string[];
@@ -292,6 +295,24 @@ function stepLine(step: FinishCheckStep): string {
   return `- ${clip(what, STEP_CHARACTERS)}${outcome}`;
 }
 
+function progressMessageLines(messages: readonly string[]): string[] {
+  if (messages.length === 0) return [];
+  const shown = messages.slice(-PROGRESS_MESSAGES);
+  const omitted = messages.length - shown.length;
+  return [
+    "",
+    "The progress messages that the agent showed to the user in the chat during this request, oldest first. The user already sees them: a question or a part of the request that one of them answers is answered, also when the last answer does not repeat it.",
+    ...(omitted > 0
+      ? [
+          `OpenBot left out the ${omitted} oldest progress messages. They can answer a question of the request: do not ask the agent to answer a question again only because its answer is not shown here.`,
+        ]
+      : []),
+    "<progress-messages>",
+    ...shown.map((message) => `- ${clip(oneLine(message), PROGRESS_MESSAGE_CHARACTERS)}`),
+    "</progress-messages>",
+  ];
+}
+
 export function finishCheckPrompt(input: FinishCheckInput): string {
   const tools = input.steps.filter((step) => step.kind === "tool");
   const shownTools = tools.slice(-STEP_LINES);
@@ -405,6 +426,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           'The agent ended its last turn with no answer to the user, so the user did not see a result. When the tool steps did the whole request, choose "continue" and tell the agent to give the user its answer.',
         ]
       : ["The agent's last answer to the user:", "<answer>", answer, "</answer>"]),
+    ...progressMessageLines(input.progressMessages ?? []),
     ...(partShown
       ? [
           "",

@@ -71,6 +71,7 @@ export interface AgentClient {
   readonly runsBackgroundWork?: () => boolean;
   readonly backgroundWorkThreads?: () => readonly string[];
   runsTurn?(externalThreadId: string, turnId: string): boolean;
+  showProgressMessage?(externalThreadId: string, turnId: string, text: string): boolean;
   blockedThreads?(): ReadonlySet<string>;
   readonly replaceForNextTurn?: (threadIds: readonly string[]) => Effect.Effect<boolean>;
   prepareCompaction?(

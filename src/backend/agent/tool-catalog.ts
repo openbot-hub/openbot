@@ -8,6 +8,7 @@ import type { DynamicToolNamespace } from "../local-mcp-bridge";
 import { OPENBOT_DYNAMIC_TOOLS, OPENBOT_TOOL_DEFINITIONS } from "../openbot-tools";
 import { type DynamicToolCallParams, isRecord, qualifiedToolName } from "../protocol";
 import { advertisedJsonSchema } from "./advertised-json-schema";
+import { offersProgressMessages, PROGRESS_MESSAGE_TOOL } from "./progress-messages";
 import { nullStructuredItemPaths, withSchemaTypes } from "./schema-typed-arguments";
 import { toolGuidance } from "./tool-guidance";
 
@@ -40,6 +41,7 @@ const DIRECT_NAMES = new Set([
   "suggest_marketplace_app",
   "generate_image",
   "generate_video",
+  PROGRESS_MESSAGE_TOOL,
 ]);
 
 const BROWSER_SCRIPT_TOOL = requireTool(`${OPENBOT_BROWSER_NAMESPACE}.run_script`);
@@ -84,6 +86,15 @@ const OWN_WEB_SEARCH_CATALOG = BUILTIN_TOOL_CATALOG.filter(
   (tool) => tool.name !== `${OPENBOT_DYNAMIC_TOOLS.name}.web_search`,
 );
 
+const PROGRESS_MESSAGE_TOOL_NAME = `${OPENBOT_DYNAMIC_TOOLS.name}.${PROGRESS_MESSAGE_TOOL}`;
+
+function withoutProgressMessages(catalog: typeof BUILTIN_TOOL_CATALOG): typeof BUILTIN_TOOL_CATALOG {
+  return catalog.filter((tool) => tool.name !== PROGRESS_MESSAGE_TOOL_NAME);
+}
+
+const QUIET_CATALOG = withoutProgressMessages(BUILTIN_TOOL_CATALOG);
+const QUIET_OWN_WEB_SEARCH_CATALOG = withoutProgressMessages(OWN_WEB_SEARCH_CATALOG);
+
 const terminalId = z.number().int().nonnegative();
 export const commandWaitInput = z.union([
   z.strictObject({ new_commands: z.number().int().min(1).max(64) }),
@@ -91,7 +102,7 @@ export const commandWaitInput = z.union([
   z.strictObject({ session_ids: z.array(terminalId).min(1).max(64) }),
 ]);
 const CODEX_CATALOG = [
-  ...OWN_WEB_SEARCH_CATALOG,
+  ...QUIET_OWN_WEB_SEARCH_CATALOG,
   {
     namespace: "openbot",
     tool: "wait_for_command",
@@ -104,7 +115,9 @@ const CODEX_CATALOG = [
 
 function catalogFor(provider: AgentProviderId) {
   if (provider === "codex") return CODEX_CATALOG;
-  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_CATALOG : BUILTIN_TOOL_CATALOG;
+  const ownWebSearch = OWN_WEB_SEARCH_PROVIDERS.has(provider);
+  if (!offersProgressMessages(provider)) return ownWebSearch ? QUIET_OWN_WEB_SEARCH_CATALOG : QUIET_CATALOG;
+  return ownWebSearch ? OWN_WEB_SEARCH_CATALOG : BUILTIN_TOOL_CATALOG;
 }
 
 function catalogNames(catalog: typeof BUILTIN_TOOL_CATALOG): string {
@@ -145,7 +158,9 @@ const TOOL_SEARCH_DESCRIPTION =
 
 function toolDefinitions(catalog: typeof BUILTIN_TOOL_CATALOG) {
   return [
-    ...OPENBOT_TOOL_DEFINITIONS.filter((tool) => DIRECT_NAMES.has(tool.name)),
+    ...OPENBOT_TOOL_DEFINITIONS.filter(
+      (tool) => DIRECT_NAMES.has(tool.name) && catalog.some((entry) => entry.name === `openbot.${tool.name}`),
+    ),
     {
       name: "tool_search",
       description: `${TOOL_SEARCH_DESCRIPTION} Catalog: ${catalogNames(catalog)}`,
@@ -184,8 +199,12 @@ function dynamicTools(definitions: ReturnType<typeof toolDefinitions>) {
 
 const ALL_TOOL_DEFINITIONS = toolDefinitions(BUILTIN_TOOL_CATALOG);
 const OWN_WEB_SEARCH_TOOL_DEFINITIONS = toolDefinitions(OWN_WEB_SEARCH_CATALOG);
+const QUIET_TOOL_DEFINITIONS = toolDefinitions(QUIET_CATALOG);
+const QUIET_OWN_WEB_SEARCH_TOOL_DEFINITIONS = toolDefinitions(QUIET_OWN_WEB_SEARCH_CATALOG);
 const ALL_DYNAMIC_TOOLS = dynamicTools(ALL_TOOL_DEFINITIONS);
 const OWN_WEB_SEARCH_DYNAMIC_TOOLS = dynamicTools(OWN_WEB_SEARCH_TOOL_DEFINITIONS);
+const QUIET_DYNAMIC_TOOLS = dynamicTools(QUIET_TOOL_DEFINITIONS);
+const QUIET_OWN_WEB_SEARCH_DYNAMIC_TOOLS = dynamicTools(QUIET_OWN_WEB_SEARCH_TOOL_DEFINITIONS);
 const KIMI_DYNAMIC_TOOLS = dynamicTools(
   visibleToolDefinitions("kimi").map((definition) =>
     definition.name === "tool_call" ? { ...definition, shape: kimiCallShape } : definition,
@@ -245,13 +264,18 @@ export function toolCatalogNames(provider: AgentProviderId): string {
 }
 
 export function visibleToolDefinitions(provider: AgentProviderId) {
-  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_TOOL_DEFINITIONS : ALL_TOOL_DEFINITIONS;
+  const ownWebSearch = OWN_WEB_SEARCH_PROVIDERS.has(provider);
+  if (!offersProgressMessages(provider))
+    return ownWebSearch ? QUIET_OWN_WEB_SEARCH_TOOL_DEFINITIONS : QUIET_TOOL_DEFINITIONS;
+  return ownWebSearch ? OWN_WEB_SEARCH_TOOL_DEFINITIONS : ALL_TOOL_DEFINITIONS;
 }
 
 export function visibleDynamicTools(provider: AgentProviderId) {
   if (provider === "kimi") return KIMI_DYNAMIC_TOOLS;
   if (provider === "antigravity") return ANTIGRAVITY_DYNAMIC_TOOLS;
-  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_DYNAMIC_TOOLS : ALL_DYNAMIC_TOOLS;
+  const ownWebSearch = OWN_WEB_SEARCH_PROVIDERS.has(provider);
+  if (!offersProgressMessages(provider)) return ownWebSearch ? QUIET_OWN_WEB_SEARCH_DYNAMIC_TOOLS : QUIET_DYNAMIC_TOOLS;
+  return ownWebSearch ? OWN_WEB_SEARCH_DYNAMIC_TOOLS : ALL_DYNAMIC_TOOLS;
 }
 
 function mcpCatalogTools(catalog: typeof BUILTIN_TOOL_CATALOG): Map<string, DynamicToolNamespace["tools"][number]> {

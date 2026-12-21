@@ -33,6 +33,7 @@ import { steerNote } from "./developer-instructions";
 import { type DrainScheduler, REMOVED_ENDPOINT_MESSAGE } from "./drain-scheduler";
 import type { LiveVoiceRelayed } from "./live-voice";
 import type { MailboxSync } from "./mailbox-sync";
+import { offersProgressMessages } from "./progress-messages";
 import type { ProviderRuntime } from "./provider-runtime";
 import { quietTeammateTurnDelivery } from "./routine-quiet-runs";
 import type { RoutineScheduler } from "./routine-scheduler";
@@ -426,7 +427,7 @@ const PROVIDERS_THAT_FRAME_STEERS: ReadonlySet<AgentProvider> = new Set(["claude
 
 export function steerNoteFor(provider: AgentProvider, sender: QueueDelivery["sender"], text: string): string | null {
   if (PROVIDERS_THAT_FRAME_STEERS.has(provider)) return null;
-  if (sender.kind === "user") return text.startsWith("/") ? null : steerNote("user");
+  if (sender.kind === "user") return text.startsWith("/") ? null : steerNote("user", offersProgressMessages(provider));
   return sender.kind === "agent" ? steerNote("teammate") : null;
 }
 

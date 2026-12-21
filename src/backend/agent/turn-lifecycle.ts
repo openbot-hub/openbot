@@ -114,6 +114,7 @@ import {
   waitsForUser,
 } from "./plan-continuation";
 import { PLAN_UPDATED_METHOD, planFromNotification } from "./plan-updates";
+import { PROGRESS_MESSAGE_TOOL } from "./progress-messages";
 import { PromptSuggestions } from "./prompt-suggestions";
 import { codexAppNeedsAutoReview } from "./prompts";
 import {
@@ -1327,6 +1328,16 @@ export class TurnLifecycle {
     const shownFiles = snapshot.messages.flatMap((message) =>
       message.turnId !== undefined && requestTurnIds.has(message.turnId) ? shownFileNames(message).map(redact) : [],
     );
+    const progressMessages = snapshot.messages
+      .filter(
+        (message) =>
+          message.author === "assistant" &&
+          message.turnId !== undefined &&
+          requestTurnIds.has(message.turnId) &&
+          isNarrationItemId(message.id, undefined) &&
+          message.text.trim().length > 0,
+      )
+      .map((message) => redact(message.text));
     const input: FinishCheckInput = {
       request,
       ...(requestAttachments.length > 0 ? { requestAttachments } : {}),
@@ -1352,6 +1363,7 @@ export class TurnLifecycle {
       ...(completedForms.length > 0 ? { completedForms } : {}),
       ...(skippedForms.length > 0 ? { skippedForms } : {}),
       ...(shownFiles.length > 0 ? { shownFiles } : {}),
+      ...(progressMessages.length > 0 ? { progressMessages } : {}),
       continuations,
       ...(awaitsTeammate ? { awaitsTeammate } : {}),
       ...(this.#briefedThread(agentId, taskId, deliveries) ? { briefedThread: true } : {}),
@@ -5617,6 +5629,7 @@ const NARRATION_KEEPING_TOOLS = new Set([
   "history_read",
   "history_search",
   "react_to_user_message",
+  PROGRESS_MESSAGE_TOOL,
 ]);
 
 function keepsNarration(item: DynamicRecord, completed: boolean): boolean {

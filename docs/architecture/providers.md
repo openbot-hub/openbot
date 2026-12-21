@@ -15,6 +15,28 @@ deferred tool behind `tool_call`, Claude did not find `generate_video` and made 
 such as Codex `image_gen`, to use that tool. It uses the credits tools only when the user asks for
 OpenBot credits, or names a model that its own tool cannot make. External plugin registration stays with each provider adapter.
 
+ACP agents (Gemini, Grok, OpenCode, Cursor and the other ACP adapters) also get `send_progress_message`
+as a direct tool. The chat keeps the text that an ACP agent writes before and between its steps as a
+hidden note (#21390), so without the tool such an agent could show the user only its final answer.
+The router passes the text to `AgentClient.showProgressMessage`; the ACP client closes the open note
+and adds an `agentMessage` item `<turn>:narration:<n>`. Each client shows that id as a progress
+message, as it shows Claude narration, so older desktop, web and phone builds need no change. Codex,
+Claude, Pi and Muse do not get the tool (`offersProgressMessages` in `agent/progress-messages.ts`):
+they already show their progress messages.
+
+When the user sends a message during the turn, the ACP client closes the open reply before the next
+prompt (`#closeReplyBeforeSteer`, #21006). Without progress messages, it shows that text as the
+answer to the first prompt. When the turn already sent a progress message, it keeps that text as a
+hidden note: it is the agent's text between steps, not an answer. The steer note of such an agent
+(`steerNoteFor` in `agent/queue-controls.ts`) tells it to answer a question with
+`send_progress_message` and not again in the final answer. With the plain note, Gemini answered the
+question in a progress message and then again at the start of its final answer.
+
+The finish check (`agent/finish-check.ts`) also gets the progress messages of the request turns, in
+`<progress-messages>`, and counts a question or a part of the request that one of them answers as
+answered. Without them, it saw only the final answer, found the question not answered, and started a
+new turn in which Gemini answered it again.
+
 A Claude session of a channel thread also gets `channel_result` and `channel_reply` as direct tools,
 and names them in `CLAUDE_CODE_TERMINAL_MCP_TOOLS`. Their accepted call tells the agent to end the
 turn with no more text. Without the variable, Claude Code asked the model for a visible answer, and

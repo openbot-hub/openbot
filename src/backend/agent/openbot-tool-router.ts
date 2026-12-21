@@ -152,6 +152,7 @@ import {
   htmlPreviewToolSchema,
   htmlRenderToolSchema,
   MARKETPLACE_APP_IDS,
+  progressMessageToolSchema,
   readHealthToolSchema,
   removeApiKeyToolSchema,
   requestApiKeyToolSchema,
@@ -332,6 +333,7 @@ import {
   updateProfileToolSchema,
   widensAgentSettings,
 } from "./profile-tools";
+import { PROGRESS_MESSAGE_TOOL } from "./progress-messages";
 import {
   apiKeyFormSpec,
   BROWSER_TAKEOVER_BLOCKS_TOOLS,
@@ -764,6 +766,17 @@ function healthWriteRequest(params: DynamicToolCallParams): PreparedHealthReques
   }
   const health = parseHealthRequest({ action: "write", entries });
   return health ? { reason: parsed.data.reason, health } : { error: "The entries are not valid." };
+}
+
+function showProgressMessage(client: AgentClient, params: DynamicToolCallParams): OpenBotToolResponse {
+  const input = progressMessageToolSchema.safeParse(params.arguments ?? {});
+  if (!input.success)
+    return openBotToolFailure(`text must be a message of 1 to ${INPUT_LIMITS.directMessageText} characters.`);
+  if (!client.showProgressMessage?.(params.threadId, params.turnId, input.data.text))
+    return openBotToolFailure(
+      "This turn cannot show a progress message now. Put the information in your final answer.",
+    );
+  return openBotToolResult({ status: "shown" });
 }
 
 export class OpenBotToolRouter {
@@ -3676,6 +3689,8 @@ export class OpenBotToolRouter {
       });
 
     if (params.tool === "react_to_user_message") return yield* this.#react(params, senderAgentId);
+
+    if (params.tool === PROGRESS_MESSAGE_TOOL) return showProgressMessage(client, params);
 
     if (params.tool === "pin_message") return yield* this.#pin(params, senderAgentId);
 

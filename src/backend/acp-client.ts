@@ -372,6 +372,7 @@ interface AcpTurn {
   answerPaused: boolean;
   answerOptional: boolean;
   messages: ThreadItem[];
+  progressMessages: number;
   toolNames: Map<string, string>;
   toolKinds: Map<string, string>;
   mediaKinds: Map<string, GeneratedMediaKind>;
@@ -1233,6 +1234,25 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   runsTurn(externalThreadId: string, turnId: string): boolean {
     return this.#openingTurns.has(externalThreadId) || this.#threads.get(externalThreadId)?.activeTurn?.id === turnId;
+  }
+
+  showProgressMessage(externalThreadId: string, turnId: string, text: string): boolean {
+    const thread = this.#threads.get(externalThreadId);
+    const turn = thread?.activeTurn;
+    if (!thread || !turn || turn.id !== turnId || turn.stopped) return false;
+    this.#completeThought(thread, turn);
+    this.#completeMessage(thread, turn, "commentary");
+    const item = {
+      id: `${turn.id}:narration:${turn.progressMessages}`,
+      type: "agentMessage",
+      phase: "commentary",
+      text,
+    } satisfies ThreadItem;
+    turn.progressMessages += 1;
+    turn.receivedOutput = true;
+    turn.messages.push(item);
+    this.emit("notification", { method: "item/completed", params: { threadId: thread.id, turnId: turn.id, item } });
+    return true;
   }
 
   callRelayedMcpTool(
@@ -3094,6 +3114,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       answerPaused: false,
       answerOptional,
       messages: [],
+      progressMessages: 0,
       toolNames: new Map(),
       toolKinds: new Map(),
       mediaKinds: new Map(),
@@ -4487,6 +4508,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #closeReplyBeforeSteer(thread: AcpThread, turn: AcpTurn): void {
     this.#completeThought(thread, turn);
+    if (turn.progressMessages > 0) {
+      this.#completeMessage(thread, turn, "commentary");
+      return;
+    }
     if (turn.text.trim() && turn.sdkFailureAt === null && turn.textToolCallAt === null)
       this.#holdReply(turn, "final_answer");
   }

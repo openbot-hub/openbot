@@ -62,6 +62,7 @@ import {
   updateAgentsToolSchema,
   updateProfileToolSchema,
 } from "./agent/profile-tools";
+import { PROGRESS_MESSAGE_TOOL } from "./agent/progress-messages";
 import { ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./agent/routine-quiet-runs";
 import { COMPLETE_ROUTINE_TOOL } from "./agent/routine-tools";
 import { captureScreenToolShape } from "./agent/screen-capture";
@@ -375,6 +376,10 @@ export const sendToChannelToolSchema = z.strictObject({
     .optional(),
 });
 
+export const progressMessageToolSchema = z.strictObject({
+  text: z.string().trim().min(1).max(INPUT_LIMITS.directMessageText).describe("The message for the user."),
+});
+
 export const MARKETPLACE_APP_IDS: readonly string[] = [
   ...pluginCatalog.plugins.map((plugin) => plugin.slug),
   OUTLOOK_MAIL_SLUG,
@@ -428,6 +433,12 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     name: "delete_site",
     description: "Delete an owned static site after the user explicitly asks to delete it.",
     shape: { siteId: z.string().min(1).max(INPUT_LIMITS.identifier) },
+  },
+  {
+    name: PROGRESS_MESSAGE_TOOL,
+    description:
+      "Show one short, friendly line to the user in the chat now, before your final answer, and keep working. Use it to say what you do next, and to show what the user asked to see while you work. Keep results, details, lists and tables for the final answer. Text that you write between steps is a private note that the user does not see.",
+    shape: progressMessageToolSchema.shape,
   },
   {
     name: "attach_files_to_response",

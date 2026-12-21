@@ -326,6 +326,11 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     return held?.child.imageInput?.(held.sessionId) === true;
   };
 
+  showProgressMessage(externalThreadId: string, turnId: string, text: string): boolean {
+    const held = this.#sessions.get(externalThreadId);
+    return held?.child.showProgressMessage?.(held.sessionId, turnId, text) === true;
+  }
+
   readonly catalogAsMcpTools = (model: string): boolean =>
     this.#flavorOf(customAgentIdOfModel(model))?.catalogAsMcpTools === true;
 
