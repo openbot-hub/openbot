@@ -187,22 +187,42 @@ const MARKETPLACE_READS: ReadonlyArray<{ method: "GET" | "POST"; download: boole
 const CONNECT_STARTS: ReadonlySet<string> = new Set(["/v2/slack/authorize", "/v2/discord/authorize"]);
 
 const decodeSimilarFeedback = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Struct({ title: Schema.String.check(Schema.isMaxLength(FEEDBACK_LIMITS.title)) })),
+  Schema.fromJsonString(
+    Schema.Struct({
+      title: Schema.String.check(Schema.isMaxLength(FEEDBACK_LIMITS.title)),
+      includeClosed: Schema.optional(Schema.Boolean),
+    }),
+  ),
 );
-const decodeWithdrawFeedback = Schema.decodeUnknownSync(
+const decodeFeedbackNumber = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ number: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)) })),
+);
+
+const decodeFeedbackCommentOnly = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ commentOnly: Schema.optional(Schema.Boolean) })),
 );
 
 function sentFeedbackBody(body: string | undefined): string {
   const feedback = parseFeedback(JSON.parse(body ?? ""));
   if (!feedback) throw new Error("The feedback is not valid.");
-  return JSON.stringify(feedback);
+  const { commentOnly } = decodeFeedbackCommentOnly(body);
+  return JSON.stringify(commentOnly === undefined ? feedback : { ...feedback, commentOnly });
+}
+
+function similarFeedbackBody(body: string | undefined): string {
+  const { title, includeClosed } = decodeSimilarFeedback(body);
+  return JSON.stringify(includeClosed === undefined ? { title } : { title, includeClosed });
+}
+
+function feedbackNumberBody(body: string | undefined): string {
+  return JSON.stringify({ number: decodeFeedbackNumber(body).number });
 }
 
 const FEEDBACK_WRITES: ReadonlyMap<string, (body: string | undefined) => string> = new Map([
   ["/v1/feedback", sentFeedbackBody],
-  ["/v1/feedback/similar", (body) => JSON.stringify({ title: decodeSimilarFeedback(body).title })],
-  ["/v1/feedback/withdraw", (body) => JSON.stringify({ number: decodeWithdrawFeedback(body).number })],
+  ["/v1/feedback/similar", similarFeedbackBody],
+  ["/v1/feedback/withdraw", feedbackNumberBody],
+  ["/v1/feedback/follow-up", feedbackNumberBody],
 ]);
 
 function allowedFeedbackWrite(
