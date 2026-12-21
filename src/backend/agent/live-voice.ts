@@ -207,7 +207,7 @@ function spokenCard(questions: readonly AgentPromptQuestion[]): string {
 interface DeliveryUpdates {
   readonly since: number;
   readonly texts: Set<string>;
-  readonly speech: Set<Fiber.Fiber<void>>;
+  readonly speech: Map<Fiber.Fiber<void>, { started: boolean }>;
 }
 
 interface LiveSession {
@@ -391,9 +391,9 @@ export class LiveVoice {
       if (session.answeredTurns.has(event.turnId)) continue;
       const answer = this.#hooks.answer(event.agentId, event.threadId, event.turnId);
       if (!answer) continue;
-      for (const deliveryId of [...session.updates.keys()])
-        if (this.#hooks.turn(deliveryId) === event.turnId) this.#dropUpdates(session, deliveryId);
-      this.#sayAnswer(session, { success: true, text: answer, turnId: event.turnId });
+      const deliveryIds = [...session.updates.keys()].filter((id) => this.#hooks.turn(id) === event.turnId);
+      for (const deliveryId of deliveryIds) this.#dropUpdates(session, deliveryId);
+      this.#sayAnswer(session, { success: true, text: answer, turnId: event.turnId }, deliveryIds);
     }
   }
 
@@ -514,7 +514,7 @@ export class LiveVoice {
         onSuccess: (deliveryId) => {
           if (!session.threadId) return;
           session.lastAsk = { words: new Set([words, requestWords(request)]), awaitingTranscript: !said, deliveryId };
-          session.updates.set(deliveryId, { since, texts: new Set(), speech: new Set() });
+          session.updates.set(deliveryId, { since, texts: new Set(), speech: new Map() });
           this.#answerSettled(session);
           if (waits && session.updates.has(deliveryId))
             this.#say(session, Effect.succeed({ text: QUEUED_NOTICE }), false);
@@ -529,20 +529,18 @@ export class LiveVoice {
       const reply = this.#hooks.reply(session.agentId, deliveryId);
       if (!reply) continue;
       this.#dropUpdates(session, deliveryId);
-      this.#sayAnswer(session, reply);
+      this.#sayAnswer(session, reply, [deliveryId]);
     }
   }
 
-  #sayAnswer(session: LiveSession, reply: LiveVoiceReply): void {
+  #sayAnswer(session: LiveSession, reply: LiveVoiceReply, deliveryIds: readonly string[] = []): void {
     const { turnId } = reply;
     if (turnId && session.answeredTurns.has(turnId)) return;
     if (turnId) session.answeredTurns.add(turnId);
     const speech = this.#speech(session.agentId, reply);
     this.#say(
       session,
-      turnId
-        ? Effect.suspend(() => (spokeAsUpdate(session, turnId, reply.text) ? Effect.succeed({ text: "" }) : speech))
-        : speech,
+      Effect.suspend(() => (spokeAsUpdate(session, deliveryIds, reply.text) ? Effect.succeed({ text: "" }) : speech)),
     );
   }
 
@@ -565,10 +563,12 @@ export class LiveVoice {
           session.readUpdates.add(message.id);
           if (Date.parse(message.createdAt) < updates.since || !showsNarration(message.text, updates.texts)) continue;
           const text = speechTextFromMarkdown(this.#hooks.redact(message.text));
-          const fiber = this.#say(session, Effect.succeed({ text }), true, (spoken) =>
-            noteSpokenUpdate(session, turnId, message.text, spoken),
-          );
-          updates.speech.add(fiber);
+          const request = { started: false };
+          const fiber = this.#say(session, Effect.succeed({ text }), true, (spoken) => {
+            request.started = true;
+            noteSpokenUpdate(session, deliveryId, message.text, spoken);
+          });
+          updates.speech.set(fiber, request);
           fiber.addObserver(() => updates.speech.delete(fiber));
         }
       }
@@ -595,7 +595,7 @@ export class LiveVoice {
     const updates = session.updates.get(deliveryId);
     if (!updates) return;
     session.updates.delete(deliveryId);
-    for (const fiber of updates.speech) Effect.runFork(Fiber.interrupt(fiber));
+    for (const [fiber, request] of updates.speech) if (!request.started) Effect.runFork(Fiber.interrupt(fiber));
   }
 
   #speech(agentId: string, reply: LiveVoiceReply): Effect.Effect<SpokenLine> {
@@ -808,22 +808,26 @@ function trackTranscript(session: LiveSession, role: LiveVoiceLine["role"], fina
   }
 }
 
-function noteSpokenUpdate(session: LiveSession, turnId: string, text: string, spoken: boolean): void {
-  const said = session.spokenUpdates.get(turnId) ?? new Set<string>();
+function noteSpokenUpdate(session: LiveSession, deliveryId: string, text: string, spoken: boolean): void {
+  const said = session.spokenUpdates.get(deliveryId) ?? new Set<string>();
   if (spoken) said.add(narrationKey(text));
   else said.delete(narrationKey(text));
-  session.spokenUpdates.delete(turnId);
-  session.spokenUpdates.set(turnId, said);
+  session.spokenUpdates.delete(deliveryId);
+  session.spokenUpdates.set(deliveryId, said);
   for (const oldest of session.spokenUpdates.keys()) {
     if (session.spokenUpdates.size <= HEARD_LINE_LIMIT) break;
     session.spokenUpdates.delete(oldest);
   }
 }
 
-function spokeAsUpdate(session: LiveSession, turnId: string, text: string): boolean {
-  const said = session.spokenUpdates.get(turnId);
-  session.spokenUpdates.delete(turnId);
-  return said?.has(narrationKey(text)) === true;
+function spokeAsUpdate(session: LiveSession, deliveryIds: readonly string[], text: string): boolean {
+  const key = narrationKey(text);
+  let said = false;
+  for (const deliveryId of deliveryIds) {
+    if (session.spokenUpdates.get(deliveryId)?.has(key)) said = true;
+    session.spokenUpdates.delete(deliveryId);
+  }
+  return said;
 }
 
 function takePartial(session: LiveSession, pending: OpenUserLine | null): LiveVoiceLine | null {

@@ -19,6 +19,7 @@ import {
   type RequestId,
   type ResponseDecoder,
 } from "../src/backend/protocol";
+import { ProviderClientOperationError } from "../src/backend/provider-client-effects";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/live-voice-context-request-e2e");
 const THREAD = "voice";
@@ -55,6 +56,7 @@ interface ClientEvents {
   interrupt: [string];
   delivery: [LiveVoiceRelayed];
   stopping: [];
+  speechWaiting: [];
 }
 
 interface CodexVoiceConfig {
@@ -76,6 +78,8 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
   threadModel: string | null = null;
   codexConfig: CodexVoiceConfig = {};
   managed = false;
+  speechGate: Deferred.Deferred<void> | null = null;
+  failNextSpeech = false;
 
   start() {
     this.running = true;
@@ -104,6 +108,16 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
       if (method === "thread/realtime/appendSpeech") {
         const speech = getString(params, "text");
         assert.ok(speech);
+        const gate = this.speechGate;
+        this.speechGate = null;
+        if (gate) {
+          this.emit("speechWaiting");
+          yield* Deferred.await(gate);
+        }
+        if (this.failNextSpeech) {
+          this.failNextSpeech = false;
+          return yield* new ProviderClientOperationError({ cause: new Error("The voice refused the speech.") });
+        }
         const final = speech.startsWith("Final answer: ");
         const text = final ? decodeQuotedAnswer(speech.slice("Final answer: ".length)) : speech;
         if (final) this.answers.push(text);
@@ -416,6 +430,79 @@ try {
   answer = { success: true, text: narration.text, turnId: "meeting-turn" };
   completed("meeting-turn");
   completed("meeting-turn");
+
+  const updateSnapshot = (turnId: string, text: string, itemType: "commentary" | "final_answer") => ({
+    type: "conversation" as const,
+    snapshot: {
+      agentId: agent.id,
+      threadId: agent.threadId,
+      revision: 3,
+      activeTurnId: turnId,
+      messages: [
+        {
+          id: `${turnId}:narration:0`,
+          author: "assistant" as const,
+          turnId,
+          status: "completed" as const,
+          createdAt: new Date().toISOString(),
+          itemType,
+          text,
+        },
+      ],
+    },
+  });
+  const sendRequest = async (id: string, text: string) => {
+    answer = null;
+    server.userSays(text);
+    const sent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+    server.handoff(id, text);
+    await sent;
+  };
+
+  deliveryTurn = "door-turn";
+  await sendRequest("door", "Fix the door.");
+  const doorText = "I fixed the door.";
+  assert.equal(
+    await server.speechAfter(() => voice.observe(updateSnapshot("door-turn", doorText, "commentary"))),
+    doorText,
+  );
+  voice.observe({
+    type: "turn-completed",
+    agentId: agent.id,
+    threadId: agent.threadId,
+    turnId: "door-turn",
+    status: "completed",
+    continues: true,
+  });
+  deliveryTurn = "door-continuation";
+  answer = { success: true, text: doorText, turnId: "door-continuation" };
+  completed("door-continuation");
+  assert.equal(await server.speechAfter(() => completed("flush-turn")), "Already spoken.");
+  assert.equal(
+    server.spoken.filter((text) => text === doorText).length,
+    1,
+    "A continuation answer that repeats an update of the same request is said once.",
+  );
+
+  deliveryTurn = "late-turn";
+  await sendRequest("late", "Check the late train.");
+  const lateText = "The late train leaves at nine.";
+  const gate = Deferred.makeUnsafe<void>();
+  const waiting = once(server, "speechWaiting", { signal: AbortSignal.timeout(5_000) });
+  server.speechGate = gate;
+  server.failNextSpeech = true;
+  voice.observe(updateSnapshot("late-turn", lateText, "commentary"));
+  await waiting;
+  voice.observe(updateSnapshot("late-turn", lateText, "final_answer"));
+  answer = { success: true, text: lateText, turnId: "late-turn" };
+  assert.equal(
+    await server.speechAfter(() => {
+      completed("late-turn");
+      Deferred.doneUnsafe(gate, Effect.void);
+    }),
+    lateText,
+    "An answer is said when the voice refused the same text as an update.",
+  );
   deliveryTurn = "agent-turn";
 
   server.userSays("Give me the details.");
