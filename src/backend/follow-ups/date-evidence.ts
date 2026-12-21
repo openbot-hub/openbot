@@ -11,7 +11,21 @@ function normalizedDateText(quote: string) {
       while (/\p{Decimal_Number}/u.test(String.fromCodePoint(start - 1))) start--;
       return String((code - start) % 10);
     })
-    .replace(/\b((?:pukul|jam)\s+(?:[01]?\d|2[0-3]))\.(?=[0-5]\d\b(?!\.\d))/giu, "$1:");
+    .replace(/\b((?:pukul|jam)\s+(?:[01]?\d|2[0-3]))\.(?=[0-5]\d\b(?!\.\d))/giu, "$1:")
+    .replace(
+      /\b((?:pukul|jam)\s+)?([01]?\d|2[0-3])(?:[.:]([0-5]\d))?\s+(pagi|siang|sore|malam)\b/giu,
+      (match, prefix: string | undefined, hours: string, minutes: string | undefined, period: string) => {
+        if (!prefix && !minutes) return match;
+        const hour = Number(hours);
+        const part = period.toLowerCase();
+        const afternoon =
+          part === "sore" ||
+          (part === "siang" && (hour < 10 || hour === 12)) ||
+          (part === "malam" && hour >= 6 && hour < 12);
+        const value = hour > 12 || hour === 0 ? hour : (hour % 12) + (afternoon ? 12 : 0);
+        return `${prefix ?? ""}${value}:${minutes ?? "00"}`;
+      },
+    );
 }
 
 const clockPattern =

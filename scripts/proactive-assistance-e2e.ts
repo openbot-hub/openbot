@@ -2499,7 +2499,7 @@ try {
     needsReview = true,
   ) {
     await freshDay(iso(calendarDate));
-    calendarDate += 14 * DAY;
+    calendarDate += 7 * DAY;
     await choose({ contact: false });
     const before = starts.length;
     const label = lines.join(" ");
@@ -2616,9 +2616,51 @@ try {
   }
   pass("A meeting with a relative belongs to the user");
 
+  await reviewPlans([schedules.en.joined.replace("Kai", "Dan")], "en", schedules.fr, corrected("en"));
+  await reviewPlans(
+    [schedules.en.joined.replace("Kai", "a runner with 2 sore feet")],
+    "en",
+    schedules.fr,
+    corrected("en"),
+  );
+  await reviewPlans(
+    [
+      "Domani arrivo a Milano alle 14:20 per un viaggio di lavoro.",
+      "Domani ho una riunione di lavoro a Roma alle 13:35.",
+    ],
+    "it",
+    null,
+    null,
+    false,
+  );
+  pass("Keep the English name Dan and ignore the Italian phrase di lavoro when comparing cities");
+
+  const bandung = schedules.id.arrival.replace("Berlin", "stasiun Bandung");
+  await reviewPlans([bandung, schedules.id.meeting.replace("Berlin", "stasiun Jakarta")], "id", null, null, false);
+  await reviewPlans([bandung, schedules.id.meeting.replace("Berlin", "Bandung")], "id", schedules.en, corrected("id"));
+  pass("Compare Indonesian stations by city");
+
   const [jakartaFlight, jakartaMeeting] = schedules.id.another;
+  for (const [arrival, meeting] of [
+    ["2.20 siang", "13.35"],
+    ["14.20", "1.35 siang"],
+    ["14.20 siang", "13.35"],
+    ["19.20", "6.35 malam"],
+    ["01.15", "12.30 malam"],
+    ["8.15 pagi", "07.30"],
+    ["5.20 sore", "16.35"],
+  ] as const) {
+    await reviewPlans(
+      [jakartaFlight.replace("14.20", arrival), jakartaMeeting.replace("pukul 13.35", `jam ${meeting}`)],
+      "id",
+      schedules.id,
+      schedules.id,
+    );
+  }
+  pass("Use the Indonesian time of day to read the hour");
   await reviewPlans([jakartaFlight.replace("14.20", "14.20 WIB"), jakartaMeeting], "id", null, null, false);
   await reviewPlans([jakartaFlight, jakartaMeeting.replace("13.35", "13.35 WITA")], "id", null, null, false);
+  await reviewPlans([jakartaFlight.replace("14.20", "2.20 siang WIT"), jakartaMeeting], "id", null, null, false);
   pass("Skip Indonesian plans with an explicit time zone");
 
   for (const [locale, confirmation, denial] of [
