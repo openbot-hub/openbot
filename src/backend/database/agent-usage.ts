@@ -12,6 +12,7 @@ import {
   type ServerRecap,
   type UsageTokens,
 } from "@openbot/contracts/ipc";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { estimateUsageCost } from "../agent/usage-pricing";
 import { type DatabaseCore, supersedeAggregateEvents } from "./database-core";
 import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "./database-rows";
@@ -41,6 +42,7 @@ export interface UsageSample {
   lastRequestInputTokens?: number | null;
   requestTokens?: readonly UsageTokens[] | null;
   previousTokens?: UsageTokens | null;
+  restoredTotals?: boolean;
   costCounterId?: string;
   zeroCostUnpriced?: boolean;
   skipEmpty?: boolean;
@@ -89,6 +91,15 @@ function connectionId(db: DatabaseSync): number {
   return id;
 }
 
+function restartedBelow(checkpoint: DynamicRecord, tokens: UsageTokens): boolean {
+  const saved = decodeUsageTokens(JSON.parse(requiredStringColumn(checkpoint, "tokens_json")));
+  return TOKEN_KEYS.some((key) => {
+    const now = tokens[key];
+    const before = saved[key];
+    return now !== null && before !== null && now < before;
+  });
+}
+
 export class AgentUsage {
   readonly #core: DatabaseCore;
   constructor(core: DatabaseCore) {
@@ -132,11 +143,12 @@ export class AgentUsage {
               .get(sample.agentId, digest),
           ) !== null;
         if (alreadyRecorded) return null;
-        const previous = databaseRow(
+        const checkpoint = databaseRow(
           db
             .prepare("SELECT tokens_json FROM agent_usage_checkpoints WHERE agent_id = ? AND counter_id = ?")
             .get(sample.agentId, sample.counterId),
         );
+        const previous = checkpoint && sample.restoredTotals && restartedBelow(checkpoint, tokens) ? null : checkpoint;
         const costCheckpoint = sample.costCounterId
           ? databaseRow(
               db

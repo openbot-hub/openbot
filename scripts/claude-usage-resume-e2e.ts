@@ -23,6 +23,7 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const sessionsDir = join(root, "claude-sessions");
 const spawnLog = join(root, "claude-spawns.jsonl");
+const forgetTotals = join(root, "forget-totals");
 const claudeExecutable = join(root, "claude");
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const USAGE_MODEL = `${CLAUDE_MODEL}[1m]`;
@@ -30,6 +31,8 @@ const UNCACHED = 10;
 const CACHE_WRITE = 5;
 const OUTPUT = 20;
 const REQUEST_COST = 0.01;
+const HELPER_SHOWN = { input_tokens: UNCACHED, cache_read_input_tokens: 700, output_tokens: 300 };
+const HELPER_HIDDEN = { input_tokens: UNCACHED, cache_read_input_tokens: 900, output_tokens: 400 };
 
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
@@ -63,7 +66,8 @@ const sessionId = resume ?? option("--session-id") ?? randomUUID();
 fs.appendFileSync(${JSON.stringify(spawnLog)}, JSON.stringify({ pid: process.pid, resume, sessionId }) + "\\n");
 const file = join(${JSON.stringify(sessionsDir)}, sessionId + ".json");
 const empty = { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: 0 };
-const total = resume && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { ...empty };
+const restores = resume && fs.existsSync(file) && !fs.existsSync(${JSON.stringify(forgetTotals)});
+const total = restores ? JSON.parse(fs.readFileSync(file, "utf8")) : { ...empty };
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 let requests = 0;
 const turn = (message) => {
@@ -91,6 +95,19 @@ const turn = (message) => {
     total.outputTokens += usage.output_tokens;
     total.costUSD += ${REQUEST_COST};
   });
+  if (JSON.stringify(message).includes("usage-helper")) {
+    const shown = ${JSON.stringify(HELPER_SHOWN)};
+    write({ type: "assistant", message: { id: "msg_helper_" + process.pid + "_" + requests, type: "message", role: "assistant",
+      model: ${JSON.stringify(CLAUDE_MODEL)}, content: [{ type: "tool_use", id: "tool_helper", name: "Bash", input: {} }],
+      stop_reason: null, usage: { ...shown, output_tokens: 1 } }, parent_tool_use_id: "toolu_helper", session_id: sessionId,
+      uuid: randomUUID() });
+    for (const usage of [shown, ${JSON.stringify(HELPER_HIDDEN)}]) {
+      total.inputTokens += usage.input_tokens;
+      total.cacheReadInputTokens += usage.cache_read_input_tokens;
+      total.outputTokens += usage.output_tokens;
+      total.costUSD += ${REQUEST_COST};
+    }
+  }
   fs.writeFileSync(file, JSON.stringify(total));
   write({ type: "result", subtype: "success", is_error: false, result: "Done.", session_id: sessionId, uuid: randomUUID(),
     duration_ms: 1, duration_api_ms: 1, num_turns: prompts.length, total_cost_usd: total.costUSD,
@@ -263,6 +280,15 @@ function expected(prompts: number[], firstRequest: number): UsageTokens {
   };
 }
 
+function helperTokens(): UsageTokens {
+  return {
+    uncachedInput: HELPER_SHOWN.input_tokens + HELPER_HIDDEN.input_tokens,
+    cachedInput: HELPER_SHOWN.cache_read_input_tokens + HELPER_HIDDEN.cache_read_input_tokens,
+    cacheCreation: 0,
+    output: HELPER_SHOWN.output_tokens + HELPER_HIDDEN.output_tokens,
+  };
+}
+
 function sum(entries: UsageTokens[]): UsageTokens {
   const total: UsageTokens = { uncachedInput: 0, cachedInput: 0, cacheCreation: 0, output: 0 };
   for (const entry of entries)
@@ -322,10 +348,18 @@ function idle(agentId: string): boolean {
 
 let processes = 0;
 let requestsSoFar = 0;
-async function runTurn(agentId: string, name: string, prompts: number[], send: boolean) {
+interface TurnShape {
+  send?: boolean;
+  helper?: boolean;
+  estimated?: boolean;
+}
+
+async function runTurn(agentId: string, name: string, prompts: number[], shape: TurnShape = {}) {
+  const { send = true, helper = false, estimated = false } = shape;
   const index = send ? turnsOf(agentId).length : 0;
   if (send) {
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId, text: `usage-prompts=${prompts.join(",")}` }));
+    const text = `usage-prompts=${prompts.join(",")}${helper ? " usage-helper" : ""}`;
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
     const deliveryId = receipt.deliveries[0]?.id;
     assert.ok(deliveryId, `${name}: no delivery`);
     const status = await waitFor(`${name} to end`, () => {
@@ -345,8 +379,9 @@ async function runTurn(agentId: string, name: string, prompts: number[], send: b
     processes = spawns().length;
     requestsSoFar = 0;
   }
-  const want = expected(prompts, requestsSoFar + 1);
-  const firstResumed = spawn.resume !== null && requestsSoFar === 0;
+  const own = expected(prompts, requestsSoFar + 1);
+  const want = helper ? sum([own, helperTokens()]) : own;
+  const requestCount = prompts.length + (helper ? 2 : 0);
   requestsSoFar += prompts.length;
   const got = records(turnId);
   const entry: TurnReport = {
@@ -358,9 +393,7 @@ async function runTurn(agentId: string, name: string, prompts: number[], send: b
     recorded: sum(got.map((record) => record.tokens)),
     expected: want,
     cost: got[0]?.cost ?? null,
-    expectedCost: firstResumed
-      ? estimateUsageCost("claude", USAGE_MODEL, want, null).cost
-      : REQUEST_COST * prompts.length,
+    expectedCost: estimated ? estimateUsageCost("claude", USAGE_MODEL, want, null).cost : REQUEST_COST * requestCount,
     passed: false,
   };
   report.turns.push(entry);
@@ -372,8 +405,8 @@ async function runTurn(agentId: string, name: string, prompts: number[], send: b
   const metric = readTurnMetric(lines.at(-1) ?? "");
   assert.equal(metric?.provider, "claude");
   entry.modelRequests = metric.modelRequests;
-  assert.equal(metric.modelRequests, prompts.length);
-  assert.equal(metric.costSource, firstResumed ? "estimate" : "provider-rate");
+  assert.equal(metric.modelRequests, prompts.length + (helper ? 1 : 0));
+  assert.equal(metric.costSource, estimated ? "estimate" : "provider-rate");
   assert.equal(metric.costUsd, entry.cost);
   entry.passed = true;
 }
@@ -391,14 +424,14 @@ try {
       model: CLAUDE_MODEL,
     }),
   );
-  await runTurn(agent.id, "first turn in a new session", [1000, 2000], false);
-  await runTurn(agent.id, "second turn in the same process", [3000], true);
+  await runTurn(agent.id, "first turn in a new session", [1000, 2000], { send: false });
+  await runTurn(agent.id, "second turn in the same process", [3000]);
 
   const before = spawns().length;
   const standIn = claudeClients.at(-1);
   assert.ok(standIn, "The service made no Claude client.");
   await runCauseEffect(standIn.releaseIdleThreads());
-  await runTurn(agent.id, "first turn after the resume", [4000, 5000], true);
+  await runTurn(agent.id, "first turn after the resume, with a helper", [4000, 5000], { helper: true });
   const resumed = spawns().slice(before);
   assert.equal(resumed.length, 1, "The idle release ends the process, and the next turn starts one.");
   assert.ok(resumed[0]?.resume, "The next process resumes the saved session.");
@@ -409,12 +442,21 @@ try {
     cacheCreation: saved.cacheCreationInputTokens,
     output: saved.outputTokens,
   };
-  await runTurn(agent.id, "second turn after the resume", [6000], true);
+  await runTurn(agent.id, "second turn after the resume", [6000]);
+
+  writeFileSync(forgetTotals, "");
+  const beforeRestart = spawns().length;
+  const latest = claudeClients.at(-1);
+  assert.ok(latest, "The service made no Claude client.");
+  await runCauseEffect(latest.releaseIdleThreads());
+  await runTurn(agent.id, "first turn after a resume that starts the totals at zero", [7000], { estimated: true });
+  assert.equal(spawns().length, beforeRestart + 1, "The idle release ends the process, and the next turn starts one.");
+  await runTurn(agent.id, "second turn after the totals start at zero", [8000]);
 
   const today = new Date().toISOString().slice(0, 10);
   const analytics = agents.getAnalytics({ agentId: agent.id, startDate: today, endDate: today, timeZone: "UTC" });
   const all = sum(report.turns.map((turn) => turn.expected));
-  assert.equal(analytics.totals.turns, 4, "Analytics count four turns.");
+  assert.equal(analytics.totals.turns, 6, "Analytics count six turns.");
   assert.equal(
     analytics.totals.processedTokens,
     (all.uncachedInput ?? 0) + (all.cachedInput ?? 0) + (all.cacheCreation ?? 0) + (all.output ?? 0),
