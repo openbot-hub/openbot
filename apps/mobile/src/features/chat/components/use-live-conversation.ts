@@ -435,6 +435,7 @@ function createController({
   }
 
   function listen(): void {
+    if (interruption) noteInterruptedReply(interruption.heard);
     const recognizing = interruption !== null && dictation()?.phase !== "idle";
     if (watching && dictation()?.capture && !muted && open) watching = false;
     if (phase === "thinking" || phase === "speaking") cueDue = true;
