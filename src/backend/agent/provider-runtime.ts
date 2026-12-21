@@ -371,7 +371,7 @@ export interface ProviderHooks {
   onProviderActivated(provider: AgentProvider, configRevision: number): Effect.Effect<void, ProviderOperationFailed>;
   onModelsRelisted?(provider: AgentProvider, configRevision: number): void;
   onAccountModelsListed?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
-  onAccountSignedIn?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
+  onAccountSignedIn?(provider: AgentProvider, accountId: string | null): Effect.Effect<void>;
   onAccountsChanged?(): void;
   onProvidersUnready?(): void;
   captureConfigRevision(): number;
@@ -587,7 +587,10 @@ export class ProviderRuntime implements ProviderPort {
           toCliLoginFailed,
         ),
       activate: (provider, client, cli, account, activateOptions) =>
-        this.#activateProviderClient(provider, client, cli, account, activateOptions).pipe(toCliLoginFailed),
+        this.#activateProviderClient(provider, client, cli, account, activateOptions).pipe(
+          Effect.tap(() => this.#hooks.onAccountSignedIn?.(provider, null) ?? Effect.void),
+          toCliLoginFailed,
+        ),
       setConnecting: (provider) => this.#setProviderConnectionState(provider, "connecting", true),
       clearConnectionState: (provider) => this.#clearProviderConnectionState(provider),
       setFailure: (provider, error, version) => this.#setProviderConnectionFailure(provider, error, version),

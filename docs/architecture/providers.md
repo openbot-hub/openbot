@@ -2242,8 +2242,9 @@ proof. Google can refuse requests while its usage still shows a small part of th
 example 0.3 % (#35663), and that reading is below 100 %. So when the turn lifecycle tells
 `UsageLimitGate.reached` that the error stated the reset, the gate sets `readBlind` for that limit
 at once: the 15 minute recheck does not read the usage before the stated reset. The hold ends at
-that time, when a turn on the model completes, or when the account signs in again or gets a new key
-(`credentialChanged` releases each `readBlind` hold of the account). A held backup still gets its one
+that time, when a turn on the model completes, or when the account signs in again (also with
+Reconnect while it is available) or gets a new key: `credentialChanged` releases each `readBlind` hold
+of the account, and a completed CLI sign-in calls it. A held backup still gets its one
 try (see below). A Gemini limit whose reset comes from a usage reading or from a backup's wait, or
 that has no reset time, keeps the reading check.
 
