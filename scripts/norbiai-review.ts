@@ -823,7 +823,7 @@ async function runClaudeReviewer(
         disableAllHooks: true,
         permissions: {
           defaultMode: "dontAsk",
-          allow: [`Read(/${repoDir}/**)`, "Grep", "Glob", "Bash"],
+          allow: [`Read(/${repoDir}/**)`, "Bash"],
           deny: ["Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch"],
         },
         sandbox: {

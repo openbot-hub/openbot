@@ -189,8 +189,8 @@ had comparable arguments. The report does not include the arguments.
 
 Claude Code runs in an empty temporary workspace without GitHub credentials. The review profile
 replaces the default system prompt. Only `Read`, `Grep`, `Glob`, `Bash` and `StructuredOutput` for
-the structured result are available. The permission mode is `dontAsk`: `Read` can open only the
-checkout, and other tools that are not allowed are refused. `Bash` runs in the sandbox. It cannot
+the structured result are available. The permission mode is `dontAsk`: `Read`, `Grep` and `Glob` can
+open only the checkout, and other tools that are not allowed are refused. `Bash` runs in the sandbox. It cannot
 read the home folder except the checkout, cannot write to the checkout, and has no network. Git commands
 in the sandbox do not read the global or system Git configuration. The runner loads no user,
 project or local settings, hooks, MCP servers or slash commands, and saves no session. It does

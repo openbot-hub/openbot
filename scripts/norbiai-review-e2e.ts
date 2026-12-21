@@ -225,7 +225,7 @@ for (const flag of ["--print", "--strict-mcp-config", "--disable-slash-commands"
 const profile = readFileSync(arg("--system-prompt-file"), "utf8");
 assert.equal(settings.disableAllHooks, true);
 assert.equal(settings.permissions.defaultMode, "dontAsk");
-assert.deepEqual(settings.permissions.allow.slice(1), ["Grep", "Glob", "Bash"]);
+assert.deepEqual(settings.permissions.allow.slice(1), ["Bash"]);
 assert.match(settings.permissions.allow[0], /^Read\\(\\/\\/.+\\/\\*\\*\\)$/);
 assert.deepEqual(settings.permissions.deny, ["Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch"]);
 assert.equal(settings.sandbox.enabled, true);
