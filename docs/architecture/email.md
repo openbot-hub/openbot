@@ -495,6 +495,7 @@ their client sees.
   document because the Android Skia view capture skips the WebView content.
   After changes to the shared HTML cleaner or `email-reader-page.ts`, run
   `bun scripts/build-mobile-email-reader.ts` to update the script in the app.
+  Run `bun scripts/build-mobile-email-reader.ts --check` to verify it without writing the file.
 - In plain text messages, `http` and `https` URLs are links.
 
 ## Dictation

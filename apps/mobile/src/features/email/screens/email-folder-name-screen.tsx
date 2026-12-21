@@ -1,7 +1,8 @@
 import { EMAIL_FOLDER_NAME_WILDCARDS, EMAIL_LIMITS, emailFolderNameAllowed } from "@openbot/contracts/ipc";
-import { router, Stack, useLocalSearchParams, useNavigation } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useRef, useState } from "react";
+import { useBackWhenFinished } from "@/features/email/accounts/email-accounts-parts";
 import { useEmailMailbox, useMailboxState } from "@/features/email/hooks/use-email-mailbox";
 import { folderDelimiter, folderOf, sameName } from "@/features/email/model/email-model";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
@@ -22,7 +23,6 @@ export function EmailFolderNameScreen() {
     sender?: string;
   }>();
   const { serverId, accountId } = params;
-  const sheetStack = useNavigation().getParent();
   const { mailbox, access } = useEmailMailbox(serverId);
   const overview = useMailboxState(mailbox, (state) => state.overview);
   const renaming = params.path ? folderOf(overview, accountId, params.path) : undefined;
@@ -32,7 +32,7 @@ export function EmailFolderNameScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef(false);
-  useDiscardGuard(saving, { busy: () => pending.current });
+  const [finished, setFinished] = useState(false);
 
   const trimmed = name.trim();
   const parentPath = renaming ? renaming.parentPath : (params.parentPath ?? null);
@@ -57,38 +57,31 @@ export function EmailFolderNameScreen() {
   const available = access.available && overview !== null && (!params.path || renaming !== undefined);
   const dirty = trimmed !== initialName;
   const valid = trimmed !== "" && problem === null;
-
-  const finish = (closeSheet: boolean) => {
-    if (closeSheet && sheetStack) sheetStack.goBack();
-    else router.back();
-  };
+  useDiscardGuard(!finished && (dirty || saving), { busy: () => pending.current });
+  useBackWhenFinished(finished, params.key !== undefined);
 
   async function save() {
-    if (!available || !valid || !dirty || pending.current) return;
-    if (renaming) {
-      mailbox.renameFolder(accountId, renaming.path, trimmed);
-      void haptics.notification("success");
-      finish(false);
-      return;
-    }
+    if (!available || !valid || !dirty || finished || pending.current) return;
     pending.current = true;
     setSaving(true);
     setError(null);
-    const created = await mailbox.createFolder(accountId, parentPath, trimmed);
+    const saved = renaming
+      ? await mailbox.renameFolder(accountId, renaming.path, trimmed)
+      : await mailbox.createFolder(accountId, parentPath, trimmed);
     pending.current = false;
     setSaving(false);
-    if (created === null) {
+    if (saved === null) {
       void haptics.notification("error");
       setError(t("mobile.email.page.failed"));
       return;
     }
     void haptics.notification("success");
-    const item = params.key ? mailbox.item(params.key) : undefined;
+    const item = !renaming && params.key ? mailbox.item(params.key) : undefined;
     if (item) {
-      if (params.sender === "1") mailbox.fileSender(item.accountId, item.from.address, created);
-      else mailbox.move(item.key, created);
+      if (params.sender === "1") mailbox.fileSender(item.accountId, item.from.address, saved);
+      else mailbox.move(item.key, saved);
     }
-    finish(params.key !== undefined);
+    setFinished(true);
   }
 
   const title = renaming

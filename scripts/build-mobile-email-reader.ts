@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 const directory = resolve(import.meta.dirname, "../apps/mobile/src/features/email/components");
 const output = resolve(directory, "email-reader-script.generated.ts");
 
-export async function readerScriptModule() {
+async function readerScriptModule() {
   const result = await Bun.build({
     entrypoints: [resolve(directory, "email-reader-page.ts")],
     target: "browser",
@@ -23,11 +23,12 @@ export async function readerScriptModule() {
   });
 }
 
+export async function checkReaderScript() {
+  if ((await readFile(output, "utf8")) !== (await readerScriptModule()))
+    throw new Error("Regenerate the mobile email reader script.");
+}
+
 if (import.meta.main) {
-  const expected = await readerScriptModule();
-  if (process.argv.includes("--check")) {
-    if ((await readFile(output, "utf8")) !== expected) throw new Error("Regenerate the mobile email reader script.");
-  } else {
-    await writeFile(output, expected);
-  }
+  if (process.argv.includes("--check")) await checkReaderScript();
+  else await writeFile(output, await readerScriptModule());
 }

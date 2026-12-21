@@ -14,6 +14,7 @@ import { useEmailAccess } from "@/features/email/hooks/use-email-access";
 import { useEmailHost } from "@/features/email/hooks/use-email-host";
 import { useEmailOverview } from "@/features/email/hooks/use-email-overview";
 import { sentMessages } from "@/features/email/model/email-model";
+import { queryKeys } from "@/features/workspace/model/query-keys";
 import { editableDraft, newestDraft, plainRef, replyTarget, sendableFrom } from "../model/compose-reply";
 import { forgetComposeRestore, readComposeRestore } from "../model/compose-restore";
 import { blankSnapshot, type ComposeMode, type ComposeSource } from "../model/compose-state";
@@ -162,7 +163,7 @@ export function useComposeSource(params: ComposeParams): ComposeSourceState {
   const refs = useMemo(() => parseRefs(params.refs), [params.refs]);
   const threaded = params.mode !== "new" && restored === undefined;
   const thread = useQuery({
-    queryKey: ["email-compose-thread", ...queryScope, params.serverId, params.accountId, refs, access.drafts],
+    queryKey: [...queryKeys.emailComposeThread(queryScope, params.serverId), params.accountId, refs, access.drafts],
     enabled: host !== null && threaded && refs.length > 0 && Boolean(params.accountId),
     retry: false,
     staleTime: 0,

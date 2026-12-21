@@ -1,10 +1,10 @@
 import type { EmailDraftRef, EmailSendInput, EmailSendResult } from "@openbot/contracts/ipc";
 import type { useToast } from "heroui-native";
 import { AppState } from "react-native";
+import { EMAIL_ERROR_KEYS } from "@/features/email/accounts/email-account-text";
 import type { MobileEmailHost } from "@/features/email/api/email-host";
 import { clearSendStatus, recipientsOf, showSending, showSent } from "@/features/email/model/send-status";
 import { currentText } from "@/shared/lib/text";
-import { COMPOSE_ERROR_KEYS } from "./compose-errors";
 import { plainRef } from "./compose-reply";
 
 const UNDO_SEND_MS = 5_000;
@@ -62,7 +62,7 @@ function deliver(entry: QueuedSend): void {
       if (result.ok) {
         showSent(entry.id);
         entry.onSent();
-      } else undelivered(t(COMPOSE_ERROR_KEYS[result.error]));
+      } else undelivered(t(EMAIL_ERROR_KEYS[result.error]));
     })
     .catch((error: unknown) => {
       const { t, errorMessage } = currentText();

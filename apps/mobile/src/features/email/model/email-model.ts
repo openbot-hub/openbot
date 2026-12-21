@@ -1,6 +1,5 @@
 import {
   type EmailAccount,
-  type EmailErrorCode,
   type EmailFolder,
   type EmailFolderRole,
   type EmailMessage,
@@ -43,22 +42,6 @@ export const EMAIL_FILTER_NAMES = {
   unread: "mobile.email.filter.unread",
   attachments: "mobile.email.filter.attachments",
 } as const satisfies Record<EmailFilter, MobileTextKey>;
-
-export const EMAIL_ERROR_KEYS = {
-  auth: "error.email.auth",
-  "app-password": "error.email.appPassword",
-  "oauth-only": "error.email.oauthOnly",
-  network: "error.email.network",
-  tls: "error.email.tls",
-  timeout: "error.email.timeout",
-  server: "error.email.server",
-  keywords: "error.email.keywords",
-  duplicate: "error.email.duplicate",
-  missing: "error.email.missing",
-  "too-large": "error.email.tooLarge",
-  "files-gone": "error.email.filesGone",
-  limit: "error.email.limit",
-} as const satisfies Record<EmailErrorCode, MobileTextKey>;
 
 export const FOLDER_ICONS = [
   "📁",

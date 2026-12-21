@@ -1,9 +1,10 @@
 import { EMAIL_LIMITS } from "@openbot/contracts/ipc";
-import { router, Stack, useLocalSearchParams, useNavigation } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
+import { useBackWhenFinished } from "@/features/email/accounts/email-accounts-parts";
 import { useEmailMailbox, useMailboxState } from "@/features/email/hooks/use-email-mailbox";
 import { emailHueColor, freeTagHue, sameName, TAG_COLORS } from "@/features/email/model/email-model";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
@@ -19,7 +20,6 @@ export function EmailTagScreen() {
   const { t } = useText();
   const params = useLocalSearchParams<{ serverId: string; tagId?: string; key?: string }>();
   const serverId = params.serverId;
-  const sheetStack = useNavigation().getParent();
   const { mailbox, access } = useEmailMailbox(serverId);
   const overview = useMailboxState(mailbox, (state) => state.overview);
   const tag = params.tagId ? overview?.tags.find((entry) => entry.id === params.tagId) : undefined;
@@ -33,7 +33,7 @@ export function EmailTagScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef(false);
-  useDiscardGuard(saving, { busy: () => pending.current });
+  const [finished, setFinished] = useState(false);
 
   const trimmed = name.trim();
   const taken =
@@ -43,38 +43,30 @@ export function EmailTagScreen() {
   const available = access.available && overview !== null && (!params.tagId || tag !== undefined);
   const dirty = trimmed !== initial.name || hue !== initial.hue;
   const valid = trimmed !== "" && problem === null;
+  useDiscardGuard(!finished && (dirty || saving), { busy: () => pending.current });
+  useBackWhenFinished(finished, params.key !== undefined);
 
   async function save() {
-    if (!available || !valid || !dirty || pending.current) return;
-    if (tag) {
-      mailbox.updateTag(tag.id, {
-        ...(trimmed !== tag.name ? { name: trimmed } : {}),
-        ...(hue !== tag.hue ? { hue } : {}),
-      });
-      void haptics.notification("success");
-      router.back();
-      return;
-    }
+    if (!available || !valid || !dirty || finished || pending.current) return;
     pending.current = true;
     setSaving(true);
     setError(null);
-    const created = await mailbox.createTag(trimmed, hue);
+    const saved = tag
+      ? await mailbox.updateTag(tag.id, {
+          ...(trimmed !== tag.name ? { name: trimmed } : {}),
+          ...(hue !== tag.hue ? { hue } : {}),
+        })
+      : await mailbox.createTag(trimmed, hue);
     pending.current = false;
     setSaving(false);
-    if (created === null) {
+    if (saved === null) {
       void haptics.notification("error");
       setError(t("mobile.email.page.failed"));
       return;
     }
     void haptics.notification("success");
-    if (params.key) {
-      mailbox.setTag(params.key, created, true);
-      if (sheetStack) {
-        sheetStack.goBack();
-        return;
-      }
-    }
-    router.back();
+    if (!tag && params.key) mailbox.setTag(params.key, saved, true);
+    setFinished(true);
   }
 
   return (

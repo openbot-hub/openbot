@@ -258,11 +258,11 @@ export function ComposeEditor({
 
   const drafts = access.drafts && source.editable;
   const saverRef = useRef<DraftSaver | null>(null);
-  if (saverRef.current === null && host) {
+  if (saverRef.current === null && host && drafts) {
     const saver = createDraftSaver(host, null, (next) => {
       if (mounted.current) setStatus(next);
     });
-    if (source.savedDraft && access.drafts) saver.adopt(source.savedDraft);
+    if (source.savedDraft) saver.adopt(source.savedDraft);
     saverRef.current = saver;
   }
 
@@ -319,7 +319,7 @@ export function ComposeEditor({
     (compose && (to.trim() !== "" || subject.trim() !== ""));
   const openedKey = useRef(contentKey);
   const changed = reopened || contentKey !== openedKey.current;
-  const unsaved = files.attached.length > 0 || files.busy || (typed && (!drafts || changed));
+  const unsaved = source.editable && (files.attached.length > 0 || files.busy || (typed && (!drafts || changed)));
   const [released, setReleased] = useState(false);
   const stopEditing = () => {
     leaving.current = true;

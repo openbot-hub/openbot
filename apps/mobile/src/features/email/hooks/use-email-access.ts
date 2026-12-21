@@ -49,7 +49,7 @@ function useEmailSettings(serverId: string) {
           queryKeys.emailOverview(scope, serverId),
           queryKeys.emailTemplates(scope, serverId),
           queryKeys.emailSignatureCards(scope, serverId),
-          ["email-compose-thread", ...scope, serverId],
+          queryKeys.emailComposeThread(scope, serverId),
         ])
           client.removeQueries({ queryKey });
       }

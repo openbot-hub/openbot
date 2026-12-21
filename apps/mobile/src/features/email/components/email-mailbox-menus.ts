@@ -164,7 +164,7 @@ export function runTagAction(
   { mailbox, serverId }: { mailbox: EmailMailbox; serverId: string },
 ): void {
   if (id === "rename") openTagPage(serverId, { tagId: tag.id });
-  else if (id.startsWith("color:")) mailbox.updateTag(tag.id, { hue: Number(id.slice("color:".length)) });
+  else if (id.startsWith("color:")) void mailbox.updateTag(tag.id, { hue: Number(id.slice("color:".length)) });
   else if (id === "up" || id === "down") {
     const ids = sortedTags(mailbox.store.getState().overview).map((entry) => entry.id);
     const index = ids.indexOf(tag.id) + (id === "up" ? -1 : 1);

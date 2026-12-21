@@ -12,7 +12,6 @@ import Animated, {
   FadeOutUp,
   interpolate,
   interpolateColor,
-  runOnJS,
   useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
@@ -277,7 +276,7 @@ function FlyingEnvelope({ flight, origin, to }: { flight: EmailSendFlight; origi
   useEffect(() => {
     progress.set(
       withTiming(1, { duration: FLIGHT_MS, easing: FLIGHT_EASING }, (finished) => {
-        if (finished) runOnJS(landFlight)(flight.id);
+        if (finished) scheduleOnRN(landFlight, flight.id);
       }),
     );
   }, [flight.id, progress]);

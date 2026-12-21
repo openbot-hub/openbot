@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import { Typography } from "heroui-native";
 import { useEffect } from "react";
 import { View } from "react-native";
@@ -32,8 +32,11 @@ export function FormHint({ text }: { text: string | null }) {
   ) : null;
 }
 
-export function useBackWhenFinished(finished: boolean): void {
+export function useBackWhenFinished(finished: boolean, closeSheet = false): void {
+  const parent = useNavigation().getParent();
   useEffect(() => {
-    if (finished) router.back();
-  }, [finished]);
+    if (!finished) return;
+    if (closeSheet && parent) parent.goBack();
+    else router.back();
+  }, [finished, closeSheet, parent]);
 }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "playwright-core";
 import {
@@ -7,11 +7,10 @@ import {
   preparedEmailReaderDocument,
   showEmailPictures,
 } from "../apps/mobile/src/features/email/components/email-reader-document";
-import { readerScriptModule } from "./build-mobile-email-reader";
+import { checkReaderScript } from "./build-mobile-email-reader";
 
 const root = resolve(import.meta.dirname, "..");
 const out = resolve(root, ".openbot-build/mobile-email-reader");
-const script = resolve(root, "apps/mobile/src/features/email/components/email-reader-script.generated.ts");
 const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const site = "https://example.invalid";
 const link = `${site}/survey/${"ab".repeat(300)}`;
@@ -38,7 +37,7 @@ declare global {
 }
 
 await mkdir(out, { recursive: true });
-assert.equal(await readFile(script, "utf8"), await readerScriptModule());
+await checkReaderScript();
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 320, height: 640 }, isMobile: true });

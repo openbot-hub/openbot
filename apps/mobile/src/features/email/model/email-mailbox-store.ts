@@ -14,12 +14,12 @@ import {
   type EmailThreadSummary,
 } from "@openbot/contracts/ipc";
 import { createStore, type StoreApi } from "zustand/vanilla";
+import { EMAIL_ERROR_KEYS } from "@/features/email/accounts/email-account-text";
 import type { MobileEmailHost } from "@/features/email/api/email-host";
 import { subscribeEmailEvents } from "@/features/email/model/email-events";
 import { currentText } from "@/shared/lib/text";
 import {
   accountById,
-  EMAIL_ERROR_KEYS,
   type EmailFilter,
   type EmailListItem,
   type EmailPlace,
@@ -170,12 +170,12 @@ export interface EmailMailbox {
   archive: (key: string) => void;
   fileSender: (accountId: string, address: string, folderPath: string | null) => void;
   createFolder: (accountId: string, parentPath: string | null, name: string) => Promise<string | null>;
-  renameFolder: (accountId: string, path: string, name: string) => void;
+  renameFolder: (accountId: string, path: string, name: string) => Promise<string | null>;
   deleteFolder: (accountId: string, path: string) => void;
   setFolderIcon: (accountId: string, path: string, icon: string | null) => void;
   markFolderRead: (accountId: string, path: string) => void;
   createTag: (name: string, hue: number) => Promise<string | null>;
-  updateTag: (tagId: string, change: { name?: string; hue?: number }) => void;
+  updateTag: (tagId: string, change: { name?: string; hue?: number }) => Promise<string | null>;
   deleteTag: (tagId: string) => void;
   reorderTags: (tagIds: string[]) => void;
   reorderFolders: (accountId: string, paths: string[]) => void;
@@ -1325,17 +1325,17 @@ function createMailbox(serverId: string): EmailMailbox {
       const result = await changeSetting({ kind: "folder-create", accountId, parentPath, name });
       return result?.ok ? result.id : null;
     },
-    renameFolder(accountId, path, name) {
-      void changeOverview({ kind: "folder-rename", accountId, path, name }, (overview) =>
+    async renameFolder(accountId, path, name) {
+      const result = await changeOverview({ kind: "folder-rename", accountId, path, name }, (overview) =>
         editFolder(overview, accountId, path, (folder) => {
           folder.name = name;
         }),
-      ).then((result) => {
-        if (!result?.ok) return;
-        const place = get().place;
-        if (place.kind === "folder" && place.accountId === accountId && place.path === path && result.id !== null)
-          setPlace({ kind: "folder", accountId, path: result.id });
-      });
+      );
+      if (!result?.ok) return null;
+      const place = get().place;
+      if (place.kind === "folder" && place.accountId === accountId && place.path === path && result.id !== null)
+        setPlace({ kind: "folder", accountId, path: result.id });
+      return result.id ?? path;
     },
     deleteFolder(accountId, path) {
       const name = folderName(accountId, path);
@@ -1380,8 +1380,8 @@ function createMailbox(serverId: string): EmailMailbox {
       const result = await changeSetting({ kind: "tag-create", name, hue });
       return result?.ok ? result.id : null;
     },
-    updateTag(tagId, change) {
-      void changeOverview(
+    async updateTag(tagId, change) {
+      const result = await changeOverview(
         {
           kind: "tag-update",
           tagId,
@@ -1394,6 +1394,7 @@ function createMailbox(serverId: string): EmailMailbox {
             if (change.hue !== undefined) tag.hue = change.hue;
           }),
       );
+      return result?.ok ? tagId : null;
     },
     deleteTag(tagId) {
       const name = get().overview?.tags.find((tag) => tag.id === tagId)?.name ?? "";
