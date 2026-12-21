@@ -370,6 +370,13 @@ function terminalToolRefusal(namespace: string, name: string, content: CallToolR
     return false;
   }
 }
+
+function bridgedTerminalChannelTool(direct: string): CallToolResult {
+  return {
+    content: [{ type: "text", text: `Call ${direct} directly with the same arguments, not through tool_call.` }],
+    isError: true,
+  };
+}
 function withClaudeClientLabels(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return {
     ...environment,
@@ -4280,8 +4287,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   });
 
   #createOpenBotServers(threadId: string, channelTools: boolean) {
-    const call = (namespace: string, name: string, args: unknown) =>
-      runCauseEffect(this.#callDynamicTool(threadId, namespace, name, args));
+    const call = (namespace: string, name: string, args: unknown) => {
+      const direct = channelTools && name === "tool_call" ? claudeBridgedToolName(`mcp__openbot__${name}`, args) : "";
+      return CLAUDE_TERMINAL_CHANNEL_TOOLS.includes(direct)
+        ? Promise.resolve(bridgedTerminalChannelTool(direct))
+        : runCauseEffect(this.#callDynamicTool(threadId, namespace, name, args));
+    };
     return {
       openbot: createSdkMcpServer({
         name: "openbot",
