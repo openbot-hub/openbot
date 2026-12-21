@@ -51,7 +51,7 @@ import { type Zippable, zip } from "fflate";
 import type { AgentService } from "../../backend/agent-service";
 import { causeHelpers, runCauseEffect } from "../../backend/effect-boundary";
 import type { MailboxStore } from "../../backend/mailbox-store";
-import { withoutLocationSuffix } from "../../backend/workspace-paths";
+import { decodePath, withoutLocationSuffix } from "../../backend/workspace-paths";
 import { openWithXdg } from "../external-link-opener";
 import { filePreviewFromBytes, localFilePreview, mimeTypeForName } from "../file-preview";
 import { filePreviewPages } from "../file-preview-pages";
@@ -171,12 +171,12 @@ export function attachmentIpcHandlers({
   async function deliverRemoteFile(
     directory: string,
     cacheKey: string,
-    remotePath: string,
+    hostPath: string,
     download: () => Promise<{ name: string; bytes: Uint8Array }>,
     action: FileAction | undefined,
   ) {
     if (action === "download") {
-      const suggestedName = safeFileName(withoutLocationSuffix(remotePath)) || "file";
+      const suggestedName = safeFileName(withoutLocationSuffix(hostPath)) || "file";
       const filePath = await chooseSavePath(getMainWindow(), translate, suggestedName);
       if (filePath) await saveDownloadTo(filePath, async () => (await download()).bytes);
       return;
@@ -344,7 +344,7 @@ export function attachmentIpcHandlers({
           await deliverRemoteFile(
             "remote-workspace-files",
             key,
-            parsed.path,
+            decodePath(parsed.path.trim()),
             () => runCauseEffect(remoteServers.downloadWorkspaceFile(parsed.agentId, parsed.path, serverId)),
             parsed.action,
           );
@@ -553,29 +553,47 @@ function safeFileName(name: string): string {
   );
 }
 
-const pendingSavePaths = new Map<string, symbol>();
+interface PendingSave {
+  claims: symbol[];
+  reservedEmptyFile: boolean;
+}
+
+const pendingSaves = new Map<string, PendingSave>();
+
+const isEmptyFile = (filePath: string) =>
+  stat(filePath).then(
+    (stats) => stats.isFile() && stats.size === 0,
+    () => false,
+  );
 
 async function saveDownloadTo(filePath: string, download: () => Promise<Uint8Array | null>): Promise<void> {
   const claim = Symbol(filePath);
-  pendingSavePaths.set(filePath, claim);
-  const stillClaimed = () => pendingSavePaths.get(filePath) === claim;
-  const reservedEmptyFile = await writeFile(filePath, new Uint8Array(), { mode: 0o600, flag: "wx" }).then(
-    () => true,
-    () => false,
-  );
-  const releaseReservation = async () => {
-    if (reservedEmptyFile && stillClaimed()) await rm(filePath, { force: true });
-  };
-  try {
-    const bytes = await download().catch(async (error: unknown) => {
-      await releaseReservation();
-      throw error;
-    });
-    if (!bytes) await releaseReservation();
-    else if (stillClaimed()) await writeFile(filePath, bytes, { mode: 0o600 });
-  } finally {
-    if (stillClaimed()) pendingSavePaths.delete(filePath);
+  const pending = pendingSaves.get(filePath) ?? { claims: [], reservedEmptyFile: false };
+  pendingSaves.set(filePath, pending);
+  pending.claims.push(claim);
+  if (pending.claims.length === 1) {
+    pending.reservedEmptyFile = await writeFile(filePath, new Uint8Array(), { mode: 0o600, flag: "wx" }).then(
+      () => true,
+      () => false,
+    );
   }
+  const settle = async (bytes: Uint8Array | null) => {
+    const chosenLast = pending.claims.at(-1) === claim;
+    pending.claims = chosenLast && bytes ? [] : pending.claims.filter((other) => other !== claim);
+    if (pending.claims.length === 0 && pendingSaves.get(filePath) === pending) pendingSaves.delete(filePath);
+    if (chosenLast && bytes) {
+      await writeFile(filePath, bytes, { mode: 0o600 });
+      return;
+    }
+    if (pending.claims.length === 0 && pending.reservedEmptyFile && (await isEmptyFile(filePath))) {
+      await rm(filePath, { force: true });
+    }
+  };
+  const bytes = await download().catch(async (error: unknown) => {
+    await settle(null);
+    throw error;
+  });
+  await settle(bytes);
 }
 
 const SAVE_NAME_ATTEMPTS = 1000;

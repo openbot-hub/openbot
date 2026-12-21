@@ -85,7 +85,7 @@ export function isWithin(root: string, candidate: string): boolean {
   return first !== "..";
 }
 
-function decodePath(value: string): string {
+export function decodePath(value: string): string {
   try {
     return decodeURIComponent(value);
   } catch {
