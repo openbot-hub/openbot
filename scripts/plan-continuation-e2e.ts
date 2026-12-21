@@ -799,6 +799,7 @@ try {
     );
     assert.equal(await settled(offerId), "completed");
     assert.equal(turnsSince(offered).length, 2, "A closing offer with open steps still continues.");
+    await runCauseEffect(current.service.deleteAgent(agent.id));
     return { handoffs: handoffs.length + 1 };
   });
 
