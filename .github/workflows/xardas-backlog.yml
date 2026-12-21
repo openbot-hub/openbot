@@ -23,7 +23,7 @@ jobs:
   backlog:
     if: vars.XARDAS_HOME != ''
     runs-on: [xardas]
-    timeout-minutes: 4320
+    timeout-minutes: 1380
     concurrency: xardas-backlog
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
