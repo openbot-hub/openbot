@@ -17,6 +17,7 @@ import {
 } from "@/features/email/components/email-bottom-bar";
 import { EmailPlaceTitle } from "@/features/email/components/email-large-title";
 import { EmailFilterChips, EmailSearchField } from "@/features/email/components/email-list-header";
+import { EmailInboxPreview } from "@/features/email/components/email-message-body";
 import { EmailRefreshCaption, EmailRefreshEnvelope } from "@/features/email/components/email-refresh";
 import { EmailSendFlightLayer, EmailSendLine, useMailboxNotice } from "@/features/email/components/email-send-line";
 import { EmailStatusNote } from "@/features/email/components/email-status-note";
@@ -347,6 +348,11 @@ export function EmailMailboxScreen() {
   return (
     <View className="flex-1 bg-sheet">
       <Stack.Screen options={{ headerTitle: notice.headerTitle }} />
+      <EmailInboxPreview
+        mailbox={mailbox}
+        serverId={serverId}
+        first={atTop && !loading && !filtered && place.kind === "inbox" ? shownThreads[0] : undefined}
+      />
       {isIOS && ready ? (
         <Stack.SearchBar
           ref={searchBar}

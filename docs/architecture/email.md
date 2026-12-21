@@ -475,15 +475,24 @@ their client sees.
   bytes up to `EMAIL_LIMITS.inlinePictureBytes` (5 MB) and shows them as `data:` URLs.
   Desktop and web keep the newest 60 pictures. Mobile keeps pictures only while the message is open.
   Without the capability the message shows with no inline pictures.
-- On mobile, only expanded messages load the HTML reader. The reader fits the message to the
+- On mobile, the reader fits the message to the
   available width and reports its height to the thread. The app includes the reader script, so
-  opening a message does not require a separate script download. A tap starts the thread request
-  during navigation. The phone keeps up to 40 threads in memory per mailbox. It uses matching
+  opening a message does not require a separate script download. At the top of the unfiltered
+  Inbox, the phone can fetch the first row after 350 ms if it has only one message. This does
+  not mark it as read. A tap shares that request or starts a fetch during navigation.
+  The phone keeps up to 40 threads in memory per mailbox. It uses matching
   message references for five minutes and checks older threads in the background. Server changes
   can refresh an open thread sooner.
   The phone can reuse the cleaned document and height while it has the message in memory. It
   saves only the version with remote pictures blocked. It shows a placeholder after 400 ms and
   uses the plain text alternative only if the formatted message is empty or the reader fails.
+  On iOS, the phone also keeps a preview of the formatted body in memory while the mailbox
+  is open. It can prepare the first Inbox preview in the background. Other messages use
+  the reader only when expanded. The preview covers the time until the live reader paints.
+  It excludes messages with inline attachments and never includes pictures loaded with
+  Show pictures. The limit is 3 million pixels per preview and 6 million pixels in total.
+  A memory warning clears the previews. Android only reuses message data and the cleaned
+  document because the Android Skia view capture skips the WebView content.
   After changes to the shared HTML cleaner or `email-reader-page.ts`, run
   `bun scripts/build-mobile-email-reader.ts` to update the script in the app.
 - In plain text messages, `http` and `https` URLs are links.

@@ -159,7 +159,7 @@ export interface EmailMailbox {
   refresh: () => Promise<EmailRefreshResult>;
   retry: () => void;
   cachedMessages: (target: EmailListItem) => EmailMessage[] | undefined;
-  prefetchThread: (target: EmailListItem) => void;
+  prefetchThread: (target: EmailListItem) => Promise<EmailMessage[] | undefined> | undefined;
   openThread: (key: string) => () => void;
   reloadThread: (key: string) => void;
   item: (key: string) => EmailListItem | undefined;
@@ -973,13 +973,12 @@ function createMailbox(serverId: string): EmailMailbox {
     return cached && cached.refs === refsId(target.refs) ? cached : undefined;
   }
 
-  function prefetchThread(target: EmailListItem): boolean {
+  function prefetchThread(target: EmailListItem) {
     const host = link.host;
-    if (!host) return false;
+    if (!host) return;
     const cached = cachedThread(target);
-    if (cached && Date.now() - cached.at < THREAD_FRESH_MS) return false;
-    void fetchThread(host, target).catch(() => undefined);
-    return true;
+    if (cached && Date.now() - cached.at < THREAD_FRESH_MS) return;
+    return fetchThread(host, target).catch(() => undefined);
   }
 
   function prefetchNeighbors(key: string): void {

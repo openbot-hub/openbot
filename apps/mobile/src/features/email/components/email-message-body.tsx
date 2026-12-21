@@ -8,24 +8,27 @@ import {
 } from "@openbot/contracts/ipc";
 import { base64ToBytes } from "@openbot/team-client/base64";
 import * as Linking from "expo-linking";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { Skeleton, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { usePictureUri } from "@/features/email/accounts/email-pictures";
 import { designPicture } from "@/features/email/accounts/email-template-preview";
 import type { MobileEmailHost } from "@/features/email/api/email-host";
 import { EmailStatusNote } from "@/features/email/components/email-status-note";
 import { validAddresses } from "@/features/email/compose/model/compose-text";
-import { keyedParagraphs } from "@/features/email/model/email-model";
-import { isAndroid } from "@/shared/lib/platform";
+import type { EmailMailbox } from "@/features/email/model/email-mailbox-store";
+import { type EmailListItem, keyedParagraphs } from "@/features/email/model/email-model";
+import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { lineDirectionStyle } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
 import { Image } from "@/shared/ui/icons";
 import { emailReaderDocument, preparedEmailReaderDocument, showEmailPictures } from "./email-reader-document";
+import { EmailReaderPreview, useEmailPreviewLifetime, useEmailReaderPreview } from "./email-reader-preview";
 
 interface ReaderSize {
   height: number;
@@ -33,12 +36,15 @@ interface ReaderSize {
 }
 
 interface PreparedReader {
+  previewKey: symbol;
   source: string;
   title: string;
   html: string;
   size: ReaderSize | undefined;
 }
 
+const INBOX_PREVIEW_DELAY_MS = 350;
+const INBOX_PREVIEW_HEIGHT = 680;
 const preparedReaders = new WeakMap<EmailMessage, PreparedReader>();
 
 export function EmailBodyPending() {
@@ -109,7 +115,15 @@ interface ReaderMessage extends EmailReaderAccount {
   message: EmailMessage;
 }
 
-function FormattedBody({ message, source, serverId, accountId, host, files }: ReaderMessage & { source: string }) {
+function FormattedBody({
+  message,
+  source,
+  serverId,
+  accountId,
+  host,
+  files,
+  onPreview,
+}: ReaderMessage & { source: string; onPreview?: () => void }) {
   const { t } = useText();
   const muted = String(useThemeColor("muted"));
   const webView = useRef<WebView<object>>(null);
@@ -122,25 +136,40 @@ function FormattedBody({ message, source, serverId, accountId, host, files }: Re
     if (current && current.source === message.html && current.title === title) preparedReaders.set(message, current);
   }, [message, title]);
   const prepare = source === message.html;
-  const readerSource = useMemo(
-    () => ({ html: cached?.html ?? emailReaderDocument(source, title, prepare), baseUrl: "about:blank" }),
+  const { readerSource, previewKey } = useMemo(
+    () => ({
+      readerSource: { html: cached?.html ?? emailReaderDocument(source, title, prepare), baseUrl: "about:blank" },
+      previewKey: cached?.previewKey ?? Symbol(),
+    }),
     [cached, source, title, prepare],
   );
   const lastSize = useRef<ReaderSize | undefined>(undefined);
   const [size, setSize] = useState<ReaderSize>();
   const layout = size ?? cached?.size;
-  const [showPictures, setShowPictures] = useState(false);
+  const [picturesFor, setPicturesFor] = useState<string>();
+  const showPictures = picturesFor === source;
   const [failed, setFailed] = useState(false);
+  const readerHeight = onPreview && size ? Math.min(size.height, INBOX_PREVIEW_HEIGHT) : size?.height;
+  const { view, preview } = useEmailReaderPreview(
+    previewKey,
+    readerHeight,
+    prepare && !showPictures && !failed && !message.inline?.length,
+    onPreview,
+  );
+  useEffect(() => {
+    if (showPictures) webView.current?.injectJavaScript(showEmailPictures(source));
+  }, [showPictures, source]);
   const fallback = useCallback(() => {
     prepared.current = undefined;
     preparedReaders.delete(message);
     setFailed(true);
-  }, [message]);
+    onPreview?.();
+  }, [message, onPreview]);
   useEffect(() => {
-    if (size || failed) return;
+    if ((size && !onPreview) || failed) return;
     const timer = setTimeout(fallback, 15_000);
     return () => clearTimeout(timer);
-  }, [size, failed, fallback]);
+  }, [size, failed, fallback, onPreview]);
 
   const fallbackText = failed || size?.height === 0 ? message.text.trim() : "";
   const canShowText =
@@ -180,12 +209,12 @@ function FormattedBody({ message, source, serverId, accountId, host, files }: Re
       if (!prepare || showPictures) return;
       const html = preparedEmailReaderDocument(data, title);
       if (html) {
-        prepared.current = { source, title, html, size: lastSize.current };
+        prepared.current = { source, title, html, size: lastSize.current, previewKey };
         preparedReaders.set(message, prepared.current);
       }
       return;
     }
-    if (data.startsWith("link:")) return onLink(data.slice(5));
+    if (data.startsWith("link:")) return onPreview ? undefined : onLink(data.slice(5));
     if (data.startsWith("inline:")) {
       const id = data.slice(7);
       void onInline(id).then((uri) => {
@@ -200,6 +229,7 @@ function FormattedBody({ message, source, serverId, accountId, host, files }: Re
     const height = Number(match[1]);
     const remote = match[2] === "1";
     if (height < 0 || height > 100_000) return fallback();
+    if (onPreview && !height) return onPreview();
     const next = { height, remote };
     if (!showPictures && height > 0) {
       lastSize.current = next;
@@ -218,10 +248,7 @@ function FormattedBody({ message, source, serverId, accountId, host, files }: Re
           accessibilityRole="button"
           disabled={!size}
           className="flex-row items-center gap-1.5 self-start rounded-full bg-control px-3 py-2"
-          onPress={() => {
-            webView.current?.injectJavaScript(showEmailPictures(source));
-            setShowPictures(true);
-          }}
+          onPress={() => setPicturesFor(source)}
         >
           <Image size={16} color={muted} />
           <Typography.Paragraph className="font-medium text-muted" style={typeScale.caption}>
@@ -231,8 +258,10 @@ function FormattedBody({ message, source, serverId, accountId, host, files }: Re
       ) : null}
       {showText && canShowText ? <PlainBody text={message.text} /> : null}
       <View
+        ref={view}
+        collapsable={false}
         className="justify-center overflow-hidden rounded-xl"
-        style={{ height: showText ? 1 : (layout?.height ?? 80) }}
+        style={{ height: showText ? 1 : (readerHeight ?? layout?.height ?? 80) }}
       >
         <WebView
           ref={webView}
@@ -256,7 +285,8 @@ function FormattedBody({ message, source, serverId, accountId, host, files }: Re
           onRenderProcessGone={fallback}
           onContentProcessDidTerminate={fallback}
         />
-        {!layout ? (
+        {preview ? <EmailReaderPreview {...preview} /> : null}
+        {!layout && !onPreview ? (
           <View className="absolute inset-0">
             <EmailBodyPending />
           </View>
@@ -291,3 +321,55 @@ export const EmailMessageBody = memo(function EmailMessageBody(reader: ReaderMes
   if (message.template) return <TemplateBody {...reader} template={message.template} />;
   return <PlainBody text={message.text} />;
 });
+
+export function EmailInboxPreview({
+  mailbox,
+  serverId,
+  first,
+}: {
+  mailbox: EmailMailbox;
+  serverId: string;
+  first: EmailListItem | undefined;
+}) {
+  useEmailPreviewLifetime();
+  const focused = useIsFocused();
+  const insets = useSafeAreaInsets();
+  const [message, setMessage] = useState<EmailMessage>();
+  const finish = useCallback(() => setMessage(undefined), []);
+  useEffect(() => {
+    if (!focused || !first || first.refs.length !== 1 || mailbox.cachedMessages(first)) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      const messages = await mailbox.prefetchThread(first);
+      const candidate = messages?.[0];
+      if (!active || !isIOS || !candidate?.html || candidate.inline?.length || candidate.draft) return;
+      if (mailbox.cachedMessages(first) === messages) setMessage(candidate);
+    }, INBOX_PREVIEW_DELAY_MS);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      finish();
+    };
+  }, [focused, first, mailbox, finish]);
+  if (!focused || !first || !message?.html || mailbox.cachedMessages(first)?.[0] !== message) return null;
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      className="absolute top-0 mx-4 px-3.5 opacity-0"
+      style={{ left: insets.left, right: insets.right }}
+    >
+      <FormattedBody
+        message={message}
+        source={message.html}
+        serverId={serverId}
+        accountId={first.accountId}
+        files={false}
+        templates={false}
+        host={null}
+        onPreview={finish}
+      />
+    </View>
+  );
+}

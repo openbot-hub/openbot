@@ -21,6 +21,8 @@
 - Formatted mail opens faster and keeps its layout, links and embedded pictures.
   The app reuses recently opened messages in memory and no longer shows a plain text copy
   while the formatted message loads.
+  The Inbox prepares the first message in advance. On iPhone, a preview can show the
+  formatted message while the reader starts.
   Tap Show pictures to load external pictures for that message.
 - Sent now shows the recipient's name or email address and picture. It used to show your own.
   Update the server to see recipients.
