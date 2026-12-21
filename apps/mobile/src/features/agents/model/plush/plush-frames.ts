@@ -49,19 +49,13 @@ export interface PlushGeometry {
   state: PlushState;
 }
 
-export function plushGeometry(
-  seed: string,
-  mood: AvatarMood = "idle",
-  thinkingDots = true,
-  size?: number,
-): PlushGeometry {
+export function plushGeometry(seed: string, mood: AvatarMood = "idle"): PlushGeometry {
   const profile = bloubAvatarProfile(seed, null);
-  const { state, expression } = plushMood(mood, thinkingDots);
-  const face = plushFace(state, expression ?? profile.expression, size);
+  const { state, expression } = plushMood(mood);
+  const face = plushFace(state, expression ?? profile.expression);
   const silhouette = SHAPE_BY_ID.get(profile.shape);
   if (!silhouette) throw new Error("The plush avatar shape is unknown.");
-  const key = `${profile.shape}:${face.id}:${state}:${face.eyes[0].w}`;
-  return { key, shape: profile.shape, radii: silhouette.radii, face, state };
+  return { key: `${profile.shape}:${face.id}:${state}`, shape: profile.shape, radii: silhouette.radii, face, state };
 }
 
 export interface PlushFrame {
@@ -117,7 +111,7 @@ function* loopFrames(geometry: PlushGeometry): Generator<[PlushFrame, FrameSourc
 }
 
 const MAX_CACHED_REST_FRAMES = 128;
-const restFrames = new Map<string, { frame: PlushFrame; source: FrameSource; still: PlushSequence }>();
+const restFrames = new Map<string, { frame: PlushFrame; source: FrameSource }>();
 
 function rest(geometry: PlushGeometry) {
   const cached = restFrames.get(geometry.key);
@@ -126,9 +120,8 @@ function rest(geometry: PlushGeometry) {
   if (!frame || !source) throw new Error("The plush avatar has no frame.");
   const oldest = restFrames.keys().next().value;
   if (restFrames.size >= MAX_CACHED_REST_FRAMES && oldest !== undefined) restFrames.delete(oldest);
-  const entry = { frame, source, still: { frames: [frame], sources: [source] } };
-  restFrames.set(geometry.key, entry);
-  return entry;
+  restFrames.set(geometry.key, { frame, source });
+  return { frame, source };
 }
 
 export function plushRestFrame(geometry: PlushGeometry): PlushFrame {
@@ -207,7 +200,7 @@ function prepareFrames(source: Generator<[PlushFrame, FrameSource]>, onReady: Re
   return () => cancel();
 }
 
-const MAX_CACHED_LOOPS = 32;
+const MAX_CACHED_LOOPS = 8;
 const loops = new Map<string, PlushSequence>();
 const pending = new Map<string, { listeners: Set<Ready>; cancel: () => void }>();
 
@@ -245,9 +238,6 @@ export function preparePlushLoop(geometry: PlushGeometry, onReady: Ready, schedu
   };
 }
 
-const MAX_CACHED_REST_TRANSITIONS = 64;
-const restTransitions = new Map<string, PlushSequence>();
-
 export function preparePlushTransition(
   from: PlushGeometry,
   to: PlushGeometry,
@@ -256,27 +246,11 @@ export function preparePlushTransition(
   onReady: Ready,
   schedule: Schedule = scheduleIdle,
 ) {
-  const resting = rest(from).source;
-  const source = shown.sources[index] ?? resting;
-  if (source !== resting) return prepareFrames(transitionFrames(from, to, source), onReady, schedule);
-  const key = `${from.key}>${to.key}`;
-  const cached = restTransitions.get(key);
-  if (cached) {
-    onReady(cached);
-    return () => {};
-  }
-  return prepareFrames(
-    transitionFrames(from, to, source),
-    (sequence) => {
-      const oldest = restTransitions.keys().next().value;
-      if (restTransitions.size >= MAX_CACHED_REST_TRANSITIONS && oldest !== undefined) restTransitions.delete(oldest);
-      restTransitions.set(key, sequence);
-      onReady(sequence);
-    },
-    schedule,
-  );
+  const source = shown.sources[index] ?? rest(from).source;
+  return prepareFrames(transitionFrames(from, to, source), onReady, schedule);
 }
 
 export function plushStillSequence(geometry: PlushGeometry): PlushSequence {
-  return rest(geometry).still;
+  const { frame, source } = rest(geometry);
+  return { frames: [frame], sources: [source] };
 }

@@ -1,8 +1,8 @@
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
+import Check from "lucide-react-native/icons/check";
 import { useEffect, useState } from "react";
 import { useCSSVariable, useUniwind } from "uniwind";
-import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { deviceUnlockName } from "@/features/app-lock/components/app-lock-overlay";
 import {
   checkDeviceUnlock,
@@ -15,8 +15,8 @@ import { appLockEnabled, LOCK_AFTER_OPTIONS_MS } from "@/features/app-lock/model
 import { type DeviceUnlockKind, deviceUnlockKind } from "@/features/app-lock/model/device-unlock";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsSwitch } from "@/features/settings/components/settings-controls";
+import { haptics } from "@/shared/lib/haptics";
 import { type MobileText, useText } from "@/shared/lib/text";
-import { Check } from "@/shared/ui/icons";
 
 function lockAfterLabel(ms: number, t: MobileText["t"]): string {
   if (ms === 0) return t("mobile.appLock.lockAfter.immediately");
@@ -33,6 +33,7 @@ export function AppLockSettingsScreen() {
   const config = useAppLock((state) => state.config);
   const enabled = appLockEnabled(config);
   const [kind, setKind] = useState<DeviceUnlockKind | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const method = deviceUnlockName(kind, t);
   const disabled = status !== "ready" || saving;
@@ -48,13 +49,18 @@ export function AppLockSettingsScreen() {
   }, []);
 
   async function change(action: () => Promise<string | null | undefined>) {
+    setError(null);
     setSaving(true);
     try {
       if (!(await confirmOwner())) return;
       const failure = await action();
-      if (failure) showFailureAlert(undefined, "settings", failure);
-    } catch (cause) {
-      showFailureAlert(cause, "settings", t("mobile.settings.saveFailed"));
+      if (failure) {
+        setError(failure);
+        void haptics.notification("error");
+      }
+    } catch {
+      setError(t("mobile.settings.saveFailed"));
+      void haptics.notification("error");
     } finally {
       setSaving(false);
     }
@@ -74,7 +80,9 @@ export function AppLockSettingsScreen() {
     <SettingsContent>
       <SettingsSection
         title={t("mobile.appLock.methods.title")}
-        footer={kind ? t("mobile.appLock.methods.footer", { method }) : t("mobile.appLock.methods.footerPinOnly")}
+        footer={
+          error ?? (kind ? t("mobile.appLock.methods.footer", { method }) : t("mobile.appLock.methods.footerPinOnly"))
+        }
       >
         <SettingsRow>
           <SettingsSwitch
@@ -130,7 +138,7 @@ export function AppLockSettingsScreen() {
               checked={config.lockAfterMs === ms}
               disabled={disabled}
               disclosure={false}
-              trailing={config.lockAfterMs === ms ? <Check size={18} color={accent} /> : null}
+              trailing={config.lockAfterMs === ms ? <Check size={18} color={accent} strokeWidth={2} /> : null}
               onPress={() => {
                 if (config.lockAfterMs === ms) return;
                 void change(async () => {

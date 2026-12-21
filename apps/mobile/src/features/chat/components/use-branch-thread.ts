@@ -69,6 +69,7 @@ export function useBranchThread({
           router.push({ pathname: "/task/[taskId]", params: { serverId, agentId, taskId: task.id } });
         else router.setParams<"/task/[taskId]">({ taskId: task.id });
       } catch (cause) {
+        void haptics.notification("error");
         const text = currentText();
         const title = text.t("mobile.chat.message.branchFailed");
         showFailureAlert(cause, "team", title, text.errorMessage(cause, title));

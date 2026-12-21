@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
+import Plus from "lucide-react-native/icons/plus";
 import { type ReactNode, useRef, useState } from "react";
-import { ScrollView, View, type ViewInstance } from "react-native";
+import { Pressable, ScrollView, View, type ViewInstance } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SettingsNote, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
@@ -10,11 +11,9 @@ import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-
 import { AndroidBlurTarget } from "@/shared/components/android-header-blur";
 import { GLASS_CAPSULE_HEIGHT } from "@/shared/components/glass-capsule";
 import { LargeTitle, LargeTitleBar, useLargeTitleScroll } from "@/shared/components/large-title";
-import { InlineAction, RetryLine } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
-import { Plus } from "@/shared/ui/icons";
 import { AgentCard, AppTile, FeaturedAgent, ListingRow } from "../components/marketplace-parts";
 import { MarketplaceSearchBar } from "../components/marketplace-search-bar";
 import {
@@ -74,12 +73,13 @@ export function MarketplaceScreen() {
 
   const loadFailed =
     server && catalog.failed ? (
-      <View className="px-5">
-        <RetryLine
-          message={t("mobile.marketplace.loadFailed")}
-          retrying={catalog.retrying}
-          onRetry={() => void catalog.refetch()}
-        />
+      <View className="items-center gap-3 px-6 py-4">
+        <Typography.Paragraph align="center" className="text-grouped-secondary">
+          {t("mobile.marketplace.loadFailed")}
+        </Typography.Paragraph>
+        <Button variant="secondary" onPress={() => void catalog.refetch()}>
+          <Button.Label>{t("common.tryAgain")}</Button.Label>
+        </Button>
       </View>
     ) : null;
   let content: ReactNode;
@@ -136,7 +136,7 @@ export function MarketplaceScreen() {
           showsVerticalScrollIndicator={false}
           onScroll={scroll.onScroll}
         >
-          <LargeTitle scroll={scroll} title={title} />
+          <LargeTitle scroll={scroll} title={title} caption={server?.name} />
           <View className="gap-7 pt-3">
             {loadFailed}
             {content}
@@ -161,14 +161,20 @@ export function MarketplaceScreen() {
 function SectionHeader({ title, onShowAll }: { title: string; onShowAll?: () => void }) {
   const { t } = useText();
   return (
-    <View className="flex-row items-center justify-between px-5">
+    <View className="flex-row items-baseline justify-between px-5">
       <Typography.Heading type="h4">{title}</Typography.Heading>
       {onShowAll ? (
-        <InlineAction
-          label={t("mobile.marketplace.overview.seeAll")}
+        <Pressable
+          accessibilityRole="button"
           accessibilityLabel={t("mobile.marketplace.overview.seeAllOf", { name: title })}
+          hitSlop={8}
+          style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}
           onPress={onShowAll}
-        />
+        >
+          <Typography.Paragraph className="text-accent-text" style={typeScale.preview}>
+            {t("mobile.marketplace.overview.seeAll")}
+          </Typography.Paragraph>
+        </Pressable>
       ) : null}
     </View>
   );
@@ -277,7 +283,7 @@ function FilteredList({
   return (
     <View className="gap-3 px-4">
       {parts.length > 0 ? (
-        <View className="flex-row items-center justify-between px-1">
+        <View className="flex-row items-baseline justify-between px-1">
           <Typography.Paragraph
             numberOfLines={1}
             className="min-w-0 flex-1 text-grouped-secondary"
@@ -285,7 +291,11 @@ function FilteredList({
           >
             {parts.join(" · ")}
           </Typography.Paragraph>
-          <InlineAction label={t("mobile.marketplace.filter.clear")} onPress={onClear} />
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={onClear}>
+            <Typography.Paragraph className="text-accent-text" style={typeScale.preview}>
+              {t("mobile.marketplace.filter.clear")}
+            </Typography.Paragraph>
+          </Pressable>
         </View>
       ) : null}
       {filter.kind === "app" && onAddCustom ? (
@@ -312,13 +322,8 @@ function FilteredList({
       ) : (
         <SettingsNote>{t("mobile.marketplace.empty")}</SettingsNote>
       )}
-      {more.loadMoreFailed ? (
-        <RetryLine
-          message={t("mobile.marketplace.loadFailed")}
-          retrying={more.loadingMore}
-          onRetry={() => void more.loadMore()}
-        />
-      ) : more.hasMore ? (
+      {more.loadMoreFailed ? <SettingsNote>{t("mobile.marketplace.loadFailed")}</SettingsNote> : null}
+      {more.hasMore ? (
         <Button
           variant="secondary"
           className="self-center"

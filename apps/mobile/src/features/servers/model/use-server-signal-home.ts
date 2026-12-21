@@ -13,12 +13,9 @@ import { queryKeys } from "@/features/workspace/model/query-keys";
 const SIGNAL_HOME_PLACES: Readonly<Record<string, MobileTextKey>> = {
   a: "mobile.server.settings.signalHomePlaceHelsinki1",
   b: "mobile.server.settings.signalHomePlaceHelsinki2",
-  us: "mobile.server.settings.signalHomePlaceSanJose1",
+  us: "mobile.server.settings.signalHomePlaceSanJose",
   au: "mobile.server.settings.signalHomePlaceSydney",
   sg: "mobile.server.settings.signalHomePlaceSingapore",
-  sfo: "mobile.server.settings.signalHomePlaceSanJose2",
-  jp: "mobile.server.settings.signalHomePlaceTokyo",
-  br: "mobile.server.settings.signalHomePlaceSaoPaulo",
 };
 
 export function signalHomePlaceKey(id: string): MobileTextKey | undefined {

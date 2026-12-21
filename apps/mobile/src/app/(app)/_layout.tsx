@@ -1,7 +1,6 @@
 import type { AgentTasksSnapshot } from "@openbot/contracts/ipc";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, useGlobalSearchParams, useSegments } from "expo-router";
-import { type NavigationState, useNavigationState } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useThemeColor } from "heroui-native/hooks";
 import { type PropsWithChildren, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
@@ -10,17 +9,12 @@ import { useCSSVariable } from "uniwind";
 import { ChatListPaneProvider } from "@/features/agents/components/chat-list-pane-context";
 import { ConnectedScreen } from "@/features/agents/screens/connected-screen";
 import { whenUnlocked } from "@/features/app-lock/model/app-lock";
-import { ExtensionSignInOpener } from "@/features/auth/components/extension-sign-in-opener";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { AudioWaveformHost } from "@/features/chat/components/audio-waveform-host";
 import { MermaidRendererHost } from "@/features/chat/components/mermaid-renderer-host";
 import { OutboxProvider } from "@/features/chat/context/outbox-context";
 import { QueuedMessagesProvider } from "@/features/chat/context/queued-messages-context";
-import {
-  requestComposerAction,
-  requestComposerFocus,
-  requestComposerText,
-} from "@/features/chat/model/composer-requests";
+import { requestComposerText } from "@/features/chat/model/composer-requests";
 import { setLiveActivityNavigator } from "@/features/live-activity/model/live-activity-link";
 import { HomeOnboardingProvider, useHomeOnboarding } from "@/features/onboarding/context/home-onboarding-context";
 import type { NotificationTarget, WorkflowTarget } from "@/features/push-notifications/push-notifications-native.types";
@@ -28,20 +22,13 @@ import { useNotificationTaps } from "@/features/push-notifications/use-notificat
 import type { QuickActionTarget } from "@/features/quick-actions/model/quick-action-items";
 import { shareOpenBot } from "@/features/quick-actions/model/share-app";
 import { setQuickActionNavigator } from "@/features/quick-actions/quick-actions-native";
-import { chatPerfProbe } from "@/features/screen-metrics/chat-perf-probe";
-import { routinesPerfProbe } from "@/features/screen-metrics/routines-perf-probe";
 import { screenOpenProbe } from "@/features/screen-metrics/screen-open-probe";
 import { requestHomeSearch } from "@/features/search/model/home-search-request";
 import { AppDrawerShell, useAppDrawer } from "@/features/servers/components/app-drawer-shell";
-import { FollowUpSync } from "@/features/servers/model/use-follow-ups";
-import { useMcpSignInReturns } from "@/features/servers/model/use-mcp-sign-in-returns";
 import { watchAndroidShares } from "@/features/share/model/android-share-watch";
 import { setShareSheetOpener } from "@/features/share/model/share-sheet-opener";
 import type { ShortcutOpenTarget } from "@/features/shortcuts/model/shortcut-target";
-import { ShortcutVoiceCallStarter, startShortcutVoiceCall } from "@/features/shortcuts/shortcut-voice-call";
-import { logShortcutVoice, setShortcutNavigator } from "@/features/shortcuts/shortcuts-native";
-import { VoiceCallHost } from "@/features/voice/components/voice-call-host";
-import { setWidgetNavigator, type WidgetTarget } from "@/features/widgets/model/widget-links";
+import { setShortcutNavigator } from "@/features/shortcuts/shortcuts-native";
 import {
   MobileWorkspaceProvider,
   useMobileWorkspaceReader,
@@ -82,43 +69,6 @@ export const unstable_settings = {
   anchor: "connected",
 };
 
-const WORKSPACE_PAGES = new Set([
-  "server-routines/index",
-  "server-routines/agent-routine",
-  "server-routines/channel-routine",
-  "server-tasks",
-  "server-workflows/index",
-  "server-workflows/workflow",
-  "server-workflows/runs",
-  "server-workflows/run",
-  "server-workflows/versions",
-  "server-workflows/version",
-  "server-workflows/github-events",
-  "workflow-editor",
-  "server-usage/index",
-  "server-library",
-  "server-dashboard",
-  "server-marketplace/index",
-  "remote-desktop/[serverId]",
-  "browser/[agentId]",
-]);
-
-const CHAT_PAGES = new Set([
-  "connected",
-  "chat/[agentId]",
-  "side-question/[agentId]",
-  "task/[taskId]",
-  "channel/[channelId]",
-  "code-preview/[previewId]",
-  "image-gallery/[galleryId]",
-]);
-
-function shownWorkspacePage(state: NavigationState): string | null {
-  const pages = state.routes.find((route) => route.name === "(app)")?.state?.routes ?? [];
-  const topPage = pages.findLast((route) => WORKSPACE_PAGES.has(route.name) || CHAT_PAGES.has(route.name));
-  return topPage && WORKSPACE_PAGES.has(topPage.name) ? (topPage.key ?? topPage.name) : null;
-}
-
 type ShownScreen = { agentId: string; serverId: string | null; taskId: string | null } | null;
 
 function shownScreen(screen: string | undefined, agentId: unknown, serverId: unknown, taskId: unknown): ShownScreen {
@@ -145,8 +95,7 @@ function ShownScreenTracker({ onChange }: { onChange: (shown: ShownScreen) => vo
 
 function AuthenticatedStack() {
   const pushAnimation = useReducedMotion() ? "fade" : "slide_from_right";
-  const splitShown = useSplitLayout() !== null;
-  const columnAnimation = splitShown ? "fade" : pushAnimation;
+  const chatAnimation = useSplitLayout() ? "fade" : pushAnimation;
   const { t } = useText();
   const background = useThemeColor("background");
   const sheetBackground = String(useCSSVariable("--openbot-bg-sheet") ?? background);
@@ -155,23 +104,25 @@ function AuthenticatedStack() {
     headerBackVisible: false,
     scrollEdgeEffects: { top: "hidden" },
     title: "",
+    headerTitle: () => null,
   } as const;
   const largeTitlePage = {
-    animation: columnAnimation,
+    animation: pushAnimation,
     contentStyle: { backgroundColor: sheetBackground },
     headerTransparent: true,
     scrollEdgeEffects: { top: "hidden", bottom: "soft" },
     title: "",
+    headerTitle: () => null,
   } as const;
   const chatPage = {
-    animation: columnAnimation,
+    animation: chatAnimation,
     contentStyle: { backgroundColor: background },
     fullScreenGestureEnabled: true,
     gestureEnabled: true,
     ...nativeBarOptions,
   } as const;
   const routinePage = {
-    animation: columnAnimation,
+    animation: pushAnimation,
     contentStyle: { backgroundColor: sheetBackground },
     headerStyle: { backgroundColor: isIOS ? "transparent" : sheetBackground },
     headerBlurEffect: "none",
@@ -194,9 +145,6 @@ function AuthenticatedStack() {
   }, []);
   const workspace = useMobileWorkspaceReader();
   useEffect(() => screenOpenProbe?.readWorkspace(workspace), [workspace]);
-  useEffect(() => chatPerfProbe?.readWorkspace(workspace), [workspace]);
-  const probeQueryScope = useQueryScope();
-  useEffect(() => routinesPerfProbe?.readWorkspace(workspace, probeQueryScope), [workspace, probeQueryScope]);
   const showsAgent = useCallback(
     (agentId: string, serverId: string | null) => {
       const current = shown.current;
@@ -273,11 +221,6 @@ function AuthenticatedStack() {
         openFromOutside(target.agentId, target.draft?.serverId ?? null);
         return;
       }
-      if (target.screen === "voice") {
-        logShortcutVoice("Shortcut voice open reached the app");
-        whenUnlocked(() => startShortcutVoiceCall(target.agentId, target.serverId));
-        return;
-      }
       whenUnlocked(() => {
         closeDrawer();
         if (router.canDismiss()) router.dismissAll();
@@ -289,7 +232,6 @@ function AuthenticatedStack() {
   useEffect(() => setShortcutNavigator(openShortcutTarget), [openShortcutTarget]);
   useEffect(() => setShareSheetOpener(() => whenUnlocked(() => router.push("/share"))), []);
   useEffect(() => (isAndroid ? watchAndroidShares() : undefined), []);
-  useMcpSignInReturns();
   const queryClient = useQueryClient();
   const scope = useQueryScope();
   const queryScope = useRef(scope);
@@ -363,48 +305,6 @@ function AuthenticatedStack() {
     [targetSources, openFromOutside, showChat, showThread, showsChat, closeDrawer],
   );
   useEffect(() => setLiveActivityNavigator(openTarget), [openTarget]);
-  const openWidgetTarget = useCallback(
-    (target: WidgetTarget) => {
-      if (target.type === "routines") {
-        openQuickAction(target);
-        return;
-      }
-      if (target.type === "shortcutSettings") {
-        openShortcutTarget({ screen: "settings" });
-        return;
-      }
-      if (target.type === "customWidgets" || target.type === "refreshWidget") {
-        whenUnlocked(() => {
-          closeDrawer();
-          if (router.canDismiss()) router.dismissAll();
-          router.push("/settings/widgets");
-          if (target.type === "refreshWidget")
-            router.push({
-              pathname: "/settings/widget",
-              params: { serverId: target.serverId, widgetId: target.widgetId, refresh: "1" },
-            });
-        });
-        return;
-      }
-      const { agentId, serverId } = target;
-      if (target.type === "chat" && target.threadId) {
-        openTarget({ agentId, serverId, threadId: target.threadId });
-        return;
-      }
-      if (target.type === "compose") {
-        const { action } = target;
-        if (action === "voice") {
-          whenUnlocked(() => startShortcutVoiceCall(agentId, serverId));
-          return;
-        }
-        if (action === "ask") requestComposerFocus({ serverId, agentId });
-        else requestComposerAction({ serverId, agentId }, action);
-      }
-      openFromOutside(agentId, serverId);
-    },
-    [closeDrawer, openFromOutside, openQuickAction, openShortcutTarget, openTarget],
-  );
-  useEffect(() => setWidgetNavigator(openWidgetTarget), [openWidgetTarget]);
   const onScreen = useCallback(
     (target: NotificationTarget) => {
       const current = shown.current;
@@ -422,22 +322,11 @@ function AuthenticatedStack() {
       }),
     [closeDrawer],
   );
-  const openFollowUps = useCallback(
-    (serverId: string) =>
-      whenUnlocked(() => {
-        closeDrawer();
-        if (router.canDismiss()) router.dismissAll();
-        router.push({ pathname: "/settings/proactivity", params: { serverId } });
-      }),
-    [closeDrawer],
-  );
-  useNotificationTaps(openTarget, onScreen, openWorkflow, openFollowUps);
+  useNotificationTaps(openTarget, onScreen, openWorkflow);
 
   return (
     <>
       <ShownScreenTracker onChange={setShown} />
-      <ShortcutVoiceCallStarter openChat={openFromOutside} />
-      <ExtensionSignInOpener />
       <Stack
         screenOptions={(props) => ({
           ...androidBackOptions(props, { glass: true }),
@@ -449,7 +338,7 @@ function AuthenticatedStack() {
           ...(isAndroid && { sheetCornerRadius: 28 }),
         })}
       >
-        <Stack.Screen name="connected" options={{ animation: "fade", gestureEnabled: false, title: "" }} />
+        <Stack.Screen name="connected" options={{ animation: "fade", gestureEnabled: false, title: "", headerTitle: () => null }} />
         <Stack.Screen
           name="rate-app"
           options={{
@@ -486,7 +375,7 @@ function AuthenticatedStack() {
         <Stack.Screen
           name="browser/[agentId]"
           options={{
-            animation: columnAnimation,
+            animation: pushAnimation,
             contentStyle: { backgroundColor: background },
             fullScreenGestureEnabled: false,
             gestureEnabled: true,
@@ -497,7 +386,7 @@ function AuthenticatedStack() {
         <Stack.Screen
           name="remote-desktop/[serverId]"
           options={{
-            animation: columnAnimation,
+            animation: pushAnimation,
             contentStyle: { backgroundColor: background },
             fullScreenGestureEnabled: false,
             gestureEnabled: true,
@@ -531,13 +420,7 @@ function AuthenticatedStack() {
         <Stack.Screen name="section-form" listeners={refocusNameField} options={formSheet([0.85])} />
         <Stack.Screen name="library-folders" listeners={refocusNameField} options={formSheet([0.85])} />
         <Stack.Screen name="thread-rename" listeners={refocusNameField} options={formSheet([0.85])} />
-        <Stack.Screen
-          name="new-task"
-          options={{
-            ...formSheet(isAndroid ? [0.85] : [1]),
-            sheetInitialDetentIndex: "last",
-          }}
-        />
+        <Stack.Screen name="new-task" options={formSheet([0.85])} />
         <Stack.Screen name="add-server" options={formSheet([0.85])} />
         <Stack.Screen name="hosted-server" options={formSheet([0.85])} />
         <Stack.Screen name="hidden-chats" options={formSheet([0.85])} />
@@ -561,12 +444,10 @@ function AuthenticatedStack() {
             headerShown: false,
             scrollEdgeEffects: { top: "hidden", bottom: "soft" },
             presentation: "card",
-            ...(splitShown && { animation: "fade" }),
           }}
         />
         <Stack.Screen name="server-usage/index" options={largeTitlePage} />
         <Stack.Screen name="server-library" options={largeTitlePage} />
-        <Stack.Screen name="server-dashboard" options={largeTitlePage} />
         <Stack.Screen name="server-marketplace/index" options={largeTitlePage} />
         <Stack.Screen name="share" options={formSheet([0.85])} />
         <Stack.Screen name="plan-limits" options={formSheet([0.85])} />
@@ -574,7 +455,6 @@ function AuthenticatedStack() {
         <Stack.Screen name="pinned-messages" options={formSheet([0.6, 0.85])} />
         <Stack.Screen name="queued-messages" options={formSheet([0.85])} />
         <Stack.Screen name="vault-request" options={formSheet([0.85])} />
-        <Stack.Screen name="extension-sign-in" options={formSheet([0.85])} />
         <Stack.Screen name="turn-thinking" options={formSheet([0.85])} />
         <Stack.Screen name="subagent" options={formSheet([0.85])} />
         <Stack.Screen name="memory-changes" options={formSheet([0.85])} />
@@ -587,11 +467,9 @@ function AuthenticatedStack() {
 function AuthenticatedSplit({ children }: PropsWithChildren) {
   const onboarding = useHomeOnboarding();
   const { t } = useText();
-  const workspacePage = useNavigationState(shownWorkspacePage);
   return (
     <AdaptiveSplit
       enabled={!onboarding.active}
-      compactKey={workspacePage}
       resizeLabel={t("mobile.agent.home.chatListWidth")}
       pane={
         <ChatListPaneProvider>
@@ -610,7 +488,6 @@ export default function AuthenticatedLayout() {
 
   return (
     <MobileWorkspaceProvider key={workspaceKey}>
-      <FollowUpSync />
       <HomeOnboardingProvider>
         <OutboxProvider>
           <AppDrawerShell>
@@ -620,7 +497,6 @@ export default function AuthenticatedLayout() {
               </AuthenticatedSplit>
               <MermaidRendererHost />
               <AudioWaveformHost />
-              <VoiceCallHost />
             </QueuedMessagesProvider>
           </AppDrawerShell>
         </OutboxProvider>

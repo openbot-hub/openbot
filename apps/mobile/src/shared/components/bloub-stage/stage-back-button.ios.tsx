@@ -1,8 +1,6 @@
-import { Host } from "@expo/ui";
-import { Button } from "@expo/ui/swift-ui";
+import { Button, Host } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
-  buttonBorderShape,
   buttonStyle,
   controlSize,
   disabled as disabledModifier,
@@ -26,7 +24,6 @@ export function StageBackButton({ icon, label, color, disabled = false, onPress 
         }}
         modifiers={[
           buttonStyle(isLiquidGlassAvailable() ? "glass" : "bordered"),
-          buttonBorderShape("circle"),
           controlSize("large"),
           labelStyle("iconOnly"),
           foregroundStyle(color),

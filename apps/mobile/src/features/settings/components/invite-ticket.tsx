@@ -594,8 +594,8 @@ function PerforatedStrip({ paper, size }: { paper: string; size: SharedValue<SkS
   const path = useDerivedValue(() => {
     const width = size.get().width;
     const height = NOTCH / 2;
-    const builder = Skia.PathBuilder.Make();
-    if (width <= 0) return builder.build();
+    const builder = Skia.Path.Make();
+    if (width <= 0) return builder;
     builder.addRect(rect(0, 0, width, height));
     builder.addCircle(0, height, NOTCH / 2);
     builder.addCircle(width, height, NOTCH / 2);
@@ -605,7 +605,7 @@ function PerforatedStrip({ paper, size }: { paper: string; size: SharedValue<SkS
       builder.addCircle(first + ((last - first) * index) / (HOLES.length - 1), height, HOLE / 2);
     }
     builder.setFillType(FillType.EvenOdd);
-    return builder.build();
+    return builder;
   });
   return (
     <Canvas style={{ height: NOTCH / 2 }}>

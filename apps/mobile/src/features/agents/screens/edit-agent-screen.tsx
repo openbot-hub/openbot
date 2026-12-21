@@ -11,6 +11,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
+import BookBookmark from "lucide-react-native/icons/book-bookmark";
+import CalendarClock from "lucide-react-native/icons/calendar-clock";
+import Cpu from "lucide-react-native/icons/cpu";
+import FileText from "lucide-react-native/icons/file-text";
+import Folder from "lucide-react-native/icons/folder";
+import Gauge from "lucide-react-native/icons/gauge";
+import Pencil from "lucide-react-native/icons/pencil";
+import Puzzle from "lucide-react-native/icons/puzzle";
+import ShieldCheck from "lucide-react-native/icons/shield-check";
+import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
+import Table2 from "lucide-react-native/icons/table-2";
+import Upload from "lucide-react-native/icons/upload";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
@@ -35,7 +47,6 @@ import { AgentFolderBrowser, AgentFolders, AgentFoldersRow } from "@/features/ag
 import {
   AgentBuiltinMemoryField,
   AgentBusyMessageField,
-  AgentEmailSendField,
   AgentHostPermissionFields,
   AgentNewChatAllowedField,
   AgentPlanCardField,
@@ -43,17 +54,14 @@ import {
 } from "@/features/agents/components/agent-host-fields";
 import { AgentInformation } from "@/features/agents/components/agent-information";
 import { AgentInstructionsFileEditor } from "@/features/agents/components/agent-instructions-file";
-import { AgentMemorySourceField } from "@/features/agents/components/agent-memory-source-field";
 import { type AgentPhotoDraft, AgentPhotoPicker } from "@/features/agents/components/agent-photo-picker";
 import { AgentPublish } from "@/features/agents/components/agent-publish";
 import { AgentRuntimeFields, useProviderAccounts } from "@/features/agents/components/agent-runtime-fields";
 import { AgentSessionSettingsSection } from "@/features/agents/components/agent-session-settings";
 import { AgentSharedTables } from "@/features/agents/components/agent-shared-tables";
 import { AgentTasksRow } from "@/features/agents/components/agent-tasks-row";
-import { AgentLiveVoicePage, AgentLiveVoiceRow } from "@/features/agents/components/agent-voice";
 import { BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
 import { InstructionsLimit, instructionsTooLong } from "@/features/agents/components/instructions-limit";
-import { poolAccountModels } from "@/features/agents/model/agent-model-picker";
 import { useAgentAccessLevel } from "@/features/servers/model/use-server-roles";
 import { SettingsGroupRow, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
@@ -62,30 +70,14 @@ import {
   type MobileServer,
   useMobileWorkspace,
 } from "@/features/workspace/context/mobile-workspace-context";
-import { shownServerChecks } from "@/features/workspace/model/server-row-state";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { haptics } from "@/shared/lib/haptics";
-import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 import { useDiscardGuard } from "@/shared/lib/use-discard-guard";
-import {
-  BookBookmark,
-  CalendarClock,
-  Cpu,
-  FileText,
-  Folder,
-  Gauge,
-  Pencil,
-  Puzzle,
-  ShieldCheck,
-  SlidersHorizontal,
-  Table2,
-  Upload,
-} from "@/shared/ui/icons";
 
 type AgentEdits = Pick<
   UpdateAgentInput,
@@ -118,10 +110,7 @@ type AgentPage =
   | "folders"
   | "folder-browser"
   | "advanced"
-  | "voice"
   | "memory"
-  | "archived-memories"
-  | "archived-memory"
   | "routine";
 
 export function EditAgentScreen({ page = "info" }: { page?: AgentPage }) {
@@ -158,26 +147,24 @@ function AgentForm({
   page: AgentPage;
 }) {
   const { t, errorMessage } = useText();
-  const workspace = useMobileWorkspace();
-  const { updateAgent, setAgentAvatar } = workspace;
   const {
-    canStartNewChat,
-    canDeleteChatHistory,
-    canSetAgentNotificationLevel,
+    updateAgent,
+    setAgentAvatar,
     canManageSharedTables,
     canPublishAgent,
+    canStartNewChat,
+    canDeleteChatHistory,
     canManageAgentInstructions,
     canManageAgentAccess,
     canManageAgentHostSettings,
     canManageAgentTaskLimit,
     canManageAgentNewChat,
     canManageAgentPlanCard,
-    canManageAgentEmailSend,
     canManageAgentBuiltinMemory,
-    canManageAgentMemorySource,
     canManageBrowserProfiles,
     canManageAgentFolders,
-  } = shownServerChecks(workspace, agent.serverId);
+    canSetAgentNotificationLevel,
+  } = useMobileWorkspace();
   const queryClient = useQueryClient();
   const { settings: adminSettings } = useAgentAdminSettings(
     agent,
@@ -194,9 +181,7 @@ function AgentForm({
     canManageAgentTaskLimit(agent.serverId) ||
     canManageAgentNewChat(agent.serverId) ||
     canManageAgentPlanCard(agent.serverId) ||
-    canManageAgentEmailSend(agent.serverId) ||
-    canManageAgentBuiltinMemory(agent.serverId) ||
-    canManageAgentMemorySource(agent.serverId);
+    canManageAgentBuiltinMemory(agent.serverId);
   const showWorkspace = Boolean(agent.workspacePath) || canManageBrowserProfiles(agent.serverId);
   const showNewChat = canStartNewChat(agent.serverId) && accessLevel !== "view";
   const showChatActions = showNewChat || showDeleteHistory;
@@ -207,7 +192,7 @@ function AgentForm({
   const [pickingPhoto, setPickingPhoto] = useState(false);
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
-  const { failure, fail, clear } = useSaveFailure();
+  const [error, setError] = useState<string | null>(null);
   const { queryKey: accountsKey, accounts: hostAccounts } = useProviderAccounts(agent, available && page === "runtime");
   const [account, setAccount] = useState<string | undefined>();
   const queued = agent.pendingRuntime;
@@ -254,22 +239,16 @@ function AgentForm({
 
   function change(value: AgentEdits) {
     setEdits((current) => ({ ...current, ...value }));
-    clear();
+    setError(null);
   }
-  const changeAvatarSeed = useCallback(
-    (avatarSeed: string) => {
-      setEdits((current) => ({ ...current, avatarSeed }));
-      clear();
-    },
-    [clear],
-  );
-  const changeAvatarColor = useCallback(
-    (value: AgentColorValue) => {
-      setEdits((current) => ({ ...current, avatarHue: value.hue, avatarColor: value.color }));
-      clear();
-    },
-    [clear],
-  );
+  const changeAvatarSeed = useCallback((avatarSeed: string) => {
+    setEdits((current) => ({ ...current, avatarSeed }));
+    setError(null);
+  }, []);
+  const changeAvatarColor = useCallback((value: AgentColorValue) => {
+    setEdits((current) => ({ ...current, avatarHue: value.hue, avatarColor: value.color }));
+    setError(null);
+  }, []);
   const hasPhoto = photo === undefined ? Boolean(agent.avatarUrl) : Boolean(photo);
   const photoField = useMemo(
     () => (
@@ -282,12 +261,12 @@ function AgentForm({
         disabled={saving || pickingPhoto}
         onChange={(value) => {
           setPhoto(value);
-          clear();
+          setError(null);
         }}
         onBusyChange={setPickingPhoto}
       />
     ),
-    [hasPhoto, agent.id, agent.serverId, saving, pickingPhoto, clear],
+    [hasPhoto, agent.id, agent.serverId, saving, pickingPhoto],
   );
 
   async function submit(): Promise<void> {
@@ -299,7 +278,7 @@ function AgentForm({
     if (!valid || !dirty || !available || pickingPhoto || pending.current) return;
     pending.current = true;
     setSaving(true);
-    clear();
+    setError(null);
     const chosenAccount = account ?? savedAccount;
     const accountId = chosenAccount === DEFAULT_PROVIDER_ACCOUNT_ID ? null : chosenAccount;
     const model = edits.model ?? savedModel;
@@ -338,14 +317,14 @@ function AgentForm({
             : current,
         );
       }
-      if (!accountChanged && edits.model !== undefined) void queryClient.invalidateQueries({ queryKey: accountsKey });
       if (photoChanged) {
         await setAgentAvatar(agent.id, photo ?? null, agent.serverId);
         setPhoto(undefined);
       }
       void haptics.notification("success");
     } catch (cause) {
-      fail(cause, errorMessage(cause, t("mobile.agent.edit.failed")));
+      void haptics.notification("error");
+      setError(errorMessage(cause, t("mobile.agent.edit.failed")));
     } finally {
       pending.current = false;
       setSaving(false);
@@ -455,7 +434,6 @@ function AgentForm({
           reasoningEffort={edits.reasoningEffort ?? savedEffort}
           accounts={providerAccounts}
           accountId={account ?? savedAccount}
-          poolModels={accountChanged || !provider ? [] : poolAccountModels(hostAccounts, provider, savedAccount)}
           workspaceOnly={adminSettings ? workspaceAccessEnforced(adminSettings) : false}
           onChange={(value) => {
             change(value);
@@ -463,7 +441,7 @@ function AgentForm({
           }}
           onAccountChange={(value) => {
             setAccount(value);
-            clear();
+            setError(null);
           }}
           fastMode={
             provider === agent.provider && (edits.model ?? savedModel) === agent.model
@@ -490,12 +468,7 @@ function AgentForm({
               <AgentTaskLimitField agent={agent} server={host} available={available} />
               <AgentNewChatAllowedField agent={agent} server={host} available={available} />
               <AgentPlanCardField agent={agent} server={host} available={available} />
-              <AgentEmailSendField agent={agent} server={host} available={available} />
-              {canManageAgentMemorySource(agent.serverId) ? (
-                <AgentMemorySourceField agent={agent} server={host} available={available} />
-              ) : (
-                <AgentBuiltinMemoryField agent={agent} server={host} available={available} />
-              )}
+              <AgentBuiltinMemoryField agent={agent} server={host} available={available} />
             </SettingsSection>
           ) : null}
           {showWorkspace ? (
@@ -526,22 +499,17 @@ function AgentForm({
       {page === "instructions" ? <AgentInstructionsFileEditor agent={agent} available={available} /> : null}
       {page === "tables" ? <AgentSharedTables agent={agent} available={available} /> : null}
       {page === "publish" ? <AgentPublish agent={agent} available={available} /> : null}
-      {page === "voice" ? <AgentLiveVoicePage agent={agent} available={available} /> : null}
       {page === "usage" ||
       page === "memories" ||
       page === "skills" ||
       page === "files" ||
       page === "routines" ||
       page === "memory" ||
-      page === "archived-memories" ||
-      page === "archived-memory" ||
       page === "routine" ? (
         <AgentInformation agent={agent} available={available} section={page} />
       ) : null}
-      {!available && showsOnline(host) ? (
-        <Typography.Paragraph>{t("mobile.agent.edit.unavailable")}</Typography.Paragraph>
-      ) : null}
-      <SaveError failure={failure} />
+      {!available ? <Typography.Paragraph>{t("mobile.agent.edit.unavailable")}</Typography.Paragraph> : null}
+      <SaveError error={error} />
       {page === "info" || page === "appearance" || page === "runtime" ? (
         <SheetSaveAction
           dirty={dirty}
@@ -556,7 +524,6 @@ function AgentForm({
             <SettingsRow
               leading={<RowIcon icon={Cpu} />}
               supportingText={savedModel}
-              disabled={!available}
               onPress={() =>
                 router.push({
                   pathname: "/agent-info/[agentId]/runtime",
@@ -567,13 +534,11 @@ function AgentForm({
               <Typography.Paragraph>{t("mobile.agent.runtime.model")}</Typography.Paragraph>
             </SettingsRow>
             <AgentBackupModelsRow agent={agent} server={host} available={available} />
-            <AgentLiveVoiceRow agent={agent} available={available} />
           </SettingsSection>
           <SettingsSection title={t("mobile.agent.groups.knows")}>
             {canManageAgentInstructions(agent.serverId) ? (
               <SettingsRow
                 leading={<RowIcon icon={FileText} />}
-                disabled={!available}
                 onPress={() =>
                   router.push({
                     pathname: "/agent-info/[agentId]/instructions",
@@ -586,7 +551,6 @@ function AgentForm({
             ) : null}
             <SettingsRow
               leading={<RowIcon icon={BookBookmark} />}
-              disabled={!available}
               onPress={() =>
                 router.push({
                   pathname: "/agent-info/[agentId]/memories",
@@ -598,7 +562,6 @@ function AgentForm({
             </SettingsRow>
             <SettingsRow
               leading={<RowIcon icon={Puzzle} />}
-              disabled={!available}
               onPress={() =>
                 router.push({
                   pathname: "/agent-info/[agentId]/skills",
@@ -610,7 +573,6 @@ function AgentForm({
             </SettingsRow>
             <SettingsRow
               leading={<RowIcon icon={Folder} />}
-              disabled={!available}
               onPress={() =>
                 router.push({
                   pathname: "/agent-info/[agentId]/files",
@@ -623,7 +585,6 @@ function AgentForm({
             {canManageSharedTables(agent.serverId) ? (
               <SettingsRow
                 leading={<RowIcon icon={Table2} />}
-                disabled={!available}
                 onPress={() =>
                   router.push({
                     pathname: "/agent-info/[agentId]/tables",
@@ -636,10 +597,9 @@ function AgentForm({
             ) : null}
           </SettingsSection>
           <SettingsSection title={t("mobile.agent.groups.does")}>
-            <AgentTasksRow agent={agent} disabled={!available} />
+            <AgentTasksRow agent={agent} />
             <SettingsRow
               leading={<RowIcon icon={CalendarClock} />}
-              disabled={!available}
               onPress={() =>
                 router.push({
                   pathname: "/agent-info/[agentId]/routines",
@@ -651,7 +611,6 @@ function AgentForm({
             </SettingsRow>
             <SettingsRow
               leading={<RowIcon icon={Gauge} />}
-              disabled={!available}
               onPress={() =>
                 router.push({
                   pathname: "/agent-info/[agentId]/usage",
@@ -664,7 +623,6 @@ function AgentForm({
             {canPublishAgent(agent.serverId) ? (
               <SettingsRow
                 leading={<RowIcon icon={Upload} />}
-                disabled={!available}
                 onPress={() =>
                   router.push({
                     pathname: "/agent-info/[agentId]/publish",
@@ -688,7 +646,6 @@ function AgentForm({
                 <SettingsRow
                   leading={<RowIcon icon={ShieldCheck} />}
                   supportingText={adminSettings ? t(PERMISSION_LABEL[agentPermissionLevel(adminSettings)]) : undefined}
-                  disabled={!available}
                   onPress={() =>
                     router.push({
                       pathname: "/agent-info/[agentId]/permissions",
@@ -700,11 +657,10 @@ function AgentForm({
                 </SettingsRow>
               ) : null}
               {showFolders ? <AgentFoldersRow agent={agent} host={host} available={available} /> : null}
-              {showNotificationLevel ? <AgentNotificationLevelRow agent={agent} disabled={!available} /> : null}
+              {showNotificationLevel ? <AgentNotificationLevelRow agent={agent} /> : null}
               {showAdvanced ? (
                 <SettingsRow
                   leading={<RowIcon icon={SlidersHorizontal} />}
-                  disabled={!available}
                   onPress={() =>
                     router.push({
                       pathname: "/agent-info/[agentId]/advanced",

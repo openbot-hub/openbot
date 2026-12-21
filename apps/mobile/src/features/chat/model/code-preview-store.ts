@@ -1,13 +1,12 @@
 import type { ChatPreviewKind } from "@openbot/contracts/chat-preview";
 
 export interface CodePreviewEntry {
-  kind: ChatPreviewKind | "chart" | "markdown" | "text" | "pdf" | "spreadsheet";
+  kind: ChatPreviewKind | "markdown" | "text" | "pdf" | "spreadsheet";
   source: string;
   language?: string;
   title?: string;
   file?: { uri: string; name: string; mimeType: string };
   remoteContent?: boolean;
-  looseTables?: boolean;
 }
 
 const ENTRY_LIMIT = 20;

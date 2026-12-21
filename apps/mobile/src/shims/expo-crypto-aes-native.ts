@@ -1,4 +1,11 @@
-import { requireOptionalNativeModule, UnavailabilityError } from "expo";
+import { requireOptionalNativeModule } from "expo";
+
+class UnavailabilityError extends Error {
+  constructor(moduleName: string, method: string) {
+    super(`. is unavailable`);
+    this.name = "UnavailabilityError";
+  }
+}
 
 function unavailable(): never {
   throw new UnavailabilityError("expo-crypto", "AES");

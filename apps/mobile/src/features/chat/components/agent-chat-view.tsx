@@ -10,16 +10,12 @@ import { ChatChannelWorkRow } from "@/features/channels/components/chat-channel-
 import { useChannelList } from "@/features/channels/components/use-channels";
 import { appendComposerDraft } from "@/features/chat/model/composer-drafts";
 import { promptAskedByThisPerson } from "@/features/chat/model/location-request";
-import { dismissChatNotifications } from "@/features/push-notifications/use-notification-taps";
 import { useAgentViewOnly } from "@/features/servers/model/use-server-roles";
 import { useChatPullPreference, useChatSwipePreference } from "@/features/settings/model/chat-swipe";
 import { useAgentActivity } from "@/features/workspace/components/use-agent-activity";
 import {
-  useAgentError,
   useAgentFirstUnreadMessageId,
   useApprovalRequests,
-  useClearPromptSuggestion,
-  usePromptSuggestion,
   useThreadWaits,
 } from "@/features/workspace/components/use-live-workspace";
 import {
@@ -29,17 +25,14 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import { openTurnActivity } from "@/features/workspace/model/agent-activity";
 import { sameAgentsApartFromMessage } from "@/features/workspace/model/directory-agents";
-import { shownPromptSuggestion } from "@/features/workspace/model/prompt-suggestions";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { hostAwaitsQuestion } from "@/features/workspace/model/thread-waits";
 import { currentText, useText } from "@/shared/lib/text";
-import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import {
   chatRowIndex,
   keptIdSet,
   latestReadBoundaryMessage,
   projectChatMessages,
-  withCompactionMarker,
   withFailureReasons,
   withQuestionContext,
 } from "../model/chat-messages";
@@ -54,7 +47,7 @@ import { ChatView } from "./chat-view";
 import { useAgentBackdrops } from "./use-agent-backdrops";
 import { useBranchThread } from "./use-branch-thread";
 import { useChatQueue } from "./use-chat-queue";
-import { useComposerContextMeter, useContextCompaction } from "./use-context-usage";
+import { useComposerContextMeter } from "./use-context-usage";
 import { useCoveredByScreen } from "./use-covered-by-screen";
 import { useMessageDelete } from "./use-message-delete";
 import { useMessagePins } from "./use-message-pins";
@@ -88,9 +81,6 @@ export function MobileChatView({
     return showsOnline(item) && current.canMarkUnreadFrom(agent.serverId);
   });
   const isFocused = useIsFocused();
-  const foreground = useAppForeground();
-  const viewingChat = useRef(false);
-  viewingChat.current = isFocused && foreground;
   const firstUnreadMessageId = useAgentFirstUnreadMessageId(agent.id);
   const respondToPrompt = useCallback(
     (agentId: string, input: RespondToPromptInput) => workspace().respondToPrompt(agentId, input),
@@ -136,23 +126,10 @@ export function MobileChatView({
   const projected = useMemo(
     () =>
       withQuestionContext(
-        projectChatMessages(
-          conversation?.messages ?? [],
-          memberId,
-          accountUserId,
-          progressUpdates,
-          conversation?.detached,
-        ),
+        projectChatMessages(conversation?.messages ?? [], memberId, accountUserId, progressUpdates),
         conversation?.activeTurnId,
       ),
-    [
-      conversation?.messages,
-      conversation?.activeTurnId,
-      memberId,
-      accountUserId,
-      progressUpdates,
-      conversation?.detached,
-    ],
+    [conversation?.messages, conversation?.activeTurnId, memberId, accountUserId, progressUpdates],
   );
   const references = useMemo(
     () => projectChatMessages(Object.values(conversation?.references ?? {}), memberId, accountUserId),
@@ -184,13 +161,6 @@ export function MobileChatView({
     otherThread || (liveActivity?.turnId && tasks.some((task) => task.activeTurnId === liveActivity.turnId))
       ? undefined
       : liveActivity;
-  const promptSuggestion = shownPromptSuggestion(
-    usePromptSuggestion(agent.serverId, agent.id),
-    conversation,
-    Boolean(liveActivity),
-  );
-  const clearPromptSuggestion = useClearPromptSuggestion(agent.serverId, agent.id);
-  useEffect(() => clearPromptSuggestion, [clearPromptSuggestion]);
   const serverApprovals = useApprovalRequests(agent.serverId);
   const threadWaits = useThreadWaits(agent.serverId);
   const approvals = useMemo(
@@ -239,11 +209,9 @@ export function MobileChatView({
     );
     return live.length > 0 ? [...projected, ...live] : projected;
   }, [online, threadId, projected, threadWaits, agent.id]);
-  const agentError = useAgentError(agent.serverId, agent.id);
-  const compaction = useContextCompaction({ serverId: agent.serverId, agentId: agent.id }, threadId);
   const messages = useMemo(
-    () => withCompactionMarker(withFailureReasons(withLiveQuestions, queue.deliveries, agentError), compaction),
-    [withLiveQuestions, queue.deliveries, agentError, compaction],
+    () => withFailureReasons(withLiveQuestions, queue.deliveries),
+    [withLiveQuestions, queue.deliveries],
   );
   const [historyLoadFailed, setHistoryLoadFailed] = useState(false);
   const [catchingUp, setCatchingUp] = useState(false);
@@ -259,7 +227,6 @@ export function MobileChatView({
   const focusEnded = useRef(false);
   const clearFocus = useCallback(() => {
     focusEnded.current = true;
-    focusRef.current = null;
     setFocus(null);
   }, []);
   const request = useRef(0);
@@ -271,14 +238,12 @@ export function MobileChatView({
     const messageId = pending?.messageId ?? null;
     const stored = () =>
       Boolean(messageId && conversationStore.get(agent.id)?.messages.some((message) => message.id === messageId));
-    const stillFocused = () => request.current === id && focusRef.current?.messageId === messageId;
-    const readAround = (target: string) => loadConversationAround(agent.id, target, agent.serverId, stillFocused);
     const readLatest = async () => {
       if (conversationStore.isUpToDate(agent.id)) return;
       const kept = Boolean(conversationStore.get(agent.id));
       if (kept) setCatchingUp(true);
       try {
-        await loadConversation(agent.id, agent.serverId, viewingChat.current);
+        await loadConversation(agent.id, agent.serverId);
       } finally {
         if (kept && request.current === id) setCatchingUp(false);
       }
@@ -287,14 +252,19 @@ export function MobileChatView({
       if (pending?.unread && stored()) {
         setFocus((current) => (current?.messageId === pending.messageId ? { ...current, loaded: true } : current));
         await readLatest();
-        if (stillFocused() && !stored() && !(await readAround(pending.messageId)) && stillFocused()) setFocus(null);
+        if (
+          request.current === id &&
+          !stored() &&
+          !(await loadConversationAround(agent.id, pending.messageId, agent.serverId)) &&
+          request.current === id
+        )
+          setFocus(null);
         return;
       }
       if (pending?.unread) {
         await readLatest();
-        if (!stillFocused()) return;
-        if (!stored() && !(await readAround(pending.messageId))) {
-          if (stillFocused()) setFocus(null);
+        if (!stored() && !(await loadConversationAround(agent.id, pending.messageId, agent.serverId))) {
+          if (request.current === id) setFocus(null);
           return;
         }
         if (request.current === id)
@@ -302,9 +272,8 @@ export function MobileChatView({
         return;
       }
       if (messageId && !stored()) {
-        if (!(await readAround(messageId))) {
-          if (!stillFocused()) return;
-          setFocus(null);
+        if (!(await loadConversationAround(agent.id, messageId, agent.serverId))) {
+          if (request.current === id) setFocus(null);
           await loadLatestMessages(agent.id, agent.serverId);
           return;
         }
@@ -384,8 +353,7 @@ export function MobileChatView({
     if (!latestId || readHeldFor.current?.agentId === agent.id) return;
     unreadLineSettledFor.current = agent.id;
     markAgentRead(agent.id, latestId, agent.serverId);
-    dismissChatNotifications({ agentId: agent.id, serverId: agent.serverId, threadId });
-  }, [agent.id, agent.serverId, latestId, markAgentRead, threadId]);
+  }, [agent.id, agent.serverId, latestId, markAgentRead]);
   const markUnread = useCallback(
     (messageId: string) => {
       const agentId = agent.id;
@@ -427,27 +395,13 @@ export function MobileChatView({
           );
     return lastUnreadLineIds.current;
   }, [unreadLineMessageId, conversation?.messages]);
-  const openPrompts = messages.filter(
+  const activePrompt = messages.findLast(
     (message) =>
       message.kind === "question" &&
       !message.prompt.resolution &&
       ((Boolean(conversation?.activeTurnId) && message.turnId === conversation?.activeTurnId) ||
         hostAwaitsQuestion(threadWaits, agent.id, message.turnId, message.prompt.requestId)),
   );
-  const openPromptKey = JSON.stringify(openPrompts.map((message) => message.id));
-  const openPromptIds = useMemo(() => new Set<string>(JSON.parse(openPromptKey)), [openPromptKey]);
-  const newestPrompt = openPrompts.at(-1);
-  const [promptSelection, setPromptSelection] = useState<{ promptId: string; newestId: string | undefined } | null>(
-    null,
-  );
-  const selectPrompt = useCallback(
-    (promptId: string) => setPromptSelection({ promptId, newestId: newestPrompt?.id }),
-    [newestPrompt?.id],
-  );
-  const activePrompt =
-    openPrompts.find(
-      (message) => message.id === promptSelection?.promptId && promptSelection.newestId === newestPrompt?.id,
-    ) ?? newestPrompt;
   const viewOnly = useAgentViewOnly(agent.serverId, agent.id);
   const messageDelete = useMessageDelete(agent.serverId, { kind: "agent", agentId: agent.id });
   const channelKey = useMemo(
@@ -527,8 +481,6 @@ export function MobileChatView({
       ) : null,
     [workChannel, workActivity, agent.id, agent.serverId, signInProvider],
   );
-  const canPlaceFocus =
-    focus && (focus.loaded || conversation?.messages.some((message) => message.id === focus.messageId));
   return (
     <ChatView
       target={target}
@@ -558,26 +510,21 @@ export function MobileChatView({
       unreadLineMessageIds={unreadLineMessageIds}
       sendToChannel={sendToChannel}
       questionForm={questionForm}
-      onSelectQuestion={selectPrompt}
-      selectableQuestionIds={openPromptIds}
       activityAccessory={activityAccessory}
       threadMenu={threadMenu}
       contextMeter={contextMeter}
-      promptSuggestion={viewOnly ? null : promptSuggestion}
-      onPromptSuggestionUsed={clearPromptSuggestion}
       threadId={threadId}
       approvals={approvals}
-      readBoundary={latest && !focus ? `${latest.id}:${latest.status}` : null}
+      readBoundary={latest ? `${latest.id}:${latest.status}` : null}
       markRead={markRead}
       fetchHistory={fetchHistory}
       hasOlder={conversation?.pageInfo.hasOlder ?? false}
-      olderCursor={conversation?.pageInfo.olderCursor ?? null}
       olderLoading={conversation?.olderLoading ?? false}
       olderError={conversation?.olderError ?? false}
       loadOlder={loadOlder}
       focusMessageId={focus && (!focus.unread || focus.loaded) ? focus.messageId : null}
       focusUnread={focus?.unread ?? false}
-      holdOpening={online && Boolean(canPlaceFocus)}
+      holdOpening={focus !== null && online}
       catchingUp={catchingUp}
       onFocusPlaced={clearFocus}
       detached={detached}

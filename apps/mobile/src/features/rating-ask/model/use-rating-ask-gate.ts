@@ -1,5 +1,5 @@
+import { useIsFocused } from "@react-navigation/native";
 import { router } from "expo-router";
-import { useIsFocused } from "expo-router/react-navigation";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 

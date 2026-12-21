@@ -33,15 +33,13 @@ export function usePlushFrame(geometry: PlushGeometry, animate: boolean) {
   });
   const onEnd = useRef<(() => void) | null>(null);
   const shownCount = useSharedValue(0);
-  const shownCountOnJs = useRef(0);
   const [playing, setPlaying] = useState(false);
   const drawerShown = useAppDrawerShownOnUI();
 
   const show = useCallback(
     (shownGeometry: PlushGeometry, sequence: PlushSequence, start: number, loop: boolean) => {
       shown.current = { geometry: shownGeometry, sequence, loop };
-      shownCountOnJs.current += 1;
-      shownCount.set(shownCountOnJs.current);
+      shownCount.set(shownCount.get() + 1);
       elapsed.set(0);
       cursor.set(start);
       playback.set({ frames: sequence.frames, index: start, loopStart: loop ? 0 : null });
@@ -49,12 +47,15 @@ export function usePlushFrame(geometry: PlushGeometry, animate: boolean) {
     },
     [cursor, elapsed, playback, shownCount],
   );
-  const ended = useCallback((count: number) => {
-    if (count !== shownCountOnJs.current) return;
-    const next = onEnd.current;
-    onEnd.current = null;
-    next?.();
-  }, []);
+  const ended = useCallback(
+    (count: number) => {
+      if (count !== shownCount.get()) return;
+      const next = onEnd.current;
+      onEnd.current = null;
+      next?.();
+    },
+    [shownCount],
+  );
 
   const clock = useFrameCallback(({ timeSincePreviousFrame }) => {
     if (isAndroid && drawerShown.get()) return;
@@ -86,7 +87,7 @@ export function usePlushFrame(geometry: PlushGeometry, animate: boolean) {
   useEffect(() => {
     onEnd.current = null;
     if (!animate) {
-      if (shown.current.sequence !== still || shown.current.loop) show(geometry, still, 0, false);
+      show(geometry, still, 0, false);
       return;
     }
     const previous = shown.current;
@@ -99,10 +100,7 @@ export function usePlushFrame(geometry: PlushGeometry, animate: boolean) {
       if (previous.geometry.key !== geometry.key) show(geometry, still, 0, false);
       loop(0);
     } else {
-      const index =
-        previous.sequence.frames.length > 1
-          ? Math.min(Math.floor(cursor.get()), previous.sequence.frames.length - 1)
-          : 0;
+      const index = Math.min(Math.floor(cursor.get()), previous.sequence.frames.length - 1);
       const frame = previous.sequence.frames[index];
       const source = previous.sequence.sources[index];
       if (frame && source) show(previous.geometry, { frames: [frame], sources: [source] }, 0, false);

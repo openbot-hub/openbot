@@ -95,12 +95,6 @@ function wordsOfBlock(token: Token): readonly string[] {
   return words;
 }
 
-const receivedTables = new WeakMap<Tokens.Table, Tokens.Table>();
-
-export function receivedTable(table: Tokens.Table): Tokens.Table {
-  return receivedTables.get(table) ?? table;
-}
-
 export function createReplyReveal(tokens: Token[]) {
   const words: string[] = [];
   for (const token of tokens) for (const word of wordsOfBlock(token)) words.push(word);
@@ -137,9 +131,7 @@ export function createReplyReveal(tokens: Token[]) {
             if (remaining <= 0) break;
             rows.push(cells(row));
           }
-          const revealed = { ...token, header, rows };
-          receivedTables.set(revealed, token);
-          result.push(revealed);
+          result.push({ ...token, header, rows });
         } else if (isWholeWord(token)) {
           remaining -= 1;
           result.push(token);

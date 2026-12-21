@@ -35,9 +35,6 @@ export type RemoteTeamBridgeHandle = {
 interface RemoteTeamBridgeProps extends Omit<RemoteTeamPeerActions, "onTeamEvent"> {
   ref?: Ref<RemoteTeamBridgeHandle>;
   active: boolean;
-  signalHomeHostId: string;
-  signalHomeUrl: string | null;
-  onSignalHome: (hostId: string, signalUrl: string) => Promise<void>;
   onTeamEvents: (hostId: string, events: RemoteTeamEvent[]) => Promise<void>;
   onCommandResult: (result: RemoteTeamCommandResult) => Promise<void>;
   onReady?: () => Promise<void>;
@@ -82,9 +79,6 @@ function requestError(body: unknown): string {
 export default function RemoteTeamBridge({
   ref,
   active,
-  signalHomeHostId,
-  signalHomeUrl,
-  onSignalHome,
   onCommandResult,
   onReady,
   onBrowserViewEvent,
@@ -94,9 +88,6 @@ export default function RemoteTeamBridge({
 }: RemoteTeamBridgeProps) {
   const teamEvents = useRef(onTeamEvents);
   teamEvents.current = onTeamEvents;
-  const knownSignalHome = useRef(signalHomeUrl ? { hostId: signalHomeHostId, signalUrl: signalHomeUrl } : null);
-  const signalHomeSaved = useRef(onSignalHome);
-  signalHomeSaved.current = onSignalHome;
   const runtime = useRef<ReturnType<typeof createRemoteTeamPeer> | null>(null);
   const eventBatch = useRef<ReturnType<typeof createTeamEventBatch> | null>(null);
   eventBatch.current ??= createTeamEventBatch(
@@ -139,19 +130,7 @@ export default function RemoteTeamBridge({
       await callbacks.onConnectionUpdate(update);
     },
   };
-  if (!runtime.current)
-    runtime.current = createRemoteTeamPeer(actions, {
-      clientProtocol: TEAM_WEB_CLIENT_PROTOCOL,
-      clientKind: "phone",
-      signalHomes: {
-        get: (hostId) => (knownSignalHome.current?.hostId === hostId ? knownSignalHome.current.signalUrl : undefined),
-        set: (hostId, signalUrl) => {
-          if (knownSignalHome.current?.hostId === hostId && knownSignalHome.current.signalUrl === signalUrl) return;
-          knownSignalHome.current = { hostId, signalUrl };
-          void signalHomeSaved.current(hostId, signalUrl).catch(() => undefined);
-        },
-      },
-    });
+  if (!runtime.current) runtime.current = createRemoteTeamPeer(actions, { clientProtocol: TEAM_WEB_CLIENT_PROTOCOL });
   const peer = runtime.current;
   if (!browserView.current)
     browserView.current = createBrowserViewBridge(

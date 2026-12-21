@@ -8,7 +8,6 @@ import {
   syncAvatarFolder,
 } from "@/features/workspace/model/agent-avatar-file";
 import { appGroupDirectory, appGroupFile, lockAppGroupFile } from "@/shared/lib/app-group";
-import type { ShareTarget } from "./last-share-target";
 
 export interface ShareExtensionDirectory {
   version: 1;
@@ -17,8 +16,7 @@ export interface ShareExtensionDirectory {
   locked: boolean;
   servers: ShareExtensionServer[];
   agents: ShareExtensionAgent[];
-  channels: ShareExtensionChannel[];
-  lastTarget: ShareTarget | null;
+  lastTarget: { serverId: string; agentId: string } | null;
   text: Record<string, string>;
   accent: string;
 }
@@ -35,12 +33,6 @@ export interface ShareExtensionAgent {
   id: string;
   name: string;
   avatar?: string;
-}
-
-export interface ShareExtensionChannel {
-  serverId: string;
-  id: string;
-  name: string;
 }
 
 declare class ShareExtensionModule extends NativeModule {
@@ -70,29 +62,14 @@ function decodeAgent(value: unknown): ShareExtensionAgent | null {
   return agent;
 }
 
-function decodeChannel(value: unknown): ShareExtensionChannel | null {
-  if (!isDynamicRecord(value) || !isString(value.serverId) || !isString(value.id) || !isString(value.name)) return null;
-  return { serverId: value.serverId, id: value.id, name: value.name };
-}
-
-export interface SavedShareTargets {
-  agents: ShareExtensionAgent[];
-  channels: ShareExtensionChannel[];
-}
-
-export function readShareExtensionTargets(apiUrl: string, userId: string): SavedShareTargets | null {
+export function readShareExtensionAgents(apiUrl: string, userId: string): ShareExtensionAgent[] | null {
   try {
     const file = appGroupFile(DIRECTORY_FILE);
     if (!file?.exists) return null;
     const value = JSON.parse(file.textSync());
     if (!isDynamicRecord(value) || value.apiUrl !== apiUrl || value.userId !== userId) return null;
     if (!Array.isArray(value.agents)) return null;
-    return {
-      agents: value.agents.flatMap((agent: unknown) => decodeAgent(agent) ?? []),
-      channels: Array.isArray(value.channels)
-        ? value.channels.flatMap((channel: unknown) => decodeChannel(channel) ?? [])
-        : [],
-    };
+    return value.agents.flatMap((agent: unknown) => decodeAgent(agent) ?? []);
   } catch {
     return null;
   }
@@ -123,7 +100,7 @@ export function writeShareExtensionDirectory(
     const file = appGroupFile(DIRECTORY_FILE);
     if (!file) return;
     writeAvatars(directory, avatars);
-    file.writeSync(text);
+    file.write(text);
     writtenDirectory = text;
   } catch (error) {
     supportLog.add("warn", "app", `Share extension data not saved: ${supportLogValue(error)}`);

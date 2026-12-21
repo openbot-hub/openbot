@@ -13,13 +13,8 @@ import {
   useState,
 } from "react";
 import { StyleSheet, View, type ViewInstance } from "react-native";
-import {
-  GestureDetector,
-  GestureStateManager,
-  type PanGesture,
-  type PanGestureConfig,
-  usePanGesture,
-} from "react-native-gesture-handler";
+import { GestureDetector, type PanGesture } from "react-native-gesture-handler";
+import { type PanGestureConfig, usePanGesture } from "@/shared/lib/pan-gesture";
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
@@ -398,28 +393,28 @@ export function useChatDrag(place: "pin" | "row", source: () => ChatDragSource) 
       manualActivation: true,
       maxPointers: 1,
       block: openingGesture,
-      onTouchesDown: (event) => {
+      onTouchesDown: (event, manager) => {
         "worklet";
         const touch = event.allTouches[0];
         if (!touch || event.numberOfTouches > 1) {
-          GestureStateManager.fail(event.handlerTag);
+          manager.fail();
           return;
         }
         origin.set({ x: touch.absoluteX, y: touch.absoluteY });
         downAt.set(Date.now());
       },
-      onTouchesMove: (event) => {
+      onTouchesMove: (event, manager) => {
         "worklet";
         if (dragging.get()) return;
         const touch = event.allTouches[0];
         if (!touch || event.numberOfTouches > 1) {
-          GestureStateManager.fail(event.handlerTag);
+          manager.fail();
           return;
         }
         const distance = Math.hypot(touch.absoluteX - origin.get().x, touch.absoluteY - origin.get().y);
         if (Date.now() - downAt.get() < HOLD_MS) {
-          if (distance > SCROLL_SLOP) GestureStateManager.fail(event.handlerTag);
-        } else if (distance > DRAG_SLOP) GestureStateManager.activate(event.handlerTag);
+          if (distance > SCROLL_SLOP) manager.fail();
+        } else if (distance > DRAG_SLOP) manager.activate();
       },
       onActivate: (event) => {
         "worklet";
@@ -435,11 +430,11 @@ export function useChatDrag(place: "pin" | "row", source: () => ChatDragSource) 
         fingerY?.set(event.absoluteY);
         scheduleOnRN(move, event.absoluteX, event.absoluteY);
       },
-      onFinalize: (event) => {
+      onFinalize: (event, success) => {
         "worklet";
         if (!dragging.get()) return;
         dragging.set(false);
-        scheduleOnRN(end, !event.canceled);
+        scheduleOnRN(end, success);
       },
     }),
     [activeKey, begin, downAt, dragging, enabled, end, fingerX, fingerY, key, move, openingGesture, origin],
@@ -475,24 +470,19 @@ export function ChatDragArea({
 
 export function useHoldMenu(drag: ReturnType<typeof useChatDrag>, openAndroidMenu: () => void) {
   const armed = useRef(false);
-  const latest = useRef({ drag, openAndroidMenu });
-  latest.current = { drag, openAndroidMenu };
-  return useMemo(
-    () => ({
-      onLongPress: () => {
-        void haptics.longPress();
-        if (isAndroid) armed.current = true;
-      },
-      onPressOut: () => {
-        if (!armed.current) return;
-        armed.current = false;
-        requestAnimationFrame(() => {
-          if (!latest.current.drag.isDragging()) latest.current.openAndroidMenu();
-        });
-      },
-    }),
-    [],
-  );
+  return {
+    onLongPress: () => {
+      void haptics.longPress();
+      if (isAndroid) armed.current = true;
+    },
+    onPressOut: () => {
+      if (!armed.current) return;
+      armed.current = false;
+      requestAnimationFrame(() => {
+        if (!drag.isDragging()) openAndroidMenu();
+      });
+    },
+  };
 }
 
 export function AgentDragPreview({ agent }: { agent: MobileAgent }) {

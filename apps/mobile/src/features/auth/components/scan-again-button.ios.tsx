@@ -1,6 +1,5 @@
-import { Host } from "@expo/ui";
-import { Button } from "@expo/ui/swift-ui";
-import { buttonBorderShape, buttonStyle, controlSize, foregroundStyle } from "@expo/ui/swift-ui/modifiers";
+import { Button, Host } from "@expo/ui/swift-ui";
+import { buttonStyle, controlSize, foregroundStyle } from "@expo/ui/swift-ui/modifiers";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 
 import { haptics } from "@/shared/lib/haptics";
@@ -18,7 +17,6 @@ export function ScanAgainButton({ label, onPress }: ScanAgainButtonProps) {
         }}
         modifiers={[
           buttonStyle(isLiquidGlassAvailable() ? "glass" : "bordered"),
-          buttonBorderShape("capsule"),
           controlSize("large"),
           foregroundStyle("#ffffff"),
         ]}

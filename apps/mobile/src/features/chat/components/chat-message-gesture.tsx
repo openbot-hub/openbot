@@ -1,11 +1,10 @@
 import { useThemeColor } from "heroui-native/hooks";
-import { type PropsWithChildren, useCallback, useContext, useMemo, useRef, useState } from "react";
+import Reply from "lucide-react-native/icons/reply";
+import { type PropsWithChildren, useContext, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
-import { Gesture, GestureDetector, type GestureTouchEvent } from "react-native-gesture-handler";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
-  type AnimatedRef,
   Easing,
-  measure,
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
@@ -16,13 +15,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { haptics } from "@/shared/lib/haptics";
 import { END_X, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
-import { Reply } from "@/shared/ui/icons";
-import {
-  ChatNoHoldAreaContext,
-  ChatSwipeGestureContext,
-  ChatTimeRevealContext,
-  MESSAGE_TIME_WIDTH,
-} from "./chat-swipe-gesture";
+import { ChatSwipeGestureContext, ChatTimeRevealContext, MESSAGE_TIME_WIDTH } from "./chat-swipe-gesture";
 
 const HOLD_MS = 500;
 const PRESS_DELAY_MS = 120;
@@ -41,22 +34,6 @@ const REPLY_OVERSCROLL = 0.15;
 function resisted(distance: number, limit: number, part: number): number {
   "worklet";
   return Math.max(0, Math.min(distance, limit) + Math.max(0, distance - limit) * part);
-}
-
-function startsIn(areas: readonly AnimatedRef[], event: GestureTouchEvent): boolean {
-  "worklet";
-  const touch = event.allTouches[0];
-  if (!touch) return false;
-  return areas.some((area) => {
-    const frame = measure(area);
-    return (
-      frame !== null &&
-      touch.absoluteX >= frame.pageX &&
-      touch.absoluteX <= frame.pageX + frame.width &&
-      touch.absoluteY >= frame.pageY &&
-      touch.absoluteY <= frame.pageY + frame.height
-    );
-  });
 }
 
 export function ChatMessageGesture({
@@ -86,11 +63,6 @@ export function ChatMessageGesture({
   const listSwipe = useContext(ChatSwipeGestureContext);
   const timeReveal = useContext(ChatTimeRevealContext);
   const canRevealTime = timeReveal !== null && !selecting;
-  const [noHoldAreas, setNoHoldAreas] = useState<readonly AnimatedRef[]>([]);
-  const addNoHoldArea = useCallback((area: AnimatedRef) => {
-    setNoHoldAreas((areas) => [...areas, area]);
-    return () => setNoHoldAreas((areas) => areas.filter((entry) => entry !== area));
-  }, []);
   const gesture = useMemo(() => {
     const reply = () => {
       void haptics.impact();
@@ -137,9 +109,6 @@ export function ChatMessageGesture({
     const press = Gesture.LongPress()
       .enabled(canHold)
       .minDuration(HOLD_MS)
-      .onTouchesDown((event, manager) => {
-        if (startsIn(noHoldAreas, event)) manager.fail();
-      })
       .onBegin(() => {
         pressScale.set(withDelay(PRESS_DELAY_MS, withTiming(PRESSED_SCALE, PRESS_IN)));
       })
@@ -151,7 +120,7 @@ export function ChatMessageGesture({
         pressScale.set(withSpring(1, RELEASE));
       });
     return Gesture.Race(swipe, times, press);
-  }, [canReply, canHold, canRevealTime, offset, pressScale, listSwipe, timeReveal, noHoldAreas]);
+  }, [canReply, canHold, canRevealTime, offset, pressScale, listSwipe, timeReveal]);
 
   return (
     <View className={align === "end" ? "max-w-full self-end" : "max-w-[92%] self-start"}>
@@ -161,9 +130,7 @@ export function ChatMessageGesture({
         </Animated.View>
       ) : null}
       <GestureDetector gesture={gesture}>
-        <Animated.View style={bubbleStyle}>
-          <ChatNoHoldAreaContext value={addNoHoldArea}>{children}</ChatNoHoldAreaContext>
-        </Animated.View>
+        <Animated.View style={bubbleStyle}>{children}</Animated.View>
       </GestureDetector>
     </View>
   );

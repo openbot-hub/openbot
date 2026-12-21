@@ -3,8 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
 import { Typography } from "heroui-native";
 import { useCallback, useRef } from "react";
-import { View } from "react-native";
-import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { Alert } from "react-native";
 import {
   listMobileAccountSessions,
   type MobileAccountSession,
@@ -19,9 +18,7 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import { LoadFailedView, RetryLine } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
-import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
 
 const SESSION_KIND_KEYS = {
@@ -71,8 +68,8 @@ export function AccountSessionsScreen() {
       void haptics.notification("success");
       await sessions.refetch();
     },
-    onError: (error) => {
-      showFailureAlert(error, "auth", t("mobile.settings.sessions.disconnectFailed"));
+    onError: () => {
+      void haptics.notification("error");
     },
     onSettled: () => {
       revoking.current = false;
@@ -84,17 +81,6 @@ export function AccountSessionsScreen() {
       void refetch({ cancelRefetch: false });
     }, [refetch]),
   );
-  if (sessions.isError && !sessions.data)
-    return (
-      <SettingsContent>
-        <LoadFailedView
-          title={t("mobile.settings.sessions.loadFailed")}
-          error={sessions.error}
-          retrying={sessions.isFetching}
-          onRetry={() => void refetch()}
-        />
-      </SettingsContent>
-    );
   return (
     <SettingsContent>
       <SettingsSection title={t("mobile.settings.sessions.title")}>
@@ -110,14 +96,8 @@ export function AccountSessionsScreen() {
             {sessions.isFetching ? t("mobile.settings.sessions.loading") : t("mobile.settings.sessions.refresh")}
           </Typography.Paragraph>
         </SettingsRow>
-        {sessions.isError ? (
-          <View className="px-4 py-2">
-            <RetryLine
-              message={t("mobile.settings.sessions.loadFailed")}
-              retrying={sessions.isFetching}
-              onRetry={() => void refetch()}
-            />
-          </View>
+        {sessions.isError || revoke.isError ? (
+          <SettingsNote>{t("mobile.settings.sessions.updateFailed")}</SettingsNote>
         ) : null}
         {!sessions.isPending && !sessions.isError && sessions.data?.length === 0 ? (
           <SettingsNote>{t("mobile.settings.sessions.empty")}</SettingsNote>
@@ -142,7 +122,7 @@ export function AccountSessionsScreen() {
               item.current || item.kind === "desktop"
                 ? undefined
                 : () =>
-                    showConfirmSheet(
+                    Alert.alert(
                       t("mobile.settings.sessions.disconnectTitle", { name: item.name }),
                       t("mobile.settings.sessions.disconnectBody"),
                       [

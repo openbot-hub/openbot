@@ -14,6 +14,11 @@ import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { GlassView } from "expo-glass-effect";
 import { Button, Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
+import ArrowUp from "lucide-react-native/icons/arrow-up";
+import Globe from "lucide-react-native/icons/globe";
+import KeyRound from "lucide-react-native/icons/key-round";
+import MapPin from "lucide-react-native/icons/map-pin";
+import X from "lucide-react-native/icons/x";
 import { type ReactNode, useState } from "react";
 import { Pressable, TextInput, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,7 +28,6 @@ import { InactiveRequestError } from "@/features/workspace/model/pending-approva
 import { haptics } from "@/shared/lib/haptics";
 import { selectionColorProps } from "@/shared/lib/selection-color";
 import { useText } from "@/shared/lib/text";
-import { ArrowUp, Globe, KeyRound, MapPin, X } from "@/shared/ui/icons";
 
 const VAULT_SKIP_TEXT = {
   "agent-script": "mobile.chat.browserSecret.vaultSkip.agentScript",
@@ -124,7 +128,7 @@ export function BrowserTakeoverCard({
   const openServerPage = signInBlocked ? undefined : openBrowser;
   return (
     <BrowserRequestCard
-      icon={<Globe color={String(muted)} size={14} />}
+      icon={<Globe color={String(muted)} size={14} strokeWidth={2.2} />}
       title={t(
         signInBlocked ? "mobile.chat.browserSecret.signInBlockedTitle" : "mobile.chat.browserSecret.takeoverTitle",
       )}
@@ -136,34 +140,32 @@ export function BrowserTakeoverCard({
       busy={pending}
       onCancel={() => void finish("cancel")}
     >
-      {signInBlocked ? null : (
-        <View className="flex-row gap-2">
-          {openServerPage ? (
-            <Button
-              size="sm"
-              className="flex-1 bg-action"
-              isDisabled={pending}
-              onPress={() => {
-                void haptics.impact("soft");
-                openServerPage();
-              }}
-            >
-              <Button.Label className="text-action-foreground">{t("mobile.browser.open")}</Button.Label>
-            </Button>
-          ) : null}
+      <View className="flex-row gap-2">
+        {openServerPage ? (
           <Button
             size="sm"
-            variant={openServerPage ? "ghost" : "primary"}
-            className={openServerPage ? "flex-1" : "flex-1 bg-action"}
+            className="flex-1 bg-action"
             isDisabled={pending}
-            onPress={() => void finish("complete")}
+            onPress={() => {
+              void haptics.impact("soft");
+              openServerPage();
+            }}
           >
-            <Button.Label className={openServerPage ? undefined : "text-action-foreground"}>
-              {t("mobile.chat.browserSecret.done")}
-            </Button.Label>
+            <Button.Label className="text-action-foreground">{t("mobile.browser.open")}</Button.Label>
           </Button>
-        </View>
-      )}
+        ) : null}
+        <Button
+          size="sm"
+          variant={openServerPage ? "ghost" : "primary"}
+          className={openServerPage ? "flex-1" : "flex-1 bg-action"}
+          isDisabled={pending}
+          onPress={() => void finish("complete")}
+        >
+          <Button.Label className={openServerPage ? undefined : "text-action-foreground"}>
+            {t("mobile.chat.browserSecret.done")}
+          </Button.Label>
+        </Button>
+      </View>
       {error ? (
         <Typography.Paragraph type="body-xs" className="text-danger-text" accessibilityRole="alert">
           {t("mobile.chat.browserSecret.takeoverFailed")}
@@ -201,7 +203,7 @@ export function BrowserLocationCard({
   };
   return (
     <BrowserRequestCard
-      icon={<MapPin color={String(muted)} size={14} />}
+      icon={<MapPin color={String(muted)} size={14} strokeWidth={2.2} />}
       title={t("mobile.browser.location.title", { site: browserPermissionSite(request.origin) })}
       body={t("mobile.browser.location.description")}
       busy={pending}
@@ -297,7 +299,7 @@ export function BrowserSecretComposer({
   return (
     <View>
       <BrowserRequestCard
-        icon={<KeyRound color={String(muted)} size={14} />}
+        icon={<KeyRound color={String(muted)} size={14} strokeWidth={2.2} />}
         title={title}
         body={t("mobile.chat.browserSecret.submitOnce", { origin: request.secret?.origin ?? "" })}
         busy={pending}
@@ -444,7 +446,7 @@ function SecureComposerBar({
           {pending ? (
             <Spinner size="sm" color={String(foreground)} />
           ) : (
-            <ArrowUp color={String(ready ? actionForeground : muted)} size={21} />
+            <ArrowUp color={String(ready ? actionForeground : muted)} size={21} strokeWidth={2.2} />
           )}
         </Pressable>
       </GlassView>

@@ -1,6 +1,11 @@
 import { useIsFocused } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
+import type { LucideIcon } from "lucide-react-native";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import Cloud from "lucide-react-native/icons/cloud";
+import Mail from "lucide-react-native/icons/mail";
+import Monitor from "lucide-react-native/icons/monitor";
 import { View } from "react-native";
 import { GlassChoice } from "@/features/onboarding/components/onboarding-glass";
 import { glassAfter, type OnboardingMotion, STAGGER_MS } from "@/features/onboarding/components/onboarding-motion";
@@ -10,11 +15,10 @@ import { useBloubStageRequest } from "@/shared/components/bloub-stage/bloub-stag
 import { BLOUB_PRIORITY } from "@/shared/components/bloub-stage/bloub-stage-store";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
-import { ChevronRight, Cloud, Mail, Monitor, type OpenBotIcon } from "@/shared/ui/icons";
 
 interface ServerOption {
   id: string;
-  icon: OpenBotIcon;
+  icon: LucideIcon;
   title: string;
   description: string;
   onPress: () => void;
@@ -33,7 +37,7 @@ function OptionRow({ option, index }: { option: ServerOption; index: number }) {
       >
         <View className="flex-row items-center gap-3 py-3.5 pr-3 pl-3.5">
           <View className="size-10 items-center justify-center rounded-full bg-background">
-            <Icon size={20} color={String(foreground)} />
+            <Icon size={20} color={String(foreground)} strokeWidth={1.75} />
           </View>
           <View className="min-w-0 flex-1 gap-0.5">
             <Typography.Paragraph className="font-medium">{option.title}</Typography.Paragraph>
@@ -41,7 +45,7 @@ function OptionRow({ option, index }: { option: ServerOption; index: number }) {
               {option.description}
             </Typography.Paragraph>
           </View>
-          <ChevronRight size={18} color={String(muted)} style={MIRROR_IN_RTL} />
+          <ChevronRight size={18} color={String(muted)} strokeWidth={1.75} style={MIRROR_IN_RTL} />
         </View>
       </GlassChoice>
     </View>

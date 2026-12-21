@@ -3,17 +3,16 @@ import type { MobileTextKey } from "@openbot/i18n/mobile";
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
+import Check from "lucide-react-native/icons/check";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
-import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import {
   groupedPairingCode,
   telegramOrchestrator,
   whatsappNumberName,
   whatsappPhoneNumber,
 } from "@/features/servers/model/connectors";
-import { useServerUnavailableCause } from "@/features/servers/model/server-unavailable-cause";
 import { useConnectorAction, useServerConnectors } from "@/features/servers/model/use-server-connectors";
 import {
   SettingsContent,
@@ -22,11 +21,9 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
-import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { Check } from "@/shared/ui/icons";
 
 const PHONE_PLACEHOLDER = "+44 7700 900123";
 
@@ -53,8 +50,6 @@ export function ServerWhatsAppLinkScreen() {
   const [link, setLink] = useState<WhatsAppLinkState | null>(null);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
-  const [startCause, setStartCause] = useState<unknown>();
-  const whatsappCause = useServerUnavailableCause(serverId, (checks) => checks.canManageWhatsAppConnector(serverId));
   const [added, setAdded] = useState(false);
 
   const links = useRef(0);
@@ -104,11 +99,9 @@ export function ServerWhatsAppLinkScreen() {
 
   if (!server || !whatsappAvailable)
     return (
-      <ServerUnavailablePage
-        serverId={serverId}
-        cause={whatsappCause}
-        message={whatsappCause === "permission" ? t("mobile.server.connectors.unavailable") : undefined}
-      />
+      <SettingsContent>
+        <SettingsNote>{t(server ? "mobile.server.connectors.unavailable" : "mobile.server.unavailable")}</SettingsNote>
+      </SettingsContent>
     );
 
   const start = () => {
@@ -122,7 +115,6 @@ export function ServerWhatsAppLinkScreen() {
     started.current = true;
     setStarting(true);
     setStartError(null);
-    setStartCause(undefined);
     startWhatsAppLink({ method: "code", phoneNumber, ownNumber }, serverId)
       .then(
         (state) => {
@@ -135,7 +127,6 @@ export function ServerWhatsAppLinkScreen() {
         (cause: unknown) => {
           if (!mounted.current || current !== links.current) return;
           void haptics.notification("error");
-          setStartCause(cause);
           setStartError(errorMessage(cause, t("mobile.server.connectors.whatsapp.failedUnavailable")));
         },
       )
@@ -167,18 +158,14 @@ export function ServerWhatsAppLinkScreen() {
       return (
         <SettingsContent>
           <SettingsNote>{t("mobile.server.connectors.whatsapp.agentStepDescription", { number: name })}</SettingsNote>
-          <SaveError
-            error={
-              action.error
-                ? errorMessage(
-                    action.error,
-                    t("mobile.server.connectors.actionFailed", { name: t("mobile.server.connectors.whatsapp.title") }),
-                  )
-                : null
-            }
-            cause={action.error ?? undefined}
-            className="px-4"
-          />
+          {action.error ? (
+            <Typography.Paragraph accessibilityRole="alert" type="body-xs" className="px-4 text-danger-text">
+              {errorMessage(
+                action.error,
+                t("mobile.server.connectors.actionFailed", { name: t("mobile.server.connectors.whatsapp.title") }),
+              )}
+            </Typography.Paragraph>
+          ) : null}
           <SettingsSection footer={t("mobile.server.connectors.whatsapp.orchestratorDescription")}>
             <SettingsRow
               disclosure={false}
@@ -279,10 +266,7 @@ export function ServerWhatsAppLinkScreen() {
                 onPress={() =>
                   void Clipboard.setStringAsync(code).then(
                     () => haptics.notification("success"),
-                    (cause: unknown) => {
-                      setStartCause(cause);
-                      setStartError(t("mobile.server.providers.copyFailed"));
-                    },
+                    () => setStartError(t("mobile.server.providers.copyFailed")),
                   )
                 }
               >
@@ -293,7 +277,11 @@ export function ServerWhatsAppLinkScreen() {
             </SettingsSection>
           </>
         ) : null}
-        <SaveError error={startError} cause={startCause} className="px-4" />
+        {startError ? (
+          <Typography.Paragraph accessibilityRole="alert" type="body-xs" className="px-4 text-danger-text">
+            {startError}
+          </Typography.Paragraph>
+        ) : null}
         <SettingsSection>
           <SettingsRow disclosure={false} trailing={<Spinner size="sm" color={accent} />}>
             <Typography.Paragraph className="text-grouped-secondary">
@@ -317,7 +305,7 @@ export function ServerWhatsAppLinkScreen() {
           ? "mobile.server.connectors.whatsapp.kindPersonalDescription"
           : "mobile.server.connectors.whatsapp.kindDedicatedDescription",
       )}
-      trailing={ownNumber === own ? <Check size={18} color={accent} /> : null}
+      trailing={ownNumber === own ? <Check size={18} color={accent} strokeWidth={2} /> : null}
       onPress={() => setOwnNumber(own)}
     >
       <Typography.Paragraph>
@@ -328,7 +316,11 @@ export function ServerWhatsAppLinkScreen() {
   return (
     <SettingsContent>
       <SettingsNote>{t("mobile.server.connectors.whatsapp.linkDescription")}</SettingsNote>
-      <SaveError error={startError} cause={startCause} className="-mt-4 px-4" />
+      {startError ? (
+        <Typography.Paragraph accessibilityRole="alert" type="body-xs" className="-mt-4 px-4 text-danger-text">
+          {startError}
+        </Typography.Paragraph>
+      ) : null}
       <SettingsSection title={t("mobile.server.connectors.whatsapp.kindLabel")}>
         {choice(true)}
         {choice(false)}

@@ -1,4 +1,4 @@
-import { Host } from "@expo/ui";
+import { Host } from "@expo/ui/swift-ui";
 import { fixedSize, labelsHidden } from "@expo/ui/swift-ui/modifiers";
 import { useUniwind } from "uniwind";
 import { AppSwitch } from "@/shared/components/app-switch";

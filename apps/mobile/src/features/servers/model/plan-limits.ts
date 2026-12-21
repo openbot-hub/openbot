@@ -1,16 +1,9 @@
-import {
-  type AgentProviderId,
-  agentProviderDescriptor,
-  agentProviderName,
-  decodeHostProviderAccounts,
-  isAccountUsage,
-} from "@openbot/contracts/ipc";
+import { agentProviderName, decodeHostProviderAccounts, isAccountUsage } from "@openbot/contracts/ipc";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import {
   type PlanLimitListedWindow,
   type PlanLimitRow,
   type PlanLimits,
-  type PlanLimitUnavailable,
   type PlanLimitWindow,
   planLimitRows,
   planLimitWindowKind,
@@ -19,7 +12,6 @@ import { useQuery } from "@tanstack/react-query";
 import { File, Paths } from "expo-file-system";
 import { useEffect, useMemo } from "react";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
-import { isProviderKeyAccount } from "@/features/servers/model/provider-admin";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
@@ -80,7 +72,7 @@ function saveReading(account: string, serverId: string, limits: PlanLimits): voi
   if (JSON.stringify(saved.get(key)) === JSON.stringify(reading)) return;
   saved.set(key, reading);
   try {
-    new File(Paths.cache, SAVED_FILE).writeSync(JSON.stringify([...saved]));
+    new File(Paths.cache, SAVED_FILE).write(JSON.stringify([...saved]));
   } catch {}
 }
 
@@ -107,28 +99,13 @@ export function usePlanLimits(serverId: string) {
     if (account && reading) saveReading(account, serverId, reading);
   }, [account, serverId, reading]);
   const rows = useMemo(() => planLimitRows(limits.data?.usage), [limits.data]);
-  const notReported = useMemo(
-    () => (accounts ? planLimitsNotReported(limits.data?.accounts ?? null, rows) : []),
-    [accounts, limits.data, rows],
-  );
   return {
     rows,
-    notReported,
     usage: limits.data?.usage ?? null,
     accounts: limits.data?.accounts ?? null,
     online,
     loading: online && limits.isPending,
   };
-}
-
-function planLimitsNotReported(accounts: PlanLimits["accounts"], rows: readonly PlanLimitRow[]): AgentProviderId[] {
-  return (accounts ?? []).flatMap(({ provider, accounts: list }) =>
-    !agentProviderDescriptor(provider).reportsUsage &&
-    !rows.some((row) => row.provider === provider) &&
-    list.some((account) => account.state === "connected" && !isProviderKeyAccount(provider, account.id))
-      ? [provider]
-      : [],
-  );
 }
 
 export function planLimitName(row: PlanLimitRow, accounts: PlanLimits["accounts"], t: Translate): string {
@@ -143,37 +120,14 @@ export function planLimitName(row: PlanLimitRow, accounts: PlanLimits["accounts"
   const name =
     account?.label ||
     account?.email ||
-    (account?.usesApiKey || account?.id === CLAUDE_API_KEY_ACCOUNT_ID
+    (account?.id === CLAUDE_API_KEY_ACCOUNT_ID
       ? t("mobile.agent.runtime.accountApiKey")
       : t("mobile.agent.runtime.accountNumbered", { number: index + 1 }));
   return `${provider} · ${name}`;
 }
 
-function sortRemainingPercent(row: PlanLimitRow): number {
-  return row.unavailable ? 101 : row.remainingPercent;
-}
-
 export function lowestPlanLimitsFirst(rows: readonly PlanLimitRow[]): PlanLimitRow[] {
-  return [...rows].sort((left, right) => sortRemainingPercent(left) - sortRemainingPercent(right));
-}
-
-export function planLimitUnavailableText(unavailable: PlanLimitUnavailable, t: Translate): string {
-  return unavailable === "readFailed"
-    ? t("mobile.server.planLimits.readFailed")
-    : t("mobile.server.planLimits.notReported");
-}
-
-function ringRemainingPercent(row: PlanLimitRow): number {
-  return row.windows.length > 0 ? row.remainingPercent : -1;
-}
-
-export function mostLeftAccountPerProvider(rows: readonly PlanLimitRow[]): PlanLimitRow[] {
-  const best = new Map<AgentProviderId, PlanLimitRow>();
-  for (const row of rows) {
-    const current = best.get(row.provider);
-    if (!current || ringRemainingPercent(row) > ringRemainingPercent(current)) best.set(row.provider, row);
-  }
-  return lowestPlanLimitsFirst([...best.values()]);
+  return [...rows].sort((left, right) => left.remainingPercent - right.remainingPercent);
 }
 
 export const PLAN_LIMIT_RESET_FORMAT: Intl.DateTimeFormatOptions = {
@@ -186,7 +140,7 @@ export const PLAN_LIMIT_RESET_FORMAT: Intl.DateTimeFormatOptions = {
 export function planLimitResetDate(window: Pick<PlanLimitWindow, "resetsAt">): Date | null {
   if (window.resetsAt === null) return null;
   const date = new Date(window.resetsAt * 1_000);
-  return date.getTime() > Date.now() ? date : null;
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 export function planLimitWindowKey(window: PlanLimitWindow, index: number): string {
@@ -194,14 +148,6 @@ export function planLimitWindowKey(window: PlanLimitWindow, index: number): stri
 }
 
 export function planLimitListedWindowLabel(window: PlanLimitListedWindow, t: Translate): string {
-  switch (window.pool) {
-    case "total":
-      return t("mobile.server.planLimits.window.total");
-    case "cursorModels":
-      return t("mobile.server.planLimits.window.cursorModels");
-    case "otherModels":
-      return t("mobile.server.planLimits.window.otherModels");
-  }
   const label = planLimitWindowLabel(window.durationMins, t);
   if (window.group === null) return label;
   if (window.group.windowCount === 1) return window.group.name;

@@ -51,7 +51,7 @@ export function writeNotificationAvatars(
   try {
     const named = new Set(index.map((agent) => agent.avatar));
     syncAvatarFolder(new Directory(Paths.document, AVATAR_FOLDER), named, agents, AVATAR_PIXELS, "Notification avatar");
-    new File(Paths.document, INDEX_FILE).writeSync(text);
+    new File(Paths.document, INDEX_FILE).write(text);
     writtenIndex = text;
   } catch (error) {
     supportLog.add("warn", "app", `Notification avatars not saved: ${supportLogValue(error)}`);

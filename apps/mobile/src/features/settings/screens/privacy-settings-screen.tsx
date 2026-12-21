@@ -5,7 +5,7 @@ import { saveAnalyticsPreference, useAnalyticsPreference } from "@/features/anal
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsSwitch } from "@/features/settings/components/settings-controls";
-import { useSaveFailure } from "@/shared/lib/save-failure";
+import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 
 export function PrivacySettingsScreen() {
@@ -13,24 +13,25 @@ export function PrivacySettingsScreen() {
   const { theme } = useUniwind();
   const analytics = useAnalyticsPreference();
   const { session, sendAnalyticsChoice } = useMobileSession();
-  const { failure, fail, clear } = useSaveFailure();
+  const [error, setError] = useState<string | null>(null);
   const [retryValue, setRetryValue] = useState<boolean | null>(null);
   function save(enabled: boolean) {
-    clear();
+    setError(null);
     setRetryValue(null);
     void saveAnalyticsPreference(enabled).then(
       () => {
         if (session) void sendAnalyticsChoice().catch(() => undefined);
       },
-      (cause: unknown) => {
+      () => {
         setRetryValue(enabled);
-        fail(cause);
+        setError(t("mobile.settings.saveFailed"));
+        void haptics.notification("error");
       },
     );
   }
   return (
     <SettingsContent>
-      <SettingsSection failure={failure} footer={t("mobile.settings.privacy.footer")}>
+      <SettingsSection footer={error ?? t("mobile.settings.privacy.footer")}>
         <SettingsRow>
           <SettingsSwitch
             value={analytics.enabled}

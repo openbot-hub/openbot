@@ -1,7 +1,4 @@
 import Foundation
-import os
-
-let shortcutLog = Logger(subsystem: "run.openbot.mobile", category: "VoiceIntent")
 
 /// Gives JavaScript the screen that a button of a shortcut card opens: the chat of an agent, or
 /// Settings > Shortcuts. The App Intents are in the app target (`plugins/shortcuts`), and the router
@@ -59,12 +56,6 @@ public final class ShortcutBridge: @unchecked Sendable {
     }
   }
 
-  public var listensForSends: Bool {
-    lock.lock()
-    defer { lock.unlock() }
-    return deliverSend != nil
-  }
-
   // MARK: - The module side
 
   func listen(_ deliver: ((_ payload: String) -> Void)?) {
@@ -74,9 +65,7 @@ public final class ShortcutBridge: @unchecked Sendable {
     if deliver != nil { waiting = [] }
     lock.unlock()
     guard let deliver else { return }
-    let current = pending.filter { $0.date.timeIntervalSinceNow > -Self.waitLimit }
-    shortcutLog.notice("JavaScript listens for shortcut opens: \(current.count, privacy: .public) waiting")
-    for request in current {
+    for request in pending where request.date.timeIntervalSinceNow > -Self.waitLimit {
       deliver(request.payload)
     }
   }

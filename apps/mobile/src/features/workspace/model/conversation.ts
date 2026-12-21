@@ -1,6 +1,5 @@
 import type { ConversationPage, ConversationSearchPage, QueuedMessageReceipt } from "@openbot/contracts/ipc";
 import { type ConversationMessage, type ConversationSnapshot, isConversationMessage } from "@openbot/contracts/ipc";
-import { optionalHistoryExtent } from "@openbot/contracts/ipc-decoding";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 
 function decodeConversation(value: unknown): ConversationSnapshot {
@@ -44,11 +43,7 @@ export function decodeConversationPage(value: unknown): ConversationPage {
   }
   return {
     ...snapshot,
-    pageInfo: {
-      hasOlder: value.pageInfo.hasOlder,
-      olderCursor: value.pageInfo.olderCursor,
-      ...optionalHistoryExtent(value.pageInfo),
-    },
+    pageInfo: { hasOlder: value.pageInfo.hasOlder, olderCursor: value.pageInfo.olderCursor },
     references: Object.fromEntries(
       Object.entries(value.references).map(([id, message]) => [id, decodeConversationMessage(message)]),
     ),
@@ -76,7 +71,6 @@ export function decodeConversationSearchPage(value: unknown): ConversationSearch
 }
 
 export function conversationMessageId(receipt: QueuedMessageReceipt, agentId: string): string {
-  if (!receipt.deliveries.length) return receipt.messageId;
   const delivery = receipt.deliveries.find((item) => item.recipientAgentId === agentId);
   if (!delivery) throw new Error("The host returned no delivery for this agent.");
   return delivery.id;

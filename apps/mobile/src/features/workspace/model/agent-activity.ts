@@ -15,7 +15,6 @@ export interface MobileAgentActivity {
   phase: "working" | "responding" | "waiting";
   detail: string | null;
   reason?: MobileAgentWaitReason;
-  running?: true;
 }
 
 export type MobileAgentActivities = Record<string, MobileAgentActivity>;
@@ -47,8 +46,7 @@ function sameActivity(left: MobileAgentActivity | undefined, right: MobileAgentA
     left.threadId === right.threadId &&
     left.phase === right.phase &&
     left.detail === right.detail &&
-    left.reason === right.reason &&
-    left.running === right.running
+    left.reason === right.reason
   );
 }
 
@@ -67,10 +65,6 @@ function sameActivities(left: MobileAgentActivities, right: MobileAgentActivitie
   );
 }
 
-function runningOn(previous: MobileAgentActivity | undefined, turnId: string | null): { running?: true } {
-  return previous?.running && previous.turnId === turnId ? { running: true } : {};
-}
-
 export function reduceAgentActivity(
   current: MobileAgentActivities,
   event: AgentEvent | TeamRealtimeEvent,
@@ -82,13 +76,7 @@ export function reduceAgentActivity(
       next[turn.agentId] =
         previous?.turnId === turn.turnId && previous.phase !== "waiting"
           ? previous
-          : {
-              turnId: turn.turnId,
-              threadId: turn.threadId,
-              phase: "working",
-              detail: null,
-              ...runningOn(previous, turn.turnId),
-            };
+          : { turnId: turn.turnId, threadId: turn.threadId, phase: "working", detail: null };
     }
     for (const work of event.snapshot.work) {
       if (work.status === "failed") continue;
@@ -118,7 +106,6 @@ export function reduceAgentActivity(
         phase: "waiting",
         detail,
         reason,
-        ...runningOn(current[request.agentId], request.turnId),
       };
     }
     return sameActivities(current, next) ? current : next;
@@ -138,17 +125,14 @@ export function reduceAgentActivity(
   }
   if (event.type === "turn-started" || event.type === "turn-progress" || event.type === "conversation-delta") {
     const previous = current[event.agentId];
-    const responding = event.type === "conversation-delta" && event.itemType !== "commentary";
-    if (responding && previous?.turnId === event.turnId && previous.phase === "responding") return current;
-    if (event.type === "conversation-delta" && !responding && previous?.turnId === event.turnId) return current;
-    const sameTurn = previous?.turnId === event.turnId;
-    const running = event.type === "turn-progress" ? event.running === true : sameTurn && previous.running === true;
+    if (event.type === "conversation-delta" && previous?.turnId === event.turnId && previous.phase === "responding")
+      return current;
     return withActivity(current, event.agentId, {
       turnId: event.turnId,
       threadId: event.threadId,
-      phase: responding ? "responding" : "working",
-      detail: event.type === "turn-progress" ? event.detail : sameTurn ? previous.detail : null,
-      ...(running ? { running: true } : {}),
+      phase: event.type === "conversation-delta" ? "responding" : "working",
+      detail:
+        event.type === "turn-progress" ? event.detail : previous?.turnId === event.turnId ? previous.detail : null,
     });
   }
   if (event.type === "conversation") {
@@ -178,7 +162,6 @@ export function reduceAgentActivity(
       phase: responding ? "responding" : (kept?.phase ?? "working"),
       detail: kept?.detail ?? null,
       ...(!responding && kept?.reason ? { reason: kept.reason } : {}),
-      ...(kept?.running ? { running: true } : {}),
     });
   }
   if (event.type === "turn-completed") {
@@ -210,7 +193,6 @@ export function reduceAgentActivity(
       phase: "waiting",
       detail: kept.detail,
       reason: kept.reason,
-      ...runningOn(previous, request.turnId),
     });
   }
   if (event.type === "agent-input-resolved") {
@@ -222,7 +204,6 @@ export function reduceAgentActivity(
         ...(activity.threadId ? { threadId: activity.threadId } : {}),
         phase: "working",
         detail: null,
-        ...(activity.running ? { running: true } : {}),
       });
     }
   }
@@ -233,12 +214,6 @@ function questionDetail(questions: readonly { question: string }[]): string | nu
   return questions[0]?.question.trim() || null;
 }
 
-function approvalDetail(approval: {
-  command: string | null;
-  reason: string | null;
-  permissions: object | null;
-}): string | null {
-  const command = approval.command?.trim() || null;
-  const reason = approval.reason?.trim() || null;
-  return approval.permissions ? reason || command : command || reason;
+function approvalDetail(approval: { command: string | null; reason: string | null }): string | null {
+  return approval.command?.trim() || approval.reason?.trim() || null;
 }

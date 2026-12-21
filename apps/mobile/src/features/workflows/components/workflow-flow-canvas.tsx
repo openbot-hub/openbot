@@ -1,3 +1,4 @@
+import Plus from "lucide-react-native/icons/plus";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -5,7 +6,6 @@ import { useCSSVariable } from "uniwind";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
-import { Plus } from "@/shared/ui/icons";
 
 export const FLOW_CARD_WIDTH = 236;
 const LANE_PADDING = 8;
@@ -37,7 +37,7 @@ export function FlowAddButton({ onPress }: { onPress: () => void }) {
           onPress();
         }}
       >
-        <Plus color={String(muted)} size={15} />
+        <Plus color={String(muted)} size={15} strokeWidth={2.4} />
       </Pressable>
       <FlowConnector />
     </View>

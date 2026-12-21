@@ -8,7 +8,8 @@ import * as Clipboard from "expo-clipboard";
 import { openBrowserAsync } from "expo-web-browser";
 import { Typography } from "heroui-native";
 import { useEffect, useRef, useState } from "react";
-import { ConnectorError, ConnectorHeader, ConnectorLoading } from "@/features/servers/components/connector-header";
+import { Alert } from "react-native";
+import { ConnectorError, ConnectorHeader } from "@/features/servers/components/connector-header";
 import { CONNECTOR_STATUS_KEYS, CONNECTOR_TITLE_KEYS } from "@/features/servers/model/connectors";
 import {
   type MobilePasswordManagerId,
@@ -27,7 +28,6 @@ import {
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
-import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
 
 const EXPIRY_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
@@ -65,12 +65,16 @@ export function PasswordManagerConnectorPage({
   const name = t(CONNECTOR_TITLE_KEYS[manager]);
   const text = PASSWORD_MANAGER_TEXT[manager];
   if (!status)
-    return query.data ? (
+    return (
       <SettingsContent>
-        <SettingsNote>{t("mobile.server.connectors.passwordManager.unavailable", { name })}</SettingsNote>
+        <SettingsNote>
+          {query.isError
+            ? errorMessage(query.error, t("mobile.server.connectors.readFailed"))
+            : query.data
+              ? t("mobile.server.connectors.passwordManager.unavailable", { name })
+              : t("mobile.server.connectors.loading")}
+        </SettingsNote>
       </SettingsContent>
-    ) : (
-      <ConnectorLoading query={query} />
     );
   const now = Date.now();
   const expired = passwordManagerExpired(status, now);
@@ -110,7 +114,7 @@ export function PasswordManagerConnectorPage({
       await cancelPasswordManager(manager, server.id);
     });
   const disconnect = () =>
-    showConfirmSheet(
+    Alert.alert(
       t("mobile.server.connectors.passwordManager.disconnectTitle", { name }),
       t("mobile.server.connectors.passwordManager.disconnectBody", { host, name }),
       [
@@ -153,7 +157,7 @@ export function PasswordManagerConnectorPage({
         attention={state === "attention"}
         description={t(text.description, { host })}
       />
-      <ConnectorError message={failure} cause={action.error ?? (statusFailure() ? undefined : query.error)} />
+      <ConnectorError message={failure} />
       {status.state === "connected" ? (
         <>
           {expired ? (

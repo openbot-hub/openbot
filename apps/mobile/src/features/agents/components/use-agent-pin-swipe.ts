@@ -1,11 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
-  GestureStateManager,
   type PanGesture,
   type PanGestureConfig,
   usePanGesture,
   useSimultaneousGestures,
-} from "react-native-gesture-handler";
+} from "@/shared/lib/pan-gesture";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -86,29 +85,29 @@ export function useAgentPinSwipe(
       manualActivation: true,
       block: openingGesture,
       requireToFail: dragGesture,
-      onTouchesDown: (event) => {
+      onTouchesDown: (event, manager) => {
         "worklet";
         if (active.get()) return;
         const touch = event.allTouches[0];
         if (!touch || event.numberOfTouches > 2 || committing.get()) {
-          GestureStateManager.fail(event.handlerTag);
+          manager.fail();
           return;
         }
         origin.set({ x: touch.absoluteX, y: touch.absoluteY });
       },
-      onTouchesMove: (event) => {
+      onTouchesMove: (event, manager) => {
         "worklet";
         if (active.get()) return;
         const touch = event.allTouches[0];
         if (!touch || event.numberOfTouches > 2) {
-          GestureStateManager.fail(event.handlerTag);
+          manager.fail();
           return;
         }
         const dx = (touch.absoluteX - origin.get().x) * END_X;
         const dy = touch.absoluteY - origin.get().y;
-        if (Math.abs(dy) > 10) GestureStateManager.fail(event.handlerTag);
-        else if (dx < -10 || (restOffset.get() < 0 && dx > 10)) GestureStateManager.activate(event.handlerTag);
-        else if (dx > 10) GestureStateManager.fail(event.handlerTag);
+        if (Math.abs(dy) > 10) manager.fail();
+        else if (dx < -10 || (restOffset.get() < 0 && dx > 10)) manager.activate();
+        else if (dx > 10) manager.fail();
       },
       onActivate: () => {
         "worklet";
@@ -128,16 +127,16 @@ export function useAgentPinSwipe(
           }
         } else if (distance < PIN_DISARM_DISTANCE) armed.set(false);
       },
-      onDeactivate: (event) => {
+      onDeactivate: (event, success) => {
         "worklet";
-        if (!event.canceled && armed.get()) scheduleOnRN(pin, false);
+        if (success && armed.get()) scheduleOnRN(pin, false);
       },
-      onFinalize: (event) => {
+      onFinalize: (event, success) => {
         "worklet";
         if (!active.get()) return;
         active.set(false);
         armed.set(false);
-        if (event.canceled && !committing.get()) scheduleOnRN(restore);
+        if (!success && !committing.get()) scheduleOnRN(restore);
       },
     }),
     [
@@ -162,20 +161,20 @@ export function useAgentPinSwipe(
   const guardConfig = useMemo<PanGestureConfig>(
     () => ({
       manualActivation: true,
-      onTouchesDown: (event) => {
+      onTouchesDown: (event, manager) => {
         "worklet";
         const touch = event.allTouches[0];
         if (!touch || event.numberOfTouches > 1) return;
         guardOrigin.set({ x: touch.absoluteX, y: touch.absoluteY });
         guardVertical.set(false);
       },
-      onTouchesMove: (event) => {
+      onTouchesMove: (event, manager) => {
         "worklet";
         const touch = event.allTouches[0];
         if (!touch || guardVertical.get()) return;
         const dx = Math.abs(touch.absoluteX - guardOrigin.get().x);
         const dy = Math.abs(touch.absoluteY - guardOrigin.get().y);
-        if (dx > 10 && dx > dy) GestureStateManager.fail(event.handlerTag);
+        if (dx > 10 && dx > dy) manager.fail();
         else if (dy > 10) guardVertical.set(true);
       },
     }),

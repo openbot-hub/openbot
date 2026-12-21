@@ -11,9 +11,6 @@ export function useRemoteChatContent(serverId: string | undefined): boolean {
   const queryScope = useQueryScope();
   const id = serverId ?? "";
   const served = useMobileWorkspaceSelector((workspace) => Boolean(serverId) && workspace.servesRemoteChatContent(id));
-  const predates = useMobileWorkspaceSelector(
-    (workspace) => Boolean(serverId) && workspace.predatesRemoteChatContent(id),
-  );
   const query = useQuery({
     queryKey: queryKeys.remoteChatContent(queryScope, id),
     enabled: served,
@@ -22,5 +19,5 @@ export function useRemoteChatContent(serverId: string | undefined): boolean {
     gcTime: Number.POSITIVE_INFINITY,
     queryFn: () => loadRemoteChatContent(id),
   });
-  return predates || (served && query.data?.enabled === true);
+  return served && query.data?.enabled === true;
 }

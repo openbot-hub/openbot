@@ -1,6 +1,6 @@
 import MaskedView from "@react-native-masked-view/masked-view";
+import type { NativeStackHeaderProps } from "@react-navigation/native-stack";
 import { BlurTargetView, BlurView } from "expo-blur";
-import type { NativeStackHeaderProps } from "expo-router/native-stack";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import type { ReactNode, RefObject } from "react";
@@ -11,7 +11,6 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useUniwind } from "uniwind";
 import { AndroidStackBackButton } from "@/shared/components/android-header-button";
 import { ANDROID_BLUR } from "@/shared/components/glass-capsule";
-import { useEdgeMaskWidth } from "@/shared/lib/edge-mask-width";
 import { typeScale } from "@/shared/lib/type-scale";
 
 const BLUR_INTENSITY = 40;
@@ -66,14 +65,13 @@ export function AndroidHeaderBlur({
   shape: keyof typeof BLUR_SHAPES;
   progress?: SharedValue<number>;
 }) {
-  const maskWidth = useEdgeMaskWidth();
   const { theme } = useUniwind();
   const fullBar = useSharedValue(1);
   const shown = progress ?? fullBar;
   const maskProps = useAnimatedProps(() => ({ opacity: shown.get() }));
   const { belowBar, full } = BLUR_SHAPES[shape];
   return (
-    <View
+    <MaskedView
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
@@ -81,35 +79,31 @@ export function AndroidHeaderBlur({
         { position: "absolute", top: 0, left: 0, right: 0 },
         height === undefined ? { bottom: -belowBar } : { height: height + belowBar },
       ]}
+      maskElement={
+        <Svg height="100%" width="100%">
+          <Defs>
+            <LinearGradient id="android-header-mask" x1="0" x2="0" y1="0" y2="1">
+              {maskStops(full).map(({ offset, opacity }) => (
+                <Stop key={offset} offset={offset} stopColor="#000000" stopOpacity={opacity} />
+              ))}
+            </LinearGradient>
+          </Defs>
+          <AnimatedRect fill="url(#android-header-mask)" height="100%" width="100%" animatedProps={maskProps} />
+        </Svg>
+      }
     >
-      <MaskedView
+      <BlurView
+        blurTarget={target}
+        blurMethod="dimezisBlurViewSdk31Plus"
+        intensity={BLUR_INTENSITY}
+        tint={theme === "dark" ? "dark" : "light"}
         style={StyleSheet.absoluteFill}
-        maskElement={
-          <Svg height="100%" width={maskWidth}>
-            <Defs>
-              <LinearGradient id="android-header-mask" x1="0" x2="0" y1="0" y2="1">
-                {maskStops(full).map(({ offset, opacity }) => (
-                  <Stop key={offset} offset={offset} stopColor="#000000" stopOpacity={opacity} />
-                ))}
-              </LinearGradient>
-            </Defs>
-            <AnimatedRect fill="url(#android-header-mask)" height="100%" width={maskWidth} animatedProps={maskProps} />
-          </Svg>
-        }
-      >
-        <BlurView
-          blurTarget={target}
-          blurMethod="dimezisBlurViewSdk31Plus"
-          intensity={BLUR_INTENSITY}
-          tint={theme === "dark" ? "dark" : "light"}
-          style={StyleSheet.absoluteFill}
-        />
-        <View
-          className={surface === "sheet" ? "bg-sheet" : "bg-background"}
-          style={[StyleSheet.absoluteFill, { opacity: SURFACE_OPACITY }]}
-        />
-      </MaskedView>
-    </View>
+      />
+      <View
+        className={surface === "sheet" ? "bg-sheet" : "bg-background"}
+        style={[StyleSheet.absoluteFill, { opacity: SURFACE_OPACITY }]}
+      />
+    </MaskedView>
   );
 }
 
@@ -119,11 +113,9 @@ export function AndroidBlurHeader({
   navigation,
   blurTarget,
   underStatusBar,
-  blurShown,
 }: Pick<NativeStackHeaderProps, "options" | "back" | "navigation"> & {
   blurTarget: RefObject<ViewInstance | null>;
   underStatusBar: boolean;
-  blurShown?: SharedValue<number>;
 }) {
   const insets = useSafeAreaInsets();
   const foreground = String(useThemeColor("foreground"));
@@ -137,7 +129,7 @@ export function AndroidBlurHeader({
   const title = typeof options.headerTitle === "string" ? options.headerTitle : (options.title ?? "");
   return (
     <View style={{ paddingTop: underStatusBar ? insets.top : 0 }}>
-      <AndroidHeaderBlur target={blurTarget} shape={underStatusBar ? "screen" : "sheet"} progress={blurShown} />
+      <AndroidHeaderBlur target={blurTarget} shape={underStatusBar ? "screen" : "sheet"} />
       <View
         className="flex-row items-center"
         style={{ height: BAR_HEIGHT, paddingLeft: insets.left + 4, paddingRight: insets.right + 4 }}

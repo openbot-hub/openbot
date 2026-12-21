@@ -7,9 +7,9 @@ import {
   twoStepMessage,
   twoStepRemainingMs,
 } from "@openbot/contracts/two-step-code";
+import { useIsFocused } from "@react-navigation/native";
 import { useQuery } from "@tanstack/react-query";
 import { CryptoDigestAlgorithm, digest } from "expo-crypto";
-import { useIsFocused } from "expo-router/react-navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";

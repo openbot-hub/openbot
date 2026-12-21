@@ -1,7 +1,6 @@
 import type { AgentBrowserProfile, AvatarHue, BrowserProfileList, BrowserProfileSummary } from "@openbot/contracts/ipc";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
-import { useServerUnavailableCause } from "@/features/servers/model/server-unavailable-cause";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
@@ -10,7 +9,6 @@ import { queryKeys } from "@/features/workspace/model/query-keys";
 
 export function useServerBrowserProfiles(serverId: string) {
   const available = useMobileWorkspaceSelector((workspace) => workspace.canManageBrowserProfiles(serverId));
-  const unavailable = useServerUnavailableCause(serverId, (checks) => checks.canManageBrowserProfiles(serverId));
   const actions = useMobileWorkspaceActions();
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
@@ -29,7 +27,6 @@ export function useServerBrowserProfiles(serverId: string) {
 
   return {
     available,
-    unavailable,
     query,
     profiles: query.data?.profiles,
     sharedAgentIds: query.data?.sharedAgentIds,

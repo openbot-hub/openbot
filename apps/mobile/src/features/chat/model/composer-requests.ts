@@ -26,20 +26,9 @@ function isFor(target: ComposerTarget, chat: ComposerChat): boolean {
     : "channelId" in target && target.channelId === chat.id;
 }
 
-export type ComposerAction = "camera" | "photos" | "dictate";
-
-type ComposerActionRequest = ComposerTarget & { action: ComposerAction; at: number };
-
-const COMPOSER_ACTION_LIMIT_MS = 30_000;
-
-export const useComposerRequest = create<{
-  request: ComposerRequest | null;
-  focus: ComposerTarget | null;
-  action: ComposerActionRequest | null;
-}>(() => ({
+export const useComposerRequest = create<{ request: ComposerRequest | null; focus: ComposerTarget | null }>(() => ({
   request: null,
   focus: null,
-  action: null,
 }));
 
 export function requestComposerText(request: ComposerRequest): void {
@@ -71,15 +60,4 @@ export function takeComposerFocus(chat: ComposerChat): boolean {
   if (!focus || !isFor(focus, chat)) return false;
   useComposerRequest.setState({ focus: null });
   return true;
-}
-
-export function requestComposerAction(target: ComposerTarget, action: ComposerAction): void {
-  useComposerRequest.setState({ action: { ...target, action, at: Date.now() } });
-}
-
-export function takeComposerAction(chat: ComposerChat): ComposerAction | null {
-  const { action } = useComposerRequest.getState();
-  if (!action || !isFor(action, chat)) return null;
-  useComposerRequest.setState({ action: null });
-  return Date.now() - action.at <= COMPOSER_ACTION_LIMIT_MS ? action.action : null;
 }

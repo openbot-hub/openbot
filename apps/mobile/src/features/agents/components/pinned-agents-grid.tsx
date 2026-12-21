@@ -10,7 +10,6 @@ import { type AgentListRevealState, AgentListRowReveal } from "@/features/agents
 import { pinnedTileEntering, pinnedTileExiting } from "@/features/agents/components/agent-pin-motion";
 import { AgentUnreadBadge } from "@/features/agents/components/agent-unread-badge";
 import { AgentWaitBadge, agentListStateLabel } from "@/features/agents/components/agent-wait-badge";
-import { AgentWorkingBadge } from "@/features/agents/components/agent-working-badge";
 import { AvatarCutout } from "@/features/agents/components/avatar-cutout";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import {
@@ -24,18 +23,15 @@ import {
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import { PINNED_AVATAR_SIZE } from "@/features/agents/components/chat-row";
 import { useAgentChatPrefetch } from "@/features/agents/components/use-agent-chat-prefetch";
-import { agentOpenHref, useAgentOpenThread } from "@/features/agents/components/use-waiting-thread";
 import {
   agentListWaitReason,
+  useAgentListActivity,
   useAgentListUnreadCount,
-  useAgentListUnreadThreadCount,
-  useAgentRowActivity,
+  useAgentListUnreadThreads,
 } from "@/features/workspace/components/use-agent-activity";
-import { useAgentRecord } from "@/features/workspace/components/use-agent-record";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood } from "@/features/workspace/model/agent-activity";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
-import { fitTallScript } from "@/shared/lib/tall-script";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 
@@ -127,10 +123,10 @@ function PinDropZone({ dropTarget }: { dropTarget: ReturnType<typeof useChatDrop
   );
 }
 
-const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent: MobileAgent }) {
-  const agent = useAgentRecord(listed);
+const PinnedAgentItem = memo(function PinnedAgentItem({ agent }: { agent: MobileAgent }) {
   const { t } = useText();
   const agentChatPreview = useAgentChatPreview(agent);
+  const prefetchChat = useAgentChatPrefetch(agent.id, agent.serverId);
   const [menuKey, setMenuKey] = useState(0);
   const drag = useChatDrag("pin", () => ({
     chat: { kind: "agent", id: agent.id },
@@ -140,25 +136,20 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent
   }));
   const holdMenu = useHoldMenu(drag, () => setMenuKey((key) => key + 1));
   const unreadCount = useAgentListUnreadCount(agent.id);
-  const unreadThreads = useAgentListUnreadThreadCount(agent.id);
-  const unreadTotal = unreadCount + unreadThreads;
-  const activity = useAgentRowActivity(agent.id);
+  const unreadThreads = useAgentListUnreadThreads(agent.id);
+  const activity = useAgentListActivity(agent.id);
   const waitReason = agentListWaitReason(activity);
-  const mood = agentActivityMood(activity);
-  const { taskId: openThreadTaskId, unreadInThreads } = useAgentOpenThread(agent, activity, unreadCount, unreadThreads);
-  const openHref = agentOpenHref(agent, openThreadTaskId);
-  const prefetchChat = useAgentChatPrefetch(agent.id, agent.serverId, !openThreadTaskId);
 
   const openLabel = agent.title.trim()
     ? t("mobile.agent.list.openPinnedWithTitle", { name: agent.name, title: agent.title.trim() })
     : t("mobile.agent.list.openPinned", { name: agent.name });
   const trigger = (
     <ChatLinkPressable
-      chatId={openThreadTaskId ?? agent.id}
-      accessibilityLabel={agentListStateLabel(t, openLabel, waitReason, unreadTotal, unreadInThreads)}
+      chatId={agent.id}
+      accessibilityLabel={agentListStateLabel(t, openLabel, waitReason, unreadCount, unreadThreads)}
       accessibilityRole="button"
       className="w-full items-center gap-2 px-1"
-      onPressIn={openThreadTaskId ? undefined : agentChatPreview.onPressIn}
+      onPressIn={agentChatPreview.onPressIn}
       onOpen={prefetchChat}
       delayLongPress={longPressDelay}
       onLongPress={holdMenu.onLongPress}
@@ -171,10 +162,8 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent
           badge={
             waitReason ? (
               <AgentWaitBadge reason={waitReason} size={22} />
-            ) : mood === "working" ? (
-              <AgentWorkingBadge avatarSize={PINNED_AVATAR_SIZE} />
-            ) : unreadTotal > 0 ? (
-              <AgentUnreadBadge count={unreadTotal} avatarSize={PINNED_AVATAR_SIZE} />
+            ) : unreadCount > 0 || unreadThreads ? (
+              <AgentUnreadBadge count={unreadCount} avatarSize={PINNED_AVATAR_SIZE} />
             ) : null
           }
         >
@@ -188,8 +177,7 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent
             size={PINNED_AVATAR_SIZE}
             animateIdle={false}
             rings
-            thinkingDots={false}
-            activityMood={mood}
+            activityMood={agentActivityMood(activity)}
           />
         </AvatarCutout>
       </View>
@@ -197,7 +185,7 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent
         align="center"
         className="w-full text-text-secondary"
         numberOfLines={1}
-        style={fitTallScript(typeScale.pinnedName, agent.name)}
+        style={typeScale.pinnedName}
       >
         {agent.name}
       </Typography.Paragraph>
@@ -209,17 +197,16 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent
       <ChatDragArea drag={drag} fill>
         {isAndroid ? (
           <View className="w-full">
-            <Link href={openHref} asChild>
+            <Link
+              href={{ pathname: "/chat/[agentId]", params: { agentId: agent.id, serverId: agent.serverId } }}
+              asChild
+            >
               <Link.Trigger>{trigger}</Link.Trigger>
             </Link>
             {menuKey > 0 ? <AgentAndroidMenu key={menuKey} agent={agent} onClose={() => setMenuKey(0)} /> : null}
           </View>
         ) : (
-          <AgentContextMenuLink
-            agent={agent}
-            href={openHref}
-            preview={openThreadTaskId ? null : agentChatPreview.preview}
-          >
+          <AgentContextMenuLink agent={agent} preview={agentChatPreview.preview}>
             {trigger}
           </AgentContextMenuLink>
         )}

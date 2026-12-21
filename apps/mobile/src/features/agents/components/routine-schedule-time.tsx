@@ -1,4 +1,4 @@
-import { DateTimePicker } from "@expo/ui/community/datetime-picker";
+import { DateTimePicker } from "@expo/ui/datetimepicker";
 import { Typography } from "heroui-native";
 import { useState } from "react";
 import { useUniwind } from "uniwind";

@@ -1,6 +1,6 @@
+import { HeaderHeightContext } from "@react-navigation/elements";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { HeaderHeightContext } from "expo-router/react-navigation";
 import { useContext, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";

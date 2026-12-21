@@ -104,7 +104,6 @@ export function createWorkspaceSyncCollections(sync: MobileServerSync, handlers:
       },
     }),
     conversationReads: new SharedSyncCollection(sync, MOBILE_CONVERSATION_READS_SYNC_COLLECTION, {
-      scope: "messages",
       changed: (serverId) => handlers()?.conversationReads(serverId),
     }),
     routines: new SharedSyncCollection(sync, ROUTINES_SYNC_COLLECTION, {
@@ -114,7 +113,6 @@ export function createWorkspaceSyncCollections(sync: MobileServerSync, handlers:
     }),
     workflows: new SharedSyncCollection(sync, WORKFLOWS_SYNC_COLLECTION, {
       requires: [WORKFLOWS_CAPABILITY],
-      scope: "workflows",
       changed: (serverId, _param, handle) => handlers()?.workflows(serverId, handle.values()),
     }),
     queue: new SharedSyncCollection(sync, QUEUE_SYNC_COLLECTION, {

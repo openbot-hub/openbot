@@ -1,4 +1,4 @@
-import type { NativeStackNavigationOptions } from "expo-router/native-stack";
+import type { NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { Stack } from "expo-router/stack";
 import { useCSSVariable } from "uniwind";
 import { androidBackOptions } from "@/shared/components/android-header-button";

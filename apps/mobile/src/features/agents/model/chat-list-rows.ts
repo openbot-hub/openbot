@@ -88,7 +88,7 @@ function sameItem(previous: ChatListItem, next: ChatListItem): boolean {
         previous.count === next.count
       );
     case "agent":
-      return previous.kind === "agent" && previous.id === next.id;
+      return previous.kind === "agent" && previous.agent === next.agent;
     case "channel":
       return previous.kind === "channel" && previous.channel === next.channel;
     case "section":
@@ -164,7 +164,7 @@ export interface ChannelFace {
   avatarUrl?: string | null;
 }
 
-export function sameChannelFace(previous: ChannelFace | undefined, next: ChannelFace): boolean {
+function sameChannelFace(previous: ChannelFace | undefined, next: ChannelFace): boolean {
   return (
     previous !== undefined &&
     previous.name === next.name &&

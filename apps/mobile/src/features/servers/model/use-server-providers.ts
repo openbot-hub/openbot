@@ -148,15 +148,12 @@ export function useRefreshProviderAccounts(serverId: string) {
 
 export function useHostProviderDefault(serverId: string, setting: ProviderAdmin["defaultProvider"]) {
   const queryScope = useQueryScope();
-  const { current, saving, error, failure, save } = useProviderSetting(
-    queryKeys.providerDefault(queryScope, serverId),
-    setting,
-  );
+  const { current, saving, error, save } = useProviderSetting(queryKeys.providerDefault(queryScope, serverId), setting);
   const choose = (provider: AgentProviderId) => {
     if (!setting || saving || provider === current.data?.provider) return;
     save(provider);
   };
-  return { current, saving, error, failure, choose };
+  return { current, saving, error, choose };
 }
 
 export function useProviderSetting<T, V>(
@@ -173,12 +170,10 @@ export function useProviderSetting<T, V>(
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [failure, setFailure] = useState<unknown>(undefined);
   const save = (value: V) => {
     if (!setting) return;
     setSaving(true);
     setError(null);
-    setFailure(undefined);
     setting
       .set(value)
       .then(async (saved) => {
@@ -188,12 +183,11 @@ export function useProviderSetting<T, V>(
       })
       .catch((cause: unknown) => {
         setError(errorMessage(cause, t("mobile.server.providers.actionFailed")));
-        setFailure(cause);
         void haptics.notification("error");
       })
       .finally(() => setSaving(false));
   };
-  return { current, saving, error, failure, save };
+  return { current, saving, error, save };
 }
 
 export function useProviderKeyState(serverId: string, admin: ProviderAdmin | null, provider: AgentProviderId | null) {

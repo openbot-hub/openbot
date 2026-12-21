@@ -1,10 +1,9 @@
+import { usePreventRemove } from "@react-navigation/native";
 import { router, useLocalSearchParams } from "expo-router";
-import { usePreventRemove } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
 import { useState } from "react";
 import { Linking, View } from "react-native";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
@@ -29,10 +28,7 @@ export function ElevenLabsKeyScreen() {
   const { t } = useText();
   const { use } = useLocalSearchParams<{ use?: string }>();
   const [key, setKey] = useState("");
-  const [state, setState] = useState<{
-    phase: "idle" | "saving";
-    error: { text: string; cause: unknown } | null;
-  }>({
+  const [state, setState] = useState<{ phase: "idle" | "saving"; error: string | null }>({
     phase: "idle",
     error: null,
   });
@@ -51,9 +47,7 @@ export function ElevenLabsKeyScreen() {
       await saveVoiceSettings(
         use === "recognition"
           ? { recognition: "elevenlabs", elevenLabsVoice: kept }
-          : use === "setup"
-            ? { elevenLabsVoice: kept }
-            : { engine: "elevenlabs", elevenLabsVoice: kept },
+          : { engine: "elevenlabs", elevenLabsVoice: kept },
       );
       void haptics.notification("success");
       setState({ phase: "idle", error: null });
@@ -62,14 +56,11 @@ export function ElevenLabsKeyScreen() {
       void haptics.notification("error");
       setState({
         phase: "idle",
-        error: {
-          text: !(error instanceof ElevenLabsError)
-            ? t("mobile.settings.saveFailed")
-            : error.reason
-              ? t("mobile.settings.voice.elevenLabs.refused", { reason: error.reason })
-              : t(FAILURES[error.code]),
-          cause: error,
-        },
+        error: !(error instanceof ElevenLabsError)
+          ? t("mobile.settings.saveFailed")
+          : error.reason
+            ? t("mobile.settings.voice.elevenLabs.refused", { reason: error.reason })
+            : t(FAILURES[error.code]),
       });
     }
   };
@@ -101,7 +92,11 @@ export function ElevenLabsKeyScreen() {
           }}
           returnKeyType="done"
         />
-        <SaveError error={state.error?.text ?? null} cause={state.error?.cause} className="px-4" />
+        {state.error ? (
+          <Typography.Paragraph accessibilityRole="alert" type="body-xs" className="px-4 text-danger-text">
+            {state.error}
+          </Typography.Paragraph>
+        ) : null}
       </View>
       <SettingsSection
         title={t("mobile.settings.voice.elevenLabs.permissionsTitle")}

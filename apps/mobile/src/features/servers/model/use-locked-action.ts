@@ -8,16 +8,14 @@ export function useLockedAction() {
   const locked = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [cause, setCause] = useState<unknown>();
   async function perform(
     operation: (cancel: () => void) => Promise<void>,
-    failure?: (error: unknown) => string | null,
+    failure?: (error: unknown) => string,
   ): Promise<void> {
     if (locked.current) return;
     locked.current = true;
     setBusy(true);
     setError(null);
-    setCause(undefined);
     try {
       let cancelled = false;
       await operation(() => {
@@ -25,21 +23,18 @@ export function useLockedAction() {
       });
       if (!cancelled) void haptics.notification("success");
     } catch (caught) {
-      const message = failure ? failure(caught) : t("mobile.server.settings.updateFailed");
-      setError(message);
-      setCause(caught);
-      if (message !== null) void haptics.notification("error");
+      setError(failure?.(caught) ?? t("mobile.server.settings.updateFailed"));
+      void haptics.notification("error");
     } finally {
       locked.current = false;
       setBusy(false);
     }
   }
-  return { busy, error, cause, perform };
+  return { busy, error, perform };
 }
 
 export function useLockedMutation(after: { success?: () => void; settled?: () => void } = {}) {
   const locked = useRef(false);
-  const sheetReportsFailure = useRef(false);
   const action = useMutation({
     mutationFn: (operation: () => Promise<void>) => operation(),
     onSuccess: () => {
@@ -47,7 +42,7 @@ export function useLockedMutation(after: { success?: () => void; settled?: () =>
       after.success?.();
     },
     onError: () => {
-      if (!sheetReportsFailure.current) void haptics.notification("error");
+      void haptics.notification("error");
     },
     onSettled: () => {
       locked.current = false;
@@ -56,13 +51,9 @@ export function useLockedMutation(after: { success?: () => void; settled?: () =>
   });
   return {
     action,
-    perform(
-      operation: () => Promise<void>,
-      { failureSheet = false }: { failureSheet?: boolean } = {},
-    ): Promise<boolean> {
+    perform(operation: () => Promise<void>): Promise<boolean> {
       if (locked.current) return Promise.resolve(false);
       locked.current = true;
-      sheetReportsFailure.current = failureSheet;
       return action.mutateAsync(operation).then(
         () => true,
         () => false,

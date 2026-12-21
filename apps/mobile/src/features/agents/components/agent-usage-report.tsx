@@ -3,7 +3,6 @@ import {
   type AnalyticsAgent,
   type AnalyticsProviderDay,
   agentProviderName,
-  analyticsCacheHitRate,
   analyticsTokens,
   isAgentProvider,
 } from "@openbot/contracts/ipc";
@@ -35,10 +34,6 @@ export function AgentUsageReport({
   const { t, format } = useText();
   const number = (value: number | null) =>
     value === null ? t("mobile.agent.runtime.unavailable") : format.number(value);
-  const rate = (value: number | null) =>
-    value === null
-      ? t("mobile.agent.runtime.unavailable")
-      : format.percent(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const money = (value: number | null) =>
     value === null
       ? t("mobile.agent.usage.noCostEstimate")
@@ -82,7 +77,6 @@ export function AgentUsageReport({
       ? format.number(value, { notation: "compact", maximumFractionDigits: 1 })
       : format.currencyUsd(value, { maximumSignificantDigits: 2 });
   const totals = result.totals;
-  const cacheHitRate = analyticsCacheHitRate(totals);
   const share = (row: { processedTokens: number; cachedInput: number | null }) =>
     analyticsTokens(totals) ? analyticsTokens(row) / analyticsTokens(totals) : 0;
   const byTokens = <T extends { processedTokens: number; cachedInput: number | null }>(rows: readonly T[]) =>
@@ -101,11 +95,6 @@ export function AgentUsageReport({
           <UsageValue value={number(analyticsTokens(totals))}>
             <Typography className="text-2xl font-semibold">{number(analyticsTokens(totals))}</Typography>
           </UsageValue>
-          {cacheHitRate === null ? null : (
-            <Typography type="body-xs" className="text-grouped-secondary">
-              {t("mobile.agent.usage.cacheHitRate", { rate: rate(cacheHitRate) })}
-            </Typography>
-          )}
         </View>
         <View className="flex-1 justify-between gap-1 rounded-grouped bg-grouped p-4">
           <Typography type="body-xs" className="text-grouped-secondary">
@@ -266,11 +255,6 @@ export function AgentUsageReport({
                   cost: money(model.estimatedCostUsd),
                 })}
               </Typography>
-              {analyticsCacheHitRate(model) === null ? null : (
-                <Typography type="body-xs" className="text-grouped-secondary">
-                  {t("mobile.agent.usage.cacheHitRate", { rate: rate(analyticsCacheHitRate(model)) })}
-                </Typography>
-              )}
               <View className="h-1 overflow-hidden rounded-full bg-grouped-border">
                 <UsageBar
                   className="h-full bg-accent"

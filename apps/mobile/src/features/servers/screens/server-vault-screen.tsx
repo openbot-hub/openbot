@@ -12,11 +12,7 @@ import { File } from "expo-file-system";
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useMemo, useState } from "react";
-import { showFailureAlert, showWarningAlert } from "@/features/analytics/failure-reports";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
-import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { TwoStepRowCode, useCopyTwoStepCode } from "@/features/servers/components/vault-two-step-code";
-import { useServerUnavailableCause } from "@/features/servers/model/server-unavailable-cause";
 import { useServerVault } from "@/features/servers/model/use-server-vault";
 import {
   vaultAgentsSummary,
@@ -63,7 +59,7 @@ export function ServerVaultScreen() {
   const agents = useMemo(() => allAgents.filter((agent) => agent.serverId === serverId), [allAgents, serverId]);
   const { importVaultCsv } = useMobileWorkspaceActions();
   const [importResult, setImportResult] = useState<VaultHostImportResult | null>(null);
-  const cause = useServerUnavailableCause(serverId, (checks) => checks.canManageVault(serverId));
+  const [importError, setImportError] = useState<string | null>(null);
   const { server, canManage, canImport, canManageApiKeys, query, action, perform } = vault;
   const hasKeys = query.data?.items.some((item) => item.kind === "login" && item.hasTwoStep) ?? false;
   const codes = useServerVaultCodes(serverId, hasKeys);
@@ -71,27 +67,27 @@ export function ServerVaultScreen() {
   const { copy: copyCode } = useCopyTwoStepCode();
   if (!server || !canManage)
     return (
-      <ServerUnavailablePage
-        serverId={serverId}
-        cause={cause}
-        message={cause === "permission" ? t("mobile.server.vault.unavailable") : undefined}
-      />
+      <SettingsContent>
+        <SettingsNote>{t(server ? "mobile.server.vault.unavailable" : "mobile.server.unavailable")}</SettingsNote>
+      </SettingsContent>
     );
   const host = server.name;
   const state = query.data;
   if (!state)
     return (
       <SettingsContent>
+        <SettingsNote>
+          {query.isError
+            ? errorMessage(query.error, t("mobile.server.vault.loadFailed"))
+            : t("mobile.server.vault.loading")}
+        </SettingsNote>
         {query.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.vault.loadFailed")}
-            error={query.error}
-            retrying={query.isFetching}
-            onRetry={() => void query.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("mobile.server.vault.loading")}</SettingsNote>
-        )}
+          <SettingsSection>
+            <SettingsRow disclosure={false} disabled={query.isFetching} onPress={() => void query.refetch()}>
+              <Typography.Paragraph className="text-accent">{t("mobile.server.vault.retry")}</Typography.Paragraph>
+            </SettingsRow>
+          </SettingsSection>
+        ) : null}
       </SettingsContent>
     );
   if (state.status !== "ready")
@@ -122,39 +118,31 @@ export function ServerVaultScreen() {
 
   const importCsv = async () => {
     setImportResult(null);
-    const title = t("mobile.server.vault.importFailedTitle");
+    setImportError(null);
     let csv: string | null;
     try {
       csv = await readPickedCsv();
-    } catch (caught) {
-      showFailureAlert(caught, "settings", title, t("mobile.server.vault.importReadFailed"));
+    } catch {
+      setImportError(t("mobile.server.vault.importReadFailed"));
       return;
     }
     if (csv === null) return;
     if (csv.length > VAULT_IMPORT_CSV_LIMIT) {
-      showWarningAlert("settings", title, t("mobile.server.vault.importTooLarge", { host }));
+      setImportError(t("mobile.server.vault.importTooLarge", { host }));
       return;
     }
     const text = csv;
-    let failure: unknown;
-    const done = await perform(
-      async () => {
-        try {
-          setImportResult(await importVaultCsv(text, serverId));
-        } catch (caught) {
-          failure = caught;
-          throw caught;
-        }
-        await query.refetch();
-      },
-      { failureSheet: true },
-    );
-    if (!done && failure !== undefined)
-      showFailureAlert(failure, "settings", title, errorMessage(failure, t("mobile.server.vault.importFailed")));
+    await perform(async () => {
+      setImportResult(await importVaultCsv(text, serverId));
+      await query.refetch();
+    });
   };
-  const importFooter = importResult
-    ? t("mobile.server.vault.importResult", { imported: importResult.imported, skipped: importResult.skipped })
-    : t("mobile.server.vault.importFooter", { host });
+  const importFooter = action.error
+    ? errorMessage(action.error, t("mobile.server.vault.importFailed"))
+    : (importError ??
+      (importResult
+        ? t("mobile.server.vault.importResult", { imported: importResult.imported, skipped: importResult.skipped })
+        : t("mobile.server.vault.importFooter", { host })));
   const empty = (
     <SettingsRow disclosure={false}>
       <Typography.Paragraph className="text-grouped-secondary">{t("mobile.server.vault.empty")}</Typography.Paragraph>

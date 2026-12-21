@@ -126,7 +126,7 @@ const withNotificationServiceTarget = (config, { targetName, bundleIdentifier })
         // The app and its extensions carry the same version, as App Store Connect requires.
         CURRENT_PROJECT_VERSION: `"${config.ios?.buildNumber ?? "1"}"`,
         MARKETING_VERSION: `"${config.ios?.version ?? config.version ?? "1.0"}"`,
-        IPHONEOS_DEPLOYMENT_TARGET: `"${config.ios?.deploymentTarget ?? "16.4"}"`,
+        IPHONEOS_DEPLOYMENT_TARGET: `"${config.ios?.deploymentTarget ?? "15.1"}"`,
         SWIFT_VERSION: "5.0",
         TARGETED_DEVICE_FAMILY: `"1,2"`,
         APPLICATION_EXTENSION_API_ONLY: "YES",

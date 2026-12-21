@@ -1,7 +1,7 @@
 import MaskedView from "@react-native-masked-view/masked-view";
 import { Typography } from "heroui-native";
 import { useEffect, useState } from "react";
-import { type ColorValue, type StyleProp, StyleSheet, type TextStyle, View } from "react-native";
+import { type ColorValue, StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -22,8 +22,6 @@ export function ThinkingTextGradient({
   muted,
   type = "body-sm",
   numberOfLines,
-  className,
-  textStyle,
 }: {
   text: string;
   enabled: boolean;
@@ -31,8 +29,6 @@ export function ThinkingTextGradient({
   muted: ColorValue;
   type?: "body" | "body-sm";
   numberOfLines?: number;
-  className?: string;
-  textStyle?: StyleProp<TextStyle>;
 }) {
   const [width, setWidth] = useState(0);
   const progress = useSharedValue(0);
@@ -56,12 +52,7 @@ export function ThinkingTextGradient({
     transform: [{ translateX: -2 * width * (1 - interpolate(progress.get(), [0, 0.18, 0.82, 1], [0, 0, 1, 1])) }],
   }));
   const copy = (color: ColorValue) => (
-    <Typography.Paragraph
-      type={type}
-      numberOfLines={numberOfLines}
-      className={className}
-      style={[textStyle, { color }]}
-    >
+    <Typography.Paragraph type={type} numberOfLines={numberOfLines} style={{ color }}>
       {text}
     </Typography.Paragraph>
   );

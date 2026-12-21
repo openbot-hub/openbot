@@ -1,1 +1,2 @@
-export { type MenuAction, type MenuComponentRef, MenuView } from "@expo/ui/community/menu";
+export { MenuView } from "./ui-menu/MenuView.ios";
+export type { MenuAction, MenuComponentRef } from "./ui-menu/types";

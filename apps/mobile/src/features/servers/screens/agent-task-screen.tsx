@@ -1,7 +1,6 @@
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentTask, RespondToPromptInput } from "@openbot/contracts/ipc";
-import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
@@ -9,7 +8,8 @@ import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import ArrowLeft from "lucide-react-native/icons/arrow-left";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Pressable, useColorScheme, View } from "react-native";
 import { KeyboardGestureArea } from "react-native-keyboard-controller";
 import Animated, { useSharedValue } from "react-native-reanimated";
@@ -22,25 +22,23 @@ import {
   BrowserTakeoverCard,
   QuestionSecretComposer,
 } from "@/features/chat/components/browser-secret-card";
-import type { ApprovalDecision, ApprovalScope } from "@/features/chat/components/chat-approval-card";
+import type { ApprovalDecision } from "@/features/chat/components/chat-approval-card";
 import { ChatAttachmentPanel } from "@/features/chat/components/chat-attachment-panel";
 import { ChatComposer } from "@/features/chat/components/chat-composer";
 import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat-end-pull";
-import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import { ChatHeader } from "@/features/chat/components/chat-header";
 import { ChatMessageList } from "@/features/chat/components/chat-message-list";
-import { ChatSyncStatus } from "@/features/chat/components/chat-sync-status";
 import { DRAFT_THREAD_ID, useChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
-import { addPastedFiles, ChatDropTarget } from "@/features/chat/components/composer-paste-target";
+import { useRowsAfterOpenTransition } from "@/features/chat/components/chat-view";
 import { useMarkThreadRead, useThreadOpeningUnread } from "@/features/chat/components/use-agent-thread-reads";
 import { useBranchThread } from "@/features/chat/components/use-branch-thread";
-import { type ChatAttachments, useChatAttachments } from "@/features/chat/components/use-chat-attachments";
+import { useChatAttachments } from "@/features/chat/components/use-chat-attachments";
 import { useChatMotion } from "@/features/chat/components/use-chat-motion";
 import {
   useComposerDictation,
   useComposerDictationWithSettings,
 } from "@/features/chat/components/use-composer-dictation";
-import { useComposerContextMeter, useContextCompaction } from "@/features/chat/components/use-context-usage";
+import { useComposerContextMeter } from "@/features/chat/components/use-context-usage";
 import { useLeaveChat } from "@/features/chat/components/use-leave-chat";
 import { useMessageDelete } from "@/features/chat/components/use-message-delete";
 import { useMessagePins } from "@/features/chat/components/use-message-pins";
@@ -53,7 +51,6 @@ import {
   keptIdSet,
   latestReadBoundaryMessage,
   projectChatMessages,
-  withCompactionMarker,
   withQuestionContext,
 } from "@/features/chat/model/chat-messages";
 import type { AgentChatTarget } from "@/features/chat/model/chat-target";
@@ -70,9 +67,7 @@ import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { voiceAccent, voicePalette } from "@/features/chat/model/voice-palette";
 import { agentTaskHoldText } from "@/features/servers/model/agent-task-text";
 import { taskStartId } from "@/features/servers/model/task-start-id";
-import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles";
 import { useThreadActions } from "@/features/servers/model/use-thread-actions";
-import { useThreadOlderMessages } from "@/features/servers/model/use-thread-older-messages";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
 import { ConnectionStatus } from "@/features/workspace/components/connection-status";
@@ -94,22 +89,18 @@ import { showsOnline } from "@/features/workspace/model/server-status";
 import { addStartedTask, loadNewestTaskConversation } from "@/features/workspace/model/task-cache";
 import { hostAwaitsQuestion } from "@/features/workspace/model/thread-waits";
 import type { MenuAction } from "@/shared/components/menu-view";
-import { InlineAction, LoadFailedView } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { useAppActive } from "@/shared/lib/use-app-active";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { useReducedTransparency } from "@/shared/lib/use-reduced-transparency";
-import { ArrowDown, ArrowLeft } from "@/shared/ui/icons";
 
 const NO_MESSAGES: never[] = [];
 const PINS_ACTION = "pinned-messages";
-const BROWSER_ACTION = "open-browser";
 const NO_ALIASES: ReadonlyMap<string, string> = new Map();
+const NO_OLDER = () => {};
 const AWAIT_TURN_MS = 10_000;
-const OPENING_TARGET_PAGES = 4;
-const OPENING_TARGET_SEEK_MS = 5_000;
 const taskMessageId = retryOperationIds(() => Crypto.randomUUID());
 
 function onThreadDeleted(task: AgentTask, serverId: string) {
@@ -118,12 +109,11 @@ function onThreadDeleted(task: AgentTask, serverId: string) {
 
 export function AgentTaskScreen() {
   const { t } = useText();
-  const { serverId, agentId, taskId, messageId, routineRunId, focusAt } = useLocalSearchParams<{
+  const { serverId, agentId, taskId, messageId, focusAt } = useLocalSearchParams<{
     serverId: string;
     agentId: string;
     taskId: string;
     messageId?: string;
-    routineRunId?: string;
     focusAt?: string;
   }>();
   const agent = useMobileWorkspaceSelector((workspace) =>
@@ -132,39 +122,16 @@ export function AgentTaskScreen() {
   if (agent)
     return (
       <AgentTaskChat
-        key={`${serverId}:${taskId}:${focusAt ?? routineRunId ?? messageId ?? ""}`}
+        key={`${serverId}:${taskId}:${focusAt ?? ""}`}
         target={{ ...agent, kind: "agent" }}
         taskId={taskId}
         focusMessageId={messageId || null}
-        focusRunId={routineRunId || null}
       />
     );
   return <TaskNote note={t("mobile.server.threads.notFound")} />;
 }
 
-function TaskLoadFailed({ error, retrying, onRetry }: { error: unknown; retrying: boolean; onRetry: () => void }) {
-  const { t } = useText();
-  const leaveTask = useLeaveChat();
-  const insets = useSafeAreaInsets();
-  return (
-    <View
-      className="flex-1 items-center justify-center bg-background"
-      style={{ paddingLeft: insets.left, paddingRight: insets.right }}
-    >
-      <LoadFailedView
-        title={t("mobile.server.threads.threadLoadFailed")}
-        error={error}
-        retrying={retrying}
-        onRetry={onRetry}
-      />
-      <View className="pb-safe-offset-5">
-        <InlineAction label={t("common.back")} onPress={leaveTask} />
-      </View>
-    </View>
-  );
-}
-
-function TaskNote({ note }: { note: string }) {
+function TaskNote({ note, retry }: { note: string; retry?: () => void }) {
   const { t } = useText();
   const leaveTask = useLeaveChat();
   const foreground = useThemeColor("foreground");
@@ -182,35 +149,13 @@ function TaskNote({ note }: { note: string }) {
         className="min-h-12 flex-row items-center gap-2 rounded-full bg-control px-5"
         onPress={() => {
           void haptics.impact("soft");
-          leaveTask();
+          if (retry) retry();
+          else leaveTask();
         }}
       >
-        <ArrowLeft color={String(foreground)} size={20} style={MIRROR_IN_RTL} />
-        <Typography.Paragraph weight="semibold">{t("common.back")}</Typography.Paragraph>
+        {retry ? null : <ArrowLeft color={String(foreground)} size={20} strokeWidth={2} style={MIRROR_IN_RTL} />}
+        <Typography.Paragraph weight="semibold">{retry ? t("common.retry") : t("common.back")}</Typography.Paragraph>
       </Pressable>
-    </View>
-  );
-}
-
-function ThreadDropFrame({
-  background,
-  dropEnabled,
-  attachments,
-  panel,
-  children,
-}: {
-  background: string;
-  dropEnabled: boolean;
-  attachments: ChatAttachments;
-  panel: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <View className="flex-1" style={{ backgroundColor: background }}>
-      <ChatDropTarget enabled={dropEnabled} onDropFiles={(dropped) => addPastedFiles(attachments, dropped)}>
-        {children}
-      </ChatDropTarget>
-      {panel}
     </View>
   );
 }
@@ -219,12 +164,10 @@ function AgentTaskChat({
   target,
   taskId,
   focusMessageId,
-  focusRunId,
 }: {
   target: AgentChatTarget;
   taskId: string;
   focusMessageId: string | null;
-  focusRunId: string | null;
 }) {
   const { t, errorMessage } = useText();
   const leaveTask = useLeaveChat();
@@ -244,21 +187,15 @@ function AgentTaskChat({
   const server = useMobileWorkspaceSelector((workspace) => workspace.servers.find((item) => item.id === serverId));
   const agents = useMobileWorkspaceSelector((workspace) => workspace.agents);
   const tasksAllowed = useMobileWorkspaceSelector((workspace) => workspace.canUseTasks(serverId));
-  const access = useAgentAccessLevels(serverId);
-  const level = access.level(agentId);
-  const canChat = !access.limited || level === "chat" || level === "manage";
   const filesAllowed = useMobileWorkspaceSelector((workspace) => workspace.canAttachThreadFiles(serverId));
-  const repliesAllowed = useMobileWorkspaceSelector((workspace) => workspace.canReplyInThreads(serverId));
   const browserViewAvailable = useMobileWorkspaceSelector((workspace) => workspace.browserViewSupport(serverId).view);
   const wholeApprovals = useMobileWorkspaceSelector((workspace) => workspace.readsWholeApprovals(serverId));
-  const approvalsForRequest = useMobileWorkspaceSelector((workspace) => workspace.allowsApprovalForRequest(serverId));
   const readWorkspace = useMobileWorkspaceReader();
   const {
     uploadAttachment,
     discardAttachment,
     startAgentTask,
     loadAgentTasks,
-    loadArchivedRoutineTask,
     loadAgentTaskConversation,
     sendAgentTaskMessage,
     respondToTaskPrompt,
@@ -276,74 +213,42 @@ function AgentTaskChat({
     retry: false,
     queryFn: () => loadAgentTasks(agentId, serverId),
   });
-  const isFocused = useIsFocused();
-  const foregroundVisit = useAppForeground();
-  const openingChat = isFocused && foregroundVisit;
-  const requestedChat = useRef(false);
   const conversationKey = queryKeys.agentTaskConversation(queryScope, serverId, taskId);
   const conversation = useQuery({
     queryKey: conversationKey,
     enabled: enabled && !isDraft,
     retry: false,
-    queryFn: () => {
-      if (openingChat) requestedChat.current = true;
-      return loadNewestTaskConversation(queryClient, conversationKey, () =>
-        loadAgentTaskConversation({ agentId, taskId }, serverId, openingChat),
-      );
-    },
+    queryFn: () =>
+      loadNewestTaskConversation(queryClient, conversationKey, () =>
+        loadAgentTaskConversation({ agentId, taskId }, serverId),
+      ),
   });
-  const keptConversation = conversation.data !== undefined;
-  const [openingRefreshDone, setOpeningRefreshDone] = useState(false);
-  const catchingUp = !openingRefreshDone && keptConversation && conversation.isFetching;
-  useEffect(() => {
-    if (enabled && keptConversation && !conversation.isFetching) setOpeningRefreshDone(true);
-  }, [enabled, keptConversation, conversation.isFetching]);
-  const recentTask = list.data?.tasks.find((item) => item.id === taskId);
-  const archived = useQuery({
-    queryKey: queryKeys.archivedRoutineTask(queryScope, serverId, agentId, { taskId }),
-    enabled: enabled && !isDraft && !recentTask && (list.data?.tasks.length ?? 0) >= INPUT_LIMITS.agentTasks,
-    retry: false,
-    queryFn: () => loadArchivedRoutineTask(agentId, { taskId }, serverId),
-  });
-  const task = recentTask ?? archived.data ?? undefined;
-  const needsVisit = enabled && openingChat && !!task && !isAgentTaskListed(task);
-  const { isFetching, refetch } = conversation;
-  useEffect(() => {
-    if (needsVisit && !isFetching && !requestedChat.current) void refetch();
-  }, [needsVisit, isFetching, refetch]);
-  const older = useThreadOlderMessages({
-    serverId,
-    agentId,
-    taskId,
-    snapshot: conversation.data,
-    enabled: enabled && !isDraft,
-  });
-  const threadMessages = older.messages;
+  const task = list.data?.tasks.find((item) => item.id === taskId);
   const memberId = server?.membershipId ?? null;
   const accountUserId = useMobileSession().session?.user.id ?? null;
   const progressUpdates = useProgressUpdates(serverId, serverAgents, agentId);
   const activeTurnId = task?.activeTurnId ?? null;
   const messages = useMemo(
     () =>
-      threadMessages
+      conversation.data
         ? withQuestionContext(
-            projectChatMessages(threadMessages, memberId, accountUserId, progressUpdates),
+            projectChatMessages(conversation.data.messages, memberId, accountUserId, progressUpdates),
             activeTurnId,
           )
         : NO_MESSAGES,
-    [threadMessages, memberId, accountUserId, progressUpdates, activeTurnId],
+    [conversation.data, memberId, accountUserId, progressUpdates, activeTurnId],
   );
   const branching = useBranchThread({
     serverId,
     agentId,
     sourceTaskId: taskId,
-    messages: task ? threadMessages : undefined,
+    messages: task ? conversation.data?.messages : undefined,
     activeTurnId,
   });
   const branch = branching.branch;
   const link = task?.branch ?? null;
   const dividerAfterId =
-    link && threadMessages ? branchDividerRowId(threadMessages, messages, link.throughMessageId) : null;
+    link && conversation.data ? branchDividerRowId(conversation.data.messages, messages, link.throughMessageId) : null;
   const sourceTitle =
     link === null
       ? null
@@ -368,10 +273,7 @@ function AgentTaskChat({
         : undefined,
     [link, sourceTitle, agentId, serverId],
   );
-  const [focusing, setFocusing] = useState(Boolean(focusMessageId || focusRunId));
-  const focus = focusing
-    ? (focusMessageId ?? threadMessages?.find((message) => message.routine?.runId === focusRunId)?.id ?? null)
-    : null;
+  const [focus, setFocus] = useState(focusMessageId);
   const openingUnread = useThreadOpeningUnread(serverId, agentId, isDraft ? null : taskId);
   const [unreadLine, setUnreadLine] = useState<{ messageId: string | null } | null>(null);
   const connecting = Boolean(server?.initialConnectionPending) || (online && server?.state !== "online");
@@ -380,7 +282,7 @@ function AgentTaskChat({
   const unreadLineMessageId = unreadLine?.messageId ?? null;
   const lastUnreadLineIds = useRef<ReadonlySet<string> | null>(null);
   const unreadLineMessageIds = useMemo(() => {
-    const entries = threadMessages ?? [];
+    const entries = conversation.data?.messages ?? [];
     const start = unreadLineMessageId ? entries.findIndex((message) => message.id === unreadLineMessageId) : -1;
     lastUnreadLineIds.current =
       start < 0
@@ -390,53 +292,26 @@ function AgentTaskChat({
             entries.slice(start).map((message) => message.id),
           );
     return lastUnreadLineIds.current;
-  }, [unreadLineMessageId, threadMessages]);
+  }, [unreadLineMessageId, conversation.data?.messages]);
   const [unreadOpening, setUnreadOpening] = useState<"pending" | "done">("pending");
-  const openingTargetId = focusing ? focus : unreadOpening === "pending" ? unreadLineMessageId : null;
-  const openingTargetMissing =
-    (focusing || openingTargetId !== null) &&
-    threadMessages !== undefined &&
-    !threadMessages.some((message) => message.id === openingTargetId);
-  const [openingPagesRead, setOpeningPagesRead] = useState(0);
-  const [openingSeekExpired, setOpeningSeekExpired] = useState(false);
-  const loadOlderMessages = older.loadOlder;
-  const seekingRun = focusing && focusRunId !== null;
-  const olderMayHoldTarget =
-    (seekingRun || openingPagesRead < OPENING_TARGET_PAGES) &&
-    !older.olderError &&
-    (older.olderChecking || older.olderLoading || older.hasOlder);
-  const seekingOpeningTarget =
-    openingTargetMissing && online && (seekingRun || !openingSeekExpired) && (catchingUp || olderMayHoldTarget);
-  useEffect(() => {
-    if (!seekingOpeningTarget || seekingRun) return;
-    const timer = setTimeout(() => setOpeningSeekExpired(true), OPENING_TARGET_SEEK_MS);
-    return () => clearTimeout(timer);
-  }, [seekingOpeningTarget, seekingRun]);
-  useEffect(() => {
-    if (!seekingOpeningTarget || catchingUp || older.olderChecking || older.olderLoading || !older.hasOlder) return;
-    setOpeningPagesRead((read) => read + 1);
-    void loadOlderMessages();
-  }, [seekingOpeningTarget, catchingUp, older.olderChecking, older.olderLoading, older.hasOlder, loadOlderMessages]);
   const opensAtUnread =
-    !focusing &&
+    focus === null &&
     unreadOpening === "pending" &&
     online &&
-    (unreadLine === null
-      ? !isDraft && !connecting && openingUnread.keptUnread
-      : unreadLineMessageIds !== null || seekingOpeningTarget);
+    (unreadLine === null ? !isDraft && !connecting && openingUnread.keptUnread : unreadLineMessageIds !== null);
   const clearFocus = useCallback(() => {
-    setFocusing(false);
+    setFocus(null);
     setUnreadOpening("done");
   }, []);
   const turnLines = useTurnStepLines(serverId);
   const lastTurnSummaries = useRef<ReadonlyMap<string, TurnStepsSummary> | undefined>(undefined);
   const showThinking = useThinkingDisplayPreference((state) => state.enabled);
   const allTurnSummaries = useMemo(() => {
-    lastTurnSummaries.current = threadMessages
-      ? finishedTurnSummaries(threadMessages, activeTurnId, turnLines, lastTurnSummaries.current)
+    lastTurnSummaries.current = conversation.data
+      ? finishedTurnSummaries(conversation.data.messages, activeTurnId, turnLines, lastTurnSummaries.current)
       : undefined;
     return lastTurnSummaries.current;
-  }, [threadMessages, activeTurnId, turnLines]);
+  }, [conversation.data, activeTurnId, turnLines]);
   const answerlessSummaries = useMemo(() => answerlessTurnSummaries(allTurnSummaries), [allTurnSummaries]);
   const turnSummaries = showThinking ? allTurnSummaries : answerlessSummaries;
   const rowShown = useChatRowShown(turnSummaries);
@@ -458,7 +333,7 @@ function AgentTaskChat({
   );
   const questionForm = useQuestionPrompt(
     agentId,
-    canChat && activePrompt?.kind === "question" ? activePrompt : undefined,
+    activePrompt?.kind === "question" ? activePrompt : undefined,
     online,
     respond,
     (text) => setDraft((current) => (current.trim() ? `${current.trimEnd()}\n${text}` : text)),
@@ -466,17 +341,18 @@ function AgentTaskChat({
   );
   const answersQuestion = Boolean(questionForm.question && !questionForm.question.isSecret && questionForm.replyInChat);
   const threadId = conversation.data?.threadId ?? null;
-  const contextChat = { serverId, agentId, task: { taskId, threadId: isDraft ? null : threadId } };
-  const contextMeter = useComposerContextMeter(contextChat);
-  const compaction = useContextCompaction(contextChat, threadId);
-  const listMessages = useMemo(() => withCompactionMarker(messages, compaction), [messages, compaction]);
+  const contextMeter = useComposerContextMeter({
+    serverId,
+    agentId,
+    task: { taskId, threadId: isDraft ? null : threadId },
+  });
   const browserRequests = useBrowserRequests(serverId);
   const taskBrowserRequests = useMemo(
     () =>
-      !canChat || threadId === null
+      threadId === null
         ? []
         : browserRequests.filter((request) => request.agentId === agentId && request.threadId === threadId),
-    [browserRequests, agentId, threadId, canChat],
+    [browserRequests, agentId, threadId],
   );
   const waitReason = questionForm.question ? "question" : taskBrowserRequests.length > 0 ? "takeover" : null;
   const activity = useMemo<MobileAgentActivity | undefined>(
@@ -491,12 +367,14 @@ function AgentTaskChat({
   const serverApprovals = useApprovalRequests(serverId);
   const approvals = useMemo(
     () =>
-      !canChat || threadId === null
+      threadId === null
         ? []
         : serverApprovals.filter((approval) => approval.agentId === agentId && approval.threadId === threadId),
-    [serverApprovals, agentId, threadId, canChat],
+    [serverApprovals, agentId, threadId],
   );
 
+  const isFocused = useIsFocused();
+  const foregroundVisit = useAppForeground();
   const browserAllowed = useBrowserFeature();
   const insets = useSafeAreaInsets();
   const keyboardOffset = Math.max(insets.bottom, 10) - 10;
@@ -512,80 +390,59 @@ function AgentTaskChat({
     "background",
   ]);
   const appActive = useAppActive();
-  const [draft, setDraft] = useState("");
-  const [sendError, setSendError] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-  const [replyTarget, setReplyTarget] = useState<ChatBubbleMessage | null>(null);
-  const [replyFocusVersion, setReplyFocusVersion] = useState(0);
-  const replyToMessage = useCallback((message: ChatBubbleMessage) => {
-    setReplyTarget(message);
-    setReplyFocusVersion((version) => version + 1);
-  }, []);
-  const cancelReply = useCallback(() => setReplyTarget(null), []);
-  const [selectingMessageId, setSelectingMessageId] = useState<string | null>(null);
-  const selectText = useCallback((message: ChatBubbleMessage) => {
-    Keyboard.dismiss();
-    setSelectingMessageId((current) => (current === message.id ? null : message.id));
-  }, []);
-  const dismissSelection = useCallback(() => setSelectingMessageId(null), []);
-  const attachments = useChatAttachments([], undefined, () => readWorkspace().attachmentSupport(serverId));
-  const menuProgress = useSharedValue(0);
-  const [awaitingTurn, setAwaitingTurn] = useState(false);
-  const ready = isDraft || Boolean(conversation.data);
-  const lastUserId = messages.findLast((row) => row.kind === "message" && row.author === "user")?.id ?? null;
-  const motion = useChatMotion(
-    insets.top + 84,
-    keyboardOffset,
-    ready,
-    messages.some(rowShown),
-    lastUserId,
-    questionForm.question ? (questionForm.messageId ?? null) : null,
-    focusing || opensAtUnread,
-    catchingUp,
-  );
-  const seesLatest = motion.atLatest || (motion.historyVisible && !motion.userScrolled);
   useMarkThreadRead(
     serverId,
     agentId,
     task ? taskId : null,
-    isFocused && appActive && seesLatest && !focusing && !opensAtUnread && conversation.data && unreadLine !== null
+    isFocused && appActive && conversation.data && unreadLine !== null
       ? (latestReadBoundaryMessage(conversation.data.messages)?.id ?? null)
       : null,
     task?.updatedAt ?? null,
   );
-  const focusMissing =
-    focusing &&
-    Boolean(conversation.data) &&
-    !seekingOpeningTarget &&
-    (focus === null || chatRowIndex(messages, focus) < 0);
+  const [draft, setDraft] = useState("");
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const attachments = useChatAttachments([], undefined, () => readWorkspace().attachmentSupport(serverId));
+  const menuProgress = useSharedValue(0);
+  const [awaitingTurn, setAwaitingTurn] = useState(false);
+  const ready = isDraft || Boolean(conversation.data);
+  const rowsShown = useRowsAfterOpenTransition();
+  const lastUserId = messages.findLast((row) => row.kind === "message" && row.author === "user")?.id ?? null;
+  const motion = useChatMotion(
+    insets.top + 84,
+    keyboardOffset,
+    ready && rowsShown,
+    rowsShown && messages.some(rowShown),
+    lastUserId,
+    questionForm.question ? (questionForm.messageId ?? null) : null,
+    focus !== null || opensAtUnread,
+  );
+  const focusMissing = focus !== null && Boolean(conversation.data) && chatRowIndex(messages, focus) < 0;
   useEffect(() => {
     if (!focusMissing) return;
-    setFocusing(false);
+    setFocus(null);
     setUnreadOpening("done");
   }, [focusMissing]);
-  const shownWithoutFocus = motion.historyVisible && !focusing && !opensAtUnread;
+  const shownWithoutFocus = motion.historyVisible && focus === null && !opensAtUnread;
   useEffect(() => {
     if (shownWithoutFocus) setUnreadOpening("done");
   }, [shownWithoutFocus]);
   const closed = task?.state === "closed";
-  const canSend = canChat && online && !closed && (!isDraft || enabled);
+  const canSend = online && !closed && (!isDraft || enabled);
   const messageDelete = useMessageDelete(serverId, { kind: "agent", agentId, taskId });
   const removeMessage = messageDelete.deleteMessage;
-  const forgetOlderMessage = older.forget;
   const deleteTaskMessage = useCallback(
     async (message: ChatBubbleMessage) => {
       await removeMessage?.(message.id);
-      forgetOlderMessage(message.id);
       await queryClient.invalidateQueries({ queryKey: queryKeys.agentTaskConversation(queryScope, serverId, taskId) });
     },
-    [removeMessage, forgetOlderMessage, queryClient, queryScope, serverId, taskId],
+    [removeMessage, queryClient, queryScope, serverId, taskId],
   );
-  const deleteMessage = canChat && removeMessage && !isDraft && !closed ? deleteTaskMessage : undefined;
-  const replyMessage = canChat && repliesAllowed && !isDraft && !closed ? replyToMessage : undefined;
+  const deleteMessage = removeMessage && !isDraft && !closed ? deleteTaskMessage : undefined;
   const dictation = useComposerDictation({
     enabled: isFocused && canSend,
     focused: isFocused,
-    readDraft: () => draft,
+    draft,
     onDraft: setDraft,
   });
   const dictating = dictation.active;
@@ -599,16 +456,13 @@ function AgentTaskChat({
   );
   const endPull = useChatEndPull({
     motion,
-    enabled: pullOn && !selectingMessageId && !attachments.menuOpen && !dictating,
+    enabled: pullOn && !attachments.menuOpen && !dictating,
     onOpen: openInfo,
   });
   const showBrowserRequests = online && foregroundVisit && isFocused;
   const keepsComposer = dictating || attachments.menuOpen;
   const secretRequest = showBrowserRequests && !keepsComposer ? taskBrowserRequests.find(asksForSecret) : undefined;
-  const secretQuestion =
-    !secretRequest && !keepsComposer && questionForm.question?.isSecret && !questionForm.buttonsOnly
-      ? questionForm
-      : undefined;
+  const secretQuestion = !secretRequest && !keepsComposer && questionForm.question?.isSecret ? questionForm : undefined;
   const dark = useColorScheme() === "dark";
   const palette = useMemo(
     () => voicePalette([avatarHeadColor(target.avatarSeed, target.avatarHue, target.avatarColor)], dark),
@@ -627,23 +481,22 @@ function AgentTaskChat({
     return () => clearTimeout(timer);
   }, [awaitingTurn]);
 
-  async function send(value: string): Promise<boolean> {
+  async function send(value: string) {
     const text = value.trim();
     const files = filesAllowed ? attachments.items : [];
-    if ((!text && files.length === 0) || !canSend || (sending && (isDraft || files.length > 0))) return false;
-    if (answersQuestion && files.length === 0 && questionForm.disabled) return false;
+    if ((!text && files.length === 0) || !canSend || (sending && (isDraft || files.length > 0))) return;
     if (files.length > INPUT_LIMITS.attachments) {
       void haptics.notification("error");
       setSendError(t("mobile.chat.attachment.limit", { limit: INPUT_LIMITS.attachments }));
-      return false;
+      return;
     }
     setDraft("");
     setSendError(null);
-    setSelectingMessageId(null);
     Keyboard.dismiss();
     void haptics.impact();
     if (answersQuestion && files.length === 0) {
-      return questionForm.answerText(mentionDraft(text).text);
+      if (!questionForm.disabled) questionForm.answerText(mentionDraft(text).text);
+      return;
     }
     const withFiles = <R,>(deliver: (attachmentDraftIds: string[]) => Promise<R>) =>
       uploadChatAttachments(files, {
@@ -672,57 +525,34 @@ function AgentTaskChat({
         setDraft((current) => (current.trim() ? current : value));
         setSendError(errorMessage(error, t("mobile.server.threads.error.start")));
         setSending(false);
-        return false;
       }
-      return true;
+      return;
     }
     const startsTurn = activeTurnId === null;
     if (startsTurn && ready) motion.beginSend();
     else motion.scrollToLatest();
     setSending(true);
-    const submittedReply = replyMessage ? replyTarget : null;
-    setReplyTarget(null);
-    const message = taskMessageId([
-      serverId,
-      agentId,
-      taskId,
-      text,
-      files.map((file) => file.id),
-      submittedReply?.id ?? null,
-    ]);
+    const message = taskMessageId([serverId, agentId, taskId, text, files.map((file) => file.id)]);
     try {
       await withFiles((attachmentDraftIds) =>
-        sendAgentTaskMessage(
-          {
-            agentId,
-            taskId,
-            text,
-            attachmentDraftIds,
-            clientMessageId: message.id,
-            ...(submittedReply ? { replyToMessageId: submittedReply.id } : {}),
-          },
-          serverId,
-        ),
+        sendAgentTaskMessage({ agentId, taskId, text, attachmentDraftIds, clientMessageId: message.id }, serverId),
       );
       attachments.clear();
       if (startsTurn) setAwaitingTurn(true);
-      return true;
     } catch (error) {
       message.failed();
       motion.cancelSend();
       void haptics.notification("error");
       setDraft((current) => (current.trim() ? current : value));
-      if (submittedReply) setReplyTarget((current) => current ?? submittedReply);
       setSendError(errorMessage(error, t("mobile.server.threads.error.send")));
-      return false;
     } finally {
       setSending(false);
     }
   }
 
   const respondToListApproval = useCallback(
-    (approval: PendingApproval, decision: ApprovalDecision, scope?: ApprovalScope) =>
-      respondToApproval(serverId, { requestId: approval.requestId, decision, ...(scope ? { scope } : {}) }),
+    (approval: PendingApproval, decision: ApprovalDecision) =>
+      respondToApproval(serverId, { requestId: approval.requestId, decision }),
     [respondToApproval, serverId],
   );
   const loadWholeListApproval = useCallback(
@@ -792,24 +622,13 @@ function AgentTaskChat({
   }, [isDraft, task, listLimit, t, errorMessage, target.name]);
 
   const { menu: threadMenuActions, run: runThreadAction } = threadActions;
-  const browserShown = browserAllowed && online && browserViewAvailable;
   const actionsMenu = useMemo(() => {
-    if (!task || !canChat) return null;
-    const browserAction: MenuAction = { id: BROWSER_ACTION, title: t("mobile.browser.open"), image: "globe" };
+    if (!task) return null;
     const pinsAction: MenuAction = { id: PINS_ACTION, title: t("mobile.chat.pins.title"), image: "pin" };
     return {
       label: t("mobile.server.threads.actions"),
-      actions: [
-        ...threadMenuActions(task),
-        ...(browserShown ? [browserAction] : []),
-        ...(pinsEnabled && !isDraft ? [pinsAction] : []),
-      ],
+      actions: pinsEnabled && !isDraft ? [...threadMenuActions(task), pinsAction] : threadMenuActions(task),
       onPressAction: (id: string) => {
-        if (id === BROWSER_ACTION) {
-          void haptics.impact("soft");
-          router.push({ pathname: "/browser/[agentId]", params: { agentId, serverId } });
-          return;
-        }
         if (id !== PINS_ACTION) {
           runThreadAction(task, id);
           return;
@@ -818,51 +637,17 @@ function AgentTaskChat({
         router.push({ pathname: "/pinned-messages", params: { agentId, serverId, taskId } });
       },
     };
-  }, [
-    task,
-    t,
-    browserShown,
-    pinsEnabled,
-    isDraft,
-    threadMenuActions,
-    runThreadAction,
-    agentId,
-    serverId,
-    taskId,
-    canChat,
-  ]);
+  }, [task, t, pinsEnabled, isDraft, threadMenuActions, runThreadAction, agentId, serverId, taskId]);
 
   if (!task && !isDraft) {
     if (list.isError)
-      return <TaskLoadFailed error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />;
-    if (!enabled || (list.data && !archived.isFetching))
+      return <TaskNote note={t("mobile.server.threads.loadFailed")} retry={() => void list.refetch()} />;
+    if (!enabled || list.data)
       return <TaskNote note={t(enabled ? "mobile.server.threads.notFound" : "mobile.server.threads.offline")} />;
   }
 
   return (
-    <ThreadDropFrame
-      background={background}
-      dropEnabled={isFocused && filesAllowed && canSend && !secretRequest && !secretQuestion && !dictating}
-      attachments={attachments}
-      panel={
-        canChat && filesAllowed && attachments.menuAnchor && isFocused ? (
-          <ChatAttachmentPanel
-            anchor={attachments.menuAnchor}
-            appActive={appActive}
-            attachments={attachments}
-            context={contextMeter}
-            fallbackBackground={fieldBackground}
-            foreground={foreground}
-            keyboardHeight={motion.keyboardHeight}
-            keyboardOffset={keyboardOffset}
-            liquidGlassAvailable={liquidGlassAvailable}
-            onClose={attachments.closeMenu}
-            onUseSkill={mentionSkills.length ? () => setSkillPickerVersion((version) => version + 1) : undefined}
-            progress={menuProgress}
-          />
-        ) : null
-      }
-    >
+    <View className="flex-1" style={{ backgroundColor: background }}>
       <KeyboardGestureArea
         style={{ flex: 1 }}
         textInputNativeID="chat-composer-input"
@@ -886,6 +671,7 @@ function AgentTaskChat({
           pullGesture={endPull.gesture}
           pullShift={endPull.shift}
           agents={serverAgents}
+          rowsShown={rowsShown}
           target={target}
           motion={motion}
           sending={sending}
@@ -905,7 +691,6 @@ function AgentTaskChat({
                     ? "error"
                     : "loading"
           }
-          catchingUp={catchingUp}
           appActive={appActive}
           activeTurnId={activeTurnId}
           questionForm={questionForm.messageId ? questionForm : undefined}
@@ -915,20 +700,17 @@ function AgentTaskChat({
           serverName={server?.name ?? ""}
           onRespondApproval={respondToListApproval}
           readsWholeApprovals={wholeApprovals}
-          allowsApprovalForRequest={approvalsForRequest}
           onLoadWholeApproval={loadWholeListApproval}
           foreground={foreground}
-          messages={listMessages}
+          messages={messages}
           turnSummaries={turnSummaries}
           onOpenTurn={isDraft ? undefined : openTurn}
           messageAliases={NO_ALIASES}
           referenceMessages={NO_MESSAGES}
-          hasOlder={older.hasOlder}
-          olderCursor={older.olderCursor}
-          olderLoading={older.olderLoading}
-          olderError={older.olderError}
-          onLoadOlder={older.loadOlder}
-          onReply={replyMessage}
+          hasOlder={false}
+          olderLoading={false}
+          olderError={false}
+          onLoadOlder={NO_OLDER}
           onBranch={branchMessage}
           onDeleteMessage={deleteMessage}
           deletesAnyMessage={messageDelete.deletesAny}
@@ -941,9 +723,6 @@ function AgentTaskChat({
           focusMessageId={focus ?? (opensAtUnread && unreadLineMessageIds ? unreadLineMessageId : null)}
           focusUnread={focus === null && opensAtUnread}
           onFocusPlaced={clearFocus}
-          selectingMessageId={selectingMessageId}
-          onSelectText={selectText}
-          onDismissSelection={dismissSelection}
           muted={muted}
           showStarter={false}
           topInset={insets.top}
@@ -955,21 +734,8 @@ function AgentTaskChat({
           onLayout={motion.onComposerLayout}
         >
           {pullOn ? <ChatEndPullRing pull={endPull} target={target} /> : null}
-          {!motion.atBottom && motion.historyVisible && listMessages.length > 0 ? (
-            <View className="absolute -top-14 self-center">
-              <ChatGlassIconButton
-                accessibilityLabel={t("mobile.chat.scrollToLatest")}
-                fallbackBackground={fieldBackground}
-                liquidGlassAvailable={liquidGlassAvailable}
-                onPress={motion.pinToLatest}
-              >
-                <ArrowDown color={String(foreground)} size={22} />
-              </ChatGlassIconButton>
-            </View>
-          ) : null}
           <View style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
             <ConnectionStatus server={server} />
-            <ChatSyncStatus syncing={ready && online && (server?.resuming === true || catchingUp)} />
           </View>
           {showBrowserRequests
             ? taskBrowserRequests
@@ -1015,7 +781,7 @@ function AgentTaskChat({
             >
               {t("mobile.server.threads.closedNote")}
             </Typography.Paragraph>
-          ) : !canChat ? null : secretRequest ? (
+          ) : secretRequest ? (
             <BrowserSecretComposer
               key={`${serverId}:${secretRequest.requestId}`}
               request={secretRequest}
@@ -1043,9 +809,9 @@ function AgentTaskChat({
           ) : (
             <ChatComposer
               sendRetryVersion={0}
-              replyTarget={replyMessage ? replyTarget : null}
-              replyFocusVersion={replyFocusVersion}
-              onCancelReply={cancelReply}
+              replyTarget={null}
+              replyFocusVersion={0}
+              onCancelReply={() => {}}
               mentionAgents={serverAgents.filter((item) => item.id !== agentId)}
               mentionReferences={mentionReferences}
               mentionSkills={mentionSkills}
@@ -1076,7 +842,7 @@ function AgentTaskChat({
               muted={muted}
               raised={raised}
               onChangeDraft={setDraft}
-              onSend={send}
+              onSend={(text) => void send(text)}
               onStop={task?.state === "running" && !answersQuestion ? () => threadActions.run(task, "stop") : undefined}
               stopping={task ? threadActions.acting(task) : false}
               keyboardProgress={motion.keyboardProgress}
@@ -1087,6 +853,22 @@ function AgentTaskChat({
           )}
         </Animated.View>
       </KeyboardGestureArea>
-    </ThreadDropFrame>
+      {filesAllowed && attachments.menuAnchor && isFocused ? (
+        <ChatAttachmentPanel
+          anchor={attachments.menuAnchor}
+          appActive={appActive}
+          attachments={attachments}
+          context={contextMeter}
+          fallbackBackground={fieldBackground}
+          foreground={foreground}
+          keyboardHeight={motion.keyboardHeight}
+          keyboardOffset={keyboardOffset}
+          liquidGlassAvailable={liquidGlassAvailable}
+          onClose={attachments.closeMenu}
+          onUseSkill={mentionSkills.length ? () => setSkillPickerVersion((version) => version + 1) : undefined}
+          progress={menuProgress}
+        />
+      ) : null}
+    </View>
   );
 }

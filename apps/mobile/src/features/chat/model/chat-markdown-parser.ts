@@ -5,14 +5,13 @@ import {
   chatMathStart,
   inlineChatMath,
 } from "@openbot/contracts/chat-math";
-import { chatTagReferenceAt } from "@openbot/contracts/chat-tag-references";
-import { replyTables } from "@openbot/contracts/markdown-tables";
+import { chatTagReferences } from "@openbot/contracts/chat-tag-references";
 import { replaceEqualDeep } from "@tanstack/react-query";
-import { Marked, type MarkedExtension, type Token, type TokensList } from "marked";
+import { Marked, type Token, type TokensList } from "marked";
 import markedCjkFriendly from "marked-cjk-friendly";
 import { nextPhoneNumberIndex, phoneNumberAtStart } from "./chat-phone-number";
 
-const options: MarkedExtension = {
+const markdown = new Marked({
   gfm: true,
   breaks: true,
   tokenizer: {
@@ -41,26 +40,35 @@ const options: MarkedExtension = {
       },
     },
     {
-      name: "chatTag",
+      name: "agentMention",
       level: "inline",
       start: (source) => source.indexOf("@["),
       tokenizer(source) {
-        const reference = chatTagReferenceAt(source);
-        if (!reference) return;
-        const raw = source.slice(0, reference.end);
-        switch (reference.kind) {
-          case "agent":
-            return { type: "agentMention", raw };
-          case "skill":
-          case "mcp":
-            return { type: "skillMention", raw };
-          case "tab":
-            return { type: "tabMention", raw };
-          case "quote":
-            return { type: "text", raw, text: `“${reference.name}”` };
-          case "thread":
-            return { type: "text", raw, text: reference.name };
-        }
+        const reference = chatTagReferences(source)[0];
+        if (reference?.start === 0 && reference.kind === "agent")
+          return { type: "agentMention", raw: source.slice(0, reference.end) };
+      },
+    },
+    {
+      name: "chatQuote",
+      level: "inline",
+      start: (source) => source.indexOf("@["),
+      tokenizer(source) {
+        const reference = chatTagReferences(source)[0];
+        if (reference?.start === 0 && reference.kind === "quote")
+          return { type: "text", raw: source.slice(0, reference.end), text: `“${reference.name}”` };
+        if (reference?.start === 0 && reference.kind === "thread")
+          return { type: "text", raw: source.slice(0, reference.end), text: reference.name };
+      },
+    },
+    {
+      name: "skillReference",
+      level: "inline",
+      start: (source) => source.indexOf("@["),
+      tokenizer(source) {
+        const reference = chatTagReferences(source)[0];
+        if (reference?.start === 0 && (reference.kind === "skill" || reference.kind === "mcp"))
+          return { type: "skillMention", raw: source.slice(0, reference.end) };
       },
     },
     {
@@ -81,13 +89,26 @@ const options: MarkedExtension = {
         };
       },
     },
+    {
+      name: "tabReference",
+      level: "inline",
+      start: (source) => source.indexOf("@["),
+      tokenizer(source) {
+        const reference = chatTagReferences(source)[0];
+        if (reference?.start === 0 && reference.kind === "tab")
+          return { type: "tabMention", raw: source.slice(0, reference.end) };
+      },
+    },
   ],
-};
-const markdown = new Marked(options, markedCjkFriendly());
-const replyMarkdown = new Marked(options, markedCjkFriendly(), replyTables);
+});
+markdown.use(markedCjkFriendly());
+
+function parseChatMarkdown(body: string): TokensList {
+  return markdown.lexer(body);
+}
 
 export function parseChatMarkdownDocument(body: string): TokensList {
-  return markdown.lexer(body);
+  return parseChatMarkdown(body);
 }
 
 const MAX_STREAMING_BODIES = 8;
@@ -95,12 +116,7 @@ const REPARSED_BLOCKS = 2;
 const ENDED_BY_BLANK_LINE = new Set(["paragraph", "heading", "hr", "table", "blockquote", "html", "code", "blockMath"]);
 const LINK_DEFINITION = /^ {0,3}\[[^\]\n]+\]:/m;
 const INLINE_STATE_TAG = /<\/?(?:a|pre|code|kbd|script)[\s>]/i;
-interface StreamingBody {
-  body: string;
-  tokens: TokensList;
-  parser: Marked;
-}
-const streamingBodies: StreamingBody[] = [];
+const streamingBodies: { body: string; tokens: TokensList }[] = [];
 
 function rawLength(tokens: readonly Token[]): number {
   return tokens.reduce((length, token) => length + token.raw.length, 0);
@@ -125,21 +141,16 @@ function settledLength(tokens: readonly Token[]): number {
   return 0;
 }
 
-export function parseStreamingChatMarkdown(body: string, looseTables = false): TokensList {
-  const parser = looseTables ? replyMarkdown : markdown;
+export function parseStreamingChatMarkdown(body: string): TokensList {
   let index = -1;
   for (const [candidate, entry] of streamingBodies.entries()) {
-    if (
-      entry.parser === parser &&
-      body.startsWith(entry.body) &&
-      (index < 0 || entry.body.length > (streamingBodies[index]?.body.length ?? 0))
-    )
+    if (body.startsWith(entry.body) && (index < 0 || entry.body.length > (streamingBodies[index]?.body.length ?? 0)))
       index = candidate;
   }
   const previous = index >= 0 ? streamingBodies.splice(index, 1)[0] : undefined;
-  const tokens = previous ? shareUnchanged(previous.tokens, continueParse(body, previous)) : parser.lexer(body);
+  const tokens = previous ? shareUnchanged(previous.tokens, continueParse(body, previous)) : parseChatMarkdown(body);
   if (streamingBodies.length >= MAX_STREAMING_BODIES) streamingBodies.shift();
-  streamingBodies.push({ body, tokens, parser });
+  streamingBodies.push({ body, tokens });
   return tokens;
 }
 
@@ -151,7 +162,7 @@ function shareUnchanged(previous: TokensList, tokens: TokensList): TokensList {
   );
 }
 
-function continueParse(body: string, previous: StreamingBody): TokensList {
+function continueParse(body: string, previous: { body: string; tokens: TokensList }): TokensList {
   if (body === previous.body) return previous.tokens;
   if (
     body.includes("\r") ||
@@ -159,38 +170,27 @@ function continueParse(body: string, previous: StreamingBody): TokensList {
     chatMathBlockStart(body) !== undefined ||
     rawLength(previous.tokens) !== previous.body.length
   )
-    return previous.parser.lexer(body);
+    return parseChatMarkdown(body);
   const stable = previous.tokens.slice(0, settledLength(previous.tokens));
-  if (stable.some((token) => INLINE_STATE_TAG.test(token.raw))) return previous.parser.lexer(body);
-  const rest = previous.parser.lexer(body.slice(rawLength(stable)));
+  if (stable.some((token) => INLINE_STATE_TAG.test(token.raw))) return parseChatMarkdown(body);
+  const rest = parseChatMarkdown(body.slice(rawLength(stable)));
   return Object.assign([...stable, ...rest], { links: rest.links });
 }
 
 const MAX_CACHED_BODIES = 600;
-const parsedBodies = new Map<string, TokensList>();
+const parsedBodies = new Map<string, ReturnType<typeof parseChatMarkdown>>();
 
-function cacheKey(body: string, looseTables: boolean) {
-  return (looseTables ? "reply:" : "text:") + body;
-}
-
-export function preloadChatMarkdown(body: string): boolean {
-  if (parsedBodies.has(cacheKey(body, true))) return false;
-  parseFinishedChatMarkdown(body, true);
-  return true;
-}
-
-export function parseFinishedChatMarkdown(body: string, looseTables = false) {
-  const key = cacheKey(body, looseTables);
-  const cached = parsedBodies.get(key);
+export function parseFinishedChatMarkdown(body: string) {
+  const cached = parsedBodies.get(body);
   if (cached) {
-    parsedBodies.delete(key);
-    parsedBodies.set(key, cached);
+    parsedBodies.delete(body);
+    parsedBodies.set(body, cached);
     return cached;
   }
-  const tokens = (looseTables ? replyMarkdown : markdown).lexer(body);
+  const tokens = parseChatMarkdown(body);
   const oldest = parsedBodies.keys().next().value;
   if (parsedBodies.size >= MAX_CACHED_BODIES && oldest !== undefined) parsedBodies.delete(oldest);
-  parsedBodies.set(key, tokens);
+  parsedBodies.set(body, tokens);
   return tokens;
 }
 

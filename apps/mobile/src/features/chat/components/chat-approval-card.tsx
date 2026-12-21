@@ -1,7 +1,8 @@
-import { approvalToolKey } from "@openbot/team-client/approval-tool";
 import { feedbackApproval } from "@openbot/team-client/feedback-approval";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
+import Folder from "lucide-react-native/icons/folder";
+import ShieldAlert from "lucide-react-native/icons/shield-alert";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ScrollView, View } from "react-native";
 import { useCSSVariable } from "uniwind";
@@ -21,11 +22,8 @@ import {
 } from "@/features/workspace/model/pending-approvals";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { Folder, ShieldAlert } from "@/shared/ui/icons";
 
 export type ApprovalDecision = "accept" | "decline";
-export type ApprovalScope = "request";
-type PendingAnswer = ApprovalDecision | ApprovalScope;
 
 function wholeReadFailed(error: unknown) {
   return !(error instanceof InactiveRequestError);
@@ -38,7 +36,6 @@ export function ChatApprovalCard({
   serverName,
   canAnswer,
   respond,
-  allowsForRequest,
   readsWhole,
   loadWhole,
 }: {
@@ -47,8 +44,7 @@ export function ChatApprovalCard({
   showAgentName: boolean;
   serverName: string;
   canAnswer: boolean;
-  respond: (decision: ApprovalDecision, scope?: ApprovalScope) => Promise<void>;
-  allowsForRequest: boolean;
+  respond: (decision: ApprovalDecision) => Promise<void>;
   readsWhole: boolean;
   loadWhole: () => Promise<void>;
 }) {
@@ -56,7 +52,7 @@ export function ChatApprovalCard({
   const card = useChatCardSurface();
   const [foreground, muted] = useThemeColor(["foreground", "muted"]);
   const [warningText] = useCSSVariable(["--openbot-warning-text"]);
-  const [pending, setPending] = useState<PendingAnswer | null>(null);
+  const [pending, setPending] = useState<ApprovalDecision | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [wholeFailed, setWholeFailed] = useState(false);
   const partial = approvalIsPartial(approval);
@@ -97,9 +93,7 @@ export function ChatApprovalCard({
     loadWhole().then(
       () => setWholeFailed(true),
       (error: unknown) => {
-        if (error instanceof InactiveRequestError)
-          showWarningAlert("turn", t("mobile.chat.approval.inactiveTitle"), error.message);
-        else setWholeFailed(true);
+        if (wholeReadFailed(error)) setWholeFailed(true);
       },
     );
   }
@@ -134,15 +128,16 @@ export function ChatApprovalCard({
     .map((part) => sourceText(part))
     .join("\n\n");
 
-  async function answer(choice: PendingAnswer) {
+  async function answer(decision: ApprovalDecision) {
     if (disabled) return;
     void haptics.selection();
-    setPending(choice);
+    setPending(decision);
     setFailed(null);
     try {
-      await (choice === "request" ? respond("accept", "request") : respond(choice));
+      await respond(decision);
       void haptics.notification("success");
     } catch (error) {
+      void haptics.notification("error");
       if (error instanceof InactiveRequestError) {
         showWarningAlert("turn", t("mobile.chat.approval.inactiveTitle"), error.message);
         return;
@@ -166,21 +161,6 @@ export function ChatApprovalCard({
         ? t("mobile.chat.approval.report.dontSend")
         : t("mobile.chat.approval.deny");
 
-  const forRequest = allowsForRequest && !report && !partial && approvalToolKey(approval) !== null;
-  const forRequestButton = () =>
-    forRequest ? (
-      <Button
-        size="sm"
-        variant="tertiary"
-        className="rounded-full"
-        isDisabled={disabled}
-        onPress={() => void answer("request")}
-      >
-        <Button.Label className="font-sans font-semibold">
-          {pending === "request" ? t("common.sending") : t("mobile.chat.approval.allowForRequest")}
-        </Button.Label>
-      </Button>
-    ) : null;
   const acceptButton = () =>
     partial ? null : (
       <Button
@@ -259,7 +239,7 @@ export function ChatApprovalCard({
         ) : (
           <View className="gap-1">
             <View className="flex-row items-center gap-2">
-              <ShieldAlert color={String(warningText)} size={16} />
+              <ShieldAlert color={String(warningText)} size={16} strokeWidth={2.2} />
               <Typography.Paragraph weight="semibold" className="min-w-0 flex-1" accessibilityRole="header">
                 {approvalTitle(approval, t)}
               </Typography.Paragraph>
@@ -318,7 +298,6 @@ export function ChatApprovalCard({
 
       <View className={report ? "max-w-[92%] flex-row gap-2" : "flex-row flex-wrap gap-2"}>
         {report ? null : acceptButton()}
-        {forRequestButton()}
         <Button
           size="sm"
           variant="tertiary"

@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { MobileWorkspaceActions, MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
 
+const MobileWorkspaceContext = createContext<MobileWorkspaceContextValue | null>(null);
 const MobileWorkspaceActionsContext = createContext<MobileWorkspaceActions | null>(null);
 
 interface WorkspaceValueStore {
@@ -44,10 +45,18 @@ export function WorkspaceContexts({
   const [valueStore] = useState(() => createWorkspaceValueStore(value));
   useLayoutEffect(() => valueStore.publish(value), [valueStore, value]);
   return (
-    <MobileWorkspaceStoreContext.Provider value={valueStore}>
-      <MobileWorkspaceActionsContext.Provider value={actions}>{children}</MobileWorkspaceActionsContext.Provider>
-    </MobileWorkspaceStoreContext.Provider>
+    <MobileWorkspaceContext.Provider value={value}>
+      <MobileWorkspaceStoreContext.Provider value={valueStore}>
+        <MobileWorkspaceActionsContext.Provider value={actions}>{children}</MobileWorkspaceActionsContext.Provider>
+      </MobileWorkspaceStoreContext.Provider>
+    </MobileWorkspaceContext.Provider>
   );
+}
+
+export function useMobileWorkspace(): MobileWorkspaceContextValue {
+  const value = useContext(MobileWorkspaceContext);
+  if (!value) throw new Error("useMobileWorkspace must be used within MobileWorkspaceProvider.");
+  return value;
 }
 
 export function useMobileWorkspaceActions(): MobileWorkspaceActions {
@@ -76,11 +85,6 @@ export function useMobileWorkspaceSelector<T>(
     kept.current = { value: next };
     return next;
   });
-}
-
-export function useMobileWorkspace(): MobileWorkspaceContextValue {
-  const store = useWorkspaceValueStore();
-  return useSyncExternalStore(store.subscribe, store.get);
 }
 
 export function useMobileWorkspaceReader(): () => MobileWorkspaceContextValue {

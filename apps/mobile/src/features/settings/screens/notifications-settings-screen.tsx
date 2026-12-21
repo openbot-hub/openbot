@@ -1,26 +1,20 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
-import { useEffect, useMemo, useRef } from "react";
+import { useState } from "react";
 import { Linking } from "react-native";
 import { useUniwind } from "uniwind";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
-import { agentLiveActivity } from "@/features/live-activity/agent-live-activity";
-import { NotificationExceptionEditor } from "@/features/push-notifications/components/notification-exception-editor";
 import { NotificationMatrix } from "@/features/push-notifications/components/notification-matrix";
-import { NotificationRulesSettings } from "@/features/push-notifications/components/notification-rules-settings";
+import { pushNotificationsNative } from "@/features/push-notifications/push-notifications-native";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { SettingsSwitch } from "@/features/settings/components/settings-controls";
+import { SettingsPicker, SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { saveLiveActivitiesPreference, useLiveActivitiesPreference } from "@/features/settings/model/live-activities";
-import { useNotificationRules } from "@/features/settings/model/notification-rules";
-import { notificationSoundKey } from "@/features/settings/model/notification-sounds";
 import {
   savePushNotificationPreference,
   usePushNotificationPreference,
 } from "@/features/settings/model/push-notifications";
-import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
+import { haptics } from "@/shared/lib/haptics";
 import { isAndroid } from "@/shared/lib/platform";
-import { useSaveFailure } from "@/shared/lib/save-failure";
-import { showPermissionSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
 
 export function NotificationsSettingsScreen() {
@@ -29,39 +23,15 @@ export function NotificationsSettingsScreen() {
   const { serverId, agentId } = useLocalSearchParams<{ serverId?: string; agentId?: string }>();
   const preference = usePushNotificationPreference();
   const liveActivities = useLiveActivitiesPreference();
-  const pushFailure = useSaveFailure();
-  const liveActivitiesFailure = useSaveFailure();
-  const awaitingPermission = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  const [liveActivitiesError, setLiveActivitiesError] = useState<string | null>(null);
   const dark = theme === "dark";
   const busy = !preference.ready || preference.saving;
   const denied = preference.enabled && preference.permission === "denied";
   const soundAvailable = !busy && (preference.enabled || (!isAndroid && liveActivities.enabled));
-  const { servers, canSetNotificationRules } = useMobileWorkspace();
-  const ruleServers = useMemo(
-    () => servers.filter((server) => canSetNotificationRules(server.id)),
-    [servers, canSetNotificationRules],
-  );
-  const legacyServerIds = useMemo(
-    () => servers.filter((server) => !canSetNotificationRules(server.id)).map((server) => server.id),
-    [servers, canSetNotificationRules],
-  );
-  const savedRules = useNotificationRules((state) => state.servers);
-  const showsThreadReplies =
-    legacyServerIds.length > 0 || ruleServers.some((server) => savedRules[server.id]?.saved !== true);
-
-  useEffect(() => {
-    if (!awaitingPermission.current || !preference.enabled || preference.permission === null) return;
-    if (preference.permission === "undetermined") return;
-    awaitingPermission.current = false;
-    if (preference.permission === "denied") showPermissionSheet("notifications");
-  }, [preference.enabled, preference.permission]);
 
   function save(change: Parameters<typeof savePushNotificationPreference>[0]) {
-    pushFailure.clear();
-    if (change.enabled) {
-      if (preference.permission === "denied") showPermissionSheet("notifications");
-      else awaitingPermission.current = preference.permission !== "granted";
-    }
+    setError(null);
     if (change.enabled !== undefined) {
       mobileAnalytics.track("notification_settings_action", {
         action: change.enabled ? "enabled" : "disabled",
@@ -77,44 +47,29 @@ export function NotificationsSettingsScreen() {
         enabled: change.threadReplies,
       });
     }
-    void savePushNotificationPreference(change).catch((cause: unknown) => {
-      awaitingPermission.current = false;
-      pushFailure.fail(cause);
+    void savePushNotificationPreference(change).catch(() => {
+      setError(t("mobile.settings.saveFailed"));
+      void haptics.notification("error");
     });
   }
 
   function saveLiveActivities(enabled: boolean) {
-    liveActivitiesFailure.clear();
-    void saveLiveActivitiesPreference(enabled).catch(liveActivitiesFailure.fail);
+    setLiveActivitiesError(null);
+    void saveLiveActivitiesPreference(enabled).catch(() => setLiveActivitiesError(t("mobile.settings.saveFailed")));
   }
-
-  if (serverId && agentId && canSetNotificationRules(serverId))
-    return <NotificationExceptionEditor serverId={serverId} scope="agent" id={agentId} />;
 
   return (
     <SettingsContent>
-      {ruleServers.length > 0 ? (
-        <>
-          <NotificationRulesSettings servers={ruleServers} />
-          {legacyServerIds.length > 0 ? (
-            <NotificationMatrix
-              initialServerId={serverId}
-              highlightAgentId={agentId}
-              serverIds={legacyServerIds}
-              title={t("mobile.settings.notificationRules.legacyTitle")}
-            />
-          ) : null}
-        </>
-      ) : (
-        <NotificationMatrix initialServerId={serverId} highlightAgentId={agentId} />
-      )}
+      <NotificationMatrix initialServerId={serverId} highlightAgentId={agentId} />
       <SettingsSection
         title={t("mobile.settings.notifications.thisPhone")}
-        failure={pushFailure.failure}
         footer={
-          denied
+          error ??
+          (denied
             ? t(isAndroid ? "mobile.settings.notifications.deniedAndroid" : "mobile.settings.notifications.denied")
-            : undefined
+            : isAndroid
+              ? `${t("mobile.settings.notifications.footerAndroid")}\n\n${t("mobile.settings.notifications.previewFooterAndroid")}\n\n${t("mobile.settings.notifications.threadRepliesFooter")}`
+              : `${t("mobile.settings.notifications.footer")}\n\n${t("mobile.settings.notifications.previewFooter")}\n\n${t("mobile.settings.notifications.threadRepliesFooter")}`)
         }
       >
         <SettingsRow>
@@ -146,34 +101,20 @@ export function NotificationsSettingsScreen() {
             onValueChange={(preview) => save({ preview })}
           />
         </SettingsRow>
-        {showsThreadReplies ? (
-          <SettingsRow>
-            <SettingsSwitch
-              value={preference.threadReplies}
-              disabled={busy || !preference.enabled}
-              label={t("mobile.settings.notifications.threadReplies")}
-              dark={dark}
-              onValueChange={(threadReplies) => save({ threadReplies })}
-            />
-          </SettingsRow>
-        ) : null}
-        <SettingsRow
-          disabled={!soundAvailable}
-          onPress={() => router.push("/settings/notification-sound")}
-          value={
-            preference.playSound
-              ? t(notificationSoundKey(preference.sound))
-              : t("mobile.settings.notifications.soundOff")
-          }
-        >
-          <Typography.Paragraph>{t("mobile.settings.notifications.sound")}</Typography.Paragraph>
+        <SettingsRow>
+          <SettingsSwitch
+            value={preference.threadReplies}
+            disabled={busy || !preference.enabled}
+            label={t("mobile.settings.notifications.threadReplies")}
+            dark={dark}
+            onValueChange={(threadReplies) => save({ threadReplies })}
+          />
         </SettingsRow>
       </SettingsSection>
-      {isAndroid && !agentLiveActivity() ? null : (
+      {isAndroid ? null : (
         <SettingsSection
-          title={t(isAndroid ? "mobile.settings.liveUpdates.title" : "mobile.settings.liveActivities.title")}
-          failure={liveActivitiesFailure.failure}
-          footer={t(isAndroid ? "mobile.settings.liveUpdates.footer" : "mobile.settings.liveActivities.footer")}
+          title={t("mobile.settings.liveActivities.title")}
+          footer={liveActivitiesError ?? t("mobile.settings.liveActivities.footer")}
         >
           <SettingsRow>
             <SettingsSwitch
@@ -187,19 +128,65 @@ export function NotificationsSettingsScreen() {
               }}
             />
           </SettingsRow>
-          {liveActivitiesFailure.failure ? (
+          {liveActivitiesError ? (
             <SettingsRow
               disabled={liveActivities.saving}
               disclosure={false}
               onPress={() => saveLiveActivities(liveActivities.enabled)}
             >
-              <Typography.Paragraph>
-                {t(isAndroid ? "mobile.settings.liveUpdates.retry" : "mobile.settings.liveActivities.retry")}
-              </Typography.Paragraph>
+              <Typography.Paragraph>{t("mobile.settings.liveActivities.retry")}</Typography.Paragraph>
             </SettingsRow>
           ) : null}
         </SettingsSection>
       )}
+      <SettingsSection
+        title={t("mobile.settings.notifications.sound")}
+        footer={t(
+          isAndroid ? "mobile.settings.notifications.soundFooterAndroid" : "mobile.settings.notifications.soundFooter",
+        )}
+      >
+        <SettingsRow>
+          <SettingsSwitch
+            value={preference.playSound}
+            disabled={!soundAvailable}
+            label={t("mobile.settings.notifications.playSound")}
+            dark={dark}
+            onValueChange={(playSound) => save({ playSound })}
+          />
+        </SettingsRow>
+        <SettingsRow
+          trailing={
+            <SettingsPicker
+              value={preference.sound}
+              options={[
+                { value: "openbot", label: t("mobile.settings.notifications.sound.openbot") },
+                { value: "warm", label: t("mobile.settings.notifications.sound.warm") },
+                { value: "mech", label: t("mobile.settings.notifications.sound.mech") },
+                { value: "bubble", label: t("mobile.settings.notifications.sound.bubble") },
+                { value: "press", label: t("mobile.settings.notifications.sound.press") },
+                {
+                  value: "default",
+                  label: t(
+                    isAndroid
+                      ? "mobile.settings.notifications.sound.defaultAndroid"
+                      : "mobile.settings.notifications.sound.default",
+                  ),
+                },
+              ]}
+              enabled={soundAvailable && preference.playSound}
+              dark={dark}
+              label={t("mobile.settings.notifications.sound")}
+              onChange={(sound) => {
+                void haptics.selection();
+                save({ sound });
+                void pushNotificationsNative?.previewSound(sound).catch(() => undefined);
+              }}
+            />
+          }
+        >
+          <Typography.Paragraph>{t("mobile.settings.notifications.sound")}</Typography.Paragraph>
+        </SettingsRow>
+      </SettingsSection>
     </SettingsContent>
   );
 }

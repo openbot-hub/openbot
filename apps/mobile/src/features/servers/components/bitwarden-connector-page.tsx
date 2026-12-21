@@ -7,6 +7,7 @@ import {
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Typography } from "heroui-native";
 import { useState } from "react";
+import { Alert } from "react-native";
 import { ConnectorError, ConnectorHeader, ConnectorLoading } from "@/features/servers/components/connector-header";
 import { CONNECTOR_STATUS_KEYS } from "@/features/servers/model/connectors";
 import { useConnectorAction } from "@/features/servers/model/use-server-connectors";
@@ -19,7 +20,6 @@ import {
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
-import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
 
 const DEFAULT_SERVER_URL = "https://vault.bitwarden.com";
@@ -32,7 +32,7 @@ export function BitwardenConnectorPage({
   server: MobileServer;
   query: UseQueryResult<BitwardenConnectorStatus>;
 }) {
-  const { t, errorMessage, sourceText } = useText();
+  const { t, errorMessage } = useText();
   const { connectBitwarden, disconnectBitwarden } = useMobileWorkspaceActions();
   const action = useConnectorAction(query.refetch);
   const [serverUrl, setServerUrl] = useState(DEFAULT_SERVER_URL);
@@ -66,7 +66,7 @@ export function BitwardenConnectorPage({
       await disconnectBitwarden(server.id);
     });
   const confirmDisconnect = () =>
-    showConfirmSheet(
+    Alert.alert(
       t("mobile.server.connectors.bitwarden.disconnectTitle"),
       t("mobile.server.connectors.bitwarden.disconnectBody", { host }),
       [
@@ -79,11 +79,7 @@ export function BitwardenConnectorPage({
         action.error,
         t("mobile.server.connectors.actionFailed", { name: t("mobile.server.connectors.bitwarden.title") }),
       )
-    : status.error
-      ? sourceText(status.error)
-      : query.isError
-        ? errorMessage(query.error, t("mobile.server.connectors.readFailed"))
-        : null;
+    : (status.error ?? (query.isError ? errorMessage(query.error, t("mobile.server.connectors.readFailed")) : null));
 
   return (
     <SettingsContent>
@@ -92,7 +88,7 @@ export function BitwardenConnectorPage({
         status={t(CONNECTOR_STATUS_KEYS[state])}
         description={t("mobile.server.connectors.bitwarden.description", { host })}
       />
-      <ConnectorError message={failure} cause={action.error ?? (status.error ? undefined : query.error)} />
+      <ConnectorError message={failure} />
       {state === "connected" ? (
         <>
           <SettingsSection

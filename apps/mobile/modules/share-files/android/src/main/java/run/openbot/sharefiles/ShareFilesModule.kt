@@ -1,9 +1,7 @@
 package run.openbot.sharefiles
 
 import android.content.ClipData
-import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.core.content.FileProvider
 import expo.modules.kotlin.exception.CodedException
@@ -37,15 +35,7 @@ class ShareFilesModule : Module() {
         clipData = clip
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
-      val ownComponents = activity.packageManager
-        .queryIntentActivities(send, PackageManager.MATCH_DEFAULT_ONLY)
-        .filter { it.activityInfo.packageName == activity.packageName }
-        .map { ComponentName(it.activityInfo.packageName, it.activityInfo.name) }
-        .toTypedArray()
-      val chooser = Intent.createChooser(send, null).apply {
-        putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, ownComponents)
-      }
-      activity.startActivity(chooser)
+      activity.startActivity(Intent.createChooser(send, null))
     }
   }
 }

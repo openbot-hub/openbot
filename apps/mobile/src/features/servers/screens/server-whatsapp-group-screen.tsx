@@ -1,9 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useState } from "react";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
-import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
-import { useServerUnavailableCause } from "@/features/servers/model/server-unavailable-cause";
 import {
   useConnectorAction,
   useServerConnectors,
@@ -16,7 +13,6 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
-import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { useText } from "@/shared/lib/text";
 
@@ -26,31 +22,32 @@ export function ServerWhatsAppGroupScreen() {
   const { server, whatsappAvailable, whatsapp } = useServerConnectors(serverId, null);
   const groups = useWhatsAppGroups(serverId, workspaceId ?? "", whatsappAvailable && Boolean(workspaceId));
   const { addWhatsAppSender } = useMobileWorkspaceActions();
-  const whatsappCause = useServerUnavailableCause(serverId, (checks) => checks.canManageWhatsAppConnector(serverId));
   const action = useConnectorAction(whatsapp.refetch);
   const [search, setSearch] = useState("");
   if (!server || !whatsappAvailable || !workspaceId)
     return (
-      <ServerUnavailablePage
-        serverId={serverId}
-        cause={workspaceId ? whatsappCause : null}
-        message={whatsappCause === "permission" ? t("mobile.server.connectors.unavailable") : undefined}
-      />
+      <SettingsContent>
+        <SettingsNote>{t(server ? "mobile.server.connectors.unavailable" : "mobile.server.unavailable")}</SettingsNote>
+      </SettingsContent>
     );
   const list = groups.data?.groups;
   if (!list)
     return (
       <SettingsContent>
+        <SettingsNote>
+          {groups.isError
+            ? errorMessage(groups.error, t("mobile.server.connectors.whatsapp.groupsLoadFailed"))
+            : t("mobile.server.connectors.whatsapp.groupsLoading")}
+        </SettingsNote>
         {groups.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.connectors.whatsapp.groupsLoadFailed")}
-            error={groups.error}
-            retrying={groups.isFetching}
-            onRetry={() => void groups.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("mobile.server.connectors.whatsapp.groupsLoading")}</SettingsNote>
-        )}
+          <SettingsSection>
+            <SettingsRow disclosure={false} onPress={() => void groups.refetch()}>
+              <Typography.Paragraph className="text-accent">
+                {t("mobile.server.connectors.whatsapp.tryAgain")}
+              </Typography.Paragraph>
+            </SettingsRow>
+          </SettingsSection>
+        ) : null}
       </SettingsContent>
     );
   const allowed = whatsapp.data?.accounts.find((entry) => entry.workspaceId === workspaceId)?.allowedSenders ?? [];
@@ -68,18 +65,14 @@ export function ServerWhatsAppGroupScreen() {
   return (
     <SettingsContent>
       <SettingsNote>{t("mobile.server.connectors.whatsapp.groupDescription")}</SettingsNote>
-      <SaveError
-        error={
-          action.error
-            ? errorMessage(
-                action.error,
-                t("mobile.server.connectors.actionFailed", { name: t("mobile.server.connectors.whatsapp.title") }),
-              )
-            : null
-        }
-        cause={action.error ?? undefined}
-        className="-mt-4 px-4"
-      />
+      {action.error ? (
+        <Typography.Paragraph accessibilityRole="alert" type="body-xs" className="-mt-4 px-4 text-danger-text">
+          {errorMessage(
+            action.error,
+            t("mobile.server.connectors.actionFailed", { name: t("mobile.server.connectors.whatsapp.title") }),
+          )}
+        </Typography.Paragraph>
+      ) : null}
       {list.length === 0 ? (
         <SettingsNote>{t("mobile.server.connectors.whatsapp.groupsEmpty")}</SettingsNote>
       ) : (

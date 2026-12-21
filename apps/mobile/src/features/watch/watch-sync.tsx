@@ -34,12 +34,7 @@ import {
   watchPictureFile,
   watchServerPicture,
 } from "./model/watch-pictures";
-import {
-  buildWatchSnapshot,
-  questionsToLoad,
-  WATCH_SNAPSHOT_LIVE_KEYS,
-  watchPlatformText,
-} from "./model/watch-snapshot";
+import { buildWatchSnapshot, questionsToLoad } from "./model/watch-snapshot";
 import {
   knownWatchKey,
   rememberWatchKeys,
@@ -97,7 +92,6 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
   const actions = useMobileWorkspaceActions();
   const liveState = actions.liveState;
   const sidebarByServer = useMobileWorkspaceSelector((current) => current.sidebarByServer);
-  const folderPinsByServer = useMobileWorkspaceSelector((current) => current.folderPinsByServer);
   const foreground = useAppForeground();
   const watchAwake = useWatchAwake();
   const paused = !foreground && !watchAwake;
@@ -113,7 +107,6 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
           const current = preferences[serverId];
           return current ? phoneSidebarPins(current) : [];
         },
-        folderPins: (serverId) => folderPinsByServer[serverId] ?? [],
         layout: (serverId) => sidebarByServer[serverId]?.layout ?? null,
         paused,
         live: liveState.get(),
@@ -131,19 +124,7 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
         text,
         accent,
       }),
-    [
-      servers,
-      agents,
-      preferences,
-      sidebarByServer,
-      folderPinsByServer,
-      paused,
-      liveState,
-      actions,
-      text,
-      accent,
-      session,
-    ],
+    [servers, agents, preferences, sidebarByServer, paused, liveState, actions, text, accent, session],
   );
   const buildRef = useRef(build);
   buildRef.current = build;
@@ -151,13 +132,9 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
   const requested = useRef(new Set<string>());
   const keyRequests = useRef(new Map<string, number>());
 
-  const picturesSynced = useRef(false);
   useEffect(() => {
-    if (!watchInstalled || !serversReady) return;
-    if (agents.length === 0 && servers.length > 0 && !picturesSynced.current) return;
-    syncWatchPictures(agents);
-    picturesSynced.current = true;
-  }, [watchInstalled, serversReady, agents, servers.length]);
+    if (watchInstalled) syncWatchPictures(agents);
+  }, [watchInstalled, agents]);
 
   useEffect(() => {
     if (!watchInstalled || !serversReady) return;
@@ -165,12 +142,6 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
       if (written) sendWatchSnapshot(buildRef.current());
     });
   }, [watchInstalled, serversReady, servers, session]);
-
-  useEffect(() => {
-    if (!watchInstalled || !serversReady) return;
-    const timer = setTimeout(() => sendWatchSnapshot(build()), SEND_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [watchInstalled, serversReady, build]);
 
   useEffect(() => {
     if (!watchInstalled || !serversReady) return;
@@ -203,15 +174,7 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
         requested.current.add(key);
         void actions
           .loadConversation(agentId, serverId)
-          .then(
-            () => {
-              const stillMissing = questionsToLoad({ servers, live: liveState.get(), conversation }).some(
-                (item) => item.serverId === serverId && item.agentId === agentId,
-              );
-              if (!stillMissing) schedule();
-            },
-            () => undefined,
-          )
+          .catch(() => undefined)
           .finally(() => requested.current.delete(key));
       }
     };
@@ -225,7 +188,7 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
       }, SEND_DELAY_MS);
     };
     schedule();
-    const unsubscribe = liveState.subscribeKeys(WATCH_SNAPSHOT_LIVE_KEYS, schedule);
+    const unsubscribe = liveState.subscribe(schedule);
     const channelUnsubscribes = servers.map((server) => actions.channelStore.subscribe(server.id, schedule));
     return () => {
       stopped = true;
@@ -283,8 +246,7 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
         await connected(() => readWorkspace().servers.some(showsOnline));
         return done();
       }
-      if (command.type === "widgetPush" || command.type === "wearPush")
-        return failure("failed", t("mobile.watch.error.failed"));
+      if (command.type === "widgetPush") return failure("failed", t("mobile.watch.error.failed"));
       if (command.type === "sendChannel" || command.type === "readChannel") {
         const { serverId, channelId } = command;
         const channel = actions.channelStore.get(serverId).channels.find((item) => item.id === channelId);
@@ -347,7 +309,7 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
                   ? current.agents.find((item) => item.serverId === serverId && item.id === agentId)?.wait
                   : null;
               if (shown?.kind !== "approval" || shown.requestId !== command.requestId || !shown.whole) {
-                return failure("failed", watchPlatformText(t, "mobile.watch.approval.tooLong"));
+                return failure("failed", t("mobile.watch.approval.tooLong"));
               }
             }
             await actions.respondToApproval(serverId, {

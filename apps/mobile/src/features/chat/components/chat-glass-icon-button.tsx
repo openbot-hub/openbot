@@ -98,13 +98,11 @@ export function ChatGlassLabel({
   fallbackBackground,
   height = 48,
   hidden,
-  interactive = false,
   liquidGlassAvailable,
 }: Pick<
   ChatGlassButtonProps,
   "children" | "colorScheme" | "fallbackBackground" | "height" | "hidden" | "liquidGlassAvailable"
-> & { interactive?: boolean }) {
-  const touchable = interactive && !hidden;
+>) {
   return (
     <GlassView
       glassEffectStyle={{
@@ -114,18 +112,15 @@ export function ChatGlassLabel({
       }}
       colorScheme={colorScheme}
       isInteractive={false}
-      pointerEvents={touchable ? "auto" : "none"}
-      accessibilityElementsHidden={interactive && hidden}
-      importantForAccessibility={interactive && hidden ? "no-hide-descendants" : "auto"}
+      pointerEvents="none"
       style={{
         backgroundColor: "transparent",
         borderCurve: "continuous",
         borderRadius: height / 2,
-        alignSelf: interactive ? "stretch" : undefined,
         height,
         justifyContent: "center",
         overflow: "hidden",
-        paddingHorizontal: interactive ? 0 : 16,
+        paddingHorizontal: 16,
       }}
     >
       {liquidGlassAvailable ? null : (
@@ -140,9 +135,7 @@ export function ChatGlassLabel({
           }}
         />
       )}
-      <Animated.View pointerEvents="box-none" style={{ opacity: hidden ? 0 : 1, ...FADE }}>
-        {children}
-      </Animated.View>
+      <Animated.View style={{ opacity: hidden ? 0 : 1, ...FADE }}>{children}</Animated.View>
     </GlassView>
   );
 }

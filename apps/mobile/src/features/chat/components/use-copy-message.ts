@@ -9,6 +9,7 @@ export async function copyToClipboard(text: string, failedTitle: MobileTextKey, 
     void haptics.notification("success");
     return true;
   } catch (error) {
+    void haptics.notification("error");
     showFailureAlert(error, "turn", t(failedTitle), t("mobile.chat.copyFailedMessage"));
     return false;
   }

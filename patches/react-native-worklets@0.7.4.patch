@@ -1,0 +1,40 @@
+diff --git a/lib/module/memory/serializable.native.js b/lib/module/memory/serializable.native.js
+@@ -266,17 +266,17 @@
+   return WorkletsModule.createSerializableNull();
+ }
+ function cloneObjectProperties(value, shouldPersistRemote, depth) {
+   const clonedProps = {};
+   for (const [key, element] of Object.entries(value)) {
+     // We don't need to clone __initData field as it contains long strings
+     // representing the worklet code, source map, and location, and we will
+     // serialize/deserialize it once.
+-    if (key === '__initData' && clonedProps.__initData !== undefined) {
++    if (key === '__initData' && typeof value === 'function') {
+       continue;
+     }
+     clonedProps[key] = createSerializable(element, shouldPersistRemote, depth + 1);
+   }
+   return clonedProps;
+ }
+ function cloneInitializer(value, shouldPersistRemote = false, depth = 0) {
+   const clonedProps = cloneObjectProperties(value, shouldPersistRemote, depth);
+diff --git a/src/memory/serializable.native.ts b/src/memory/serializable.native.ts
+@@ -379,17 +379,17 @@
+   shouldPersistRemote: boolean,
+   depth: number
+ ): Record<string, unknown> {
+   const clonedProps: Record<string, unknown> = {};
+   for (const [key, element] of Object.entries(value)) {
+     // We don't need to clone __initData field as it contains long strings
+     // representing the worklet code, source map, and location, and we will
+     // serialize/deserialize it once.
+-    if (key === '__initData' && clonedProps.__initData !== undefined) {
++    if (key === '__initData' && typeof value === 'function') {
+       continue;
+     }
+     clonedProps[key] = createSerializable(
+       element,
+       shouldPersistRemote,
+       depth + 1
+     );
+   }

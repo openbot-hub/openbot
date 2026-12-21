@@ -1,39 +1,40 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { StackActions } from "@react-navigation/native";
 import { useNavigation } from "expo-router";
-import { StackActions } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { LARGE_TEXT_LENGTH, useChatAttachments } from "@/features/chat/components/use-chat-attachments";
 import { useOutbox } from "@/features/chat/context/outbox-context";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { type MobileServer, useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
+import {
+  type MobileAgent,
+  type MobileServer,
+  useMobileWorkspace,
+} from "@/features/workspace/context/mobile-workspace-context";
 import { serverStatusLabel, showsOnline } from "@/features/workspace/model/server-status";
 import { SheetCloseAction } from "@/shared/components/sheet-close-action";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
-import { LoadFailedView } from "@/shared/components/states/state-views";
 import { backOrConnected } from "@/shared/lib/back-or-connected";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
-import { ChevronDown, ChevronRight } from "@/shared/ui/icons";
-import { ShareChoiceRow, ShareContentSection } from "../components/share-sheet-parts";
-import { useShareChannels } from "../components/use-share-channels";
+import { AgentChoice, ShareContentSection } from "../components/share-sheet-parts";
 import { discardIncomingShare, type IncomingShare, takeIncomingShare } from "../model/incoming-share";
 import { type ShareTarget, saveLastShareTarget, useLastShareTarget } from "../model/last-share-target";
-import { serverAgentMaps, serverShareChoices, shareChoice } from "../model/share-choice";
 import { endShareSheetRequest, openShareSheet, setOpenShareSheet } from "../model/share-sheet-opener";
 
 const CHAT_ROUTE = "chat/[agentId]";
-const CHANNEL_ROUTE = "channel/[channelId]";
 
 export function ShareScreen() {
   const { t } = useText();
   const { session } = useMobileSession();
-  const { agents, servers, attachmentSupport, channelStore } = useMobileWorkspace();
+  const { agents, servers, attachmentSupport } = useMobileWorkspace();
   const { store: outbox } = useOutbox();
   const sheetStack = useNavigation().getParent();
   const [share, setShare] = useState<IncomingShare | null | undefined>(undefined);
@@ -90,14 +91,11 @@ export function ShareScreen() {
   const apiUrl = session?.apiUrl;
   const userId = session?.user.id;
   const lastTarget = useLastShareTarget(apiUrl, userId);
-  const channels = useShareChannels(
-    channelStore,
-    servers.map((server) => server.id),
-  );
-  const members = useMemo(() => serverAgentMaps(agents), [agents]);
 
-  const lastUsed = shareChoice(lastTarget, agents, channels);
-  const selected = chosen ? shareChoice(chosen, agents, channels) : lastUsed;
+  const agentFor = (target: ShareTarget | null) =>
+    target ? (agents.find((agent) => agent.serverId === target.serverId && agent.id === target.agentId) ?? null) : null;
+  const lastAgent = agentFor(lastTarget);
+  const selected = chosen ? agentFor(chosen) : lastAgent;
   const selectedKey = chosen ?? lastTarget;
   const inlineTextLength = share?.text && share.text.length <= LARGE_TEXT_LENGTH ? share.text.length + 2 : 0;
 
@@ -106,7 +104,7 @@ export function ShareScreen() {
     sendingRef.current = true;
     setSending(true);
     Keyboard.dismiss();
-    const { target } = selected;
+    const target = { serverId: selected.serverId, agentId: selected.id };
     supportServer.current = target.serverId;
     attachments.clear();
     let sharedText = "";
@@ -131,17 +129,18 @@ export function ShareScreen() {
       return;
     }
     const text = [message.trim(), sharedText.trim()].filter(Boolean).join("\n\n");
-    const content = { text, replyToMessageId: null, files: items };
-    if ("agentId" in target) outbox.add({ kind: "agent", ...target }, content);
-    else outbox.add({ kind: "channel", ...target, recipientAgentId: null }, content);
+    outbox.add({ kind: "agent", ...target }, { text, replyToMessageId: null, files: items });
     discardIncomingShare(share);
     if (apiUrl && userId) void saveLastShareTarget(apiUrl, userId, target);
-    sheetStack.dispatch(
-      "agentId" in target
-        ? StackActions.replace(CHAT_ROUTE, { agentId: target.agentId })
-        : StackActions.replace(CHANNEL_ROUTE, { channelId: target.channelId, serverId: target.serverId }),
-    );
+    sheetStack.dispatch(StackActions.replace(CHAT_ROUTE, { agentId: target.agentId }));
   }
+
+  function select(agent: MobileAgent): void {
+    setChosen({ serverId: agent.serverId, agentId: agent.id });
+  }
+
+  const isSelected = (agent: MobileAgent) =>
+    selectedKey?.serverId === agent.serverId && selectedKey.agentId === agent.id;
 
   const isOpen = (server: MobileServer, index: number) =>
     servers.length === 1 || (folds[server.id] ?? (index === 0 || server.id === selectedKey?.serverId));
@@ -172,7 +171,9 @@ export function ShareScreen() {
           {t("mobile.share.reading")}
         </Typography.Paragraph>
       ) : share === null ? (
-        <LoadFailedView title={t("mobile.share.readFailedTitle")} message={t("mobile.share.readFailed")} />
+        <Typography.Paragraph align="center" className="pt-6">
+          {t("mobile.share.readFailed")}
+        </Typography.Paragraph>
       ) : (
         <>
           <ShareContentSection share={share} />
@@ -191,19 +192,13 @@ export function ShareScreen() {
                 : t("mobile.share.sendFooter")
             }
           />
-          {lastUsed ? (
+          {lastAgent ? (
             <SettingsSection title={t("mobile.share.lastUsed")}>
-              <ShareChoiceRow
-                choice={lastUsed}
-                members={members.get(lastUsed.target.serverId)}
-                selected={selectedKey}
-                disabled={sending}
-                onSelect={setChosen}
-              />
+              <AgentChoice agent={lastAgent} checked={isSelected(lastAgent)} disabled={sending} onSelect={select} />
             </SettingsSection>
           ) : null}
           {servers.map((server, index) => {
-            const choices = serverShareChoices(server.id, agents, channels, lastUsed);
+            const serverAgents = agents.filter((agent) => agent.serverId === server.id && agent !== lastAgent);
             const open = isOpen(server, index);
             const status = showsOnline(server) ? undefined : serverStatusLabel(server, t);
             return (
@@ -213,21 +208,20 @@ export function ShareScreen() {
                 footer={open ? status : undefined}
               >
                 {servers.length > 1 ? (
-                  <ServerHeader server={server} count={choices.length} open={open} onToggle={toggle} />
+                  <ServerHeader server={server} count={serverAgents.length} open={open} onToggle={toggle} />
                 ) : null}
-                {open && choices.length > 0
-                  ? choices.map((choice) => (
-                      <ShareChoiceRow
-                        key={`${choice.kind}:${choice.kind === "agent" ? choice.agent.id : choice.channel.id}`}
-                        choice={choice}
-                        members={members.get(server.id)}
-                        selected={selectedKey}
+                {open && serverAgents.length > 0
+                  ? serverAgents.map((agent) => (
+                      <AgentChoice
+                        key={agent.id}
+                        agent={agent}
+                        checked={isSelected(agent)}
                         disabled={sending}
-                        onSelect={setChosen}
+                        onSelect={select}
                       />
                     ))
                   : null}
-                {open && choices.length === 0 ? (
+                {open && serverAgents.length === 0 ? (
                   <SettingsRow disclosure={false}>
                     <Typography.Paragraph className="text-grouped-secondary">
                       {server.initialConnectionPending ? serverStatusLabel(server, t) : t("mobile.share.noAgents")}
@@ -265,7 +259,7 @@ function ServerHeader({
       trailing={
         <View className="flex-row items-center gap-2">
           <Typography.Paragraph className="text-grouped-secondary">{format.number(count)}</Typography.Paragraph>
-          <Chevron size={18} color={muted} style={open ? undefined : MIRROR_IN_RTL} />
+          <Chevron size={18} color={muted} strokeWidth={1.5} style={open ? undefined : MIRROR_IN_RTL} />
         </View>
       }
       onPress={() => onToggle(server, open)}

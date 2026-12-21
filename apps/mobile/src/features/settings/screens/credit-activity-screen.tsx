@@ -7,7 +7,6 @@ import { useMobileSession } from "@/features/auth/context/mobile-session-context
 import { CreditActivityDays } from "@/features/settings/components/credit-activity-list";
 import { SettingsContent } from "@/features/settings/components/settings-content";
 import { useCreditActivity, useCreditsState } from "@/features/settings/model/credits";
-import { LoadFailedView } from "@/shared/components/states/state-views";
 import { useText } from "@/shared/lib/text";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -36,21 +35,15 @@ export function CreditActivityScreen() {
     );
   }
   if (!credits.data || !entries) {
-    const failure = activity.isError ? activity : credits.isError ? credits : null;
+    const failed = activity.isError || credits.isError;
     return (
       <SettingsContent>
-        {failure ? (
-          <LoadFailedView
-            title={t("mobile.settings.credits.activity.loadFailed")}
-            error={failure.error}
-            retrying={failure.isFetching}
-            onRetry={() => void failure.refetch()}
-          />
-        ) : (
-          <Typography.Paragraph align="center" className="px-4 pt-10 text-text-secondary">
-            {t("mobile.settings.credits.activity.loading")}
-          </Typography.Paragraph>
-        )}
+        <Typography.Paragraph
+          align="center"
+          className={failed ? "px-4 pt-10 text-danger-text" : "px-4 pt-10 text-text-secondary"}
+        >
+          {failed ? t("mobile.settings.credits.activity.loadFailed") : t("mobile.settings.credits.activity.loading")}
+        </Typography.Paragraph>
       </SettingsContent>
     );
   }

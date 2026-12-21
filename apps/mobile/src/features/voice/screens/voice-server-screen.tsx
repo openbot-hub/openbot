@@ -1,10 +1,11 @@
 import { sameCustomProviderOrigin, type VoiceServerModels, type VoiceServerRoutes } from "@openbot/contracts/ipc";
 import { fitVoiceServerRoutes, shortVoiceServerModel } from "@openbot/contracts/voice-server";
+import { usePreventRemove } from "@react-navigation/native";
 import { router } from "expo-router";
-import { usePreventRemove } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
+import Check from "lucide-react-native/icons/check";
 import { useRef, useState } from "react";
-import { View } from "react-native";
+import { Alert, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import {
   SettingsContent,
@@ -13,13 +14,10 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { SettingsSwitch } from "@/features/settings/components/settings-controls";
-import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
-import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
-import { Check } from "@/shared/ui/icons";
 import {
   probeVoiceServer,
   removeVoiceServer,
@@ -67,7 +65,7 @@ function ChoiceRows({
       checked={option === value}
       disclosure={false}
       disabled={disabled}
-      trailing={option === value ? <Check size={18} color={accent} /> : null}
+      trailing={option === value ? <Check size={18} color={accent} strokeWidth={2} /> : null}
       onPress={() => {
         if (option === value) return;
         void haptics.selection();
@@ -89,7 +87,7 @@ export function VoiceServerScreen() {
   const [routes, setRoutes] = useState<VoiceServerRoutes>(saved?.routes ?? NO_ROUTES);
   const [test, setTest] = useState<Test>({ status: "idle" });
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<{ text: string; cause: unknown } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const run = useRef(0);
   usePreventRemove(saving, () => undefined);
   const trimmed = address.trim();
@@ -144,15 +142,15 @@ export function VoiceServerScreen() {
       void haptics.notification("success");
       setSaving(false);
       router.back();
-    } catch (cause) {
+    } catch {
       void haptics.notification("error");
       setSaving(false);
-      setError({ text: t("mobile.settings.voice.server.saveFailed"), cause });
+      setError(t("mobile.settings.voice.server.saveFailed"));
     }
   };
 
   const remove = () =>
-    showConfirmSheet(t("mobile.settings.voice.server.removeTitle"), t("mobile.settings.voice.server.removeBody"), [
+    Alert.alert(t("mobile.settings.voice.server.removeTitle"), t("mobile.settings.voice.server.removeBody"), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("common.remove"),
@@ -160,7 +158,7 @@ export function VoiceServerScreen() {
         onPress: () => {
           void removeVoiceServer().then(
             () => router.back(),
-            (cause: unknown) => setError({ text: currentText().t("mobile.settings.voice.server.removeFailed"), cause }),
+            () => setError(currentText().t("mobile.settings.voice.server.removeFailed")),
           );
         },
       },
@@ -287,7 +285,11 @@ export function VoiceServerScreen() {
           ) : null}
         </>
       ) : null}
-      <SaveError error={error?.text ?? null} cause={error?.cause} className="px-4" />
+      {error ? (
+        <Typography.Paragraph accessibilityRole="alert" type="body-xs" className="px-4 text-danger-text">
+          {error}
+        </Typography.Paragraph>
+      ) : null}
       {saved ? (
         <SettingsSection footer={t("mobile.settings.voice.server.footer")}>
           <SettingsRow disclosure={false} disabled={saving} onPress={remove}>

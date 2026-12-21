@@ -1,5 +1,4 @@
-import { Host } from "@expo/ui";
-import { ColorPicker } from "@expo/ui/swift-ui";
+import { ColorPicker, Host } from "@expo/ui/swift-ui";
 import { type AvatarColor, isAvatarColor } from "@openbot/contracts/ipc";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";

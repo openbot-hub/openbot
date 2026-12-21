@@ -2,7 +2,6 @@ import { CHAT_COLOR_PRESETS } from "@openbot/brand/chat-colors";
 import { type AvatarColor, isAvatarColor } from "@openbot/contracts/ipc";
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
-import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { storedFields } from "./stored-fields";
 
 export type MessageColorMode = "none" | "agent" | "custom";
@@ -22,23 +21,13 @@ const agentColorKey = "openbot.mobile.agent-color-messages.v1";
 const DEFAULT_CUSTOM_MESSAGE_COLOR: AvatarColor =
   CHAT_COLOR_PRESETS.find((preset) => preset.id === "blue")?.value ?? "#4699fe";
 
-export const useMessageColor = create<MessageColorValue & { ready: boolean; pendingAccountColor: AvatarColor | null }>(
-  () => ({
-    mode: "agent",
-    customColor: DEFAULT_CUSTOM_MESSAGE_COLOR,
-    style: "solid",
-    seeThrough: false,
-    ready: false,
-    pendingAccountColor: null,
-  }),
-);
-
-export function useCustomMessageColor(): AvatarColor {
-  const accountColor = useMobileSession().session?.user.chatColor ?? null;
-  const pendingAccountColor = useMessageColor((state) => state.pendingAccountColor);
-  const localColor = useMessageColor((state) => state.customColor);
-  return pendingAccountColor ?? accountColor ?? localColor;
-}
+export const useMessageColor = create<MessageColorValue & { ready: boolean }>(() => ({
+  mode: "agent",
+  customColor: DEFAULT_CUSTOM_MESSAGE_COLOR,
+  style: "solid",
+  seeThrough: false,
+  ready: false,
+}));
 
 function parseStored(stored: string | null): MessageColorValue | null {
   const fields = storedFields(stored);
@@ -73,22 +62,6 @@ export async function saveMessageColor(change: Partial<MessageColorValue>): Prom
   useMessageColor.setState(change);
   const { mode, customColor, style, seeThrough } = useMessageColor.getState();
   await SecureStore.setItemAsync(key, JSON.stringify({ mode, customColor, style, seeThrough }));
-}
-
-export async function saveCustomMessageColor(
-  customColor: AvatarColor,
-  saveToAccount: ((color: AvatarColor) => Promise<unknown>) | null,
-): Promise<void> {
-  await saveMessageColor({ customColor });
-  if (!saveToAccount) return;
-  useMessageColor.setState({ pendingAccountColor: customColor });
-  try {
-    await saveToAccount(customColor);
-  } finally {
-    if (useMessageColor.getState().pendingAccountColor === customColor) {
-      useMessageColor.setState({ pendingAccountColor: null });
-    }
-  }
 }
 
 const TINT_SHARE = { light: 0.2, dark: 0.34 } as const;

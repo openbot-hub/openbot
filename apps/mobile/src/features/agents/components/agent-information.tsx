@@ -1,9 +1,8 @@
 import { analyticsRange, canAdministerServer } from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
-import { withRoutineEndTimes } from "@openbot/team-client/team-api-requests";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { Typography } from "heroui-native";
+import { Button, Typography } from "heroui-native";
 import { type PropsWithChildren, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { agentSkillsQuery } from "@/features/agents/model/agent-skills-query";
@@ -16,10 +15,9 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import { LoadFailedView, RetryLine } from "@/shared/components/states/state-views";
 import { useText } from "@/shared/lib/text";
 import { AgentFiles } from "./agent-files";
-import { ArchivedMemoryView, MemoryEditor, RoutineEditor } from "./agent-record-editor";
+import { MemoryEditor, RoutineEditor } from "./agent-record-editor";
 import { AgentRoutines } from "./agent-routines";
 import { AgentSkills, CreateSkillAction } from "./agent-skills";
 import { AgentUsageReport } from "./agent-usage-report";
@@ -27,8 +25,8 @@ import { UsageLoading } from "./usage-motion";
 import { UsageRangePicker } from "./usage-range-picker";
 import { useEventRoutines } from "./use-event-routines";
 
-type ListKind = "usage" | "memories" | "archived-memories" | "routines" | "skills" | "files";
-type RecordKind = "memory" | "archived-memory" | "routine";
+type ListKind = "usage" | "memories" | "routines" | "skills" | "files";
+type RecordKind = "memory" | "routine";
 
 const LIST_SECTION_TEXT = {
   usage: {
@@ -36,36 +34,35 @@ const LIST_SECTION_TEXT = {
     loading: "mobile.agent.info.usage.loading",
     reconnect: "mobile.agent.info.usage.reconnect",
     failed: "mobile.agent.info.usage.failed",
+    retry: "mobile.agent.info.usage.retry",
   },
   memories: {
     title: "mobile.agent.info.memories.title",
     loading: "mobile.agent.info.memories.loading",
     reconnect: "mobile.agent.info.memories.reconnect",
     failed: "mobile.agent.info.memories.failed",
-  },
-  "archived-memories": {
-    title: "mobile.agent.info.archivedMemories.title",
-    loading: "mobile.agent.info.archivedMemories.loading",
-    reconnect: "mobile.agent.info.archivedMemories.reconnect",
-    failed: "mobile.agent.info.archivedMemories.failed",
+    retry: "mobile.agent.info.memories.retry",
   },
   routines: {
     title: "mobile.agent.info.routines.title",
     loading: "mobile.agent.info.routines.loading",
     reconnect: "mobile.agent.info.routines.reconnect",
     failed: "mobile.agent.info.routines.failed",
+    retry: "mobile.agent.info.routines.retry",
   },
   skills: {
     title: "mobile.agent.info.skills.title",
     loading: "mobile.agent.info.skills.loading",
     reconnect: "mobile.agent.info.skills.reconnect",
     failed: "mobile.agent.info.skills.failed",
+    retry: "mobile.agent.info.skills.retry",
   },
   files: {
     title: "mobile.agent.info.files.title",
     loading: "mobile.agent.info.files.loading",
     reconnect: "mobile.agent.info.files.reconnect",
     failed: "mobile.agent.info.files.failed",
+    retry: "mobile.agent.info.files.retry",
   },
 } as const satisfies Record<
   ListKind,
@@ -74,6 +71,7 @@ const LIST_SECTION_TEXT = {
     loading: MobileTextKey;
     reconnect: MobileTextKey;
     failed: MobileTextKey;
+    retry: MobileTextKey;
   }
 >;
 
@@ -81,16 +79,14 @@ const RECORD_SECTION_TEXT = {
   memory: {
     loading: "mobile.agent.info.memory.loading",
     failed: "mobile.agent.info.memory.failed",
-  },
-  "archived-memory": {
-    loading: "mobile.agent.info.memory.loading",
-    failed: "mobile.agent.info.archivedMemories.failed",
+    retry: "mobile.agent.info.memory.retry",
   },
   routine: {
     loading: "mobile.agent.info.routine.loading",
     failed: "mobile.agent.info.routine.failed",
+    retry: "mobile.agent.info.routine.retry",
   },
-} as const satisfies Record<RecordKind, { loading: MobileTextKey; failed: MobileTextKey }>;
+} as const satisfies Record<RecordKind, { loading: MobileTextKey; failed: MobileTextKey; retry: MobileTextKey }>;
 
 export function AgentInformation({
   agent,
@@ -99,16 +95,7 @@ export function AgentInformation({
 }: {
   agent: MobileAgent;
   available: boolean;
-  section:
-    | "usage"
-    | "memories"
-    | "archived-memories"
-    | "routines"
-    | "memory"
-    | "archived-memory"
-    | "routine"
-    | "skills"
-    | "files";
+  section: "usage" | "memories" | "routines" | "memory" | "routine" | "skills" | "files";
 }) {
   useEffect(() => {
     if (section === "usage") mobileAnalytics.track("usage_viewed", { scope: "agent" });
@@ -141,30 +128,10 @@ export function AgentInformation({
     queryKey: queryKeys.agentRecord(queryScope, agent.serverId, agent.id, "memory-selection"),
     queryFn: () => workspace.loadAgentMemorySelection(agent.id, agent.serverId),
   });
-  const canArchive = useMobileWorkspaceSelector((current) => current.canArchiveAgentMemories(agent.serverId));
-  const archivedMemories = useQuery({
-    ...options,
-    enabled:
-      available &&
-      canArchive &&
-      (section === "memories" || section === "archived-memories" || section === "archived-memory"),
-    queryKey: queryKeys.agentRecord(queryScope, agent.serverId, agent.id, "archived-memories"),
-    queryFn: () => workspace.loadArchivedAgentMemories(agent.id, agent.serverId),
-  });
-  const archivedMemory = archivedMemories.data?.find((item) => item.id === recordId);
-  const archivedLoad = {
-    pending: archivedMemories.isPending,
-    failed: archivedMemories.isError,
-    error: archivedMemories.error,
-    retrying: archivedMemories.isFetching,
-    retry: () => void archivedMemories.refetch(),
-  };
   const selectionById = new Map(memorySelection.data?.selections.map((entry) => [entry.memoryId, entry]));
   const memoryLoad = {
     pending: memories.isPending || memorySelection.isPending,
     failed: memories.isError || memorySelection.isError,
-    error: memories.error ?? memorySelection.error,
-    retrying: memories.isFetching || memorySelection.isFetching,
     retry: () => {
       void memories.refetch();
       void memorySelection.refetch();
@@ -195,19 +162,8 @@ export function AgentInformation({
     queryKey: queryKeys.agentOnceRoutines(queryScope, agent.serverId, agent.id),
     queryFn: () => workspace.loadOnceAgentRoutines(agent.id, agent.serverId),
   });
-  const endTimesSupported = useMobileWorkspaceSelector((current) => current.canUseRoutineEndTimes(agent.serverId));
-  const endTimes = useQuery({
-    ...options,
-    enabled: showsRoutines && endTimesSupported,
-    queryKey: queryKeys.agentRoutineEndTimes(queryScope, agent.serverId, agent.id),
-    queryFn: () => workspace.loadRoutineEndTimes(agent.id, agent.serverId),
-  });
-  const endTimeEntries = endTimesSupported ? (endTimes.data ?? []) : [];
-  const allRoutines = withRoutineEndTimes([...(routines.data ?? []), ...webhookRoutines], endTimeEntries);
-  const shownRoutines = [
-    ...allRoutines,
-    ...withRoutineEndTimes(onceRoutinesEnabled ? (onceRoutines.data ?? []) : [], endTimeEntries),
-  ];
+  const allRoutines = [...(routines.data ?? []), ...webhookRoutines];
+  const shownRoutines = [...allRoutines, ...(onceRoutinesEnabled ? (onceRoutines.data ?? []) : [])];
   const onceNeeded =
     onceRoutinesEnabled &&
     !allRoutines.some((item) => item.id === recordId) &&
@@ -215,8 +171,6 @@ export function AgentInformation({
   const routineLoad = {
     pending: routines.isPending || (eventsEnabled && eventRoutines.isPending) || (onceNeeded && onceRoutines.isPending),
     failed: routines.isError || (eventsEnabled && eventRoutines.isError) || (onceNeeded && onceRoutines.isError),
-    error: routines.error ?? eventRoutines.error ?? onceRoutines.error,
-    retrying: routines.isFetching || eventRoutines.isFetching || onceRoutines.isFetching,
     retry: () => {
       void routines.refetch();
       if (eventsEnabled) void eventRoutines.refetch();
@@ -261,8 +215,6 @@ export function AgentInformation({
             available={available}
             pending={usage.isPending}
             failed={usage.isError}
-            error={usage.error}
-            retrying={usage.isFetching}
             retry={() => void usage.refetch()}
           >
             {usage.data ? (
@@ -327,48 +279,6 @@ export function AgentInformation({
           </SettingsRow>
         </InformationSection>
       ) : null}
-      {section === "memories" && canArchive && available ? (
-        <SettingsSection footer={t("mobile.agent.info.memory.archiveFooter")}>
-          <SettingsRow
-            value={archivedMemories.data ? format.number(archivedMemories.data.length) : undefined}
-            onPress={() =>
-              router.push({
-                pathname: "/agent-info/[agentId]/archived-memories",
-                params: { agentId: agent.id, serverId: agent.serverId },
-              })
-            }
-          >
-            <Typography.Paragraph>{t("mobile.agent.info.archivedMemories.title")}</Typography.Paragraph>
-          </SettingsRow>
-        </SettingsSection>
-      ) : null}
-      {section === "archived-memories" ? (
-        <InformationSection kind="archived-memories" list available={available} {...archivedLoad}>
-          {archivedMemories.data?.map((memory) => (
-            <SettingsRow
-              key={memory.id}
-              supportingText={t("mobile.agent.info.memory.archivedAt", {
-                date: format.date(new Date(memory.archivedAt), { dateStyle: "medium" }),
-              })}
-              onPress={() =>
-                router.push({
-                  pathname: "/agent-info/[agentId]/archived-memory",
-                  params: { agentId: agent.id, serverId: agent.serverId, recordId: memory.id },
-                })
-              }
-            >
-              <Typography.Paragraph numberOfLines={2}>{memory.text}</Typography.Paragraph>
-            </SettingsRow>
-          ))}
-          {!archivedMemories.data?.length ? (
-            <SettingsRow>
-              <Typography.Paragraph className="text-grouped-secondary">
-                {t("mobile.agent.info.noArchivedMemories")}
-              </Typography.Paragraph>
-            </SettingsRow>
-          ) : null}
-        </InformationSection>
-      ) : null}
       {section === "routines" ? (
         <InformationSection kind="routines" list available={available} {...routineLoad}>
           <AgentRoutines
@@ -387,8 +297,6 @@ export function AgentInformation({
             available={available}
             pending={skills.isPending}
             failed={skills.isError}
-            error={skills.error}
-            retrying={skills.isFetching}
             retry={() => void skills.refetch()}
           >
             {skills.data === null ? (
@@ -413,8 +321,6 @@ export function AgentInformation({
           available={available}
           pending={storage.isPending}
           failed={storage.isError}
-          error={storage.error}
-          retrying={storage.isFetching}
           retry={rescanStorage}
         >
           {storage.data ? (
@@ -455,22 +361,6 @@ export function AgentInformation({
           </RecordSection>
         )
       ) : null}
-      {section === "archived-memory" ? (
-        <RecordSection kind="archived-memory" available={available} {...archivedLoad}>
-          {archivedMemory ? (
-            <ArchivedMemoryView
-              key={archivedMemory.id}
-              agent={agent}
-              available={available && !archivedMemories.isError}
-              memory={archivedMemory}
-            />
-          ) : (
-            <SettingsRow>
-              <Typography.Paragraph>{t("mobile.agent.info.memoryGone")}</Typography.Paragraph>
-            </SettingsRow>
-          )}
-        </RecordSection>
-      ) : null}
       {section === "routine" ? (
         !recordId ? (
           <RoutineEditor agent={agent} available={available} />
@@ -482,7 +372,7 @@ export function AgentInformation({
                 agent={agent}
                 available={available && !routines.isError && !(eventsEnabled && eventRoutines.isError)}
                 routine={
-                  withRoutineEndTimes(eventRoutines.data ?? [], endTimeEntries).find((item) => item.id === recordId) ??
+                  eventRoutines.data?.find((item) => item.id === recordId) ??
                   shownRoutines.find((item) => item.id === recordId)
                 }
               />
@@ -498,23 +388,20 @@ export function AgentInformation({
   );
 }
 
-interface LoadState {
-  pending: boolean;
-  failed: boolean;
-  error?: unknown;
-  retrying?: boolean;
-  retry: () => void;
-}
-
 function RecordSection({
   kind,
   available,
   pending,
   failed,
-  retrying,
   retry,
   children,
-}: PropsWithChildren<LoadState & { kind: RecordKind; available: boolean }>) {
+}: PropsWithChildren<{
+  kind: RecordKind;
+  available: boolean;
+  pending: boolean;
+  failed: boolean;
+  retry: () => void;
+}>) {
   const { t } = useText();
   const text = RECORD_SECTION_TEXT[kind];
   return (
@@ -525,7 +412,12 @@ function RecordSection({
       ) : pending ? (
         <Typography.Paragraph>{t(text.loading)}</Typography.Paragraph>
       ) : failed ? (
-        <RetryLine message={t(text.failed)} retrying={retrying} onRetry={retry} />
+        <View className="gap-2">
+          <Typography.Paragraph accessibilityRole="alert">{t(text.failed)}</Typography.Paragraph>
+          <Button variant="ghost" onPress={retry}>
+            <Button.Label>{t(text.retry)}</Button.Label>
+          </Button>
+        </View>
       ) : null}
     </View>
   );
@@ -537,21 +429,20 @@ function InformationSection({
   available,
   pending,
   failed,
-  error,
-  retrying,
   retry,
   children,
-}: PropsWithChildren<LoadState & { kind: ListKind; list?: boolean; available: boolean }>) {
+}: PropsWithChildren<{
+  kind: ListKind;
+  list?: boolean;
+  available: boolean;
+  pending: boolean;
+  failed: boolean;
+  retry: () => void;
+}>) {
   const { t } = useText();
   const text = LIST_SECTION_TEXT[kind];
   if (list && available && !pending && !failed)
-    return kind === "memories" || kind === "archived-memories" ? (
-      <SettingsSection>{children}</SettingsSection>
-    ) : (
-      children
-    );
-  if (available && !pending && failed)
-    return <LoadFailedView title={t(text.failed)} error={error} retrying={retrying} onRetry={retry} />;
+    return kind === "memories" ? <SettingsSection>{children}</SettingsSection> : children;
   return (
     <SettingsSection title={t(text.title)}>
       <SettingsRow>
@@ -560,6 +451,13 @@ function InformationSection({
             <Typography.Paragraph>{t(text.reconnect)}</Typography.Paragraph>
           ) : pending ? (
             <Typography.Paragraph>{t(text.loading)}</Typography.Paragraph>
+          ) : failed ? (
+            <>
+              <Typography.Paragraph accessibilityRole="alert">{t(text.failed)}</Typography.Paragraph>
+              <Button variant="ghost" onPress={retry}>
+                <Button.Label>{t(text.retry)}</Button.Label>
+              </Button>
+            </>
           ) : (
             children
           )}

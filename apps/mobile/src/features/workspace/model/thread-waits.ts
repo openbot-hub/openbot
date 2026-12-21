@@ -131,11 +131,14 @@ export function hostAwaitsQuestion(
   );
 }
 
-export function agentThreadWait(waits: readonly MobileThreadWait[], agentId: string): MobileThreadWait | undefined {
-  let shown: MobileThreadWait | undefined;
+export function agentThreadWaitReason(
+  waits: readonly MobileThreadWait[],
+  agentId: string,
+): MobileAgentWaitReason | undefined {
+  let reason: MobileAgentWaitReason | undefined;
   for (const wait of waits) {
-    if (wait.task && wait.agentId === agentId && (!shown || WAIT_RANK[wait.reason] > WAIT_RANK[shown.reason]))
-      shown = wait;
+    if (wait.task && wait.agentId === agentId && (!reason || WAIT_RANK[wait.reason] > WAIT_RANK[reason]))
+      reason = wait.reason;
   }
-  return shown;
+  return reason;
 }

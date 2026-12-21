@@ -2,7 +2,16 @@ import { md5, sha1 } from "@noble/hashes/legacy.js";
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { bytesToBase64 } from "@openbot/team-client/base64";
-import { requireOptionalNativeModule, UnavailabilityError, uuid } from "expo";
+import { requireOptionalNativeModule } from "expo";
+
+class UnavailabilityError extends Error {
+  constructor(moduleName: string, method: string) {
+    super(`. is unavailable`);
+    this.name = "UnavailabilityError";
+  }
+}
+
+const uuid = { v4: (): string => globalThis.crypto.randomUUID() };
 
 type Hash = (data: Uint8Array) => Uint8Array;
 

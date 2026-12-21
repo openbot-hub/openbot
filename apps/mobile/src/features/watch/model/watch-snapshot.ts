@@ -3,6 +3,7 @@ import { coordinatorText } from "@openbot/contracts/coordinator-text";
 import type { ChannelSummary, ConversationMessage, SidebarLayoutSnapshot, SidebarPin } from "@openbot/contracts/ipc";
 import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import {
+  WATCH_AGENT_LIMIT,
   WATCH_APPROVAL_LIMIT,
   WATCH_CHANNEL_MEMBERS,
   WATCH_HIDDEN_LIMIT,
@@ -14,14 +15,11 @@ import {
   type WatchQuestion,
   type WatchSnapshot,
   type WatchWait,
-  watchAgentsWithinLimit,
   watchChannelsWithinLimit,
   watchText,
   watchTimestamp,
 } from "@openbot/contracts/watch-protocol";
-import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import { feedbackApproval } from "@openbot/team-client/feedback-approval";
-import { Platform } from "react-native";
 import { approvalCommandText, approvalTitle, shortPath } from "@/features/chat/model/approval-text";
 import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import type { MobileConversation } from "@/features/workspace/model/conversation-store";
@@ -90,39 +88,9 @@ const WATCH_TEXT_KEYS = [
   "common.cancel",
 ] as const;
 
-type WatchTextKey = (typeof WATCH_TEXT_KEYS)[number];
-
-const WEAR_OS_TEXT_KEYS = {
-  "mobile.watch.action.openOnPhone": "mobile.watch.android.action.openOnPhone",
-  "mobile.watch.approval.tooLong": "mobile.watch.android.approval.tooLong",
-  "mobile.watch.approval.onPhone": "mobile.watch.android.approval.onPhone",
-  "mobile.watch.question.onPhone": "mobile.watch.android.question.onPhone",
-  "mobile.watch.question.private": "mobile.watch.android.question.private",
-  "mobile.watch.takeover.onPhone": "mobile.watch.android.takeover.onPhone",
-  "mobile.watch.done.onPhone": "mobile.watch.android.done.onPhone",
-  "mobile.watch.offline.title": "mobile.watch.android.offline.title",
-  "mobile.watch.offline.detail": "mobile.watch.android.offline.detail",
-  "mobile.watch.offline.unlock": "mobile.watch.android.offline.unlock",
-  "mobile.watch.disconnected.detail": "mobile.watch.android.disconnected.detail",
-  "mobile.watch.locked.detail": "mobile.watch.android.locked.detail",
-  "mobile.watch.empty": "mobile.watch.android.empty",
-  "mobile.watch.error.timeout": "mobile.watch.android.error.timeout",
-  "mobile.watch.error.asleep": "mobile.watch.android.error.asleep",
-} as const satisfies Partial<Record<WatchTextKey, string>>;
-
-type WearOsTextKey = keyof typeof WEAR_OS_TEXT_KEYS;
-
-function isWearOsTextKey(key: WatchTextKey): key is WearOsTextKey {
-  return key in WEAR_OS_TEXT_KEYS;
-}
-
-export function watchPlatformText(t: MobileText["t"], key: WatchTextKey): string {
-  return Platform.OS === "android" && isWearOsTextKey(key) ? t(WEAR_OS_TEXT_KEYS[key]) : t(key);
-}
-
 function watchTexts(t: MobileText["t"], waiting: number): Record<string, string> {
   const text: Record<string, string> = {};
-  for (const key of WATCH_TEXT_KEYS) text[key] = watchPlatformText(t, key);
+  for (const key of WATCH_TEXT_KEYS) text[key] = t(key);
   text["mobile.watch.approval.where"] = t("mobile.watch.approval.where", { path: "{path}" });
   text["mobile.watch.stop.title"] = t("mobile.watch.stop.title", { name: "{name}" });
   text["mobile.watch.done.sent"] = t("mobile.watch.done.sent", { name: "{name}" });
@@ -135,25 +103,15 @@ function watchTexts(t: MobileText["t"], waiting: number): Record<string, string>
   return text;
 }
 
-export const WATCH_SNAPSHOT_LIVE_KEYS = [
-  "activityByServer",
-  "approvalRequests",
-  "threadWaitsByServer",
-  "unreadAgentIds",
-  "unreadCounts",
-] as const satisfies readonly (keyof LiveWorkspaceState)[];
-type WatchSnapshotLiveKey = (typeof WATCH_SNAPSHOT_LIVE_KEYS)[number];
-
 export interface WatchSnapshotInput {
   servers: readonly MobileServer[];
   agents: readonly MobileAgent[];
   hidden: (serverId: string) => readonly string[];
   hiddenChannels: (serverId: string) => readonly string[];
   pins: (serverId: string) => readonly SidebarPin[];
-  folderPins: (serverId: string) => readonly SidebarPin[];
   layout: (serverId: string) => SidebarLayoutSnapshot | null;
   paused: boolean;
-  live: Pick<LiveWorkspaceState, WatchSnapshotLiveKey>;
+  live: LiveWorkspaceState;
   conversation: (agentId: string) => MobileConversation | undefined;
   avatar: (agent: MobileAgent) => string | undefined;
   faces: (agent: MobileAgent) => WatchFaces | undefined;
@@ -227,9 +185,9 @@ function lastReply(messages: readonly ConversationMessage[] | undefined): string
   if (!messages) return null;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
-    if (!message || (message.author !== "assistant" && message.author !== "agent")) continue;
-    const text = cleanAgentMessageText(message.text);
-    if (text.trim()) return watchText(text, WATCH_REPLY_LIMIT);
+    if (message && (message.author === "assistant" || message.author === "agent") && message.text.trim()) {
+      return watchText(message.text, WATCH_REPLY_LIMIT);
+    }
   }
   return null;
 }
@@ -304,7 +262,6 @@ function appOrder(
     open.filter((channel) => !pinnedChannels.has(channel.id)),
     undefined,
     input.text.t,
-    { folderPins: input.folderPins(server.id) },
   )) {
     if (item.kind === "section") folder = item.name;
     if (item.kind === "agent") agents.push({ agent: item.agent, folder, position: position++ });
@@ -313,15 +270,10 @@ function appOrder(
   return { agents, channels };
 }
 
-function watchChannel(
-  input: WatchSnapshotInput,
-  server: MobileServer,
-  agentsById: ReadonlyMap<string, MobileAgent>,
-  placed: PlacedChannel,
-): WatchChannel {
+function watchChannel(input: WatchSnapshotInput, server: MobileServer, placed: PlacedChannel): WatchChannel {
   const { channel, folder, position, pinned } = placed;
   const members = channel.members.map((member) => member.agentId);
-  const lead = members[0] === undefined ? undefined : agentsById.get(members[0]);
+  const lead = input.agents.find((agent) => agent.serverId === server.id && agent.id === members[0]);
   const last = channel.lastMessage;
   return {
     serverId: server.id,
@@ -337,56 +289,55 @@ function watchChannel(
     working: channel.activeTasks > 0,
     updated: formatUpdatedAt(last?.at ?? channel.createdAt, input.text.format) || null,
     author: last?.authorName ?? null,
-    reply: last ? channelReply(coordinatorText(last.author, last.text, input.text.sourceText)) : null,
+    reply: last
+      ? watchText(
+          markdownPreviewText(coordinatorText(last.author, last.text, input.text.sourceText)),
+          WATCH_REPLY_LIMIT,
+        )
+      : null,
   };
 }
 
-const CHANNEL_REPLY_CACHE_LIMIT = 500;
-const channelReplies = new Map<string, string | null>();
-
-function channelReply(text: string): string | null {
-  const known = channelReplies.get(text);
-  if (known !== undefined) return known;
-  if (channelReplies.size >= CHANNEL_REPLY_CACHE_LIMIT) channelReplies.clear();
-  const reply = watchText(markdownPreviewText(text), WATCH_REPLY_LIMIT);
-  channelReplies.set(text, reply);
-  return reply;
+function withinLimit(agents: readonly WatchAgent[]): WatchAgent[] {
+  const room = Math.max(0, WATCH_AGENT_LIMIT - agents.filter((agent) => agent.state === "waiting").length);
+  let others = 0;
+  return agents.filter((agent) => {
+    if (agent.state === "waiting") return true;
+    others += 1;
+    return others <= room;
+  });
 }
 
 export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
   const { servers, live, text } = input;
   const listed: WatchAgent[] = [];
   const channels: WatchChannel[] = [];
-  const sources = new Map<string, MobileAgent>();
-  const unreadIds = new Set(live.unreadAgentIds);
   for (const server of servers) {
     const pinned = new Set(input.pins(server.id).flatMap((pin) => (pin.kind === "agent" ? [pin.id] : [])));
     const approvals = live.approvalRequests[server.id] ?? [];
     const waits = live.threadWaitsByServer[server.id] ?? [];
     const activities = live.activityByServer[server.id] ?? {};
     const placed = appOrder(input, server);
-    const agentsById = new Map(
-      input.agents.filter((agent) => agent.serverId === server.id).map((agent) => [agent.id, agent]),
-    );
-    channels.push(
-      ...watchChannelsWithinLimit(placed.channels.map((item) => watchChannel(input, server, agentsById, item))),
-    );
+    channels.push(...watchChannelsWithinLimit(placed.channels.map((item) => watchChannel(input, server, item))));
     for (const { agent, folder, position } of placed.agents) {
       const conversation = input.conversation(agent.id);
       const activity = activities[agent.id];
       const wait = agentWait(agent, approvals, waits, conversation, text) ?? waitingActivity(activity);
       const state = stateOf(wait, activity);
-      sources.set(`${server.id}/${agent.id}`, agent);
+      const avatar = input.avatar(agent);
+      const faces = input.faces(agent);
       listed.push({
         serverId: server.id,
         id: agent.id,
         name: agent.name,
         server: server.name,
         color: avatarHeadColor(agent.avatarSeed, agent.avatarHue, agent.avatarColor),
+        ...(avatar ? { avatar } : {}),
+        ...(faces ? { faces } : {}),
         pinned: pinned.has(agent.id),
         ...(folder ? { folder } : {}),
         position,
-        unread: unreadIds.has(agent.id) ? Math.max(1, live.unreadCounts[agent.id] ?? 1) : 0,
+        unread: live.unreadAgentIds.includes(agent.id) ? Math.max(1, live.unreadCounts[agent.id] ?? 1) : 0,
         state,
         detail: watchText(state === "working" ? (activity?.detail ?? null) : agent.preview, 160),
         updated: agent.updatedLabel || null,
@@ -397,12 +348,7 @@ export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
       });
     }
   }
-  const shown = watchAgentsWithinLimit(listed).map((item) => {
-    const agent = sources.get(`${item.serverId}/${item.id}`);
-    const avatar = agent ? input.avatar(agent) : undefined;
-    const faces = agent ? input.faces(agent) : undefined;
-    return avatar || faces ? { ...item, ...(avatar ? { avatar } : {}), ...(faces ? { faces } : {}) } : item;
-  });
+  const shown = withinLimit(listed).slice(0, WATCH_AGENT_LIMIT);
   const waiting = shown.filter((agent) => agent.state === "waiting").length;
   return {
     version: WATCH_PROTOCOL_VERSION,

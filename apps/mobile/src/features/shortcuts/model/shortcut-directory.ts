@@ -57,7 +57,7 @@ export function writeShortcutDirectory(directory: ShortcutDirectory): void {
   try {
     const file = appGroupFile(DIRECTORY_FILE);
     if (!file) return;
-    file.writeSync(text);
+    file.write(text);
     written = text;
   } catch (error) {
     supportLog.add("warn", "app", `Shortcut data not saved: ${supportLogValue(error)}`);

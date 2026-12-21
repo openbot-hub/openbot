@@ -1,4 +1,4 @@
-import type { DefaultTheme } from "expo-router/react-navigation";
+import type { DefaultTheme } from "@react-navigation/native";
 import { isIOS } from "@/shared/lib/platform";
 
 export const APP_FONT = "Inter";

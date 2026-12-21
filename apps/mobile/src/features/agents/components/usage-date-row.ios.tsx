@@ -1,5 +1,4 @@
-import { Host } from "@expo/ui";
-import { DatePicker } from "@expo/ui/swift-ui";
+import { DatePicker, Host } from "@expo/ui/swift-ui";
 import { datePickerStyle, fixedSize, labelsHidden } from "@expo/ui/swift-ui/modifiers";
 import { Typography } from "heroui-native";
 import { useUniwind } from "uniwind";

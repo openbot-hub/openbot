@@ -146,12 +146,12 @@ function TaskListRowContent({ task, agent, dimmed = false, onPress, menu, slotWi
   );
 }
 
-export function sameMenu(previous: TaskListRowProps["menu"], next: TaskListRowProps["menu"]): boolean {
+function sameMenu(previous: TaskListRowProps["menu"], next: TaskListRowProps["menu"]): boolean {
   if (!previous || !next) return previous === next;
   return previous.onAction === next.onAction && JSON.stringify(previous.actions) === JSON.stringify(next.actions);
 }
 
-export function leafActions(actions: readonly MenuAction[]): { id: string; title: string }[] {
+function leafActions(actions: readonly MenuAction[]): { id: string; title: string }[] {
   return actions.flatMap((action) =>
     action.subactions
       ? leafActions(action.subactions)

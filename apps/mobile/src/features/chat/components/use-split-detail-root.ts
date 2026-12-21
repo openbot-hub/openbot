@@ -1,5 +1,5 @@
-import type { NativeStackNavigationProp } from "expo-router/native-stack";
-import { type ParamListBase, useNavigation, useNavigationState, useRoute } from "expo-router/react-navigation";
+import { type ParamListBase, useNavigation, useNavigationState, useRoute } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect } from "react";
 import { useSplitLayout } from "@/shared/components/adaptive-split";
 

@@ -9,7 +9,6 @@ export interface SettingsPickerProps<T extends string | number> {
   enabled: boolean;
   dark: boolean;
   label: string;
-  fullWidth?: boolean;
   onChange: (value: T) => void;
 }
 

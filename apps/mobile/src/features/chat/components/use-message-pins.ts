@@ -16,29 +16,19 @@ function pinKey(taskId: string | null, messageId: string): string {
   return `${taskId ?? ""}:${messageId}`;
 }
 
-function useServerOnline(serverId: string): boolean {
-  return useMobileWorkspaceSelector((current) =>
-    current.servers.some((server) => server.id === serverId && server.state === "online"),
-  );
-}
-
-function useServerCanPin(serverId: string): boolean {
-  return useMobileWorkspaceSelector((current) => current.canPinMessages(serverId));
-}
-
 export function useMessagePinsEnabled(serverId: string): boolean {
-  const online = useServerOnline(serverId);
-  const canPin = useServerCanPin(serverId);
-  return online && canPin;
+  return useMobileWorkspaceSelector(
+    (current) =>
+      current.servers.some((server) => server.id === serverId && server.state === "online") &&
+      current.canPinMessages(serverId),
+  );
 }
 
 export function useMessagePins(serverId: string, agentId: string) {
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
   const workspace = useMobileWorkspaceReader();
-  const online = useServerOnline(serverId);
-  const canPin = useServerCanPin(serverId);
-  const enabled = online && canPin;
+  const enabled = useMessagePinsEnabled(serverId);
   const key = queryKeys.messagePins(queryScope, serverId, agentId);
   const query = useQuery({
     queryKey: key,
@@ -63,9 +53,6 @@ export function useMessagePins(serverId: string, agentId: string) {
     pins,
     loading: enabled && query.isPending,
     failed: enabled && query.isError && !query.data,
-    error: query.error,
-    retrying: query.isFetching,
-    unavailable: enabled ? null : !online ? ("offline" as const) : ("update" as const),
     refresh: () => void query.refetch(),
     setPinned,
   };

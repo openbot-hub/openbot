@@ -1,0 +1,205 @@
+diff --git a/Common/cpp/reanimated/RuntimeDecorators/RNRuntimeDecorator.cpp b/Common/cpp/reanimated/RuntimeDecorators/RNRuntimeDecorator.cpp
+index 634d638..d862fa9 100644
+--- a/Common/cpp/reanimated/RuntimeDecorators/RNRuntimeDecorator.cpp
++++ b/Common/cpp/reanimated/RuntimeDecorators/RNRuntimeDecorator.cpp
+@@ -33,6 +33,18 @@ void RNRuntimeDecorator::decorate(
+ 
+   rnRuntime.global().setProperty(
+       rnRuntime, "__reanimatedModuleProxy", jsi::Object::createFromHostObject(rnRuntime, reanimatedModuleProxy));
++
++#ifdef ANDROID
++  // OpenBot patch: React Native writes `ShadowNodeWrapper::shadowNode` of a mounted view on the JS
++  // thread at each commit, while the UI thread copies the same `shared_ptr` in animated updates. The
++  // copy races with the write and corrupts the reference count (double free). A detached wrapper
++  // holds the same family and tag, and nothing writes it.
++  jsi_utils::installJsiFunction(
++      rnRuntime, "_reanimatedDetachShadowNodeWrapper", [](jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper) {
++        using ShadowNodeBridging = facebook::react::Bridging<std::shared_ptr<const facebook::react::ShadowNode>>;
++        return ShadowNodeBridging::toJs(rt, ShadowNodeBridging::fromJs(rt, shadowNodeWrapper));
++      });
++#endif // ANDROID
+ }
+ 
+ #ifdef IS_REANIMATED_EXAMPLE_APP
+diff --git a/lib/module/fabricUtils.js b/lib/module/fabricUtils.js
+index a1950af..25f9841 100644
+--- a/lib/module/fabricUtils.js
++++ b/lib/module/fabricUtils.js
+@@ -14,6 +14,9 @@ export function getShadowNodeWrapperFromRef(ref, hostInstance) {
+       throw new ReanimatedError(`Failed to find host instance for a ref.}`);
+     }
+   }
+-  return resolvedInstance.stateNode.node;
++  // OpenBot patch: only Android installs this function. See RNRuntimeDecorator.cpp.
++  const shadowNodeWrapper = resolvedInstance.stateNode.node;
++  const detachShadowNodeWrapper = global._reanimatedDetachShadowNodeWrapper;
++  return detachShadowNodeWrapper ? detachShadowNodeWrapper(shadowNodeWrapper) : shadowNodeWrapper;
+ }
+ //# sourceMappingURL=fabricUtils.js.map
+\ No newline at end of file
+diff --git a/lib/module/mutables.js b/lib/module/mutables.js
+index ca0e165..f9c5d7e 100644
+--- a/lib/module/mutables.js
++++ b/lib/module/mutables.js
+@@ -167,6 +167,15 @@ export function legacy_makeMutableUI(initial) {
+ const USE_SYNCHRONIZABLE_FOR_MUTABLES = getStaticFeatureFlag('USE_SYNCHRONIZABLE_FOR_MUTABLES');
+ 
+ // eslint-disable-next-line camelcase
++// OpenBot patch: see src/mutables.ts.
++function assignOnUI(mutable, newValue) {
++  'worklet';
++  mutable.value = newValue;
++}
++function modifyOnUI(mutable, modifier, forceUpdate) {
++  'worklet';
++  mutable.modify(modifier, forceUpdate);
++}
+ function experimental_makeMutableNative(initial) {
+   let latest = initial;
+   const dirtyFlag = createSynchronizable(false);
+@@ -191,9 +200,7 @@ function experimental_makeMutableNative(initial) {
+     },
+     set value(newValue) {
+       checkInvalidWriteDuringRender();
+-      scheduleOnUI(() => {
+-        mutable.value = newValue;
+-      });
++      scheduleOnUI(assignOnUI, mutable, newValue);
+     },
+     get _value() {
+       throw new ReanimatedError('Reading from `_value` directly is only possible on the UI runtime. Perhaps you passed an Animated Style to a non-animated component?');
+@@ -202,9 +209,7 @@ function experimental_makeMutableNative(initial) {
+       throw new ReanimatedError('Setting `_value` directly is only possible on the UI runtime. Perhaps you want to assign to `value` instead?');
+     },
+     modify: (modifier, forceUpdate = true) => {
+-      scheduleOnUI(() => {
+-        mutable.modify(modifier, forceUpdate);
+-      });
++      scheduleOnUI(modifyOnUI, mutable, modifier, forceUpdate);
+     },
+     addListener: () => {
+       throw new ReanimatedError('Adding listeners is only possible on the UI runtime.');
+@@ -237,9 +242,7 @@ function makeMutableNative(initial) {
+     },
+     set value(newValue) {
+       checkInvalidWriteDuringRender();
+-      scheduleOnUI(() => {
+-        mutable.value = newValue;
+-      });
++      scheduleOnUI(assignOnUI, mutable, newValue);
+     },
+     get _value() {
+       throw new ReanimatedError('Reading from `_value` directly is only possible on the UI runtime. Perhaps you passed an Animated Style to a non-animated component?');
+@@ -248,9 +251,7 @@ function makeMutableNative(initial) {
+       throw new ReanimatedError('Setting `_value` directly is only possible on the UI runtime. Perhaps you want to assign to `value` instead?');
+     },
+     modify: (modifier, forceUpdate = true) => {
+-      scheduleOnUI(() => {
+-        mutable.modify(modifier, forceUpdate);
+-      });
++      scheduleOnUI(modifyOnUI, mutable, modifier, forceUpdate);
+     },
+     addListener: () => {
+       throw new ReanimatedError('Adding listeners is only possible on the UI runtime.');
+diff --git a/src/fabricUtils.ts b/src/fabricUtils.ts
+index 0b83e02..755ca89 100644
+--- a/src/fabricUtils.ts
++++ b/src/fabricUtils.ts
+@@ -24,5 +24,10 @@ export function getShadowNodeWrapperFromRef(
+     }
+   }
+ 
+-  return resolvedInstance!.stateNode.node as ShadowNodeWrapper;
++  // OpenBot patch: only Android installs this function. See RNRuntimeDecorator.cpp.
++  const shadowNodeWrapper = resolvedInstance!.stateNode.node as ShadowNodeWrapper;
++  const detachShadowNodeWrapper = global._reanimatedDetachShadowNodeWrapper;
++  return detachShadowNodeWrapper
++    ? (detachShadowNodeWrapper(shadowNodeWrapper) as ShadowNodeWrapper)
++    : shadowNodeWrapper;
+ }
+diff --git a/src/mutables.ts b/src/mutables.ts
+index f13ddf1..9514a08 100644
+--- a/src/mutables.ts
++++ b/src/mutables.ts
+@@ -206,6 +206,23 @@ const USE_SYNCHRONIZABLE_FOR_MUTABLES = getStaticFeatureFlag(
+ );
+ 
+ // eslint-disable-next-line camelcase
++// OpenBot patch: writes from the RN runtime use these module worklets and send the value as an
++// argument. A new closure for each write was a retaining worklet: the UI runtime kept it, with the
++// value it captured, until the RN runtime collected the closure.
++function assignOnUI<TValue>(mutable: Mutable<TValue>, newValue: TValue) {
++  'worklet';
++  mutable.value = newValue;
++}
++
++function modifyOnUI<TValue>(
++  mutable: Mutable<TValue>,
++  modifier: (value: TValue) => TValue,
++  forceUpdate: boolean
++) {
++  'worklet';
++  mutable.modify(modifier, forceUpdate);
++}
++
+ function experimental_makeMutableNative<Value>(initial: Value): Mutable<Value> {
+   let latest = initial;
+   const dirtyFlag = createSynchronizable(false);
+@@ -231,9 +248,7 @@ function experimental_makeMutableNative<Value>(initial: Value): Mutable<Value> {
+     },
+     set value(newValue) {
+       checkInvalidWriteDuringRender();
+-      scheduleOnUI(() => {
+-        mutable.value = newValue;
+-      });
++      scheduleOnUI(assignOnUI, mutable as Mutable<Value>, newValue);
+     },
+ 
+     get _value(): Value {
+@@ -248,9 +263,7 @@ function experimental_makeMutableNative<Value>(initial: Value): Mutable<Value> {
+     },
+ 
+     modify: (modifier, forceUpdate = true) => {
+-      scheduleOnUI(() => {
+-        mutable.modify(modifier, forceUpdate);
+-      });
++      scheduleOnUI(modifyOnUI, mutable as Mutable<Value>, modifier, forceUpdate);
+     },
+     addListener: () => {
+       throw new ReanimatedError(
+@@ -292,9 +305,7 @@ function makeMutableNative<Value>(initial: Value): Mutable<Value> {
+     },
+     set value(newValue) {
+       checkInvalidWriteDuringRender();
+-      scheduleOnUI(() => {
+-        mutable.value = newValue;
+-      });
++      scheduleOnUI(assignOnUI, mutable as Mutable<Value>, newValue);
+     },
+ 
+     get _value(): Value {
+@@ -309,9 +320,7 @@ function makeMutableNative<Value>(initial: Value): Mutable<Value> {
+     },
+ 
+     modify: (modifier, forceUpdate = true) => {
+-      scheduleOnUI(() => {
+-        mutable.modify(modifier, forceUpdate);
+-      });
++      scheduleOnUI(modifyOnUI, mutable as Mutable<Value>, modifier, forceUpdate);
+     },
+     addListener: () => {
+       throw new ReanimatedError(
+diff --git a/src/privateGlobals.d.ts b/src/privateGlobals.d.ts
+index 7b165f8..6caea31 100644
+--- a/src/privateGlobals.d.ts
++++ b/src/privateGlobals.d.ts
+@@ -23,6 +23,9 @@ declare global {
+   var _REANIMATED_VERSION_CPP: string | undefined;
+   var _REANIMATED_VERSION_JS: string | undefined;
+   var __reanimatedModuleProxy: ReanimatedModuleProxy | undefined;
++  var _reanimatedDetachShadowNodeWrapper:
++    | ((shadowNodeWrapper: ShadowNodeWrapper) => ShadowNodeWrapper)
++    | undefined;
+   var _log: (value: unknown) => void;
+   var _notifyAboutProgress: (
+     tag: number,

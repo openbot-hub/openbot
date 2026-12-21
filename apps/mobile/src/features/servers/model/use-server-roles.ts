@@ -6,8 +6,7 @@ import {
   canAdministerServer,
 } from "@openbot/contracts/ipc";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
-import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { useRef } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import {
   useMobileWorkspaceActions,
@@ -15,7 +14,6 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { haptics } from "@/shared/lib/haptics";
-import { currentText } from "@/shared/lib/text";
 
 export function everyoneLevel(everyone: AgentAccessLevels, agentId: string): AgentAccessLevel {
   return everyone[agentId] ?? "manage";
@@ -33,7 +31,6 @@ export function useServerRoles(serverId: string) {
   const queryClient = useQueryClient();
   const key = queryKeys.serverRoles(queryScope, serverId);
   const locked = useRef(false);
-  const [formFailure, setFormFailure] = useState<unknown>();
   const roles = useQuery({
     queryKey: key,
     enabled: available,
@@ -50,6 +47,7 @@ export function useServerRoles(serverId: string) {
       queryClient.setQueryData(key, saved);
     },
     onError: () => {
+      void haptics.notification("error");
       void roles.refetch();
     },
     onSettled: () => {
@@ -64,11 +62,9 @@ export function useServerRoles(serverId: string) {
     everyone: snapshot?.everyone,
     list: snapshot?.roles,
     agents: agents.filter((agent) => agent.serverId === serverId),
-    formFailure,
-    save(edit: (change: AgentAccessChange) => void, report: "alert" | "form" = "alert"): Promise<boolean> {
+    save(edit: (change: AgentAccessChange) => void): Promise<boolean> {
       if (locked.current || !snapshot?.everyone || !snapshot.roles) return Promise.resolve(false);
       locked.current = true;
-      setFormFailure(undefined);
       const change: AgentAccessChange = {
         revision: snapshot.revision,
         everyone: { ...snapshot.everyone },
@@ -77,21 +73,7 @@ export function useServerRoles(serverId: string) {
       edit(change);
       return action.mutateAsync(change).then(
         () => true,
-        (cause: unknown) => {
-          if (report === "form") {
-            setFormFailure(cause);
-            void haptics.notification("error");
-            return false;
-          }
-          const text = currentText();
-          showFailureAlert(
-            cause,
-            "settings",
-            text.t("mobile.server.roles.saveFailedTitle"),
-            text.errorMessage(cause, text.t("mobile.server.roles.saveFailed")),
-          );
-          return false;
-        },
+        () => false,
       );
     },
   };

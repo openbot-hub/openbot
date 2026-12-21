@@ -1,12 +1,10 @@
 import { type ChannelMessage, type ConversationMessage, isAgentAnswer } from "@openbot/contracts/ipc";
-import { markdownPreviewSource } from "@openbot/contracts/markdown-preview-text";
-import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import { isTurnThought, type TurnStepLine, type TurnStepLines } from "../../workspace/model/turn-step-lines";
 import { messageTime } from "./message-time";
 
 export type TurnThinkingStep =
   | { id: string; kind: "thought"; text: string; createdAt: string; streaming: boolean }
-  | { id: string; kind: "progress"; text: string; error?: string | undefined };
+  | { id: string; kind: "progress"; text: string };
 
 export function turnThinkingSteps(
   messages: readonly ConversationMessage[],
@@ -19,7 +17,7 @@ export function turnThinkingSteps(
   for (const line of lines) {
     const after = line.after !== null && known.has(line.after) ? line.after : null;
     const group = byThought.get(after) ?? [];
-    group.push({ id: line.id, kind: "progress", text: line.text, error: line.error });
+    group.push({ id: line.id, kind: "progress", text: line.text });
     byThought.set(after, group);
   }
   const linesAfter = (id: string | null) => byThought.get(id) ?? [];
@@ -28,7 +26,7 @@ export function turnThinkingSteps(
     steps.push({
       id: message.id,
       kind: "thought",
-      text: markdownPreviewSource(cleanAgentMessageText(message.text).trim()),
+      text: message.text.trim(),
       createdAt: message.createdAt,
       streaming: message.status === "streaming",
     });
@@ -41,41 +39,20 @@ export function turnStartLoaded(messages: readonly ConversationMessage[], turnId
   return messages.findIndex((message) => message.turnId === turnId) > 0;
 }
 
-interface TurnClock {
-  startedAt?: number;
-  measuredStartedAt?: number;
-  firstOutputAt?: number;
-  endedAt?: number;
-}
-
-function tick(clock: TurnClock, message: ConversationMessage, at: number, output: boolean): void {
-  clock.startedAt = Math.min(clock.startedAt ?? at, at);
-  if (output) {
-    clock.firstOutputAt = Math.min(clock.firstOutputAt ?? at, at);
-    clock.endedAt = Math.max(clock.endedAt ?? at, at);
-  }
-  const measured = message.turnStartedAt === undefined ? Number.NaN : messageTime(message.turnStartedAt);
-  if (Number.isFinite(measured)) clock.measuredStartedAt = Math.min(clock.measuredStartedAt ?? measured, measured);
-}
-
-function clockStart(clock: TurnClock): number | undefined {
-  if (clock.measuredStartedAt === undefined) return clock.startedAt;
-  return Math.min(clock.measuredStartedAt, clock.firstOutputAt ?? clock.measuredStartedAt);
-}
-
 export function turnTimes(
   messages: readonly ConversationMessage[],
   turnId: string,
 ): { startedAt: number; endedAt: number } | null {
-  const clock: TurnClock = {};
+  let startedAt = Number.POSITIVE_INFINITY;
+  let endedAt = Number.NEGATIVE_INFINITY;
   for (const message of messages) {
     if (message.turnId !== turnId) continue;
-    const at = messageTime(message.createdAt);
+    const at = Date.parse(message.createdAt);
     if (!Number.isFinite(at)) continue;
-    tick(clock, message, at, isAgentAnswer(message) || isTurnThought(message));
+    startedAt = Math.min(startedAt, at);
+    if (isAgentAnswer(message) || isTurnThought(message)) endedAt = Math.max(endedAt, at);
   }
-  const startedAt = clockStart(clock);
-  return startedAt === undefined ? null : { startedAt, endedAt: Math.max(startedAt, clock.endedAt ?? startedAt) };
+  return Number.isFinite(startedAt) ? { startedAt, endedAt: Math.max(startedAt, endedAt) } : null;
 }
 
 export interface TurnStepsSummary {
@@ -101,11 +78,13 @@ function silentAnswer(message: ConversationMessage): boolean {
   );
 }
 
-interface TurnTally extends TurnClock {
+interface TurnTally {
   thoughts: number;
   thoughtRowId: string;
   answerId: string | null;
   silent: boolean;
+  startedAt?: number;
+  endedAt?: number;
 }
 
 function tallyTurns<T>(
@@ -128,17 +107,18 @@ function tallyTurns<T>(
     if (thought) {
       if (turn.thoughts === 0) turn.thoughtRowId = entry.rowId;
       turn.thoughts += 1;
-    } else if (answer) turn.answerId ??= entry.rowId;
+    } else if (answer) turn.answerId ??= message.id;
     else if (silentAnswer(message)) turn.silent = true;
     const at = messageTime(message.createdAt);
     if (!Number.isFinite(at)) continue;
-    tick(turn, message, at, thought || answer);
+    turn.startedAt = Math.min(turn.startedAt ?? at, at);
+    if (thought || answer) turn.endedAt = Math.max(turn.endedAt ?? at, at);
   }
   return turns;
 }
 
 function turnSeconds(turn: TurnTally): number | null {
-  const start = clockStart(turn);
+  const start = turn.startedAt;
   return start === undefined ? null : Math.round((Math.max(start, turn.endedAt ?? 0) - start) / 1000);
 }
 
@@ -191,10 +171,9 @@ export function answerlessTurnSummaries(
   return new Map([...summaries].filter(([rowId, summary]) => rowId === thinkingRowId(summary.turnId)));
 }
 
-export function channelTurnSummaries(
+export function unansweredChannelTurnSummaries(
   messages: readonly ChannelMessage[],
   running: (turnId: string, agentId: string) => boolean,
-  withAnswers: boolean,
   previous?: ReadonlyMap<string, TurnStepsSummary>,
 ): ReadonlyMap<string, TurnStepsSummary> {
   const authors = new Map<string, string>();
@@ -206,10 +185,8 @@ export function channelTurnSummaries(
   const summaries = new Map<string, TurnStepsSummary>();
   for (const [turnId, turn] of turns) {
     const agentId = authors.get(turnId);
-    if (turn.thoughts === 0 || !agentId) continue;
-    const live = running(turnId, agentId);
-    const rowId = turn.answerId ? (withAnswers ? turn.answerId : null) : turn.silent || live ? null : turn.thoughtRowId;
-    if (rowId) summaries.set(rowId, { turnId, steps: turn.thoughts, seconds: live ? null : turnSeconds(turn) });
+    if (turn.thoughts === 0 || turn.answerId || turn.silent || !agentId || running(turnId, agentId)) continue;
+    summaries.set(turn.thoughtRowId, { turnId, steps: turn.thoughts, seconds: turnSeconds(turn) });
   }
   return keptSummaries(summaries, previous);
 }

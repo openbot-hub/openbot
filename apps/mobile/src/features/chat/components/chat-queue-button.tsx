@@ -1,23 +1,26 @@
 import { providerDisplayName } from "@openbot/contracts/agent-providers";
-import { type QueueDelivery, queuedMessageRunsInNewThread } from "@openbot/contracts/ipc";
+import type { QueueDelivery } from "@openbot/contracts/ipc";
 import { GlassView } from "expo-glass-effect";
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
+import ChevronUp from "lucide-react-native/icons/chevron-up";
+import Clock from "lucide-react-native/icons/clock";
+import CornerDownRight from "lucide-react-native/icons/corner-down-right";
+import GitBranch from "lucide-react-native/icons/git-branch";
+import Pencil from "lucide-react-native/icons/pencil";
+import Trash2 from "lucide-react-native/icons/trash";
 import { memo, type ReactNode, useState } from "react";
-import { Pressable, View, type ViewStyle } from "react-native";
+import { Alert, Pressable, View, type ViewStyle } from "react-native";
 import Animated, { cubicBezier } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable } from "uniwind";
 import { PLAN_LIMIT_RESET_FORMAT, planLimitResetDate } from "@/features/servers/model/plan-limits";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
-import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { type MobileText, useText } from "@/shared/lib/text";
 import { lineDirectionStyle, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
-import { ChevronUp, Clock, CornerDownRight, GitBranch, Pencil, Trash2 } from "@/shared/ui/icons";
 import type { QueuedUpload } from "../context/queued-messages-context";
-import { awaitingRepliesEnded } from "../model/awaiting-replies";
 import { queuedMessageLocks, queuedMessagePreview } from "../model/queued-message-view";
 import { ChatGlassButton } from "./chat-glass-icon-button";
 import type { ChatQueueController } from "./use-chat-queue";
@@ -52,12 +55,7 @@ export const ChatQueueButton = memo(function ChatQueueButton({
 }: ChatQueueButtonProps) {
   const { t } = useText();
   const muted = useThemeColor("muted");
-  const waitingLabel =
-    queue.waiting.length === 0
-      ? null
-      : awaitingRepliesEnded(queue.waiting)
-        ? t("mobile.chat.queue.repliesEnded")
-        : t("mobile.chat.queue.repliesTitle");
+  const waiting = queue.waiting.length > 0;
   const next = rows[0] ?? null;
   const preview = next
     ? queuedMessagePreview(next, t)
@@ -71,27 +69,28 @@ export const ChatQueueButton = memo(function ChatQueueButton({
         next={next}
         preview={preview}
         rest={count - 1}
-        waitingLabel={waitingLabel}
+        waiting={waiting}
         liquidGlassAvailable={liquidGlassAvailable}
         fallbackBackground={fallbackBackground}
       />
     );
-  if (waitingLabel === null) return null;
+  if (!waiting) return null;
+  const label = t("mobile.chat.queue.repliesTitle");
   return (
     <View className="mb-2 items-center">
       <ChatGlassButton
-        accessibilityLabel={waitingLabel}
+        accessibilityLabel={label}
         className="h-11 flex-row items-center gap-2 px-4"
         fallbackBackground={fallbackBackground}
         height={44}
         liquidGlassAvailable={liquidGlassAvailable}
         onPress={() => openSheet(queue.chatId)}
       >
-        <Clock color={String(muted)} size={16} />
+        <Clock color={String(muted)} size={16} strokeWidth={2} />
         <Typography.Paragraph type="body-sm" weight="semibold">
-          {waitingLabel}
+          {label}
         </Typography.Paragraph>
-        <ChevronUp color={String(muted)} size={16} />
+        <ChevronUp color={String(muted)} size={16} strokeWidth={2} />
       </ChatGlassButton>
     </View>
   );
@@ -102,7 +101,7 @@ interface ChatQueueCardProps {
   next: QueueDelivery | null;
   preview: string;
   rest: number;
-  waitingLabel: string | null;
+  waiting: boolean;
   liquidGlassAvailable: boolean;
   fallbackBackground: ViewStyle["backgroundColor"];
 }
@@ -112,7 +111,7 @@ function ChatQueueCard({
   next,
   preview,
   rest,
-  waitingLabel,
+  waiting,
   liquidGlassAvailable,
   fallbackBackground,
 }: ChatQueueCardProps) {
@@ -131,13 +130,13 @@ function ChatQueueCard({
     ? t("mobile.chat.queue.providerRestart", { provider: providerDisplayName(queue.restartingProvider) })
     : queue.signInProvider
       ? t("mobile.chat.queue.signIn", { provider: providerDisplayName(queue.signInProvider) })
-      : queue.compacting
-        ? t("mobile.chat.context.labelCompacting")
-        : queue.usageLimit
-          ? usageLimitLabel(queue.usageLimit, text)
-          : null;
-  const more = rest > 0 || waitingLabel !== null || holdLabel !== null;
-  const moreLabel = holdLabel ?? (rest > 0 ? t("mobile.chat.queue.more", { count: rest }) : waitingLabel);
+      : queue.usageLimit
+        ? usageLimitLabel(queue.usageLimit, text)
+        : null;
+  const more = rest > 0 || waiting || holdLabel !== null;
+  const moreLabel =
+    holdLabel ??
+    (rest > 0 ? t("mobile.chat.queue.more", { count: rest }) : waiting ? t("mobile.chat.queue.repliesTitle") : null);
   const [shownMoreLabel, setShownMoreLabel] = useState(moreLabel);
   if (moreLabel && moreLabel !== shownMoreLabel) setShownMoreLabel(moreLabel);
   const finish = (action: Promise<boolean>) => {
@@ -179,7 +178,7 @@ function ChatQueueCard({
             style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}
             onPress={() => openSheet(queue.chatId)}
           >
-            <Clock color={muted} size={16} />
+            <Clock color={muted} size={16} strokeWidth={2} />
             <Typography.Paragraph
               type="body-sm"
               numberOfLines={1}
@@ -200,7 +199,7 @@ function ChatQueueCard({
               }}
             >
               <View className="flex-row items-center gap-1 px-1">
-                <CornerDownRight color={foreground} size={18} style={MIRROR_IN_RTL} />
+                <CornerDownRight color={foreground} size={18} strokeWidth={2} style={MIRROR_IN_RTL} />
                 <Typography.Paragraph type="body-sm" weight="semibold">
                   {t(queue.steers ? "mobile.chat.queue.steer" : "mobile.chat.queue.sendNow")}
                 </Typography.Paragraph>
@@ -216,9 +215,9 @@ function ChatQueueCard({
               router.push({ pathname: "/queued-messages/edit", params: { chat: queue.chatId, deliveryId: next.id } });
             }}
           >
-            <Pencil color={foreground} size={18} />
+            <Pencil color={foreground} size={18} strokeWidth={2} />
           </CardAction>
-          {queue.canRunAsThread && next && queuedMessageRunsInNewThread(next) ? (
+          {queue.canRunAsThread ? (
             <CardAction
               accessibilityLabel={t("mobile.chat.queue.runNextInNewThread")}
               disabled={locked || editedElsewhere || Boolean(locks?.heldForEdit)}
@@ -235,20 +234,20 @@ function ChatQueueCard({
                 });
               }}
             >
-              <GitBranch color={foreground} size={18} />
+              <GitBranch color={foreground} size={18} strokeWidth={2} />
             </CardAction>
           ) : null}
           <CardAction
             accessibilityLabel={t("mobile.chat.queue.deleteNext")}
             disabled={locked}
             onPress={() =>
-              showConfirmSheet(t("mobile.chat.queue.deleteTitle"), t("mobile.chat.queue.deleteMessage"), [
+              Alert.alert(t("mobile.chat.queue.deleteTitle"), t("mobile.chat.queue.deleteMessage"), [
                 { text: t("mobile.chat.queue.keep"), style: "cancel" },
                 { text: t("common.delete"), style: "destructive", onPress: () => next && finish(queue.remove(next)) },
               ])
             }
           >
-            <Trash2 color={danger} size={18} />
+            <Trash2 color={danger} size={18} strokeWidth={2} />
           </CardAction>
         </View>
         <Animated.View
@@ -270,7 +269,7 @@ function ChatQueueCard({
             <Typography.Paragraph type="body-xs" weight="semibold" className="text-muted">
               {shownMoreLabel}
             </Typography.Paragraph>
-            <ChevronUp color={muted} size={14} />
+            <ChevronUp color={muted} size={14} strokeWidth={2} />
           </Pressable>
         </Animated.View>
       </Animated.View>
@@ -280,7 +279,7 @@ function ChatQueueCard({
 
 function usageLimitLabel(limit: { resetsAt: number | null }, { t, format }: MobileText): string {
   const date = planLimitResetDate(limit);
-  return date
+  return date && date.getTime() > Date.now()
     ? t("mobile.chat.queue.usageLimitResets", { time: format.date(date, PLAN_LIMIT_RESET_FORMAT) })
     : t("mobile.chat.queue.usageLimit");
 }

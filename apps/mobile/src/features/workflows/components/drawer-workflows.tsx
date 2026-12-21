@@ -1,6 +1,8 @@
 import type { WorkflowSummary } from "@openbot/contracts/ipc";
 import type { Href } from "expo-router";
 import { Typography } from "heroui-native";
+import Play from "lucide-react-native/icons/play";
+import UserRoundCheck from "lucide-react-native/icons/user-round-check";
 import { memo, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
@@ -13,7 +15,6 @@ import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
-import { Play, UserRoundCheck } from "@/shared/ui/icons";
 
 const NO_IDS: readonly string[] = [];
 const PIN_BUTTON = 34;
@@ -145,11 +146,11 @@ const PinnedWorkflowRow = memo(function PinnedWorkflowRow({
         }}
       >
         {waits ? (
-          <UserRoundCheck color={String(warning)} size={16} />
+          <UserRoundCheck color={String(warning)} size={16} strokeWidth={2} />
         ) : runs ? (
           <ActivityIndicator size="small" color={String(secondary)} />
         ) : (
-          <Play color={String(foreground)} fill={String(foreground)} size={12} />
+          <Play color={String(foreground)} fill={String(foreground)} size={12} strokeWidth={2} />
         )}
       </Pressable>
     </View>

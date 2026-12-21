@@ -1,4 +1,4 @@
-import type { HostReleaseStatus, HostUpdateEarlyAccess, HostUpdateStatus } from "@openbot/contracts/ipc";
+import type { HostReleaseStatus, HostUpdateStatus } from "@openbot/contracts/ipc";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import {
@@ -10,7 +10,6 @@ import { queryKeys } from "@/features/workspace/model/query-keys";
 export interface ServerUpdateSnapshot {
   status: HostUpdateStatus;
   release: HostReleaseStatus | null;
-  earlyAccess: HostUpdateEarlyAccess | null;
 }
 
 const POLL_MS = 1000;
@@ -19,8 +18,7 @@ const IDLE_POLL_MS = 15_000;
 export function useServerUpdate(serverId: string, { poll }: { poll: boolean }) {
   const access = useMobileWorkspaceSelector((workspace) => workspace.serverUpdateAccess(serverId));
   const readsRelease = useMobileWorkspaceSelector((workspace) => workspace.canReadServerRelease(serverId));
-  const readsEarlyAccess = useMobileWorkspaceSelector((workspace) => workspace.canSetServerEarlyAccess(serverId));
-  const { loadServerUpdate, loadServerRelease, loadServerEarlyAccess } = useMobileWorkspaceActions();
+  const { loadServerUpdate, loadServerRelease } = useMobileWorkspaceActions();
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
   const queryKey = queryKeys.serverUpdate(queryScope, serverId);
@@ -31,12 +29,11 @@ export function useServerUpdate(serverId: string, { poll }: { poll: boolean }) {
     staleTime: 0,
     queryFn: async (): Promise<ServerUpdateSnapshot> => {
       if (!access) throw new Error("No update access.");
-      const [status, release, earlyAccess] = await Promise.all([
+      const [status, release] = await Promise.all([
         loadServerUpdate(serverId, access),
         readsRelease ? loadServerRelease(serverId) : Promise.resolve(null),
-        readsEarlyAccess ? loadServerEarlyAccess(serverId).catch(() => null) : Promise.resolve(null),
       ]);
-      return { status, release, earlyAccess };
+      return { status, release };
     },
     refetchInterval: (current) => {
       if (!poll) return false;
@@ -50,11 +47,7 @@ export function useServerUpdate(serverId: string, { poll }: { poll: boolean }) {
     async show(change: Partial<ServerUpdateSnapshot>): Promise<void> {
       await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData<ServerUpdateSnapshot>(queryKey, (current) =>
-        current
-          ? { ...current, ...change }
-          : change.status
-            ? { status: change.status, release: null, earlyAccess: null }
-            : undefined,
+        current ? { ...current, ...change } : change.status ? { status: change.status, release: null } : undefined,
       );
     },
   };

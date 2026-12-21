@@ -1,4 +1,4 @@
-import { HeaderHeightContext } from "expo-router/react-navigation";
+import { HeaderHeightContext } from "@react-navigation/elements";
 import { Typography } from "heroui-native";
 import { type PropsWithChildren, type ReactNode, type RefObject, useContext, useRef, useState } from "react";
 import { View, type ViewInstance } from "react-native";
@@ -61,17 +61,7 @@ export function useLargeTitleScroll(customBar?: { headerHeight: number }): Large
   return { onScroll, scrolled, titleHeight, headerHeight, barTop, ownsInset, nativeBar: customBar === undefined };
 }
 
-export function LargeTitle({
-  scroll,
-  title,
-  caption,
-  leading,
-}: {
-  scroll: LargeTitleScroll;
-  title: string;
-  caption?: string;
-  leading?: ReactNode;
-}) {
+export function LargeTitle({ scroll, title, caption }: { scroll: LargeTitleScroll; title: string; caption?: string }) {
   const reduced = useReducedMotion();
   const { scrolled, titleHeight } = scroll;
   const titleStyle = useAnimatedStyle(() => {
@@ -103,13 +93,9 @@ export function LargeTitle({
         </Typography.Paragraph>
       ) : null}
       <View accessible accessibilityRole="header">
-        <Animated.View
-          className={leading ? "flex-row items-center gap-3" : undefined}
-          style={[{ transformOrigin: "left center" }, titleStyle]}
-        >
-          {leading}
+        <Animated.View style={[{ transformOrigin: "left center" }, titleStyle]}>
           <Typography.Heading
-            className={leading ? "min-w-0 flex-1 font-bold" : "font-bold"}
+            className="font-bold"
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.82}
@@ -266,7 +252,6 @@ export interface LargeTitleScrollProps {
 export function LargeTitleScrollView({
   title,
   caption,
-  leading,
   contentContainerClassName,
   barButtonsRight = 1,
   renderScroll,
@@ -274,7 +259,6 @@ export function LargeTitleScrollView({
 }: PropsWithChildren<{
   title: string;
   caption?: string;
-  leading?: ReactNode;
   contentContainerClassName?: string;
   barButtonsRight?: number;
   renderScroll?: (scrollProps: LargeTitleScrollProps, largeTitle: ReactNode) => ReactNode;
@@ -294,7 +278,7 @@ export function LargeTitleScrollView({
     showsVerticalScrollIndicator: false,
     onScroll: scroll.onScroll,
   };
-  const largeTitle = <LargeTitle scroll={scroll} title={title} caption={caption} leading={leading} />;
+  const largeTitle = <LargeTitle scroll={scroll} title={title} caption={caption} />;
   return (
     <View className="flex-1 bg-sheet">
       <AndroidBlurTarget target={blurTarget} surface="sheet">

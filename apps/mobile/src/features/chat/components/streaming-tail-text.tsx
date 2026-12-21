@@ -5,7 +5,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -133,14 +132,12 @@ export const StreamingTailText = memo(function StreamingTailText({
   const [baseline, setBaseline] = useState(fade ? "" : body);
   if ((!fade && baseline !== body) || !body.startsWith(baseline)) setBaseline(body);
   const { prefix, words } = streamRevealWindow(body, baseline, fade);
-  const latestBody = useRef(body);
-  useLayoutEffect(() => {
-    latestBody.current = body;
-  }, [body]);
-  const settle = useCallback((end: number) => {
-    const shown = latestBody.current;
-    setBaseline((previous) => (shown.startsWith(previous) && end > previous.length ? shown.slice(0, end) : previous));
-  }, []);
+  const settle = useCallback(
+    (end: number) => {
+      setBaseline((previous) => (body.startsWith(previous) && end > previous.length ? body.slice(0, end) : previous));
+    },
+    [body],
+  );
   return (
     <>
       {prefix}

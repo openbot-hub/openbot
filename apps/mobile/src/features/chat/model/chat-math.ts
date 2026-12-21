@@ -1,5 +1,3 @@
-import { decodeHtmlEntities } from "@/features/chat/model/html-entities";
-
 export interface MathElement {
   tag: string;
   attributes: Readonly<Record<string, string>>;
@@ -36,6 +34,8 @@ const SUPPORTED_ELEMENTS = new Set([
   "mtr",
   "mtd",
 ]);
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
 const MATH_CACHE_LIMIT = 300;
 const mathCache = new Map<string, MathElement | null>();
@@ -106,7 +106,7 @@ function parseMathMl(markup: string): MathElement {
     const parent = stack.at(-1) ?? root;
     const [, closing, tag, attributeSource, selfClosing, text] = match;
     if (text !== undefined) {
-      parent.children.push(decodeHtmlEntities(text));
+      parent.children.push(decodeEntities(text));
       continue;
     }
     if (!tag) continue;
@@ -116,13 +116,21 @@ function parseMathMl(markup: string): MathElement {
     }
     const attributes: Record<string, string> = {};
     for (const attribute of (attributeSource ?? "").matchAll(/([\w:-]+)="([^"]*)"/gu)) {
-      if (attribute[1]) attributes[attribute[1]] = decodeHtmlEntities(attribute[2] ?? "");
+      if (attribute[1]) attributes[attribute[1]] = decodeEntities(attribute[2] ?? "");
     }
     const element = { tag, attributes, children: [] };
     parent.children.push(element);
     if (!selfClosing) stack.push(element);
   }
   return root;
+}
+
+function decodeEntities(value: string): string {
+  return value.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/giu, (entity, name: string) => {
+    if (name.startsWith("#x") || name.startsWith("#X")) return String.fromCodePoint(Number.parseInt(name.slice(2), 16));
+    if (name.startsWith("#")) return String.fromCodePoint(Number.parseInt(name.slice(1), 10));
+    return ENTITIES[name.toLowerCase()] ?? entity;
+  });
 }
 
 export function mathText(node: MathElement): string {

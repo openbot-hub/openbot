@@ -12,14 +12,8 @@ import {
   useState,
 } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
-import {
-  Gesture,
-  GestureDetector,
-  GestureStateManager,
-  type PanGesture,
-  type PanGestureConfig,
-  usePanGesture,
-} from "react-native-gesture-handler";
+import { Gesture, GestureDetector, type PanGesture } from "react-native-gesture-handler";
+import { type PanGestureConfig, usePanGesture } from "@/shared/lib/pan-gesture";
 import Animated, {
   Extrapolation,
   interpolate,
@@ -32,7 +26,6 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
-import { drawerPerfProbe, UiFrameMeter } from "@/features/screen-metrics/drawer-perf-probe";
 import { AppDrawerShownOnUIContext } from "@/features/servers/components/app-drawer-activity";
 import { ServerDrawerContent } from "@/features/servers/components/server-drawer-content";
 import {
@@ -56,6 +49,12 @@ const AppDrawerContext = createContext<AppDrawerContextValue | null>(null);
 const DRAWER_SURFACE_MIN_RADIUS = 34;
 const DRAWER_SURFACE_ROUNDING_PROGRESS = 0.15;
 const NAVIGATE_AT_PROGRESS = 0.05;
+const DRAWER_SPRING = {
+  dampingRatio: 0.8,
+  duration: 300,
+  overshootClamping: true,
+  reduceMotion: ReduceMotion.System,
+} as const;
 const DRAWER_SURFACE_ELEVATION = 16;
 
 type DrawerPhase = "closed" | "moving" | "open";
@@ -77,21 +76,11 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
     useMobileWorkspaceActions();
   const [muted] = useThemeColor(["muted"]);
   const reducedMotion = useReducedMotion();
-  const drawerSpring = useMemo(
-    () => ({
-      dampingRatio: 0.8,
-      duration: 300,
-      overshootClamping: true,
-      reduceMotion: reducedMotion ? ReduceMotion.Always : ReduceMotion.System,
-    }),
-    [reducedMotion],
-  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerSettled, setDrawerSettled] = useState(false);
   const [drawerPhase, setDrawerPhase] = useState<DrawerPhase>("closed");
   const drawerShownOnUI = useSharedValue(false);
   const drawerProgress = useSharedValue(0);
-  const dragStart = useSharedValue(0);
   const startInset = END_X === 1 ? insets.left : insets.right;
   const endInset = END_X === 1 ? insets.right : insets.left;
   const drawerWidth = Math.min(360, Math.max(280, width - endInset - 52));
@@ -166,14 +155,14 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
     triggerDrawerHaptic();
     drawerOpenOnUI.set(true);
     setDrawerOpen(true);
-    drawerProgress.set(withSpring(1, drawerSpring, finishOpening));
-  }, [drawerOpenOnUI, drawerProgress, drawerSpring, finishOpening]);
+    drawerProgress.set(withSpring(1, DRAWER_SPRING, finishOpening));
+  }, [drawerOpenOnUI, drawerProgress, finishOpening]);
 
   const closeDrawer = useCallback(() => {
     if (!drawerOpenOnUI.get()) return;
     triggerDrawerHaptic();
-    drawerProgress.set(withSpring(0, drawerSpring, finishClosing));
-  }, [drawerOpenOnUI, drawerProgress, drawerSpring, finishClosing]);
+    drawerProgress.set(withSpring(0, DRAWER_SPRING, finishClosing));
+  }, [drawerOpenOnUI, drawerProgress, finishClosing]);
 
   useEffect(() => {
     if (session) return;
@@ -204,46 +193,33 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
   }, [openingBlocked, openingEnabled, pathname]);
   const openingConfig = useMemo<PanGestureConfig>(
     () => ({
-      onTouchesDown: (event) => {
+      onTouchesDown: (event, manager) => {
         "worklet";
-        if (!openingEnabled.get() || drawerOpenOnUI.get()) GestureStateManager.fail(event.handlerTag);
+        if (!openingEnabled.get() || drawerOpenOnUI.get()) manager.fail();
       },
       activeOffsetX: 12 * END_X,
       failOffsetX: -10 * END_X,
       failOffsetY: [-10, 10],
-      onActivate: () => {
-        "worklet";
-        dragStart.set(drawerProgress.get());
-      },
       onUpdate: (event) => {
         "worklet";
-        drawerProgress.set(Math.min(1, Math.max(0, dragStart.get() + (event.translationX * END_X) / drawerWidth)));
+        drawerProgress.set(Math.min(1, Math.max(0, (event.translationX * END_X) / drawerWidth)));
       },
-      onDeactivate: (event) => {
+      onDeactivate: (event, success) => {
         "worklet";
         const velocity = (event.velocityX * END_X) / drawerWidth;
         const projected = drawerProgress.get() + velocity / 6;
-        const shouldOpen = !event.canceled && projected > 0.45;
+        const shouldOpen = projected > 0.45;
         if (shouldOpen) {
           drawerOpenOnUI.set(true);
           scheduleOnRN(triggerDrawerHaptic);
           scheduleOnRN(commitDrawerState, true);
         }
         drawerProgress.set(
-          withSpring(shouldOpen ? 1 : 0, { ...drawerSpring, velocity }, shouldOpen ? finishOpening : undefined),
+          withSpring(shouldOpen ? 1 : 0, { ...DRAWER_SPRING, velocity }, shouldOpen ? finishOpening : undefined),
         );
       },
     }),
-    [
-      commitDrawerState,
-      dragStart,
-      drawerOpenOnUI,
-      drawerProgress,
-      drawerSpring,
-      drawerWidth,
-      finishOpening,
-      openingEnabled,
-    ],
+    [commitDrawerState, drawerOpenOnUI, drawerProgress, drawerWidth, finishOpening, openingEnabled],
   );
   const openingGesture = usePanGesture(openingConfig);
 
@@ -256,22 +232,19 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
         .activeOffsetX(-8 * END_X)
         .failOffsetX(12 * END_X)
         .failOffsetY([-12, 12])
-        .onStart(() => {
-          dragStart.set(drawerProgress.get());
-        })
         .onUpdate((event) => {
-          drawerProgress.set(Math.min(1, Math.max(0, dragStart.get() + (event.translationX * END_X) / drawerWidth)));
+          drawerProgress.set(Math.min(1, Math.max(0, 1 + (event.translationX * END_X) / drawerWidth)));
         })
-        .onEnd((event, success) => {
+        .onEnd((event) => {
           const velocity = (event.velocityX * END_X) / drawerWidth;
           const projected = drawerProgress.get() + velocity / 6;
-          const shouldOpen = !success || projected > 0.55;
+          const shouldOpen = projected > 0.55;
           if (!shouldOpen) scheduleOnRN(triggerDrawerHaptic);
           drawerProgress.set(
-            withSpring(shouldOpen ? 1 : 0, { ...drawerSpring, velocity }, shouldOpen ? finishOpening : finishClosing),
+            withSpring(shouldOpen ? 1 : 0, { ...DRAWER_SPRING, velocity }, shouldOpen ? finishOpening : finishClosing),
           );
         }),
-    [dragStart, drawerOpenOnUI, drawerProgress, drawerSpring, drawerWidth, finishClosing, finishOpening],
+    [drawerOpenOnUI, drawerProgress, drawerWidth, finishClosing, finishOpening],
   );
 
   const surfaceStyle = useAnimatedStyle(() =>
@@ -319,17 +292,9 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
       pendingHref.current = href;
       navigatePending.set(true);
       triggerDrawerHaptic();
-      drawerProgress.set(withSpring(0, drawerSpring, finishClosingAndNavigate));
+      drawerProgress.set(withSpring(0, DRAWER_SPRING, finishClosingAndNavigate));
     },
-    [
-      closeDrawer,
-      drawerOpenOnUI,
-      drawerProgress,
-      drawerSpring,
-      finishClosingAndNavigate,
-      navigatePending,
-      reducedMotion,
-    ],
+    [closeDrawer, drawerOpenOnUI, drawerProgress, finishClosingAndNavigate, navigatePending, reducedMotion],
   );
 
   const selectServerAndClose = useCallback(
@@ -348,7 +313,6 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
     () => ({ closeDrawer, openDrawer, openingGesture, setOpeningBlocked }),
     [closeDrawer, openDrawer, openingGesture],
   );
-  useEffect(() => drawerPerfProbe?.attach({ open: openDrawer, close: closeDrawer }), [openDrawer, closeDrawer]);
 
   if (!session) {
     return <AppDrawerContext.Provider value={contextValue}>{children}</AppDrawerContext.Provider>;
@@ -357,7 +321,6 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
   return (
     <AppDrawerContext.Provider value={contextValue}>
       <AppDrawerShownOnUIContext.Provider value={drawerShownOnUI}>
-        {drawerPerfProbe ? <UiFrameMeter /> : null}
         <GestureDetector gesture={closingGesture}>
           <View className="flex-1 bg-sidebar">
             <Animated.View

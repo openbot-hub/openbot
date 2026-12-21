@@ -12,29 +12,8 @@ export function isConnectionStop(error: Error | null): boolean {
   return error !== null && CONNECTION_STOPS.has(error.message);
 }
 
-export function stoppedInBackground(error: unknown): error is Error {
-  return error instanceof Error && error.message === sourceText("error.remote.appInBackground");
-}
-
 export function stoppedBeforeSend(error: unknown): boolean {
   return error instanceof Error && error.message === sourceText("error.remote.selectedServerOffline");
-}
-
-export async function retryNotSent<T>(
-  operation: () => Promise<T>,
-  delaysMs: readonly number[],
-  keepTrying: () => boolean = () => true,
-): Promise<T> {
-  for (const delay of delaysMs) {
-    try {
-      return await operation();
-    } catch (error) {
-      if (!stoppedBeforeSend(error) || !keepTrying()) throw error;
-      await new Promise((resolve) => setTimeout(resolve, delay));
-      if (!keepTrying()) throw error;
-    }
-  }
-  return operation();
 }
 
 interface ConnectionWait {
@@ -49,14 +28,13 @@ export class ConnectionWaits {
   readonly #waits = new Map<string, Set<ConnectionWait>>();
 
   whenConnected = (serverId: string): Promise<void> =>
-    this.#resuming.has(serverId) ? this.whenOnlineAgain(serverId) : Promise.resolve();
-
-  whenOnlineAgain = (serverId: string): Promise<void> =>
-    new Promise<void>((resolve, reject) => {
-      const waits = this.#waits.get(serverId) ?? new Set();
-      waits.add({ resolve, reject });
-      this.#waits.set(serverId, waits);
-    });
+    this.#resuming.has(serverId)
+      ? new Promise<void>((resolve, reject) => {
+          const waits = this.#waits.get(serverId) ?? new Set();
+          waits.add({ resolve, reject });
+          this.#waits.set(serverId, waits);
+        })
+      : Promise.resolve();
 
   setResuming(serverId: string, resuming: boolean): void {
     if (resuming) this.#resuming.add(serverId);

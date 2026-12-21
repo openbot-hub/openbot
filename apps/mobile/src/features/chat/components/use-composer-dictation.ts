@@ -5,7 +5,6 @@ import { BackHandler, Keyboard } from "react-native";
 import { Easing, ReduceMotion, type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
 import { speechNative } from "@/features/voice/model/speech-native";
 import type { DictationPhase } from "../model/voice-dictation";
-import { modelCaptureAvailable } from "./use-model-dictation";
 import { useVoiceDictation } from "./use-voice-dictation";
 
 export interface ComposerDictation {
@@ -26,40 +25,34 @@ const PRESENCE_MS = 220;
 export function useComposerDictation({
   enabled,
   focused,
-  readDraft,
+  draft,
   onDraft,
 }: {
   enabled: boolean;
   focused: boolean;
-  readDraft: () => string;
+  draft: string;
   onDraft: (text: string) => void;
 }): ComposerDictation {
   const [active, setActive] = useState(false);
-  const recording = useRef<{ draft: string; active: boolean } | null>(null);
-  const readDraftRef = useRef(readDraft);
+  const activeRef = useRef(false);
+  const draftRef = useRef(draft);
   useEffect(() => {
-    readDraftRef.current = readDraft;
+    draftRef.current = draft;
   });
+  const dictatedRef = useRef(draft);
   const presence = useSharedValue(0);
-  const publishDraft = useCallback(
-    (draft: string) => {
-      const current = recording.current;
-      if (!current) return;
-      current.draft = draft;
-      onDraft(draft);
+  const dictation = useVoiceDictation({
+    enabled,
+    onDraft: (text) => {
+      dictatedRef.current = text;
+      onDraft(text);
     },
-    [onDraft],
-  );
-  const {
-    start: listen,
-    finish: stop,
-    phase,
-    available,
-    level,
-  } = useVoiceDictation({ enabled, onDraft: publishDraft });
+  });
+  const { start: listen, finish: stop, phase } = dictation;
 
   const moveTo = useCallback(
     (next: boolean) => {
+      activeRef.current = next;
       setActive(next);
       presence.set(
         withTiming(next ? 1 : 0, { duration: PRESENCE_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.System }),
@@ -69,39 +62,30 @@ export function useComposerDictation({
   );
 
   const start = useCallback(() => {
-    if (recording.current?.active) return false;
-    const draft = readDraftRef.current();
-    if (!listen(draft)) return false;
-    recording.current = { draft, active: true };
+    if (activeRef.current || !listen(draftRef.current)) return false;
+    dictatedRef.current = draftRef.current;
     moveTo(true);
     return true;
   }, [listen, moveTo]);
 
-  const closeRecording = useCallback(() => {
-    const current = recording.current;
-    if (!current?.active) return;
-    current.active = false;
-    moveTo(false);
-  }, [moveTo]);
-
-  const endSession = useCallback(() => {
-    closeRecording();
-    return stop();
-  }, [stop, closeRecording]);
-
   const finish = useCallback(() => {
-    if (recording.current?.active) void endSession();
-  }, [endSession]);
+    if (!activeRef.current) return;
+    moveTo(false);
+    void stop();
+  }, [moveTo, stop]);
 
-  const finishDraft = useCallback(async (): Promise<string | null> => {
-    const pending = recording.current;
-    if (!(await endSession()) || pending !== recording.current) return null;
-    return pending?.draft ?? readDraftRef.current();
-  }, [endSession]);
+  const finishDraft = useCallback(async () => {
+    if (activeRef.current) moveTo(false);
+    const complete = await stop();
+    return complete ? dictatedRef.current : null;
+  }, [moveTo, stop]);
 
+  const previousPhase = useRef(phase);
   useEffect(() => {
-    if (active && phase === "idle") closeRecording();
-  }, [active, phase, closeRecording]);
+    const ended = previousPhase.current !== "idle" && phase === "idle";
+    previousPhase.current = phase;
+    if (ended && activeRef.current) moveTo(false);
+  }, [phase, moveTo]);
 
   const keepAwakeTag = useId();
   useEffect(() => {
@@ -121,28 +105,33 @@ export function useComposerDictation({
     return () => subscription.remove();
   }, [active, focused, finish]);
 
-  const busy = active || phase === "stopping";
-  return useMemo<ComposerDictation>(
-    () => ({ active, available, busy, phase, presence, level, start, finish, finishDraft }),
-    [active, available, busy, phase, presence, level, start, finish, finishDraft],
+  const { available, level } = dictation;
+  return useMemo(
+    () => ({
+      available,
+      active,
+      busy: active || phase === "stopping",
+      phase,
+      level,
+      presence,
+      start,
+      finish,
+      finishDraft,
+    }),
+    [available, active, phase, level, presence, start, finish, finishDraft],
   );
-}
-
-export function openDictationSettings(): void {
-  Keyboard.dismiss();
-  if (modelCaptureAvailable()) router.push({ pathname: "/settings/voice-models", params: { kind: "listen" } });
-  else router.push("/settings/voice");
 }
 
 export function useComposerDictationWithSettings(dictation: ComposerDictation): ComposerDictation {
   return useMemo(
     () =>
-      !dictation.available && (!speechNative || modelCaptureAvailable())
+      !speechNative && !dictation.available
         ? {
             ...dictation,
             available: true,
             start: () => {
-              openDictationSettings();
+              Keyboard.dismiss();
+              router.push("/settings/voice");
               return false;
             },
           }

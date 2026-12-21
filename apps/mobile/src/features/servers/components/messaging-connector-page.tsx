@@ -28,18 +28,11 @@ import {
   workspaceOrchestrator,
 } from "@/features/servers/model/connectors";
 import { useConnectorAction } from "@/features/servers/model/use-server-connectors";
-import {
-  SettingsContent,
-  SettingsGroupRow,
-  SettingsRow,
-  SettingsSection,
-} from "@/features/settings/components/settings-content";
+import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
-import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, type MobileText, useText } from "@/shared/lib/text";
-import { MessagingStatusRows } from "./messaging-status-rows";
 
 const TITLE_KEYS = {
   slack: "mobile.server.connectors.slack.title",
@@ -222,7 +215,7 @@ export function MessagingConnectorPage({
             ? "mobile.server.connectors.telegram.disconnectDeleted"
             : "mobile.server.connectors.telegram.disconnectKept",
         );
-    showConfirmSheet(
+    Alert.alert(
       workspace
         ? t(workspace.disconnectTitle, { workspace: name })
         : t("mobile.server.connectors.telegram.disconnectTitle", { chat: name }),
@@ -277,14 +270,13 @@ export function MessagingConnectorPage({
         attention={attention > 0}
         description={workspace ? t(workspace.description) : t("mobile.server.connectors.telegram.description")}
       />
-      <ConnectorError message={failure} cause={action.error ?? query.error} />
+      <ConnectorError message={failure} />
       {connections.map((connection) => {
         const kind = connectionKind(connection);
         const name = connection.workspaceName;
         return (
           <SettingsSection
-            rowsDrawSeparators
-            key={JSON.stringify([server.id, connection.platform, connection.workspaceId])}
+            key={connection.workspaceId}
             title={
               workspace
                 ? t(workspace.connectionTitle)
@@ -295,75 +287,63 @@ export function MessagingConnectorPage({
                   )
             }
           >
-            <SettingsGroupRow>
-              <SettingsRow
-                disclosure={false}
-                supportingText={note(connection)}
-                trailing={
-                  <Typography.Paragraph
-                    type="body-xs"
-                    className={kind === "attention" ? "text-warning-text" : "text-grouped-secondary"}
-                  >
-                    {t(CONNECTION_KIND_KEYS[kind])}
-                  </Typography.Paragraph>
-                }
-              >
-                <Typography.Paragraph>{name}</Typography.Paragraph>
-              </SettingsRow>
-            </SettingsGroupRow>
-            {kind === "live" || kind === "paused" ? (
-              <SettingsGroupRow>
-                <SettingsRow>
-                  <SettingsSwitch
-                    value={connection.enabled}
-                    disabled={action.busy}
-                    label={t("mobile.server.connectors.answerMessages")}
-                    dark={theme === "dark"}
-                    onValueChange={(enabled) =>
-                      void action.perform(async () => {
-                        await setMessagingEnabled(
-                          { platform, workspaceId: connection.workspaceId, enabled },
-                          server.id,
-                        );
-                      })
-                    }
-                  />
-                </SettingsRow>
-              </SettingsGroupRow>
-            ) : null}
-            <MessagingStatusRows serverId={server.id} connection={connection} disabled={action.busy} />
-            {kind === "attention" && connection.state !== "removed" ? (
-              <SettingsGroupRow>
-                <SettingsRow
-                  disclosure={false}
-                  disabled={action.busy}
-                  accessibilityLabel={t("mobile.server.connectors.rowAction", {
-                    action: t("mobile.server.connectors.reconnect"),
-                    name,
-                  })}
-                  onPress={() => reconnect(connection)}
+            <SettingsRow
+              disclosure={false}
+              supportingText={note(connection)}
+              trailing={
+                <Typography.Paragraph
+                  type="body-xs"
+                  className={kind === "attention" ? "text-warning-text" : "text-grouped-secondary"}
                 >
-                  <Typography.Paragraph className="text-accent">
-                    {t("mobile.server.connectors.reconnect")}
-                  </Typography.Paragraph>
-                </SettingsRow>
-              </SettingsGroupRow>
+                  {t(CONNECTION_KIND_KEYS[kind])}
+                </Typography.Paragraph>
+              }
+            >
+              <Typography.Paragraph>{name}</Typography.Paragraph>
+            </SettingsRow>
+            {kind === "live" || kind === "paused" ? (
+              <SettingsRow>
+                <SettingsSwitch
+                  value={connection.enabled}
+                  disabled={action.busy}
+                  label={t("mobile.server.connectors.answerMessages")}
+                  dark={theme === "dark"}
+                  onValueChange={(enabled) =>
+                    void action.perform(async () => {
+                      await setMessagingEnabled({ platform, workspaceId: connection.workspaceId, enabled }, server.id);
+                    })
+                  }
+                />
+              </SettingsRow>
             ) : null}
-            <SettingsGroupRow>
+            {kind === "attention" && connection.state !== "removed" ? (
               <SettingsRow
                 disclosure={false}
                 disabled={action.busy}
                 accessibilityLabel={t("mobile.server.connectors.rowAction", {
-                  action: t("mobile.server.connectors.disconnect"),
+                  action: t("mobile.server.connectors.reconnect"),
                   name,
                 })}
-                onPress={() => disconnect(connection)}
+                onPress={() => reconnect(connection)}
               >
-                <Typography.Paragraph className="text-danger-text">
-                  {t("mobile.server.connectors.disconnect")}
+                <Typography.Paragraph className="text-accent">
+                  {t("mobile.server.connectors.reconnect")}
                 </Typography.Paragraph>
               </SettingsRow>
-            </SettingsGroupRow>
+            ) : null}
+            <SettingsRow
+              disclosure={false}
+              disabled={action.busy}
+              accessibilityLabel={t("mobile.server.connectors.rowAction", {
+                action: t("mobile.server.connectors.disconnect"),
+                name,
+              })}
+              onPress={() => disconnect(connection)}
+            >
+              <Typography.Paragraph className="text-danger-text">
+                {t("mobile.server.connectors.disconnect")}
+              </Typography.Paragraph>
+            </SettingsRow>
           </SettingsSection>
         );
       })}

@@ -3,7 +3,7 @@ import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
-import { GestureStateManager, type PanGestureConfig, usePanGesture } from "react-native-gesture-handler";
+import { type PanGestureConfig, usePanGesture } from "@/shared/lib/pan-gesture";
 import Animated, {
   Extrapolation,
   interpolate,
@@ -137,17 +137,17 @@ export function useChatEndPull({
     () => ({
       enabled: isAndroid,
       manualActivation: true,
-      onTouchesDown: (event) => {
+      onTouchesDown: (event, manager) => {
         "worklet";
         const touch = event.allTouches[0];
         if (!on.get() || !touch) {
-          GestureStateManager.fail(event.handlerTag);
+          manager.fail();
           return;
         }
         touchStart.set({ x: touch.absoluteX, y: touch.absoluteY, at: Date.now(), moving: false });
         pulling.set(false);
       },
-      onTouchesMove: (event) => {
+      onTouchesMove: (event, manager) => {
         "worklet";
         const touch = event.allTouches[0];
         if (!touch || pulling.get()) return;
@@ -156,13 +156,13 @@ export function useChatEndPull({
         const side = touch.absoluteX - start.x;
         if (!start.moving && Math.hypot(up, side) > ANDROID_MOVE) {
           if (Date.now() - start.at > ANDROID_HOLD_MS) {
-            GestureStateManager.fail(event.handlerTag);
+            manager.fail();
             return;
           }
           touchStart.set({ ...start, moving: true });
         }
-        if (Math.abs(side) > ANDROID_CANCEL || up < -ANDROID_CANCEL) GestureStateManager.fail(event.handlerTag);
-        else if (up > ANDROID_START && atEnd.get()) GestureStateManager.activate(event.handlerTag);
+        if (Math.abs(side) > ANDROID_CANCEL || up < -ANDROID_CANCEL) manager.fail();
+        else if (up > ANDROID_START && atEnd.get()) manager.activate();
       },
       onActivate: (event) => {
         "worklet";

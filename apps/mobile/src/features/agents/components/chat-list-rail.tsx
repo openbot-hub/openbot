@@ -5,23 +5,20 @@ import { FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AgentUnreadBadge } from "@/features/agents/components/agent-unread-badge";
 import { AgentWaitBadge, agentListStateLabel } from "@/features/agents/components/agent-wait-badge";
-import { AgentWorkingBadge } from "@/features/agents/components/agent-working-badge";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import { useChatRowBackground } from "@/features/agents/components/chat-list-pane-context";
 import { useAgentChatPrefetch } from "@/features/agents/components/use-agent-chat-prefetch";
-import { agentOpenHref, useAgentOpenThread } from "@/features/agents/components/use-waiting-thread";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
 import {
   agentListWaitReason,
+  useAgentListActivity,
   useAgentListUnreadCount,
-  useAgentListUnreadThreadCount,
-  useAgentRowActivity,
+  useAgentListUnreadThreads,
 } from "@/features/workspace/components/use-agent-activity";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood } from "@/features/workspace/model/agent-activity";
 import type { MobileSidebarItem } from "@/features/workspace/model/sidebar-layout";
-import { CornerSafeArea } from "@/shared/components/corner-safe-area";
 import { useBarTop } from "@/shared/lib/native-bar";
 import { useText } from "@/shared/lib/text";
 
@@ -84,21 +81,18 @@ const RailAgent = memo(function RailAgent({ agent }: { agent: MobileAgent }) {
   const { t } = useText();
   const background = useChatRowBackground(agent.id);
   const unreadCount = useAgentListUnreadCount(agent.id);
-  const unreadThreads = useAgentListUnreadThreadCount(agent.id);
-  const unreadTotal = unreadCount + unreadThreads;
+  const unreadThreads = useAgentListUnreadThreads(agent.id);
   const openLabel = t("mobile.agent.list.open", { name: agent.name });
-  const activity = useAgentRowActivity(agent.id);
+  const activity = useAgentListActivity(agent.id);
   const waitReason = agentListWaitReason(activity);
-  const mood = agentActivityMood(activity);
-  const { taskId: openThreadTaskId, unreadInThreads } = useAgentOpenThread(agent, activity, unreadCount, unreadThreads);
-  const prefetchChat = useAgentChatPrefetch(agent.id, agent.serverId, !openThreadTaskId);
+  const prefetchChat = useAgentChatPrefetch(agent.id, agent.serverId);
   return (
-    <Link href={agentOpenHref(agent, openThreadTaskId)} asChild>
+    <Link href={{ pathname: "/chat/[agentId]", params: { agentId: agent.id, serverId: agent.serverId } }} asChild>
       <ChatLinkPressable
-        chatId={openThreadTaskId ?? agent.id}
+        chatId={agent.id}
         onOpen={prefetchChat}
         accessibilityRole="button"
-        accessibilityLabel={agentListStateLabel(t, openLabel, undefined, unreadTotal, unreadInThreads)}
+        accessibilityLabel={agentListStateLabel(t, openLabel, undefined, unreadCount, unreadThreads)}
         className="size-14 items-center justify-center rounded-2xl"
         style={{ backgroundColor: background, borderCurve: "continuous" }}
       >
@@ -113,15 +107,12 @@ const RailAgent = memo(function RailAgent({ agent }: { agent: MobileAgent }) {
             size={AVATAR_SIZE}
             animateIdle={false}
             rings
-            thinkingDots={false}
-            activityMood={mood}
+            activityMood={agentActivityMood(activity)}
           />
           {waitReason ? (
             <AgentWaitBadge reason={waitReason} size={16} />
-          ) : mood === "working" ? (
-            <AgentWorkingBadge avatarSize={AVATAR_SIZE} ringColor={background} />
-          ) : unreadTotal > 0 ? (
-            <AgentUnreadBadge count={unreadTotal} avatarSize={AVATAR_SIZE} ringColor={background} />
+          ) : unreadCount > 0 || unreadThreads ? (
+            <AgentUnreadBadge count={unreadCount} avatarSize={AVATAR_SIZE} ringColor={background} />
           ) : null}
         </View>
       </ChatLinkPressable>
@@ -205,19 +196,14 @@ export function ChatListRail({
   );
   return (
     <View className="flex-1 bg-background" style={{ paddingLeft: insets.left }}>
-      <CornerSafeArea cornerAdaptation="vertical" style={{ flex: 0, marginTop: barTop }}>
-        {(headerInsets) => (
-          <View className="items-center justify-center" style={{ marginTop: headerInsets.top, height: headerHeight }}>
-            {header}
-          </View>
-        )}
-      </CornerSafeArea>
+      <View className="items-center justify-center" style={{ marginTop: barTop, height: headerHeight }}>
+        {header}
+      </View>
       <FlatList
         className="flex-1"
         data={entries}
         keyExtractor={railEntryKey}
         renderItem={renderItem}
-        strictMode
         initialNumToRender={RAIL_BATCH}
         maxToRenderPerBatch={RAIL_BATCH}
         windowSize={RAIL_WINDOW_SIZE}

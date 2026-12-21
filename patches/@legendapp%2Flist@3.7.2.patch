@@ -1,0 +1,30 @@
+--- a/reanimated.js
++++ b/reanimated.js
+@@ -61,7 +61,7 @@
+     ref,
+     scrollEventThrottle: 1
+   }));
+-  const ScrollComponent = renderScrollComponent ? CustomScrollComponent : Reanimated__default.default.ScrollView;
++  const ScrollComponent = renderScrollComponent ? CustomScrollComponent : (Reanimated__default.default.ScrollView || reactNative$1.ScrollView);
+   return /* @__PURE__ */ React__namespace.createElement(React__namespace.Fragment, null, scrollOffset && /* @__PURE__ */ React__namespace.createElement(ReanimatedScrollOffsetTracker, { animatedScrollRef, scrollOffset }), /* @__PURE__ */ React__namespace.createElement(ScrollComponent, { ...props, ref: combinedRef }));
+ });
+ var StickyOverlay = typedMemo(function StickyOverlayComponent({ stickyHeaderConfig }) {
+--- a/reanimated.mjs
++++ b/reanimated.mjs
+@@ -1,6 +1,6 @@
+ import * as React from 'react';
+ import { useCallback } from 'react';
+-import { View } from 'react-native';
++import { View, ScrollView } from 'react-native';
+ import Reanimated, { useAnimatedRef, useAnimatedStyle, useSharedValue, useScrollViewOffset } from 'react-native-reanimated';
+ import { internal, LegendList } from '@legendapp/list/react-native';
+ 
+@@ -37,7 +37,7 @@
+     ref,
+     scrollEventThrottle: 1
+   }));
+-  const ScrollComponent = renderScrollComponent ? CustomScrollComponent : Reanimated.ScrollView;
++  const ScrollComponent = renderScrollComponent ? CustomScrollComponent : (Reanimated.ScrollView || ScrollView);
+   return /* @__PURE__ */ React.createElement(React.Fragment, null, scrollOffset && /* @__PURE__ */ React.createElement(ReanimatedScrollOffsetTracker, { animatedScrollRef, scrollOffset }), /* @__PURE__ */ React.createElement(ScrollComponent, { ...props, ref: combinedRef }));
+ });
+ var StickyOverlay = typedMemo(function StickyOverlayComponent({ stickyHeaderConfig }) {

@@ -1,5 +1,6 @@
-import { useNavigation, useRoute } from "expo-router";
-import { StackActions } from "expo-router/react-navigation";
+import { StackActions } from "@react-navigation/native";
+import { useRoute } from "@react-navigation/native";
+import { useNavigation } from "expo-router";
 import { useCallback } from "react";
 
 export function useCloseScreen(whenFirst: () => void): () => void {

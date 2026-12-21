@@ -63,21 +63,22 @@ class ShareIntoViewController: UIViewController {
     self.content = content
     let suggested = (extensionContext?.intent as? INSendMessageIntent)?.conversationIdentifier
     let last = ShareExtensionData.lastTarget(appGroupId: appGroupId, directory: directory)
-    let lastChoice = directory.choice(for: last)
-    let selected = directory.choices.first { $0.id == suggested }?.id ?? lastChoice?.id
+    let lastAgent = directory.agents.first { $0.serverId == last?.serverId && $0.id == last?.agentId }
+    let selected = directory.agents.first { $0.conversationId == suggested }?.conversationId
+      ?? lastAgent?.conversationId
     let model = ShareModel(
       directory: directory,
       content: content,
       selected: selected,
-      lastChoice: lastChoice,
+      lastAgent: lastAgent,
       avatars: ShareExtensionData.avatars(appGroupId: appGroupId, directory: directory)
     )
     self.model = model
     model.onCancel = { [weak self] in self?.cancel() }
     model.onOpenApp = { [weak self] in self?.openApp() }
-    model.onSend = { [weak self, weak model] choice in
+    model.onSend = { [weak self, weak model] agent in
       guard let self, let model else { return }
-      Task { await self.send(choice, model: model, directory: directory, session: session) }
+      Task { await self.send(agent, model: model, directory: directory, session: session) }
     }
     show(ShareView(model: model))
   }
@@ -92,44 +93,43 @@ class ShareIntoViewController: UIViewController {
   }
 
   private func send(
-    _ choice: ShareDirectory.Choice,
+    _ agent: ShareDirectory.Agent,
     model: ShareModel,
     directory: ShareDirectory,
     session: ShareSession
   ) async {
-    guard sender == nil, let content, let server = directory.servers.first(where: { $0.id == choice.serverId }) else {
+    guard sender == nil, let content, let server = directory.servers.first(where: { $0.id == agent.serverId }) else {
       return
     }
-    model.phase = .sending(choice.name)
+    model.phase = .sending(agent.name)
     // A swipe would end the extension in the middle of the send.
     isModalInPresentation = true
     let sender = ShareSender(container: view, apiUrl: session.apiUrl, files: content.files)
     self.sender = sender
-    var request: [String: Any] = [
+    let request: [String: Any] = [
       "apiUrl": session.apiUrl,
       "sessionToken": session.sessionToken,
       "hostId": server.id,
       "hostPublicKey": server.publicKey,
       "hosted": server.hosted,
+      "agentId": agent.id,
       "text": model.text,
       "files": content.files.map { ["name": $0.name, "mimeType": $0.mimeType] },
       "clientMessageId": UUID().uuidString,
       "timezone": TimeZone.current.identifier,
     ]
-    switch choice {
-    case let .agent(agent): request["agentId"] = agent.id
-    case let .channel(channel): request["channelId"] = channel.id
-    }
     let outcome = await sender.send(request)
     self.sender = nil
     isModalInPresentation = false
     switch outcome {
     case .sent:
-      ShareExtensionData.saveLastTarget(choice.target, appGroupId: appGroupId, directory: directory)
-      if case let .agent(agent) = choice {
-        donate(agent, avatar: model.avatar(of: agent)?.pngData())
-      }
-      model.phase = .sent(choice.name)
+      ShareExtensionData.saveLastTarget(
+        ShareDirectory.Target(serverId: agent.serverId, agentId: agent.id),
+        appGroupId: appGroupId,
+        directory: directory
+      )
+      donate(agent, avatar: model.avatar(of: agent)?.pngData())
+      model.phase = .sent(agent.name)
       try? await Task.sleep(nanoseconds: 900_000_000)
       cancel()
     case let .failed(unconfirmed, detail):

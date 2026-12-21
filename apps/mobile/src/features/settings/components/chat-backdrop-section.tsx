@@ -4,7 +4,10 @@ import { File } from "expo-file-system";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Typography } from "heroui-native";
-import type { ReactNode } from "react";
+import Ban from "lucide-react-native/icons/ban";
+import ImageIcon from "lucide-react-native/icons/image";
+import Sparkles from "lucide-react-native/icons/sparkles";
+import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { ChatBackdropSceneView } from "@/features/chat/components/chat-backdrop-scene";
@@ -23,9 +26,7 @@ import {
 import { saveMessageColor, useMessageColor } from "@/features/settings/model/message-color";
 import { PauseSlider } from "@/features/voice/components/pause-slider";
 import { haptics } from "@/shared/lib/haptics";
-import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
-import { Ban, Image as ImageIcon, Sparkles } from "@/shared/ui/icons";
 
 const SCENE_LABELS = {
   pond: "mobile.settings.appearance.backdrop.pond",
@@ -65,16 +66,20 @@ export function ChatBackdropSection({ dark }: { dark: boolean }) {
   const seeThrough = useMessageColor((state) => state.seeThrough);
   const messageColorReady = useMessageColor((state) => state.ready);
   const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
-  const { failure, fail, clear } = useSaveFailure();
+  const [error, setError] = useState<string | null>(null);
 
+  const fail = () => {
+    setError(t("mobile.settings.saveFailed"));
+    void haptics.notification("error");
+  };
   const choose = (next: ChatBackdropChoice) => {
     if (next === choice) return;
-    clear();
+    setError(null);
     void haptics.selection();
     void saveChatBackdrop({ choice: next }).catch(fail);
   };
   const pickPhoto = async () => {
-    clear();
+    setError(null);
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
     const asset = result.canceled ? undefined : result.assets[0];
     if (!asset) return;
@@ -94,7 +99,7 @@ export function ChatBackdropSection({ dark }: { dark: boolean }) {
       label: t("mobile.settings.appearance.backdrop.none"),
       leading: (
         <Dot>
-          <Ban size={16} color={muted} />
+          <Ban size={16} color={muted} strokeWidth={2} />
         </Dot>
       ),
       onPress: () => choose("none"),
@@ -119,7 +124,7 @@ export function ChatBackdropSection({ dark }: { dark: boolean }) {
             supportingText: t("mobile.settings.appearance.backdrop.agentPageNote"),
             leading: (
               <Dot>
-                <Sparkles size={16} color={muted} />
+                <Sparkles size={16} color={muted} strokeWidth={2} />
               </Dot>
             ),
             onPress: () => choose("agent"),
@@ -141,7 +146,7 @@ export function ChatBackdropSection({ dark }: { dark: boolean }) {
               style={{ width: DOT, height: DOT }}
             />
           ) : (
-            <ImageIcon size={16} color={muted} />
+            <ImageIcon size={16} color={muted} strokeWidth={2} />
           )}
         </Dot>
       ),
@@ -156,8 +161,7 @@ export function ChatBackdropSection({ dark }: { dark: boolean }) {
     <>
       <SettingsSection
         title={t("mobile.settings.appearance.backdrop.title")}
-        failure={failure}
-        footer={t("mobile.settings.appearance.backdrop.footer")}
+        footer={error ?? t("mobile.settings.appearance.backdrop.footer")}
       >
         {options.map((option) => (
           <SettingsRow
@@ -205,7 +209,7 @@ export function ChatBackdropSection({ dark }: { dark: boolean }) {
             label={t("mobile.settings.appearance.seeThroughBubbles")}
             dark={dark}
             onValueChange={(next) => {
-              clear();
+              setError(null);
               void saveMessageColor({ seeThrough: next }).catch(fail);
             }}
           />

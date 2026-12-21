@@ -1,40 +1,51 @@
-import { type AcpRegistryEntry, suggestedRegistryAgentId } from "@openbot/contracts/ipc";
+import { type AcpRegistryEntry, CUSTOM_AGENT_LIMITS, isNewCustomAgentId } from "@openbot/contracts/ipc";
 import { useLocalSearchParams } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { Alert, View } from "react-native";
 import { useCSSVariable } from "uniwind";
-import { showFailureAlert } from "@/features/analytics/failure-reports";
-import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
-import { ServerUnavailableView } from "@/features/servers/components/server-unavailable-view";
 import type { ProviderAdmin } from "@/features/servers/model/provider-admin";
 import { useProviderAdmin, useServerCustomAgents } from "@/features/servers/model/use-server-providers";
-import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import {
+  SettingsContent,
+  SettingsNote,
+  SettingsRow,
+  SettingsSection,
+} from "@/features/settings/components/settings-content";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
-import { RetryLine } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
-import { showConfirmSheet } from "@/shared/lib/state-feedback";
-import { currentText, useText } from "@/shared/lib/text";
+import { useText } from "@/shared/lib/text";
 
 const STATUS_POLL_MS = 1000;
 const QUERY_LIMIT = 256;
 
 type Registry = NonNullable<ProviderAdmin["registry"]>;
 
+function suggestedAgentId(entry: AcpRegistryEntry, taken: ReadonlySet<string>): string {
+  const base = isNewCustomAgentId(entry.id) ? entry.id : `registry-${entry.id}`.slice(0, 40);
+  if (!taken.has(base)) return base;
+  for (let number = 2; number <= CUSTOM_AGENT_LIMITS.agents + 1; number += 1) {
+    const id = candidateId(base, number);
+    if (!taken.has(id)) return id;
+  }
+  return base;
+}
+
+function candidateId(base: string, number: number): string {
+  const suffix = `-${number}`;
+  return `${base.slice(0, 40 - suffix.length)}${suffix}`;
+}
+
 export function ServerAcpRegistryScreen() {
   const { t } = useText();
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
   const { available, admin } = useProviderAdmin(serverId);
-  if (!available)
-    return <ServerUnavailablePage serverId={serverId} permits={(checks) => checks.canManageProviders(serverId)} />;
-  if (!admin?.registry)
+  if (!available || !admin?.registry)
     return (
       <SettingsContent>
-        <ServerUnavailableView
-          serverId={serverId}
-          cause="update"
-          message={t("mobile.server.acpRegistry.unsupported")}
-        />
+        <SettingsNote>
+          {t(available ? "mobile.server.acpRegistry.unsupported" : "mobile.server.providers.unavailable")}
+        </SettingsNote>
       </SettingsContent>
     );
   return <RegistryPage serverId={serverId} admin={admin} registry={admin.registry} />;
@@ -47,8 +58,7 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
   const [entries, setEntries] = useState<AcpRegistryEntry[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [statusError, setStatusError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const searched = useRef("");
   const customAgents = useServerCustomAgents(serverId, admin);
   const hasCustomAgents = admin.customAgents !== null;
@@ -65,14 +75,14 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
     async (text: string) => {
       searched.current = text;
       setLoading(true);
-      setSearchError(null);
+      setError(null);
       try {
         const [found, operations] = await Promise.all([registry.search(text), registry.status()]);
         if (searched.current !== text) return;
         setEntries(found);
         setBusy(operations.find((operation) => operation.state === "installing")?.registryId ?? null);
       } catch (cause) {
-        setSearchError(errorMessage(cause, t("mobile.server.acpRegistry.searchFailed")));
+        setError(errorMessage(cause, t("mobile.server.acpRegistry.searchFailed")));
       } finally {
         setLoading(false);
       }
@@ -95,24 +105,18 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
         .status()
         .then((operations) => {
           if (!current) return;
-          setStatusError(null);
           const operation = operations.find((item) => item.registryId === busy);
           if (operation?.state === "installing") return;
           setBusy(null);
           if (operation?.state === "failed") {
-            const failed = currentText();
-            showFailureAlert(
-              operation,
-              "agent",
-              failed.t("mobile.server.acpRegistry.installFailedTitle"),
-              operation.message ?? failed.t("mobile.server.acpRegistry.installFailed"),
-            );
+            setError(operation.message ?? t("mobile.server.acpRegistry.installFailed"));
+            void haptics.notification("error");
           }
           refreshAgents();
           void search(searched.current);
         })
         .catch((cause: unknown) => {
-          if (current) setStatusError(errorMessage(cause, t("mobile.server.acpRegistry.statusFailed")));
+          if (current) setError(errorMessage(cause, t("mobile.server.acpRegistry.statusFailed")));
         })
         .finally(() => {
           reading = false;
@@ -124,12 +128,9 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
     };
   }, [busy, registry, search, errorMessage, t, refreshAgents]);
 
-  async function change(
-    entry: AcpRegistryEntry,
-    failure: { title: string; message: string },
-    operation: () => Promise<unknown>,
-  ) {
+  async function change(entry: AcpRegistryEntry, failure: string, operation: () => Promise<unknown>) {
     setBusy(entry.id);
+    setError(null);
     try {
       await operation();
       void haptics.notification("success");
@@ -137,39 +138,28 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
       await search(searched.current);
     } catch (cause) {
       setBusy(null);
-      showFailureAlert(cause, "agent", failure.title, currentText().errorMessage(cause, failure.message));
+      setError(errorMessage(cause, failure));
+      void haptics.notification("error");
     }
   }
 
   const install = (entry: AcpRegistryEntry) =>
     void change(
       entry,
-      entry.installedVersion
-        ? {
-            title: t("mobile.server.acpRegistry.updateFailedTitle"),
-            message: t("mobile.server.acpRegistry.updateFailed"),
-          }
-        : {
-            title: t("mobile.server.acpRegistry.installFailedTitle"),
-            message: t("mobile.server.acpRegistry.installFailed"),
-          },
+      t(entry.installedVersion ? "mobile.server.acpRegistry.updateFailed" : "mobile.server.acpRegistry.installFailed"),
       () =>
         registry.install({
           registryId: entry.id,
-          customAgentId: entry.customAgentId ?? suggestedRegistryAgentId(entry, taken),
+          customAgentId: entry.customAgentId ?? suggestedAgentId(entry, taken),
         }),
     );
   const remove = (entry: AcpRegistryEntry) =>
-    void change(
-      entry,
-      { title: t("mobile.server.acpRegistry.removeFailedTitle"), message: t("mobile.server.acpRegistry.removeFailed") },
-      () => registry.remove(entry.id),
-    );
+    void change(entry, t("mobile.server.acpRegistry.removeFailed"), () => registry.remove(entry.id));
 
   function open(entry: AcpRegistryEntry) {
     void haptics.selection();
     if (busy === entry.id) {
-      showConfirmSheet(t("mobile.server.acpRegistry.cancelTitle", { name: entry.name }), undefined, [
+      Alert.alert(t("mobile.server.acpRegistry.cancelTitle", { name: entry.name }), undefined, [
         { text: t("mobile.server.acpRegistry.keepInstalling"), style: "cancel" },
         {
           text: t("mobile.server.acpRegistry.cancelInstall"),
@@ -177,26 +167,16 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
           onPress: () =>
             void registry.cancel(entry.id).then(
               () => search(searched.current),
-              (cause: unknown) => {
-                const failed = currentText();
-                showFailureAlert(
-                  cause,
-                  "agent",
-                  failed.t("mobile.server.acpRegistry.cancelFailedTitle"),
-                  failed.errorMessage(cause, failed.t("mobile.server.acpRegistry.cancelFailed")),
-                );
-              },
+              (cause: unknown) => setError(errorMessage(cause, t("mobile.server.acpRegistry.cancelFailed"))),
             ),
         },
       ]);
       return;
     }
     if (!entry.installedVersion) {
-      showConfirmSheet(
+      Alert.alert(
         t("mobile.server.acpRegistry.installTitle", { name: entry.name }),
-        t("mobile.server.acpRegistry.installBody", {
-          id: entry.customAgentId ?? suggestedRegistryAgentId(entry, taken),
-        }),
+        t("mobile.server.acpRegistry.installBody", { id: entry.customAgentId ?? suggestedAgentId(entry, taken) }),
         [
           { text: t("common.cancel"), style: "cancel" },
           { text: t("mobile.server.acpRegistry.install"), onPress: () => install(entry) },
@@ -204,7 +184,7 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
       );
       return;
     }
-    showConfirmSheet(entry.name, t("mobile.server.acpRegistry.removeBody"), [
+    Alert.alert(entry.name, t("mobile.server.acpRegistry.removeBody"), [
       { text: t("common.cancel"), style: "cancel" },
       ...(entry.installedVersion !== entry.version
         ? [{ text: t("mobile.server.acpRegistry.update"), onPress: () => install(entry) }]
@@ -281,10 +261,10 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
         onChangeText={setQuery}
         onSubmitEditing={() => void search(query.trim())}
       />
-      {statusError ? (
-        <View className="px-4">
-          <RetryLine message={statusError} />
-        </View>
+      {error ? (
+        <Typography.Paragraph accessibilityRole="alert" type="body-xs" className="px-4 text-danger-text">
+          {error}
+        </Typography.Paragraph>
       ) : null}
       {installed.length > 0 ? (
         <SettingsSection title={t("mobile.server.acpRegistry.installedTitle")}>{installed.map(row)}</SettingsSection>
@@ -298,11 +278,6 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
             <Typography.Paragraph className="text-grouped-secondary">
               {t("mobile.server.acpRegistry.loading")}
             </Typography.Paragraph>
-          </SettingsRow>
-        ) : null}
-        {searchError ? (
-          <SettingsRow disclosure={false}>
-            <RetryLine message={searchError} retrying={loading} onRetry={() => void search(searched.current)} />
           </SettingsRow>
         ) : null}
         {entries && others.length === 0 ? (

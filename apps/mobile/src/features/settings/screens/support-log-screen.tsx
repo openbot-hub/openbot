@@ -1,4 +1,4 @@
-import { HeaderHeightContext } from "expo-router/react-navigation";
+import { HeaderHeightContext } from "@react-navigation/elements";
 import { Typography } from "heroui-native";
 import { memo, useContext, useState, useSyncExternalStore } from "react";
 import { type NativeScrollEvent, type NativeSyntheticEvent, View } from "react-native";
@@ -47,7 +47,7 @@ const sameBlock = (previous: LogBlockProps, next: LogBlockProps) =>
 
 const LogBlock = memo(function LogBlock({ entries }: LogBlockProps) {
   return (
-    <View className="gap-1" collapsable={false}>
+    <View className="gap-1">
       {[...entries].reverse().map((entry) => (
         <Typography.Paragraph
           key={entry.id}

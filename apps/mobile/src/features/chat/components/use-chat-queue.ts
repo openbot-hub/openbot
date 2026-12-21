@@ -40,7 +40,6 @@ import {
 } from "../model/queue-edit-draft";
 import { ChatUploadCancelledError, uploadChatAttachments } from "../model/upload-chat-attachments";
 import type { ChatAttachment } from "./use-chat-attachments";
-import { useContextUsage } from "./use-context-usage";
 
 const EMPTY_DELIVERIES: QueueDelivery[] = [];
 const EMPTY_MESSAGES: readonly ConversationMessage[] = [];
@@ -132,13 +131,12 @@ export function useChatQueue(
   });
   const usageLimit =
     (readsUsageLimits && usageLimits.data?.usageLimits.find((limit) => limit.agentId === agentId)) || null;
-  const compacting = useContextUsage({ serverId, agentId })?.compacting ?? false;
-  const [error, setError] = useState<{ text: string; cause?: unknown } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const activeTurnRef = useRef(activeTurnId);
   activeTurnRef.current = activeTurnId;
   const [restored] = useState(() => {
     try {
-      return { edit: decodeQueueEditDraft(SecureStore.getItem(storageKey)), error: null, cause: undefined };
+      return { edit: decodeQueueEditDraft(SecureStore.getItem(storageKey)), error: null };
     } catch (cause) {
       const { t, errorMessage } = currentText();
       return {
@@ -147,7 +145,6 @@ export function useChatQueue(
           cause instanceof QueueEditDraftError
             ? t(DRAFT_ERROR_KEYS[cause.part])
             : errorMessage(cause, t("mobile.chat.queue.readEditFailed")),
-        cause,
       };
     }
   });
@@ -188,7 +185,7 @@ export function useChatQueue(
         SecureStore.setItem(storageKey, JSON.stringify(edit));
       } catch (cause) {
         const { t, errorMessage } = currentText();
-        setError({ text: errorMessage(cause, t("mobile.chat.queue.saveEditFailed")), cause });
+        setError(errorMessage(cause, t("mobile.chat.queue.saveEditFailed")));
       }
     }, 300);
     return () => clearTimeout(timer);
@@ -234,7 +231,7 @@ export function useChatQueue(
     async (action: (reply: QueueReply) => Promise<void>, change?: QueueChange) => {
       if (busyRef.current) return false;
       if (!online) {
-        setError({ text: currentText().t("mobile.chat.queue.reconnect") });
+        setError(currentText().t("mobile.chat.queue.reconnect"));
         return false;
       }
       busyRef.current = true;
@@ -251,8 +248,8 @@ export function useChatQueue(
         const { t, errorMessage } = currentText();
         setError(
           cause instanceof ChatUploadCancelledError
-            ? { text: t("mobile.chat.upload.cancelled") }
-            : { text: errorMessage(cause, t("mobile.chat.queue.changeFailed")), cause },
+            ? t("mobile.chat.upload.cancelled")
+            : errorMessage(cause, t("mobile.chat.queue.changeFailed")),
         );
         return false;
       } finally {
@@ -449,16 +446,14 @@ export function useChatQueue(
       restartingProvider: query.data?.hold?.reason === "provider-restart" ? query.data.hold.provider : null,
       signInProvider: query.data?.hold?.reason === "sign-in" ? query.data.hold.provider : null,
       usageLimit,
-      compacting,
       edit,
       confirmed,
       busy,
       progress,
       error:
-        error?.text ??
+        error ??
         restored.error ??
         (query.error ? text.errorMessage(query.error, text.t("mobile.chat.queue.loadFailed")) : null),
-      errorCause: error ? error.cause : restored.error ? restored.cause : (query.error ?? undefined),
       loading: online && query.isPending,
       canEdit: canEditQueue,
       canRunAsThread,
@@ -551,14 +546,12 @@ export function useChatQueue(
       editUnavailable,
       query.data,
       usageLimit,
-      compacting,
       edit,
       confirmed,
       busy,
       progress,
       error,
       restored.error,
-      restored.cause,
       query.error,
       query.isPending,
       canEditQueue,

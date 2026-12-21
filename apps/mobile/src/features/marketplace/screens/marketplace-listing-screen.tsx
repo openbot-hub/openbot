@@ -1,11 +1,13 @@
 import { serializeChatTagReference } from "@openbot/contracts/chat-tag-references";
 import { canAdministerServer, type MarketplaceAgentDetail, type MarketplaceSkillDetail } from "@openbot/contracts/ipc";
+import { usePreventRemove } from "@react-navigation/native";
 import { useQuery } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { usePreventRemove } from "expo-router/react-navigation";
 import { Button, Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
+import ArrowRight from "lucide-react-native/icons/arrow-right";
+import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Linking, View } from "react-native";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
@@ -17,16 +19,11 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import { showsOnline } from "@/features/workspace/model/server-status";
-import { SaveError } from "@/shared/components/save-error";
 import { SheetCloseAction } from "@/shared/components/sheet-close-action";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
-import { LoadFailedView, type UnavailableCause, UnavailableView } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
-import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
-import { ArrowRight, CalendarClock } from "@/shared/ui/icons";
 import { loadMarketplaceAgent, loadMarketplaceSkill } from "../api/marketplace-catalog";
 import {
   HeroChips,
@@ -92,19 +89,18 @@ export function MarketplaceListingScreen() {
       );
   else if (!apiUrl || !query) body = <SettingsNote>{t("mobile.marketplace.listing.notFound")}</SettingsNote>;
   else if (query.isPending) body = <Spinner className="mt-10 self-center" />;
-  else if (query.isError) {
-    const title = t("mobile.marketplace.listing.loadFailed");
-    const reason = errorMessage(query.error, title);
+  else if (query.isError)
     body = (
-      <LoadFailedView
-        title={title}
-        message={reason === title ? null : reason}
-        error={query.error}
-        retrying={query.isFetching}
-        onRetry={() => void query.refetch()}
-      />
+      <View className="items-center gap-3 pt-6">
+        <Typography.Paragraph align="center" className="text-grouped-secondary">
+          {errorMessage(query.error, t("mobile.marketplace.loadFailed"))}
+        </Typography.Paragraph>
+        <Button variant="secondary" onPress={() => void query.refetch()}>
+          <Button.Label>{t("common.tryAgain")}</Button.Label>
+        </Button>
+      </View>
     );
-  } else if (agent.data)
+  else if (agent.data)
     body = (
       <AgentPage serverId={serverId} listing={agentListing(apiUrl, agent.data)} detail={agent.data} onBusy={setBusy} />
     );
@@ -124,21 +120,21 @@ export function MarketplaceListingScreen() {
   );
 }
 
-function useInstallBlock(serverId: string, allowed: boolean): UnavailableCause | null {
-  const server = useMobileWorkspaceSelector((workspace) => workspace.servers.find((item) => item.id === serverId));
-  if (allowed) return null;
-  if (!canAdministerServer(server?.role)) return "permission";
-  return showsOnline(server) ? "update" : "offline";
+function ErrorText({ error }: { error: string | null }) {
+  return error ? (
+    <Typography.Paragraph accessibilityRole="alert" className="text-danger-text">
+      {error}
+    </Typography.Paragraph>
+  ) : null;
 }
 
-function InstallBlock({ cause }: { cause: UnavailableCause }) {
+function useInstallBlock(serverId: string, allowed: boolean): string | null {
   const { t } = useText();
-  return (
-    <UnavailableView
-      cause={cause}
-      message={cause === "permission" ? t("mobile.marketplace.permission.admin") : undefined}
-    />
-  );
+  const role = useMobileWorkspaceSelector((workspace) => workspace.servers.find((item) => item.id === serverId)?.role);
+  if (allowed) return null;
+  return canAdministerServer(role)
+    ? t("mobile.marketplace.permission.unavailable")
+    : t("mobile.marketplace.permission.admin");
 }
 
 function useCatalogFacts(listing: MarketplaceListing, version: number, updatedAt: string, installs: number) {
@@ -182,7 +178,7 @@ function AgentPage({
   const facts = useCatalogFacts(listing, detail.version, detail.updatedAt, detail.installs);
   const [muted] = useThemeColor(["muted"]);
   const [pending, setPending] = useState(false);
-  const { failure, fail, clear } = useSaveFailure();
+  const [error, setError] = useState<string | null>(null);
   const lock = useRef(false);
 
   async function install() {
@@ -190,7 +186,7 @@ function AgentPage({
     lock.current = true;
     setPending(true);
     onBusy(true);
-    clear();
+    setError(null);
     try {
       const result = await mobileAnalytics.operation(
         "marketplace_action",
@@ -210,7 +206,8 @@ function AgentPage({
       void haptics.notification("success");
       void refreshServer(serverId).catch(() => undefined);
     } catch (cause) {
-      fail(cause, errorMessage(cause, t("mobile.marketplace.installFailed")));
+      void haptics.notification("error");
+      setError(errorMessage(cause, t("mobile.marketplace.installFailed")));
     } finally {
       lock.current = false;
       setPending(false);
@@ -251,8 +248,8 @@ function AgentPage({
         </Button>
       ) : null}
       {updatable ? <SettingsNote>{t("mobile.marketplace.agent.updateAvailable")}</SettingsNote> : null}
-      {block && !addedId ? <InstallBlock cause={block} /> : null}
-      <SaveError failure={failure} />
+      {block && !addedId ? <SettingsNote>{block}</SettingsNote> : null}
+      <ErrorText error={error} />
       {detail.skills.length > 0 ? (
         <ListingBlock title={t("mobile.marketplace.agent.skills")}>
           <SettingsSection>
@@ -273,7 +270,7 @@ function AgentPage({
             {detail.routines.map((routine) => (
               <SettingsRow
                 key={routine.name}
-                leading={<CalendarClock color={String(muted)} size={20} />}
+                leading={<CalendarClock color={String(muted)} size={20} strokeWidth={1.8} />}
                 supportingText={routine.instruction}
                 trailing={
                   <Typography.Paragraph type="body-xs" className="text-grouped-secondary">
@@ -351,7 +348,7 @@ function SkillPage({
       <ListingFacts facts={facts} />
       <Typography.Paragraph>{detail.description}</Typography.Paragraph>
       {block ? (
-        <InstallBlock cause={block} />
+        <SettingsNote>{block}</SettingsNote>
       ) : (
         <SettingsSection>
           <SettingsRow
@@ -396,7 +393,7 @@ function AppPage({
   const installed = useMarketplaceInstalled(serverId);
   const app = plugin.apps[0] ?? null;
   const needsMac = macUnavailable && plugin.apps.some((entry) => entry.needsMac);
-  const block = useInstallBlock(serverId, canManage);
+  const block = useInstallBlock(serverId, canManage) ?? (needsMac ? t("mobile.marketplace.app.needsMac") : null);
   const method = app ? pluginConnectMethod(app, canRelay) : null;
   const connect = usePluginConnect(serverId, app, method);
   const connected = connect.state.phase === "done" || installed.installed(listing);
@@ -404,10 +401,7 @@ function AppPage({
   const working = connect.state.phase === "working";
   useEffect(() => onBusy(working), [onBusy, working]);
   const installable =
-    !connected &&
-    block === null &&
-    !needsMac &&
-    (method?.kind === "none" || method?.kind === "key" || method?.kind === "link");
+    !connected && block === null && (method?.kind === "none" || method?.kind === "key" || method?.kind === "link");
   const [first, ...more] = plugin.prompts;
   const [muted] = useThemeColor(["muted"]);
   const tryInChat = useTryInChat(serverId);
@@ -485,15 +479,13 @@ function AppPage({
           </SettingsRow>
         </SettingsSection>
       ) : block ? (
-        <InstallBlock cause={block} />
-      ) : needsMac ? (
-        <SettingsNote>{t("mobile.marketplace.app.needsMac")}</SettingsNote>
+        <SettingsNote>{block}</SettingsNote>
       ) : method?.kind === "local" ? (
         <SettingsNote>{t("mobile.marketplace.app.local")}</SettingsNote>
       ) : method?.kind === "relayUnsupported" ? (
         <SettingsNote>{t("mobile.marketplace.app.relayUnsupported")}</SettingsNote>
       ) : null}
-      <SaveError error={connect.error} cause={connect.errorCause} />
+      <ErrorText error={connect.error} />
       {more.length > 0 ? (
         <ListingBlock title={t("mobile.marketplace.app.prompts")}>
           <View className="gap-2">
@@ -504,7 +496,9 @@ function AppPage({
                   style={{ borderCurve: "continuous" }}
                 >
                   <Typography.Paragraph className="min-w-0 flex-1">{prompt.text}</Typography.Paragraph>
-                  {connected ? <ArrowRight color={String(muted)} size={18} style={MIRROR_IN_RTL} /> : null}
+                  {connected ? (
+                    <ArrowRight color={String(muted)} size={18} strokeWidth={2} style={MIRROR_IN_RTL} />
+                  ) : null}
                 </View>
               </TryPressable>
             ))}

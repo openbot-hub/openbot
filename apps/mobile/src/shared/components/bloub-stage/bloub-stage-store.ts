@@ -1,18 +1,6 @@
 type BloubShape = { kind: "cover" } | { kind: "header"; bottom: number } | { kind: "clear" };
 
-export type BloubMood =
-  | "idle"
-  | "think"
-  | "down"
-  | "sad"
-  | "happy"
-  | "frame"
-  | "found"
-  | "cry"
-  | "meh"
-  | "joy"
-  | "puzzled"
-  | "sorry";
+export type BloubMood = "idle" | "think" | "down" | "sad" | "happy" | "frame" | "found" | "cry" | "meh" | "joy";
 
 interface BloubCaption {
   title?: string;

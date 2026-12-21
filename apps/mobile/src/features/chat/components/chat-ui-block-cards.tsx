@@ -17,10 +17,11 @@ import {
   uiConfirmAnswersWithPreview,
   uiConfirmPreviewEditable,
 } from "@openbot/contracts/ui-blocks";
-import { localizeGmailSendCard } from "@openbot/i18n/source";
 import { router } from "expo-router";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
+import Check from "lucide-react-native/icons/check";
+import X from "lucide-react-native/icons/x";
 import { type ReactNode, useEffect, useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
@@ -35,7 +36,6 @@ import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { useSecondsUntil } from "@/shared/lib/countdown";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { Check, X } from "@/shared/ui/icons";
 
 const DEFAULT_HOLD_MS = 800;
 const PREVIEW_MAX_HEIGHT = 240;
@@ -80,17 +80,13 @@ export function choiceBlockOf(prompt: ConversationQuestionPrompt, uiBlock: Conve
 export function QuestionText({
   question,
   variant,
-  header,
   remoteContent = false,
 }: {
   question: string;
   variant: "title" | "body" | "secondary";
-  header?: string;
   remoteContent?: boolean;
 }) {
   const secondaryColor = useCSSVariable("--openbot-text-secondary");
-  if (question.trim().includes("\n"))
-    return <ConfirmPreview markdown={question} title={header} remoteContent={remoteContent} looseTables />;
   return (
     <ChatMarkdown
       body={question}
@@ -143,17 +139,7 @@ const PREVIEW_CLIP = { maxHeight: PREVIEW_MAX_HEIGHT };
 const MAX_KNOWN_CUT_OFF = 100;
 const knownCutOff = new Map<string, boolean>();
 
-function ConfirmPreview({
-  markdown,
-  title,
-  remoteContent = false,
-  looseTables = false,
-}: {
-  markdown: string;
-  title?: string;
-  remoteContent?: boolean;
-  looseTables?: boolean;
-}) {
+function ConfirmPreview({ markdown, title }: { markdown: string; title: string }) {
   const { t } = useText();
   const [cutOff, setCutOff] = useState(() => knownCutOff.get(markdown) ?? false);
   return (
@@ -174,8 +160,6 @@ function ConfirmPreview({
             finished
             animationEnabled={false}
             linkFavicons={false}
-            remoteContent={remoteContent}
-            looseTables={looseTables}
           />
         </View>
       </View>
@@ -186,13 +170,7 @@ function ConfirmPreview({
             size="sm"
             className="px-0"
             onPress={() => {
-              const previewId = storeCodePreview({
-                kind: "markdown",
-                source: markdown,
-                title,
-                remoteContent,
-                looseTables,
-              });
+              const previewId = storeCodePreview({ kind: "markdown", source: markdown, title });
               router.push({ pathname: "/code-preview/[previewId]", params: { previewId } });
             }}
           >
@@ -230,33 +208,31 @@ function FieldRow({
   label,
   last,
   compact,
-  stacked = false,
   children,
 }: {
   label: string;
   last: boolean;
   compact: boolean;
-  stacked?: boolean;
   children: ReactNode;
 }) {
   return (
     <View
-      className={`min-h-11 py-1.5 ${stacked ? "gap-0.5" : "flex-row items-center gap-3"} ${last ? "" : "border-separator"}`}
+      className={`min-h-11 flex-row items-center gap-3 py-1.5 ${last ? "" : "border-separator"}`}
       style={last ? undefined : { borderBottomWidth: StyleSheet.hairlineWidth }}
     >
-      <Typography type={compact ? "body-sm" : undefined} className={stacked ? undefined : "max-w-[50%] shrink"}>
+      <Typography type={compact ? "body-sm" : undefined} className="max-w-[50%] shrink">
         {label}
       </Typography>
-      {stacked ? children : <View className="min-w-0 flex-1 flex-row justify-end">{children}</View>}
+      <View className="min-w-0 flex-1 flex-row justify-end">{children}</View>
     </View>
   );
 }
 
-function FieldValue({ value, compact, stacked = false }: { value: string; compact: boolean; stacked?: boolean }) {
+function FieldValue({ value, compact }: { value: string; compact: boolean }) {
   return (
     <Typography
       type={compact ? "body-sm" : undefined}
-      className={stacked ? "py-1 text-grouped-secondary" : "min-w-0 shrink text-right text-grouped-secondary"}
+      className="min-w-0 shrink text-right text-grouped-secondary"
       numberOfLines={compact ? 2 : undefined}
     >
       {value}
@@ -265,7 +241,7 @@ function FieldValue({ value, compact, stacked = false }: { value: string; compac
 }
 
 export function ConfirmBody({
-  spec: sentSpec,
+  spec,
   compact = false,
   selectValue,
   onSelect,
@@ -284,8 +260,6 @@ export function ConfirmBody({
   titleAccessory?: ReactNode;
 }) {
   const { theme } = useUniwind();
-  const { locale } = useText();
-  const spec = localizeGmailSendCard(sentSpec, locale);
   const fields = spec.fields ?? [];
   return (
     <View className="gap-2">
@@ -306,13 +280,7 @@ export function ConfirmBody({
                 </FieldRow>
               );
             return (
-              <FieldRow
-                key={`select\n${field.select}`}
-                label={field.label}
-                last={last}
-                compact={compact}
-                stacked={!compact}
-              >
+              <FieldRow key={`select\n${field.select}`} label={field.label} last={last} compact={compact}>
                 {onSelect && !compact ? (
                   <SettingsPicker<string>
                     value={selectValue(field)}
@@ -320,14 +288,13 @@ export function ConfirmBody({
                     enabled={!disabled}
                     dark={theme === "dark"}
                     label={field.label}
-                    fullWidth
                     onChange={(option) => {
                       void haptics.selection();
                       onSelect(field.select, option);
                     }}
                   />
                 ) : (
-                  <FieldValue value={selectValue(field)} compact={compact} stacked={!compact} />
+                  <FieldValue value={selectValue(field)} compact={compact} />
                 )}
               </FieldRow>
             );
@@ -381,8 +348,7 @@ export function ChatConfirmPrompt({
   canSend: boolean;
   canEditPreview?: boolean;
 }) {
-  const { t, locale } = useText();
-  const shownActions = localizeGmailSendCard(spec, locale).actions;
+  const { t } = useText();
   const card = useChatCardSurface();
   const muted = useThemeColor("muted");
   const { disabled, submit } = controller;
@@ -491,7 +457,7 @@ export function ChatConfirmPrompt({
         ) : (
           <>
             <View className="flex-row flex-wrap justify-end gap-2">
-              {[...shownActions].reverse().map((action) => {
+              {[...spec.actions].reverse().map((action) => {
                 if (draft !== undefined && opensEditor(action)) return null;
                 const held = isHeld(action);
                 return (

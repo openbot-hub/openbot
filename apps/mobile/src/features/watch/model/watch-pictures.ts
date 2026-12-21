@@ -1,9 +1,9 @@
+import { base64ToBytes } from "@/shared/lib/file-compat";
 import { serverPlushHex } from "@openbot/brand/bloub-avatar";
 import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
 import type { WatchFaces } from "@openbot/contracts/watch-protocol";
 import { ClipOp, FilterMode, ImageFormat, MipmapMode, type SkImage, Skia } from "@shopify/react-native-skia";
-import { Directory, File, Paths } from "expo-file-system";
-import { Platform } from "react-native";
+import { type Directory, File } from "expo-file-system";
 import { nameHash } from "@/features/agents/model/plush/plush-picture";
 import { loadServerLogo, SERVER_AVATAR_CORNER_RATIO } from "@/features/servers/model/server-logo";
 import { loadServerPlush } from "@/features/servers/model/server-plush";
@@ -12,7 +12,6 @@ import { type AvatarFileAgent, agentAvatarFile, syncAvatarFolder } from "@/featu
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import { appGroupDirectory } from "@/shared/lib/app-group";
 
-const ANDROID_WATCH_FOLDER = "watch";
 const WATCH_PICTURE_FOLDER = "watch-pictures";
 const WATCH_PICTURE_PIXELS = 108;
 const WATCH_MOODS = ["idle", "waiting", "working"] as const satisfies readonly AvatarMood[];
@@ -25,38 +24,16 @@ const writingServerPictures = new Set<string>();
 const failedServerPictures = new Map<string, number>();
 let wantedServerPictures: ReadonlySet<string> = new Set();
 
-function androidWatchFolder(): Directory {
-  return new Directory(Paths.document, ANDROID_WATCH_FOLDER);
-}
-
-const watchFolders = new Map<string, Directory | null>();
-
-function watchFolder(name: string): Directory | null {
-  const known = watchFolders.get(name);
-  if (known !== undefined) return known;
-  const folder = Platform.OS === "android" ? new Directory(androidWatchFolder(), name) : appGroupDirectory(name);
-  watchFolders.set(name, folder);
-  return folder;
-}
-
 function pictureName(agent: AvatarFileAgent, mood: AvatarMood): string {
   return agentAvatarFile(agent, WATCH_PICTURE_PIXELS, mood).name;
 }
 
-const foundPictures = new Map<string, File>();
-let syncedAgentPictures: { key: string; at: number } | null = null;
-const RESYNC_MS = 60_000;
-
 export function watchPictureFile(name: string): File | null {
-  const known = foundPictures.get(name);
-  if (known) return known;
   for (const folderName of [WATCH_PICTURE_FOLDER, WATCH_SERVER_PICTURE_FOLDER]) {
-    const folder = watchFolder(folderName);
+    const folder = appGroupDirectory(folderName);
     if (!folder) continue;
     const file = new File(folder, name);
-    if (!file.exists) continue;
-    foundPictures.set(name, file);
-    return file;
+    if (file.exists) return file;
   }
   return null;
 }
@@ -77,15 +54,9 @@ export function watchFaces(agent: AvatarFileAgent): WatchFaces | undefined {
 }
 
 export function syncWatchPictures(agents: readonly AvatarFileAgent[]): void {
-  const names = agents.flatMap((agent) => WATCH_MOODS.map((mood) => pictureName(agent, mood)));
-  const key = names.join("|");
-  const now = Date.now();
-  if (syncedAgentPictures?.key === key && now - syncedAgentPictures.at < RESYNC_MS) return;
-  syncedAgentPictures = { key, at: now };
-  foundPictures.clear();
-  const folder = watchFolder(WATCH_PICTURE_FOLDER);
+  const folder = appGroupDirectory(WATCH_PICTURE_FOLDER);
   if (!folder) return;
-  const named = new Set(names);
+  const named = new Set(agents.flatMap((agent) => WATCH_MOODS.map((mood) => pictureName(agent, mood))));
   syncAvatarFolder(folder, named, agents, WATCH_PICTURE_PIXELS, "Watch avatar", WATCH_MOODS);
 }
 
@@ -161,7 +132,7 @@ async function writeServerPicture(
       const data = await draw(pixels);
       if (data.length > WATCH_SERVER_PICTURE_LIMIT) continue;
       if (!folder.exists || file.exists || !wantedServerPictures.has(name)) return false;
-      file.writeSync(data, { encoding: "base64" });
+      file.write(base64ToBytes(data));
       failedServerPictures.delete(name);
       return true;
     }
@@ -180,11 +151,10 @@ export async function syncWatchServerPictures(
   servers: readonly WatchServerPictureSource[],
   session: ServerSession,
 ): Promise<boolean> {
-  const folder = watchFolder(WATCH_SERVER_PICTURE_FOLDER);
+  const folder = appGroupDirectory(WATCH_SERVER_PICTURE_FOLDER);
   if (!folder) return false;
   const named = new Set(servers.map(serverPictureName));
   wantedServerPictures = named;
-  foundPictures.clear();
   try {
     folder.create({ intermediates: true, idempotent: true });
     for (const entry of folder.list()) if (!named.has(entry.name)) entry.delete();
@@ -197,12 +167,10 @@ export async function syncWatchServerPictures(
 }
 
 export function resetWatchServerPictures(): void {
-  foundPictures.clear();
-  syncedAgentPictures = null;
   wantedServerPictures = new Set();
   failedServerPictures.clear();
   try {
-    const folder = Platform.OS === "android" ? androidWatchFolder() : appGroupDirectory(WATCH_SERVER_PICTURE_FOLDER);
+    const folder = appGroupDirectory(WATCH_SERVER_PICTURE_FOLDER);
     if (folder?.exists) folder.delete();
   } catch (error) {
     supportLog.add("warn", "app", `Watch server pictures not removed: ${supportLogValue(error)}`);

@@ -1,5 +1,8 @@
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
+import ChevronsUpDown from "lucide-react-native/icons/chevrons-up-down";
+import FolderIcon from "lucide-react-native/icons/folder";
+import FolderPlus from "lucide-react-native/icons/folder-plus";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomFieldMetrics } from "@/shared/components/bottom-field-metrics";
@@ -7,7 +10,6 @@ import { GlassCapsule } from "@/shared/components/glass-capsule";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
-import { ChevronsUpDown, Folder as FolderIcon, FolderPlus } from "@/shared/ui/icons";
 
 export function useLibraryCapsuleRoom(): number {
   const { height, bottomGap } = useBottomFieldMetrics();
@@ -48,7 +50,7 @@ export function LibraryPathCapsule({
               onOpen();
             }}
           >
-            <FolderIcon color={String(foreground)} size={18} />
+            <FolderIcon color={String(foreground)} size={18} strokeWidth={2} />
             <Typography.Paragraph
               numberOfLines={1}
               ellipsizeMode="head"
@@ -57,7 +59,7 @@ export function LibraryPathCapsule({
             >
               {path}
             </Typography.Paragraph>
-            <ChevronsUpDown color={String(muted)} size={16} />
+            <ChevronsUpDown color={String(muted)} size={16} strokeWidth={2} />
           </Pressable>
         </GlassCapsule>
       </View>
@@ -74,7 +76,7 @@ export function LibraryPathCapsule({
               onAdd();
             }}
           >
-            <FolderPlus color={String(foreground)} size={21} />
+            <FolderPlus color={String(foreground)} size={21} strokeWidth={2} />
           </Pressable>
         </GlassCapsule>
       ) : null}

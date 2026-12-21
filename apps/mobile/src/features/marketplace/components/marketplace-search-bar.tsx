@@ -1,5 +1,10 @@
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import CircleX from "lucide-react-native/icons/circle-x";
+import Search from "lucide-react-native/icons/search";
+import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
+import X from "lucide-react-native/icons/x";
 import { useRef } from "react";
 import { Keyboard, Pressable, TextInput, type TextInputInstance, View } from "react-native";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
@@ -17,7 +22,6 @@ import { useText } from "@/shared/lib/text";
 import { fieldDirectionStyle } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
-import { ChevronDown, CircleX, Search, SlidersHorizontal, X } from "@/shared/ui/icons";
 import {
   CATEGORY_LABELS,
   isMarketplaceFiltered,
@@ -140,7 +144,7 @@ export function MarketplaceSearchBar({
       <View className="min-w-0 flex-1">
         <GlassCapsule liquidGlass={liquidGlass} fallbackBackground={fieldBackground} height={fieldHeight}>
           <View className="flex-1 flex-row items-center gap-2 pr-3 pl-4">
-            <Search color={String(muted)} size={18} />
+            <Search color={String(muted)} size={18} strokeWidth={2} />
             {tokens.map((token) => (
               <Pressable
                 key={token.id}
@@ -153,7 +157,7 @@ export function MarketplaceSearchBar({
                 <Typography.Paragraph numberOfLines={1} style={{ ...typeScale.caption, color: accent }}>
                   {token.label}
                 </Typography.Paragraph>
-                <X color={accent} size={13} />
+                <X color={accent} size={13} strokeWidth={2.6} />
               </Pressable>
             ))}
             <TextInput
@@ -194,7 +198,7 @@ export function MarketplaceSearchBar({
                   onQueryChange("");
                 }}
               >
-                <CircleX color={String(muted)} size={18} />
+                <CircleX color={String(muted)} size={18} strokeWidth={2} />
               </Pressable>
             ) : null}
           </View>
@@ -220,7 +224,7 @@ export function MarketplaceSearchBar({
             className="flex-1 items-center justify-center"
             style={filtered ? { backgroundColor: `${accent}24` } : undefined}
           >
-            <SlidersHorizontal color={filtered ? accent : String(foreground)} size={20} />
+            <SlidersHorizontal color={filtered ? accent : String(foreground)} size={20} strokeWidth={2} />
           </View>
         </GlassCapsule>
       </MenuView>
@@ -243,7 +247,7 @@ export function MarketplaceSearchBar({
               style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}
               onPress={close}
             >
-              <ChevronDown color={String(foreground)} size={22} />
+              <ChevronDown color={String(foreground)} size={22} strokeWidth={2.2} />
             </Pressable>
           </GlassCapsule>
         </Animated.View>

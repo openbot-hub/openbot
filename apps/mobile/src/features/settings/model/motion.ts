@@ -12,7 +12,7 @@ export interface MotionPreferences {
 export type MotionPreference = keyof MotionPreferences;
 
 const DEFAULTS: MotionPreferences = {
-  allAnimations: true,
+  allAnimations: false,
   agentFaces: true,
   composerResize: true,
   textReveal: true,

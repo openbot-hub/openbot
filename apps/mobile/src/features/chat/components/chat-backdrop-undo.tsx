@@ -1,4 +1,5 @@
 import { Button, Typography } from "heroui-native";
+import X from "lucide-react-native/icons/x";
 import { useEffect } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
@@ -7,7 +8,6 @@ import { GlassCapsule } from "@/shared/components/glass-capsule";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
-import { X } from "@/shared/ui/icons";
 
 const HEIGHT = 40;
 
@@ -70,7 +70,7 @@ export function ChatBackdropUndo({
             className="size-8 items-center justify-center rounded-full"
             onPress={dismissAgentBackdropUndo}
           >
-            <X size={16} color={foreground} />
+            <X size={16} color={foreground} strokeWidth={2.2} />
           </Pressable>
         </View>
       </GlassCapsule>

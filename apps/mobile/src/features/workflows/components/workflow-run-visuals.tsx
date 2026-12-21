@@ -1,5 +1,9 @@
 import type { WorkflowStep } from "@openbot/contracts/ipc";
 import { Typography } from "heroui-native";
+import CircleCheck from "lucide-react-native/icons/circle-check";
+import CircleX from "lucide-react-native/icons/circle-x";
+import LoaderCircle from "lucide-react-native/icons/loader-circle";
+import UserRoundCheck from "lucide-react-native/icons/user-round-check";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
@@ -17,7 +21,6 @@ import { stepStatusLabel } from "@/features/workflows/model/workflow-steps";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
-import { CircleCheck, CircleX, LoaderCircle, UserRoundCheck } from "@/shared/ui/icons";
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
 const AnimatedLine = Animated.createAnimatedComponent(Line);
@@ -138,7 +141,7 @@ function Spinner({ color }: { color: string }) {
             }
       }
     >
-      <LoaderCircle color={color} size={13} />
+      <LoaderCircle color={color} size={13} strokeWidth={2.2} />
     </Animated.View>
   );
 }
@@ -171,11 +174,11 @@ export function RunStepStatus({ step }: { step: WorkflowStep | undefined }) {
     status === "running" ? (
       <Spinner color={String(secondary)} />
     ) : status === "approval" ? (
-      <UserRoundCheck color={String(warning)} size={13} />
+      <UserRoundCheck color={String(warning)} size={13} strokeWidth={2.2} />
     ) : status === "done" ? (
-      <CircleCheck color={String(success)} size={13} />
+      <CircleCheck color={String(success)} size={13} strokeWidth={2.2} />
     ) : status === "failed" ? (
-      <CircleX color={String(danger)} size={13} />
+      <CircleX color={String(danger)} size={13} strokeWidth={2.2} />
     ) : null;
   const tone =
     status === "approval"

@@ -4,6 +4,7 @@ import { requireNativeView, requireOptionalNativeModule } from "expo";
 import type { ReactNode } from "react";
 import type { NativeSyntheticEvent, ViewProps } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { haptics } from "@/shared/lib/haptics";
 import { currentText } from "@/shared/lib/text";
 import { type ComposerFile, deleteComposerFiles } from "../model/composer-requests";
 import type { ChatAttachments } from "./use-chat-attachments";
@@ -44,6 +45,7 @@ export function addPastedFiles(attachments: ChatAttachments | undefined, { files
     .finally(() => {
       deleteComposerFiles(files);
       if (failed === 0) return;
+      void haptics.notification("error");
       const { t } = currentText();
       showFailureAlert(
         undefined,

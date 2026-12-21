@@ -17,7 +17,7 @@ function storedValue(): string {
 export async function loadMotionPreferences(): Promise<void> {
   if (useMotionPreferences.getState().ready) return;
   try {
-    const stored = SecureStore.getItem(key);
+    const stored = await SecureStore.getItemAsync(key);
     if (!useMotionPreferences.getState().ready) useMotionPreferences.setState(decodeMotionPreferences(stored));
   } finally {
     useMotionPreferences.setState({ ready: true });

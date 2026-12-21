@@ -3,12 +3,8 @@ import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
 
 export type LiveConversationPhase = "starting" | "listening" | "sending" | "thinking" | "speaking" | "offline";
 
-const PART_LENGTHS = [25, 60, 110, 160] as const;
+const PART_LENGTH = 160;
 const SENTENCE = /[^.!?…。！？]+(?:[.!?…。！？]+|$)/gu;
-
-function partLength(index: number): number {
-  return PART_LENGTHS[Math.min(index, PART_LENGTHS.length - 1)] ?? 160;
-}
 
 export function liveReplyTurn(
   messages: readonly ConversationMessage[],
@@ -24,20 +20,20 @@ export function liveReplyTurn(
   return messages.slice(index + 1).find((message) => message.author === "assistant" && message.turnId)?.turnId ?? null;
 }
 
-export function liveSpeechParts(markdown: string, maximumLength: number, finished: boolean): string[] {
-  const sentences = (speechTextFromMarkdown(markdown).match(SENTENCE) ?? [])
-    .map((sentence) => sentence.trim())
-    .filter(Boolean);
+export function liveSpeechParts(markdown: string, maximumLength: number): string[] {
+  const text = speechTextFromMarkdown(markdown);
   const parts: string[] = [];
   let current = "";
-  for (const piece of finished ? sentences : sentences.slice(0, -1)) {
+  for (const sentence of text.match(SENTENCE) ?? []) {
+    const piece = sentence.trim();
+    if (!piece) continue;
     current = current ? `${current} ${piece}` : piece;
-    if (current.length >= partLength(parts.length)) {
+    if (parts.length === 0 || current.length >= PART_LENGTH) {
       parts.push(current);
       current = "";
     }
   }
-  if (current && finished) parts.push(current);
+  if (current) parts.push(current);
   return parts.flatMap((part) => splitAt(part, maximumLength));
 }
 

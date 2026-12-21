@@ -1,26 +1,24 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
+import { usePreventRemoveWithRepeat } from "@/shared/lib/prevent-remove";
 import { router, useLocalSearchParams } from "expo-router";
-import { usePreventRemove } from "expo-router/react-navigation";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
+import ImagePlus from "lucide-react-native/icons/image-plus";
+import Paperclip from "lucide-react-native/icons/paperclip";
+import X from "lucide-react-native/icons/x";
 import { type PropsWithChildren, useCallback, useEffect, useRef, useState } from "react";
-import { View } from "react-native";
-import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { Alert, View } from "react-native";
 import {
   SettingsContent,
   SettingsNote,
   SettingsRow,
   SettingsSection,
 } from "@/features/settings/components/settings-content";
-import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
-import { LoadFailedView } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
-import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
-import { ImagePlus, Paperclip, X } from "@/shared/ui/icons";
 import {
   AttachmentThumbnail,
   localAttachmentPreview,
@@ -30,7 +28,7 @@ import {
 import { useChatAttachments } from "../components/use-chat-attachments";
 import type { ChatQueueController } from "../components/use-chat-queue";
 import { useQueuedChat } from "../context/queued-messages-context";
-import { useComposerDraftSetter } from "../model/composer-drafts";
+import { useComposerDraft } from "../model/composer-drafts";
 
 export function QueuedMessageEditScreen() {
   const { t } = useText();
@@ -46,7 +44,7 @@ export function QueuedMessageEditScreen() {
   const dirty = edit
     ? text !== edit.delivery.text || edit.keepAttachmentIds.length !== edit.delivery.attachments.length || added > 0
     : false;
-  const setChatDraft = useComposerDraftSetter({
+  const [, setChatDraft] = useComposerDraft({
     kind: "agent",
     serverId: queue?.serverId ?? "",
     id: queue?.agentId ?? "",
@@ -97,26 +95,22 @@ export function QueuedMessageEditScreen() {
     },
     [queue, exitAfter],
   );
-  usePreventRemove(Boolean(edit) && !leaving, ({ repeat }) => {
+  usePreventRemoveWithRepeat(Boolean(edit) && !leaving, ({ repeat }) => {
     const go = repeat;
     const release = () =>
       releaseThenExit(go, () => {
-        showFailureAlert(
-          undefined,
-          "queue",
-          t("mobile.chat.queue.stillHoldingTitle"),
-          t("mobile.chat.queue.stillHoldingMessage"),
-          [
-            { text: t("mobile.chat.queue.keepEditing"), style: "cancel" },
-            { text: t("mobile.chat.queue.leaveAnyway"), onPress: () => exitAfter(null, go) },
-          ],
-        );
+        void haptics.notification("error");
+        Alert.alert(t("mobile.chat.queue.stillHoldingTitle"), t("mobile.chat.queue.stillHoldingMessage"), [
+          { text: t("mobile.chat.queue.keepEditing"), style: "cancel" },
+          { text: t("mobile.chat.queue.leaveAnyway"), onPress: () => exitAfter(null, go) },
+        ]);
       });
     if (!dirty) {
       release();
       return;
     }
-    showConfirmSheet(t("mobile.chat.queue.discardTitle"), t("mobile.chat.queue.discardMessage"), [
+    void haptics.notification("warning");
+    Alert.alert(t("mobile.chat.queue.discardTitle"), t("mobile.chat.queue.discardMessage"), [
       { text: t("mobile.chat.queue.keepEditing"), style: "cancel" },
       { text: t("mobile.chat.queue.discard"), style: "destructive", onPress: release },
     ]);
@@ -158,17 +152,20 @@ export function QueuedMessageEditScreen() {
     const pending = holding || queue.busy;
     return (
       <SettingsContent>
-        {pending ? (
-          <Typography.Paragraph align="center" className="text-text-secondary">
-            {t("mobile.chat.queue.holding")}
+        <Typography.Paragraph align="center" className="text-text-secondary">
+          {pending ? t("mobile.chat.queue.holding") : t("mobile.chat.queue.holdFailed")}
+        </Typography.Paragraph>
+        {queue.error ? (
+          <Typography.Paragraph accessibilityRole="alert" align="center" className="text-danger-text">
+            {queue.error}
           </Typography.Paragraph>
-        ) : (
-          <LoadFailedView
-            title={t("mobile.chat.queue.holdFailed")}
-            message={queue.error}
-            error={queue.errorCause}
-            onRetry={hold}
-          />
+        ) : null}
+        {pending ? null : (
+          <SettingsSection>
+            <SettingsRow disclosure={false} onPress={hold}>
+              <Typography>{t("common.tryAgain")}</Typography>
+            </SettingsRow>
+          </SettingsSection>
         )}
       </SettingsContent>
     );
@@ -224,7 +221,11 @@ export function QueuedMessageEditScreen() {
           : t("mobile.chat.queue.uploadingFiles", { progress: queue.progress, total: added })}
       </SettingsNote>
 
-      <SaveError error={queue.error} cause={queue.errorCause} className="px-4" />
+      {queue.error ? (
+        <Typography.Paragraph accessibilityRole="alert" className="px-4 text-danger-text">
+          {queue.error}
+        </Typography.Paragraph>
+      ) : null}
     </SettingsContent>
   );
 }
@@ -295,9 +296,7 @@ function QueuedEditAttachments({
             />
           }
         >
-          <Typography numberOfLines={1} ellipsizeMode="middle">
-            {file.name}
-          </Typography>
+          <Typography numberOfLines={1}>{file.name}</Typography>
         </SettingsRow>
       ))}
       <SettingsRow
@@ -349,9 +348,7 @@ function KeptAttachmentRow({
         />
       }
     >
-      <Typography numberOfLines={1} ellipsizeMode="middle">
-        {attachment.name}
-      </Typography>
+      <Typography numberOfLines={1}>{attachment.name}</Typography>
     </SettingsRow>
   );
 }

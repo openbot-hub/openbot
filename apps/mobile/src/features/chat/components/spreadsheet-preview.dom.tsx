@@ -2,18 +2,15 @@
 
 import { OfficePreviewTooLargeError } from "@openbot/contracts/office-zip";
 import { parseSpreadsheet, type SpreadsheetData } from "@openbot/contracts/spreadsheet-workbook";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { type ReadFileChunk, readChunkedFile } from "../model/chunked-file";
+import { base64ToBytes } from "@openbot/team-client/base64";
+import { useMemo, useState } from "react";
 
 interface SpreadsheetPreviewProps {
-  source: string;
-  size: number;
-  readChunk: ReadFileChunk;
+  base64: string;
   title: string;
   locale: string;
   insets: { top: number; bottom: number };
   colors: { background: string; foreground: string; muted: string; border: string; field: string };
-  loadingText: string;
   failedText: string;
   tooLargeText: string;
   truncatedText: string;
@@ -46,58 +43,27 @@ function shownSheets(workbook: SpreadsheetData): ShownSheet[] {
   }));
 }
 
-interface ParsedWorkbook {
-  workbook: SpreadsheetData | null;
-  tooLarge: boolean;
-}
-
-function parsedWorkbook(bytes: Uint8Array<ArrayBuffer>, locale: string): ParsedWorkbook {
-  try {
-    const workbook = parseSpreadsheet(bytes, {
-      number: (value, options) => new Intl.NumberFormat(locale, options).format(value),
-    });
-    return { workbook, tooLarge: false };
-  } catch (error) {
-    return { workbook: null, tooLarge: error instanceof OfficePreviewTooLargeError };
-  }
-}
-
 export default function SpreadsheetPreview({
-  source = "",
-  size = 0,
-  readChunk,
+  base64 = "",
   title = "",
   locale = "en",
   insets = NO_INSETS,
   colors = NO_COLORS,
-  loadingText = "",
   failedText = "",
   tooLargeText = "",
   truncatedText = "",
 }: SpreadsheetPreviewProps) {
-  const reader = useRef(readChunk);
-  reader.current = readChunk;
-  const [bytes, setBytes] = useState<{ source: string; data: Uint8Array<ArrayBuffer> | null } | null>(null);
-  useEffect(() => {
-    if (!source || !size) return;
-    let cancelled = false;
-    readChunkedFile(size, reader.current).then(
-      (data) => {
-        if (!cancelled) setBytes({ source, data });
-      },
-      () => {
-        if (!cancelled) setBytes({ source, data: null });
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [source, size]);
-  const loaded = bytes?.source === source ? bytes : null;
-  const { workbook, tooLarge } = useMemo<ParsedWorkbook>(
-    () => (loaded?.data ? parsedWorkbook(loaded.data, locale) : { workbook: null, tooLarge: false }),
-    [loaded, locale],
-  );
+  const { workbook, tooLarge } = useMemo<{ workbook: SpreadsheetData | null; tooLarge: boolean }>(() => {
+    if (!base64) return { workbook: null, tooLarge: false };
+    try {
+      const parsed = parseSpreadsheet(base64ToBytes(base64), {
+        number: (value, options) => new Intl.NumberFormat(locale, options).format(value),
+      });
+      return { workbook: parsed, tooLarge: false };
+    } catch (error) {
+      return { workbook: null, tooLarge: error instanceof OfficePreviewTooLargeError };
+    }
+  }, [base64, locale]);
   const sheets = useMemo(() => (workbook ? shownSheets(workbook) : []), [workbook]);
   const [active, setActive] = useState("0");
   const sheet = sheets.find((current) => current.id === active) ?? sheets[0];
@@ -124,9 +90,9 @@ export default function SpreadsheetPreview({
         boxSizing: "border-box",
       }}
     >
-      {!loaded || !workbook ? (
+      {base64 && !workbook ? (
         <p style={{ color: colors.muted, textAlign: "center", font: "15px system-ui", margin: "48px 24px" }}>
-          {!loaded ? loadingText : tooLarge ? tooLargeText : failedText}
+          {tooLarge ? tooLargeText : failedText}
         </p>
       ) : null}
       {sheets.length > 1 ? (

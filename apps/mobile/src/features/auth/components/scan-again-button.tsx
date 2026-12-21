@@ -1,7 +1,8 @@
 import { Typography } from "heroui-native";
+import RotateCw from "lucide-react-native/icons/rotate-cw";
 import { Pressable } from "react-native";
+
 import { haptics } from "@/shared/lib/haptics";
-import { RotateCw } from "@/shared/ui/icons";
 
 export interface ScanAgainButtonProps {
   label: string;
@@ -25,7 +26,7 @@ export function ScanAgainButton({ label, onPress }: ScanAgainButtonProps) {
         transform: [{ scale: pressed ? 0.97 : 1 }],
       })}
     >
-      <RotateCw size={16} color="#ffffff" />
+      <RotateCw size={16} color="#ffffff" strokeWidth={2.2} />
       <Typography.Paragraph className="font-semibold text-white">{label}</Typography.Paragraph>
     </Pressable>
   );

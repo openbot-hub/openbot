@@ -118,7 +118,6 @@ export function useMarketplaceCatalog({
     search,
     pending,
     failed: (agents.isError && !agents.data) || (skills.isError && !skills.data) || mcpServers.isError,
-    retrying: agents.isFetching || skills.isFetching || mcpServers.isFetching,
     refetch: () => Promise.all([agents.refetch(), skills.refetch(), mcpServers.isError ? mcpServers.refetch() : null]),
     hasMore: agentsMore || skillsMore,
     loadingMore: agents.isFetchingNextPage || skills.isFetchingNextPage,
@@ -169,7 +168,7 @@ export function useMarketplaceInstalled(serverId: string) {
       if (listing.kind === "agent") return agentFor(listing.id) !== undefined;
       if (listing.kind === "skill") return skillAgentIds(listing.id).length > 0;
       if (listing.source === "connector") return listing.connected;
-      if (listing.source === "custom") return true;
+      if (listing.source === "custom") return listing.server.enabled;
       return pluginInstalled(listing.plugin, mcpServers.data ?? []);
     };
     return { agents, agentFor, skillAgentIds, usableSkillAgentIds, installed, mcpServers: mcpServers.data ?? null };

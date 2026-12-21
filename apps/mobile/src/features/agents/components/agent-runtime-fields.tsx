@@ -14,18 +14,12 @@ import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { planLimitWindowKind, spentUsageWindow } from "@openbot/team-client/plan-limits";
 import { useQuery } from "@tanstack/react-query";
 import { type Href, router } from "expo-router";
-import { Typography } from "heroui-native";
+import { Button, Typography } from "heroui-native";
 import { useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { useUniwind } from "uniwind";
 import { type AgentHostFieldsProps, AgentSpeedField } from "@/features/agents/components/agent-host-fields";
-import {
-  type CustomEndpointIds,
-  customEndpointIds,
-  isCustomEndpointModel,
-  useAgentModelPicker,
-  withAccountModels,
-} from "@/features/agents/model/agent-model-picker";
+import { useAgentModelPicker, withAccountModels } from "@/features/agents/model/agent-model-picker";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import {
   PLAN_LIMIT_RESET_FORMAT,
@@ -33,7 +27,6 @@ import {
   planLimitWindowLabel,
   usePlanLimits,
 } from "@/features/servers/model/plan-limits";
-import { useProviderAdmin, useServerCustomProviders } from "@/features/servers/model/use-server-providers";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
 import {
@@ -42,7 +35,6 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import { RetryLine } from "@/shared/components/states/state-views";
 import { useText } from "@/shared/lib/text";
 
 const EFFORT_LABELS = {
@@ -54,10 +46,7 @@ const EFFORT_LABELS = {
   xhigh: "mobile.agent.runtime.effort.xhigh",
   max: "mobile.agent.runtime.effort.max",
   ultra: "mobile.agent.runtime.effort.ultra",
-  persistent: "mobile.agent.runtime.effort.persistent",
 } as const satisfies Record<AgentReasoningEffort, MobileTextKey>;
-
-const CUSTOM_PROVIDER_CHOICE = "custom-endpoint";
 
 const MAX_PICKER_LABEL = 28;
 function shortLabel(text: string): string {
@@ -83,30 +72,14 @@ export function useProviderAccounts(agent: MobileAgent, enabled: boolean) {
   return { queryKey, accounts: canManage ? (accounts.data ?? null) : null };
 }
 
-function useCustomEndpointIds(serverId: string, enabled: boolean): CustomEndpointIds {
-  const { admin } = useProviderAdmin(serverId);
-  const { list } = useServerCustomProviders(serverId, enabled ? admin : null);
-  return customEndpointIds(list.data);
-}
-
 export function useProviderAccountName() {
   const { t } = useText();
   return (account: ProviderAccountStatus, index: number, accounts: readonly ProviderAccountStatus[]) =>
     account.label ||
     (accounts.some((other) => other !== account && sameEmail(other, account)) ? null : account.email) ||
-    (usesKey(account) ? keyAccountName(account, accounts) : null) ||
-    t("mobile.agent.runtime.accountNumbered", { number: index + 1 });
-
-  function keyAccountName(account: ProviderAccountStatus, accounts: readonly ProviderAccountStatus[]) {
-    const keyAccounts = accounts.filter(usesKey);
-    return keyAccounts.length > 1
-      ? t("mobile.agent.runtime.accountApiKeyNumbered", { number: keyAccounts.indexOf(account) + 1 })
-      : t("mobile.agent.runtime.accountApiKey");
-  }
-}
-
-function usesKey(account: ProviderAccountStatus): boolean {
-  return Boolean(account.usesApiKey) || account.id === CLAUDE_API_KEY_ACCOUNT_ID;
+    (account.id === CLAUDE_API_KEY_ACCOUNT_ID
+      ? t("mobile.agent.runtime.accountApiKey")
+      : t("mobile.agent.runtime.accountNumbered", { number: index + 1 }));
 }
 
 function sameEmail(first: ProviderAccountStatus, second: ProviderAccountStatus): boolean {
@@ -126,7 +99,6 @@ export function AgentRuntimeFields({
   title,
   accounts = [],
   accountId = "",
-  poolModels = [],
   onChange,
   onAccountChange,
   fastMode,
@@ -145,7 +117,6 @@ export function AgentRuntimeFields({
   title?: string;
   accounts?: readonly ProviderAccountStatus[];
   accountId?: string;
-  poolModels?: readonly AgentModelOption[];
   onChange: (value: Pick<UpdateAgentInput, "provider" | "model" | "reasoningEffort">) => void;
   onAccountChange?: (accountId: string) => void;
   fastMode?: AgentHostFieldsProps;
@@ -162,16 +133,7 @@ export function AgentRuntimeFields({
     enabled: available,
     retry: false,
   });
-  const customIds = useCustomEndpointIds(serverId, available);
-  const isCustom = (option: Pick<AgentModelOption, "provider" | "id">) => isCustomEndpointModel(option, customIds);
-  const customSelected = provider !== undefined && model !== undefined && isCustom({ provider, id: model });
-  const providerChoices = Array.from(
-    new Set(models.data?.filter((option) => !isCustom(option)).map((option) => option.provider)),
-  );
-  const hasCustomChoice =
-    customSelected || Boolean(models.data?.some((option) => option.listing !== "kept" && isCustom(option)));
-  const ownModels = accounts.find((account) => account.id === accountId)?.models ?? [];
-  const accountModels = poolModels.length ? [...ownModels, ...poolModels] : ownModels;
+  const accountModels = accounts.find((account) => account.id === accountId)?.models ?? [];
   const options = withAccountModels(models.data?.filter((option) => option.provider === provider) ?? [], accountModels);
   const selected = options.find((option) => option.id === model);
   const enabled = available && !saving && options.length > 0;
@@ -184,7 +146,6 @@ export function AgentRuntimeFields({
   const openModelPicker = useAgentModelPicker((state) => state.open);
   const chooseModel = (next: AgentModelOption) => {
     onChange({
-      ...(next.provider === provider ? {} : { provider: next.provider }),
       model: next.id,
       reasoningEffort:
         reasoningEffort && next.supportedReasoningEfforts.includes(reasoningEffort)
@@ -198,7 +159,7 @@ export function AgentRuntimeFields({
         <SettingsRow
           trailing={
             <SettingsPicker<string>
-              value={customSelected ? CUSTOM_PROVIDER_CHOICE : (provider ?? "")}
+              value={provider ?? ""}
               options={
                 foreignProvider !== undefined
                   ? [
@@ -209,7 +170,7 @@ export function AgentRuntimeFields({
                     ]
                   : [
                       ...(hostDefault ? [{ value: "", label: t("mobile.agent.runtime.hostDefault") }] : []),
-                      ...(!customSelected && !providerChoices.some((value) => value === provider) && showsModel
+                      ...(!models.data?.some((option) => option.provider === provider) && showsModel
                         ? [
                             {
                               value: provider ?? "",
@@ -217,10 +178,10 @@ export function AgentRuntimeFields({
                             },
                           ]
                         : []),
-                      ...providerChoices.map((value) => ({ value, label: agentProviderName(value) })),
-                      ...(hasCustomChoice
-                        ? [{ value: CUSTOM_PROVIDER_CHOICE, label: t("mobile.agent.runtime.customProvider") }]
-                        : []),
+                      ...Array.from(new Set(models.data?.map((option) => option.provider))).map((value) => ({
+                        value,
+                        label: agentProviderName(value),
+                      })),
                     ]
               }
               enabled={foreignProvider === undefined && available && !saving && Boolean(models.data?.length)}
@@ -231,19 +192,9 @@ export function AgentRuntimeFields({
                   onChange({ provider: undefined, model: undefined, reasoningEffort: undefined });
                   return;
                 }
-                const next = models.data?.find(
-                  (option) =>
-                    option.listing !== "kept" &&
-                    (value === CUSTOM_PROVIDER_CHOICE
-                      ? isCustom(option)
-                      : option.provider === value && !isCustom(option)),
-                );
+                const next = models.data?.find((option) => option.provider === value && option.listing !== "kept");
                 if (next)
-                  onChange({
-                    ...(next.provider === provider ? {} : { provider: next.provider }),
-                    model: next.id,
-                    reasoningEffort: next.defaultReasoningEffort,
-                  });
+                  onChange({ provider: next.provider, model: next.id, reasoningEffort: next.defaultReasoningEffort });
               }}
             />
           }
@@ -280,14 +231,7 @@ export function AgentRuntimeFields({
             value={shortLabel(selected?.name ?? model ?? t("mobile.agent.runtime.unavailable"))}
             onPress={() => {
               if (!provider) return;
-              openModelPicker({
-                serverId,
-                provider,
-                model,
-                accountModels: customSelected ? [] : accountModels,
-                shows: customSelected ? isCustom : (option) => option.provider === provider && !isCustom(option),
-                choose: chooseModel,
-              });
+              openModelPicker({ serverId, provider, model, accountModels, choose: chooseModel });
               router.push(modelPickerRoute);
             }}
           >
@@ -329,11 +273,9 @@ export function AgentRuntimeFields({
       </SettingsSection>
       {fastMode && showsModel && selected?.fastServiceTier ? <AgentSpeedField {...fastMode} model={selected} /> : null}
       {models.isError ? (
-        <RetryLine
-          message={t("mobile.agent.runtime.modelsFailed")}
-          retrying={models.isFetching}
-          onRetry={() => void models.refetch()}
-        />
+        <Button variant="ghost" onPress={() => void models.refetch()}>
+          <Button.Label>{t("mobile.agent.runtime.retryModels")}</Button.Label>
+        </Button>
       ) : available && models.isPending ? (
         <Typography.Paragraph>{t("mobile.agent.runtime.loadingModels")}</Typography.Paragraph>
       ) : available && showsModel && !options.length ? (

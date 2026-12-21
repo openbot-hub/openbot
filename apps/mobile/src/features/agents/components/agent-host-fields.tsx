@@ -2,7 +2,6 @@ import {
   AGENT_TASK_LIMIT_DEFAULT,
   AGENT_TASK_LIMIT_MAX,
   type AgentBuiltinMemorySettings,
-  type AgentEmailSendSettings,
   type AgentHostSettings,
   type AgentModelOption,
   type AgentNewChatSettings,
@@ -21,7 +20,7 @@ import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Typography } from "heroui-native";
 import { useRef, useState } from "react";
-import { View } from "react-native";
+import { Alert, View } from "react-native";
 import { useUniwind } from "uniwind";
 import { useAgentSteers } from "@/features/agents/model/use-agent-steers";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -35,8 +34,6 @@ import {
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { SaveError } from "@/shared/components/save-error";
 import { haptics } from "@/shared/lib/haptics";
-import { useSaveFailure } from "@/shared/lib/save-failure";
-import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
 
 type TaskLimitChoice = "default" | number;
@@ -65,16 +62,7 @@ export interface AgentHostFieldsProps {
 
 export function useAgentHostRecord<Settings extends object, Input extends Partial<Settings>>(
   { agent, server, available }: AgentHostFieldsProps,
-  part:
-    | "host"
-    | "task-limit"
-    | "new-chat"
-    | "plan-card"
-    | "email-send"
-    | "builtin-memory"
-    | "memory-source"
-    | "backup-models"
-    | "fast-mode",
+  part: "host" | "task-limit" | "new-chat" | "plan-card" | "builtin-memory" | "backup-models" | "fast-mode",
   load: (agentId: string, serverId: string) => Promise<Settings | null>,
   update: (input: Input & { agentId: string }, serverId: string) => Promise<Settings>,
   members = false,
@@ -83,7 +71,7 @@ export function useAgentHostRecord<Settings extends object, Input extends Partia
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
-  const { failure, fail, clear } = useSaveFailure();
+  const [error, setError] = useState<string | null>(null);
   const pending = useRef(false);
   const canRead = members || canAdministerServer(server?.role);
   const queryKey = queryKeys.agentRecord(queryScope, agent.serverId, agent.id, part);
@@ -99,7 +87,7 @@ export function useAgentHostRecord<Settings extends object, Input extends Partia
     if (pending.current) return false;
     pending.current = true;
     setSaving(true);
-    clear();
+    setError(null);
     await queryClient.cancelQueries({ queryKey, exact: true });
     queryClient.setQueryData<Settings | null>(queryKey, { ...current, ...input });
     try {
@@ -109,7 +97,8 @@ export function useAgentHostRecord<Settings extends object, Input extends Partia
       return true;
     } catch (cause) {
       queryClient.setQueryData<Settings | null>(queryKey, current);
-      fail(cause, errorMessage(cause, t("mobile.agent.host.failed")));
+      void haptics.notification("error");
+      setError(errorMessage(cause, t("mobile.agent.host.failed")));
       return false;
     } finally {
       pending.current = false;
@@ -122,11 +111,8 @@ export function useAgentHostRecord<Settings extends object, Input extends Partia
     current,
     enabled: available && !saving,
     failed: settings.isError,
-    loadError: settings.error,
-    retrying: settings.isFetching,
     retry: () => void settings.refetch(),
-    error: failure?.message ?? null,
-    errorCause: failure?.cause,
+    error,
     save,
   };
 }
@@ -141,10 +127,10 @@ function useAgentHostSettings(props: AgentHostFieldsProps) {
   );
 }
 
-function RowSaveError({ error, cause }: { error: string | null; cause: unknown }) {
+function RowSaveError({ error }: { error: string | null }) {
   return error ? (
     <View className="px-4 pb-3">
-      <SaveError error={error} cause={cause} />
+      <SaveError error={error} />
     </View>
   ) : null;
 }
@@ -152,7 +138,7 @@ function RowSaveError({ error, cause }: { error: string | null; cause: unknown }
 export function AgentHostPermissionFields(props: AgentHostFieldsProps) {
   const { t } = useText();
   const { theme } = useUniwind();
-  const { current, enabled, error, errorCause, save } = useAgentHostSettings(props);
+  const { current, enabled, error, save } = useAgentHostSettings(props);
   if (!current) return null;
   return (
     <>
@@ -178,7 +164,7 @@ export function AgentHostPermissionFields(props: AgentHostFieldsProps) {
           />
         </SettingsRow>
       </SettingsSection>
-      <SaveError error={error} cause={errorCause} />
+      <SaveError error={error} />
     </>
   );
 }
@@ -186,7 +172,7 @@ export function AgentHostPermissionFields(props: AgentHostFieldsProps) {
 export function AgentBusyMessageField(props: AgentHostFieldsProps) {
   const { t } = useText();
   const { theme } = useUniwind();
-  const { current, enabled, error, errorCause, save } = useAgentHostSettings(props);
+  const { current, enabled, error, save } = useAgentHostSettings(props);
   const steering = useAgentSteers(props.agent);
   if (!current) return null;
   const { agent } = props;
@@ -220,7 +206,7 @@ export function AgentBusyMessageField(props: AgentHostFieldsProps) {
       >
         <Typography.Paragraph>{t("mobile.agent.busyMessage.label")}</Typography.Paragraph>
       </SettingsRow>
-      <RowSaveError error={error} cause={errorCause} />
+      <RowSaveError error={error} />
     </SettingsGroupRow>
   );
 }
@@ -229,10 +215,12 @@ export function AgentTaskLimitField(props: AgentHostFieldsProps) {
   const { t, format } = useText();
   const { theme } = useUniwind();
   const workspace = useMobileWorkspaceActions();
-  const { current, enabled, error, errorCause, save } = useAgentHostRecord<
-    AgentTaskLimitSettings,
-    AgentTaskLimitSettings
-  >(props, "task-limit", workspace.loadAgentTaskLimit, workspace.updateAgentTaskLimit);
+  const { current, enabled, error, save } = useAgentHostRecord<AgentTaskLimitSettings, AgentTaskLimitSettings>(
+    props,
+    "task-limit",
+    workspace.loadAgentTaskLimit,
+    workspace.updateAgentTaskLimit,
+  );
   if (!current) return null;
   const { agent } = props;
 
@@ -267,7 +255,7 @@ export function AgentTaskLimitField(props: AgentHostFieldsProps) {
       >
         <Typography.Paragraph>{t("mobile.agent.taskLimit.label")}</Typography.Paragraph>
       </SettingsRow>
-      <RowSaveError error={error} cause={errorCause} />
+      <RowSaveError error={error} />
     </SettingsGroupRow>
   );
 }
@@ -276,7 +264,7 @@ export function AgentNewChatAllowedField(props: AgentHostFieldsProps) {
   const { t } = useText();
   const { theme } = useUniwind();
   const workspace = useMobileWorkspaceActions();
-  const { current, enabled, error, errorCause, save } = useAgentHostRecord<AgentNewChatSettings, AgentNewChatSettings>(
+  const { current, enabled, error, save } = useAgentHostRecord<AgentNewChatSettings, AgentNewChatSettings>(
     props,
     "new-chat",
     workspace.loadAgentNewChat,
@@ -294,7 +282,7 @@ export function AgentNewChatAllowedField(props: AgentHostFieldsProps) {
           onValueChange={(allowNewChat) => void save(current, { allowNewChat })}
         />
       </SettingsRow>
-      <RowSaveError error={error} cause={errorCause} />
+      <RowSaveError error={error} />
     </SettingsGroupRow>
   );
 }
@@ -303,10 +291,12 @@ export function AgentPlanCardField(props: AgentHostFieldsProps) {
   const { t } = useText();
   const { theme } = useUniwind();
   const workspace = useMobileWorkspaceActions();
-  const { current, enabled, error, errorCause, save } = useAgentHostRecord<
-    AgentPlanCardSettings,
-    AgentPlanCardSettings
-  >(props, "plan-card", workspace.loadAgentPlanCard, workspace.updateAgentPlanCard);
+  const { current, enabled, error, save } = useAgentHostRecord<AgentPlanCardSettings, AgentPlanCardSettings>(
+    props,
+    "plan-card",
+    workspace.loadAgentPlanCard,
+    workspace.updateAgentPlanCard,
+  );
   if (!current) return null;
   return (
     <SettingsGroupRow>
@@ -319,32 +309,7 @@ export function AgentPlanCardField(props: AgentHostFieldsProps) {
           onValueChange={(quickAcknowledgement) => void save(current, { quickAcknowledgement })}
         />
       </SettingsRow>
-      <RowSaveError error={error} cause={errorCause} />
-    </SettingsGroupRow>
-  );
-}
-
-export function AgentEmailSendField(props: AgentHostFieldsProps) {
-  const { t } = useText();
-  const { theme } = useUniwind();
-  const workspace = useMobileWorkspaceActions();
-  const { current, enabled, error, errorCause, save } = useAgentHostRecord<
-    AgentEmailSendSettings,
-    Pick<AgentEmailSendSettings, "sendWithoutAsking">
-  >(props, "email-send", workspace.loadAgentEmailSend, workspace.updateAgentEmailSend);
-  if (!current?.emailEnabled) return null;
-  return (
-    <SettingsGroupRow>
-      <SettingsRow description={t("mobile.agent.emailSend.footer")}>
-        <SettingsSwitch
-          value={current.sendWithoutAsking}
-          disabled={!enabled}
-          label={t("mobile.agent.emailSend.label")}
-          dark={theme === "dark"}
-          onValueChange={(sendWithoutAsking) => void save(current, { sendWithoutAsking })}
-        />
-      </SettingsRow>
-      <RowSaveError error={error} cause={errorCause} />
+      <RowSaveError error={error} />
     </SettingsGroupRow>
   );
 }
@@ -353,10 +318,12 @@ export function AgentBuiltinMemoryField(props: AgentHostFieldsProps) {
   const { t } = useText();
   const { theme } = useUniwind();
   const workspace = useMobileWorkspaceActions();
-  const { current, enabled, error, errorCause, save } = useAgentHostRecord<
-    AgentBuiltinMemorySettings,
-    AgentBuiltinMemorySettings
-  >(props, "builtin-memory", workspace.loadAgentBuiltinMemory, workspace.updateAgentBuiltinMemory);
+  const { current, enabled, error, save } = useAgentHostRecord<AgentBuiltinMemorySettings, AgentBuiltinMemorySettings>(
+    props,
+    "builtin-memory",
+    workspace.loadAgentBuiltinMemory,
+    workspace.updateAgentBuiltinMemory,
+  );
   if (!current) return null;
   return (
     <SettingsGroupRow>
@@ -369,7 +336,7 @@ export function AgentBuiltinMemoryField(props: AgentHostFieldsProps) {
           onValueChange={(memory) => void save(current, { memory })}
         />
       </SettingsRow>
-      <RowSaveError error={error} cause={errorCause} />
+      <RowSaveError error={error} />
     </SettingsGroupRow>
   );
 }
@@ -384,7 +351,7 @@ export function AgentSpeedField(props: AgentHostFieldsProps & { model: AgentMode
   const { t } = useText();
   const { theme } = useUniwind();
   const workspace = useMobileWorkspaceActions();
-  const { current, enabled, error, errorCause, save } = useAgentHostRecord<
+  const { current, enabled, error, save } = useAgentHostRecord<
     AgentSpeedSettings,
     Omit<UpdateAgentSpeedInput, "agentId">
   >(props, "fast-mode", workspace.loadAgentSpeed, workspace.updateAgentSpeed, true);
@@ -403,7 +370,7 @@ export function AgentSpeedField(props: AgentHostFieldsProps & { model: AgentMode
       void save(settings, { speed });
       return;
     }
-    showConfirmSheet(t("mobile.agent.fastMode.confirmTitle"), t("mobile.agent.fastMode.confirmBody"), [
+    Alert.alert(t("mobile.agent.fastMode.confirmTitle"), t("mobile.agent.fastMode.confirmBody"), [
       { text: t("common.cancel"), style: "cancel" },
       { text: t("mobile.agent.fastMode.confirm"), onPress: () => void save(settings, { speed }) },
     ]);
@@ -427,7 +394,7 @@ export function AgentSpeedField(props: AgentHostFieldsProps & { model: AgentMode
           <Typography.Paragraph>{t("mobile.agent.fastMode.speed")}</Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>
-      <SaveError error={error} cause={errorCause} />
+      <SaveError error={error} />
     </>
   );
 }

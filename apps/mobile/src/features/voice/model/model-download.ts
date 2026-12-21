@@ -1,6 +1,6 @@
 import type { SpeechModelFile } from "@openbot/contracts/speech-models";
-import { Directory, type DownloadProgress, File } from "expo-file-system";
-import { Platform } from "react-native";
+import { Directory, File } from "expo-file-system";
+import { fileSha256Hex } from "@/shared/lib/file-compat";
 import { create } from "zustand";
 import { speechNative } from "./speech-native";
 
@@ -10,10 +10,10 @@ async function transferFile(
   signal: AbortSignal,
   onBytesWritten: (bytesWritten: number) => void,
 ): Promise<void> {
-  const onProgress = ({ bytesWritten }: DownloadProgress) => onBytesWritten(Number(bytesWritten));
-  if (Platform.OS === "ios")
-    await File.createDownloadTask(url, destination, { sessionType: "background", signal, onProgress }).downloadAsync();
-  else await File.downloadFileAsync(url, destination, { idempotent: true, signal, onProgress });
+  // SDK 55 has no download progress or cancel signal; progress is reported when the file completes.
+  if (signal.aborted) throw new Error("aborted");
+  await File.downloadFileAsync(url, destination, { idempotent: true });
+  onBytesWritten(destination.size);
 }
 
 type ModelPhase = "unknown" | "missing" | "downloading" | "ready" | "error";
@@ -76,7 +76,7 @@ export function createModelDownload(options: {
         const missing: { item: SpeechModelFile; index: number; file: File }[] = [];
         for (const [index, item] of options.files.entries()) {
           const file = new File(directory, item.name);
-          if (file.exists && file.size === item.bytes && (await file.digest("SHA-256")) === item.sha256)
+          if (file.exists && file.size === item.bytes && (await fileSha256Hex(file)) === item.sha256)
             written[index] = item.bytes;
           else missing.push({ item, index, file });
         }
@@ -93,7 +93,7 @@ export function createModelDownload(options: {
         });
         for (const { item, index, file, partial, done } of transfers) {
           await done;
-          if ((await partial.digest("SHA-256")) !== item.sha256) {
+          if ((await fileSha256Hex(partial)) !== item.sha256) {
             partial.delete();
             useModel.setState({ phase: "error", failure: "verify" });
             return;

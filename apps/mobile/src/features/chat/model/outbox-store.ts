@@ -1,4 +1,3 @@
-import { sourceText } from "@openbot/i18n/source";
 import { MOBILE_ATTACHMENT_BYTES } from "@openbot/team-client/remote-peer";
 import { stoppedBeforeSend } from "@/features/workspace/model/connection-waits";
 import type { ChatAttachment } from "../components/use-chat-attachments";
@@ -29,8 +28,6 @@ export interface OutboxDelivery {
   progress: (completed: number) => void;
   fileProgress: (fraction: number) => void;
   beforeStore: (repeatSafe: boolean) => Promise<void>;
-  uploaded: readonly string[];
-  keepUploaded: (ids: readonly string[]) => void;
 }
 
 export type OutboxDeliveryResult = { messageId: string | null };
@@ -69,7 +66,6 @@ interface OutboxStoreOptions {
   deliver: OutboxDeliverer;
   describeError: (error: unknown) => string;
   reportFailure?: (error: unknown, message: OutboxMessage) => void;
-  discardUploads?: (message: OutboxMessage, ids: readonly string[]) => void;
   now?: () => number;
   randomId: () => string;
 }
@@ -88,12 +84,10 @@ export class OutboxStore {
   private readonly memoryFiles = new Map<string, ChatAttachment[]>();
   private readonly saving = new Map<string, Promise<void>>();
   private readonly uploads = new Map<string, OutboxUpload>();
-  private readonly keptUploads = new Map<string, readonly string[]>();
   private storing: ReadonlySet<string> = new Set();
   private readonly cancelRequests = new Set<string>();
   private readonly holds = new Set<string>();
   private readonly notSentAttempts = new Map<string, number>();
-  private readonly failedUploads = new Map<string, number>();
   private readonly notSentTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private editing: ReadonlySet<string> = new Set();
   private online: ReadonlySet<string> = new Set();
@@ -193,7 +187,7 @@ export class OutboxStore {
 
   add(
     target: OutboxTarget,
-    input: { text: string; replyToMessageId: string | null; files: readonly ChatAttachment[]; spoken?: boolean },
+    input: { text: string; replyToMessageId: string | null; files: readonly ChatAttachment[] },
     replaces: readonly string[] = [],
   ): OutboxMessage {
     const clientMessageId = this.options.randomId();
@@ -222,7 +216,6 @@ export class OutboxStore {
       error: null,
       returned: false,
       stopped: false,
-      ...(input.spoken ? { spoken: true as const } : {}),
     };
     this.memoryFiles.set(clientMessageId, files);
     this.messages = [...this.messages, message];
@@ -274,7 +267,6 @@ export class OutboxStore {
     const message = this.find(clientMessageId);
     if (message?.state !== "failed") return;
     this.clearNotSentRetry(clientMessageId);
-    this.failedUploads.delete(clientMessageId);
     if (!outboxRetrySafe(message, this.now())) {
       this.update(clientMessageId, { repeatSafe: false });
     } else {
@@ -342,10 +334,6 @@ export class OutboxStore {
     const message = this.find(clientMessageId);
     if (!message || !removable(message)) return null;
     this.clearNotSentRetry(clientMessageId);
-    this.failedUploads.delete(clientMessageId);
-    const kept = this.keptUploads.get(clientMessageId);
-    this.keptUploads.delete(clientMessageId);
-    if (kept) this.options.discardUploads?.(message, kept);
     this.messages = this.messages.filter((item) => item !== message);
     if (this.editing.has(clientMessageId))
       this.editing = new Set([...this.editing].filter((id) => id !== clientMessageId));
@@ -451,24 +439,12 @@ export class OutboxStore {
     const sending = this.update(clientMessageId, { state: "sending", error: null });
     if (!sending) return;
     this.cancelRequests.delete(clientMessageId);
-    if (sending.files.length)
-      this.setUpload(clientMessageId, {
-        completed: this.keptUploads.get(clientMessageId)?.length ?? 0,
-        current: 0,
-        cancelling: false,
-      });
-    const completedBefore = this.keptUploads.get(clientMessageId)?.length ?? 0;
+    if (sending.files.length) this.setUpload(clientMessageId, { completed: 0, current: 0, cancelling: false });
     let result: OutboxDeliveryResult;
     try {
       const files = await this.readFiles(sending);
-      const uploaded = this.keptUploads.get(clientMessageId) ?? [];
-      this.keptUploads.delete(clientMessageId);
       result = await this.options.deliver(sending, {
         files,
-        uploaded,
-        keepUploaded: (ids) => {
-          if (ids.length) this.keptUploads.set(clientMessageId, ids);
-        },
         cancelled: () => this.cancelRequests.has(clientMessageId),
         progress: (completed) => this.patchUpload(clientMessageId, { completed, current: 0 }),
         fileProgress: (current) => this.patchUpload(clientMessageId, { current }),
@@ -485,23 +461,14 @@ export class OutboxStore {
         },
       });
     } catch (error) {
-      const upload = this.uploads.get(clientMessageId);
-      const kept = this.keptUploads.get(clientMessageId)?.length ?? 0;
-      if (kept > completedBefore) this.failedUploads.delete(clientMessageId);
-      const lostPart = upload !== undefined && (upload.current > 0 || upload.completed > kept);
       this.finishUpload(clientMessageId);
-      this.fail(clientMessageId, error, lostPart);
+      this.fail(clientMessageId, error);
       return;
     }
     this.finishUpload(clientMessageId);
     this.notSentAttempts.delete(clientMessageId);
-    this.failedUploads.delete(clientMessageId);
     if (result.messageId !== null) {
-      this.update(clientMessageId, {
-        state: "sent",
-        messageId: result.messageId,
-        sentAt: new Date(this.now()).toISOString(),
-      });
+      this.update(clientMessageId, { state: "sent", messageId: result.messageId });
     } else {
       this.messages = this.messages.filter((message) => message.clientMessageId !== clientMessageId);
       this.publish();
@@ -511,7 +478,7 @@ export class OutboxStore {
     this.pump();
   }
 
-  private fail(clientMessageId: string, error: unknown, lostPart = false): void {
+  private fail(clientMessageId: string, error: unknown): void {
     const message = this.find(clientMessageId);
     if (!message) return;
     if (error instanceof ChatUploadCancelledError || this.cancelRequests.has(clientMessageId)) {
@@ -519,12 +486,8 @@ export class OutboxStore {
       this.update(clientMessageId, { state: "failed", error: null, returned: true });
     } else if (error instanceof OutboxRepeatUnsafeError || !outboxRetrySafe(message, this.now())) {
       this.update(clientMessageId, { state: "failed", repeatSafe: false, error: null });
-    } else if (fileUnavailable(error)) {
-      this.stopNotSent(clientMessageId, error, message);
     } else if (!this.online.has(message.target.serverId)) {
       this.update(clientMessageId, { state: "waiting", error: null });
-    } else if (lostPart && this.uploadTriesUsed(clientMessageId)) {
-      this.stopNotSent(clientMessageId, error, message);
     } else if (stoppedBeforeSend(error) && this.retryNotSentLater(clientMessageId)) {
       this.update(clientMessageId, { state: "waiting", error: null });
     } else {
@@ -534,19 +497,6 @@ export class OutboxStore {
     }
     void this.persist();
     this.pump();
-  }
-
-  private stopNotSent(clientMessageId: string, error: unknown, message: OutboxMessage): void {
-    this.notSentAttempts.delete(clientMessageId);
-    this.failedUploads.delete(clientMessageId);
-    this.options.reportFailure?.(error, message);
-    this.update(clientMessageId, { state: "failed", error: this.options.describeError(error), stopped: true });
-  }
-
-  private uploadTriesUsed(clientMessageId: string): boolean {
-    const failed = (this.failedUploads.get(clientMessageId) ?? 0) + 1;
-    this.failedUploads.set(clientMessageId, failed);
-    return failed >= UPLOAD_TRY_LIMIT;
   }
 
   private retryNotSentLater(clientMessageId: string): boolean {
@@ -604,14 +554,8 @@ const NOT_SENT_RETRY_FIRST_MS = 1_000;
 const NOT_SENT_RETRY_MAX_MS = 16_000;
 const NOT_SENT_RETRY_LIMIT = 6;
 
-const UPLOAD_TRY_LIMIT = 3;
-
 function notSentRetryDelay(attempt: number): number {
   return Math.min(NOT_SENT_RETRY_FIRST_MS * 2 ** attempt, NOT_SENT_RETRY_MAX_MS);
-}
-
-function fileUnavailable(error: unknown): boolean {
-  return error instanceof Error && error.message === sourceText("error.remote.attachmentChanged");
 }
 
 function removable(message: OutboxMessage): boolean {

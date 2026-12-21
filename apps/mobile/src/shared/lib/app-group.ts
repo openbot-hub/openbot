@@ -18,6 +18,6 @@ export function lockAppGroupFile(name: string): boolean {
   if (!file?.exists) return false;
   const value = JSON.parse(file.textSync());
   if (!isDynamicRecord(value) || value.locked === true) return false;
-  file.writeSync(JSON.stringify({ ...value, locked: true }));
+  file.write(JSON.stringify({ ...value, locked: true }));
   return true;
 }

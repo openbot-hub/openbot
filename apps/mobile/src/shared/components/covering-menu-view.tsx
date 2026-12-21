@@ -1,7 +1,7 @@
-import type { MenuComponentProps } from "@expo/ui/community/menu";
 import { type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { MenuView } from "@/shared/components/menu-view";
+import type { MenuComponentProps } from "./ui-menu/types";
 
 export function CoveringMenuView({
   children,

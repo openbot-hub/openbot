@@ -104,13 +104,13 @@ function persist(): void {
     const unsaved = supportLog.unsaved();
     if (rewrite || !file.exists || cacheLines + unsaved.length > SUPPORT_LOG_CACHE_LINES) {
       const entries = supportLog.entries();
-      file.writeSync(supportLogCacheText(redactionKey(), entries));
+      file.write(supportLogCacheText(redactionKey(), entries));
       cacheLines = entries.length;
       rewrite = false;
       const legacy = legacyCacheFile();
       if (legacy.exists) legacy.delete();
     } else if (unsaved.length > 0) {
-      file.writeSync(supportLogCacheLines(unsaved), { append: true });
+      file.write(supportLogCacheLines(unsaved), { append: true });
       cacheLines += unsaved.length;
     }
     supportLog.markSaved();

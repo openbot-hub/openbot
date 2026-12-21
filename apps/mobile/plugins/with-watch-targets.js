@@ -3,7 +3,8 @@ const withWidget = require("@bacons/apple-targets/build/with-widget").default;
 const { withPodTargetExtension } = require("@bacons/apple-targets/build/with-pod-target-extension");
 const { withXcodeProjectBetaBaseMod } = require("@bacons/apple-targets/build/with-bacons-xcode");
 
-const TARGETS = ["watch-complication", "watch"];
+// OPENBOT_SKIP_WATCH=1 leaves the watch targets out (the iOS 15 unsigned test build: their code needs iOS 16+/17+).
+const TARGETS = process.env.OPENBOT_SKIP_WATCH === "1" ? [] : ["watch-complication", "watch"];
 
 /** @type {import('expo/config-plugins').ConfigPlugin} */
 module.exports = (config) => {

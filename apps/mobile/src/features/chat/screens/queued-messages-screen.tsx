@@ -1,16 +1,15 @@
 import type { QueueDelivery } from "@openbot/contracts/ipc";
+import { StackActions } from "@react-navigation/native";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
-import { StackActions } from "expo-router/react-navigation";
 import { Button, Typography } from "heroui-native";
+import X from "lucide-react-native/icons/x";
 import { useMemo } from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
-import { RetryLine } from "@/shared/components/states/state-views";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { useText } from "@/shared/lib/text";
-import { X } from "@/shared/ui/icons";
 import { AwaitingRepliesSection } from "../components/awaiting-replies-section";
 import { type QueuedUpload, useQueuedChat } from "../context/queued-messages-context";
 import { queueRowsWithHeldEdit } from "../model/queue-edit-draft";
@@ -77,9 +76,16 @@ export function QueuedMessagesScreen() {
   return (
     <SettingsContent>
       {queue?.error ? (
-        <View className="px-4">
-          <RetryLine message={queue.error} onRetry={queue.refresh} retrying={queue.busy || queue.loading} />
-        </View>
+        <>
+          <Typography.Paragraph accessibilityRole="alert" className="px-4 text-danger-text">
+            {queue.error}
+          </Typography.Paragraph>
+          <SettingsSection>
+            <SettingsRow disclosure={false} disabled={queue.busy || queue.loading} onPress={() => queue.refresh()}>
+              <Typography>{t("common.tryAgain")}</Typography>
+            </SettingsRow>
+          </SettingsSection>
+        </>
       ) : null}
       <AwaitingRepliesSection
         rows={waiting}

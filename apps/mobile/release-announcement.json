@@ -1,10 +1,10 @@
 {
-  "version": "1.4.17",
+  "version": "1.4.14",
   "highlights": [
-    "OpenBot is on CarPlay: talk to your agents by voice, hear new channel messages and start workflows from the car (iOS 26.4+).",
-    "New Home Screen and Lock Screen widgets show who needs you, your agents, the newest replies and the next routines, plus an \"Ask your agent\" widget.",
-    "The chat camera is new, with a zoom dial, document scanning and Camera Control on iPhone 16 and newer.",
-    "Agents can read and log your Apple Health data, and the Dashboard is now in the app.",
-    "Connect Gmail, Drive, Docs, Sheets, Slides and Calendar from the Marketplace, with no Google Cloud setup."
+    "Hide a server from your server list. It stays hidden on all your devices.",
+    "Make a one-time routine: in \"When to run\", select \"Once\".",
+    "New option: use the full-screen camera, with zoom and all lenses.",
+    "Home has larger avatars and shorter rows, so you see more chats.",
+    "Better connection: the app connects again by itself after a network change, and sent messages no longer disappear."
   ]
 }

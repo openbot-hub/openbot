@@ -1,6 +1,24 @@
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import type { Href } from "expo-router";
 import { Typography } from "heroui-native";
+import type { LucideIcon } from "lucide-react-native";
+import CalendarClock from "lucide-react-native/icons/calendar-clock";
+import ChartArea from "lucide-react-native/icons/chart-area";
+import Check from "lucide-react-native/icons/check";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import Folder from "lucide-react-native/icons/folder";
+import GalleryVerticalEnd from "lucide-react-native/icons/gallery-vertical-end";
+import ListChecks from "lucide-react-native/icons/list-checks";
+import Monitor from "lucide-react-native/icons/monitor";
+import Pin from "lucide-react-native/icons/pin";
+import PinOff from "lucide-react-native/icons/pin-off";
+import Plus from "lucide-react-native/icons/plus";
+import Settings from "lucide-react-native/icons/settings";
+import Sparkles from "lucide-react-native/icons/sparkles";
+import Store from "lucide-react-native/icons/store";
+import UsersRound from "lucide-react-native/icons/users-round";
+import Waypoints from "lucide-react-native/icons/waypoints";
 import {
   Fragment,
   memo,
@@ -12,7 +30,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Pressable, ScrollView, View, type ViewStyle } from "react-native";
+import { Alert, Pressable, ScrollView, View, type ViewStyle } from "react-native";
 import Animated, {
   cubicBezier,
   Easing,
@@ -50,31 +68,9 @@ import { haptics } from "@/shared/lib/haptics";
 import { refreshMobileFeatures, useMobileFeature } from "@/shared/lib/mobile-features";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
-import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
-import {
-  CalendarClock,
-  ChartArea,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Folder,
-  GalleryVerticalEnd,
-  LayoutDashboard,
-  ListChecks,
-  Monitor,
-  type OpenBotIcon,
-  Pin,
-  PinOff,
-  Plus,
-  Settings,
-  Sparkles,
-  Store,
-  UsersRound,
-  Waypoints,
-} from "@/shared/ui/icons";
 import { SERVER_AVATAR_CORNER_RATIO } from "../model/server-logo";
 import { DrawerCredits } from "./drawer-credits";
 import { DrawerHeaderBlur } from "./drawer-header-blur";
@@ -251,7 +247,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
 
   function confirmExit(server: MobileServer, exit: ServerExit) {
     const text = EXIT_TEXT[exit];
-    showConfirmSheet(t(text.title, { name: server.name }), t(text.body), [
+    Alert.alert(t(text.title, { name: server.name }), t(text.body), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t(text.action),
@@ -268,6 +264,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
       await (exit === "leave" ? onLeave : exit === "remove" ? onRemove : onDelete)(server.id);
       void haptics.notification("success");
     } catch (error) {
+      void haptics.notification("error");
       const text = currentText();
       showFailureAlert(
         error,
@@ -287,6 +284,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
       await onSetHidden(server.id, visibility === "hide");
       void haptics.notification("success");
     } catch (error) {
+      void haptics.notification("error");
       const text = currentText();
       showFailureAlert(
         error,
@@ -499,7 +497,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
                         transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
                       }}
                     >
-                      <ChevronDown color={mutedColor} size={20} />
+                      <ChevronDown color={mutedColor} size={20} strokeWidth={2.4} />
                     </Animated.View>
                   </View>
                   {subtitle ? (
@@ -523,7 +521,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
                 systemName="checkmark"
                 onPress={stopEditing}
               >
-                <Check color={mutedColor} size={18} />
+                <Check color={mutedColor} size={18} strokeWidth={2} />
               </ServerDrawerIconButton>
             ) : activeServer ? (
               <ServerDrawerIconButton
@@ -532,7 +530,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
                 systemName="gearshape"
                 onPress={() => onNavigate({ pathname: "/server-settings", params: { serverId: activeServer.id } })}
               >
-                <Settings color={mutedColor} size={18} />
+                <Settings color={mutedColor} size={18} strokeWidth={1.8} />
               </ServerDrawerIconButton>
             ) : null}
           </View>
@@ -589,7 +587,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
                     borderRadius: SERVER_AVATAR_SIZE * SERVER_AVATAR_CORNER_RATIO,
                   }}
                 >
-                  <Plus color={mutedColor} size={20} />
+                  <Plus color={mutedColor} size={20} strokeWidth={2} />
                 </View>
                 <Typography.Paragraph className="font-medium" numberOfLines={1} style={typeScale.rowTitle}>
                   {showsPlans ? t("mobile.server.drawer.add") : t("mobile.server.drawer.join")}
@@ -617,7 +615,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
                       borderRadius: SERVER_AVATAR_SIZE * SERVER_AVATAR_CORNER_RATIO,
                     }}
                   >
-                    <Folder color={mutedColor} size={20} />
+                    <Folder color={mutedColor} size={20} strokeWidth={2} />
                   </View>
                   <Typography.Paragraph
                     className="min-w-0 shrink font-medium"
@@ -637,7 +635,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
                       transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
                     }}
                   >
-                    <ChevronDown color={mutedColor} size={18} />
+                    <ChevronDown color={mutedColor} size={18} strokeWidth={2.4} />
                   </Animated.View>
                 </Pressable>
                 <ServerListCollapse open={showsHidden} reducedMotion={reducedMotion}>
@@ -663,7 +661,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
       </View>
 
       <View className="mr-6 pt-2">
-        <DrawerCredits server={activeServer ?? null} open={open} onNavigate={onNavigate} />
+        <DrawerCredits serverId={activeServer?.id ?? null} open={open} onNavigate={onNavigate} />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${displayName}, ${session.user.email}`}
@@ -688,7 +686,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
               {session.user.email}
             </Typography.Paragraph>
           </View>
-          <ChevronRight color={mutedColor} size={18} style={MIRROR_IN_RTL} />
+          <ChevronRight color={mutedColor} size={18} strokeWidth={2} style={MIRROR_IN_RTL} />
         </Pressable>
       </View>
     </>
@@ -696,7 +694,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
 });
 
 interface DrawerTool {
-  icon: OpenBotIcon;
+  icon: LucideIcon;
   label: string;
   value?: string | null;
   accentValue?: boolean;
@@ -729,6 +727,15 @@ function DrawerServerTools({
   const remoteDesktop = useMobileWorkspaceSelector((current) =>
     serverRowState(current, serverId, (checks) => checks.canControlComputer(serverId)),
   );
+  const library = useMobileWorkspaceSelector((current) =>
+    serverRowState(current, serverId, (checks) => checks.canReadServerStorage(serverId)),
+  );
+  const providers = useMobileWorkspaceSelector((current) =>
+    serverRowState(current, serverId, (checks) => checks.canManageProviders(serverId)),
+  );
+  const tasksRow = useMobileWorkspaceSelector((current) =>
+    serverRowState(current, serverId, (checks) => checks.canUseTasks(serverId)),
+  );
   const workflowsRow = useMobileWorkspaceSelector((current) =>
     serverRowState(current, serverId, (checks) => checks.canUseWorkflows(serverId)),
   );
@@ -737,7 +744,6 @@ function DrawerServerTools({
       tasks: { pathname: "/server-tasks", params: { serverId } },
       routines: { pathname: "/server-routines", params: { serverId } },
       workflows: { pathname: "/server-workflows", params: { serverId } },
-      dashboard: { pathname: "/server-dashboard", params: { serverId } },
       marketplace: { pathname: "/server-marketplace", params: { serverId } },
       usage: { pathname: "/server-usage", params: { serverId } },
       library: { pathname: "/server-library", params: { serverId } },
@@ -748,12 +754,16 @@ function DrawerServerTools({
     [serverId],
   );
   const tools: Record<DrawerToolId, DrawerTool | null> = {
-    tasks: {
-      icon: ListChecks,
-      label: t("mobile.app.route.threads"),
-      value: values.tasks?.value,
-      accentValue: values.tasks?.needsYou,
-    },
+    tasks: values.tasks
+      ? {
+          icon: ListChecks,
+          label: t("mobile.app.route.threads"),
+          value: values.tasks.value,
+          accentValue: values.tasks.needsYou,
+        }
+      : tasksRow === "disabled"
+        ? { icon: ListChecks, label: t("mobile.app.route.threads"), disabled: true }
+        : null,
     routines: { icon: CalendarClock, label: t("mobile.app.route.schedule"), value: values.nextRoutine },
     workflows: workflows.supported
       ? {
@@ -765,11 +775,16 @@ function DrawerServerTools({
       : workflowsRow === "disabled"
         ? { icon: Waypoints, label: t("mobile.app.route.workflows"), disabled: true }
         : null,
-    dashboard: { icon: LayoutDashboard, label: t("mobile.app.route.dashboard") },
     marketplace: { icon: Store, label: t("mobile.app.route.marketplace") },
     usage: { icon: ChartArea, label: t("mobile.app.route.usage"), value: values.usage },
-    library: { icon: GalleryVerticalEnd, label: t("mobile.app.route.library") },
-    providers: { icon: Sparkles, label: t("mobile.server.route.providers") },
+    library:
+      library === "hidden"
+        ? null
+        : { icon: GalleryVerticalEnd, label: t("mobile.app.route.library"), disabled: library === "disabled" },
+    providers:
+      providers === "hidden"
+        ? null
+        : { icon: Sparkles, label: t("mobile.server.route.providers"), disabled: providers === "disabled" },
     remoteDesktop:
       remoteDesktop === "hidden"
         ? null
@@ -915,7 +930,7 @@ function DrawerEditRow({
   onMove,
   onPinnedChange,
 }: {
-  icon: OpenBotIcon;
+  icon: LucideIcon;
   label: string;
   pinned: boolean;
   canMoveUp: boolean;
@@ -941,7 +956,7 @@ function DrawerEditRow({
         className="min-w-0 flex-1 flex-row items-center gap-3"
         style={{ opacity: pinned ? 1 : UNPINNED_OPACITY }}
       >
-        <Icon color={String(secondary)} size={20} />
+        <Icon color={String(secondary)} size={20} strokeWidth={1.8} />
         <Typography.Paragraph className="min-w-0 flex-1" numberOfLines={1} style={typeScale.rowTitle}>
           {label}
         </Typography.Paragraph>
@@ -962,10 +977,10 @@ function DrawerEditRow({
         }}
       >
         {pinned ? (
-          <Pin color={String(foreground)} fill={String(foreground)} size={18} />
+          <Pin color={String(foreground)} fill={String(foreground)} size={18} strokeWidth={1.8} />
         ) : (
           <View style={{ opacity: UNPINNED_OPACITY }}>
-            <PinOff color={String(foreground)} size={18} />
+            <PinOff color={String(foreground)} size={18} strokeWidth={1.8} />
           </View>
         )}
       </Pressable>
@@ -1025,7 +1040,7 @@ function DrawerDivider() {
 }
 
 interface DrawerRowProps {
-  icon: OpenBotIcon;
+  icon: LucideIcon;
   label: string;
   value?: string | null;
   accentValue?: boolean;
@@ -1075,7 +1090,7 @@ const DrawerRow = memo(function DrawerRow({
       delayLongPress={longPressDelay}
       onLongPress={onLongPress}
     >
-      <Icon color={String(secondary)} size={20} />
+      <Icon color={String(secondary)} size={20} strokeWidth={1.8} />
       <Typography.Paragraph className="min-w-0 flex-1" numberOfLines={1} style={typeScale.rowTitle}>
         {label}
       </Typography.Paragraph>

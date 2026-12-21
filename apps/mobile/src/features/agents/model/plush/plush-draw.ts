@@ -8,7 +8,7 @@ import {
   type SkImage,
   Skia,
   type SkPaint,
-  type SkPathBuilder,
+  type SkPath,
   type SkPicture,
   type SkPictureRecorder,
   StrokeCap,
@@ -49,7 +49,7 @@ interface PlushDrawKit {
   target: SkHostRect;
   bandRect: { rect: SkHostRect; rx: number; ry: number };
   matrix: number[];
-  path: SkPathBuilder;
+  path: SkPath;
   recorder: SkPictureRecorder;
   bounds: SkHostRect;
 }
@@ -92,7 +92,7 @@ function makeDrawKit(): PlushDrawKit {
     target: Skia.XYWHRect(0, 0, 0, 0),
     bandRect: { rect: Skia.XYWHRect(0, 0, 0, 0), rx: 0, ry: 0 },
     matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1],
-    path: Skia.PathBuilder.Make(),
+    path: Skia.Path.Make(),
     recorder: Skia.PictureRecorder(),
     bounds: Skia.XYWHRect(0, 0, 0, 0),
   };
@@ -209,7 +209,7 @@ function drawEye(canvas: SkCanvas, kit: PlushDrawKit, eye: PlushEye, art: PlushA
         .reset()
         .moveTo(-w / 2, 0)
         .quadTo(0, w * CLOSED_EYE_BEND, w / 2, 0)
-        .build(),
+        ,
       line,
     );
     canvas.restore();
@@ -283,7 +283,7 @@ export function drawPlush(canvas: SkCanvas, frame: PlushFrame, art: PlushArt, si
         .lineTo(z.x + z.half, z.y - z.half)
         .lineTo(z.x - z.half, z.y + z.half)
         .lineTo(z.x + z.half, z.y + z.half)
-        .build();
+        ;
       canvas.drawPath(path, stroke);
     }
   }

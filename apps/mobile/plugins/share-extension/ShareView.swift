@@ -21,9 +21,9 @@ final class ShareModel: ObservableObject {
   @Published var expanded: Set<String>
   let directory: ShareDirectory
   let content: ShareContent
-  let lastChoice: ShareDirectory.Choice?
+  let lastAgent: ShareDirectory.Agent?
   let avatars: [String: UIImage]
-  var onSend: (ShareDirectory.Choice) -> Void = { _ in }
+  var onSend: (ShareDirectory.Agent) -> Void = { _ in }
   var onCancel: () -> Void = {}
   var onOpenApp: () -> Void = {}
 
@@ -31,20 +31,20 @@ final class ShareModel: ObservableObject {
     directory: ShareDirectory,
     content: ShareContent,
     selected: String?,
-    lastChoice: ShareDirectory.Choice?,
+    lastAgent: ShareDirectory.Agent?,
     avatars: [String: Data]
   ) {
     self.directory = directory
     self.content = content
     self.selected = selected
-    self.lastChoice = lastChoice
+    self.lastAgent = lastAgent
     self.avatars = avatars.compactMapValues { UIImage(data: $0) }
-    let selectedServer = directory.choices.first { $0.id == selected }?.serverId
+    let selectedServer = directory.agents.first { $0.conversationId == selected }?.serverId
     expanded = Set([directory.servers.first?.id, selectedServer].compactMap { $0 })
   }
 
-  var selectedChoice: ShareDirectory.Choice? {
-    directory.choices.first { $0.id == selected }
+  var selectedAgent: ShareDirectory.Agent? {
+    directory.agents.first { $0.conversationId == selected }
   }
 
   /// The text of the message: the user's words, then the shared text.
@@ -55,7 +55,7 @@ final class ShareModel: ObservableObject {
   }
 
   var canSend: Bool {
-    selectedChoice != nil && text.count <= ShareContent.maxTextLength
+    selectedAgent != nil && text.count <= ShareContent.maxTextLength
   }
 
   func avatar(of agent: ShareDirectory.Agent) -> UIImage? {
@@ -72,7 +72,7 @@ struct ShareView: View {
   private var accent: Color { Color(hex: directory.accent) ?? Color.accentColor }
 
   var body: some View {
-    NavigationStack {
+    NavigationView {
       Group {
         if model.phase == .choosing {
           chooser
@@ -83,19 +83,22 @@ struct ShareView: View {
       .tint(accent)
       .navigationTitle(directory.t("mobile.app.route.share"))
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        if model.phase == .choosing {
-          ToolbarItem(placement: .cancellationAction) {
+      // navigationBarItems instead of toolbar: the toolbar builder is ambiguous on the iOS 15 SDK.
+      .navigationBarItems(
+        leading: Group {
+          if model.phase == .choosing {
             Button(directory.t("common.cancel"), action: model.onCancel)
           }
-          ToolbarItem(placement: .confirmationAction) {
+        },
+        trailing: Group {
+          if model.phase == .choosing {
             Button(directory.t("mobile.share.extension.send")) {
-              if let choice = model.selectedChoice { model.onSend(choice) }
+              if let agent = model.selectedAgent { model.onSend(agent) }
             }
             .disabled(!model.canSend)
           }
         }
-      }
+      )
     }
   }
 
@@ -108,37 +111,36 @@ struct ShareView: View {
         ForEach(model.content.files.indices, id: \.self) { index in
           Label(model.content.files[index].name, systemImage: "doc").lineLimit(1)
         }
-        TextField(directory.t("mobile.share.extension.message"), text: $model.message, axis: .vertical)
-          .lineLimit(1...5)
+        TextField(directory.t("mobile.share.extension.message"), text: $model.message)
       } header: {
         Text(directory.t("mobile.share.content"))
       } footer: {
         Text(directory.t("mobile.share.extension.footer"))
       }
-      if let last = model.lastChoice {
+      if let last = model.lastAgent {
         Section(directory.t("mobile.share.lastUsed")) {
-          choiceRow(last)
+          agentRow(last)
         }
       }
       ForEach(directory.servers, id: \.id) { server in
-        let choices = directory.choices.filter {
-          $0.serverId == server.id && $0.id != model.lastChoice?.id
+        let agents = directory.agents.filter {
+          $0.serverId == server.id && $0.conversationId != model.lastAgent?.conversationId
         }
         // One server needs no fold.
         let open = directory.servers.count == 1 || model.expanded.contains(server.id)
         Section {
           if open {
-            if choices.isEmpty {
+            if agents.isEmpty {
               Text(directory.t("mobile.share.noAgents")).foregroundStyle(.secondary)
             } else {
-              ForEach(choices) { choiceRow($0) }
+              ForEach(agents) { agentRow($0) }
             }
           }
         } header: {
           if directory.servers.count == 1 {
             Text(server.name)
           } else {
-            serverHeader(server, count: choices.count, open: open)
+            serverHeader(server, count: agents.count, open: open)
           }
         }
       }
@@ -166,35 +168,29 @@ struct ShareView: View {
     .accessibilityAddTraits(.isHeader)
   }
 
-  private func choiceRow(_ choice: ShareDirectory.Choice) -> some View {
+  private func agentRow(_ agent: ShareDirectory.Agent) -> some View {
     Button {
-      model.selected = choice.id
+      model.selected = agent.conversationId
     } label: {
       HStack(spacing: 12) {
-        avatar(choice).frame(width: 36, height: 36).clipShape(Circle()).accessibilityHidden(true)
+        avatar(agent).frame(width: 36, height: 36).clipShape(Circle()).accessibilityHidden(true)
         // A list button gives its label the tint; the name keeps the text color.
-        Text(choice.name).foregroundStyle(Color.primary).lineLimit(1)
+        Text(agent.name).foregroundStyle(Color.primary).lineLimit(1)
         Spacer()
-        if model.selected == choice.id {
+        if model.selected == agent.conversationId {
           Image(systemName: "checkmark").foregroundStyle(accent).accessibilityHidden(true)
         }
       }
     }
-    .accessibilityAddTraits(model.selected == choice.id ? .isSelected : [])
+    .accessibilityAddTraits(model.selected == agent.conversationId ? .isSelected : [])
   }
 
   @ViewBuilder
-  private func avatar(_ choice: ShareDirectory.Choice) -> some View {
-    if case let .agent(agent) = choice, let image = model.avatar(of: agent) {
+  private func avatar(_ agent: ShareDirectory.Agent) -> some View {
+    if let image = model.avatar(of: agent) {
       Image(uiImage: image).resizable().scaledToFill()
-    } else if case .channel = choice {
-      Image(systemName: "number")
-        .font(.headline)
-        .foregroundStyle(.white)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(accent)
     } else {
-      Text(String(choice.name.prefix(1)).uppercased())
+      Text(String(agent.name.prefix(1)).uppercased())
         .font(.headline)
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

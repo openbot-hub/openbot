@@ -1,13 +1,10 @@
 import type { MobileWorkspaceActions, MobileWorkspaceState } from "../workspace/model/workspace-types";
 import { attachmentSizeBucket } from "./events";
 import { mobileAnalytics } from "./mobile-analytics";
-import { beginServerOpen } from "./server-open";
 
 export function trackWorkspaceActions(
   workspace: MobileWorkspaceActions,
-  state: () => Pick<MobileWorkspaceState, "agents" | "pinnedAgentIds" | "servers"> & {
-    activeServerId: string | null;
-  },
+  state: () => Pick<MobileWorkspaceState, "agents" | "pinnedAgentIds">,
 ): MobileWorkspaceActions {
   const run = mobileAnalytics.operation.bind(mobileAnalytics);
   const agentProperties = (id: string) => {
@@ -25,7 +22,7 @@ export function trackWorkspaceActions(
       run("agent_action", { action: "delete", ...agentProperties(id) }, () => workspace.deleteAgent(id, serverId)),
     duplicateAgent: (id) =>
       run("agent_action", { action: "duplicate", ...agentProperties(id) }, () => workspace.duplicateAgent(id)),
-    sendMessage: (id, text, attachments = [], reply = null, server, clientMessageId, spoken) =>
+    sendMessage: (id, text, attachments = [], reply = null, server, clientMessageId) =>
       run(
         "message_send",
         {
@@ -35,7 +32,7 @@ export function trackWorkspaceActions(
           attachment_count: attachments.length,
           is_reply: reply !== null,
         },
-        () => workspace.sendMessage(id, text, attachments, reply, server, clientMessageId, spoken),
+        () => workspace.sendMessage(id, text, attachments, reply, server, clientMessageId),
       ),
     respondToPrompt: (id, input) =>
       run("agent_input_action", { kind: "prompt", decision: "answered" }, () => workspace.respondToPrompt(id, input)),
@@ -82,9 +79,6 @@ export function trackWorkspaceActions(
     removeServer: (id) =>
       run("team_action", { action: "server_removed", server_kind: "remote" }, () => workspace.removeServer(id)),
     selectServer: (id) => {
-      const { servers, activeServerId } = state();
-      const server = servers.find((candidate) => candidate.id === id);
-      if (server && activeServerId !== null && activeServerId !== id) beginServerOpen(server);
       workspace.selectServer(id);
       mobileAnalytics.track("team_action", { action: "server_selected", server_kind: "remote", result: "succeeded" });
     },

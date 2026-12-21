@@ -1,10 +1,9 @@
-import { useVerticalBarEdgeIOS } from "expo-status-bar";
 import { Platform, useWindowDimensions } from "react-native";
-import { isIOS } from "@/shared/lib/platform";
 
+// The iOS vertical bar edge needs expo-status-bar APIs that SDK 55 does not ship. It is an iOS 26 feature,
+// so it is never shown on iOS 15.
 export function useVerticalBarShown(): boolean {
-  const edge = useVerticalBarEdgeIOS();
-  return isIOS && edge !== null;
+  return false;
 }
 
 export function useDuoWindow(): boolean {

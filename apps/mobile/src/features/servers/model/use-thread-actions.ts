@@ -3,6 +3,7 @@ import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { Alert } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import {
@@ -12,7 +13,6 @@ import {
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import type { MenuAction } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
-import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
 
 type ControlAction = "stop" | "close" | "reopen";
@@ -55,6 +55,7 @@ export function useThreadActions(serverId: string, onDeleted?: (task: AgentTask,
       await run();
       return true;
     } catch (cause) {
+      void haptics.notification("error");
       const text = currentText();
       const title = text.t(error);
       showFailureAlert(cause, "team", title, text.errorMessage(cause, title));
@@ -90,10 +91,7 @@ export function useThreadActions(serverId: string, onDeleted?: (task: AgentTask,
           id: control,
           title: t(CONTROL_TEXT[control].label),
           image: CONTROL_TEXT[control].icon,
-          attributes: {
-            disabled: busy || (control === "close" && task.liveMeeting === true),
-            destructive: control === "stop",
-          },
+          attributes: { disabled: busy, destructive: control === "stop" },
         },
         ...(editable
           ? [
@@ -112,7 +110,7 @@ export function useThreadActions(serverId: string, onDeleted?: (task: AgentTask,
                     id: "delete",
                     title: t("mobile.chat.threads.delete.action"),
                     image: "trash",
-                    attributes: { disabled: busy || threadBusy(task) || task.liveMeeting === true, destructive: true },
+                    attributes: { disabled: busy || threadBusy(task), destructive: true },
                   },
                 ],
               } satisfies MenuAction,
@@ -125,19 +123,19 @@ export function useThreadActions(serverId: string, onDeleted?: (task: AgentTask,
 
   const run = useCallback(
     (task: AgentTask, id: string) => {
-      if (!isThreadAction(id) || (task.liveMeeting && (id === "close" || id === "delete"))) return;
+      if (!isThreadAction(id)) return;
       if (id === "rename") {
         router.push({ pathname: "/thread-rename", params: { serverId, agentId: task.agentId, taskId: task.id } });
         return;
       }
+      void haptics.impact("light");
       if (id === "delete") {
-        showConfirmSheet(t("mobile.chat.threads.delete.title"), t("mobile.chat.threads.delete.body"), [
+        Alert.alert(t("mobile.chat.threads.delete.title"), t("mobile.chat.threads.delete.body"), [
           { text: t("common.cancel"), style: "cancel" },
           { text: t("mobile.chat.threads.delete.action"), style: "destructive", onPress: () => void remove(task) },
         ]);
         return;
       }
-      void haptics.impact("light");
       void track(task, CONTROL_TEXT[id].error, () =>
         controlAgentTask(id, { agentId: task.agentId, taskId: task.id }, serverId),
       );

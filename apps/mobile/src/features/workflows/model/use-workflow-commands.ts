@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { Alert } from "react-native";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
@@ -20,10 +20,9 @@ export function useWorkflowCommands(serverId: string) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.workflow(queryScope, serverId, workflowId) });
       return result;
     } catch (error) {
+      void haptics.notification("error");
       const text = currentText();
-      showFailureAlert(
-        error,
-        "routine",
+      Alert.alert(
         text.t("mobile.workflow.alert.runFailedTitle"),
         text.errorMessage(error, text.t("mobile.workflow.alert.runFailedBody")),
       );
@@ -37,10 +36,9 @@ export function useWorkflowCommands(serverId: string) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.workflowList(queryScope, serverId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.workflow(queryScope, serverId, workflowId) });
     } catch (error) {
+      void haptics.notification("error");
       const text = currentText();
-      showFailureAlert(
-        error,
-        "routine",
+      Alert.alert(
         text.t(paused ? "mobile.workflow.pause.failed" : "mobile.workflow.resume.failed"),
         text.errorMessage(error, text.t("mobile.workflow.alert.tryAgain")),
       );

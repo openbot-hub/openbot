@@ -24,11 +24,6 @@ export function stackDepth(slot: number, position: number, count: number) {
   return depth < 0 ? depth + count : depth;
 }
 
-export function stackCardHoldsPicture(depth: number, count: number) {
-  "worklet";
-  return depth < LAYERS.length + 1 || depth > count - 2;
-}
-
 export function frontSlot(position: number, count: number) {
   "worklet";
   const slot = Math.round(position) % count;

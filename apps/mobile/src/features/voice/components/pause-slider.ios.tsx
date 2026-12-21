@@ -1,5 +1,4 @@
-import { Host } from "@expo/ui";
-import { Slider } from "@expo/ui/swift-ui";
+import { Host, Slider } from "@expo/ui/swift-ui";
 import { accessibilityLabel, disabled as disabledModifier, tint } from "@expo/ui/swift-ui/modifiers";
 import { useRef } from "react";
 import { useCSSVariable, useUniwind } from "uniwind";

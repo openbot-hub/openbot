@@ -3,13 +3,11 @@ import { Typography } from "heroui-native";
 import { useEffect, useRef, useState } from "react";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
 import { showsOnline } from "@/features/workspace/model/server-status";
-import { SaveError } from "@/shared/components/save-error";
 import { SheetCloseAction } from "@/shared/components/sheet-close-action";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { haptics } from "@/shared/lib/haptics";
-import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 import { useDiscardGuard } from "@/shared/lib/use-discard-guard";
 
@@ -29,7 +27,7 @@ export function SectionFormScreen() {
   const [name, setName] = useState(initialName);
   const [saving, setSaving] = useState(false);
   const [finished, setFinished] = useState(false);
-  const { failure, fail, clear } = useSaveFailure();
+  const [error, setError] = useState<string | null>(null);
   const pending = useRef(false);
   const dirty = name.trim() !== initialName;
   const available =
@@ -46,7 +44,7 @@ export function SectionFormScreen() {
     if (!available || !valid || !dirty || pending.current || finished) return;
     pending.current = true;
     setSaving(true);
-    clear();
+    setError(null);
     try {
       await mutateSidebarLayout(
         serverId,
@@ -62,7 +60,8 @@ export function SectionFormScreen() {
       void haptics.notification("success");
       setFinished(true);
     } catch (cause) {
-      fail(cause, errorMessage(cause, t("mobile.agent.sectionForm.saveFailed")));
+      void haptics.notification("error");
+      setError(errorMessage(cause, t("mobile.agent.sectionForm.saveFailed")));
       pending.current = false;
       setSaving(false);
     }
@@ -104,7 +103,7 @@ export function SectionFormScreen() {
       {!available ? (
         <Typography.Paragraph className="text-muted">{t("mobile.agent.sectionForm.unavailable")}</Typography.Paragraph>
       ) : null}
-      <SaveError failure={failure} />
+      {error ? <Typography.Paragraph className="text-danger-text">{error}</Typography.Paragraph> : null}
     </SheetScrollView>
   );
 }

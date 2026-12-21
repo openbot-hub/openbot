@@ -1,8 +1,4 @@
-import { requireOptionalNativeModule } from "expo";
 import type { AgentLiveActivityLoader } from "./agent-live-activity.types";
 
-export const agentLiveActivity: AgentLiveActivityLoader = () => {
-  if (!requireOptionalNativeModule("ExpoWidgets")) return null;
-  const widgets: typeof import("./agent-live-activity-widgets.ios") = require("./agent-live-activity-widgets.ios");
-  return widgets.agentLiveActivity();
-};
+// Live Activities need ActivityKit (iOS 16.1+), so they are unavailable on the iOS 15 target.
+export const agentLiveActivity: AgentLiveActivityLoader = () => null;

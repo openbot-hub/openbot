@@ -74,14 +74,14 @@ async function loadPhoto(url: string) {
 
 function eyePath(points: string) {
   const values = points.split(" ").map(Number);
-  const path = Skia.PathBuilder.Make();
+  const path = Skia.Path.Make();
   for (let index = 0; index + 1 < values.length; index += 2) {
     const x = values[index] ?? 0;
     const y = values[index + 1] ?? 0;
     if (index === 0) path.moveTo(x, y);
     else path.lineTo(x, y);
   }
-  return path.build();
+  return path;
 }
 
 function drawLogo(canvas: SkCanvas, x: number, y: number, colors: ProfileShareColors): void {
@@ -114,9 +114,9 @@ async function drawHeader(
   const cy = PAD + AVATAR / 2;
   canvas.save();
   canvas.clipPath(
-    Skia.PathBuilder.Make()
+    Skia.Path.Make()
       .addCircle(cx, cy, AVATAR / 2)
-      .build(),
+      ,
     ClipOp.Intersect,
     true,
   );
@@ -244,6 +244,6 @@ export async function renderProfileShareImage(
   surface.flush();
   const file = new File(Paths.cache, currentText().t("mobile.settings.profile.share.fileName"));
   if (file.exists) file.delete();
-  file.writeSync(surface.makeImageSnapshot().encodeToBytes(ImageFormat.PNG));
+  file.write(surface.makeImageSnapshot().encodeToBytes(ImageFormat.PNG));
   return file;
 }

@@ -4,10 +4,8 @@ import { Typography } from "heroui-native";
 import { Pressable, View, type ViewStyle } from "react-native";
 import {
   lowestPlanLimitsFirst,
-  mostLeftAccountPerProvider,
   planLimitListedWindowLabel,
   planLimitName,
-  planLimitUnavailableText,
   planLimitWindowLabel,
 } from "@/features/servers/model/plan-limits";
 import { haptics } from "@/shared/lib/haptics";
@@ -43,11 +41,10 @@ export function PlanLimitsHeaderButton({
 }) {
   const { t } = useText();
   const lowest = lowestPlanLimitsFirst(rows);
-  const shown = mostLeftAccountPerProvider(rows).slice(0, 2);
-  const more = isAndroid ? rows.length - shown.length : 0;
+  const shown = lowest.slice(0, 2);
+  const more = lowest.length - shown.length;
   const summary = lowest
     .map((row) => {
-      if (row.unavailable) return `${planLimitName(row, accounts, t)} ${planLimitUnavailableText(row.unavailable, t)}`;
       const window = lowestListedWindow(row);
       return `${planLimitName(row, accounts, t)} ${t("mobile.server.planLimits.windowLeft", {
         window: window ? planLimitListedWindowLabel(window, t) : planLimitWindowLabel(null, t),

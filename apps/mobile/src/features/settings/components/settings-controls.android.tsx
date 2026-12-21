@@ -1,10 +1,8 @@
 import { Typography } from "heroui-native";
-import { useState } from "react";
-import { View } from "react-native";
+import ChevronsUpDown from "lucide-react-native/icons/chevrons-up-down";
+import { Switch, View } from "react-native";
 import { useCSSVariable } from "uniwind";
-import { AppSwitch } from "@/shared/components/app-switch";
 import { MenuView } from "@/shared/components/menu-view";
-import { ChevronsUpDown } from "@/shared/ui/icons";
 import type { SettingsPickerProps, SettingsSwitchProps } from "./settings-controls.types";
 
 export function SettingsPicker<T extends string | number>({
@@ -13,13 +11,11 @@ export function SettingsPicker<T extends string | number>({
   enabled,
   dark,
   label,
-  fullWidth = false,
   onChange,
 }: SettingsPickerProps<T>) {
   const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
   const selected = options.find((option) => option.value === value);
-  const [rowWidth, setRowWidth] = useState(0);
-  const menu = (
+  return (
     <MenuView
       colorScheme={dark ? "dark" : "light"}
       actions={options.map((option) => ({
@@ -39,27 +35,30 @@ export function SettingsPicker<T extends string | number>({
         accessibilityLabel={label}
         accessibilityValue={{ text: selected?.label }}
         accessibilityState={{ disabled: !enabled }}
-        className={`flex-row items-center gap-1 ${fullWidth ? "py-1" : "min-h-11 max-w-56"}`}
-        style={{ opacity: enabled ? 1 : 0.45, width: fullWidth && rowWidth > 0 ? rowWidth : undefined }}
+        className="min-h-11 max-w-56 flex-row items-center gap-1"
+        style={{ opacity: enabled ? 1 : 0.45 }}
       >
-        <Typography.Paragraph
-          className={`min-w-0 shrink text-grouped-secondary ${fullWidth ? "flex-1" : ""}`}
-          numberOfLines={fullWidth ? 3 : 1}
-        >
+        <Typography.Paragraph className="min-w-0 shrink text-grouped-secondary" numberOfLines={1}>
           {selected?.label}
         </Typography.Paragraph>
-        <ChevronsUpDown color={muted} size={16} />
+        <ChevronsUpDown color={muted} size={16} strokeWidth={1.75} />
       </View>
     </MenuView>
-  );
-  if (!fullWidth) return menu;
-  return (
-    <View className="w-full" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
-      {menu}
-    </View>
   );
 }
 
 export function SettingsSwitch({ value, disabled, label, onValueChange }: SettingsSwitchProps) {
-  return <AppSwitch label={label} value={value} disabled={disabled} onValueChange={onValueChange} />;
+  const accent = String(useCSSVariable("--openbot-accent"));
+  return (
+    <View className="min-w-0 flex-1 flex-row items-center gap-3">
+      <Typography.Paragraph className="min-w-0 flex-1">{label}</Typography.Paragraph>
+      <Switch
+        accessibilityLabel={label}
+        value={value}
+        disabled={disabled}
+        trackColor={{ true: accent }}
+        onValueChange={onValueChange}
+      />
+    </View>
+  );
 }

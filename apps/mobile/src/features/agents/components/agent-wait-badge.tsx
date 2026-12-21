@@ -1,20 +1,22 @@
 import type { MobileTextKey, MobileTranslate } from "@openbot/i18n/mobile";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
+import type { LucideIcon } from "lucide-react-native";
+import MessageCircleQuestionMark from "lucide-react-native/icons/message-circle-question-mark";
+import MousePointer2 from "lucide-react-native/icons/mouse-pointer-2";
+import ShieldCheck from "lucide-react-native/icons/shield-check";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { useAvatarHole } from "@/features/agents/components/avatar-cutout";
-import { FeltCount, FeltSurface } from "@/features/agents/components/felt-surface";
 import type { MobileAgentWaitReason } from "@/features/workspace/model/agent-activity";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
-import { MessageCircleQuestionMark, MousePointer2, type OpenBotIcon, ShieldCheck } from "@/shared/ui/icons";
 
 const WAIT_ICON = {
   question: MessageCircleQuestionMark,
   approval: ShieldCheck,
   takeover: MousePointer2,
-} as const satisfies Record<MobileAgentWaitReason, OpenBotIcon>;
+} as const satisfies Record<MobileAgentWaitReason, LucideIcon>;
 
 const WAIT_RING = 3;
 
@@ -35,29 +37,21 @@ export function agentListStateLabel(
   label: string,
   waitReason: MobileAgentWaitReason | undefined,
   unreadCount: number,
-  unreadInThreads = false,
+  unreadThreads: boolean,
 ): string {
   if (waitReason) return t("mobile.agent.list.withState", { label, state: t(AGENT_WAIT_STATE[waitReason]) });
-  if (unreadCount > 0) {
-    const state = t(unreadInThreads ? "mobile.agent.list.unreadThreads" : "mobile.agent.list.unread", {
-      count: unreadCount,
+  if (unreadCount > 0 || unreadThreads)
+    return t("mobile.agent.list.withState", {
+      label,
+      state:
+        unreadCount > 0 ? t("mobile.agent.list.unread", { count: unreadCount }) : t("mobile.agent.list.unreadThreads"),
     });
-    return t("mobile.agent.list.withState", { label, state });
-  }
   return label;
 }
 
-export function AgentWaitBadge({
-  reason,
-  size = 20,
-  ringColor,
-}: {
-  reason: MobileAgentWaitReason;
-  size?: number;
-  ringColor?: string;
-}) {
+export function AgentWaitBadge({ reason, size = 20 }: { reason: MobileAgentWaitReason; size?: number }) {
   const [background] = useThemeColor(["background"]);
-  const [warning, cream] = useCSSVariable(["--openbot-felt-amber-bottom", "--openbot-felt-cream"]);
+  const [warning] = useCSSVariable(["--openbot-warning"]);
   const Icon = WAIT_ICON[reason];
   const reportHole = useAvatarHole();
   return (
@@ -69,15 +63,14 @@ export function AgentWaitBadge({
         right: -1 - WAIT_RING,
         bottom: -1 - WAIT_RING,
         padding: WAIT_RING,
-        backgroundColor: reportHole ? "transparent" : (ringColor ?? background),
+        backgroundColor: reportHole ? "transparent" : background,
       }}
     >
       <View
         className="items-center justify-center rounded-full"
         style={{ width: size - 4, height: size - 4, backgroundColor: String(warning) }}
       >
-        <FeltSurface tone="amber" />
-        <Icon color={String(cream)} size={Math.round(size * 0.58)} />
+        <Icon color={String(background)} size={Math.round(size * 0.58)} strokeWidth={2.4} />
       </View>
     </View>
   );
@@ -92,7 +85,7 @@ export function AgentWaitChip({ reason }: { reason: MobileAgentWaitReason }) {
       className="flex-row items-center gap-1 rounded-full py-0.5 pr-2 pl-1.5"
       style={{ backgroundColor: String(warningSoft) }}
     >
-      <Icon color={String(warning)} size={13} strokeWidth={1.75} />
+      <Icon color={String(warning)} size={13} strokeWidth={2.8} />
       <Typography.Paragraph
         className="font-bold"
         style={[typeScale.small, { color: String(warning) }]}
@@ -105,7 +98,9 @@ export function AgentWaitChip({ reason }: { reason: MobileAgentWaitReason }) {
 }
 
 export function AgentWaitingGroupHeader({ count }: { count: number }) {
-  const { t } = useText();
+  const { t, format } = useText();
+  const [background] = useThemeColor(["background"]);
+  const [warning] = useCSSVariable(["--openbot-warning"]);
   return (
     <View
       accessible
@@ -116,13 +111,20 @@ export function AgentWaitingGroupHeader({ count }: { count: number }) {
       <Typography.Paragraph className="font-medium text-muted" style={typeScale.caption}>
         {t("mobile.agent.list.waiting.title")}
       </Typography.Paragraph>
-      <FeltCount tone="amber" count={count} />
+      <View
+        className="h-5 min-w-5 items-center justify-center rounded-full px-1.5"
+        style={{ backgroundColor: String(warning) }}
+      >
+        <Typography.Paragraph className="font-semibold" style={[typeScale.small, { color: String(background) }]}>
+          {format.number(count)}
+        </Typography.Paragraph>
+      </View>
     </View>
   );
 }
 
 export function AgentUnreadGroupHeader({ count }: { count: number }) {
-  const { t } = useText();
+  const { t, format } = useText();
   return (
     <View
       accessible
@@ -133,7 +135,11 @@ export function AgentUnreadGroupHeader({ count }: { count: number }) {
       <Typography.Paragraph className="font-medium text-muted" style={typeScale.caption}>
         {t("mobile.agent.list.unreadGroup.title")}
       </Typography.Paragraph>
-      <FeltCount tone="plum" count={count} />
+      <View className="h-5 min-w-5 items-center justify-center rounded-full bg-default px-1.5">
+        <Typography.Paragraph className="font-semibold text-muted" style={typeScale.small}>
+          {format.number(count)}
+        </Typography.Paragraph>
+      </View>
     </View>
   );
 }

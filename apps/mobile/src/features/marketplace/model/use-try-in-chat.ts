@@ -1,5 +1,5 @@
+import { StackActions } from "@react-navigation/native";
 import { useNavigation } from "expo-router";
-import { StackActions } from "expo-router/react-navigation";
 import { useEffect, useRef } from "react";
 import { requestComposerFocus, requestComposerText } from "@/features/chat/model/composer-requests";
 import { haptics } from "@/shared/lib/haptics";

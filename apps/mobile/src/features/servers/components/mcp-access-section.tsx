@@ -3,7 +3,6 @@ import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import { useMemo } from "react";
-import { View } from "react-native";
 import { useUniwind } from "uniwind";
 import {
   mcpAccessAllows,
@@ -13,11 +12,9 @@ import {
   withRoleLevel,
 } from "@/features/servers/model/use-mcp-access";
 import { useServerRoles } from "@/features/servers/model/use-server-roles";
-import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { SettingsNote, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
-import { SaveError } from "@/shared/components/save-error";
-import { RetryLine } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 
@@ -46,15 +43,7 @@ export function McpAccessSection({
   if (!access.available) return null;
   if (!entry)
     return snapshot.isError ? (
-      <SettingsSection title={t("mobile.server.mcp.access.title")}>
-        <SettingsRow disclosure={false}>
-          <RetryLine
-            message={errorMessage(snapshot.error, t("mobile.server.mcp.access.loadFailed"))}
-            retrying={snapshot.isFetching}
-            onRetry={() => void snapshot.refetch()}
-          />
-        </SettingsRow>
-      </SettingsSection>
+      <SettingsNote>{errorMessage(snapshot.error, t("mobile.server.mcp.access.loadFailed"))}</SettingsNote>
     ) : null;
 
   const have = agents.filter((agent) => mcpAccessAllows(entry, agent.id)).length;
@@ -76,62 +65,62 @@ export function McpAccessSection({
   };
 
   return (
-    <View className="gap-2">
-      <SettingsSection title={t("mobile.server.mcp.access.title")} footer={t("mobile.server.mcp.access.hint")}>
-        <SettingsRow
-          value={agentsSummary}
-          disabled={action.isPending}
-          onPress={() =>
-            router.push({ pathname: "/server-settings/mcp-server-agents", params: { serverId, mcpServerId } })
-          }
-        >
-          <Typography.Paragraph>{t("mobile.server.mcp.access.agents")}</Typography.Paragraph>
-        </SettingsRow>
-        <SettingsRow
-          disclosure={false}
-          trailing={
-            <SettingsPicker
-              value={entry.everyone}
-              options={options("none")}
-              enabled={!action.isPending}
-              dark={theme === "dark"}
-              label={t("mobile.server.mcp.access.level", { role: t("mobile.server.roles.everyone"), name })}
-              onChange={(next) => setLevel(entry.everyone, next)}
-            />
-          }
-        >
-          <Typography.Paragraph numberOfLines={1}>{t("mobile.server.roles.everyone")}</Typography.Paragraph>
-        </SettingsRow>
-        {roles.map((role) => {
-          const level = mcpRoleLevel(entry, role.id);
-          return (
-            <SettingsRow
-              key={role.id}
-              disclosure={false}
-              supportingText={
-                level === entry.everyone && level !== "none" ? t("mobile.server.mcp.access.fromEveryone") : undefined
-              }
-              trailing={
-                <SettingsPicker
-                  value={level}
-                  options={options(entry.everyone)}
-                  enabled={!action.isPending}
-                  dark={theme === "dark"}
-                  label={t("mobile.server.mcp.access.level", { role: role.name, name })}
-                  onChange={(next) => setLevel(level, next, role.id)}
-                />
-              }
-            >
-              <Typography.Paragraph numberOfLines={1}>{role.name}</Typography.Paragraph>
-            </SettingsRow>
-          );
-        })}
-      </SettingsSection>
-      <SaveError
-        error={action.error ? errorMessage(action.error, t("mobile.server.mcp.saveFailed")) : null}
-        cause={action.error}
-        className="px-4"
-      />
-    </View>
+    <SettingsSection
+      title={t("mobile.server.mcp.access.title")}
+      footer={
+        action.error
+          ? errorMessage(action.error, t("mobile.server.mcp.saveFailed"))
+          : t("mobile.server.mcp.access.hint")
+      }
+    >
+      <SettingsRow
+        value={agentsSummary}
+        disabled={action.isPending}
+        onPress={() =>
+          router.push({ pathname: "/server-settings/mcp-server-agents", params: { serverId, mcpServerId } })
+        }
+      >
+        <Typography.Paragraph>{t("mobile.server.mcp.access.agents")}</Typography.Paragraph>
+      </SettingsRow>
+      <SettingsRow
+        disclosure={false}
+        trailing={
+          <SettingsPicker
+            value={entry.everyone}
+            options={options("none")}
+            enabled={!action.isPending}
+            dark={theme === "dark"}
+            label={t("mobile.server.mcp.access.level", { role: t("mobile.server.roles.everyone"), name })}
+            onChange={(next) => setLevel(entry.everyone, next)}
+          />
+        }
+      >
+        <Typography.Paragraph numberOfLines={1}>{t("mobile.server.roles.everyone")}</Typography.Paragraph>
+      </SettingsRow>
+      {roles.map((role) => {
+        const level = mcpRoleLevel(entry, role.id);
+        return (
+          <SettingsRow
+            key={role.id}
+            disclosure={false}
+            supportingText={
+              level === entry.everyone && level !== "none" ? t("mobile.server.mcp.access.fromEveryone") : undefined
+            }
+            trailing={
+              <SettingsPicker
+                value={level}
+                options={options(entry.everyone)}
+                enabled={!action.isPending}
+                dark={theme === "dark"}
+                label={t("mobile.server.mcp.access.level", { role: role.name, name })}
+                onChange={(next) => setLevel(level, next, role.id)}
+              />
+            }
+          >
+            <Typography.Paragraph numberOfLines={1}>{role.name}</Typography.Paragraph>
+          </SettingsRow>
+        );
+      })}
+    </SettingsSection>
   );
 }

@@ -7,13 +7,12 @@ import {
 } from "@openbot/contracts/ipc";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Button, Typography } from "heroui-native";
+import Plus from "lucide-react-native/icons/plus";
 import { useMemo, useRef, useState } from "react";
-import { View } from "react-native";
+import { Alert, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { HUE_LABELS } from "@/features/agents/components/agent-appearance-picker";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
-import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { TrailingValue } from "@/features/servers/components/trailing-value";
 import {
   type BrowserProfileStack,
@@ -30,14 +29,11 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
-import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
-import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
 import { useDiscardGuard } from "@/shared/lib/use-discard-guard";
-import { Plus } from "@/shared/ui/icons";
 
 export function ServerBrowserProfileScreen() {
   const { t, errorMessage } = useText();
@@ -64,14 +60,13 @@ export function ServerBrowserProfileScreen() {
   const [draftHue, setDraftHue] = useState<AvatarHue | undefined>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [errorCause, setErrorCause] = useState<unknown>();
   const locked = useRef(false);
   const leaving = useRef(false);
   const name = draftName ?? profile?.name ?? "";
   const trimmed = name.trim();
   const dirty = draftName !== undefined && trimmed !== (profile?.name ?? "");
 
-  useDiscardGuard(dirty, { leaving: () => leaving.current });
+  useDiscardGuard(dirty, { leaving: () => leaving.current, warn: true });
 
   async function perform(operation: () => Promise<void>): Promise<boolean> {
     if (locked.current) return false;
@@ -84,7 +79,6 @@ export function ServerBrowserProfileScreen() {
       return true;
     } catch (cause) {
       void haptics.notification("error");
-      setErrorCause(cause);
       setError(errorMessage(cause, t("mobile.server.browserProfiles.saveFailed")));
       return false;
     } finally {
@@ -93,29 +87,18 @@ export function ServerBrowserProfileScreen() {
     }
   }
 
-  if (!profiles.available)
-    return (
-      <ServerUnavailablePage
-        serverId={serverId}
-        cause={profiles.unavailable}
-        message={profiles.unavailable === "permission" ? t("mobile.server.browserProfiles.unavailable") : undefined}
-      />
-    );
-  if (!profiles.profiles || (profileId && !profile))
+  if (!profiles.available || !profiles.profiles || (profileId && !profile))
     return (
       <SettingsContent>
-        {!profiles.profiles && profiles.query.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.browserProfiles.loadFailed")}
-            error={profiles.query.error}
-            retrying={profiles.query.isFetching}
-            onRetry={() => void profiles.query.refetch()}
-          />
-        ) : (
-          <SettingsNote>
-            {!profiles.profiles ? t("mobile.server.browserProfiles.loading") : t("mobile.server.browserProfiles.gone")}
-          </SettingsNote>
-        )}
+        <SettingsNote>
+          {!profiles.available
+            ? t("mobile.server.browserProfiles.unavailable")
+            : profiles.query.isError
+              ? errorMessage(profiles.query.error, t("mobile.server.browserProfiles.loadFailed"))
+              : !profiles.profiles
+                ? t("mobile.server.browserProfiles.loading")
+                : t("mobile.server.browserProfiles.gone")}
+        </SettingsNote>
       </SettingsContent>
     );
 
@@ -152,7 +135,7 @@ export function ServerBrowserProfileScreen() {
   }
 
   function clear(current: BrowserProfileSummary): void {
-    showConfirmSheet(
+    Alert.alert(
       t("mobile.server.browserProfiles.clearTitle", { name: current.name }),
       t("mobile.server.browserProfiles.clearBody"),
       [
@@ -169,7 +152,7 @@ export function ServerBrowserProfileScreen() {
   function remove(current: BrowserProfileSummary): void {
     const names = agents.filter((agent) => current.agentIds.includes(agent.id)).map((agent) => agent.name);
     const body = t("mobile.server.browserProfiles.deleteBody");
-    showConfirmSheet(
+    Alert.alert(
       t("mobile.server.browserProfiles.deleteTitle", { name: current.name }),
       names.length
         ? `${body}\n\n${t("mobile.server.browserProfiles.deleteAgents", { agents: names.join(", ") })}`
@@ -224,7 +207,11 @@ export function ServerBrowserProfileScreen() {
         label={profile ? undefined : t("mobile.server.browserProfiles.addConfirm")}
         onSave={save}
       />
-      <SaveError error={error} cause={errorCause} className="-mt-4 px-4" />
+      {error ? (
+        <Typography.Paragraph accessibilityRole="alert" type="body-xs" className="-mt-4 px-4 text-danger-text">
+          {error}
+        </Typography.Paragraph>
+      ) : null}
       <SettingsSection
         title={t("mobile.server.browserProfiles.color")}
         footer={!profile && assignTo ? t("mobile.server.browserProfiles.newForAgentHint") : undefined}
@@ -315,7 +302,7 @@ export function ServerBrowserProfileScreen() {
               disabled={pending}
               leading={
                 <View className="size-8 items-center justify-center">
-                  <Plus size={18} color={accent} />
+                  <Plus size={18} color={accent} strokeWidth={2} />
                 </View>
               }
               onPress={() => openBrowserProfileAgentsPage(stack, serverId, profile.id)}
