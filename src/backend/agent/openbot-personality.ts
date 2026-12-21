@@ -83,7 +83,7 @@ export const CHANNEL_LANGUAGE_RULE =
   "Write each line for people in this channel in their message language, not the language of OpenBot notes, tool results, or other members. If channel or agent instructions name a language, use it.";
 
 const WAKE_LANGUAGE_LINE =
-  "Write each line for the user in the language that your current task names, else the language that your instructions name, else the user's chat language.";
+  "Write each line for the user in the language that the routine task names for this run, else your instructions' reply language, else the user's chat language.";
 
 export function backgroundTaskLanguageReminder(channel: boolean): string {
   return [
