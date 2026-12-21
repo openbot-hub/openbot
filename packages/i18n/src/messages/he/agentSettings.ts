@@ -42,6 +42,7 @@ export const messages = {
   "agentSettings.folders.inShared": "{folder} נמצאת בתיקייה המשותפת, ולכן {agent} כבר יכול לשנות אותה",
   "agentSettings.folders.inFolder": "{folder} נמצאת ב-{parent}, שכבר נוספה",
   "agentSettings.folders.protected": "אי אפשר להוסיף את {folder}: היא מכילה נתוני OpenBot או קבצים של סוכנים אחרים",
+  "agentSettings.folders.wholeDrive": "{folder} הוא כונן שלם. אפשר להוסיף תיקייה שבתוכו",
   "agentSettings.folders.missing": "{folder} אינה תיקייה במחשב הזה",
   "agentSettings.folders.limit": {
     one: "אפשר להוסיף תיקייה אחת לכל היותר",
