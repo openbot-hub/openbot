@@ -77,6 +77,7 @@ import {
   TEAM_AGENT_CREATE_MODEL_CAPABILITY,
   TEAM_WEB_CLIENT_PROTOCOL,
 } from "@openbot/contracts/team-protocol/current";
+import { EMAIL_CAPABILITY } from "@openbot/contracts/team-protocol/email-v1";
 import { EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/events-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
@@ -152,6 +153,7 @@ import {
   SIDEBAR_FOLDER_PINS_CAPABILITY,
   SIDEBAR_PINS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
+import { SIGN_IN_RELAY_RETURN_CAPABILITY } from "@openbot/contracts/team-protocol/sign-in-relay-return-v1";
 import { SIGN_IN_RELAY_CAPABILITY } from "@openbot/contracts/team-protocol/sign-in-relay-v1";
 import { SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import { SKILLS_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/skills-admin-v1";
@@ -252,6 +254,7 @@ import {
   retainLocationAlwaysAllowed,
 } from "@/features/chat/model/location-always-allowed";
 import { deleteServerSideQuestions } from "@/features/chat/model/side-questions";
+import { publishEmailEvent } from "@/features/email/model/email-events";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
 import { AppBadgeSync } from "@/features/push-notifications/app-badge-sync";
 import { NotificationAvatarSync } from "@/features/push-notifications/notification-avatar-sync";
@@ -2322,6 +2325,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         publishLiveVoiceEvent(serverId, event);
         return;
       }
+      publishEmailEvent(serverId, event);
       applyLiveActivityEvent(serverId, event);
       liveState.update("approvalRequests", (current) => {
         const previous = current[serverId] ?? [];
@@ -3672,11 +3676,13 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           servers.some((server) => server.id === serverId && online(server)) &&
           hasCapability(capabilities, serverId, HOSTED_SITES_CAPABILITY),
         canDeleteHostedSites: (serverId) => administers(serverId, HOSTED_SITES_CAPABILITY),
+        canManageEmail: (serverId) => administers(serverId, EMAIL_CAPABILITY),
         canManageProviders: (serverId) => administers(serverId, PROVIDERS_ADMIN_CAPABILITY),
         canManageOpenBotMcp: (serverId) => administers(serverId, OPENBOT_MCP_CAPABILITY),
         canManageMcpServers: managesMcp,
         canRelayMcpSignIn: (serverId) =>
           managesMcp(serverId) && hasCapability(capabilities, serverId, SIGN_IN_RELAY_CAPABILITY),
+        canReturnMcpSignInToApp: (serverId) => hasCapability(capabilities, serverId, SIGN_IN_RELAY_RETURN_CAPABILITY),
         macAppsUnavailable: (serverId) => hasCapability(capabilities, serverId, MAC_APPS_LIMIT_CAPABILITY),
         hostLoadsPluginCatalog: (serverId) => hasCapability(capabilities, serverId, PLUGIN_CATALOG_CAPABILITY),
         hostSupportsOutlookMcp: (serverId) => hasCapability(capabilities, serverId, OUTLOOK_MCP_CAPABILITY),
