@@ -10,7 +10,13 @@ import type { AgentEvent, ClientAgentSummary } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { SIGNAL_PROTOCOL_VERSION } from "@openbot/contracts/signal-protocol/messages";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import { TEAM_PROTOCOL_V2_CHANNELS } from "@openbot/contracts/team-protocol/webrtc-framing";
+import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
+import { readTeamHostCompatibility, TEAM_WEB_CLIENT_PROTOCOL } from "@openbot/contracts/team-protocol/current";
+import {
+  decodeTeamProtocolV2RpcFrame,
+  TEAM_PROTOCOL_V2_CHANNELS,
+} from "@openbot/contracts/team-protocol/webrtc-framing";
+import { listAgentTasks, listAgentThreadBranches, type TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import { plugin, type ServerWebSocket } from "bun";
 import { Effect } from "effect";
 import { RTCPeerConnection as LibDataChannelPeerConnection } from "node-datachannel/polyfill";
@@ -30,6 +36,7 @@ const STEP_DEADLINE_MS = 30_000;
 const OWNER = { username: "owner-user", password: "owner-password-123" };
 const REPLY_CHUNKS = 60;
 const STUN_PLACEHOLDER = [{ urls: "stun:127.0.0.1:9" }];
+const LOCAL_ICE = { bindAddress: "127.0.0.1" };
 
 delete process.env.ELECTRON_RENDERER_URL;
 
@@ -73,15 +80,30 @@ plugin({
 const secureStore = new Map<string, string>();
 const nativeWebRtc = { registerGlobalsCalls: 0 };
 let phoneConnection: PhoneConnection | undefined;
+let candidateBeforeAnswer = false;
 
 class PhoneConnection extends LibDataChannelPeerConnection {
+  constructor(configuration: RTCConfiguration) {
+    super({ ...configuration, ...LOCAL_ICE });
+  }
+
   failed = false;
+  stats: "live" | "missing" | "stalled" = "live";
   readonly firstCandidate = new Promise<void>((resolveCandidate) => {
     this.addEventListener("icecandidate", () => resolveCandidate(), { once: true });
   });
 
   override get connectionState() {
     return this.failed ? "failed" : super.connectionState;
+  }
+
+  override async getStats() {
+    if (this.stats === "missing") return new Map();
+    if (this.stats === "stalled")
+      return new Map([
+        ["pair", { type: "candidate-pair", state: "succeeded", nominated: true, bytesSent: 0, bytesReceived: 0 }],
+      ]);
+    return super.getStats();
   }
 
   override async setLocalDescription(description: RTCSessionDescriptionInit) {
@@ -235,6 +257,7 @@ const counts = {
   hostDisconnects: 0,
   offers: 0,
   earlyCandidates: 0,
+  earlyHostCandidates: 0,
   candidates: 0,
   sessionEnds: 0,
 };
@@ -281,7 +304,7 @@ let makeHostPeer: (peerId: string) => HostPeer = () => {
 
 class HostLink {
   readonly peerId = `host-peer-${counts.hostPeers + 1}`;
-  readonly connection = new LibDataChannelPeerConnection({ iceServers: [] });
+  readonly connection = new LibDataChannelPeerConnection({ iceServers: [], ...LOCAL_ICE });
   readonly channels = new Map<Channel, RTCDataChannel>();
   readonly queued: { channel: Channel; data: string | ArrayBuffer }[] = [];
   socket: ServerWebSocket<SocketData>;
@@ -289,6 +312,11 @@ class HostLink {
   ready = false;
   open = false;
   closed = false;
+  sentCandidates = 0;
+  answered = false;
+  acceptedCandidates = 0;
+  holdPath: string | null = null;
+  held: string[] = [];
 
   constructor(
     socket: ServerWebSocket<SocketData>,
@@ -301,6 +329,8 @@ class HostLink {
     this.connection.onicecandidate = (event) => {
       const candidate = event.candidate;
       if (!candidate?.candidate || this.closed) return;
+      this.sentCandidates++;
+      if (!this.answered) counts.earlyHostCandidates++;
       this.signal({
         type: "ice-candidate",
         version: SIGNAL_PROTOCOL_VERSION,
@@ -310,6 +340,7 @@ class HostLink {
         sdpMid: candidate.sdpMid ?? null,
         sdpMLineIndex: candidate.sdpMLineIndex ?? null,
       });
+      changed();
     };
     this.connection.ondatachannel = (event) => {
       const channel = event.channel;
@@ -333,6 +364,18 @@ class HostLink {
   }
 
   receivedOffer = false;
+  private signalChain = Promise.resolve();
+
+  receiveSignal(message: SignalStandInMessage): void {
+    this.signalChain = this.signalChain
+      .then(async () => {
+        if (this.closed) return;
+        if (message.type === "offer" && message.sdp) await this.offer(message.sdp);
+        else if (message.type === "ice-candidate" && message.candidate)
+          await this.candidate(message.candidate, message.sdpMid, message.sdpMLineIndex);
+      })
+      .catch(() => this.close());
+  }
 
   async offer(sdp: string): Promise<void> {
     this.receivedOffer = true;
@@ -340,12 +383,15 @@ class HostLink {
     await this.connection.setRemoteDescription({ type: "offer", sdp });
     const answer = await this.connection.createAnswer();
     await this.connection.setLocalDescription(answer);
+    if (candidateBeforeAnswer) await until(() => this.sentCandidates > 0 || this.closed);
+    if (this.closed) return;
+    this.answered = true;
     this.signal({
       type: "answer",
       version: SIGNAL_PROTOCOL_VERSION,
       connectionId: this.connectionId,
       channel: "team",
-      sdp: this.connection.localDescription?.sdp ?? answer.sdp,
+      sdp: answer.sdp,
     });
   }
 
@@ -353,6 +399,7 @@ class HostLink {
     counts.candidates += 1;
     if (!this.receivedOffer) counts.earlyCandidates += 1;
     await this.connection.addIceCandidate({ candidate, sdpMid, sdpMLineIndex });
+    this.acceptedCandidates++;
   }
 
   async opened(): Promise<void> {
@@ -382,8 +429,21 @@ class HostLink {
 
   receive(channel: Channel, data: unknown): void {
     if (!isString(data) && !(data instanceof ArrayBuffer)) return;
+    if (channel === "rpc" && this.holdPath && isString(data)) {
+      const frame = decodeTeamProtocolV2RpcFrame(data);
+      if (frame.type === "request" && isDynamicRecord(frame.payload) && frame.payload.path === this.holdPath) {
+        this.held.push(data);
+        changed();
+        return;
+      }
+    }
     if (!this.ready) this.queued.push({ channel, data });
     else hostBridge.emit("data", this.peerId, channel, data);
+  }
+
+  release() {
+    this.holdPath = null;
+    for (const data of this.held.splice(0)) this.receive("rpc", data);
   }
 
   send(channel: Channel, data: string | ArrayBuffer): void {
@@ -502,10 +562,8 @@ const signal = Bun.serve<SocketData>({
       }
       const link = socket.data.link;
       if (!link || link.closed) return;
-      if (message.type === "offer" && message.sdp) void link.offer(message.sdp).catch(() => link.close());
-      else if (message.type === "ice-candidate" && message.candidate)
-        void link.candidate(message.candidate, message.sdpMid, message.sdpMLineIndex).catch(() => undefined);
-      else if (message.type === "disconnect") link.close();
+      if (message.type === "disconnect") link.close();
+      else link.receiveSignal(message);
     },
   },
 });
@@ -520,7 +578,7 @@ interface ConnectionUpdate {
 interface PhoneClient {
   connect(hostId: string, hostPublicKey: string): Promise<{ kept: boolean }>;
   newPage(): void;
-  request<T>(method: string, path: string, decode: (value: unknown) => T): Promise<T>;
+  request: TeamApiRequest;
 }
 
 interface PhoneTransport {
@@ -751,6 +809,7 @@ try {
       server = new TeamApiServer({
         store: team,
         agents: service,
+        agentTasks: service,
         mailbox,
         browser: teamBrowser,
         sidebarLayout: sidebar,
@@ -844,6 +903,17 @@ try {
 
   await step("Load the agents of the host", loadAgents, (agentCount) => ({ agentCount }));
 
+  await step("Keep both ICE sockets on the test interface", async () => {
+    const host = [...links.values()].find((link) => link.open);
+    assert.ok(host && phoneConnection);
+    for (const connection of [phoneConnection, host.connection]) {
+      const pair = connection.selectedCandidatePair();
+      assert.ok(pair && pair.local.address === LOCAL_ICE.bindAddress && pair.remote.address === LOCAL_ICE.bindAddress);
+      assert.ok(connection.ext_localCandidates.every((candidate) => candidate.address === LOCAL_ICE.bindAddress));
+    }
+    return { connectedPeers: 2 };
+  });
+
   const streamReply = async (label: string, chunks: number) => {
     const messageId = `message-${label}`;
     const start = phoneLog.deltas.length;
@@ -934,8 +1004,177 @@ try {
     return { newHostPeers: counts.hostPeers - peersBefore, agentCount, reply };
   });
 
+  const compatibility = () =>
+    readTeamHostCompatibility(
+      () => transport.client.request("GET", TEAM_API_ROUTES.compatibility, (value) => value),
+      TEAM_WEB_CLIENT_PROTOCOL,
+    );
+  const verified = await compatibility();
+  assert.equal(verified.support.appVersion, APP_VERSION);
+
+  await step("Connect directly when a host candidate arrives before the answer", async () => {
+    const before = counts.tickets;
+    const early = counts.earlyHostCandidates;
+    candidateBeforeAnswer = true;
+    try {
+      transport.client.newPage();
+      assert.equal((await transport.client.connect(serverId, hostPublicKey)).kept, false);
+      assert.ok(counts.earlyHostCandidates > early);
+      assert.equal(phoneConnection?.ext_remoteCandidates.length, counts.earlyHostCandidates - early);
+      assert.equal(counts.tickets, before + 1);
+      assert.deepEqual(await compatibility(), verified);
+      return { agentCount: await loadAgents(), earlyCandidates: counts.earlyHostCandidates - early };
+    } finally {
+      candidateBeforeAnswer = false;
+    }
+  });
+
+  const loadTasks = async () => {
+    const snapshot = await Effect.runPromise(listAgentTasks(transport.client.request, agentId));
+    assert.equal(snapshot.agentId, agentId);
+    const branches = await Effect.runPromise(listAgentThreadBranches(transport.client.request, agentId));
+    assert.deepEqual(branches, []);
+  };
+
+  await step("Check the connection while two task reads are in flight and one waits", async () => {
+    const link = [...links.values()].findLast((item) => item.open);
+    assert.ok(link);
+    link.holdPath = AGENT_TASKS_ROUTES.list;
+    const reads = Promise.allSettled([loadTasks(), loadTasks(), loadTasks()]);
+    try {
+      await until(() => link.held.length === 2);
+      assert.deepEqual(await compatibility(), verified);
+      assert.equal(link.held.length, 2);
+    } finally {
+      link.release();
+    }
+    const results = await reads;
+    for (const result of results) if (result.status === "rejected") throw result.reason;
+    return { taskLists: results.length, branchLists: results.length };
+  });
+
+  await step("Time ten new connections, returns and replacements through the first read", async () => {
+    const samples: { connectMs: number[]; resumeMs: number[]; reconnectMs: number[] } = {
+      connectMs: [],
+      resumeMs: [],
+      reconnectMs: [],
+    };
+    const measure = async (kept: boolean) => {
+      const started = performance.now();
+      const ticketsBefore = counts.tickets;
+      assert.equal((await transport.client.connect(serverId, hostPublicKey)).kept, kept);
+      assert.deepEqual(await compatibility(), verified);
+      await loadAgents();
+      assert.equal(counts.tickets - ticketsBefore, kept ? 0 : 1);
+      return Math.round((performance.now() - started) * 10) / 10;
+    };
+    for (let index = 0; index < 10; index++) {
+      transport.client.newPage();
+      samples.connectMs.push(await measure(false));
+      transport.setActive(false);
+      transport.setActive(true);
+      samples.resumeMs.push(await measure(true));
+      assert.ok(phoneConnection);
+      transport.setActive(false);
+      phoneConnection.failed = true;
+      transport.setActive(true);
+      samples.reconnectMs.push(await measure(false));
+    }
+    return samples;
+  });
+
+  const holdCheck = async (stats: PhoneConnection["stats"]) => {
+    const link = [...links.values()].findLast((item) => item.open);
+    assert.ok(link && phoneConnection);
+    phoneConnection.stats = stats;
+    link.holdPath = TEAM_API_ROUTES.compatibility;
+    const check = compatibility();
+    await until(() => link.held.length > 0);
+    return { link, check };
+  };
+
+  for (const stats of ["live", "missing"] as const) {
+    await step(
+      `Keep the same peer when other reads succeed during a delayed return check with ${stats} stats`,
+      async () => {
+        const before = counts.tickets;
+        const updates = phoneLog.updates.length;
+        transport.setActive(false);
+        transport.setActive(true);
+        assert.equal((await transport.client.connect(serverId, hostPublicKey)).kept, true);
+        const { link, check } = await holdCheck(stats);
+        const read = stats === "live" ? loadAgents : loadTasks;
+        const replies: Promise<boolean>[] = [];
+        const send = () =>
+          replies.push(
+            read().then(
+              () => true,
+              () => false,
+            ),
+          );
+        const traffic = setInterval(send, 750);
+        try {
+          send();
+          assert.deepEqual(await check, verified);
+        } finally {
+          clearInterval(traffic);
+          link.release();
+        }
+        const results = await Promise.all(replies);
+        assert.ok(results.length > 1 && results.every(Boolean));
+        assert.equal(counts.tickets, before);
+        assert.ok(!phoneLog.updates.slice(updates).some((update) => update.state === "offline"));
+        assert.deepEqual(await compatibility(), verified);
+        return {
+          reads: stats === "live" ? "agents" : "tasks and branches",
+          answered: results.length,
+          newTickets: counts.tickets - before,
+          agentCount: await loadAgents(),
+        };
+      },
+    );
+  }
+
+  await step("Cancel a return check when the app goes back to the background", async () => {
+    const { link, check } = await holdCheck("live");
+    const cancelled = assert.rejects(check);
+    transport.setActive(false);
+    await cancelled;
+    link.release();
+    transport.setActive(true);
+    await transport.client.connect(serverId, hostPublicKey);
+    assert.deepEqual(await compatibility(), verified);
+    return { agentCount: await loadAgents() };
+  });
+
+  for (const scenario of ["missing", "stalled", "live", "stale"] as const) {
+    const stats = scenario === "stale" ? "live" : scenario;
+    const name =
+      scenario === "stale"
+        ? "Detect a lost path after a single early reply and reconnect"
+        : `Detect a lost path with ${stats} stats and reconnect`;
+    await step(name, async () => {
+      const before = counts.tickets;
+      const updates = phoneLog.updates.length;
+      await loadAgents();
+      const started = performance.now();
+      const { check } = await holdCheck(stats);
+      const failed = assert.rejects(check);
+      if (stats === "stalled" || scenario === "stale") await loadAgents();
+      await failed;
+      await until(() => phoneLog.updates.slice(updates).some((update) => update.state === "offline"));
+      const detectionMs = Math.round(performance.now() - started);
+      assert.ok(detectionMs <= (stats === "stalled" ? 3_000 : stats === "missing" ? 5_000 : 16_000));
+      const reconnectAt = performance.now();
+      assert.equal((await transport.client.connect(serverId, hostPublicKey)).kept, false);
+      assert.deepEqual(await compatibility(), verified);
+      const agentCount = await loadAgents();
+      assert.equal(counts.tickets, before + 1);
+      return { detectionMs, reconnectMs: Math.round(performance.now() - reconnectAt), agentCount };
+    });
+  }
+
   await step("A closed transport refuses requests and the host sees the phone leave", async () => {
-    const disconnectsBefore = counts.hostDisconnects;
     const sessionEndsBefore = counts.sessionEnds;
     transport.close();
     opened.phone = null;
@@ -945,7 +1184,8 @@ try {
     );
     assert.ok(refused, "The closed transport still sent a request.");
     await until(() => counts.sessionEnds > sessionEndsBefore);
-    await until(() => counts.hostDisconnects > disconnectsBefore || links.size === 0);
+    await until(() => links.size === 0);
+    assert.equal(counts.hostDisconnects, counts.hostPeers);
     return { openHostLinks: links.size, sessionEndsOnClose: counts.sessionEnds - sessionEndsBefore };
   });
 
@@ -954,7 +1194,20 @@ try {
   if (!report.steps.some((entry) => !entry.passed))
     report.steps.push({ name: "setup", passed: false, error: error instanceof Error ? error.message : String(error) });
 } finally {
-  report.counts = { ...counts, connectionUpdates: phoneLog.updates.map((update) => update.state) };
+  report.counts = {
+    ...counts,
+    connectionUpdates: phoneLog.updates.map((update) => update.state),
+    diagnostics: phoneLog.diagnostics.slice(-24),
+    phone: phoneConnection?.connectionState,
+    phoneIce: phoneConnection?.iceConnectionState,
+    hosts: [...links.values()].map((link) => ({
+      state: link.connection.connectionState,
+      ice: link.connection.iceConnectionState,
+      sentCandidates: link.sentCandidates,
+      acceptedCandidates: link.acceptedCandidates,
+      ready: link.ready,
+    })),
+  };
   opened.phone?.close();
   for (const link of [...links.values()]) link.close();
   if (server) await Effect.runPromise(server.stop()).catch(() => undefined);

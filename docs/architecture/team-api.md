@@ -141,8 +141,10 @@ network change try at once. A new connection to a known host opens its Signal so
 and, with ICE servers less than 30 minutes old, gathers candidates before `ready`; its first offer
 holds the candidates gathered so far. The shared web and phone client queues local ICE candidates
 until it sends the offer, including on an ICE restart. It then sends only the queued candidates
-that the offer did not include. For older clients, the host keeps up to 64 candidates that
-arrive before the first offer. It applies the private network filter before it stores them.
+that the offer did not include. The host keeps up to 64 candidates that arrive before the first
+offer. It applies the private network filter before it stores them. Desktop, web and phone clients
+also keep up to 64 candidates that arrive before the answer. Each peer applies the candidates
+after it sets the remote description. A new connection or ICE restart starts with an empty queue.
 The host records whether WebRTC connected before a failure. The candidate counts can fall to
 zero when a connection fails. The phone also keeps the Signal home URL of each server from
 its last `ready` (`apps/mobile/src/features/workspace/model/signal-homes.ts`, no token), so the first
