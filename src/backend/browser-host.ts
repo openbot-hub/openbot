@@ -5705,9 +5705,13 @@ const loadSavedPage = Effect.fn("BrowserHost.loadSavedPage")(function* (
     SAVED_PAGE_NAVIGATE_TIMEOUT_MS,
     "Browser navigate timed out.",
     keepQueueBlocked,
-  );
+  ).pipe(Effect.tapError(() => browserSync(() => stopUnfinishedLoad(tab.contents))));
   yield* browserSync(() => tab.contents.navigationHistory.clear());
 });
+
+function stopUnfinishedLoad(contents: WebContents): void {
+  if (!contents.isDestroyed() && contents.isLoading()) contents.stop();
+}
 
 function savedPreview(tab: BrowserHostTab): BrowserPreview | null {
   return tab.preview && showsCurrentPage(tab, tab.preview) ? tab.preview.frame : null;

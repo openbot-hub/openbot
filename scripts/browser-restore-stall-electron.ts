@@ -15,7 +15,7 @@ import {
   writeFixtureReport,
 } from "./browser-electron-fixture";
 
-const AGENT_LOAD_DEADLINE_MS = 100_000;
+const STEP_DEADLINE_MS = 100_000;
 const CLEANUP_WAIT_MS = 10_000;
 
 const { fixtureRoot, reportPath } = fixturePaths();
@@ -25,9 +25,11 @@ const statePath = join(fixtureRoot, "tabs.json");
 
 let savedPageStalls = false;
 const stalledResponses: ServerResponse[] = [];
+const stallListeners = new Set<() => void>();
 const server = createServer((request, response) => {
   if (request.url === "/saved" && savedPageStalls) {
     stalledResponses.push(response);
+    for (const listener of stallListeners) listener();
     return;
   }
   response.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -62,22 +64,26 @@ async function main(): Promise<void> {
       "The saved tab did not come back after the restart.",
     );
 
+    await runCauseEffect(second.activate(tab.id));
+    const restoreStarted = Date.now();
+    await withinDeadline(
+      restoreGaveUp(second, tab.id),
+      "The tab kept loading the stalled saved page after the restart.",
+    );
+    const restoreMs = Date.now() - restoreStarted;
+    recordCases("restore-requested-stalled-saved-page", "timed-out-restore-stops-saved-page-load");
+
+    await withinDeadline(
+      runCauseEffect(second.snapshot(tab.id)),
+      "A snapshot waited behind the stalled restore of the saved page.",
+    );
+    recordCases("snapshot-runs-after-timed-out-restore");
+
     const started = Date.now();
-    const load = runCauseEffect(second.loadUrl(tab.id, page("after")));
-    let deadline: NodeJS.Timeout | undefined;
-    const expired = new Promise<never>((_resolve, reject) => {
-      deadline = setTimeout(
-        () => reject(new Error("The agent load waited behind the stalled restore of the saved page.")),
-        AGENT_LOAD_DEADLINE_MS,
-      );
-    });
-    try {
-      await Promise.race([load, expired]);
-    } finally {
-      clearTimeout(deadline);
-    }
-    assert(stalledResponses.length > 0, "The restore did not request the saved page.");
-    recordCases("restore-requested-stalled-saved-page");
+    await withinDeadline(
+      runCauseEffect(second.loadUrl(tab.id, page("after"))),
+      "The agent load waited behind the stalled restore of the saved page.",
+    );
     const loaded = webContents.getAllWebContents().some((contents) => contents.getURL() === page("after"));
     assert(loaded, "The tab did not show the page that the agent loaded.");
     recordCases("agent-load-runs-after-stalled-restore");
@@ -89,6 +95,7 @@ async function main(): Promise<void> {
       harnessRuntime: argument("harness-runtime"),
       bunVersion: argument("bun-version"),
       electron: process.versions.electron,
+      restoreMs,
       agentLoadMs: Date.now() - started,
       cases,
       scope:
@@ -115,5 +122,32 @@ async function main(): Promise<void> {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     app.exit(Number(process.exitCode ?? 0));
+  }
+}
+
+function restoreGaveUp(host: BrowserHost, tabId: string): Promise<void> {
+  return new Promise((resolve) => {
+    const check = () => {
+      const loading = host.listTabs().find((candidate) => candidate.id === tabId)?.loading;
+      if (stalledResponses.length === 0 || loading !== false) return;
+      stopListening();
+      stallListeners.delete(check);
+      resolve();
+    };
+    const stopListening = host.onChanged(check);
+    stallListeners.add(check);
+    check();
+  });
+}
+
+async function withinDeadline<T>(work: Promise<T>, message: string): Promise<T> {
+  let deadline: NodeJS.Timeout | undefined;
+  const expired = new Promise<never>((_resolve, reject) => {
+    deadline = setTimeout(() => reject(new Error(message)), STEP_DEADLINE_MS);
+  });
+  try {
+    return await Promise.race([work, expired]);
+  } finally {
+    clearTimeout(deadline);
   }
 }
