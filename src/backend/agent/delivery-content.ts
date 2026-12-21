@@ -7,6 +7,7 @@ import { feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback"
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentSummary,
+  AgentTaskHold,
   AgentWait,
   ConversationMessage,
   ConversationMessageSender,
@@ -170,15 +171,29 @@ export interface ShownReport {
   text: string;
 }
 
+export const TASK_HOLD_REASON = {
+  "task-limit": "waits for a free thread",
+  "agent-restarting": "waits for the agent to restart",
+  "usage-limit": "waits for the usage limit to end",
+  "server-busy": "waits for a free place on the computer",
+  "agent-busy": "waits for other work of this agent",
+  "one-turn": "waits for the other conversations of this agent, which run one at a time",
+  "sign-in": "waits for the user to sign in to the provider",
+} as const satisfies Record<AgentTaskHold, string>;
+
 export interface OpenThreadNote {
   taskId: string;
   title: string;
-  state: "working" | "done" | "failed" | "stopped" | "idle";
+  state: "working" | "queued" | "done" | "failed" | "stopped" | "idle";
+  hold: AgentTaskHold | null;
 }
 
 function openThreadsNote(threads: readonly OpenThreadNote[]): string {
   const list = threads
-    .map((thread) => `"${tagLine(thread.title, TAG_TITLE_LIMIT)}" (taskId ${thread.taskId}, ${thread.state})`)
+    .map(
+      (thread) =>
+        `"${tagLine(thread.title, TAG_TITLE_LIMIT)}" (taskId ${thread.taskId}, ${thread.state}${thread.hold ? `: ${TASK_HOLD_REASON[thread.hold]}` : ""})`,
+    )
     .join("; ");
   return `OpenBot note, not from the user: your open threads, newest first: ${list}. When this message continues the topic of one of them, send it to that thread with openbot.message_task and its taskId. Do not start a second thread for the same topic.`;
 }
@@ -222,6 +237,7 @@ export interface TaskReportState {
   outcome: "completed" | "failed" | "interrupted" | "stopped" | null;
   closed: boolean;
   stillRunning: ReadonlyArray<{ taskId: string; title: string }>;
+  queued: ReadonlyArray<{ taskId: string; title: string; hold: AgentTaskHold }>;
 }
 
 export interface AnsweredRoutine {
@@ -547,11 +563,17 @@ function taskReportFraming(taskId: string, report: TaskReportState | null, waiti
   const running = report?.stillRunning.length
     ? [`Still running: ${report.stillRunning.map((other) => `"${other.title}" (taskId ${other.taskId})`).join(", ")}.`]
     : [];
+  const queued = report?.queued.length
+    ? [
+        `Queued, not running: ${report.queued.map((other) => `"${other.title}" (taskId ${other.taskId}, ${TASK_HOLD_REASON[other.hold]})`).join(", ")}. OpenBot starts them by itself.`,
+      ]
+    : [];
   return [
     status,
     `The user can read the whole task in its tab. When the text ends with "${TASK_REPORT_CUT_MARK}", it is cut: openbot.history_read with this taskId gives the rest.`,
     ...running,
-    "While other tasks still run, tell the user in one line what is done, and give all results together after the last report. To continue a task, call openbot.message_task with {taskId, text}. To stop one, call openbot.close_task with {taskId}.",
+    ...queued,
+    "While other tasks still run or wait, tell the user in one line what is done, and give all results together after the last report. To continue a task, call openbot.message_task with {taskId, text}. To stop one, call openbot.close_task with {taskId}.",
     ...(waiting.length === 0
       ? []
       : [
