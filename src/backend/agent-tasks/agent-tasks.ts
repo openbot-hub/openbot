@@ -47,6 +47,7 @@ import {
 } from "../agent-threads/agent-thread-store";
 import type { MailboxStore, TaskWork } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
+import { isSlashCommandText } from "../slash-command";
 import { storedSync } from "../stored-state-effects";
 
 const logger = createOpenBotLogger("agent-tasks");
@@ -1337,7 +1338,10 @@ export class AgentTasks implements TaskLanes {
     for (let index = messages.length - 1; index >= 0 && reports.length < SHOWN_REPORTS_IN_TURN_NOTE; index -= 1) {
       const message = messages[index];
       if (!message || batchIds.has(message.id)) continue;
-      if (message.delivery && message.delivery.status !== "queued" && message.delivery.status !== "cancelled") break;
+      if (message.delivery && message.delivery.status !== "queued" && message.delivery.status !== "cancelled") {
+        if (message.author === "user" && isSlashCommandText(message.text)) continue;
+        break;
+      }
       const taskId = shownReportTaskId(message.id);
       const task = taskId === null ? null : this.#store.task(taskId);
       if (!task || task.agentId !== agentId || this.#notedReports.has(message.id)) continue;

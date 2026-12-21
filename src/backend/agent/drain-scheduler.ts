@@ -1099,6 +1099,7 @@ export class DrainScheduler {
         execution?.text === undefined &&
         batch.length === 1 &&
         onlyItem?.delivery.sender.kind === "user" &&
+        !onlyItem.resumeAfterUsageLimit &&
         isSlashCommandText(onlyItem.delivery.text);
       const shownReports =
         mainLane && !reminder && !commandTurn
