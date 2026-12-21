@@ -776,6 +776,8 @@ export const messages = {
   "mobile.chat.healthRequest.alwaysAllowedWrite": "Uygulamayı kullanırken bu ajan Sağlık’a sormadan kaydeder.",
   "mobile.chat.healthRequest.askEveryTime": "Her seferinde sor",
   "mobile.chat.healthRequest.reading": "Sağlık okunuyor…",
+  "mobile.chat.healthRequest.loading": "Sağlık isteği yükleniyor…",
+  "mobile.chat.healthRequest.notLoaded": "Sağlık isteği yüklenmedi. Yeniden deneyin.",
   "mobile.chat.healthRequest.saving": "Sağlık’a kaydediliyor…",
   "mobile.chat.healthRequest.readPrivate": "Telefonun bu verileri toplar ve sonucu bu ajana bir kez gönderir.",
   "mobile.chat.healthRequest.writePrivate": "OpenBot bu kayıtları bu telefondaki Sağlık uygulamasına kaydeder.",

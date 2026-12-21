@@ -946,6 +946,8 @@ export const messages = {
   "mobile.chat.healthRequest.alwaysAllowedWrite": "يحفظ هذا الوكيل في «صحتي» دون أن يسأل أثناء استخدامك للتطبيق.",
   "mobile.chat.healthRequest.askEveryTime": "السؤال في كل مرة",
   "mobile.chat.healthRequest.reading": "جارٍ القراءة من «صحتي»…",
+  "mobile.chat.healthRequest.loading": "جارٍ تحميل طلب «صحتي»…",
+  "mobile.chat.healthRequest.notLoaded": "لم يُحمَّل طلب «صحتي». حاول مرة أخرى.",
   "mobile.chat.healthRequest.saving": "جارٍ الحفظ في «صحتي»…",
   "mobile.chat.healthRequest.readPrivate": "يجمع هاتفك هذه البيانات ويرسل النتيجة إلى هذا الوكيل مرة واحدة.",
   "mobile.chat.healthRequest.writePrivate": "يحفظ OpenBot هذه الإدخالات في «صحتي» على هذا الهاتف.",

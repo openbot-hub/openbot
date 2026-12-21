@@ -798,6 +798,8 @@ export const messages = {
     "Agen ini menyimpan data ke Apple Health tanpa bertanya selama Anda menggunakan aplikasi.",
   "mobile.chat.healthRequest.askEveryTime": "Selalu tanya",
   "mobile.chat.healthRequest.reading": "Membaca Apple Health…",
+  "mobile.chat.healthRequest.loading": "Memuat permintaan Apple Health…",
+  "mobile.chat.healthRequest.notLoaded": "Gagal memuat permintaan Apple Health. Coba lagi.",
   "mobile.chat.healthRequest.saving": "Menyimpan ke Apple Health…",
   "mobile.chat.healthRequest.readPrivate": "Ponsel menjumlahkan data ini dan mengirim hasilnya ke agen ini satu kali.",
   "mobile.chat.healthRequest.writePrivate": "OpenBot menyimpan entri ini di Apple Health di ponsel ini.",

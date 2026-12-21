@@ -741,6 +741,8 @@ export const messages = {
   "mobile.chat.healthRequest.alwaysAllowedWrite": "เอเจนต์นี้จะบันทึกลงในแอปสุขภาพโดยไม่ต้องถามขณะที่คุณใช้แอป",
   "mobile.chat.healthRequest.askEveryTime": "ถามทุกครั้ง",
   "mobile.chat.healthRequest.reading": "กำลังอ่านแอปสุขภาพ…",
+  "mobile.chat.healthRequest.loading": "กำลังโหลดคำขอของแอปสุขภาพ…",
+  "mobile.chat.healthRequest.notLoaded": "โหลดคำขอของแอปสุขภาพไม่สำเร็จ ลองอีกครั้ง",
   "mobile.chat.healthRequest.saving": "กำลังบันทึกลงในแอปสุขภาพ…",
   "mobile.chat.healthRequest.readPrivate": "โทรศัพท์ของคุณจะรวมข้อมูลนี้และส่งผลลัพธ์ไปยังเอเจนต์นี้หนึ่งครั้ง",
   "mobile.chat.healthRequest.writePrivate": "OpenBot จะบันทึกรายการเหล่านี้ลงในแอปสุขภาพบนโทรศัพท์เครื่องนี้",

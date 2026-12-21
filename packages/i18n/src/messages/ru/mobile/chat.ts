@@ -894,6 +894,8 @@ export const messages = {
     "Этот агент сохраняет данные в «Здоровье» без вопроса, пока вы пользуетесь приложением.",
   "mobile.chat.healthRequest.askEveryTime": "Спрашивать каждый раз",
   "mobile.chat.healthRequest.reading": "Читаем «Здоровье»…",
+  "mobile.chat.healthRequest.loading": "Загружаем запрос «Здоровья»…",
+  "mobile.chat.healthRequest.notLoaded": "Запрос «Здоровья» не загрузился. Попробуйте ещё раз.",
   "mobile.chat.healthRequest.saving": "Сохраняем в «Здоровье»…",
   "mobile.chat.healthRequest.readPrivate": "Телефон суммирует эти данные и один раз отправляет результат этому агенту.",
   "mobile.chat.healthRequest.writePrivate": "OpenBot сохраняет эти записи в «Здоровье» на этом телефоне.",

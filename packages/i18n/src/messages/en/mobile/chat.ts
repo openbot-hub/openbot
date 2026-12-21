@@ -805,6 +805,8 @@ export const messages = defineMessages("mobile.chat", {
     "This agent saves to Apple Health without asking while you use the app.",
   "mobile.chat.healthRequest.askEveryTime": "Ask every time",
   "mobile.chat.healthRequest.reading": "Reading Apple Health…",
+  "mobile.chat.healthRequest.loading": "Loading the Apple Health request…",
+  "mobile.chat.healthRequest.notLoaded": "The Apple Health request did not load. Try again.",
   "mobile.chat.healthRequest.saving": "Saving to Apple Health…",
   "mobile.chat.healthRequest.readPrivate": "Your phone adds up this data and sends the result to this agent once.",
   "mobile.chat.healthRequest.writePrivate": "OpenBot saves these entries in Apple Health on this phone.",

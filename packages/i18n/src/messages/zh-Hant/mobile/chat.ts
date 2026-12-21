@@ -756,6 +756,8 @@ export const messages = {
   "mobile.chat.healthRequest.alwaysAllowedWrite": "使用應用時，這個助手無需詢問即可儲存到「健康」。",
   "mobile.chat.healthRequest.askEveryTime": "每次詢問",
   "mobile.chat.healthRequest.reading": "正在讀取「健康」…",
+  "mobile.chat.healthRequest.loading": "正在載入「健康」請求…",
+  "mobile.chat.healthRequest.notLoaded": "「健康」請求未能載入。請重試。",
   "mobile.chat.healthRequest.saving": "正在儲存到「健康」…",
   "mobile.chat.healthRequest.readPrivate": "你的手機會彙總這些資料，並將結果傳送給這個助手一次。",
   "mobile.chat.healthRequest.writePrivate": "OpenBot 會將這些條目儲存到這台手機的「健康」中。",

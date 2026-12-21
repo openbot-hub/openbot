@@ -792,6 +792,8 @@ export const messages = {
     "Cet agent enregistre dans Santé sans demander pendant que vous utilisez l’app.",
   "mobile.chat.healthRequest.askEveryTime": "Demander à chaque fois",
   "mobile.chat.healthRequest.reading": "Lecture de Santé…",
+  "mobile.chat.healthRequest.loading": "Chargement de la demande Santé…",
+  "mobile.chat.healthRequest.notLoaded": "La demande Santé ne s’est pas chargée. Réessayez.",
   "mobile.chat.healthRequest.saving": "Enregistrement dans Santé…",
   "mobile.chat.healthRequest.readPrivate":
     "Votre téléphone additionne ces données et envoie le résultat une fois à cet agent.",

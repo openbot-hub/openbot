@@ -790,6 +790,8 @@ export const messages = {
   "mobile.chat.healthRequest.alwaysAllowedWrite": "הסוכן הזה שומר ב״בריאות״ בלי לשאול בזמן שימוש באפליקציה.",
   "mobile.chat.healthRequest.askEveryTime": "לשאול בכל פעם",
   "mobile.chat.healthRequest.reading": "קורא מ״בריאות״…",
+  "mobile.chat.healthRequest.loading": "טוען את הבקשה של ״בריאות״…",
+  "mobile.chat.healthRequest.notLoaded": "הבקשה של ״בריאות״ לא נטענה. נסה שוב.",
   "mobile.chat.healthRequest.saving": "שומר ב״בריאות״…",
   "mobile.chat.healthRequest.readPrivate": "הטלפון מסכם את הנתונים האלה ושולח את התוצאה לסוכן הזה פעם אחת.",
   "mobile.chat.healthRequest.writePrivate": "OpenBot שומר את הרשומות האלה ב״בריאות״ בטלפון הזה.",

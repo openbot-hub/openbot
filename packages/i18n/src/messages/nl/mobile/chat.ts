@@ -756,6 +756,8 @@ export const messages = {
     "Deze agent slaat gegevens op in Gezondheid zonder te vragen terwijl je de app gebruikt.",
   "mobile.chat.healthRequest.askEveryTime": "Elke keer vragen",
   "mobile.chat.healthRequest.reading": "Gezondheid lezen…",
+  "mobile.chat.healthRequest.loading": "Gezondheid-verzoek laden…",
+  "mobile.chat.healthRequest.notLoaded": "Het Gezondheid-verzoek is niet geladen. Probeer het opnieuw.",
   "mobile.chat.healthRequest.saving": "Opslaan in Gezondheid…",
   "mobile.chat.healthRequest.readPrivate":
     "Je telefoon telt deze gegevens op en stuurt het resultaat één keer naar deze agent.",

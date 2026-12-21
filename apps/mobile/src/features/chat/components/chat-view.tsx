@@ -195,6 +195,7 @@ export interface ChatViewProps {
   onFocusPlaced?: () => void;
   detached?: boolean;
   showLatestMessages?: () => Promise<void>;
+  loadPrompt?: (byUser: boolean) => Promise<void>;
   onLeave: () => void;
   onSwipeForward?: (() => void) | null;
   onPullPastEnd?: (() => void) | null;
@@ -309,6 +310,7 @@ export function ChatView({
   onFocusPlaced,
   detached = false,
   showLatestMessages,
+  loadPrompt,
   onLeave: leaveConversation,
   onSwipeForward = null,
   onPullPastEnd = null,
@@ -1379,6 +1381,7 @@ export function ChatView({
                 }
                 topInset={insets.top}
                 onRetryHistory={fetchHistory}
+                onLoadPrompt={loadPrompt}
                 focusMessageId={focusMessageId}
                 focusUnread={focusUnread}
                 onFocusPlaced={onFocusPlaced}

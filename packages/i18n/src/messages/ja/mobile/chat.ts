@@ -772,6 +772,8 @@ export const messages = {
     "アプリの使用中は、このエージェントが確認なしでヘルスケアに保存します。",
   "mobile.chat.healthRequest.askEveryTime": "毎回確認する",
   "mobile.chat.healthRequest.reading": "ヘルスケアを読み取っています…",
+  "mobile.chat.healthRequest.loading": "ヘルスケアのリクエストを読み込んでいます…",
+  "mobile.chat.healthRequest.notLoaded": "ヘルスケアのリクエストを読み込めませんでした。もう一度お試しください。",
   "mobile.chat.healthRequest.saving": "ヘルスケアに保存しています…",
   "mobile.chat.healthRequest.readPrivate":
     "スマートフォンがこのデータを集計し、結果をこのエージェントに一度だけ送ります。",
