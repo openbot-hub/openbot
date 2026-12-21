@@ -63,7 +63,7 @@ export const messages = {
   "mcp.panel.enable": "Aktifkan {name}",
   "mcp.panel.detailsTitle": "Detail",
   "mcp.panel.detailsDescription": "Beri nama server ini dan pilih cara OpenBot mengaksesnya.",
-  "mcp.panel.transport": "Transportasi",
+  "mcp.panel.transport": "Jenis koneksi",
   "mcp.panel.name": "Nama",
   "mcp.panel.namePlaceholder": "Nama server MCP",
   "mcp.panel.launchTitle": "Jalankan",
@@ -158,4 +158,23 @@ export const messages = {
   "mcp.signIn.relaySend": "Kirim",
   "mcp.panel.callbackUrlRelayed":
     "Halaman masuk terbuka di browser Anda dan OpenBot di komputer Anda mengirim data masuk ke {host}. Tambahkan URL persis seperti ini ke daftar URL pengalihan yang diizinkan aplikasi.",
+  "mcp.installLink.title": "Tambahkan server MCP dari tautan",
+  "mcp.installLink.refusedTitle": "OpenBot tidak dapat menggunakan tautan MCP ini",
+  "mcp.installLink.description":
+    "Aplikasi lain mengirim tautan ini. OpenBot mengisi formulir secara otomatis. OpenBot baru menyimpan data setelah Anda memeriksa isinya dan memilih Simpan.",
+  "mcp.installLink.noServer":
+    "Anda tidak memiliki izin untuk menambahkan server MCP ke server OpenBot Anda. Minta akses kepada admin server.",
+  "mcp.installLink.server": "Server tujuan",
+  "mcp.installLink.noticeTitle": "Data ini berasal dari tautan",
+  "mcp.installLink.notice":
+    "Aplikasi lain mengirim nama dan alamat ini. Periksa keduanya sebelum menyimpan. Hanya tambahkan server yang Anda percayai.",
+  "mcp.installLink.refused.config": "Tautan ini rusak atau tidak lengkap.",
+  "mcp.installLink.refused.name": "Nama dalam tautan tidak ada, terlalu panjang, atau sudah digunakan oleh OpenBot.",
+  "mcp.installLink.refused.stdio":
+    "Tautan ini meminta OpenBot menjalankan perintah. Melalui tautan, OpenBot hanya dapat menambahkan server MCP yang menggunakan HTTP.",
+  "mcp.installLink.refused.transport":
+    "Server ini menggunakan SSE. OpenBot hanya dapat terhubung ke server MCP yang menggunakan Streamable HTTP.",
+  "mcp.installLink.refused.credentials":
+    "Tautan ini berisi header atau variabel lingkungan. OpenBot tidak menerima kunci dari tautan. Server harus meminta pengguna untuk masuk.",
+  "mcp.installLink.refused.url": "Alamat server dalam tautan bukan alamat http atau https yang valid.",
 } as const satisfies PartialTranslation<typeof source>;

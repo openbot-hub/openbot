@@ -2640,6 +2640,14 @@ try {
   await reviewPlans([bandung, schedules.id.meeting.replace("Berlin", "Bandung")], "id", schedules.en, corrected("id"));
   pass("Compare Indonesian stations by city");
 
+  for (const word of ["sana", "sini", "situ"]) {
+    const train = `Kereta saya ke Berlin tiba di ${word} besok pukul 14.20.`;
+    const meeting = `Besok saya ke Jakarta dan bertemu Kai di ${word} pukul 13.35.`;
+    await reviewPlans([train, schedules.id.meeting], "id", schedules.en, corrected("id"));
+    await reviewPlans([train, meeting], "id", null, null, false);
+  }
+  pass("Use the city name when an Indonesian plan also says here or there");
+
   const [jakartaFlight, jakartaMeeting] = schedules.id.another;
   for (const [arrival, meeting] of [
     ["2.20 siang", "13.35"],

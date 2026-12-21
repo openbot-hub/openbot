@@ -921,6 +921,12 @@ use the same marketing version in `app.json` and the same notes in `apps/mobile/
 The signed `.aab` is saved as a GitHub Actions artifact for seven days before upload. If upload fails,
 upload that artifact in Play Console to avoid rebuilding.
 
+The bundle has no Android Auto: Google Play permits its templated messaging category only on the
+internal and closed testing tracks, and refuses a production release that has it. To give testers
+Android Auto, select `android_auto`. The workflow then uses the `production-android-auto` profile.
+Never promote such a build to production; build the release again without `android_auto`. See
+[Android Auto](../../docs/architecture/car-play.md#android-auto).
+
 A successful workflow means Google Play accepted the bundle on the selected track. Fastlane does not
 upload store metadata, screenshots or release notes. Write the release notes in Play Console.
 

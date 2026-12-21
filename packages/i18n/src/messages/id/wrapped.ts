@@ -152,7 +152,7 @@ export const messages = {
   "wrapped.share.videoSaved": "Video disimpan",
   "wrapped.share.videoFailed": "Pembuatan video gagal. Coba lagi",
   "wrapped.share.post": "Posting di X",
-  "wrapped.share.replay": "Pantau lagi",
+  "wrapped.share.replay": "Putar ulang",
   "wrapped.empty.title": "Cerita Anda dimulai di sini",
   "wrapped.empty.lede":
     "Belum ada aktivitas Anda yang tercatat di server ini pada tahun {year}. Kirim pesan ke agen untuk mulai mengisi Setahun Bersama OpenBot.",

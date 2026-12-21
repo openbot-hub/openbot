@@ -18,7 +18,7 @@ export const messages = {
     "Token di luar pembacaan cache menurut penyedia. Pilih Lihat data harian untuk melihat nilai tepatnya.",
   "usage.chart.weekOf": "Minggu mulai {date}",
   "usage.column.cost": "Biaya",
-  "usage.column.share": "Bagikan",
+  "usage.column.share": "Persentase",
   "usage.column.tokens": "Token",
   "usage.column.cacheHitRate": "Rasio hit cache",
   "usage.column.date": "Tanggal",

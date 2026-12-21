@@ -159,8 +159,9 @@ function places(text: string) {
     }
   }
   for (const [, preposition, center, word, next] of matches) {
-    if (preposition === "di" && !indonesianPlan.test(phrase)) continue;
     if (!word || calendarDayWord(word) || meeting.test(word) || arrival.test(word)) continue;
+    if (preposition === "di" && (!indonesianPlan.test(phrase) || (!center && /^(?:sana|sini|situ)$/u.test(word))))
+      continue;
     if (
       /^(?:the|our|your|their|time|town|home|work|airport|station|office|hotel|city|there|this|that|next|about|les|alle|estación|stazione|stasiun|bandara|kantor|rumah|pukul|jam)$/u.test(
         word,

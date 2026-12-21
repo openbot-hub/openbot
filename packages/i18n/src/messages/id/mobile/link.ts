@@ -52,4 +52,24 @@ export const messages = {
   "mobile.link.template.error.loadFailed": "Gagal membaca agen bersama. Coba lagi.",
   "mobile.link.template.error.unsupported":
     "Server ini tidak dapat menambahkan agen bersama. Perbarui OpenBot di komputer yang menjalankan server.",
+  "mobile.link.mcpInstall.signInTitle": "Masuk untuk menambahkan server MCP ini",
+  "mobile.link.mcpInstall.signInDescription":
+    "Pindai kode QR di OpenBot di komputer Anda. Setelah itu, Anda dapat memeriksa server MCP sebelum menambahkannya.",
+  "mobile.link.mcpInstall.description": "Tautan eksternal meminta Anda menambahkan server MCP {name} di {url}.",
+  "mobile.link.mcpInstall.notSaved":
+    "OpenBot baru menyimpan data setelah Anda memeriksa detailnya dan mengetuk Tambah di halaman berikutnya. Lanjutkan hanya jika Anda memercayai tautan ini.",
+  "mobile.link.mcpInstall.server.title": "Tambahkan ke server",
+  "mobile.link.mcpInstall.server.footer": "Hanya server tempat Anda dapat mengelola server MCP yang ditampilkan.",
+  "mobile.link.mcpInstall.server.none":
+    "Anda tidak dapat menambahkan server MCP ke server Anda. Minta akses kepada pemilik atau admin, atau perbarui OpenBot di server.",
+  "mobile.link.mcpInstall.refused.title": "Tidak dapat menambahkan server MCP ini",
+  "mobile.link.mcpInstall.refused.config": "Tautan ini rusak atau formatnya tidak dapat dibaca oleh OpenBot.",
+  "mobile.link.mcpInstall.refused.name": "Tautan ini tidak berisi nama server yang valid.",
+  "mobile.link.mcpInstall.refused.stdio":
+    "Tautan ini meminta Anda menjalankan perintah. Tautan hanya dapat menambahkan server MCP jarak jauh (HTTP). Untuk menggunakan perintah, tambahkan server secara manual di pengaturan server.",
+  "mobile.link.mcpInstall.refused.transport":
+    "Tautan ini menggunakan SSE. Tautan hanya dapat menambahkan server MCP yang menggunakan Streamable HTTP.",
+  "mobile.link.mcpInstall.refused.credentials":
+    "Tautan ini berisi header atau nilai variabel lingkungan, misalnya kunci. OpenBot tidak menerima data tersebut dari tautan. Tambahkan server secara manual.",
+  "mobile.link.mcpInstall.refused.url": "Tautan ini tidak berisi alamat server http atau https yang valid.",
 } as const satisfies PartialTranslation<typeof source>;

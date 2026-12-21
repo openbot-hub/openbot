@@ -1910,10 +1910,12 @@ export const messages = {
   "mobile.server.mcp.gone": "Server MCP ini sudah tidak ada di server ini.",
   "mobile.server.mcp.addTitle": "Tambahkan server MCP",
   "mobile.server.mcp.addConfirm": "Tambah",
+  "mobile.server.mcp.fromLink":
+    "Data ini berasal dari tautan eksternal. Periksa nama dan alamat sebelum menambahkan server.",
   "mobile.server.mcp.name": "Nama",
   "mobile.server.mcp.namePlaceholder": "Nama server MCP",
   "mobile.server.mcp.nameReserved": "OpenBot sudah menggunakan nama {name}.",
-  "mobile.server.mcp.transport": "Transportasi",
+  "mobile.server.mcp.transport": "Jenis koneksi",
   "mobile.server.mcp.stdio": "Perintah (STDIO)",
   "mobile.server.mcp.http": "URL (HTTP)",
   "mobile.server.mcp.stdioDescription": "Server menjalankan perintah ini di komputer server.",
