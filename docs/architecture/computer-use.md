@@ -437,18 +437,26 @@ On a Linux desktop where the driver uses its Wayland routes (`cuaDriverDrivesWay
 0.41.3 to 0.82.1 start one libei worker for each process and hold its Remote Desktop portal session
 for the life of the process. When the compositor closes that session, the worker drops the EIS
 connection and does not open a new one, so each later click, key or scroll times out with
-`foreground_timeout` until the process ends (#10082). The tap marks each input call, also a
-`run_steps` call with an input step, and reports its answer to the runtime. An answer that worked
-arms the runtime. A failed answer with `foreground_timeout` or a libei or EIS error, while armed,
-restarts the driver one time, 1 s after the answer goes to the agent. The runtime restarts only
-when the driver's saved portal restore token (`cua-driver/libei-persistent.token` in the config
-folder) exists. The driver writes it after the user agrees, and the new process reads it, so no
-consent dialog shows while that grant is valid. Without the token, a click can time out while the
-first consent dialog is open, and a restart would close that dialog. The runtime also does not
-restart before an input worked in the process, and it does not restart again until an input works
-again. The restart
-closes active Computer Use connections, as above, so the agent gets Computer Use back after the
-tool refresh, usually in its next turn. The driver does not resend the failed action.
+`foreground_timeout` until the process ends (#10082). When the portal refuses a new session, for
+example while GNOME locks the screen, the worker exits and each later input fails with
+`libei worker channel closed` or `libei worker reply channel closed`. The tap marks each input call,
+also a `run_steps` call with an input step, and reports its answer to the runtime as worked, failed,
+lost (`foreground_timeout`, or a libei or EIS error) or dead (a closed worker channel).
+
+The runtime restarts the driver 1 s after the answer goes to the agent, in two cases:
+
+- A lost input after an input worked in this process, when the driver's portal restore token
+  (`cua-driver/libei-persistent.token` in the config folder) was written after this process
+  started. The driver writes a new token after each start that the user or a saved grant allows,
+  so this process has a live session and no consent dialog can be open. A token from before the
+  process can be revoked, and then a click can time out while the dialog is open: a restart would
+  close it. After a restart, the runtime waits for a working input before it restarts again.
+- A dead worker, when a token exists, at most once each 60 s. The portal request has ended, so no
+  dialog is open. The gap keeps a locked screen from restarting the driver on each click.
+
+The new process reads the saved token, so no consent dialog shows while that grant is valid. The
+restart closes active Computer Use connections, as above, so the agent gets Computer Use back after
+the tool refresh, usually in its next turn. The driver does not resend the failed action.
 `scripts/computer-use-wayland-input-restart-e2e.ts` checks these rules with a fake driver. When a
 driver release opens a new portal session after a lost one, the restart can go.
 

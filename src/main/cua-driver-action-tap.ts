@@ -389,7 +389,7 @@ export interface ActionTapAddresses {
   removeStaleAgentAddress?: boolean;
 }
 
-export type CuaInputOutcome = "worked" | "failed" | "lost";
+export type CuaInputOutcome = "worked" | "failed" | "lost" | "dead";
 
 interface PendingCall {
   tool: string;
@@ -558,8 +558,11 @@ const INPUT_LOSS_MARKERS = [
   "EIS connection unavailable",
 ];
 
+const DEAD_INPUT_MARKERS = ["libei worker channel closed", "libei worker reply channel closed"];
+
 function inputOutcome(line: Buffer): CuaInputOutcome {
   if (!isFailedAnswer(line)) return "worked";
+  if (DEAD_INPUT_MARKERS.some((marker) => line.includes(marker))) return "dead";
   return INPUT_LOSS_MARKERS.some((marker) => line.includes(marker)) ? "lost" : "failed";
 }
 

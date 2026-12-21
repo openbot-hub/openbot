@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn as nodeSpawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { lstat, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
@@ -48,6 +48,7 @@ const WAYLAND_BACKEND_CHECK = "wayland_backend";
 const RECHECK_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000] as const;
 const RECHECK_STABLE_MS = 5 * 60_000;
 const INPUT_LOSS_RESTART_DELAY_MS = 1_000;
+const DEAD_INPUT_RESTART_GAP_MS = 60_000;
 const PORTAL_INPUT_GRANT = ["cua-driver", "libei-persistent.token"] as const;
 
 const EMBEDDED_ENV = "CUA_DRIVER_EMBEDDED";
@@ -179,6 +180,8 @@ export class CuaDriverRuntime {
   #recheckTimer: ReturnType<typeof setTimeout> | null = null;
   #recheckAttempt = 0;
   #inputWorked = false;
+  #spawnedAt = 0;
+  #lastInputRestartAt: number | null = null;
   #inputRestartTimer: ReturnType<typeof setTimeout> | null = null;
   #readySince: number | null = null;
   #permissionsRead = false;
@@ -460,6 +463,7 @@ export class CuaDriverRuntime {
     this.#command = yield* this.#linkCommandAlias(executable);
     const tapListening = yield* this.#startTap(socketPath);
     this.#inputWorked = false;
+    this.#spawnedAt = Date.now();
     const serveArguments = [
       "serve",
       "--socket",
@@ -627,33 +631,43 @@ export class CuaDriverRuntime {
       this.#inputWorked = true;
       return;
     }
-    if (outcome !== "lost" || !this.#inputWorked || !cuaDriverDrivesWayland(this.#options.platform)) return;
-    this.#inputWorked = false;
-    this.#scheduleInputRestart();
+    if (!cuaDriverDrivesWayland(this.#options.platform)) return;
+    if (outcome === "lost" && this.#inputWorked) {
+      this.#inputWorked = false;
+      this.#scheduleInputRestart(this.#spawnedAt);
+    } else if (outcome === "dead" && this.#deadInputRestartAllowed()) {
+      this.#scheduleInputRestart(0);
+    }
   }
 
-  #scheduleInputRestart(): void {
+  #deadInputRestartAllowed(): boolean {
+    const last = this.#lastInputRestartAt;
+    return last === null || Date.now() - last >= DEAD_INPUT_RESTART_GAP_MS;
+  }
+
+  #scheduleInputRestart(grantSince: number): void {
     const child = this.#child;
     if (!child || this.#inputRestartTimer || this.#options.quitting?.()) return;
     this.#options.onDiagnostic?.("OpenBot: Wayland input of the Computer Use driver stopped.\n");
     this.#inputRestartTimer = setTimeout(() => {
       this.#inputRestartTimer = null;
-      Effect.runFork(this.#restartAfterInputLoss(child));
+      Effect.runFork(this.#restartAfterInputLoss(child, grantSince));
     }, INPUT_LOSS_RESTART_DELAY_MS);
     this.#inputRestartTimer.unref?.();
   }
 
-  #restartAfterInputLoss(child: ChildProcess): Effect.Effect<void> {
+  #restartAfterInputLoss(child: ChildProcess, grantSince: number): Effect.Effect<void> {
     return this.#checks
       .withPermit(
         Effect.gen({ self: this }, function* () {
           if (this.#child !== child || this.#options.quitting?.()) return;
-          if (!(yield* hasPortalInputGrant())) {
+          if (!(yield* hasPortalInputGrant(grantSince))) {
             this.#options.onDiagnostic?.(
-              "OpenBot: no saved Remote Desktop grant, so the Computer Use driver keeps running.\n",
+              "OpenBot: the Computer Use driver has no current Remote Desktop grant, so it keeps running.\n",
             );
             return;
           }
+          this.#lastInputRestartAt = Date.now();
           this.#options.onDiagnostic?.(
             "OpenBot: restarting the Computer Use driver to open a new Remote Desktop session.\n",
           );
@@ -766,11 +780,12 @@ function portalInputGrantPath(): string {
   return join(base, ...PORTAL_INPUT_GRANT);
 }
 
-const hasPortalInputGrant = Effect.fn("CuaDriver.portalInputGrant")(function* () {
-  const token = yield* cuaIO(() => readFile(portalInputGrantPath(), "utf8")).pipe(
-    Effect.catch(() => Effect.succeed("")),
-  );
-  return token.trim().length > 0;
+const hasPortalInputGrant = Effect.fn("CuaDriver.portalInputGrant")(function* (writtenSince: number) {
+  const path = portalInputGrantPath();
+  return yield* cuaIO(async () => {
+    const [token, info] = await Promise.all([readFile(path, "utf8"), stat(path)]);
+    return token.trim().length > 0 && info.mtimeMs >= writtenSince;
+  }).pipe(Effect.catch(() => Effect.succeed(false)));
 });
 
 export function cuaDriverDrivesWayland(platform: NodeJS.Platform): boolean {
