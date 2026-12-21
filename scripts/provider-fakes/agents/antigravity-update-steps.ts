@@ -68,6 +68,14 @@ const UPDATES: SessionUpdate[] = [
   },
   {
     sessionUpdate: "tool_call",
+    toolCallId: "steps-8",
+    title: STEPS_TITLE,
+    kind: "other",
+    status: "completed",
+    rawInput: steps(["Read notes", "done"], ["   ", "pending"]),
+  },
+  {
+    sessionUpdate: "tool_call",
     toolCallId: "read-1",
     title: "Run read_file",
     kind: "read",

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { PlanContinuation } from "../src/backend/agent/plan-continuation";
@@ -7,7 +7,7 @@ import { PLAN_UPDATED_METHOD, planFromNotification } from "../src/backend/agent/
 import type { AgentClient } from "../src/backend/agent-client";
 import { getString } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
-import { installFakeAgent, runTurn, startThread, stopClients } from "./provider-fakes/host";
+import { installFakeAgent, runTurn, startThread, stopClients, writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-update-steps-e2e");
 
@@ -85,8 +85,6 @@ try {
   report.passed = true;
 } finally {
   await stopClients(clients);
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(await writeProviderReport(OUT, report));
   await rm(root, { recursive: true, force: true });
 }
-process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);

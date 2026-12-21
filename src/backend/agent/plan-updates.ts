@@ -61,7 +61,7 @@ export function stepListPlan(rawInput: unknown): PlanUpdateStep[] | null {
   const steps: PlanUpdateStep[] = [];
   for (const entry of rawInput.steps) {
     const status = isRecord(entry) ? STEP_LIST_STATUSES.get(entry.status) : undefined;
-    if (!isRecord(entry) || !isString(entry.title) || status === undefined) return null;
+    if (!isRecord(entry) || !isString(entry.title) || !entry.title.trim() || status === undefined) return null;
     steps.push({ step: entry.title, status });
   }
   return steps;
