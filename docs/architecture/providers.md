@@ -2237,6 +2237,13 @@ the try, also while the usage is read again; a missing reading alone does not. T
 again and counts the restart as the start of a first 10 minute hold. The holds of the gate also stay
 in memory: after a restart, held work runs once on the limited model before the limit holds it again.
 
+A Gemini (Antigravity) plan limit whose error states a reset time is an exception to the reading
+proof. Google can refuse requests while its usage still shows a small part of the quota left, for
+example 0.3 % (#35663), and that reading is below 100 %. So `UsageLimitGate.reached` sets
+`readBlind` for that limit at once: the 15 minute recheck does not read the usage before the stated
+reset. The hold ends at that time, when a turn on the model completes, or on a user action. A held
+backup still gets its one try (see below). A Gemini limit with no reset time keeps the reading check.
+
 A backup that a usage limit holds (a plan limit, or a provider error with `usageLimit`) is not
 skipped for the full reset time that the provider stated, because that time can be too late (#31623).
 When an agent leaves its model and such a backup comes first in the order,

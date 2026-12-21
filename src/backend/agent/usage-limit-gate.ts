@@ -412,7 +412,8 @@ export class UsageLimitGate {
       );
     const readReleased = this.#readReleased.get(key);
     this.#readReleased.delete(key);
-    if (named !== null && readReleased !== undefined && readReleased * 1_000 > Date.now()) limit.readBlind = true;
+    const readReleasedEarly = readReleased !== undefined && readReleased * 1_000 > Date.now();
+    if (named !== null && (readReleasedEarly || provider === "antigravity")) limit.readBlind = true;
     else if (limit.resetsAt === null) limit.readBlind = false;
     this.#limits.set(key, limit);
     this.#arm(key, limit);
