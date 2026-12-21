@@ -525,3 +525,16 @@ The agent works only on the apps of the signed-in Outer account, with the same r
 account. It can also delete apps, restore a database from a backup, set app secrets and custom
 domains, and add collaborators by email. Outer marks logs, database rows and diffs that can hold
 visitor text as untrusted.
+
+## Polar Rank
+
+The listing connects to Polar Rank's own MCP server at `https://polarrank.ai/api/mcp`. It refuses
+`initialize` with a 401 and a `Bearer` challenge that points to the protected-resource metadata at
+`https://polarrank.ai/.well-known/oauth-protected-resource`, which names `https://polarrank.ai`.
+That server has dynamic client registration with S256, so the user signs in through the browser and
+types no key.
+
+The agent works only on the websites of the signed-in Polar Rank account, within the access the user
+grants. It can run AI visibility checks, read citation gaps, plan keywords, queue articles, approve
+them and publish them to the site the account has connected. Outreach tools draft messages and never
+send them.

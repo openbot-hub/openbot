@@ -195,6 +195,12 @@
       "detailSha256": "f2c1e9725e6a791c0d3d7e002199836dc85b2c82fcec5bdc652544321a7efa9a"
     },
     {
+      "slug": "polarrank",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "0350e034b88c9dcf81b14d820f7df9a4e77f64439a2e8f7380a4aae85ee1b0ca"
+    },
+    {
       "slug": "neon",
       "version": "1.0.0",
       "featured": false,

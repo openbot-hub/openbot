@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "723cfb8f3f05014b612a2f4f2f132277c17c9b4043a115a06ebadc9daf93e95a",
+  catalogSha256: "b487d7c6b31717d98f27c6bf8f5ce227475c0b7c80e58915471b256d7ac2752e",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -211,6 +211,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "f2c1e9725e6a791c0d3d7e002199836dc85b2c82fcec5bdc652544321a7efa9a",
+    },
+    {
+      slug: "polarrank",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "0350e034b88c9dcf81b14d820f7df9a4e77f64439a2e8f7380a4aae85ee1b0ca",
     },
     {
       slug: "neon",
@@ -2844,6 +2850,41 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://outer.now/?utm_source=openbot",
     privacyPolicyUrl: "https://outer.now/privacy",
     termsUrl: "https://outer.now/terms",
+    skills: [],
+  },
+  polarrank: {
+    slug: "polarrank",
+    name: "Polar Rank",
+    tagline: "AI search visibility and articles",
+    description:
+      "Polar Rank shows which buyer questions ChatGPT, Gemini and Perplexity answer with a competitor and which pages they cite, then plans, drafts and publishes articles to the user's site. Each user signs in to their own Polar Rank account through the browser.",
+    category: "research",
+    creatorName: "Polar Rank",
+    iconUrl: "https://polarrank.ai/icon-512.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-gaps", text: "Which buyer questions does AI answer with a competitor instead of us?" },
+      { id: "prompt-citations", text: "Which pages does AI cite when it recommends our competitors?" },
+      { id: "prompt-articles", text: "List the articles waiting for my review and approve the ready ones." },
+    ],
+    apps: [
+      {
+        id: "app-polarrank-mcp",
+        name: "Polar Rank",
+        description:
+          "AI visibility checks, citation gaps and article publishing, over Polar Rank's MCP server with browser sign-in.",
+        iconUrl: "https://polarrank.ai/icon-512.png",
+        server: {
+          name: "polarrank",
+          transport: "http",
+          url: "https://polarrank.ai/api/mcp",
+          auth: [{ id: "polarrank-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://polarrank.ai",
+    privacyPolicyUrl: "https://polarrank.ai/privacy",
+    termsUrl: "https://polarrank.ai/terms",
     skills: [],
   },
   neon: {
