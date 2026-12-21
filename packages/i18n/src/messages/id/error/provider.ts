@@ -737,6 +737,7 @@ export const messages = {
   "error.provider.openrouterCreditLimit":
     "OpenRouter menolak permintaan ini. Di OpenRouter, periksa batas kunci API di bagian Keys dan saldo di bagian Credits. Anda juga dapat mencoba model yang lebih murah.",
   "error.provider.openrouterSignIn": "Tambahkan kunci API OpenRouter untuk melanjutkan.",
+  "error.provider.trustedrouterSignIn": "Tambahkan kunci API TrustedRouter untuk melanjutkan.",
   "error.provider.terminalLoginFailed":
     "Terminal masuk gagal dibuka. Buka CLI penyedia di host ini dan masuk di sana, lalu segarkan daftar penyedia.",
   "error.provider.nativeArchiveInvalid": "Unduhan penyedia tidak berisi instalasi yang valid.",
