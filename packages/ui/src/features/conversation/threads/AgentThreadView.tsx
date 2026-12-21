@@ -655,7 +655,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   };
   const voicePhase = () => props.voice?.phase ?? "idle";
   const recording = () => voicePhase() === "recording";
-  const voiceBusy = () => voicePhase() !== "idle" && !recording();
+  const voiceDownloading = () => voicePhase() === "preparing" && (props.voice?.modelProgress ?? null) !== null;
+  const voiceBusy = () => voicePhase() !== "idle" && !recording() && !voiceDownloading();
   const send = async () => {
     if (!canSend()) return;
     if (recording()) {
@@ -667,6 +668,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     setSending(true);
     try {
       await props.onSend(text);
+      if (voiceDownloading()) props.voice?.onCancel();
     } finally {
       setSending(false);
     }

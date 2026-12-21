@@ -67,6 +67,7 @@ export const messages = defineMessages("composer", {
   "composer.token.unavailableMcp": "Unavailable MCP server {name}",
   "composer.voice.stop": "Stop voice recording",
   "composer.voice.cancel": "Cancel voice recording",
+  "composer.voice.cancelStart": "Cancel voice input",
   "composer.voice.preparing": "Downloading voice model",
   "composer.voice.starting": "Starting voice recording",
   "composer.voice.requesting": "Requesting microphone access",

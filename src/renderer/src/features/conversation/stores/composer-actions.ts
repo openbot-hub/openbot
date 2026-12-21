@@ -107,6 +107,8 @@ export interface ComposerActionsDeps {
   submitting: () => boolean;
   setSubmitting: (submitting: boolean) => void;
   voicePhase: () => string;
+  voiceDownloading: () => boolean;
+  dropVoiceStart: () => void;
   voiceThreadKey: () => string | undefined;
   setComposerError: (error: string | null, targetOverride?: ConversationTarget, cause?: unknown) => void;
   setComposerFocusRequest: (update: (current: number) => number) => void;
@@ -975,14 +977,22 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.stopVoiceRecording();
       return;
     }
-    if (phase !== "idle" || !deps.agentReady()) return;
-    void submitMessage();
+    if (voiceHoldsSend() || !deps.agentReady()) return;
+    void submitMessage().then(dropVoiceStartAfterSend);
+  }
+
+  function voiceHoldsSend(): boolean {
+    return deps.voicePhase() !== "idle" && !deps.voiceDownloading();
+  }
+
+  function dropVoiceStartAfterSend(sent: boolean): void {
+    if (sent && deps.voiceThreadKey() === undefined) deps.dropVoiceStart();
   }
 
   function contextSendHold() {
     if (deps.attachmentBusy()) return "uploading";
     if (deps.uploadFailed()) return "upload-failed";
-    if (deps.voicePhase() !== "idle") return "voice";
+    if (voiceHoldsSend()) return "voice";
     if (!deps.agentReady()) return "agent";
     if (deps.submitting()) return "sending";
     return undefined;
@@ -1012,6 +1022,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       return true;
     }
     void submitMessage({ ...draft, text }, undefined, draft, undefined, false, true).then((sent) => {
+      dropVoiceStartAfterSend(sent);
       if (sent) onSent();
       else onHeld("sending");
     });
@@ -1027,8 +1038,8 @@ export function createComposerActions(deps: ComposerActionsDeps) {
   }
 
   function steerComposer(): void {
-    if (deps.attachmentBusy() || deps.uploadFailed() || deps.voicePhase() !== "idle" || !deps.agentReady()) return;
-    void submitMessage(undefined, undefined, undefined, undefined, !hostSteers());
+    if (deps.attachmentBusy() || deps.uploadFailed() || voiceHoldsSend() || !deps.agentReady()) return;
+    void submitMessage(undefined, undefined, undefined, undefined, !hostSteers()).then(dropVoiceStartAfterSend);
   }
 
   async function sendSelectionInstruction(messageId: string, body: string): Promise<boolean> {
