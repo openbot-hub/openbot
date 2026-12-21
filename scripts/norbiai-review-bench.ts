@@ -132,7 +132,12 @@ function snapshot(dir: string, pair: ReturnType<typeof prepare>, variant: Varian
     git(repo, ["commit", "--quiet", "--no-verify", "-m", "Update source"]);
     return git(repo, ["rev-parse", "HEAD"]);
   };
-  const files = [sample.file, ...(sample.context ?? [])];
+  const files =
+    variant === "after"
+      ? source("diff", "--no-renames", "--name-only", before, pair.after)
+          .split("\n")
+          .filter((path) => !reviewer.has(path))
+      : [sample.file];
   execFileSync("sh", ["-c", 'git -C "$1" archive "$2" | tar -x -C "$3"', "sh", root, before, repo]);
   for (const [file, contents] of reviewer) write(file, contents);
   if (variant === "before")
