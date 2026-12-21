@@ -258,7 +258,8 @@ function gmailRedirectTarget(link: string): string | null {
   if (!URL.canParse(link)) return null;
   const params = new URL(link).searchParams;
   const target = params.get("q");
-  if (params.get("source") !== "gmail" || params.get("sa") !== "E" || !target || !URL.canParse(target)) return null;
+  const sentFromGmail = params.get("source") === "gmail" && /^E(?![A-Za-z0-9])/u.test(params.get("sa") ?? "");
+  if (!sentFromGmail || !target || !URL.canParse(target)) return null;
   const url = new URL(target);
   return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
 }
