@@ -19,7 +19,7 @@ function scopeNames(scope: string): string[] {
   return scope.split(/\s+/).filter(Boolean);
 }
 
-export function scopesWithin(scope: string, allowed: string): string {
+function scopesWithin(scope: string, allowed: string): string {
   const permitted = new Set(scopeNames(allowed));
   return scopeNames(scope)
     .filter((name) => permitted.has(name))
