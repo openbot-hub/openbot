@@ -49,6 +49,7 @@ const RECHECK_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000] as const;
 const RECHECK_STABLE_MS = 5 * 60_000;
 const INPUT_LOSS_RESTART_DELAY_MS = 1_000;
 const DEAD_INPUT_RESTART_GAP_MS = 60_000;
+const DEAD_INPUT_RESTART_MAX_GAP_MS = 30 * 60_000;
 const PORTAL_INPUT_GRANT = ["cua-driver", "libei-persistent.token"] as const;
 
 const EMBEDDED_ENV = "CUA_DRIVER_EMBEDDED";
@@ -160,6 +161,7 @@ export interface CuaDriverRuntimeOptions {
   waitForSocket?: (path: string) => Promise<void>;
   actionTap?: CuaDriverActionTap;
   quitting?: () => boolean;
+  now?: () => number;
 }
 
 export class CuaDriverRuntime {
@@ -182,6 +184,7 @@ export class CuaDriverRuntime {
   #inputWorked = false;
   #spawnedAt = 0;
   #lastInputRestartAt: number | null = null;
+  #deadRestartGapMs = DEAD_INPUT_RESTART_GAP_MS;
   #inputRestartTimer: ReturnType<typeof setTimeout> | null = null;
   #readySince: number | null = null;
   #permissionsRead = false;
@@ -629,34 +632,40 @@ export class CuaDriverRuntime {
   #inputAnswered(outcome: CuaInputOutcome): void {
     if (outcome === "worked") {
       this.#inputWorked = true;
+      this.#deadRestartGapMs = DEAD_INPUT_RESTART_GAP_MS;
       return;
     }
     if (!cuaDriverDrivesWayland(this.#options.platform)) return;
     if (outcome === "lost" && this.#inputWorked) {
       this.#inputWorked = false;
-      this.#scheduleInputRestart(this.#spawnedAt);
+      this.#scheduleInputRestart("lost");
     } else if (outcome === "dead" && this.#deadInputRestartAllowed()) {
-      this.#scheduleInputRestart(0);
+      this.#scheduleInputRestart("dead");
     }
+  }
+
+  #now(): number {
+    return this.#options.now?.() ?? Date.now();
   }
 
   #deadInputRestartAllowed(): boolean {
     const last = this.#lastInputRestartAt;
-    return last === null || Date.now() - last >= DEAD_INPUT_RESTART_GAP_MS;
+    return last === null || this.#now() - last >= this.#deadRestartGapMs;
   }
 
-  #scheduleInputRestart(grantSince: number): void {
+  #scheduleInputRestart(kind: "lost" | "dead"): void {
     const child = this.#child;
     if (!child || this.#inputRestartTimer || this.#options.quitting?.()) return;
+    const grantSince = kind === "lost" ? this.#spawnedAt : 0;
     this.#options.onDiagnostic?.("OpenBot: Wayland input of the Computer Use driver stopped.\n");
     this.#inputRestartTimer = setTimeout(() => {
       this.#inputRestartTimer = null;
-      Effect.runFork(this.#restartAfterInputLoss(child, grantSince));
+      Effect.runFork(this.#restartAfterInputLoss(child, kind, grantSince));
     }, INPUT_LOSS_RESTART_DELAY_MS);
     this.#inputRestartTimer.unref?.();
   }
 
-  #restartAfterInputLoss(child: ChildProcess, grantSince: number): Effect.Effect<void> {
+  #restartAfterInputLoss(child: ChildProcess, kind: "lost" | "dead", grantSince: number): Effect.Effect<void> {
     return this.#checks
       .withPermit(
         Effect.gen({ self: this }, function* () {
@@ -667,7 +676,9 @@ export class CuaDriverRuntime {
             );
             return;
           }
-          this.#lastInputRestartAt = Date.now();
+          this.#lastInputRestartAt = this.#now();
+          if (kind === "dead")
+            this.#deadRestartGapMs = Math.min(this.#deadRestartGapMs * 2, DEAD_INPUT_RESTART_MAX_GAP_MS);
           this.#options.onDiagnostic?.(
             "OpenBot: restarting the Computer Use driver to open a new Remote Desktop session.\n",
           );

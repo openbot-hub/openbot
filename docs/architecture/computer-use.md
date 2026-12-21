@@ -451,8 +451,11 @@ The runtime restarts the driver 1 s after the answer goes to the agent, in two c
   so this process has a live session and no consent dialog can be open. A token from before the
   process can be revoked, and then a click can time out while the dialog is open: a restart would
   close it. After a restart, the runtime waits for a working input before it restarts again.
-- A dead worker, when a token exists, at most once each 60 s. The portal request has ended, so no
-  dialog is open. The gap keeps a locked screen from restarting the driver on each click.
+- A dead worker, when a token exists. The portal request has ended, so no dialog is open. The first
+  restart can come 60 s after the last one, and each dead-worker restart doubles that gap, up to
+  30 min; a working input sets it back to 60 s. Thus a locked screen does not restart the driver on
+  each click, and input comes back after the unlock. When the user cancels the dialog of a revoked
+  grant, the dialog comes back less and less often.
 
 The new process reads the saved token, so no consent dialog shows while that grant is valid. The
 restart closes active Computer Use connections, as above, so the agent gets Computer Use back after
