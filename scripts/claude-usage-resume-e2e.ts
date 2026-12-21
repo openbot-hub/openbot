@@ -475,6 +475,7 @@ try {
   };
   await runTurn(agent.id, "second turn after the resume", [6000]);
   await runTurn(agent.id, "turn after the totals drop in a running process", [6500], { reset: true });
+  await runTurn(agent.id, "second model reports first after the drop, above its saved total", [6550], { side: 9000 });
 
   const resumeAgain = async () => {
     const before = spawns().length;
@@ -504,7 +505,7 @@ try {
   const today = new Date().toISOString().slice(0, 10);
   const analytics = agents.getAnalytics({ agentId: agent.id, startDate: today, endDate: today, timeZone: "UTC" });
   const all = sum([...report.turns.map((turn) => turn.expected), ...sideTurns]);
-  assert.equal(analytics.totals.turns, 8, "Analytics count eight turns.");
+  assert.equal(analytics.totals.turns, 9, "Analytics count nine turns.");
   assert.equal(
     analytics.totals.processedTokens,
     (all.uncachedInput ?? 0) + (all.cachedInput ?? 0) + (all.cacheCreation ?? 0) + (all.output ?? 0),

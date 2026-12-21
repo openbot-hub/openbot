@@ -60,6 +60,8 @@ export function collectProviderUsage(
     const counterId = getString(params, "counterId");
     if (!models || !counterId) return;
     const turnModels = getRecord(params, "turnModelUsage");
+    const restarted = isDynamicRecord(params) ? params.restartedModels : null;
+    const restartedModels = Array.isArray(restarted) ? restarted : [];
     for (const [model, value] of Object.entries(models)) {
       if (!isDynamicRecord(value) || !isAgentModel(model)) continue;
       const turnModel = turnModels && claudeTurnModel(turnModels, models, model);
@@ -78,7 +80,7 @@ export function collectProviderUsage(
         counterId: `${session.id}:${counterId}:${model}`,
         previousTokens: turnModels && earlier(tokens, claudeTurnTokens(turnModel ?? null)),
         processTotals: true,
-        restartedTotals: isDynamicRecord(params) && params.restartedTotals === true,
+        restartedTotals: restartedModels.includes(model),
         requestTokens: Array.isArray(turnModel?.requests)
           ? turnModel.requests.filter(isDynamicRecord).map(claudeRequestTokens)
           : null,
