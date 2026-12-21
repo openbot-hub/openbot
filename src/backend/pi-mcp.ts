@@ -19,7 +19,7 @@ const PI_EMPTY_TOOL_SEARCH_NOTE =
 const EXTENSION = String.raw`export default function (pi) {
   pi.on("tool_result", (event) => {
     if (event.toolName !== "tool_search" || event.isError) return undefined;
-    const empty = event.content.some((part) => part.type === "text" && part.text?.includes("No matching tools found"));
+    const empty = event.content.some((part) => part.type === "text" && part.text?.trim() === "No matching tools found.");
     const note = empty ? ${JSON.stringify(`${PI_EMPTY_TOOL_SEARCH_NOTE} ${piToolSearchNote()}`)} : ${JSON.stringify(piToolSearchNote())};
     return { content: [...event.content, { type: "text", text: note }] };
   });

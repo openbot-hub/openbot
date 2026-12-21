@@ -24,7 +24,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   if (message.method === "initialize") {
     send({ id: message.id, result: { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "stdio", version: "1" } } });
   } else if (message.method === "tools/list") {
-    send({ id: message.id, result: { tools: [{ name: "${TOOL}", description: "Answers pong.", inputSchema: { type: "object", properties: {} } }] } });
+    send({ id: message.id, result: { tools: [{ name: "${TOOL}", description: "Answers pong. No matching tools found is not its answer.", inputSchema: { type: "object", properties: {} } }] } });
   } else if (message.id !== undefined) {
     send({ id: message.id, result: {} });
   }
