@@ -158,7 +158,7 @@ async function runScenario(host: BrowserHost, origin: string, scenario: Scenario
     height: scenario.height,
     deviceScaleFactor: scenario.deviceScaleFactor,
   });
-  if (scenario.zoom !== undefined) pageContents(origin).setZoomFactor(scenario.zoom);
+  tabContents(origin).setZoomFactor(scenario.zoom ?? 1);
   const before = await captureBoth(host, tab.id, scenario.name, "before");
   recordingSince = Date.now();
   await expectTool(host, "recording_start", { tabId: tab.id });
@@ -222,10 +222,16 @@ async function waitForRecordedVideo(downloads: string): Promise<void> {
   }
 }
 
-function pageContents(urlPrefix: string): WebContents {
-  const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL().startsWith(urlPrefix));
-  assert(contents, "The page of the tab is missing.");
-  return contents;
+function tabContents(origin: string): WebContents {
+  const pages = webContents
+    .getAllWebContents()
+    .filter((candidate) => !candidate.isDestroyed() && candidate.getURL() === `${origin}/`);
+  const newest = pages.reduce<WebContents | undefined>(
+    (latest, candidate) => (latest === undefined || candidate.id > latest.id ? candidate : latest),
+    undefined,
+  );
+  assert(newest, "The page of the tab is missing.");
+  return newest;
 }
 
 async function captureBoth(host: BrowserHost, tabId: string, scenario: string, label: string): Promise<Shot> {
