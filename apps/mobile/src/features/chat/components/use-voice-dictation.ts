@@ -1,7 +1,7 @@
 import { referenceFrom } from "@openbot/user-errors";
 import type { ExpoSpeechRecognitionErrorCode } from "expo-speech-recognition";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
 import { AUTOMATIC_DICTATION_LANGUAGE, useDictationLanguage } from "@/features/settings/model/dictation-language";
 import {
@@ -57,6 +57,7 @@ interface DictationSession {
   native: boolean;
   heard: boolean;
   heardSinceRestart: boolean;
+  silentRestarts: number;
   lastError: ExpoSpeechRecognitionErrorCode | null;
   fallback: "none" | "pending" | "used";
   listeningAt: number | null;
@@ -65,12 +66,16 @@ interface DictationSession {
   cutShort: boolean;
 }
 
-function continuesAfterRecognizerEnd(current: DictationSession, phase: DictationPhase): boolean {
+const SILENT_RESTART_LIMIT = 2;
+const RESTARTS_WITHOUT_BEEP = !isIOS && Number(Platform.Version) >= 33;
+
+function continuesAfterRecognizerEnd(current: DictationSession, phase: DictationPhase, endsOnPause: boolean): boolean {
   return (
     !isIOS &&
     phase === "listening" &&
     current.ending === null &&
-    current.heardSinceRestart &&
+    (current.heardSinceRestart ||
+      (RESTARTS_WITHOUT_BEEP && !endsOnPause && current.silentRestarts < SILENT_RESTART_LIMIT)) &&
     (current.lastError === null || current.lastError === "no-speech" || current.lastError === "speech-timeout")
   );
 }
@@ -172,10 +177,12 @@ function useSystemDictation({
   enabled,
   onDraft,
   background,
+  endsOnPause,
 }: {
   enabled: boolean;
   onDraft: (text: string) => void;
   background: boolean;
+  endsOnPause: boolean;
 }): VoiceDictation {
   const [id] = useState(() => Symbol("dictation"));
   const [available] = useState(recognitionAvailable);
@@ -196,9 +203,11 @@ function useSystemDictation({
   }, [available]);
   const onDraftRef = useRef(onDraft);
   const backgroundRef = useRef(background);
+  const endsOnPauseRef = useRef(endsOnPause);
   useEffect(() => {
     onDraftRef.current = onDraft;
     backgroundRef.current = background;
+    endsOnPauseRef.current = endsOnPause;
   });
 
   const update = useCallback((next: DictationPhase) => {
@@ -235,8 +244,11 @@ function useSystemDictation({
         const current = session.current;
         if (owner !== id || !current?.native) return;
         current.heard = true;
-        current.heardSinceRestart = true;
         const result = { isFinal: event.isFinal, text: event.results[0]?.transcript ?? "" };
+        if (result.text.trim()) {
+          current.heardSinceRestart = true;
+          current.silentRestarts = 0;
+        }
         if (isIOS && isRepeatedFinal(current.transcript, result)) return;
         current.transcript = applyDictationResult(current.transcript, result);
         onDraftRef.current(dictationDraft(current.base, spokenText(current.transcript)));
@@ -272,7 +284,8 @@ function useSystemDictation({
           speechRecognition?.start(current.options);
           return;
         }
-        if (current.options && continuesAfterRecognizerEnd(current, phaseRef.current)) {
+        if (current.options && continuesAfterRecognizerEnd(current, phaseRef.current, endsOnPauseRef.current)) {
+          if (!current.heardSinceRestart) current.silentRestarts += 1;
           current.transcript = applyDictationResult(current.transcript, {
             isFinal: true,
             text: current.transcript.interim,
@@ -306,6 +319,7 @@ function useSystemDictation({
         native: false,
         heard: false,
         heardSinceRestart: false,
+        silentRestarts: 0,
         lastError: null,
         fallback: "none",
         listeningAt: null,
@@ -459,7 +473,7 @@ export function useVoiceDictation({
 }): VoiceDictation {
   const active = useActiveRecognition();
   const engine = active === "system" && background && isIOS && speechCaptureAvailable() ? "speech" : active;
-  const system = useSystemDictation({ enabled: enabled && engine === "system", onDraft, background });
+  const system = useSystemDictation({ enabled: enabled && engine === "system", onDraft, background, endsOnPause });
   const model = useModelDictation({
     engine: engine === "system" ? null : engine,
     enabled: enabled && engine !== "system",
