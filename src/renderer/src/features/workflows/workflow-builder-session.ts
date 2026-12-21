@@ -292,12 +292,17 @@ export function createWorkflowBuilderSession(options: {
     open();
   };
 
-  const providerOff = createMemo(() => {
+  const offProviderMoveKey = createMemo(() => {
     const provider = state.runtime?.provider;
-    return options.status().providers?.some((row) => row.id === provider && row.off === true) === true;
+    const rows = options.status().providers ?? [];
+    if (state.sending || !rows.some((row) => row.id === provider && row.off === true)) return null;
+    return rows
+      .filter((row) => row.off !== true && row.state === "available")
+      .map((row) => row.id)
+      .join(",");
   });
-  createEffect(providerOff, (off) => {
-    if (off && !untrack(() => state.sending)) reload();
+  createEffect(offProviderMoveKey, (key) => {
+    if (key !== null) reload();
   });
 
   const stopEvents = host.builder.onEvent(applyEvent, reload);
