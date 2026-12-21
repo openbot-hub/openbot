@@ -393,27 +393,7 @@ const readGoUsage = Effect.fn("OpenCode.readGoUsageWithKey")(function* (credenti
 });
 
 export const checkOpenCodeGoKey = Effect.fn("OpenCode.checkGoKey")(function* (key: string) {
-  return yield* Effect.acquireUseRelease(
-    Effect.sync(() => new AbortController()),
-    (controller) =>
-      Effect.gen(function* () {
-        const response = yield* Effect.tryPromise({
-          try: () =>
-            fetch(OPENCODE_GO_USAGE_URL, {
-              headers: goUsageHeaders({ token: key }),
-              signal: AbortSignal.any([controller.signal, AbortSignal.timeout(OPENCODE_GO_USAGE_TIMEOUT_MS)]),
-            }),
-          catch: (cause) => new OpenCodeUsageFailed({ cause }),
-        });
-        yield* Effect.promise(() => response.body?.cancel() ?? Promise.resolve()).pipe(Effect.ignore);
-        if (response.ok) return true;
-        if (response.status === 401 || response.status === 403) return false;
-        return yield* new OpenCodeUsageFailed({
-          cause: new Error(`OpenCode Go key check returned HTTP ${response.status}.`),
-        });
-      }),
-    (controller) => Effect.sync(() => controller.abort()),
-  );
+  return (yield* readGoUsage({ token: key })) !== null;
 });
 
 const UsageWindow = Schema.Struct({ percent: Schema.Finite, resetsAt: Schema.NullOr(Schema.String) });
