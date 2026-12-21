@@ -1749,6 +1749,13 @@ starts it. When the owner renews during an archive, `services` can start OpenBot
 stops it. The archive then sees the renewal, deletes its upload, and starts OpenBot again, so the
 server stays on the machine and runs.
 
+`leaseweb-pool.ts` reads and writes the host tables in the database that holds them now
+([Host D1](architecture/host-d1.md)). Before each command it reads `host_d1_state` in `openbot-hosts`
+(`openbot-hosts-test` with `--env=test`). With `truth = 'host'` it uses `openbot-hosts`; else it uses
+`openbot-auth`. It reads `users` and `billing_subscriptions` from `openbot-auth` in separate
+queries. While the tables move (`closed = 1` in `host_d1_state`, or in `host_d1_capture` of
+`openbot-auth`), each command stops before it changes anything. Run it again after the move.
+
 Never write `desired_state = 'idle'` on such a row: the next client request changes it to `running`,
 and the cron query for a server with a routine does not look at the machine.
 
