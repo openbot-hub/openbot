@@ -441,7 +441,7 @@ export class AgentTasks implements TaskLanes {
     const stillRunning = this.#store
       .openTaskIds(task.agentId)
       .flatMap((otherId) => this.#store.task(otherId) ?? [])
-      .filter((other) => other.taskId !== task.taskId && isStartedTask(other) && !this.#finished(other))
+      .filter((other) => isStartedTask(other) && !this.#finished(other))
       .slice(0, TASK_REPORT_RUNNING_LIMIT)
       .map((other) => ({ taskId: other.taskId, title: other.title }));
     const outcome = task.outcome === "interrupted" && this.#userStops.has(task.taskId) ? "stopped" : task.outcome;
