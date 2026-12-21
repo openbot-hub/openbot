@@ -354,6 +354,7 @@ import {
   agentAccessSummary,
   type SettingLinkSummary,
   searchChatPlaces,
+  searchPhonePlaces,
   searchServerPlaces,
   searchSettingLinks,
   settingLinkSummary,
@@ -3565,7 +3566,8 @@ export class OpenBotToolRouter {
         const matches = searchSettingLinks(setting).map((match) => this.#settingForCaller(match, senderAgentId));
         const serverPlaces = searchServerPlaces(setting);
         const chatPlaces = searchChatPlaces(setting);
-        const found = matches.length > 0 || serverPlaces.length > 0 || chatPlaces.length > 0;
+        const phonePlaces = searchPhonePlaces(setting);
+        const found = matches.length > 0 || serverPlaces.length > 0 || chatPlaces.length > 0 || phonePlaces.length > 0;
         const apps =
           "An app in Marketplace, such as Telegram, Slack or Notion, is not a setting: for one, call suggest_marketplace_app with its id.";
         return openBotToolResult({
@@ -3573,6 +3575,7 @@ export class OpenBotToolRouter {
           matches,
           ...(serverPlaces.length > 0 ? { serverPlaces } : {}),
           ...(chatPlaces.length > 0 ? { chatPlaces } : {}),
+          ...(phonePlaces.length > 0 ? { phonePlaces } : {}),
           next: found
             ? [
                 matches.length > 0
@@ -3583,6 +3586,9 @@ export class OpenBotToolRouter {
                   : "",
                 chatPlaces.length > 0
                   ? "A chat place is a feature of the chat itself, with no id and no card: when it fits, tell the user in words where it is and what it does."
+                  : "",
+                phonePlaces.length > 0
+                  ? "A phone place is only in the OpenBot phone app, with no id and no card: when it fits, tell the user in words where it is, what it does and on which phones it shows."
                   : "",
                 apps,
                 "When none fits, try other English words once, then say that you found no setting for it.",

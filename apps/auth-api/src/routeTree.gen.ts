@@ -74,6 +74,7 @@ import { Route as MarketplaceIndexRouteImport } from './routes/marketplace/index
 import { Route as MarketplaceAppsRouteImport } from './routes/marketplace/apps'
 import { Route as McpSignInAppRouteImport } from './routes/mcp-sign-in/app'
 import { Route as McpSignInWebRouteImport } from './routes/mcp-sign-in/web'
+import { Route as McpInstallRouteImport } from './routes/mcp/install'
 import { Route as NearSignRouteImport } from './routes/near/sign'
 import { Route as NearSignedRouteImport } from './routes/near/signed'
 import { Route as NewsIndexRouteImport } from './routes/news/index'
@@ -663,6 +664,11 @@ const McpSignInAppRoute = McpSignInAppRouteImport.update({
 const McpSignInWebRoute = McpSignInWebRouteImport.update({
   id: '/mcp-sign-in/web',
   path: '/mcp-sign-in/web',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const McpInstallRoute = McpInstallRouteImport.update({
+  id: '/mcp/install',
+  path: '/mcp/install',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NearSignRoute = NearSignRouteImport.update({
@@ -2150,6 +2156,7 @@ export interface FileRoutesByFullPath {
   '/marketplace/apps': typeof MarketplaceAppsRoute
   '/mcp-sign-in/app': typeof McpSignInAppRoute
   '/mcp-sign-in/web': typeof McpSignInWebRoute
+  '/mcp/install': typeof McpInstallRoute
   '/near/sign': typeof NearSignRoute
   '/near/signed': typeof NearSignedRoute
   '/news/$slug': typeof NewsSlugRoute
@@ -2480,6 +2487,7 @@ export interface FileRoutesByTo {
   '/marketplace/apps': typeof MarketplaceAppsRoute
   '/mcp-sign-in/app': typeof McpSignInAppRoute
   '/mcp-sign-in/web': typeof McpSignInWebRoute
+  '/mcp/install': typeof McpInstallRoute
   '/near/sign': typeof NearSignRoute
   '/near/signed': typeof NearSignedRoute
   '/news/$slug': typeof NewsSlugRoute
@@ -2814,6 +2822,7 @@ export interface FileRoutesById {
   '/marketplace/apps': typeof MarketplaceAppsRoute
   '/mcp-sign-in/app': typeof McpSignInAppRoute
   '/mcp-sign-in/web': typeof McpSignInWebRoute
+  '/mcp/install': typeof McpInstallRoute
   '/near/sign': typeof NearSignRoute
   '/near/signed': typeof NearSignedRoute
   '/news/$slug': typeof NewsSlugRoute
@@ -3147,6 +3156,7 @@ export interface FileRouteTypes {
     | '/marketplace/apps'
     | '/mcp-sign-in/app'
     | '/mcp-sign-in/web'
+    | '/mcp/install'
     | '/near/sign'
     | '/near/signed'
     | '/news/$slug'
@@ -3477,6 +3487,7 @@ export interface FileRouteTypes {
     | '/marketplace/apps'
     | '/mcp-sign-in/app'
     | '/mcp-sign-in/web'
+    | '/mcp/install'
     | '/near/sign'
     | '/near/signed'
     | '/news/$slug'
@@ -3810,6 +3821,7 @@ export interface FileRouteTypes {
     | '/marketplace/apps'
     | '/mcp-sign-in/app'
     | '/mcp-sign-in/web'
+    | '/mcp/install'
     | '/near/sign'
     | '/near/signed'
     | '/news/$slug'
@@ -4127,6 +4139,7 @@ export interface RootRouteChildren {
   MarketplaceAppsRoute: typeof MarketplaceAppsRoute
   McpSignInAppRoute: typeof McpSignInAppRoute
   McpSignInWebRoute: typeof McpSignInWebRoute
+  McpInstallRoute: typeof McpInstallRoute
   NearSignRoute: typeof NearSignRoute
   NearSignedRoute: typeof NearSignedRoute
   NewsSlugRoute: typeof NewsSlugRoute
@@ -4766,6 +4779,13 @@ declare module '@tanstack/solid-router' {
       path: '/mcp-sign-in/web'
       fullPath: '/mcp-sign-in/web'
       preLoaderRoute: typeof McpSignInWebRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mcp/install': {
+      id: '/mcp/install'
+      path: '/mcp/install'
+      fullPath: '/mcp/install'
+      preLoaderRoute: typeof McpInstallRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/near/sign': {
@@ -7041,6 +7061,7 @@ const rootRouteChildren: RootRouteChildren = {
   MarketplaceAppsRoute: MarketplaceAppsRoute,
   McpSignInAppRoute: McpSignInAppRoute,
   McpSignInWebRoute: McpSignInWebRoute,
+  McpInstallRoute: McpInstallRoute,
   NearSignRoute: NearSignRoute,
   NearSignedRoute: NearSignedRoute,
   NewsSlugRoute: NewsSlugRoute,
@@ -7248,3 +7269,12 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { createStart } from '@tanstack/solid-start'
+declare module '@tanstack/solid-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+  }
+}
