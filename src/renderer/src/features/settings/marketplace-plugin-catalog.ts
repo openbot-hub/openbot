@@ -4694,6 +4694,46 @@ const DATAFORSEO: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/dataforseo",
 };
 
+const DATAPIPE: MarketplacePluginDetail = {
+  id: "plugin-datapipe",
+  slug: "datapipe",
+  name: "Datapipe",
+  tagline: "Marketing, sales and store data",
+  description:
+    "Datapipe lets agents query the data sources in the user's Datapipe projects, such as Google Analytics, Search Console, ad accounts, CRMs and stores, combine several sources in one read-only SQL query, and build reports. Changes in a data source stay off until a workspace admin allows them. Each user signs in to their own Datapipe account through the browser and picks the projects the agent may use.",
+  category: "data-analytics",
+  creatorName: "Datapipe",
+  iconUrl: "https://trydatapipe.com/logo-512.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-sources", text: "Which data sources are connected to my Datapipe projects?" },
+    { id: "prompt-queries", text: "Which search queries brought the most clicks to my site in the last 28 days?" },
+    { id: "prompt-spend", text: "Compare last month's ad spend with store orders for each project." },
+  ],
+  apps: [
+    {
+      id: "app-datapipe-mcp",
+      name: "Datapipe",
+      description: "Live reads, cross-source queries and reports over Datapipe's MCP server with browser sign-in.",
+      iconUrl: "https://trydatapipe.com/logo-512.png",
+      server: {
+        name: "datapipe",
+        transport: "http",
+        url: "https://trydatapipe.com/mcp",
+        auth: [{ id: "datapipe-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://trydatapipe.com",
+  privacyPolicyUrl: "https://trydatapipe.com/legal/privacy",
+  termsUrl: "https://trydatapipe.com/legal/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/datapipe",
+};
+
 const DEALROOM: MarketplacePluginDetail = {
   id: "plugin-dealroom",
   slug: "dealroom",
@@ -11339,6 +11379,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   DATADOG,
   DATADOG_EU,
   DATAFORSEO,
+  DATAPIPE,
   DEALROOM,
   DEEPLEDGER,
   DEEPWIKI,

@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "723cfb8f3f05014b612a2f4f2f132277c17c9b4043a115a06ebadc9daf93e95a",
+  catalogSha256: "789b8ebfa7122c67c4534428c8a00989bf329615b8f59d99e88744e85d8dab6a",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -673,6 +673,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "0346e266ba6db541e8155987349f0a79b0cbcb4513292e81771eeaf8ca903c8b",
+    },
+    {
+      slug: "datapipe",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "b92d427181eabaf0f6bd886e007d36aa0f478975446f0792a5d264071c37f04e",
     },
     {
       slug: "dealroom",
@@ -5704,6 +5710,40 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://dataforseo.com",
     privacyPolicyUrl: "https://dataforseo.com/privacy-policy/",
     termsUrl: "https://dataforseo.com/terms-of-service/",
+    skills: [],
+  },
+  datapipe: {
+    slug: "datapipe",
+    name: "Datapipe",
+    tagline: "Marketing, sales and store data",
+    description:
+      "Datapipe lets agents query the data sources in the user's Datapipe projects, such as Google Analytics, Search Console, ad accounts, CRMs and stores, combine several sources in one read-only SQL query, and build reports. Changes in a data source stay off until a workspace admin allows them. Each user signs in to their own Datapipe account through the browser and picks the projects the agent may use.",
+    category: "data-analytics",
+    creatorName: "Datapipe",
+    iconUrl: "https://trydatapipe.com/logo-512.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-sources", text: "Which data sources are connected to my Datapipe projects?" },
+      { id: "prompt-queries", text: "Which search queries brought the most clicks to my site in the last 28 days?" },
+      { id: "prompt-spend", text: "Compare last month's ad spend with store orders for each project." },
+    ],
+    apps: [
+      {
+        id: "app-datapipe-mcp",
+        name: "Datapipe",
+        description: "Live reads, cross-source queries and reports over Datapipe's MCP server with browser sign-in.",
+        iconUrl: "https://trydatapipe.com/logo-512.png",
+        server: {
+          name: "datapipe",
+          transport: "http",
+          url: "https://trydatapipe.com/mcp",
+          auth: [{ id: "datapipe-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://trydatapipe.com",
+    privacyPolicyUrl: "https://trydatapipe.com/legal/privacy",
+    termsUrl: "https://trydatapipe.com/legal/terms",
     skills: [],
   },
   dealroom: {
