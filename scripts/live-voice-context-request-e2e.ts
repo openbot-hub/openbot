@@ -518,6 +518,25 @@ try {
     "An answer that sounds the same as an update of the same request is said once.",
   );
 
+  deliveryTurn = "prose-turn";
+  await sendRequest("prose", "Tell me about the trip.");
+  const proseText = Array.from(
+    { length: 12 },
+    (_, index) => `On day ${index + 1} of the trip you visit a new town and walk along its old harbor.`,
+  ).join(" ");
+  assert.ok(Buffer.byteLength(proseText) > 600);
+  const proseUpdate = await server.speechAfter(() =>
+    voice.observe(updateSnapshot("prose-turn", proseText, "commentary")),
+  );
+  answer = { success: true, text: proseText, turnId: "prose-turn" };
+  completed("prose-turn");
+  assert.equal(await server.speechAfter(() => completed("prose-flush")), "Already spoken.");
+  assert.equal(
+    server.spoken.filter((text) => text === proseUpdate || text.startsWith("Long answer: ")).length,
+    1,
+    "A long answer that an update already said in full is not said again.",
+  );
+
   deliveryTurn = "table-turn";
   await sendRequest("train-times", "Show the train times.");
   const rows = Array.from({ length: 40 }, (_, index) => `| Train ${index + 1} | ${6 + (index % 12)}:15 |`).join("\n");

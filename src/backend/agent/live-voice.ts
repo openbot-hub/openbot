@@ -100,6 +100,14 @@ function shortAnswer(text: string): string | null {
   return speech === `${text}.` ? text : speech;
 }
 
+const UNSPOKEN_MARKDOWN = /```|~~~|^\s*\||!\[[^\]]*\]\(|<[^>\n]+>/mu;
+
+function wholeSpeech(text: string): string | null {
+  const short = shortAnswer(text);
+  if (short !== null) return short;
+  return UNSPOKEN_MARKDOWN.test(text) ? null : speechTextFromMarkdown(text);
+}
+
 const HEARD_LINE_LIMIT = 20;
 const USER_LINE_WAIT_MS = 2_000;
 const MATCH_SETTLE_MS = 500;
@@ -538,10 +546,10 @@ export class LiveVoice {
     if (turnId && session.answeredTurns.has(turnId)) return;
     if (turnId) session.answeredTurns.add(turnId);
     const speech = this.#speech(session.agentId, reply);
-    const shortSpeech = reply.success ? shortAnswer(this.#hooks.redact(reply.text)) : null;
+    const spokenAnswer = reply.success ? wholeSpeech(this.#hooks.redact(reply.text)) : null;
     this.#say(
       session,
-      Effect.suspend(() => (spokeAsUpdate(session, deliveryIds, shortSpeech) ? Effect.succeed({ text: "" }) : speech)),
+      Effect.suspend(() => (spokeAsUpdate(session, deliveryIds, spokenAnswer) ? Effect.succeed({ text: "" }) : speech)),
     );
   }
 
@@ -821,8 +829,8 @@ function noteSpokenUpdate(session: LiveSession, deliveryId: string, text: string
   }
 }
 
-function spokeAsUpdate(session: LiveSession, deliveryIds: readonly string[], shortSpeech: string | null): boolean {
-  const key = shortSpeech === null ? null : transcriptKey(shortSpeech);
+function spokeAsUpdate(session: LiveSession, deliveryIds: readonly string[], spokenAnswer: string | null): boolean {
+  const key = spokenAnswer === null ? null : transcriptKey(spokenAnswer);
   let said = false;
   for (const deliveryId of deliveryIds) {
     if (key !== null && session.spokenUpdates.get(deliveryId)?.has(key)) said = true;
