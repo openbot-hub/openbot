@@ -5,7 +5,7 @@ export interface AssistantRequest {
   gesture: string;
 }
 
-export interface AssistantScreenshot {
+interface AssistantScreenshot {
   base64: string;
   size: number;
   width: number;
