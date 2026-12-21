@@ -1,10 +1,12 @@
 import type { ConversationSubagentStatus, ConversationSubagentStepKind } from "@openbot/contracts/ipc";
+import type { AppFormat } from "@openbot/i18n";
 import {
   Badge,
   Brain,
   Button,
   buttonVariants,
   ChevronRight,
+  ChevronUp,
   CircleCheck,
   Clock3,
   Code,
@@ -39,6 +41,7 @@ export interface RunRow {
   text: string;
   glyph?: ConversationSubagentStepKind | undefined;
   description?: string | undefined;
+  expanded?: boolean | undefined;
   onOpen?: (() => void) | undefined;
   onShow?: (() => void) | undefined;
 }
@@ -64,6 +67,13 @@ const LABELS = {
 } as const;
 
 const active = (row: RunRow) => row.status === "running" || row.status === "queued" || row.status === "waiting";
+
+const ROUTINE_PREVIEW_ROWS = 5;
+const ROUTINE_PAGE_ROWS = 10;
+
+function previewRows(rows: readonly RunRow[], limit: number): readonly RunRow[] {
+  return rows.length <= limit + 1 ? rows : rows.slice(-limit);
+}
 
 export function createClock(running: () => boolean) {
   const [now, setNow] = createSignal(Date.now());
@@ -217,15 +227,20 @@ function RunList(props: {
   menu?: RunMenu | undefined;
   onSelect?: (row: RunRow) => void;
   close?: () => void;
+  compact?: boolean;
+  header?: JSX.Element;
 }) {
+  const { format } = useText();
   const duration = useDuration();
+  const showsLiveLine = (row: RunRow) => !props.compact || row.text !== row.stateLabel;
   const elapsed = (row: RunRow) =>
     row.endedAt === undefined
       ? undefined
       : duration(elapsedMs({ startedAt: row.startedAt, endedAt: row.endedAt }, props.now()));
 
   return (
-    <ul id={props.id} class="subagents-list">
+    <ul id={props.id} class="subagents-list" data-compact={props.compact ? "" : undefined}>
+      {props.header}
       <For each={props.rows} keyed={(row) => row.id}>
         {(row) => {
           const selected = () => props.selectedId === row().id;
@@ -245,6 +260,7 @@ function RunList(props: {
                 variant="ghost"
                 class={["subagents-row", { "subagents-row-selected": selected() }]}
                 aria-current={selected() ? "true" : undefined}
+                aria-expanded={expandedState(row())}
                 aria-description={row().description}
                 disabled={!props.onSelect && !row().onOpen}
                 onClick={() => (props.onSelect ? props.onSelect(row()) : row().onOpen?.())}
@@ -254,10 +270,18 @@ function RunList(props: {
                   <span class="subagents-row-title" title={row().title}>
                     {row().title}
                   </span>
-                  <LiveLine row={row()} />
+                  <Show when={showsLiveLine(row())}>
+                    <LiveLine row={row()} />
+                  </Show>
                 </span>
-                <span class="subagents-elapsed">{elapsed(row())}</span>
-                <ChevronRight class="subagents-row-chevron" aria-hidden="true" />
+                <Show when={props.compact} fallback={<span class="subagents-elapsed">{elapsed(row())}</span>}>
+                  <time class="subagents-row-time" datetime={row().startedAt}>
+                    {runTime(row().startedAt, format)}
+                  </time>
+                </Show>
+                <Show when={!props.compact}>
+                  <ChevronRight class="subagents-row-chevron" aria-hidden="true" />
+                </Show>
               </Button>
               {props.menu?.(row().id, props.close)}
             </li>
@@ -266,6 +290,27 @@ function RunList(props: {
       </For>
     </ul>
   );
+}
+
+function runTime(startedAt: string, format: AppFormat): string {
+  const date = new Date(startedAt);
+  const today = new Date();
+  const sameYear = date.getFullYear() === today.getFullYear();
+  if (sameYear && date.getMonth() === today.getMonth() && date.getDate() === today.getDate()) {
+    return format.date(date, { hour: "numeric", minute: "2-digit" });
+  }
+  return format.date(date, {
+    year: sameYear ? undefined : "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function expandedState(row: RunRow): "true" | "false" | undefined {
+  if (row.expanded === undefined) return undefined;
+  return row.expanded ? "true" : "false";
 }
 
 export function RunGroup(props: {
@@ -283,6 +328,15 @@ export function RunGroup(props: {
   const [choice, setChoice] = createSignal<boolean>();
   const single = () => props.group.kind === "routines" && total() === 1;
   const expanded = () => single() || (choice() ?? running() > 0);
+  const [limit, setLimit] = createSignal(ROUTINE_PREVIEW_ROWS);
+  const shownRows = createMemo(() =>
+    props.group.kind === "routines" && running() === 0 ? previewRows(rows(), limit()) : rows(),
+  );
+  const hiddenCount = () => total() - shownRows().length;
+  const toggle = () => {
+    if (expanded()) setLimit(ROUTINE_PREVIEW_ROWS);
+    setChoice(!expanded());
+  };
   return (
     <section
       class="subagents-group"
@@ -297,7 +351,7 @@ export function RunGroup(props: {
           class="subagents-group-header"
           aria-expanded={expanded() ? "true" : "false"}
           aria-controls={expanded() ? listId : undefined}
-          onClick={() => setChoice(!expanded())}
+          onClick={toggle}
         >
           <span class="subagents-group-title">
             {running() > 0 ? t(labels().running, { count: total() }) : t(labels().ran, { count: total() })}
@@ -331,7 +385,29 @@ export function RunGroup(props: {
         </Button>
       </Show>
       <Show when={expanded()}>
-        <RunList id={listId} rows={rows()} now={now} selectedId={props.selectedId} menu={props.menu} />
+        <RunList
+          id={listId}
+          rows={shownRows()}
+          now={now}
+          selectedId={props.selectedId}
+          menu={props.menu}
+          compact={props.group.kind === "routines" && !single()}
+          header={
+            <Show when={hiddenCount() > 0}>
+              <li>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  class="subagents-more"
+                  onClick={() => setLimit((current) => current + ROUTINE_PAGE_ROWS)}
+                >
+                  <ChevronUp class="subagents-more-icon" aria-hidden="true" />
+                  <span>{t("routine.card.showEarlier", { count: Math.min(hiddenCount(), ROUTINE_PAGE_ROWS) })}</span>
+                </Button>
+              </li>
+            </Show>
+          }
+        />
       </Show>
     </section>
   );
