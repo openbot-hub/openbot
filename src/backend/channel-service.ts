@@ -3734,10 +3734,28 @@ export class ChannelService {
           accepted: false,
           reason: `A channel memory has at most ${INPUT_LIMITS.agentMemoryText} characters, and this text has ${text.length}. Save each fact as its own shorter memory.`,
         };
-      const fullMemories = yield* channelSync(() => this.memories.memoriesWhenFullFor(channelId, text));
+      const forgetMemoryIds = [
+        ...new Set(
+          (Array.isArray(args.forgetMemoryIds) ? args.forgetMemoryIds : [])
+            .filter(isString)
+            .map((id) => /^\[?([^\]\s]+)/u.exec(id.trim())?.[1] ?? ""),
+        ),
+      ];
+      const memories = yield* channelSync(() => this.memories.list(channelId));
+      const agentSaved = new Set(memories.filter((memory) => memory.origin === "automatic").map((memory) => memory.id));
+      if (forgetMemoryIds.some((memoryId) => !agentSaved.has(memoryId)))
+        return {
+          accepted: false,
+          reason: "forgetMemoryIds can name only memories that agents saved. Nothing was forgotten or saved.",
+        };
+      const fullMemories = yield* channelSync(() =>
+        this.memories.memoriesWhenFullFor(channelId, text, forgetMemoryIds.length),
+      );
       if (fullMemories)
         return { accepted: false, reason: channelMemoryFullReason(fullMemories, this.memories.limit()) };
-      yield* channelSync(() => this.memories.saveFromTool(channelId, text, turnId, `channel-memory:${operationId}`));
+      yield* channelSync(() =>
+        this.memories.saveFromTool(channelId, text, turnId, `channel-memory:${operationId}`, forgetMemoryIds),
+      );
       this.hooks.memoriesChanged?.(channelId);
       return { accepted: true };
     }
@@ -4498,7 +4516,7 @@ function channelMemoryFullReason(memories: readonly ChannelMemory[], limit: numb
   const agentSaved = memories.filter((memory) => memory.origin === "automatic").map((memory) => memory.id);
   if (agentSaved.length === 0)
     return `${full} People saved all of them, so do not forget any. Tell the user that this fact was not saved, and that they can delete old memories in the Memories panel of this channel.`;
-  return `${full} To make room, forget a memory that is no longer true, or forget two related memories and then save their combined text. Forget only memories that agents saved: ${agentSaved.join(", ")}. Tell the user which memories you forgot. Then try again.`;
+  return `${full} To make room, call channel_remember again with forgetMemoryIds: the ids of memories that are no longer true, or of two related memories when you save their combined text. Only these memories, which agents saved, can be forgotten: ${agentSaved.join(", ")}. Tell the user which memories you forgot.`;
 }
 
 function resourcesConflict(left: string[], right: string[]): boolean {

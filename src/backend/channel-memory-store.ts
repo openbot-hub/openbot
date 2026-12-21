@@ -1,6 +1,7 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { ChannelMemory } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { withTransaction } from "./database/sqlite-transaction";
 import { MemoryStore, type MemoryTables, normalizeMemoryText } from "./memory-store";
 import type { OpenBotDatabase } from "./openbot-database";
 
@@ -35,14 +36,23 @@ export class ChannelMemoryStore extends MemoryStore {
     return { ...super.updateManual(channelId, memoryId, text), channelId };
   }
 
-  saveFromTool(channelId: string, text: string, sourceTurnId: string, commandId: string): ChannelMemory {
-    const memory = this.saveAutomaticEntry(channelId, { text, sourceTurnId, commandId });
-    if (!memory) throw new Error(sourceText("error.backend.memoryGone"));
-    return { ...memory, channelId };
+  saveFromTool(
+    channelId: string,
+    text: string,
+    sourceTurnId: string,
+    commandId: string,
+    forgetMemoryIds: readonly string[] = [],
+  ): ChannelMemory {
+    return withTransaction(this.database.connection, () => {
+      for (const memoryId of forgetMemoryIds) this.delete(channelId, memoryId);
+      const memory = this.saveAutomaticEntry(channelId, { text, sourceTurnId, commandId });
+      if (!memory) throw new Error(sourceText("error.backend.memoryGone"));
+      return { ...memory, channelId };
+    });
   }
 
-  memoriesWhenFullFor(channelId: string, text: string): ChannelMemory[] | null {
-    if (this.count(channelId) < this.limit()) return null;
+  memoriesWhenFullFor(channelId: string, text: string, forgetting: number): ChannelMemory[] | null {
+    if (this.count(channelId) - forgetting < this.limit()) return null;
     if (this.findByNormalizedText(channelId, normalizeMemoryText(text.trim()))) return null;
     return this.list(channelId);
   }
