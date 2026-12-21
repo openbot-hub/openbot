@@ -188,7 +188,7 @@ export function AgentInformation({
     available && (section === "routines" || section === "routine"),
     queryKeys.agentEventRoutines(queryScope, agent.serverId, agent.id),
   );
-  const onceRoutinesEnabled = available && section === "routine" && Boolean(recordId);
+  const onceRoutinesEnabled = available && (section === "routines" || (section === "routine" && Boolean(recordId)));
   const onceRoutines = useQuery({
     ...options,
     enabled: onceRoutinesEnabled,
@@ -373,7 +373,7 @@ export function AgentInformation({
         <InformationSection kind="routines" list available={available} {...routineLoad}>
           <AgentRoutines
             agent={agent}
-            routines={allRoutines}
+            routines={shownRoutines}
             queryKey={queryKeys.agentRecord(queryScope, agent.serverId, agent.id, "routines")}
           />
         </InformationSection>
