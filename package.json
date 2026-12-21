@@ -364,6 +364,7 @@
     "test:antigravity-expired-token": "bun scripts/antigravity-expired-token-e2e.ts",
     "test:claude-foreign-session": "bun scripts/claude-foreign-session-e2e.ts",
     "test:claude-missing-session": "bun scripts/claude-missing-session-e2e.ts",
+    "test:claude-model-restriction": "bun scripts/claude-model-restriction-e2e.ts",
     "test:claude-background-compaction": "bun scripts/claude-background-compaction-e2e.ts",
     "test:kimi-code-carry-over": "bun scripts/kimi-code-carry-over-e2e.ts",
     "test:mcp-catalog": "bun scripts/mcp-catalog-smoke.ts",
