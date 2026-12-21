@@ -582,6 +582,11 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     }
   }
 
+  function storedUnreadMessageId(boundary: string): string {
+    if (deps.props.messages.some((message) => message.id === boundary)) return boundary;
+    return visitUnread().messageId ?? boundary;
+  }
+
   async function jumpToUnreadMessages(): Promise<void> {
     const scrollElement = deps.elements.scrollElement();
     const unreadMessagesDivider = deps.elements.unreadMessagesDivider();
@@ -592,7 +597,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       return;
     }
     if (!unreadMessagesDivider && deps.props.onOpenSearchMessage) {
-      await deps.props.onOpenSearchMessage(unreadBoundary);
+      await deps.props.onOpenSearchMessage(storedUnreadMessageId(unreadBoundary));
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     }
     if (!unreadMessagesDivider) return;
