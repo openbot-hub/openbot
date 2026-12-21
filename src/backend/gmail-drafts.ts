@@ -259,8 +259,8 @@ function gmailRedirectTarget(link: string): string | null {
   const params = new URL(link).searchParams;
   const target = params.get("q");
   if (params.get("source") !== "gmail" || params.get("sa") !== "E" || !target || !URL.canParse(target)) return null;
-  const protocol = new URL(target).protocol;
-  return protocol === "https:" || protocol === "http:" ? target : null;
+  const url = new URL(target);
+  return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
 }
 
 function mailText(text: string): string {
