@@ -769,7 +769,7 @@ export function MarketplaceServerPage(props: {
   return (
     <div class="marketplace-view marketplace-server-page">
       <Show when={props.draft}>
-        <Alert tone="warning" role="note">
+        <Alert tone="warning" role="note" aria-label={t("mcp.installLink.noticeTitle")}>
           <AlertIcon>
             <TriangleAlert />
           </AlertIcon>

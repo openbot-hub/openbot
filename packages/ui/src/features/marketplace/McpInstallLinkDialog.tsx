@@ -29,9 +29,11 @@ export function McpInstallLinkDialog(props: {
   const { t } = useText();
   const ready = () => (props.request.status === "ready" ? props.request.server : null);
   const usable = () => ready() !== null && props.servers.length > 0;
-  const [serverId, setServerId] = createSignal(
-    props.servers.find((server) => server.id === props.initialServerId)?.id ?? props.servers[0]?.id ?? "",
-  );
+  const [picked, setPicked] = createSignal<string | null>(null);
+  const serverId = () => {
+    const listed = (id: string | null | undefined) => props.servers.find((server) => server.id === id)?.id;
+    return listed(picked()) ?? listed(props.initialServerId) ?? props.servers[0]?.id ?? "";
+  };
   const title = () =>
     props.request.status === "refused" ? t("mcp.installLink.refusedTitle") : t("mcp.installLink.title");
   const description = () => {
@@ -55,7 +57,7 @@ export function McpInstallLinkDialog(props: {
           when={usable()}
           fallback={
             <Button type="button" variant="outline" onClick={props.onClose}>
-              {t("common.close")}
+              {t("common.done")}
             </Button>
           }
         >
@@ -85,7 +87,7 @@ export function McpInstallLinkDialog(props: {
           class="settings-mobile-route-choice"
           aria-label={t("mcp.installLink.server")}
           value={serverId()}
-          onChange={setServerId}
+          onChange={setPicked}
         >
           <For each={props.servers} keyed={(server) => server.id}>
             {(server) => (

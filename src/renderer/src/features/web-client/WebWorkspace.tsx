@@ -1844,6 +1844,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     },
   );
   const [mcpInstallServer, setMcpInstallServer] = createSignal<McpInstallServer | null>(null);
+  const mcpInstallTargetsKnown = () => {
+    if (!workspace.state.hostsLoaded) return false;
+    const state = server()?.state;
+    return workspace.state.capabilities.length > 0 || (state !== "connecting" && state !== "online");
+  };
   async function openLinkedEmail(link: EmailLink): Promise<void> {
     if (!workspace.state.hosts.some((host) => host.hostId === link.serverId)) {
       actionToast.error(t("email.link.noServer"));
@@ -4523,7 +4528,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       />
                     </Loading>
                   </Show>
-                  <Show when={workspace.state.hostsLoaded ? props.mcpInstallRequest : null} keyed>
+                  <Show when={mcpInstallTargetsKnown() ? props.mcpInstallRequest : null} keyed>
                     {(request) => (
                       <McpInstallLinkPrompt
                         request={request}
