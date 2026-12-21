@@ -1449,6 +1449,12 @@
       "detailSha256": "a91a28e7f52f0283d427f6891850a694a3a24881b2a25e430f778756ac30c0ab"
     },
     {
+      "slug": "tickwire",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "a41da094d80171e4ce65daf8f30280e6cefbd14750aff1244f9e180cb63cfce2"
+    },
+    {
       "slug": "tinyfish",
       "version": "1.0.0",
       "featured": false,
