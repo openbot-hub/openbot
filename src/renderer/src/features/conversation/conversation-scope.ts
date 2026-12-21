@@ -1202,6 +1202,50 @@ export function createConversationViewScope(props: ConversationProps) {
   const [conversationWidth, setConversationWidth] = createSignal(0);
   const narrowSidePanel = () => sidePanelOpen() && sidePanelCoversChat(conversationWidth());
   const sidePanelMaximized = () => sidePanelOpen() && sidePanel().maximized;
+  const mainChatStartedToastId = "agent-main-chat-new-chat";
+  let mainChatStartedToastServerId: string | null = null;
+  function dismissMainChatStartedToast() {
+    if (mainChatStartedToastServerId === null) return;
+    mainChatStartedToastServerId = null;
+    toast.dismiss(mainChatStartedToastId);
+  }
+  createEffect(
+    () => props.server?.id ?? "",
+    (serverId) => {
+      if (mainChatStartedToastServerId !== null && serverId !== mainChatStartedToastServerId) {
+        dismissMainChatStartedToast();
+      }
+    },
+  );
+  onCleanup(dismissMainChatStartedToast);
+  const startNewMainChat = createMemo(() => {
+    const start = props.onClearAgentContext;
+    if (!start) return undefined;
+    return async () => {
+      const agentId = props.agent?.id;
+      const serverId = props.server?.id ?? "";
+      const fromSideThread = sideThreadOpen();
+      await start();
+      if (!fromSideThread || !agentId || (props.server?.id ?? "") !== serverId) return;
+      const { t } = currentText();
+      mainChatStartedToastServerId = serverId;
+      const forget = () => {
+        mainChatStartedToastServerId = null;
+      };
+      actionToast.success(t("conversation.newChat.mainChatStarted"), {
+        id: mainChatStartedToastId,
+        onAutoClose: forget,
+        onDismiss: forget,
+        action: {
+          label: t("conversation.header.mainChat"),
+          onClick: () => {
+            props.onSelectAgent(agentId, MAIN_THREAD_ID);
+            if (narrowSidePanel() || sidePanelMaximized()) closeSidePanel();
+          },
+        },
+      });
+    };
+  });
   const activeSearch = () => (sideThreadOpen() ? threadSearch : search);
   const activeSearchOpen = () => (sideThreadOpen() ? threadSearchOpen() : chatSearchOpen());
   const threadQueue = createThreadQueue({
@@ -3286,6 +3330,7 @@ export function createConversationViewScope(props: ConversationProps) {
     sidePanelOpen,
     sidePanelMaximized,
     narrowSidePanel,
+    startNewMainChat,
     setSidePanelMaximized,
     openSidePanelPane,
     selectedMeet,

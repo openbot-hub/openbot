@@ -83,7 +83,10 @@ const HOSTS = [
   "h-colo-delete",
   "h-colo-ticket",
   "h-colo-session",
+  "h-colo-open",
 ] as const;
+const OPEN_ONLY_USER = "e";
+const OPEN_ONLY_HOST = "h-colo-open";
 
 function seedSql(usedAt: number): string {
   const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
@@ -102,6 +105,11 @@ function seedSql(usedAt: number): string {
       );
     }
   }
+  rows.push(
+    `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (${quote(OPEN_ONLY_USER)}, ${quote(`email:${OPEN_ONLY_USER}@example.test`)}, ${quote(`${OPEN_ONLY_USER}@example.test`)}, ${quote(OPEN_ONLY_USER)}, 1, 1);`,
+    `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at, revoked_at) VALUES (${quote(`auth-${OPEN_ONLY_USER}`)}, ${quote(OPEN_ONLY_USER)}, ${quote(signInHash(OPEN_ONLY_USER))}, ${FAR_FUTURE}, 1, ${usedAt}, NULL);`,
+    `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(membershipId(OPEN_ONLY_HOST, OPEN_ONLY_USER))}, ${quote(OPEN_ONLY_HOST)}, ${quote(OPEN_ONLY_USER)}, 'member', 'active', 1, 1);`,
+  );
   rows.push(
     `INSERT INTO licenses(stripe_subscription_id, user_id, stripe_customer_id, users, currency, status, current_period_end, cancel_at_period_end, updated_at) VALUES ('sub-license', 'owner', 'cus-owner', 50, 'eur', 'active', ${FAR_FUTURE}, 0, 1);`,
   );
@@ -910,6 +918,78 @@ try {
       remove: summary(memberRemoved),
       afterRemove: afterRemove.map(counted),
     },
+  );
+
+  const OPEN_OFF: ProbeOptions = { ...COLO, cuts: "ticket" };
+  const OPEN_ON: ProbeOptions = { ...COLO, cuts: "ticket,session-open" };
+  const openChecks = (options: ProbeOptions, sessionId: string, times = COLO_CHECKS) =>
+    repeat(times, () => hostSession(options, OPEN_ONLY_HOST, sessionId, "split"));
+  const isOpen = (result: ProbeResult) => result.ok && result.open === true;
+  const isClosed = (result: ProbeResult) => result.ok && result.open === false;
+  const openStart = await start(OPEN_ON, "a", OPEN_ONLY_HOST);
+  const openSession = openStart.sessionId ?? "";
+  const openOff = await openChecks(OPEN_OFF, openSession);
+  const openOn = await openChecks(OPEN_ON, openSession);
+  check(
+    "session open cache: repeated open checks of the same session make one readTruthSession call when the cut is on",
+    openStart.ok &&
+      [...openOff, ...openOn].every(isOpen) &&
+      readsOf(openOff).every((count) => count === 1) &&
+      (readsOf(openOn)[0] ?? 0) === 1 &&
+      total(readsOf(openOn).slice(1)) === 0,
+    { checks: COLO_CHECKS, readTruthSession: { cutOff: readsOf(openOff), cutOn: readsOf(openOn) } },
+  );
+
+  const OPEN_LATER: ProbeOptions = { ...OPEN_ON, clockOffsetMs: COLO_TTL_MS + 1_000 };
+  const openAfterTtl = await openChecks(OPEN_LATER, openSession, 2);
+  check(
+    "session open cache: a cached answer older than the TTL reads the object again",
+    openAfterTtl.every(isOpen) && JSON.stringify(readsOf(openAfterTtl)) === JSON.stringify([1, 0]),
+    { afterTtl: openAfterTtl.map(counted) },
+  );
+
+  const outageStartOpen = await start(OPEN_ON, "a", OPEN_ONLY_HOST);
+  const outageOpenSession = outageStartOpen.sessionId ?? "";
+  const openDown = await hostSession({ ...OPEN_ON, object: "down" }, OPEN_ONLY_HOST, outageOpenSession, "split");
+  const afterOpenDown = await openChecks(OPEN_ON, outageOpenSession, TICKETS);
+  check(
+    "session open cache: an open check during an object outage keeps no answer, so the next check reads the object",
+    outageStartOpen.ok &&
+      !isOpen(openDown) &&
+      afterOpenDown.every(isOpen) &&
+      JSON.stringify(readsOf(afterOpenDown)) === JSON.stringify([1, 0, 0]),
+    { down: counted(openDown), afterOutage: afterOpenDown.map(counted) },
+  );
+
+  const endOpenWarm = await hostSession(OPEN_ON, OPEN_ONLY_HOST, openSession, "split");
+  const endedOpen = await end(OPEN_ON, "a", openSession);
+  const afterOpenEnd = await openChecks(OPEN_ON, openSession, TICKETS);
+  const afterOpenEndReads = readsOf(afterOpenEnd);
+  check(
+    "session open cache: a session end purges the cached answer, and a closed answer is never kept, so each later check reads the object and is closed",
+    isOpen(endOpenWarm) &&
+      sessionReads(endOpenWarm) === 0 &&
+      endedOpen.ok &&
+      afterOpenEnd.every((result) => !isOpen(result)) &&
+      afterOpenEndReads.every((count) => count === 1),
+    { warm: counted(endOpenWarm), end: summary(endedOpen), afterEnd: afterOpenEnd.map(counted) },
+  );
+
+  const revokeOpenStart = await start(OPEN_ON, OPEN_ONLY_USER, OPEN_ONLY_HOST);
+  const revokeOpenSession = revokeOpenStart.sessionId ?? "";
+  const revokeOpenWarm = await openChecks(OPEN_ON, revokeOpenSession, 2);
+  const revokedOpen = await hostSession(OPEN_ON, OPEN_ONLY_HOST, revokeOpenSession, "split", {
+    revokeBetween: OPEN_ONLY_USER,
+  });
+  const afterOpenRevoke = await hostSession(OPEN_ON, OPEN_ONLY_HOST, revokeOpenSession, "split");
+  check(
+    "session open cache: a sign-out closes a session with a cached answer at once",
+    revokeOpenStart.ok &&
+      revokeOpenWarm.every(isOpen) &&
+      sessionReads(revokeOpenWarm[1] ?? revokeOpenStart) === 0 &&
+      isClosed(revokedOpen) &&
+      !isOpen(afterOpenRevoke),
+    { warm: revokeOpenWarm.map(counted), revoked: counted(revokedOpen), after: counted(afterOpenRevoke) },
   );
 
   const ACCOUNT_ON: ProbeOptions = { ...COLO, cuts: "ticket,ticket-host,ticket-account" };
