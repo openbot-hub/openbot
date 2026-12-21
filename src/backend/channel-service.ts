@@ -4449,7 +4449,7 @@ function resolveRetry(task: ChannelTask, now: boolean): ChannelTask {
 }
 
 function stopped(task: ChannelTask | null | undefined): boolean {
-  return task?.state === "paused" || task?.state === "failed" || task?.state === "cancelled";
+  return task != null && STOPPED_TASK_STATES.includes(task.state);
 }
 
 function progressesWithoutLiveWork(
