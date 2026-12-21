@@ -5,6 +5,7 @@ import { z } from "zod";
 import { AGENT_DATABASE_LIMITS } from "../agent-data/agent-database-protocol";
 import { checkAgentParameters } from "../agent-data/agent-database-rules";
 import type { AgentDatabaseQueryResult, AgentTableSummary, AgentTables } from "../agent-data/agent-tables";
+import { profileToolErrorMessage } from "./profile-tools";
 import { openBotToolFailure, openBotToolResult } from "./routine-tools";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
 
@@ -43,13 +44,25 @@ export const DATA_TOOL_DEFINITIONS = [
   },
 ];
 
+export function isDataTool(tool: string): boolean {
+  return DATA_TOOL_DEFINITIONS.some((definition) => definition.name === tool);
+}
+
+export function dataToolErrorMessage(tool: string, error: unknown): string {
+  const fields = Object.keys(DATA_TOOL_DEFINITIONS.find((definition) => definition.name === tool)?.shape ?? {});
+  return profileToolErrorMessage(
+    error,
+    () => `Remove the fields that ${tool} does not take. It takes: ${fields.join(", ")}.`,
+  );
+}
+
 export const handleDataTool = Effect.fn("DataTools.handle")(function* (
   tool: string,
   args: unknown,
   agentId: string,
   tables: AgentTables | null,
 ) {
-  if (!DATA_TOOL_DEFINITIONS.some((definition) => definition.name === tool)) return null;
+  if (!isDataTool(tool)) return null;
   if (!tables) return openBotToolFailure("Shared data is unavailable.");
 
   switch (tool) {
