@@ -52,6 +52,7 @@ const MODIFIED = "INVALID_ARGUMENT (code 400): invalid_request_error: messages.1
 const UNLINKED = "Agent execution error: agent executor error: generating and executing: Error 400, Message: The referenced name #/$defs/ModelInputLimits in function_response.response does not match to a display_name in the function_response.parts., Status: INVALID_ARGUMENT, Details: []";
 const COUNTED = "At most 3 images may be provided in one request.";
 const DUPLICATE = "Error 400, Message: Duplicate function_call_output for call_id call_7. Each function_call must have exactly one matching function_call_output (invalid_request_error) [param=call_id], Status: INVALID_ARGUMENT, Details: []";
+const BUDGET = "Agent execution error: agent executor error: generating and executing: streaming response: resolving message[1170] media part[4] (image/png, uri=file:///workspace/screenshots/step-0042.png): mediaresolve: request inline media budget exceeded: request media exceeds limit 25165824";
 const answer = (failure) => (failure.startsWith("Agent execution error: ") ? failure : NL + "\\u26A0 " + failure);
 let sessions = 0;
 let tools = 0;
@@ -74,6 +75,8 @@ function handle(message) {
     if (prompt.includes("IMAGES") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, COUNTED);
     if (prompt.includes("DUPLICATE") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, DUPLICATE);
     if (prompt.includes("STUBBORN")) poisoned.set(params.sessionId, COUNTED);
+    if (prompt.includes("BUDGET") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, BUDGET);
+    if (prompt.includes("HEAVY")) poisoned.set(params.sessionId, BUDGET);
     const refused = poisoned.has(params.sessionId);
     const tool = refused && prompt.includes("TOOL") && !prompt.includes("PELICAN");
     log({ sessionId: params.sessionId, refused, tool, text: prompt });
@@ -270,6 +273,34 @@ try {
   const handedOff = await send(agent.id, "Are you back?");
   assert.equal(handedOff.status, "completed", `The message after the too large chat answers: ${handedOff.error ?? ""}`);
 
+  const budget = await send(agent.id, "Inline BUDGET over the limit.");
+  assert.equal(
+    budget.status,
+    "completed",
+    `A chat over the inline media budget runs again and answers: ${budget.error ?? ""}`,
+  );
+  assert.deepEqual(
+    budget.prompts.map(({ refused }) => refused),
+    [true, false],
+    "The message ran two times: refused on the old session, then answered.",
+  );
+  assert.notEqual(budget.prompts[0]?.sessionId, budget.prompts[1]?.sessionId, "It ran on a new session.");
+
+  const budgetTool = await send(agent.id, "Inline BUDGET over the limit with a TOOL step.");
+  assert.equal(budgetTool.status, "failed", "A chat over the inline media budget after a tool step fails the message.");
+  assert.equal(
+    budgetTool.error,
+    sourceText("error.provider.requestTooLarge", { provider: providerLabel("antigravity") }),
+    "The message shows the too-large-chat text.",
+  );
+  const afterBudget = await send(agent.id, "Are you with me again?");
+  assert.equal(afterBudget.status, "completed", `The next message answers: ${afterBudget.error ?? ""}`);
+  assert.notEqual(
+    afterBudget.prompts[0]?.sessionId,
+    budgetTool.prompts[0]?.sessionId,
+    "The next message runs on a new session.",
+  );
+
   const media = await send(agent.id, "MEDIA in this session.");
   assert.equal(
     media.status,
@@ -453,6 +484,16 @@ try {
     stubborn.error,
     sourceText("error.provider.imageCountLimitRepeated"),
     "The request shows the repeated image-count text.",
+  );
+
+  const heavy = await send(agent.id, "HEAVY images that stay over the budget.");
+  assert.equal(heavy.status, "failed", "A second inline media budget refusal of the same request fails it.");
+  assert.equal(heavy.prompts.length, 2, "The request ran again one time only.");
+  assert.notEqual(heavy.prompts[0]?.sessionId, heavy.prompts[1]?.sessionId, "It ran again on a new session.");
+  assert.equal(
+    heavy.error,
+    sourceText("error.provider.requestTooLarge", { provider: providerLabel("antigravity") }),
+    "The request shows the too-large-chat text.",
   );
   report.passed = true;
 } catch (error) {
