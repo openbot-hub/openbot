@@ -496,7 +496,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     Boolean(props.agent) && !channel && props.server?.kind === "local" && !props.runtime && !platform.chatWindow;
   const filesSource = (): ChatFilesSource | undefined => {
     if (channel) return { scope: "channel", channelId: channel.id };
-    const threadId = props.agent?.threadId;
+    const openThread = props.threads?.open;
+    if (openThread === null) return { scope: "draft" };
+    const threadId = openThread ? openThread.threadId : props.agent?.threadId;
     return threadId ? { scope: "conversation", conversationId: threadId } : undefined;
   };
   const filesServer = () => {
@@ -505,7 +507,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     if (channel) return serverHasChannelStorage(server) ? server : undefined;
     return serverHasStorage(server) ? server : undefined;
   };
-  const filesTitle = () => channel?.name() ?? props.agent?.name ?? "this chat";
+  const filesTitle = () => channel?.name() ?? props.threads?.open?.title ?? props.agent?.name ?? "this chat";
   const workspaceAgents = createMemo(() => {
     if (!serverSupportsCapability(props.server, WORKSPACE_DIRECTORY_CAPABILITY)) return [];
     if (!channel) return props.agent ? [props.agent] : [];
@@ -514,7 +516,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   });
   const openAgentWorkspace = (agentId: string) => openWorkspaceFolder(".", agentId, "tab");
   function showFileMessage(messageId: string) {
+    const openThread = props.threads?.open;
     if (channel) void replyJump.reveal(messageId, undefined, undefined);
+    else if (openThread) void props.threads?.onOpenMessage(openThread.id, messageId);
     else void props.onOpenSearchMessage?.(messageId);
   }
   const channelBrowserPane = () => !channel || channel.browserOwner() !== null || browserTabs().length > 0;
