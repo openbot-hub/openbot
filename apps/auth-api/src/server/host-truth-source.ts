@@ -214,12 +214,13 @@ export function hostTruthSourceStore(
   if (!namespace || !hostTruthSourceOn(bindings)) return null;
   const cache = options.cache ?? sharedCache;
   const stub = (hostId: string) => namespace.get(namespace.idFromName(hostId));
-  const keep = (key: string, value: unknown, now: number): Effect.Effect<void> => {
-    const stored = cache.put(key, JSON.stringify(value), now);
-    if (!options.schedule) return stored;
-    options.schedule(stored);
+  const later = (work: Effect.Effect<void>): Effect.Effect<void> => {
+    if (!options.schedule) return work;
+    options.schedule(work);
     return Effect.void;
   };
+  const keep = (key: string, value: unknown, now: number): Effect.Effect<void> =>
+    later(cache.put(key, JSON.stringify(value), now));
 
   const ask = Effect.fn("HostTruthSource.ask")(function* <A extends { readonly state: string }>(
     hostId: string,
@@ -292,11 +293,6 @@ export function hostTruthSourceStore(
   });
 
   const sessions = options.sessions;
-  const later = (work: Effect.Effect<void>): Effect.Effect<void> => {
-    if (!options.schedule) return work;
-    options.schedule(work);
-    return Effect.void;
-  };
 
   const session = Effect.fn("HostTruthSource.session")(function* (
     hostId: string,
