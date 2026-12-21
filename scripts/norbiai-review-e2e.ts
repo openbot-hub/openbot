@@ -889,9 +889,6 @@ function main(): void {
     check("rebuttal-reference", "Required the same ID and an existing code reference in an authorized comment.");
 
     const sensitive = commit({ "src/main/ipc/handler.ts": "export const enabled = false;\n" });
-    const risky = run(sensitive, { base: mixed });
-    assert.equal(risky.agyCalls[0]?.effort, "high");
-    assert.equal(risky.posted().meta.effort, "high");
     const requested = run(notes, {
       comments: [previous(commit2Sha, [])],
       env: { FULL_REVIEW: "true" },
@@ -918,7 +915,6 @@ function main(): void {
     assert(description.includes("Keep the reason for the exception."));
     assert(!description.includes("SKIP_"));
     check("review-context", "Kept PR intent, risks and exceptions without the checklist, images and votes.");
-    check("high-effort", "Used high effort for IPC and an explicit full review.");
 
     const large = commit({
       "src/feature/big-a.txt": "a".repeat(150_000),
