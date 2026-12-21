@@ -992,6 +992,7 @@ try {
     const [main] = await roster(page);
     assert.ok(main);
     assert.equal(main.provider, "claude");
+    assert.equal(main.description, "");
     assert.equal((await page.evaluate((id) => window.openbot.agent.readAgentInstructions(id), main.id)).text, "");
     await choice(page, t("onboarding.chat.resume")).click();
     await interview(page, t("onboarding.chat.research.label"));
@@ -1523,36 +1524,30 @@ try {
     );
   }
 
-  await run("Open CRM and edit a suggestion before the agent replies", "new-workspace", async (page) => {
-    await free(page);
-    await select(page, t("onboarding.chat.research.label"));
-    await nameField(page).fill("Alex");
-    await nameField(page).press("Enter");
-    await select(page, t("onboarding.chat.levels.expert"));
-    await extras(page, ["crm"]);
-    await page.evaluate((welcomeType) => {
-      const agent = window.openbot.agent;
-      const readPage = agent.readConversationPage;
-      agent.readConversationPage = async (...args) => {
-        const snapshot = await readPage(...args);
-        const welcome = snapshot.messages.find((message) => message.itemType === welcomeType);
-        if (!welcome?.turnId) return snapshot;
-        return { ...snapshot, messages: [welcome], activeTurnId: welcome.turnId };
-      };
-    }, AGENT_WELCOME_ITEM_TYPE);
-    await open(page);
-    await firstQuestion(page, "Alex").waitFor();
-    assert.equal(await page.getByText(t("onboarding.chat.research.start"), { exact: false }).count(), 0);
-    await openPage(page, t("app.rail.crm")).click();
-    await composer(page).waitFor({ state: "hidden" });
-    await button(page, t("app.rail.agents")).click();
-    const starter = t("onboarding.chat.research.starter");
-    await choice(page, starter).press("a");
-    await composer(page).getByText(starter).waitFor();
-    assert.ok(await composer(page).isEditable());
-    await composer(page).fill("Compare the two proposals.");
-    await checkChat(page, "research");
-  });
+  await run(
+    "Open CRM and edit a suggestion before the agent replies",
+    "new-workspace-with-slow-greeting",
+    async (page) => {
+      await free(page);
+      await select(page, t("onboarding.chat.research.label"));
+      await nameField(page).fill("Alex");
+      await nameField(page).press("Enter");
+      await select(page, t("onboarding.chat.levels.expert"));
+      await extras(page, ["crm"]);
+      await open(page);
+      await firstQuestion(page, "Alex").waitFor();
+      assert.equal(await page.getByText(t("onboarding.chat.research.start"), { exact: false }).count(), 0);
+      await openPage(page, t("app.rail.crm")).click();
+      await composer(page).waitFor({ state: "hidden" });
+      await button(page, t("app.rail.agents")).click();
+      const starter = t("onboarding.chat.research.starter");
+      await choice(page, starter).press("a");
+      await composer(page).getByText(starter).waitFor();
+      assert.ok(await composer(page).isEditable());
+      await composer(page).fill("Compare the two proposals.");
+      await checkChat(page, "research");
+    },
+  );
 
   await run("Reject paid models and retry with another free model", "new-workspace", async (page) => {
     await free(page);
@@ -1658,6 +1653,29 @@ try {
     }));
     assert.equal(saved.draft, null);
     assert.equal(JSON.parse(saved.chat ?? "{}").agentId, main.id);
+  });
+
+  await run("Show the first question only after the greeting", "new-workspace", async (page) => {
+    await free(page);
+    await interview(page, t("onboarding.chat.research.label"));
+    const shown = await page.evaluateHandle(
+      (name) => {
+        const states = new Set<string>();
+        const read = async () => {
+          if (!document.body.innerText.includes(name)) return;
+          const main = (await window.openbot.agent.listAgents()).find((agent) => agent.setupGuide);
+          const history = main && (await window.openbot.agent.readConversation(main.id));
+          states.add(history?.messages.some((message) => message.author === "assistant") ? "greeted" : "early");
+        };
+        new MutationObserver(() => void read()).observe(document.body, { childList: true, subtree: true });
+        return states;
+      },
+      t("onboarding.chat.nextNamed", { name: "Alex" }),
+    );
+    await open(page);
+    await firstQuestion(page, "Alex").waitFor();
+    await checkChat(page, "research");
+    assert.deepEqual(await shown.evaluate((states) => [...states]), ["greeted"]);
   });
 
   await run("Show the first prompt again after a restart and ignore damaged saved data", "playground", async (page) => {

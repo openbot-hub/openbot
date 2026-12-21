@@ -268,6 +268,5 @@ export const messages = {
   "onboarding.chat.coding.example": "Bir kayıt hatası örneği ve çözümünü göster",
   "onboarding.chat.ready": "Her şey hazır. Sohbette bana bir görev verebilirsiniz.",
   "onboarding.chat.skip": "Kurulumu atla",
-  "onboarding.chat.main": "Ana ajan",
   "onboarding.chat.resume": "Şimdi ayarla",
 } as const satisfies PartialTranslation<typeof source>;

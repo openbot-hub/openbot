@@ -258,6 +258,5 @@ export const messages = {
   "onboarding.chat.coding.example": "회원 가입 버그의 예와 수정 방법을 알려 줘",
   "onboarding.chat.ready": "준비가 끝났어요. 채팅에서 작업을 맡겨 주세요.",
   "onboarding.chat.skip": "설정 건너뛰기",
-  "onboarding.chat.main": "기본 에이전트",
   "onboarding.chat.resume": "지금 설정",
 } as const satisfies PartialTranslation<typeof source>;

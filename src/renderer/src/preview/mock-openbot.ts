@@ -352,6 +352,7 @@ export interface MockOpenBotOptions
   usage?: AccountUsage;
   agents?: ClientAgentSummary[];
   welcomeReply?: (initialMessage: string) => string;
+  welcomeReplyMs?: number;
   models?: ClientAgentModelOption[];
   snapshots?: Record<string, ConversationSnapshot>;
   queues?: Record<string, QueueDelivery[]>;
@@ -554,6 +555,7 @@ const PREVIEW_BROWSERS: ExternalLinkBrowsers = {
 const MOCK_MCP_TOOL_COUNTS: Record<string, number> = { "Local SQLite": 12, Linear: 1, Figma: 6 };
 const MOCK_MCP_SIGN_IN_URL = "https://mcp.granola.ai/mcp";
 const MOCK_THREAD_NAMING_MS = 2_400;
+const WELCOME_REPLY_MS = 400;
 
 export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBotControls {
   const avatarUrls = new Map<string, string>();
@@ -1469,6 +1471,12 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     return clone(snapshot);
   }
 
+  function setWelcomeQueue(agentId: string, welcome: boolean): void {
+    const snapshot: QueueSnapshot = { ...emptyQueue(agentId), ...(welcome ? { welcome: true } : {}) };
+    queues.set(agentId, snapshot);
+    emitAgentEvent({ type: "queue-changed", snapshot });
+  }
+
   function createAgentSummary(
     input: { [Key in keyof ClientAgentSummary]?: ClientAgentSummary[Key] | undefined } = {},
   ): ClientAgentSummary {
@@ -1590,9 +1598,22 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
               itemType: AGENT_WELCOME_ITEM_TYPE,
               text: input.initialMessage,
             },
-            { ...turn, id: `${turnId}-reply`, author: "assistant", source: "assistant", text: greeting },
           ];
         });
+        setWelcomeQueue(agent.id, true);
+        schedule(() => {
+          if (!queues.has(agent.id)) return;
+          updateSnapshot(agent.id, (snapshot) => {
+            snapshot.messages.push({
+              ...turn,
+              id: `${turnId}-reply`,
+              author: "assistant",
+              source: "assistant",
+              text: greeting,
+            });
+          });
+          setWelcomeQueue(agent.id, false);
+        }, options.welcomeReplyMs ?? WELCOME_REPLY_MS);
         return clone(agent);
       }
       await api.agent.sendMessage({ agentId: agent.id, text: input.initialMessage, attachmentDraftIds: [] });

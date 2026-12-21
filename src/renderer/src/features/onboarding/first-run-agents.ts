@@ -37,7 +37,7 @@ const SPECIALISTS = {
   },
 } as const;
 
-const GUIDE_NAME = "OpenBot";
+export const GUIDE_NAME = "OpenBot";
 const GUIDE_SEED = avatarSeedForFace("openbot", { shape: "carre", expression: "neutre" }, "plush");
 
 const GUIDE_ROLE = "You are OpenBot, the user's main agent.";
@@ -155,7 +155,7 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
     if (!current()) return;
     const choice = { provider, ...(model ? { model } : {}) };
     const task = firstRunTasks(t).find((item) => item.focus === answers?.focus);
-    const description = task?.label ?? t("onboarding.chat.main");
+    const description = task?.label ?? "";
     const roster = await api.listAgents(serverId);
     if (!current()) return;
     newWorkspace ??= ownComputer ? roster.every(setupAgent) : roster.length === 0;
@@ -180,7 +180,7 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
     } else if (!resumeId) await retryProvider(guide, provider, model);
     if (!current()) return;
     const agentId = guide.id;
-    const defaults = [t("onboarding.chat.main"), ...firstRunTasks(t).map((item) => item.label)];
+    const defaults = ["", ...firstRunTasks(t).map((item) => item.label)];
     const descriptionChanged =
       guide.description !== description && (!resumeId || defaults.includes(guide.description ?? ""));
     if (descriptionChanged) await api.updateAgent({ agentId, description }, serverId);

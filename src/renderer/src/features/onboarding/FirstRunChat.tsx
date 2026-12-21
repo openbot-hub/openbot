@@ -57,6 +57,7 @@ import { createFirstRunPhone, FirstRunPhone } from "./FirstRunPhone";
 import { FirstRunProgress } from "./FirstRunProgress";
 import { FirstRunScene } from "./FirstRunScene";
 import { createFirstRunSuggestions } from "./FirstRunSuggestions";
+import { GUIDE_NAME } from "./first-run-agents";
 import {
   type FirstRunAnswers,
   type FirstRunChatStep,
@@ -714,7 +715,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
             </Show>
             <Show when={history()} keyed>
               {(exchange) => (
-                <BubbleGroup class="setup-history" role="log" aria-label={t("onboarding.chat.main")}>
+                <BubbleGroup class="setup-history" role="log" aria-label={GUIDE_NAME}>
                   <SetupReply text={exchange.question} />
                   <SetupReply text={exchange.answer} user />
                   <Show when={exchange.reply}>{(text) => <SetupReply text={text()} typing={state.typing} />}</Show>

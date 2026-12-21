@@ -268,6 +268,5 @@ export const messages = {
   "onboarding.chat.coding.example": "新規登録で起きるバグの例と修正方法を教えて",
   "onboarding.chat.ready": "準備ができました。チャットで作業を依頼できます。",
   "onboarding.chat.skip": "設定をスキップ",
-  "onboarding.chat.main": "メインエージェント",
   "onboarding.chat.resume": "今すぐ設定",
 } as const satisfies PartialTranslation<typeof source>;

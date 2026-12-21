@@ -253,6 +253,5 @@ export const messages = {
   "onboarding.chat.coding.example": "举一个注册时出错的例子，告诉我怎么修复",
   "onboarding.chat.ready": "一切就绪。你可以在聊天中给我布置任务。",
   "onboarding.chat.skip": "跳过设置",
-  "onboarding.chat.main": "主智能体",
   "onboarding.chat.resume": "立即设置",
 } as const satisfies PartialTranslation<typeof source>;

@@ -391,6 +391,12 @@ export const NewWorkspace: Story = {
   render: () => <FirstRunPlayground options={{ appInfo: { ...STORY_APP_INFO, platform: "linux" } }} />,
 };
 
+export const NewWorkspaceWithSlowGreeting: Story = {
+  render: () => (
+    <FirstRunPlayground options={{ appInfo: { ...STORY_APP_INFO, platform: "linux" }, welcomeReplyMs: 10 * 60_000 }} />
+  ),
+};
+
 export const NewWorkspaceWithGemini: Story = {
   render: () => (
     <FirstRunPlayground

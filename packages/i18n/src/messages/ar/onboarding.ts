@@ -258,6 +258,5 @@ export const messages = {
   "onboarding.chat.coding.example": "أرني مثالًا على خطأ في التسجيل وكيفية إصلاحه",
   "onboarding.chat.ready": "اكتمل الإعداد. يمكنك أن تسند إليّ مهمة في المحادثة.",
   "onboarding.chat.skip": "تخطّي الإعداد",
-  "onboarding.chat.main": "الوكيل الرئيسي",
   "onboarding.chat.resume": "الإعداد الآن",
 } as const satisfies PartialTranslation<typeof source>;

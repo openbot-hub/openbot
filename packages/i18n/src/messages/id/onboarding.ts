@@ -271,6 +271,5 @@ export const messages = {
   "onboarding.chat.coding.example": "Tunjukkan contoh bug pendaftaran dan cara memperbaikinya",
   "onboarding.chat.ready": "Semuanya siap. Anda dapat memberi saya tugas di obrolan kita.",
   "onboarding.chat.skip": "Lewati penyiapan",
-  "onboarding.chat.main": "Agen utama",
   "onboarding.chat.resume": "Siapkan sekarang",
 } as const satisfies PartialTranslation<typeof source>;

@@ -266,6 +266,5 @@ export const messages = {
   "onboarding.chat.coding.example": "Mostre um erro de cadastro e como corrigi-lo",
   "onboarding.chat.ready": "Tudo pronto. Você pode me passar uma tarefa no chat.",
   "onboarding.chat.skip": "Pular configuração",
-  "onboarding.chat.main": "Agente principal",
   "onboarding.chat.resume": "Configurar agora",
 } as const satisfies PartialTranslation<typeof source>;

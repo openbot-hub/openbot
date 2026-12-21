@@ -19,3 +19,4 @@
 - If the free model does not download, setup shows the error and goes back to your question. You can also cancel the wait.
 - If you use the keyboard as a setup question appears, focus stays on the option you select.
 - After a restart, a provider could show the setup instructions as a message from you. OpenBot now keeps that copy hidden.
+- When a new agent says hello, it no longer sends an extra message about work that it does not have. The first question in a new workspace now appears after the greeting.

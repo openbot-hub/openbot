@@ -1,7 +1,7 @@
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { useText } from "@openbot/ui/text";
-import { createMemo, Loading, Show } from "solid-js";
+import { createMemo, createSignal, Loading, onSettled, Show } from "solid-js";
 import { serverHasEmail } from "../email/email-access";
 import { firstRunQuestion, firstRunTasks } from "../onboarding/first-run-profile";
 import { type FirstChat, useSetup } from "../onboarding/onboarding-context";
@@ -11,6 +11,8 @@ import { useUsage } from "../usage/usage-context";
 import { useWindowPage } from "../window/window-page-context";
 import { QuestionPromptBubble } from "./conversation-cards";
 import { useConversationViewScope } from "./conversation-scope";
+
+const GREETING_WAIT_MS = 8_000;
 
 type FirstChatChoice = { label: string; description?: string } & (
   | { draft: string }
@@ -38,7 +40,15 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
   const pages = useWindowPage();
   const view = useConversationViewScope();
   const reviewOnly = () => props.target.action === "start" && props.target.reviewOnly === true;
+  const [greetingLate, setGreetingLate] = createSignal(false);
+  onSettled(() => {
+    const timer = setTimeout(() => setGreetingLate(true), GREETING_WAIT_MS);
+    return () => clearTimeout(timer);
+  });
+  const greeted = () =>
+    greetingLate() || (view.props.queue?.agentId === props.target.agentId && !view.props.queue.welcome);
   const visible = () =>
+    greeted() &&
     (!reviewOnly() || (!view.props.activeTurnId && choices().length > 0)) &&
     !view.composerHasContent() &&
     !view.currentDraft().replyToMessageId &&

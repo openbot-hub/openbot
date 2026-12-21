@@ -258,6 +258,5 @@ export const messages = defineMessages("onboarding", {
   "onboarding.chat.coding.example": "Show me a sign-up bug and how to fix it",
   "onboarding.chat.ready": "You’re all set. You can give me a task in our chat.",
   "onboarding.chat.skip": "Skip setup",
-  "onboarding.chat.main": "Main agent",
   "onboarding.chat.resume": "Set up now",
 });
