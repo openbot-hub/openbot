@@ -671,6 +671,7 @@ interface PendingBrowserTakeover {
   pageReloaded?: true;
   clearedCode?: ClearedSecretCode;
   recovering?: true;
+  stopped?: true;
   params: DynamicToolCallParams;
   request: BrowserTakeoverRequest;
   resolve: (result: DynamicToolResult) => void;
@@ -3116,6 +3117,9 @@ export class AttentionRegistry {
       if (completed && (pending.released || (pending.subagent && !pending.detached))) continue;
       this.#resolveBrowserTakeover(requestId, pending, "cancel");
     }
+    if (!completed)
+      for (const { pending } of this.#recoveringTakeovers.values())
+        if (pending.params.threadId === threadId && pending.params.turnId === turnId) pending.stopped = true;
     for (const [key, held] of this.#heldTakeoverResults) {
       if (held.threadId === threadId && held.turnId === turnId) this.#heldTakeoverResults.delete(key);
     }
@@ -3226,6 +3230,11 @@ export class AttentionRegistry {
       if (publicThreadId !== null && pending.request.threadId !== publicThreadId) continue;
       this.#resolveBrowserTakeover(requestId, pending, "cancel");
     }
+    for (const { pending } of this.#recoveringTakeovers.values()) {
+      if (agentId !== null && pending.request.agentId !== agentId) continue;
+      if (publicThreadId !== null && pending.request.threadId !== publicThreadId) continue;
+      pending.stopped = true;
+    }
   }
 
   clearPrompts(client?: AgentClient): void {
@@ -3311,7 +3320,8 @@ export class AttentionRegistry {
           pending.client !== client ||
           pending.providerRequestId !== requestId ||
           pending.detached ||
-          pending.released
+          pending.released ||
+          pending.stopped
         )
           continue;
         const target = this.#lateAnswerTarget(pending.request.agentId, pending.request.threadId);
@@ -3696,7 +3706,7 @@ export class AttentionRegistry {
   ): void {
     const page = recoveredPage ?? (pending.pageReloaded === true ? "reloaded" : undefined);
     const vaultNote = vault ?? (pending.vaultNotSaved ? TYPED_PASSWORD_NOT_SAVED : undefined);
-    if (pending.released && (decision === "complete" || pending.personCancelled)) {
+    if (pending.released && !pending.stopped && (decision === "complete" || pending.personCancelled)) {
       const lateText = sourceText(
         decision === "complete" ? "status.agent.takeoverLateCompleted" : "status.agent.takeoverLateCancelled",
         { tabId: pending.request.tabId },

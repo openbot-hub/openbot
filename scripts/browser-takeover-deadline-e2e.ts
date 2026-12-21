@@ -479,6 +479,37 @@ try {
     }
   });
 
+  for (const order of ["cancel-then-stop", "stop-then-cancel"] as const) {
+    await step(`a turn stopped during the page recovery gets no late answer (${order})`, async () => {
+      const recovery = Deferred.makeUnsafe<boolean>();
+      pageRecovery = recovery;
+      try {
+        const before = recoveryLateAnswers.length;
+        const turnId = `turn-recovery-${order}`;
+        const shown = count("browser-takeover-requested");
+        void call("request_takeover", turnId);
+        const providerRequestId = nextRequest - 1;
+        await cardShown(shown);
+        const requestId = openCards()[0]?.requestId;
+        assert(requestId !== undefined);
+        await runCauseEffect(registry.respondToBrowserTakeover({ requestId, decision: "complete" }));
+        if (order === "cancel-then-stop") {
+          registry.cancelRequest(client, providerRequestId, true);
+          registry.clearForTurn(THREAD, turnId, false);
+        } else {
+          registry.clearForTurn(THREAD, turnId, false);
+          registry.cancelRequest(client, providerRequestId, true);
+        }
+        Effect.runSync(Deferred.succeed(recovery, false));
+        await new Promise((done) => setTimeout(done, DEADLINE_MS * 2));
+        assert.equal(recoveryLateAnswers.length, before, "a stopped turn got a late answer");
+        return "no late answer";
+      } finally {
+        pageRecovery = undefined;
+      }
+    });
+  }
+
   await step("a call whose turn stops during the page recovery shows no new card", async () => {
     const recovery = Deferred.makeUnsafe<boolean>();
     pageRecovery = recovery;
