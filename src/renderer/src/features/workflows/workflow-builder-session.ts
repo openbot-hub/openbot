@@ -294,9 +294,13 @@ export function createWorkflowBuilderSession(options: {
 
   const offProviderMoveKey = createMemo(() => {
     const provider = state.runtime?.provider;
+    if (provider === undefined || state.sending) return null;
     const rows = options.status().providers ?? [];
-    if (state.sending || !rows.some((row) => row.id === provider && row.off === true)) return null;
     const models = options.models();
+    const providerGone =
+      rows.some((row) => row.id === provider && row.off === true) ||
+      !models.some((model) => model.provider === provider);
+    if (!providerGone) return null;
     return rows
       .filter(
         (row) => row.off !== true && row.state === "available" && models.some((model) => model.provider === row.id),
