@@ -3609,7 +3609,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (openReplyId !== null && openReplyId === openReplyMessageId(turn)) turn.steeredReplyId = openReplyId;
     const earlier = turn.unansweredSteer;
     const openText = openReplyMessageId(turn) !== null || turn.text !== "" ? turn.textItems : null;
-    turn.unansweredSteer = earlier ? { openText: earlier.openText, count: earlier.count + 1 } : { openText, count: 1 };
+    turn.unansweredSteer = !earlier
+      ? { openText, count: 1 }
+      : answersUnansweredSteer(turn)
+        ? { openText: earlier.openText, count: 2 }
+        : earlier;
     if (messageId !== null) turn.unreadSteers.set(messageId, true);
   });
 
@@ -4570,7 +4574,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const itemId = turn.itemId;
     const counted = turn.repeatedTexts.get("commentary");
     turn.repeatedTexts.delete("commentary");
-    this.#completeMessage(thread, turn, "commentary", false, true);
+    this.#completeMessage(thread, turn, "commentary");
     if (counted) turn.repeatedTexts.set("commentary", counted);
     else turn.repeatedTexts.delete("commentary");
     if (turn.messages.some((item) => item.id === itemId)) turn.waitTextItemId = itemId;

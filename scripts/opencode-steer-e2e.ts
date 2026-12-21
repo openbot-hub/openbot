@@ -43,6 +43,7 @@ interface Report {
   answerAfterSteer?: { status: string | null; replies: ShownReply[] };
   workAfterSteer?: { status: string | null; replies: ShownReply[] };
   steerDuringToolStep?: { status: string | null; replies: ShownReply[] };
+  oneAnswerForTwoSteers?: { status: string | null; replies: ShownReply[] };
   twoSteersDuringToolStep?: { status: string | null; replies: ShownReply[] };
   steerAfterThoughtOnly?: { status: string | null; replies: ShownReply[] };
   twoSteers?: { status: string | null; replies: ShownReply[] };
@@ -171,9 +172,9 @@ async function steerDuringReply(
   thread: string,
   log: string,
   messages: readonly string[],
-  options: { steerAfterMethod?: string; prompt?: "ask" | "work" } = {},
+  options: { steerAfterMethod?: string; prompt?: "ask" | "work"; waitForReplies?: boolean } = {},
 ) {
-  const { steerAfterMethod, prompt = "ask" } = options;
+  const { steerAfterMethod, prompt = "ask", waitForReplies = true } = options;
   const started = new Map<string, number>();
   const completed: { id: string; text: string; phase: string | null }[] = [];
   const methods = new Set<string>();
@@ -233,7 +234,7 @@ async function steerDuringReply(
   const steerTimes: number[] = [];
   for (const [index, message] of messages.entries()) {
     if (prompt === "ask") await replyStarted(index + 1);
-    else if (index > 0) await replyStarted(index);
+    else if (index > 0 && waitForReplies) await replyStarted(index);
     steerTimes.push(events);
     await steer(client, thread, turnId, [{ type: "text", text: message, text_elements: [] }]);
   }
@@ -367,6 +368,31 @@ try {
     "A second steer while the first answer is still open keeps that answer as a reply, and the second steer gets its own reply.",
   );
   report.twoSteersDuringToolStep = twoSteersDuringToolStep;
+
+  const combined = await open("one-answer-for-two-steers", {
+    FAKE_ANSWER_DURING_TOOL: "1",
+    FAKE_COMBINED_ANSWER: "1",
+    FAKE_STEERS_PER_TURN: "2",
+  });
+  const combinedThread = await startThread(combined.client, { cwd: root });
+  const oneAnswerForTwoSteers = await steerDuringReply(
+    combined.client,
+    combinedThread,
+    combined.log,
+    ["which branch", "which build"],
+    { prompt: "work", waitForReplies: false },
+  );
+  assert.equal(oneAnswerForTwoSteers.status, "completed");
+  assert.deepEqual(
+    oneAnswerForTwoSteers.replies.map(({ text, phase }) => ({ text, phase })),
+    [
+      { text: "answer: which build", phase: "final_answer" },
+      { text: "Checking the build.", phase: "commentary" },
+      { text: "done", phase: "final_answer" },
+    ],
+    "Two steers that get one combined answer make one reply, and the next step note stays a step note.",
+  );
+  report.oneAnswerForTwoSteers = oneAnswerForTwoSteers;
 
   const thoughtOnly = await open("steer-after-thought-only", {
     FAKE_ANSWER_DURING_TOOL: "1",
