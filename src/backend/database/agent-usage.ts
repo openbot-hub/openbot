@@ -41,7 +41,7 @@ export interface UsageSample {
   lastRequestInputTokens?: number | null;
   requestTokens?: readonly UsageTokens[] | null;
   previousTokens?: UsageTokens | null;
-  restoredTotals?: boolean;
+  processTotals?: boolean;
   restartedTotals?: boolean;
   costCounterId?: string;
   zeroCostUnpriced?: boolean;
@@ -91,15 +91,12 @@ function connectionId(db: DatabaseSync): number {
   return id;
 }
 
-function restartedBelow(saved: UsageTokens, earlier: UsageTokens | null): boolean {
-  return (
-    earlier !== null &&
-    TOKEN_KEYS.some((key) => {
-      const now = earlier[key];
-      const before = saved[key];
-      return now !== null && before !== null && now < before;
-    })
-  );
+function restartedBelow(saved: UsageTokens, earlier: UsageTokens): boolean {
+  return TOKEN_KEYS.some((key) => {
+    const now = earlier[key];
+    const before = saved[key];
+    return now !== null && before !== null && now < before;
+  });
 }
 
 export class AgentUsage {
@@ -156,7 +153,7 @@ export class AgentUsage {
         const keepsCheckpoint =
           saved !== null &&
           !sample.restartedTotals &&
-          !(sample.restoredTotals && restartedBelow(saved, sample.previousTokens ?? null));
+          !(sample.processTotals && restartedBelow(saved, sample.previousTokens ?? tokens));
         const previous = keepsCheckpoint ? checkpoint : null;
         const costCheckpoint = sample.costCounterId
           ? databaseRow(

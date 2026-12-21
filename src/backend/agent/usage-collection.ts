@@ -77,7 +77,7 @@ export function collectProviderUsage(
         model,
         counterId: `${session.id}:${counterId}:${model}`,
         previousTokens: turnModels && earlier(tokens, claudeTurnTokens(turnModel ?? null)),
-        restoredTotals: turnModels !== null,
+        processTotals: true,
         restartedTotals: isDynamicRecord(params) && params.restartedTotals === true,
         requestTokens: Array.isArray(turnModel?.requests)
           ? turnModel.requests.filter(isDynamicRecord).map(claudeRequestTokens)

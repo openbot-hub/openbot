@@ -27,6 +27,7 @@ const forgetTotals = join(root, "forget-totals");
 const claudeExecutable = join(root, "claude");
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const USAGE_MODEL = `${CLAUDE_MODEL}[1m]`;
+const SIDE_MODEL = "claude-sonnet-5-5";
 const UNCACHED = 10;
 const CACHE_WRITE = 5;
 const OUTPUT = 20;
@@ -71,7 +72,10 @@ const total = restores ? JSON.parse(fs.readFileSync(file, "utf8")) : { ...empty 
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 let requests = 0;
 const turn = (message) => {
-  if (JSON.stringify(message).includes("usage-reset")) Object.assign(total, empty);
+  if (JSON.stringify(message).includes("usage-reset")) {
+    Object.assign(total, empty);
+    delete total.side;
+  }
   const prompts = (/usage-prompts=([0-9,]+)/.exec(JSON.stringify(message))?.[1] ?? "100").split(",").map(Number);
   for (const text of ["No response requested.", "Working."])
     write({ type: "assistant", message: { id: randomUUID(), type: "message", role: "assistant", model: "<synthetic>",
@@ -109,11 +113,22 @@ const turn = (message) => {
       total.costUSD += ${REQUEST_COST};
     }
   }
+  const sideRead = /usage-side=([0-9]+)/.exec(JSON.stringify(message))?.[1];
+  if (sideRead) {
+    total.side ??= { ...empty };
+    total.side.inputTokens += ${UNCACHED};
+    total.side.cacheReadInputTokens += Number(sideRead);
+    total.side.outputTokens += ${OUTPUT};
+    total.side.costUSD += ${REQUEST_COST};
+  }
   fs.writeFileSync(file, JSON.stringify(total));
+  const { side, ...main } = total;
+  const limits = { webSearchRequests: 0, contextWindow: 200000, maxOutputTokens: 32000 };
   write({ type: "result", subtype: "success", is_error: false, result: "Done.", session_id: sessionId, uuid: randomUUID(),
-    duration_ms: 1, duration_api_ms: 1, num_turns: prompts.length, total_cost_usd: total.costUSD,
+    duration_ms: 1, duration_api_ms: 1, num_turns: prompts.length, total_cost_usd: main.costUSD + (side?.costUSD ?? 0),
     usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [],
-    modelUsage: { ${JSON.stringify(USAGE_MODEL)}: { ...total, webSearchRequests: 0, contextWindow: 200000, maxOutputTokens: 32000 } } });
+    modelUsage: { ${JSON.stringify(USAGE_MODEL)}: { ...main, ...limits },
+      ...(side ? { ${JSON.stringify(SIDE_MODEL)}: { ...side, ...limits } } : {}) } });
 };
 let buffer = "";
 process.stdin.setEncoding("utf8");
@@ -331,10 +346,10 @@ function turnsOf(agentId: string): string[] {
     .map((row) => String(row.turn_id));
 }
 
-function records(turnId: string): { tokens: UsageTokens; cost: number | null }[] {
+function records(turnId: string, model = USAGE_MODEL): { tokens: UsageTokens; cost: number | null }[] {
   return sqlite()
     .prepare("SELECT tokens_json, estimated_cost_usd FROM agent_usage_records WHERE turn_id = ? AND model = ?")
-    .all(turnId, USAGE_MODEL)
+    .all(turnId, model)
     .map((row) => ({
       tokens: decodeUsageTokens(JSON.parse(String(row.tokens_json))),
       cost: typeof row.estimated_cost_usd === "number" ? row.estimated_cost_usd : null,
@@ -353,14 +368,17 @@ interface TurnShape {
   send?: boolean;
   helper?: boolean;
   reset?: boolean;
+  side?: number;
   estimated?: boolean;
 }
 
+const sideTurns: UsageTokens[] = [];
+
 async function runTurn(agentId: string, name: string, prompts: number[], shape: TurnShape = {}) {
-  const { send = true, helper = false, reset = false, estimated = false } = shape;
+  const { send = true, helper = false, reset = false, side, estimated = false } = shape;
   const index = send ? turnsOf(agentId).length : 0;
   if (send) {
-    const text = `usage-prompts=${prompts.join(",")}${helper ? " usage-helper" : ""}${reset ? " usage-reset" : ""}`;
+    const text = `usage-prompts=${prompts.join(",")}${helper ? " usage-helper" : ""}${reset ? " usage-reset" : ""}${side ? ` usage-side=${side}` : ""}`;
     const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
     const deliveryId = receipt.deliveries[0]?.id;
     assert.ok(deliveryId, `${name}: no delivery`);
@@ -409,7 +427,18 @@ async function runTurn(agentId: string, name: string, prompts: number[], shape: 
   entry.modelRequests = metric.modelRequests;
   assert.equal(metric.modelRequests, prompts.length + (helper ? 1 : 0));
   assert.equal(metric.costSource, estimated ? "estimate" : "provider-rate");
-  assert.equal(metric.costUsd, entry.cost);
+  const sideRecords = side ? records(turnId, SIDE_MODEL) : [];
+  if (side) {
+    const sideWant: UsageTokens = { uncachedInput: UNCACHED, cachedInput: side, cacheCreation: 0, output: OUTPUT };
+    assert.deepEqual(
+      sideRecords.map((record) => record.tokens),
+      [sideWant],
+      `${name}: the second model books its own requests`,
+    );
+    sideTurns.push(sideWant);
+  }
+  const turnCost = (entry.cost ?? 0) + sideRecords.reduce((total, record) => total + (record.cost ?? 0), 0);
+  assert.ok(Math.abs((metric.costUsd ?? 0) - turnCost) < 1e-9, `${name}: the turn metric has the cost of each model`);
   entry.passed = true;
 }
 
@@ -427,7 +456,7 @@ try {
     }),
   );
   await runTurn(agent.id, "first turn in a new session", [1000, 2000], { send: false });
-  await runTurn(agent.id, "second turn in the same process", [3000]);
+  await runTurn(agent.id, "second turn in the same process, with a second model", [3000], { side: 5000 });
 
   const before = spawns().length;
   const standIn = claudeClients.at(-1);
@@ -468,11 +497,13 @@ try {
     { estimated: true },
   );
   afterForget();
-  await runTurn(agent.id, "second turn after the totals start at zero", [8000]);
+  await runTurn(agent.id, "second turn after the totals start at zero, with the second model", [8000], {
+    side: 2000,
+  });
 
   const today = new Date().toISOString().slice(0, 10);
   const analytics = agents.getAnalytics({ agentId: agent.id, startDate: today, endDate: today, timeZone: "UTC" });
-  const all = sum(report.turns.map((turn) => turn.expected));
+  const all = sum([...report.turns.map((turn) => turn.expected), ...sideTurns]);
   assert.equal(analytics.totals.turns, 8, "Analytics count eight turns.");
   assert.equal(
     analytics.totals.processedTokens,
