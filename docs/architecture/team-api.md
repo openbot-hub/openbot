@@ -140,8 +140,10 @@ app keeps this wait, but tries again no later than 15 s after the last attempt; 
 network change try at once. When the web or phone client reconnects to a known host, it can open
 the Signal socket while it makes the new identity. It sends the ticket only after the directory
 confirms the Signal home. With ICE servers less than 30 minutes old, it starts the offer before
-`ready`. If `ready` arrives first, the client keeps the peer and finishes the offer. If preparation
-fails, it makes a fresh peer with the same ticket. The relay timer starts at `ready` in both cases.
+`ready`. If `ready` arrives first, the client keeps the peer and finishes the offer. It allows
+2 s for the offer. If Signal offers a relay, the client requests it after 2 s and allows up to
+2 s more for either path. If preparation fails, the wait ends or the relay is refused while the
+offer is still pending, the client makes one fresh peer with the same ticket.
 The client queues local ICE candidates until it sends the offer, including on an ICE restart.
 It skips duplicate candidates and candidates already in the offer. It treats the SDP prefix
 `a=` as optional when it compares candidates. For a new connection with local candidates

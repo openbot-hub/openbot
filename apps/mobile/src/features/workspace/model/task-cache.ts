@@ -176,14 +176,13 @@ export async function loadNewestAgentTasks(
     return stored?.data && stored.dataUpdateCount !== before ? stored.data : fetched;
   };
   if (!loadBranches) return latest();
-  const listed = latest();
-  const links = await loadBranches();
-  const current = latest();
-  if (current !== listed && hasAddedTasks(listed, current)) {
-    const updated = await loadBranches();
-    return withAgentThreadBranches(latest(), updated);
+  let listed = latest();
+  for (;;) {
+    const links = await loadBranches();
+    const current = latest();
+    if (current === listed || !hasAddedTasks(listed, current)) return withAgentThreadBranches(current, links);
+    listed = current;
   }
-  return withAgentThreadBranches(current, links);
 }
 
 export async function loadNewestTaskConversation(

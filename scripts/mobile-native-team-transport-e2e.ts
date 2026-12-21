@@ -85,6 +85,7 @@ const secureStore = new Map<string, string>();
 const nativeWebRtc = { registerGlobalsCalls: 0 };
 let phoneConnection: PhoneConnection | undefined;
 let candidateBeforeAnswer = false;
+let relayMode: "silent" | "disabled" | "refused" = "silent";
 let nextOffer: { reject: boolean; inspected: boolean; released: boolean } | null = null;
 
 class PhoneConnection extends LibDataChannelPeerConnection {
@@ -604,7 +605,7 @@ const signal = Bun.serve<SocketData>({
             connectionId: link.connectionId,
             resumeToken,
             iceServers: STUN_PLACEHOLDER,
-            capabilities: [SIGNAL_TEAM_RELAY_CAPABILITY],
+            ...(relayMode === "disabled" ? {} : { capabilities: [SIGNAL_TEAM_RELAY_CAPABILITY] }),
           }),
         );
         return;
@@ -614,6 +615,14 @@ const signal = Bun.serve<SocketData>({
       if (message.type === "disconnect") link.close();
       else if (message.type === "team-relay-request") {
         counts.relayRequests++;
+        if (relayMode === "refused")
+          socket.send(
+            JSON.stringify({
+              type: "team-relay-unavailable",
+              version: SIGNAL_PROTOCOL_VERSION,
+              connectionId: link.connectionId,
+            }),
+          );
         changed();
       } else link.receiveSignal(message);
     },
@@ -1063,6 +1072,35 @@ try {
       assert.equal(counts.offers, before.offers + 1);
       assert.equal(counts.duplicateCandidates, 0);
       return { peers, agentCount, offers: counts.offers - before.offers, duplicates: counts.duplicateCandidates };
+    });
+  }
+
+  for (const relay of ["disabled", "refused", "silent"] as const) {
+    await step(`Replace a stalled offer once when the relay is ${relay}`, async () => {
+      const previous = phoneConnection;
+      assert.ok(previous);
+      const before = { ...counts };
+      const held = { reject: false, inspected: false, released: false };
+      nextOffer = held;
+      relayMode = relay;
+      try {
+        transport.setActive(false);
+        previous.failed = true;
+        transport.setActive(true);
+        assert.equal((await transport.client.connect(serverId, hostPublicKey)).kept, false);
+        assert.ok(held.inspected);
+      } finally {
+        held.released = true;
+        changed();
+        relayMode = "silent";
+      }
+      const agentCount = await loadAgents();
+      assert.equal(counts.offers, before.offers + 1);
+      assert.equal(counts.phonePeers, before.phonePeers + 2);
+      assert.equal(counts.phoneCloses, before.phoneCloses + 2);
+      assert.equal(counts.tickets, before.tickets + 1);
+      assert.equal(counts.relayRequests, before.relayRequests + Number(relay !== "disabled"));
+      return { agentCount, relayRequests: counts.relayRequests - before.relayRequests };
     });
   }
 

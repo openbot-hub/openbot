@@ -299,6 +299,33 @@ try {
     "Later progress and the new branch stay together",
     linked?.length === 1 && linked[0]?.progress === "latest" && linked[0].branch?.sourceMessageId === "source",
   );
+  const readsBeforeAdditions = requests.length;
+  const linksBeforeAdditions = branchReads;
+  holdBranches = Promise.withResolvers<void>();
+  const adding = client.refetchQueries(target);
+  const additions = [second];
+  for (const id of ["new-3", "new-4"]) {
+    await until(() => branchReads === linksBeforeAdditions + additions.length);
+    additions.unshift(task("agent-0", id, "running"));
+    publish([...additions]);
+    holdBranches.resolve();
+    holdBranches = Promise.withResolvers<void>();
+  }
+  await until(() => branchReads === linksBeforeAdditions + additions.length || client.isFetching(target) === 0);
+  publish(additions.map((entry) => ({ ...entry, progress: "latest" })));
+  holdBranches.resolve();
+  holdBranches = undefined;
+  await adding;
+  await settle();
+  const linkedAfterAdditions = stored("agent-0")?.tasks;
+  check(
+    "Successive additions refresh only branch links and progress starts no further read",
+    requests.length === readsBeforeAdditions + 1 &&
+      branchReads === linksBeforeAdditions + additions.length &&
+      linkedAfterAdditions?.length === additions.length &&
+      linkedAfterAdditions.every((entry) => entry.progress === "latest" && entry.branch?.sourceMessageId === "source"),
+    linkedAfterAdditions?.filter((entry) => entry.branch).length,
+  );
   capabilities.set(serverId, [AGENT_TASKS_CAPABILITY]);
   hold = Promise.withResolvers<void>();
   const oldHost = client.refetchQueries(target);

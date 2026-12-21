@@ -1668,7 +1668,8 @@ export function createRemoteTeamPeer(
         let preparedSdp = state.preparedOffer ? state.connection?.localDescription?.sdp : undefined;
         if (state.preparedOffer && !preparedSdp) {
           const socket = state.socket;
-          yield* Deferred.await(state.preparedOffer);
+          const waitMs = state.relayTimer === null ? TEAM_RELAY_DELAY_MS : 2 * TEAM_RELAY_DELAY_MS;
+          yield* Deferred.await(state.preparedOffer).pipe(Effect.timeoutOption(waitMs));
           if (
             state.closed ||
             peer !== state ||
@@ -1859,6 +1860,7 @@ export function createRemoteTeamPeer(
     state.relay = null;
     if (selected || state.rtcSetupFailed)
       failPeer(state, referenced(sourceText("error.remote.connectionDropped"), "websocket/closed"), actions);
+    else if (state.preparedOffer) Deferred.doneUnsafe(state.preparedOffer, Effect.void);
   }
 
   function startRelay(
