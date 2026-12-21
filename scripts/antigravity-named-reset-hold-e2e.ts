@@ -18,6 +18,7 @@ const install = join(root, "antigravity", "1.5.20", "bin");
 const fakeAgy = join(install, "antigravity");
 const logPath = join(root, "agy.jsonl");
 const remainingPath = join(root, "remaining-fraction");
+const tokenFile = join(geminiHome, "antigravity-acp", "antigravity-oauth-token");
 const MAIN = "gemini-main";
 const BACKUP = "gemini-flash";
 const RESET_MS = 60 * 60_000;
@@ -31,7 +32,7 @@ process.env.OPENBOT_ANTIGRAVITY_PATH = fakeAgy;
 mkdirSync(home, { recursive: true });
 mkdirSync(install, { recursive: true });
 mkdirSync(join(geminiHome, "antigravity-acp"), { recursive: true });
-writeFileSync(join(geminiHome, "antigravity-acp", "antigravity-oauth-token"), "{}");
+writeFileSync(tokenFile, "{}");
 writeFileSync(remainingPath, "0.003");
 
 const PARKED_TIMER_MS = 60_000;
@@ -67,6 +68,7 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const FAKE_AGY = `#!/usr/bin/env node
 const fs = require("node:fs");
 const LOG = ${JSON.stringify(logPath)};
+const TOKEN = ${JSON.stringify(tokenFile)};
 const NL = String.fromCharCode(10);
 const log = (entry) => fs.appendFileSync(LOG, JSON.stringify(entry) + NL);
 if (process.argv[2] === "--version") {
@@ -93,6 +95,7 @@ function handle(message) {
     case "initialize":
       return write({ id: message.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } }, authMethods: [{ id: "oauth-personal", name: "Google" }] } });
     case "session/new":
+      if (!fs.existsSync(TOKEN)) return write({ id: message.id, error: { code: -32000, message: "Authentication required" } });
       return write({ id: message.id, result: setup("s-" + process.pid + "-" + ++sessions) });
     case "session/resume":
     case "session/load":
@@ -148,7 +151,13 @@ interface Check {
   passed: boolean;
 }
 
-const report: { checks: Check[]; prompts: string[]; passed: boolean; error?: string } = {
+const report: {
+  checks: Check[];
+  prompts: string[];
+  signInEndsHold?: { minutes: number; state: string | null };
+  passed: boolean;
+  error?: string;
+} = {
   checks: [],
   prompts: [],
   passed: false,
@@ -300,6 +309,31 @@ try {
   await passTime(5 * 60_000);
   await waitFor("the agent to go back after the named reset", () => modelOf(agent.id) === MAIN);
   await check("the reading after the named reset shows room", agent.id, startedAt, MAIN, 1);
+
+  writeFileSync(remainingPath, "0.003");
+  const secondLimitAt = Date.now();
+  const second = await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "QUOTA-NOW again" }));
+  const secondId = second.deliveries[0]?.id;
+  assert.ok(secondId, "The second message has a delivery.");
+  await waitFor(
+    "the second message to run on the backup",
+    () => mailbox.getDelivery(secondId)?.delivery.status === "completed",
+  );
+  await waitFor("the queue to settle again", () => idle(agent.id));
+  await check("a second limit moves the agent to its backup", agent.id, secondLimitAt, BACKUP, 1);
+
+  const geminiState = () => service.getStatus().providers?.find((row) => row.id === "antigravity")?.state;
+  rmSync(tokenFile, { force: true });
+  await runCauseEffect(service.restartProvider("antigravity"));
+  await waitFor("Gemini to need a sign-in", () => geminiState() === "sign-in-required");
+  writeFileSync(tokenFile, "{}");
+  await runCauseEffect(service.refreshProvider("antigravity"));
+  await waitFor("Gemini to be signed in again", () => geminiState() === "available");
+  await waitFor(
+    "the new sign-in to end the hold",
+    () => !service.getRuntimeSnapshot().usageLimitedModels?.some((entry) => entry.model === MAIN),
+  );
+  report.signInEndsHold = { minutes: Math.round((Date.now() - secondLimitAt) / 60_000), state: geminiState() ?? null };
 
   report.prompts = logEntries()
     .filter((entry) => entry.event === "prompt")

@@ -380,6 +380,7 @@ export class UsageLimitGate {
     resetsAt: number | null,
     model: string | null = null,
     run?: RunAccount,
+    resetStated = false,
   ) {
     const agent = this.#agent(agentId);
     if (!agent) return;
@@ -413,7 +414,7 @@ export class UsageLimitGate {
     const readReleased = this.#readReleased.get(key);
     this.#readReleased.delete(key);
     const readReleasedEarly = readReleased !== undefined && readReleased * 1_000 > Date.now();
-    if (named !== null && (readReleasedEarly || provider === "antigravity")) limit.readBlind = true;
+    if (named !== null && (readReleasedEarly || (resetStated && provider === "antigravity"))) limit.readBlind = true;
     else if (limit.resetsAt === null) limit.readBlind = false;
     this.#limits.set(key, limit);
     this.#arm(key, limit);
@@ -499,6 +500,9 @@ export class UsageLimitGate {
   ) {
     const account = limitKey(provider, accountId, "");
     for (const limit of this.#recovery.forgetAccount(account)) yield* this.#hooks.released(limit);
+    for (const key of [...this.#readReleased.keys()]) if (key.startsWith(account)) this.#readReleased.delete(key);
+    for (const [key, limit] of [...this.#limits])
+      if (limit.readBlind && key.startsWith(account)) yield* this.#release(key, true);
     for (const key of [...this.#refusals.keys()]) if (key.startsWith(account)) this.#refusals.delete(key);
     for (const key of [...this.#notOfferedStreaks.keys()])
       if (key.startsWith(account)) this.#notOfferedStreaks.delete(key);
