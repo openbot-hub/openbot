@@ -237,11 +237,17 @@ export const messages = {
     "Simpan kunci API DeepSeek di host untuk menggunakan model DeepSeek. OpenBot menjalankannya di CLI Pi yang diunduhnya.",
   "provider.deepseekKey.label": "Kunci API DeepSeek",
   "provider.openrouterKey.title": "Kunci API OpenRouter",
+  "provider.trustedrouterKey.title": "Kunci API TrustedRouter",
   "provider.openrouterKey.description":
     "Simpan kunci API OpenRouter di komputer ini untuk menggunakan model yang disediakan OpenRouter. OpenBot menjalankannya di CLI Pi yang diunduhnya.",
   "provider.openrouterKey.descriptionHost":
     "Simpan kunci API OpenRouter di host untuk menggunakan model yang disediakan OpenRouter. OpenBot menjalankannya di CLI Pi yang diunduhnya.",
+  "provider.trustedrouterKey.description":
+    "Simpan kunci API TrustedRouter di komputer ini untuk menggunakan model yang disediakan TrustedRouter. OpenBot menjalankannya di CLI Pi yang diunduhnya.",
+  "provider.trustedrouterKey.descriptionHost":
+    "Simpan kunci API TrustedRouter di host untuk menggunakan model yang disediakan TrustedRouter. OpenBot menjalankannya di CLI Pi yang diunduhnya.",
   "provider.openrouterKey.label": "Kunci API OpenRouter",
+  "provider.trustedrouterKey.label": "Kunci API TrustedRouter",
   "provider.openCodeKey.title": "Masuk ke OpenCode Go",
   "provider.openCodeKey.description":
     "Model gratis tidak memerlukan akun. Gunakan kunci untuk mengakses model Go berbayar.",
