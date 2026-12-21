@@ -79,7 +79,7 @@ export interface HostTruthSourceStore {
   readonly copy: (hostId: string) => Effect.Effect<void>;
 }
 
-export interface HostTruthSourceSessions {
+interface HostTruthSourceSessions {
   readonly cached: (
     hostId: string,
     sessionId: string,
