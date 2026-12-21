@@ -1,9 +1,11 @@
 import type { ServerSummary } from "@openbot/contracts/ipc";
 import { Button, ChevronRight, Spinner } from "@openbot/ui";
+import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { ServerMark } from "@openbot/ui/features/servers/ServerRail";
 import { useText } from "@openbot/ui/text";
 import { For, Show } from "solid-js";
 import { ConsentNotice } from "./AnalyticsConsent";
+import type { OnboardingAvatarVariant } from "./onboarding-avatars";
 
 export type FirstRunServer = Pick<ServerSummary, "id" | "name" | "state" | "logoUrl" | "appearance">;
 
@@ -74,5 +76,24 @@ export function FirstRunExistingServers(props: FirstRunExistingServersProps) {
       </div>
       <ConsentNotice onOpenTerms={() => props.onOpenTerms()} onOpenPrivacy={() => props.onOpenPrivacy()} />
     </>
+  );
+}
+
+export function FirstRunTeam(props: { team: readonly OnboardingAvatarVariant[] }) {
+  return (
+    <div class="first-run-choice-team" aria-hidden="true">
+      <For each={props.team}>
+        {(member) => (
+          <AgentAvatar
+            seed={member.seed}
+            hue={member.hue}
+            motion="idle"
+            animationOffset={member.animationOffset}
+            followPointer
+            class="first-run-choice-avatar"
+          />
+        )}
+      </For>
+    </div>
   );
 }

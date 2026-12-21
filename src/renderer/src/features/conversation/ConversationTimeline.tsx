@@ -894,7 +894,8 @@ export function ConversationTimeline() {
     presentedQueueDeliveries().length === 0 &&
     !(props.queue?.welcome && props.queue.agentId === props.agent?.id) &&
     !renderedAgentActivity() &&
-    !props.prompt
+    !props.prompt &&
+    !props.firstChat
       ? props.agent
       : undefined,
   );
@@ -1957,6 +1958,9 @@ export function ConversationTimeline() {
             </Show>
             <Show when={!sideThreadOpen()}>
               <div class={{ "question-prompt-slot": true, "question-prompt-with-author": Boolean(channel) }}>
+                <Show when={!props.prompt && !props.approval && !props.usageLimitAsk && !props.browserTakeover}>
+                  {props.firstChat?.()}
+                </Show>
                 <ConversationQuestionPrompt
                   elementRef={setRequiredInteractionElement}
                   registerComposerAnswer={registerPromptComposerAnswer}

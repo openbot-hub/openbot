@@ -255,6 +255,9 @@ export function parseSidebarLayoutAction(value: unknown): SidebarLayoutAction {
 
 export function parseCreateAgent(value: unknown): CreateAgentInput {
   if (!isObject(value)) throw new Error("Invalid agent creation request.");
+  if (value.setupGuide !== undefined && (value.setupGuide !== true || value.name !== "OpenBot")) {
+    throw new Error("Invalid setup agent.");
+  }
   const avatarHue = value.avatarHue;
   if (!isAvatarSeed(value.avatarSeed)) throw new Error("Invalid avatar seed.");
   if (avatarHue !== null && !isAvatarHue(avatarHue)) throw new Error("Invalid avatar hue.");
@@ -263,6 +266,7 @@ export function parseCreateAgent(value: unknown): CreateAgentInput {
     throw new Error("Invalid avatar color.");
   }
   const result: CreateAgentInput = {
+    ...(value.setupGuide ? { setupGuide: true } : {}),
     name: requireString(value.name, "name", INPUT_LIMITS.agentName),
     description: requireString(value.description, "description", INPUT_LIMITS.agentDescription),
     avatarSeed: value.avatarSeed,

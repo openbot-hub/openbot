@@ -183,12 +183,31 @@ const Layout = createSimpleContext({
       } catch {}
     }
 
-    function setRailPinned(page: PageRailPinnablePage, pinned: boolean): void {
-      const choices = { ...railPinChoices(), ...readRailPinChoices(), [page]: pinned };
+    function saveRailPins(choices: RailPinChoices): void {
       setRailPinChoices(choices);
       try {
         window.localStorage.setItem(RAIL_PINS_STORAGE_KEY, JSON.stringify(choices));
       } catch {}
+    }
+
+    function setRailPinned(page: PageRailPinnablePage, pinned: boolean): void {
+      saveRailPins({ ...railPinChoices(), ...readRailPinChoices(), [page]: pinned });
+    }
+
+    function setFirstRunPins(picked: Partial<Record<PageRailPinnablePage, boolean>>): void {
+      if (window.localStorage.getItem(LEFT_PANEL_COLLAPSED_STORAGE_KEY) === null) setSidebarCollapsed(true);
+      const choices: RailPinChoices = {
+        tasks: false,
+        library: false,
+        email: false,
+        ...railPinChoices(),
+        ...readRailPinChoices(),
+      };
+      for (const page of PAGE_RAIL_PINNABLE_PAGES) {
+        const pinned = picked[page];
+        if (pinned !== undefined) choices[page] = pinned;
+      }
+      saveRailPins(choices);
     }
 
     function setRailHidden(item: PageRailHideableItem, hidden: boolean): void {
@@ -234,6 +253,7 @@ const Layout = createSimpleContext({
       setSidebarChatOrder,
       railPinned,
       setRailPinned,
+      setFirstRunPins,
       railHidden,
       setRailHidden,
       usagePaceShown,

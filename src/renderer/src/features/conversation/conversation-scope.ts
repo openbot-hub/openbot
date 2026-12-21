@@ -2677,8 +2677,10 @@ export function createConversationViewScope(props: ConversationProps) {
       } else if (panel === "none" || isSidePanelMode(panel)) setSidePanelShown(isSidePanelMode(panel));
       if (!request || !settingsRequested) return;
       handledSettingsRequests.add(request);
-      if (request.routine) openRoutineSettings(request.routine);
-      else setActiveRightPanel("settings", agentId);
+      untrack(() => {
+        if (request.routine) openRoutineSettings(request.routine);
+        else setActiveRightPanel("settings", agentId);
+      });
     },
   );
 

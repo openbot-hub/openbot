@@ -425,6 +425,11 @@ export class AgentStore {
       if (input.avatarHue !== null && !isAvatarHue(input.avatarHue)) throw new Error("Invalid avatar hue.");
       if (input.avatarColor != null && !isAvatarColor(input.avatarColor)) throw new Error("Invalid avatar color.");
       const record = this.#createRecord(`agent-${randomUUID()}`, name, "", description);
+      if (input.setupGuide) {
+        if (name !== "OpenBot" || this.#state.agents.some((agent) => agent.setupGuide))
+          throw new Error(sourceText("error.agent.setupGuideProtected"));
+        record.setupGuide = true;
+      }
       if (input.workspaceOnly) {
         record.access = "workspace";
         record.computerUse = false;
@@ -1070,13 +1075,20 @@ export class AgentStore {
     };
   }
 
+  agentForDeletion(id: string): AgentSummary | undefined {
+    const agent = this.get(id);
+    if (agent?.setupGuide) throw new Error(sourceText("error.agent.setupGuideProtected"));
+    return agent;
+  }
+
   deleteAgent = Effect.fn("AgentStore.deleteAgent")(function* (
     this: AgentStore,
     id: string,
+    reason: "delete" | "rollback-creation" = "delete",
   ): Effect.fn.Return<AgentSummary | null, StoredStateFailure> {
     try {
       validateAgentId(id);
-      const agent = this.#state.agents.find((candidate) => candidate.id === id);
+      const agent = reason === "rollback-creation" ? this.get(id) : this.agentForDeletion(id);
       for (const path of [
         join(this.#avatarsRoot, id),
         `${join(this.#avatarsRoot, id)}.openbot-stage`,
@@ -1952,6 +1964,7 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
   if (!isRecord(value) || !isStoredAgentBase(value)) return false;
   const record = value;
   return (
+    (record.setupGuide === undefined || record.setupGuide === true) &&
     (record.provider === undefined || isOneOf(AGENT_PROVIDERS, record.provider)) &&
     (record.sessionSettingOverrides === undefined || isAgentSessionSettingOverrides(record.sessionSettingOverrides)) &&
     (record.sessionSettingResets === undefined || isAgentSessionSettingResets(record.sessionSettingResets)) &&
@@ -2121,6 +2134,7 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
       : reset("sessionSettingOverrides", undefined);
   const agent: PersistedStoredAgent = {
     id,
+    ...(value.setupGuide === true ? { setupGuide: true } : {}),
     name: isString(value.name) ? value.name : reset("name", titleFromId(id)),
     title: isString(value.title) ? value.title : reset("title", ""),
     description: isString(value.description) ? value.description : reset("description", ""),

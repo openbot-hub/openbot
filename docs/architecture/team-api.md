@@ -969,6 +969,12 @@ the list again; the desktop main process adds the list to the snapshot that it f
 the usage-limit card for that host. Only an owner or admin sees "Next time, switch without asking" on
 the card, because the backup models use `agent-backup-models-v1`.
 
+The optional `agent-setup-guide-v1` capability adds the read-only field `setupGuide: true`
+to the OpenBot agent from desktop setup. Protocol 10 clients get it on the agent list,
+individual agent and avatar responses, and roster changes. The host rejects a request
+to delete this agent even when the client lacks the capability. An administrator gets
+HTTP 409. The usual permission checks still apply to all other roles.
+
 The optional `agent-pending-runtime-v1` capability (protocol 9 only) adds
 `POST /v1/agent-pending-runtime/update` (`agentId`, and one or more of `provider`, `model`,
 `reasoningEffort` and `providerAccountId`, where `default` is the provider's own sign-in). It changes the

@@ -93,7 +93,7 @@ const downloadedRuntimeStatuses = (): Record<ManagedProviderId, ProviderRuntimeS
 
 export function MockedOnboardingApi(props: { permissions?: boolean; children: JSX.Element }) {
   const previousApi = window.openbot;
-  const mock = createMockOpenBot();
+  const mock = createMockOpenBot({ voiceModelsReady: [] });
   if (props.permissions) {
     mock.api.computerUse.getState = async () => ({
       browserProfileAccess: true,
@@ -136,7 +136,7 @@ type FakeProviderArgs = Pick<
 
 export function FakeProviderDownloads(props: {
   render: (fake: FakeProviderArgs) => JSX.Element;
-  failGrokOnce?: boolean | undefined;
+  failOnce?: AgentProviderId | undefined;
   downloaded?: boolean | undefined;
   initialAgentStatus?: AgentStatus | undefined;
   tickMs?: number | undefined;
@@ -147,7 +147,7 @@ export function FakeProviderDownloads(props: {
   const [runtimeStatuses, setRuntimeStatuses] = createSignal(
     untrack(() => (props.downloaded ? downloadedRuntimeStatuses() : initialRuntimeStatuses())),
   );
-  const [grokFailed, setGrokFailed] = createSignal(false);
+  const [failed, setFailed] = createSignal(false);
   const [availableVersions, setAvailableVersions] = createSignal<Partial<Record<AgentProviderId, string | null>>>({
     claude: "2.1.250",
   });
@@ -203,10 +203,10 @@ export function FakeProviderDownloads(props: {
     let progress = 0;
     const interval = window.setInterval(() => {
       progress = Math.min(100, progress + 4);
-      if (props.failGrokOnce && provider === "grok" && !grokFailed() && progress >= 56) {
+      if (provider === props.failOnce && !failed() && progress >= 56) {
         window.clearInterval(interval);
         providerTimers.delete(provider);
-        setGrokFailed(true);
+        setFailed(true);
         updateRuntime(provider, {
           phase: "download-error",
           progress: 55,

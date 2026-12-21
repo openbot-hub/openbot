@@ -342,6 +342,7 @@ export interface MobileServer {
 }
 
 export interface MobileAgent {
+  setupGuide?: true;
   provider?: AgentProviderId;
   foreignProvider?: ForeignProviderId | undefined;
   model?: AgentModelId;

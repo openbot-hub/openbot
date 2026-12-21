@@ -1,0 +1,21 @@
+### Added
+
+- On a new computer, OpenBot sets up your workspace in a chat. Setup messages use the same bubble size and text settings as the main chat. You can sign in to your existing AI plan or use a free model. Choose your first task, then select Schedule, CRM, and Library in one question. You can leave all three boxes clear. You can pin Email, set up dictation, or add a research or coding agent.
+- When you connect ChatGPT, Claude or Gemini, OpenBot checks recent prompts on this computer while you finish setup. The last question suggests three agents. Each agent has a different plush character. A check mark and a soft background show your selections. If the check is still in progress, OpenBot uses your goal so you can continue immediately. OpenBot adds only the agents you select. You can skip all three.
+- Select iPhone or Android during desktop setup. Scan the QR code with your phone camera, open the store or copy the link. To sign in, scan the one-time code in OpenBot. Both codes appear in the same place. If you leave sign-in for later, you can open the install code again from your first chat.
+- If you choose Schedule, OpenBot can prepare a weekly routine for your task. Review the instructions and time in your first chat. The routine starts only after you save it. You can also try the task once as a chat draft.
+- Your first chat asks a multiple-choice question based on your task and setup choices. You can edit a suggested message, open a tool, or chat with your new agent. Select Skip to type your own message.
+- A balloon flies from a lake to the stars as you answer the setup questions. Your name appears on its flag. Your answers change the other balloons and the constellation. The scene follows your reduced motion setting.
+
+### Fixed
+
+- The OpenBot card shows the name without the extra “Main agent” title. You can move, hide, restore or unpin the agent that setup created. You cannot delete it. Copies keep their usual controls. To hide Delete agent for this agent in the apps, also update the server.
+- Moving a pinned chat to a folder from its menu now removes the top pin after the move succeeds.
+- If you select a plan and immediately skip setup, OpenBot keeps the plan you selected. It no longer uses a different connected provider when you resume setup.
+- During desktop setup, each question moves into the chat when you answer it. The reply opens in place. Back keeps your other answers. If you change your goal, OpenBot asks for a new weekly topic.
+- Setup shows the actual download and save progress. You can open your workspace as soon as you finish the questions.
+- Desktop setup now shows the **Help make OpenBot better** checkbox even when analytics is already on. You can change the setting before you choose an AI plan.
+- If you skip setup or restart OpenBot during setup, your answers stay. Setup continues at the same question.
+- If the free model does not download, setup shows the error and goes back to your question. You can also cancel the wait.
+- If you use the keyboard as a setup question appears, focus stays on the option you select.
+- After a restart, a provider could show the setup instructions as a message from you. OpenBot now keeps that copy hidden.

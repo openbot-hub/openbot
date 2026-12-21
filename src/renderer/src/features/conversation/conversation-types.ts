@@ -48,6 +48,7 @@ import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/B
 import type { ChatMessageAuthor } from "@openbot/ui/features/conversation/ChatMessageRow";
 import type { UnloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRail";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
+import type { RoutineScheduleDraft } from "@openbot/ui/features/conversation/routine-schedule-draft";
 import type { SidePanelPane } from "@openbot/ui/features/conversation/SidePanel";
 import type { AgentThreadOlderMessages } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import type { ThreadHeaderProps, ThreadItem } from "@openbot/ui/features/conversation/threads/thread-types";
@@ -60,6 +61,20 @@ import type { ChannelReplyView } from "../speech/speech-replies";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { ServerInstallWatch } from "./ServerInstallChatCard";
 import type { TurnStepLines } from "./turn-step-lines";
+
+export interface RoutinePreset {
+  name: string;
+  instruction: string;
+  schedule: RoutineScheduleDraft;
+  onCreated?: (() => void) | undefined;
+}
+
+export interface RoutineSelectionRequest {
+  routineId: string | null;
+  routineName: string;
+  preset?: RoutinePreset | undefined;
+  nonce: number;
+}
 
 export interface AgentSettingsRequest {
   agentId: string;
@@ -117,6 +132,7 @@ export interface ConversationChannelSettingsPaneProps {
 }
 
 export interface ConversationProps {
+  firstChat?: (() => JSX.Element) | undefined;
   channel?: ConversationChannelSource | undefined;
   contextState?: AgentContextState | undefined;
   runtime?: ConversationRuntime | undefined;

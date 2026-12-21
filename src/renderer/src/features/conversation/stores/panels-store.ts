@@ -28,6 +28,8 @@ import type {
   ConversationProps,
   ConversationTarget,
   RightPanelMode,
+  RoutinePreset,
+  RoutineSelectionRequest,
   SidebarFilePreview,
   SidePanelPane,
 } from "../conversation-types";
@@ -42,11 +44,8 @@ export interface AgentSettingRowRequest extends AgentSettingReveal {
   agentId: string;
 }
 
-export interface RoutineSettingsRequest {
+export interface RoutineSettingsRequest extends RoutineSelectionRequest {
   agentId: string;
-  routineId: string | null;
-  routineName: string;
-  nonce: number;
 }
 
 export interface SidePanelFile {
@@ -419,14 +418,16 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     setActiveRightPanel("thread", agentId);
   }
 
-  function openRoutineSettings(routine: { routineId: string; name: string } | "new"): void {
+  function openRoutineSettings(routine: { routineId: string; name: string } | "new" | RoutinePreset): void {
     const agentId = deps.props.agent?.id;
     if (!agentId) return;
+    const existing = routine !== "new" && "routineId" in routine;
     routineSettingsRequestNonce += 1;
     setRoutineSettingsRequest({
       agentId,
-      routineId: routine === "new" ? null : routine.routineId,
-      routineName: routine === "new" ? "" : routine.name,
+      routineId: existing ? routine.routineId : null,
+      routineName: existing ? routine.name : "",
+      preset: !existing && routine !== "new" ? routine : undefined,
       nonce: routineSettingsRequestNonce,
     });
     setActiveRightPanel("settings", agentId);

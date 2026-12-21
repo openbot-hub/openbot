@@ -720,6 +720,15 @@ export function SetupProviderPicker(props: SetupProviderPickerProps) {
           onClose={props.providers.host.closeList}
         />
       </Show>
+      <SetupProviderDialogs providers={props.providers} />
+    </>
+  );
+}
+
+export function SetupProviderDialogs(props: { providers: SetupProviders }) {
+  const source = () => props.providers.props;
+  return (
+    <>
       <Show when={props.providers.keyProvider()} keyed>
         {(provider) => (
           <Show when={source().providerKeys}>

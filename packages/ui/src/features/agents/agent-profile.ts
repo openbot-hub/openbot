@@ -7,6 +7,7 @@ import { currentText } from "../../text";
 export function toAgentProfile(stored: ClientAgentSummary): AgentProfile {
   return {
     id: stored.id,
+    ...(stored.setupGuide ? { setupGuide: true } : {}),
     name: stored.name,
     title: stored.title,
     description: stored.description,

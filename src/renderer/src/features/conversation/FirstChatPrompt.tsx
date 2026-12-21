@@ -1,0 +1,205 @@
+import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
+import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
+import { useText } from "@openbot/ui/text";
+import { createMemo, Loading, Show } from "solid-js";
+import { serverHasEmail } from "../email/email-access";
+import { firstRunQuestion, firstRunTasks } from "../onboarding/first-run-profile";
+import { type FirstChat, useSetup } from "../onboarding/onboarding-context";
+import { serverCanAdminister, serverRoleCanAdminister } from "../servers/server-capabilities";
+import { useSettings } from "../settings/settings-context";
+import { useUsage } from "../usage/usage-context";
+import { useWindowPage } from "../window/window-page-context";
+import { QuestionPromptBubble } from "./conversation-cards";
+import { useConversationViewScope } from "./conversation-scope";
+
+type FirstChatChoice = { label: string; description?: string } & (
+  | { draft: string }
+  | { run: (source: HTMLElement | null) => void }
+);
+
+function sameChat(current: FirstChat | undefined, target: FirstChat): boolean {
+  return (
+    current?.action === target.action &&
+    current.serverId === target.serverId &&
+    current.accountId === target.accountId &&
+    current.agentId === target.agentId
+  );
+}
+
+function draft(label: string, task?: string): FirstChatChoice {
+  return { label, draft: task && task !== label ? [label, task].join("\n\n") : label };
+}
+
+export function FirstChatPrompt(props: { target: FirstChat }) {
+  const { t } = useText();
+  const setup = useSetup();
+  const settings = useSettings();
+  const usage = useUsage();
+  const pages = useWindowPage();
+  const view = useConversationViewScope();
+  const reviewOnly = () => props.target.action === "start" && props.target.reviewOnly === true;
+  const visible = () =>
+    (!reviewOnly() || (!view.props.activeTurnId && choices().length > 0)) &&
+    !view.composerHasContent() &&
+    !view.currentDraft().replyToMessageId &&
+    !view.editingDeliveryId() &&
+    !view.submitting() &&
+    !view.attachmentBusy() &&
+    view.voicePhase() === "idle" &&
+    !view.voiceConversationOpen();
+
+  const choices = createMemo((): FirstChatChoice[] => {
+    const target = props.target;
+    if (target.action !== "start") {
+      return [
+        draft(t("onboarding.chat.tour")),
+        draft(t("onboarding.chat.day")),
+        {
+          label: t("onboarding.chat.resume"),
+          run: () => setup.setFirstChat({ ...target, action: "resuming" }),
+        },
+      ];
+    }
+
+    const { task, focus, experience, applied, pages: pinned, phone } = target.answers;
+    const canSchedule =
+      serverRoleCanAdminister(view.props.server) && (!view.props.runtime || view.props.runtime.routines);
+    const weekly = canSchedule && pinned.schedule ? target.answers.weekly : undefined;
+    const review: FirstChatChoice[] = weekly
+      ? [
+          {
+            label: t("onboarding.chat.weekly.review", { name: weekly.name }),
+            run: () =>
+              view.openRoutineSettings({
+                ...weekly,
+                schedule: { kind: "weekly", weekday: 1, time: "09:00" },
+                onCreated: () => {
+                  const latest = setup.firstChat();
+                  if (latest?.action !== "start" || !sameChat(latest, target)) return;
+                  setup.setFirstChat(
+                    latest.reviewOnly ? undefined : { ...latest, answers: { ...latest.answers, weekly: undefined } },
+                  );
+                },
+              }),
+          },
+        ]
+      : [];
+    if (target.reviewOnly) return review;
+    const priority: FirstChatChoice[] = [];
+    const options: FirstChatChoice[] = [];
+    const specialists: FirstChatChoice[] = [];
+    for (const id of target.specialistIds) {
+      const specialist = view.props.agents.find((agent) => agent.id === id);
+      if (!specialist) continue;
+      const profile = target.answers.specialists.find((item) => item.name === specialist.name);
+      specialists.push({
+        label: t("agent.dock.chatWith", { name: specialist.name }),
+        ...(profile ? { description: profile.intro } : {}),
+        run: () => view.props.onSelectAgent(specialist.id, MAIN_THREAD_ID),
+      });
+    }
+    if (applied && focus === "email" && serverHasEmail(view.props.server) && usage.emailEnabled()) {
+      priority.push({
+        label: t("agent.dock.openPage", { title: t("app.rail.email") }),
+        run: pages.openEmail,
+      });
+    } else if (applied && focus === "writing" && view.agentReady()) {
+      priority.push({
+        label: t("onboarding.chat.dictate"),
+        run: () => void view.startVoiceRecording(),
+      });
+    }
+
+    const goal = firstRunTasks(t).find((item) => item.focus === focus);
+    const starter = goal && !task ? draft(goal.starter) : draft(t("onboarding.chat.planTask"), task);
+    const example = goal && !task ? draft(goal.example) : draft(t("onboarding.chat.followUp"), task);
+    const showExample = !task && experience === "new";
+    if (weekly && !task) priority.push({ label: t("onboarding.chat.weekly.once"), draft: weekly.instruction });
+    else if (!weekly) options.push(showExample ? example : starter);
+    if (pinned.library && view.agentReady()) {
+      options.push({ label: t("composer.add.files"), run: view.openAttachmentPicker });
+    } else if (pinned.crm && serverCanAdminister(view.props.server, CRM_CAPABILITY) && usage.crmEnabled()) {
+      options.push({
+        label: t("agent.dock.openPage", { title: t("app.rail.crm") }),
+        run: pages.openCrm,
+      });
+    } else if (pinned.schedule && !weekly) {
+      options.push({
+        label: t("agent.dock.openPage", { title: t("app.rail.schedule") }),
+        run: pages.openSchedule,
+      });
+    }
+    if (!weekly) options.push(showExample ? starter : example);
+    let install: FirstChatChoice | undefined;
+    if (phone) {
+      const platform = phone === "ios" ? t("sidebar.mobileApp.iphone") : t("sidebar.mobileApp.android");
+      install = {
+        label: t("onboarding.chat.phone.install", { platform }),
+        run: (source) => settings.openMobileInstall(phone, source),
+      };
+    }
+    if (
+      task &&
+      task !== install?.label &&
+      ![...priority, ...specialists, ...options].some((choice) => choice.label === task)
+    )
+      priority.unshift(draft(task));
+    const actions = [...review, ...priority, ...specialists];
+    if (actions.length < 3) actions.push(...options.slice(0, 3 - actions.length));
+    if (install) actions.push(install);
+    return actions;
+  });
+
+  const questions = createMemo(() => {
+    return firstRunQuestion("first", title(), choices());
+  });
+
+  function title() {
+    if (reviewOnly()) return t("onboarding.chat.weekly.pending");
+    const name = props.target.action === "start" ? props.target.answers.name : props.target.draft?.name.trim();
+    return name ? t("onboarding.chat.nextNamed", { name }) : t("onboarding.chat.first");
+  }
+
+  function optionHint(label: string) {
+    const choice = choices().find((item) => item.label === label);
+    return choice && "draft" in choice ? t("onboarding.chat.draftHint") : undefined;
+  }
+
+  async function answer(answers: Record<string, string[]>) {
+    if (!visible()) return false;
+    const label = answers.first?.[0];
+    if (label) {
+      const choice = choices().find((item) => item.label === label);
+      if (!choice) return false;
+      if ("run" in choice) {
+        const source = document.activeElement;
+        choice.run(source instanceof HTMLElement ? source : null);
+        return true;
+      }
+      view.updateCurrentDraft({ text: choice.draft });
+    } else {
+      setup.setFirstChat(undefined);
+    }
+    view.setComposerFocusRequest((request) => request + 1);
+    return true;
+  }
+
+  return (
+    <Show when={visible()}>
+      <Loading>
+        <div class="first-chat-prompt">
+          <QuestionPromptBubble
+            questions={questions()}
+            allowCustomAnswer={false}
+            elementRef={view.setRequiredInteractionElement}
+            optionHint={optionHint}
+            plainText
+            resetOnSubmit
+            onSubmit={answer}
+            onOpenLink={(url) => void view.openExternalMessageUrl(url)}
+          />
+        </div>
+      </Loading>
+    </Show>
+  );
+}

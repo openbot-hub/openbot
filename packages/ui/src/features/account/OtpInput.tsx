@@ -32,7 +32,8 @@ export function OtpInput(props: OtpInputProps) {
   const groupAt = () => Math.ceil(length() / 2);
   const inputId = `openbot-otp-${createUniqueId()}`;
   const messageId = `${inputId}-message`;
-  const initialSlots = toSlots(untrack(() => props.value));
+  const incomingSlots = () => toSlots(props.value);
+  const initialSlots = untrack(incomingSlots);
   const [slots, setSlots] = createSignal(initialSlots);
   const [active, setActive] = createSignal(firstEmptySlot(initialSlots));
   const [focused, setFocused] = createSignal(false);
@@ -59,20 +60,22 @@ export function OtpInput(props: OtpInputProps) {
   );
 
   createEffect(
-    () => props.value,
-    (value) => {
-      const incoming = sanitize(value);
-      if (incoming === untrack(() => slots().join(""))) return;
-      const next = toSlots(incoming);
+    () => {
+      const next = incomingSlots();
+      const current = untrack(slots);
+      if (next.length !== current.length || next.join("") !== current.join("")) return next;
+    },
+    (next) => {
+      if (!next) return;
       setSlots(next);
       setActive(firstEmptySlot(next));
     },
   );
 
-  createEffect(
-    () => slots().join(""),
-    () => syncNativeValue(),
-  );
+  const nativeValue = () => (props.masked ? "" : slots().join(""));
+  createEffect(nativeValue, (value) => {
+    syncNativeValue(value);
+  });
 
   createEffect(
     () => status(),
@@ -136,8 +139,7 @@ export function OtpInput(props: OtpInputProps) {
     setActive(Math.min(index, length() - 1));
   }
 
-  function syncNativeValue(): void {
-    const value = props.masked ? "" : slots().join("");
+  function syncNativeValue(value = nativeValue()): void {
     if (!inputElement || composing || inputElement.value === value) return;
     inputElement.value = value;
     inputElement.setSelectionRange(value.length, value.length);
@@ -363,6 +365,6 @@ export function OtpInput(props: OtpInputProps) {
 
   function firstEmptySlot(slots: string[]): number {
     const index = slots.findIndex((character) => !character);
-    return index === -1 ? length() - 1 : index;
+    return index === -1 ? slots.length - 1 : index;
   }
 }

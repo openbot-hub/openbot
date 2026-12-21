@@ -20,7 +20,7 @@ import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/B
 import { unloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRail";
 import { sidebarAgentWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import { useText } from "@openbot/ui/text";
-import { createMemo } from "solid-js";
+import { createEffect, createMemo, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { findPromptMessage } from "../../app-message-projection";
 import { appPort } from "../../app-port";
@@ -52,6 +52,7 @@ import { useCustomProviders } from "../custom-providers/custom-providers-context
 import { serverHasDashboardPages } from "../dashboard/dashboard-access";
 import { requestDashboardPage } from "../dashboard/dashboard-pages-store";
 import { dashboardPort } from "../dashboard/dashboard-port";
+import { useSetup } from "../onboarding/onboarding-context";
 import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
 import { useServerActions } from "../servers/server-actions";
 import {
@@ -77,6 +78,7 @@ import { useConversation } from "./conversation-context";
 import { useConversationController } from "./conversation-controller-context";
 import type { ConversationThreads } from "./conversation-types";
 import { useDesktopMediaApproval } from "./desktop-media-approval";
+import { FirstChatPrompt } from "./FirstChatPrompt";
 import { readerCanDeleteMessage } from "./message-delete-access";
 import { trackUsageLimitShown, usageLimitAskFrom } from "./usage-limit-ask";
 
@@ -426,6 +428,37 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     return agentId ? searchAgentThreadMessages(agentId, query) : Promise.resolve([]);
   }
   const { t } = useText();
+  const setup = useSetup();
+  const welcome = createMemo(() => {
+    const target = setup.firstChat();
+    if (
+      !target ||
+      target.action === "resuming" ||
+      target.accountId !== props.account().id ||
+      target.serverId !== activeServer()?.id
+    )
+      return;
+    return target;
+  });
+  createEffect(
+    () => {
+      const target = welcome();
+      return target && conversations[target.agentId]?.messages.some((message) => message.author === "you");
+    },
+    (answered) => {
+      if (!answered) return;
+      const target = untrack(welcome);
+      if (target?.action === "start" && target.answers.weekly) {
+        if (!target.reviewOnly) setup.setFirstChat({ ...target, reviewOnly: true });
+      } else setup.setFirstChat(undefined);
+    },
+  );
+  const firstChat = createMemo(() => {
+    const target = welcome();
+    const agent = activeAgent();
+    if (!target || target.agentId !== agent?.id || target.threadId !== agent.threadId) return;
+    return () => <FirstChatPrompt target={target} />;
+  });
   const agentTasks = useAgentTasks();
   const mainQueue = createMemo(() => {
     const agent = activeAgent();
@@ -511,6 +544,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   return (
     <>
       <Conversation
+        firstChat={firstChat()}
         contextState={contextStates()[activeAgent()?.id ?? ""]}
         meetEnabled={platform.appInfo()?.meetEnabled}
         platform={platform.appInfo()?.platform}

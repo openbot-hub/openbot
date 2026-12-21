@@ -2,11 +2,24 @@ import type { AgentModelId, AgentProviderId, AppSetupState } from "@openbot/cont
 import { errorReference } from "@openbot/user-errors";
 import { createSignal, createStore, onSettled } from "solid-js";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
+import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
+import type { FirstRunAnswers, FirstRunDraft } from "./first-run-profile";
+import { readFirstChat, saveFirstChat } from "./first-run-storage";
 import { firstRunTransition } from "./first-run-transition";
 import { onboardingPort } from "./onboarding-port";
 
 export type OnboardingJourney = Pick<DesktopAnalyticsProperties<"onboarding_completed">, "path" | "skipped">;
+
+export type FirstChat = {
+  accountId: string;
+  serverId: string;
+  agentId: string;
+  threadId: string | null;
+} & (
+  | { action: "resume" | "resuming"; historyProvider: AgentProviderId | null; draft?: FirstRunDraft | undefined }
+  | { action: "start"; answers: FirstRunAnswers; specialistIds: string[]; reviewOnly?: boolean | undefined }
+);
 
 interface SetupRead {
   loaded: boolean;
@@ -18,9 +31,20 @@ interface SetupRead {
 const Setup = createSimpleContext({
   name: "Setup",
   init: () => {
+    const platform = usePlatform();
+    const firstChatStored = !platform.secondaryWindow && !platform.landingPreview;
     const [setupState, setSetupState] = createSignal<AppSetupState | null>(null);
     const [read, setRead] = createStore<SetupRead>({ loaded: false, failed: false, retrying: false, reference: null });
     const [pendingInviteUrl, setPendingInviteUrl] = createSignal("");
+    const [firstChat, showFirstChat] = createSignal<FirstChat | undefined>(
+      firstChatStored ? readFirstChat() : undefined,
+    );
+    const [startingLocalFor, setStartingLocalFor] = createSignal<string>();
+
+    function setFirstChat(target: FirstChat | undefined): void {
+      if (firstChatStored) saveFirstChat(target);
+      showFirstChat(target);
+    }
 
     async function readSetupState(): Promise<void> {
       try {
@@ -73,6 +97,7 @@ const Setup = createSimpleContext({
       preferredProvider: AgentProviderId,
       preferredModel?: AgentModelId | null,
       journey: OnboardingJourney = {},
+      beforeOpen?: () => void,
     ) {
       const wasCompleted = setupState()?.completed === true;
       const analytics = desktopAnalytics.scope();
@@ -80,8 +105,10 @@ const Setup = createSimpleContext({
         preferredProvider,
         preferredModel: preferredModel === undefined ? keptModel(preferredProvider) : preferredModel,
       });
+      setStartingLocalFor(undefined);
       if (!wasCompleted && state.completed) {
         await firstRunTransition("open", () => {
+          beforeOpen?.();
           setSetupState(state);
         });
         analytics.track("onboarding_completed", { preferred_provider: preferredProvider, ...journey });
@@ -104,6 +131,10 @@ const Setup = createSimpleContext({
       setUpAgain,
       pendingInviteUrl,
       setPendingInviteUrl,
+      firstChat,
+      setFirstChat,
+      startingLocalFor,
+      setStartingLocalFor,
       saveSetup,
       previewInvite,
     };

@@ -1,15 +1,28 @@
-import type { AgentProviderId, AppSetupState } from "@openbot/contracts/ipc";
+import { type AgentProviderId, type AppSetupState, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { accountPort } from "../src/features/account/account-port";
+import { FirstRunChat } from "../src/features/onboarding/FirstRunChat";
 import { FirstRunFlow, type FirstRunFlowProps } from "../src/features/onboarding/FirstRunFlow";
 import { FakeProviderDownloads, lazyProviderAgentStatus, MockedOnboardingApi } from "./onboarding-fixture";
 
 const setupState: AppSetupState = { completed: false, preferredProvider: null, preferredModel: null };
+const mobileConnect = {
+  onCreateMobileConnect: () => accountPort().auth.createMobileConnect(),
+  onCancelMobileConnect: () => accountPort().auth.cancelMobileConnect(),
+  onListMobileConnectedDevices: () => accountPort().auth.listMobileConnectedDevices(LOCAL_SERVER_ID),
+};
 
-function NewComputerFirstRun(props: { args: FirstRunFlowProps; downloaded?: boolean; tickMs?: number }) {
+function NewComputerFirstRun(props: {
+  args: FirstRunFlowProps;
+  downloaded?: boolean;
+  failOnce?: AgentProviderId;
+  tickMs?: number;
+}) {
   return (
     <FakeProviderDownloads
       downloaded={props.downloaded}
+      failOnce={props.failOnce}
       tickMs={props.tickMs}
       render={(fake) => (
         <MockedOnboardingApi permissions>
@@ -24,8 +37,12 @@ const args: FirstRunFlowProps = {
   state: setupState,
   agentStatus: lazyProviderAgentStatus,
   platform: "darwin",
+  crmAvailable: true,
+  routinesAvailable: true,
   onSave: fn(async (_provider: AgentProviderId) => undefined),
   onAnalyticsChoice: fn(),
+  onNotifications: fn(),
+  mobileConnect,
   onAddCustomProvider: fn(async () => "restarted" as const),
   customProviders: [],
 };
@@ -51,14 +68,38 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Choice: Story = {};
+export const SubscriptionQuestion: Story = {};
 
-export const ChoiceNarrow: Story = {
+export const MeetOpenBot: Story = {
+  render: () => (
+    <MockedOnboardingApi>
+      <FirstRunChat
+        initialName=""
+        mobileConnect={mobileConnect}
+        computer
+        emailAvailable
+        crmAvailable
+        routinesAvailable
+        busy={false}
+        error=""
+        reference={null}
+        onBack={fn()}
+        onFinish={fn()}
+      />
+    </MockedOnboardingApi>
+  ),
+};
+
+export const SubscriptionQuestionNarrow: Story = {
   globals: { viewport: "onboardingNarrow" },
 };
 
-export const ChoiceWithoutComputerStep: Story = {
+export const WithoutComputerStep: Story = {
   args: { platform: "linux" },
+};
+
+export const LimitedAccess: Story = {
+  args: { platform: "linux", crmAvailable: false, routinesAvailable: false },
 };
 
 export const SubscriptionPath: Story = {
@@ -67,6 +108,10 @@ export const SubscriptionPath: Story = {
 
 export const FreeStillDownloading: Story = {
   render: (storyArgs) => <NewComputerFirstRun args={storyArgs} tickMs={600} />,
+};
+
+export const FreeDownloadFails: Story = {
+  render: (storyArgs) => <NewComputerFirstRun args={storyArgs} failOnce="opencode" />,
 };
 
 export const FinishFails: Story = {
