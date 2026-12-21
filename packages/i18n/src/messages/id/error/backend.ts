@@ -293,6 +293,8 @@ export const messages = {
   "error.backend.agentWaitOwnChatOnly":
     "Buka penantian di obrolan Anda sendiri atau di utas samping. Saluran atau percakapan di aplikasi perpesanan tidak dapat menunggu.",
   "error.backend.agentWaitNoteRequired": "Berikan catatan singkat tentang hal yang ditunggu.",
+  "error.backend.agentWaitUnknownFields":
+    "{fields}: bukan kolom openbot.await_event. Berikan hanya note, dan routineId jika perlu. OpenBot membuat waitId dan memberikannya di hasil.",
   "error.backend.agentWaitRoutineGone": "Agen ini tidak memiliki rutinitas dengan ID ini.",
   "error.backend.agentWaitNoRoutine":
     "Hanya pelaksanaan salah satu rutinitas Anda yang dapat mengaktifkan kembali tugas yang menunggu. Anda belum memiliki rutinitas. Buat rutinitas dengan openbot.create_routine, lalu buka penantian.",
