@@ -572,6 +572,17 @@ svg.credit-target-logo {
     border-inline-start: 0;
     border-block-start: 1px solid var(--openbot-border-strong);
   }
+
+  .credit-split-side .credit-after {
+    flex-wrap: wrap;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .credit-split-side .credit-after-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .credit-pack-grid {
