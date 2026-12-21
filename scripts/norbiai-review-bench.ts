@@ -307,7 +307,14 @@ function main() {
   mkdirSync(out, { recursive: true });
   const version = (file: string) =>
     execFileSync("git", ["hash-object", "--stdin"], { input: files.get(file), encoding: "utf8" }).trim();
-  const reviewer = { runner: version(runner), profile: version(profile), model: "claude-opus-5-5", effort: "high" };
+  const cases = source("hash-object", "scripts/norbiai-review-case-prs.json").trim();
+  const reviewer = {
+    runner: version(runner),
+    profile: version(profile),
+    cases,
+    model: "claude-opus-5-5",
+    effort: "high",
+  };
   const started = new Date().toISOString();
   const save = () => {
     const complete = results.length === pairs.length;
