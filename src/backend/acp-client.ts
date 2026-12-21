@@ -138,6 +138,7 @@ import {
   type UsableMcpServer,
   usableMcpServers,
 } from "./mcp-provider-shapes";
+import { mcpSecretValues, redactMcpValues } from "./mcp-redaction";
 import { type RelayedMcpToolOutcome, type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
 import { McpToolCheck } from "./mcp-tool-check";
 import { PendingServerRequests } from "./pending-server-requests";
@@ -2659,10 +2660,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         return providerResult(yield* Effect.result(providerSync(connection).pipe(Effect.flatMap(restore))));
       } catch (error) {
         if (!this.#restoreRefusalReplaces(error)) return yield* providerFailure(error);
-        this.emit(
-          "diagnostic",
-          this.#redact(`${this.#label} refused to restore a session twice: ${failureText(error)}`),
-        );
+        // Only to the log: OpenBot opens a new session, so the user has nothing to act on. A
+        // "diagnostic" shows as an error notification. The text can quote the MCP servers sent with the request.
+        logger.warn("A custom agent refused to restore a session twice.", {
+          provider: this.provider,
+          reason: redactMcpValues(this.#redact(failureText(error)), mcpSecretValues(this.options.mcpServers?.() ?? [])),
+        });
         return yield* providerFailure(
           new MissingAcpSessionError(`ACP session not found: ${request.sessionId} (restore refused)`, error),
         );

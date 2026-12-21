@@ -49,6 +49,8 @@ interface CaseResult {
   loadError: LoadError;
   loads: number;
   outcome: Outcome;
+  /** The `diagnostic` events of the resume, which the app shows as error notifications. */
+  diagnostics: string[];
 }
 
 const HERMES_FLAVORS: readonly { name: string; provider: "hermes" | "acp"; flavor: AcpFlavor }[] = [
@@ -198,8 +200,11 @@ try {
   }
   await runCauseEffect(client.stop());
   client = open();
+  const diagnostics: string[] = [];
+  client.on("diagnostic", (message) => diagnostics.push(message));
   for (const agent of agents) {
     const threadId = threads.get(agent.id);
+    const before = diagnostics.length;
     const resumed = await runCauseEffect(
       client.request("thread/resume", { threadId, model: `${agent.id}/default`, cwd: workspace }, (v) => v),
     ).then(
@@ -212,11 +217,16 @@ try {
       loadError: agent.loadError,
       loads: requests.filter((request) => request.method === "session/load").length,
       outcome: resumed === null ? "restored" : isMissingProviderSessionError(resumed, "acp") ? "replaced" : "kept",
+      diagnostics: diagnostics.slice(before),
     };
     report.cases.push(result);
     assert.ok(resumed === null || resumed instanceof Error, `${agent.id}: thread/resume fails with an error.`);
     assert.equal(result.loads, agent.loads, `${agent.id}: the new process loads the saved session ${agent.loads}x.`);
     assert.equal(result.outcome, agent.outcome, `${agent.id}: the ${agent.loadError} error.`);
+    if (agent.loads === 2) {
+      // OpenBot recovers from the refusal, so the user gets no error notification (#7769).
+      assert.deepEqual(result.diagnostics, [], `${agent.id}: a load sent again reports no diagnostic.`);
+    }
   }
 
   const hermes = join(root, "hermes", "bin", "hermes");
