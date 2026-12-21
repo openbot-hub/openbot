@@ -1015,6 +1015,7 @@ export interface MobileWorkspaceContextValue {
     serverId?: string,
     clientMessageId?: string,
     spoken?: boolean,
+    interruptedReplyHeard?: string,
   ) => Promise<string>;
   uploadAttachment: (
     agentId: string,

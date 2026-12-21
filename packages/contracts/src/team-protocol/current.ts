@@ -314,7 +314,7 @@ import { SKILL_LIBRARY_CAPABILITY } from "./skill-library-v1";
 import { SKILL_PROBLEMS_CAPABILITY } from "./skill-problems-v1";
 import { SKILLS_ADMIN_CAPABILITY } from "./skills-admin-v1";
 import { SKILLS_EVENTS_CAPABILITY } from "./skills-events-v1";
-import { SPOKEN_MESSAGE_CAPABILITY } from "./spoken-message-v1";
+import { SPOKEN_MESSAGE_CAPABILITY, SPOKEN_MESSAGE_INTERRUPT_CAPABILITY } from "./spoken-message-v1";
 import { SPREADSHEET_CELLS_CAPABILITY } from "./spreadsheet-cells-v1";
 import { STOPPED_NOTICE_TURN_CAPABILITY } from "./stopped-notice-turn-v1";
 import { STORAGE_CHANNEL_CAPABILITY } from "./storage-channel-v1";
@@ -1179,6 +1179,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [DASHBOARD_SPARKLINE_CAPABILITY, V10],
   [DASHBOARD_REFRESH_CAPABILITY, V10],
   [ROUTINE_END_TIMES_CAPABILITY, V10],
+  [SPOKEN_MESSAGE_INTERRUPT_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

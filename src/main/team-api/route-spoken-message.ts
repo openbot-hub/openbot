@@ -30,6 +30,7 @@ export async function routeSpokenMessage(
     if (!admin?.voiceAudio || !hearingModels || !agentHearsAudio(agent, hearingModels))
       throw new HttpError(400, sourceText("error.team.voiceAudioUnsupported"));
   }
+  const interruptedReplyHeard = isString(body.interruptedReplyHeard) ? body.interruptedReplyHeard.trim() : "";
   return sendConversationMessage(context, agents, body, {
     agentId,
     text: stringField(body, "text", voiceRecordingDraftId !== undefined, INPUT_LIMITS.messageText),
@@ -37,5 +38,6 @@ export async function routeSpokenMessage(
     replyToMessageId: null,
     ...(voiceRecordingDraftId !== undefined ? { voiceRecordingDraftId } : {}),
     spoken: true,
+    ...(interruptedReplyHeard ? { interruptedReplyHeard } : {}),
   });
 }

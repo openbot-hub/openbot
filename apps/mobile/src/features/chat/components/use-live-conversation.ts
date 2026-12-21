@@ -111,7 +111,7 @@ interface LiveConversationInput {
   channel: LiveChannel | null;
   deliveries: readonly Pick<QueueDelivery, "messageId" | "turnId">[];
   outboxMessages: readonly OutboxMessage[];
-  send: (text: string) => OutboxMessage | null;
+  send: (text: string, interruptedReplyHeard?: string) => OutboxMessage | null;
 }
 
 interface LiveConversationState {
@@ -303,6 +303,7 @@ function createController({
   let heard = "";
   let pending: PendingReply | null = null;
   let reading: ReplyReading | null = null;
+  let interruptedReplyHeard = "";
   let readIds: string[] = [];
   let speakerId: string | null = null;
   const readTexts = new Map<string, string>();
@@ -376,10 +377,16 @@ function createController({
     watchForInterruption();
   }
 
+  function noteInterruptedReply(): void {
+    const heardPart = reading?.heard().trim();
+    if (heardPart) interruptedReplyHeard = heardPart;
+  }
+
   function acceptInterruption(text: string): void {
     clearInterruption();
     cueDue = false;
     supportLog.add("info", "app", "Voice conversation: the user interrupted the reply");
+    noteInterruptedReply();
     generation += 1;
     clearTimers();
     stopSpeaking();
@@ -461,7 +468,7 @@ function createController({
       listen();
       return;
     }
-    const message = input().send(text);
+    const message = input().send(text, interruptedReplyHeard || undefined);
     if (!message) {
       cueDue = true;
       listen();
@@ -469,6 +476,7 @@ function createController({
       return;
     }
     turns += 1;
+    interruptedReplyHeard = "";
     const room = input().channel;
     pending = {
       clientMessageId: message.clientMessageId,
@@ -746,6 +754,7 @@ function createController({
       cueDue = true;
       startedAt = performance.now();
       turns = 0;
+      interruptedReplyHeard = "";
       setState(() => ({ ...CLOSED, open: true }));
       void haptics.impact("light");
       mobileAnalytics.track("voice_conversation_action", {
@@ -792,6 +801,7 @@ function createController({
     interrupt(): void {
       if (!open || exiting || (phase !== "thinking" && phase !== "speaking")) return;
       void haptics.impact("light");
+      noteInterruptedReply();
       listen();
       cueDue = false;
     },

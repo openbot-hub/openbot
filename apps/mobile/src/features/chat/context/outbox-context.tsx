@@ -165,6 +165,7 @@ async function deliverOutboxMessage(
           target.serverId,
           repeatSafe ? message.clientMessageId : undefined,
           message.spoken === true,
+          message.interruptedReplyHeard,
         );
       },
     });

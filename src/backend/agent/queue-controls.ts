@@ -27,6 +27,7 @@ import {
   type ChatGuidance,
   deliveryPromptInput,
   readPastedTexts,
+  type SpokenCall,
   type TagReferenceSource,
 } from "./delivery-content";
 import { steerNote } from "./developer-instructions";
@@ -43,6 +44,7 @@ export interface QueueControlsHooks {
   taskThreadId(deliveryId: string): string | null;
   tagReferences(agentId: string, threadId: string | null): TagReferenceSource;
   liveVoiceRelayed(deliveryId: string): LiveVoiceRelayed | null;
+  spokenCall(deliveryId: string): SpokenCall | null;
   fromChrome(deliveryId: string): boolean;
   sendsVoiceAudio(provider: string): boolean;
   sharedComputers(memberId: string | undefined): readonly ClientComputerInfo[];
@@ -370,6 +372,7 @@ export class QueueControls {
               taskReportWaiting: this.#drain.taskReportWaiting(context),
               tags: this.#hooks.tagReferences(agent.id, publicThreadId),
               liveVoice: this.#hooks.liveVoiceRelayed(input.deliveryId),
+              spokenCall: this.#hooks.spokenCall(input.deliveryId),
               fromChrome: this.#hooks.fromChrome(input.deliveryId),
               sendsVoiceAudio: this.#hooks.sendsVoiceAudio(providerForAgent(agent)),
               sharedComputers: this.#hooks.sharedComputers(this.#mailbox.senderMember(context.delivery.messageId)?.id),
