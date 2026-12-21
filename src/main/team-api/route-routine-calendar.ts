@@ -87,7 +87,6 @@ export async function routeRoutineCalendar(
     ...visibleChannels.map((channel): RoutineCalendarOwner => ({ kind: "channel", channelId: channel.id })),
   ];
   const source: RoutineCalendarSource<never> = {
-    batch: agents.routineCalendarRows?.bind(agents),
     owners: () => Effect.succeed(owners),
     routines: (owner) =>
       Effect.sync(() =>
@@ -100,6 +99,7 @@ export async function routeRoutineCalendar(
           : agents.listChannelRoutineRuns({ channelId: owner.channelId, routineId, limit }),
       ),
   };
+  if (agents.routineCalendarRows) source.batch = agents.routineCalendarRows.bind(agents);
   if (pageInput) {
     const page = await runCauseEffect(routineCalendarPage(pageInput, source));
     if (Buffer.byteLength(JSON.stringify(page)) > WEBRTC_FRAME_BODY_BUDGET)

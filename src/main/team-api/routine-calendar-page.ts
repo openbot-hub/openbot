@@ -170,20 +170,19 @@ const recordsPage = Effect.fn("RoutineCalendar.records")(function* (
   const owners = (yield* source.owners())
     .filter((owner) => !after || ownerKey(owner) >= after.id)
     .sort((a, b) => compare(ownerKey(a), ownerKey(b)));
-  const batch = source.batch;
   const sorted: RoutineCalendarSource<never> = {
     owners: () => Effect.succeed(owners),
-    batch: batch
-      ? (group, range) =>
-          batch(group, range).sort(
-            (a, b) =>
-              compare(ownerKey(a.routine.owner), ownerKey(b.routine.owner)) || compare(a.routine.id, b.routine.id),
-          )
-      : undefined,
     routines: (owner) =>
       source.routines(owner).pipe(Effect.map((list) => [...list].sort((a, b) => compare(a.id, b.id)))),
     runs: source.runs,
   };
+  const batch = source.batch;
+  if (batch) {
+    sorted.batch = (group, range) =>
+      batch(group, range).sort(
+        (a, b) => compare(ownerKey(a.routine.owner), ownerKey(b.routine.owner)) || compare(a.routine.id, b.routine.id),
+      );
+  }
   let bytes = 0;
   let next: string | null = null;
   yield* visitRoutineCalendar(input, now, sorted, (row) => {
