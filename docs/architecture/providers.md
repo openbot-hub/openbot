@@ -111,8 +111,12 @@ calls of Claude and Codex.
 Pi adds its own system prompt, tools, and skill listing to each request of the Pi-based providers
 (`pi`, `inception`, `deepseek`, `openrouter`). The MCP extension of `pi-mcp.ts` removes Pi's `<docs>`
 section, which gives the paths of Pi's own documentation, from the copy of the messages that each
-request gets (`context_with_system`). A prompt returned from `before_agent_start` would also drop the
-`<mcp_servers>` section that names the user's deferred servers. The OpenBot bridge hides
+request gets (`context_with_system`). It also adds a note to each result of Pi's own `tool_search`
+(`tool_result`): the note sends the agent to OpenBot's `tool_search` for OpenBot and browser tools. On
+an empty result, the note also says that the tools that an earlier search loaded stay loaded and are
+called by name, because Pi's search does not show them again. A prompt returned from
+`before_agent_start` would also drop the `<mcp_servers>` section that names the user's deferred
+servers. The OpenBot bridge hides
 `request_api_key` and `suggest_marketplace_app` from Pi (`PI_SEARCH_ONLY_OPENBOT_TOOLS`). The agent
 finds and runs these two tools through OpenBot's `tool_search` and `tool_call`. They are `hidden`, not
 `deferred`: a deferred tool adds Pi's own `tool_search` and an `<mcp_servers>` line. `ask_ui` stays
@@ -1133,6 +1137,14 @@ kept its own model and gave no error for a model that it did not list (#11797). 
 model that its session lists: the model change gets -32602 `Unknown model ID: <id>`. The Antigravity
 flavor sets `listedModelRefused` to match only that error, so the refusal also becomes
 `ProviderModelNotOfferedError`, and the agent moves to its next backup model (#20373).
+
+The refusal is not final while OpenCode still loads the plugins of the agent's folder. OpenCode adds
+custom providers after its plugins. It waits up to 5 s for them on each request, then answers with the
+same -32602, although it lists the model a moment later (#35690, OpenCode 2.6.6). A loaded OpenCode
+refuses a missing model in less than 0.3 s. So the flavor sets `loadingRefusalMs`: when a refusal took
+at least 4 s, `applyConfig` asks for the model again, for up to 30 s (`MODEL_LOAD_WAIT_MS`). A quick
+refusal, or a refusal at the end of that time, fails the turn as before. When OpenCode answers only
+after it finished its load (anomalyco/opencode#68905), this wait can go.
 
 The CLI reports no Go quota over ACP. `readOpenCodeGoUsage` (`src/backend/opencode-usage.ts`)
 sends `opencode.ai/zen/go/v1/usage` the key the CLI uses. A saved key is the only key: the CLI
