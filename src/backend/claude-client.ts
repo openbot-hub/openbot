@@ -139,6 +139,7 @@ import {
 } from "./claude-workspace-sandbox";
 import {
   type ClaudeCliInfo,
+  claudeRestoresUsageTotals,
   claudeTakesPromptSnapshotFlag,
   cliLaunchPath,
   cliPathEnvironment,
@@ -497,6 +498,7 @@ interface ThreadRuntime {
   usageCounterId: string;
   usageCost: number;
   resumedUsage: boolean;
+  restartedModels: Set<string> | null;
   contextRequest: number;
   contextBaseline: ClaudeContextBaseline | null;
   liveContext: { messageId: string; usedTokens: number } | null;
@@ -923,6 +925,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #launchProcess: ProcessLaunch | undefined;
   readonly #waitsForPerson: (threadId: string, turnId: string) => boolean;
   readonly #promptSuggestions: () => boolean;
+  readonly #compactWindow: () => number | null;
   #onApiKey = false;
   #cliApiKey = false;
   #accountRead = false;
@@ -941,6 +944,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #serverRequests = new PendingServerRequests((request) => this.emit("request", request));
   readonly #modelEffortCapabilities = new Map<string, ClaudeEffortCapability>();
   readonly #modelSdkValues = new Map<string, string>();
+  readonly #restrictedModels = new WeakMap<ThreadRuntime, Set<string>>();
   readonly #turnContext: TurnContext;
   readonly #threadResumes = new Map<string, Deferred.Deferred<void, ProviderClientOperationError>>();
   readonly #lostWork = new Map<string, { runtime: ThreadRuntime; work: LostBackgroundWork }>();
@@ -971,9 +975,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     userSetupDirectory?: () => string | null,
     promptSuggestions: () => boolean = () => false,
     turnContext = new TurnContext(),
+    compactWindow: () => number | null = () => null,
   ) {
     super();
     this.#turnContext = turnContext;
+    this.#compactWindow = compactWindow;
     this.#cli = cli;
     this.#sdkLaunch = claudeSdkLaunch(cli.executable);
     this.#createQuery = createQuery;
@@ -2097,7 +2103,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const launchPath = yield* cliLaunchPath(this.#cli.executable, this.#cli.source);
     const openBotServers = handoff ? this.#createOpenBotServers(threadId, config.channelTools) : {};
     const nodeOptions = this.#agentEnvironment?.().NODE_OPTIONS;
-    const nodeOptionsSettings: Settings = nodeOptions ? { env: { NODE_OPTIONS: nodeOptions } } : {};
+    const compactWindow = this.#compactWindow();
+    const pinnedEnvironment: Record<string, string> = {
+      ...(nodeOptions ? { NODE_OPTIONS: nodeOptions } : {}),
+      ...(compactWindow === null ? {} : { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(compactWindow) }),
+    };
+    const pinnedSettings: Settings = Object.keys(pinnedEnvironment).length > 0 ? { env: pinnedEnvironment } : {};
     const settingSources = claudeSettingSources(config, userSetup);
     const cliEnvironment: NodeJS.ProcessEnv = {
       ...claudeEnvironment(this.#cli),
@@ -2128,10 +2139,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         );
     const flagSettings: Settings = {
       ...openBotSettings,
-      ...nodeOptionsSettings,
-      ...(openBotSettings.env || nodeOptionsSettings.env
-        ? { env: { ...openBotSettings.env, ...nodeOptionsSettings.env } }
-        : {}),
+      ...pinnedSettings,
+      ...(openBotSettings.env || pinnedSettings.env ? { env: { ...openBotSettings.env, ...pinnedSettings.env } } : {}),
     };
     const sandbox = config.workspaceOnly
       ? yield* claudeWorkspaceSandbox(config.additionalDirectories, config.excludedFolders, config.writeAreas)
@@ -2146,7 +2155,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               {
                 ...signInSettings,
                 ...openBotSettings,
-                env: { ...signInSettings.env, ...openBotSettings.env, ...nodeOptionsSettings.env },
+                env: { ...signInSettings.env, ...openBotSettings.env, ...pinnedSettings.env },
                 ...(sandbox ? { sandbox } : {}),
               },
               homeHooks,
@@ -2257,9 +2266,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       id: threadId,
       firstPartyApi,
       customApiHost,
-      usageCounterId: randomUUID(),
+      usageCounterId: `claude-session:${threadId}`,
       usageCost: 0,
       resumedUsage: resume,
+      restartedModels: resume && (drop || !claudeRestoresUsageTotals(this.#cli.version)) ? new Set() : null,
       contextRequest: 0,
       contextBaseline: null,
       liveContext: null,
@@ -2481,15 +2491,23 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (writeAreas) runtime.config.writeAreas = writeAreas;
 
     const requestedModel = getString(params, "model");
-    const modelChanged = Boolean(requestedModel && requestedModel !== runtime.config.model);
+    const knownRestricted = Boolean(requestedModel && this.#restrictedModels.get(runtime)?.has(requestedModel));
+    if (requestedModel && knownRestricted && runtime.config.model)
+      this.#emitModelFollowed(runtime, requestedModel, runtime.config.model);
+    const modelChanged = Boolean(requestedModel && requestedModel !== runtime.config.model && !knownRestricted);
     if (requestedModel && modelChanged) {
-      yield* providerCall(() => runtime.query.setModel(this.#sdkModel(requestedModel))).pipe(
-        Effect.mapError((failure) => {
+      const restricted = yield* providerCall(() => runtime.query.setModel(this.#sdkModel(requestedModel))).pipe(
+        Effect.as(false),
+        Effect.catch((failure) => {
+          if (runtime.config.model && organizationRestrictsModel(failure.cause)) return Effect.succeed(true);
           const refusal = limitRefusal(failure.cause);
-          return refusal === null ? failure : providerFailure(new ProviderModelLimitedError(refusal));
+          return Effect.fail(refusal === null ? failure : providerFailure(new ProviderModelLimitedError(refusal)));
         }),
       );
-      runtime.config.model = requestedModel;
+      if (restricted && runtime.config.model) {
+        queryLogger.warn("Claude refused a model that the organization restricts. The thread keeps its model.");
+        this.#reportRestrictedModel(runtime, requestedModel, runtime.config.model);
+      } else runtime.config.model = requestedModel;
     }
     const requestedEffort = getString(params, "effort");
     const selectedEffort = requestedEffort ?? runtime.config.effort;
@@ -3245,6 +3263,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         runtime.cancelsQueuedOnStop = message.capabilities.includes("interrupt_cancel_queued_v1");
       yield* this.#reportFailedMcpServers(runtime, message);
     }
+    if (message.type === "system" && message.subtype === "informational") {
+      const restriction = getRecord(message, "model_restriction");
+      const requested = getString(restriction, "requested_model");
+      const effective = getString(restriction, "effective_model");
+      if (requested && effective) this.#followRestrictedModel(runtime, requested, effective);
+    }
     if (message.type === "system" && message.subtype === "status") {
       const status =
         message.status === "compacting"
@@ -3605,10 +3629,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       message.total_cost_usd !== undefined &&
       message.total_cost_usd < runtime.usageCost
     )
-      runtime.usageCounterId = randomUUID();
+      runtime.restartedModels = new Set();
     if (message.subtype === "success" || (message.total_cost_usd ?? 0) > runtime.usageCost)
       runtime.usageCost = message.total_cost_usd ?? runtime.usageCost;
     if (runtime.activeTurn && message.modelUsage) {
+      const reported = runtime.restartedModels;
+      const restartedModels = reported ? Object.keys(message.modelUsage).filter((model) => !reported.has(model)) : [];
+      for (const model of restartedModels) reported?.add(model);
       this.emit("notification", {
         method: "openbot/usage",
         params: {
@@ -3620,6 +3647,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...(runtime.resumedUsage
             ? { turnModelUsage: claudeTurnModelUsage(runtime.activeTurn.requestUsage.values()) }
             : {}),
+          ...(restartedModels.length > 0 ? { restartedModels } : {}),
         },
       });
       runtime.resumedUsage = false;
@@ -4458,6 +4486,40 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return capability.defaultEffort;
   }
 
+  #agentModel(sdkModel: string): string {
+    for (const [id, value] of this.#modelSdkValues) if (value === sdkModel) return id;
+    return encodedAfterProvider(sdkModel);
+  }
+
+  #followRestrictedModel(runtime: ThreadRuntime, requested: string, effective: string): void {
+    const current = runtime.config.model;
+    if (!current || claudeModelKey(requested) !== claudeModelKey(this.#sdkModel(current))) return;
+    const model = this.#agentModel(effective);
+    if (model === current) return;
+    queryLogger.warn("Claude uses another model, because the organization restricts the thread's model.");
+    runtime.config.model = model;
+    this.#reportRestrictedModel(runtime, current, model);
+  }
+
+  #emitModelFollowed(runtime: ThreadRuntime, from: string, to: string): void {
+    this.emit("notification", { method: "openbot/model-followed", params: { threadId: runtime.id, from, to } });
+  }
+
+  #reportRestrictedModel(runtime: ThreadRuntime, from: string, to: string): void {
+    this.#restrictedModels.set(runtime, new Set([...(this.#restrictedModels.get(runtime) ?? []), from]));
+    this.#emitModelFollowed(runtime, from, to);
+    this.emit("notification", {
+      method: "warning",
+      params: {
+        threadId: runtime.id,
+        message: sourceText("error.agent.claudeModelRestricted", {
+          requested: listedModelValue(from),
+          effective: listedModelValue(to),
+        }),
+      },
+    });
+  }
+
   #sdkModel(model: string): string {
     const providerModel = listedModelValue(model);
     return (
@@ -4676,6 +4738,19 @@ function claudeTurnError(
   if (!apiKey && (CLAUDE_NOT_LOGGED_IN.test(text) || (claudeAccount && signInRefused)))
     return sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") });
   return CLAUDE_SANDBOX_UNAVAILABLE.test(text) ? sourceText("error.agent.claudeNoSandbox") : text;
+}
+
+const CLAUDE_ORGANIZATION_RESTRICTS_MODEL = /restricted by your organization|organization restricts model selection/iu;
+
+function organizationRestrictsModel(cause: unknown): boolean {
+  return CLAUDE_ORGANIZATION_RESTRICTS_MODEL.test(cause instanceof Error ? cause.message : String(cause));
+}
+
+function claudeModelKey(model: string): string {
+  return model
+    .trim()
+    .replace(/\[1m\]$/iu, "")
+    .toLowerCase();
 }
 
 function limitRefusal(cause: unknown): string | null {
