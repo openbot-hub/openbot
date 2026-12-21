@@ -42,6 +42,7 @@ export const messages = {
   "mobile.chat.dictation.networkNeeded": "Pengenalan ucapan memerlukan koneksi jaringan. Coba lagi.",
   "mobile.chat.dictation.busy": "Aplikasi lain menggunakan pengenalan ucapan. Coba lagi.",
   "mobile.chat.dictation.failed": "Pengenalan ucapan gagal. Coba lagi.",
+  "mobile.chat.dictation.noWords": "Tidak ada kata yang dikenali. Coba lagi.",
   "mobile.chat.dictation.modelLoadFailed": "Model ucapan gagal dimuat. Hapus dan unduh kembali di Pengaturan > Suara.",
   "mobile.chat.dictation.elevenLabsPermission":
     "Kunci ini tidak memiliki izin Speech to Text: Access. Aktifkan izin tersebut untuk kunci ini di ElevenLabs.",
