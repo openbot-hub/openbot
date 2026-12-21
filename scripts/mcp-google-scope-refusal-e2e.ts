@@ -33,6 +33,7 @@ const ROWS = {
   bare: `${GMAIL}#account-bare`,
   stuck: `${GMAIL}#account-stuck`,
   stuckMixed: `${GMAIL}#account-stuck-mixed`,
+  stuckDeclined: `${GMAIL}#account-stuck-declined`,
 };
 const UNAVAILABLE = sourceText("error.backend.mcpOAuthScopeUnavailable");
 const SCOPE_NEEDED = sourceText("error.backend.mcpOAuthScopeNeeded");
@@ -232,6 +233,18 @@ const records = new Map<string, McpOAuthRecord>([
   [keyOf(ROWS.bare), signedInRecord("bare")],
   [keyOf(ROWS.stuck), signedInRecord("stuck", { neededScope: SETTINGS_SCOPE })],
   [keyOf(ROWS.stuckMixed), signedInRecord("stuck-mixed", { neededScope: `${MODIFY_SCOPE} ${SETTINGS_SCOPE}` })],
+  [
+    keyOf(ROWS.stuckDeclined),
+    signedInRecord("stuck-declined", {
+      neededScope: `${MODIFY_SCOPE} ${SETTINGS_SCOPE}`,
+      tokens: {
+        access_token: "ya29.e2e-stuck-declined",
+        token_type: "Bearer",
+        refresh_token: "1//e2e-stuck-declined",
+        scope: [...APP_SCOPES].filter((name) => name !== MODIFY_SCOPE).join(" "),
+      },
+    }),
+  ],
 ]);
 const opened: string[] = [];
 const google = googleSignIn({ prepare: () => Effect.void, ticket: async () => null });
@@ -366,9 +379,23 @@ try {
     return "needsSignIn false, no page, list_labels answered";
   });
 
-  await step("a stuck account with an app scope too asks Google only for the app scopes", async () => {
-    assert.equal(oauth.needsSignIn(ROWS.stuckMixed), true);
+  await step("a stuck account whose sign-in holds the named app scope no longer needs a sign-in", async () => {
+    assert.equal(records.get(keyOf(ROWS.stuckMixed))?.neededScope, `${MODIFY_SCOPE} ${SETTINGS_SCOPE}`);
+    assert.equal(oauth.needsSignIn(ROWS.stuckMixed), false);
+    assert.equal(oauth.signedIn(ROWS.stuckMixed), true);
     const attempt = oauth.signIn(ROWS.stuckMixed);
+    assert.ok(attempt, "a sign-in can start");
+    const before = opened.length;
+    const started = await runCauseEffect(attempt.begin());
+    attempt.abandon();
+    assert.equal(started, false, "no Google page opens");
+    assert.equal(opened.length, before);
+    return "needsSignIn false, no page";
+  });
+
+  await step("a stuck account that declined the named app scope asks Google only for the app scopes", async () => {
+    assert.equal(oauth.needsSignIn(ROWS.stuckDeclined), true);
+    const attempt = oauth.signIn(ROWS.stuckDeclined);
     assert.ok(attempt, "a sign-in can start");
     const before = opened.length;
     await runCauseEffect(attempt.begin());

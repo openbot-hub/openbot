@@ -41,13 +41,7 @@ import { Deferred, Effect, Exit, Fiber, Result, Scope } from "effect";
 import { getDomain } from "tldts";
 import { z } from "zod";
 import { runCauseEffect } from "./effect-boundary";
-import {
-  type GoogleSignIn,
-  grantableScope,
-  isGoogleSignInApp,
-  scopesWithin,
-  withGoogleTokenBroker,
-} from "./google-mcp-sign-in";
+import { type GoogleSignIn, grantableScope, isGoogleSignInApp, withGoogleTokenBroker } from "./google-mcp-sign-in";
 import type { GoogleMcpUsage } from "./google-mcp-usage";
 import { readLimitedBody } from "./limited-body";
 import { McpOperationError, mcpCall, mcpFailure, mcpSync, toMcpOperationError } from "./mcp-effects";
@@ -1734,7 +1728,7 @@ function withGoogleSignInApp(storage: McpOAuthStorage, google: GoogleSignIn): Mc
       if (app && !isGoogleSignInApp(server, app)) return record;
       const current: McpOAuthRecord = record ?? {};
       const { neededScope, ...rest } = current;
-      const grantable = neededScope ? scopesWithin(neededScope, scope) || undefined : neededScope;
+      const grantable = neededScope ? grantableScope(neededScope, scope, rest.tokens?.scope) || undefined : neededScope;
       return {
         ...rest,
         app: { ...app, clientId: google.clientId, scope },

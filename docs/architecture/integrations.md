@@ -480,8 +480,9 @@ or when the refusal also names a scope outside the list and the sign-in already 
 scope of the list, a new sign-in cannot help. Then OpenBot keeps the sign-in, does not ask for a new
 one, and gives the agent the
 `error.backend.mcpOAuthScopeUnavailable` text: the user can do the action in the app itself, or save
-their own sign-in app. A scope outside the list that an older version stored is ignored when the
-record is read. An account with its own sign-in app keeps the usual new sign-in.
+their own sign-in app. A needed scope that an older version stored goes through the same rule when
+the record is read, so a scope outside the list, and an app scope that the sign-in already holds,
+do not ask for a sign-in. An account with its own sign-in app keeps the usual new sign-in.
 `bun scripts/mcp-google-scope-refusal-e2e.ts` checks both refusal paths.
 
 All accounts that use the OpenBot app share the daily quota of that project, and Google bills each
