@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -69,7 +69,7 @@ function addedUnit(sample: ReviewCase, text: string) {
     if (hits.length > 1 || span[1] - span[0] < unitLimit) return span;
     const target: [number, number] = [Math.max(span[0], sample.lines[0]), Math.min(span[1], sample.lines[1])];
     const inner = scopes
-      .filter((s) => s.start >= first.start && s.end <= first.end && s !== first)
+      .filter((s) => s.start >= first.start && s.end <= first.end)
       .filter((s) => lineAt(s.start) <= target[0] && lineAt(s.end) >= target[1])
       .sort((a, b) => b.end - b.start - (a.end - a.start))[0];
     return inner ? within(inner) : span;
@@ -258,7 +258,7 @@ function review(pair: ReturnType<typeof prepare>, variant: Variant, index: numbe
     }
     return { baseTree, line, passed, matched, findings, error: undefined, tokens, seconds, toolCalls };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    execFileSync("rm", ["-rf", dir]);
   }
 }
 
