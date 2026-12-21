@@ -9,14 +9,15 @@ import {
 import { base64ToBytes } from "@openbot/team-client/base64";
 import * as Linking from "expo-linking";
 import { router } from "expo-router";
-import { Spinner, Typography } from "heroui-native";
+import { Skeleton, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { usePictureUri } from "@/features/email/accounts/email-pictures";
 import { designPicture } from "@/features/email/accounts/email-template-preview";
 import type { MobileEmailHost } from "@/features/email/api/email-host";
+import { EmailStatusNote } from "@/features/email/components/email-status-note";
 import { validAddresses } from "@/features/email/compose/model/compose-text";
 import { keyedParagraphs } from "@/features/email/model/email-model";
 import { isAndroid } from "@/shared/lib/platform";
@@ -24,7 +25,43 @@ import { useText } from "@/shared/lib/text";
 import { lineDirectionStyle } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
 import { Image } from "@/shared/ui/icons";
-import { emailReaderDocument } from "./email-reader-document";
+import { emailReaderDocument, preparedEmailReaderDocument, showEmailPictures } from "./email-reader-document";
+
+interface ReaderSize {
+  height: number;
+  remote: boolean;
+}
+
+interface PreparedReader {
+  source: string;
+  title: string;
+  html: string;
+  size: ReaderSize | undefined;
+}
+
+const preparedReaders = new WeakMap<EmailMessage, PreparedReader>();
+
+export function EmailBodyPending() {
+  const { t } = useText();
+  const [delayed, setDelayed] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setDelayed(true), 400);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!delayed) return null;
+  return (
+    <View
+      accessible
+      accessibilityLabel={t("mobile.email.thread.loading")}
+      accessibilityState={{ busy: true }}
+      className="gap-3 px-4 py-3"
+    >
+      <Skeleton className="h-3 w-3/4 rounded-full" />
+      <Skeleton className="h-3 w-full rounded-full" />
+      <Skeleton className="h-3 w-1/2 rounded-full" />
+    </View>
+  );
+}
 
 function openWebLink(url: string) {
   if (/^https?:\/\//iu.test(url)) void Linking.openURL(url).catch(() => undefined);
@@ -77,21 +114,45 @@ function FormattedBody({ message, source, serverId, accountId, host, files }: Re
   const muted = String(useThemeColor("muted"));
   const webView = useRef<WebView<object>>(null);
   const title = t("mobile.email.thread.content");
+  const [initial] = useState(() => preparedReaders.get(message));
+  const cached = initial?.source === source && initial.title === title ? initial : undefined;
+  const prepared = useRef(cached);
+  useEffect(() => {
+    const current = prepared.current;
+    if (current && current.source === message.html && current.title === title) preparedReaders.set(message, current);
+  }, [message, title]);
+  const prepare = source === message.html;
   const readerSource = useMemo(
-    () => ({ html: emailReaderDocument(source, title), baseUrl: "about:blank" }),
-    [source, title],
+    () => ({ html: cached?.html ?? emailReaderDocument(source, title, prepare), baseUrl: "about:blank" }),
+    [cached, source, title, prepare],
   );
-  const [delayed, setDelayed] = useState(false);
-  const [size, setSize] = useState<{ height: number; remote: boolean }>();
+  const lastSize = useRef<ReaderSize | undefined>(undefined);
+  const [size, setSize] = useState<ReaderSize>();
+  const layout = size ?? cached?.size;
   const [showPictures, setShowPictures] = useState(false);
   const [failed, setFailed] = useState(false);
+  const fallback = useCallback(() => {
+    prepared.current = undefined;
+    preparedReaders.delete(message);
+    setFailed(true);
+  }, [message]);
   useEffect(() => {
     if (size || failed) return;
-    const timer = setTimeout(() => setDelayed(true), 1200);
+    const timer = setTimeout(fallback, 15_000);
     return () => clearTimeout(timer);
-  }, [size, failed]);
+  }, [size, failed, fallback]);
 
-  if (failed) return <PlainBody text={message.text} />;
+  const fallbackText = failed || size?.height === 0 ? message.text.trim() : "";
+  const canShowText =
+    fallbackText !== "" &&
+    fallbackText !== source &&
+    !/<(?:!doctype|html|head|body|style|table|div|p)\b/iu.test(fallbackText);
+  if (failed)
+    return canShowText ? (
+      <PlainBody text={message.text} />
+    ) : (
+      <EmailStatusNote body={t("mobile.email.page.loadFailed")} />
+    );
 
   const onLink = (url: string) => {
     const mail = emailMailtoLink(url);
@@ -113,9 +174,17 @@ function FormattedBody({ message, source, serverId, accountId, host, files }: Re
       return null;
     }
   };
-  const fallback = () => setFailed(true);
   const receive = (data: string) => {
     if (data === "failed") return fallback();
+    if (data.startsWith("prepared:")) {
+      if (!prepare || showPictures) return;
+      const html = preparedEmailReaderDocument(data, title);
+      if (html) {
+        prepared.current = { source, title, html, size: lastSize.current };
+        preparedReaders.set(message, prepared.current);
+      }
+      return;
+    }
     if (data.startsWith("link:")) return onLink(data.slice(5));
     if (data.startsWith("inline:")) {
       const id = data.slice(7);
@@ -131,17 +200,26 @@ function FormattedBody({ message, source, serverId, accountId, host, files }: Re
     const height = Number(match[1]);
     const remote = match[2] === "1";
     if (height < 0 || height > 100_000) return fallback();
-    setSize({ height, remote });
+    const next = { height, remote };
+    if (!showPictures && height > 0) {
+      lastSize.current = next;
+      if (prepared.current?.source === source && prepared.current.size?.height !== height) {
+        prepared.current = { ...prepared.current, size: next };
+        preparedReaders.set(message, prepared.current);
+      }
+    }
+    setSize(next);
   };
-  const showText = size ? size.height === 0 : delayed;
+  const showText = size?.height === 0;
   return (
     <>
-      {size?.remote && !showPictures ? (
+      {layout?.remote && !showPictures ? (
         <Pressable
           accessibilityRole="button"
+          disabled={!size}
           className="flex-row items-center gap-1.5 self-start rounded-full bg-control px-3 py-2"
           onPress={() => {
-            webView.current?.injectJavaScript("window.openbotEmail?.showPictures();true;");
+            webView.current?.injectJavaScript(showEmailPictures(source));
             setShowPictures(true);
           }}
         >
@@ -151,17 +229,17 @@ function FormattedBody({ message, source, serverId, accountId, host, files }: Re
           </Typography.Paragraph>
         </Pressable>
       ) : null}
-      {showText ? <PlainBody text={message.text} /> : null}
+      {showText && canShowText ? <PlainBody text={message.text} /> : null}
       <View
         className="justify-center overflow-hidden rounded-xl"
-        style={{ height: showText ? 1 : (size?.height ?? 80) }}
+        style={{ height: showText ? 1 : (layout?.height ?? 80) }}
       >
         <WebView
           ref={webView}
           source={readerSource}
           accessibilityLabel={title}
           originWhitelist={["*"]}
-          style={{ flex: 1, opacity: size?.height ? 1 : 0, backgroundColor: "transparent" }}
+          style={{ flex: 1, opacity: layout?.height ? 1 : 0, backgroundColor: "transparent" }}
           scrollEnabled={false}
           bounces={false}
           textZoom={100}
@@ -178,9 +256,9 @@ function FormattedBody({ message, source, serverId, accountId, host, files }: Re
           onRenderProcessGone={fallback}
           onContentProcessDidTerminate={fallback}
         />
-        {!size && !showText ? (
-          <View className="absolute self-center">
-            <Spinner size="sm" />
+        {!layout ? (
+          <View className="absolute inset-0">
+            <EmailBodyPending />
           </View>
         ) : null}
       </View>

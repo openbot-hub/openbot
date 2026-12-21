@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "playwright-core";
-import { emailReaderDocument } from "../apps/mobile/src/features/email/components/email-reader-document";
+import {
+  emailReaderDocument,
+  preparedEmailReaderDocument,
+  showEmailPictures,
+} from "../apps/mobile/src/features/email/components/email-reader-document";
 import { readerScriptModule } from "./build-mobile-email-reader";
 
 const root = resolve(import.meta.dirname, "..");
@@ -28,7 +32,7 @@ declare global {
     readerEvents: string[];
     openbotEmail: {
       receivePicture(id: string, data: string): void;
-      showPictures(): void;
+      showPictures(source: string): void;
     };
   }
 }
@@ -76,7 +80,7 @@ try {
   await page.waitForFunction(() => document.querySelector("iframe")?.clientWidth === 375);
   assert.deepEqual(requests, []);
   await page.screenshot({ path: resolve(out, "newsletter.png") });
-  await page.evaluate(() => window.openbotEmail.showPictures());
+  await page.evaluate(showEmailPictures(newsletter));
   await frame.locator('img[alt="Logo"]').waitFor();
   await page.waitForFunction(
     () => document.querySelector("iframe")?.contentDocument?.querySelectorAll('img[src^="data:"]').length === 2,
@@ -85,8 +89,33 @@ try {
   const finalEvents = await page.evaluate(() => window.readerEvents);
   assert.equal(finalEvents.filter((value) => value.startsWith("inline:")).length, 1);
   assert(!finalEvents.includes("failed"));
+  const prepared = finalEvents.filter((event) => event.startsWith("prepared:"));
+  assert.equal(prepared.length, 1);
+  const reopened = preparedEmailReaderDocument(prepared[0] ?? "", "Message");
+  assert(reopened);
+  await page.goto("about:blank");
+  await page.setContent(reopened.replace("<head>", `<head>${bridge}`));
+  await page.waitForFunction(() => window.readerEvents.some((value) => /^size:[1-9]\d*:1$/u.test(value)));
+  assert.equal(await frame.locator("form,input,script,iframe").count(), 0);
+  assert.equal(await page.title(), "");
+  assert.equal(await frame.locator("h2").innerText(), "How is it going?");
+  assert.equal(await action.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(18, 52, 86)");
+  await action.click();
+  const cachedEvents = await page.evaluate(() => window.readerEvents);
+  assert(cachedEvents.includes(`link:${link}`));
+  assert(cachedEvents.includes("inline:test"));
+  assert(!cachedEvents.some((event) => event.startsWith("prepared:")));
+  assert.deepEqual(requests.sort(), [`${site}/background.png`, `${site}/logo.png`]);
+  await page.evaluate(showEmailPictures(newsletter));
+  await frame.locator('img[alt="Logo"]').waitFor();
+  assert.equal(await page.title(), "");
   assert.deepEqual(errors, []);
-  const report = { sizes: finalEvents.filter((value) => value.startsWith("size:")), requests, errors };
+  const report = {
+    sizes: finalEvents.filter((value) => value.startsWith("size:")),
+    cachedSizes: cachedEvents.filter((value) => value.startsWith("size:")),
+    requests,
+    errors,
+  };
   await writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 2));
   process.stdout.write(JSON.stringify(report));
 } finally {

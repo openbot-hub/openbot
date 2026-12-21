@@ -144,7 +144,10 @@ export function EmailMailboxScreen() {
   );
   const open = (item: EmailListItem) => {
     if (access.drafts && isDraftsFolder(overview, item.accountId, item.folderPath)) openDraft(serverId, item);
-    else openThreadPage(serverId, item);
+    else {
+      mailbox.prefetchThread(item);
+      openThreadPage(serverId, item);
+    }
   };
   const latest = useRef({ open, mailbox, serverId });
   useLayoutEffect(() => {

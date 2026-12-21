@@ -19,7 +19,8 @@
 ### Fixed
 
 - Formatted mail opens faster and keeps its layout, links and embedded pictures.
-  A slow start used to leave the message in plain text.
+  The app reuses recently opened messages in memory and no longer shows a plain text copy
+  while the formatted message loads.
   Tap Show pictures to load external pictures for that message.
 - Sent now shows the recipient's name or email address and picture. It used to show your own.
   Update the server to see recipients.

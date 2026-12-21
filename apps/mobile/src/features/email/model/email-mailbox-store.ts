@@ -41,7 +41,7 @@ const CHANGE_DELAY_MS = 200;
 const SEARCH_DELAY_MS = 300;
 const PLACE_CACHE_SIZE = 30;
 const THREAD_CACHE_SIZE = 40;
-const THREAD_FRESH_MS = 30_000;
+const THREAD_FRESH_MS = 5 * 60_000;
 const PLACE_FRESH_MS = 15_000;
 const MAILBOX_MEMORY = 4;
 const WARM_PLACES = ["inbox", "unread", "starred", "sent", "archive"] as const;
@@ -158,7 +158,9 @@ export interface EmailMailbox {
   loadMore: () => void;
   refresh: () => Promise<EmailRefreshResult>;
   retry: () => void;
-  openThread: (key: string) => void;
+  cachedMessages: (target: EmailListItem) => EmailMessage[] | undefined;
+  prefetchThread: (target: EmailListItem) => void;
+  openThread: (key: string) => () => void;
   reloadThread: (key: string) => void;
   item: (key: string) => EmailListItem | undefined;
   knownSenders: (accountId: string) => EmailSender[];
@@ -383,11 +385,12 @@ function createMailbox(serverId: string): EmailMailbox {
   const pending = new Map<PendingEdit, number | null>();
   const places = new Map<string, CachedPlace>();
   const threads = new Map<string, CachedThread>();
-  const inflight = new Map<string, Promise<EmailMessage[]>>();
+  const inflight = new Map<string, { refs: string; request: Promise<EmailMessage[]> }>();
   const warmRuns = new Map<string, Promise<void>>();
   let sources: Source[] = [];
   let listRun = 0;
   let threadRun = 0;
+  let openKey: string | null = null;
   let cacheEpoch = 0;
   let warming = false;
   let warmed = false;
@@ -526,7 +529,10 @@ function createMailbox(serverId: string): EmailMailbox {
 
   function dropCached(keys: ReadonlySet<string>): void {
     for (const entry of places.values()) entry.threads = entry.threads.filter((target) => !keys.has(target.key));
-    for (const key of keys) threads.delete(key);
+    for (const key of keys) {
+      threads.delete(key);
+      inflight.delete(key);
+    }
   }
 
   function forgetCache(): void {
@@ -534,6 +540,8 @@ function createMailbox(serverId: string): EmailMailbox {
     warmed = false;
     places.clear();
     threads.clear();
+    inflight.clear();
+    threadRun += 1;
   }
 
   function hiddenKeys(): Set<string> {
@@ -677,8 +685,7 @@ function createMailbox(serverId: string): EmailMailbox {
 
   function refresh(): void {
     void loadThreads("refresh").then(() => {
-      const open = get().thread;
-      if (open) void showThreadOf(open.key, true);
+      if (openKey) void showThreadOf(openKey, true);
     });
   }
 
@@ -940,39 +947,47 @@ function createMailbox(serverId: string): EmailMailbox {
     );
   }
 
-  function fetchThread(host: MobileEmailHost, key: string, target: EmailListItem, fresh: boolean) {
+  function fetchThread(host: MobileEmailHost, target: EmailListItem) {
+    const { key } = target;
+    const id = refsId(target.refs);
     const running = inflight.get(key);
-    if (running && !fresh) return running;
+    if (running?.refs === id) return running.request;
     const refs = target.refs.map((ref) => ({ folderPath: ref.folderPath, uid: ref.uid }));
     const request = host
       .thread(link.drafts ? { accountId: target.accountId, refs, drafts: true } : { accountId: target.accountId, refs })
-      .then((thread) => {
-        remember(threads, key, { refs: refsId(refs), at: Date.now(), messages: thread.messages }, THREAD_CACHE_SIZE);
-        return thread.messages;
+      .then(({ messages }) => {
+        if (inflight.get(key)?.request === request) {
+          remember(threads, key, { refs: id, at: Date.now(), messages }, THREAD_CACHE_SIZE);
+        }
+        return messages;
       })
       .finally(() => {
-        if (inflight.get(key) === request) inflight.delete(key);
+        if (inflight.get(key)?.request === request) inflight.delete(key);
       });
-    inflight.set(key, request);
+    inflight.set(key, { refs: id, request });
     return request;
   }
 
-  function cachedThread(key: string, target: EmailListItem): CachedThread | undefined {
-    const cached = recall(threads, key);
+  function cachedThread(target: EmailListItem): CachedThread | undefined {
+    const cached = threads.get(target.key);
     return cached && cached.refs === refsId(target.refs) ? cached : undefined;
   }
 
-  function prefetchNeighbors(key: string): void {
+  function prefetchThread(target: EmailListItem): boolean {
     const host = link.host;
-    if (!host) return;
+    if (!host) return false;
+    const cached = cachedThread(target);
+    if (cached && Date.now() - cached.at < THREAD_FRESH_MS) return false;
+    void fetchThread(host, target).catch(() => undefined);
+    return true;
+  }
+
+  function prefetchNeighbors(key: string): void {
     const list = get().threads;
     const index = list.findIndex((entry) => entry.key === key);
+    if (index < 0) return;
     for (const neighbor of [list[index + 1], list[index - 1]]) {
-      if (!neighbor || inflight.has(neighbor.key)) continue;
-      const cached = cachedThread(neighbor.key, neighbor);
-      if (cached && Date.now() - cached.at < THREAD_FRESH_MS) continue;
-      void fetchThread(host, neighbor.key, neighbor, false).catch(() => undefined);
-      return;
+      if (neighbor && !inflight.has(neighbor.key) && prefetchThread(neighbor)) return;
     }
   }
 
@@ -984,16 +999,17 @@ function createMailbox(serverId: string): EmailMailbox {
       return;
     }
     const run = ++threadRun;
-    const cached = cachedThread(key, target);
+    const cached = cachedThread(target);
     if (cached) {
+      remember(threads, key, cached, THREAD_CACHE_SIZE);
       set({ thread: { key, messages: cached.messages }, threadLoading: false, threadFailed: false });
       if (!fresh && Date.now() - cached.at < THREAD_FRESH_MS) {
         prefetchNeighbors(key);
         return;
       }
-    } else if (get().thread?.key !== key) set({ thread: null, threadLoading: true, threadFailed: false });
+    } else if (!fresh || get().thread?.key !== key) set({ thread: null, threadLoading: true, threadFailed: false });
     try {
-      const messages = await fetchThread(host, key, target, fresh);
+      const messages = await fetchThread(host, target);
       if (run !== threadRun) return;
       set({ thread: { key, messages }, threadLoading: false, threadFailed: false });
       prefetchNeighbors(key);
@@ -1179,7 +1195,11 @@ function createMailbox(serverId: string): EmailMailbox {
         setPlace(INBOX_PLACE);
         return;
       }
-      if (first || accountsChanged || (get().threads.length === 0 && get().failed)) void loadThreads("reset");
+      if (first || accountsChanged || (get().threads.length === 0 && get().failed)) {
+        void loadThreads("reset").then(() => {
+          if (accountsChanged && openKey) void showThreadOf(openKey, true);
+        });
+      }
     },
     setPlace,
     setQuery(query) {
@@ -1222,12 +1242,20 @@ function createMailbox(serverId: string): EmailMailbox {
       }
       void loadThreads("reset");
     },
+    cachedMessages: (target) => cachedThread(target)?.messages,
+    prefetchThread,
     openThread(key) {
       const kept = get().keptUnread === key && get().thread?.key === key;
       if (get().keptUnread !== key) set({ keptUnread: null });
-      if (get().thread?.key !== key) set({ thread: null });
+      openKey = key;
       void showThreadOf(key, false);
       if (!kept) markThreadRead(key);
+      return () => {
+        if (openKey !== key) return;
+        openKey = null;
+        threadRun += 1;
+        set({ thread: null, threadLoading: false, threadFailed: false });
+      };
     },
     reloadThread(key) {
       void showThreadOf(key, true);

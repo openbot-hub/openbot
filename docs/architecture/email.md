@@ -477,8 +477,13 @@ their client sees.
   Without the capability the message shows with no inline pictures.
 - On mobile, only expanded messages load the HTML reader. The reader fits the message to the
   available width and reports its height to the thread. The app includes the reader script, so
-  opening a message does not require another download. After 1.2 seconds the phone shows the plain
-  text until the formatted message is ready. If the reader fails, the plain text stays visible.
+  opening a message does not require a separate script download. A tap starts the thread request
+  during navigation. The phone keeps up to 40 threads in memory per mailbox. It uses matching
+  message references for five minutes and checks older threads in the background. Server changes
+  can refresh an open thread sooner.
+  The phone can reuse the cleaned document and height while it has the message in memory. It
+  saves only the version with remote pictures blocked. It shows a placeholder after 400 ms and
+  uses the plain text alternative only if the formatted message is empty or the reader fails.
   After changes to the shared HTML cleaner or `email-reader-page.ts`, run
   `bun scripts/build-mobile-email-reader.ts` to update the script in the app.
 - In plain text messages, `http` and `https` URLs are links.

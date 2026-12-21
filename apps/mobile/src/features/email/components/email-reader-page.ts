@@ -1,4 +1,9 @@
-import { cleanEmailHtml, EMAIL_CID_ATTRIBUTE, emailHtmlDocument } from "@openbot/brand/email-html";
+import {
+  cleanEmailHtml,
+  EMAIL_CID_ATTRIBUTE,
+  type EmailHtmlContent,
+  emailHtmlDocument,
+} from "@openbot/brand/email-html";
 
 const MAX_PAGE_HEIGHT = 100_000;
 const MIN_SCALE = 0.25;
@@ -131,22 +136,31 @@ function attach(element: HTMLIFrameElement, remote: boolean) {
 }
 
 function start() {
-  const input = JSON.parse(document.getElementById("message")?.textContent ?? "");
+  const input: { source: string | EmailHtmlContent; title: string; prepare: boolean } = JSON.parse(
+    document.getElementById("message")?.textContent ?? "",
+  );
   const element = document.createElement("iframe");
   element.setAttribute("sandbox", "allow-same-origin");
   element.referrerPolicy = "no-referrer";
   element.title = input.title;
   let stop: (() => void) | undefined;
-  const render = (showPictures: boolean) => {
-    const content = cleanEmailHtml(input.source, showPictures);
+  const render = (content: EmailHtmlContent, showPictures: boolean) => {
     stop?.();
+    element.style.visibility = "hidden";
     element.onload = () => {
       stop = attach(element, content.remote);
+      element.style.visibility = "visible";
+      if (!showPictures && input.prepare) {
+        requestAnimationFrame(() => {
+          ReactNativeWebView.postMessage(`prepared:${content.remote ? 1 : 0}:${content.html}`);
+        });
+      }
     };
     element.srcdoc = emailHtmlDocument(content, showPictures);
   };
-  Object.assign(window, { openbotEmail: { receivePicture, showPictures: () => render(true) } });
-  render(false);
+  const showPictures = (original: string) => render(cleanEmailHtml(original, true), true);
+  Object.assign(window, { openbotEmail: { receivePicture, showPictures } });
+  render(typeof input.source === "string" ? cleanEmailHtml(input.source, false) : input.source, false);
   document.body.append(element);
 }
 

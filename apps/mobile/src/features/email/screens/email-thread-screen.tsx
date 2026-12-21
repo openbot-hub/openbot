@@ -14,6 +14,7 @@ import {
 } from "@/features/email/components/email-bottom-bar";
 import { EmailThreadHeading } from "@/features/email/components/email-large-title";
 import { HueDot, TagChip } from "@/features/email/components/email-marks";
+import { EmailBodyPending } from "@/features/email/components/email-message-body";
 import { EmailThreadMessages } from "@/features/email/components/email-message-card";
 import { EmailSendFlightLayer, EmailSendLine, useMailboxNotice } from "@/features/email/components/email-send-line";
 import { EmailStatusNote } from "@/features/email/components/email-status-note";
@@ -73,13 +74,10 @@ export function EmailThreadScreen() {
   const last = useRef<EmailListItem | undefined>(undefined);
   if (found) last.current = found;
   const item = found ?? (last.current?.key === key ? last.current : undefined);
-  const opened = useRef<string | null>(null);
-  const available = found !== undefined;
+  const available = item !== undefined && access.available;
 
   useEffect(() => {
-    if (!available || opened.current === key) return;
-    opened.current = key;
-    mailbox.openThread(key);
+    if (available) return mailbox.openThread(key);
   }, [available, key, mailbox]);
 
   const index = visible.findIndex((entry) => entry.key === key);
@@ -88,6 +86,7 @@ export function EmailThreadScreen() {
   const go = (target: EmailListItem | undefined) => {
     if (!target) return;
     void haptics.selection();
+    mailbox.prefetchThread(target);
     router.setParams({ key: target.key, accountId: target.accountId });
   };
   const leave = (action: () => void) => {
@@ -118,7 +117,8 @@ export function EmailThreadScreen() {
       : folderLabel(overview, item.accountId, item.folderPath) || item.folderPath
     : "";
   const tags = item ? tagsOf(overview, item.tagIds) : [];
-  const messages = thread ? sentMessages(thread.messages) : null;
+  const loaded = thread?.messages ?? (found && mailbox.cachedMessages(found));
+  const messages = loaded ? sentMessages(loaded) : null;
   const nameFor = (address: string) => {
     const lower = address.toLowerCase();
     const person = (messages ?? [])
@@ -295,7 +295,7 @@ export function EmailThreadScreen() {
       action={{ label: t("common.tryAgain"), onPress: () => mailbox.reloadThread(key) }}
     />
   ) : (
-    <EmailStatusNote loading body={t("mobile.email.thread.loading")} />
+    <EmailBodyPending key={key} />
   );
 
   return (
