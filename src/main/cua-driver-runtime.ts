@@ -2,6 +2,7 @@ import { type ChildProcess, spawn as nodeSpawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
+import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -47,6 +48,7 @@ const WAYLAND_BACKEND_CHECK = "wayland_backend";
 const RECHECK_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000] as const;
 const RECHECK_STABLE_MS = 5 * 60_000;
 const INPUT_LOSS_RESTART_DELAY_MS = 1_000;
+const PORTAL_INPUT_GRANT = ["cua-driver", "libei-persistent.token"] as const;
 
 const EMBEDDED_ENV = "CUA_DRIVER_EMBEDDED";
 const PARENT_LIVENESS_ENV = "CUA_DRIVER_PARENT_LIVENESS_STDIN";
@@ -633,7 +635,7 @@ export class CuaDriverRuntime {
   #scheduleInputRestart(): void {
     const child = this.#child;
     if (!child || this.#inputRestartTimer || this.#options.quitting?.()) return;
-    this.#options.onDiagnostic?.("OpenBot: Wayland input of the Computer Use driver stopped; restarting the driver.\n");
+    this.#options.onDiagnostic?.("OpenBot: Wayland input of the Computer Use driver stopped.\n");
     this.#inputRestartTimer = setTimeout(() => {
       this.#inputRestartTimer = null;
       Effect.runFork(this.#restartAfterInputLoss(child));
@@ -646,6 +648,15 @@ export class CuaDriverRuntime {
       .withPermit(
         Effect.gen({ self: this }, function* () {
           if (this.#child !== child || this.#options.quitting?.()) return;
+          if (!(yield* hasPortalInputGrant())) {
+            this.#options.onDiagnostic?.(
+              "OpenBot: no saved Remote Desktop grant, so the Computer Use driver keeps running.\n",
+            );
+            return;
+          }
+          this.#options.onDiagnostic?.(
+            "OpenBot: restarting the Computer Use driver to open a new Remote Desktop session.\n",
+          );
           yield* this.stop();
           const state = yield* this.#check();
           if (state.status === "error") this.#scheduleRecheck();
@@ -748,6 +759,19 @@ function waylandEnvironment(platform: NodeJS.Platform): NodeJS.ProcessEnv {
   if (platform !== "linux" || process.env[WAYLAND_ENV] !== undefined) return {};
   return process.env.XDG_SESSION_TYPE === "wayland" ? { [WAYLAND_ENV]: "1" } : {};
 }
+
+function portalInputGrantPath(): string {
+  const configHome = process.env.XDG_CONFIG_HOME;
+  const base = configHome && isAbsolute(configHome) ? configHome : join(process.env.HOME ?? homedir(), ".config");
+  return join(base, ...PORTAL_INPUT_GRANT);
+}
+
+const hasPortalInputGrant = Effect.fn("CuaDriver.portalInputGrant")(function* () {
+  const token = yield* cuaIO(() => readFile(portalInputGrantPath(), "utf8")).pipe(
+    Effect.catch(() => Effect.succeed("")),
+  );
+  return token.trim().length > 0;
+});
 
 export function cuaDriverDrivesWayland(platform: NodeJS.Platform): boolean {
   if (platform !== "linux" || !process.env.WAYLAND_DISPLAY) return false;

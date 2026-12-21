@@ -440,10 +440,13 @@ connection and does not open a new one, so each later click, key or scroll times
 `foreground_timeout` until the process ends (#10082). The tap marks each input call, also a
 `run_steps` call with an input step, and reports its answer to the runtime. An answer that worked
 arms the runtime. A failed answer with `foreground_timeout` or a libei or EIS error, while armed,
-restarts the driver one time, 1 s after the answer goes to the agent. The new process reads the
-saved portal restore token, so no consent dialog shows while that grant is valid. The runtime does
-not restart before an input worked in the process, because a first click can time out while the
-consent dialog is open, and it does not restart again until an input works again. The restart
+restarts the driver one time, 1 s after the answer goes to the agent. The runtime restarts only
+when the driver's saved portal restore token (`cua-driver/libei-persistent.token` in the config
+folder) exists. The driver writes it after the user agrees, and the new process reads it, so no
+consent dialog shows while that grant is valid. Without the token, a click can time out while the
+first consent dialog is open, and a restart would close that dialog. The runtime also does not
+restart before an input worked in the process, and it does not restart again until an input works
+again. The restart
 closes active Computer Use connections, as above, so the agent gets Computer Use back after the
 tool refresh, usually in its next turn. The driver does not resend the failed action.
 `scripts/computer-use-wayland-input-restart-e2e.ts` checks these rules with a fake driver. When a

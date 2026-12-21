@@ -8,7 +8,9 @@ import { Effect } from "effect";
 import { CuaDriverRuntime } from "../src/main/cua-driver-runtime";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/computer-use-wayland-input-restart");
-const RESTART_DIAGNOSTIC = "restarting the driver";
+const LOSS_DIAGNOSTIC = "Wayland input of the Computer Use driver stopped";
+const RESTART_DIAGNOSTIC = "restarting the Computer Use driver";
+const NO_GRANT_DIAGNOSTIC = "no saved Remote Desktop grant";
 const LOST_TEXT =
   "foreground_timeout: desktop click did not complete within 12s; the X server or the target application may be wedged. Take a screenshot before retrying";
 
@@ -63,12 +65,14 @@ interface DriverRequest {
     x?: number;
     y?: number;
     pid?: number;
+    element_index?: number;
     steps?: { tool: string; args: { x: number; y: number } }[];
   };
 }
 
 interface RestartChecks {
   noRestartBeforeAnyInputWorked?: boolean;
+  noRestartWithoutSavedGrant?: boolean;
   noRestartOnOtherErrors?: boolean;
   restartAfterLostInputInRunSteps?: { oldPid: number; newPid: number };
   oneRestartUntilInputWorksAgain?: boolean;
@@ -98,6 +102,11 @@ function call(address: string, request: DriverRequest): Promise<CallResult> {
   });
 }
 
+const elementClick = (fake: string): DriverRequest => ({
+  method: "call",
+  name: "click",
+  args: { element_index: 3, fake },
+});
 const click = (fake: string): DriverRequest => ({ method: "call", name: "click", args: { x: 10, y: 10, fake } });
 const screenshot = (fake: string): DriverRequest => ({
   method: "call",
@@ -127,7 +136,10 @@ async function main(): Promise<void> {
     WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY,
     XDG_SESSION_TYPE: process.env.XDG_SESSION_TYPE,
     CUA_DRIVER_RS_ENABLE_WAYLAND: process.env.CUA_DRIVER_RS_ENABLE_WAYLAND,
+    XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
   };
+  const configHome = join(directory, "config");
+  process.env.XDG_CONFIG_HOME = configHome;
   const useWayland = (on: boolean) => {
     delete process.env.CUA_DRIVER_RS_ENABLE_WAYLAND;
     if (on) {
@@ -140,7 +152,18 @@ async function main(): Promise<void> {
   };
   useWayland(true);
   const diagnostics: string[] = [];
-  const restarts = () => diagnostics.filter((line) => line.includes(RESTART_DIAGNOSTIC)).length;
+  const diagnosticWaits: Array<() => boolean> = [];
+  const count = (text: string) => diagnostics.filter((line) => line.includes(text)).length;
+  const losses = () => count(LOSS_DIAGNOSTIC);
+  const waitForDiagnostic = (text: string, wanted: number) =>
+    new Promise<void>((done) => {
+      const check = () => {
+        if (count(text) < wanted) return false;
+        done();
+        return true;
+      };
+      if (!check()) diagnosticWaits.push(check);
+    });
   const runtime = new CuaDriverRuntime({
     executable: fakeDriver,
     endpoint: { kind: "unix-socket", directory: join(directory, "e") },
@@ -151,7 +174,10 @@ async function main(): Promise<void> {
     drawsCursor: false,
     spawnProcess: (_command, args, options) => spawn(process.execPath, [fakeDriver, ...args], options),
     readPermissions: async () => [],
-    onDiagnostic: (line) => diagnostics.push(line),
+    onDiagnostic: (line) => {
+      diagnostics.push(line);
+      for (const wait of diagnosticWaits.splice(0)) if (!wait()) diagnosticWaits.push(wait);
+    },
   });
   const nextMcpChange = () =>
     new Promise<void>((done) => {
@@ -169,22 +195,34 @@ async function main(): Promise<void> {
     const before = await call(tap, screenshot("ok"));
     const lostBeforeInput = await call(tap, click("lost"));
     assert(lostBeforeInput.text.includes("foreground_timeout"), "The failed click answer did not reach the agent.");
-    assert(restarts() === 0, "A failed first click restarted the driver while a consent dialog can be open.");
+    assert(losses() === 0, "A failed first click restarted the driver while a consent dialog can be open.");
     const sameAfterGuard = await call(tap, screenshot("ok"));
     assert(sameAfterGuard.pid === before.pid, "The driver changed with no input that worked before.");
     checks.noRestartBeforeAnyInputWorked = true;
 
+    await call(tap, elementClick("ok"));
+    await call(tap, click("lost"));
+    assert(losses() === 1, "A lost input after a working element click was not seen.");
+    await waitForDiagnostic(NO_GRANT_DIAGNOSTIC, 1);
+    assert(count(RESTART_DIAGNOSTIC) === 0, "The driver restarted with no saved Remote Desktop grant.");
+    const sameWithoutGrant = await call(tap, screenshot("ok"));
+    assert(sameWithoutGrant.pid === before.pid, "The driver changed with no saved Remote Desktop grant.");
+    checks.noRestartWithoutSavedGrant = true;
+    mkdirSync(join(configHome, "cua-driver"), { recursive: true });
+    writeFileSync(join(configHome, "cua-driver", "libei-persistent.token"), "e2e-restore-token\n");
+
     await call(tap, click("ok"));
     const refused = await call(tap, click("refused"));
     assert(refused.text.includes("not on this desktop"), "The refused click answer did not reach the agent.");
-    assert(restarts() === 0, "A plain refusal restarted the driver.");
+    assert(losses() === 1, "A plain refusal restarted the driver.");
     checks.noRestartOnOtherErrors = true;
 
     const restarted = nextMcpChange();
     const lost = await call(tap, clickSteps("lost-steps"));
     assert(lost.text.includes("foreground_timeout"), "The failed run_steps answer did not reach the agent.");
     assert(lost.pid === before.pid, "The failed answer came from a different driver.");
-    assert(restarts() === 1, "A lost Wayland input after a working one did not restart the driver.");
+    assert(losses() === 2, "A lost Wayland input after a working one did not restart the driver.");
+    await waitForDiagnostic(RESTART_DIAGNOSTIC, 1);
     await restarted;
     assert(runtime.lastState.status === "ready", `The restarted driver is not ready: ${runtime.lastState.status}`);
     const afterRestart = await call(runtime.tapAddress(), click("ok"));
@@ -193,11 +231,12 @@ async function main(): Promise<void> {
 
     const restartedAgain = nextMcpChange();
     await call(runtime.tapAddress(), click("lost"));
-    assert(restarts() === 2, "A lost input after a new working input did not restart the driver again.");
+    assert(losses() === 3, "A lost input after a new working input did not restart the driver again.");
+    await waitForDiagnostic(RESTART_DIAGNOSTIC, 2);
     await restartedAgain;
     const third = await call(runtime.tapAddress(), screenshot("ok"));
     await call(runtime.tapAddress(), click("lost"));
-    assert(restarts() === 2, "A lost input with no working input since the restart restarted the driver again.");
+    assert(losses() === 3, "A lost input with no working input since the restart restarted the driver again.");
     const stillThird = await call(runtime.tapAddress(), screenshot("ok"));
     assert(stillThird.pid === third.pid, "The driver changed with no input that worked since the last restart.");
     checks.oneRestartUntilInputWorksAgain = true;
@@ -205,7 +244,7 @@ async function main(): Promise<void> {
     useWayland(false);
     await call(runtime.tapAddress(), click("ok"));
     await call(runtime.tapAddress(), click("lost"));
-    assert(restarts() === 2, "A lost input on X11 restarted the driver.");
+    assert(losses() === 3, "A lost input on X11 restarted the driver.");
     checks.noRestartOnX11 = true;
 
     const report = { ok: true, checks, diagnostics };

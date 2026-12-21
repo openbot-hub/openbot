@@ -142,7 +142,6 @@ const INPUT_TOOLS = new Set([
   "parallel_mouse_drag",
   "mouse_button_down",
   "mouse_button_up",
-  "move_cursor",
   "scroll",
   "type_text",
   "press_key",
