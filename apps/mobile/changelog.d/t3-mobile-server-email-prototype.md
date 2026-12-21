@@ -19,6 +19,10 @@
 
 ### Fixed
 
+- Mark all as read is available in Inbox, Unread and individual folders when no search or filter
+  is active. It can no longer mark unrelated messages as read from a tag or Starred.
+- Checking a server with Email off keeps the other servers' mailboxes in memory.
+- The last update shows the date and time after 24 hours.
 - A new message uses the default account. Replies use the Reply-To address. Reply All keeps the
   addresses you put in Cc.
 - The save button and the draft status tell you when the draft excludes attachments.

@@ -66,7 +66,12 @@ export function EmailRefreshCaption({ refresh, mailbox }: { refresh: EmailRefres
           : now - updatedAt < DAY_MS
             ? t("mobile.email.status.hoursAgo", { hours: Math.floor((now - updatedAt) / HOUR_MS) })
             : t("mobile.email.status.updated", {
-                time: format.date(new Date(updatedAt), { hour: "2-digit", minute: "2-digit" }),
+                time: format.date(new Date(updatedAt), {
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                }),
               });
   const label =
     hint === "failed"

@@ -25,7 +25,7 @@ async function readerScriptModule() {
 
 export async function checkReaderScript() {
   if ((await readFile(output, "utf8")) !== (await readerScriptModule()))
-    throw new Error("Regenerate the mobile email reader script.");
+    throw new Error("Run bun run mobile:build:email-reader to update the mobile email reader script.");
 }
 
 if (import.meta.main) {

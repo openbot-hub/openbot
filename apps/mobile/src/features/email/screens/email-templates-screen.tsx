@@ -6,18 +6,10 @@ import {
 } from "@openbot/contracts/ipc";
 import { router, useLocalSearchParams } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
-import { useState } from "react";
-import { Alert } from "react-native";
-import { EMAIL_DESIGN_KEYS, EMAIL_ERROR_KEYS } from "@/features/email/accounts/email-account-text";
+import { EMAIL_DESIGN_KEYS } from "@/features/email/accounts/email-account-text";
 import { ColorChip, EmailAccountsNote, FormError } from "@/features/email/accounts/email-accounts-parts";
 import { EmailAddHeaderButton } from "@/features/email/accounts/email-add-header-button";
-import {
-  limitName,
-  useEmailLibraryCache,
-  useEmailToast,
-  withoutTemplate,
-  withTemplate,
-} from "@/features/email/accounts/email-library";
+import { useLibraryActions } from "@/features/email/accounts/email-library";
 import { useEmailSheetPages } from "@/features/email/accounts/email-sheet-pages";
 import {
   type LibraryRowAction,
@@ -26,11 +18,9 @@ import {
   useLibraryRowActions,
 } from "@/features/email/accounts/library-row-menu";
 import { useEmailAccess } from "@/features/email/hooks/use-email-access";
-import { useEmailHost } from "@/features/email/hooks/use-email-host";
 import { useEmailTemplates } from "@/features/email/hooks/use-email-templates";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { haptics } from "@/shared/lib/haptics";
-import { currentText, useText } from "@/shared/lib/text";
+import { useText } from "@/shared/lib/text";
 
 export function EmailTemplatesScreen() {
   const { t } = useText();
@@ -42,15 +32,11 @@ export function EmailTemplatesScreen() {
 }
 
 function TemplateList({ serverId }: { serverId: string }) {
-  const { t, errorMessage } = useText();
-  const host = useEmailHost(serverId);
+  const { t } = useText();
+  const { host, busy, error, confirmRemove, duplicate } = useLibraryActions(serverId, "template");
   const pages = useEmailSheetPages();
   const { library, isPending, isError } = useEmailTemplates(serverId);
-  const updateLibrary = useEmailLibraryCache(serverId);
-  const toast = useEmailToast();
   const rowActions = useLibraryRowActions();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const templates = library.templates;
   const full = templates.length >= EMAIL_TEMPLATE_LIMITS.templates;
 
@@ -58,74 +44,10 @@ function TemplateList({ serverId }: { serverId: string }) {
     router.push({ pathname: pages.template, params: { serverId, templateId } });
   const openDesign = (design: string) => router.push({ pathname: pages.template, params: { serverId, design } });
 
-  async function duplicate(source: EmailTemplate) {
-    if (!host || busy || full) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await host.saveTemplate({
-        id: null,
-        name: limitName(t("mobile.emailAccounts.templates.copyName", { name: source.name })),
-        subject: source.subject,
-        text: source.text,
-        design: source.design,
-        color: source.color,
-        logo: source.logo,
-        picture: source.picture,
-      });
-      if (!result.ok) {
-        setError(t(EMAIL_ERROR_KEYS[result.error]));
-        return;
-      }
-      updateLibrary(withTemplate(result.template));
-      void haptics.notification("success");
-      toast(t("mobile.emailAccounts.templates.saved", { name: result.template.name }));
-    } catch (cause) {
-      setError(errorMessage(cause, t("mobile.emailAccounts.template.saveFailed")));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function remove(target: EmailTemplate) {
-    const text = currentText();
-    if (!host) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await host.removeTemplate({ id: target.id });
-      if (!result.ok) {
-        setError(text.t(EMAIL_ERROR_KEYS[result.error]));
-        return;
-      }
-      updateLibrary(withoutTemplate(target.id));
-      toast(text.t("mobile.emailAccounts.templates.deleted", { name: target.name }), { variant: "default" });
-    } catch (cause) {
-      setError(text.errorMessage(cause, text.t("mobile.emailAccounts.failed")));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function confirmRemove(target: EmailTemplate) {
-    void haptics.notification("warning");
-    Alert.alert(
-      t("mobile.emailAccounts.templates.deleteTitle", { name: target.name }),
-      t("mobile.emailAccounts.templates.deleteBody"),
-      [
-        { text: t("common.cancel"), style: "cancel" },
-        {
-          text: t("mobile.emailAccounts.templates.delete"),
-          style: "destructive",
-          onPress: () => void remove(target),
-        },
-      ],
-    );
-  }
-
   const act = (template: EmailTemplate, action: LibraryRowAction) => {
-    if (action === "duplicate") void duplicate(template);
-    else confirmRemove(template);
+    if (action === "duplicate") {
+      if (!full) void duplicate(template);
+    } else confirmRemove(template);
   };
 
   return (
@@ -165,7 +87,7 @@ function TemplateList({ serverId }: { serverId: string }) {
               accessibilityActions={rowActions}
               onAccessibilityAction={(event) => {
                 const action = libraryRowAction(event.nativeEvent.actionName);
-                if (action && !(action === "duplicate" && full)) act(template, action);
+                if (action) act(template, action);
               }}
               trailing={
                 <LibraryRowMenu

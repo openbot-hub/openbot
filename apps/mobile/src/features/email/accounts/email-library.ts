@@ -7,13 +7,18 @@ import {
 } from "@openbot/contracts/ipc";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "heroui-native";
-import { useCallback } from "react";
+import { useCallback, useRef, useState } from "react";
+import { Alert } from "react-native";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
+import { useEmailHost } from "@/features/email/hooks/use-email-host";
 import { queryKeys } from "@/features/workspace/model/query-keys";
+import { haptics } from "@/shared/lib/haptics";
+import { currentText, useText } from "@/shared/lib/text";
+import { EMAIL_ERROR_KEYS } from "./email-account-text";
 
 type LibraryChange = (library: EmailTemplateLibrary) => EmailTemplateLibrary;
 
-export function useEmailLibraryCache(serverId: string): (change: LibraryChange) => void {
+function useEmailLibraryCache(serverId: string): (change: LibraryChange) => void {
   const queryClient = useQueryClient();
   const queryScope = useQueryScope();
   return useCallback(
@@ -48,7 +53,7 @@ export function withTemplate(template: EmailTemplate): LibraryChange {
   };
 }
 
-export function withoutTemplate(id: string): LibraryChange {
+function withoutTemplate(id: string): LibraryChange {
   return (library) => ({ ...library, templates: library.templates.filter((entry) => entry.id !== id) });
 }
 
@@ -64,7 +69,7 @@ export function withSignature(signature: EmailSignature): LibraryChange {
   };
 }
 
-export function withoutSignature(id: string): LibraryChange {
+function withoutSignature(id: string): LibraryChange {
   return (library) => ({
     ...library,
     signatures: library.signatures.filter((entry) => entry.id !== id),
@@ -86,4 +91,109 @@ export function defaultSignatureId(library: EmailTemplateLibrary, accountId: str
 
 export function limitName(name: string): string {
   return name.slice(0, EMAIL_TEMPLATE_LIMITS.name);
+}
+
+export function useLibraryActions(serverId: string, kind: "template" | "signature") {
+  const host = useEmailHost(serverId);
+  const updateLibrary = useEmailLibraryCache(serverId);
+  const toast = useEmailToast();
+  const { t, errorMessage } = useText();
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove(id: string, name: string, onRemoved?: () => void) {
+    if (!host || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError(null);
+    const text = currentText();
+    try {
+      const result = kind === "template" ? await host.removeTemplate({ id }) : await host.removeSignature({ id });
+      if (!result.ok) {
+        void haptics.notification("error");
+        setError(text.t(EMAIL_ERROR_KEYS[result.error]));
+        return;
+      }
+      toast(text.t("mobile.emailAccounts.templates.deleted", { name }), { variant: "default" });
+      onRemoved?.();
+      updateLibrary(kind === "template" ? withoutTemplate(id) : withoutSignature(id));
+    } catch (cause) {
+      void haptics.notification("error");
+      setError(text.errorMessage(cause, text.t("mobile.emailAccounts.failed")));
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  function confirmRemove({ id, name }: { id: string | null; name: string }, onRemoved?: () => void) {
+    if (!host || id === null || pending.current) return;
+    void haptics.notification("warning");
+    Alert.alert(
+      t("mobile.emailAccounts.templates.deleteTitle", { name }),
+      t(
+        kind === "template"
+          ? "mobile.emailAccounts.templates.deleteBody"
+          : "mobile.emailAccounts.signatures.deleteBody",
+      ),
+      [
+        { text: t("common.cancel"), style: "cancel" },
+        {
+          text: t("mobile.emailAccounts.templates.delete"),
+          style: "destructive",
+          onPress: () => void remove(id, name, onRemoved),
+        },
+      ],
+    );
+  }
+
+  async function duplicate(source: EmailTemplate | EmailSignature) {
+    if (!host || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const copy = {
+        id: null,
+        name: limitName(t("mobile.emailAccounts.templates.copyName", { name: source.name })),
+        text: source.text,
+      };
+      const result =
+        "design" in source
+          ? await host.saveTemplate({
+              ...copy,
+              subject: source.subject,
+              design: source.design,
+              color: source.color,
+              logo: source.logo,
+              picture: source.picture,
+            })
+          : await host.saveSignature(copy);
+      if (!result.ok) {
+        setError(t(EMAIL_ERROR_KEYS[result.error]));
+        return;
+      }
+      updateLibrary("template" in result ? withTemplate(result.template) : withSignature(result.signature));
+      void haptics.notification("success");
+      const saved = "template" in result ? result.template : result.signature;
+      toast(t("mobile.emailAccounts.templates.saved", { name: saved.name }));
+    } catch (cause) {
+      setError(
+        errorMessage(
+          cause,
+          t(
+            kind === "template"
+              ? "mobile.emailAccounts.template.saveFailed"
+              : "mobile.emailAccounts.signature.saveFailed",
+          ),
+        ),
+      );
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  return { host, updateLibrary, toast, pending, busy, error, setError, confirmRemove, duplicate };
 }

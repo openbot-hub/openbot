@@ -129,7 +129,9 @@ export function EmailMailboxScreen() {
     place.kind === "folder" && query === "" ? folderOf(overview, place.accountId, place.path) : undefined;
   const senderLabel = useCallback((address: string) => senderLabelIn(threads, address), [threads]);
   const filtered = query !== "" || filter !== "all" || sender !== null;
-  const unreadSources = overview ? placeSources(overview, place).filter((entry) => entry.unread > 0) : [];
+  const canMarkAllRead = !filtered && (place.kind === "inbox" || place.kind === "unread" || place.kind === "folder");
+  const unreadSources =
+    overview && canMarkAllRead ? placeSources(overview, place).filter((entry) => entry.unread > 0) : [];
   const unreadCount =
     place.kind === "inbox" || place.kind === "unread"
       ? inboxUnread(overview)
@@ -198,15 +200,16 @@ export function EmailMailboxScreen() {
     } else if (id === "from") openSenderFilter(serverId);
   };
 
-  const pageActions: MenuAction[] = [
-    {
+  const pageActions: MenuAction[] = [];
+  if (canMarkAllRead)
+    pageActions.push({
       id: "mark-read",
       title: t("mobile.email.action.markAllRead"),
       image: "checkmark.circle",
       attributes: { disabled: unreadSources.length === 0 },
-    },
-    ...(viewedFolder ? [{ id: "add-senders", title: t("mobile.email.senders.add"), image: "plus" as const }] : []),
-  ];
+    });
+  if (viewedFolder) pageActions.push({ id: "add-senders", title: t("mobile.email.senders.add"), image: "plus" });
+  const showMenu = ready && pageActions.length > 0;
   const onPageAction = (id: string) => {
     if (id === "mark-read") for (const entry of unreadSources) mailbox.markFolderRead(entry.accountId, entry.path);
     else if (id === "add-senders" && viewedFolder) openSenders(serverId, viewedFolder.accountId, viewedFolder.path);
@@ -368,7 +371,7 @@ export function EmailMailboxScreen() {
       {isAndroid ? (
         <Stack.Screen
           options={{
-            headerRight: ready
+            headerRight: showMenu
               ? () => (
                   <EmailMenuButton
                     label={t("mobile.email.action.more")}
@@ -380,7 +383,7 @@ export function EmailMailboxScreen() {
               : undefined,
           }}
         />
-      ) : ready ? (
+      ) : showMenu ? (
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel={t("mobile.email.action.more")}>
             {toolbarMenuItems(pageActions, onPageAction)}

@@ -1,7 +1,7 @@
 import { EMAIL_LIMITS } from "@openbot/contracts/ipc";
 import { useQuery } from "@tanstack/react-query";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
-import { emailMailbox } from "@/features/email/model/email-mailbox-store";
+import { clearEmailMailbox } from "@/features/email/model/email-mailbox-store";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
@@ -44,7 +44,7 @@ function useEmailSettings(serverId: string) {
     queryFn: async ({ client, signal }) => {
       const result = await emailHost(serverId).settings();
       if (!result.enabled && !signal.aborted) {
-        emailMailbox(scope.map(String).join("\u001f"), serverId).clear();
+        clearEmailMailbox(scope.map(String).join("\u001f"), serverId);
         for (const queryKey of [
           queryKeys.emailOverview(scope, serverId),
           queryKeys.emailTemplates(scope, serverId),

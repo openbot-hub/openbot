@@ -1425,8 +1425,16 @@ function createMailbox(serverId: string): EmailMailbox {
 
 const mailboxes = new Map<string, EmailMailbox>();
 
+function mailboxKey(scope: string, serverId: string): string {
+  return `${scope}\u001f${serverId}`;
+}
+
+export function clearEmailMailbox(scope: string, serverId: string): void {
+  mailboxes.get(mailboxKey(scope, serverId))?.clear();
+}
+
 export function emailMailbox(scope: string, serverId: string): EmailMailbox {
-  const key = `${scope}\u001f${serverId}`;
+  const key = mailboxKey(scope, serverId);
   const found = recall(mailboxes, key);
   if (found) return found;
   const created = createMailbox(serverId);

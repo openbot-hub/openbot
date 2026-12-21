@@ -6,21 +6,17 @@ import {
 } from "@openbot/contracts/ipc";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
-import { useRef, useState } from "react";
-import { Alert } from "react-native";
+import { useState } from "react";
 import { useUniwind } from "uniwind";
 import { EMAIL_ERROR_KEYS } from "@/features/email/accounts/email-account-text";
 import { EmailAccountsNote, FormError, useBackWhenFinished } from "@/features/email/accounts/email-accounts-parts";
 import {
   defaultSignatureId,
-  useEmailLibraryCache,
-  useEmailToast,
+  useLibraryActions,
   withDefaultSignature,
-  withoutSignature,
   withSignature,
 } from "@/features/email/accounts/email-library";
 import { useEmailAccess } from "@/features/email/hooks/use-email-access";
-import { useEmailHost } from "@/features/email/hooks/use-email-host";
 import { useEmailOverview } from "@/features/email/hooks/use-email-overview";
 import { useEmailTemplates } from "@/features/email/hooks/use-email-templates";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
@@ -29,7 +25,7 @@ import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
-import { currentText, useText } from "@/shared/lib/text";
+import { useText } from "@/shared/lib/text";
 import { useDiscardGuard } from "@/shared/lib/use-discard-guard";
 import { Trash2 } from "@/shared/ui/icons";
 
@@ -111,17 +107,21 @@ function SignatureForm({
 }) {
   const { t, errorMessage } = useText();
   const { theme } = useUniwind();
-  const host = useEmailHost(serverId);
+  const {
+    host,
+    updateLibrary,
+    toast,
+    pending,
+    busy: removing,
+    error,
+    setError,
+    confirmRemove,
+  } = useLibraryActions(serverId, "signature");
   const { library } = useEmailTemplates(serverId);
-  const updateLibrary = useEmailLibraryCache(serverId);
-  const toast = useEmailToast();
   const [baseline, setBaseline] = useState(initial);
   const [draft, setDraft] = useState(initial);
   const [saving, setSaving] = useState(false);
-  const [removing, setRemoving] = useState(false);
   const [finished, setFinished] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const pending = useRef(false);
 
   const isNew = draft.id === null;
   const changed = !sameDraft(draft, baseline);
@@ -196,44 +196,6 @@ function SignatureForm({
     }
   }
 
-  async function remove() {
-    const text = currentText();
-    const id = draft.id;
-    if (!host || id === null || pending.current) return;
-    pending.current = true;
-    setRemoving(true);
-    setError(null);
-    try {
-      const result = await host.removeSignature({ id });
-      if (!result.ok) {
-        void haptics.notification("error");
-        setError(text.t(EMAIL_ERROR_KEYS[result.error]));
-        return;
-      }
-      toast(text.t("mobile.emailAccounts.templates.deleted", { name: baseline.name }), { variant: "default" });
-      setFinished(true);
-      updateLibrary(withoutSignature(id));
-    } catch (cause) {
-      void haptics.notification("error");
-      setError(text.errorMessage(cause, text.t("mobile.emailAccounts.failed")));
-    } finally {
-      pending.current = false;
-      setRemoving(false);
-    }
-  }
-
-  function confirmRemove() {
-    void haptics.notification("warning");
-    Alert.alert(
-      t("mobile.emailAccounts.templates.deleteTitle", { name: baseline.name }),
-      t("mobile.emailAccounts.signatures.deleteBody"),
-      [
-        { text: t("common.cancel"), style: "cancel" },
-        { text: t("mobile.emailAccounts.templates.delete"), style: "destructive", onPress: () => void remove() },
-      ],
-    );
-  }
-
   return (
     <SettingsContent>
       <Stack.Screen options={{ title: baseline.name.trim() || t("mobile.emailAccounts.signatures.new") }} />
@@ -285,7 +247,7 @@ function SignatureForm({
             leading={removing ? <Spinner size="sm" /> : <RowIcon icon={Trash2} tone="danger" />}
             disclosure={false}
             disabled={busy || host === null}
-            onPress={confirmRemove}
+            onPress={() => confirmRemove(baseline, () => setFinished(true))}
           >
             <Typography.Paragraph className="text-danger-text">
               {t("mobile.emailAccounts.signature.delete")}

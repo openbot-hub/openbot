@@ -494,8 +494,8 @@ their client sees.
   A memory warning clears the previews. Android only reuses message data and the cleaned
   document because the Android Skia view capture skips the WebView content.
   After changes to the shared HTML cleaner or `email-reader-page.ts`, run
-  `bun scripts/build-mobile-email-reader.ts` to update the script in the app.
-  Run `bun scripts/build-mobile-email-reader.ts --check` to verify it without writing the file.
+  `bun run mobile:build:email-reader` to update the script in the app.
+  CI runs `bun run mobile:build:email-reader -- --check` to verify it without writing the file.
 - In plain text messages, `http` and `https` URLs are links.
 
 ## Dictation
@@ -833,6 +833,6 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
   saved password and no mail address.
 - `packages/ui/src/features/email/email-html.dom.test.ts` tests the HTML cleanup and the frame
   policy.
-- `bun scripts/mobile-email-reader-e2e.ts` checks the included reader script, the layout of a
+- `bun run test:mobile-email-reader` checks the included reader script, the layout of a
   newsletter, links, embedded pictures and permission to load remote pictures. It writes the report
   and a screenshot to `.openbot-build/mobile-email-reader/`.
