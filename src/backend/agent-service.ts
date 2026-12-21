@@ -9661,7 +9661,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     };
     const response = yield* client.request("turn/interrupt", stopParams, decodeRecordResponse).pipe(
       Effect.catchIf(
-        (failure) => !mayStop && isCodexTurnNotRunning(failure.cause) && this.#turnRunsOnlyInSnapshot(agentId, turnId),
+        (failure) =>
+          !mayStop &&
+          ((isCodexTurnNotRunning(failure.cause) && this.#turnRunsOnlyInSnapshot(agentId, turnId)) ||
+            this.#startedTurnLostItsThread(client, session, turnId, agentId)),
         () => Effect.succeed({ turnActive: false }),
       ),
       Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "interrupt turn", cause: failure.cause })),
@@ -9739,6 +9742,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       !this.#turn.isCompleting(turnId) &&
       !this.#turn.hasEnded(turnId) &&
       this.#conversation.snapshotWithTurn(agentId, turnId) !== undefined
+    );
+  }
+
+  #startedTurnLostItsThread(client: AgentClient, threadId: string, turnId: string, agentId: string): boolean {
+    return (
+      client.threadOpen?.(threadId) === false &&
+      this.#turn.turnStartedAt(turnId) !== null &&
+      this.#turnOpenOnlyInOpenBot(agentId, turnId)
     );
   }
 
