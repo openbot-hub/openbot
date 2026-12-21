@@ -43,6 +43,7 @@ const FLAG_REGION: Record<TranslatedLocale, string> = {
   ru: "RU",
   th: "TH",
   tr: "TR",
+  uk: "UA",
   zh: "CN",
   "zh-Hant": "HK",
 };
@@ -56,7 +57,8 @@ function flagFor(id: TranslatedLocale, systemLocale: string): string {
   let region = FLAG_REGION[id];
   try {
     const locale = new Intl.Locale(systemLocale);
-    if (id !== "pt" && speaksSystemLanguage(id, locale, systemLocale) && locale.region) region = locale.region;
+    if (id !== "pt" && id !== "uk" && speaksSystemLanguage(id, locale, systemLocale) && locale.region)
+      region = locale.region;
   } catch {}
   return String.fromCodePoint(...[...region.toUpperCase()].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65));
 }

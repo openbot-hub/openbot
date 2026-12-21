@@ -15,10 +15,11 @@ import { messages as pt } from "./messages/pt/format";
 import { messages as ru } from "./messages/ru/format";
 import { messages as th } from "./messages/th/format";
 import { messages as tr } from "./messages/tr/format";
+import { messages as uk } from "./messages/uk/format";
 import { messages as zh } from "./messages/zh/format";
 import { messages as zhHant } from "./messages/zh-Hant/format";
 
-const catalogs = { en, ar, de, es, fr, he, it, ja, ko, nl, pl, pt, ru, th, tr, zh, "zh-Hant": zhHant } as const;
+const catalogs = { en, ar, de, es, fr, he, it, ja, ko, nl, pl, pt, ru, th, tr, uk, zh, "zh-Hant": zhHant } as const;
 
 export function formatTranslation(locale: TranslatedLocale): PartialTranslation<typeof en> | undefined {
   return catalogs[locale];

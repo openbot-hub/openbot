@@ -12,13 +12,13 @@ function romancePlural(value: number, portuguese = false): PluralCategory {
   return magnitude > 0 && magnitude % 1_000_000 === 0 ? "many" : "other";
 }
 
-function slavicPlural(value: number, russian = false): PluralCategory {
+function slavicPlural(value: number, eastSlavic = false): PluralCategory {
   if (!Number.isInteger(value)) return "other";
   const n = Math.abs(value);
   const unit = n % 10;
   if (n === 1) return "one";
   if (Math.trunc(n / 10) % 10 === 1) return "many";
-  if (russian && unit === 1) return "one";
+  if (eastSlavic && unit === 1) return "one";
   return [2, 3, 4].includes(unit) ? "few" : "many";
 }
 
@@ -52,6 +52,7 @@ const BUILT_IN_RULES: Readonly<Record<string, PluralRule>> = {
   pt: (value) => romancePlural(value, true),
   ru: (value) => slavicPlural(value, true),
   tr: english,
+  uk: (value) => slavicPlural(value, true),
   zh: invariant,
 };
 

@@ -15,6 +15,7 @@ import ptUrl from "./whats-new/pt.json?url&no-inline";
 import ruUrl from "./whats-new/ru.json?url&no-inline";
 import thUrl from "./whats-new/th.json?url&no-inline";
 import trUrl from "./whats-new/tr.json?url&no-inline";
+import ukUrl from "./whats-new/uk.json?url&no-inline";
 import zhUrl from "./whats-new/zh.json?url&no-inline";
 import zhHantUrl from "./whats-new/zh-Hant.json?url&no-inline";
 import { releaseVersion } from "./whats-new-history";
@@ -35,6 +36,7 @@ const TRANSLATED_NOTES_URLS: Record<Exclude<TranslatedLocale, "en">, string> = {
   ru: ruUrl,
   th: thUrl,
   tr: trUrl,
+  uk: ukUrl,
   zh: zhUrl,
   "zh-Hant": zhHantUrl,
 };
