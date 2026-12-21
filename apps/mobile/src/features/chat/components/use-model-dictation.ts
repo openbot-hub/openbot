@@ -27,6 +27,7 @@ import {
   type DictationTranscript,
   dictationDraft,
   dictationFailedNotice,
+  dictationLanguageCode,
   dictationNotice,
   emptyDictationTranscript,
   microphoneOffNotice,
@@ -130,13 +131,10 @@ function joinRecording(chunks: readonly string[]): Uint8Array {
   return pcm;
 }
 
-const LEGACY_LANGUAGE_CODES: Readonly<Record<string, string>> = { iw: "he", nb: "no", cmn: "zh" };
-
 function voiceServerLanguage(): string | null {
   const chosen = useDictationLanguage.getState().value;
   if (chosen === AUTOMATIC_DICTATION_LANGUAGE) return null;
-  const language = chosen.split(/[-_]/)[0]?.toLowerCase();
-  return language ? (LEGACY_LANGUAGE_CODES[language] ?? language) : null;
+  return dictationLanguageCode(chosen) || null;
 }
 
 const SCRIBE_LANGUAGE_CODES: Readonly<Record<string, string>> = { jw: "jv" };
