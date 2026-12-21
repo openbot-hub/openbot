@@ -91,7 +91,8 @@ try {
     .catch(() => undefined);
   report.answerInView = await inView(page, ANSWER);
   await page.screenshot({ path: resolve(OUT, "after-jump.png") });
-  assert.ok(report.answerInView, "The jump to unread messages did not open the unread answer.");
+  const answerState = (await page.locator(ANSWER).count()) > 0 ? "drawn out of view" : "not drawn";
+  assert.ok(report.answerInView, `The jump to unread messages did not open the unread answer: it is ${answerState}.`);
 
   const [dividerTop, progressTop, answerTop] = await Promise.all([
     top(page, ".unread-messages-divider"),
