@@ -662,10 +662,15 @@ function listedHostDatabases(
 ): EntitlementDatabases {
   return {
     database: readsFrom(dependencies.database, reads),
-    hosts: dependencies.hostTruthDatabase
-      ? primaryD1(dependencies.hostTruthDatabase)
-      : readsFrom(dependencies.hosts, reads),
+    hosts: readsFrom(dependencies.hostTruthDatabase ?? dependencies.hosts, reads),
   };
+}
+
+function listedHostsShowClientWrites(dependencies: {
+  readonly hostTruthDatabase: D1Database | null;
+  readonly database: D1Database;
+}): boolean {
+  return replicaShowsClientWrites(dependencies.hostTruthDatabase ?? dependencies.database);
 }
 
 function readsFrom(database: D1Database, reads: RemoteReads): D1Database {
@@ -2721,7 +2726,7 @@ export class RemoteControlPlane {
       const dependencies = yield* RemoteDependencies;
       const replica = yield* memberHostRows(listedHostDatabases(dependencies, "replica"), userId);
       const rows =
-        replica.length > 0 || dependencies.hostTruthDatabase || replicaShowsClientWrites(dependencies.database)
+        replica.length > 0 || listedHostsShowClientWrites(dependencies)
           ? replica
           : yield* memberHostRows(listedHostDatabases(dependencies, "primary"), userId);
       return listedHosts(rows, dependencies.now());
@@ -2740,7 +2745,7 @@ export class RemoteControlPlane {
         now,
       );
       const hosts =
-        replica.hosts.length > 0 || dependencies.hostTruthDatabase || replicaShowsClientWrites(dependencies.database)
+        replica.hosts.length > 0 || listedHostsShowClientWrites(dependencies)
           ? yield* withHostListings(replicaD1(dependencies.database), replica.hosts)
           : yield* memberHostRows(listedHostDatabases(dependencies, "primary"), user.id);
       return {
@@ -5471,17 +5476,21 @@ export class RemoteControlPlane {
     ): Effect.fn.Return<string[], RemoteFailure, RemoteDependencies> {
       const dependencies = yield* RemoteDependencies;
       if (input.routes.length === 0) return [];
-      const rows = yield* remoteCall(() =>
-        dependencies.hosts
-          .prepare(
-            `SELECT route.route_id, route.connected_at FROM webhook_routes route
+      const linkedIn = (database: D1Database) =>
+        remoteCall(() =>
+          database
+            .prepare(
+              `SELECT route.route_id, route.connected_at FROM webhook_routes route
              JOIN remote_hosts host ON host.host_id = route.host_id AND host.owner_user_id = route.account_id
              WHERE route.host_id = ? AND route.revoked_at IS NULL`,
-          )
-          .bind(input.hostId)
-          .all<{ route_id: string; connected_at: number }>(),
-      );
-      const linked = new Map(rows.results.map((row) => [row.route_id, row.connected_at]));
+            )
+            .bind(input.hostId)
+            .all<{ route_id: string; connected_at: number }>(),
+        ).pipe(Effect.map((rows) => new Map(rows.results.map((row) => [row.route_id, row.connected_at]))));
+      const replica = yield* linkedIn(replicaD1(dependencies.hosts));
+      const linked = input.routes.every((route) => replica.get(route.id) === route.linkedAt)
+        ? replica
+        : yield* linkedIn(primaryD1(dependencies.hosts));
       return input.routes.filter((route) => linked.get(route.id) === route.linkedAt).map((route) => route.id);
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
