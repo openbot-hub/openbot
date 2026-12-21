@@ -11,20 +11,20 @@ import * as Linking from "expo-linking";
 import { router } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
+import { WebView } from "react-native-webview";
 import { usePictureUri } from "@/features/email/accounts/email-pictures";
 import { designPicture } from "@/features/email/accounts/email-template-preview";
 import type { MobileEmailHost } from "@/features/email/api/email-host";
 import { validAddresses } from "@/features/email/compose/model/compose-text";
 import { keyedParagraphs } from "@/features/email/model/email-model";
-import { expoGoDomOptions } from "@/shared/lib/expo-go-dom";
 import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { lineDirectionStyle } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
 import { Image } from "@/shared/ui/icons";
-import EmailReader from "./email-reader.dom";
+import { emailReaderDocument } from "./email-reader-document";
 
 function openWebLink(url: string) {
   if (/^https?:\/\//iu.test(url)) void Linking.openURL(url).catch(() => undefined);
@@ -75,18 +75,25 @@ interface ReaderMessage extends EmailReaderAccount {
 function FormattedBody({ message, source, serverId, accountId, host, files }: ReaderMessage & { source: string }) {
   const { t } = useText();
   const muted = String(useThemeColor("muted"));
+  const webView = useRef<WebView<object>>(null);
+  const title = t("mobile.email.thread.content");
+  const readerSource = useMemo(
+    () => ({ html: emailReaderDocument(source, title), baseUrl: "about:blank" }),
+    [source, title],
+  );
+  const [delayed, setDelayed] = useState(false);
   const [size, setSize] = useState<{ height: number; remote: boolean }>();
   const [showPictures, setShowPictures] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (size || failed) return;
-    const timer = setTimeout(() => setFailed(true), 10_000);
+    const timer = setTimeout(() => setDelayed(true), 1200);
     return () => clearTimeout(timer);
   }, [size, failed]);
 
   if (failed) return <PlainBody text={message.text} />;
 
-  const onLink = async (url: string) => {
+  const onLink = (url: string) => {
     const mail = emailMailtoLink(url);
     if (!mail) return openWebLink(url);
     const to = validAddresses(mail.to).slice(0, EMAIL_LIMITS.sendRecipients).join(", ");
@@ -107,13 +114,36 @@ function FormattedBody({ message, source, serverId, accountId, host, files }: Re
     }
   };
   const fallback = () => setFailed(true);
+  const receive = (data: string) => {
+    if (data === "failed") return fallback();
+    if (data.startsWith("link:")) return onLink(data.slice(5));
+    if (data.startsWith("inline:")) {
+      const id = data.slice(7);
+      void onInline(id).then((uri) => {
+        webView.current?.injectJavaScript(
+          `window.openbotEmail?.receivePicture(${JSON.stringify(id)},${JSON.stringify(uri)});true;`,
+        );
+      });
+      return;
+    }
+    const match = /^size:(-?\d+):([01])$/u.exec(data);
+    if (!match) return;
+    const height = Number(match[1]);
+    const remote = match[2] === "1";
+    if (height < 0 || height > 100_000) return fallback();
+    setSize({ height, remote });
+  };
+  const showText = size ? size.height === 0 : delayed;
   return (
     <>
       {size?.remote && !showPictures ? (
         <Pressable
           accessibilityRole="button"
           className="flex-row items-center gap-1.5 self-start rounded-full bg-control px-3 py-2"
-          onPress={() => setShowPictures(true)}
+          onPress={() => {
+            webView.current?.injectJavaScript("window.openbotEmail?.showPictures();true;");
+            setShowPictures(true);
+          }}
         >
           <Image size={16} color={muted} />
           <Typography.Paragraph className="font-medium text-muted" style={typeScale.caption}>
@@ -121,40 +151,34 @@ function FormattedBody({ message, source, serverId, accountId, host, files }: Re
           </Typography.Paragraph>
         </Pressable>
       ) : null}
-      <View className="justify-center overflow-hidden rounded-xl" style={{ height: size?.height ?? 80 }}>
-        <EmailReader
-          source={source}
-          title={t("mobile.email.thread.content")}
-          showPictures={showPictures}
-          onLink={onLink}
-          onInline={onInline}
-          onSize={async (height, remote) => {
-            if (!Number.isFinite(height) || height < 0 || (height === 0 && (!remote || showPictures)))
-              return fallback();
-            setSize({ height: Math.max(1, height), remote });
-          }}
-          dom={{
-            ...expoGoDomOptions,
-            useExpoDOMWebView: false,
-            style: { flex: 1, opacity: size ? 1 : 0 },
-            containerStyle: { flex: 1 },
-            scrollEnabled: false,
-            contentInsetAdjustmentBehavior: "never",
-            incognito: !isAndroid,
-            thirdPartyCookiesEnabled: false,
-            domStorageEnabled: false,
-            allowsLinkPreview: false,
-            dataDetectorTypes: "none",
-            onShouldStartLoadWithRequest: ({ url, isTopFrame }) =>
-              url === "about:blank" ||
-              url === "about:srcdoc" ||
-              (isTopFrame && (url.startsWith("file://") || (__DEV__ && url.includes("/_expo/@dom/")))),
-            onError: fallback,
-            onRenderProcessGone: fallback,
-            onContentProcessDidTerminate: fallback,
-          }}
+      {showText ? <PlainBody text={message.text} /> : null}
+      <View
+        className="justify-center overflow-hidden rounded-xl"
+        style={{ height: showText ? 1 : (size?.height ?? 80) }}
+      >
+        <WebView
+          ref={webView}
+          source={readerSource}
+          accessibilityLabel={title}
+          originWhitelist={["*"]}
+          style={{ flex: 1, opacity: size?.height ? 1 : 0, backgroundColor: "transparent" }}
+          scrollEnabled={false}
+          bounces={false}
+          textZoom={100}
+          setBuiltInZoomControls={false}
+          contentInsetAdjustmentBehavior="never"
+          incognito={!isAndroid}
+          thirdPartyCookiesEnabled={false}
+          domStorageEnabled={false}
+          allowsLinkPreview={false}
+          dataDetectorTypes="none"
+          onShouldStartLoadWithRequest={({ url }) => url === "about:blank" || url === "about:srcdoc"}
+          onMessage={({ nativeEvent }) => receive(nativeEvent.data)}
+          onError={fallback}
+          onRenderProcessGone={fallback}
+          onContentProcessDidTerminate={fallback}
         />
-        {!size ? (
+        {!size && !showText ? (
           <View className="absolute self-center">
             <Spinner size="sm" />
           </View>

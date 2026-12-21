@@ -18,7 +18,8 @@
 
 ### Fixed
 
-- Mail now shows formatted messages with their original layout, links and embedded pictures.
+- Formatted mail opens faster and keeps its layout, links and embedded pictures.
+  A slow start used to leave the message in plain text.
   Tap Show pictures to load external pictures for that message.
 - Sent now shows the recipient's name or email address and picture. It used to show your own.
   Update the server to see recipients.

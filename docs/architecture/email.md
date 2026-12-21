@@ -476,7 +476,11 @@ their client sees.
   Desktop and web keep the newest 60 pictures. Mobile keeps pictures only while the message is open.
   Without the capability the message shows with no inline pictures.
 - On mobile, only expanded messages load the HTML reader. The reader fits the message to the
-  available width and reports its height to the thread. If the reader fails, the app shows plain text.
+  available width and reports its height to the thread. The app includes the reader script, so
+  opening a message does not require another download. After 1.2 seconds the phone shows the plain
+  text until the formatted message is ready. If the reader fails, the plain text stays visible.
+  After changes to the shared HTML cleaner or `email-reader-page.ts`, run
+  `bun scripts/build-mobile-email-reader.ts` to update the script in the app.
 - In plain text messages, `http` and `https` URLs are links.
 
 ## Dictation
@@ -815,3 +819,6 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
   saved password and no mail address.
 - `packages/ui/src/features/email/email-html.dom.test.ts` tests the HTML cleanup and the frame
   policy.
+- `bun scripts/mobile-email-reader-e2e.ts` checks the included reader script, the layout of a
+  newsletter, links, embedded pictures and permission to load remote pictures. It writes the report
+  and a screenshot to `.openbot-build/mobile-email-reader/`.
