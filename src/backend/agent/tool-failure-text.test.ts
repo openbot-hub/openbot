@@ -1,5 +1,5 @@
 import { CONVERSATION_TRACE_TEXT_LIMIT } from "@openbot/contracts/ipc";
-import { redactText } from "@openbot/logging";
+import { redactText, redactTextKeepingUnscanned } from "@openbot/logging";
 import { describe, expect, it } from "vitest";
 import { redactMcpValues } from "../mcp-redaction";
 import type { ThreadItem } from "../protocol";
@@ -122,6 +122,32 @@ describe("toolResultText", () => {
     expect(prompt).not.toContain("[redacted-unscanned]");
     expect(prompt).not.toContain(secret);
     expect(prompt).not.toContain("plain-value-that-is-a-key");
+  });
+
+  it("masks a secret saved after the step when the finish check reads the stored result", () => {
+    const laterSecret = "Zq7vR2mK9xW4tL8pB3nD";
+    const routine = {
+      routine: {
+        id: "routine-1",
+        active: true,
+        password: laterSecret,
+        instruction: `Use ${laterSecret} to sign in. ${"Check my calendar. ".repeat(1_000)}`,
+      },
+    };
+    const stored = toolResultText(
+      item({
+        type: "toolCall",
+        name: "mcp__openbot__list_routines",
+        status: "completed",
+        output: JSON.stringify(routine),
+      }),
+      (value) => redactText(redact(value)),
+    );
+    expect(stored).toContain(laterSecret);
+    const sent = redactMcpValues(stored ?? "", [secret, laterSecret], redactTextKeepingUnscanned);
+    expect(sent.startsWith('{"routine":{"id":"routine-1","active":true,')).toBe(true);
+    expect(sent).not.toContain(laterSecret);
+    expect(sent).not.toContain("[redacted-unscanned]");
   });
 
   it("keeps the end of a long command output", () => {
