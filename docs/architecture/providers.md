@@ -2224,8 +2224,10 @@ When the list is automatic, `UsageLimitGate` and `AgentService.#usageLimitMove` 
 first ready model in the order that no hold covers. `usageLimitReturn` keeps the model the agent
 left, and the agent goes back to it when its hold ends. A model that the user or an agent picks
 (`updateAgent` with a `model`, also from `update_profile`) drops the return, also when it is the backup
-model that the agent already uses (#35001). The usage-limit card (`leaveUsageLimit`) and the automatic
-moves keep it. An effort that the user or an agent picks on the backup model, with no model in the
+model that the agent already uses (#35001). The agent model pickers (chat header, agent settings,
+dashboard) set `confirmsSelection` on `ProviderModelPicker`, so a click on the selected row sends the
+current model, variant and effort again, with no account; such a user save keeps the account pin. The
+usage-limit card (`leaveUsageLimit`) and the automatic moves keep the return. An effort that the user or an agent picks on the backup model, with no model in the
 request, is also the effort that the agent goes back with, when its own model takes that effort
 (#16007). Otherwise the agent goes back with the effort that it had before the move.
 

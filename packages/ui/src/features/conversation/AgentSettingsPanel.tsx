@@ -1409,6 +1409,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   onManageProviders={props.onManageProviders}
                   disabledReason={t("agentSettings.runtime.modelUnavailable")}
                   accountChoice
+                  confirmsSelection
                   providerAccountId={agentNextProviderAccountId(props.agent)}
                   workspaceOnly={workspaceAccessEnforced(props.agent)}
                   onChange={(nextModel, provider, accountId, effort) =>
