@@ -57,10 +57,6 @@ import { type MobileText, useText } from "@/shared/lib/text";
 import { CircleAlert, Ellipsis, Inbox, ListFilter, Mail, SquarePen } from "@/shared/ui/icons";
 
 const INITIAL_ROWS = 14;
-const STATUS_TICK_MS = 30_000;
-const JUST_NOW_MS = 60_000;
-const HOUR_MS = 3_600_000;
-const DAY_MS = 86_400_000;
 const NO_KEYS: ReadonlySet<string> = new Set();
 const ROW_ENTERING = FadeIn.duration(260);
 const ROW_LAYOUT = LinearTransition.duration(260);
@@ -93,17 +89,8 @@ function placeName(overview: EmailOverview | null, place: EmailPlace, t: MobileT
   return t(EMAIL_PLACE_NAMES[place.kind]);
 }
 
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), STATUS_TICK_MS);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
-
 export function EmailMailboxScreen() {
-  const { t, format } = useText();
+  const { t } = useText();
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
   const { mailbox, access, overviewQuery } = useEmailMailbox(serverId, { live: true });
   const overview = useMailboxState(mailbox, (state) => state.overview);
@@ -115,7 +102,6 @@ export function EmailMailboxScreen() {
   const loading = useMailboxState(mailbox, (state) => state.loading);
   const failed = useMailboxState(mailbox, (state) => state.failed);
   const more = useMailboxState(mailbox, (state) => state.more);
-  const updatedAt = useMailboxState(mailbox, (state) => state.updatedAt);
   const visible = useVisibleThreads(mailbox);
   const arrived = useArrivedKeys(visible, JSON.stringify([place, query, filter, sender]));
   const scroll = useLargeTitleScroll();
@@ -126,7 +112,6 @@ export function EmailMailboxScreen() {
   const [atTop, setAtTop] = useState(true);
   const searchBar = useRef<SearchBarCommands>(null);
   const bottomSearch = isIOS && isLiquidGlassAvailable();
-  const now = useNow();
   const pictures = useSenderPictures(serverId);
 
   const hasAccounts = (overview?.accounts.length ?? 0) > 0;
@@ -137,7 +122,6 @@ export function EmailMailboxScreen() {
     return counts.isError ? "failed" : result;
   }, [mailbox, refetch]);
   const refresh = useEmailRefresh(scroll, ready, refreshMailbox);
-  const refreshing = refresh.phase === "updating";
 
   const title = ready ? placeName(overview, place, t) : t("mobile.email.title");
   const viewedFolder =
@@ -151,18 +135,6 @@ export function EmailMailboxScreen() {
       : place.kind === "folder"
         ? (folderOf(overview, place.accountId, place.path)?.unread ?? 0)
         : threads.filter((entry) => entry.unread).length;
-  const updatedLine =
-    updatedAt === null
-      ? t("mobile.email.status.updating")
-      : now - updatedAt < JUST_NOW_MS
-        ? t("mobile.email.status.justNow")
-        : now - updatedAt < HOUR_MS
-          ? t("mobile.email.status.minutesAgo", { minutes: Math.floor((now - updatedAt) / JUST_NOW_MS) })
-          : now - updatedAt < DAY_MS
-            ? t("mobile.email.status.hoursAgo", { hours: Math.floor((now - updatedAt) / HOUR_MS) })
-            : t("mobile.email.status.updated", {
-                time: format.date(new Date(updatedAt), { hour: "2-digit", minute: "2-digit" }),
-              });
   const unreadLine =
     unreadCount === 0 ? t("mobile.email.status.noUnread") : t("mobile.email.status.unread", { count: unreadCount });
 
@@ -346,7 +318,7 @@ export function EmailMailboxScreen() {
               notice={notice.inline}
               serverId={serverId}
               nameFor={senderLabel}
-              fallback={<EmailRefreshCaption refresh={refresh} updated={updatedLine} />}
+              fallback={<EmailRefreshCaption refresh={refresh} mailbox={mailbox} />}
             />
           ) : undefined
         }
@@ -357,6 +329,7 @@ export function EmailMailboxScreen() {
   );
 
   const shownThreads = ready ? visible : [];
+  const contentStyle = isIOS ? refresh.listStyle : undefined;
   const { scrolled, titleHeight } = scroll;
   useAnimatedReaction(
     () => titleHeight.get() === 0 || scrolled.get() <= titleHeight.get(),
@@ -407,7 +380,7 @@ export function EmailMailboxScreen() {
       ) : null}
       <AndroidBlurTarget target={blurTarget} surface="sheet">
         <GestureDetector gesture={refresh.gesture}>
-          <Animated.View className="flex-1" style={refresh.listStyle}>
+          <Animated.View className="flex-1" style={isAndroid ? refresh.listStyle : undefined}>
             <Animated.FlatList
               className="flex-1"
               style={{ marginLeft: insets.left, marginRight: insets.right }}
@@ -427,7 +400,8 @@ export function EmailMailboxScreen() {
               maintainVisibleContentPosition={
                 !atTop && shownThreads.length > 0 && query === "" ? KEEP_POSITION : undefined
               }
-              itemLayoutAnimation={atTop && (!isIOS || refresh.phase === "idle") ? ROW_LAYOUT : undefined}
+              CellRendererComponentStyle={contentStyle}
+              itemLayoutAnimation={atTop ? ROW_LAYOUT : undefined}
               removeClippedSubviews={false}
               onLayout={(event) => setListWidth(event.nativeEvent.layout.width)}
               data={shownThreads}
@@ -435,9 +409,11 @@ export function EmailMailboxScreen() {
               renderItem={renderItem}
               initialNumToRender={INITIAL_ROWS}
               onEndReachedThreshold={0.6}
-              onEndReached={refreshing ? undefined : () => mailbox.loadMore()}
+              onEndReached={() => {
+                if (!refresh.active.current) mailbox.loadMore();
+              }}
               ListHeaderComponent={
-                <>
+                <Animated.View style={contentStyle}>
                   {largeTitle}
                   {ready ? (
                     <>
@@ -452,14 +428,18 @@ export function EmailMailboxScreen() {
                     </>
                   ) : null}
                   {shownThreads.length > 0 ? note : null}
-                </>
+                </Animated.View>
               }
-              ListEmptyComponent={<View className={query === "" ? "flex-1 justify-center pb-24" : "pt-4"}>{note}</View>}
+              ListEmptyComponent={
+                <Animated.View style={contentStyle} className={query === "" ? "flex-1 justify-center pb-24" : "pt-4"}>
+                  {note}
+                </Animated.View>
+              }
               ListFooterComponent={
                 ready && visible.length > 0 && (more || loading) ? (
-                  <View className="items-center py-4">
+                  <Animated.View style={contentStyle} className="items-center py-4">
                     <Spinner size="sm" />
-                  </View>
+                  </Animated.View>
                 ) : undefined
               }
             />

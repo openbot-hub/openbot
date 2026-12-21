@@ -339,12 +339,17 @@ function sameItem(left: EmailListItem, right: EmailListItem): boolean {
   );
 }
 
-function reconciled(previous: readonly EmailListItem[], next: EmailListItem[]): EmailListItem[] {
-  const byKey = new Map(previous.map((item) => [item.key, item]));
-  return next.map((item) => {
-    const old = byKey.get(item.key);
-    return old && sameItem(old, item) ? old : item;
+function reconciled(previous: EmailListItem[], next: EmailListItem[]): EmailListItem[] {
+  let byKey: Map<string, EmailListItem> | undefined;
+  const items = next.map((item, index) => {
+    let old: EmailListItem | undefined = previous[index];
+    if (old?.key !== item.key) {
+      byKey ??= new Map(previous.map((entry) => [entry.key, entry]));
+      old = byKey.get(item.key);
+    }
+    return old && (old === item || sameItem(old, item)) ? old : item;
   });
+  return items.length === previous.length && items.every((item, index) => item === previous[index]) ? previous : items;
 }
 
 const INITIAL: MailboxState = {

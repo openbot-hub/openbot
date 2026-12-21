@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { GestureStateManager, type PanGestureConfig, usePanGesture } from "react-native-gesture-handler";
 import {
+  ReduceMotion,
+  useAnimatedReaction,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useComposedEventHandler,
   useDerivedValue,
   useSharedValue,
+  withDelay,
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -14,6 +17,7 @@ import type { LargeTitleScroll } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
+import { updatePull } from "@/shared/lib/pull-haptics";
 
 const IOS_PULL = 82;
 const IOS_HOLD = 68;
@@ -27,62 +31,63 @@ export function useEmailRefresh(
 ) {
   const reduced = useReducedMotion();
   const { scrolled } = scroll;
-  const [phase, setPhase] = useState<"idle" | "updating" | EmailRefreshResult>("idle");
+  const phase = useSharedValue<"idle" | "updating" | EmailRefreshResult>("idle");
   const active = useRef(false);
   const pull = useSharedValue(0);
-  const locked = useSharedValue(false);
+  const armed = useSharedValue(false);
   const hold = useSharedValue(0);
   const shift = useSharedValue(0);
-
-  const reset = useCallback(() => {
-    active.current = false;
-    setPhase("idle");
-    locked.set(false);
-  }, [locked]);
 
   const start = useCallback(
     async (fromPull = false) => {
       if (active.current || !enabled) return;
-      active.current = true;
       if (!fromPull) {
-        locked.set(true);
+        if (phase.get() !== "idle") return;
+        phase.set("updating");
+        armed.set(false);
         pull.set(1);
         if (isIOS) hold.set(withTiming(IOS_HOLD, { duration: reduced ? 0 : 160 }));
+        void haptics.impact("light");
       }
-      setPhase("updating");
-      void haptics.impact("light");
+      active.current = true;
       try {
-        setPhase(await refresh());
+        phase.set(await refresh());
       } catch {
-        setPhase("failed");
+        phase.set("failed");
+      } finally {
+        active.current = false;
       }
     },
-    [enabled, refresh, reduced, locked, pull, hold],
+    [enabled, refresh, reduced, phase, armed, pull, hold],
   );
 
-  useEffect(() => {
-    if (phase === "idle" || phase === "updating") return;
-    const timer = setTimeout(
-      () => {
-        const duration = reduced ? 0 : 200;
-        hold.set(withTiming(0, { duration }));
-        pull.set(
+  useAnimatedReaction(
+    () => phase.get(),
+    (next, previous) => {
+      if (next === previous || next === "idle" || next === "updating") return;
+      const delay = next === "superseded" ? 0 : RESULT_MS;
+      const duration = reduced ? 0 : 200;
+      if (isIOS) hold.set(withDelay(delay, withTiming(0, { duration }), ReduceMotion.Never));
+      pull.set(
+        withDelay(
+          delay,
           withTiming(0, { duration }, (finished) => {
-            if (finished) scheduleOnRN(reset);
+            if (finished) phase.set("idle");
           }),
-        );
-      },
-      phase === "superseded" ? 0 : RESULT_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [phase, hold, pull, reduced, reset]);
+          ReduceMotion.Never,
+        ),
+      );
+    },
+  );
 
   const release = useCallback(
     (progress: number, canceled: boolean) => {
       "worklet";
-      if (locked.get()) return;
-      if (!canceled && enabled && progress >= 1) {
-        locked.set(true);
+      if (phase.get() !== "idle") return;
+      const shouldRefresh = !canceled && enabled && updatePull(pull, armed, progress);
+      armed.set(false);
+      if (shouldRefresh) {
+        phase.set("updating");
         pull.set(1);
         if (isIOS) hold.set(IOS_HOLD);
         scheduleOnRN(start, true);
@@ -90,18 +95,18 @@ export function useEmailRefresh(
         pull.set(withTiming(0, { duration: reduced ? 0 : 160 }));
       }
     },
-    [enabled, hold, locked, pull, reduced, start],
+    [enabled, hold, phase, armed, pull, reduced, start],
   );
 
   const rest = scroll.ownsInset ? 0 : -scroll.headerHeight;
   const drag = useAnimatedScrollHandler<{ dragging: boolean }>({
     onBeginDrag: (_, context) => {
-      context.dragging = enabled && !locked.get();
+      context.dragging = enabled && phase.get() === "idle";
     },
     onScroll: (event, context) => {
-      if (!context.dragging || locked.get()) return;
+      if (!context.dragging || phase.get() !== "idle") return;
       const distance = rest - event.contentOffset.y;
-      if (distance > 0 || pull.get() > 0) pull.set(Math.min(1, Math.max(0, distance / IOS_PULL)));
+      if (distance > 0 || pull.get() > 0) updatePull(pull, armed, distance / IOS_PULL);
     },
     onEndDrag: (event, context) => {
       if (context.dragging) release((rest - event.contentOffset.y) / IOS_PULL, false);
@@ -119,13 +124,13 @@ export function useEmailRefresh(
       maxPointers: 1,
       onTouchesDown: (event) => {
         "worklet";
-        if (scrolled.get() > 0 || locked.get()) GestureStateManager.fail(event.handlerTag);
+        if (scrolled.get() > 0 || phase.get() !== "idle") GestureStateManager.fail(event.handlerTag);
       },
       onUpdate: (event) => {
         "worklet";
-        const progress = Math.min(1, Math.max(0, event.translationY / ANDROID_PULL));
-        pull.set(progress);
-        if (!reduced) shift.set(12 * progress);
+        if (phase.get() !== "idle") return;
+        updatePull(pull, armed, event.translationY / ANDROID_PULL);
+        if (!reduced) shift.set(12 * pull.get());
       },
       onDeactivate: (event) => {
         "worklet";
@@ -133,18 +138,20 @@ export function useEmailRefresh(
         release(event.translationY / ANDROID_PULL, event.canceled);
       },
     }),
-    [enabled, locked, pull, reduced, release, scrolled, shift],
+    [enabled, phase, armed, pull, reduced, release, scrolled, shift],
   );
   const gesture = usePanGesture(config);
 
-  const topSpace = useDerivedValue(() => (hold.get() > 0 ? Math.max(0, hold.get() + Math.min(0, scrolled.get())) : 0));
-  const titleOffset = useDerivedValue(() => (pull.get() > 0 ? topSpace.get() + shift.get() - scrolled.get() : 0));
+  const translation = useDerivedValue(() => {
+    if (isAndroid) return shift.get();
+    const held = hold.get();
+    return held > 0 ? Math.max(0, held + Math.min(0, scrolled.get())) : 0;
+  });
+  const titleOffset = useDerivedValue(() => (pull.get() > 0 ? translation.get() - scrolled.get() : 0));
   const listStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: shift.get() }],
+    transform: [{ translateY: translation.get() }],
   }));
-
   const titleStyle = useAnimatedStyle(() => ({
-    paddingTop: topSpace.get(),
     paddingEnd: isAndroid && pull.get() > 0 ? 62 : 0,
   }));
   return {
@@ -156,7 +163,8 @@ export function useEmailRefresh(
     phase,
     pull,
     titleOffset,
-    locked,
+    armed,
+    active,
   };
 }
 

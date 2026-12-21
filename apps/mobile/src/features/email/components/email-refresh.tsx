@@ -16,37 +16,72 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
+import { useMailboxState } from "@/features/email/hooks/use-email-mailbox";
 import type { EmailRefresh } from "@/features/email/hooks/use-email-refresh";
+import type { EmailMailbox } from "@/features/email/model/email-mailbox-store";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 import { Check, X } from "@/shared/ui/icons";
 
-export function EmailRefreshCaption({ refresh, updated }: { refresh: EmailRefresh; updated: string }) {
-  const { t } = useText();
-  const { pull, phase, locked } = refresh;
-  const [hint, setHint] = useState<"pull" | "release" | null>(null);
+const STATUS_TICK_MS = 30_000;
+const JUST_NOW_MS = 60_000;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
+
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), STATUS_TICK_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+export function EmailRefreshCaption({ refresh, mailbox }: { refresh: EmailRefresh; mailbox: EmailMailbox }) {
+  const { t, format } = useText();
+  const updatedAt = useMailboxState(mailbox, (state) => state.updatedAt);
+  const now = useNow();
+  const { pull, phase, armed } = refresh;
+  const [hint, setHint] = useState<"pull" | "release" | "updating" | "failed" | null>(null);
   useAnimatedReaction<typeof hint>(
-    () => (locked.get() || pull.get() < 0.1 ? null : pull.get() >= 1 ? "release" : "pull"),
+    () => {
+      const current = phase.get();
+      if (current === "updating" || current === "failed") return current;
+      if (current !== "idle" || pull.get() < 0.1) return null;
+      return armed.get() ? "release" : "pull";
+    },
     (next, previous) => {
       if (next !== previous) scheduleOnRN(setHint, next);
     },
   );
+  const updatedLine =
+    updatedAt === null
+      ? t("mobile.email.status.updating")
+      : now - updatedAt < JUST_NOW_MS
+        ? t("mobile.email.status.justNow")
+        : now - updatedAt < HOUR_MS
+          ? t("mobile.email.status.minutesAgo", { minutes: Math.floor((now - updatedAt) / JUST_NOW_MS) })
+          : now - updatedAt < DAY_MS
+            ? t("mobile.email.status.hoursAgo", { hours: Math.floor((now - updatedAt) / HOUR_MS) })
+            : t("mobile.email.status.updated", {
+                time: format.date(new Date(updatedAt), { hour: "2-digit", minute: "2-digit" }),
+              });
   const label =
-    phase === "failed"
+    hint === "failed"
       ? t("mobile.email.page.loadFailed")
-      : phase === "updating"
+      : hint === "updating"
         ? t("mobile.email.status.updating")
         : hint === "release"
           ? t("mobile.email.status.release")
           : hint === "pull"
             ? t("mobile.email.status.pull")
-            : updated;
+            : updatedLine;
   return (
     <Typography.Paragraph
       accessibilityLiveRegion="polite"
-      className={phase === "failed" ? "text-danger-text" : hint === "release" ? "text-accent-text" : "text-muted"}
+      className={hint === "failed" ? "text-danger-text" : hint === "release" ? "text-accent-text" : "text-muted"}
       numberOfLines={1}
       style={typeScale.caption}
     >
@@ -60,6 +95,7 @@ const POCKET = "M0 2L20 15Q21 16 22 15L42 2V24Q42 29 37 29H5Q0 29 0 24Z";
 
 export function EmailRefreshEnvelope({ refresh }: { refresh: EmailRefresh }) {
   const { pull, phase, titleOffset } = refresh;
+  const [outcome, setOutcome] = useState<"updated" | "failed" | null>(null);
   const reduced = useReducedMotion();
   const [accent, paper, success, danger, successInk] = useThemeColor([
     "accent",
@@ -70,14 +106,21 @@ export function EmailRefreshEnvelope({ refresh }: { refresh: EmailRefresh }) {
   ]);
   const wave = useSharedValue(0);
   const result = useSharedValue(0);
-  const done = phase === "updated" || phase === "failed";
+  const done = outcome !== null;
 
-  useEffect(() => {
-    if (phase === "idle" || reduced) wave.set(0);
-    if (reduced || phase !== "updating") return;
-    wave.set(withRepeat(withTiming(2 * Math.PI, { duration: 840, easing: Easing.linear }), -1));
-    return () => cancelAnimation(wave);
-  }, [phase, reduced, wave]);
+  useAnimatedReaction(
+    () => phase.get(),
+    (next, previous) => {
+      if (next === "updating" && !reduced) {
+        wave.set(withRepeat(withTiming(2 * Math.PI, { duration: 840, easing: Easing.linear }), -1));
+      } else {
+        cancelAnimation(wave);
+        if (next === "idle" || reduced) wave.set(0);
+      }
+      if (next === "updated" || next === "failed") scheduleOnRN(setOutcome, next);
+      else if (previous === "updated" || previous === "failed") scheduleOnRN(setOutcome, null);
+    },
+  );
   useEffect(() => {
     result.set(done ? withTiming(1, { duration: reduced ? 0 : 360, easing: Easing.linear }) : 0);
   }, [done, reduced, result]);
@@ -115,7 +158,7 @@ export function EmailRefreshEnvelope({ refresh }: { refresh: EmailRefresh }) {
     opacity: 1 - Math.min(1, result.get() * 1.7),
     transform: [{ scale: 0.5 + result.get() }],
   }));
-  const Mark = phase === "failed" ? X : Check;
+  const Mark = outcome === "failed" ? X : Check;
   return (
     <Animated.View
       pointerEvents="none"
@@ -156,7 +199,7 @@ export function EmailRefreshEnvelope({ refresh }: { refresh: EmailRefresh }) {
           <Path d="M2 26L15 14M40 26L27 14" stroke={paper} opacity={0.65} />
         </Svg>
       </View>
-      {phase === "updated" && !reduced ? (
+      {outcome === "updated" && !reduced ? (
         <Animated.View style={[{ position: "absolute", left: 3, top: -13, zIndex: 4 }, burstStyle]}>
           <Svg width={72} height={64}>
             {Array.from({ length: 8 }, (_, index) => {
@@ -183,13 +226,13 @@ export function EmailRefreshEnvelope({ refresh }: { refresh: EmailRefresh }) {
               bottom: -3,
               width: 20,
               height: 20,
-              backgroundColor: phase === "failed" ? danger : success,
+              backgroundColor: outcome === "failed" ? danger : success,
               zIndex: 4,
             },
             markStyle,
           ]}
         >
-          <Mark size={14} color={phase === "failed" ? paper : successInk} />
+          <Mark size={14} color={outcome === "failed" ? paper : successInk} />
         </Animated.View>
       ) : null}
     </Animated.View>

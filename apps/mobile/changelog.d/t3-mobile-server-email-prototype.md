@@ -13,8 +13,8 @@
 - The mail header now shows Undo when you archive or move mail, add a tag, or change a sender rule.
   You can also use Undo after you scroll down.
 - Pull down at the top of a mailbox to refresh messages and unread counts.
-  An envelope opens as you pull and stays visible while the mailbox updates. If haptics are on,
-  you feel a light tap when the refresh starts.
+  The envelope stays visible while mail updates. With haptics on, you feel small taps as you pull
+  and a strong tap when you can release to refresh. A soft tap tells you when you pull back too far.
 
 ### Fixed
 
