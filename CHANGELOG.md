@@ -19,7 +19,6 @@ All notable changes to OpenBot will be documented here. The project follows
 
 ### Changed
 
-- The NorbiAI review now tells Opus 5.5 to read the callers, states and contracts of each changed unit before it decides. Before, it told the model to use no tools by default, and Opus found 3 of the 20 benchmark bugs. Now it finds 9.
 - Show older routine runs in the chat with the same card as new runs. The card shows the routine
   name, its state and its time. The list of earlier states (Invoked, Started) is removed.
 - A group of routine runs now shows one compact line for each run, with its time. Only a failed run
@@ -29,7 +28,6 @@ All notable changes to OpenBot will be documented here. The project follows
   the page as the backdrop, click "More actions" (…) on the page, then "Use as backdrop". Before, a
   click on a small icon in the corner of the page (also an accidental click, or a click by an agent
   that uses the computer) put the page behind the whole window, and it stayed there after a restart.
-- The NorbiAI review now uses Claude Opus 5.6 at high effort. In the review benchmark it finds 13 of the 20 bugs. Opus 5.5 found 8.
 
 ### Fixed
 
@@ -44,8 +42,6 @@ All notable changes to OpenBot will be documented here. The project follows
   after 20 seconds and tries again in the next session.
 - Sent now shows the recipient's name or email address and picture. It used to show your own.
   For a joined server, update the server to see recipients.
-- The NorbiAI review benchmark now gives each broken case as a small pull request that adds only the code unit with the bug. Before, the whole target file came in as a new file, which is not how a real pull request looks.
-- The fixed case of the NorbiAI review benchmark now contains all files of the real fix. Before, it left out the other files of the fix, so a correct review could block a caller that the fix had updated.
 - Stop now ends a Claude task, side thread or channel turn that stays "working" after Claude closed
   its chat. Before, Stop and closing the task failed with "Unknown Claude thread", and the task's
   queued messages waited until OpenBot restarted. Update the server too, when your agents run on a
@@ -192,7 +188,6 @@ All notable changes to OpenBot will be documented here. The project follows
 - An agent that works on a task from a linked server or an MCP app now gives its answer as text
   when an OpenBot tool is not available there. Before, each such tool said "Invalid tool discovery
   arguments", so the agent thought that the server was broken and stopped with a blocker.
-- The fixed case of the NorbiAI review benchmark now sends the real title and body of the fix pull request, as CI does. Before, it sent only a neutral title, so the review could block a choice that the pull request body explains.
 - Hermes agents no longer lose a Vault, question or approval card after 30 seconds. Hermes stops each
   OpenBot tool call at 30 seconds, so OpenBot now tells the agent after 15 seconds that the card stays
   open, and the agent waits for your answer instead of asking again. An answer after that time comes
