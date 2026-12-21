@@ -144,15 +144,18 @@ export function ServerProviderSignInScreen() {
   useEffect(() => {
     if (codeShown && codeWaits) setSawCodeWait(true);
   }, [codeShown, codeWaits]);
-  useEffect(() => {
-    if (!codeShown || !sawCodeWait || codeWaits || state === "available") return;
+  const endCodeSignIn = useCallback(() => {
     active.current = null;
     setSawCodeWait(false);
     setSignIn(null);
     setCode("");
+  }, []);
+  useEffect(() => {
+    if (!codeShown || !sawCodeWait || codeWaits || state === "available") return;
+    endCodeSignIn();
     setError({ text: sourceText(statusMessage ?? englishSourceText("error.provider.codeLoginNotWaiting")) });
     void haptics.notification("error");
-  }, [codeShown, sawCodeWait, codeWaits, state, statusMessage, sourceText]);
+  }, [codeShown, sawCodeWait, codeWaits, state, statusMessage, sourceText, endCodeSignIn]);
 
   const codeAttempt = useRef<CodeSignInAttempt | null>(null);
   useEffect(() => {
@@ -427,12 +430,7 @@ export function ServerProviderSignInScreen() {
                     await applyStatus(next);
                     return;
                   }
-                  if (ended && mounted.current) {
-                    active.current = null;
-                    setSawCodeWait(false);
-                    setSignIn(null);
-                    setCode("");
-                  }
+                  if (ended && mounted.current) endCodeSignIn();
                   await applyStatus(next);
                   throw cause;
                 }
