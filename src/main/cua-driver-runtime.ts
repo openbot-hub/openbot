@@ -185,6 +185,7 @@ export class CuaDriverRuntime {
   #spawnedAt = 0;
   #lastInputRestartAt: number | null = null;
   #deadRestartGapMs = DEAD_INPUT_RESTART_GAP_MS;
+  #deadRestartGrantWrittenAt = 0;
   #inputRestartTimer: ReturnType<typeof setTimeout> | null = null;
   #readySince: number | null = null;
   #permissionsRead = false;
@@ -632,14 +633,13 @@ export class CuaDriverRuntime {
   #inputAnswered(outcome: CuaInputOutcome): void {
     if (outcome === "worked") {
       this.#inputWorked = true;
-      this.#deadRestartGapMs = DEAD_INPUT_RESTART_GAP_MS;
       return;
     }
     if (!cuaDriverDrivesWayland(this.#options.platform)) return;
     if (outcome === "lost" && this.#inputWorked) {
       this.#inputWorked = false;
       this.#scheduleInputRestart("lost");
-    } else if (outcome === "dead" && this.#deadInputRestartAllowed()) {
+    } else if (outcome === "dead") {
       this.#scheduleInputRestart("dead");
     }
   }
@@ -648,9 +648,13 @@ export class CuaDriverRuntime {
     return this.#options.now?.() ?? Date.now();
   }
 
-  #deadInputRestartAllowed(): boolean {
+  #deadRestartWaits(grantWrittenAt: number): boolean {
+    if (grantWrittenAt > this.#deadRestartGrantWrittenAt) this.#deadRestartGapMs = DEAD_INPUT_RESTART_GAP_MS;
     const last = this.#lastInputRestartAt;
-    return last === null || this.#now() - last >= this.#deadRestartGapMs;
+    if (last !== null && this.#now() - last < this.#deadRestartGapMs) return true;
+    this.#deadRestartGrantWrittenAt = grantWrittenAt;
+    this.#deadRestartGapMs = Math.min(this.#deadRestartGapMs * 2, DEAD_INPUT_RESTART_MAX_GAP_MS);
+    return false;
   }
 
   #scheduleInputRestart(kind: "lost" | "dead"): void {
@@ -670,15 +674,20 @@ export class CuaDriverRuntime {
       .withPermit(
         Effect.gen({ self: this }, function* () {
           if (this.#child !== child || this.#options.quitting?.()) return;
-          if (!(yield* hasPortalInputGrant(grantSince))) {
+          const grantWrittenAt = yield* portalInputGrantWrittenAt();
+          if (grantWrittenAt === null || grantWrittenAt < grantSince) {
             this.#options.onDiagnostic?.(
               "OpenBot: the Computer Use driver has no current Remote Desktop grant, so it keeps running.\n",
             );
             return;
           }
+          if (kind === "dead" && this.#deadRestartWaits(grantWrittenAt)) {
+            this.#options.onDiagnostic?.(
+              "OpenBot: the Computer Use driver restarted recently with no new Remote Desktop grant, so it waits.\n",
+            );
+            return;
+          }
           this.#lastInputRestartAt = this.#now();
-          if (kind === "dead")
-            this.#deadRestartGapMs = Math.min(this.#deadRestartGapMs * 2, DEAD_INPUT_RESTART_MAX_GAP_MS);
           this.#options.onDiagnostic?.(
             "OpenBot: restarting the Computer Use driver to open a new Remote Desktop session.\n",
           );
@@ -791,12 +800,12 @@ function portalInputGrantPath(): string {
   return join(base, ...PORTAL_INPUT_GRANT);
 }
 
-const hasPortalInputGrant = Effect.fn("CuaDriver.portalInputGrant")(function* (writtenSince: number) {
+const portalInputGrantWrittenAt = Effect.fn("CuaDriver.portalInputGrant")(function* () {
   const path = portalInputGrantPath();
   return yield* cuaIO(async () => {
     const [token, info] = await Promise.all([readFile(path, "utf8"), stat(path)]);
-    return token.trim().length > 0 && info.mtimeMs >= writtenSince;
-  }).pipe(Effect.catch(() => Effect.succeed(false)));
+    return token.trim().length > 0 ? info.mtimeMs : null;
+  }).pipe(Effect.catch(() => Effect.succeed(null)));
 });
 
 export function cuaDriverDrivesWayland(platform: NodeJS.Platform): boolean {

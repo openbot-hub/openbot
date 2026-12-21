@@ -11,6 +11,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/computer-use-wayland
 const LOSS_DIAGNOSTIC = "Wayland input of the Computer Use driver stopped";
 const RESTART_DIAGNOSTIC = "restarting the Computer Use driver";
 const NO_GRANT_DIAGNOSTIC = "no current Remote Desktop grant";
+const WAIT_DIAGNOSTIC = "restarted recently with no new Remote Desktop grant";
 const DEAD_TEXT = "libei worker channel closed: sending on a disconnected channel";
 const LOST_TEXT =
   "foreground_timeout: desktop click did not complete within 12s; the X server or the target application may be wedged. Take a screenshot before retrying";
@@ -82,8 +83,9 @@ interface RestartChecks {
   noRestartWithGrantOlderThanDriver?: boolean;
   restartOnDeadWorkerWithSavedGrant?: { oldPid: number; newPid: number };
   noSecondDeadWorkerRestartWithinGap?: boolean;
+  workingElementClickKeepsGap?: boolean;
   deadWorkerGapDoubles?: boolean;
-  workingInputResetsDeadWorkerGap?: boolean;
+  newGrantResetsDeadWorkerGap?: boolean;
   noRestartOnOtherErrors?: boolean;
   restartAfterLostInputInRunSteps?: { oldPid: number; newPid: number };
   oneRestartUntilInputWorksAgain?: boolean;
@@ -235,81 +237,90 @@ async function main(): Promise<void> {
     assert(count(RESTART_DIAGNOSTIC) === 0, "A grant older than the driver restarted it while a dialog can be open.");
     checks.noRestartWithGrantOlderThanDriver = true;
 
-    writeFileSync(join(grantFolder, "portal-accepts"), "");
-    const restartedForDeadWorker = nextMcpChange();
+    const tapAddress = () => runtime.tapAddress();
+    const restartFor = async (request: DriverRequest, restarts: number, oldPid: number): Promise<number> => {
+      const restarted = nextMcpChange();
+      await call(tapAddress(), request);
+      await waitForDiagnostic(RESTART_DIAGNOSTIC, restarts);
+      await restarted;
+      const next = await call(tapAddress(), screenshot("ok"));
+      assert(next.pid !== oldPid, "The driver did not change after a restart.");
+      return next.pid;
+    };
+    const waitFor = async (request: DriverRequest, waits: number, pid: number): Promise<void> => {
+      await call(tapAddress(), request);
+      await waitForDiagnostic(WAIT_DIAGNOSTIC, waits);
+      const same = await call(tapAddress(), screenshot("ok"));
+      assert(same.pid === pid, "The driver changed while a dead worker restart had to wait.");
+    };
+
+    const restartedForDead = nextMcpChange();
     const dead = await call(tap, click("dead"));
     assert(dead.text.includes("libei worker channel closed"), "The dead worker answer did not reach the agent.");
-    assert(losses() === 3, "A dead input worker was not seen.");
     await waitForDiagnostic(RESTART_DIAGNOSTIC, 1);
-    await restartedForDeadWorker;
-    const afterDead = await call(runtime.tapAddress(), screenshot("ok"));
-    assert(afterDead.pid !== before.pid, "A dead input worker with a saved grant did not restart the driver.");
-    checks.restartOnDeadWorkerWithSavedGrant = { oldPid: before.pid, newPid: afterDead.pid };
+    await restartedForDead;
+    const firstDeadPid = (await call(tapAddress(), screenshot("ok"))).pid;
+    assert(firstDeadPid !== before.pid, "A dead input worker with a saved grant did not restart the driver.");
+    checks.restartOnDeadWorkerWithSavedGrant = { oldPid: before.pid, newPid: firstDeadPid };
 
-    await call(runtime.tapAddress(), click("dead"));
-    assert(losses() === 3, "A second dead input worker restarted the driver again within the gap.");
-    const sameAfterSecondDead = await call(runtime.tapAddress(), screenshot("ok"));
-    assert(sameAfterSecondDead.pid === afterDead.pid, "The driver changed again within the gap.");
+    await waitFor(click("dead"), 1, firstDeadPid);
     checks.noSecondDeadWorkerRestartWithinGap = true;
 
+    await call(tapAddress(), elementClick("ok"));
     skew += 61_000;
-    await call(runtime.tapAddress(), click("dead"));
-    assert(losses() === 3, "A dead worker restarted the driver again before the doubled gap.");
-    const restartedAfterGap = nextMcpChange();
+    await waitFor(click("dead"), 2, firstDeadPid);
+    checks.workingElementClickKeepsGap = true;
+
     skew += 60_000;
-    await call(runtime.tapAddress(), click("dead"));
-    assert(losses() === 4, "A dead worker after the doubled gap did not restart the driver.");
-    await waitForDiagnostic(RESTART_DIAGNOSTIC, 2);
-    await restartedAfterGap;
+    const secondDeadPid = await restartFor(click("dead"), 2, firstDeadPid);
     skew += 121_000;
-    await call(runtime.tapAddress(), click("dead"));
-    assert(losses() === 4, "A dead worker restarted the driver before the gap doubled again.");
+    await waitFor(click("dead"), 3, secondDeadPid);
     checks.deadWorkerGapDoubles = true;
 
-    await call(runtime.tapAddress(), elementClick("ok"));
-    const restartedAfterReset = nextMcpChange();
+    writeFileSync(join(grantFolder, "portal-accepts"), "");
+    skew += 120_000;
+    const grantedPid = await restartFor(click("dead"), 3, secondDeadPid);
+    await waitFor(click("dead"), 4, grantedPid);
     skew += 61_000;
-    await call(runtime.tapAddress(), click("dead"));
-    assert(losses() === 5, "A working input did not reset the dead worker gap.");
-    await waitForDiagnostic(RESTART_DIAGNOSTIC, 3);
-    await restartedAfterReset;
-    checks.workingInputResetsDeadWorkerGap = true;
-    const latest = await call(runtime.tapAddress(), screenshot("ok"));
+    const latestPid = await restartFor(click("dead"), 4, grantedPid);
+    checks.newGrantResetsDeadWorkerGap = true;
+    const latest = { pid: latestPid };
 
-    await call(runtime.tapAddress(), click("ok"));
-    const refused = await call(runtime.tapAddress(), click("refused"));
+    await call(tapAddress(), click("ok"));
+    const refused = await call(tapAddress(), click("refused"));
     assert(refused.text.includes("not on this desktop"), "The refused click answer did not reach the agent.");
-    assert(losses() === 5, "A plain refusal restarted the driver.");
+    const lossesBeforeLost = losses();
+    assert(count(RESTART_DIAGNOSTIC) === 4, "A plain refusal restarted the driver.");
     checks.noRestartOnOtherErrors = true;
 
     const restarted = nextMcpChange();
-    const lost = await call(runtime.tapAddress(), clickSteps("lost-steps"));
+    const lost = await call(tapAddress(), clickSteps("lost-steps"));
     assert(lost.text.includes("foreground_timeout"), "The failed run_steps answer did not reach the agent.");
     assert(lost.pid === latest.pid, "The failed answer came from a different driver.");
-    assert(losses() === 6, "A lost Wayland input after a working one did not restart the driver.");
-    await waitForDiagnostic(RESTART_DIAGNOSTIC, 4);
+    assert(losses() === lossesBeforeLost + 1, "A lost Wayland input after a working one was not seen.");
+    await waitForDiagnostic(RESTART_DIAGNOSTIC, 5);
     await restarted;
     assert(runtime.lastState.status === "ready", `The restarted driver is not ready: ${runtime.lastState.status}`);
-    const afterRestart = await call(runtime.tapAddress(), click("ok"));
+    const afterRestart = await call(tapAddress(), click("ok"));
     assert(afterRestart.pid !== latest.pid, "The click after the restart reached the old driver.");
     checks.restartAfterLostInputInRunSteps = { oldPid: latest.pid, newPid: afterRestart.pid };
 
     const restartedAgain = nextMcpChange();
-    await call(runtime.tapAddress(), click("lost"));
-    assert(losses() === 7, "A lost input after a new working input did not restart the driver again.");
-    await waitForDiagnostic(RESTART_DIAGNOSTIC, 5);
+    await call(tapAddress(), click("lost"));
+    assert(losses() === lossesBeforeLost + 2, "A lost input after a new working input was not seen.");
+    await waitForDiagnostic(RESTART_DIAGNOSTIC, 6);
     await restartedAgain;
-    const third = await call(runtime.tapAddress(), screenshot("ok"));
-    await call(runtime.tapAddress(), click("lost"));
-    assert(losses() === 7, "A lost input with no working input since the restart restarted the driver again.");
-    const stillThird = await call(runtime.tapAddress(), screenshot("ok"));
+    const third = await call(tapAddress(), screenshot("ok"));
+    await call(tapAddress(), click("lost"));
+    assert(losses() === lossesBeforeLost + 2, "A lost input with no working input since the restart restarted again.");
+    const stillThird = await call(tapAddress(), screenshot("ok"));
     assert(stillThird.pid === third.pid, "The driver changed with no input that worked since the last restart.");
     checks.oneRestartUntilInputWorksAgain = true;
 
     useWayland(false);
-    await call(runtime.tapAddress(), click("ok"));
-    await call(runtime.tapAddress(), click("lost"));
-    assert(losses() === 7, "A lost input on X11 restarted the driver.");
+    await call(tapAddress(), click("ok"));
+    await call(tapAddress(), click("lost"));
+    assert(losses() === lossesBeforeLost + 2, "A lost input on X11 restarted the driver.");
     checks.noRestartOnX11 = true;
 
     const report = { ok: true, checks, diagnostics };
