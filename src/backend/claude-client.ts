@@ -2482,11 +2482,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (writeAreas) runtime.config.writeAreas = writeAreas;
 
     const requestedModel = getString(params, "model");
-    const modelChanged = Boolean(
-      requestedModel &&
-        requestedModel !== runtime.config.model &&
-        !this.#restrictedModels.get(runtime)?.has(requestedModel),
-    );
+    const knownRestricted = Boolean(requestedModel && this.#restrictedModels.get(runtime)?.has(requestedModel));
+    if (requestedModel && knownRestricted && runtime.config.model)
+      this.#emitModelFollowed(runtime, requestedModel, runtime.config.model);
+    const modelChanged = Boolean(requestedModel && requestedModel !== runtime.config.model && !knownRestricted);
     if (requestedModel && modelChanged) {
       const restricted = yield* providerCall(() => runtime.query.setModel(this.#sdkModel(requestedModel))).pipe(
         Effect.as(false),
@@ -4489,9 +4488,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#reportRestrictedModel(runtime, current, model);
   }
 
+  #emitModelFollowed(runtime: ThreadRuntime, from: string, to: string): void {
+    this.emit("notification", { method: "openbot/model-followed", params: { threadId: runtime.id, from, to } });
+  }
+
   #reportRestrictedModel(runtime: ThreadRuntime, from: string, to: string): void {
     this.#restrictedModels.set(runtime, new Set([...(this.#restrictedModels.get(runtime) ?? []), from]));
-    this.emit("notification", { method: "openbot/model-followed", params: { threadId: runtime.id, from, to } });
+    this.#emitModelFollowed(runtime, from, to);
     this.emit("notification", {
       method: "warning",
       params: {

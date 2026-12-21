@@ -338,6 +338,15 @@ try {
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "E2E-after a switch" }));
   expect("switch to a restricted model", await record("switch", agent.id, "E2E-after a switch", switchMark), true);
 
+  await runCauseEffect(agents.updateAgent({ agentId: agent.id, model: RESTRICTED }));
+  const repickMark = mark();
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "E2E-after a second pick" }));
+  expect(
+    "pick the restricted model again",
+    await record("repick", agent.id, "E2E-after a second pick", repickMark),
+    false,
+  );
+
   listedModels = listedModels.filter(([model]) => model !== ALLOWED);
   await runCauseEffect(agents.stop());
   agents = await startService();
@@ -353,12 +362,8 @@ try {
       model: RESTRICTED,
     }),
   );
-  const unlistedNotice = sourceText("error.agent.claudeModelRestricted", {
-    requested: RESTRICTED,
-    effective: ALLOWED,
-  });
   for (const [label, text, before, notices] of [
-    ["unlisted fallback", "E2E-fallback is not listed", unlistedMark, [unlistedNotice]],
+    ["unlisted fallback", "E2E-fallback is not listed", unlistedMark, [NOTICE]],
     ["unlisted fallback again", "E2E-again on the unlisted fallback", null, []],
   ] as const) {
     const start = before ?? mark();
