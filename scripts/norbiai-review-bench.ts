@@ -243,7 +243,7 @@ function review(pair: ReturnType<typeof prepare>, variant: Variant, index: numbe
     }
     assert(data.status === "pass" || data.status === "fail");
     assert.equal(meta.effort, "high");
-    assert.equal(meta.model, "claude-opus-5-5");
+    assert.equal(meta.model, "claude-opus-5-6");
     assert.equal(data.scope, "full");
     const findings = readObjectArray(data.findings);
     const blockers = findings.filter((item) => item.severity === "blocker");
@@ -312,7 +312,7 @@ function main() {
     runner: version(runner),
     profile: version(profile),
     cases,
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "high",
   };
   const started = new Date().toISOString();
