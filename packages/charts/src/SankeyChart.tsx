@@ -153,7 +153,9 @@ export function SankeyChart(props: SankeyChartProps) {
     const left = roomFor(probe.nodes.filter((node) => column(node) < 0.01));
     const right = roomFor(probe.nodes.filter((node) => column(node) > 0.99));
     const bottom = showLabels() && showValues() ? BOTTOM_ROOM : TOP_ROOM;
-    const layout = runLayout(props.data, nodeWidth, props.nodePadding ?? DEFAULT_NODE_PADDING, align, [
+    const spread = props.spreadLabels === true && showLabels() && showValues();
+    const padding = props.nodePadding ?? (spread ? LABEL_SPACING : DEFAULT_NODE_PADDING);
+    const layout = runLayout(props.data, nodeWidth, padding, align, [
       [left, TOP_ROOM],
       [Math.max(left + nodeWidth, width - right), Math.max(TOP_ROOM + 1, height - bottom)],
     ]);
@@ -208,7 +210,6 @@ export function SankeyChart(props: SankeyChartProps) {
         },
       ];
     });
-    const spread = props.spreadLabels === true && showLabels() && showValues();
     return { nodes: spread ? spreadLabelCenters(nodes, TOP_ROOM, height - bottom) : nodes, links };
   });
 

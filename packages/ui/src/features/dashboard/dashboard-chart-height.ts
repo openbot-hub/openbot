@@ -2,7 +2,7 @@ import type { ChatChartCell, ChatChartSpec } from "@openbot/contracts/chat-chart
 
 const BASE_HEIGHT = 240;
 const MAX_HEIGHT = 960;
-const SANKEY_NODE_HEIGHT = 36;
+const SANKEY_NODE_HEIGHT = 44;
 const SANKEY_MARGINS = 40;
 
 type FlowNode = { depth: number; sources: FlowNode[]; targets: FlowNode[] };
