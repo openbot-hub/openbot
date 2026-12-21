@@ -76,23 +76,6 @@ const IGNORED_FILE =
 const RELEASE_NOTE = /^(apps\/mobile\/)?changelog\.d\/(?!README\.md$)[^/]+\.md$/;
 const TRANSLATION = /^packages\/i18n\/src\/messages\/(?!en\/)[a-z]{2}(-[A-Za-z]+)?\/.+\.ts$/;
 const MESSAGE_LINE = String.raw`^[[:space:]]*"([^"\\]|\\.)*"(:([[:space:]]*"([^"\\]|\\.)*",)?|,)[[:space:]]*$`;
-const HIGH_EFFORT_PATHS = [
-  ".github/workflows/",
-  ".github/norbiai-review-prompt.md",
-  "scripts/norbiai-review.ts",
-  "src/backend/migrations/",
-  "src/backend/openbot-database",
-  "apps/auth-api/migrations/",
-  "apps/auth-api/src/routes/v1/auth/",
-  "packages/contracts/",
-  "packages/team-client/",
-  "src/preload/",
-  "src/main/ipc/",
-  "src/main/team-api/",
-  "src/main/content-security-policy.ts",
-  "src/main/renderer-permissions.ts",
-  "src/main/secret-storage-cipher.ts",
-];
 
 const RESOLUTION_SCHEMA = {
   type: "array",
@@ -306,7 +289,7 @@ function readConfig(): Config {
     eventHeadSha: process.env.EVENT_HEAD_SHA?.trim() ?? "",
     triggerCommentId: DIGITS_ONLY.test(rawTrigger) ? rawTrigger : "",
     fullReview: process.env.FULL_REVIEW === "true",
-    model: process.env.MODEL?.trim() || "gemini-4-neon",
+    model: process.env.MODEL?.trim() || "claude-opus-5-5",
     statusContext: process.env.STATUS_CONTEXT?.trim() || "NorbiAI review",
     timeoutMs: parseMs("REVIEW_TIMEOUT_MS", 900_000),
   };
@@ -803,7 +786,7 @@ async function runAgyReviewer(
   { profile, prompt, receipt }: ReviewRequest,
   repoDir: string,
   config: Config,
-  effort: "medium" | "high",
+  effort: "high",
   gitEnv: { developerDir: string; realGitDir: string },
   seenReads: Set<string>,
 ) {
@@ -1139,12 +1122,8 @@ async function reviewChanges(
 
   const repoDir = realpathSync(process.cwd());
   const gitEnv = resolveGitEnvironment();
-  const high =
-    config.fullReview ||
-    active.some((item) => item.severity === "blocker") ||
-    scope.files.some((file) => HIGH_EFFORT_PATHS.some((path) => file.startsWith(path)));
   const { sections, request } = prepareReview(config, repoDir, gitEnv.gitCmd, pr, scope, history);
-  const effort = high || sections.length > 1 ? "high" : "medium";
+  const effort = "high";
   const usage: { tokens: number | null; toolCalls: number; repeatReads: number | null; completed: number } = {
     tokens: 0,
     toolCalls: 0,
