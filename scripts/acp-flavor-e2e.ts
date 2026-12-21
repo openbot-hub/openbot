@@ -35,6 +35,19 @@ const LOAD_ERRORS = [
 ] as const;
 type LoadError = (typeof LOAD_ERRORS)[number][0];
 
+const BUDGET_NOTICE =
+  "No response was returned because static system messages and tool definitions exceed this model's context budget.";
+const CHECK_NOTICE =
+  "That content did not pass our automated check. Try asking again - a small rephrase usually helps.";
+const NO_WORK_FLAVORS = ["hermes", "copilot", "other-agent"] as const;
+const NO_WORK_CASES = [
+  ["BUDGET", "context_too_long", BUDGET_NOTICE],
+  ["CHECK", "content_blocked", CHECK_NOTICE],
+  ["CHECK_USAGE", "content_blocked", CHECK_NOTICE],
+  ["BUDGET_QUOTED", null, null],
+  ["TEXT_ONLY", null, null],
+] as const;
+
 interface CaseResult {
   command: (typeof COMMANDS)[number];
   loadError: LoadError;
@@ -116,10 +129,11 @@ interface Report {
   cases: CaseResult[];
   hermesEmptyReply: HermesCase[];
   hermesFailures: { flavor: string; reason: string; cause: string | null }[];
+  noWorkNotices: { flavor: string; reply: string; status: string | null; cause: string | null; error: string | null }[];
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-flavor-e2e-"));
-const report: Report = { passed: false, cases: [], hermesEmptyReply: [], hermesFailures: [] };
+const report: Report = { passed: false, cases: [], hermesEmptyReply: [], hermesFailures: [], noWorkNotices: [] };
 const clients: AgentClient[] = [];
 
 try {
@@ -287,6 +301,36 @@ try {
     const lost = await runTurn(hermesClient, threadId, { text: "FAIL:GATEWAY", timeoutMs: 10_000 });
     assert.equal(lost.error, sourceText("error.provider.hermesConnectionLost"));
     assert.equal(cause, "network");
+  }
+
+  for (const flavor of NO_WORK_FLAVORS) {
+    const client = new AcpAgentClient({ executable: hermes, version: "0.23.3", source: "managed" }, 20_000, {
+      provider: "acp",
+      flavor: customAgentFlavor(flavor),
+      argv: ["acp"],
+      env: {},
+      label: "Custom agent",
+      signInMessage: "Sign in to the fake agent.",
+      redactValues: () => ["test-secret-value"],
+    });
+    clients.push(client);
+    client.start();
+    const threadId = await startThread(client, { cwd: workspace });
+    let cause: string | null = null;
+    client.on("notification", (n) => {
+      if (n.method === "error") cause = getString(n.params, "causeCode");
+    });
+    for (const [reply, expectedCause, expectedError] of NO_WORK_CASES) {
+      cause = null;
+      const result = await runTurn(client, threadId, { text: `NOWORK:${reply}`, timeoutMs: 10_000 });
+      report.noWorkNotices.push({ flavor, reply, status: result.status, cause, error: result.error });
+      const name = `custom ${flavor}, ${reply}`;
+      assert.equal(result.status, expectedCause ? "failed" : "completed", `${name}: the turn status.`);
+      assert.equal(cause, expectedCause, `${name}: the failure cause.`);
+      assert.equal(result.error, expectedError, `${name}: the turn error is the provider notice.`);
+      if (expectedCause) assert.equal(result.reply, "", `${name}: the notice is not the agent's reply.`);
+      else assert.ok(result.reply.length > 0, `${name}: the answer stays the agent's reply.`);
+    }
   }
 
   report.passed = true;
