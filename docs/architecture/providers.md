@@ -2060,6 +2060,34 @@ the model gets all tools: about 230 KB of schemas with 142 catalog tools. `bun r
 (`HERMES_REPO`, `HERMES_PYTHON`) gives the tools of the real bridge to the tool search of a Hermes
 checkout and writes `.openbot-build/hermes-catalog-tools-e2e/report.json`.
 
+### DeepSeek Harness
+
+The `dsh` provider starts the DeepSeek Harness CLI that the user installs, with
+`dsh --profile acp`. OpenBot does not download or update it. `resolveDshCli` looks for `dsh` on the
+login-shell `PATH` and in the usual executable folders. On macOS it also looks in
+`/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh` and in `~/Applications`.
+Set `OPENBOT_DSH_PATH` to select an executable. The version comes from `dsh --version`;
+`parseDshVersion` drops the pre-release suffix (`0.3.0-rc.4` is read as `0.3.0`).
+
+The CLI's `acp` profile is a shipped profile. Its first start creates `~/.dsh/profiles/acp` and it
+shares the `~/.dsh` session store and sign-in of the DeepSeek Harness app. ACP `session/new` lists
+the models and their reasoning efforts. The ACP `model` option value is a JSON array such as
+`["deepseek-official","deepseek-v4-flash"]`; the provider therefore sets `encodesModelIds: "whole"`.
+The `reasoning_effort` option is a standard thought-level option. The client sends the model and
+the reasoning effort on `session/set_config_option`.
+
+The provider uses the DeepSeek sign-in that the app already has. It has no sign-in flow of its own:
+`signIn` is `external`, and Connect probes the CLI again. The auth kind is `dsh` and `authState`
+gives an empty email. The descriptor says `concurrentTurns: false` and `steer: "reported"`: a DSH
+session accepts one prompt at a time and does not take a steering message inside a turn. The
+provider does not report usage. `LOCAL_ONLY_PROVIDERS` holds the provider, so a protocol that
+freezes its provider list does not name it; a host that lists it makes it visible from protocol 8.
+
+`DSH_ACP_FLAVOR` adds the DeepSeek Harness error text for a missing session to the generic ACP
+flavor. A confined DSH process can write its own `~/.dsh` state; `dshStatePaths` protects
+`.credentials.yaml` from writes. The provider has no managed download or update, and no OpenBot
+sign-in account of its own. `bun run test:provider-cli-canary` does not cover it.
+
 ### Custom agents
 
 The provider `acp` runs ACP programs that the user saves. The model id names the agent:

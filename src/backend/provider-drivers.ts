@@ -25,6 +25,7 @@ import {
   CURSOR_ACP_FLAVOR,
   customAgentFlavor,
   DEVIN_ACP_FLAVOR,
+  DSH_ACP_FLAVOR,
   HERMES_ACP_FLAVOR,
   KIMI_ACP_FLAVOR,
   KIMI_CLI_ACP_FLAVOR,
@@ -73,6 +74,7 @@ import {
   resolveCopilotCli,
   resolveCursorCli,
   resolveDevinCli,
+  resolveDshCli,
   resolveGrokCli,
   resolveHermesCli,
   resolveKimiCli,
@@ -153,6 +155,7 @@ import {
   customAgentStatePaths,
   devinDataDirectory,
   devinStatePaths,
+  dshStatePaths,
   grokSignInFile,
   hermesHome,
   hermesStatePaths,
@@ -553,6 +556,9 @@ const MISTRAL_SIGN_IN_ON_OTHER_DEVICE_ENV: Readonly<Record<string, string>> = {
 };
 
 const MISTRAL_ARGV: readonly string[] = [];
+
+/** `dsh --profile acp` serves the Agent Client Protocol on stdio. */
+const DSH_ARGV: readonly string[] = ["--profile", "acp"];
 
 export interface ProviderClientContext {
   apiKey(provider: AgentProviderId): string | null;
@@ -1728,6 +1734,47 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "hermes", email: account?.email ?? null }),
+    validateAccount: () => undefined,
+  },
+  {
+    id: "dsh",
+    signIn: { kind: "external" },
+    resolveCli: resolveDshCli,
+    createClient: (cli, timeout, context, confinement) =>
+      new AcpAgentClient(cli, timeout, {
+        launchProcess: context.launchProcess,
+        hostedPlan: context.hostedPlan,
+        promptSuggestions: context.promptSuggestions,
+        provider: "dsh",
+        flavor: DSH_ACP_FLAVOR,
+        argv: DSH_ARGV,
+        env: {},
+        encodesModelIds: "whole",
+        ...(confinement ? { confine: (target) => confineSpawnTarget(target, confinement, dshStatePaths()) } : {}),
+        extraEnv: () => ({ ...context.agentEnvironment?.() }),
+        signInMessage: sourceText("error.provider.dshSignIn"),
+        servesModel: context.servesModel,
+        mcpServers: context.mcpServers,
+        fitImage: context.fitImage,
+        reportMcpDrops: context.reportMcpDrops,
+        mcpToolRuntimes: context.mcpToolRuntimes,
+        mcpEndpoint: context.mcpEndpoint,
+        history: context.history?.("dsh"),
+      }),
+    createProfileClient: (cli, timeout, context) =>
+      new AcpAgentClient(cli, timeout, {
+        launchProcess: context.launchProcess,
+        hostedPlan: context.hostedPlan,
+        provider: "dsh",
+        flavor: DSH_ACP_FLAVOR,
+        argv: DSH_ARGV,
+        profileGeneration: true,
+        env: {},
+        encodesModelIds: "whole",
+        signInMessage: sourceText("error.provider.dshSignIn"),
+        servesModel: context.servesModel,
+      }),
+    authState: (account) => ({ kind: "dsh", email: account?.email ?? null }),
     validateAccount: () => undefined,
   },
   {

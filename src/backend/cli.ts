@@ -72,6 +72,10 @@ export interface HermesCliInfo extends ResolvedCli {
   source?: "system" | "managed";
 }
 
+export interface DshCliInfo extends ResolvedCli {
+  source?: "system" | "managed";
+}
+
 export type AgentCliInfo =
   | CodexCliInfo
   | ClaudeCliInfo
@@ -81,7 +85,8 @@ export type AgentCliInfo =
   | CursorCliInfo
   | ClineCliInfo
   | KimiCliInfo
-  | HermesCliInfo;
+  | HermesCliInfo
+  | DshCliInfo;
 
 export class CodexCliError extends Error {
   constructor(
@@ -898,6 +903,7 @@ export const resolveMuseCli = (input?: CliResolveInput) => resolveNativeCli("mus
 export const resolveDevinCli = (input?: CliResolveInput) => resolveNativeCli("devin", input);
 export const resolveCopilotCli = (input?: CliResolveInput) => resolveNativeCli("copilot", input);
 export const resolveMistralCli = (input?: CliResolveInput) => resolveNativeCli("mistral", input);
+export const resolveDshCli = (input?: CliResolveInput) => resolveNativeCli("dsh", input);
 
 function parsePiVersion(output: string): string {
   const match = output.trim().match(/(?:^|\s)v?(\d+\.\d+\.\d+)(?:[-+][\w.-]+)?(?:\s|$)/u);
@@ -939,6 +945,17 @@ function parseMistralVersion(output: string): string {
   return match[1] ?? match[0];
 }
 
+/** DeepSeek Harness prints its package version, for example `0.3.0-rc.4`. */
+export function parseDshVersion(output: string): string {
+  const match = output.match(/\b(\d+\.\d+\.\d+)(?:-rc\.\d+)?\b/u);
+  if (!match?.[1])
+    throw new CodexCliError(
+      sourceText("error.provider.nativeVersionUnreadable", { provider: "DeepSeek Harness" }),
+      "invalid",
+    );
+  return match[1];
+}
+
 export const COPILOT_ENV: Readonly<Record<string, string>> = { COPILOT_AUTO_UPDATE: "false" };
 
 export const ANTIGRAVITY_UPDATE_ENV: Readonly<Record<string, string>> = { AGY_CLI_DISABLE_AUTO_UPDATE: "true" };
@@ -948,7 +965,7 @@ const VERSION_READ_ENV: Partial<Record<AgentProviderId, Readonly<Record<string, 
   antigravity: ANTIGRAVITY_UPDATE_ENV,
 };
 
-type NativeCliProvider = "pi" | "muse" | "devin" | "copilot" | "mistral" | "antigravity";
+type NativeCliProvider = "pi" | "muse" | "devin" | "copilot" | "mistral" | "antigravity" | "dsh";
 
 export const NATIVE_VERSION_PARSERS: Readonly<Record<NativeCliProvider, (output: string) => string>> = {
   pi: parsePiVersion,
@@ -957,6 +974,7 @@ export const NATIVE_VERSION_PARSERS: Readonly<Record<NativeCliProvider, (output:
   copilot: parseCopilotVersion,
   mistral: parseMistralVersion,
   antigravity: parseAntigravityVersion,
+  dsh: parseDshVersion,
 };
 
 export function resolveInstalledFirst<Cli extends AgentCliInfo, E>(
@@ -1522,6 +1540,22 @@ function posixFallbackPaths(
   if (command === "opencode") paths.push(posix.join(userHome, ".opencode", "bin", "opencode"));
   if (command === "grok") paths.push(posix.join(userHome, ".grok", "bin", "grok"));
   if (command === "kimi") paths.push(posix.join(userHome, ".kimi-code", "bin", "kimi"));
+  if (command === "dsh" && platform === "darwin") {
+    paths.push(
+      "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh",
+      posix.join(
+        userHome,
+        "Applications",
+        "DeepSeek Harness.app",
+        "Contents",
+        "Resources",
+        "runtime",
+        "cli",
+        "bin",
+        "dsh",
+      ),
+    );
+  }
   paths.push(
     posix.join(userHome, ".npm-global", "bin", command),
     posix.join(userHome, ".volta", "bin", command),

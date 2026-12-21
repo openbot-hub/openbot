@@ -341,6 +341,20 @@ export function customAgentStatePaths(): ProviderStatePaths {
   return { writable: [], protected: [] };
 }
 
+/** The DeepSeek Harness home: `$DSH_HOME`, or `~/.dsh`. */
+export function dshHomeDirectory(env: NodeJS.ProcessEnv = process.env, home = homedir()): string {
+  return env.DSH_HOME?.trim() || join(home, ".dsh");
+}
+
+/**
+ * DeepSeek Harness writes its ACP profile, session logs, projections and attachments in its home.
+ * The confined process can write that home. The saved DeepSeek credentials stay read-only.
+ */
+export function dshStatePaths(env: NodeJS.ProcessEnv = process.env, home = homedir()): ProviderStatePaths {
+  const root = dshHomeDirectory(env, home);
+  return { writable: [root], protected: [join(root, ".credentials.yaml")] };
+}
+
 export function piAgentDirectory(env: NodeJS.ProcessEnv = process.env, home = homedir()): string {
   return env.PI_CODING_AGENT_DIR?.trim() || join(home, ".pi", "agent");
 }

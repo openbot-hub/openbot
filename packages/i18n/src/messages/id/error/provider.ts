@@ -455,6 +455,7 @@ export const messages = {
   "error.provider.copilotSignIn":
     "Masuk dengan GitHub atau atur COPILOT_GITHUB_TOKEN untuk menggunakan GitHub Copilot.",
   "error.provider.mistralSignIn": "Masuk dengan Mistral atau atur MISTRAL_API_KEY untuk menggunakan Mistral.",
+  "error.provider.dshSignIn": "Masuk dengan DeepSeek di aplikasi DeepSeek Harness, lalu coba lagi.",
   "error.provider.hermesMissing": "Hermes Agent belum terinstal. Instal, lalu coba lagi.",
   "error.provider.hermesNotStarted": "Hermes Agent gagal dimulai. Jalankan `hermes --version` di terminal.",
   "error.provider.hermesVersionUnreadable": "Gagal membaca versi Hermes Agent.",

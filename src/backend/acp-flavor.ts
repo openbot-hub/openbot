@@ -771,6 +771,24 @@ const CUSTOM_ACP_FLAVOR: AcpFlavor = {
   failureCause: customFailureCause,
 };
 
+/**
+ * DeepSeek Harness (`dsh --profile acp`) uses the standard ACP session surface. It reports
+ * `invalidParams` for an unknown session in `session/resume`.
+ */
+function dshSessionNotFound(error: RequestError, sessionId: string): boolean | null {
+  return (
+    error.code === -32602 &&
+    (error.message === `session is not resumable: ${sessionId}` ||
+      error.message.includes(`session is not resumable: ${sessionId}`))
+  );
+}
+
+export const DSH_ACP_FLAVOR: AcpFlavor = {
+  ...CUSTOM_ACP_FLAVOR,
+  sessionNotFound: (error, sessionId) =>
+    dshSessionNotFound(error, sessionId) ?? CUSTOM_ACP_FLAVOR.sessionNotFound?.(error, sessionId) ?? null,
+};
+
 function antigravityUsageWithCachedInput({ usage }: PromptResponse): DynamicRecord | null {
   if (!usage) return null;
   return {

@@ -53,6 +53,7 @@ export const messages = {
   "onboarding.provider.hermesNous": "แพ็กเกจ Nous Portal หรือการตั้งค่า Hermes ของคุณ",
   "onboarding.provider.inceptionKey": "โมเดล Mercury ด้วยคีย์ API ของ Inception",
   "onboarding.provider.deepseekKey": "โมเดล DeepSeek ด้วยคีย์ API ของ DeepSeek",
+  "onboarding.provider.deepseekHarness": "DeepSeek Harness บนคอมพิวเตอร์นี้",
   "onboarding.provider.openrouterKey": "หลายโมเดลด้วยคีย์ API ของ OpenRouter",
   "onboarding.provider.tryFree": "ลองใช้ฟรี",
   "onboarding.provider.noSignIn": "ไม่ต้องลงชื่อเข้าใช้",

@@ -38,7 +38,8 @@
   plus [Grok CLI](https://docs.x.ai/build/overview), OpenCode, Gemini, [Cursor CLI](https://cursor.com/cli),
   [Cline CLI](https://cline.bot/cli), [Kimi Code CLI](https://github.com/MoonshotAI/kimi-code),
   [Devin CLI](https://cli.devin.ai), [GitHub Copilot CLI](https://github.com/github/copilot-cli),
-  [Mistral Vibe](https://github.com/mistralai/mistral-vibe), and [Hermes Agent](https://hermes-agent.nousresearch.com) through ACP.
+  [Mistral Vibe](https://github.com/mistralai/mistral-vibe), [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness),
+  and [Hermes Agent](https://hermes-agent.nousresearch.com) through ACP.
 - Custom OpenAI-compatible endpoints and custom ACP agents, with detection of local model servers (Ollama, LM Studio) and installed agents.
 - Per-agent context monitoring with automatic compaction before long threads exhaust the model window.
 - FIFO message queues with pause, resume, cancellation, and crash-safe persistence.
@@ -71,6 +72,7 @@
 OpenBot is local-first, not offline-only. Codex connects to OpenAI, Claude connects to Anthropic,
 Grok connects to xAI, Gemini connects to Google, Cursor connects to Cursor, Cline connects to Cline,
 Kimi connects to Moonshot AI, Devin connects to Cognition, GitHub Copilot connects to GitHub, Mistral connects to Mistral AI, Hermes connects to Nous Portal and to the providers you set up in Hermes,
+DeepSeek Harness connects to DeepSeek,
 visited pages use the network, and installed plugins may connect to their own services.
 
 ## Install
@@ -325,6 +327,15 @@ starts it with `hermes acp`. Sign in runs `hermes auth add nous` for a Nous Port
 that Hermes is signed in to. Hermes reads `AGENTS.md` only in a workspace with no `.hermes.md`, and
 `.agents/skills` only in a git project that `skills.trusted_project_dirs` in `config.yaml` names.
 Team members see the host's Hermes agents when their app uses Team API protocol 8 or newer.
+
+DeepSeek Harness uses the `dsh` command of the DeepSeek Harness app that you install yourself (or a
+`dsh` on your `PATH`). OpenBot does not download or update it. OpenBot starts it with
+`dsh --profile acp` and signs in with the DeepSeek account or API key that the app already uses.
+The model menu shows the models and reasoning efforts of that account. On macOS, OpenBot also finds
+the command inside `/Applications/DeepSeek Harness.app`; set `OPENBOT_DSH_PATH` to select another
+executable. DeepSeek Harness keeps its sessions and history in `~/.dsh`, the same store that the
+app uses. DeepSeek Harness agents run on this computer. Team members see them when their app
+supports the provider.
 
 On Windows, install the native CLI and make sure `codex`, `claude`, or `grok` is available in PowerShell.
 Claude Code also requires Git for Windows. Then authenticate the installed CLI and restart OpenBot.

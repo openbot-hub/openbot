@@ -91,6 +91,7 @@ export type ProviderLogoVariant =
   | "muse"
   | "inception"
   | "deepseek"
+  | "dsh"
   | "openrouter"
   | "hermes"
   | "sunra"
@@ -139,6 +140,7 @@ export function providerLogoShape(provider: ProviderLogoVariant): ProviderLogoSh
     case "mistral":
       return { viewBox: GRID_24, paths: [{ d: MISTRAL_PATH }] };
     case "deepseek":
+    case "dsh":
       return { viewBox: GRID_24, paths: [{ d: DEEPSEEK_PATH, evenOdd: true }] };
     case "openrouter":
       return { viewBox: GRID_24, paths: [{ d: OPENROUTER_PATH }] };

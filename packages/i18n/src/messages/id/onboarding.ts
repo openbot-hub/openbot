@@ -56,6 +56,7 @@ export const messages = {
   "onboarding.provider.hermesNous": "Paket Nous Portal atau konfigurasi Hermes Anda",
   "onboarding.provider.inceptionKey": "Model Mercury dengan kunci API Inception",
   "onboarding.provider.deepseekKey": "Model DeepSeek dengan kunci API DeepSeek",
+  "onboarding.provider.deepseekHarness": "DeepSeek Harness di komputer ini",
   "onboarding.provider.openrouterKey": "Beragam model dengan kunci API OpenRouter",
   "onboarding.provider.tryFree": "Coba gratis",
   "onboarding.provider.noSignIn": "Tidak perlu masuk",

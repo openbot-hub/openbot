@@ -46,6 +46,7 @@ const NOT_COVERED: Readonly<Record<string, string>> = {
   devin: "Needs a Devin account.",
   copilot: "Needs a GitHub account with a Copilot plan.",
   mistral: "Needs a Mistral account or API key.",
+  dsh: "Needs the DeepSeek Harness app and a DeepSeek account.",
 };
 
 interface CanaryResult {
