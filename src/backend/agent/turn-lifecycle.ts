@@ -22,6 +22,7 @@ import {
   conversationSubagentsText,
   isAgentAnswer,
   isAgentContextCategories,
+  isAgentModel,
   isTurnRetryWait,
   latestTurnAnswer,
   NO_ANSWER_NOTICE_ITEM_TYPE,
@@ -369,6 +370,7 @@ export interface TurnHooks {
   routineRunEndedQuiet?(turnId: string): void;
   emitToolUsage(usage: ToolUsageSignal): void;
   turnModel(agentId: string, turnId: string): string | null;
+  followProviderModel(agentId: string, from: string, to: string): void;
   turnAccount(agentId: string, turnId: string): RunAccount | undefined;
   mayFailOver(agentId: string): boolean;
   backupReadyAt(agentId: string): number | null;
@@ -2586,6 +2588,14 @@ export class TurnLifecycle {
         this.#compaction.observeCompaction(threadId, status, "none");
         if (status === "completed" && getString(params, "compactionId"))
           this.#countHandoffCompaction(agentId, threadId, source);
+        return;
+      }
+      case "openbot/model-followed": {
+        const from = getString(params, "from");
+        const to = getString(params, "to");
+        if (!threadId || !agentId || !from || !to || !isAgentModel(to)) return;
+        if (this.#conversation.loadedClientFor(threadId) !== source) return;
+        this.#hooks.followProviderModel(agentId, from, to);
         return;
       }
       case "openbot/prompt-suggestion": {
