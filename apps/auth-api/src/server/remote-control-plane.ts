@@ -662,10 +662,15 @@ function listedHostDatabases(
 ): EntitlementDatabases {
   return {
     database: readsFrom(dependencies.database, reads),
-    hosts: dependencies.hostTruthDatabase
-      ? primaryD1(dependencies.hostTruthDatabase)
-      : readsFrom(dependencies.hosts, reads),
+    hosts: readsFrom(dependencies.hostTruthDatabase ?? dependencies.hosts, reads),
   };
+}
+
+function listedHostsShowClientWrites(dependencies: {
+  readonly hostTruthDatabase: D1Database | null;
+  readonly database: D1Database;
+}): boolean {
+  return replicaShowsClientWrites(dependencies.hostTruthDatabase ?? dependencies.database);
 }
 
 function readsFrom(database: D1Database, reads: RemoteReads): D1Database {
@@ -2721,7 +2726,7 @@ export class RemoteControlPlane {
       const dependencies = yield* RemoteDependencies;
       const replica = yield* memberHostRows(listedHostDatabases(dependencies, "replica"), userId);
       const rows =
-        replica.length > 0 || dependencies.hostTruthDatabase || replicaShowsClientWrites(dependencies.database)
+        replica.length > 0 || listedHostsShowClientWrites(dependencies)
           ? replica
           : yield* memberHostRows(listedHostDatabases(dependencies, "primary"), userId);
       return listedHosts(rows, dependencies.now());
@@ -2740,7 +2745,7 @@ export class RemoteControlPlane {
         now,
       );
       const hosts =
-        replica.hosts.length > 0 || dependencies.hostTruthDatabase || replicaShowsClientWrites(dependencies.database)
+        replica.hosts.length > 0 || listedHostsShowClientWrites(dependencies)
           ? yield* withHostListings(replicaD1(dependencies.database), replica.hosts)
           : yield* memberHostRows(listedHostDatabases(dependencies, "primary"), user.id);
       return {
