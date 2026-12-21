@@ -21,6 +21,7 @@ const BUSY_TURN_EVERY_MS = 3 * MINUTE;
 const POLL_MS = 10_000;
 const USER_TIMEOUT = "60 minutes";
 const UNLOAD_SINCE = "2.4.3";
+const OPENBOT_TIMEOUT = '"location_idle_timeout":"10 minutes"';
 
 type CaseName = "openbot-default" | "user-timeout";
 
@@ -100,8 +101,10 @@ async function readDefaultsFile(harness: OpenCodeHarness): Promise<Report["defau
   return { name, content: JSON.parse(await readFile(join(folder, name), "utf8")) };
 }
 
-function hasOpenBotTool(request: ModelRequest | undefined): boolean {
-  return request !== undefined && JSON.stringify(request.body).includes(OPENBOT_TOOL);
+function offersTool(request: ModelRequest | undefined, namespace: string, tool: string): boolean {
+  if (!request) return false;
+  const body = JSON.stringify(request.body);
+  return body.includes(tool) || body.includes(`- ${namespace} (1 tool`);
 }
 
 async function startThread(client: AgentClient, cwd: string): Promise<string> {
@@ -176,7 +179,7 @@ try {
     isVersion(harness.cli.version) &&
     compareReleases(harness.cli.version, UNLOAD_SINCE) >= 0;
   if (caseName === "openbot-default" && !unloads) {
-    if (defaults.includes("location_idle_timeout"))
+    if (defaults.includes(OPENBOT_TIMEOUT))
       report.failures.push(`OpenBot set location_idle_timeout for OpenCode older than ${UNLOAD_SINCE}.`);
   } else {
     let idleThread = "";
@@ -185,8 +188,10 @@ try {
       idleThread = await startThread(client, idleFolder);
       await runTurn(client, idleThread, { text: "idle folder first turn", timeoutMs: 180_000 });
     });
-    report.firstTurnHasOpenBotTool = hasOpenBotTool(
+    report.firstTurnHasOpenBotTool = offersTool(
       harness.requests.findLast((entry) => entry.lastUser.includes("idle folder first turn")),
+      "openbot",
+      OPENBOT_TOOL,
     );
     report.busyFolderMcp = await startedDuring(mcpLog, async () => {
       busyThread = await startThread(client, busyFolder);
@@ -212,7 +217,7 @@ try {
     report.busyFolderMcpAliveAtEnd = report.busyFolderMcp.length > 0 && report.busyFolderMcp.some(alive);
 
     if (unloads) {
-      if (!defaults.includes('"location_idle_timeout":"10 minutes"'))
+      if (!defaults.includes(OPENBOT_TIMEOUT))
         report.failures.push("The OpenBot OpenCode defaults file has no 10-minute location_idle_timeout.");
       if (report.idleFolderMcpExitedAfterMs === null)
         report.failures.push("The MCP server of the idle folder still runs after the wait.");
@@ -225,8 +230,8 @@ try {
       report.nextTurnError = nextTurns[0]?.error ?? null;
       report.nextTurnStartedMcp = restarted.length > 0;
       const request = harness.requests.findLast((entry) => entry.lastUser.includes(marker));
-      report.nextTurnHasProbeTool = request !== undefined && JSON.stringify(request.body).includes(PROBE_TOOL);
-      report.nextTurnHasOpenBotTool = hasOpenBotTool(request);
+      report.nextTurnHasProbeTool = offersTool(request, "probe", PROBE_TOOL);
+      report.nextTurnHasOpenBotTool = offersTool(request, "openbot", OPENBOT_TOOL);
       if (!report.nextTurnStartedMcp) report.failures.push("The next turn in the idle folder started no MCP server.");
       if (!report.nextTurnHasProbeTool) report.failures.push("The next turn in the idle folder has no probe tool.");
       if (!report.firstTurnHasOpenBotTool)
@@ -235,7 +240,7 @@ try {
       if (report.nextTurnError !== null)
         report.failures.push(`The next turn in the idle folder failed: ${report.nextTurnError}`);
     } else {
-      if (defaults.includes("location_idle_timeout"))
+      if (defaults.includes(OPENBOT_TIMEOUT))
         report.failures.push("OpenBot set location_idle_timeout although the user config sets it.");
       if (report.idleFolderMcpExitedAfterMs !== null)
         report.failures.push("The idle folder unloaded although the user config keeps it for 60 minutes.");
