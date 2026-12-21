@@ -190,6 +190,18 @@ const cases: { name: string; steps: Step[]; expected: string | null }[] = [
     ],
     expected: STEER_TEXT,
   },
+  {
+    name: "second card after an answered card and a message during the turn keeps the new text",
+    steps: [
+      { kind: "user", id: "user-1", minute: 0, text: "Write a reply." },
+      { kind: "text", id: "1", minute: 1, text: OLD_TEXT },
+      { kind: "card", id: "a", minute: 2, label: "we lived a lot", answered: true },
+      { kind: "text", id: "2", minute: 3, text: NEW_TEXT },
+      { kind: "user", id: "user-2", minute: 4, text: "Make it short." },
+      { kind: "card", id: "b", minute: 5, label: "I saw it", answered: false },
+    ],
+    expected: NEW_TEXT,
+  },
 ];
 
 const results = cases.map((item) => {

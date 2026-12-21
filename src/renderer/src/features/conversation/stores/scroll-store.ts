@@ -684,10 +684,18 @@ export function withQuestionContext(
   const turnText = narration(waitingThinking);
   const since = questionContextStart(messages, waitingTurnId);
   const recent = turnText.filter((row) => !since || !row.createdAt || row.createdAt > since);
-  const answeredInTurn = messages.some(
+  const answered = messages.filter(
     (message) => message.turnId === waitingTurnId && Boolean(message.questionPrompt?.resolution),
   );
-  const fallback = answeredInTurn ? [] : turnText.slice(-1);
+  const answeredAt = answered.reduce<string | undefined>(
+    (latest, message) => (message.createdAt && (!latest || message.createdAt > latest) ? message.createdAt : latest),
+    undefined,
+  );
+  const afterAnswer =
+    answered.length > 0
+      ? turnText.filter((row) => answeredAt && row.createdAt && row.createdAt > answeredAt)
+      : turnText;
+  const fallback = afterAnswer.slice(-1);
   const context = (recent.length > 0 ? recent : fallback).filter(
     (row, index, all) => !placed.has(row.id) && (index === all.length - 1 || !row.streaming),
   );
