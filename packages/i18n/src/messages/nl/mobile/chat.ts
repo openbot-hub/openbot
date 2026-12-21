@@ -512,6 +512,7 @@ export const messages = {
   "mobile.chat.outbox.sendsWhenOnline": "Wordt verstuurd als de server online is",
   "mobile.chat.outbox.waiting": "Wacht op versturen",
   "mobile.chat.outbox.waitingForFailed": "Wacht op het niet-verstuurde bericht",
+  "mobile.chat.outbox.retryHeld": "Het niet-verstuurde bericht opnieuw proberen",
   "mobile.chat.outbox.failed": "Niet verstuurd",
   "mobile.chat.outbox.cancelSend": "Niet versturen",
   "mobile.chat.outbox.menuHint": "Toont de opties voor dit bericht.",
@@ -756,6 +757,8 @@ export const messages = {
     "Deze agent slaat gegevens op in Gezondheid zonder te vragen terwijl je de app gebruikt.",
   "mobile.chat.healthRequest.askEveryTime": "Elke keer vragen",
   "mobile.chat.healthRequest.reading": "Gezondheid lezen…",
+  "mobile.chat.healthRequest.loading": "Gezondheid-verzoek laden…",
+  "mobile.chat.healthRequest.notLoaded": "Het Gezondheid-verzoek is niet geladen. Probeer het opnieuw.",
   "mobile.chat.healthRequest.saving": "Opslaan in Gezondheid…",
   "mobile.chat.healthRequest.readPrivate":
     "Je telefoon telt deze gegevens op en stuurt het resultaat één keer naar deze agent.",

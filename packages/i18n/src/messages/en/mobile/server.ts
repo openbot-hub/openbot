@@ -1890,6 +1890,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.mcp.gone": "This MCP server is no longer on this server.",
   "mobile.server.mcp.addTitle": "Add MCP server",
   "mobile.server.mcp.addConfirm": "Add",
+  "mobile.server.mcp.fromLink":
+    "These values come from an external link. Check the name and the address before you add the server.",
   "mobile.server.mcp.name": "Name",
   "mobile.server.mcp.namePlaceholder": "MCP server name",
   "mobile.server.mcp.nameReserved": "OpenBot already uses the name {name}.",

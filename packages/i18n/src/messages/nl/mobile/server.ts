@@ -1465,6 +1465,8 @@ export const messages = {
   "mobile.server.mcp.gone": "Deze MCP-server staat niet meer op deze server.",
   "mobile.server.mcp.addTitle": "MCP-server toevoegen",
   "mobile.server.mcp.addConfirm": "Toevoegen",
+  "mobile.server.mcp.fromLink":
+    "Deze waarden komen uit een externe link. Controleer de naam en het adres voordat je de server toevoegt.",
   "mobile.server.mcp.name": "Naam",
   "mobile.server.mcp.namePlaceholder": "Naam van MCP-server",
   "mobile.server.mcp.nameReserved": "OpenBot gebruikt de naam {name} al.",
