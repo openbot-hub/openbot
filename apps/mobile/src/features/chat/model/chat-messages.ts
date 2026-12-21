@@ -1647,7 +1647,7 @@ function turnFailureDetail(
   };
 }
 
-function stoppedReplyFailed(message: Extract<ChatMessage, { kind: "message" }>): boolean {
+export function stoppedReplyFailed(message: ChatBubbleMessage): boolean {
   return message.status === "failed" && !message.imageGeneration && !message.videoGeneration;
 }
 

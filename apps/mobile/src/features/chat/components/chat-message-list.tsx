@@ -114,6 +114,7 @@ import {
   chatRowIndex,
   firstChatRowOf,
   indexChatMessages,
+  stoppedReplyFailed,
 } from "@/features/chat/model/chat-messages";
 import type { TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { ChatCustomWidgetCard } from "@/features/custom-widgets/components/chat-custom-widget-card";
@@ -1614,8 +1615,7 @@ function messageCopyText(message: ChatBubbleMessage): string {
 }
 
 function replyStopped(message: ChatBubbleMessage): boolean {
-  if (message.status === "interrupted") return true;
-  return message.status === "failed" && !message.imageGeneration && !message.videoGeneration;
+  return message.status === "interrupted" || stoppedReplyFailed(message);
 }
 
 function offersKeepWorking(message: ChatMessage): boolean {
