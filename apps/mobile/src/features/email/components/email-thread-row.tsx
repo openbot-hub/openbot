@@ -80,7 +80,8 @@ function EmailThreadRowContent({
     "muted",
   ]);
   const [control, warning, sheet] = useCSSVariable(["--openbot-bg-control", "--openbot-warning", "--openbot-bg-sheet"]);
-  const name = senderName(item.from);
+  const person = item.sentRecipient ?? item.from;
+  const name = senderName(person);
   const time = emailRowTime(item.at, format);
   const archive = (withHaptic: boolean) => {
     if (withHaptic) void haptics.impact("light");
@@ -150,7 +151,7 @@ function EmailThreadRowContent({
         {item.starred ? <Star size={12} color={String(warning)} fill={String(warning)} /> : null}
       </View>
       <View className="me-3 ms-0.5" style={{ paddingTop: PICTURE_TOP }}>
-        <SenderPicture person={item.from} pictures={pictures(item.from.address)} size={PICTURE_SIZE} />
+        <SenderPicture person={person} pictures={pictures(person.address)} size={PICTURE_SIZE} />
       </View>
       <View
         className="min-w-0 flex-1 gap-0.5"

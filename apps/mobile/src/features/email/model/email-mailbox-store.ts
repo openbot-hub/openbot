@@ -332,6 +332,8 @@ function sameItem(left: EmailListItem, right: EmailListItem): boolean {
     left.attachments === right.attachments &&
     left.tagIds.join("\u001f") === right.tagIds.join("\u001f") &&
     refsId(left.refs) === refsId(right.refs) &&
+    left.sentRecipient?.address === right.sentRecipient?.address &&
+    left.sentRecipient?.name === right.sentRecipient?.name &&
     left.from.address === right.from.address &&
     left.from.name === right.from.name
   );

@@ -266,6 +266,29 @@ await step("INBOX lists newest first, groups threads, and pages with before", as
   return `${inbox.messages.length} messages, ${threads.length} threads, ${senders.size} senders, page before ${middle}: ${older.messages.length}`;
 });
 
+await step("Sent lists the recipient and keeps the original sender", async () => {
+  const alias = "office@northwind.test";
+  const message = await Effect.runPromise(
+    composeMessage(
+      account,
+      { from: USER, to: [alias, "guest@example.test"], cc: [], subject: "Guest list", text: "Welcome." },
+      null,
+      [],
+      noTemplatePictures,
+    ),
+  );
+  await Effect.runPromise(appendSent(session, "Sent", message.ownCopy));
+  const sent = await list(session, "Sent");
+  const summaries = summarizeThreads(ACCOUNT_ID, "Sent", { ...own, aliases: [alias] }, sent.messages, [], "Sent");
+  assert.equal(requireThread(summaries, "Guest list").sentRecipient?.address, "guest@example.test");
+  const proposal = requireThread(summaries, "Proposal for Nordpaper");
+  assert.equal(proposal.from.address, USER);
+  assert.deepEqual(proposal.sentRecipient, { name: "Sofia Lindqvist", address: "sofia@nordpaper.test" });
+  assert.equal(requireThread(summaries, "Re: Q1 campaign brief").sentRecipient?.address, "jonas@fieldnotes.test");
+  assert.equal(requireThread(threads, "Q1 campaign brief").sentRecipient, undefined);
+  return `${summaries.length} Sent threads`;
+});
+
 await step("search by subject, sender, body, unread, starred and keyword", async () => {
   const bySubject = await list(session, "INBOX", { query: "INV-2026-114" });
   assert.deepEqual(
@@ -486,6 +509,9 @@ await step("send to self over SMTP, save in Sent, and receive it in INBOX", asyn
   assert.ok(inboxUid !== null, "the message is in INBOX");
   assert.ok(sentUid !== null, "the message is in Sent");
   assert.equal((await folderState("Sent")).messages, sentBefore + 1);
+  const sent = await list(session, "Sent");
+  const summaries = summarizeThreads(ACCOUNT_ID, "Sent", own, sent.messages, [], "Sent");
+  assert.equal(requireThread(summaries, subject).sentRecipient?.address, USER);
   const delivery = (await serverState()).smtpDeliveries.at(-1);
   assert.deepEqual(delivery?.recipients, [USER]);
   assert.equal(delivery?.deliveredToInbox, true);

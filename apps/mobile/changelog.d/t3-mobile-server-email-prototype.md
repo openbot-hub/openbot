@@ -18,6 +18,8 @@
 
 ### Fixed
 
+- Sent now shows the recipient's name or email address and picture. It used to show your own.
+  Update the server to see recipients.
 - On Android, screen readers no longer find an extra unnamed button when you open a menu.
 - The mail title moves smoothly when a status and Undo appear or disappear. The update time stays
   clear at the top of the list. The header blurs the messages as you scroll.
