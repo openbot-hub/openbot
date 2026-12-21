@@ -545,6 +545,7 @@ export const messages = {
   "mobile.chat.outbox.sendsWhenOnline": "サーバーがオンラインになると送信されます",
   "mobile.chat.outbox.waiting": "送信を待っています",
   "mobile.chat.outbox.waitingForFailed": "送信されなかったメッセージを待っています",
+  "mobile.chat.outbox.retryHeld": "送信されなかったメッセージを再試行",
   "mobile.chat.outbox.failed": "未送信",
   "mobile.chat.outbox.cancelSend": "送信しない",
   "mobile.chat.outbox.menuHint": "このメッセージのオプションを表示します。",

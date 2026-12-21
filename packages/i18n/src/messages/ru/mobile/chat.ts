@@ -643,6 +643,7 @@ export const messages = {
   "mobile.chat.outbox.sendsWhenOnline": "Отправится, когда сервер будет в сети",
   "mobile.chat.outbox.waiting": "Ожидает отправки",
   "mobile.chat.outbox.waitingForFailed": "Ожидает неотправленное сообщение",
+  "mobile.chat.outbox.retryHeld": "Повторить отправку неотправленного сообщения",
   "mobile.chat.outbox.failed": "Не отправлено",
   "mobile.chat.outbox.cancelSend": "Не отправлять",
   "mobile.chat.outbox.menuHint": "Показывает действия для этого сообщения.",

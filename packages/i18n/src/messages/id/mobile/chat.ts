@@ -567,6 +567,7 @@ export const messages = {
   "mobile.chat.outbox.sendsWhenOnline": "Dikirim saat server online",
   "mobile.chat.outbox.waiting": "Menunggu untuk dikirim",
   "mobile.chat.outbox.waitingForFailed": "Menunggu pesan yang tidak terkirim",
+  "mobile.chat.outbox.retryHeld": "Coba kirim ulang pesan yang tidak terkirim",
   "mobile.chat.outbox.failed": "Tidak terkirim",
   "mobile.chat.outbox.cancelSend": "Jangan kirim",
   "mobile.chat.outbox.menuHint": "Menampilkan opsi untuk pesan ini.",

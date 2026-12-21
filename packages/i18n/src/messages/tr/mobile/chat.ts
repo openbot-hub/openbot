@@ -546,6 +546,7 @@ export const messages = {
   "mobile.chat.outbox.sendsWhenOnline": "Sunucu çevrim içi olunca gönderilecek",
   "mobile.chat.outbox.waiting": "Gönderilmeyi bekliyor",
   "mobile.chat.outbox.waitingForFailed": "Gönderilemeyen mesajı bekliyor",
+  "mobile.chat.outbox.retryHeld": "Gönderilemeyen mesajı yeniden dene",
   "mobile.chat.outbox.failed": "Gönderilmedi",
   "mobile.chat.outbox.cancelSend": "Gönderme",
   "mobile.chat.outbox.menuHint": "Bu mesajın seçeneklerini gösterir.",

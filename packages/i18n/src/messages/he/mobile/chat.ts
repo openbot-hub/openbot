@@ -547,6 +547,7 @@ export const messages = {
   "mobile.chat.outbox.sendsWhenOnline": "יישלח כשהשרת יתחבר",
   "mobile.chat.outbox.waiting": "ממתין לשליחה",
   "mobile.chat.outbox.waitingForFailed": "ממתין להודעה שלא נשלחה",
+  "mobile.chat.outbox.retryHeld": "נסה שוב לשלוח את ההודעה שלא נשלחה",
   "mobile.chat.outbox.failed": "לא נשלח",
   "mobile.chat.outbox.cancelSend": "לא לשלוח",
   "mobile.chat.outbox.menuHint": "מציג את האפשרויות להודעה הזו.",

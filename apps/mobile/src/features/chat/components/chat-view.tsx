@@ -1163,20 +1163,26 @@ export function ChatView({
   const outboxStatuses = useMemo(() => {
     const statuses = new Map<string, OutboxRowStatus>();
     const lastWaiting = outboxMessages.findLast((message) => message.state === "waiting");
-    const heldByFailed = outboxMessages.find((message) => message.state !== "sent")?.state === "failed";
+    const firstUnsent = outboxMessages.find((message) => message.state !== "sent");
+    const heldByFailed = firstUnsent?.state === "failed";
+    const heldBy = heldByFailed && target.kind === "agent" ? firstUnsent : null;
     for (const message of outboxMessages)
       if (message.state === "waiting" || message.state === "failed")
         statuses.set(outboxRowId(message), {
           message,
           online: serverOnline,
           heldByFailed,
+          heldBy,
           showStatus: message.state === "failed" || message === lastWaiting,
           retry: () => outbox.retry(message.clientMessageId),
+          retryHeld: () => {
+            if (heldBy) outbox.retry(heldBy.clientMessageId);
+          },
           edit: () => void editOutboxMessage.current(message.clientMessageId),
           cancel: () => void outbox.cancel(message.clientMessageId),
         });
     return statuses;
-  }, [outboxMessages, serverOnline, outbox]);
+  }, [outboxMessages, serverOnline, outbox, target.kind]);
 
   const replyToMessage = useCallback((message: ChatBubbleMessage) => {
     setReplyTarget(message);

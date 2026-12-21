@@ -531,6 +531,7 @@ export const messages = {
   "mobile.chat.outbox.sendsWhenOnline": "伺服器線上時傳送",
   "mobile.chat.outbox.waiting": "待發送",
   "mobile.chat.outbox.waitingForFailed": "正在等待未傳送的訊息",
+  "mobile.chat.outbox.retryHeld": "重試未傳送的訊息",
   "mobile.chat.outbox.failed": "傳送失敗",
   "mobile.chat.outbox.cancelSend": "取消傳送",
   "mobile.chat.outbox.menuHint": "顯示此訊息的選項。",

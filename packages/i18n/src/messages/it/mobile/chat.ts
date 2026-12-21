@@ -558,6 +558,7 @@ export const messages = {
   "mobile.chat.outbox.sendsWhenOnline": "Verrà inviato quando il server è online",
   "mobile.chat.outbox.waiting": "In attesa di essere inviato",
   "mobile.chat.outbox.waitingForFailed": "In attesa del messaggio non inviato",
+  "mobile.chat.outbox.retryHeld": "Riprova il messaggio non inviato",
   "mobile.chat.outbox.failed": "Non spedito",
   "mobile.chat.outbox.cancelSend": "Non inviarlo",
   "mobile.chat.outbox.menuHint": "Mostra le opzioni di questo messaggio.",

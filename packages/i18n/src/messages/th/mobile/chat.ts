@@ -519,6 +519,7 @@ export const messages = {
   "mobile.chat.outbox.sendsWhenOnline": "จะส่งเมื่อเซิร์ฟเวอร์ออนไลน์",
   "mobile.chat.outbox.waiting": "รอส่ง",
   "mobile.chat.outbox.waitingForFailed": "รอข้อความที่ส่งไม่สำเร็จ",
+  "mobile.chat.outbox.retryHeld": "ลองส่งข้อความที่ส่งไม่สำเร็จอีกครั้ง",
   "mobile.chat.outbox.failed": "ส่งไม่สำเร็จ",
   "mobile.chat.outbox.cancelSend": "ไม่ต้องส่ง",
   "mobile.chat.outbox.menuHint": "แสดงตัวเลือกสำหรับข้อความนี้",

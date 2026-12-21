@@ -560,6 +560,7 @@ export const messages = {
   "mobile.chat.outbox.sendsWhenOnline": "Wird gesendet, sobald der Server online ist",
   "mobile.chat.outbox.waiting": "Wartet auf Versand",
   "mobile.chat.outbox.waitingForFailed": "Wartet auf die nicht gesendete Nachricht",
+  "mobile.chat.outbox.retryHeld": "Nicht gesendete Nachricht erneut senden",
   "mobile.chat.outbox.failed": "Nicht gesendet",
   "mobile.chat.outbox.cancelSend": "Nicht senden",
   "mobile.chat.outbox.menuHint": "Zeigt die Optionen für diese Nachricht.",

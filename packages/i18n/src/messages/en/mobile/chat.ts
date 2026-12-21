@@ -568,6 +568,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.outbox.sendsWhenOnline": "Sends when the server is online",
   "mobile.chat.outbox.waiting": "Waiting to send",
   "mobile.chat.outbox.waitingForFailed": "Waits for the message that was not sent",
+  "mobile.chat.outbox.retryHeld": "Retry the message that was not sent",
   "mobile.chat.outbox.failed": "Not sent",
   "mobile.chat.outbox.cancelSend": "Don't send",
   "mobile.chat.outbox.menuHint": "Shows the options for this message.",
