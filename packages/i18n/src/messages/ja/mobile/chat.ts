@@ -13,6 +13,7 @@ export const messages = {
   "mobile.chat.dictation.networkNeeded": "音声認識にはネットワーク接続が必要です。もう一度お試しください。",
   "mobile.chat.dictation.busy": "別のアプリが音声認識を使用しています。もう一度お試しください。",
   "mobile.chat.dictation.failed": "音声認識に失敗しました。もう一度お試しください。",
+  "mobile.chat.dictation.noWords": "言葉を認識できませんでした。もう一度お試しください。",
   "mobile.chat.dictation.modelLoadFailed":
     "音声モデルを読み込めませんでした。設定 > 音声 でモデルを削除し、もう一度ダウンロードしてください。",
   "mobile.chat.dictation.elevenLabsPermission":
@@ -847,6 +848,18 @@ export const messages = {
   "mobile.chat.appSuggestion.unavailable": "このサーバーは {name} を接続できません。",
   "mobile.chat.mcpSignIn.signInNamed": "{name} にサインイン",
   "mobile.chat.mcpSignIn.signedIn": "サインイン済み",
+  "mobile.chat.skillSuggestion.saveNamed": "{name} をスキルとして保存",
+  "mobile.chat.skillSuggestion.save": "保存",
+  "mobile.chat.skillSuggestion.saved": "保存済み",
+  "mobile.chat.skillSuggestion.updateNamed": "スキル {name} を更新",
+  "mobile.chat.skillSuggestion.update": "更新",
+  "mobile.chat.skillSuggestion.updated": "更新済み",
+  "mobile.chat.skillSuggestion.saving": "保存中…",
+  "mobile.chat.skillSuggestion.updating": "更新中…",
+  "mobile.chat.skillSuggestion.saveReply": "はい、スキルとして保存して。",
+  "mobile.chat.skillSuggestion.updateReply": "はい、スキルに追加して。",
+  "mobile.chat.skillSuggestion.saveFailed":
+    "スキルを保存できませんでした。エージェントの作業が終わってから、もう一度お試しください。",
   "mobile.chat.context.label": "コンテキスト使用率 {percent}",
   "mobile.chat.context.labelEstimated": "コンテキスト使用率 約 {percent}",
   "mobile.chat.context.labelCompacting": "コンテキストを圧縮しています",

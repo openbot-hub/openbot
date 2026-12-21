@@ -232,6 +232,20 @@ export const FAILOVER_CAUSES: ReadonlySet<CauseCode> = new Set([
 
 const CODEX_SAFETY_BLOCKS: ReadonlySet<string> = new Set(["cyberPolicy", "misalignmentPolicyViolation"]);
 const SAFETY_BLOCK_REVERT_TIMEOUT_MS = 10_000;
+const SAFETY_BLOCK_REASON_LIMIT = 160;
+
+function isCodexSafetyBlock(provider: AgentProviderId, error: DynamicRecord | null | undefined): boolean {
+  const errorInfo = error?.codexErrorInfo;
+  return provider === "codex" && typeof errorInfo === "string" && CODEX_SAFETY_BLOCKS.has(errorInfo);
+}
+
+function shortSafetyReason(reason: string): string {
+  const text = reason.trim().split("\n")[0]?.trim() ?? "";
+  if (text.length <= SAFETY_BLOCK_REASON_LIMIT) return text;
+  const head = text.slice(0, SAFETY_BLOCK_REASON_LIMIT);
+  const sentenceEnd = head.lastIndexOf(". ");
+  return sentenceEnd > 0 ? head.slice(0, sentenceEnd + 1) : `${head.slice(0, -1).trimEnd()}…`;
+}
 
 function failedTurnImages(deliveries: readonly DeliveryContext[]): string[] {
   return deliveries.flatMap(({ delivery, managedAttachments }) =>
@@ -253,9 +267,10 @@ function safetyBlockText(providerId: AgentProviderId, reason: string, dropped: b
     return dropped
       ? sourceText("error.provider.claudeSafetyBlocked", { provider })
       : sourceText("error.provider.claudeSafetyBlockedKept", { provider });
+  const shortReason = shortSafetyReason(reason);
   return dropped
-    ? sourceText("error.provider.codexSafetyBlocked", { provider, reason })
-    : sourceText("error.provider.codexSafetyBlockedKept", { provider, reason });
+    ? sourceText("error.provider.codexSafetyBlocked", { provider, reason: shortReason })
+    : sourceText("error.provider.codexSafetyBlockedKept", { provider, reason: shortReason });
 }
 
 function isRefusedGeminiToken(provider: string | undefined, message: string): boolean {
@@ -345,6 +360,7 @@ export interface TurnHooks {
   ): Effect.Effect<void, TurnOperationFailed>;
   listAgents(): AgentSummary[];
   redactMcp(text: string): string;
+  redactMcpKeepingUnscanned(text: string): string;
   modelTextMask(): ModelTextMask;
   checkFinish?(agentId: string, input: FinishCheckInput): Effect.Effect<FinishCheckResult | null>;
   requestTimezone?(deliveryId: string): { timezone: string; userTimezone: boolean };
@@ -1232,6 +1248,7 @@ export class TurnLifecycle {
     const check = this.#hooks.checkFinish;
     if (!check) return Effect.succeed(null);
     const redact = (text: string) => redactText(this.#hooks.redactMcp(text));
+    const redactAnswer = (text: string) => this.#hooks.redactMcpKeepingUnscanned(text);
     const texts = (contexts: readonly DeliveryContext[]) =>
       contexts.map(({ delivery }) => redact(delivery.text)).filter((text) => text.trim().length > 0);
     const originRequest = origin ? texts([origin]) : [];
@@ -1277,7 +1294,7 @@ export class TurnLifecycle {
         return message && message.text.trim().length > 0 ? [message] : [];
       })
       .sort((first, second) => snapshot.messages.indexOf(first) - snapshot.messages.indexOf(second))
-      .map((message) => redact(message.text));
+      .map((message) => redactAnswer(message.text));
     const requestTurnIds = new Set([...earlierTurnIds, turnId]);
     const completedForms: string[] = [];
     const skippedForms: string[] = [];
@@ -1309,7 +1326,7 @@ export class TurnLifecycle {
         };
       }),
       plan: plan && { ...plan, steps: plan.steps.map((step) => ({ ...step, text: redact(step.text) })) },
-      answer: redact(answer),
+      answer: redactAnswer(answer),
       ...(earlierAnswers.length > 0 ? { earlierAnswers } : {}),
       ...(earlierGaps.length > 0 ? { earlierGaps } : {}),
       ...(completedForms.length > 0 ? { completedForms } : {}),
@@ -2452,6 +2469,18 @@ export class TurnLifecycle {
               ? "failed"
               : reported;
         if (status !== "failed") this.#dropCapacityHandOff(turnId);
+        const endError = getRecord(turn, "error");
+        const endMessage = getString(endError, "message");
+        if (
+          status === "failed" &&
+          !this.#turnErrors.has(turnId) &&
+          this.#runningTurns.has(turnId) &&
+          endMessage &&
+          isCodexSafetyBlock(source.provider, endError)
+        ) {
+          this.#turnErrors.set(turnId, endMessage);
+          this.#safetyBlockedTurns.set(turnId, source.provider);
+        }
         if (status === "failed" && !this.#turnErrors.has(turnId)) {
           this.#hooks.emitFailure?.({
             code: "agent_error",
@@ -2708,9 +2737,8 @@ export class TurnLifecycle {
             return;
           }
           if (refusedSessionFailure(source.provider, message) !== null) return;
-          const errorInfo = error?.codexErrorInfo;
           if (
-            (source.provider === "codex" && typeof errorInfo === "string" && CODEX_SAFETY_BLOCKS.has(errorInfo)) ||
+            isCodexSafetyBlock(source.provider, error) ||
             (source.provider === "claude" && isRecord(params) && params.contentBlocked === true)
           ) {
             this.#safetyBlockedTurns.set(errorTurnId, source.provider);

@@ -14,6 +14,7 @@ export const messages = {
   "mobile.chat.dictation.networkNeeded": "La reconnaissance vocale nécessite une connexion réseau. Réessayez.",
   "mobile.chat.dictation.busy": "Une autre app utilise la reconnaissance vocale. Réessayez.",
   "mobile.chat.dictation.failed": "La reconnaissance vocale a échoué. Réessayez.",
+  "mobile.chat.dictation.noWords": "Aucun mot n'a été reconnu. Réessayez.",
   "mobile.chat.dictation.modelLoadFailed":
     "Le modèle vocal n’a pas pu se charger. Supprimez-le et téléchargez-le de nouveau dans Réglages > Voix.",
   "mobile.chat.dictation.elevenLabsPermission":
@@ -867,6 +868,18 @@ export const messages = {
   "mobile.chat.appSuggestion.unavailable": "Ce serveur ne peut pas connecter {name}.",
   "mobile.chat.mcpSignIn.signInNamed": "Se connecter à {name}",
   "mobile.chat.mcpSignIn.signedIn": "Connecté",
+  "mobile.chat.skillSuggestion.saveNamed": "Enregistrer {name} comme compétence",
+  "mobile.chat.skillSuggestion.save": "Enregistrer",
+  "mobile.chat.skillSuggestion.saved": "Enregistrée",
+  "mobile.chat.skillSuggestion.updateNamed": "Mettre à jour la compétence {name}",
+  "mobile.chat.skillSuggestion.update": "Mettre à jour",
+  "mobile.chat.skillSuggestion.updated": "Mise à jour",
+  "mobile.chat.skillSuggestion.saving": "Enregistrement…",
+  "mobile.chat.skillSuggestion.updating": "Mise à jour…",
+  "mobile.chat.skillSuggestion.saveReply": "Oui, enregistre-le comme compétence.",
+  "mobile.chat.skillSuggestion.updateReply": "Oui, ajoute-le à la compétence.",
+  "mobile.chat.skillSuggestion.saveFailed":
+    "La compétence n’a pas pu être enregistrée. Réessayez quand l’agent a fini son travail.",
   "mobile.chat.context.label": "Contexte rempli à {percent}",
   "mobile.chat.context.labelEstimated": "Contexte rempli à environ {percent}",
   "mobile.chat.context.labelCompacting": "Compactage du contexte",

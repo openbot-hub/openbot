@@ -14,6 +14,7 @@ export const messages = {
   "mobile.chat.dictation.networkNeeded": "O reconhecimento de fala precisa de conexão com a rede. Tente de novo.",
   "mobile.chat.dictation.busy": "Outro app está usando o reconhecimento de fala. Tente de novo.",
   "mobile.chat.dictation.failed": "O reconhecimento de fala falhou. Tente de novo.",
+  "mobile.chat.dictation.noWords": "Nenhuma palavra foi reconhecida. Tente de novo.",
   "mobile.chat.dictation.modelLoadFailed":
     "Não foi possível carregar o modelo de fala. Remova-o e baixe de novo em Configurações > Voz.",
   "mobile.chat.dictation.elevenLabsPermission":
@@ -851,6 +852,18 @@ export const messages = {
   "mobile.chat.appSuggestion.unavailable": "Este servidor não pode conectar {name}.",
   "mobile.chat.mcpSignIn.signInNamed": "Entrar em {name}",
   "mobile.chat.mcpSignIn.signedIn": "Conectado",
+  "mobile.chat.skillSuggestion.saveNamed": "Salvar {name} como habilidade",
+  "mobile.chat.skillSuggestion.save": "Salvar",
+  "mobile.chat.skillSuggestion.saved": "Salva",
+  "mobile.chat.skillSuggestion.updateNamed": "Atualizar a habilidade {name}",
+  "mobile.chat.skillSuggestion.update": "Atualizar",
+  "mobile.chat.skillSuggestion.updated": "Atualizada",
+  "mobile.chat.skillSuggestion.saving": "Salvando…",
+  "mobile.chat.skillSuggestion.updating": "Atualizando…",
+  "mobile.chat.skillSuggestion.saveReply": "Sim, salve como habilidade.",
+  "mobile.chat.skillSuggestion.updateReply": "Sim, adicione à habilidade.",
+  "mobile.chat.skillSuggestion.saveFailed":
+    "Não foi possível salvar a habilidade. Tente novamente quando o agente terminar o trabalho.",
   "mobile.chat.context.label": "Contexto: {percent} usado",
   "mobile.chat.context.labelEstimated": "Contexto: cerca de {percent} usado",
   "mobile.chat.context.labelCompacting": "Compactando o contexto",

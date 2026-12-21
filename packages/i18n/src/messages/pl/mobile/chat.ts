@@ -13,6 +13,7 @@ export const messages = {
   "mobile.chat.dictation.networkNeeded": "Rozpoznawanie mowy wymaga połączenia z siecią. Spróbuj ponownie.",
   "mobile.chat.dictation.busy": "Inna aplikacja używa rozpoznawania mowy. Spróbuj ponownie.",
   "mobile.chat.dictation.failed": "Rozpoznawanie mowy nie powiodło się. Spróbuj ponownie.",
+  "mobile.chat.dictation.noWords": "Nie rozpoznano żadnych słów. Spróbuj ponownie.",
   "mobile.chat.dictation.modelLoadFailed":
     "Nie udało się wczytać modelu mowy. Usuń go i pobierz ponownie w Ustawienia > Głos.",
   "mobile.chat.dictation.elevenLabsPermission":
@@ -979,6 +980,18 @@ export const messages = {
   "mobile.chat.appSuggestion.unavailable": "Ten serwer nie może połączyć {name}.",
   "mobile.chat.mcpSignIn.signInNamed": "Zaloguj się do {name}",
   "mobile.chat.mcpSignIn.signedIn": "Zalogowano",
+  "mobile.chat.skillSuggestion.saveNamed": "Zapisz {name} jako umiejętność",
+  "mobile.chat.skillSuggestion.save": "Zapisz",
+  "mobile.chat.skillSuggestion.saved": "Zapisano",
+  "mobile.chat.skillSuggestion.updateNamed": "Zaktualizuj umiejętność {name}",
+  "mobile.chat.skillSuggestion.update": "Zaktualizuj",
+  "mobile.chat.skillSuggestion.updated": "Zaktualizowano",
+  "mobile.chat.skillSuggestion.saving": "Zapisywanie…",
+  "mobile.chat.skillSuggestion.updating": "Aktualizowanie…",
+  "mobile.chat.skillSuggestion.saveReply": "Tak, zapisz to jako umiejętność.",
+  "mobile.chat.skillSuggestion.updateReply": "Tak, dodaj to do umiejętności.",
+  "mobile.chat.skillSuggestion.saveFailed":
+    "Nie udało się zapisać umiejętności. Spróbuj ponownie, gdy agent skończy pracę.",
   "mobile.chat.context.label": "Kontekst zapełniony w {percent}",
   "mobile.chat.context.labelEstimated": "Kontekst zapełniony w około {percent}",
   "mobile.chat.context.labelCompacting": "Kompaktowanie kontekstu",

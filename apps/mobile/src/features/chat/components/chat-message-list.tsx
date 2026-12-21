@@ -88,6 +88,11 @@ import {
   RoutineRunGroupRow,
   routineGroupKind,
 } from "@/features/chat/components/chat-routine-marker";
+import {
+  ChatSkillSuggestion,
+  type SkillSuggestionReply,
+  SkillSuggestionReplyContext,
+} from "@/features/chat/components/chat-skill-suggestion";
 import { ChatSubagents } from "@/features/chat/components/chat-subagents";
 import { ChatTurnStepsRow } from "@/features/chat/components/chat-turn-steps-row";
 import { useActivityPresence, useHeldActivitySpace } from "@/features/chat/components/use-activity-presence";
@@ -364,6 +369,7 @@ interface ChatMessageListProps {
   onOpenSubagents?: (messageId: string) => void;
   onOpenMemoryChanges?: (messageId: string) => void;
   onKeepWorking?: () => void;
+  onSendCardReply?: (text: string) => boolean;
   questionForm?: QuestionPromptController;
   onSelectQuestion?: (messageId: string) => void;
   selectableQuestionIds?: ReadonlySet<string>;
@@ -822,6 +828,19 @@ const MessageRow = memo(function MessageRow({
     };
     const chatAttachmentOf = (file: MessageFileTarget) =>
       onlyAttachmentNamed(chatAttachments(), messageTargetFileName(file));
+    const shownInMessage = (file: MessageFileTarget | null) =>
+      file !== null && fileAttachments?.some((attachment) => attachment.name === messageTargetFileName(file)) === true;
+    const link = (href: string) => {
+      const target = messageLinkFileTargets(href, fileAgentId);
+      if (!target) return null;
+      return () =>
+        void openFile(
+          target.file,
+          target.written,
+          (target.written && attachmentOf(target.written)) || attachmentOf(target.file),
+          (target.written && chatAttachmentOf(target.written)) || chatAttachmentOf(target.file),
+        );
+    };
     return {
       code: (text) => {
         const target = messageFileTarget(text, directory, fileAgentId);
@@ -829,16 +848,11 @@ const MessageRow = memo(function MessageRow({
           ? () => void openFile(target.file, target.written, attachmentOf(target.file), chatAttachmentOf(target.file))
           : null;
       },
-      link: (href) => {
+      link,
+      image: (href) => {
         const target = messageLinkFileTargets(href, fileAgentId);
-        if (!target) return null;
-        return () =>
-          void openFile(
-            target.file,
-            target.written,
-            (target.written && attachmentOf(target.written)) || attachmentOf(target.file),
-            (target.written && chatAttachmentOf(target.written)) || chatAttachmentOf(target.file),
-          );
+        if (!target || shownInMessage(target.file) || shownInMessage(target.written)) return null;
+        return link(href);
       },
     };
   }, [
@@ -963,6 +977,14 @@ const MessageRow = memo(function MessageRow({
       <ProactivitySetting key={message.id} serverId={serverId} />
     ) : message.kind === "mcp-sign-in" ? (
       <ChatMcpSignIn key={message.id} serverId={serverId} messageId={message.id} mcpServerId={message.mcpServerId} />
+    ) : message.kind === "skill-suggestion" ? (
+      <ChatSkillSuggestion
+        key={message.id}
+        serverId={serverId}
+        messageId={message.id}
+        suggestion={message.suggestion}
+        saved={message.saved}
+      />
     ) : message.kind === "custom-widget" ? (
       <ChatCustomWidgetCard
         key={message.id}
@@ -1216,7 +1238,7 @@ const MessageRow = memo(function MessageRow({
           agentId={shared.fileAgentId}
         />
       ) : null}
-      {message.author === "agent" && replyStopped(message.status) ? (
+      {message.author === "agent" && replyStopped(message) ? (
         <ReplyStoppedNotice onKeepWorking={canAnswer ? shared.keepWorking : undefined} />
       ) : null}
       {outbox ? <ChatOutboxStatus status={outbox} /> : null}
@@ -1588,13 +1610,14 @@ function messageCopyText(message: ChatBubbleMessage): string {
   ).trim();
 }
 
-function replyStopped(status: ChatBubbleMessage["status"]): boolean {
-  return status === "failed" || status === "interrupted";
+function replyStopped(message: ChatBubbleMessage): boolean {
+  if (message.status === "interrupted") return true;
+  return message.status === "failed" && !message.imageGeneration && !message.videoGeneration;
 }
 
 function offersKeepWorking(message: ChatMessage): boolean {
   if (message.kind === "plan-stopped") return true;
-  return message.kind === "message" && message.author === "agent" && replyStopped(message.status);
+  return message.kind === "message" && message.author === "agent" && replyStopped(message);
 }
 
 function TurnFailure({
@@ -1943,6 +1966,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   onOpenSubagents,
   onOpenMemoryChanges,
   onKeepWorking,
+  onSendCardReply,
   questionForm,
   onSelectQuestion,
   selectableQuestionIds,
@@ -2458,6 +2482,16 @@ export const ChatMessageList = memo(function ChatMessageList({
     current.canManageAgentInstructions(target.serverId),
   );
   const canManageProviders = useMobileWorkspaceSelector((current) => current.canManageProviders(target.serverId));
+  const skillSuggestionTurnActive = Boolean(activeTurnId) || sending || awaitingTurn;
+  const skillSuggestionReply = useMemo<SkillSuggestionReply>(
+    () => ({
+      agentId: target.kind === "agent" ? target.id : null,
+      focused: isFocused,
+      turnActive: skillSuggestionTurnActive,
+      sendReply: target.kind === "agent" && canSend ? (onSendCardReply ?? null) : null,
+    }),
+    [target.kind, target.id, isFocused, skillSuggestionTurnActive, canSend, onSendCardReply],
+  );
   const eventActions = useMemo<ChatEventActions>(() => {
     const openProvider = canManageProviders
       ? (provider: AgentProviderId) =>
@@ -2505,7 +2539,11 @@ export const ChatMessageList = memo(function ChatMessageList({
   const highlight = useMemo(() => ({ color: highlightColor, shown: highlightShown }), [highlightColor, highlightShown]);
   const lastMessage = messages.findLast(
     (message) =>
-      message.kind !== "skill" && message.kind !== "site" && message.kind !== "notice" && message.kind !== "compaction",
+      message.kind !== "skill" &&
+      message.kind !== "skill-suggestion" &&
+      message.kind !== "site" &&
+      message.kind !== "notice" &&
+      message.kind !== "compaction",
   );
   const keepWorkingRowId =
     onKeepWorking &&
@@ -2947,7 +2985,9 @@ export const ChatMessageList = memo(function ChatMessageList({
                               <ListFooterContext value={listFooter}>
                                 <RoutineOpenContext value={routineChat}>
                                   <ChatEventActionsContext value={eventActions}>
-                                    <PreviewListContext value={listRef}>{list}</PreviewListContext>
+                                    <SkillSuggestionReplyContext value={skillSuggestionReply}>
+                                      <PreviewListContext value={listRef}>{list}</PreviewListContext>
+                                    </SkillSuggestionReplyContext>
                                   </ChatEventActionsContext>
                                 </RoutineOpenContext>
                               </ListFooterContext>
