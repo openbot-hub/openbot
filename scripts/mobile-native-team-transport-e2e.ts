@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { TextDecoder as NodeTextDecoder } from "node:util";
 import type { AgentEvent, ClientAgentSummary } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { SIGNAL_PROTOCOL_VERSION } from "@openbot/contracts/signal-protocol/messages";
+import { SIGNAL_PROTOCOL_VERSION, SIGNAL_TEAM_RELAY_CAPABILITY } from "@openbot/contracts/signal-protocol/messages";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { readTeamHostCompatibility, TEAM_WEB_CLIENT_PROTOCOL } from "@openbot/contracts/team-protocol/current";
@@ -19,7 +19,11 @@ import {
 import { listAgentTasks, listAgentThreadBranches, type TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import { plugin, type ServerWebSocket } from "bun";
 import { Effect } from "effect";
-import { RTCPeerConnection as LibDataChannelPeerConnection } from "node-datachannel/polyfill";
+import {
+  RTCPeerConnection as LibDataChannelPeerConnection,
+  RTCPeerConnectionIceEvent,
+  RTCSessionDescription,
+} from "node-datachannel/polyfill";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
@@ -81,10 +85,15 @@ const secureStore = new Map<string, string>();
 const nativeWebRtc = { registerGlobalsCalls: 0 };
 let phoneConnection: PhoneConnection | undefined;
 let candidateBeforeAnswer = false;
+let nextOffer: { reject: boolean; inspected: boolean; released: boolean } | null = null;
 
 class PhoneConnection extends LibDataChannelPeerConnection {
+  readonly heldOffer = nextOffer;
+
   constructor(configuration: RTCConfiguration) {
     super({ ...configuration, ...LOCAL_ICE });
+    nextOffer = null;
+    counts.phonePeers++;
   }
 
   failed = false;
@@ -97,6 +106,20 @@ class PhoneConnection extends LibDataChannelPeerConnection {
     return this.failed ? "failed" : super.connectionState;
   }
 
+  override get localDescription() {
+    if (this.heldOffer && !this.heldOffer.released) {
+      this.heldOffer.inspected = true;
+      changed();
+      return new RTCSessionDescription({ type: "offer", sdp: "" });
+    }
+    return super.localDescription;
+  }
+
+  override close() {
+    counts.phoneCloses++;
+    super.close();
+  }
+
   override async getStats() {
     if (this.stats === "missing") return new Map();
     if (this.stats === "stalled")
@@ -104,6 +127,16 @@ class PhoneConnection extends LibDataChannelPeerConnection {
         ["pair", { type: "candidate-pair", state: "succeeded", nominated: true, bytesSent: 0, bytesReceived: 0 }],
       ]);
     return super.getStats();
+  }
+
+  override async createOffer(): Promise<RTCSessionDescriptionInit> {
+    const offer = await super.createOffer();
+    const held = this.heldOffer;
+    if (held) {
+      await until(() => held.released);
+      if (held.reject) throw new Error("The prepared offer failed.");
+    }
+    return offer;
   }
 
   override async setLocalDescription(description: RTCSessionDescriptionInit) {
@@ -253,12 +286,16 @@ interface TicketClaims {
 const counts = {
   tickets: 0,
   signalSockets: 0,
+  phonePeers: 0,
+  phoneCloses: 0,
   hostPeers: 0,
   hostDisconnects: 0,
   offers: 0,
   earlyCandidates: 0,
   earlyHostCandidates: 0,
   candidates: 0,
+  duplicateCandidates: 0,
+  relayRequests: 0,
   sessionEnds: 0,
 };
 
@@ -364,6 +401,7 @@ class HostLink {
   }
 
   receivedOffer = false;
+  private readonly phoneCandidates = new Set<string>();
   private signalChain = Promise.resolve();
 
   receiveSignal(message: SignalStandInMessage): void {
@@ -380,6 +418,9 @@ class HostLink {
   async offer(sdp: string): Promise<void> {
     this.receivedOffer = true;
     counts.offers += 1;
+    for (const line of sdp.split(/\r?\n/u)) {
+      if (line.startsWith("a=candidate:")) this.phoneCandidates.add(line.slice(2).trim());
+    }
     await this.connection.setRemoteDescription({ type: "offer", sdp });
     const answer = await this.connection.createAnswer();
     await this.connection.setLocalDescription(answer);
@@ -397,6 +438,9 @@ class HostLink {
 
   async candidate(candidate: string, sdpMid: string | null, sdpMLineIndex: number | null): Promise<void> {
     counts.candidates += 1;
+    const line = candidate.trim().replace(/^a=/u, "");
+    if (this.phoneCandidates.has(line)) counts.duplicateCandidates++;
+    this.phoneCandidates.add(line);
     if (!this.receivedOffer) counts.earlyCandidates += 1;
     await this.connection.addIceCandidate({ candidate, sdpMid, sdpMLineIndex });
     this.acceptedCandidates++;
@@ -514,6 +558,10 @@ const signal = Bun.serve<SocketData>({
     return new Response("upgrade required", { status: 426 });
   },
   websocket: {
+    close(socket) {
+      const link = socket.data.link;
+      if (link?.socket === socket && !link.receivedOffer) link.lost();
+    },
     message(socket, raw) {
       const message = signalMessage(raw);
       if (!message) return;
@@ -556,6 +604,7 @@ const signal = Bun.serve<SocketData>({
             connectionId: link.connectionId,
             resumeToken,
             iceServers: STUN_PLACEHOLDER,
+            capabilities: [SIGNAL_TEAM_RELAY_CAPABILITY],
           }),
         );
         return;
@@ -563,7 +612,10 @@ const signal = Bun.serve<SocketData>({
       const link = socket.data.link;
       if (!link || link.closed) return;
       if (message.type === "disconnect") link.close();
-      else link.receiveSignal(message);
+      else if (message.type === "team-relay-request") {
+        counts.relayRequests++;
+        changed();
+      } else link.receiveSignal(message);
     },
   },
 });
@@ -979,6 +1031,68 @@ try {
     return { candidates: counts.candidates };
   });
 
+  for (const reject of [false, true]) {
+    const name = reject ? "Replace a rejected offer once" : "Finish the pending offer when Signal is ready first";
+    await step(name, async () => {
+      const previous = phoneConnection;
+      assert.ok(previous);
+      const session = [...tickets.values()].at(-1)?.sessionId;
+      assert.ok(session);
+      const before = { ...counts };
+      const held = { reject, inspected: false, released: false };
+      nextOffer = held;
+      transport.setActive(false);
+      previous.failed = true;
+      transport.setActive(true);
+      const connecting = transport.client.connect(serverId, hostPublicKey);
+      await until(() => held.inspected);
+      assert.equal(counts.offers, before.offers);
+      held.released = true;
+      changed();
+      assert.equal((await connecting).kept, false);
+      assert.ok(phoneConnection && phoneConnection !== previous);
+      const candidate = phoneConnection.ext_localCandidates[0];
+      assert.ok(candidate);
+      phoneConnection.dispatchEvent(new RTCPeerConnectionIceEvent(candidate));
+      const agentCount = await loadAgents();
+      const peers = counts.phonePeers - before.phonePeers;
+      assert.equal(peers, reject ? 2 : 1);
+      assert.equal(counts.phoneCloses - before.phoneCloses, peers);
+      assert.equal(counts.tickets, before.tickets + 1);
+      assert.equal([...tickets.values()].at(-1)?.sessionId, session);
+      assert.equal(counts.offers, before.offers + 1);
+      assert.equal(counts.duplicateCandidates, 0);
+      return { peers, agentCount, offers: counts.offers - before.offers, duplicates: counts.duplicateCandidates };
+    });
+  }
+
+  await step("Request the relay during a stalled offer and cancel the offer in the background", async () => {
+    const previous = phoneConnection;
+    assert.ok(previous);
+    const before = { ...counts };
+    const held = { reject: false, inspected: false, released: false };
+    nextOffer = held;
+    transport.setActive(false);
+    previous.failed = true;
+    transport.setActive(true);
+    const canceled = assert.rejects(transport.client.connect(serverId, hostPublicKey));
+    await until(() => counts.relayRequests > before.relayRequests);
+    assert.ok(held.inspected);
+    transport.setActive(false);
+    await canceled;
+    await until(() => links.size === 0);
+    held.released = true;
+    changed();
+    transport.setActive(true);
+    assert.equal((await transport.client.connect(serverId, hostPublicKey)).kept, false);
+    const agentCount = await loadAgents();
+    assert.equal(counts.offers, before.offers + 1);
+    assert.equal(counts.phonePeers, before.phonePeers + 2);
+    assert.equal(counts.phoneCloses, before.phoneCloses + 2);
+    assert.equal(counts.relayRequests, before.relayRequests + 1);
+    return { agentCount, relayRequests: counts.relayRequests - before.relayRequests };
+  });
+
   await step("Connect again after the connection drops", async () => {
     const offlineAt = phoneLog.updates.length;
     for (const link of [...links.values()]) link.close();
@@ -1186,6 +1300,8 @@ try {
     await until(() => counts.sessionEnds > sessionEndsBefore);
     await until(() => links.size === 0);
     assert.equal(counts.hostDisconnects, counts.hostPeers);
+    assert.equal(counts.phoneCloses, counts.phonePeers);
+    assert.equal(counts.duplicateCandidates, 0);
     return { openHostLinks: links.size, sessionEndsOnClose: counts.sessionEnds - sessionEndsBefore };
   });
 

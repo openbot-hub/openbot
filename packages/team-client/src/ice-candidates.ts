@@ -12,6 +12,10 @@ export function queueEarlyIceCandidate(connection: RTCPeerConnection, candidate:
   return true;
 }
 
+export function hasEarlyIceCandidates(connection: RTCPeerConnection): boolean {
+  return Boolean(pending.get(connection)?.length);
+}
+
 export function takeEarlyIceCandidates(connection: RTCPeerConnection): RTCIceCandidateInit[] {
   const candidates = pending.get(connection);
   pending.delete(connection);

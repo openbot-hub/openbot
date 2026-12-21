@@ -137,11 +137,18 @@ up to 20 % more, then the recovery waits 15 s before the next 5 attempts (`REMOT
 start the waits again at 15 s. When Signal answers `host_unavailable`, the host is off: the quick
 retries stop, and each attempt waits 15 s, then two times longer, up to 5 minutes. A return to the
 app keeps this wait, but tries again no later than 15 s after the last attempt; a refresh and a
-network change try at once. A new connection to a known host opens its Signal socket while the ticket request runs,
-and, with ICE servers less than 30 minutes old, gathers candidates before `ready`; its first offer
-holds the candidates gathered so far. The shared web and phone client queues local ICE candidates
-until it sends the offer, including on an ICE restart. It then sends only the queued candidates
-that the offer did not include. The host keeps up to 64 candidates that arrive before the first
+network change try at once. When the web or phone client reconnects to a known host, it can open
+the Signal socket while it makes the new identity. It sends the ticket only after the directory
+confirms the Signal home. With ICE servers less than 30 minutes old, it starts the offer before
+`ready`. If `ready` arrives first, the client keeps the peer and finishes the offer. If preparation
+fails, it makes a fresh peer with the same ticket. The relay timer starts at `ready` in both cases.
+The client queues local ICE candidates until it sends the offer, including on an ICE restart.
+It skips duplicate candidates and candidates already in the offer. It treats the SDP prefix
+`a=` as optional when it compares candidates. For a new connection with local candidates
+and no remote candidate in the answer or the queue, a client with `MessageChannel` lets WebRTC
+process incoming ICE checks for one event loop turn before it applies the answer. This can prevent
+an extra ICE pacing interval when a check arrives with the answer.
+The host keeps up to 64 candidates that arrive before the first
 offer. It applies the private network filter before it stores them. Desktop, web and phone clients
 also keep up to 64 candidates that arrive before the answer. Each peer applies the candidates
 after it sets the remote description. A new connection or ICE restart starts with an empty queue.
