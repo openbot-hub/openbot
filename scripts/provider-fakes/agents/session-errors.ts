@@ -44,6 +44,7 @@ const LOAD_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpErr
   }),
   "unknown-id": (sessionId) => ({ code: -32602, message: `Session not found: ${sessionId}` }),
   "unknown-id-other": () => ({ code: -32602, message: "Session not found: another-session" }),
+  "internal-then-not-found": (sessionId) => ({ code: -32002, message: "Resource not found", data: { sessionId } }),
 };
 
 function invalidSessionIdentifier(sessionId: string): string {
@@ -53,6 +54,11 @@ function invalidSessionIdentifier(sessionId: string): string {
 /** The error of only the first `session/load` of the process, as for a short fault. */
 const FIRST_LOAD_ERRORS: Readonly<Partial<Record<string, () => AcpError>>> = {
   "internal-once": () => ({ code: -32603, message: "Internal error", data: { details: "database is locked" } }),
+  "internal-then-not-found": () => ({
+    code: -32603,
+    message: "Internal error",
+    data: { details: "database is locked" },
+  }),
 };
 
 const mode = process.env.FAKE_LOAD_ERROR ?? "";

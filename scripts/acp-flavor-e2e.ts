@@ -28,17 +28,18 @@ const CUSTOM_AGENT_ONLY: Readonly<Record<Command, Expected>> = { omp: ["kept", 1
 const REFUSED_TWICE: Readonly<Record<Command, Expected>> = { omp: ["kept", 1], "other-agent": ["replaced", 2] };
 const LOAD_ERRORS = [
   ["unsupported", BOTH_REPLACED],
-  ["unsupported-other", REFUSED_TWICE],
+  ["unsupported-other", BOTH_KEPT],
   ["not-found", BOTH_REPLACED],
   ["session-not-found", BOTH_REPLACED],
   ["session-not-found-other", BOTH_KEPT],
   ["internal", REFUSED_TWICE],
   ["internal-once", { omp: ["kept", 1], "other-agent": ["restored", 2] }],
+  ["internal-then-not-found", { omp: ["kept", 1], "other-agent": ["replaced", 2] }],
   ["damaged-store", BOTH_REPLACED],
   ["unreadable-store", BOTH_REPLACED],
   ["other-31002", BOTH_KEPT],
   ["invalid-id", CUSTOM_AGENT_ONLY],
-  ["invalid-id-other", REFUSED_TWICE],
+  ["invalid-id-other", BOTH_KEPT],
   ["unknown-id", CUSTOM_AGENT_ONLY],
   ["unknown-id-other", BOTH_KEPT],
 ] as const satisfies readonly (readonly [string, Readonly<Record<Command, Expected>>])[];
@@ -220,12 +221,12 @@ try {
       diagnostics: diagnostics.slice(before),
     };
     report.cases.push(result);
-    assert.ok(resumed === null || resumed instanceof Error, `${agent.id}: thread/resume fails with an error.`);
+    assert.ok(resumed === null || resumed instanceof Error, `${agent.id}: thread/resume works or fails with an error.`);
     assert.equal(result.loads, agent.loads, `${agent.id}: the new process loads the saved session ${agent.loads}x.`);
     assert.equal(result.outcome, agent.outcome, `${agent.id}: the ${agent.loadError} error.`);
-    if (agent.loads === 2) {
-      // OpenBot recovers from the refusal, so the user gets no error notification (#7769).
-      assert.deepEqual(result.diagnostics, [], `${agent.id}: a load sent again reports no diagnostic.`);
+    if (agent.outcome !== "kept") {
+      // OpenBot recovers from the failed load, so the user gets no error notification (#7769).
+      assert.deepEqual(result.diagnostics, [], `${agent.id}: a recovered load reports no diagnostic.`);
     }
   }
 
