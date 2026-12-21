@@ -1,4 +1,5 @@
 ### Fixed
 
-- After you scroll far down from an unread message in a long chat, "Jump to unread" now goes back to
-  the NEW line. Before, it stayed at the end of the chat and only marked the messages as read.
+- After you scroll far away from the unread messages in a long chat or channel, "Jump to unread" now
+  goes back to the NEW line. Before, a chat stayed where it was and only marked the messages as read,
+  and a channel did nothing.
