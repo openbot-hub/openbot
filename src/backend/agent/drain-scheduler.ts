@@ -166,6 +166,7 @@ export interface DrainHooks {
   deliveriesStarting(deliveryIds: readonly string[], start: DeliveryStart): void;
   startRequestedNewChat(agentId: string, queuedRuns?: readonly string[]): Effect.Effect<void>;
   dropRequestedNewChat(agentId: string): void;
+  newChatBeforeQueued(agentId: string, deliveryIds: readonly string[]): boolean;
   signInWait(agentId: string, provider: AgentProvider): void;
   stoppedTurnBlocks(agentId: string): boolean;
   waitsForStoppedTurn(agentId: string): boolean;
@@ -843,14 +844,16 @@ export class DrainScheduler {
         const ownSession = this.#runsInOwnSession(context);
         if (agent && publicThreadId === agent.threadId) {
           const queued = this.#mailbox.laneQueuedIds(agentId, null);
+          const waiting = [...new Set([context.delivery.id, ...queued])];
           if (
-            ownSession &&
-            queued.every((id) => {
-              const queuedContext = this.#mailbox.getDelivery(id);
-              return queuedContext !== null && this.#runsInOwnSession(queuedContext);
-            })
+            (ownSession &&
+              queued.every((id) => {
+                const queuedContext = this.#mailbox.getDelivery(id);
+                return queuedContext !== null && this.#runsInOwnSession(queuedContext);
+              })) ||
+            this.#hooks.newChatBeforeQueued(agentId, waiting)
           )
-            yield* this.#hooks.startRequestedNewChat(agentId, queued);
+            yield* this.#hooks.startRequestedNewChat(agentId, ownSession ? queued : waiting);
           this.#hooks.dropRequestedNewChat(agentId);
         }
         const session =
