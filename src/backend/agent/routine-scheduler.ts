@@ -116,6 +116,7 @@ export interface RoutineHooks {
   excludedAgents(): ReadonlySet<string>;
   isRunning(): boolean;
   usageLimited(agentId: string): boolean;
+  awaitsRecovery?(deliveryId: string): boolean;
   routineThread(agentId: string, routineId: string, routineName: string): { taskId: string; threadId: string } | null;
   archiveFinishedRoutine?(agentId: string, taskId: string): void;
   waitThread(agentId: string, taskId: string): { taskId: string; threadId: string } | null;
@@ -1287,7 +1288,8 @@ export class RoutineScheduler implements RoutineDueSource {
       if (this.#dispatching.has(run.id)) return true;
       if (!run.deliveryId) return false;
       const status = this.#mailbox.getDelivery(run.deliveryId)?.delivery.status;
-      return status === "queued" || status === "starting" || status === "running";
+      if (status === "queued") return true;
+      return (status === "starting" || status === "running") && !this.#hooks.awaitsRecovery?.(run.deliveryId);
     });
   }
 

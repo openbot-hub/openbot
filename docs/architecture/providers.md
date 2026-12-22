@@ -1045,7 +1045,9 @@ when an OpenCode release ships anomalyco/opencode#64901.
 OpenCode adds its own system prompt, tools, skill listing and Code Mode catalog to each request of an
 agent. `opencode-agent-defaults.ts` denies the parts that an OpenBot agent does not use: the
 `question` tool (OpenBot has `ask_user`), the `opencode_list_mcp_resources` and
-`opencode_read_mcp_resource` tools (OpenBot's MCP servers serve no resources), and the `report` and
+`opencode_read_mcp_resource` tools (each request is smaller without them; the Computer Use driver
+serves its guide as a resource, so the instructions send an OpenCode agent to its `get_guide` tool
+instead), and the `report` and
 `opencode` skills. These rules go in an `OPENCODE_CONFIG` file in the provider state folder, not in
 `OPENCODE_CONFIG_CONTENT`, so a rule in the project's `opencode.json` comes after them and wins. The
 global config (the XDG folder and `OPENCODE_CONFIG_DIR`) comes before that file, so the driver leaves
@@ -2442,6 +2444,24 @@ peer from its capabilities.
 | Older app on the same computer | Does not delete or change an account file with more accounts than its limit: its store reads the `accounts` list without a limit, and opens the file read-only if a pool leaves out more accounts than its limit (10 or 20). But its preload decoder refuses an agent status with more accounts of one provider than its limit ("Invalid agent status response."), so that app cannot show agent status until it is updated again. |
 
 Run `bun run test:provider-many-accounts` to check the limits through the Team API and the account store.
+
+### Usage of extra accounts on a joined server
+
+A joined client reads the usage of the default accounts from `/v1/agents/usage`, and the usage of
+every account from `POST /v1/admin/providers/accounts/usage`. The released codec of that route
+(`provider-accounts-v1`) keeps only `id`, `accountId`, `primary` and `secondary` of each limit, and the
+released `usage-tertiary-v1`, `usage-groups-v1`, `usage-read-failed-v1` and `usage-read-failed-reason-v1`
+apply only to the agent usage routes. The protocol 10 capability `provider-account-usage-v1`
+([`provider-account-usage-v1.ts`](../../packages/contracts/src/team-protocol/provider-account-usage-v1.ts))
+adds `tertiary`, `groups`, `readFailed` and `readFailedReason` to each limit of the accounts route,
+in the order of the agent usage route. The frozen codec keeps the order of the limits and their
+`accountId`, so each limit gets the fields of the host's limit at the same index. The host sends a
+value only when it is valid, and
+`readFailedReason` only with `readFailed`. The client refuses a malformed value, and a
+`readFailedReason` without `readFailed`. It drops a reason that it does not know and keeps the
+read failure, as the agent usage route does. A peer without the capability gets the frozen shape. The
+side-route option `providerAccountUsage` is `"send"` on the host and `"receive"` on the clients.
+`team-api-routes-e2e` checks both directions and protocol 9.
 
 ### How the account pool picks an account
 

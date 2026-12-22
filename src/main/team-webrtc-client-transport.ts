@@ -846,6 +846,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
                     mcpManyServers: true,
                     providerManyAccounts: true,
                     providerManyAccountsV2: true,
+                    providerAccountUsage: "receive",
                     routineResultsWhatsApp: true,
                     storageWorkflowFiles: true,
                   })
