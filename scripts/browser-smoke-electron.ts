@@ -2945,8 +2945,9 @@ async function runSelectPostbackScenario(browser: BrowserHost, origin: string): 
     return { result, outcome };
   };
   try {
+    await waitForPresentedFrame(contents);
     const typeahead = await run("typeahead", "select_option", { target: country, values: ["cl"] });
-    const intermediate = typeahead.outcome.error === otherOption && typeahead.outcome.posted === "Posted ca|";
+    const intermediate = typeahead.outcome.error?.includes(otherOption) && typeahead.outcome.posted === "Posted ca|";
     const final = intermediate
       ? await run("typeahead-retry", "select_option", { target: country, values: ["cl"] })
       : typeahead;

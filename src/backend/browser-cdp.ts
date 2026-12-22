@@ -4174,11 +4174,10 @@ export class BrowserCdpEngine {
     passedValues: string[],
     deadline: number | undefined,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    const loadTimeout = Math.max(1, (deadline ?? Date.now() + ACTION_TIMEOUT_MS) - Date.now());
-    yield* waitForLoading(this.#contents, loadTimeout).pipe(Effect.ignore);
+    yield* this.#waitForDocumentReady(deadline ?? Date.now() + ACTION_TIMEOUT_MS).pipe(Effect.ignore);
     if (this.#contents.isDestroyed()) return;
     const selectedValues =
-      !select.inTopFrame || this.#contents.isLoading() || (select.id === "" && select.name === "")
+      !select.inTopFrame || !this.#documentReady() || (select.id === "" && select.name === "")
         ? null
         : yield* Effect.gen(function* () {
             const executionContextId = yield* automationContextId(send);
