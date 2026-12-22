@@ -54,6 +54,8 @@ const PROVIDER_ERROR =
 const CONNECTION_ERROR = "API Error: Connection error.";
 const REFUSED_MODEL_SWITCH =
   "API error: 429 This request would exceed your account's rate limit. Please try again later \u00b7 model not changed";
+const CREDITS_REFUSED_MODEL_SWITCH =
+  "API error: 429 Your credit balance is too low to use this model \u00b7 model not changed";
 const REFUSED_REQUEST =
   'API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"This model requires Responses for tool calls; this account only supports Chat Completions"}}';
 const SPENDING_LIMIT_ERROR = "API error (status 402 Payment Required): personal-team-blocked:spending-limit";
@@ -342,7 +344,7 @@ process.stdin.on("data", (chunk) => {
     if (message.type === "control_request") {
       const refusedModels = fs.existsSync(${JSON.stringify(refusedModelsFile)}) ? JSON.parse(fs.readFileSync(${JSON.stringify(refusedModelsFile)}, "utf8")) : [];
       if (message.request?.subtype === "set_model" && refusedModels.includes(message.request.model)) {
-        write({ type: "control_response", response: { subtype: "error", request_id: message.request_id, error: ${JSON.stringify(REFUSED_MODEL_SWITCH)} } });
+        write({ type: "control_response", response: { subtype: "error", request_id: message.request_id, error: refusedModels.includes("no-credits") ? ${JSON.stringify(CREDITS_REFUSED_MODEL_SWITCH)} : ${JSON.stringify(REFUSED_MODEL_SWITCH)} } });
         continue;
       }
       if (message.request?.subtype === "set_model") model = message.request.model ?? model;
@@ -3165,6 +3167,34 @@ try {
     });
   }
 
+  await higherBackupCheck("a first backup that refuses the model for its credits is tried one time", async () => {
+    const other = await create("CreditsHelper");
+    await waitFor("the first turn of CreditsHelper to end", () =>
+      service.listQueue(other.id).deliveries.every((delivery) => delivery.status === "completed"),
+    );
+    const agent = await onFirstBackup("Step up refused");
+    failing([PRIMARY]);
+    assert.deepEqual(await modelsOf(agent.id, ["fail on the first backup"]), [PRIMARY, BACKUP]);
+    failing([]);
+    assert.deepEqual(await modelsOf(other.id, ["the first backup works again"]), [PRIMARY]);
+    refuseModelSwitch([PRIMARY, "no-credits"]);
+    try {
+      assert.deepEqual(await modelsOf(agent.id, ["refused for its credits"]), [BACKUP], "The lower backup answers.");
+      const notes = await switchNotes(agent.id);
+      assert.ok(notes.includes(availableAgain()), "The agent tried the first backup.");
+      const models: string[] = [];
+      for (let round = 0; round < 3; round += 1) {
+        await passTime(12);
+        models.push(...(await modelsOf(agent.id, [`round ${round}`])));
+      }
+      assert.deepEqual(models, [BACKUP, BACKUP, BACKUP], "The agent stays until the user adds credits.");
+      assert.deepEqual(await switchNotes(agent.id), notes, "The agent does not switch again.");
+      return { models, notes };
+    } finally {
+      refuseModelSwitch([]);
+    }
+  });
+
   const withSecondAccount = async (pooled: boolean, run: (accountId: string) => Promise<unknown>) => {
     const accounts = new ProviderAccountStore(
       join(userData, "openbot-provider-accounts-v1.json"),
@@ -3253,6 +3283,45 @@ try {
       assert.deepEqual(models, [BACKUP, BACKUP, BACKUP], "The agent stays until the user adds credits.");
       assert.deepEqual(await switchNotes(agent.id), notes, "The agent does not switch again.");
       return { models, notes };
+    }),
+  );
+
+  await check("a channel lead does not go back up to a backup that refused its routing for credits", () =>
+    withSecondAccount(false, async (accountId) => {
+      const lead = await onFirstBackup("Step up lead", {
+        automatic: true,
+        order: [
+          { provider: "claude", model: PRIMARY },
+          { provider: "claude", model: BACKUP, providerAccountId: accountId },
+        ],
+      });
+      const member = await create("LeadHelper");
+      const author = { id: "local", name: "Alex" };
+      const channelId = randomUUID();
+      const operation = () => ({ channelId, operationId: randomUUID() });
+      const members = [{ agentId: lead.id }, { agentId: member.id }];
+      const draft = { name: "Credits", title: "", instructions: "Answer.", leadAgentId: lead.id, members };
+      await runCauseEffect(service.channels.command({ ...operation(), type: "save", draft }, author));
+      const before = turns().length;
+      const text = "capped-credits-out question";
+      const target = { recipientAgentId: null, replyToMessageId: null, attachmentDraftIds: [] };
+      await runCauseEffect(service.channels.command({ ...operation(), type: "send", text, ...target }, author));
+      await waitFor("the refused routing to move the lead", () => agentOf(lead.id).model === BACKUP);
+      await waitFor("the channel work to end", () =>
+        service.channels.store.tasks(channelId).every((task) => !["queued", "running"].includes(task.state)),
+      );
+      const refused = turns()
+        .slice(before)
+        .filter((turn) => turn.model === PRIMARY && turn.input.includes(text));
+      const notes = await switchNotes(lead.id);
+      const models: string[] = [];
+      for (let round = 0; round < 3; round += 1) {
+        await passTime(12);
+        models.push(...(await modelsOf(lead.id, [`round ${round}`])));
+      }
+      assert.deepEqual(models, [BACKUP, BACKUP, BACKUP], "The lead stays until the user adds credits.");
+      assert.deepEqual(await switchNotes(lead.id), notes, "The lead does not switch again.");
+      return { refused: refused.length, models, notes };
     }),
   );
 

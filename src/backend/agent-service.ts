@@ -2178,7 +2178,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                     Effect.flatMap((windowReset) =>
                       windowReset !== null
                         ? this.#usageLimits.reached(lead.id, windowReset, lead.model, run)
-                        : Effect.sync(() =>
+                        : Effect.sync(() => {
                             this.#usageLimits.failed(
                               lead.id,
                               lead.model,
@@ -2190,8 +2190,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                               isGeminiLicenseRefusal(lead.provider, failed.message),
                               failed.causeCode === "usage_limit",
                               run,
-                            ),
-                          ),
+                            );
+                            if (resetDelayMs === null && (spent || failed.causeCode === "billing"))
+                              this.#usageLimits.balanceEmpty(lead.id, lead.model, run);
+                          }),
                     ),
                   );
                 }

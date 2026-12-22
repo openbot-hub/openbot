@@ -77,7 +77,12 @@ import { PROVIDER_MISSING_KEYS } from "./new-agent-refusal";
 import { isLanguageSample, userLanguageSample } from "./openbot-personality";
 import type { PlanContinuation } from "./plan-continuation";
 import type { ProfileSave } from "./profile-save";
-import { isPlanLimitDiagnostic, providerResetDelayMs, usageLimitCause } from "./provider-diagnostics";
+import {
+  isBalanceDiagnostic,
+  isPlanLimitDiagnostic,
+  providerResetDelayMs,
+  usageLimitCause,
+} from "./provider-diagnostics";
 import type { ProviderRuntime } from "./provider-runtime";
 import type { RoutineScheduler } from "./routine-scheduler";
 import { RoutineStartRetry } from "./routine-start-retry";
@@ -1555,7 +1560,7 @@ export class DrainScheduler {
                 usageLimitCause(classifyFailure(error.message), error.message) === "usage_limit",
                 requestedRun,
               );
-              if (classifyFailure(error.message) === "billing" && providerResetDelayMs(error.message) === null)
+              if (isBalanceDiagnostic(error.message) && providerResetDelayMs(error.message) === null)
                 this.#usageLimits.balanceEmpty(delivery.recipientAgentId, requestedModel, requestedRun);
             } else {
               logger.warn("A session does not offer the agent's model. The agent moves to its backup model.", {
