@@ -1054,6 +1054,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (standingProfileChanged(previous, agent, this.#store.agentDefaults()))
           this.#conversation.unloadAgentThreads(agent.id);
         this.#emit({ type: "agents-changed", agents: this.listAgents() });
+        if (previous && previous.name !== agent.name) this.channels.agentRenamed(agent.id);
         this.#drain.scheduleDrain(agent.id);
       },
       delete: (agent) =>
