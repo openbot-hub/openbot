@@ -2045,6 +2045,7 @@ export class ProviderRuntime implements ProviderPort {
   ) {
     if (this.#off.has(provider) || this.#clients.has(provider)) return this.status();
     forgetLoginPath();
+    forgetWindowsLookups();
     this.#resetRestarts(provider);
     this.#startFailures.delete(provider);
     yield* this.#startProvider(provider, { preserveCheckErrors: true, refreshRuntimeInBackground: true });

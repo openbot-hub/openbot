@@ -2136,6 +2136,13 @@ and the user's own older Hermes then cannot read them. `resolveHermesCli` looks 
 On Windows, `where.exe` for each provider CLI also searches the User and Machine `PATH` that the registry
 holds now, after the `PATH` that OpenBot got at start, so a check finds a CLI that was installed or
 repaired while OpenBot was open.
+The version probe and each process that OpenBot starts for the CLI get the same `PATH` as
+`launchPath` (`cliLaunchPath`), so an npm `.cmd` launcher also finds a Node.js that was installed while
+OpenBot was open. The variable keeps the name that the process has (`Path`), because two names that
+differ only in case break some Windows tools. `cmd.exe` cannot find a program with a `PATH` of more
+than 8,191 characters, so a longer result is not used and the start-time `PATH` stays. Custom
+agents and OpenBot's own lookup of MCP server commands (`agentLaunchPath`) keep the start-time `PATH`. A refresh by the user reads the registry
+again. `bun run test:windows-registry-path-cli` checks this with a simulated Windows; CI does not run it.
 
 A missing CLI is `not-installed`. On macOS and Linux, with no `OPENBOT_HERMES_PATH`, its row has a
 Download: `HermesInstaller` (`src/main/hermes-installer.ts`) runs the official installer as the
