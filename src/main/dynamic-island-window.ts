@@ -387,6 +387,7 @@ export class DynamicIslandWindowController {
             this.#interactiveDisplays.has(display.id) || this.#collapseTimers.has(display.id),
           ),
         );
+        if (this.#options.windowKind === "x11") this.#applyShape(display.id, current);
         if (notchSizeChanged(this.#notchSizes.get(display.id), notchSize)) {
           if (sendToRenderer(current, IPC_ENDPOINTS.dynamicIsland.geometry, notchSize ?? null)) {
             this.#rememberNotchSize(display.id, notchSize);
