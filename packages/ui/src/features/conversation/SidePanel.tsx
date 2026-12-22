@@ -43,7 +43,7 @@ import { TabShape } from "@openbot/ui/features/conversation/TabShape";
 import { type ThreadItem, threadBusy } from "@openbot/ui/features/conversation/threads/thread-types";
 import { type TextValue, useText } from "@openbot/ui/text";
 import { type JSX, Portal } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, flush, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, flush, onSettled, Show, untrack } from "solid-js";
 import { createTabRow } from "../../components/createTabRow";
 import { useBrowserPageCover } from "../browser/browser-page-cover";
 import {
@@ -1484,13 +1484,20 @@ function SidePanelTabRow(
   );
 }
 
+export interface SidePanelMessageFile extends SidePanelFileTab {
+  label: string;
+}
+
 export function SidePanelLauncher(props: {
   available: readonly SidePanelPane[];
   badges?: Partial<Record<SidePanelPane, SidePanelPaneBadge>> | undefined;
   settingsLabel?: string | undefined;
   onOpen: (pane: SidePanelPane) => void;
+  files?: readonly SidePanelMessageFile[] | undefined;
+  onOpenFile?: ((key: string) => void) | undefined;
 }) {
   const { t } = useText();
+  const filesTitleId = createUniqueId();
   let launcher: HTMLElement | undefined;
   onSettled(() => {
     if (document.activeElement === null || document.activeElement === document.body)
@@ -1507,6 +1514,25 @@ export function SidePanelLauncher(props: {
           </Button>
         )}
       </For>
+      <Show when={props.files?.length}>
+        <section class="side-panel-message-files" aria-labelledby={filesTitleId}>
+          <h3 id={filesTitleId}>{t("conversation.sidePanel.messageFiles")}</h3>
+          <For each={props.files}>
+            {(file) => (
+              <Button
+                variant="ghost"
+                class="side-panel-message-file"
+                aria-label={file.label}
+                data-cuelume-tap="open"
+                onClick={() => props.onOpenFile?.(file.key)}
+              >
+                <FileTabIcon file={file} />
+                <FileNameText name={file.name} />
+              </Button>
+            )}
+          </For>
+        </section>
+      </Show>
     </nav>
   );
 }

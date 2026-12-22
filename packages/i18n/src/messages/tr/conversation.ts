@@ -65,6 +65,7 @@ export const messages = {
   "conversation.sidePanel.closePane": "{name} kapat",
   "conversation.sidePanel.openPane": "{name} aç",
   "conversation.sidePanel.launcher": "Bir bölme aç",
+  "conversation.sidePanel.messageFiles": "Bu sohbetteki dosyalar",
   "conversation.sidePanel.resize": "Sağ paneli yeniden boyutlandır",
   "conversation.sidePanel.tabActions": "Sekme işlemleri",
   "conversation.sidePanel.more": "Diğer işlemler",

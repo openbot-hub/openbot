@@ -64,6 +64,7 @@ export const messages = defineMessages("conversation", {
   "conversation.sidePanel.closePane": "Close {name}",
   "conversation.sidePanel.openPane": "Open {name}",
   "conversation.sidePanel.launcher": "Open a pane",
+  "conversation.sidePanel.messageFiles": "Files in this chat",
   "conversation.sidePanel.resize": "Resize right panel",
   "conversation.sidePanel.tabActions": "Tab actions",
   "conversation.sidePanel.more": "More actions",

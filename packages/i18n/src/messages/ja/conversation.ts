@@ -66,6 +66,7 @@ export const messages = {
   "conversation.sidePanel.closePane": "{name} を閉じる",
   "conversation.sidePanel.openPane": "{name} を開く",
   "conversation.sidePanel.launcher": "ペインを開く",
+  "conversation.sidePanel.messageFiles": "このチャットのファイル",
   "conversation.sidePanel.resize": "右パネルのサイズを変更",
   "conversation.sidePanel.tabActions": "タブの操作",
   "conversation.sidePanel.more": "その他の操作",

@@ -64,6 +64,7 @@ export const messages = {
   "conversation.sidePanel.closePane": "ปิด {name}",
   "conversation.sidePanel.openPane": "เปิด {name}",
   "conversation.sidePanel.launcher": "เปิดแผง",
+  "conversation.sidePanel.messageFiles": "ไฟล์ในแชทนี้",
   "conversation.sidePanel.resize": "ปรับขนาดแผงด้านขวา",
   "conversation.sidePanel.tabActions": "การดำเนินการของแท็บ",
   "conversation.sidePanel.more": "การดำเนินการเพิ่มเติม",

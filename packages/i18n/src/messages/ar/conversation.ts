@@ -65,6 +65,7 @@ export const messages = {
   "conversation.sidePanel.closePane": "إغلاق {name}",
   "conversation.sidePanel.openPane": "فتح {name}",
   "conversation.sidePanel.launcher": "فتح جزء",
+  "conversation.sidePanel.messageFiles": "ملفات هذه الدردشة",
   "conversation.sidePanel.resize": "تغيير حجم اللوحة اليمنى",
   "conversation.sidePanel.tabActions": "إجراءات علامة التبويب",
   "conversation.sidePanel.more": "مزيد من الإجراءات",

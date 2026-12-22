@@ -65,6 +65,7 @@ export const messages = {
   "conversation.sidePanel.closePane": "Fechar {name}",
   "conversation.sidePanel.openPane": "Abrir {name}",
   "conversation.sidePanel.launcher": "Abrir um painel",
+  "conversation.sidePanel.messageFiles": "Arquivos deste chat",
   "conversation.sidePanel.resize": "Redimensionar painel direito",
   "conversation.sidePanel.tabActions": "Ações da aba",
   "conversation.sidePanel.more": "Mais ações",

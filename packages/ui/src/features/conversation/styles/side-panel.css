@@ -323,13 +323,42 @@
   gap: var(--openbot-space-1-5);
   width: 100%;
   max-width: 320px;
+  min-height: 0;
   margin: 0 auto;
   padding: var(--openbot-space-6);
+  overflow-y: auto;
 }
 
 .side-panel-launch {
+  flex: none;
   justify-content: flex-start;
   gap: var(--openbot-space-3);
+}
+
+.side-panel-message-files {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin-top: var(--openbot-space-4);
+}
+
+.side-panel-message-files > h3 {
+  flex: none;
+  margin: 0;
+  padding: 0 var(--openbot-space-3) var(--openbot-space-1-5);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: 500;
+}
+
+.side-panel-message-file {
+  display: grid;
+  flex: none;
+  grid-template-columns: var(--openbot-space-6) minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--openbot-space-1-5);
+  min-width: 0;
+  text-align: start;
 }
 
 .side-panel-split {
@@ -458,7 +487,7 @@
   background: var(--openbot-dialog-overlay);
 }
 
-:is(.side-panel-launch, .side-panel-menu-item) svg {
+:is(.side-panel-launch, .side-panel-message-file, .side-panel-menu-item) svg {
   flex: none;
   width: var(--openbot-icon-sm);
   height: var(--openbot-icon-sm);
