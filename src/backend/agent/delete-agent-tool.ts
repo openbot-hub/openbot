@@ -78,7 +78,9 @@ export const handleDeleteAgentTool = Effect.fn("DeleteAgentTool.handle")(
       );
 
     const decision = yield* options.approve(
-      sourceText("status.agent.deleteAgents", { agents: targets.map((agent) => cardLabel(agent, agents)).join(", ") }),
+      sourceText("status.agent.deleteAgentsWithProviderHistory", {
+        agents: targets.map((agent) => cardLabel(agent, agents)).join(", "),
+      }),
     );
     if (decision === "cancel")
       return openBotToolResult({ status: "cancelled", next: "Nobody answered the card, so no agent was deleted." });

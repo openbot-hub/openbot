@@ -665,6 +665,10 @@ export class OpenBotDatabase {
     return this.#sessions.listExternalSessionIds();
   }
 
+  agentOwnedProviderSessions(agentId: string): Array<Pick<ProviderSession, "provider" | "externalSessionId">> {
+    return this.#sessions.agentOwnedProviderSessions(agentId);
+  }
+
   activeProviderSessionThreads(agentId: string): string[] {
     return this.#sessions.activeProviderSessionThreads(agentId);
   }

@@ -103,6 +103,30 @@ export class ProviderSessions {
     ).map((row) => requiredStringColumn(row, "external_session_id"));
   }
 
+  agentOwnedProviderSessions(agentId: string): Array<Pick<ProviderSession, "provider" | "externalSessionId">> {
+    return databaseRows(
+      this.#core.connection
+        .prepare(
+          `SELECT DISTINCT session.provider, session.external_session_id
+           FROM projection_provider_sessions session
+           JOIN projection_threads thread ON thread.thread_id = session.thread_id
+           WHERE thread.agent_id = ?
+             AND NOT EXISTS (
+               SELECT 1 FROM projection_provider_sessions other
+               LEFT JOIN projection_threads other_thread ON other_thread.thread_id = other.thread_id
+               WHERE other.external_session_id = session.external_session_id
+                 AND (other_thread.agent_id IS NULL OR other_thread.agent_id <> thread.agent_id)
+             )`,
+        )
+        .all(agentId),
+    ).flatMap((row) => {
+      const provider = requiredStringColumn(row, "provider");
+      return isAgentProvider(provider)
+        ? [{ provider, externalSessionId: requiredStringColumn(row, "external_session_id") }]
+        : [];
+    });
+  }
+
   activeProviderSessionThreads(agentId: string): string[] {
     return databaseRows(
       this.#core.connection

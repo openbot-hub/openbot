@@ -15,6 +15,11 @@ import type { ConversationRuntime } from "./conversation-runtime";
 import type { DrainScheduler } from "./drain-scheduler";
 import type { DuplicationGate } from "./duplication-gate";
 import type { HostedSiteCoordinator } from "./hosted-site-coordinator";
+import {
+  deleteSessionHistoryFiles,
+  type SessionHistoryEnvironment,
+  sessionHistoryInFiles,
+} from "./provider-session-history";
 import type { RoutineScheduler } from "./routine-scheduler";
 import type { ThreadLifecycle } from "./thread-lifecycle";
 import type { AgentBrowserHost, TurnLifecycle } from "./turn-lifecycle";
@@ -29,6 +34,8 @@ export interface AgentRemovalHooks {
   releaseFolderHolders(agentId: string): Effect.Effect<boolean, AgentRemovalFailed>;
   folderHeld(agentId: string): boolean;
   currentClient(provider: AgentProvider): AgentClient | null;
+  sessionClient(agentId: string, provider: AgentProvider): AgentClient | null;
+  sessionHistoryEnvironments(agentId: string, provider: AgentProvider): SessionHistoryEnvironment[];
   usageLimitHolds(agentId: string): boolean;
   settleModelMoves(agentId: string): Effect.Effect<void>;
 }
@@ -217,6 +224,48 @@ export class AgentRemoval {
     );
   }
 
+  #sessionHistory(agentId: string): SessionHistory[] {
+    return this.#store.database
+      .agentOwnedProviderSessions(agentId)
+      .filter((session) => session.provider !== "codex")
+      .map((session) => ({
+        ...session,
+        environments: this.#hooks.sessionHistoryEnvironments(agentId, session.provider),
+      }));
+  }
+
+  readonly #deleteLiveSessionHistory = Effect.fn("AgentRemoval.deleteLiveSessionHistory")(function* (
+    this: AgentRemoval,
+    agentId: string,
+    sessions: readonly SessionHistory[],
+  ) {
+    const kept = new KeptSessionHistory();
+    for (const session of sessions) {
+      const client = this.#hooks.sessionClient(agentId, session.provider);
+      if (!client?.deleteSessionHistory) {
+        kept.add(session.provider);
+        continue;
+      }
+      kept.record(session.provider, yield* Effect.result(client.deleteSessionHistory(session.externalSessionId)));
+    }
+    kept.log(this.#logger);
+  });
+
+  readonly #deleteSessionHistoryFiles = Effect.fn("AgentRemoval.deleteSessionHistoryFiles")(function* (
+    this: AgentRemoval,
+    sessions: readonly SessionHistory[],
+  ) {
+    const kept = new KeptSessionHistory();
+    for (const session of sessions)
+      kept.record(
+        session.provider,
+        yield* Effect.result(
+          deleteSessionHistoryFiles(session.provider, session.externalSessionId, session.environments),
+        ),
+      );
+    kept.log(this.#logger);
+  });
+
   #deletable(agentId: string): AgentSummary | undefined {
     if (this.#deleting.has(agentId)) throw new Error(sourceText("error.agent.deletionBusy"));
     this.#assertIdle(agentId);
@@ -259,6 +308,7 @@ export class AgentRemoval {
     const providerSessions = yield* removalStep(() =>
       agent.threadId ? this.#store.database.listProviderSessions(agent.threadId) : [],
     );
+    const sessionHistory = yield* removalStep(() => this.#sessionHistory(agent.id));
     const openThreads = this.#conversation.openAgentThreads(agent.id).map(([externalThreadId]) => externalThreadId);
     yield* this.#providerStep(
       "provider-sessions",
@@ -295,6 +345,15 @@ export class AgentRemoval {
       yield* this.#hooks.clearChannelContexts(agent.id);
       stage = "api-keys";
       if (this.#apiKeys) yield* this.#apiKeys.removeAgent(agent.id).pipe(toAgentRemovalFailed);
+      yield* this.#providerStep(
+        "provider-history",
+        agent.id,
+        this.#deleteLiveSessionHistory(
+          agent.id,
+          sessionHistory.filter((session) => !sessionHistoryInFiles(session.provider)),
+        ),
+        undefined,
+      );
       const stopped = yield* Effect.result(
         this.#providerStep("provider-process", agent.id, this.#hooks.stopAgentProcess(agent.id), false),
       );
@@ -348,6 +407,12 @@ export class AgentRemoval {
         return new AgentRemovalFailed({ cause: new Error(sourceText("error.agent.deleteIncomplete")) });
       }),
     );
+    yield* this.#providerStep(
+      "provider-history-files",
+      agent.id,
+      this.#deleteSessionHistoryFiles(sessionHistory.filter((session) => sessionHistoryInFiles(session.provider))),
+      undefined,
+    );
     yield* this.closeBrowserTabs(agent);
     yield* this.#providerStep("memory-review", agent.id, this.#hooks.cancelMemoryReview(agent.id), undefined);
     const cleared = yield* Effect.result(this.#browser.clearAgentSession(agent.id));
@@ -388,6 +453,35 @@ export class AgentRemoval {
     }
     if (closed > 0) this.#logger.info("Closed an agent's browser tabs.", { agentId: agent.id, count: closed });
   });
+}
+
+interface SessionHistory {
+  provider: AgentProvider;
+  externalSessionId: string;
+  environments: SessionHistoryEnvironment[];
+}
+
+class KeptSessionHistory {
+  readonly #kept = new Map<AgentProvider, { sessions: number; code?: string }>();
+
+  add(provider: AgentProvider, code?: string): void {
+    const current = this.#kept.get(provider) ?? { sessions: 0 };
+    this.#kept.set(provider, { ...current, sessions: current.sessions + 1, ...(code ? { code } : {}) });
+  }
+
+  record(provider: AgentProvider, outcome: Result.Result<boolean, unknown>): void {
+    if (Result.isFailure(outcome)) this.add(provider, removalErrorCode(outcome.failure).code);
+    else if (!outcome.success) this.add(provider);
+  }
+
+  log(logger: Logger): void {
+    for (const [provider, { sessions, code }] of this.#kept)
+      logger.warn("Some provider history of a deleted agent stays on this computer.", {
+        provider,
+        sessions,
+        ...(code ? { code } : {}),
+      });
+  }
 }
 
 export class AgentRemovalFailed extends Schema.TaggedError<AgentRemovalFailed>()("AgentRemovalFailed", {

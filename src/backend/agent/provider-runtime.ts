@@ -153,6 +153,7 @@ import {
   MCP_PROVIDER_FAILURE_TEXT,
   mcpProviderFailureKind,
 } from "./provider-diagnostics";
+import type { SessionHistoryEnvironment } from "./provider-session-history";
 import {
   isProviderTimeout,
   orNewSavedSignIn,
@@ -2934,6 +2935,19 @@ export class ProviderRuntime implements ProviderPort {
       return confined.client;
     }
     return this.#ownProcessFor(agent) ? null : this.clientFor(providerForAgent(agent));
+  }
+
+  sessionHistoryEnvironments(agent: AgentSummary | null, provider: AgentProvider): SessionHistoryEnvironment[] {
+    const shared: SessionHistoryEnvironment = {
+      ...process.env,
+      ...(isProviderEnvironmentProvider(provider) ? (this.#credentials.providerEnvironment?.(provider) ?? {}) : {}),
+    };
+    const account =
+      agent && providerForAgent(agent) === provider
+        ? (this.#providerAccounts?.account(provider, agent.providerAccountId) ?? null)
+        : null;
+    if (!account || !this.#providerAccounts?.supported(provider)) return [shared];
+    return [{ ...shared, ...this.#providerAccounts.environment(account) }, shared];
   }
 
   lastCompactionMode(agent: AgentSummary): AgentClient["contextCompaction"] | undefined {
