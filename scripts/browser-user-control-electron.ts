@@ -882,6 +882,44 @@ async function main(): Promise<void> {
       host.releaseUserControl(page.tab.id);
       userControlEnded(success(await first));
       recordCases("agent-acts-when-person-left-page", "first-agent-action-waits-for-person");
+
+      focused = false;
+      success(await page.call("snapshot", { image: "never" }));
+      await page.press(75);
+      assert(page.held());
+      await runCauseEffect(host.beginTakeover(page.tab.id));
+      assert(!page.held(), "A takeover request kept the hold of a press.");
+      await page.press(75);
+      focused = true;
+      host.endTakeover(page.tab.id, true);
+      assert.equal(success(await page.call("snapshot", { image: "never" })).success, true);
+      assert(!page.held(), "The agent waited again after the person finished the takeover.");
+      recordCases("takeover-replaces-press-hold", "agent-continues-after-takeover");
+
+      await runCauseEffect(host.takeUserControl(page.tab.id, { kind: "local" }));
+      await runCauseEffect(host.beginTakeover(page.tab.id));
+      host.endTakeover(page.tab.id, true);
+      assert(page.held(), "A takeover request ended a Take over.");
+      host.releaseUserControl(page.tab.id);
+      recordCases("takeover-keeps-take-over");
+
+      await runCauseEffect(host.loadUrl(page.tab.id, `${origin}/capture`));
+      success(await page.call("snapshot", { image: "never" }));
+      await page.press(75);
+      assert(page.held());
+      const secret = await runCauseEffect(
+        host.prepareSecret(
+          params("submit_secret", {
+            tabId: page.tab.id,
+            method: "password",
+            targets: [{ kind: "css", selector: "input[type=password]" }],
+            submission: "enter",
+          }),
+        ),
+      );
+      assert(!page.held(), "A secret request kept the hold of a press.");
+      secret.cancel();
+      recordCases("secret-request-replaces-press-hold");
       await runCauseEffect(host.setVisible({ ...shown, visible: false }));
     }
 

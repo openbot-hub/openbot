@@ -48,12 +48,14 @@ export function createBrowserPressHold(deps: BrowserPressHoldDeps) {
         tabId: tab?.id ?? null,
         turnId: tab ? deps.toolTurn(tab) : undefined,
         controlled: tab?.userControl === true,
+        asked: tab !== undefined && deps.asksForPage(tab),
         available: tab !== undefined && canHold(tab),
       };
     },
-    ({ tabId, turnId, controlled, available }, previous) => {
+    ({ tabId, turnId, controlled, asked, available }, previous) => {
       if (tabId !== null && previous?.tabId === tabId && previous.controlled && !controlled) held.delete(tabId);
-      releaseExcept(tabId);
+      releaseExcept(asked ? null : tabId);
+      if (asked) cursorTabId = null;
       if (tabId === null || turnId === undefined) return;
       toolTurns.set(tabId, turnId);
       if (cursorTabId !== tabId) return;

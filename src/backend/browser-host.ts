@@ -1884,6 +1884,7 @@ export class BrowserHost {
       return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
     tab.engine.invalidateReferences();
     this.#takeoverTabIds.add(tabId);
+    this.#endPressHold(tab);
     this.#takeoverSignInTabIds.delete(tabId);
     stopCookieBanners(tab.contents);
     this.#syncAttachedView();
@@ -2043,7 +2044,13 @@ export class BrowserHost {
     return this.#userControlTabIds.has(tabId);
   }
 
+  #endPressHold(tab: BrowserHostTab): void {
+    tab.personHasCursor = false;
+    if (this.#pressHeldTabIds.has(tab.id)) this.releaseUserControl(tab.id);
+  }
+
   #notePersonPress(tab: BrowserHostTab): void {
+    if (tab.secret || this.#takeoverTabIds.has(tab.id)) return;
     tab.personHasCursor = true;
     if (tab.activeToolTurns?.size) this.#holdForPerson(tab);
   }
@@ -2060,9 +2067,7 @@ export class BrowserHost {
       this.#activeTabId !== tab.id ||
       tab.ownerAgentId === null ||
       tab.closing ||
-      tab.secret ||
       tab.elementNotes?.picking ||
-      this.#takeoverTabIds.has(tab.id) ||
       this.#userControlTabIds.has(tab.id)
     )
       return;
@@ -2102,6 +2107,8 @@ export class BrowserHost {
     if (call.tool !== "submit_secret")
       return yield* browserFailure(new Error("Invalid secure authentication request."));
     const args = call.args;
+    const asked = this.#tabs.get(args.tabId);
+    if (asked && this.#canUseToolTab(params, asked)) this.#endPressHold(asked);
     yield* browserSync(() => this.#requireToolTab(params, args.tabId));
     const tab = yield* this.#requireTab(args.tabId);
     if (tab.secret) return yield* browserFailure(new Error(sourceText("error.backend.authActive")));

@@ -893,7 +893,9 @@ the control. A "Take over" that the person clicked does not end when they open a
 - It starts only in the full browser view, because only its dock has "I'm done". The renderer tells
   the host with `offersUserControl` in `browser.setVisible`. The side panel, the separate window and
   picture in picture do not start it.
-- It does not start on a secret tab, during a takeover or while the person picks an element.
+- It does not start on a secret tab, during a takeover or while the person picks an element. A
+  takeover or a secret request on the tab replaces it, so the agent continues after the person
+  answers the request. A "Take over" that the person clicked stays.
 - The agent's own input does not start it. The host skips a mouse press while an agent press command
   is in progress (`BrowserCdpEngine.takeSentMousePress`). Electron sends no `before-input-event` for
   the keys of the agent.
