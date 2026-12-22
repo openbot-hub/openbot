@@ -191,6 +191,7 @@ interface PendingPrompt {
   detached?: LateAnswerTarget;
   detachedAt?: number;
   heldForOwner?: true;
+  keptAfterMessage?: true;
   subagent?: true;
 }
 
@@ -1018,9 +1019,7 @@ export class AttentionRegistry {
 
   hasAttentionFor(agentId: string): boolean {
     return (
-      [...this.#prompts.values()].some(
-        (pending) => pending.agentId === agentId && !(pending.detached && staysOpenForMessage(pending)),
-      ) ||
+      [...this.#prompts.values()].some((pending) => pending.agentId === agentId && !pending.keptAfterMessage) ||
       [...this.#approvals.values()].some((pending) => pending.approval.agentId === agentId) ||
       [...this.#takeovers.values()].some((pending) => pending.request.agentId === agentId)
     );
@@ -3174,7 +3173,8 @@ export class AttentionRegistry {
         staysOpenForSpeech(pending) &&
         this.#detachForLateAnswer(requestId, pending, SPOKEN_TURN_PROMPT_NOTE);
       if (keptForOwner) pending.heldForOwner = true;
-      else if (!keptForSpeech && !keptForVault) this.#closeForUserMessage(requestId, pending);
+      else if (keptForVault) pending.keptAfterMessage = true;
+      else if (!keptForSpeech) this.#closeForUserMessage(requestId, pending);
       changed = true;
     }
     if (changed) this.#emitRuntimeSnapshot();
@@ -3192,8 +3192,12 @@ export class AttentionRegistry {
   closeDetachedPrompts(agentId: string, publicThreadId: string, privileged: boolean, spoken: boolean): void {
     let changed = false;
     for (const [requestId, pending] of this.#prompts) {
-      if (!pending.detached || pending.saving || staysOpenForMessage(pending)) continue;
+      if (!pending.detached || pending.saving) continue;
       if (pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
+      if (staysOpenForMessage(pending)) {
+        pending.keptAfterMessage = true;
+        continue;
+      }
       if (!privileged && waitsForPrivilegedAnswer(pending)) continue;
       if (spoken && staysOpenForSpeech(pending)) continue;
       if (!this.#closeForUserMessage(requestId, pending)) continue;

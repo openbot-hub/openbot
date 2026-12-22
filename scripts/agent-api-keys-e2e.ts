@@ -1168,7 +1168,7 @@ try {
       sendLateAnswer: (_agentId, _target, text) => lateAnswers.push(text),
     });
     const messageClient = new AnsweredClient("/nonexistent/codex");
-    const askLogin = async (turnId: string) => {
+    const askLogin = async (turnId: string, answerBeforeMs?: number) => {
       const id = nextRequest++;
       const params = {
         threadId: THREAD,
@@ -1181,7 +1181,7 @@ try {
       const refused = await runCauseEffect(
         messageRegistry.requestVaultItem(
           messageClient,
-          { id, method: "item/tool/call", params },
+          { id, method: "item/tool/call", params, ...(answerBeforeMs === undefined ? {} : { answerBeforeMs }) },
           { ...params, ownerAgentId: AGENT },
         ),
       );
@@ -1221,6 +1221,13 @@ try {
     assert.equal(lateAnswers.length, 1);
     assert.match(lateAnswers[0] ?? "", /^> Example sign-in/);
     assert.ok(!lateAnswers[0]?.includes("e2e-late-password"), "the password is in the late answer");
+
+    const timed = await askLogin("turn-timed", 1);
+    assert.equal(agentAnswer(await messageClient.answered(timed.id)).status, "waiting");
+    assert.equal(messageRegistry.hasAttentionFor(AGENT), true, "a form the user still fills does not count");
+    messageRegistry.closeDetachedForUserMessage(AGENT, THREAD);
+    assert.equal(cardState(timed.card.blockId)?.status, "pending");
+    assert.equal(messageRegistry.hasAttentionFor(AGENT), false, "a form kept open by a message still blocks the agent");
 
     const spoken = await askLogin("turn-spoken");
     messageRegistry.releaseForUserMessage(AGENT, THREAD, "turn-spoken", true, true);
