@@ -17,7 +17,7 @@ try {
     "--external=electron",
     `--outfile=${bundle}`,
   ]);
-  execFileSync(String(electron), [bundle, `--user-data-dir=${profile}`], {
+  execFileSync(String(electron), [bundle, "--enable-features=OverlayScrollbar", `--user-data-dir=${profile}`], {
     cwd: out,
     env: withoutElectronRuntimeFlags(process.env),
     stdio: "inherit",

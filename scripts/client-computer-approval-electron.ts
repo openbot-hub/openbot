@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { writeFileSync } from "node:fs";
 import { type TranslatedLocale, translateFor } from "@openbot/i18n";
-import { app, BrowserWindow, screen, shell, type WebContents } from "electron";
+import { app, BrowserWindow, nativeTheme, screen, shell, type WebContents } from "electron";
 import type { ClientComputerApproval } from "../src/main/client-computer-client";
 import { electronComputerDevice } from "../src/main/client-computer-device";
 
@@ -18,12 +18,20 @@ const actions = [
   "allow-then-always",
   "deny-then-allow",
   "control-click-then-allow",
+  "blank-lines",
+  "many-blank-lines",
 ] as const;
 const expectedAnswers: Partial<Record<(typeof actions)[number], ClientComputerApproval>> = {
   allow: "allow",
   always: "always",
   "allow-then-always": "allow",
   "control-click-then-allow": "allow",
+};
+const commands: Partial<Record<(typeof actions)[number], string>> = {
+  close: "echo ok",
+  allow: "echo ".padEnd(500, "x"),
+  "blank-lines": `echo ok${"\n".repeat(14)}echo last`,
+  "many-blank-lines": `echo ok${"\n".repeat(200)}echo last`,
 };
 const buttonOrder = ["deny", "allow", "always"] as const;
 
@@ -53,12 +61,7 @@ async function check(action: (typeof actions)[number], locale: TranslatedLocale)
     translate: () => t,
     attention: () => {},
   });
-  const command =
-    action === "close"
-      ? "echo ok"
-      : action === "allow"
-        ? "echo ".padEnd(500, "x")
-        : 'echo "</pre><a href=x>test</a>"'.padEnd(1500, "x");
+  const command = commands[action] ?? 'echo "</pre><a href=x>test</a>"'.padEnd(1500, "x");
   const pending = device.approve(
     {
       agentName: "<img src=x>",
@@ -76,13 +79,25 @@ async function check(action: (typeof actions)[number], locale: TranslatedLocale)
   assert.ok(bounds.x >= area.x && bounds.y >= area.y);
   assert.ok(bounds.x + bounds.width <= area.x + area.width && bounds.y + bounds.height <= area.y + area.height);
   assert.ok(!contents.getURL().includes("xxxxxx"));
-  const layout = await contents.executeJavaScript(`(() => {
+  const layout = await contents.executeJavaScript(`(async () => {
     const pre = document.querySelector("pre");
     const links = [...document.querySelectorAll("a")];
+    const marker = document.querySelector("button");
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const hasTextBelow = () => pre.scrollHeight > pre.clientHeight;
+    for (let frame = 0; frame < 60 && marker.hidden === hasTextBelow(); frame++) await nextFrame();
+    const overflows = hasTextBelow();
+    const markedAtStart = !marker.hidden;
+    const scrollbarWidth = pre.offsetWidth - pre.clientWidth;
     pre.scrollTop = pre.scrollHeight;
+    for (let frame = 0; frame < 60 && !marker.hidden; frame++) await nextFrame();
     return {
+      overflows,
+      endIsNeverHiddenSilently: overflows ? markedAtStart && scrollbarWidth > 0 : !markedAtStart,
+      markerGoneAtEnd: marker.hidden,
       complete: pre.textContent === ${JSON.stringify(t("server.computer.approve.run", { command, folder: "~" }))},
       scrolled: pre.scrollTop > 0,
+      height: innerHeight,
       width: innerWidth,
       fits: pre.scrollWidth <= pre.clientWidth && document.documentElement.scrollWidth <= innerWidth,
       plain: !document.querySelector("img") && !pre.children.length,
@@ -97,8 +112,11 @@ async function check(action: (typeof actions)[number], locale: TranslatedLocale)
     layout.complete && layout.fits && layout.plain && layout.safeDefault && layout.visible,
     JSON.stringify(layout),
   );
-  if (command.length === 1500) assert.ok(layout.scrolled);
-  if (action === "abort") controller.abort();
+  assert.ok(layout.endIsNeverHiddenSilently && layout.markerGoneAtEnd, JSON.stringify(layout));
+  assert.equal(layout.scrolled, layout.overflows);
+  if (action === "many-blank-lines") assert.ok(layout.overflows);
+  if (action === "blank-lines" && area.height >= 800) assert.ok(!layout.overflows);
+  if (action === "abort" || action === "blank-lines" || action === "many-blank-lines") controller.abort();
   else if (action === "close") window.close();
   else if (action === "reload") contents.reload();
   else if (action === "enter") contents.sendInputEvent({ type: "keyDown", keyCode: "Enter" });
@@ -128,6 +146,7 @@ app.on("window-all-closed", () => {});
 void app
   .whenReady()
   .then(async () => {
+    nativeTheme.themeSource = "light";
     const results = [];
     for (const action of actions) {
       results.push(await check(action, action === "always" ? "ar" : action === "allow" ? "de" : "en"));

@@ -110,6 +110,7 @@ export function electronComputerDevice(options: ClientComputerDeviceOptions): Cl
         locale: options.locale(),
         message: t("server.computer.approve.message", { agent: request.agentName, server: request.serverName }),
         detail: approvalDetail(t, request.command),
+        scrollDown: t("common.scrollDown"),
         buttons: {
           deny: t("server.computer.approve.deny"),
           allow: t("server.computer.approve.allow"),

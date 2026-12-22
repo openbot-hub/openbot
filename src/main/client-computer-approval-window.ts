@@ -1,5 +1,5 @@
 import { localeDirection, type TranslatedLocale } from "@openbot/i18n";
-import { BrowserWindow, screen } from "electron";
+import { BrowserWindow, type Rectangle, screen } from "electron";
 import type { ClientComputerApproval } from "./client-computer-client";
 import { escapeHtml, lockedDataPagePreferences } from "./locked-data-page";
 
@@ -8,6 +8,7 @@ interface ComputerApprovalPrompt {
   locale: TranslatedLocale;
   message: string;
   detail: string;
+  scrollDown: string;
   buttons: Record<ClientComputerApproval, string>;
   signal: AbortSignal;
 }
@@ -18,7 +19,7 @@ function actionUrl(action: ClientComputerApproval): string {
   return `https://openbot.invalid/computer-approval/${action}`;
 }
 
-function approvalPage({ title, locale, buttons }: ComputerApprovalPrompt): string {
+function approvalPage({ title, locale, buttons, scrollDown }: ComputerApprovalPrompt): string {
   const links = ACTIONS.map(
     (action) =>
       `<a href="${actionUrl(action)}" draggable="false" ${action === "deny" ? "autofocus" : ""}>${escapeHtml(buttons[action])}</a>`,
@@ -34,7 +35,13 @@ function approvalPage({ title, locale, buttons }: ComputerApprovalPrompt): strin
 * { box-sizing: border-box; }
 body { margin: 0; height: 100vh; display: flex; flex-direction: column; padding: 16px; gap: 12px; overflow-wrap: anywhere; }
 h1 { margin: 0; font-size: 16px; max-height: 30%; overflow: auto; flex: none; }
-pre { margin: 0; min-height: 0; flex: 1; padding: 12px; white-space: pre-wrap; overflow: auto; unicode-bidi: plaintext; background: color-mix(in srgb, CanvasText 6%, Canvas); border-radius: 8px; }
+main { position: relative; display: flex; min-height: 0; flex: 1; }
+pre { margin: 0; min-width: 0; flex: 1; padding: 12px; white-space: pre-wrap; overflow: auto; unicode-bidi: plaintext; background: color-mix(in srgb, CanvasText 6%, Canvas); border-radius: 8px; }
+button { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); max-width: 80%; padding: 4px 12px; font: inherit; font-weight: 600; background: CanvasText; color: Canvas; border: 0; border-radius: 14px; }
+button[hidden] { display: none; }
+::-webkit-scrollbar { width: 12px; }
+::-webkit-scrollbar-track { background: color-mix(in srgb, CanvasText 12%, Canvas); border-radius: 6px; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, CanvasText 60%, Canvas); border-radius: 6px; }
 footer { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 a { max-width: 100%; padding: 7px 12px; background: ButtonFace; color: ButtonText; border: 1px solid ButtonBorder; border-radius: 7px; text-decoration: none; text-align: center; }
 a:hover { background: color-mix(in srgb, ButtonText 10%, ButtonFace); }
@@ -43,7 +50,7 @@ a:focus-visible { outline: 2px solid CanvasText; outline-offset: 2px; }
 </head>
 <body>
 <h1></h1>
-<pre tabindex="0"></pre>
+<main><pre tabindex="0"></pre><button type="button" tabindex="-1" hidden>↓ ${escapeHtml(scrollDown)}</button></main>
 <footer>${links.join("")}</footer>
 </body>
 </html>`;
@@ -58,20 +65,51 @@ const ACCEPT_FIRST_CLICK_ONLY = `{
   }, true);
 }`;
 
-async function present(window: BrowserWindow, prompt: ComputerApprovalPrompt): Promise<void> {
+const MARK_TEXT_BELOW = `{
+  const text = document.querySelector("pre");
+  const marker = document.querySelector("button");
+  const update = () => { marker.hidden = text.scrollHeight - text.clientHeight - text.scrollTop <= 4; };
+  text.addEventListener("scroll", update);
+  addEventListener("resize", update);
+  marker.addEventListener("click", () => text.scrollBy(0, text.clientHeight / 2));
+  update();
+}`;
+
+const HIDDEN_TEXT_HEIGHT = `[...document.querySelectorAll("h1, pre")].reduce(
+  (total, element) => total + element.scrollHeight - element.clientHeight, 0)`;
+
+function growToText(window: BrowserWindow, area: Rectangle, hiddenHeight: number): void {
+  const { width, height } = window.getBounds();
+  const tallest = Math.max(height, Math.floor(area.height * 0.85));
+  window.setBounds(centered(area, width, Math.min(tallest, height + Math.ceil(hiddenHeight))));
+}
+
+function centered(area: Rectangle, width: number, height: number): Rectangle {
+  return {
+    x: area.x + Math.floor((area.width - width) / 2),
+    y: area.y + Math.floor((area.height - height) / 2),
+    width,
+    height,
+  };
+}
+
+async function present(window: BrowserWindow, area: Rectangle, prompt: ComputerApprovalPrompt): Promise<void> {
   const contents = window.webContents;
   await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(approvalPage(prompt))}`);
   if (window.isDestroyed() || prompt.signal.aborted) return;
   contents.once("did-navigate", () => window.close());
-  await contents.executeJavaScriptInIsolatedWorld(1001, [
+  const hiddenHeight: number = await contents.executeJavaScriptInIsolatedWorld(1001, [
     {
       code: `document.querySelector("h1").textContent = ${JSON.stringify(prompt.message)};
       document.querySelector("pre").textContent = ${JSON.stringify(prompt.detail)};
       ${ACCEPT_FIRST_CLICK_ONLY}
-      document.querySelector("a").focus();`,
+      ${MARK_TEXT_BELOW}
+      document.querySelector("a").focus();
+      ${HIDDEN_TEXT_HEIGHT};`,
     },
   ]);
   if (window.isDestroyed() || prompt.signal.aborted) return;
+  if (hiddenHeight > 0) growToText(window, area, hiddenHeight);
   window.show();
   window.focus();
 }
@@ -80,14 +118,9 @@ export async function showComputerApproval(prompt: ComputerApprovalPrompt): Prom
   const { signal } = prompt;
   if (signal.aborted) return "deny";
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-  const width = Math.min(560, area.width);
-  const height = Math.min(360, area.height);
   const window = new BrowserWindow({
     title: prompt.title,
-    width,
-    height,
-    x: area.x + Math.floor((area.width - width) / 2),
-    y: area.y + Math.floor((area.height - height) / 2),
+    ...centered(area, Math.min(560, area.width), Math.min(360, area.height)),
     show: false,
     alwaysOnTop: true,
     autoHideMenuBar: true,
@@ -120,7 +153,7 @@ export async function showComputerApproval(prompt: ComputerApprovalPrompt): Prom
       deny();
     });
     contents.once("render-process-gone", deny);
-    void present(window, prompt).catch(() => resolve(null));
+    void present(window, area, prompt).catch(() => resolve(null));
     return await promise;
   } finally {
     signal.removeEventListener("abort", deny);
