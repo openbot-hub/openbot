@@ -5263,6 +5263,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ) {
     const returning = move === "return" || move === "trial-return";
     const failingOver = move === "provider-error";
+    const steppingUp = isHigherBackupMove(move);
     const idleRefusal = (previous: AgentSummary) => {
       const hasPendingWork = this.#deliveryBlocksProviderChange(input.agentId, move);
       const activeTurn =
@@ -5499,7 +5500,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 ...(previous.fastMode ? { fastMode: true } : {}),
                 ...(previous.fastMode && previous.ultrafast ? { ultrafast: true } : {}),
               }))
-        : move === "pool"
+        : move === "pool" || steppingUp
           ? previous?.usageLimitReturn
           : returnWhenListed
             ? (previous?.usageLimitReturn ?? returnWhenListed)
@@ -5527,20 +5528,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
     if (previous && !sameAgentBrowserProfile(agentBrowserProfile(previous), agentBrowserProfile(agent)))
       yield* this.#removal.closeBrowserTabs(agent);
-    if (moved && (leaving || returning))
+    if (moved && (leaving || returning || steppingUp))
       this.#appendModelSwitchMarker(
         agent,
         leaving
           ? providerErrorSwitch
             ? "provider-error"
             : "usage-limit"
-          : previous?.usageLimitReturn?.cause === "provider-error"
-            ? "provider-error-ended"
-            : previous?.usageLimitReturn?.cause === MODEL_REMOVED_RETURN_CAUSE
-              ? "model-listed-again"
-              : move === "trial-return"
-                ? "usage-limit-trial"
-                : "usage-limit-ended",
+          : steppingUp
+            ? move === "trial-higher-backup"
+              ? "usage-limit-trial"
+              : "higher-backup"
+            : previous?.usageLimitReturn?.cause === "provider-error"
+              ? "provider-error-ended"
+              : previous?.usageLimitReturn?.cause === MODEL_REMOVED_RETURN_CAUSE
+                ? "model-listed-again"
+                : move === "trial-return"
+                  ? "usage-limit-trial"
+                  : "usage-limit-ended",
         previousChoice,
         !leaving ? null : spentBalance ? "spent" : unlicensed ? "unlicensed" : null,
         leaving && failingOver,
@@ -5652,7 +5657,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const limited = !this.#usageLimits.mayDrain(agentId);
     if (limited && this.#usageLimits.mayTry(agentId) && this.#modelChoiceReady(agentModelChoice(agent))) return null;
     const failed = !limited && this.#usageLimits.passesOver(agentId);
-    if (!(limited || failed) || !this.#hasWaitingWork(agentId)) return null;
+    if (!this.#hasWaitingWork(agentId)) return null;
+    if (!limited && !failed) return this.#higherBackupMove(agent);
     const next = this.#usageLimitBackup(agentId, this.#queuedContinuation(agentId));
     return next
       ? {
@@ -5661,6 +5667,46 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           continuesStartedWork: agent.backupModels?.automatic === false,
         }
       : null;
+  }
+
+  #higherBackupMove(agent: AgentSummary): { input: UpdateAgentInput; move: ModelMove } | null {
+    if (!agent.usageLimitReturn || !agent.backupModels?.automatic) return null;
+    const { order } = agent.backupModels;
+    const current = agentModelChoice(agent);
+    const position = order.findIndex(
+      (choice) =>
+        sameAgentModelChoice(choice, current) ||
+        (choice.provider === current.provider &&
+          choice.model === current.model &&
+          this.#pooled(current) &&
+          this.#pooled(choice)),
+    );
+    for (const choice of order.slice(0, Math.max(0, position))) {
+      if (workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)) continue;
+      const reasoningEffort = backupEffort(agent, choice);
+      for (const target of this.#higherBackupTargets({ ...choice, reasoningEffort })) {
+        if (!this.#usageLimitReady(target)) continue;
+        const check = this.#usageLimits.higherBackupCheck(usageLimitOf(target));
+        if (check === "wait") continue;
+        return {
+          input: this.#moveInput(agent.id, target, reasoningEffort),
+          move: check === "trial" ? "trial-higher-backup" : "higher-backup",
+        };
+      }
+    }
+    return null;
+  }
+
+  #higherBackupTargets(choice: AgentUsageLimitReturn): AgentModelChoice[] {
+    const { provider, model } = choice;
+    const preferred = this.#returnTarget(choice);
+    if (!this.#pooled(choice)) return [preferred];
+    const members = this.#readyPoolMembers(provider, model).map(({ accountId }) => ({
+      provider,
+      model,
+      ...(accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: accountId }),
+    }));
+    return [preferred, ...members];
   }
 
   #returnWithChosenSettings(
@@ -6120,8 +6166,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.gen({ self: this }, function* () {
           const move = this.#removal.deleting().has(agentId) ? null : this.#usageLimitMove(agentId, returnOnly);
           if (!move) return false;
-          if (move.move === "pool" && (yield* this.#poolMoveWaits(agentId))) {
-            logger.info("A pool move waits: the agent's Claude session still runs background work.", { agentId });
+          if ((move.move === "pool" || isHigherBackupMove(move.move)) && (yield* this.#poolMoveWaits(agentId))) {
+            logger.info("A model move waits: the agent's Claude session still runs background work.", {
+              agentId,
+              move: move.move,
+            });
             return false;
           }
           const moved = yield* this.#applyAgentUpdate(
@@ -6284,7 +6333,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ? "model-removed"
           : reason === "usage-limit-trial"
             ? "usage-limit-ended"
-            : reason
+            : reason === "higher-backup"
+              ? "provider-error-ended"
+              : reason
       ];
     const switchRow = (turnId?: string): ConversationMessage => ({
       id: `model-switch-${randomUUID()}`,
@@ -10561,9 +10612,20 @@ const ENSURE_MESSAGE_PROVIDER = "ensure message provider";
 const POOL_READ_INTERVAL_MS = 4 * 60_000;
 const PROVIDER_ACCOUNT_REMOVAL_POLL_MS = 1_000;
 
-type ModelMove = "return" | "trial-return" | "provider-error" | "next-turn" | "pool";
+type ModelMove =
+  | "return"
+  | "trial-return"
+  | "provider-error"
+  | "next-turn"
+  | "pool"
+  | "higher-backup"
+  | "trial-higher-backup";
 
-type ModelSwitchNote = ModelSwitchReason | "model-listed-again" | "usage-limit-trial";
+type ModelSwitchNote = ModelSwitchReason | "model-listed-again" | "usage-limit-trial" | "higher-backup";
+
+function isHigherBackupMove(move: ModelMove | null): boolean {
+  return move === "higher-backup" || move === "trial-higher-backup";
+}
 
 function requiresHandover(previous: AgentSummary, target: AgentModelChoice, accountChanged: boolean): boolean {
   if (accountChanged || providerForAgent(previous) !== target.provider) return true;
@@ -10601,6 +10663,7 @@ const MODEL_SWITCH_TEXT = {
   "provider-error-ended": "status.agent.modelReturnedAfterError",
   "model-listed-again": "status.agent.modelReturnedWhenListed",
   "usage-limit-trial": "status.agent.modelTriedAfterLimit",
+  "higher-backup": "status.agent.modelReturnedWhenListed",
 } as const;
 
 function agentModelChoice(agent: AgentSummary): AgentModelChoice {

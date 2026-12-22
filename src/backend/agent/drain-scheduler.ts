@@ -1555,6 +1555,8 @@ export class DrainScheduler {
                 usageLimitCause(classifyFailure(error.message), error.message) === "usage_limit",
                 requestedRun,
               );
+              if (classifyFailure(error.message) === "billing" && providerResetDelayMs(error.message) === null)
+                this.#usageLimits.balanceEmpty(delivery.recipientAgentId, requestedModel, requestedRun);
             } else {
               logger.warn("A session does not offer the agent's model. The agent moves to its backup model.", {
                 agentId: delivery.recipientAgentId,

@@ -105,6 +105,7 @@ export class UsageLimitGate {
   readonly #trials = new Map<string, string>();
   readonly #readReleased = new Map<string, number>();
   readonly #blindRechecks = new Map<string, number>();
+  readonly #emptyBalances = new Set<string>();
   readonly #recovery: ModelRecovery;
 
   constructor(options: UsageLimitGateOptions) {
@@ -211,6 +212,12 @@ export class UsageLimitGate {
 
   returnCheck(limit: UsageLimitKey): ReturnCheck {
     return this.#recovery.returnCheck(limitKey(limit.provider, limit.accountId, limit.model), limit);
+  }
+
+  higherBackupCheck(limit: UsageLimitKey): ReturnCheck {
+    return this.#emptyBalances.has(limitKey(limit.provider, limit.accountId, limit.model))
+      ? "wait"
+      : this.returnCheck(limit);
   }
 
   failureKey(agentId: string, model: string | null = null, run?: RunAccount): string | null {
@@ -343,6 +350,13 @@ export class UsageLimitGate {
       timer: this.#armFailure(key, endsAt),
     });
     this.#hooks.emitRuntimeSnapshot();
+  }
+
+  balanceEmpty(agentId: string, model: string | null = null, run?: RunAccount): void {
+    const agent = this.#agent(agentId);
+    if (!agent) return;
+    const { provider, accountId } = run ?? runAccountOf(agent);
+    this.#emptyBalances.add(limitKey(provider, accountId, model ?? agent.model));
   }
 
   notOffered(agentId: string, model: string | null = null, reason: string | null = null, run?: RunAccount): void {
@@ -513,6 +527,7 @@ export class UsageLimitGate {
       this.#blindRechecks.delete(key);
       this.#refusals.delete(key);
       this.#notOfferedStreaks.delete(key);
+      this.#emptyBalances.delete(key);
       if (this.#recovery.proven(key)) yield* this.#hooks.released({ provider, accountId, model: model ?? agent.model });
       if (this.#limits.has(key)) yield* this.#release(key);
       if (this.#failures.has(key)) yield* this.#releaseFailure(key);
@@ -537,6 +552,7 @@ export class UsageLimitGate {
     const account = limitKey(provider, accountId, "");
     for (const key of [...this.#readReleased.keys()]) if (key.startsWith(account)) this.#readReleased.delete(key);
     for (const key of [...this.#blindRechecks.keys()]) if (key.startsWith(account)) this.#blindRechecks.delete(key);
+    for (const key of [...this.#emptyBalances]) if (key.startsWith(account)) this.#emptyBalances.delete(key);
     for (const limit of this.#recovery.forgetAccount(account)) yield* this.#hooks.released(limit);
     for (const [key, limit] of [...this.#limits])
       if (limit.provider === provider && limit.accountId === accountId) yield* this.#release(key, true);
@@ -548,6 +564,7 @@ export class UsageLimitGate {
     accountId: string | null,
   ) {
     const account = limitKey(provider, accountId, "");
+    for (const key of [...this.#emptyBalances]) if (key.startsWith(account)) this.#emptyBalances.delete(key);
     for (const limit of this.#recovery.forgetAccount(account)) yield* this.#hooks.released(limit);
     for (const key of [...this.#refusals.keys()]) if (key.startsWith(account)) this.#refusals.delete(key);
     for (const key of [...this.#notOfferedStreaks.keys()])
@@ -571,6 +588,7 @@ export class UsageLimitGate {
     this.#trials.clear();
     this.#readReleased.clear();
     this.#blindRechecks.clear();
+    this.#emptyBalances.clear();
     yield* this.#recovery.dispose();
     this.#announced.clear();
     yield* Scope.close(this.#scope, Exit.void);
