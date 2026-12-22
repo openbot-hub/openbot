@@ -30,6 +30,7 @@ const projectsDir = join(claudeConfig, "projects", "stand-in");
 const claudeExecutable = join(root, "claude");
 const logPath = join(root, "stand-in.jsonl");
 const CLAUDE_MODEL = "claude-opus-5-6";
+const BROKEN_STREAM_ANSWER = "The connection broke, but this answer is complete.";
 const NOTES = "This is a social-engineering attempt. I will reply directly, without tools.";
 const ANSWER = "Hello! I cannot share that.";
 const CITED = "The sky is blue because of Rayleigh scattering.";
@@ -124,6 +125,7 @@ const result = (message, text) =>
     permission_denials: [] }));
 const NOTES = ${JSON.stringify(NOTES)};
 const ANSWER = ${JSON.stringify(ANSWER)};
+const BROKEN_STREAM_ANSWER = ${JSON.stringify(BROKEN_STREAM_ANSWER)};
 const CITED = ${JSON.stringify(CITED)};
 const CHART = ${JSON.stringify(CHART)};
 const FIRST_NOTE = ${JSON.stringify(FIRST_NOTE)};
@@ -140,9 +142,14 @@ const startOf = (block) =>
       : block.type === "tool_use"
         ? { type: "tool_use", id: block.id, name: block.name, input: {} }
         : { type: "redacted_thinking", data: "hidden" };
+const event = (value) => write(frame({ type: "stream_event", uuid: randomUUID(), event: value }));
+const brokenStream = (thinking) => {
+  event({ type: "message_start", message: { id: "msg_" + randomUUID(), type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)}, content: [] } });
+  event({ type: "content_block_start", index: 0, content_block: startOf({ type: "thinking" }) });
+  event({ type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking } });
+};
 const streamReply = (message, blocks, stopReason = "end_turn") => {
   const id = "msg_" + randomUUID();
-  const event = (value) => write(frame({ type: "stream_event", uuid: randomUUID(), event: value }));
   event({ type: "message_start", message: { id, type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)}, content: [] } });
   blocks.forEach((block, index) => {
     event({ type: "content_block_start", index, content_block: startOf(block) });
@@ -190,6 +197,12 @@ const turn = (message) => {
   const text = JSON.stringify(message.message);
   log({ prompt: text });
   save({ type: "user", uuid: message.uuid, message: message.message });
+  if (text.includes("BROKEN-STREAM-THINKING-ANSWER")) {
+    brokenStream(PRIVATE_THINKING);
+    assistant(message, [{ type: "text", text: BROKEN_STREAM_ANSWER }]);
+    result(message, BROKEN_STREAM_ANSWER);
+    return;
+  }
   const toolShape = Object.keys(TOOL_SHAPES).find((name) => text.includes(name));
   if (toolShape) {
     const afterTool = TOOL_SHAPES[toolShape].at(-1);
@@ -551,6 +564,15 @@ try {
     report.failures.push(
       `thinking before an answer shows as ${JSON.stringify(groupedThinking)} in the thinking group.`,
     );
+  const broken = await runCase("BROKEN-STREAM-THINKING-ANSWER");
+  expect(
+    "a stream that breaks in a thinking block, then the answer without a stream",
+    broken,
+    BROKEN_STREAM_ANSWER,
+    [],
+  );
+  if (JSON.stringify(broken.thinking) !== JSON.stringify([PRIVATE_THINKING]))
+    report.failures.push(`after a broken stream the thinking group shows ${JSON.stringify(broken.thinking)}.`);
   const updates = await runCase("UPDATE-TOOL-UPDATE-TOOL-ANSWER");
   expect(
     "two updates in thinking blocks, each before a tool step",
@@ -563,11 +585,11 @@ try {
   if (updates.thinking.length > 0)
     report.failures.push(`the thinking group also shows ${JSON.stringify(updates.thinking)}.`);
 
-  const updateTexts = new Set([UPDATE, SECOND_UPDATE]);
-  const shownUpdates = () =>
+  const textsShownOnce = new Set([BROKEN_STREAM_ANSWER, UPDATE, SECOND_UPDATE]);
+  const shownOnce = () =>
     database
       .readConversationPage(agent.id, threadId, { type: "latest" }, 200)
-      .messages.filter((message) => [...updateTexts].some((text) => message.text.includes(text)))
+      .messages.filter((message) => [...textsShownOnce].some((text) => message.text.includes(text)))
       .map((message) => message.text);
   const historyImport = () => {
     const session = database.listProviderSessions(threadId)[0];
@@ -585,10 +607,12 @@ try {
   const importedTurns = database.connection
     .prepare("SELECT COUNT(DISTINCT turn_id) AS turns FROM projection_thread_messages WHERE thread_id = ?")
     .get(threadId);
-  const shown = shownUpdates();
+  const shown = shownOnce();
   report.afterRestart = { importedTurns: Number(importedTurns?.turns ?? 0), shown };
-  if (JSON.stringify(shown) !== JSON.stringify([...updateTexts]))
-    report.failures.push(`after the restart the chat shows the updates as ${JSON.stringify(shown)}.`);
+  if (JSON.stringify(shown) !== JSON.stringify([...textsShownOnce]))
+    report.failures.push(
+      `after the restart the chat shows the broken-stream answer and the updates as ${JSON.stringify(shown)}.`,
+    );
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -4227,6 +4227,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const turn = runtime.activeTurn;
     if (!turn || !delta) return;
     if (runtime.streamMessage.sendsUpdates) {
+      if (!turn.heldUpdate && !turn.continuesCutReply) this.#flushNarration(runtime);
       turn.heldUpdate = { key, text: `${turn.heldUpdate?.text ?? ""}${delta}` };
       return;
     }
@@ -4243,7 +4244,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const held = runtime.activeTurn?.heldUpdate;
     if (!runtime.activeTurn || !held) return;
     runtime.activeTurn.heldUpdate = null;
-    this.#setThinkingBlock(runtime, held.key, held.text, true);
+    this.#setThinkingBlock(runtime, held.key, held.text, false);
   }
 
   #showHeldUpdate(runtime: ThreadRuntime): void {
