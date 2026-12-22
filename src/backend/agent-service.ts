@@ -9497,11 +9497,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const deliveries = this.#turnDeliveries(agentId, turnId, taskId);
     return (
       deliveries.length > 0 &&
-      deliveries.every(({ delivery }) => {
-        if (delivery.sender.kind !== "user") return false;
-        const member = this.#mailbox.senderMember(delivery.messageId);
-        return member === undefined || !(this.channels.hooks.remotePerson?.(member.id) ?? false);
-      })
+      deliveries.every(
+        ({ delivery }) =>
+          delivery.sender.kind === "user" && this.#sentByOwner(this.#mailbox.senderMember(delivery.messageId)?.id),
+      )
     );
   }
 
