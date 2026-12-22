@@ -88,6 +88,7 @@ function startService() {
 
 let scenario = "first";
 let attempt = 0;
+let finishRetry: (() => void) | null = null;
 const server = createServer((req, res) => {
   req.resume();
   if (req.method === "GET") {
@@ -150,7 +151,16 @@ const server = createServer((req, res) => {
     res.end();
     return;
   }
+  if (scenario === "steer" && attempt === 2) {
+    chunk({ content: "Answer steer." });
+    finishRetry = () => {
+      chunk({}, "stop");
+      res.end("data: [DONE]\n\n");
+    };
+    return;
+  }
   if (scenario === "tool" && attempt === 2) chunk({ content: "Checking a file." });
+  else if (scenario === "steer" && attempt === 3) chunk({ content: "Answer steered." });
   else chunk({ content: scenario === "changed" && attempt === 1 ? "Partial." : `Answer ${scenario}.` });
   const cuts = scenario === "twice" ? 2 : scenario === "first" || scenario === "normal" ? 0 : 1;
   if (attempt <= cuts) {
@@ -222,6 +232,7 @@ try {
     ["changed", 2],
     ["twice", 3],
     ["tool", 3],
+    ["steer", 3],
     ["cancel", 2],
     ["fail", 3],
   ] as const) {
@@ -236,12 +247,21 @@ try {
       assert.ok(activeTurnId);
       await runCauseEffect(service.agents.interrupt(agent.id, activeTurnId));
     }
+    if (name === "steer") {
+      const finish = await waitFor("the streaming retry", () => finishRetry);
+      const steer = await runCauseEffect(service.agents.sendMessage({ agentId: agent.id, text: "Test steered." }));
+      const steerId = steer.deliveries[0]?.id;
+      assert.ok(steerId);
+      await waitFor("the steer", () => service.mailbox.getDelivery(steerId)?.delivery.status === "running");
+      finish();
+    }
     const status = await waitFor(name, () => idle() && service.mailbox.getDelivery(id)?.delivery.status);
     const stored = answers(service.database.readConversationPage(agent.id, thread, { type: "latest" }, 200).messages);
     cases[name] = { attempt, status, answers: stored };
     assert.equal(attempt, requests, name);
     assert.equal(status, name === "fail" ? "failed" : name === "cancel" ? "interrupted" : "completed", name);
     expected.push(`Answer ${name}.`);
+    if (name === "steer") expected.push("Answer steered.");
     assert.deepEqual(stored, expected, name);
     assert.deepEqual(live, expected, name);
   }

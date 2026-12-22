@@ -1279,8 +1279,6 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   );
 
   #addUserMessage(turn: PiTurn, message: string): void {
-    turn.failedAnswerIds = [];
-    turn.retriedAnswerIds = [];
     const id = `${turn.id}:user:${randomUUID()}`;
     const text = redactMcpValues(redactSecrets(message), this.#secretValues(), redactSecrets);
     turn.items.set(id, { id, type: "userMessage", content: [{ type: "text", text }] });
