@@ -178,7 +178,7 @@ export function AgentActivityIndicator(props: {
         <Show when={props.onStopBackgroundWork}>
           {(stop) => (
             <Button type="button" variant="ghost" size="xs" class="agent-activity-stop" onClick={() => stop()()}>
-              {t("chat.activity.stopBackgroundWork")}
+              <span class="agent-activity-stop-label">{t("chat.activity.stopBackgroundWork")}</span>
             </Button>
           )}
         </Show>

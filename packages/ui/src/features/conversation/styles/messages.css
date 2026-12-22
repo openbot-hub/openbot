@@ -939,6 +939,20 @@
   }
 }
 
+.agent-activity-content .agent-activity-stop {
+  flex: 0 1 auto;
+}
+
+.agent-activity-stop-label {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
 .agent-activity-elapsed {
   flex: 0 0 auto;
   color: var(--openbot-text-muted);
