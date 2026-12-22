@@ -1834,9 +1834,20 @@ export class TurnLifecycle {
   }
 
   #lastReplyToUserRequest(agentId: string, threadId: string, deliveries: readonly DeliveryContext[]): boolean {
+    const taskId = this.#taskForThread(agentId, threadId);
     return (
       this.#userRequestOfReplies(agentId, deliveries) !== null &&
-      this.#mailbox.laneQueuedIds(agentId, this.#taskForThread(agentId, threadId)).length === 0
+      this.#mailbox.laneQueuedIds(agentId, taskId).length === 0 &&
+      !this.#otherRequestWorkOpen(agentId, taskId)
+    );
+  }
+
+  #otherRequestWorkOpen(agentId: string, taskId: string | null): boolean {
+    return (
+      this.#mailbox.awaitsTeammate(agentId, taskId, null) ||
+      this.#teammateWorksInBackground(agentId, taskId) ||
+      this.#hooks.awaitsChannelResult(agentId, taskId, null) ||
+      this.#hooks.briefedTaskWorks(agentId, taskId, null)
     );
   }
 
@@ -4027,12 +4038,7 @@ export class TurnLifecycle {
             ))))
           ? "no"
           : planMode;
-      const awaitsEarlierRequest =
-        continueMode !== "no" &&
-        (this.#mailbox.awaitsTeammate(agentId, laneTaskId, null) ||
-          this.#teammateWorksInBackground(agentId, laneTaskId) ||
-          this.#hooks.awaitsChannelResult(agentId, laneTaskId, null) ||
-          this.#hooks.briefedTaskWorks(agentId, laneTaskId, null));
+      const awaitsEarlierRequest = continueMode !== "no" && this.#otherRequestWorkOpen(agentId, laneTaskId);
       const turnPlan = continuationPlan(
         snapshot.messages.find((message) => message.id === `${turnId}:plan`)?.plan ?? null,
         planMark,

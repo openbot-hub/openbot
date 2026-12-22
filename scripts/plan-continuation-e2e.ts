@@ -1839,6 +1839,104 @@ try {
     return { notices: 0 };
   });
 
+  const agentTurnEnded = (agentId: string, since: number) =>
+    current.events
+      .slice(since)
+      .some((event) => event.type === "turn-completed" && event.agentId === agentId && event.origin === "agent");
+
+  await check(
+    "a silent teammate-result turn shows no notice while another request waits at a busy teammate",
+    async () => {
+      const lead = await createAgent("Gatherer");
+      const alpha = await createAgent("Ada");
+      const beta = await createAgent("Bea");
+      const releaseBeta = join(root, "bea-long-job");
+      const ask = (recipientId: string, text: string) => ({
+        tool: "send_message",
+        arguments: { recipientAgentIds: [recipientId], text },
+      });
+      const busy = await send(
+        beta.id,
+        `Long job. ${plan({ steps: [], answer: "Long job finished.", holdUntil: releaseBeta })}`,
+      );
+      await waitFor("Bea's long job", () =>
+        loggedTurns().some(
+          (turn) => !turn.note && turn.text.split("--- current message ---").at(-1)?.includes("Long job."),
+        ),
+      );
+      const since = current.events.length;
+      const id = await send(
+        lead.id,
+        `Gather both test reports. ${verdicts({ verdict: "continue", missing: "Give the user both reports." })} ${plan({
+          steps: [],
+          answer: "I asked Ada and Bea for their reports.",
+          calls: [
+            ask(alpha.id, plan({ steps: [], answer: `Ada report: all checks pass. ${plan(silentStep)}` })),
+            ask(
+              beta.id,
+              plan({
+                steps: [],
+                answer: `Bea report: all checks pass. ${plan({ steps: [], answer: "Both reports are in." })}`,
+              }),
+            ),
+          ],
+        })}`,
+      );
+      assert.equal(await settled(id), "completed");
+      await waitFor("the lead's silent turn for Ada's result to end", () => agentTurnEnded(lead.id, since));
+      assert.equal(noticesOf(lead.id).length, 0, "No no-answer notice shows while the request to Bea waits.");
+      await writeFile(releaseBeta, "");
+      assert.equal(await settled(busy), "completed");
+      await waitFor(
+        "the lead's answer after Bea's reply",
+        () => chatMessages(lead.id).some((message) => message.text === "Both reports are in."),
+        30_000,
+      );
+      assert.equal(noticesOf(lead.id).length, 0, "No no-answer notice shows after the last reply.");
+      await deleteWhenIdle(lead, alpha, beta);
+      return { notices: 0 };
+    },
+  );
+
+  await check("a silent teammate-result turn shows no notice while the agent's own thread still works", async () => {
+    const lead = await createAgent("Constructor");
+    const alpha = await createAgent("Auditor");
+    const release = join(root, "lead-thread-build");
+    const since = current.events.length;
+    const id = await send(
+      lead.id,
+      `Build it and get the audit. ${verdicts({ verdict: "waiting" })} ${plan({
+        steps: [],
+        answer: "A thread builds it, and Auditor checks it.",
+        calls: [
+          {
+            tool: "start_task",
+            arguments: {
+              title: "Build",
+              brief: plan({ steps: [], answer: "The build is done.", holdUntil: release }),
+            },
+          },
+          {
+            tool: "send_message",
+            arguments: {
+              recipientAgentIds: [alpha.id],
+              text: plan({ steps: [], answer: `Audit report: all checks pass. ${plan(silentStep)}` }),
+            },
+          },
+        ],
+      })}`,
+    );
+    assert.equal(await settled(id), "completed");
+    await waitFor("the lead's silent turn for the audit to end", () => agentTurnEnded(lead.id, since));
+    assert.equal(noticesOf(lead.id).length, 0, "No no-answer notice shows while the agent's own thread works.");
+    await writeFile(release, "");
+    await waitFor("the build thread to finish", () =>
+      current.service.listTasks(lead.id).tasks.every((task) => task.state === "idle" || task.state === "closed"),
+    );
+    await deleteWhenIdle(lead, alpha);
+    return { notices: 0 };
+  });
+
   await check("a request with no plan and no tool step continues at most 2 times for a next step", async () => {
     const agent = await createAgent("Repeater");
     const mark = loggedTurns().length;
