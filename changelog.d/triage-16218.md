@@ -1,5 +1,5 @@
 ### Fixed
 
-- Chrome extension: when openbot.run cannot sign in a copy of the extension that is not from the
-  Chrome Web Store, the page now says to click Cancel and use an email code in the extension, and it
-  no longer shows an Allow button that always fails.
+- Chrome extension: when openbot.run does not recognize an extension, the page now says to install
+  OpenBot from the Chrome Web Store, and when an email code is an option. It no longer shows an
+  Allow button that always fails.
