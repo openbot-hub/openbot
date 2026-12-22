@@ -508,11 +508,11 @@ export const messages = {
   "server.settings.removeDescription": "从账号服务中为所有成员移除此服务器。当它所在的电脑不再可用时使用。",
   "server.settings.removeConfirmTitle": "要移除 {name} 吗？",
   "server.settings.removeConfirmDescription":
-    "这会在你的所有设备上为所有成员从你的账号中移除该服务器，并结束远程访问。其所在电脑上的文件和对话保持不变。要再次使用，请在那台电脑的 OpenBot 应用中打开服务器选项 > 成员管理，然后开启“发布此服务器”。其他成员需要新的邀请。",
+    "这会在你的所有设备上为所有成员从你的账号中移除该服务器，并结束远程访问。其所在电脑上的文件和对话保持不变。要再次使用，请在那台电脑的 OpenBot 应用中打开服务器选项 > 成员管理，然后开启“发布此服务器”。如果那台电脑没有 OpenBot 窗口，请在其上运行 openbot mobile-connect。其他成员需要新的邀请。",
   "server.settings.removing": "移除中…",
   "server.settings.removedTitle": "{name} 已移除",
   "server.settings.removedDescription":
-    "要再次使用，请在其所在电脑的 OpenBot 应用中打开服务器选项 > 成员管理，然后开启“发布此服务器”。",
+    "要再次使用，请在其所在电脑的 OpenBot 应用中打开服务器选项 > 成员管理，然后开启“发布此服务器”。如果那台电脑没有 OpenBot 窗口，请在其上运行 openbot mobile-connect。",
   "server.settings.leaveTitle": "退出服务器",
   "server.settings.leaveDescription": "把此服务器从你的服务器列表中移除。服务器及其他成员不受影响。",
   "server.settings.leaveConfirmTitle": "退出 {name}？",

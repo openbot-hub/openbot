@@ -636,11 +636,11 @@ export const messages = {
     "Hapus server ini dari layanan akun untuk semua anggota. Gunakan opsi ini jika komputernya sudah tidak tersedia.",
   "server.settings.removeConfirmTitle": "Cabut pendaftaran {name}?",
   "server.settings.removeConfirmDescription":
-    "Server akan dihapus dari akun Anda di semua perangkat Anda dan untuk semua anggota, dan akses jarak jauh akan berakhir. File dan obrolan di komputernya tetap utuh. Untuk menggunakannya kembali, aktifkan Publikasikan server ini di Pengaturan server > Anggota pada aplikasi OpenBot di komputer tersebut. Anggota lain memerlukan undangan baru.",
+    "Server akan dihapus dari akun Anda di semua perangkat Anda dan untuk semua anggota, dan akses jarak jauh akan berakhir. File dan obrolan di komputernya tetap utuh. Untuk menggunakannya kembali, aktifkan Publikasikan server ini di Pengaturan server > Anggota pada aplikasi OpenBot di komputer tersebut. Jika komputer tersebut tidak memiliki jendela OpenBot, jalankan openbot mobile-connect di sana. Anggota lain memerlukan undangan baru.",
   "server.settings.removing": "Mencabut pendaftaran…",
   "server.settings.removedTitle": "Pendaftaran {name} dicabut",
   "server.settings.removedDescription":
-    "Untuk menggunakannya kembali, aktifkan Publikasikan server ini di Pengaturan server > Anggota pada aplikasi OpenBot di komputernya.",
+    "Untuk menggunakannya kembali, aktifkan Publikasikan server ini di Pengaturan server > Anggota pada aplikasi OpenBot di komputernya. Jika komputer tersebut tidak memiliki jendela OpenBot, jalankan openbot mobile-connect di sana.",
   "server.settings.leaveTitle": "Keluar dari server",
   "server.settings.leaveDescription": "Hapus server ini dari daftar server Anda. Server dan anggota lainnya tetap ada.",
   "server.settings.leaveConfirmTitle": "Keluar dari {name}?",

@@ -386,7 +386,7 @@ export const messages = {
   "mobile.server.settings.leave": "Server verlassen",
   "mobile.server.settings.removeTitle": "{name} entfernen?",
   "mobile.server.settings.removeBody":
-    "Dadurch wird der Server auf all deinen Geräten und für alle Mitglieder aus deinem Konto entfernt. Dateien und Chats auf seinem Computer bleiben erhalten. Um ihn wieder zu nutzen, aktiviere in der OpenBot-App auf diesem Computer Server veröffentlichen unter Servereinstellungen > Mitglieder. Andere Mitglieder brauchen eine neue Einladung.",
+    "Dadurch wird der Server auf all deinen Geräten und für alle Mitglieder aus deinem Konto entfernt. Dateien und Chats auf seinem Computer bleiben erhalten. Um ihn wieder zu nutzen, aktiviere in der OpenBot-App auf diesem Computer Server veröffentlichen unter Servereinstellungen > Mitglieder. Wenn dieser Computer kein OpenBot-Fenster hat, führe dort openbot mobile-connect aus. Andere Mitglieder brauchen eine neue Einladung.",
   "mobile.server.settings.remove": "Server entfernen",
   "mobile.server.settings.hide": "Server ausblenden",
   "mobile.server.settings.show": "Server einblenden",
