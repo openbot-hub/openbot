@@ -554,7 +554,7 @@ export function MobileChatView({
       projectedMessages={messages}
       referenceMessages={references}
       ready={Boolean(conversation)}
-      historyLoadFailed={historyLoadFailed}
+      historyLoadFailed={historyLoadFailed && !conversation}
       canSend={!viewOnly}
       notice={viewOnly ? t("mobile.chat.viewOnly") : null}
       activity={activity}
