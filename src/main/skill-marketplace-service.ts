@@ -697,6 +697,7 @@ export class SkillMarketplaceService {
         for (const folder of folders)
           yield* skillIO(() => rm(disabledDirectory(agent.workspacePath, folder), { recursive: true, force: true }));
         delete entry.enabled;
+        yield* writeLock(agent.workspacePath, lock);
       } else {
         const state = yield* installedState(agent.workspacePath, entry);
         if (state === "needs-repair")
@@ -718,20 +719,19 @@ export class SkillMarketplaceService {
         }
         const moved: typeof moves = [];
         const outcome = yield* Effect.result(
-          Effect.forEach(
-            moves,
-            (move) =>
-              Effect.gen(function* () {
-                yield* skillIO(() => mkdir(dirname(move.stash), { recursive: true, mode: 0o700 }));
-                if (yield* pathExists(move.stash))
-                  yield* skillIO(() => rm(move.stash, { recursive: true, force: true }));
-                yield* skillIO(() => rename(move.source, move.stash));
-                moved.push(move);
-              }),
-            { discard: true },
-          ),
+          Effect.gen(function* () {
+            for (const move of moves) {
+              yield* skillIO(() => mkdir(dirname(move.stash), { recursive: true, mode: 0o700 }));
+              if (yield* pathExists(move.stash)) yield* skillIO(() => rm(move.stash, { recursive: true, force: true }));
+              yield* skillIO(() => rename(move.source, move.stash));
+              moved.push(move);
+            }
+            entry.enabled = false;
+            yield* writeLock(agent.workspacePath, lock);
+          }),
         );
         if (Result.isFailure(outcome)) {
+          delete entry.enabled;
           for (const move of moved.reverse())
             yield* skillIO(() => rename(move.stash, move.source)).pipe(Effect.catch(() => Effect.void));
           return yield* outcome.failure;
@@ -739,10 +739,7 @@ export class SkillMarketplaceService {
         for (const folder of folders)
           for (const target of targetDirectories(agent.workspacePath, folder))
             yield* skillIO(() => rm(target, { recursive: true, force: true }));
-        entry.enabled = false;
       }
-      lock.skills[input.skillId] = entry;
-      yield* writeLock(agent.workspacePath, lock);
       yield* this.refreshAgentRuntime(input.agentId).pipe(toSkillMarketplaceFailure);
       return toInstalledSkill(
         entry,

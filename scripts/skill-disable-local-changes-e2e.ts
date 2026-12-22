@@ -204,6 +204,22 @@ await scenario(
   },
 );
 
+await scenario("I A failed lock write puts the changed copy back and keeps the skill on", async (context) => {
+  const edited = skillMarkdown("Edited by Claude.");
+  await writeFile(copyPath(context, CLAUDE_COPY), edited);
+  const openbotFolder = join(context.workspace, ".openbot");
+  await mkdir(join(openbotFolder, "skills-disabled"), { recursive: true });
+  await chmod(openbotFolder, 0o500);
+  const disable = await setEnabled(context, false).finally(() => chmod(openbotFolder, 0o700));
+  assert.ok(disable, "The lock write fails.");
+  const state = await skillState(context);
+  assert.equal(state, "on:modified");
+  assert.equal(await readCopy(context, CLAUDE_COPY), edited);
+  const retry = await roundTrip(context);
+  for (const copy of [AGENTS_COPY, CLAUDE_COPY]) assert.equal(await readCopy(context, copy), edited);
+  return { state, ...retry };
+});
+
 await mkdir(".openbot-build", { recursive: true });
 await writeFile(".openbot-build/skill-disable-local-changes-e2e.json", `${JSON.stringify(report, null, 2)}\n`);
 if (report.some((entry) => !entry.passed)) process.exitCode = 1;
