@@ -158,7 +158,6 @@ export function createSetupProviders(
       );
     },
   );
-  const claudeKeyOffered = () => Boolean(props.connection) && claudeKeyStatus() !== undefined;
   const [error, setErrorText] = createSignal("");
   const [errorCode, setErrorCode] = createSignal<UserErrorDetails | null>(null);
   const setError = (message: string, cause?: unknown) => {
@@ -198,7 +197,7 @@ export function createSetupProviders(
         message: status?.message,
         email: status?.email,
         connectionState: status?.connectionState,
-        keyStatus: provider.id === "claude" && claudeKeyOffered() ? claudeKeyStatus() : undefined,
+        keyStatus: provider.id === "claude" ? claudeKeyStatus() : undefined,
         signInPending: status?.signInPending,
         checkError: status?.checkError,
         availableVersion: props.providerAvailableVersions?.[provider.id] ?? null,
@@ -464,7 +463,7 @@ export function createSetupProviders(
   }
 
   function signInProvider(provider: AgentProviderId): void {
-    const keyDialog = provider === "claude" ? claudeKeyOffered() : provider !== "codex";
+    const keyDialog = provider === "claude" ? claudeKeyStatus() !== undefined : provider !== "codex";
     if (isKeyDialogProvider(provider) && keyDialog && props.providerKeys) {
       setKeyProvider(provider);
       return;
