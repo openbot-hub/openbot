@@ -20,7 +20,7 @@ import type { MediaApprovalControls } from "@openbot/ui/features/conversation/Me
 import type { PromptSuggestion } from "../conversation/prompt-suggestions";
 
 export type StudioProject = Pick<AgentProfile, "id" | "name" | "provider" | "model" | "reasoningEffort">;
-export type StudioPrompt = Extract<AgentEvent, { type: "prompt" }>;
+type StudioPrompt = Extract<AgentEvent, { type: "prompt" }>;
 
 export interface StudioEnginePort {
   read(): Promise<GameEngineStatus>;

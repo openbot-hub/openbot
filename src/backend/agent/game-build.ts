@@ -14,6 +14,7 @@ export class GameBuildFailed extends Schema.TaggedError<GameBuildFailed>()("Game
 }) {}
 
 export interface GameBuildHost {
+  godot: boolean;
   ready: (project: GameProject) => boolean;
   prepare: (project: GameProject) => Effect.Effect<void>;
   build: (project: GameProject) => Effect.Effect<string[], GameBuildFailed>;

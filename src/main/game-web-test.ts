@@ -20,6 +20,7 @@ import type { GameEngine } from "./game-engine";
 import { GAME_ENGINE_ORIGIN, GAME_ENGINE_SCHEME, gameEngineResponse } from "./game-engine-protocol";
 import { gamePageSource } from "./game-page";
 import { usesX11Windows } from "./linux-wayland-output";
+import { isThreeGamePage, THREE_GAME_FILE } from "./three-game-builder";
 
 const POLICY = [
   "sandbox allow-scripts",
@@ -63,6 +64,8 @@ const decodeObservation = Schema.decodeUnknownOption(
     canvases: Schema.Array(Schema.String),
   }),
 );
+
+const GAME_PART = /^[\w./ -]{1,200}\.js$/u;
 
 const failure = (reason: string) => new GamePlaytestFailed({ reason });
 
@@ -177,10 +180,17 @@ const screenshot = (contents: WebContents, { width, height }: WebPlaytest) =>
     catch: () => failure("The game screen could not be captured."),
   });
 
+function errorSource(at: { sourceId: string; lineNumber: number }, url: string, pageFile: string | undefined) {
+  if (!pageFile) return "";
+  if (GAME_PART.test(at.sourceId)) return ` in ${at.sourceId}:${at.lineNumber}`;
+  const line = at.lineNumber - PREAMBLE_LINES;
+  return at.sourceId === url && line > 0 ? ` in ${pageFile}:${line}` : "";
+}
+
 const testWindow = Effect.fn("GameStudio.testWindow")(function* (
   window: BrowserWindow,
   url: string,
-  { sourceLines, engine }: { sourceLines: boolean; engine: boolean },
+  { pageFile, engine }: { pageFile: string | undefined; engine: boolean },
   test: WebPlaytest,
 ): Effect.fn.Return<WebPlaytestResult, GamePlaytestFailed> {
   const contents = window.webContents;
@@ -201,8 +211,7 @@ const testWindow = Effect.fn("GameStudio.testWindow")(function* (
     )
       return;
     const message = redactText(event.message).slice(0, 600);
-    const line = event.lineNumber - PREAMBLE_LINES;
-    const source = sourceLines && event.sourceId === url && line > 0 ? ` in index.html:${line}` : "";
+    const source = errorSource(event, url, pageFile);
     const action = stepNumber ? `step ${stepNumber}` : "startup";
     const entry = `${event.level} at ${action}${source}: ${message}`;
     if (!issues.includes(entry)) issues.push(entry);
@@ -269,7 +278,8 @@ export class GameWebTest {
     const engine = !!this.engine && !!gamePageSource(test.html);
     if (engine && this.engine)
       yield* this.engine.prepare().pipe(Effect.mapError(() => failure("OpenBot could not get the game engine.")));
-    const seconds = engine ? 45 : 20;
+    const three = isThreeGamePage(test.html);
+    const seconds = engine || three ? 45 : 20;
     return yield* this.#lock.withPermit(
       Effect.acquireUseRelease(
         Effect.try({
@@ -296,12 +306,13 @@ export class GameWebTest {
               },
             });
             this.#page = { html, url, engine };
-            return { window, url, sourceLines: source === test.html };
+            const pageFile = three ? THREE_GAME_FILE : "index.html";
+            return { window, url, pageFile: source === test.html && !engine ? pageFile : undefined };
           },
           catch: () => failure("OpenBot could not create a private test window."),
         }),
-        ({ window, url, sourceLines }) =>
-          testWindow(window, url, { sourceLines: sourceLines && !engine, engine }, test).pipe(
+        ({ window, url, pageFile }) =>
+          testWindow(window, url, { pageFile, engine }, test).pipe(
             Effect.timeoutOrElse({
               duration: `${seconds} seconds`,
               orElse: () =>

@@ -354,8 +354,9 @@ closes, or when its project or joined server is removed. The web client has no g
 ### App Studio games with Godot
 
 On a desktop host, a new App Studio game is a Godot 4.8 project (`project.godot`, scenes and
-GDScript). A hosted server, a server in headless mode and an unsupported processor make web games in
-one `index.html`. An existing web game stays a web game.
+GDScript). A hosted server, a server in headless mode and an unsupported processor make browser games:
+a 2D game is one `index.html`, and a 3D game uses Three.js (see
+[3D browser games on servers](#3d-browser-games-on-servers)). An existing web game stays a web game.
 
 `GameEngine` (`src/main/game-engine.ts`) downloads the editor and the web templates from the Godot
 release on GitHub into `<userData>/game-engine/<version>` and compares each file with a pinned
@@ -397,6 +398,34 @@ result is a file and a program for the computer in front of the user. The Mac ap
 signature, so macOS shows a warning when another person opens a downloaded copy.
 
 Run `bun scripts/browser-godot-game-e2e.ts` to check the download, the build, the test and the saved app.
+
+### 3D browser games on servers
+
+A host without the Godot engine makes 3D games with Three.js r187. The agent writes `game.html`, its
+scripts in `parts/` and its files in `art/`. The page has the tag
+`<script src="openbot-three.js"></script>`. `threeGameBuild` (`src/main/three-game-builder.ts`) replaces
+this tag with the library and with `ART`, an object that has the data address of each file in `art/`,
+and writes one `index.html`. Thus each client plays, saves and shares the game as a 2D browser game, and
+an older client needs no change. The agent never reads or writes the library.
+
+The build runs where the Godot build runs: before each test and after each completed turn. It takes some
+milliseconds and needs no download. The library adds about 0.8 MB to the page. A page that did not
+change is not written again. A missing script or too much art stops the build with a reason, and the
+older `index.html` stays. The library is one line, and each script keeps its name through
+`sourceURL`, so an error in the private test names the file and the line that the agent wrote.
+
+`threeGameLibrary` (`scripts/three-game-library-vite-plugin.ts`) bundles `tools/app-studio/three-library.js`
+into `three-game-library.js` next to the main process. This entry file lists the add-ons that a game
+can use. To change the version, change `three` in `package.json` and the revision in
+`BROWSER_GAME_INSTRUCTIONS`. The scripts in the page are base64, so the secret check before a share
+also reads the source files.
+
+A hosted server draws WebGL on the processor, so a test of a 3D page has 45 seconds and not 20. On an
+Apple M4 Pro with processor graphics, a finished 3D game made 2 frames each second at 1280 by 720 and 10
+at 480 by 270. The instructions tell the agent to test small there and not to simplify the game.
+
+Run `bun scripts/browser-three-game-e2e.ts` to check the build, the test, the errors and the share check.
+On Linux, `OPENBOT_THREE_TEST_SOFTWARE=1` runs it with the graphics switches of a server.
 
 ### Share an App Studio game
 

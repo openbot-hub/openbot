@@ -6,6 +6,7 @@ import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import type { Plugin } from "vite";
 import { lazyLanguageCatalogs } from "./packages/i18n/src/vite-plugin";
 import { devWorktree } from "./scripts/dev-worktree-vite-plugin";
+import { threeGameLibraryAsset } from "./scripts/three-game-library-vite-plugin";
 
 const rendererPort = readRendererPort(process.env.OPENBOT_DEV_RENDERER_PORT);
 
@@ -27,6 +28,7 @@ export default defineConfig({
     define: perfProbesDefine,
     plugins: [
       benchBuildMarker(),
+      threeGameLibraryAsset(resolve(".")),
       externalizeDepsPlugin({
         exclude: [
           "@openbot/brand",

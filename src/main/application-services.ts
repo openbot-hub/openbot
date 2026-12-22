@@ -611,6 +611,7 @@ import {
   TelemetrySwitch,
 } from "./telemetry-preference";
 import { THEME_PALETTE_DIRECTORY } from "./theme-palette-files";
+import { THREE_LIBRARY_FILE } from "./three-game-library";
 import { TraceFile } from "./trace-file";
 import {
   macShipItDirectory,
@@ -2834,6 +2835,7 @@ export async function createApplicationServices({
   await runCauseEffect(meetModels.load());
   const gameStudio = createGameStudioHost(
     Boolean(hostedServer || serverModeEnvironment || localServerChild),
+    join(__dirname, THREE_LIBRARY_FILE),
     language.translate,
   );
   const { engine: gameEngine } = gameStudio;

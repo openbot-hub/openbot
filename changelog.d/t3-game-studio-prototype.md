@@ -15,7 +15,7 @@
 - If the work stopped before it was done, select **Keep making my game**.
 - OpenBot plays its sound when your game is ready, so you can do something else while you wait.
 - Select **⋯**, then **History** to see saved versions of your game next to it. Each version shows what you asked for. Select an earlier version to play it at full size, then select **Go back to version** to keep it. The version you left stays in History. Select **Undo** to return to it. Update your joined server to use History there.
-- New games on your computer use the Godot game engine, so they can be 3D or 2D and run fast. OpenBot gets the engine once, when you make your first game, and shows the progress. You do not install anything. On a hosted server, App Studio makes web games.
+- New games on your computer use the Godot game engine, so they can be 3D or 2D and run fast. OpenBot gets the engine once, when you make your first game, and shows the progress. You do not install anything. On a hosted server, App Studio makes browser games, in 2D or in 3D. **Update your joined server to make 3D games there.**
 - New games use Claude Opus 5.6 when Claude is connected. Select the model name in the input box to use another model, to choose how long it thinks, or to turn on fast mode. **Update your joined server to start a game in fast mode there.**
 - Select **⋯**, then **Save to my computer** to get your game as an app in Downloads. It opens without OpenBot.
 - Select **Share** above your game to get a link to your game. Friends open it in any browser and play, without OpenBot. The link works for 30 days. Select **Update** after a change to show your friends the new version, or **Stop sharing** to end the link. **Update your joined server to share games there.**

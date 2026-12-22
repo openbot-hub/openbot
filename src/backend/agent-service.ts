@@ -1967,7 +1967,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         near: options.nearWallet?.ready() ?? false,
       }),
       serverHost: hostMemory !== null,
-      godotGames: !!options.gameBuild,
+      godotGames: !!options.gameBuild?.godot,
       ...(options.hostedStorageGb ? { hostedStorageGb: options.hostedStorageGb } : {}),
       ...(options.agentCursorDrawn ? { agentCursorDrawn: true } : {}),
       ...(options.computerUseOnWayland ? { computerUseOnWayland: true } : {}),

@@ -1,0 +1,49 @@
+import { readdir, readFile as readFileText, realpath } from "node:fs/promises";
+import { join } from "node:path";
+import { WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import type { GameProject } from "../backend/agent/game-build";
+import {
+  isGameFile,
+  MAX_ENTRIES,
+  MAX_FILE_BYTES,
+  readFile as readGameFile,
+  skipFolder,
+  validName,
+} from "../backend/agent/game-source-files";
+import { isMissingFileError } from "../backend/file-errors";
+import { isPathInside } from "../backend/path-containment";
+
+export const EXPORT_FILE = "export_presets.cfg";
+
+export interface GameSource {
+  path: string;
+  bytes: Buffer;
+}
+
+export function readTextFile(path: string): Promise<string> {
+  return readFileText(path, "utf8").catch((cause) => {
+    if (isMissingFileError(cause)) return "";
+    throw cause;
+  });
+}
+
+export async function gameSources({ workspace, excludedFolders }: GameProject): Promise<GameSource[]> {
+  const root = await realpath(workspace);
+  const found: GameSource[] = [];
+  let count = 0;
+  const visit = async (folder: string) => {
+    const entries = await readdir(join(root, folder), { withFileTypes: true });
+    count += entries.length;
+    if (count > MAX_ENTRIES) throw new Error("Too many project files.");
+    for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const path = folder + entry.name;
+      if (!validName(entry.name) || excludedFolders.some((dir) => isPathInside(dir, join(workspace, path)))) continue;
+      if (entry.isDirectory() && !skipFolder(path)) await visit(`${path}/`);
+      if (!entry.isFile() || !isGameFile(path) || path === WEB_GAME_FILE || path === EXPORT_FILE) continue;
+      const bytes = await readGameFile(join(root, path), MAX_FILE_BYTES);
+      if (bytes) found.push({ path, bytes });
+    }
+  };
+  await visit("");
+  return found;
+}

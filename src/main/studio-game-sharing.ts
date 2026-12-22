@@ -21,9 +21,10 @@ import type { StudioShareHost } from "../backend/agent/studio-share";
 import { causeHelpers } from "../backend/effect-boundary";
 import { isMissingFileError } from "../backend/file-errors";
 import type { DashboardPageSites } from "./dashboard-page-publisher";
-import { gameSources } from "./game-builder";
 import { gamePageSource, htmlText } from "./game-page";
+import { gameSources } from "./game-sources";
 import type { SharedGame, SharedGamesStore } from "./shared-games-store";
+import { isThreeGamePage } from "./three-game-builder";
 
 export const SHARED_GAME_FOLDER = "shared-games";
 const TITLE_LIMIT = 120;
@@ -233,7 +234,9 @@ export class StudioGameSharing implements StudioShareHost {
 
   #holdsSecret(agent: AgentSummary, html: string): Effect.Effect<boolean, StudioShareFailure> {
     const isPrivate = (text: string) => redactPostText(text) !== text;
-    if (!gamePageSource(html)) return io(async () => isPrivate(html));
+    const godot = !!gamePageSource(html);
+    if (!godot && isPrivate(html)) return Effect.succeed(true);
+    if (!godot && !isThreeGamePage(html)) return Effect.succeed(false);
     return io(async () =>
       (await gameSources(gameProject(agent))).some(
         ({ path, bytes }) => TEXT_FILE.test(extname(path)) && isPrivate(bytes.toString("utf8")),

@@ -67,6 +67,7 @@ const config: KnipConfig = {
         "apps/web/vite.config.ts",
         "scripts/**/*.ts",
         "tools/**/*.ts",
+        "tools/app-studio/three-library.js",
         "src/renderer/stories/agent-template-card-e2e-page.ts",
         "src/renderer/stories/browser-address-profiles-e2e-page.tsx",
         "src/renderer/stories/prototype-support.tsx",

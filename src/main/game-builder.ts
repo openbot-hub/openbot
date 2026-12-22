@@ -30,24 +30,15 @@ import type { AppTranslate } from "@openbot/i18n";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
 import { GameBuildFailed, type GameBuildHost, type GameProject } from "../backend/agent/game-build";
-import {
-  isGameFile,
-  MAX_ENTRIES,
-  MAX_FILE_BYTES,
-  readFile as readGameFile,
-  skipFolder,
-  validName,
-} from "../backend/agent/game-source-files";
 import { writeFileAtomically } from "../backend/atomic-json-file";
-import { isMissingFileError } from "../backend/file-errors";
-import { isPathInside } from "../backend/path-containment";
 import { engineProblem, type GameEngine, type GameEngineFailed, isFullDisk } from "./game-engine";
 import { gamePage, gamePageSource } from "./game-page";
+import { EXPORT_FILE, type GameSource, gameSources, readTextFile } from "./game-sources";
+import { THREE_GAME_FILE, threeGameBuild } from "./three-game-builder";
 
 const logger = createOpenBotLogger("game-build");
 const run = promisify(execFile);
 const PAGE_FORMAT = "openbot-game-page-1";
-const EXPORT_FILE = "export_presets.cfg";
 const ENGINE_LICENSE_FILE = "licenses/Godot.txt";
 const ENGINE_MISSING =
   "OpenBot could not get the game engine. It needs an internet connection the first time. Tell the person to check the connection and ask you to try again.";
@@ -57,12 +48,8 @@ const DISK_FULL =
 export interface GameBuilderOptions {
   engine: GameEngine;
   engineLicense: string;
+  threeLibrary: string;
   translate: AppTranslate;
-}
-
-interface Source {
-  path: string;
-  bytes: Buffer;
 }
 
 const failure = (reason: string, problem: GameProblem = "broken") => new GameBuildFailed({ reason, problem });
@@ -72,28 +59,7 @@ const engineFailure = (cause: GameEngineFailed) => {
   return failure(problem === "space" ? DISK_FULL : ENGINE_MISSING, problem);
 };
 
-export async function gameSources({ workspace, excludedFolders }: GameProject): Promise<Source[]> {
-  const root = await realpath(workspace);
-  const found: Source[] = [];
-  let count = 0;
-  const visit = async (folder: string) => {
-    const entries = await readdir(join(root, folder), { withFileTypes: true });
-    count += entries.length;
-    if (count > MAX_ENTRIES) throw new Error("Too many project files.");
-    for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      const path = folder + entry.name;
-      if (!validName(entry.name) || excludedFolders.some((dir) => isPathInside(dir, join(workspace, path)))) continue;
-      if (entry.isDirectory() && !skipFolder(path)) await visit(`${path}/`);
-      if (!entry.isFile() || !isGameFile(path) || path === WEB_GAME_FILE || path === EXPORT_FILE) continue;
-      const bytes = await readGameFile(join(root, path), MAX_FILE_BYTES);
-      if (bytes) found.push({ path, bytes });
-    }
-  };
-  await visit("");
-  return found;
-}
-
-function sourceHash(files: Source[]) {
+function sourceHash(files: GameSource[]) {
   const hash = createHash("sha256").update(`${PAGE_FORMAT}\n${GAME_ENGINE_VERSION}\n`);
   for (const { path, bytes } of files) hash.update(`${path}\n${createHash("sha256").update(bytes).digest("hex")}\n`);
   return hash.digest("hex");
@@ -197,17 +163,10 @@ function isBrokenFile(error: string) {
   return /parse error|error parsing|failed to load script|failed loading resource/iu.test(error);
 }
 
-function hasStartScene(files: Source[]) {
+function hasStartScene(files: GameSource[]) {
   const settings = files.find(({ path }) => path === GODOT_PROJECT_FILE)?.bytes.toString("utf8") ?? "";
   const scene = /^run\/main_scene\s*=\s*"([^"]+)"/mu.exec(settings)?.[1];
   return !!scene && (!scene.startsWith("res://") || files.some(({ path }) => `res://${path}` === scene));
-}
-
-async function readPage(workspace: string) {
-  return readFile(join(workspace, WEB_GAME_FILE), "utf8").catch((cause) => {
-    if (isMissingFileError(cause)) return "";
-    throw cause;
-  });
 }
 
 async function freePath(folder: string, name: string, extension: string) {
@@ -229,15 +188,18 @@ function fileName(name: string) {
 }
 
 export class GameBuilder implements GameBuildHost {
+  readonly godot = true;
   readonly #engine: GameEngine;
   readonly #engineLicense: string;
   readonly #translate: AppTranslate;
+  readonly #buildThreeGame: GameBuildHost["build"];
   readonly #lock = Semaphore.makeUnsafe(1);
 
   constructor(options: GameBuilderOptions) {
     this.#engine = options.engine;
     this.#engineLicense = options.engineLicense;
     this.#translate = options.translate;
+    this.#buildThreeGame = threeGameBuild(options.threeLibrary);
   }
 
   ready(project: GameProject): boolean {
@@ -248,7 +210,8 @@ export class GameBuilder implements GameBuildHost {
     const names = yield* Effect.tryPromise(() => readdir(project.workspace)).pipe(
       Effect.orElseSucceed((): string[] => []),
     );
-    if (names.includes(WEB_GAME_FILE) && !names.includes(GODOT_PROJECT_FILE)) return;
+    const browserGame = names.includes(WEB_GAME_FILE) || names.includes(THREE_GAME_FILE);
+    if (browserGame && !names.includes(GODOT_PROJECT_FILE)) return;
     this.#engine.setProblem(project.id, null);
     yield* this.#engine
       .prepare()
@@ -256,15 +219,12 @@ export class GameBuilder implements GameBuildHost {
   }).bind(this);
 
   readonly build = Effect.fn("GameBuilder.build")(function* (this: GameBuilder, project: GameProject) {
-    if (!existsSync(join(project.workspace, GODOT_PROJECT_FILE))) return [];
+    if (!existsSync(join(project.workspace, GODOT_PROJECT_FILE)))
+      return yield* this.#keepProblem(project, this.#buildThreeGame(project));
     return yield* this.#lock.withPermit(
       Effect.acquireUseRelease(
         Effect.sync(() => this.#engine.setBuilding(project.id, true)),
-        () =>
-          this.#buildPage(project).pipe(
-            Effect.tapError(({ problem }) => Effect.sync(() => this.#engine.setProblem(project.id, problem))),
-            Effect.tap(() => Effect.sync(() => this.#engine.setProblem(project.id, null))),
-          ),
+        () => this.#keepProblem(project, this.#buildPage(project)),
         () => Effect.sync(() => this.#engine.setBuilding(project.id, false)),
       ),
     );
@@ -306,7 +266,7 @@ export class GameBuilder implements GameBuildHost {
     const files = yield* this.#sources(project);
     const source = sourceHash(files);
     const current = yield* Effect.tryPromise({
-      try: () => readPage(project.workspace),
+      try: () => readTextFile(join(project.workspace, WEB_GAME_FILE)),
       catch: () => failure("OpenBot could not read index.html."),
     });
     if (gamePageSource(current) === source) return [];
@@ -376,6 +336,12 @@ export class GameBuilder implements GameBuildHost {
     );
   });
 
+  readonly #keepProblem = <A>({ id }: GameProject, build: Effect.Effect<A, GameBuildFailed>) =>
+    build.pipe(
+      Effect.tapError(({ problem }) => Effect.sync(() => this.#engine.setProblem(id, problem))),
+      Effect.tap(() => Effect.sync(() => this.#engine.setProblem(id, null))),
+    );
+
   readonly #sources = (project: GameProject) =>
     Effect.tryPromise({
       try: () => gameSources(project),
@@ -388,7 +354,7 @@ export class GameBuilder implements GameBuildHost {
     );
 
   readonly #inCopy = <A>(
-    files: Source[],
+    files: GameSource[],
     use: (copy: { project: string; home: string }) => Effect.Effect<A, GameBuildFailed>,
     name?: string,
   ) =>

@@ -25,6 +25,7 @@ import { GAME_TEMPLATES_URL, GAME_WEB_TEMPLATES, gameEngineTarget } from "../src
 import { GAME_ENGINE_SCHEME } from "../src/main/game-engine-protocol";
 import { GameWebTest } from "../src/main/game-web-test";
 import { configureLinuxGpu } from "../src/main/linux-gpu-mode";
+import { THREE_LIBRARY_FILE } from "../src/main/three-game-library";
 import { argument, fixturePaths, fixtureProgress, launchFixture, writeFixtureReport } from "./browser-electron-fixture";
 
 const { fixtureRoot, reportPath } = fixturePaths();
@@ -38,6 +39,7 @@ const agent = { workspacePath, id: "studio", description: GAME_STUDIO_PROFILE };
 const project = gameProject(agent);
 const engineCache = join(reportPath, "..", "engine");
 const engineLicense = resolve("build/licenses/Godot-LICENSE");
+const threeLibrary = join(fixtureRoot, THREE_LIBRARY_FILE);
 const observed = z.object({
   states: z.array(z.object({ printed: z.array(z.string()).default([]) })),
   issues: z.array(z.string()),
@@ -129,7 +131,7 @@ void launchFixture(fixtureRoot, async () => {
   const target = gameEngineTarget(process.platform, process.arch);
   assert.ok(target, "This computer has no Godot engine build.");
   const engine = new GameEngine({ directory: engineCache, target });
-  const builder = new GameBuilder({ engine, engineLicense, translate: translateFor("en") });
+  const builder = new GameBuilder({ engine, engineLicense, threeLibrary, translate: translateFor("en") });
   const runner = new GameWebTest(engine);
   const build = () => Effect.runPromise(builder.build(project));
   const play = async (args: unknown) => {
@@ -182,7 +184,7 @@ void launchFixture(fixtureRoot, async () => {
           throw cause;
         },
       });
-      const maker = new GameBuilder({ engine: stopped, engineLicense, translate: translateFor("en") });
+      const maker = new GameBuilder({ engine: stopped, engineLicense, threeLibrary, translate: translateFor("en") });
       assert.equal(maker.ready(blocked), false);
       assert.equal(maker.ready(project), true);
       await Effect.runPromise(maker.prepare(blocked));

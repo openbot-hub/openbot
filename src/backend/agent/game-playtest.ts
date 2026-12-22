@@ -37,7 +37,7 @@ const playtestSchema = z.strictObject({
 export const PLAYTEST_GAME_TOOL = {
   name: "playtest_game",
   description:
-    "Test the current App Studio game. Builds a Godot project first, then starts a fresh, isolated copy of the game at 800 by 450 by default. Returns before and after screenshots, visible text and printed lines after each step, and errors.",
+    "Test the current App Studio game. Builds a Godot project or a game.html first, then starts a fresh, isolated copy of the game at 800 by 450 by default. Returns before and after screenshots, visible text and printed lines after each step, and errors.",
   shape: playtestSchema.shape,
 };
 
