@@ -279,6 +279,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "OpenCode berhenti karena agen membuka file yang terlalu besar. Akibatnya, pekerjaan semua agen OpenCode terhenti bersamaan. Kirim ulang pesan Anda. Minta agen Anda untuk tidak membuka file yang ukurannya melebihi sekitar 7 MB.",
   "error.provider.opencodeStillStarting": "OpenCode tidak selesai dimuat tepat waktu. OpenBot akan mencoba lagi.",
+  "error.provider.opencodeLocalServiceBlocked":
+    "OpenCode tidak dapat terhubung ke layanan lokalnya sendiri di komputer yang menjalankannya. Firewall, aplikasi keamanan, atau aplikasi proksi atau VPN dapat memblokirnya. Izinkan OpenCode di aplikasi tersebut, lalu coba lagi.",
   "error.provider.opencodeRateLimited":
     "Penyedia model menolak permintaan karena batas laju permintaan tercapai. Tunggu beberapa menit atau pilih model lain, lalu coba lagi.\n{detail}",
   "error.provider.opencodeBilling":
