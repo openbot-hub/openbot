@@ -2352,6 +2352,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     let closeRelays: Effect.Effect<void> | null = null;
     let relayedServers: RelayedMcpServers = { own: [], byName: new Map() };
     let retained = false;
+    const listsEachOpen = this.#flavor.mcpListedBeforeOpenReply === true && !this.#sessionProcesses;
     const relaysStdio =
       this.#flavor.relayStdioMcpServers === true ||
       (this.#flavor.relayStdioMcpServers === "unconfined" && !this.options.confine);
@@ -2364,6 +2365,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           (call, signal, detachAfterMs, subagent) => this.#callDynamicTool(call, signal, detachAfterMs, subagent),
           this.#flavor.mcpServersPerDirectory ? cwd : undefined,
           !this.#flavor.ignoresMcpProgress,
+          listsEachOpen,
         )
         .pipe(toProviderClientOperationError),
       (mcp) =>
@@ -2515,7 +2517,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               const reopened = yield* reopenWithNewTokens(reopenMethod).pipe(
                 Effect.ensuring(Effect.sync(() => this.#reopeningSessions.delete(id))),
               );
-              toolsMissingWarning = Result.isFailure(reopened) || mcp.unlistedSince(sentAt);
+              toolsMissingWarning = Result.isFailure(reopened) || mcp.unlistedSince(listsEachOpen ? mcpSentAt : sentAt);
               logger.warn("An ACP agent opened a session without OpenBot's tools, so OpenBot opened it again.", {
                 provider: this.provider,
                 method: reopenMethod,

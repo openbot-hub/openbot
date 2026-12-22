@@ -16,9 +16,10 @@ const root = await mkdtemp(join(tmpdir(), "openbot-hermes-mcp-reopen-"));
 
 const fixtureSource = String.raw`
 const fs = require("node:fs");
+const net = require("node:net");
 const readline = require("node:readline");
 const { pathToFileURL } = require("node:url");
-const [mode, resumes, logPath, clientPath, transportPath] = process.argv.slice(2);
+const [mode, resumes, version, logPath, clientPath, transportPath] = process.argv.slice(2);
 const log = (entry) => fs.appendFileSync(logPath, JSON.stringify({ pid: process.pid, ...entry }) + "\n");
 const send = (frame) => process.stdout.write(JSON.stringify(frame) + "\n");
 const sessions = new Map();
@@ -40,16 +41,57 @@ async function connect(server) {
   const { Client } = await import(pathToFileURL(clientPath).href);
   const { StreamableHTTPClientTransport } = await import(pathToFileURL(transportPath).href);
   const headers = Object.fromEntries(server.headers.map((header) => [header.name, header.value]));
-  const client = new Client({ name: "hermes-fixture", version: "0.23.4" });
+  const client = new Client({ name: "hermes-fixture", version });
   await client.connect(new StreamableHTTPClientTransport(new URL(server.url), { requestInit: { headers } }));
   return client;
+}
+async function listAllPages(client) {
+  let cursor;
+  do cursor = (await client.listTools(cursor ? { cursor } : undefined)).nextCursor;
+  while (cursor);
+}
+async function throughSlowTunnel(server, use) {
+  const target = new URL(server.url);
+  const bridgePort = Number(target.port);
+  const tunnel = net.createServer((near) => {
+    const far = net.connect(bridgePort, target.hostname);
+    near.pipe(far);
+    far.on("data", (chunk) =>
+      setTimeout(() => near.writable && near.write(chunk), chunk.includes('"tools":[{') ? 3_000 : 0));
+    near.on("close", () => far.destroy());
+    near.on("error", () => far.destroy());
+    far.on("error", () => near.destroy());
+  });
+  await new Promise((done) => tunnel.listen(0, "127.0.0.1", done));
+  target.port = String(tunnel.address().port);
+  try {
+    return await use({ ...server, url: target.href });
+  } finally {
+    tunnel.close();
+  }
+}
+async function listWithinLimit(server) {
+  const client = await connect(server);
+  let timer;
+  const limit = new Promise((done) => { timer = setTimeout(() => done(false), 1_500); });
+  try {
+    return await Promise.race([listAllPages(client).then(() => true, () => false), limit]);
+  } finally {
+    clearTimeout(timer);
+    await client.close().catch(() => undefined);
+  }
+}
+async function discoverThroughTunnel(servers, slowNames) {
+  const loaded = await Promise.all(servers.map((server) =>
+    slowNames.includes(server.name) ? throughSlowTunnel(server, listWithinLimit) : listWithinLimit(server)));
+  return servers.filter((_, index) => loaded[index]);
 }
 const connected = new Set();
 async function listServers(servers) {
   for (const server of servers) {
     const client = await connect(server);
     try {
-      await client.listTools();
+      await listAllPages(client);
       connected.add(server.name);
     } finally {
       await client.close().catch(() => undefined);
@@ -58,6 +100,9 @@ async function listServers(servers) {
 }
 async function discover(servers, method, sessionId) {
   const first = method === "session/new";
+  if (mode === "late-reply-once") return discoverThroughTunnel(servers, first ? ["openbot"] : []);
+  if (mode === "always-late-reply") return discoverThroughTunnel(servers, ["openbot"]);
+  if (mode === "other-drops-later") return discoverThroughTunnel(servers, first ? ["openbot"] : ["openbot_browser"]);
   if (mode === "history") {
     if (!first && loads.get(sessionId) === 1) return [];
     await listServers(servers);
@@ -75,7 +120,7 @@ async function discover(servers, method, sessionId) {
   for (const server of servers) {
     const client = await connect(server);
     try {
-      await client.listTools();
+      await listAllPages(client);
       frozen.push(server);
     } finally {
       await client.close().catch(() => undefined);
@@ -95,7 +140,7 @@ async function callWhoami(server) {
 async function handle(message) {
   const reply = (result) => send({ jsonrpc: "2.0", id: message.id, result });
   if (message.method === "initialize")
-    return reply({ protocolVersion: 1, agentInfo: { name: "hermes-agent", version: "0.23.4" },
+    return reply({ protocolVersion: 1, agentInfo: { name: "hermes-agent", version },
       agentCapabilities: { loadSession: true, promptCapabilities: {},
         ...(resumes === "resume" ? { sessionCapabilities: { resume: {} } } : {}) } });
   if (message.method === "session/new" || message.method === "session/resume" || message.method === "session/load") {
@@ -250,6 +295,7 @@ const cases = [
     agent: "partial",
     mode: "partial",
     resumes: "resume",
+    version: "0.22.2",
     opens: ["session/new", "session/resume"],
     calls: true,
     warned: false,
@@ -264,6 +310,30 @@ const cases = [
     historyTurns: 2,
   },
   { agent: "slow-lists", mode: "slow-lists", resumes: "resume", opens: ["session/new"], calls: true, warned: false },
+  {
+    agent: "late-reply-once",
+    mode: "late-reply-once",
+    resumes: "resume",
+    opens: ["session/new", "session/resume"],
+    calls: true,
+    warned: false,
+  },
+  {
+    agent: "always-late-reply",
+    mode: "always-late-reply",
+    resumes: "load",
+    opens: ["session/new", "session/load"],
+    calls: false,
+    warned: true,
+  },
+  {
+    agent: "other-drops-later",
+    mode: "other-drops-later",
+    resumes: "resume",
+    opens: ["session/new", "session/resume"],
+    calls: true,
+    warned: true,
+  },
   {
     agent: "never-lists",
     mode: "never-lists",
@@ -297,6 +367,7 @@ try {
         join(root, "fixture.cjs"),
         item.mode,
         item.resumes,
+        item.version ?? "0.23.4",
         logs[item.agent] ?? "",
         clientPath,
         transportPath,
@@ -330,7 +401,7 @@ try {
   });
   agentClient.start();
 
-  for (const item of cases) {
+  const runCase = async (item: (typeof cases)[number]): Promise<CaseReport> => {
     const model = `${item.agent}/default`;
     const opened = await runCauseEffect(
       agentClient.request(
@@ -368,7 +439,7 @@ try {
       .map((entry) => entry.method ?? "");
     const answeredAs = entries.filter((entry) => entry.event === "prompt").map((entry) => entry.answeredAs ?? null);
     const shown = warnings.get(threadId) ?? [];
-    report.cases.push({
+    return {
       agent: item.agent,
       mode: item.mode,
       resumes: item.resumes,
@@ -382,8 +453,9 @@ try {
         answeredAs.length === 2 &&
         answeredAs.every((answer) => (item.calls ? answer === threadId : answer === null)) &&
         JSON.stringify(shown) === JSON.stringify(item.warned ? [missingText] : []),
-    });
-  }
+    };
+  };
+  report.cases = await Promise.all(cases.map(runCase));
 } catch (error) {
   report.errors.push(error instanceof Error ? error.message : String(error));
 } finally {
