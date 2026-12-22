@@ -521,6 +521,8 @@ const ACP_COMPACTION_CONTEXT_RATIO = 0.6;
 
 const ACP_IDLE_SESSION_LIMIT = 1;
 
+const ACP_SESSION_CLOSE_WAIT_MS = 10_000;
+
 interface AcpProviderAccount {
   email: string | null;
   planType: string | null;
@@ -732,6 +734,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #sharedRelays = new Map<string, SharedStdioRelay>();
   #unclaimedMcpFailures: Array<AcpMcpServerFailure & { at: number }> = [];
   readonly #closedSessions = new Map<string, number>();
+  readonly #closingSessions = new Map<string, Deferred.Deferred<void>>();
   readonly #threads = new IdleThreadPool<AcpThread, ReleasedAcpThread>({
     scope: () => this.#scope,
     releaseAfterMs: ACP_SESSION_IDLE_RELEASE_MS,
@@ -1316,11 +1319,43 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#stopThreadSubagents(thread.id);
     thread.mcp.close();
     if (thread.transport) return yield* thread.transport.stop(Effect.void).pipe(Effect.ensuring(thread.relays));
-    yield* thread.relays;
-    yield* providerCall(() =>
-      this.#transport.connection?.closeSession({ sessionId: thread.id, ...this.#forcedClose }).catch(() => undefined),
+    const closed = Deferred.makeUnsafe<void>();
+    this.#closingSessions.set(thread.id, closed);
+    yield* thread.relays.pipe(
+      Effect.andThen(
+        providerCall(() =>
+          this.#transport.connection
+            ?.closeSession({ sessionId: thread.id, ...this.#forcedClose })
+            .catch(() => undefined),
+        ),
+      ),
+      Effect.ensuring(
+        Effect.suspend(() => {
+          if (this.#closingSessions.get(thread.id) === closed) this.#closingSessions.delete(thread.id);
+          return Deferred.succeed(closed, undefined);
+        }),
+      ),
     );
   });
+
+  #sessionCloseEnded(sessionId: string): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const closing = this.#closingSessions.get(sessionId);
+      if (!closing) return Effect.void;
+      return Deferred.await(closing).pipe(
+        Effect.timeoutOrElse({
+          duration: ACP_SESSION_CLOSE_WAIT_MS,
+          orElse: () =>
+            Effect.sync(() => {
+              if (this.#closingSessions.get(sessionId) === closing) this.#closingSessions.delete(sessionId);
+              logger.warn("An ACP session did not close in time. OpenBot opens it again.", {
+                provider: this.provider,
+              });
+            }),
+        }),
+      );
+    });
+  }
 
   #stoppedPromptsKey(sessionId: string): string {
     return `${this.provider}\u0000${this.options.argv[0] ?? ""}\u0000${sessionId}`;
@@ -1571,8 +1606,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         return yield* providerSync(() => decoder({ marketplaces: [] }));
       case "thread/start":
       case "thread/resume": {
-        const response = yield* this.#startThread(params, method === "thread/resume");
-        const resumed = method === "thread/resume" && getString(params, "threadId") === response.thread.id;
+        const resumedId = method === "thread/resume" ? getString(params, "threadId") : null;
+        const response = yield* resumedId
+          ? this.#threads.keepOpen(resumedId, () => this.#startThread(params, true))
+          : this.#startThread(params, method === "thread/resume");
+        const resumed = resumedId === response.thread.id;
         this.#turnContext.set(response.thread.id, params, resumed);
         return yield* providerSync(() => decoder(response));
       }
@@ -2151,7 +2189,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       ).pipe(this.#backgroundTimeout("session/close"), Effect.ignore);
     }
     const exit = yield* Effect.exit(
-      this.#openThreadWithModels(params, true).pipe(
+      this.#sessionCloseEnded(requestedThreadId).pipe(
+        Effect.andThen(this.#openThreadWithModels(params, true)),
         Effect.catchIf(
           (failure) => recovering === true && this.#refusedAsActive(held, params, failure),
           (failure) => (held ? this.#reopenActiveSession(held, params) : Effect.fail(failure)),
@@ -2938,7 +2977,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<{ turn: { id: string; status: string }; turnId?: string }, ProviderClientOperationError> {
     const threadId = yield* providerSync(() => requiredString(params, "threadId"));
     return yield* this.#threads
-      .startTurn(threadId, () => this.#openTurn(threadId, params))
+      .keepOpen(threadId, () => this.#openTurn(threadId, params))
       .pipe(toProviderClientOperationError);
   });
 

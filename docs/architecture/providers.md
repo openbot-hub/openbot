@@ -534,6 +534,10 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
 
 - Claude closes the `claude` process of an idle thread, and each ACP client closes an idle session
   (`IdleThreadPool` in `src/backend/idle-thread-pool.ts`). The client opens it again from the session.
+  No idle release closes a session while a resume or a turn start uses it (`keepOpen`). An ACP
+  client that shares one process between sessions waits for a `session/close` that still runs, at
+  most 10 seconds, before it opens the same session again. Without this, Grok refuses the message
+  with "failed to set session model" (#35915).
   An Antigravity turn that ends while one of its tool calls still runs, such as a daemon command, holds
   the session's process (`AcpThread.workHold`, #9551). No idle release closes it, and the provider
   process stays, until the session does not change for 30 minutes, or for 4 hours at most. A command
