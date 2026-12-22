@@ -2,7 +2,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Semaphore } from "effect";
 import { type CentralAuthOperationError, hasAuthCode } from "./central-auth-effects";
 
-export interface GoogleHostTicket {
+interface GoogleHostTicket {
   ticket: string;
   signalUrl: string;
 }
