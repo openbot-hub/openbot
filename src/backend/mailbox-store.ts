@@ -481,7 +481,7 @@ export class MailboxStore {
           logger.warn("Stored mailbox rows that OpenBot cannot read were left out.", {
             skippedRows: persisted.skippedRows,
           });
-        } else if (JSON.stringify(this.#state) !== JSON.stringify(stored)) {
+        } else if (!sameJson(this.#state, stored)) {
           this.#persist("mailbox.normalized", undefined, [], true);
         }
       } else {
@@ -2669,13 +2669,15 @@ export class MailboxStore {
       .map((delivery) => delivery.recipientAgentId);
   }
 
-  joinsRunningTurn(deliveryId: string): boolean {
+  runningTurnEntry(deliveryId: string): "joins" | "reply-expects-answer" | "group-answer" | null {
     const delivery = this.#deliveryById(deliveryId);
-    if (delivery?.status !== "queued") return false;
+    if (delivery?.status !== "queued") return null;
     const message = this.#requireMessage(delivery.messageId);
-    if (message.channelId || message.messaging) return false;
-    if (message.replyToMessageId !== null && message.expectsReply !== false) return false;
-    return !isAnswer(message) || this.#deliveriesOfMessage(message.replyToMessageId).length < 2;
+    if (message.channelId || message.messaging) return null;
+    if (message.replyToMessageId !== null && message.expectsReply !== false) return "reply-expects-answer";
+    return !isAnswer(message) || this.#deliveriesOfMessage(message.replyToMessageId).length < 2
+      ? "joins"
+      : "group-answer";
   }
 
   queuedDeliveryIds(agentId: string): string[] {
@@ -3971,12 +3973,22 @@ export class MailboxStore {
       )
         return false;
       const previousTurnId = delivery.turnId;
+      const previousStatus = delivery.status;
+      const message = this.#messageById(delivery.messageId);
+      const reopensPersonSteer =
+        previousStatus === "completed" &&
+        message?.sender.kind === "user" &&
+        message.channelId === undefined &&
+        message.messaging === undefined &&
+        message.messagingReturn === undefined;
       delivery.turnId = turnId;
+      if (reopensPersonSteer) delivery.status = "running";
       this.#changes.deliveryIds.add(delivery.id);
       try {
         this.#persist("delivery.updated");
       } catch (error) {
         delivery.turnId = previousTurnId;
+        delivery.status = previousStatus;
         this.#changes.deliveryIds.delete(delivery.id);
         throw error;
       }
@@ -4921,6 +4933,30 @@ interface MailboxChangesSnapshot {
 function restoreObject<T extends object>(target: T, snapshot: T): void {
   for (const key of Object.keys(target)) Reflect.deleteProperty(target, key);
   Object.assign(target, snapshot);
+}
+
+function jsonKeys(value: DynamicRecord): string[] {
+  return Object.keys(value).filter((key) => {
+    const kind = typeof value[key];
+    return kind !== "undefined" && kind !== "function" && kind !== "symbol";
+  });
+}
+
+function sameJson(left: unknown, right: unknown): boolean {
+  if (Array.isArray(left) && Array.isArray(right))
+    return (
+      left.length === right.length &&
+      left.every((item, index) => JSON.stringify(item ?? null) === JSON.stringify(right[index] ?? null))
+    );
+  if (isRecord(left) && isRecord(right) && !Array.isArray(left) && !Array.isArray(right)) {
+    const leftKeys = jsonKeys(left);
+    const rightKeys = jsonKeys(right);
+    return (
+      leftKeys.length === rightKeys.length &&
+      leftKeys.every((key, index) => key === rightKeys[index] && sameJson(left[key], right[key]))
+    );
+  }
+  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 function normalizeStoredState(value: StoredState): StoredState {

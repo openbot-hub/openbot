@@ -1704,6 +1704,9 @@ export const messages = defineMessages("mobile.server", {
     "ChatGPT uses this key, not your ChatGPT plan. OpenAI bills each request to the key. The plan's usage is not shown.",
   "mobile.server.providers.codexKeyAlternative":
     "Or log in with an OpenAI API key. OpenAI bills each request to the key.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Or use an Anthropic API key. It works without a Claude plan. Anthropic bills each request to the key.",
+  "mobile.server.providers.claudePlanHint": "A Claude sign-in needs a Claude plan that includes Claude Code.",
   "mobile.server.providers.museKeyInUse": "Muse uses this key, not your sign-in. To use your sign-in, remove the key.",
   "mobile.server.providers.sectionUse": "Use",
   "mobile.server.providers.useProvider": "Use {name}",
@@ -2286,7 +2289,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.transfer.loading": "Reading the agents…",
   "mobile.server.transfer.loadFailed": "Could not read the agents of this server.",
   "mobile.server.transfer.contains": "What the file contains",
-  "mobile.server.transfer.filesSize": "{size} of files",
+  "mobile.server.transfer.filesSize": "{size} of workspace files",
   "mobile.server.transfer.noFiles": "No files",
   "mobile.server.transfer.settings": "Server settings",
   "mobile.server.transfer.noSettings": "No server settings",

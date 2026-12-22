@@ -241,6 +241,8 @@ export const messages = defineMessages("error.provider", {
     'The endpoint "{provider}" refused its API key or headers. Enter them again in Server settings → Providers, then try again.',
   "error.provider.customEndpointAccessRefused":
     'The endpoint "{provider}" refused the request. Its API key or headers can be wrong, or its account cannot use this model. Check them in Server settings → Providers, or choose another model. Then try again.',
+  "error.provider.customEndpointRefusalReason":
+    'The endpoint "{provider}" refused the request. Try again later, check it in Server settings → Providers, or choose another model. Reason:\n{detail}',
   "error.provider.customEndpointKeyMissing":
     'The endpoint "{provider}" needs an API key. Add the key in Server settings → Providers, then try again.',
   "error.provider.customEndpointEffortRefused":
@@ -268,6 +270,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.opencodeEventTooLarge":
     "OpenCode stopped because an agent opened a file that is too large for it. This stopped the work of all OpenCode agents at the same time. Send your message again. Tell your agents not to open files that are larger than about 7 MB.",
   "error.provider.opencodeStillStarting": "OpenCode did not finish loading in time. OpenBot will try again.",
+  "error.provider.opencodeLocalServiceBlocked":
+    "OpenCode cannot reach its own local service on the computer that runs it. A firewall, a security app, or a proxy or VPN app can block it. Let OpenCode through in that app, then try again.",
   "error.provider.opencodeRateLimited":
     "The model provider refused the request because of its rate limit. Wait a few minutes or choose another model, then try again.\n{detail}",
   "error.provider.opencodeBilling":
@@ -294,6 +298,8 @@ export const messages = defineMessages("error.provider", {
     "The model's reply was longer than its output limit three times, so the turn stopped. Choose a lower effort or another model, then send your message again.",
   "error.provider.opencodeOutputLimitEndpoint":
     "The model's reply was longer than its output limit three times, so the turn stopped. In Settings, open Custom provider, click Edit on this endpoint, and set a larger Max output for this model. Or choose a lower effort or another model.",
+  "error.provider.opencodeContextFull":
+    "This chat filled the model's context window, so the model had no room left to answer. Compact the context or start a new chat, then send your message again.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode could not read the reasoning of this model at this effort. Select a lower effort or another model, then send your message again.",
   "error.provider.opencodeModelNotServed":
@@ -378,9 +384,9 @@ export const messages = defineMessages("error.provider", {
     "Gemini cannot read the input format of a tool from one of your apps, so this agent did not answer. In Marketplace, Apps, turn off one app at a time and send your message again, or choose a model from another provider.",
   "error.provider.antigravityRequestRejected":
     "Gemini refused this request. Choose another model, then send your message again. If it fails again, start a new chat.\n{detail}",
-  "error.provider.antigravityNetwork": "Gemini lost its connection to Google. Send your message again. ({cause})",
+  "error.provider.antigravityNetwork": "Gemini lost its connection. Send your message again. ({cause})",
   "error.provider.antigravitySessionRejected":
-    "Gemini refused this request and did not give the cause. An item in the chat history can cause this, such as an image that the agent opened. OpenBot started a new Gemini session with the chat history. Try again. If the error continues, choose another model.",
+    "Gemini refused this request and did not give the cause. OpenBot started a new Gemini session with the chat history. Try again. If the error continues, choose another model.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini could not read the saved history of this chat. OpenBot started a new Gemini session with the chat history. Send your message again.",
   "error.provider.acpTurnStuck":
@@ -483,6 +489,8 @@ export const messages = defineMessages("error.provider", {
     "{provider} did not accept the earlier reasoning in this chat, because a different account or API key received it. OpenBot started a new {provider} session with the chat history. Try again.",
   "error.provider.blankHistoryText":
     "The model did not accept this chat, because its saved history has an empty message. OpenBot started a new {provider} session with the chat history. Try again.",
+  "error.provider.duplicateToolResult":
+    "The model did not accept this chat, because its saved history has two results for one tool call. OpenBot started a new {provider} session with the chat history. Try again.",
   "error.provider.codexHistoryItemMissing":
     "Codex could not continue this chat, because an item in its saved history is missing. OpenBot started a new Codex session with the chat history. Try again.",
   "error.provider.codexRequestRefused":
@@ -491,6 +499,12 @@ export const messages = defineMessages("error.provider", {
     "{provider} blocked this message because of its safety rules: {reason} The agent does not see this message now, so it does not stop your next messages. Send your request again with different words.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} blocked this message because of its safety rules: {reason} If {provider} also blocks your next messages, start a new chat.",
+  "error.provider.codexChatStopped":
+    "{provider} stopped this chat as a precaution: {reason} Different words or another model may not help. To continue with the same agent, start a new chat.",
+  "error.provider.codexConversationStopped":
+    "{provider} stopped this conversation as a precaution: {reason} Different words or another model may not help. To continue, use a new side thread, or start a new conversation in the channel settings.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} stopped this linked chat as a precaution: {reason} Different words or another model may not help. To continue here, choose another provider for the agent.",
   "error.provider.claudeSafetyBlocked":
     "{provider} blocked this message because of its safety rules. The agent does not see this message now, so it does not stop your next messages. Send your request again with different words.",
   "error.provider.claudeSafetyBlockedKept":
@@ -565,6 +579,14 @@ export const messages = defineMessages("error.provider", {
     "Gemini cannot open its settings file on this computer, so it cannot sign in. Quit the other apps that use Gemini, then quit and open OpenBot again.",
   "error.provider.geminiVerificationRequired":
     "Google must verify your account before Gemini can answer. Verify your Google account in a browser, then send your message again.",
+  "error.provider.geminiSignInVerifyAccount":
+    "Google must verify this Google account before Gemini can use it. In the first Antigravity tab in your browser, click Verify and finish the Google steps. Then try again.",
+  "error.provider.geminiSignInAccountRefused":
+    "Google does not let this Google account use Gemini. The first Antigravity tab in your browser shows the reason. Fix the problem on that page, or use a different Google account. Then try again.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google accepted the sign-in, but Gemini could not reach Google after that. Check the network connection of the computer that runs OpenBot, and its proxy if it uses one. Then try again.",
+  "error.provider.geminiSignInSetupFailed":
+    "Google accepted the sign-in, but could not set up Gemini for this account. Try again later.",
   "error.provider.keyProviderRefused":
     "{provider} refused the saved API key. Replace or remove the key in Settings, then try again.",
   "error.provider.keyProviderNoBalance":

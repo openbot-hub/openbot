@@ -11,6 +11,12 @@ export const messages = {
   "status.agent.mcpToolApproval": "Gunakan aplikasi {app}: {tool}",
   "status.agent.elicitationMoreOptions":
     "Pilihan lain: {options}. Untuk memilih salah satunya, ketik pilihan itu sebagai jawaban.",
+  "status.agent.mcpConsentAllowOnce": "Izinkan sekali",
+  "status.agent.mcpConsentAllowOnceDetail": "Izinkan permintaan {name} ini.",
+  "status.agent.mcpConsentAllowAlways": "Selalu izinkan",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Ingat akses ini untuk permintaan {name} berikutnya.",
+  "status.agent.mcpConsentDecline": "Jangan izinkan",
+  "status.agent.mcpConsentDeclineDetail": "Akses tetap diblokir.",
   "status.agent.planApprovalHeader": "Persetujuan rencana",
   "status.agent.planApprovalEmpty": "Agen tidak menulis rencana.",
   "status.agent.planApprovalDetail":
@@ -22,6 +28,8 @@ export const messages = {
   "status.agent.contextCleared": "Konteks dikosongkan. Obrolan baru dimulai di sini.",
   "status.agent.instructionsChanged": "Memperbarui instruksinya",
   "status.agent.modelSwitchedForLimit": "Batas penggunaan tercapai. Beralih ke {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Batas penggunaan tercapai setelah pekerjaan dimulai, jadi pekerjaan dilanjutkan di {model}, model pertama yang tersedia dalam urutan model cadangan.",
   "status.agent.modelReturnedAfterLimit": "Batas penggunaan sudah direset. Beralih kembali ke {model}.",
   "status.agent.modelTriedAfterLimit":
     "Beralih kembali ke {model} untuk mencobanya lagi. Penyedia tidak menunjukkan apakah batas penggunaan sudah direset.",
@@ -329,6 +337,8 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(tanpa subjek)",
   "status.agent.gmailSend.bodyCut": "Isi email lebih panjang. Buka draf di Gmail untuk membaca seluruhnya.",
   "status.agent.outlookSend.bodyCut": "Isi email lebih panjang. Buka draf di Outlook untuk membaca seluruhnya.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail mengubah tautan di bawah menjadi tautan pengalihan Google. Penerima akan mendapatkan tautan pengalihan. Untuk mengirim tautan asli, jangan kirim email ini, lalu perbaiki draf di Gmail.",
   "status.agent.gmailSend.textVersion": "Aplikasi email yang hanya menampilkan teks biasa akan menampilkan versi ini:",
   "status.agent.gmailSend.send": "Kirim email",
   "status.agent.gmailSend.cancel": "Jangan kirim",
@@ -339,4 +349,5 @@ export const messages = {
     "Saya sudah selesai mengambil alih browser di tab {tabId}. Ambil snapshot baru dan lanjutkan.",
   "status.agent.takeoverLateCancelled":
     "Saya membatalkan pengambilalihan browser di tab {tabId}. Jangan coba lagi hingga saya memintanya.",
+  "status.agent.questionLateSkipped": "Saya melewati pertanyaan ini.",
 } as const satisfies PartialTranslation<typeof source>;

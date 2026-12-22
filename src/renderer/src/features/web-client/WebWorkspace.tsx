@@ -51,6 +51,7 @@ import type { PricingOrder } from "@openbot/contracts/license";
 import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
 import type { McpInstallRequest, McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-access-v1";
+import { AGENT_BACKGROUND_WORK_STOP_CAPABILITY } from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import { AGENT_BACKUP_MODELS_ROUTES } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
 import { AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
@@ -2956,6 +2957,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return () =>
       Effect.runPromise(clearAgentContext(hostRequest(), agent.id).pipe(Effect.mapError((error) => error.cause)));
   });
+  const stopSelectedBackgroundWork = () => {
+    const agent = workspace.selected();
+    if (agent?.provider !== "claude" || !workspace.state.capabilities.includes(AGENT_BACKGROUND_WORK_STOP_CAPABILITY))
+      return undefined;
+    return () =>
+      void workspace.runtime
+        .stopBackgroundWork(agent.id)
+        .catch((error) => actionToast.error(text.errorMessage(error, t("app.errorStatus.stop"))));
+  };
   const compactSelectedAgentContext = createMemo(() => {
     const agent = workspace.selected();
     const compactContext = workspace.runtime.compactContext;
@@ -3709,6 +3719,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     workspace.conversation()?.loading === true;
   const conversationError = () =>
     workspace.state.status === "online" ? (workspace.conversation()?.error ?? null) : null;
+  const otherOnlineServer = () => {
+    const { hostOffline, hostedSleep, hostedIssue } = workspace.state;
+    if (!hostOffline || hostedSleep || hostedIssue || hostUpdating()) return null;
+    const other = servers().find((item) => !item.active && item.hidden !== true && item.state === "online");
+    return other ? { name: other.name, onOpen: () => selectServer(other.id) } : null;
+  };
   const coverPhase = () => (workspace.state.status === "online" ? "loading" : connectionPhase());
   const connectionNotice = (cover = false) => {
     const phase = cover ? coverPhase : connectionPhase;
@@ -3738,6 +3754,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         onWaitedLong={cover ? setLoadingWaitedLong : undefined}
         onManage={() => setBillingOpen(true)}
         upsell={offlineUpsell()}
+        otherServer={otherOnlineServer()}
       />
     );
   };
@@ -5112,6 +5129,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     const agentId = workspace.state.selectedId;
                     return agentId ? workspace.state.backgroundWork[backgroundWorkKey(agentId, taskId)] : undefined;
                   }}
+                  onStopBackgroundWork={stopSelectedBackgroundWork()}
                   turnStepLines={workspace.stepLines()}
                   skillsMarketplaceOpen={marketplaceOpen()}
                   mcpSettingsOpen={marketplaceOpen()}
@@ -5137,6 +5155,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   prompt={view.prompt()}
                   promptUiBlock={view.promptUiBlock()}
                   approval={view.approval()}
+                  threadApprovals={view.approvals()}
+                  threadApprovalsComplete={view.approvalsComplete()}
                   browserTakeover={browserTakeover()}
                   onSelectAgent={(id, tabId) => {
                     if (tabId !== undefined) agentThreads()?.tabs.open(id, tabId);
@@ -5145,6 +5165,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   }}
                   agentWaits={agentWaits()}
                   agentTakeoverTabIds={agentTakeoverTabs()}
+                  takeoverTabIds={workspace.state.takeovers.map((request) => request.tabId)}
                   onUpdateAgent={async (agentId, updates) => {
                     await updateRemoteAgent(remoteAgentAdmin, { agentId, ...updates }, workspace.runtime.updateAgent);
                     await workspace.refresh();

@@ -2299,6 +2299,9 @@ export class RemoteControlPlane {
           ? hostTruthSourceStore(bindings, {
               repair: (hostId, at) => hostTruth.sync([hostId], at, true),
               schedule,
+              sessions: addBackCuts.has("session-open")
+                ? { cached: hostTruth.cachedSession, keep: hostTruth.keepSession, count: tickets.count }
+                : undefined,
             })
           : null;
     const memberships =
