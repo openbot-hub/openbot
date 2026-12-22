@@ -156,6 +156,8 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
   }
 }
 
+const TOOLLESS_JOB = "Tools are unavailable: answer only with text.";
+
 function prompts(): Prompt[] {
   let text = "";
   try {
@@ -165,7 +167,8 @@ function prompts(): Prompt[] {
   }
   return completeLines(text)
     .filter(Boolean)
-    .map((line) => JSON.parse(line));
+    .map((line): Prompt => JSON.parse(line))
+    .filter((prompt) => !prompt.text.includes(TOOLLESS_JOB));
 }
 
 await mkdir(join(install, "1.5.4", "bin"), { recursive: true });
@@ -253,7 +256,7 @@ try {
   const next = after.prompts[1]?.sessionId;
   assert.ok(next && next !== first && next !== second, "It continued on a new session.");
   const handoff = prompts().find((prompt) => prompt.sessionId === next)?.text ?? "";
-  assert.ok(handoff.includes("Do not repeat completed actions."), "The new session gets the continuation note.");
+  assert.ok(handoff.includes("Continue the unfinished task below."), "The new session gets the continuation note.");
   assert.ok(handoff.includes("PELICAN"), "The new session gets the conversation so far.");
 
   const chatty = await send(agent.id, "POISON after a CHATTY answer.");
@@ -274,7 +277,10 @@ try {
   assert.equal(chatty.prompts[0]?.sessionId, next, "The refusal came on the current session.");
   assert.ok(chattyNext && ![first, second, next].includes(chattyNext), "It continued on a new session.");
   const chattyHandoff = prompts().find((prompt) => prompt.sessionId === chattyNext)?.text ?? "";
-  assert.ok(chattyHandoff.includes("Do not repeat completed actions."), "The new session gets the continuation note.");
+  assert.ok(
+    chattyHandoff.includes("Continue the unfinished task below."),
+    "The new session gets the continuation note.",
+  );
 
   const recovered = await send(agent.id, "Are you there?");
   assert.equal(recovered.status, "completed", `The next message answers: ${recovered.error ?? ""}`);
@@ -501,7 +507,7 @@ try {
     );
     assert.notEqual(counted.prompts[0]?.sessionId, counted.prompts[1]?.sessionId, "It continued on a new session.");
     const continued = prompts().find((prompt) => prompt.sessionId === counted.prompts[1]?.sessionId)?.text ?? "";
-    assert.ok(continued.includes("Do not repeat completed actions."), "The new session gets the continuation note.");
+    assert.ok(continued.includes("Continue the unfinished task below."), "The new session gets the continuation note.");
     assert.ok(continued.includes("PELICAN"), "The new session gets the conversation so far.");
   }
 
