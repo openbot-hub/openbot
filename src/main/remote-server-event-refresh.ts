@@ -119,7 +119,7 @@ export class RemoteEventRefresh {
     if (event.type === "agents-changed") this.#rosterLoads.delete(serverId);
     if (event.type === "conversation-invalidated") {
       if (!this.#hasSyncedConversation(serverId, event.agentId))
-        yield* this.#refreshConversationPage(serverId, event.agentId, event.revision);
+        yield* this.refreshConversationPage(serverId, event.agentId, event.revision);
     } else if (event.type === "queue-invalidated") {
       yield* this.#refreshQueue(serverId, event.agentId);
     } else if (event.type === "agent-colors-changed") {
@@ -487,16 +487,7 @@ export class RemoteEventRefresh {
     this.#waitReads.clear();
   }
 
-  readonly refreshConversation = Effect.fn("RemoteEvents.refreshConversation")(function* (
-    this: RemoteEventRefresh,
-    serverId: string,
-    agentId: string,
-    revision: number,
-  ) {
-    yield* this.#refreshConversationPage(serverId, agentId, revision);
-  });
-
-  readonly #refreshConversationPage = Effect.fn("RemoteEvents.refreshConversationPage")(function* (
+  readonly refreshConversationPage = Effect.fn("RemoteEvents.refreshConversationPage")(function* (
     this: RemoteEventRefresh,
     serverId: string,
     agentId: string,
