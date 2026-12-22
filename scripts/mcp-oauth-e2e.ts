@@ -1113,7 +1113,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     const original = records.get(direct.url);
     assert.ok(original?.tokens);
     records.set(direct.url, { ...original, tokens: { ...original.tokens, scope: "account:read" } });
-    resource.requireScope("account:read billing:read row-secret access-on-file");
+    resource.requireScope("account:read billing:read row-secret access-on-file refresh-on-file");
     const denied = await client
       .callTool({ name: "echo", arguments: { text: "more" } })
       .catch((error: unknown) => error);
@@ -1126,6 +1126,11 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     assert.equal(permission.observation, sourceText("error.backend.mcpOAuthScopeNeeded"));
     assert.deepEqual(permission.requestedScopes, ["billing:read"]);
     assert.equal(textOf(await client.callTool({ name: "echo", arguments: { text: "still works" } })), "still works");
+    resource.valid.add("access-rotated");
+    assert.equal(await runCauseEffect(oauth.refreshAccessToken(direct.url, "access-on-file")), "access-rotated");
+    const afterRefresh = await testConnection(direct);
+    assert.ok(afterRefresh.requestedScopes.includes("billing:read"));
+    assert.doesNotMatch(JSON.stringify(afterRefresh), /access-on-file|refresh-on-file|row-secret/u);
     records.set(direct.url, original);
     const restored = await testConnection(direct);
     assert.equal(restored.status, "ready");

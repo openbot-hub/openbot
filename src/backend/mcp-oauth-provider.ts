@@ -371,7 +371,8 @@ export class McpOAuth implements McpOAuthAuthority {
     if (named === "") return "unavailable";
     if (key === null || stored?.tokens?.access_token !== rejected) return "sign-in";
     const union = scopeUnion(stored.neededScope, named);
-    const neededScope = union.length <= MAX_NEEDED_SCOPE_LENGTH ? union : (stored.neededScope ?? "");
+    const bounded = union.length <= MAX_NEEDED_SCOPE_LENGTH ? union : (stored.neededScope ?? "");
+    const neededScope = scopesWithoutCredentials(stored, bounded).join(" ");
     if (neededScope !== stored.neededScope) yield* this.#options.storage.write(key, { ...stored, neededScope });
     return "sign-in";
   }).bind(this);
@@ -706,20 +707,9 @@ export class McpOAuth implements McpOAuthAuthority {
     )
       return undefined;
     const granted = new Set(record.tokens.scope?.split(/\s+/));
-    const secrets = [
-      record.tokens.access_token,
-      record.tokens.refresh_token,
-      record.app?.clientSecret,
-      record.client?.client_secret,
-    ];
-    return record.neededScope
-      .split(/\s+/)
-      .filter(
-        (scope) =>
-          !granted.has(scope) &&
-          /^[a-zA-Z0-9][a-zA-Z0-9:._/-]*$/u.test(scope) &&
-          !secrets.some((value) => value && scope.includes(value)),
-      );
+    return scopesWithoutCredentials(record, record.neededScope).filter(
+      (scope) => !granted.has(scope) && /^[a-zA-Z0-9][a-zA-Z0-9:._/-]*$/u.test(scope),
+    );
   }
 
   hasSignIn(url: string): boolean {
@@ -1630,6 +1620,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   ): Effect.fn.Return<void, McpOperationError> {
     const record = yield* mcpSync(() => this.#record());
     const next = { ...record, ...part };
+    if (part.tokens && next.neededScope !== undefined)
+      next.neededScope = scopesWithoutCredentials(record, next.neededScope).join(" ");
     if (!("discovery" in part) && this.#discoveryState && !hasUnboundCredentials(next)) {
       next.discovery = {
         authorizationServerUrl: this.#discoveryState.authorizationServerUrl,
@@ -1835,6 +1827,16 @@ function withAppScope(authorizationUrl: URL, app: McpOAuthApp | undefined): URL 
   if (app.scope.split(/\s+/).includes("offline_access") && !url.searchParams.has("prompt"))
     url.searchParams.set("prompt", "consent");
   return url;
+}
+
+function scopesWithoutCredentials(record: McpOAuthRecord, scopes: string): string[] {
+  const secrets = [
+    record.tokens?.access_token,
+    record.tokens?.refresh_token,
+    record.app?.clientSecret,
+    record.client?.client_secret,
+  ];
+  return scopes.split(/\s+/).filter((scope) => scope && !secrets.some((value) => value && scope.includes(value)));
 }
 
 function scopeUnion(...scopes: ReadonlyArray<string | null | undefined>): string {
