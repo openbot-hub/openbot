@@ -515,7 +515,7 @@ function hasCompactionSchema(db: DatabaseSync): boolean {
 function compactRows(
   db: DatabaseSync,
   rows: readonly DynamicRecord[],
-  deadline = Number.POSITIVE_INFINITY,
+  deadline: number,
 ): { rows: number; bytes: number } {
   const select = cachedStatement(
     db,
