@@ -241,8 +241,8 @@ export function createWhatsAppConnector(
 
   const connections = () => overview()?.connections ?? [];
   const [watchers, setWatchers] = createSignal(0);
-  const pollsAlone = createMemo(() => watchers() === 0 && whatsappReconnecting(connections()));
-  createEffect(pollsAlone, (active) => {
+  const polling = createMemo(() => watchers() > 0 || whatsappReconnecting(connections()));
+  createEffect(polling, (active) => {
     if (!active) return;
     const timer = setInterval(reload, POLL_MS);
     return () => clearInterval(timer);
@@ -285,11 +285,7 @@ export function createWhatsAppConnector(
     watch: () => {
       setWatchers((count) => count + 1);
       reload();
-      const timer = setInterval(reload, POLL_MS);
-      return () => {
-        clearInterval(timer);
-        setWatchers((count) => count - 1);
-      };
+      return () => setWatchers((count) => count - 1);
     },
     detail: {
       id: "whatsapp",

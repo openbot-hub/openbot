@@ -446,6 +446,8 @@ const MARKETPLACE_APP_PLATFORMS: Readonly<Record<string, readonly string[]>> = {
   whatsapp: ["whatsapp", "whatsapp-agent"],
 };
 
+const LINKED_NUMBER_DOWN_STATES: ReadonlySet<string> = new Set(["reconnecting", "error"]);
+
 const PIN_REFUSALS: Record<AgentPinRefusal, string> = {
   "not-found": "That message cannot be pinned: it is still streaming, it is a status line, or it was deleted.",
   limit: "This chat has 50 pins, the most it keeps. Ask the user which pin to remove, or unpin one of yours.",
@@ -3536,11 +3538,16 @@ export class OpenBotToolRouter {
         .connections()
         .filter((record) => record.enabled && record.lastErrorCode === null && appPlatforms.includes(record.platform));
       const connected = enabled.filter((record) => !this.#messaging.keysUnreadable(record.connectionId));
-      const connection = connected[0];
+      const running = connected.filter(
+        (record) =>
+          record.platform !== "whatsapp" ||
+          !LINKED_NUMBER_DOWN_STATES.has(this.#messaging.liveState(record.connectionId) ?? ""),
+      );
+      const connection = running[0];
       if (connection) {
         const name = PLATFORM_NAMES[connection.platform];
         const agentIds = new Set(this.#hooks.listAgents().map((agent) => agent.id));
-        if (connected.some((record) => !record.orchestratorAgentId || !agentIds.has(record.orchestratorAgentId))) {
+        if (running.some((record) => !record.orchestratorAgentId || !agentIds.has(record.orchestratorAgentId))) {
           suggestCard();
           return openBotToolResult({
             status: "no_agent",
@@ -3556,6 +3563,20 @@ export class OpenBotToolRouter {
           status: "connected",
           app: args.app,
           next: `${name} is already connected for every agent of this server, so no card shows. Do not ask the user to connect it again. Call openbot.messaging_list_places for the connection and place ids, then openbot.messaging_post to send the message; search your tools for messaging when they are not in your tool list. When the place is not in the list, tell the user what its result says.`,
+        });
+      }
+      const down = connected[0];
+      if (down) {
+        const name = PLATFORM_NAMES[down.platform];
+        suggestCard();
+        return openBotToolResult({
+          status: "not_connected_now",
+          app: args.app,
+          next: `${name} is linked on this server, but it is not connected now. OpenBot connects again by itself; a post waits a few minutes for it and can then fail. Do not say that ${name} is connected. ${
+            inAgentTask
+              ? `${taskHasNoCard} End your report: ${name} is not connected now, the user can wait a few minutes or use Reconnect in Marketplace > Apps > ${name}, and you ${mainChatCall}.`
+              : `The card is in the chat. End your answer: tell the user in plain words that ${name} is not connected now, and that they can wait a few minutes or use Reconnect in the card or in Marketplace > Apps > ${name}.`
+          }`,
         });
       }
       const unreadable = enabled[0];
