@@ -29,6 +29,8 @@ export interface ScenePose {
   facing: number;
 }
 
+export const SCENE_HEIGHT_SHARE = 0.72;
+
 const ENTER_SECONDS = 0.72;
 const CLEAR_OF_STAGE = -4;
 
@@ -37,9 +39,9 @@ function share(value: number): number {
   return Math.min(Math.max(value, 0), 1);
 }
 
-function enterLift(seconds: number, delay: number, top: number): number {
+function enterLift(seconds: number, delay: number): number {
   "worklet";
-  return (1 - share((seconds - delay) / ENTER_SECONDS)) ** 3 * -top;
+  return (1 - share((seconds - delay) / ENTER_SECONDS)) ** 3 * -SCENE_HEIGHT_SHARE;
 }
 
 export function scenePose(
@@ -53,7 +55,7 @@ export function scenePose(
   const left = box.left + place.x;
   const bottom = box.bottom + place.y;
   const offset = place.phase * 20;
-  const lift = enterLift(seconds, delay, bottom + box.height);
+  const lift = enterLift(seconds, delay);
   const pose: ScenePose = { opacity: 1, left, bottom: bottom + lift, tilt: 0, scale: place.scale, facing: 1 };
   switch (motion.kind) {
     case "still":
@@ -76,7 +78,7 @@ export function scenePose(
       return { ...pose, left: left + motion.x * along, bottom: pose.bottom + motion.y * along };
     }
     case "hover": {
-      const shown = share((seconds - place.phase * 4) / 0.7);
+      const shown = share((seconds - delay - place.phase * 4) / 0.7);
       return {
         ...pose,
         opacity: shown,
@@ -94,7 +96,7 @@ export function scenePose(
         opacity: share(fallen * 10) * share((1 - fallen) / 0.15),
         left:
           ((place.x + round * 0.37) % 1) - 0.04 + 0.08 * fallen * place.scale + Math.sin(fallen * 8 + offset) * 0.03,
-        bottom: 0.72 * (1 - fallen),
+        bottom: SCENE_HEIGHT_SHARE * (1 - fallen),
         tilt: place.phase * 700 + fallen * 260,
         scale: place.scale,
         facing: Math.cos((fallen * 400 * Math.PI) / 180),

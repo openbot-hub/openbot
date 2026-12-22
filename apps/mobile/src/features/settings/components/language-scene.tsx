@@ -14,7 +14,12 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { LANGUAGE_SCENE_ART, type SceneLayer } from "@/features/settings/model/language-scene-art";
-import { type ScenePlace, sceneFrame, scenePose } from "@/features/settings/model/language-scene-motion";
+import {
+  SCENE_HEIGHT_SHARE,
+  type ScenePlace,
+  sceneFrame,
+  scenePose,
+} from "@/features/settings/model/language-scene-motion";
 import { useReducedMotion } from "@/shared/lib/motion";
 
 export interface LanguageStage {
@@ -27,11 +32,14 @@ const REDUCED_SECONDS = 6;
 const FADE_MS = 420;
 const LEAVE_EASING = Easing.bezier(0.5, 0, 0.9, 0.4);
 const SHOW_EASING = Easing.out(Easing.quad);
-const STAGE_WIDTH_SHARE = 0.72;
-const STAGE_HEIGHT_SHARE = 0.5;
+const STAGE_HEIGHT_SHARE = 0.64;
 
 export function languageStage(width: number, height: number): LanguageStage {
-  return { width, height: Math.min(width * STAGE_WIDTH_SHARE, height * STAGE_HEIGHT_SHARE) };
+  return { width, height: Math.min(width * SCENE_HEIGHT_SHARE, height * STAGE_HEIGHT_SHARE) };
+}
+
+function sceneWidth(stage: LanguageStage): number {
+  return Math.min(stage.width, stage.height / SCENE_HEIGHT_SHARE);
 }
 
 function ActorFrame({
@@ -51,12 +59,18 @@ function ActorFrame({
 }) {
   const { beat, frames } = layer;
   const frameCount = frames.length;
+  const reported = useRef(false);
+  const report = () => {
+    if (reported.current) return;
+    reported.current = true;
+    onReady();
+  };
   const style = useAnimatedStyle(() => ({
     opacity: sceneFrame(beat, frameCount, phase, clock.get()) === index ? 1 : 0,
   }));
   return (
     <Animated.View style={[{ position: "absolute", inset: 0 }, style]}>
-      <Image source={source} style={{ flex: 1 }} contentFit="fill" onLoad={onReady} onError={onReady} />
+      <Image source={source} style={{ flex: 1 }} contentFit="fill" onLoad={report} onError={report} />
     </Animated.View>
   );
 }
@@ -65,13 +79,13 @@ function Actor({
   layer,
   place,
   clock,
-  stageWidth,
+  sceneWidth,
   onReady,
 }: {
   layer: SceneLayer;
   place: ScenePlace;
   clock: SharedValue<number>;
-  stageWidth: number;
+  sceneWidth: number;
   onReady: () => void;
 }) {
   const { motion, box, delay, frames } = layer;
@@ -80,8 +94,8 @@ function Actor({
     return {
       opacity: pose.opacity,
       transform: [
-        { translateX: pose.left * stageWidth },
-        { translateY: -pose.bottom * stageWidth },
+        { translateX: pose.left * sceneWidth },
+        { translateY: -pose.bottom * sceneWidth },
         { rotate: `${pose.tilt}deg` },
         { scaleX: pose.scale * pose.facing },
         { scaleY: pose.scale },
@@ -91,7 +105,7 @@ function Actor({
   return (
     <Animated.View
       style={[
-        { position: "absolute", left: 0, bottom: 0, width: box.width * stageWidth, height: box.height * stageWidth },
+        { position: "absolute", left: 0, bottom: 0, width: box.width * sceneWidth, height: box.height * sceneWidth },
         style,
       ]}
     >
@@ -127,6 +141,7 @@ function Scene({
 }) {
   const reduced = useReducedMotion();
   const layers = LANGUAGE_SCENE_ART[locale];
+  const width = sceneWidth(stage);
   const left = useRef(onLeft);
   left.current = onLeft;
   const waiting = useRef(pictureCount(layers));
@@ -171,14 +186,14 @@ function Scene({
   };
 
   return (
-    <Animated.View style={[{ flex: 1, overflow: "hidden" }, style]}>
+    <Animated.View style={[{ flex: 1, width, alignSelf: "center", overflow: "hidden" }, style]}>
       {layers.map((layer) =>
         layer.places.map((place) => (
           <View
             key={`${layer.frames[0]}:${layer.box.left}:${place.x}:${place.phase}`}
             style={{ position: "absolute", inset: 0, opacity: reduced && layer.motion.kind === "fall" ? 0 : 1 }}
           >
-            <Actor layer={layer} place={place} clock={clock} stageWidth={stage.width} onReady={onReady} />
+            <Actor layer={layer} place={place} clock={clock} sceneWidth={width} onReady={onReady} />
           </View>
         )),
       )}
