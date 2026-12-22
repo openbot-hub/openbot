@@ -1,5 +1,6 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import { extname, join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import {
@@ -10,7 +11,8 @@ import {
   isDynamicIslandPresentation,
 } from "@openbot/contracts/ipc";
 import { Effect, Schema } from "effect";
-import { app, BrowserWindow, ipcMain, screen } from "electron";
+import { app, BrowserWindow, ipcMain, type Rectangle, screen } from "electron";
+import type * as Koffi from "koffi";
 import { DynamicIslandWindowController } from "../src/main/dynamic-island-window";
 import { registerIpcGroup } from "../src/main/ipc/define-ipc-group";
 import { dynamicIslandIpcHandlers } from "../src/main/ipc/dynamic-island-handlers";
@@ -32,6 +34,10 @@ const CONTENT_TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
   ".wasm": "application/wasm",
 };
+
+const SHAPE_BOUNDING = 0;
+const SHAPE_INPUT = 2;
+const requireModule = createRequire(import.meta.url);
 
 const actions: DynamicIslandAction[] = [];
 const regions: { at: number; rects: AgentDockInputRect[] }[] = [];
@@ -76,6 +82,8 @@ function aboveAppsWindows(): number {
 const CommandSchema = Schema.Union([
   Schema.Struct({ id: Schema.Number, op: Schema.Literal("island") }),
   Schema.Struct({ id: Schema.Number, op: Schema.Literal("stats") }),
+  Schema.Struct({ id: Schema.Number, op: Schema.Literal("shapes") }),
+  Schema.Struct({ id: Schema.Number, op: Schema.Literal("hideIdleIsland") }),
   Schema.Struct({ id: Schema.Number, op: Schema.Literal("publish"), presentation: Schema.Unknown }),
   Schema.Struct({
     id: Schema.Number,
@@ -104,6 +112,17 @@ async function run(command: Command): Promise<void> {
       );
       return;
     }
+    case "shapes": {
+      const window = islandWindow();
+      if (!window) throw new Error("No island window.");
+      const xid = window.getNativeWindowHandle().readUInt32LE(0);
+      answer(command.id, { bounding: x11ShapeRects(xid, SHAPE_BOUNDING), input: x11ShapeRects(xid, SHAPE_INPUT) });
+      return;
+    }
+    case "hideIdleIsland":
+      await Effect.runPromise(controller.setPreference({ ...controller.preference, idleVisible: false }));
+      answer(command.id, null);
+      return;
     case "publish":
       if (!isDynamicIslandPresentation(command.presentation)) throw new Error("The presentation is invalid.");
       controller.publish(command.presentation);
@@ -127,6 +146,47 @@ async function run(command: Command): Promise<void> {
       });
       return;
   }
+}
+
+let x11ShapeReader: ((xid: number, kind: number) => Rectangle[]) | undefined;
+
+function x11ShapeRects(xid: number, kind: number): Rectangle[] {
+  x11ShapeReader ??= loadX11ShapeReader();
+  return x11ShapeReader(xid, kind);
+}
+
+function loadX11ShapeReader(): (xid: number, kind: number) => Rectangle[] {
+  const koffi: typeof Koffi = requireModule("koffi");
+  const x11 = koffi.load("libX11.so.6");
+  const xext = koffi.load("libXext.so.6");
+  const rectangle = koffi.struct("OpenBotE2eShapeRectangle", {
+    x: "short",
+    y: "short",
+    width: "unsigned short",
+    height: "unsigned short",
+  });
+  const openDisplay = x11.func("void *XOpenDisplay(const char *name)");
+  const closeDisplay = x11.func("int XCloseDisplay(void *display)");
+  const free = x11.func("int XFree(void *data)");
+  const getRectangles = xext.func(
+    "void *XShapeGetRectangles(void *display, unsigned long window, int kind, _Out_ int *count, _Out_ int *ordering)",
+  );
+  return (xid, kind) => {
+    const display = openDisplay(null);
+    if (!display) throw new Error("XOpenDisplay returned no display.");
+    try {
+      const count = [0];
+      const ordering = [0];
+      const rects = getRectangles(display, xid, kind, count, ordering);
+      const total = count[0] ?? 0;
+      if (!rects || total === 0) return [];
+      const decoded: Rectangle[] = koffi.decode(rects, koffi.array(rectangle, total));
+      free(rects);
+      return decoded;
+    } finally {
+      closeDisplay(display);
+    }
+  };
 }
 
 function answer(id: number, value: unknown): void {
