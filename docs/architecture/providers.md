@@ -117,7 +117,14 @@ section, which gives the paths of Pi's own documentation, from the copy of the m
 request gets (`context_with_system`). It also adds a note to each result of Pi's own `tool_search`
 (`tool_result`): the note sends the agent to OpenBot's `tool_search` for OpenBot and browser tools. On
 an empty result, the note also says that the tools that an earlier search loaded stay loaded and are
-called by name, because Pi's search does not show them again. A prompt returned from
+called by name, because Pi's search does not show them again. OpenBot's own `tool_search`,
+`tool_describe` and `tool_call` do not have the tools of the user's MCP servers. When an agent asks one of
+them for such a tool, the extension loads the tool in Pi (at most 8 for each call) and tells the agent to call
+it directly. `tool_call` does not run the tool itself: a direct call uses the connection that Pi has, so a
+local server keeps its state and the server can still ask the user to confirm. When the server has no tools
+yet, the extension waits for its connection once, for at most 5 seconds. A tool with a parameter
+name that model providers refuse is not loaded, because it would make each later request fail.
+`scripts/pi-mcp-tool-call-e2e.ts` tests this. A prompt returned from
 `before_agent_start` would also drop the `<mcp_servers>` section that names the user's deferred
 servers. The OpenBot bridge hides
 `request_api_key` and `suggest_marketplace_app` from Pi (`PI_SEARCH_ONLY_OPENBOT_TOOLS`). The agent
