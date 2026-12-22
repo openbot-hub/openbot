@@ -139,6 +139,8 @@ held tab and its download notes from their results.
 
 An element reference includes its revision, frame target and node ID. If the agent sends only
 the first number, the tool explains how to copy the full reference. It sends no input to the page.
+The Chrome extension gives references such as `e2`. Both forms pass the shared argument check, because
+a `run_script` step does not name its tab. The browser that owns the tab then looks up the reference.
 
 Targeted typing checks that the target still holds focus before the End key, the text, and the
 Enter key. A page focus or input handler that moves focus stops it with an error that says if the
