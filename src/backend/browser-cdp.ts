@@ -448,7 +448,15 @@ interface DialogWatch {
   opened: Deferred.Deferred<BrowserDialog>;
 }
 
+interface SecureSubmitDialogWatch {
+  readonly filledValues: CardValueScrub;
+  readonly alerts: string[];
+  readonly asked: Deferred.Deferred<void>;
+  sent: boolean;
+}
+
 const DIALOG_MESSAGE_LIMIT = 2_000;
+const SECURE_SUBMIT_ALERT_LIMIT = 3;
 const PERSON_ACTIVATION_MS = 5_000;
 const CANCEL_DIALOGS_EVENT = "-cancel-dialogs";
 const RUN_DIALOG_EVENT = "-run-dialog";
@@ -714,12 +722,14 @@ export class BrowserCdpEngine {
                 const text = values[0];
                 if (text === undefined || values.length !== 1)
                   return yield* browserFailure(new Error("Authentication target changed."));
+                if (submission === "on_input") onSubmitSent();
                 yield* writeHidden(send, companion, text);
               }
               for (const [index, node] of nodes.inputs.entries()) {
                 if (vault && companion) break;
                 if (generation !== this.#documentGeneration)
                   return yield* browserFailure(new Error("Authentication page changed."));
+                if (submission === "on_input" && index === nodes.inputs.length - 1) onSubmitSent();
                 if (nodes.hiddenPasswords[index]) {
                   const text = values[index];
                   if (text === undefined) return yield* browserFailure(new Error("Authentication target changed."));
@@ -1060,6 +1070,7 @@ export class BrowserCdpEngine {
   #cancelDialogBox = false;
   #dialogsReleased = false;
   #acceptsPageAlert: ((message: string) => boolean) | undefined;
+  #secureSubmitDialogs: SecureSubmitDialogWatch | undefined;
   #personInputAt = Number.NEGATIVE_INFINITY;
   #highlightSessionId: string | undefined;
   readonly #uploadDocumentIds = new Set<string>();
@@ -1088,7 +1099,8 @@ export class BrowserCdpEngine {
         contents.emit(CANCEL_DIALOGS_EVENT);
         return;
       }
-      if (this.#acceptedPageAlert(info, reply)) contents.emit(CANCEL_DIALOGS_EVENT);
+      if (this.#acceptedSecureSubmitAlert(info, reply) || this.#acceptedPageAlert(info, reply))
+        contents.emit(CANCEL_DIALOGS_EVENT);
     });
     contents.on("before-mouse-event", (_event, input) => {
       if (input.type === "mouseDown") this.#notePersonInput();
@@ -2396,6 +2408,44 @@ export class BrowserCdpEngine {
 
   notePersonViewInput(): void {
     this.#personInputAt = Date.now();
+  }
+
+  watchSecureSubmitDialogs(filledValues: readonly string[]) {
+    const scrub = new CardValueScrub();
+    for (const value of filledValues) scrub.addDocumentSecret(value, false);
+    const watch: SecureSubmitDialogWatch = {
+      filledValues: scrub,
+      alerts: [],
+      asked: Deferred.makeUnsafe<void>(),
+      sent: false,
+    };
+    this.#secureSubmitDialogs = watch;
+    return {
+      sent: () => {
+        watch.sent = true;
+      },
+      asked: Deferred.await(watch.asked),
+      alerts: (): readonly string[] => watch.alerts,
+      end: () => {
+        if (this.#secureSubmitDialogs === watch) this.#secureSubmitDialogs = undefined;
+      },
+    };
+  }
+
+  #acceptedSecureSubmitAlert(info: unknown, reply: unknown): boolean {
+    const watch = this.#secureSubmitDialogs;
+    if (!watch?.sent || !isRecord(info) || typeof reply !== "function") return false;
+    if (info.dialogType === "confirm") {
+      Deferred.doneUnsafe(watch.asked, Effect.void);
+      return false;
+    }
+    if (info.dialogType !== "alert" || Date.now() - this.#personInputAt < PERSON_ACTIVATION_MS) return false;
+    if (watch.alerts.length < SECURE_SUBMIT_ALERT_LIMIT) {
+      const message = watch.filledValues.text(stringValue(info.messageText));
+      watch.alerts.push(redactText(this.#cardScrub.text(message)).slice(0, DIALOG_MESSAGE_LIMIT));
+    }
+    reply(true, "");
+    return true;
   }
 
   #acceptedPageAlert(info: unknown, reply: unknown): boolean {

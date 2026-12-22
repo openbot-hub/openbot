@@ -10,7 +10,7 @@ import { AttentionRegistry, type AttentionRegistryOptions } from "../src/backend
 import { ownerCardWaitingResult, vaultRequestFormSpec } from "../src/backend/agent/prompts";
 import { DIRECT_BROWSER_TOOL_DEFINITIONS, discoverTools } from "../src/backend/agent/tool-catalog";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
-import { browserFailure } from "../src/backend/browser-effects";
+import { browserFailure, SECURE_SUBMIT_ASKED } from "../src/backend/browser-effects";
 import type { AgentScriptTab, BrowserSecretOutcome, PreparedBrowserSecret } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { PasswordVault } from "../src/backend/password-vault";
@@ -40,6 +40,7 @@ interface AgentAnswer {
   secureInput?: string;
   page?: string;
   code?: string;
+  pageAlert?: string;
 }
 
 class RecordingClient extends CodexAppServerClient {
@@ -94,6 +95,7 @@ let submitOutcome: BrowserSecretOutcome = "submitted";
 let pageRecovery: Deferred.Deferred<boolean> | undefined;
 const recoveryLateAnswers: string[] = [];
 const RECOVERY_LIMIT_MS = 1_000;
+let fillAlerts: readonly string[] = [];
 
 function preparedSecret(): PreparedBrowserSecret {
   return {
@@ -109,6 +111,7 @@ function preparedSecret(): PreparedBrowserSecret {
             submitted.push(secret);
             return submitOutcome;
           }),
+    pageAlerts: () => fillAlerts,
     cancel: () => {
       browserLog.push("secret-cancelled");
     },
@@ -1376,6 +1379,32 @@ try {
   await step("a failed fill with another error tells the agent no page text", async () => {
     const answer = await failedFill("turn-10", new Error(`ERR_ABORTED loading https://example.test/?code=${SECRET}`));
     assert.equal(answer.secureInput, "OpenBot could not finish entering the value. The page went to the user.");
+    return answer;
+  });
+
+  await step("a page alert that OpenBot accepted after the fill goes to the agent", async () => {
+    fillAlerts = ["Settings saved"];
+    const shown = count("browser-takeover-requested");
+    const pending = call("submit_secret", "turn-10b");
+    await cardShown(shown);
+    const requestId = openCards()[0]?.requestId;
+    assert(requestId !== undefined);
+    await runCauseEffect(
+      registry.respondToBrowserSecret({ requestId, agentId: AGENT, decision: "submit", secret: SECRET }),
+    );
+    fillAlerts = [];
+    const answer = answerOf(await pending);
+    assert.equal(answer.status, "completed");
+    assert.match(answer.pageAlert ?? "", /OpenBot pressed OK.*"Settings saved"/);
+    return answer;
+  });
+
+  await step("a question on the sent form tells the agent the fixed reason", async () => {
+    const answer = await failedFill("turn-10c", new Error(`${SECURE_SUBMIT_ASKED} Take over to check the page.`));
+    assert.equal(
+      answer.secureInput,
+      `OpenBot could not finish entering the value. ${SECURE_SUBMIT_ASKED} The page went to the user.`,
+    );
     return answer;
   });
 

@@ -719,6 +719,7 @@ interface PendingBrowserTakeover {
   personCancelled?: true;
   vaultNotSaved?: true;
   secureInputFailed?: string;
+  pageAlerts?: readonly string[];
   pageReloaded?: true;
   clearedCode?: ClearedSecretCode;
   recovering?: true;
@@ -1699,6 +1700,7 @@ export class AttentionRegistry {
         ),
       );
       if (this.#takeovers.get(input.requestId) !== pending) return;
+      pending.pageAlerts = secret.pageAlerts();
       if (outcome === "address-blocked") pending.secureInputFailed = SECURE_INPUT_ADDRESS_BLOCKED;
       else if (outcome !== "takeover") {
         if (outcome !== "submitted") {
@@ -3987,6 +3989,7 @@ export class AttentionRegistry {
         page,
         signInUnchecked,
         pending.clearedCode,
+        pending.pageAlerts,
       );
       this.#sendLateAnswer(
         pending.request.agentId,
@@ -4006,6 +4009,7 @@ export class AttentionRegistry {
         page,
         signInUnchecked,
         pending.clearedCode,
+        pending.pageAlerts,
       ),
     );
   }

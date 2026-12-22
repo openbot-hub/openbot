@@ -25,7 +25,10 @@ interface SecureInputFailure {
 
 const fixedFailure = (reason: string): SecureInputFailure => ({ match: reason, reason });
 
+export const SECURE_SUBMIT_ASKED = "The page asked a question when the form was sent.";
+
 const SECURE_INPUT_FAILURES: readonly SecureInputFailure[] = [
+  fixedFailure(SECURE_SUBMIT_ASKED),
   fixedFailure("Authentication page changed."),
   fixedFailure("Authentication target changed."),
   fixedFailure("Authentication submit button is not ready."),

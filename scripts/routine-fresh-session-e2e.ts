@@ -405,6 +405,7 @@ const browser: AgentBrowserHost = {
             fills.push(withCode ? "password+code" : method);
             return "submitted" as const;
           }),
+        pageAlerts: () => [],
         cancel() {},
       };
     });
