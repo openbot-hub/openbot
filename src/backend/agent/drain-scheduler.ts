@@ -1175,6 +1175,7 @@ export class DrainScheduler {
               taskReport: this.taskReport(item),
               taskReportWaiting: this.taskReportWaiting(item),
               skippableTaskReport: skippableTaskReports,
+              shownTaskReport: this.#mailbox.isShownTaskReport(item.delivery.id),
               meetingContext: index === openThreadsItem ? meetingContext : undefined,
               openThreads: index === openThreadsItem ? openThreads : [],
               shownReports: index === 0 ? shownReports : [],

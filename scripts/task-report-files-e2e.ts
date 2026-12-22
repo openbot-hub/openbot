@@ -12,7 +12,7 @@ import { AgentStore } from "../src/backend/agent-store";
 import { AgentTasks } from "../src/backend/agent-tasks/agent-tasks";
 import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
+import { MailboxStore, SHOWN_TASK_REPORT_KEY_PREFIX } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -173,8 +173,9 @@ async function finishTask(
   agentId: string,
   started: { taskId: string; threadId: string; briefId: string },
   turnId: string,
+  answer = LONG_ANSWER,
 ): Promise<void> {
-  answers.set(turnId, LONG_ANSWER);
+  answers.set(turnId, answer);
   await runCauseEffect(mailbox.markTerminal(started.briefId, "completed"));
   const before = reportWork.length;
   tasks.event({
@@ -276,6 +277,34 @@ try {
     const note = noteFor(started.taskId, "missing-turn");
     assert.equal(note, false, "The report does not say that all files are in the chat.");
     return { attached, files, note };
+  });
+
+  await step("A short answer with files shows, and the agent can skip only a report with all files shown", async () => {
+    const outcomes: { files: string[]; skippable: boolean }[] = [];
+    for (const [label, missing] of [
+      ["short", 0],
+      ["short-gap", 1],
+    ] as const) {
+      const started = await startTask(agent.id, mainThread, `Task ${label}`);
+      const turnId = `${label}-turn`;
+      await runCauseEffect(mailbox.markStarting(started.briefId));
+      await runCauseEffect(mailbox.markRunning(started.briefId, turnId));
+      await attachInTask(agent.id, started.threadId, turnId, [1], label, missing);
+      await finishTask(agent.id, started, turnId, "The file is ready.");
+      const queued =
+        mailbox.deliveryForKey(`${SHOWN_TASK_REPORT_KEY_PREFIX}${turnId}`) ??
+        mailbox.deliveryForKey(`task-report:${turnId}`);
+      assert.ok(queued, "The report waits for the agent.");
+      outcomes.push({
+        files: mainChatFiles(agent.id, mainThread, label).filter((name) => name === `${label}-1.txt`),
+        skippable: mailbox.isSkippableTaskReport(queued.delivery.id),
+      });
+    }
+    assert.deepEqual(outcomes, [
+      { files: ["short-1.txt"], skippable: true },
+      { files: ["short-gap-1.txt"], skippable: false },
+    ]);
+    return outcomes;
   });
 
   report.passed = true;

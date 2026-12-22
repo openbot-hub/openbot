@@ -2920,6 +2920,11 @@ try {
       chatMessages(agent.id).find((message) => message.id.startsWith("task-report:")),
     );
     assert.equal(report.text, "Plan one costs 10. Plan two costs 12.", "The main chat shows the full last answer.");
+    await waitFor("the shown answer to wake the agent", () =>
+      turnsSince(mark).some(
+        (turn) => !turn.note && turn.text.includes("OpenBot already showed this answer to the user in your main chat"),
+      ),
+    );
     await waitFor("the side thread to end", () =>
       current.service.listQueue(agent.id).deliveries.every((delivery) => ended(delivery.status)),
     );

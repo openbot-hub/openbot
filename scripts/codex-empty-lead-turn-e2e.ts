@@ -169,7 +169,7 @@ const decide = (text, model) => {
   if (taskReport) {
     const mode = taskReport[1];
     const skips = mode.startsWith("skip-");
-    return { kind: "report", mode, calls: skips ? [{ tool: "routine_no_update", arguments: {} }] : [], empty: mode !== "skip-text", plan: mode === "skip-plan", reply: mode === "skip-text" ? "One task found a problem." : "", quietHint: text.includes("When the reports of this turn have nothing new for the user") };
+    return { kind: "report", mode, calls: skips ? [{ tool: "routine_no_update", arguments: {} }] : [], empty: mode !== "skip-text" && mode !== "shown-work", plan: mode === "skip-plan", reply: mode === "skip-text" ? "One task found a problem." : mode === "shown-work" ? "The next step is done." : "", quietHint: text.includes("When the reports of this turn have nothing new for the user"), shownHint: text.includes("OpenBot already showed this answer to the user") && text.includes("If nothing waited for it, call the routine_no_update tool"), shownNote: text.includes("your threads reported these results") };
   }
   const waitingTask = /REPORT-SILENT mode:(skip-[a-z-]+) (first|second)/.exec(text);
   if (waitingTask && !text.includes("ASK-LEAD")) return waitingTask[1] === "skip-failed" && waitingTask[2] === "second" ? { kind: "step-fail", calls: [], empty: false, step: true, fail: true, reply: "" } : { kind: "chat", calls: [], empty: false, reply: "Still waiting for my subagents." };
@@ -221,7 +221,7 @@ const answer = (message) => {
       const turnId = "turn-" + process.pid + "-" + (++turns);
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
       const turn = { threadId: params.threadId, turnId, ...decide(text, params.model) };
-      if (turn.kind !== "title") appendFileSync(LOG, JSON.stringify({ turnId, model: params.model, kind: turn.kind, mode: turn.mode ?? null, empty: turn.empty, repeatFraming: text.includes("already sent you a result for it"), emptyNote: text.includes(EMPTY_NOTE), quietHint: turn.quietHint }) + "\\n");
+      if (turn.kind !== "title") appendFileSync(LOG, JSON.stringify({ turnId, model: params.model, kind: turn.kind, mode: turn.mode ?? null, empty: turn.empty, repeatFraming: text.includes("already sent you a result for it"), emptyNote: text.includes(EMPTY_NOTE), quietHint: turn.quietHint, shownHint: turn.shownHint, shownNote: turn.shownNote }) + "\\n");
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       if (turn.plan) write({ method: "turn/plan/updated", params: { threadId: params.threadId, turnId, explanation: null, plan: [{ step: "Start the tasks", status: "completed" }, { step: "Wait for the results", status: "inProgress" }] } });
@@ -287,6 +287,8 @@ interface FakeTurn {
   repeatFraming?: boolean;
   emptyNote?: boolean;
   quietHint?: boolean;
+  shownHint?: boolean;
+  shownNote?: boolean;
 }
 
 const report: {
@@ -1600,36 +1602,60 @@ try {
     },
   );
 
-  await check("the answer of the agent's own task shows in the main chat with no report turn", async () => {
-    const mode = "report-quiet";
-    const since = events.length;
-    const taskAnswers = async () =>
-      (await runCauseEffect(agents.readConversation(lead.id))).messages.filter((message) =>
-        message.id.startsWith("task-report:"),
-      );
-    const before = new Set((await taskAnswers()).map((message) => message.id));
-    await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: `ASK-LEAD-TASK mode:${mode}` }));
-    await waitFor("the task turn to end", () =>
-      events
-        .slice(since)
-        .some(
-          (event) =>
-            event.type === "thread-turn-completed" &&
-            event.turn.agentId === lead.id &&
-            event.turn.status === "completed",
-        ),
+  const taskAnswers = async (agentId: string) =>
+    (await runCauseEffect(agents.readConversation(agentId))).messages.filter((message) =>
+      message.id.startsWith("task-report:"),
     );
-    await waitFor("the lead to be idle", () => agents.listQueue(lead.id).deliveries.every((d) => ended(d.status)));
-    const shown = (await taskAnswers()).filter((message) => !before.has(message.id));
-    const outcome = {
-      turns: fakeTurns().filter((turn) => turn.kind === "report" && turn.mode === mode),
-      errors: errorsFor(lead.id, since),
-      shown: shown.map((message) => message.text),
-    };
-    assert.deepEqual(outcome.shown, ["All good."], `The task answer shows once: ${JSON.stringify(outcome)}`);
-    assert.equal(outcome.turns.length, 0, `No report turn runs: ${JSON.stringify(outcome)}`);
+  const shownTaskReport = async (mode: string, text: string) => {
+    const before = new Set((await taskAnswers(lead.id)).map((message) => message.id));
+    const outcome = await taskReportTurn(lead.id, mode, () =>
+      runCauseEffect(agents.sendMessage({ agentId: lead.id, text })),
+    );
+    const shown = (await taskAnswers(lead.id)).filter((message) => !before.has(message.id));
+    assert.deepEqual(
+      shown.map((message) => message.text),
+      ["All good."],
+      `The task answer shows once: ${JSON.stringify(outcome)}`,
+    );
+    const turn = outcome.turns.at(-1);
+    assert.equal(turn?.shownHint, true, `The report says that the user saw the answer: ${JSON.stringify(outcome)}`);
+    assert.equal(turn?.shownNote, false, `The turn gets the answer only once: ${JSON.stringify(outcome)}`);
     assert.deepEqual(outcome.errors, [], `No error shows: ${JSON.stringify(outcome)}`);
     return outcome;
+  };
+
+  await check("the shown answer of the agent's own task wakes the agent, and an empty turn ends quietly", async () => {
+    const outcome = await shownTaskReport("report-quiet", "ASK-LEAD-TASK mode:report-quiet");
+    assert.equal(outcome.turns.length, 1, `One report turn runs: ${JSON.stringify(outcome)}`);
+    assert.ok(outcome.completed.status === "completed" && outcome.completed.quiet === true, JSON.stringify(outcome));
+    assert.deepEqual(outcome.rows, [], `The main chat gets no new message: ${JSON.stringify(outcome)}`);
+    return outcome;
+  });
+
+  await check("the agent ends the report of a shown answer with routine_no_update", async () => {
+    const outcome = await shownTaskReport("skip-shown", "ASK-LEAD-TASK mode:skip-shown");
+    assert.match(reportToolAnswer(outcome.completed.turnId), /quiet/);
+    assert.ok(outcome.completed.status === "completed" && outcome.completed.quiet === true, JSON.stringify(outcome));
+    assert.deepEqual(outcome.rows, [], `The main chat gets no new message: ${JSON.stringify(outcome)}`);
+    return outcome;
+  });
+
+  await check("the agent continues its work after the shown answer of a new and of a reopened task", async () => {
+    const mode = "shown-work";
+    const first = await shownTaskReport(mode, `ASK-LEAD-TASK mode:${mode}`);
+    const task = agents.listTasks(lead.id).tasks.find((entry) => entry.title.includes(`mode:${mode}`));
+    assert.ok(task);
+    const call = { tool: "message_task", arguments: { taskId: task.id, text: "Check it again." } };
+    const again = await shownTaskReport(mode, `Continue the task. <<CALLS${JSON.stringify([call])}CALLS>>`);
+    assert.equal(again.turns.length, 2, `Each answer wakes the agent once: ${JSON.stringify(again)}`);
+    for (const outcome of [first, again]) {
+      assert.notEqual(outcome.completed.quiet, true, JSON.stringify(outcome));
+      assert.deepEqual(
+        outcome.rows.map((row) => row.text),
+        ["The next step is done."],
+      );
+    }
+    return { first, again };
   });
 
   await check("an empty turn for a task report that a teammate waits for does not end quietly", async () => {
