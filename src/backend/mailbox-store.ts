@@ -119,6 +119,8 @@ const ReminderReference = Schema.Struct({
 export type ReminderReference = typeof ReminderReference.Type;
 const isReminderReference = Schema.is(ReminderReference);
 
+const FAILED_HANDOFF_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["failed", "interrupted", "cancelled"]);
+
 interface StoredMessage {
   channelId?: string | undefined;
   messaging?: MessagingOrigin;
@@ -808,6 +810,16 @@ export class MailboxStore {
       requests.set(agentId, { agentId, lane, started: false, behindOtherWork });
     }
     return [...requests.values()];
+  }
+
+  handedToTeammate(linkId: string, platformMessageId: string): boolean {
+    return this.#state.messages.some(
+      ({ id, messagingReturn, expectsReply }) =>
+        messagingReturn?.linkId === linkId &&
+        messagingReturn.platformMessageId === platformMessageId &&
+        expectsReply !== false &&
+        this.#deliveriesOfMessage(id).some(({ status }) => !FAILED_HANDOFF_STATUSES.has(status)),
+    );
   }
 
   unresolvedMessagingDeliveries(linkId: string): DeliveryContext[] {

@@ -39,7 +39,7 @@ import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
+import { MailboxStore, type MessagingOrigin } from "../src/backend/mailbox-store";
 import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
 import { MessagingStatusPosts } from "../src/backend/messaging/messaging-status-posts";
 import type { MessagingLink } from "../src/backend/messaging/messaging-store";
@@ -97,6 +97,7 @@ const MEXICO_TYPED = "525512345678";
 const MEXICO_ACCOUNT = "5215512345678";
 const GROUP = "120363000000000001@g.us";
 const OTHER_GROUP = "120363000000000002@g.us";
+const HANDOFF_GROUP = "120363000000029430@g.us";
 const PAIRING_CODE: string = "ABCD1234";
 const lidDirectId = "IN-LID-DIRECT";
 const DAY_MS = 24 * 60 * 60_000;
@@ -1787,6 +1788,160 @@ async function run() {
         assert.ok(!reacted(quietId, "✅"), "A quiet direct turn got the done reaction.");
         assert.ok(reacted(quietId, "👀") && reacted(askedId, "👀"), "A direct message did not get 👀.");
         return { directSends: toChat.length };
+      },
+    );
+
+    await reactionStep(
+      "quiet turns: a teammate handoff or a reply posted in the turn gets ✅, an ignored message does not (#29430)",
+      async () => {
+        const direct = `${MENU_CONTACT}@s.whatsapp.net`;
+        const personal = messaging.whatsappOverview().accounts[0]?.ownNumber === true;
+        await runCauseEffect(messaging.addWhatsAppSender(OWNER, { id: HANDOFF_GROUP, kind: "group", name: "Orders" }));
+        const helper = await runCauseEffect(
+          agents.createAgentProfile({
+            name: "Helper",
+            description: "Helps the orchestrator.",
+            avatarSeed: "helper",
+            avatarHue: null,
+          }),
+        );
+        const reactionsTo = (messageId: string) =>
+          phone.sent.flatMap(({ content }) =>
+            "react" in content && content.react.key?.id === messageId ? [content.react.text] : [],
+          );
+        type Turn = { agentId: string; threadId: string; turnId: string };
+        type Request = { link: MessagingLink; turn: Turn; origin: MessagingOrigin };
+        const statusPath = join(userData, "messaging-status.json");
+        const openStatus = (key: string) => {
+          const saved: { posts: object } = JSON.parse(readFileSync(statusPath, "utf8"));
+          return Object.hasOwn(saved.posts, key);
+        };
+        const openAsks: string[] = [];
+        let count = 0;
+        const quietTurn = async (chat: string, during: (request: Request) => Promise<void>) => {
+          count += 1;
+          const group = chat === HANDOFF_GROUP;
+          const input = message({
+            chat,
+            text: group ? `@${OWNER} please check order ${count}` : `please check order ${count}`,
+            ...(group ? { participant: "48600100903@s.whatsapp.net", mentions: [OWNER_JID] } : {}),
+          });
+          const id = input.key.id;
+          assert.ok(id);
+          phone.current().receive([input]);
+          await until(() => received(agents, chat, id), "the request of the quiet turn");
+          await until(() => reactionsTo(id).includes("👀"), "the received reaction of the quiet turn");
+          const link = agents.messaging.store.linkByKey(connectionId(agents), chat, group ? id : "dm");
+          assert.ok(link);
+          const request = mailbox
+            .unresolvedMessagingDeliveries(link.linkId)
+            .find((entry) => mailbox.messagingOrigin(entry.delivery.id)?.platformMessageId === id);
+          const origin = request && mailbox.messagingOrigin(request.delivery.id);
+          assert.ok(origin);
+          const turn = { agentId: link.agentId, threadId: link.threadId, turnId: `turn-quiet-${count}` };
+          const scope = Effect.runSync(Scope.make());
+          await runCauseEffect(mailbox.markStarting(request.delivery.id));
+          agents.messaging.event({ type: "turn-started", ...turn }, scope);
+          const statusKey = `${link.linkId}:${id}`;
+          await until(() => openStatus(statusKey), "the saved status of the quiet turn");
+          await during({ link, turn, origin });
+          const snapshot = database.readConversation(link.agentId, link.threadId);
+          snapshot.messages.push({
+            id: `${turn.turnId}:answer`,
+            turnId: turn.turnId,
+            author: "assistant",
+            text: "NO_REPLY",
+            createdAt: new Date().toISOString(),
+            status: "completed",
+          });
+          database.persistStreamingMessage({
+            snapshot,
+            messageId: `${turn.turnId}:answer`,
+            eventType: "item.completed",
+          });
+          await runCauseEffect(mailbox.markTerminal(request.delivery.id, "completed", null));
+          agents.messaging.event({ type: "turn-completed", ...turn, status: "completed" }, scope);
+          await until(() => !openStatus(statusKey), "the end of the quiet turn");
+          return reactionsTo(id);
+        };
+        const handOff =
+          (end: "open" | "completed" | "failed", expectsReply = true) =>
+          async ({ link, turn, origin }: Request) => {
+            const idempotencyKey = `ask-${turn.turnId}`;
+            await runCauseEffect(
+              mailbox.enqueue({
+                sender: { kind: "agent", agentId: link.agentId },
+                recipientAgentIds: [helper.id],
+                text: "Please check the order.",
+                messagingReturn: origin,
+                expectsReply,
+                idempotencyKey,
+              }),
+            );
+            const asked = mailbox.deliveryForKey(idempotencyKey);
+            assert.ok(asked);
+            await runCauseEffect(mailbox.markStarting(asked.delivery.id));
+            if (end === "open") openAsks.push(asked.delivery.id);
+            else await runCauseEffect(mailbox.markTerminal(asked.delivery.id, end, null));
+          };
+        const post =
+          (place: string, refused = false) =>
+          async ({ turn }: Request) => {
+            if (refused) phone.refused.set(place, "463");
+            try {
+              const result = await runCauseEffect(
+                agents.messaging.outboundTool(
+                  turn.agentId,
+                  turn,
+                  "messaging_post",
+                  { connection: connectionId(agents), place, text: "The order is on its way." },
+                  () => Effect.succeed([]),
+                ),
+              );
+              assert.equal(result.success, !refused, result.contentItems[0]?.text);
+            } finally {
+              phone.refused.delete(place);
+            }
+          };
+        const ignore = async () => {};
+        const results: Record<string, string> = {};
+        const check = async (
+          name: string,
+          chat: string,
+          during: (request: Request) => Promise<void>,
+          expected: { done: boolean; texts: number },
+        ) => {
+          const textsBefore = phone.textsTo(chat).length;
+          const reactions = await quietTurn(chat, during);
+          results[name] = reactions.map((reaction) => reaction || "removed").join(" ");
+          assert.deepEqual(reactions, expected.done ? ["👀", "", "✅"] : ["👀", ""], `Wrong reactions: ${name}.`);
+          assert.equal(phone.textsTo(chat).length - textsBefore, expected.texts, `Wrong number of texts: ${name}.`);
+        };
+        try {
+          await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, false));
+          await check("group handoff", HANDOFF_GROUP, handOff("open"), { done: true, texts: 0 });
+          await check("group handoff, fast teammate", HANDOFF_GROUP, handOff("completed"), { done: true, texts: 0 });
+          await check("group handoff that failed", HANDOFF_GROUP, handOff("failed"), { done: false, texts: 0 });
+          await check("group notice to a teammate", HANDOFF_GROUP, handOff("open", false), { done: false, texts: 0 });
+          await check("group reply posted in the turn", HANDOFF_GROUP, post(HANDOFF_GROUP), { done: true, texts: 1 });
+          await check("group post that WhatsApp refused", HANDOFF_GROUP, post(HANDOFF_GROUP, true), {
+            done: false,
+            texts: 1,
+          });
+          await check("group message, post to another chat", HANDOFF_GROUP, post(direct), { done: false, texts: 0 });
+          await check("group message ignored", HANDOFF_GROUP, ignore, { done: false, texts: 0 });
+          await check("direct reply posted by number", direct, post(`+${MENU_CONTACT}`), { done: true, texts: 1 });
+          await check("direct handoff keeps its status text", direct, handOff("open"), { done: true, texts: 1 });
+          await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, true));
+          await check("personal number, group handoff", HANDOFF_GROUP, handOff("open"), { done: true, texts: 0 });
+          await check("personal number, direct handoff", direct, handOff("open"), { done: true, texts: 0 });
+          await check("personal number, group message ignored", HANDOFF_GROUP, ignore, { done: false, texts: 0 });
+        } finally {
+          await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, personal));
+          await runCauseEffect(messaging.removeWhatsAppSender(OWNER, HANDOFF_GROUP));
+          for (const deliveryId of openAsks) await runCauseEffect(mailbox.markTerminal(deliveryId, "completed", null));
+        }
+        return results;
       },
     );
 

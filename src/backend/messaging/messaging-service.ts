@@ -747,6 +747,20 @@ export class MessagingService {
     return Effect.isSuccess(live.adapter.react(target, messageId, reaction, true));
   }
 
+  #handled(activity: MessagingActivity, target: MessageTarget): boolean {
+    if (activity.type !== "finished") return false;
+    const { connectionId, linkId } = activity.link;
+    const adapter = this.#live.get(connectionId)?.adapter;
+    const posted = activity.posts.some(
+      (post) =>
+        post.connectionId === connectionId &&
+        (adapter?.placeId?.(post.platformChannelId) ?? post.platformChannelId) === target.platformChannelId,
+    );
+    return (
+      posted || (activity.origin !== null && this.#threads.handedToTeammate(linkId, activity.origin.platformMessageId))
+    );
+  }
+
   #quietEnd(connectionId: string, target: MessageTarget): boolean {
     return this.#whatsapp?.postsAsOwner(connectionId, target.platformChannelId) === true;
   }
@@ -2341,6 +2355,7 @@ export class MessagingService {
       groupFailure ? { ...activity, reason: null } : activity,
       (onlyThisMessage) =>
         this.#delegatedStatus(activity.link.linkId, activity.origin?.platformMessageId ?? null, onlyThisMessage),
+      () => this.#handled(activity, target),
       this.#quietEnd(activity.link.connectionId, target),
       this.#withoutNotice(activity.link.connectionId, target),
       live !== undefined,
@@ -3105,6 +3120,7 @@ function cleanStatusTexts(texts?: Partial<MessagingStatusTexts>): MessagingStatu
 function finalPost(
   activity: Exclude<MessagingActivity, { type: "started" | "progress" }>,
   delegated: (onlyThisMessage: boolean) => string | null,
+  handled: () => boolean,
   quiet: boolean,
   answerOnly: boolean,
   sendsFiles: boolean,
@@ -3144,7 +3160,9 @@ function finalPost(
       : null;
   if (quietHandoff) return { answer: false, text: quietHandoff, status: "delegated", reaction };
   if (activity.answer && isQuietAnswer(activity.answer) && whatsapp)
-    return { answer: false, text: "", reaction: null, ...(reacts ? { clearsReceived: true } : {}) };
+    return reacts && handled()
+      ? { answer: false, text: "", reaction }
+      : { answer: false, text: "", reaction: null, ...(reacts ? { clearsReceived: true } : {}) };
   if (
     activity.answer &&
     (isQuietAnswer(activity.answer) || (activity.teammateRequest && RESULT_REPORT.test(activity.answer)))
