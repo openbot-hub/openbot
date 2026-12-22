@@ -104,6 +104,7 @@ export class BootRecovery {
   readonly #planContinuation: PlanContinuation;
   readonly #hooks: BootRecoveryHooks;
   readonly #orphanedDeliveryIds = new Set<string>();
+  readonly #recoveringDeliveryIds = new Set<string>();
   readonly #lostToProviderExit = new Map<string, string | null>();
   readonly #unreadableHistory = new Set<string>();
   readonly #restartNoticeThreads = new Set<string>();
@@ -195,6 +196,10 @@ export class BootRecovery {
     return this.#orphanedDeliveryIds.has(deliveryId);
   }
 
+  awaitsRecovery(deliveryId: string): boolean {
+    return this.#orphanedDeliveryIds.has(deliveryId) || this.#recoveringDeliveryIds.has(deliveryId);
+  }
+
   hasOrphanedOwnChatDelivery(agentId: string): boolean {
     for (const id of this.#orphanedDeliveryIds) {
       const delivery = this.#mailbox.getDelivery(id)?.delivery;
@@ -282,6 +287,7 @@ export class BootRecovery {
     for (const { delivery } of unresolved) {
       if (ownChatAgentId !== undefined && !this.#inOwnChatOf(delivery, ownChatAgentId)) continue;
       if (!this.#orphanedDeliveryIds.delete(delivery.id)) continue;
+      this.#recoveringDeliveryIds.add(delivery.id);
       const batchIds = delivery.turnId ? null : (unconfirmedStarts.get(laneOf(delivery)) ?? null);
       yield* this.#reconcileOrphanedDelivery(delivery, batchIds).pipe(
         Effect.catchCause((cause) =>
@@ -292,6 +298,7 @@ export class BootRecovery {
                 this.#hooks.emitError("delivery_reconcile_failed", failure, delivery.recipientAgentId);
               }),
         ),
+        Effect.ensuring(Effect.sync(() => this.#recoveringDeliveryIds.delete(delivery.id))),
       );
     }
   });

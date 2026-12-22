@@ -630,7 +630,13 @@ the number of turns that supplied a value. A zero count means the value is unkno
 Codex and Muse complete explicit compaction through turn events. Pi completes it through the request
 response. Claude manages compaction natively. OpenCode also uses turn events: `thread/compact/start`
 sends a bare `/compact` prompt as a turn in the session itself, and the `opencode/compaction` marker
-ends it. A compaction turn that shows no completed marker fails. OpenCode 2.4.5 prepares its own
+ends it. OpenCode 1 (checked on 1.19.6) sends no marker. It sends the summary as answer text, then the
+token count of the summary request, and it ends the turn with `end_turn` also when the summary failed.
+Without a marker, the compaction is complete when there is summary text and that count is not 0; a
+failed summary reports 0. If the count before the compaction was also 0 or unknown, the text alone
+decides. OpenBot does not use that count as the context size, because it is the size before the
+compaction. A count above 0 that is less than 60% of the last one also completes the compaction. All
+other compaction turns with no completed marker fail. OpenCode 2.4.5 prepares its own
 summary in the background (`compaction.background`, on by default), and `/compact` takes that summary.
 Other ACP and custom ACP agents expose no explicit compaction operation to the OpenBot scheduler.
 Unsupported or native-managed clients cannot reserve its queue for a no-op request. Request
@@ -776,7 +782,13 @@ does. `bun run test:server-incomplete-codex` (`test:provider-update-busy` also r
 these decisions with the real runtime manager and resolver. It calls the tracker directly, so it
 does not cover the agent-list event or the server kinds.
 
-The start-up check verifies each installed copy, and a copy that fails is downloaded again. A file
+The start-up check verifies each installed copy, and a copy that fails is downloaded again. When an
+older copy passes, OpenBot uses it until the update check, which then downloads the failed version
+again or a newer release, never an older one. This also applies to Gemini, whose CLI replaces its own file when it
+runs outside OpenBot without `AGY_CLI_DISABLE_AUTO_UPDATE=true`. An intact copy that only failed to start, a blocked
+version, a download that the user cancelled and a CLI that the user chose instead do not start this repair. When
+another OpenBot process repaired the copy, OpenBot uses it with no download. When no such release is known, or
+the provider is off, the next update check looks again. `bun run test:provider-runtime-antigravity` checks these cases, but not the cancelled download. A file
 can also go away while OpenBot runs: a cleanup of AppData or an antivirus program can remove
 `codex-code-mode-host` and leave the `codex` program, which Windows keeps while it runs. Codex then
 fails each command, and the resolver does not check OpenBot's own copy for this file. When an
@@ -1045,7 +1057,9 @@ when an OpenCode release ships anomalyco/opencode#64901.
 OpenCode adds its own system prompt, tools, skill listing and Code Mode catalog to each request of an
 agent. `opencode-agent-defaults.ts` denies the parts that an OpenBot agent does not use: the
 `question` tool (OpenBot has `ask_user`), the `opencode_list_mcp_resources` and
-`opencode_read_mcp_resource` tools (OpenBot's MCP servers serve no resources), and the `report` and
+`opencode_read_mcp_resource` tools (each request is smaller without them; the Computer Use driver
+serves its guide as a resource, so the instructions send an OpenCode agent to its `get_guide` tool
+instead), and the `report` and
 `opencode` skills. These rules go in an `OPENCODE_CONFIG` file in the provider state folder, not in
 `OPENCODE_CONFIG_CONTENT`, so a rule in the project's `opencode.json` comes after them and wins. The
 global config (the XDG folder and `OPENCODE_CONFIG_DIR`) comes before that file, so the driver leaves
@@ -1660,6 +1674,11 @@ user's permissions. `cursorStatePaths` lets it write `~/.cursor` and protects th
 hooks, rules, MCP and permission files there and in the CLI config folder, and the
 `.workspace-trusted` and `mcp-approvals.json` files in each folder in `projects`. Migration 24 adds
 `cursor` to `projection_provider_sessions`.
+
+Cursor asks before each web search and web fetch. A subagent's search has only an "Allow once" answer,
+so Cursor cannot remember it. Workspace only leaves the network open, so OpenBot answers these requests
+itself for a confined Cursor process (`webRequest` in `CURSOR_ACP_FLAVOR`, checked on 2026.12.15). It
+reads Cursor's exact titles: Cursor names an MCP tool `<name>: <tool>`, so such a tool keeps its card.
 
 Since 2026.12.14 the CLI refuses `session/new`, `session/load` and `session/resume` in a folder that
 it does not trust. `--trust` trusts only the folder that the process starts in, and a confined
@@ -2437,6 +2456,24 @@ peer from its capabilities.
 | Older app on the same computer | Does not delete or change an account file with more accounts than its limit: its store reads the `accounts` list without a limit, and opens the file read-only if a pool leaves out more accounts than its limit (10 or 20). But its preload decoder refuses an agent status with more accounts of one provider than its limit ("Invalid agent status response."), so that app cannot show agent status until it is updated again. |
 
 Run `bun run test:provider-many-accounts` to check the limits through the Team API and the account store.
+
+### Usage of extra accounts on a joined server
+
+A joined client reads the usage of the default accounts from `/v1/agents/usage`, and the usage of
+every account from `POST /v1/admin/providers/accounts/usage`. The released codec of that route
+(`provider-accounts-v1`) keeps only `id`, `accountId`, `primary` and `secondary` of each limit, and the
+released `usage-tertiary-v1`, `usage-groups-v1`, `usage-read-failed-v1` and `usage-read-failed-reason-v1`
+apply only to the agent usage routes. The protocol 10 capability `provider-account-usage-v1`
+([`provider-account-usage-v1.ts`](../../packages/contracts/src/team-protocol/provider-account-usage-v1.ts))
+adds `tertiary`, `groups`, `readFailed` and `readFailedReason` to each limit of the accounts route,
+in the order of the agent usage route. The frozen codec keeps the order of the limits and their
+`accountId`, so each limit gets the fields of the host's limit at the same index. The host sends a
+value only when it is valid, and
+`readFailedReason` only with `readFailed`. The client refuses a malformed value, and a
+`readFailedReason` without `readFailed`. It drops a reason that it does not know and keeps the
+read failure, as the agent usage route does. A peer without the capability gets the frozen shape. The
+side-route option `providerAccountUsage` is `"send"` on the host and `"receive"` on the clients.
+`team-api-routes-e2e` checks both directions and protocol 9.
 
 ### How the account pool picks an account
 

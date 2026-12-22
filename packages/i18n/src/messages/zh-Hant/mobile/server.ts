@@ -1780,7 +1780,7 @@ export const messages = {
   "mobile.server.transfer.loading": "正在讀取助手…",
   "mobile.server.transfer.loadFailed": "無法讀取該伺服器的助手。",
   "mobile.server.transfer.contains": "檔案內容",
-  "mobile.server.transfer.filesSize": "{size} 的檔案",
+  "mobile.server.transfer.filesSize": "{size} 的工作區檔案",
   "mobile.server.transfer.noFiles": "無檔案",
   "mobile.server.transfer.settings": "伺服器設定",
   "mobile.server.transfer.noSettings": "無伺服器設定",

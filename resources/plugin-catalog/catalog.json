@@ -723,12 +723,6 @@
       "detailSha256": "703fb926aec018a3ca52da6d3f60768ffb3d3da457e0bfee71926dce1031c1ec"
     },
     {
-      "slug": "excalidraw",
-      "version": "1.0.0",
-      "featured": false,
-      "detailSha256": "889c76436e79a7271e744382d360881f68c9d6bcc3fe6a5c63bff675026eb3b5"
-    },
-    {
       "slug": "extend",
       "version": "1.0.0",
       "featured": false,

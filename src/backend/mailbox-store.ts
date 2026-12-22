@@ -2669,13 +2669,15 @@ export class MailboxStore {
       .map((delivery) => delivery.recipientAgentId);
   }
 
-  joinsRunningTurn(deliveryId: string): boolean {
+  runningTurnEntry(deliveryId: string): "joins" | "reply-expects-answer" | "group-answer" | null {
     const delivery = this.#deliveryById(deliveryId);
-    if (delivery?.status !== "queued") return false;
+    if (delivery?.status !== "queued") return null;
     const message = this.#requireMessage(delivery.messageId);
-    if (message.channelId || message.messaging) return false;
-    if (message.replyToMessageId !== null && message.expectsReply !== false) return false;
-    return !isAnswer(message) || this.#deliveriesOfMessage(message.replyToMessageId).length < 2;
+    if (message.channelId || message.messaging) return null;
+    if (message.replyToMessageId !== null && message.expectsReply !== false) return "reply-expects-answer";
+    return !isAnswer(message) || this.#deliveriesOfMessage(message.replyToMessageId).length < 2
+      ? "joins"
+      : "group-answer";
   }
 
   queuedDeliveryIds(agentId: string): string[] {

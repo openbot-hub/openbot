@@ -500,7 +500,8 @@ export class DrainScheduler {
     if (this.#compactionHolds(lane)) return "compaction";
     if (!this.#routines.mayDrain(agentId)) return "routine";
     if (!this.#usageLimits.mayDrain(agentId) && !this.#usageLimits.mayTry(agentId)) return "usage-limit";
-    if (this.#usageLimits.passesOver(agentId) && this.#hooks.mayFailOver(agentId)) return "usage-limit";
+    if (this.#usageLimits.passesOver(agentId) && this.#hooks.mayFailOver(agentId))
+      return this.#usageLimits.failedWithoutLimit(agentId) ? "provider-failover" : "usage-limit";
     if (this.#hooks.pendingRuntimeWaits(agentId)) return "pending-runtime";
     if (taskId === null && this.#nextRunsOnMainThread(agentId) && this.#hooks.waitsForStoppedTurn(agentId))
       return "stopped-turn";
@@ -725,7 +726,7 @@ export class DrainScheduler {
     if (
       followMoves &&
       followUsageLimit &&
-      (hold === null || hold === "usage-limit" || hold === "sign-in") &&
+      (hold === null || hold === "usage-limit" || hold === "provider-failover" || hold === "sign-in") &&
       this.#hooks.followUsageLimit(lane.agentId, hold === "sign-in")
     )
       return true;
@@ -1162,6 +1163,7 @@ export class DrainScheduler {
             return deliveryPromptInput(repeated ? rest : item, {
               agentNames,
               snapshot,
+              referencedMessage: this.#conversation.messageRepliedToByUser(snapshot, item.delivery),
               routineRun: routineRun ?? this.#routines.linkedRunForDelivery(item.delivery.id),
               skippedRoutineRuns: routineRun ? this.#routines.skippedBefore(routineRun) : null,
               workflowRunSource:

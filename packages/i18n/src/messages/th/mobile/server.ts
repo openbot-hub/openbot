@@ -2047,7 +2047,7 @@ export const messages = {
   "mobile.server.transfer.loading": "กำลังอ่านเอเจนต์…",
   "mobile.server.transfer.loadFailed": "ไม่สามารถอ่านเอเจนต์ของเซิร์ฟเวอร์นี้ได้",
   "mobile.server.transfer.contains": "สิ่งที่อยู่ในไฟล์",
-  "mobile.server.transfer.filesSize": "ไฟล์ {size}",
+  "mobile.server.transfer.filesSize": "ไฟล์เวิร์กสเปซ {size}",
   "mobile.server.transfer.noFiles": "ไม่มีไฟล์",
   "mobile.server.transfer.settings": "การตั้งค่าเซิร์ฟเวอร์",
   "mobile.server.transfer.noSettings": "ไม่มีการตั้งค่าเซิร์ฟเวอร์",

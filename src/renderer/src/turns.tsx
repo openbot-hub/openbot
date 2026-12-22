@@ -630,6 +630,15 @@ const Turns = createSimpleContext({
         });
     }
 
+    function stopBackgroundWork() {
+      const agent = activeAgent();
+      if (!agent) return;
+      const serverId = activeServerId();
+      void turnsPort()
+        .agent.stopBackgroundWork(agent.id)
+        .catch((error) => appendUiError(agent.id, error, currentText().t("app.errorStatus.stop"), serverId));
+    }
+
     const activeQueue = createMemo(() => {
       const agent = activeAgent();
       return agent ? queues()[agent.id] : undefined;
@@ -715,6 +724,7 @@ const Turns = createSimpleContext({
       updateQueuedMessage,
       reorderQueue,
       stopActiveTurn,
+      stopBackgroundWork,
       stoppableSubagentTurn,
     };
   },

@@ -488,7 +488,10 @@ export type FeedbackWithdrawResult =
   | { readonly status: "moved" }
   | { readonly status: "limited"; readonly retryAfterSeconds: number | null };
 
+export type OwnTurnReason = "reply-expects-answer" | "group-answer" | "person-turn" | "new-chat" | "own-turn";
+
 export type AgentMessageSteer =
+  | OwnTurnReason
   | "steered"
   | "recipient-queues"
   | "provider-unsupported"
@@ -1651,8 +1654,18 @@ export class OpenBotToolRouter {
       const { name } = parsed.data;
       return yield* apiKeys.remove(agentId, name).pipe(
         Effect.map((removed) => {
-          if (removed) return openBotToolResult({ status: "removed", name });
-          if (this.#vaultItems?.apiKeys(agentId).some((key) => key.name === name))
+          const inVault = this.#vaultItems?.apiKeys(agentId).some((key) => key.name === name) === true;
+          if (removed)
+            return openBotToolResult({
+              status: "removed",
+              name,
+              ...(inVault
+                ? {
+                    next: `Your own ${name} is deleted, but the Vault has another ${name}, which other agents can use. You use that key now, and list_api_keys shows it. Tell the user that only they can delete it, in Server settings > Vault.`,
+                  }
+                : {}),
+            });
+          if (inVault)
             return openBotToolFailure(
               `${name} is in the Vault, and other agents can use it. Only the user can delete it, in Server settings > Vault.`,
             );
@@ -3303,7 +3316,7 @@ export class OpenBotToolRouter {
         return openBotToolFailure("A team member's message cannot use the CRM. Ask the member to use the CRM page.");
       if (this.#crmAgentVisibleToMembers(senderAgentId))
         return openBotToolFailure(
-          "Team members can see this agent, so it cannot use the CRM. Ask an owner or admin to set this agent to No access for Everyone and for each role, in the server's Roles settings.",
+          "Team members can see this agent, so it cannot use the CRM. Ask an owner or admin to open Server settings > Permissions. Under Everyone, set this agent to No access. Then remove this agent from each role that grants access to it. Give these steps using the labels in the user's app language.",
         );
       if (
         this.#messaging.store.linkForThread(executionThreadId) ||
@@ -3577,7 +3590,7 @@ export class OpenBotToolRouter {
         return openBotToolResult({
           status: "ask_requester",
           app: args.app,
-          next: `In this turn you answer a teammate, not the user, so the user does not read your chat and no card shows. Do not say that a card is in the chat. When you can do the task now another way, do it. Otherwise end your answer: tell the teammate that the user must connect the app, and that the teammate calls openbot.suggest_marketplace_app with app ${args.app} in its own chat, where the user sees the card.`,
+          next: `In this turn you answer a teammate, not the user, so no card shows. Do not say that a card is in the chat. When you can do the task now another way, do it. Otherwise end your answer: tell the teammate that the user must connect the app, and that the teammate calls openbot.suggest_marketplace_app with app ${args.app} in its own chat, where the user sees the card.`,
         });
       suggestCard();
       return openBotToolResult({
@@ -5279,10 +5292,27 @@ const STATIC_PAGE_NOTE =
 const RECIPIENT_QUEUES_NOTE =
   "The recipient's While working setting is Queue, so the message waits for its next turn. The user can set it to Steer.";
 
+const WAITING_MESSAGE_NOTE =
+  "Your message starts by itself, so do not send it again. If it is urgent, the user can click Steer on it in the recipient's chat.";
+
+const OWN_TURN_NOTES = {
+  "reply-expects-answer": `Your reply expects an answer, so it waits for a turn of its own after the recipient's current turn. The answer of that turn comes back to you. ${WAITING_MESSAGE_NOTE} Next time, send information that needs no answer with expectsReply false: it can join a running turn.`,
+  "group-answer": `Your answer belongs to a request to several agents, so it does not join the recipient's current turn. ${WAITING_MESSAGE_NOTE}`,
+  "person-turn": `The recipient works on a message from a person. Your message waits for a turn of its own after the current turn. ${WAITING_MESSAGE_NOTE}`,
+  "new-chat":
+    "You asked for a new chat for the recipient, so your message waits until its current turn ends. It starts by itself, so do not send it again.",
+  "own-turn": `Your message waits for a turn of its own after the recipient's current turn. ${WAITING_MESSAGE_NOTE}`,
+} as const satisfies Record<OwnTurnReason, string>;
+
+const isOwnTurnReason = (steer: AgentMessageSteer): steer is OwnTurnReason =>
+  steer !== null && Object.hasOwn(OWN_TURN_NOTES, steer);
+
 function sentDelivery(delivery: QueuedMessageReceipt["deliveries"][number], steer: AgentMessageSteer): SentDelivery {
   if (steer === "steered") return { ...delivery, status: "running", position: null, outcome: "steered" };
   if (delivery.status !== "queued") return delivery;
   if (steer === "recipient-queues")
     return { ...delivery, outcome: "queued", queuedBecause: steer, note: RECIPIENT_QUEUES_NOTE };
+  if (isOwnTurnReason(steer))
+    return { ...delivery, outcome: "queued", queuedBecause: steer, note: OWN_TURN_NOTES[steer] };
   return { ...delivery, outcome: "queued", ...(steer ? { queuedBecause: steer } : {}) };
 }

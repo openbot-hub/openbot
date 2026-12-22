@@ -1988,6 +1988,98 @@ try {
     return `older host 401, unsigned form 415, Tally form 415, malformed 401; ${results.join(", ")}`;
   });
 
+  await check("A webhook with a +json content type reaches the host as JSON", async () => {
+    const event = JSON.stringify({
+      specversion: "1.0",
+      id: "cloud-event-e2e",
+      source: "/monitors/1",
+      type: "alert.triggered",
+      data: { state: "Triggered" },
+    });
+    const post = (contentType: string, headers: Record<string, string>, path = "") =>
+      fetch(`${base}${WEBHOOK_EVENTS_PATH}/${SENDER_ROUTE}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": contentType, ...headers },
+        body: event,
+      });
+    const timestamp = nowSeconds();
+    const deliveryId = "cloud-event-signed";
+    const signed = {
+      "X-OpenBot-Timestamp": timestamp,
+      "X-OpenBot-Delivery-Id": deliveryId,
+      "X-OpenBot-Signature": `sha256=${hmac("cloud-event-secret", `${timestamp}.${deliveryId}.${event}`, "hex")}`,
+    };
+    const bearer = { Authorization: `Bearer ${SENDER_URL_TOKEN}` };
+    const peer = await connect(signalUrl);
+    try {
+      peer.socket.send(
+        JSON.stringify({
+          type: "hello",
+          version: 1,
+          peer: "ingress",
+          token: await remoteTicket({ hostId: SENDER_HOST_ID, membershipId: `${SENDER_HOST_ID}:host` }),
+          webhookRoute: await sign(
+            { hid: SENDER_HOST_ID, routes: [{ id: SENDER_ROUTE, linkedAt: 1_000 }] },
+            WEBHOOK_ROUTE_AUDIENCE,
+          ),
+          webhookFormats: [URL_TOKEN_WEBHOOK_FORMAT],
+        }),
+      );
+      await peer.next((frame) => frame.includes('"type":"ready"'), "+json ingress ready");
+      const refused: number[] = [];
+      for (const contentType of ["text/plain", "text/event+json", "application/+json", "application/jsonx"])
+        refused.push((await post(contentType, bearer)).status);
+      expect(
+        refused.every((status) => status === 415),
+        `other content types: ${refused.join(", ")}`,
+      );
+      const unsigned = await post("application/cloudevents+json", {});
+      expect(unsigned.status === 401, `+json with no signature: ${unsigned.status}`);
+      expect(
+        !peer.frames.some((frame) => frame.includes('"type":"webhook-delivery"')),
+        "The host got a refused request.",
+      );
+      const results: string[] = [];
+      for (const item of [
+        { name: "signed", contentType: "application/cloudevents+json", headers: signed, path: "", status: 202 },
+        {
+          name: "Bearer token",
+          contentType: "Application/CloudEvents+JSON; charset=utf-8",
+          headers: bearer,
+          path: "",
+          status: 200,
+        },
+        {
+          name: "path token",
+          contentType: "application/vnd.api+json",
+          headers: {},
+          path: `/${SENDER_URL_TOKEN}`,
+          status: 200,
+        },
+      ]) {
+        const seen = peer.frames.length;
+        const response = post(item.contentType, item.headers, item.path);
+        const frame = JSON.parse(
+          await peer.next(
+            (value) => value.includes('"type":"webhook-delivery"') && peer.frames.indexOf(value) >= seen,
+            item.name,
+          ),
+        );
+        expect(frame.bodyType === undefined, `${item.name} body type: ${frame.bodyType}`);
+        expect(Buffer.from(frame.bodyBase64, "base64").toString() === event, `${item.name} body changed.`);
+        peer.socket.send(
+          JSON.stringify({ type: "webhook-delivery-result", version: 1, requestId: frame.requestId, status: 202 }),
+        );
+        const answered = await response;
+        expect(answered.status === item.status, `${item.name} status: ${answered.status}`);
+        results.push(`${item.name} ${answered.status}`);
+      }
+      return `other content types 415, unsigned 401, ${results.join(", ")}`;
+    } finally {
+      peer.socket.close();
+    }
+  });
+
   await check("A webhook above 64 KiB reaches only a host that takes large webhook bodies", async () => {
     const webhookIngress = async (hostId: string, routeId: string, largeWebhookBodies: boolean) => {
       const peer = await connect(signalUrl);
