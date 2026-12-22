@@ -496,12 +496,21 @@ export function toolUsage(item: ThreadItem): ToolUsage | null {
   return { kind: "mcp", server: mcp[1], tool: mcp[2], failed };
 }
 
+const WEB_SEARCH_NAME = /^(?:[a-z]+_)*web[ _-]?search|^search(?:ing|ed)?(?: the)?[ _-]?web\b/iu;
+const APP_SEARCH_NAME = /^(?!.*(?:openbot|tool_?search|search_?tools?))[\w.-]*search[\w.-]*$/iu;
+
 export function isSearchTool(item: ThreadItem): boolean {
   const usage = toolUsage(item);
   if (!usage) return false;
   if (usage.kind === "web_search" || usage.kind === "web_fetch") return true;
   if (usage.server === "openbot") return usage.tool === "web_search";
-  return usage.kind === "mcp" && /search/iu.test(usage.tool ?? "");
+  if (usage.kind === "mcp") return APP_SEARCH_NAME.test(usage.tool ?? "");
+  const acpKind = getString(item, "toolKind");
+  if (acpKind !== "other" && acpKind !== "search") return false;
+  const name = getString(item, "name") ?? "";
+  return (
+    WEB_SEARCH_NAME.test(name) || ((acpKind === "other" || name.startsWith("mcp__")) && APP_SEARCH_NAME.test(name))
+  );
 }
 
 const ACP_MCP_TITLE = /^Run mcp_(.+?)\??$/u;

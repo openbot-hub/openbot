@@ -67,6 +67,7 @@ interface FakeTurn {
   later?: string;
   commands?: string[];
   searches?: string[];
+  acpTools?: string[];
   screenshots?: string[];
   calls?: { namespace?: string; tool: string; arguments: Record<string, string | string[] | boolean> }[];
 }
@@ -118,6 +119,10 @@ const finish = (turn) => {
   });
   (turn.script.searches || []).forEach((query, index) => {
     const step = { type: "webSearch", id: "search-" + turn.turnId + "-" + index, query, action: { type: "search", query } };
+    write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
+  });
+  (turn.script.acpTools || []).forEach((name, index) => {
+    const step = { type: "toolCall", id: "acp-" + turn.turnId + "-" + index, name, toolKind: "other", status: "completed", arguments: { query: "flats" }, result: "No new flat." };
     write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
   });
   (turn.script.screenshots || []).forEach((imageUrl, index) => {
@@ -2385,6 +2390,18 @@ try {
       [{ steps: [], commands: ["fix totals.csv"], answer: "I fixed the totals." }],
     );
     assert.deepEqual(command, { notes: [false], rules: [false] }, "A request with no search gets no search rule.");
+
+    const acp = async (tool: string) =>
+      (
+        await run(
+          `Find every flat with ${tool}.`,
+          [{ verdict: "done" }],
+          [{ steps: [], acpTools: [tool], answer: "No new flat." }],
+        )
+      ).rules;
+    assert.deepEqual(await acp("websearch"), [true], "A web search of an ACP agent gets the search rule.");
+    assert.deepEqual(await acp("flats_search_listings"), [true], "An app search of an ACP agent gets the search rule.");
+    assert.deepEqual(await acp("search_tools"), [false], "A search for tools gets no search rule.");
     return { ends, later, command };
   });
 
