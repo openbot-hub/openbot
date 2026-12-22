@@ -86,11 +86,8 @@ export class FeedbackWithdrawal {
     threadId: string,
     number: number,
     status: FeedbackStatus,
-    message: ConversationMessage,
   ) {
     const outcome = status.kind === "open" ? null : status;
-    const text = feedbackCardText(cardTitle(message.text), outcome);
-    if (text === message.text) return;
     yield* storedSync(() =>
       this.#changeCards(agentId, threadId, number, FEEDBACK_STATUS_EVENT, (card) => ({
         ...card,
@@ -149,6 +146,7 @@ export class FeedbackWithdrawal {
         const issue = feedbackSentIssue(message);
         if (!issue || issue.withdrawn || issue.number !== number) return message;
         const next = change(message);
+        if (next.text === message.text) return message;
         changed.push(next);
         return next;
       });
@@ -157,9 +155,12 @@ export class FeedbackWithdrawal {
       threadId,
       feedbackSentItemType(number),
     );
-    for (const message of card ? [card.message, ...stored] : stored)
-      if (!changed.some((candidate) => candidate.id === message.id) && feedbackSentIssue(message)?.withdrawn === false)
-        changed.push(change(message));
+    for (const message of card ? [card.message, ...stored] : stored) {
+      if (changed.some((candidate) => candidate.id === message.id) || feedbackSentIssue(message)?.withdrawn !== false)
+        continue;
+      const next = change(message);
+      if (next.text !== message.text) changed.push(next);
+    }
     if (changed.length === 0) return;
     const revision = this.#store.database.persistConversationChanges({
       agentId,

@@ -1,4 +1,4 @@
-import { type FeedbackOutcome, parseFeedbackStatus } from "@openbot/contracts/feedback";
+import type { FeedbackOutcome } from "@openbot/contracts/feedback";
 import { sourceText } from "./source-english";
 
 export function feedbackCardText(title: string, outcome: FeedbackOutcome | null): string {
@@ -12,27 +12,20 @@ export function feedbackCardText(title: string, outcome: FeedbackOutcome | null)
     : sourceText("status.agent.feedbackDoneVersion", { version: outcome.version, title });
 }
 
-const VALUE = "\n";
-
-function valueAndTitle(text: string, template: string): { value: string; title: string } | null {
-  const [before = "", after = ""] = template.split(VALUE);
-  if (!text.startsWith(before)) return null;
-  const end = text.indexOf(after, before.length);
-  return end < 0 ? null : { value: text.slice(before.length, end), title: text.slice(end + after.length) };
-}
-
 export function readFeedbackCardText(text: string): { title: string; outcome: FeedbackOutcome | null } {
-  for (const [prefix, outcome] of [
-    [sourceText("status.agent.feedbackSent", { title: "" }), null],
-    [sourceText("status.agent.feedbackWithdrawn", { title: "" }), null],
-    [sourceText("status.agent.feedbackKnown", { title: "" }), { kind: "known", original: null }],
-    [sourceText("status.agent.feedbackDone", { title: "" }), { kind: "done", version: null }],
-  ] as const)
-    if (text.startsWith(prefix)) return { title: text.slice(prefix.length), outcome };
-  const known = valueAndTitle(text, sourceText("status.agent.feedbackKnownIssue", { issue: VALUE, title: "" }));
-  const done = valueAndTitle(text, sourceText("status.agent.feedbackDoneVersion", { version: VALUE, title: "" }));
-  const status = known
-    ? parseFeedbackStatus({ kind: "known", original: Number(known.value) })
-    : done && parseFeedbackStatus({ kind: "done", version: done.value });
-  return { title: (known ?? done)?.title ?? "", outcome: status && status.kind !== "open" ? status : null };
+  const [first = "", second = ""] = text.split("\n");
+  const prefix = [
+    sourceText("status.agent.feedbackSent", { title: "" }),
+    sourceText("status.agent.feedbackWithdrawn", { title: "" }),
+  ].find((start) => first.startsWith(start));
+  if (prefix === undefined) return { title: "", outcome: null };
+  const title = first.slice(prefix.length);
+  const value = /\d+(?:\.\d+)*/u.exec(second)?.[0] ?? null;
+  const outcomes: FeedbackOutcome[] = [
+    { kind: "known", original: null },
+    { kind: "done", version: null },
+    { kind: "known", original: Number(value) },
+    { kind: "done", version: value },
+  ];
+  return { title, outcome: outcomes.find((outcome) => feedbackCardText(title, outcome) === text) ?? null };
 }

@@ -2043,8 +2043,7 @@ export class OpenBotToolRouter {
       }
       if (!sender.signedIn()) return;
       if (check.status)
-        yield* this.#feedbackWithdrawal?.showStatus(agentId, threadId, issue.number, check.status, message) ??
-          Effect.void;
+        yield* this.#feedbackWithdrawal?.showStatus(agentId, threadId, issue.number, check.status) ?? Effect.void;
       const request = check.followUp;
       if (!request) return;
       const itemType = `feedback-request:${issue.number}:${request.id}:${request.question}`;

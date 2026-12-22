@@ -35,9 +35,10 @@ report, for the same 14 days. The thank-you card then shows one of these states.
 - **Sent:** the issue is open. A reopened issue goes back to this state. An issue that is closed as
   not planned does not change the card.
 
-The check can be up to six hours behind. The state is in the English text of the card
-(`packages/i18n/src/feedback-card.ts`), and its item type stays `feedback-sent`: released phone apps
-hide an item type that they do not know. Do not change the English text of these keys without a
+The check can be up to six hours behind. The state is in the second line of the English card
+text (`packages/i18n/src/feedback-card.ts`). The first line and the item type `feedback-sent` stay
+the same: released desktop apps read the title from that line, and released phone apps hide an item
+type that they do not know. Do not change the English text of these keys without a
 reader for the old text.
 
 ## Follow-up

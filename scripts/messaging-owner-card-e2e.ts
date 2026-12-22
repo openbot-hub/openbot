@@ -716,7 +716,10 @@ try {
     assert.ok(card);
     return card;
   };
-  const known = await visitWithStatus({ kind: "known", original: 77 }, `Already tracked in issue #77: ${statusTitle}`);
+  const known = await visitWithStatus(
+    { kind: "known", original: 77 },
+    `Sent to the OpenBot team: ${statusTitle}\nAlready tracked in issue #77`,
+  );
   const knownRow = projectChatMessages([known])[0];
   pass(
     "A duplicate shows its original on the card, and the phone opens the original",
@@ -730,13 +733,33 @@ try {
   );
   const reopened = await visitWithStatus({ kind: "open" }, `Sent to the OpenBot team: ${statusTitle}`);
   pass("A reopened report goes back to Sent", readFeedbackCardText(reopened.text).outcome === null);
-  const done = await visitWithStatus({ kind: "done", version: "0.94.0" }, `Done in OpenBot 0.94.0: ${statusTitle}`);
+  const done = await visitWithStatus(
+    { kind: "done", version: "0.94.0" },
+    `Sent to the OpenBot team: ${statusTitle}\nDone in OpenBot 0.94.0`,
+  );
   pass(
     "A fixed report shows the version and keeps its title",
     isDeepStrictEqual(readFeedbackCardText(done.text), {
       title: statusTitle,
       outcome: { kind: "done", version: "0.94.0" },
     }),
+  );
+  await idle();
+  const addIndex = toolLogs().length;
+  const added = { __tool: "send_feedback", kind: "bug", title: statusTitle, text: "It is back.", same_as: 9002 };
+  const addCard = await nextCard("the comment on the reopened report", () =>
+    say(`${CALL_MARK} <<ARGS${JSON.stringify(added)}ARGS>>`),
+  );
+  await runCauseEffect(agents.respondToApproval({ requestId: addCard.requestId, decision: "accept" }));
+  await logged("comment on the reopened report", addIndex);
+  await idle();
+  await visitWithStatus({ kind: "open" }, `Sent to the OpenBot team: ${statusTitle}`);
+  const cards9002 = database
+    .readConversation(agent.id, original.threadId)
+    .messages.filter((message) => feedbackSentIssue(message)?.number === 9002);
+  pass(
+    "After a reopen, the older card of the same issue also goes back to Sent",
+    cards9002.length === 2 && cards9002.every((card) => readFeedbackCardText(card.text).outcome === null),
   );
   report.passed = true;
 } catch (error) {
