@@ -2986,6 +2986,40 @@ try {
     return { turns: turns.length };
   });
 
+  await check("the finish check reads the steps of an earlier turn that gave no answer", async () => {
+    const agent = await createAgent("Unspoken");
+    const checks = loggedChecks().length;
+    const id = await send(
+      agent.id,
+      `Fix the login test. ${verdicts(
+        { verdict: "continue", missing: "Tell the user the result of the login test." },
+        { verdict: "continue", missing: "Run the lint for the login fix." },
+        { verdict: "continue", missing: "Show the output of the login test." },
+      )} ${plan(
+        { steps: [], commands: ["npm test login"], noAnswer: true },
+        { steps: [], commands: ["npm run lint login"], answer: "The login test and the lint pass." },
+        { steps: [], answer: "The login test is fixed and the lint passes." },
+      )}`,
+    );
+    assert.equal(await settled(id), "completed");
+    const ran = loggedChecks().slice(checks);
+    assert.equal(ran.length, 3, "Each turn of the request gets one check.");
+    assert.equal(earlierStepsOf(ran[0]?.text ?? ""), "", "The first check has no earlier steps.");
+    assert.equal(
+      earlierStepsOf(ran[1]?.text ?? ""),
+      "- npm test login",
+      "The second check reads the step of the turn with no answer.",
+    );
+    assert.equal(
+      earlierStepsOf(ran[2]?.text ?? ""),
+      "- npm test login\n- npm run lint login",
+      "The last check reads the steps of both earlier turns in the order that they ran.",
+    );
+    assert.equal(stopLines(agent.id).length, 1, "A gap that stays open still shows the stop line.");
+    await deleteWhenIdle(agent);
+    return { checks: ran.length };
+  });
+
   await check("the finish check stops a request when a continuation only runs the same steps again", async () => {
     const agent = await createAgent("Checker");
     const mark = loggedTurns().length;

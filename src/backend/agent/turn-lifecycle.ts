@@ -630,6 +630,7 @@ export class TurnLifecycle {
   readonly #quietChannelTurns = new Set<string>();
   readonly #quietEmptyAnswers = new Set<string>();
   readonly #heldNoAnswerNotices = new Map<string, HeldNoAnswerNotice>();
+  readonly #unshownTraces = new Map<string, ConversationTurnTrace>();
   readonly #searchTurns = new Map<string, true>();
   readonly #quietEndTimers = new Map<string, NodeJS.Timeout>();
   readonly #quietStops = new Set<string>();
@@ -982,6 +983,7 @@ export class TurnLifecycle {
     this.#quietChannelTurns.clear();
     this.#quietEmptyAnswers.clear();
     this.#heldNoAnswerNotices.clear();
+    this.#unshownTraces.clear();
     this.#searchTurns.clear();
     for (const timer of this.#quietEndTimers.values()) clearTimeout(timer);
     this.#quietEndTimers.clear();
@@ -1359,14 +1361,12 @@ export class TurnLifecycle {
     const earlierTurnIds = new Set(
       deliveries.flatMap(({ planContinuation }) => planContinuation?.turnIds ?? []).filter((id) => id !== turnId),
     );
-    const inChatOrder = (first: ConversationMessage, second: ConversationMessage) =>
-      snapshot.messages.indexOf(first) - snapshot.messages.indexOf(second);
     const earlierAnswers = [...earlierTurnIds]
       .flatMap((id) => {
         const message = latestTurnAnswer(snapshot.messages, id);
         return message && message.text.trim().length > 0 ? [message] : [];
       })
-      .sort(inChatOrder)
+      .sort((first, second) => snapshot.messages.indexOf(first) - snapshot.messages.indexOf(second))
       .map((message) => redactAnswer(message.text));
     const redactStep = (step: ConversationTraceStep) => ({
       ...step,
@@ -1376,12 +1376,9 @@ export class TurnLifecycle {
       ...(step.error === undefined ? {} : { error: redact(step.error) }),
     });
     const earlierSteps = [...earlierTurnIds]
-      .flatMap((id) => {
-        const message = traceMessage(snapshot.messages, id);
-        return message?.trace ? [message] : [];
-      })
-      .sort(inChatOrder)
-      .flatMap((message) => message.trace?.steps.filter((step) => step.kind === "tool") ?? [])
+      .flatMap((id) => traceMessage(snapshot.messages, id)?.trace ?? this.#unshownTraces.get(id) ?? [])
+      .sort((first, second) => Date.parse(first.startedAt) - Date.parse(second.startedAt))
+      .flatMap((earlier) => earlier.steps.filter((step) => step.kind === "tool"))
       .map(redactStep);
     const requestTurnIds = new Set([...earlierTurnIds, turnId]);
     const completedForms: string[] = [];
@@ -4277,7 +4274,10 @@ export class TurnLifecycle {
           agentId,
           laneTaskId ?? (this.#laneForThread(agentId, threadId) === MESSAGING_LANE ? MESSAGING_LANE : null),
         );
-        for (const id of requestTurnIds) this.#heldNoAnswerNotices.delete(id);
+        for (const id of requestTurnIds) {
+          this.#heldNoAnswerNotices.delete(id);
+          this.#unshownTraces.delete(id);
+        }
         if (
           outcome === "completed" &&
           heldNoAnswerNotice !== undefined &&
@@ -4411,7 +4411,8 @@ export class TurnLifecycle {
           ? quietRunStepsMessage(turnId, trace, noUpdateSteps)
           : null;
       if (quietRunSteps) snapshot.messages.push(quietRunSteps);
-      if (trace) this.#attachTrace(snapshot.messages, turnId, trace);
+      if (trace && !this.#attachTrace(snapshot.messages, turnId, trace) && continuation)
+        keepBounded(this.#unshownTraces, turnId, trace);
       const memoryLine = memoryChangesMessage(turnId, memoryChanges, (text) => this.#hooks.redactMcp(text));
       if (memoryLine) snapshot.messages.push(memoryLine);
       if (instructionsChange) snapshot.messages.push(instructionsChangeMessage(turnId, instructionsChange));
