@@ -22,6 +22,14 @@ export const messages = {
   "status.agent.modelTriedAfterLimit":
     "Снова используется {model}, чтобы попробовать ещё раз. Провайдер не показал, обновился ли лимит использования.",
   "status.agent.routineSkippedRunOpen": "Пропущено: предыдущий запуск ещё не завершился",
+  "status.agent.routineSkippedRunQueued": "Пропущено: предыдущий запуск всё ещё ждёт в очереди",
+  "status.agent.routineSkippedRunWaitsOtherWork":
+    "Пропущено: предыдущий запуск ждёт, пока агент закончит другую работу",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "Пропущено: предыдущий запуск ждёт окончания лимита использования",
+  "status.agent.routineSkippedRunWaitsSignIn": "Пропущено: предыдущий запуск ждёт входа у провайдера",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Пропущено: предыдущий запуск ждёт свободных ресурсов на компьютере, где работает OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "Пропущено: предыдущий запуск ждёт запуска провайдера",
   "status.agent.routineSkippedUsageLimit": "Пропущено: достигнут лимит использования",
   "status.agent.modelSwitchedForError": "Ошибка провайдера. Переключено на {model}.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -54,6 +62,13 @@ export const messages = {
   "status.agent.screenCaptureWindow": "Сделать снимок окна {name} и отправить изображение модели агента.",
   "status.agent.screenCaptureRegion":
     "Сделать снимок области экрана {x}, {y}, {width} × {height} точек и отправить изображение модели агента.",
+  "status.agent.vaultCardPayment":
+    "Оплатить {amount} на {site} сохранённой картой {card}: {item}. После вашего одобрения агенты могут использовать эту карту на этом сайте в пределах лимитов карты. Удалить сайт можно в разделе «Параметры сервера > Vault».",
+  "status.agent.vaultCardFillNoAmount":
+    "Заполнить данные сохранённой карты {card} на {site}. На странице нет суммы. После вашего одобрения агенты могут использовать эту карту на этом сайте в пределах лимитов карты. Удалить сайт можно в разделе «Параметры сервера > Vault».",
+  "status.agent.vaultCardUsed": "Данные карты {card} заполнены на {site}, сумма {amount}: {item}",
+  "status.agent.solveSecurityCheck":
+    "Разрешить этому агенту проходить проверки безопасности (CAPTCHA) на {site}. После одобрения он будет делать это и в следующих и регулярных задачах. Чтобы отменить, удалите запись памяти о {site} в настройках агента. Отклоните, чтобы пройти эту проверку самостоятельно.",
   "status.agent.reportProblem":
     "Это станет публичным issue на GitHub с версией приложения и вашей системой. Ваше имя не показывается.",
   "status.agent.reportPhoneProblem":
@@ -61,6 +76,10 @@ export const messages = {
   "status.agent.sendIdea": "Это станет публичным issue на GitHub. Ваше имя не показывается.",
   "status.agent.feedbackRecentErrors": "Последние ошибки в чате:",
   "status.agent.feedbackSameAs": "Добавляется к issue #{issue}",
+  "status.agent.feedbackKnown": "Отправлено команде OpenBot: {title}\nУже сообщали",
+  "status.agent.feedbackKnownIssue": "Отправлено команде OpenBot: {title}\nУже отслеживается в issue #{issue}",
+  "status.agent.feedbackDone": "Отправлено команде OpenBot: {title}\nГотово",
+  "status.agent.feedbackDoneVersion": "Отправлено команде OpenBot: {title}\nГотово в OpenBot {version}",
   "status.agent.feedbackSent": "Отправлено команде OpenBot: {title}",
   "status.agent.feedbackWithdrawn": "Удалено с GitHub: {title}",
   "status.agent.feedbackWithdrawCommand": "Удалить отчёт #{issue} с GitHub",
@@ -108,6 +127,14 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "Агенты снова смогут платить из этого кошелька в рамках ваших правил.",
   "status.agent.screenCaptureProgress": "Запрос снимка экрана…",
   "status.agent.screenCaptureReviewing": "Просмотр снимка экрана…",
+  "status.agent.meetSearchNotConnected":
+    "Не удалось выполнить поиск в интернете. Для веб-поиска во время звонков нужен ChatGPT. Подключите или включите его в разделе «Параметры сервера → Провайдеры».",
+  "status.agent.meetSearchUsageLimit":
+    "Не удалось выполнить поиск в интернете. Учётная запись ChatGPT достигла лимита использования. Попросите меня снова, когда лимит обновится.",
+  "status.agent.meetSearchBusy":
+    "Не удалось выполнить поиск в интернете. Выполняется слишком много поисков. Попросите меня снова через минуту.",
+  "status.agent.meetSearchFailed":
+    "Веб-поиск не завершился. Попросите меня снова. Если он опять не удастся, проверьте ChatGPT в разделе «Параметры сервера → Провайдеры».",
   "status.agent.browserOpening": "Открытие веб-страницы…",
   "status.agent.browserReading": "Чтение веб-страницы…",
   "status.agent.browserClicking": "Нажатие на веб-странице…",
@@ -206,4 +233,6 @@ export const messages = {
   "status.agent.gmailSend.sendAlways": "Отправить и больше не спрашивать",
   "status.agent.gmailSend.automaticTitle": "Отправка этого письма",
   "status.agent.questionLateSkipped": "Пропускаю этот вопрос.",
+  "status.agent.channelAssignedTo": "Назначено: {name}.",
+  "status.agent.channelContinuedWith": "{name} продолжает текущую работу.",
 } as const satisfies PartialTranslation<typeof source>;

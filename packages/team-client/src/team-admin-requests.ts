@@ -531,6 +531,7 @@ import { VAULT_ROUTES } from "@openbot/contracts/team-protocol/vault-v1";
 import { VAULT_V2_ROUTES } from "@openbot/contracts/team-protocol/vault-v2";
 import { VAULT_V3_ROUTES } from "@openbot/contracts/team-protocol/vault-v3";
 import { VAULT_V4_ROUTES } from "@openbot/contracts/team-protocol/vault-v4";
+import { VAULT_V5_ROUTES } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_MESSAGE_AUDIO_ROUTES } from "@openbot/contracts/team-protocol/voice-message-audio-v1";
 import { WEBHOOK_AGENT_SECRET_ROUTES } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_ROUTES } from "@openbot/contracts/team-protocol/webhook-domain-v1";
@@ -2755,20 +2756,22 @@ export function passwordManagerRequest(
   );
 }
 
-type HostVaultVersion = 1 | 2 | 3 | 4;
+export type HostVaultVersion = 1 | 2 | 3 | 4 | 5;
+
+const HOST_VAULT_ROUTES = {
+  1: VAULT_ROUTES,
+  2: VAULT_V2_ROUTES,
+  3: VAULT_V3_ROUTES,
+  4: VAULT_V4_ROUTES,
+  5: VAULT_V5_ROUTES,
+} as const;
 
 function vaultRoutes(version: HostVaultVersion) {
-  return version === 4
-    ? VAULT_V4_ROUTES
-    : version === 3
-      ? VAULT_V3_ROUTES
-      : version === 2
-        ? VAULT_V2_ROUTES
-        : VAULT_ROUTES;
+  return HOST_VAULT_ROUTES[version];
 }
 
 function hostVaultState(version: HostVaultVersion) {
-  return (value: unknown) => decodeHostVaultState(value, version === 4);
+  return (value: unknown) => decodeHostVaultState(value, version >= 4, version >= 5);
 }
 
 export function listHostVault(
@@ -2787,10 +2790,11 @@ export function saveHostVaultItem(
   input: VaultSaveInput,
   version: HostVaultVersion,
 ): Effect.Effect<VaultState, TeamAdminRequestError> {
-  const { fillSites, twoStepKey, agents, ...item } = {
+  const { fillSites, twoStepKey, agents, limit, ...item } = {
     fillSites: undefined,
     twoStepKey: undefined,
     agents: undefined,
+    limit: undefined,
     ...input,
   };
   return adminCall(() =>
@@ -2799,6 +2803,7 @@ export function saveHostVaultItem(
       ...(fillSites === undefined ? {} : { fillSites }),
       ...(twoStepKey === undefined ? {} : { twoStepKey }),
       ...(agents === undefined || version < 4 ? {} : { agents }),
+      ...(limit === undefined || version < 5 ? {} : { limit: limit && { ...limit } }),
     }),
   );
 }

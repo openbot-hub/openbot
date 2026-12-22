@@ -162,8 +162,8 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "Questo host non supporta le skill. Aggiorna OpenBot sull’host.",
   "mobile.agent.info.noSkills": "Non ci sono ancora skill.",
   "mobile.agent.info.skillsManaged": "Le skill di questo agente sono gestite sull'host.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "Usa + per creare una skill con questo agente. Aggiungi le skill del marketplace in OpenBot su un computer o nell'app web.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "Usa + per creare una skill con questo agente. Aggiungi altre skill dal Marketplace.",
   "mobile.agent.info.filesUnsupported": "Questo host non supporta la gestione dei file. Aggiorna OpenBot sull’host.",
   "mobile.agent.info.memoryGone": "Questa memoria non esiste più.",
   "mobile.agent.info.routineGone": "Questa routine non esiste più.",
@@ -398,6 +398,9 @@ export const messages = {
   "mobile.agent.runtime.usageLimit": "Limite di utilizzo raggiunto",
   "mobile.agent.runtime.usageLimitWindow": "Limite ({window})",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Si azzera il {time}",
+  "mobile.agent.runtime.pendingWait":
+    "Questo modello inizia quando il lavoro attuale dell’agente finisce, anche nei thread laterali. Fino ad allora i nuovi messaggi aspettano.",
+  "mobile.agent.runtime.keepCurrent": "Mantieni il modello attuale",
   "mobile.agent.access.title": "Accesso",
   "mobile.agent.access.label": "Accesso dell’agente",
   "mobile.agent.access.workspace": "Limitato al workspace",
@@ -432,7 +435,7 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "Quando {model} raggiunge il limite di utilizzo prima che {name} inizi a scrivere, {name} ti chiede quale modello usare.",
   "mobile.agent.backupModels.introAutomatic":
-    "Quando {model} raggiunge il limite di utilizzo o di spesa, {name} passa al primo modello disponibile nell'ordine. {name} cambia modello anche quando {model} fallisce per un errore del provider prima che {name} inizi a scrivere.",
+    "Quando {model} raggiunge il limite di utilizzo o di spesa, {name} passa al primo modello disponibile nell'ordine. {name} può cambiare modello anche quando {model} fallisce per un errore del provider.",
   "mobile.agent.backupModels.ask": "Chiedi prima di cambiare",
   "mobile.agent.backupModels.order": "Ordine",
   "mobile.agent.backupModels.empty": "Nessun ordine impostato. {name} propone ogni modello disponibile.",

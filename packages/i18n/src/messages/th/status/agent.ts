@@ -31,6 +31,12 @@ export const messages = {
   "status.agent.modelReturnedAfterLimit": "ขีดจำกัดการใช้งานสิ้นสุดแล้ว สลับกลับไปใช้ {model}",
   "status.agent.modelTriedAfterLimit": "สลับกลับไปใช้ {model} เพื่อลองอีกครั้ง ผู้ให้บริการไม่ได้แสดงว่าขีดจำกัดการใช้งานสิ้นสุดแล้วหรือไม่",
   "status.agent.routineSkippedRunOpen": "ข้าม: การรันครั้งก่อนยังไม่เสร็จ",
+  "status.agent.routineSkippedRunQueued": "ข้าม: การรันครั้งก่อนยังรออยู่ในคิว",
+  "status.agent.routineSkippedRunWaitsOtherWork": "ข้าม: การรันครั้งก่อนรอให้งานอื่นของเอเจนต์เสร็จ",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "ข้าม: การรันครั้งก่อนรอให้ขีดจำกัดการใช้งานสิ้นสุด",
+  "status.agent.routineSkippedRunWaitsSignIn": "ข้าม: การรันครั้งก่อนรอการลงชื่อเข้าใช้ผู้ให้บริการ",
+  "status.agent.routineSkippedRunWaitsComputer": "ข้าม: การรันครั้งก่อนรอทรัพยากรว่างบนคอมพิวเตอร์ที่รัน OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "ข้าม: การรันครั้งก่อนรอให้ผู้ให้บริการเริ่มทำงาน",
   "status.agent.routineSkippedUsageLimit": "ข้าม: ถึงขีดจำกัดการใช้งานแล้ว",
   "status.agent.modelSwitchedForError": "ผู้ให้บริการเกิดข้อผิดพลาด สลับไปใช้ {model}",
   "status.agent.modelSwitchedForSpentBalance":
@@ -64,14 +70,23 @@ export const messages = {
   "status.agent.screenCaptureDisplay": "จับภาพจอแสดงผล {name} และส่งภาพไปยังโมเดลของเอเจนต์",
   "status.agent.screenCaptureWindow": "จับภาพหน้าต่าง {name} และส่งภาพไปยังโมเดลของเอเจนต์",
   "status.agent.screenCaptureRegion": "จับภาพพื้นที่หน้าจอที่ {x}, {y} ขนาด {width} × {height} จุด และส่งภาพไปยังโมเดลของเอเจนต์",
-  "status.agent.vaultCardFill":
-    "กรอกบัตรที่บันทึกไว้ {card} บน {site} หลังจากคุณอนุมัติ เอเจนต์จะกรอกบัตรนี้บนเว็บไซต์นี้ได้โดยไม่ต้องขออนุมัติ นำเว็บไซต์ออกได้ที่ การตั้งค่าเซิร์ฟเวอร์ > ห้องนิรภัย",
+  "status.agent.vaultCardPayment":
+    "จ่าย {amount} ให้ {site} ด้วยบัตรที่บันทึกไว้ {card}: {item} หลังจากคุณอนุมัติ เอเจนต์จะใช้บัตรนี้บนเว็บไซต์นี้ได้ภายในขีดจำกัดของบัตร นำเว็บไซต์ออกได้ที่ การตั้งค่าเซิร์ฟเวอร์ > ห้องนิรภัย",
+  "status.agent.vaultCardFillNoAmount":
+    "กรอกบัตรที่บันทึกไว้ {card} บน {site} หน้านี้ไม่แสดงจำนวนเงิน หลังจากคุณอนุมัติ เอเจนต์จะใช้บัตรนี้บนเว็บไซต์นี้ได้ภายในขีดจำกัดของบัตร นำเว็บไซต์ออกได้ที่ การตั้งค่าเซิร์ฟเวอร์ > ห้องนิรภัย",
+  "status.agent.vaultCardUsed": "กรอกบัตร {card} บน {site} สำหรับ {amount} แล้ว: {item}",
+  "status.agent.solveSecurityCheck":
+    "อนุญาตให้เอเจนต์นี้แก้การตรวจสอบความปลอดภัย (CAPTCHA) ของ {site} เมื่อคุณอนุมัติแล้ว เอเจนต์จะทำเช่นนี้ในงานและงานประจำครั้งต่อไปด้วย หากต้องการหยุด ให้ลบความจำของ {site} ในการตั้งค่าเอเจนต์ ปฏิเสธเพื่อแก้การตรวจสอบนี้ด้วยตัวเอง",
   "status.agent.reportProblem": "รายงานนี้จะกลายเป็น GitHub issue สาธารณะ พร้อมเวอร์ชันแอปและข้อมูลระบบของคุณ โดยไม่แสดงชื่อของคุณ",
   "status.agent.reportPhoneProblem":
     "รายงานนี้จะกลายเป็น GitHub issue สาธารณะ พร้อมเวอร์ชันแอป ข้อมูลระบบของคุณ รวมถึงเวอร์ชัน ระบบ และบันทึกการสนับสนุนของโทรศัพท์ โดยไม่แสดงชื่อของคุณ",
   "status.agent.sendIdea": "ไอเดียนี้จะกลายเป็น GitHub issue สาธารณะ โดยไม่แสดงชื่อของคุณ",
   "status.agent.feedbackRecentErrors": "ข้อผิดพลาดล่าสุดในแชท:",
   "status.agent.feedbackSameAs": "เพิ่มลงใน issue #{issue}",
+  "status.agent.feedbackKnown": "ส่งถึงทีม OpenBot แล้ว: {title}\nมีการรายงานแล้ว",
+  "status.agent.feedbackKnownIssue": "ส่งถึงทีม OpenBot แล้ว: {title}\nติดตามอยู่แล้วในปัญหา #{issue}",
+  "status.agent.feedbackDone": "ส่งถึงทีม OpenBot แล้ว: {title}\nเสร็จแล้ว",
+  "status.agent.feedbackDoneVersion": "ส่งถึงทีม OpenBot แล้ว: {title}\nเสร็จแล้วใน OpenBot {version}",
   "status.agent.feedbackSent": "ส่งถึงทีม OpenBot แล้ว: {title}",
   "status.agent.feedbackWithdrawn": "นำออกจาก GitHub แล้ว: {title}",
   "status.agent.feedbackWithdrawCommand": "นำรายงาน #{issue} ออกจาก GitHub",
@@ -116,6 +131,12 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "เอเจนต์ชำระเงินจากกระเป๋าเงินนี้ได้อีกครั้ง ภายใต้กฎของคุณ",
   "status.agent.screenCaptureProgress": "กำลังขอจับภาพหน้าจอ…",
   "status.agent.screenCaptureReviewing": "กำลังตรวจสอบภาพหน้าจอ…",
+  "status.agent.meetSearchNotConnected":
+    "ค้นหาเว็บไม่ได้ การค้นหาเว็บระหว่างการโทรต้องใช้ ChatGPT เชื่อมต่อหรือเปิดใช้ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ",
+  "status.agent.meetSearchUsageLimit": "ค้นหาเว็บไม่ได้ บัญชี ChatGPT ถึงขีดจำกัดการใช้งานแล้ว ขออีกครั้งหลังจากขีดจำกัดรีเซ็ต",
+  "status.agent.meetSearchBusy": "ค้นหาเว็บไม่ได้ มีการค้นหาทำงานอยู่มากเกินไป ขออีกครั้งในอีกหนึ่งนาที",
+  "status.agent.meetSearchFailed":
+    "การค้นหาเว็บไม่เสร็จสิ้น ขออีกครั้ง หากยังไม่สำเร็จ ให้ตรวจสอบ ChatGPT ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ",
   "status.agent.browserOpening": "กำลังเปิดหน้าเว็บ…",
   "status.agent.browserReading": "กำลังอ่านหน้าเว็บ…",
   "status.agent.browserClicking": "กำลังคลิกบนหน้าเว็บ…",
@@ -239,4 +260,6 @@ export const messages = {
   "status.agent.takeoverLateCompleted": "ฉันควบคุมเบราว์เซอร์แทนในแท็บ {tabId} เสร็จแล้ว ถ่ายสแนปช็อตใหม่แล้วทำต่อ",
   "status.agent.takeoverLateCancelled": "ฉันยกเลิกการควบคุมเบราว์เซอร์แทนในแท็บ {tabId} แล้ว อย่าลองอีกจนกว่าฉันจะขอ",
   "status.agent.questionLateSkipped": "ฉันข้ามคำถามนี้",
+  "status.agent.channelAssignedTo": "มอบหมายให้ {name} แล้ว",
+  "status.agent.channelContinuedWith": "{name} ทำงานที่มีอยู่ต่อ",
 } as const satisfies PartialTranslation<typeof source>;

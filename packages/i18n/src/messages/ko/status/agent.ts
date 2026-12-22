@@ -21,6 +21,13 @@ export const messages = {
   "status.agent.modelTriedAfterLimit":
     "다시 시도하려고 {model}(으)로 전환했어요. 사용 한도가 끝났는지 제공자가 알려주지 않았어요.",
   "status.agent.routineSkippedRunOpen": "건너뜀: 이전 실행이 아직 끝나지 않았음",
+  "status.agent.routineSkippedRunQueued": "건너뜀: 이전 실행이 아직 대기열에서 기다리는 중",
+  "status.agent.routineSkippedRunWaitsOtherWork": "건너뜀: 이전 실행이 에이전트의 다른 작업이 끝나기를 기다리는 중",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "건너뜀: 이전 실행이 사용 한도가 끝나기를 기다리는 중",
+  "status.agent.routineSkippedRunWaitsSignIn": "건너뜀: 이전 실행이 제공자 로그인을 기다리는 중",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "건너뜀: 이전 실행이 OpenBot을 실행하는 컴퓨터의 여유 용량을 기다리는 중",
+  "status.agent.routineSkippedRunWaitsProvider": "건너뜀: 이전 실행이 제공자 시작을 기다리는 중",
   "status.agent.routineSkippedUsageLimit": "건너뜀: 사용 한도에 도달함",
   "status.agent.modelSwitchedForError": "제공자 오류가 발생했어요. {model}(으)로 전환했어요.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -55,12 +62,23 @@ export const messages = {
   "status.agent.screenCaptureWindow": "창 {name}을(를) 캡처해서 이미지를 에이전트의 모델에 보내요.",
   "status.agent.screenCaptureRegion":
     "화면의 {x}, {y} 위치에서 {width} × {height} 포인트 영역을 캡처해서 이미지를 에이전트의 모델에 보내요.",
+  "status.agent.vaultCardPayment":
+    "저장된 카드 {card}(으)로 {site}에 {amount} 결제: {item}. 승인하면 에이전트가 카드 한도 안에서 이 사이트에 이 카드를 사용할 수 있어요. 사이트는 서버 설정 > Vault에서 삭제하세요.",
+  "status.agent.vaultCardFillNoAmount":
+    "{site}에 저장된 카드 {card} 입력. 페이지에 금액이 표시되지 않아요. 승인하면 에이전트가 카드 한도 안에서 이 사이트에 이 카드를 사용할 수 있어요. 사이트는 서버 설정 > Vault에서 삭제하세요.",
+  "status.agent.vaultCardUsed": "{site}에 카드 {card} 입력함, {amount}: {item}",
+  "status.agent.solveSecurityCheck":
+    "이 에이전트가 {site}의 보안 확인(CAPTCHA)을 풀도록 허용해요. 승인하면 이후 작업과 루틴에서도 풀어요. 중지하려면 에이전트 설정에서 {site} 메모리를 삭제하세요. 직접 풀려면 거부하세요.",
   "status.agent.reportProblem": "앱 버전과 시스템 정보가 포함된 공개 GitHub 이슈가 돼요. 이름은 표시되지 않아요.",
   "status.agent.reportPhoneProblem":
     "앱 버전과 시스템 정보, 그리고 휴대폰의 앱 버전, 시스템 정보, 지원 로그가 포함된 공개 GitHub 이슈가 돼요. 이름은 표시되지 않아요.",
   "status.agent.sendIdea": "공개 GitHub 이슈가 됩니다. 이름은 표시되지 않습니다.",
   "status.agent.feedbackRecentErrors": "채팅의 최근 오류:",
   "status.agent.feedbackSameAs": "이슈 #{issue}에 추가됩니다",
+  "status.agent.feedbackKnown": "OpenBot 팀에 보냄: {title}\n이미 보고됨",
+  "status.agent.feedbackKnownIssue": "OpenBot 팀에 보냄: {title}\n이슈 #{issue}에서 추적 중",
+  "status.agent.feedbackDone": "OpenBot 팀에 보냄: {title}\n완료",
+  "status.agent.feedbackDoneVersion": "OpenBot 팀에 보냄: {title}\nOpenBot {version}에서 완료",
   "status.agent.feedbackSent": "OpenBot 팀에 보냄: {title}",
   "status.agent.feedbackWithdrawn": "GitHub에서 삭제함: {title}",
   "status.agent.feedbackWithdrawCommand": "GitHub에서 보고서 #{issue} 삭제",
@@ -105,6 +123,13 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "에이전트가 내 규칙 범위 안에서 다시 이 지갑으로 결제할 수 있습니다.",
   "status.agent.screenCaptureProgress": "화면 캡처를 요청하는 중…",
   "status.agent.screenCaptureReviewing": "화면 캡처를 확인하는 중…",
+  "status.agent.meetSearchNotConnected":
+    "웹을 검색하지 못했어요. 통화 중 웹 검색에는 ChatGPT가 필요해요. 서버 설정 → 제공자에서 연결하거나 켜세요.",
+  "status.agent.meetSearchUsageLimit":
+    "웹을 검색하지 못했어요. ChatGPT 계정이 사용 한도에 도달했어요. 한도가 초기화되면 다시 요청하세요.",
+  "status.agent.meetSearchBusy": "웹을 검색하지 못했어요. 실행 중인 검색이 너무 많아요. 1분 후에 다시 요청하세요.",
+  "status.agent.meetSearchFailed":
+    "웹 검색이 완료되지 않았어요. 다시 요청하세요. 또 실패하면 서버 설정 → 제공자에서 ChatGPT를 확인하세요.",
   "status.agent.browserOpening": "웹 페이지를 여는 중…",
   "status.agent.browserReading": "웹 페이지를 읽는 중…",
   "status.agent.browserClicking": "웹 페이지를 클릭하는 중…",
@@ -207,4 +232,6 @@ export const messages = {
   "status.agent.gmailSend.sendAlways": "보내고 다시 묻지 않기",
   "status.agent.gmailSend.automaticTitle": "이 이메일을 보내는 중",
   "status.agent.questionLateSkipped": "이 질문은 건너뛰었어요.",
+  "status.agent.channelAssignedTo": "{name}에게 맡겼어요.",
+  "status.agent.channelContinuedWith": "{name}이(가) 기존 작업을 이어가요.",
 } as const satisfies PartialTranslation<typeof source>;

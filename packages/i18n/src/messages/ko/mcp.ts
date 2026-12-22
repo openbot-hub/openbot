@@ -103,6 +103,8 @@ export const messages = {
   "mcp.panel.notTested": "아직 테스트하지 않았어요.",
   "mcp.panel.signIn": "로그인",
   "mcp.panel.signOut": "로그아웃",
+  "mcp.panel.alreadySignedIn":
+    "OpenBot이 이미 {name}에 로그인되어 있어요. 다시 로그인하려면 “로그아웃”을 선택한 다음 “로그인”을 선택하세요.",
   "mcp.panel.cancelSignIn": "로그인 취소",
   "mcp.panel.useAddress": "이 주소 사용",
   "mcp.panel.signInTo": "{name}에 로그인",
@@ -113,6 +115,7 @@ export const messages = {
   "mcp.panel.signInWaitingOn": {
     other: "{host}에서 로그인 페이지를 여는 중이에요. OpenBot은 {count}분 후 대기를 중지해요.",
   },
+  "mcp.panel.addSignInApp": "로그인 앱 추가",
   "mcp.panel.appTitle": "로그인 앱",
   "mcp.panel.appDescription":
     "서버 제공자에 직접 등록한 OAuth 앱을 사용하세요. 서버가 OpenBot을 직접 등록할 수 없을 때 OpenBot이 이 앱을 사용해요. 비워 두면 OpenBot이 등록해요.",

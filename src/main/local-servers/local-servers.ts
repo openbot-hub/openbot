@@ -4,7 +4,7 @@ import { mkdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { Readable, Writable } from "node:stream";
-import { FEEDBACK_LIMITS, parseFeedback } from "@openbot/contracts/feedback";
+import { parseFeedback } from "@openbot/contracts/feedback";
 import {
   type AgentSummary,
   isAgentSummary,
@@ -186,14 +186,6 @@ const MARKETPLACE_READS: ReadonlyArray<{ method: "GET" | "POST"; download: boole
 
 const CONNECT_STARTS: ReadonlySet<string> = new Set(["/v2/slack/authorize", "/v2/discord/authorize"]);
 
-const decodeSimilarFeedback = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Struct({
-      title: Schema.String.check(Schema.isMaxLength(FEEDBACK_LIMITS.title)),
-      includeClosed: Schema.optional(Schema.Boolean),
-    }),
-  ),
-);
 const decodeFeedbackNumber = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ number: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)) })),
 );
@@ -209,18 +201,12 @@ function sentFeedbackBody(body: string | undefined): string {
   return JSON.stringify(commentOnly === undefined ? feedback : { ...feedback, commentOnly });
 }
 
-function similarFeedbackBody(body: string | undefined): string {
-  const { title, includeClosed } = decodeSimilarFeedback(body);
-  return JSON.stringify(includeClosed === undefined ? { title } : { title, includeClosed });
-}
-
 function feedbackNumberBody(body: string | undefined): string {
   return JSON.stringify({ number: decodeFeedbackNumber(body).number });
 }
 
 const FEEDBACK_WRITES: ReadonlyMap<string, (body: string | undefined) => string> = new Map([
   ["/v1/feedback", sentFeedbackBody],
-  ["/v1/feedback/similar", similarFeedbackBody],
   ["/v1/feedback/withdraw", feedbackNumberBody],
   ["/v1/feedback/follow-up", feedbackNumberBody],
 ]);

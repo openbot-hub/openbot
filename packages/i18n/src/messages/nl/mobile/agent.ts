@@ -152,8 +152,8 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "Deze host ondersteunt geen vaardigheden. Werk OpenBot bij op de host.",
   "mobile.agent.info.noSkills": "Nog geen vaardigheden.",
   "mobile.agent.info.skillsManaged": "Vaardigheden voor deze agent worden op de host beheerd.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "Gebruik + om met deze agent een vaardigheid te maken. Voeg vaardigheden uit de marktplaats toe in OpenBot op een computer of in de web-app.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "Gebruik + om met deze agent een vaardigheid te maken. Voeg andere vaardigheden toe vanuit de Marktplaats.",
   "mobile.agent.info.filesUnsupported": "Deze host ondersteunt geen bestandsbeheer. Werk OpenBot bij op de host.",
   "mobile.agent.info.memoryGone": "Deze herinnering is niet meer beschikbaar.",
   "mobile.agent.info.routineGone": "Deze routine is niet meer beschikbaar.",
@@ -379,6 +379,9 @@ export const messages = {
   "mobile.agent.runtime.usageLimit": "Gebruikslimiet bereikt",
   "mobile.agent.runtime.usageLimitWindow": "Limiet ({window})",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Reset op {time}",
+  "mobile.agent.runtime.pendingWait":
+    "Dit model begint als het huidige werk van de agent klaar is, ook in zijthreads. Tot dan wachten nieuwe berichten.",
+  "mobile.agent.runtime.keepCurrent": "Huidig model houden",
   "mobile.agent.access.title": "Toegang",
   "mobile.agent.access.label": "Agenttoegang",
   "mobile.agent.access.workspace": "Alleen werkruimte",
@@ -414,7 +417,7 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "Als {model} de gebruikslimiet bereikt voordat {name} begint te schrijven, vraagt {name} je welk model het moet gebruiken.",
   "mobile.agent.backupModels.introAutomatic":
-    "Als {model} de gebruiks- of uitgavenlimiet bereikt, schakelt {name} over op het eerste beschikbare model in de volgorde. {name} schakelt ook over als {model} een fout van de aanbieder geeft voordat {name} begint te schrijven.",
+    "Als {model} de gebruiks- of uitgavenlimiet bereikt, schakelt {name} over op het eerste beschikbare model in de volgorde. {name} kan ook overschakelen als {model} een fout van de aanbieder geeft.",
   "mobile.agent.backupModels.ask": "Vragen voor overschakelen",
   "mobile.agent.backupModels.order": "Volgorde",
   "mobile.agent.backupModels.empty": "Geen volgorde ingesteld. {name} biedt elk beschikbaar model aan.",

@@ -155,8 +155,7 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "此主機不支援技能。請在主機上更新 OpenBot。",
   "mobile.agent.info.noSkills": "暫無技能。",
   "mobile.agent.info.skillsManaged": "此智慧體的技能在主機上管理。",
-  "mobile.agent.info.skillsAddOnComputer":
-    "點 + 可與此智慧體一起建立技能。市場中的技能請在電腦上的 OpenBot 或網頁應用中新增。",
+  "mobile.agent.info.skillsAddInMarketplace": "點 + 可與此智慧體一起建立技能。其他技能請從市場新增。",
   "mobile.agent.info.filesUnsupported": "此主機不支援檔案管理。請在主機上更新 OpenBot。",
   "mobile.agent.info.memoryGone": "此記憶已不可用。",
   "mobile.agent.info.routineGone": "此自動化任務已不可用。",
@@ -378,6 +377,9 @@ export const messages = {
   "mobile.agent.runtime.usageLimit": "已達用量上限",
   "mobile.agent.runtime.usageLimitWindow": "{window}上限",
   "mobile.agent.runtime.usageLimitResets": "{limit} · {time} 重置",
+  "mobile.agent.runtime.pendingWait":
+    "助手目前的工作（包括側邊討論串中的工作）完成後，該模型才會開始。在那之前，新訊息會等待。",
+  "mobile.agent.runtime.keepCurrent": "保留目前模型",
   "mobile.agent.access.title": "存取權限",
   "mobile.agent.access.label": "智慧體存取權限",
   "mobile.agent.access.workspace": "僅限工作區",
@@ -408,7 +410,7 @@ export const messages = {
   "mobile.agent.backupModels.valueCount": { one: "{mode} · {count}", other: "{mode} · {count}" },
   "mobile.agent.backupModels.intro": "如果 {model} 在 {name} 開始輸出之前就用完了額度，{name} 會詢問你要用哪個模型。",
   "mobile.agent.backupModels.introAutomatic":
-    "如果 {model} 用完了額度或達到支出上限，{name} 會按順序切換到第一個可用模型。如果 {model} 在 {name} 開始輸出之前出現供應商錯誤，{name} 也會切換。",
+    "如果 {model} 用完了額度或達到支出上限，{name} 會按順序切換到第一個可用模型。如果 {model} 出現供應商錯誤，{name} 也可能會切換。",
   "mobile.agent.backupModels.ask": "切換前詢問",
   "mobile.agent.backupModels.order": "順序",
   "mobile.agent.backupModels.empty": "未設定順序。{name} 會列出每個可用模型供你選擇。",

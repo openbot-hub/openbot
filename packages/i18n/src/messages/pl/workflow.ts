@@ -395,6 +395,9 @@ export const messages = {
   "workflow.telegram.event.mention": "Wzmianka o OpenBot",
   "workflow.telegram.text": "Tekst zawiera",
   "workflow.telegram.anyText": "Dowolny tekst",
+  "workflow.telegram.directChat": "Czat prywatny",
+  "workflow.telegram.directChatText": "Wiadomość z tym tekstem go uruchamia",
+  "workflow.telegram.directChatNoText": "Dodaj tekst, aby uruchamiać go w czacie prywatnym",
   "workflow.telegram.on": "Na",
   "workflow.telegram.sameMessage": "Ta sama wiadomość",
   "workflow.telegram.action": "Akcja",
@@ -453,6 +456,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot nie widzi {repository} w GitHub.",
   "workflow.github.alert.readOnly": "OpenBot nie może zmieniać zgłoszeń ani pull requestów w {repository}.",
   "workflow.github.alert.eventsOff": "GitHub nie wysyła jeszcze zdarzeń z {repository}.",
+  "workflow.github.alert.notReceiving":
+    "OpenBot nie odbiera teraz zdarzeń z {repository}. Nowe zdarzenia nie uruchomią przebiegów, dopóki połączenie nie wróci.",
   "workflow.github.alert.noEvent": "Wyzwalacz nie jest zdarzeniem GitHub. Wybierz repozytorium i weź numer z wejścia.",
   "workflow.github.alert.pullRequestOnly":
     "„{action}” działa tylko dla pull requestów. Wyzwalacz uruchamia się dla zgłoszeń.",

@@ -108,6 +108,8 @@ export const messages = {
   "mcp.panel.notTested": "Non ancora verificato.",
   "mcp.panel.signIn": "Accedi",
   "mcp.panel.signOut": "Esci dall’account",
+  "mcp.panel.alreadySignedIn":
+    "OpenBot ha già effettuato l’accesso a {name}. Per accedere di nuovo, scegli «Esci dall’account» e poi «Accedi».",
   "mcp.panel.cancelSignIn": "Annulla l'accesso",
   "mcp.panel.useAddress": "Usa questo indirizzo",
   "mcp.panel.signInTo": "Accedi con {name}",
@@ -122,6 +124,7 @@ export const messages = {
     many: "Sto aprendo la pagina di accesso su {host}. OpenBot smette di attendere dopo {count} di minuti.",
     other: "Sto aprendo la pagina di accesso su {host}. OpenBot smette di attendere dopo {count} minuti.",
   },
+  "mcp.panel.addSignInApp": "Aggiungi un'app di accesso",
   "mcp.panel.appTitle": "App per l’accesso",
   "mcp.panel.appDescription":
     "Usa un'app OAuth che hai registrato presso il provider del server. OpenBot la usa quando il server non può registrare OpenBot da solo. Lasciala vuota per far registrare OpenBot.",

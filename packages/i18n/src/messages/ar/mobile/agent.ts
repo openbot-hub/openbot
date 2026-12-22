@@ -169,8 +169,7 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "لا يدعم هذا المضيف المهارات. حدّث OpenBot على المضيف.",
   "mobile.agent.info.noSkills": "لا مهارات بعد.",
   "mobile.agent.info.skillsManaged": "تُدار مهارات هذا الوكيل على المضيف.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "استخدم + لإنشاء مهارة مع هذا الوكيل. أضف مهارات المتجر في OpenBot على حاسوب أو في تطبيق الويب.",
+  "mobile.agent.info.skillsAddInMarketplace": "استخدم + لإنشاء مهارة مع هذا الوكيل. أضف المهارات الأخرى من المتجر.",
   "mobile.agent.info.filesUnsupported": "لا يدعم هذا المضيف إدارة الملفات. حدّث OpenBot على المضيف.",
   "mobile.agent.info.memoryGone": "لم تعد هذه الذكرى متاحة.",
   "mobile.agent.info.routineGone": "لم تعد هذه المهمة الدورية متاحة.",
@@ -404,6 +403,9 @@ export const messages = {
   "mobile.agent.runtime.usageLimit": "تم بلوغ حد الاستخدام",
   "mobile.agent.runtime.usageLimitWindow": "حد {window}",
   "mobile.agent.runtime.usageLimitResets": "{limit} · يُعاد التعيين {time}",
+  "mobile.agent.runtime.pendingWait":
+    "يبدأ هذا النموذج عندما ينتهي العمل الحالي للوكيل، وكذلك في السلاسل الجانبية. حتى ذلك الحين، تنتظر الرسائل الجديدة.",
+  "mobile.agent.runtime.keepCurrent": "الإبقاء على النموذج الحالي",
   "mobile.agent.access.title": "الوصول",
   "mobile.agent.access.label": "وصول الوكيل",
   "mobile.agent.access.workspace": "مساحة العمل فقط",
@@ -444,7 +446,7 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "عندما يبلغ {model} حد استخدامه قبل أن يبدأ {name} الكتابة، يسألك {name} عن النموذج الذي يستخدمه.",
   "mobile.agent.backupModels.introAutomatic":
-    "عندما يبلغ {model} حد الاستخدام أو حد الإنفاق، ينتقل {name} إلى أول نموذج متاح في الترتيب. وينتقل {name} أيضًا عندما يفشل {model} بخطأ من المزوّد قبل أن يبدأ {name} بالكتابة.",
+    "عندما يبلغ {model} حد الاستخدام أو حد الإنفاق، ينتقل {name} إلى أول نموذج متاح في الترتيب. وقد ينتقل {name} أيضًا عندما يفشل {model} بخطأ من المزوّد.",
   "mobile.agent.backupModels.ask": "السؤال قبل التبديل",
   "mobile.agent.backupModels.order": "الترتيب",
   "mobile.agent.backupModels.empty": "لم يُحدَّد ترتيب. يعرض {name} كل نموذج متاح.",

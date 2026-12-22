@@ -149,8 +149,8 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "Host ini tidak mendukung keahlian. Perbarui OpenBot di host.",
   "mobile.agent.info.noSkills": "Belum ada keahlian.",
   "mobile.agent.info.skillsManaged": "Keahlian agen ini dikelola di host.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "Gunakan + untuk membuat keahlian bersama agen ini. Tambahkan keahlian dari Marketplace melalui OpenBot di komputer atau aplikasi web.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "Gunakan + untuk membuat keahlian bersama agen ini. Tambahkan keahlian lain dari Marketplace.",
   "mobile.agent.info.filesUnsupported": "Host ini tidak mendukung pengelolaan file. Perbarui OpenBot di host.",
   "mobile.agent.info.memoryGone": "Memori ini tidak lagi tersedia.",
   "mobile.agent.info.routineGone": "Rutinitas ini tidak lagi tersedia.",
@@ -375,6 +375,9 @@ export const messages = {
   "mobile.agent.runtime.usageLimit": "Batas penggunaan tercapai",
   "mobile.agent.runtime.usageLimitWindow": "Batas {window}",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Direset {time}",
+  "mobile.agent.runtime.pendingWait":
+    "Model ini dimulai saat pekerjaan agen yang sedang berjalan selesai, juga di utas samping. Sampai saat itu, pesan baru menunggu.",
+  "mobile.agent.runtime.keepCurrent": "Pertahankan model saat ini",
   "mobile.agent.access.title": "Akses",
   "mobile.agent.access.label": "Akses agen",
   "mobile.agent.access.workspace": "Hanya ruang kerja",
@@ -410,7 +413,7 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "Jika {model} mencapai batas penggunaan sebelum {name} mulai menulis, {name} akan menanyakan model yang akan digunakan.",
   "mobile.agent.backupModels.introAutomatic":
-    "Jika {model} mencapai batas penggunaan atau pengeluaran, {name} beralih ke model pertama yang tersedia sesuai urutan. {name} juga beralih jika {model} gagal karena kesalahan penyedia sebelum {name} mulai menulis.",
+    "Jika {model} mencapai batas penggunaan atau pengeluaran, {name} beralih ke model pertama yang tersedia sesuai urutan. {name} juga dapat beralih jika {model} gagal karena kesalahan penyedia.",
   "mobile.agent.backupModels.ask": "Tanya sebelum beralih",
   "mobile.agent.backupModels.order": "Urutan",
   "mobile.agent.backupModels.empty": "Urutan belum diatur. {name} menawarkan setiap model yang tersedia.",

@@ -305,6 +305,17 @@ The driver can enable remote debugging in Chrome. It checks which process owns t
 The agent must stop on refusal. Turning the switch off closes the connection and prevents a new
 attachment. It does not sign the user out.
 
+To turn remote debugging on, the driver opens a setup tab and must recognize the tab strip and the
+address field. It refuses with `browser_wrong_target_refused` when it cannot, for example with side
+tabs on Windows (trycua/cua#8860) or a large side panel on macOS (#36100). The driver's own hint then
+points to another window, which does not help. `withBrowserSetupHint`
+(`src/main/cua-driver-browser-setup.ts`) replaces that hint in the answer: the agent asks the person
+to turn on remote debugging at `chrome://inspect/#remote-debugging`, then tries one more time. The
+driver opens no setup tab when remote debugging is already on, so the tab layout has no effect. The
+driver also does not turn it off at the end, so the hint says how the person can. The tap runs on the
+computer that has the browser, so an agent on a joined server gets the same hint. Check it with
+`bun run test:computer-use-browser-setup`.
+
 On macOS, run `bun run prepare:cua-driver` and `bun scripts/computer-use-chrome-e2e.ts`.
 The check opens a temporary Chrome profile with a local test sign-in. It checks refusal, access,
 persistence and revocation. Add `--allow-mutations` to let the driver enable remote debugging
@@ -381,18 +392,27 @@ submenu. "Stop all Computer Use" shows when 2 or more agents work. The tray stay
 active, also when the app does not keep running in the background.
 
 A stop (`stopAgentComputerUse`) does not stop the turn and does not reset the agent or its thread.
-The tap sends `session_end` for the agent's driver sessions on a separate connection, and keeps the
-proxy's sockets open: when the tap closes them, the proxy stops and the provider gets
-"Not connected". Each later tool call of that agent gets a local refusal
+The tap calls the driver's `end_session` tool for each driver session that the agent used, the unnamed
+one and each `session` name, on a separate connection. This runs the driver's cleanup: it releases a
+held mouse button and ends the agent's own recording, but not the recording of another agent. The tap
+does not send `session_end`: the driver reads it as "the proxy has closed" and then refuses each name
+from that proxy, also in `start_session` (#25276). The tap keeps the proxy's sockets open: when it
+closes them, the proxy stops and the provider gets "Not connected". Each later tool call of that agent gets a local refusal
 (`error.computerUse.stoppedByUser`) in answer order, and does not reach the driver. The agent
 reads the refusal and continues without Computer Use. The tap follows the agent's running threads
 from the `turn-started` and `turn-completed` events. A stop applies to the threads that run at the
 time of the stop, and ends when the last of them completes without a continuation. A driver restart keeps the stop in effect.
 Another thread of the same agent that ends does not end the stop. When the agent runs no turn, a stop does nothing,
-so a late menu click cannot refuse the next turn. When the stop ends, at the
-agent's next tool call, the tap first sends `start_session` with the old session ID on the proxy's
-connection, which revives the session, and drops that answer. A `session_begin` from another
-connection does not revive it.
+so a late menu click cannot refuse the next turn. When the stop ends, the
+tap sends `start_session` on the proxy's connection before the agent's next call in each session that
+the stop ended, and drops that answer. It does this until one succeeds, because the driver refuses it
+while a call from before the stop still runs. The driver keeps a name that `end_session` ended after
+its proxy closes, so the tap keeps the names for each agent: a new provider process, or the next
+session on a shared computer, can use the old name. A session that the agent ended itself stays ended.
+The driver lets one connection end the session of another. So the tap ends only sessions that the
+agent's own live proxies use: it forgets a name when the driver refuses it, because another agent can
+hold it, and when the proxy that used it closes, because another agent can take it over.
+A `session_begin` from another connection does not revive a session.
 
 When the user turns off Computer Use in the agent's settings, `AgentService` sends the same stop
 (`stopComputerUse`), so a running turn loses Computer Use at once. The next turn starts without
@@ -623,7 +643,11 @@ which the connection loses again, so the picture stays black or frozen (#11271).
 the frames that the browser decodes (`framesDecoded` of Moonlight's peer connection). Sunshine
 sends at least half the frame rate, also for a still screen, so no frame for 20 s is a stall, or
 60 s before the first frame, as the viewer's own stream check waits. The script judges only while
-the page shows, a peer connection is up, and the browser reports video. It then reports `error`
+the page shows, a peer connection is up, and the browser reports video. Chromium shows no
+`inbound-rtp` video entry until the first video packet comes, so before the first frame, a host
+that can switch to the software encoder (see below) does not need video to stall. That stall comes
+after 40 s, not 60 s: the desktop and phone viewers offer Retry 60 s after the page load, and a Retry
+before the report would use the same encoder again. The script then reports `error`
 with a text that says the connection is too slow, and `connected` again when frames come back.
 When Moonlight already reported its own error, such as for a host that stopped, the script stays
 quiet, so that text stays and the quality does not change. In the desktop app and the browser, a
@@ -634,8 +658,16 @@ from its menu. A Windows host lets Sunshine pick a hardware encoder, and some ha
 (AMD AMF on some drivers) pass Sunshine's start probe but never send a frame that the viewer can
 decode (#14210). When no frame came before the stall, the viewer is the only session of a Windows
 host, and that host does not use the software encoder yet, the text says that the next connection
-uses a different video setting, and the script sends `noPicture` with the `error` report. The host
-then writes the `sunshine-software-encoder` marker, with an expiry 7 days later, in the runtime
+uses a different video setting, and the script sends `noPicture` with the `error` report. Moonlight
+usually ends such a stream first: when it gets video packets but no key frame for 10 s, it stops
+with error -101, and the viewer reports "ConnectionTerminated with code -101" (#27537). Under the
+same conditions, the script then sends its own `noPicture` report after Moonlight's report, so the
+host and the viewer show the plain text and not the code. The streamer then closes its peer, and 15 s
+later Moonlight would report "Changing Peer State to failed" over that text. So after -101 the script
+closes the peers of the viewer, which gives no such report. After a `noPicture` report for a stall, a
+later Moonlight error does the same and the script sends the plain text again. For a `noPicture` report, the script tells
+the parent page only after the host answered, so the marker is saved before the user can click
+Retry. On a `noPicture` report, the host writes the `sunshine-software-encoder` marker, with an expiry 7 days later, in the runtime
 state folder. Retry closes the only session, so the runtime stops, and the next Sunshine start
 writes `encoder = software`. The expiry lets a host go back to the hardware encoder after a false
 alarm, such as a slow link, or after a driver update. With more than one session, the host does not

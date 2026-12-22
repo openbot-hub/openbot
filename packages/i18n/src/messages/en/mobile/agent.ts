@@ -148,8 +148,8 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.info.skillsUnsupported": "This host does not support skills. Update OpenBot on the host.",
   "mobile.agent.info.noSkills": "No skills yet.",
   "mobile.agent.info.skillsManaged": "Skills for this agent are managed on the host.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "Use + to create a skill with this agent. Add marketplace skills in OpenBot on a computer or in the web app.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "Use + to create a skill with this agent. Add other skills from the Marketplace.",
   "mobile.agent.info.filesUnsupported": "This host does not support file management. Update OpenBot on the host.",
   "mobile.agent.info.memoryGone": "This memory is no longer available.",
   "mobile.agent.info.routineGone": "This routine is no longer available.",
@@ -370,6 +370,9 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.runtime.usageLimit": "Usage limit reached",
   "mobile.agent.runtime.usageLimitWindow": "{window} limit",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Resets {time}",
+  "mobile.agent.runtime.pendingWait":
+    "This model starts when the agent's current work finishes, also in side threads. Until then, new messages wait.",
+  "mobile.agent.runtime.keepCurrent": "Keep the current model",
   "mobile.agent.access.title": "Access",
   "mobile.agent.access.label": "Agent access",
   "mobile.agent.access.workspace": "Workspace only",
@@ -404,7 +407,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.backupModels.intro":
     "When {model} reaches its usage limit before {name} starts to write, {name} asks you which model to use.",
   "mobile.agent.backupModels.introAutomatic":
-    "When {model} reaches its usage limit or spending limit, {name} switches to the first available model in the order. {name} also switches when {model} fails with a provider error before {name} starts to write.",
+    "When {model} reaches its usage limit or spending limit, {name} switches to the first available model in the order. {name} can also switch when {model} fails with a provider error.",
   "mobile.agent.backupModels.ask": "Ask before switching",
   "mobile.agent.backupModels.order": "Order",
   "mobile.agent.backupModels.empty": "No order set. {name} offers each available model.",
