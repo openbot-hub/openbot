@@ -1615,7 +1615,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
           return;
         }
         const record = yield* mcpSync(() => this.#record());
-        const keepsPreviousSignIn = this.#exchangingCode && record.tokens !== undefined;
+        const keepsPreviousSignIn = Boolean(this.#options.state) && record.tokens !== undefined;
         const usedClientId = (this.#registeredClient ?? this.#authorizedClient ?? record.client)?.client_id;
         if (scope !== "tokens") {
           this.#registeredClient = undefined;
@@ -1623,7 +1623,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         }
         if (scope !== "tokens" && this.#exchangingCode && record.app) this.#appRefused = true;
         if (keepsPreviousSignIn) {
-          if (scope === "tokens") return;
+          if (scope === "tokens" || !this.#exchangingCode) return;
           this.#clientRefused = true;
           if (record.client && record.client.client_id === usedClientId) yield* this.#save({ client: undefined });
           return;

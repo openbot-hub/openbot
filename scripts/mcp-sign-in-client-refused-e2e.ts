@@ -862,6 +862,18 @@ async function main(): Promise<void> {
     check(refusedClient, refusedClient.storedClient, "the client of the previous sign-in was removed");
     report.cases.push(refusedClient);
 
+    for (const registrationRefused of ["revenueCat", "omnisend"] as const) {
+      const registration = await runCase(`saved-account-registration-refused-${registrationRefused}`, ["none"], 1, {
+        refusedToken: true,
+        registrationRefused,
+      });
+      check(registration, registration.pagesOpened === 0, "a page opened with no registered client");
+      check(registration, registration.attempts[0]?.error !== null, "the registration error was lost");
+      check(registration, registration.previousSignInKept, "the refused registration removed the previous sign-in");
+      check(registration, registration.storedClient, "the client of the previous sign-in was removed");
+      report.cases.push(registration);
+    }
+
     const dropbox = await runCase("registration-forbidden-except-callback", ["none"], 1, {
       registrationForbidden: "dropbox",
     });
