@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -140,6 +141,44 @@ async function windowTarget(client: Client): Promise<{ pid: number; window_id: n
   }, "the test window opens");
 }
 
+async function pipelinedCallsCase(
+  runtime: CuaDriverRuntime,
+  agentId: string,
+  target: { pid: number; window_id: number } | null,
+) {
+  const address = runtime.mcpServerConfig(agentId)?.args.at(-1);
+  if (!target || !address) return null;
+  const socket = connect(address);
+  const answers: string[] = [];
+  let pending = "";
+  socket.setEncoding("utf8");
+  socket.on("data", (chunk: string) => {
+    const lines = `${pending}${chunk}`.split("\n");
+    pending = lines.pop() ?? "";
+    answers.push(...lines);
+  });
+  const line = (name: string, args: DynamicRecord = {}) =>
+    `${JSON.stringify({ method: "call", name, args: { ...args, session: "pipelined" }, session_id: "stop-e2e-pipelined", observation_origin: "mcp_proxy" })}\n`;
+  try {
+    runtime.agentTurnStarted(agentId, "turn-pipelined");
+    socket.write(line(PROBE_TOOL));
+    await until(() => answers.length === 1, "the pipelined session starts");
+    socket.write(line("get_window_state", target) + line(PROBE_TOOL));
+    await pause(50);
+    await Effect.runPromise(runtime.stopAgentComputerUse(agentId));
+    await until(() => answers.length === 3, "both pipelined calls get an answer");
+    runtime.agentTurnEnded(agentId, "turn-pipelined");
+    socket.write(line(PROBE_TOOL));
+    await until(() => answers.length === 4, "a call after the stop gets an answer");
+    return {
+      endedBeforeSecondCall: answers[2]?.includes('"session_ended"') === true,
+      worksAfterStop: answers[3]?.includes('"isError":true') === false && answers[3].includes('"ok":true'),
+    };
+  } finally {
+    socket.destroy();
+  }
+}
+
 async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
   const stoppedId = "agent-named";
   const otherId = "agent-other";
@@ -217,6 +256,8 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
     const sharedNameRecordingAfterStop = await call(other, "get_recording_state", work);
     const sharedNameWorks = await call(stopped, PROBE_TOOL, read);
 
+    const pipelinedCalls = await pipelinedCallsCase(runtime, stoppedId, target);
+
     const borrowed = await call(stopped, PROBE_TOOL, work);
     await call(other, "start_recording", { ...work, output_dir: join(directory, "borrowed") });
     await stopTurn("turn-borrowed-name");
@@ -255,6 +296,7 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
       otherAgentRecording: { started: otherRecords.ok, keptByStop: otherRecordingAfterStop.text.includes("enabled") },
       ownRecording: { started: ownRecords.ok, endedByStop: ownRecordingAfterStop.text.includes("disabled") },
       worksAfterStopDuringCall: afterRunningCall,
+      pipelinedCalls: pipelinedCalls ?? "not run: needs Linux",
       refusedNameStaysEnded: !refusedNameStaysEnded.ok,
       twoProcesses: {
         recording: sharedNameRecords.ok && recordingBeforeStop.text.includes("enabled"),
@@ -277,8 +319,15 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
 }
 
 function namedSessionFailures(cases: Awaited<ReturnType<typeof namedSessionCases>>): string[] {
-  const { heldButton, otherAgentRecording, ownRecording, twoProcesses, sameNameOfOtherAgent, nameOfClosedProcess } =
-    cases;
+  const {
+    heldButton,
+    otherAgentRecording,
+    ownRecording,
+    twoProcesses,
+    sameNameOfOtherAgent,
+    nameOfClosedProcess,
+    pipelinedCalls,
+  } = cases;
   return [
     !cases.refusedDuringTheStop && "a named call was not refused during the stop",
     !cases.namedSessionWorks.ok && `the named session stays ended: ${cases.namedSessionWorks.text}`,
@@ -304,6 +353,9 @@ function namedSessionFailures(cases: Awaited<ReturnType<typeof namedSessionCases
       sameNameOfOtherAgent.otherStillRecords
     ) && "a stop ended the session of another agent with the same name",
     !nameOfClosedProcess.otherStillWorks.ok && "a stop ended a session that another agent took over",
+    typeof pipelinedCalls === "object" &&
+      !(pipelinedCalls.endedBeforeSecondCall && pipelinedCalls.worksAfterStop) &&
+      "a stop during two pipelined calls left the session ended",
     !cases.worksAfterStopDuringCall.ok &&
       `the session stays ended after a stop during a call: ${cases.worksAfterStopDuringCall.text}`,
   ].filter((failure): failure is string => typeof failure === "string");

@@ -117,14 +117,16 @@ function revivalKey({ connectionId, label }: DriverSession): string {
   return label === null ? driverSessionKey({ connectionId, label }) : JSON.stringify([label]);
 }
 
-function forgetUse(agent: AgentTap, session: DriverSession): void {
+function forgetRefusedSession(agent: AgentTap, session: DriverSession, heldByOther: boolean): void {
   const key = driverSessionKey(session);
   agent.sessions.delete(key);
-  agent.endedSessions.delete(key);
+  if (heldByOther) agent.endedSessions.delete(key);
 }
 
 function forgetSession(agent: AgentTap, session: DriverSession): void {
-  forgetUse(agent, session);
+  const key = driverSessionKey(session);
+  agent.sessions.delete(key);
+  agent.endedSessions.delete(key);
   agent.reviveSessions.delete(revivalKey(session));
 }
 
@@ -450,7 +452,7 @@ interface PendingCall {
   input: boolean;
   settle?: (() => void) | undefined;
   onAnswer?: ((answer: DynamicRecord) => void) | undefined;
-  sessionRefused?: (() => void) | undefined;
+  sessionRefused?: ((heldByOther: boolean) => void) | undefined;
 }
 
 type RequestPiece = { kind: "line" | "tail" | "chunk"; text: string };
@@ -594,7 +596,7 @@ class CallAnswerLines extends Transform {
       this.push(withCopy(line, read, this.#compact));
       if (isAccessibilityRefusal(line)) this.#refused();
       if (call?.input) this.#inputAnswered(inputOutcome(line));
-      if (isSessionRefusal(line)) call?.sessionRefused?.();
+      if (isSessionRefusal(line)) call?.sessionRefused?.(line.includes(SESSION_HELD_BY_OTHER));
     }
   }
 
@@ -608,11 +610,12 @@ function isFailedAnswer(line: Buffer): boolean {
   return line.includes('"ok":false') || line.includes('"isError":true');
 }
 
+const SESSION_HELD_BY_OTHER = '"session_owned_by_other_transport"';
 const SESSION_REFUSAL_CODES = [
   '"session_ended"',
   '"session_unavailable"',
   '"session_not_started"',
-  '"session_owned_by_other_transport"',
+  SESSION_HELD_BY_OTHER,
 ];
 
 function isSessionRefusal(line: Buffer): boolean {
@@ -1105,7 +1108,8 @@ export class CuaDriverActionTap {
       const onAnswer = readScope
         ? (answer: DynamicRecord) => this.#keepSnapshot(sessionId, readScope, answer)
         : undefined;
-      const sessionRefused = agent && session ? () => forgetUse(agent, session) : undefined;
+      const sessionRefused =
+        agent && session ? (heldByOther: boolean) => forgetRefusedSession(agent, session, heldByOther) : undefined;
       const call = tool === null ? null : { tool, at, input: request.input, settle, onAnswer, sessionRefused };
       answers.expect(list ? "list" : call);
       if (action) this.#action = action;
