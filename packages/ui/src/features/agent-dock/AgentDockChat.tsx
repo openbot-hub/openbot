@@ -744,8 +744,9 @@ export function AgentDockComposer(props: {
     props.onSend();
   }
   function sendButton() {
+    const hasContent = () => !!props.draft.trim() || !!props.hasFiles;
     const label = () => (recording() ? t("composer.send.voice") : t("agent.dock.send"));
-    const stop = () => (recording() ? undefined : props.stop);
+    const stop = () => (recording() || transcribing() || hasContent() ? undefined : props.stop);
     return (
       <Show
         when={stop()}
@@ -756,7 +757,7 @@ export function AgentDockComposer(props: {
             class="voice-button"
             aria-label={label()}
             title={label()}
-            disabled={!recording() && (props.sending || transcribing() || !(props.draft.trim() || props.hasFiles))}
+            disabled={!recording() && (props.sending || transcribing() || !hasContent())}
           >
             <ArrowUp aria-hidden="true" />
           </Button>

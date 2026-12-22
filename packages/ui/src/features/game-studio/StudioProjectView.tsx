@@ -48,7 +48,7 @@ export function StudioProjectView(props: {
   chatSize: StudioChatSize | undefined;
   onResizeChat: (dimension: keyof StudioChatSize, pixels: number | undefined) => void;
   messages: readonly AgentMessage[];
-  unsaved: { text: string; files: readonly AttachmentSummary[] } | undefined;
+  unsaved: readonly { text: string; files: readonly AttachmentSummary[] }[];
   files: StudioFileControls;
   sending: boolean;
   attachmentMedia?: AttachmentMediaSource | undefined;
@@ -85,11 +85,21 @@ export function StudioProjectView(props: {
   const messages = createMemo(() => props.messages.filter(isDockMessage));
   const waiting = () => props.approval || props.prompt;
   const busy = () => props.working || props.disabled || !!waiting();
+  const voiceBusy = () => props.voice && props.voice.phase !== "idle";
+  const cannotSend = () => props.disabled || props.sending;
+  const placeholder = () => {
+    if (props.prompt) return t("composer.placeholder.answer");
+    return t(props.working && !props.limit ? "app.gameStudio.addMore" : "app.gameStudio.change");
+  };
   const showIdeas = () =>
     props.loaded && !busy() && !props.draft && !hasStudioFiles(props.files) && !voiceBusy() && messages().length > 0;
+  const unfinished = () => {
+    const last = messages().at(-1);
+    return props.hasGame === false || last?.author === "you" || last?.kind === "error";
+  };
   const ideas = createMemo(() => {
     if (props.hasGame === undefined) return [];
-    if (!props.hasGame) return [t(UNFINISHED_IDEA)];
+    if (unfinished()) return [t(UNFINISHED_IDEA)];
     const asked = new Set(messages().flatMap((message) => (message.author === "you" ? [message.body.trim()] : [])));
     return CHANGE_IDEAS.map((idea) => t(idea)).filter((idea) => !asked.has(idea));
   });
@@ -100,11 +110,10 @@ export function StudioProjectView(props: {
   const lastMessageId = () => messages().at(-1)?.id;
   const [hintHiddenAt, setHintHiddenAt] = createSignal<string>();
   const hint = () => {
-    if (!showIdeas() || hintHiddenAt() === lastMessageId()) return null;
+    if (!showIdeas() || unfinished() || hintHiddenAt() === lastMessageId()) return null;
     return props.suggestion ?? ideas().at(-1) ?? null;
   };
   const chips = createMemo(() => ideas().filter((idea) => idea !== hint()));
-  const voiceBusy = () => props.voice && props.voice.phase !== "idle";
   const drop = createStudioDrop(
     () => props.disabled,
     (files) => props.files.onAdd(files),
@@ -145,6 +154,7 @@ export function StudioProjectView(props: {
   let follow = true;
   let logWidth = 0;
   let logHeight = 0;
+  let contentHeight = 0;
   const scrollToEnd = () => {
     if (log && follow) log.scrollTop = log.scrollHeight;
   };
@@ -169,8 +179,16 @@ export function StudioProjectView(props: {
       props.prompt?.requestId,
     ],
     () => {
-      const frame = requestAnimationFrame(scrollToEnd);
-      return () => cancelAnimationFrame(frame);
+      const growth = new ResizeObserver(scrollToEnd);
+      const frame = requestAnimationFrame(() => {
+        scrollToEnd();
+        const last = log?.lastElementChild;
+        if (last) growth.observe(last);
+      });
+      return () => {
+        cancelAnimationFrame(frame);
+        growth.disconnect();
+      };
     },
   );
   async function older() {
@@ -183,7 +201,7 @@ export function StudioProjectView(props: {
     });
   }
   function send() {
-    if (busy()) return;
+    if (cannotSend()) return;
     follow = true;
     props.onSend();
   }
@@ -215,6 +233,10 @@ export function StudioProjectView(props: {
             onScroll={(event) => {
               const el = event.currentTarget;
               if (el.clientWidth !== logWidth || el.clientHeight !== logHeight) return;
+              if (el.scrollHeight !== contentHeight) {
+                contentHeight = el.scrollHeight;
+                return;
+              }
               follow = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
             }}
           >
@@ -259,7 +281,7 @@ export function StudioProjectView(props: {
                 </Bubble>
               )}
             </For>
-            <Show when={props.unsaved}>
+            <For each={props.unsaved} keyed={false}>
               {(request) => (
                 <Bubble class="studio-message" align="end" variant="secondary">
                   <BubbleContent>
@@ -270,7 +292,7 @@ export function StudioProjectView(props: {
                   </BubbleContent>
                 </Bubble>
               )}
-            </Show>
+            </For>
             <Show when={props.limit?.ask}>{(ask) => <UsageLimitAskCard {...ask()} />}</Show>
             <Show when={props.limit && !props.limit.ask}>
               <Bubble class="studio-message" align="start" variant="muted">
@@ -335,15 +357,15 @@ export function StudioProjectView(props: {
           <StudioComposer
             id={props.id}
             draft={props.draft}
-            placeholder={t("app.gameStudio.change")}
+            placeholder={placeholder()}
             suggestion={hint()}
             onDismissSuggestion={() => setHintHiddenAt(lastMessageId())}
             focusRequest={props.focusRequest}
             sendShortcut={props.sendShortcut}
-            busy={busy()}
+            modelLocked={busy()}
+            sending={props.sending}
             disabled={props.disabled}
             files={props.files}
-            filesSending={props.sending}
             dropping={drop.dropping()}
             voice={props.voice}
             modelPicker={props.modelPicker}

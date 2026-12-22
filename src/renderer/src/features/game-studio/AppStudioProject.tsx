@@ -71,6 +71,7 @@ export function AppStudioProject(
   const unavailable = () => !props.active || !props.ready || !messages.page() || changing();
   const projectBusy = () => unavailable() || messages.working() || !!messages.prompt() || !!messages.approval();
   const busy = () => restoring() || projectBusy();
+  const cannotWrite = () => unavailable() || restoring() || messages.sending();
   const voice = createStudioVoice(
     draft.serverId ?? "",
     untrack(() => props.runtime),
@@ -81,7 +82,7 @@ export function AppStudioProject(
       send: (value) => void send(value),
       focus,
     },
-    busy,
+    cannotWrite,
     () => props.active,
   );
   const canSend = () => !busy() && (!voice || voice.phase === "idle");
@@ -138,19 +139,21 @@ export function AppStudioProject(
 
   async function send(value: string) {
     const attached = [...files.attached];
-    if (busy() || draft.files.adding(id) || (!value.trim() && !attached.length)) return;
+    if (cannotWrite() || draft.files.adding(id) || (!value.trim() && !attached.length)) return;
     if (value.trim().length > INPUT_LIMITS.messageText) {
       actionToast.error(t("error.agent.messageTooLong"));
       return;
     }
-    const original = text();
+    change("");
     const sent = await messages.send(value.trim(), attached);
     if (sent) {
-      if (original === text()) change("");
       draft.files.clear(
         id,
         attached.map((file) => file.id),
       );
+    } else {
+      const typed = text();
+      change(typed.trim() ? `${value}\n${typed}` : value);
     }
     if (mounted() && props.active) focus();
   }

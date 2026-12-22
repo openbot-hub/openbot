@@ -16,10 +16,10 @@ export function StudioComposer(props: {
   onDismissSuggestion: () => void;
   focusRequest: number;
   sendShortcut: SendShortcut;
-  busy: boolean;
+  modelLocked: boolean;
+  sending: boolean;
   disabled: boolean;
   files: StudioFileControls;
-  filesSending: boolean;
   dropping: boolean;
   voice?: AgentDockChatVoice | undefined;
   modelPicker: StudioModelPicker | undefined;
@@ -28,7 +28,7 @@ export function StudioComposer(props: {
   onSend: () => void;
 }) {
   const { t } = useText();
-  const pickerLocked = () => props.busy || (!!props.voice && props.voice.phase !== "idle");
+  const pickerLocked = () => props.modelLocked || (!!props.voice && props.voice.phase !== "idle");
   const stop = () => {
     const onStop = props.onStop;
     return onStop && { label: t("app.gameStudio.stopWork"), onStop };
@@ -55,9 +55,9 @@ export function StudioComposer(props: {
         onDismissSuggestion={props.onDismissSuggestion}
         focusRequest={props.focusRequest}
         sendShortcut={props.sendShortcut}
-        sending={props.busy || props.files.uploads.length > 0}
+        sending={props.sending || props.files.uploads.length > 0}
         hasFiles={props.files.attached.length > 0}
-        files={<StudioFileRow files={props.files} sending={props.filesSending} />}
+        files={<StudioFileRow files={props.files} sending={props.sending} />}
         disabled={props.disabled}
         onPasteFiles={async (files) => {
           props.files.onAdd(files);

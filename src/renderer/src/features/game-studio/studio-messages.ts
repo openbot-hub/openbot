@@ -13,6 +13,10 @@ interface StudioRequest {
   files: readonly AttachmentSummary[];
 }
 
+interface PendingRequest extends StudioRequest {
+  before: ReadonlySet<string>;
+}
+
 export type StudioMessagesPort = Pick<
   StudioProjectPort,
   "read" | "markRead" | "send" | "stop" | "subscribe" | "prompt" | "approval" | "suggestion"
@@ -23,7 +27,7 @@ export function createStudioMessages(id: string, port: StudioMessagesPort, onlin
   const [page, setPage] = createSignal<ConversationPage>();
   const [failed, setFailed] = createSignal(false);
   const [loadingOlder, setLoadingOlder] = createSignal(false);
-  const [pending, setPending] = createSignal<StudioRequest>();
+  const [pending, setPending] = createSignal<PendingRequest>();
   const [sending, setSending] = createSignal(false);
   const [stopping, setStopping] = createSignal(false);
   const messages = createMemo(() => toAgentMessages(page()?.messages ?? [], id));
@@ -34,7 +38,12 @@ export function createStudioMessages(id: string, port: StudioMessagesPort, onlin
         message.author === "agent" && message.kind !== "error" && !!message.turnId && message.turnId !== activeTurn(),
     ),
   );
-  const queued = () => !activeTurn() && page()?.messages.at(-1)?.delivery?.status === "queued";
+  const waiting = createMemo(() =>
+    (page()?.messages ?? []).filter(
+      (message) => message.author === "user" && !message.routine && message.delivery?.status === "queued",
+    ),
+  );
+  const queued = () => !activeTurn() && waiting().length > 0;
   const working = () => sending() || stopping() || !!activeTurn() || queued();
   const thread = () => page()?.threadId ?? null;
   const prompt = createMemo(() => {
@@ -181,10 +190,10 @@ export function createStudioMessages(id: string, port: StudioMessagesPort, onlin
   }
 
   async function send(text: string, files: readonly AttachmentSummary[] = []) {
-    if ((!text.trim() && !files.length) || disposed || !online() || working() || !page()) return false;
+    if ((!text.trim() && !files.length) || disposed || !online() || sending() || !page()) return false;
     const fileIds = files.map((file) => file.id);
     const operation = retry?.text === text && sameFiles(retry.fileIds, fileIds) ? retry.operation : crypto.randomUUID();
-    setPending({ text, files });
+    setPending({ text, files, before: new Set(page()?.messages.map((message) => message.id)) });
     setSending(true);
     try {
       await port.send(id, text, fileIds, operation);
@@ -215,18 +224,14 @@ export function createStudioMessages(id: string, port: StudioMessagesPort, onlin
       if (!disposed) setStopping(false);
     }
   }
-  const held = createMemo<StudioRequest | undefined>(() => {
-    const message = queued() ? page()?.messages.at(-1) : undefined;
-    return message && { text: message.text, files: message.attachments ?? [] };
-  });
-  const unsaved = createMemo(() => {
-    const request = pending() ?? held();
-    const last = messages().at(-1);
-    const saved =
-      last?.author === "you" &&
-      last.body.trim() === request?.text.trim() &&
-      (last.attachments?.length ?? 0) === request.files.length;
-    return saved ? undefined : request;
+  const unsaved = createMemo<StudioRequest[]>(() => {
+    const requests = waiting().map((message) => ({ text: message.text, files: message.attachments ?? [] }));
+    const request = pending();
+    const saved = page()?.messages.some(
+      (message) =>
+        message.author === "user" && !request?.before.has(message.id) && message.text.trim() === request?.text.trim(),
+    );
+    return request && !saved ? [...requests, request] : requests;
   });
   return {
     page,

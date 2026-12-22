@@ -114,6 +114,7 @@ export const messages = {
   "app.gameStudio.gameName": "Nama game",
   "app.gameStudio.deleteWarning": "Ini menghapus game, chat, dan semua versinya. Tindakan ini tidak dapat diurungkan.",
   "app.gameStudio.change": "Apa yang ingin Anda ubah?",
+  "app.gameStudio.addMore": "Tambah ide lain…",
   "app.gameStudio.stopWork": "Hentikan pekerjaan",
   "app.gameStudio.experimental": "Eksperimental",
   "app.gameStudio.question": "Game apa yang ingin Anda buat?",

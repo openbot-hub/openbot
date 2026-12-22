@@ -6,11 +6,12 @@
 - Select **Play** to open your game in its own window. There it can fill the whole screen or sit on a second screen while you use OpenBot. Select **Play here** to play next to the chat instead. In the browser, the game plays next to the chat, and a button lets it fill the page. You can play while App Studio works. When a change is ready, select **Play new version**: the open window shows it at once.
 - Not sure what to write? The input box shows an idea in grey text. Press **Tab** or select the **Tab** button to use it. After a change, the idea fits your game.
 - Not sure what to change? Select an idea above the input box, such as **Add another level**. App Studio starts on it at once.
+- You can write, speak or add files while App Studio works. It adds your message to the work and keeps what it already made. To stop the work, leave the input box empty and select the stop button.
 - The chat shows what App Studio does: it makes your game, works on a change or tries it out.
 - If something goes wrong, App Studio says what happened in plain words and shows one button. If a change does not work, you can still play the version before it. Select **Fix it** and App Studio repairs the game.
 - If the internet connection stops while OpenBot gets the game engine, the download continues from the same place when you are online again.
 - If your AI plan reaches its limit, the chat shows when it resets and what you can do. Your message stays in the chat.
-- If the work stopped before your game was ready, select **Keep making my game**.
+- If the work stopped before it was done, select **Keep making my game**.
 - OpenBot plays its sound when your game is ready, so you can do something else while you wait.
 - Select **⋯**, then **History** to see saved versions of your game next to it. Each version shows what you asked for. Select an earlier version to play it at full size, then select **Go back to version** to keep it. The version you left stays in History. Select **Undo** to return to it. Update your joined server to use History there.
 - New games on your computer use the Godot game engine, so they can be 3D or 2D and run fast. OpenBot gets the engine once, when you make your first game, and shows the progress. You do not install anything. On a hosted server, App Studio makes web games.

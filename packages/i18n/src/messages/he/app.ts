@@ -120,6 +120,7 @@ export const messages = {
   "app.gameStudio.gameName": "שם המשחק",
   "app.gameStudio.deleteWarning": "המשחק, הצ׳אט וכל הגרסאות יימחקו. אי אפשר לבטל את הפעולה.",
   "app.gameStudio.change": "מה נרצה לשנות?",
+  "app.gameStudio.addMore": "אפשר להוסיף רעיונות…",
   "app.gameStudio.stopWork": "עצירת העבודה",
   "app.gameStudio.experimental": "ניסיוני",
   "app.gameStudio.question": "איזה משחק ניצור?",

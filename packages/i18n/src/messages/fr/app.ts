@@ -116,6 +116,7 @@ export const messages = {
   "app.gameStudio.deleteWarning":
     "Le jeu, sa discussion et toutes ses versions seront supprimés. Cette action est irréversible.",
   "app.gameStudio.change": "Que veux-tu changer ?",
+  "app.gameStudio.addMore": "Ajoute d’autres idées…",
   "app.gameStudio.stopWork": "Arrêter le travail",
   "app.gameStudio.experimental": "Expérimental",
   "app.gameStudio.question": "Quel jeu veux-tu créer ?",

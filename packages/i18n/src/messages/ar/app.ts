@@ -126,6 +126,7 @@ export const messages = {
   "app.gameStudio.gameName": "اسم اللعبة",
   "app.gameStudio.deleteWarning": "سيؤدي هذا إلى حذف اللعبة ومحادثتها وكل إصداراتها. لا يمكنك التراجع عن ذلك.",
   "app.gameStudio.change": "ما الذي تريد تغييره؟",
+  "app.gameStudio.addMore": "أضف المزيد من الأفكار…",
   "app.gameStudio.stopWork": "إيقاف العمل",
   "app.gameStudio.experimental": "تجريبي",
   "app.gameStudio.question": "ما اللعبة التي تريد صنعها؟",

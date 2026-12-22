@@ -257,10 +257,10 @@ export function GameStudio(props: {
           onDismissSuggestion={() => setExampleHidden(true)}
           focusRequest={props.focusRequest}
           sendShortcut={props.sendShortcut}
-          busy={busy()}
+          modelLocked={busy()}
+          sending={busy()}
           disabled={props.sending}
           files={props.files}
-          filesSending={props.sending}
           dropping={drop.dropping()}
           voice={props.voice}
           modelPicker={props.modelPicker}

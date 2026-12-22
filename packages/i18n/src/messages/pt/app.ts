@@ -115,6 +115,7 @@ export const messages = {
   "app.gameStudio.gameName": "Nome do jogo",
   "app.gameStudio.deleteWarning": "Isso exclui o jogo, o chat e todas as versões. Não é possível desfazer.",
   "app.gameStudio.change": "O que você quer mudar?",
+  "app.gameStudio.addMore": "Adicione mais ideias…",
   "app.gameStudio.stopWork": "Parar o trabalho",
   "app.gameStudio.experimental": "Experimental",
   "app.gameStudio.question": "Que jogo você quer criar?",

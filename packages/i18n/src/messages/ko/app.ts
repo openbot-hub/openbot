@@ -111,6 +111,7 @@ export const messages = {
   "app.gameStudio.gameName": "게임 이름",
   "app.gameStudio.deleteWarning": "게임, 채팅, 모든 버전이 삭제돼요. 되돌릴 수 없어요.",
   "app.gameStudio.change": "무엇을 바꾸고 싶나요?",
+  "app.gameStudio.addMore": "아이디어 더하기…",
   "app.gameStudio.stopWork": "작업 중지",
   "app.gameStudio.experimental": "실험적 기능",
   "app.gameStudio.question": "어떤 게임을 만들고 싶나요?",

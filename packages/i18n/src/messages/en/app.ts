@@ -115,6 +115,7 @@ export const messages = defineMessages("app", {
   "app.gameStudio.gameName": "Game name",
   "app.gameStudio.deleteWarning": "This deletes the game, its chat and all its versions. You cannot undo this.",
   "app.gameStudio.change": "What would you like to change?",
+  "app.gameStudio.addMore": "Add more ideas…",
   "app.gameStudio.stopWork": "Stop work",
   "app.gameStudio.experimental": "Experimental",
   "app.gameStudio.question": "What game do you want to make?",
