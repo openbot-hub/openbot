@@ -71,6 +71,40 @@ function planQuestion(sessionId: string, toolCallId: string) {
   };
 }
 
+const MANY_CHOICES = ["Red", "Green", "Blue", "Green", "Black", "White"];
+
+function manyChoices(sessionId: string, toolCallId: string) {
+  return {
+    sessionId,
+    toolCall: {
+      toolCallId,
+      title: "Colors: Which color do you want?",
+      kind: "other",
+      status: "pending",
+      rawInput: { question: "Which color do you want?", options: MANY_CHOICES },
+    },
+    options: MANY_CHOICES.map((name, index) => ({ optionId: `option_${index}`, name, kind: "allow_once" })),
+  };
+}
+
+function unnamedChoices(sessionId: string, toolCallId: string) {
+  return {
+    sessionId,
+    toolCall: { toolCallId, title: "Read a file", kind: "read", status: "pending", rawInput: { path: "notes.md" } },
+    options: [
+      { optionId: "once", kind: "allow_once", name: "Allow" },
+      { optionId: "session", kind: "allow_once", name: "Allow for this session" },
+    ],
+  };
+}
+
+function requestFor(mode: string, sessionId: string, toolCallId: string) {
+  if (mode === "permission") return toolPermission(sessionId, toolCallId);
+  if (mode === "many choices") return manyChoices(sessionId, toolCallId);
+  if (mode === "no question") return unnamedChoices(sessionId, toolCallId);
+  return planQuestion(sessionId, toolCallId);
+}
+
 function toolPermission(sessionId: string, toolCallId: string) {
   return {
     sessionId,
@@ -97,11 +131,7 @@ serveFakeAcpAgent({
     checks += 1;
     const toolCallId = `question-check-${checks}`;
     const requestId = `question-${checks}`;
-    const answer = peer.ask(
-      "session/request_permission",
-      mode === "permission" ? toolPermission(sessionId, toolCallId) : planQuestion(sessionId, toolCallId),
-      requestId,
-    );
+    const answer = peer.ask("session/request_permission", requestFor(mode, sessionId, toolCallId), requestId);
     logEntry({ event: "asked", text: mode, sessionId });
     if (mode === "provider cancel") {
       await waitForFlag(mode);

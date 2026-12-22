@@ -19,7 +19,16 @@ import { installFakeAgent, readJsonl, startThread, stopClients, xorCipher } from
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-permission-question-e2e");
 const WAIT_MS = 15_000;
 
-type Mode = "pick first" | "pick cancel" | "dismiss" | "typed answer" | "provider cancel" | "permission";
+type Mode =
+  | "pick first"
+  | "pick cancel"
+  | "dismiss"
+  | "typed answer"
+  | "typed choice"
+  | "provider cancel"
+  | "permission"
+  | "many choices"
+  | "no question";
 
 interface LogEntry {
   event: string;
@@ -32,6 +41,7 @@ interface Case {
   header: string | null;
   question: string | null;
   labels: string[];
+  detail: string | null;
   aborted: boolean;
   abortReason: string | null;
   agentOutcome: string | undefined;
@@ -97,7 +107,9 @@ function answerOf(mode: Mode): DynamicRecord {
   if (mode === "pick first") return { answers: { "question-0": { answers: ["Yes, auto-accept edits"] } } };
   if (mode === "pick cancel") return { answers: { "question-0": { answers: ["Cancel"] } } };
   if (mode === "typed answer") return { answers: { "question-0": { answers: ["Make it shorter first"] } } };
-  if (mode === "permission") return { decision: "decline" };
+  if (mode === "typed choice") return { answers: { "question-0": { answers: [" cancel "] } } };
+  if (mode === "many choices") return { answers: { "question-0": { answers: ["White"] } } };
+  if (mode === "permission" || mode === "no question") return { decision: "decline" };
   return { answers: {} };
 }
 
@@ -127,6 +139,7 @@ async function runCase(client: AgentClient, thread: string, flags: string, log: 
     header: request.method === "item/tool/requestUserInput" ? (question?.header ?? null) : null,
     question: request.method === "item/tool/requestUserInput" ? (question?.question ?? null) : null,
     labels: question?.options?.map((option) => option.label) ?? [],
+    detail: request.method === "item/tool/requestUserInput" ? (question?.detail ?? null) : null,
     aborted: request.signal?.aborted === true,
     abortReason,
     agentOutcome: entries.find((entry) => entry.event === "outcome" && entry.text === mode)?.outcome,
@@ -189,6 +202,26 @@ try {
   const typed = await runCase(client, thread, flags, log, "typed answer");
   assert.equal(typed.agentOutcome, "cancelled", "A typed answer that is no option must not select an option.");
   report.cases["typed answer"] = typed;
+
+  const typedChoice = await runCase(client, thread, flags, log, "typed choice");
+  assert.equal(typedChoice.agentOutcome, "option_1", "A typed answer that names a choice must select it.");
+  report.cases["typed choice"] = typedChoice;
+
+  const many = await runCase(client, thread, flags, log, "many choices");
+  assert.equal(many.method, "item/tool/requestUserInput");
+  assert.deepEqual(many.labels, ["Red", "Green", "Blue", "Green (4)", "Black"]);
+  assert.ok(many.detail?.includes("White"), "A choice past the card limit must be named in the detail.");
+  assert.equal(many.agentOutcome, "option_5", "A typed choice past the card limit must select it.");
+  report.cases["many choices"] = many;
+
+  const noQuestion = await runCase(client, thread, flags, log, "no question");
+  assert.equal(
+    noQuestion.method,
+    "item/permissions/requestApproval",
+    "A request with no question keeps the approval card.",
+  );
+  assert.equal(noQuestion.agentOutcome, "cancelled");
+  report.cases["no question"] = noQuestion;
 
   const providerCancel = await runCase(client, thread, flags, log, "provider cancel");
   assert.equal(providerCancel.abortReason, PROVIDER_STOPPED_WAITING, "A cancelled request must close its card.");

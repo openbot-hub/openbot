@@ -1,13 +1,14 @@
 import type { PermissionOption, RequestPermissionRequest } from "@agentclientprotocol/sdk";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import { getArray, getRecord, getString } from "./protocol";
 
 const PERMISSION_QUESTION_ID = "question-0";
 const TOOL_KINDS_WITH_EFFECTS = new Set(["execute", "edit", "delete", "move"]);
 
 export interface AcpPermissionQuestion {
-  readonly question: DynamicRecord | null;
+  readonly question: DynamicRecord;
   optionId(result: unknown): string | null;
 }
 
@@ -18,35 +19,55 @@ export function acpPermissionQuestion(
 ): AcpPermissionQuestion | null {
   if (options.length < 2 || options.some((option) => option.kind !== "allow_once")) return null;
   if (TOOL_KINDS_WITH_EFFECTS.has(toolKind ?? "")) return null;
+  const asked = getString(toolCall.rawInput, "question")?.trim();
+  if (!asked) return null;
   const labels = getArray(toolCall.rawInput, "options");
-  const choices = options.map((option, index) => choiceOf(option, labels[index]));
-  const optionIds = new Map(choices.map((choice, index) => [choice.label, options[index]?.optionId ?? ""]));
-  const optionId = (result: unknown) => {
-    const answer = getArray(getRecord(getRecord(result, "answers"), PERMISSION_QUESTION_ID), "answers").find(isString);
-    return (answer && optionIds.get(answer)) || null;
-  };
-  if (optionIds.size !== options.length) return { question: null, optionId };
+  const choices = uniqueLabels(options.map((option, index) => choiceOf(option, labels[index])));
+  const optionIds = new Map(choices.map((choice, index) => [comparable(choice.label), options[index]?.optionId ?? ""]));
   const title = toolCall.title?.trim() ?? "";
-  const asked = getString(toolCall.rawInput, "question")?.trim() || title;
-  const header = asked !== title && title.endsWith(`: ${asked}`) ? title.slice(0, -(asked.length + 2)).trim() : "";
+  const header = title.endsWith(`: ${asked}`) ? title.slice(0, -(asked.length + 2)).trim() : "";
+  const hidden = choices.slice(INPUT_LIMITS.promptOptions).map((choice) => choice.label);
+  const detail =
+    hidden.length > 0 ? sourceText("status.agent.elicitationMoreOptions", { options: hidden.join(", ") }) : "";
   return {
     question: {
       id: PERMISSION_QUESTION_ID,
       ...(header ? { header: header.slice(0, INPUT_LIMITS.promptHeader) } : {}),
-      ...(asked ? { question: bounded(asked, INPUT_LIMITS.promptQuestion) } : {}),
+      question: bounded(asked, INPUT_LIMITS.promptQuestion),
+      ...(detail ? { detail: bounded(detail, INPUT_LIMITS.promptQuestion) } : {}),
       isSecret: false,
-      options: choices,
+      options: choices.slice(0, INPUT_LIMITS.promptOptions),
     },
-    optionId,
+    optionId: (result) => {
+      const answer = getArray(getRecord(getRecord(result, "answers"), PERMISSION_QUESTION_ID), "answers").find(
+        isString,
+      );
+      return (answer && optionIds.get(comparable(answer))) || null;
+    },
   };
 }
 
 function choiceOf(option: PermissionOption, label: unknown): { label: string; description: string } {
-  const named = isString(label) && option.name.startsWith(`${label}: `);
+  const named = isString(label) && label.trim() !== "" && option.name.startsWith(`${label}: `);
   return {
-    label: bounded(named ? label : option.name, INPUT_LIMITS.promptOptionLabel),
+    label: bounded((named ? label : option.name).trim() || option.optionId, INPUT_LIMITS.promptOptionLabel),
     description: named ? bounded(option.name.slice(label.length + 2), INPUT_LIMITS.promptOptionDescription) : "",
   };
+}
+
+function uniqueLabels<T extends { label: string }>(choices: readonly T[]): T[] {
+  const seen = new Set<string>();
+  return choices.map((choice, index) => {
+    const label = seen.has(comparable(choice.label))
+      ? bounded(`${choice.label} (${index + 1})`, INPUT_LIMITS.promptOptionLabel)
+      : choice.label;
+    seen.add(comparable(label));
+    return { ...choice, label };
+  });
+}
+
+function comparable(text: string): string {
+  return text.trim().toLowerCase();
 }
 
 function bounded(text: string, limit: number): string {
