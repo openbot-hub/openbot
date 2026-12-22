@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 
-const pageCount = 4;
+const pageCount = 5;
 const project = resolve(import.meta.dirname, "..");
 const output = join(project, ".openbot-build/meet-slow-page");
 const electron = join(project, "node_modules/.bin/electron");
@@ -14,7 +14,7 @@ function run(command: string, args: string[]) {
     const child = spawn(command, args, {
       stdio: ["ignore", "ignore", "inherit"],
       env: withoutElectronRuntimeFlags(process.env),
-      timeout: 100000,
+      timeout: 180000,
     });
     child.once("error", fail);
     child.once("exit", done);

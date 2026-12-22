@@ -71,6 +71,16 @@ const pages: MeetPage[] = [
     minimumMs: 0,
     maximumMs: 20000,
   },
+  {
+    name: "page that loads for 130 seconds",
+    startPageMs: 0,
+    loadMs: 130000,
+    formMs: 1000,
+    confirmMs: 1000,
+    outcome: "status.agent.meetStepAdmit",
+    minimumMs: 130000,
+    maximumMs: 150000,
+  },
 ];
 const outcomes: SourceKey[] = [
   "status.agent.meetStepAdmit",

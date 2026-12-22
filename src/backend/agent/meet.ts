@@ -674,7 +674,7 @@ export class AgentMeet {
           step = "load";
           yield* progress(sourceText("status.agent.meetStepOpen"));
           yield* browser.loadUrl(tab.id, url.href, "ready");
-          yield* waitForLoading(page, pageLoadMs).pipe(Effect.ignore);
+          yield* waitForLoading(page, pageLoadMs, () => true).pipe(Effect.ignore);
           step = "form";
           yield* Effect.gen(function* () {
             yield* evaluate(page, path, "openbotListener.resume()");
