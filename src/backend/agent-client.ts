@@ -182,6 +182,13 @@ export class RetryableSessionSetupError extends RequestError {
   }
 }
 
+export class SessionModelsNotLoadedError extends Error {
+  constructor(providerName: string) {
+    super(sourceText("error.provider.acpModelsNotLoaded", { provider: providerName }));
+    this.name = "SessionModelsNotLoadedError";
+  }
+}
+
 export class ProviderSettingsConflictError extends Error {
   constructor(readonly providerName: string) {
     super(sourceText("error.provider.acpSettingsConflict", { provider: providerName }));

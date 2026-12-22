@@ -25,6 +25,7 @@ import {
   ProviderStoppedError,
   ProviderTurnActiveError,
   RetryableSessionSetupError,
+  SessionModelsNotLoadedError,
 } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
@@ -1630,13 +1631,14 @@ export class DrainScheduler {
             );
             return;
           }
+          const modelsNotLoaded = error instanceof SessionModelsNotLoadedError;
           if (
-            (error instanceof TimeoutError || sessionOpenTimedOut) &&
+            (error instanceof TimeoutError || sessionOpenTimedOut || modelsNotLoaded) &&
             !channelDelivery &&
             !messagingDelivery &&
             this.#hooks.mayFailOver(delivery.recipientAgentId)
           ) {
-            const timeout = error instanceof Error ? error.message : String(error);
+            const reason = error instanceof Error ? error.message : String(error);
             this.#usageLimits.failed(
               delivery.recipientAgentId,
               requestedModel,
@@ -1644,16 +1646,21 @@ export class DrainScheduler {
               false,
               false,
               false,
-              timeout,
+              reason,
               false,
               false,
               requestedRun,
             );
-            logger.warn("The provider did not answer before the turn. The agent moves to its backup model.", {
-              agentId: delivery.recipientAgentId,
-              model: requestedModel,
-              reason: this.#hooks.redactMcp(timeout),
-            });
+            logger.warn(
+              modelsNotLoaded
+                ? "The session did not load its models after a retry. The agent moves to its backup model."
+                : "The provider did not answer before the turn. The agent moves to its backup model.",
+              {
+                agentId: delivery.recipientAgentId,
+                model: requestedModel,
+                reason: this.#hooks.redactMcp(reason),
+              },
+            );
             for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
             this.#mailboxSync.emitQueue(delivery.recipientAgentId);
             if (!this.#hooks.followUsageLimit(delivery.recipientAgentId))

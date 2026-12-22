@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { type AcpHandler, type AcpParams, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 if (process.argv.includes("--version")) {
@@ -9,6 +9,8 @@ if (process.argv.includes("--version")) {
 interface Control {
   models: string[];
   refuse: string[];
+  emptySessions?: number;
+  expectedText?: string;
 }
 
 const NAMES: Readonly<Record<string, string>> = {
@@ -51,7 +53,15 @@ async function listOpenBotTools(sessionId: string): Promise<void> {
 
 const open = (sessionId: string, request: AcpRequest, peer: Parameters<AcpHandler>[1]) => {
   servers.set(sessionId, request.params.mcpServers ?? []);
-  const { models, refuse } = control();
+  const settings = control();
+  if (settings.emptySessions && request.params.mcpServers?.length) {
+    settings.emptySessions -= 1;
+    writeFileSync(process.env.FAKE_CONTROL ?? "", JSON.stringify(settings));
+    logEntry({ event: "empty", sessionId });
+    peer.reply(request, request.method === "session/new" ? { sessionId } : {});
+    return;
+  }
+  const { models, refuse } = settings;
   const kept = current.get(sessionId);
   const currentModelId =
     kept && models.includes(kept) && !refuse.includes(kept)
@@ -95,7 +105,13 @@ serveFakeAcpAgent({
   },
   "session/prompt": (request, peer) => {
     const sessionId = String(request.params.sessionId ?? "");
-    logEntry({ event: "prompt", sessionId, model: current.get(sessionId) ?? null });
+    const { expectedText } = control();
+    logEntry({
+      event: "prompt",
+      sessionId,
+      model: current.get(sessionId) ?? null,
+      receivedText: expectedText && request.params.prompt?.some((part) => part.text?.includes(expectedText)),
+    });
     peer.say(request.params.sessionId, "Done.");
     peer.reply(request, { stopReason: "end_turn" });
   },

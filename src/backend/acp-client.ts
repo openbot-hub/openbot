@@ -111,6 +111,7 @@ import {
   ProviderTurnActiveError,
   processStoppedTurnText,
   RetryableSessionSetupError,
+  SessionModelsNotLoadedError,
 } from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, compareReleases, isVersion, olderVersion } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
@@ -2463,11 +2464,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               listsModels = modelsFromSessionSetup(response).length > 0;
             }
             if (sessionTransport && this.#flavor.modelsLoadWithSession && !listsModels && this.#models.length > 0)
-              return yield* providerFailure(
-                new SessionModelsNotLoadedError(
-                  sourceText("error.provider.acpModelsNotLoaded", { provider: this.#label }),
-                ),
-              );
+              return yield* providerFailure(new SessionModelsNotLoadedError(this.#label));
             const openedAt = Date.now();
             const connectLimit = this.#flavor.mcpConnectLimitMs;
             let mcpSentAt = sentAt;
@@ -6526,13 +6523,6 @@ function isDynamicToolResult(value: unknown): value is DynamicToolResult {
         ((item.type === "inputText" && isString(item.text)) || (item.type === "inputImage" && isString(item.imageUrl))),
     )
   );
-}
-
-class SessionModelsNotLoadedError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "SessionModelsNotLoadedError";
-  }
 }
 
 class MissingAcpSessionError extends Error {

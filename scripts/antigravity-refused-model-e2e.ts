@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { installFakeAgent, readJsonl, writeProviderReport } from "./provider-fakes/host";
@@ -58,6 +59,7 @@ interface LogLine {
   event: string;
   modelId?: string;
   model?: string | null;
+  receivedText?: boolean;
 }
 
 interface Sent {
@@ -113,6 +115,12 @@ const report: {
   duringSecondHold?: Sent;
   afterReturn?: Sent;
   promptModels?: (string | null)[];
+  emptyListOnce?: Sent;
+  emptyListWithoutBackup?: Sent;
+  emptyListAskFirst?: Sent;
+  emptyListWithBackup?: Sent;
+  duringRecovery?: Sent;
+  afterRecovery?: Sent;
   error?: string;
 } = { passed: false };
 
@@ -240,6 +248,55 @@ try {
     .map((line) => line.model ?? null);
   assert.equal(report.promptModels.at(-1), MODEL, "Gemini ran the last turn on Neon.");
   assert.ok(report.promptModels.includes(FALLBACK), "Gemini ran a turn on Hydrogen while Neon was refused.");
+
+  const emptySessions = async (count: number, text: string) => {
+    await restartGemini();
+    const before = (await readJsonl<LogLine>(logPath)).length;
+    writeFileSync(
+      controlPath,
+      JSON.stringify({ models: MODELS, refuse: [], emptySessions: count, expectedText: text }),
+    );
+    const result = await send(agent.id, text);
+    const log = (await readJsonl<LogLine>(logPath)).slice(before);
+    assert.equal(log.filter((line) => line.event === "empty").length, count);
+    assert.deepEqual(
+      log.filter((line) => line.event === "prompt").map((line) => [line.model, line.receivedText]),
+      result.status === "completed" ? [[result.modelAfter, true]] : [],
+      "Only the model that answers gets the message.",
+    );
+    return result;
+  };
+  report.emptyListWithoutBackup = await emptySessions(2, "Two empty lists without a backup.");
+  assert.deepEqual(report.emptyListWithoutBackup, {
+    status: "failed",
+    error: sourceText("error.provider.acpModelsNotLoaded", { provider: "Gemini" }),
+    modelAfter: MODEL,
+  });
+  const setBackup = (automatic: boolean) =>
+    runCauseEffect(
+      agents.updateAgent({
+        agentId: agent.id,
+        backupModels: { automatic, order: [{ provider: "antigravity", model: FALLBACK }] },
+      }),
+    );
+  await setBackup(false);
+  report.emptyListAskFirst = await emptySessions(2, "Two empty lists with Ask first.");
+  assert.deepEqual(report.emptyListAskFirst, report.emptyListWithoutBackup);
+  await setBackup(true);
+  report.emptyListOnce = await emptySessions(1, "One empty list.");
+  assert.equal(report.emptyListOnce.status, "completed");
+  assert.equal(report.emptyListOnce.modelAfter, MODEL);
+  report.emptyListWithBackup = await emptySessions(2, "Two empty lists with a backup.");
+  assert.deepEqual(report.emptyListWithBackup, { status: "completed", error: null, modelAfter: FALLBACK });
+  assert.equal(store.get(agent.id)?.usageLimitReturn?.cause, "provider-error");
+  advanceClock(9 * 60_000);
+  report.duringRecovery = await send(agent.id, "Nine minutes after two empty lists.");
+  assert.equal(report.duringRecovery.modelAfter, FALLBACK);
+  assert.equal(report.duringRecovery.status, "completed");
+  advanceClock(60_000);
+  await waitFor("the original model after ten minutes", async () => modelOf(agent.id) === MODEL);
+  report.afterRecovery = await send(agent.id, "Ten minutes after two empty lists.");
+  assert.deepEqual(report.afterRecovery, { status: "completed", error: null, modelAfter: MODEL });
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
