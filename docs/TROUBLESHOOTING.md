@@ -241,7 +241,14 @@ Facebook cannot give your account access through that sign-in app. A new passwor
 reinstallation of OpenBot will not change the app status. Check the
 [Meta Ads issue](https://github.com/openbot-hub/openbot/issues/13492) for updates.
 
-If your organization has its own approved Meta app, ask its administrator to check the
+If your organization has its own approved Meta app, you can sign in with it:
+
+1. In Marketplace, Apps, choose **Add custom** and save `https://mcp.facebook.com/ads`. Cancel the
+   sign-in that opens. The server is then on the Meta Ads page.
+2. On that page, choose **Edit**. Copy the callback URL into the redirect addresses of your Meta app.
+3. In **Sign-in app**, enter the client ID and choose **Save app**. Go back and sign in again.
+
+Your administrator can check the
 [sign-in app and callback address](architecture/integrations.md#add-an-application).
 Do not post a sign-in link, code or access token in the issue.
 

@@ -37,6 +37,12 @@ export interface McpServerConfig {
   headers: McpKeyValue[];
 }
 
+const MCP_CREDENTIAL_HEADER = /auth|key|token|secret/i;
+
+export function hasMcpCredentialHeader(config: McpServerConfig): boolean {
+  return config.headers.some(({ key, value }) => MCP_CREDENTIAL_HEADER.test(key) && value.trim().length > 0);
+}
+
 export interface McpTestResult {
   toolCount: number;
   error: string | null;

@@ -62,6 +62,7 @@ export interface MarketplaceAppAccount {
   signInNeeded: boolean;
   signedIn: boolean;
   renamable: boolean;
+  ownSignIn?: boolean | undefined;
 }
 
 export interface MarketplaceAppConnection {
@@ -199,6 +200,7 @@ export interface MarketplaceModel {
 
   apps: () => readonly MarketplaceApp[];
   canConnectApps: () => boolean;
+  canEditSignInApps?: (() => boolean) | undefined;
   appsBlocked?: (() => MarketplaceAppsBlock | undefined) | undefined;
   appBusy: (id: string) => boolean;
   connectApp: (app: Extract<MarketplaceApp, { kind: "plugin" }>) => Promise<boolean>;

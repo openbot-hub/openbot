@@ -26,6 +26,7 @@ import {
   assignedSkillCount,
   DEFAULT_MCP_SERVER_ACCESS,
   githubSkillDetail,
+  hasMcpCredentialHeader,
   isGithubSkillId,
   isOtherGithubCommit,
   isRemovableSkill,
@@ -39,6 +40,7 @@ import {
   mcpAccountUrl,
   sameSignInAddress,
   withOwnMcpAccount,
+  withoutMcpAccountFragment,
 } from "@openbot/contracts/mcp-accounts";
 import { type McpConnectFlow, mcpFlowFields, savedKeyFlow } from "@openbot/contracts/mcp-connect-flows";
 import { createPluginShareUrl } from "@openbot/contracts/plugin-links";
@@ -227,6 +229,7 @@ const MAC_AUTOMATION_APP_NAME = {
 } as const satisfies Record<MacAutomationTarget, string>;
 
 const SIGN_IN_RELAY_POLL_MS = 1_000;
+const OWN_SIGN_IN_FLOW = "own-sign-in";
 const GITHUB_READ_KEPT_MS = 5 * 60_000;
 
 export interface MarketplaceSignInRelayState {
@@ -253,6 +256,12 @@ export function createMarketplaceController(
   const hostServerId = createMemo(() => props.hostServerId);
   const libraryAllowed = createMemo(() => props.skillLibrary === true);
   const mcpSignInRequest = createMemo(() => props.mcpSignInRequest ?? null);
+  const [savedServerSignIn, setSavedServerSignIn] = createSignal<string | null>(null);
+  const pendingMcpSignIn = () => savedServerSignIn() ?? mcpSignInRequest();
+  const endMcpSignInRequest = () => {
+    if (untrack(savedServerSignIn) === null) untrack(() => props.onMcpSignInRequestHandled)?.();
+    else setSavedServerSignIn(null);
+  };
 
   const [error, setErrorText] = createSignal<string | null>(null);
   const [errorCode, setErrorCode] = createSignal<string | null>(null);
@@ -901,21 +910,34 @@ export function createMarketplaceController(
   const accountRenamable = (app: MarketplacePluginApp, row: McpServerConfig) =>
     mcpAccountFragment(row.url) !== null ||
     (app.server.transport === "http" && sameSignInAddress(row.url, app.server.url));
+  const signsInWithoutKey = (app: MarketplacePluginApp, row: McpServerConfig) => {
+    const flows = app.server.auth ?? [];
+    return (
+      flows.length > 0 &&
+      flows.every((flow) => flow.kind === "key") &&
+      app.server.transport === "http" &&
+      row.transport === "http" &&
+      !hasMcpCredentialHeader(row) &&
+      sameSignInAddress(withoutMcpAccountFragment(row.url), app.server.url)
+    );
+  };
   function appConnection(app: MarketplacePluginApp): MarketplaceAppConnection {
     const rows = heldApps(app);
+    const listed = rows.find((row) => !signsInWithoutKey(app, row));
     const accounts = rows.map((row) => ({
       id: row.id,
       name: accountName(app, row),
       signInNeeded: signIns()[row.id]?.needsSignIn === true,
       signedIn: signIns()[row.id]?.signedIn ?? true,
       renamable: accountRenamable(app, row),
+      ownSignIn: signsInWithoutKey(app, row),
     }));
     return {
       held: accounts.length > 0,
       signInNeeded: accounts.some((account) => account.signInNeeded),
       accounts,
       multipleAccounts: accounts.length > 0 && accountsOffered(app),
-      keySaved: rows[0] !== undefined && savedKeyFlow(app.server.auth, rows[0]) !== null,
+      keySaved: listed !== undefined && savedKeyFlow(app.server.auth, listed) !== null,
       paused: rows.length > 0 && rows.every((row) => !row.enabled),
     };
   }
@@ -1129,8 +1151,8 @@ export function createMarketplaceController(
     row: McpServerConfig = config,
     steps?: readonly string[],
   ): Promise<McpServerConfig | null> {
-    const here = flowsHere(app);
-    const saved = savedKeyFlow(here, row);
+    const here = row.id === "" ? flowsHere(app) : accountFlows(app, row);
+    const saved = here[0]?.id === OWN_SIGN_IN_FLOW ? null : savedKeyFlow(here, row);
     const [first, ...rest] = saved ? [saved, ...here.filter((flow) => flow !== saved)] : here;
     if (!first) return startedApp(app, config);
     return new Promise((resolve) => {
@@ -1343,8 +1365,11 @@ export function createMarketplaceController(
       if (!props.pluginServerId || (props.pluginHostName && !signInRelay())) return undefined;
       return mcpSignIn;
     },
-    signInRequest: mcpSignInRequest,
-    endSignInRequest: () => props.onMcpSignInRequestHandled?.(),
+    signInRequest: pendingMcpSignIn,
+    endSignInRequest: endMcpSignInRequest,
+    requestSignIn: (id) => {
+      setSavedServerSignIn(id);
+    },
   };
 
   const mcpSignIn: McpServerSignIn = {
@@ -1445,6 +1470,12 @@ export function createMarketplaceController(
     const flows = app.server.auth ?? [];
     if (!props.pluginHostName) return flows;
     return flows.filter((flow) => flow.kind === "key" || (flow.kind === "link" && Boolean(signInRelay())));
+  }
+
+  function accountFlows(app: MarketplacePluginApp, row: McpServerConfig): readonly McpConnectFlow[] {
+    const flows = flowsHere(app);
+    if (!signsInWithoutKey(app, row) || (props.pluginHostName && !signInRelay())) return flows;
+    return [{ id: OWN_SIGN_IN_FLOW, kind: "link", label: t("mcp.panel.signIn") }, ...flows];
   }
 
   function canConnectHere(plugin: MarketplacePluginDetail, apps: readonly MarketplacePluginApp[]): boolean {
@@ -1975,6 +2006,7 @@ export function createMarketplaceController(
 
     apps,
     canConnectApps: () => Boolean(props.pluginServerId),
+    canEditSignInApps: () => mcpTools.signIn()?.app !== undefined,
     appsBlocked: () => props.pluginsBlocked,
     appBusy: (id) => Boolean(busy[`app:${id}`]) || connector(id)?.busy() === true,
     connectApp: (app) => (app.id === T3_CODE_SLUG ? connectT3Code() : installPlugin(app.plugin)),
@@ -2053,6 +2085,8 @@ export function createMarketplaceController(
     openPluginUrl,
     mcpServerApp,
     signInPluginServer,
+    pendingMcpSignIn,
+    endMcpSignInRequest,
     t3Connect,
     continueT3Code,
     finishT3CodeAgents,

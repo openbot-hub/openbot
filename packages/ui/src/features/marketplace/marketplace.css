@@ -1320,6 +1320,16 @@ html:active-view-transition-type(marketplace-group) [data-marketplace-shared] .m
 }
 
 @media (max-width: 720px) {
+  .marketplace-account-row.ui-item {
+    flex-wrap: wrap;
+  }
+
+  .marketplace-account-row .ui-item-actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+    margin-inline-start: auto;
+  }
+
   .skills-marketplace {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr);

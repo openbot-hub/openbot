@@ -5,6 +5,7 @@ import {
   isMcpKeyOnly,
   isMcpSignInCancelled,
   isMcpSignInOnHost,
+  isMcpSignInRejected,
   type McpServerConfig,
   type McpSignInState,
   type McpTestResult,
@@ -24,6 +25,7 @@ export interface McpServerTools {
   signIn: () => McpServerSignIn | undefined;
   signInRequest: () => string | null;
   endSignInRequest: () => void;
+  requestSignIn: (id: string) => void;
 }
 
 export interface McpServerSignIn {
@@ -67,6 +69,7 @@ export function useMcpRuns(tools: () => McpServerTools) {
         kind: mcpFailureKind(result.error),
         ...(address ? { address } : {}),
         ...(isMcpKeyOnly(result.error) ? { keyOnly: true as const } : {}),
+        ...(isMcpSignInRejected(result.error) ? { signInRejected: true as const } : {}),
       };
     }
     return { status: "passed", toolCount: result.toolCount };

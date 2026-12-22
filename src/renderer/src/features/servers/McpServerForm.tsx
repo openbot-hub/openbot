@@ -202,9 +202,14 @@ export function McpServerForm(props: McpServerFormProps) {
       current.saving = true;
     });
     let saved: McpServerConfig | null = null;
+    let signInAfterSave = false;
     try {
-      if ((await signInAppReady()) && (!connects || (await connectBeforeSave(tested)))) {
-        saved = await props.tools.save(submitted());
+      if (await signInAppReady()) {
+        const next = connects ? await connectBeforeSave(tested) : "save";
+        if (next !== "stop") {
+          saved = await props.tools.save(submitted());
+          signInAfterSave = next === "save-then-sign-in";
+        }
       }
     } catch (error) {
       setState((current) => {
@@ -215,28 +220,32 @@ export function McpServerForm(props: McpServerFormProps) {
         current.saving = false;
       });
     }
-    if (saved) props.onClose(saved);
+    if (!saved) return;
+    if (signInAfterSave) props.tools.requestSignIn(saved.id);
+    props.onClose(saved);
   }
 
-  async function connectBeforeSave(tested: McpTestState | null): Promise<boolean> {
+  async function connectBeforeSave(tested: McpTestState | null): Promise<"save" | "save-then-sign-in" | "stop"> {
     const result = tested?.status === "passed" || tested?.status === "failed" ? tested : await testDraft();
-    if (!result) return false;
-    if (result.status === "passed") return true;
+    if (!result) return "stop";
+    if (result.status === "passed") return "save";
+    if (props.id === null && result.signInRejected) return "save";
     if (result.kind === "refused") {
       setState((current) => {
         current.error = result.error;
         if (current.draft.headers.length === 0) current.draft.headers.push({ key: "", value: "" });
       });
       requestAnimationFrame(() => headerKeyInput?.focus());
-      return false;
+      return "stop";
     }
-    if (result.kind !== "sign-in" || !runs.canSignIn(state.draft)) return true;
+    if (result.kind !== "sign-in" || !runs.canSignIn(state.draft)) return "save";
+    if (props.id === null) return "save-then-sign-in";
     const signedIn = await signInDraft();
     if (signedIn?.status === "failed")
       setState((current) => {
         current.error = signedIn.error;
       });
-    return signedIn?.status === "passed";
+    return signedIn?.status === "passed" ? "save" : "stop";
   }
 
   const holdEscape = (event: KeyboardEvent) => {

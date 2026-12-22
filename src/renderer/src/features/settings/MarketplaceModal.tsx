@@ -122,7 +122,7 @@ export function MarketplaceModal(props: MarketplaceModalProps) {
 
   createEffect(
     () => {
-      const id = props.open ? props.mcpSignInRequest : undefined;
+      const id = props.open ? controller.pendingMcpSignIn() : undefined;
       return id ? controller.mcpServerApp(id) : undefined;
     },
     (app) => {
@@ -133,9 +133,9 @@ export function MarketplaceModal(props: MarketplaceModalProps) {
         if (app) nav.go({ kind: "app", id: app });
       }
       if (app?.startsWith("custom:")) return;
-      const id = untrack(() => props.mcpSignInRequest);
+      const id = untrack(controller.pendingMcpSignIn);
       if (app && id) queueMicrotask(() => controller.signInPluginServer(id));
-      untrack(() => props.onMcpSignInRequestHandled)?.();
+      controller.endMcpSignInRequest();
     },
   );
 
