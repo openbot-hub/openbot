@@ -64,6 +64,7 @@ const HELD_HOST_ARGUMENTS = HELD_TAKEOVER
 const heldHostToolCalls: Array<{ signal: AbortSignal; answer: (result: unknown) => void }> = [];
 
 function recordHeldTool(notification: AppServerNotification): void {
+  if (!notification.method.startsWith("item/")) return;
   const params = notification.params;
   if (typeof params !== "object" || params === null || !("item" in params)) return;
   const item = params.item;

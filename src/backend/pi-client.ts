@@ -1370,6 +1370,12 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     } else if (record.type === "message_update") {
       const update = getRecord(record, "assistantMessageEvent");
       const kind = getString(update, "type");
+      if (kind === "toolcall_start") {
+        const id = getString(update, "id");
+        const tool = getString(update, "toolName");
+        if (id && tool) this.#notify("openbot/tool-preparing", thread, { item: { id, type: "dynamicToolCall", tool } });
+        return;
+      }
       if (kind !== "text_delta" && kind !== "thinking_delta") return;
       const delta = getString(update, "delta") ?? "";
       const index = isRecord(update) && typeof update.contentIndex === "number" ? update.contentIndex : 0;

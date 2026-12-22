@@ -216,6 +216,7 @@ const BLOCKED_BACKUPS_TEXT = {
   "at-limit": "error.agent.backupModelsAtLimit",
   "workspace-only": "error.agent.backupModelsWorkspaceOnly",
 } as const satisfies Record<BlockedBackups, string>;
+const PREPARING_TOOL_VISIBLE_AFTER_MS = 1_000;
 const QUIET_END_MS = 30_000;
 const QUIET_END_MAX_MS = 2 * 60_000;
 const QUIET_REPEAT_POLL_MS = 1_000;
@@ -541,6 +542,7 @@ interface RunningTurn {
   narrationOpenTools: ReadonlySet<string>;
   openTools: Set<string>;
   openMcpTools: Map<string, string>;
+  preparingTool: string | null;
   failureReports: Set<string>;
   lastEventAt: number;
   ownFailureAt: number | null;
@@ -2141,6 +2143,8 @@ export class TurnLifecycle {
       this.#compaction.isCompactionTurn(threadId, turnId)
     )
       return;
+    const running = this.#runningTurns.get(turnId);
+    if (running) running.preparingTool = null;
     this.#capacityNotices.delete(turnId);
     this.#retryNotices.delete(turnId);
     this.#itemTurns.set(itemId, turnId);
@@ -2345,6 +2349,7 @@ export class TurnLifecycle {
           narrationOpenTools: new Set(),
           openTools: new Set(),
           openMcpTools: new Map(),
+          preparingTool: null,
           failureReports: new Set(),
           lastEventAt: Date.now(),
           ownFailureAt: null,
@@ -2435,6 +2440,7 @@ export class TurnLifecycle {
         if (itemId) this.#itemTurns.set(itemId, turnId);
         if (itemId && item.failureReport === true) this.#runningTurns.get(turnId)?.failureReports.add(itemId);
         const running = this.#runningTurns.get(turnId);
+        if (running && running.preparingTool === itemId) running.preparingTool = null;
         if (running && item.type === "userMessage" && carriesHandoff(item)) running.carriedHistory = true;
         if (item.type !== "userMessage" && (notification.method !== "item/completed" || !isEmptyAnswer(item))) {
           const acted = isRepeatedWork(item);
@@ -2720,6 +2726,8 @@ export class TurnLifecycle {
         if (!threadId || !agentId || !turnId || !detail || !this.#runningTurns.has(turnId)) return;
         if (this.#conversation.loadedClientFor(threadId) !== source) return;
         const retry = isRecord(params) && isTurnRetryWait(params.retry) ? params.retry : null;
+        const running = this.#runningTurns.get(turnId);
+        if (running) running.preparingTool = null;
         this.#emitTurnProgress(
           agentId,
           this.#conversation.publicThreadId(agentId, threadId),
@@ -2728,6 +2736,17 @@ export class TurnLifecycle {
           null,
           null,
           retry,
+        );
+        return;
+      }
+      case "openbot/tool-preparing": {
+        const turnId = getString(params, "turnId");
+        const item = getRecord(params, "item");
+        const threadItem = item && toThreadItem(item);
+        if (!threadId || !agentId || !turnId || !threadItem) return;
+        if (this.#compaction.isCompactionTurn(threadId, turnId)) return;
+        yield* this.#showPreparingTool(agentId, threadId, turnId, threadItem).pipe(
+          Effect.forkIn(this.#scope, { startImmediately: true }),
         );
         return;
       }
@@ -5103,6 +5122,28 @@ export class TurnLifecycle {
     }
   });
 
+  readonly #showPreparingTool = Effect.fn("TurnLifecycle.showPreparingTool")(function* (
+    this: TurnLifecycle,
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    item: ThreadItem,
+  ) {
+    const running = this.#runningTurns.get(turnId);
+    const detail = toolProgressText(item, false);
+    if (!running || !detail || !isString(item.id)) return;
+    running.preparingTool = item.id;
+    yield* Effect.sleep(PREPARING_TOOL_VISIBLE_AFTER_MS);
+    if (this.#runningTurns.get(turnId) !== running || running.preparingTool !== item.id) return;
+    this.#emitTurnProgress(
+      agentId,
+      this.#conversation.publicThreadId(agentId, threadId),
+      turnId,
+      detail,
+      toolActivity(item, false),
+    );
+  });
+
   readonly #applyItem = Effect.fn("TurnLifecycle.applyItem")(function* (
     this: TurnLifecycle,
     agentId: string,
@@ -5525,7 +5566,8 @@ export class TurnLifecycle {
     error: string | null = null,
     retry: TurnRetryWait | null = null,
   ): void {
-    const running = (this.#runningTurns.get(turnId)?.openTools.size ?? 0) > 0;
+    const turn = this.#runningTurns.get(turnId);
+    const running = turn !== undefined && (turn.openTools.size > 0 || turn.preparingTool !== null);
     this.#hooks.emit({
       type: "turn-progress",
       agentId,

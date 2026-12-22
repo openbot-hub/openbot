@@ -3554,6 +3554,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           case "mcp_tool_use":
             this.#flushNarration(runtime);
             this.#startModelStep(runtime, "working", false);
+            this.#emitToolPreparing(runtime, block);
             break;
         }
       } else if (event.type === "content_block_delta" && isRecord(delta)) {
@@ -3917,6 +3918,17 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...(categories ? { categories } : {}),
         },
       },
+    });
+  }
+
+  #emitToolPreparing(runtime: ThreadRuntime, block: DynamicRecord): void {
+    const turn = runtime.activeTurn;
+    const id = getString(block, "id");
+    const name = getString(block, "name");
+    if (!turn || block.type !== "tool_use" || !id || !name) return;
+    this.emit("notification", {
+      method: "openbot/tool-preparing",
+      params: { threadId: runtime.id, turnId: turn.id, item: { id, type: "toolCall", name } },
     });
   }
 
