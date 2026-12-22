@@ -133,6 +133,20 @@ export class MessagingHistoryStore {
     return found.reverse();
   }
 
+  authorName(connectionId: string, platformChannelId: string, authorId: string): string | null {
+    const row = databaseRow(
+      this.#database.connection
+        .prepare(
+          `SELECT author_name FROM projection_messaging_history
+           WHERE connection_id = ? AND platform_channel_id = ? AND author_id = ?
+             AND author_name NOT IN (author_id, 'WhatsApp')
+           ORDER BY seq DESC LIMIT 1`,
+        )
+        .get(connectionId, platformChannelId, authorId),
+    );
+    return row ? requiredStringColumn(row, "author_name") : null;
+  }
+
   saveFilePath(
     connectionId: string,
     platformChannelId: string,

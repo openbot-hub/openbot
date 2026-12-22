@@ -11,6 +11,7 @@ import {
   proto,
   type WAMessage,
 } from "@openbot/whatsapp/baileys";
+import { withMentionNames } from "../messaging-mentions";
 import {
   CANCEL_TEXT,
   type InboundAction,
@@ -37,6 +38,7 @@ const CONTACT_FIELD_LIMIT = 128;
 export interface WhatsAppIdentity {
   number: string;
   lid: string | null;
+  name?: string | null;
 }
 
 export interface WhatsAppInboundContext {
@@ -125,7 +127,7 @@ export async function whatsAppInbound(
   const historyOnly = decision.type === "save" || context.historyOnly === true || age > MESSAGE_MAX_AGE_MS;
   const authorId = authorNumber ?? userOf(authorJid) ?? context.me.number;
   if (protocol) {
-    applyChange(protocol, chatJid, authorId, context.chats);
+    await applyChange(protocol, chatJid, authorId, context);
     return null;
   }
   const firstCopy = firstCopyId(message.message);
@@ -139,7 +141,7 @@ export async function whatsAppInbound(
   const shown = business ?? content;
   const contextInfo = contextOf(shown);
   const quotedId = contextInfo?.stanzaId ?? null;
-  const mentioned = (contextInfo?.mentionedJid ?? []).map((jid) => jidNormalizedUser(jid));
+  const mentioned = mentionedIn(contextInfo);
   const mentionsOfMe = await ownMentions(mentioned, context);
   const namesMe = mentionsOfMe.size > 0;
   const repliesToPost = quotedId !== null && context.isOwnPost(quotedId);
@@ -202,7 +204,7 @@ export async function whatsAppInbound(
     threadKey,
     authorId,
     authorName: name,
-    text: text || files.map((file) => file.name).join(", "),
+    text: (await historyText(text, mentioned, chatJid, context)) || files.map((file) => file.name).join(", "),
     sentAt: isoTime(message),
     ...(files.length ? { files } : {}),
   };
@@ -269,21 +271,24 @@ function savedChange(protocol: proto.Message.IProtocolMessage): boolean {
   );
 }
 
-function applyChange(
+async function applyChange(
   protocol: proto.Message.IProtocolMessage,
   chatJid: string,
   authorId: string,
-  chats: WhatsAppChatState,
-): void {
+  context: WhatsAppInboundContext,
+): Promise<void> {
   const messageId = protocol.key?.id;
   if (!messageId) return;
   if (protocol.type === proto.Message.ProtocolMessage.Type.REVOKE) {
-    chats.forgetMessage(chatJid, messageId, authorId);
+    context.chats.forgetMessage(chatJid, messageId, authorId);
     return;
   }
   const edited = normalizeMessageContent(protocol.editedMessage);
-  const text = edited ? textOf(businessMessage(edited) ?? edited) : "";
-  if (text) chats.editMessage(chatJid, messageId, authorId, text);
+  const shown = edited && (businessMessage(edited) ?? edited);
+  const text = shown ? textOf(shown) : "";
+  if (!shown || !text) return;
+  const saved = await historyText(text, mentionedIn(contextOf(shown)), chatJid, context);
+  context.chats.editMessage(chatJid, messageId, authorId, saved);
 }
 
 type BusinessMedia = Pick<proto.IMessage, "imageMessage" | "videoMessage" | "documentMessage">;
@@ -489,6 +494,40 @@ function withMentions(text: string, mentioned: string[], mentionsOfMe: ReadonlyS
     result = result.replaceAll(`@${user}`, mentionsOfMe.has(jid) ? "" : `@${user}`);
   }
   return result.replace(/\s{2,}/gu, " ").trim();
+}
+
+function mentionedIn(contextInfo: proto.IContextInfo | null): string[] {
+  return (contextInfo?.mentionedJid ?? []).map((jid) => jidNormalizedUser(jid));
+}
+
+async function historyText(
+  text: string,
+  mentioned: readonly string[],
+  chatJid: string,
+  context: WhatsAppInboundContext,
+): Promise<string> {
+  const names = new Map<string, string>();
+  for (const jid of mentioned) {
+    const user = userOf(jid);
+    if (!user || !text.includes(`@${user}`)) continue;
+    const name = await mentionedName(jid, user, chatJid, context);
+    if (name) names.set(user, name.replace(/\s+/gu, " ").trim());
+  }
+  return withMentionNames(text, names);
+}
+
+async function mentionedName(
+  jid: string,
+  user: string,
+  chatJid: string,
+  context: WhatsAppInboundContext,
+): Promise<string | null> {
+  const { me, chats, rules } = context;
+  const number = await numberOf([jid], context);
+  if (isMe(jid, me) || number === me.number) return me.name ?? null;
+  return (
+    (number && (chats.authorName(chatJid, number) ?? rules.contacts.get(number))) || chats.authorName(chatJid, user)
+  );
 }
 
 async function ownMentions(mentioned: readonly string[], context: WhatsAppInboundContext): Promise<Set<string>> {
