@@ -2080,13 +2080,16 @@ never comes. Routine runs, channel work and messages from Slack, Telegram or
 WhatsApp do not steer automatically: each starts a turn of its own. A question back (a reply that
 expects a reply) asks for no `send_message` reply, so it stays queued and its own turn's answer goes
 back. Channel and messaging work, and each answer to a request that went to two or more teammates, stay queued
-(`MailboxStore.joinsRunningTurn`), so those answers still start together. An answer to a thread (a
+(`MailboxStore.runningTurnEntry`), so those answers still start together. An answer to a thread (a
 branched chat, a side thread or a task) steers the running turn of that thread, not of the main chat
 (`AgentService.#runningTask`). A message from an agent that
 cannot steer gets no fallback reason on its row. A message from an agent also stays queued while a
 turn that only the person's messages started runs, and starts as a turn of its own after it: the tools
 that only a person's message can start check each message of the turn, and a message from an agent
 in the person's turn would make them refuse the person's own request (#11165).
+For each of these waits in a chat or a thread, the `send_message` result gives `queuedBecause`
+(`OwnTurnReason`) and a `note` that says why the message waits and what the sender can do (#35995).
+A setting, a provider or a routine run that stops every steer to the recipient is named first.
 The person can steer any queued answer into the running turn from the waiting block on desktop, the
 web and mobile; it has no other queue action. That is the person's choice, so it can take one answer
 of a group before the others.

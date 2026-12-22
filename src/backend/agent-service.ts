@@ -342,6 +342,7 @@ import {
   type AgentServerClaims,
   type McpServerOwnerHooks,
   OpenBotToolRouter,
+  type OwnTurnReason,
 } from "./agent/openbot-tool-router";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { ProfileClients } from "./agent/profile-clients";
@@ -9319,6 +9320,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     wait: boolean,
     afterSteer: Effect.Effect<void> = Effect.void,
     answersQuestion = false,
+    ownTurn: OwnTurnReason | null = null,
   ): Effect.fn.Return<AgentMessageSteer> {
     const notSteered = <Reason extends AgentMessageSteer>(reason: Reason) => afterSteer.pipe(Effect.as(reason));
     const steerTurnId = this.#turnToSteer(agent.id, task?.taskId ?? null, snapshot);
@@ -9348,6 +9350,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       return yield* notSteered("routine-run");
     }
     if (!steers) return yield* notSteered("recipient-queues");
+    if (ownTurn) return yield* notSteered(ownTurn);
     if (explain && !answersQuestion && this.#servesAgentRequest(agent.id, steerTurnId, task?.taskId ?? null)) {
       yield* this.#markSteerFallback(agent.id, deliveryId, "steer-failed");
       return yield* notSteered("recipient-queues");
@@ -9461,24 +9464,31 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #steerAgentMessage(recipientAgentId: string, deliveryId: string, wait: boolean): Effect.Effect<AgentMessageSteer> {
     const agent = this.#store.get(recipientAgentId);
-    if (!agent || !this.#mailbox.joinsRunningTurn(deliveryId)) return Effect.succeed(null);
+    const entry = this.#mailbox.runningTurnEntry(deliveryId);
+    if (!agent || entry === null) return Effect.succeed(null);
     const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
-    if (
-      taskId === null &&
-      (this.#requestedNewChats.get(recipientAgentId)?.by === "self" ||
-        this.#waitsForTeammateNewChat(recipientAgentId, deliveryId))
-    )
-      return Effect.succeed(null);
     const task = taskId === null ? null : this.#runningTask(recipientAgentId, taskId);
     const snapshot = taskId === null ? this.#conversation.snapshotToUpdate(recipientAgentId) : task?.snapshot;
     if (!snapshot) return Effect.succeed(null);
+    const ownTurn =
+      entry === "joins" ? this.#ownTurnReason(recipientAgentId, snapshot.activeTurnId, taskId, deliveryId) : entry;
+    return this.#steerWhenBusy(agent, task, snapshot, deliveryId, false, wait, Effect.void, false, ownTurn);
+  }
+
+  #ownTurnReason(
+    agentId: string,
+    turnId: string | null,
+    taskId: string | null,
+    deliveryId: string,
+  ): OwnTurnReason | null {
+    if (turnId === null) return null;
     if (
-      snapshot.activeTurnId &&
-      (this.#personTurn(recipientAgentId, snapshot.activeTurnId, taskId) ||
-        this.#noticeWaitsForQuietTurn(recipientAgentId, snapshot.activeTurnId, taskId, deliveryId))
+      taskId === null &&
+      (this.#requestedNewChats.get(agentId)?.by === "self" || this.#waitsForTeammateNewChat(agentId, deliveryId))
     )
-      return Effect.succeed(null);
-    return this.#steerWhenBusy(agent, task, snapshot, deliveryId, false, wait);
+      return "new-chat";
+    if (this.#personTurn(agentId, turnId, taskId)) return "person-turn";
+    return this.#noticeWaitsForQuietTurn(agentId, turnId, taskId, deliveryId) ? "quiet-turn" : null;
   }
 
   #turnDeliveries(agentId: string, turnId: string, taskId: string | null) {
