@@ -34,6 +34,7 @@ export interface SharedChrome {
 
 export interface ClientBrowser {
   tabs(memberId: string): SharedChrome[] | null;
+  dropped(memberId: string): boolean;
   call(
     memberId: string,
     chrome: string,
@@ -83,6 +84,8 @@ const SHARING_STOPPED =
   'The person sent this message from their own Chrome, but its tabs are not shared now: "Share browser tabs" is off in the OpenBot extension, or the extension lost its connection to OpenBot. Do not try Chrome again in this turn, and do not move the work to the OpenBot browser without asking. Tell the person to open the OpenBot side panel in Chrome, check that "Share browser tabs" is on in its settings, and send the message again.';
 const MANY_REQUESTERS =
   "Chrome tabs are not available in this turn, because it answers messages from more than one person. Use the OpenBot browser: call open without browser. To use their own Chrome, a person sends the request alone from the OpenBot side panel in Chrome.";
+export const CHROME_DROPPED =
+  "The connection to the person's Chrome dropped for a moment, so this action may not have run. Wait a few seconds, then check the page and try again if needed. If it fails again, tell the person.";
 
 function onlyRequester(requesters: readonly string[]): readonly string[] {
   return requesters.length === 1 ? requesters : [];
@@ -91,7 +94,8 @@ function onlyRequester(requesters: readonly string[]): readonly string[] {
 function notSharedText(browser: ClientBrowser | null, requesters: readonly string[]): string {
   const [requester] = onlyRequester(requesters);
   if (requester === undefined) return requesters.length ? MANY_REQUESTERS : NOT_SHARED;
-  return browser?.tabs(requester) ? FAILURES["not-found"] : SHARING_STOPPED;
+  if (browser?.tabs(requester)) return FAILURES["not-found"];
+  return browser?.dropped(requester) ? CHROME_DROPPED : SHARING_STOPPED;
 }
 
 function chromeFailureText(browser: ClientBrowser, memberId: string, chrome: string, error: ClientBrowserFailed) {

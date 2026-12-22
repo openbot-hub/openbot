@@ -1138,7 +1138,7 @@ The extension is a remote client, so no new data channel is necessary:
 - **Presence.** The extension sends `POST /v1/client-browser/presence` (`{ sharing, tabs }`, at most 50
   tabs) when sharing starts or changes, and every 30 s. `ClientBrowserHub` (`src/main/client-browser-hub.ts`)
   keeps it per member and logical session. It ends at `sharing: false`, when the last event connection
-  of the session closes (`team-api-server.ts`), or after 75 s with no presence. The newest session of a
+  of the session closes (`team-api-server.ts`) and does not come back in 15 s, or after 75 s with no presence. The newest session of a
   member that started to share gets the commands.
 - **Commands.** The hub sends each command as the `client-browser-command` event to the event
   connections of that session that read the capability, and to no other member. The extension answers
@@ -1146,6 +1146,14 @@ The extension is a remote client, so no new data channel is necessary:
   session, waits at most 120 s (the person's approval included), and stops waiting when the tool call
   is cancelled. A command that the contract decoder refuses never leaves the host, because the client
   closes its event stream on a malformed event.
+- **Connection drops.** When the event connection or the WebRTC peer of the extension drops, the hub
+  keeps the shared tabs for 15 s, and a command that did not leave the host waits up to 10 s for the
+  connection. A tab list that comes back starts the 15 s again until the event connection is back. A
+  command that was sent is never sent again. After the wait, the tabs end and the agent learns that
+  the connection dropped. For the presence time after that, a message from the same session still
+  counts as from Chrome, so its turn gets the tabs when the extension shares them again. A WebRTC drop
+  keeps only the shared tabs, not a shared computer. Sharing off, a sign-out, a revoked session and a
+  changed role end the tabs at once.
 - **Tools** (`src/backend/agent/client-browser-tools.ts`). A shared tab has the id
   `chrome:<member key>:<Chrome key>:<tab id>`; the member key is a short hash of the member id, and the
   Chrome key a short hash of the session that shares the tab, so a command reaches only the Chrome that
@@ -1310,7 +1318,7 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
 - **Presence.** `ClientComputerClient` (`src/main/client-computer-client.ts`) sends
   `POST /v1/client-computer/presence` (`{ sharing, computer: { id, name, platform, home, shell, access } }`)
   when the setting changes, and every 30 s. `ClientComputerHub` (`src/main/client-computer-hub.ts`) keeps
-  it per member and logical session, with the same end rules as `ClientBrowserHub`: `sharing: false`, the
+  it per member and logical session, with these end rules: `sharing: false`, the
   last event connection of the session closes and does not come back in 10 s, or 75 s with no presence.
   A member can share more than one computer. The hub lists them newest first, one per computer id, and
   sends each command to the session of the computer that the tool chose.
