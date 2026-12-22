@@ -86,7 +86,11 @@ import {
   MCP_PROVIDER_FAILURE_TEXT,
   mcpProviderFailureKind,
 } from "./agent/provider-diagnostics";
-import { QUIET_TURN_EMPTY_ANSWER_METHOD, ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
+import {
+  QUIET_TURN_EMPTY_ANSWER_METHOD,
+  ROUTINE_NO_UPDATE_TOOL,
+  ROUTINE_REPORT_FAILURE_TOOL,
+} from "./agent/routine-quiet-runs";
 import {
   endSubagentTurn,
   newSubagentState,
@@ -6436,6 +6440,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (!isDynamicToolResult(result))
       return yield* providerFailure(new Error("OpenBot returned an invalid dynamic tool result."));
     if (turn?.id === params.turnId && params.tool === ROUTINE_NO_UPDATE_TOOL) turn.quietNoUpdate = endsQuiet(result);
+    if (turn?.id === params.turnId && params.tool === ROUTINE_REPORT_FAILURE_TOOL && result.success)
+      turn.quietNoUpdate = false;
     return yield* providerSync(() => result);
   });
 
