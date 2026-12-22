@@ -39,6 +39,7 @@ import type {
   VideoGenerationInfo,
 } from "@openbot/contracts/ipc";
 import type { MeetTranscript } from "@openbot/team-client/meet-transcript";
+import type { JSX } from "@solidjs/web";
 
 export type MessageKind =
   | "text"
@@ -304,6 +305,7 @@ export interface AgentMessage {
 
 export interface AgentProfile {
   id: string;
+  setupGuide?: true;
   name: string;
   title: string;
   description: string;
@@ -358,6 +360,14 @@ export type ComposerMcpServer = Pick<
   McpServerConfig,
   "id" | "name" | "enabled" | "transport" | "command" | "args" | "url"
 >;
+
+export interface ComposerApp {
+  id: string;
+  name: string;
+  description: string;
+  iconUrl: string | null;
+  mark?: (() => JSX.Element) | undefined;
+}
 
 export type ComposerBrowserTab = Pick<BrowserTab, "id" | "title" | "url">;
 
