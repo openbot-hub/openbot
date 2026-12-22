@@ -52,6 +52,7 @@ import { PendingSendStatus } from "@openbot/ui/features/conversation/PendingSend
 import { SubagentGroup } from "@openbot/ui/features/conversation/Subagents";
 import { TaskList } from "@openbot/ui/features/conversation/TaskList";
 import {
+  localizeAgentAnswer,
   localizeTeammateAnswer,
   localizeTeammateReply,
   teammateTurnIds,
@@ -541,8 +542,13 @@ export function ConversationTimeline() {
       ? props.presence.members.find((member) => props.isOwnSender(member.id))?.chatColor
       : (props.currentUserChatColor ?? undefined);
   const teammateTurns = createMemo(() => teammateTurnIds(props.messages));
-  const shownTeammateAnswer = (message: AgentMessage | undefined) =>
-    message && localizeTeammateAnswer(message, teammateTurns(), t);
+  const loadedMessageIds = createMemo(() => new Set(props.messages.map((message) => message.id)));
+  const shownTeammateAnswer = (message: AgentMessage | undefined) => {
+    if (!message) return undefined;
+    return loadedMessageIds().has(message.id)
+      ? localizeTeammateAnswer(message, teammateTurns(), t)
+      : localizeAgentAnswer(message, t);
+  };
   const agentMessagesByExchangeId = createMemo(
     () =>
       new Map(

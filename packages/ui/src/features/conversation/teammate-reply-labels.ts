@@ -36,8 +36,12 @@ export function localizeTeammateAnswer(
   teammateTurns: ReadonlySet<string>,
   t: AppTranslate,
 ): AgentMessage {
-  if (message.author !== "agent" || message.exchange || !message.turnId || !teammateTurns.has(message.turnId))
-    return message;
+  if (!message.turnId || !teammateTurns.has(message.turnId)) return message;
+  return localizeAgentAnswer(message, t);
+}
+
+export function localizeAgentAnswer(message: AgentMessage, t: AppTranslate): AgentMessage {
+  if (message.author !== "agent" || message.exchange) return message;
   const body = localizeTeammateReply(message.body, t);
   return body === message.body ? message : { ...message, body };
 }
