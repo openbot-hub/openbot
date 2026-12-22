@@ -325,7 +325,7 @@ let crmCustomerReads = 0;
 let crmKeyedReads = 0;
 let crmSettings: CrmSettings = { enabled: false };
 let workflowListReads = 0;
-let workflowListHold: Promise<void> | null = null;
+let workflowListHold: { readonly started: () => void; readonly released: Promise<void> } | null = null;
 const channelKeyedReads: string[][] = [];
 let port = 0;
 
@@ -766,12 +766,12 @@ try {
         workflowListReads += 1;
         const list = workflows?.listWithGraphs() ?? Effect.die(new Error("The workflows are closed."));
         const hold = workflowListHold;
-        return hold
-          ? Effect.andThen(
-              Effect.promise(() => hold),
-              list,
-            )
-          : list;
+        if (!hold) return list;
+        hold.started();
+        return Effect.andThen(
+          Effect.promise(() => hold.released),
+          list,
+        );
       },
       rotateWorkflowSecret: () => Effect.die(new Error("No webhook secret rotates in this check.")),
     },
@@ -1598,11 +1598,11 @@ try {
         await socket.until((entry) => isLogChange(entry.sync) && entry.sync.synced, 0);
       }
       const hold = Promise.withResolvers<void>();
-      const readsBefore = workflowListReads;
-      workflowListHold = hold.promise;
+      const reading = Promise.withResolvers<void>();
+      workflowListHold = { started: () => reading.resolve(), released: hold.promise };
       try {
         const subscribed = subscribe(busy, WORKFLOWS_SYNC_COLLECTION.name);
-        while (workflowListReads === readsBefore) await new Promise((done) => setImmediate(done));
+        await reading.promise;
         write("busy-progress", "busy-turn");
         await idle.until(hasRow("busy-progress"), 0);
         write("busy-final", null);

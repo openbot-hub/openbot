@@ -87,9 +87,12 @@ interface FlushReads<Viewer> {
 
 type PendingKeys = ReadonlySet<string> | "all";
 
-interface PendingCollection<Viewer> {
+interface PendingLog<Viewer> {
+  readonly reads: FlushReads<Viewer> | null;
+}
+
+interface PendingCollection<Viewer> extends PendingLog<Viewer> {
   readonly keys: PendingKeys;
-  readonly reads: FlushReads<Viewer>;
 }
 
 interface CollectionSubscription<Viewer> {
@@ -105,7 +108,7 @@ interface LogSubscription<Viewer> {
   readonly limit: number;
   cursor: string | null;
   metaVersion: string | null;
-  pending: FlushReads<Viewer> | null;
+  pending: PendingLog<Viewer> | null;
 }
 
 interface LogMeta {
@@ -286,7 +289,7 @@ export class SyncHub<Viewer, Client> {
         setImmediate(() => {
           if (this.#clients.get(client) !== state) return;
           this.flush();
-          this.#queuePending(state, readCache(), false);
+          this.#queuePending(state, false);
           state.queue.run(() =>
             then(this.#ready(state, false), (ready) => {
               if (ready && this.#clients.get(client) === state)
@@ -351,7 +354,7 @@ export class SyncHub<Viewer, Client> {
     this.#dirtyLogs.clear();
     const cache = readCache();
     for (const state of [...this.#clients.values()]) {
-      const reads = { cache, viewer: viewerMemo(state.port) };
+      const reads = flushReads(state, cache);
       for (const subscription of state.collections.values()) {
         const keys = dirtyKeys(collections, subscription);
         if (keys === undefined) continue;
@@ -361,24 +364,17 @@ export class SyncHub<Viewer, Client> {
       for (const subscription of state.logs.values()) {
         const target = parseSyncName(subscription.name);
         if (!target || !(logs.has(subscription.name) || logs.has(target.base))) continue;
-        subscription.pending = reads;
+        subscription.pending = { reads };
         state.queue.run(() => this.#pushLog(state, subscription, true));
       }
     }
   }
 
-  #queuePending(state: ClientState<Viewer>, cache: ReadCache, deferrable: boolean): void {
-    const reads = { cache, viewer: viewerMemo(state.port) };
-    for (const subscription of state.collections.values()) {
-      if (subscription.pending === null) continue;
-      subscription.pending = { keys: subscription.pending.keys, reads };
-      state.queue.run(() => this.#pushCollection(state, subscription, deferrable));
-    }
-    for (const subscription of state.logs.values()) {
-      if (subscription.pending === null) continue;
-      subscription.pending = reads;
-      state.queue.run(() => this.#pushLog(state, subscription, deferrable));
-    }
+  #queuePending(state: ClientState<Viewer>, deferrable: boolean): void {
+    for (const subscription of state.collections.values())
+      if (subscription.pending !== null) state.queue.run(() => this.#pushCollection(state, subscription, deferrable));
+    for (const subscription of state.logs.values())
+      if (subscription.pending !== null) state.queue.run(() => this.#pushLog(state, subscription, deferrable));
   }
 
   #pushCollection(
@@ -389,9 +385,13 @@ export class SyncHub<Viewer, Client> {
     if (subscription.pending === null || !this.#live(state, subscription)) return;
     return then(this.#ready(state, deferrable), (ready) => {
       const pending = subscription.pending;
-      if (!ready || pending === null || !this.#live(state, subscription)) return;
+      if (pending === null || !this.#live(state, subscription)) return;
+      if (!ready) {
+        subscription.pending = { keys: pending.keys, reads: null };
+        return;
+      }
       subscription.pending = null;
-      const { cache, viewer } = pending.reads;
+      const { cache, viewer } = pending.reads ?? flushReads(state);
       return this.#refresh(state, subscription, pending.keys === "all" ? null : pending.keys, cache, viewer);
     });
   }
@@ -400,9 +400,14 @@ export class SyncHub<Viewer, Client> {
     if (subscription.pending === null || !this.#live(state, subscription)) return;
     return then(this.#ready(state, deferrable), (ready) => {
       const pending = subscription.pending;
-      if (!ready || pending === null || !this.#live(state, subscription)) return;
+      if (pending === null || !this.#live(state, subscription)) return;
+      if (!ready) {
+        subscription.pending = { reads: null };
+        return;
+      }
       subscription.pending = null;
-      return this.#advance(state, subscription, pending.cache, pending.viewer);
+      const { cache, viewer } = pending.reads ?? flushReads(state);
+      return this.#advance(state, subscription, cache, viewer);
     });
   }
 
@@ -441,7 +446,7 @@ export class SyncHub<Viewer, Client> {
       return;
     }
     state.drainObservedBuffered = null;
-    this.#queuePending(state, readCache(), true);
+    this.#queuePending(state, true);
   }
 
   #batchCache(): ReadCache {
@@ -812,6 +817,10 @@ function cached<T>(cache: Map<string, MaybePromise<T>>, key: string, read: () =>
   const value = read();
   cache.set(key, value);
   return value;
+}
+
+function flushReads<Viewer>(state: ClientState<Viewer>, cache = readCache()): FlushReads<Viewer> {
+  return { cache, viewer: viewerMemo(state.port) };
 }
 
 function mergeKeys(current: PendingKeys | undefined, keys: ReadonlySet<string> | null): PendingKeys {

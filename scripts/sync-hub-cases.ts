@@ -174,7 +174,7 @@ async function liveChangeWithBuffer(levels: readonly number[]) {
   return { client, before, readings };
 }
 
-function countingLog(name: string, state: { last: number }) {
+function countingLog(name: string, state: { last: number }, onSince = () => {}) {
   const rows = (after: number): SyncLogRow[] =>
     Array.from({ length: state.last - after }, (_, index) => {
       const id = `m${after + index + 1}`;
@@ -183,7 +183,10 @@ function countingLog(name: string, state: { last: number }) {
   const log: SyncHostLog<Viewer> = {
     name,
     latest: () => ({ rows: rows(0), cursor: String(state.last), olderCursor: null }),
-    since: (_viewer, _param, cursor) => ({ rows: rows(Number(cursor)), deletes: [], cursor: String(state.last) }),
+    since: (_viewer, _param, cursor) => {
+      onSince();
+      return { rows: rows(Number(cursor)), deletes: [], cursor: String(state.last) };
+    },
     older: () => ({ rows: [], olderCursor: null }),
     meta: () => ({ last: state.last }),
   };
@@ -580,6 +583,36 @@ export const syncHubCases: readonly { readonly name: string; run(): Promise<unkn
         assert.deepEqual(changes.at(-1)?.meta, { last: 3 });
       }
       return { rows: 3 };
+    },
+  },
+  {
+    name: "hub busy client: a barrier during another read keeps the shared read of the change",
+    async run() {
+      const state = { last: 1 };
+      let sinceReads = 0;
+      const gated = gatedCollection("gated");
+      const { hub, connect, errors } = createHub(
+        [gated.collection],
+        [
+          countingLog("messages", state, () => {
+            sinceReads += 1;
+          }),
+        ],
+      );
+      const clients = [connect(), connect(), connect()];
+      for (const client of clients) client.subscribeLog("messages:thread-1", null, 10);
+      await Promise.all(clients.map((client) => client.barrier()));
+      for (const client of clients) client.subscribe("gated");
+      state.last += 1;
+      hub.changedLog("messages:thread-1");
+      const settled = Promise.all(clients.map((client) => client.barrier()));
+      await new Promise((resolve) => setImmediate(resolve));
+      gated.open();
+      await settled;
+      for (const client of clients) assert.equal(logChanges(client.messages).at(-1)?.cursor, "2");
+      assert.equal(sinceReads, 1);
+      assert.deepEqual(errors, []);
+      return { sinceReads };
     },
   },
   ...[true, false].map((keyed) => ({
