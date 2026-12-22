@@ -41,6 +41,8 @@ interface FakeServer {
   tokenRequestsWithSecret: boolean[];
   registrations: number;
   toolLists: number;
+  offersSignIn: boolean;
+  offline: boolean;
   close: () => Promise<void>;
 }
 
@@ -102,11 +104,15 @@ async function fakeServer(
     tokenRequestsWithSecret: [],
     registrations: 0,
     toolLists: 0,
+    offersSignIn: true,
+    offline: false,
   };
   let base = "";
   const server: Server = createServer((request, response) => {
     void (async () => {
       const path = new URL(request.url ?? "/", base).pathname;
+      if (state.offline) return json(response, 503, { error: "unavailable" });
+      if (!state.offersSignIn && path !== "/mcp") return json(response, 404, { error: "not found" });
       if (request.method === "GET" && path === "/.well-known/oauth-protected-resource/mcp")
         return json(response, 200, { resource: `${base}/mcp`, authorization_servers: [base] });
       if (request.method === "GET" && path === "/.well-known/oauth-authorization-server")
@@ -341,6 +347,7 @@ interface TestConnectionSetup {
   publicTools?: boolean;
   failedSignIn?: boolean;
   signedInBeforeFailureClears?: boolean;
+  noSignInAndOfflineOnce?: boolean;
   key?: string;
   inAgentTask?: boolean;
 }
@@ -370,7 +377,10 @@ async function runTestConnection(
       logger: createOpenBotLogger("agent-service", () => undefined),
       hooks: { emitError: () => undefined, refreshAllAgentRuntimes: () => Effect.void },
     });
+    server.offersSignIn = !setup.noSignInAndOfflineOnce;
+    server.offline = setup.noSignInAndOfflineOnce === true;
     const signInError = setup.failedSignIn ? (await runCauseEffect(gateway.signIn({ config }))).error : null;
+    server.offline = false;
     if (setup.signedInBeforeFailureClears) {
       grant = ACCEPTED_GRANT;
       assert.equal((await probe(oauth, server.url)).error, null);
@@ -692,12 +702,18 @@ async function main(): Promise<void> {
     );
     report.cases.push(failedInTask);
 
-    for (const [name, setup] of [
-      ["test-connection-public-tools-signed-in-after-failed-sign-in", { signedInBeforeFailureClears: true }],
-      ["test-connection-public-tools-key-after-failed-sign-in", { key: ACCESS_TOKEN }],
+    for (const [name, registration, setup] of [
+      ["test-connection-public-tools-signed-in-after-failed-sign-in", true, { signedInBeforeFailureClears: true }],
+      ["test-connection-public-tools-key-after-failed-sign-in", true, { key: ACCESS_TOKEN }],
+      ["test-connection-public-tools-registration-refused", false, {}],
+      ["test-connection-public-tools-no-oauth-offline-once", true, { noSignInAndOfflineOnce: true }],
     ] as const) {
-      const working = await runTestConnection(name, true, false, { publicTools: true, failedSignIn: true, ...setup });
-      check(working, working.signInError !== null, "the sign-in with a refused grant did not fail");
+      const working = await runTestConnection(name, registration, false, {
+        publicTools: true,
+        failedSignIn: true,
+        ...setup,
+      });
+      check(working, working.signInError !== null, "the first sign-in did not fail");
       check(working, working.agentTest.status === "ready", `test_mcp_server said ${working.agentTest.status}`);
       check(
         working,
