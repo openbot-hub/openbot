@@ -94,6 +94,11 @@ export function DirectConversation(props: DirectConversationProps) {
     },
   });
   const virtualMessageRows = createMemo(() => messageVirtualizer.getVirtualItems());
+  const historyLine = createMemo<{ member: string; kept: boolean }>((previous) => {
+    const member = props.member.id;
+    const kept = Boolean(props.hasOlder || props.olderError) || (previous?.member === member && previous.kept);
+    return { member, kept };
+  });
   const rail = createChatScrollRail({
     rows: () => props.snapshot?.messages ?? [],
     question: (message) => (message.senderMemberId === props.currentMemberId ? message.text : undefined),
@@ -337,7 +342,7 @@ export function DirectConversation(props: DirectConversationProps) {
                 </div>
               }
             >
-              <Show when={props.hasOlder || props.olderError}>
+              <Show when={historyLine().kept}>
                 <div
                   class="conversation-history-status"
                   role={props.olderError ? "alert" : props.loadingOlder ? "status" : undefined}
