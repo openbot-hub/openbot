@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: openbot-hub/xardas
-          ref: 8dfb1957f1f3e1f7296a844da98bd80692463017
+          ref: ace4c20d5b3fc5fbc605625295e17e30d4c4f9fe
           token: ${{ secrets.XARDAS_READ_TOKEN }}
           path: .xardas
           persist-credentials: false
