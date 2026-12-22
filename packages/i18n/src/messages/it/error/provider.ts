@@ -22,6 +22,8 @@ export const messages = {
     "{provider} non ha caricato gli strumenti di OpenBot, quindi questo agente non può usarli né contattare i suoi compagni. Una policy del team {provider} può bloccare i server MCP locali. Chiedi all’amministratore del team di consentirli, poi riprova.",
   "error.provider.acpToolsNotLoaded":
     "{provider} ha eseguito questo messaggio senza gli strumenti di OpenBot, quindi l’agente non ha potuto contattare i compagni, usare il browser né allegare file. Riprova.",
+  "error.provider.acpToolsMissingInChat":
+    "{provider} non ha caricato gli strumenti di OpenBot in questa chat, quindi qui l’agente non può contattare i compagni, usare il browser né allegare file. Avvia una nuova chat per caricarli di nuovo.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} non è riuscito ad avviare il server MCP {name}, quindi la risposta si è fermata. Questo server è nelle tue impostazioni di {provider}, non in OpenBot. Rimuovilo o riparalo lì, poi avvia una nuova chat.",
   "error.provider.endpointsReadOnly":
@@ -541,6 +543,14 @@ export const messages = {
     "{provider} ha bloccato questo messaggio per le sue regole di sicurezza. L'agente non vede più questo messaggio, quindi non blocca i tuoi prossimi messaggi. Invia di nuovo la richiesta con parole diverse.",
   "error.provider.claudeSafetyBlockedKept":
     "{provider} ha bloccato questo messaggio per le sue regole di sicurezza. Se {provider} blocca anche i tuoi prossimi messaggi, avvia una nuova chat.",
+  "error.provider.claudeSafetyBlockedDroppedAdvice":
+    "{provider} ha bloccato questo messaggio per le sue regole di sicurezza. L’agente non vede più questo messaggio. Invia di nuovo la richiesta con parole diverse. Se {provider} blocca anche i tuoi prossimi messaggi, avvia una nuova chat.",
+  "error.provider.claudeSafetyBlockedKeptAdvice":
+    "{provider} ha bloccato questo messaggio per le sue regole di sicurezza. Invia di nuovo la richiesta con parole diverse. Se {provider} blocca anche i tuoi prossimi messaggi, avvia una nuova chat.",
+  "error.provider.claudeSafetyBlockedThreadAdvice":
+    "{provider} ha bloccato questo messaggio per le sue regole di sicurezza. Invia di nuovo la richiesta con parole diverse. Se {provider} blocca anche i tuoi prossimi messaggi, usa un nuovo thread secondario o avvia una nuova conversazione nelle impostazioni del canale.",
+  "error.provider.claudeSafetyBlockedLinkedChatAdvice":
+    "{provider} ha bloccato questo messaggio per le sue regole di sicurezza. Invia di nuovo la richiesta con parole diverse. Se {provider} blocca anche i tuoi prossimi messaggi, scegli un altro provider per l'agente.",
   "error.provider.codexAudioRefused":
     "Questo modello non può ascoltare l'audio, quindi non ha accettato il suono di questa chat. OpenBot ha avviato una nuova sessione Codex con la cronologia della chat. Per continuare, invia di nuovo la richiesta e chiedi all'agente di lavorare senza il suono. Per controllare il suono, scegli nel menu dei modelli dell'agente un modello che può ascoltare l'audio.",
   "error.provider.codexAudioUnreadable":
@@ -557,6 +567,8 @@ export const messages = {
     "Il modello di nuovo non ha accettato questa chat: contiene troppe immagini. Un'attività apre più immagini di quante questo modello ne accetti, e una nuova sessione non aiuta. Scegli Nuova chat e chiedi all'agente di aprire meno immagini per passaggio, oppure un modello che accetta più immagini.",
   "error.provider.imageUnreadable":
     "Il modello non è riuscito a leggere un'immagine in questa chat. OpenBot ha avviato una nuova sessione {provider} con la cronologia della chat. Riprova. Se hai inviato un'immagine, inviane un'altra.",
+  "error.provider.mediaUnreadable":
+    "Il modello non è riuscito a leggere un file in questa chat. OpenBot ha avviato una nuova sessione {provider} con la cronologia della chat. Riprova. Se hai inviato un’immagine o un file, invia un altro file. Se l’errore continua, scegli un altro modello.",
   "error.provider.requestTooLarge":
     "Questa chat è diventata troppo grande da inviare al modello. Spesso la causa sono le immagini nella chat. OpenBot ha avviato una nuova sessione {provider} con la cronologia della chat. Riprova.",
   "error.provider.opencodeSessionRejected":

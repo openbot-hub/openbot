@@ -61,6 +61,7 @@ import { addNearPayments } from "@openbot/contracts/team-protocol/near-payment-v
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
 import { addPromptQuestionDetails } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import { QUEUE_WELCOME_CAPABILITY, withQueueEventWelcome } from "@openbot/contracts/team-protocol/queue-welcome-v1";
+import { addReplySteps } from "@openbot/contracts/team-protocol/reply-steps-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import { addSkillSuggestionNames } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import {
@@ -68,6 +69,7 @@ import {
   type SyncClientMessage,
   type SyncServerMessage,
 } from "@openbot/contracts/team-protocol/sync-v1";
+import { addUiBlockAdminActions } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
 import { addUiBlockAutoAnswers } from "@openbot/contracts/team-protocol/ui-block-auto-answer-v1";
 import { addUiBlockHealthRequests } from "@openbot/contracts/team-protocol/ui-block-health-v1";
 import { addUiBlockLocationRequests } from "@openbot/contracts/team-protocol/ui-block-location-v1";
@@ -2323,6 +2325,8 @@ export function createRemoteTeamPeer(
           addUiBlockVaultRequests(decoded.event, frame.payload);
           addUiBlockLocationRequests(decoded.event, frame.payload);
           addUiBlockHealthRequests(decoded.event, frame.payload);
+          addUiBlockAdminActions(decoded.event, frame.payload);
+          addReplySteps(decoded.event, frame.payload);
           addNearPayments(decoded.event, frame.payload);
           addSkillSuggestionNames(decoded.event, frame.payload);
           addPromptQuestionDetails(decoded.event, frame.payload);
@@ -3428,6 +3432,8 @@ function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown)
     addUiBlockVaultRequests(decoded, wire);
     addUiBlockLocationRequests(decoded, wire);
     addUiBlockHealthRequests(decoded, wire);
+    addUiBlockAdminActions(decoded, wire);
+    addReplySteps(decoded, wire);
     addNearPayments(decoded, wire);
     addSkillSuggestionNames(decoded, wire);
     addPromptQuestionDetails(decoded, wire);
@@ -3436,7 +3442,11 @@ function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown)
 }
 
 function withWireSideRouteExtensions<T>(state: PeerState, decoded: T, wire: unknown): T {
-  if (sendsBlockExtensions(state)) addPromptQuestionDetails(decoded, wire);
+  if (sendsBlockExtensions(state)) {
+    addPromptQuestionDetails(decoded, wire);
+    addUiBlockAdminActions(decoded, wire);
+    addReplySteps(decoded, wire);
+  }
   return withWireAttachmentDimensions(decoded, wire);
 }
 

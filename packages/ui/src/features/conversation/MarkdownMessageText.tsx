@@ -871,7 +871,7 @@ function MarkdownInline(props: {
                     data-action-state={state()}
                     onClick={() => props.content.onAction?.(action, label)}
                   >
-                    <Show when={state() === "chosen"}>
+                    <Show when={props.content.actionState}>
                       <Check aria-hidden="true" />
                     </Show>
                     {label}

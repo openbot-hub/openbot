@@ -230,4 +230,6 @@ export const messages = {
   "status.agent.gmailSend.sendAlways": "傳送，不再詢問",
   "status.agent.gmailSend.automaticTitle": "正在傳送此郵件",
   "status.agent.questionLateSkipped": "我跳過了這個問題。",
+  "status.agent.channelAssignedTo": "已分配給 {name}。",
+  "status.agent.channelContinuedWith": "{name} 繼續進行現有工作。",
 } as const satisfies PartialTranslation<typeof source>;

@@ -18,6 +18,7 @@ import {
   AgentProcessExitError,
   CUSTOM_ACP_CONTEXT_COMPACTION,
   type DiagnosticOrigin,
+  ProviderExitedBeforeStartError,
   ProviderStoppedError,
 } from "./agent-client";
 import { agentLaunchPath } from "./cli";
@@ -720,9 +721,10 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   #publicError<E>(error: E): E | Error {
     const redacted = this.#redactError(error);
     if (!(redacted instanceof Error)) return redacted;
-    if (redacted instanceof AgentProcessExitError) {
-      return this.#deniedWrite(redacted.withDetail((text) => this.#redact(text)).message)
-        ? redacted.withMessage(withWorkspaceOnlyHint(redacted.message))
+    const exit = redacted instanceof ProviderExitedBeforeStartError ? redacted.exitError : redacted;
+    if (exit instanceof AgentProcessExitError) {
+      return this.#deniedWrite(exit.withDetail((text) => this.#redact(text)).message)
+        ? exit.withMessage(withWorkspaceOnlyHint(exit.message))
         : redacted;
     }
     return this.#deniedWrite(redacted.message)

@@ -164,6 +164,8 @@ export const messages = {
   "error.agent.profileNotStarted": "De aanbieder kon het maken van het profiel niet starten.",
   "error.agent.deletionBusy": "De agent wordt al verwijderd.",
   "error.agent.stopBeforeDelete": "Stop de agent en annuleer de berichten in de wachtrij voordat je hem verwijdert.",
+  "error.agent.setupGuideProtected":
+    "Je kunt de OpenBot-agent verbergen of verplaatsen. Je kunt deze niet verwijderen.",
   "error.agent.deleteIncomplete":
     "De gegevens van de agent konden niet volledig worden verwijderd. Probeer de agent opnieuw te verwijderen.",
   "error.agent.deleteFolderInUse":

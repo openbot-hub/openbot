@@ -157,6 +157,8 @@ export const messages = {
   "error.agent.profileNotStarted": "Penyedia gagal memulai pembuatan profil.",
   "error.agent.deletionBusy": "Penghapusan agen sedang berlangsung.",
   "error.agent.stopBeforeDelete": "Hentikan agen dan batalkan pesan dalam antreannya sebelum menghapus agen.",
+  "error.agent.setupGuideProtected":
+    "Anda dapat menyembunyikan atau memindahkan agen OpenBot. Anda tidak dapat menghapusnya.",
   "error.agent.deleteIncomplete": "Sebagian data agen gagal dihapus. Coba hapus agen lagi.",
   "error.agent.deleteFolderInUse":
     "Agen lain masih menggunakan folder agen ini untuk tugasnya. Hapus lagi agen ini setelah tugas itu selesai atau setelah Anda memulai ulang OpenBot.",

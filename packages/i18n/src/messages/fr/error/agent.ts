@@ -165,6 +165,8 @@ export const messages = {
   "error.agent.profileNotStarted": "Le fournisseur n’a pas pu démarrer la génération du profil.",
   "error.agent.deletionBusy": "La suppression de l’agent est déjà en cours.",
   "error.agent.stopBeforeDelete": "Arrêtez l’agent et annulez ses messages en file d’attente avant de le supprimer.",
+  "error.agent.setupGuideProtected":
+    "Vous pouvez masquer ou déplacer l’agent OpenBot. Vous ne pouvez pas le supprimer.",
   "error.agent.deleteIncomplete":
     "Les données de l’agent n’ont pas pu être entièrement supprimées. Relancez la suppression de l’agent.",
   "error.agent.deleteFolderInUse":

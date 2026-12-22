@@ -26,6 +26,11 @@ import type { VaultItems } from "../src/backend/vault-items";
 import { completeLines } from "./complete-lines";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/plan-continuation-e2e");
+const shardOption = process.argv.find((arg) => arg.startsWith("--shard="))?.slice("--shard=".length);
+const [shard = 1, shards = 1] = (shardOption ?? "1/1").split("/").map(Number);
+assert.ok(shard >= 1 && shard <= shards, "Pass --shard=<number>/<total>, such as --shard=1/3.");
+const reportFile = join(OUT, shards > 1 ? `report-${shard}.json` : "report.json");
+let checkNumber = 0;
 const root = await mkdtemp(join(tmpdir(), "openbot-plan-continuation-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
@@ -349,6 +354,7 @@ function earlierStepsOf(checkText: string): string {
 }
 
 async function check(name: string, run: () => Promise<unknown>) {
+  if (checkNumber++ % shards !== shard - 1) return;
   const detail = await run();
   report.checks.push({ name, passed: true, detail });
 }
@@ -379,20 +385,27 @@ let current = openService();
 const ended = (status: string | undefined) =>
   status === "completed" || status === "failed" || status === "interrupted" || status === "cancelled";
 
-async function createAgent(name: string) {
+async function createAgent(name: string, initialMessage = "Hello.", welcome = false) {
   const { service } = current;
   const agent = await runCauseEffect(
-    service.createAgent({
-      name,
-      description: "Checks the automatic plan continuation.",
-      avatarSeed: name.toLowerCase(),
-      avatarHue: null,
-      initialMessage: "Hello.",
-    }),
+    service.createAgent(
+      {
+        name,
+        description: "Checks the automatic plan continuation.",
+        avatarSeed: name.toLowerCase(),
+        avatarHue: null,
+        initialMessage,
+      },
+      undefined,
+      undefined,
+      undefined,
+      welcome,
+    ),
   );
-  await waitFor(`${name}'s first turn`, () =>
-    service.listQueue(agent.id).deliveries.every((delivery) => ended(delivery.status)),
-  );
+  await waitFor(`${name}'s first turn`, () => {
+    const queue = service.listQueue(agent.id);
+    return !queue.welcome && queue.deliveries.every((delivery) => ended(delivery.status));
+  });
   return agent;
 }
 
@@ -953,6 +966,47 @@ try {
     assert.equal(continuationLines(agent.id).length, 0);
     return { answers: answers.length };
   };
+
+  await check("a welcome that says what the agent will do starts no second turn", async () => {
+    const checks = loggedChecks().length;
+    const greeting = "I’ll check code changes for risks and missed cases.";
+    const mark = loggedTurns().length;
+    const agent = await createAgent("Greeter", `Welcome the user. ${plan({ steps: [], answer: greeting })}`, true);
+    const replies = () => chatMessages(agent.id).filter((message) => message.author === "assistant");
+    assert.equal(turnsSince(mark).length, 1);
+    assert.deepEqual(
+      replies().map((message) => message.text),
+      [greeting],
+    );
+    assert.equal(continuationLines(agent.id).length, 0);
+    assert.equal(loggedChecks().length, checks);
+    const request = await send(
+      agent.id,
+      `Check the change. ${plan({ steps: [], answer: greeting }, { steps: [], answer: "The change is safe." })}`,
+    );
+    assert.equal(await settled(request), "completed");
+    assert.equal(turnsSince(mark).length, 3, "A request of the user still continues.");
+    await runCauseEffect(current.service.deleteAgent(agent.id));
+    return { turns: turnsSince(mark).length };
+  });
+
+  await check("a welcome with a tool step continues its work", async () => {
+    const checks = loggedChecks().length;
+    const mark = loggedTurns().length;
+    const agent = await createAgent(
+      "Starter",
+      `Welcome the user. ${plan(
+        { steps: [], commands: ["git status"], answer: "I found the change. Let me check it now." },
+        { steps: [], commands: ["git diff"], answer: "The change is safe." },
+      )}`,
+      true,
+    );
+    await waitFor("Starter's finish check", () => loggedChecks().length === checks + 1);
+    assert.equal(turnsSince(mark).length, 2);
+    const continuations = continuationLines(agent.id).length;
+    await runCauseEffect(current.service.deleteAgent(agent.id));
+    return { continuations };
+  });
 
   await check("a future check-in starts no immediate work or finish check", async () => {
     const checks = loggedChecks().length;
@@ -2920,6 +2974,11 @@ try {
       chatMessages(agent.id).find((message) => message.id.startsWith("task-report:")),
     );
     assert.equal(report.text, "Plan one costs 10. Plan two costs 12.", "The main chat shows the full last answer.");
+    await waitFor("the shown answer to wake the agent", () =>
+      turnsSince(mark).some(
+        (turn) => !turn.note && turn.text.includes("OpenBot already showed this answer to the user in your main chat"),
+      ),
+    );
     await waitFor("the side thread to end", () =>
       current.service.listQueue(agent.id).deliveries.every((delivery) => ended(delivery.status)),
     );
@@ -4821,9 +4880,9 @@ try {
   report.checkedAt = new Date().toISOString();
   current.database.close();
   mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });
   for (const entry of report.checks) process.stdout.write(`PASS ${entry.name}\n`);
-  process.stdout.write(`${report.passed ? "PASS" : "FAIL"} ${join(OUT, "report.json")}\n`);
+  process.stdout.write(`${report.passed ? "PASS" : "FAIL"} ${reportFile}\n`);
   if (report.error) process.stdout.write(`${report.error}\n`);
 }

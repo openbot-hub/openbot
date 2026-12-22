@@ -46,7 +46,7 @@ import {
   currentModelFromSessionSetup,
   modelsFromSessionSetup,
 } from "./acp-configuration";
-import { AcpConnection, type AcpConnectionOptions } from "./acp-connection";
+import { AcpConnection, type AcpConnectionOptions, type AcpFailureContext } from "./acp-connection";
 import {
   type AcpCompactionNotice,
   type AcpConnectionFailure,
@@ -464,6 +464,7 @@ interface AcpThread {
   mcpListed: boolean;
   mcpSentAt: number;
   mcpDropped: boolean;
+  toolsMissingWarning: boolean;
   relays: Effect.Effect<void>;
   relayed: RelayedMcpServers;
   activeTurn: AcpTurn | null;
@@ -816,6 +817,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   >();
   readonly #openingSessionProcesses = new Set<AcpConnection>();
   readonly #historyReplays = new Map<string, HistoryReplay>();
+  readonly #reopeningSessions = new Set<string>();
   readonly #backgroundReplays = new Map<string, SessionUpdate[]>();
   readonly #openingTurns = new Map<string, number>();
   #privateSession: { connection: ClientSideConnection; sessionId: string } | null = null;
@@ -1561,7 +1563,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             : redacted,
         );
       }
-      return yield* providerFailure(yield* transport.explainEnd(error, ended));
+      const beforePrompt = method === "thread/start" || method === "thread/resume" || method === "turn/start";
+      return yield* providerFailure(
+        yield* transport.explainEnd(error, ended, beforePrompt ? "beforePrompt" : "request"),
+      );
     }
   });
 
@@ -1999,7 +2004,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const initialization = yield* this.#initializeConnection(connection).pipe(startTimeout);
       yield* (this.options.authenticate?.(connection, initialization) ?? Effect.void).pipe(startTimeout);
     }).pipe(
-      Effect.catch((failure) => this.#explainSessionEnd(transport, failure.cause).pipe(Effect.flatMap(Effect.fail))),
+      Effect.catch((failure) =>
+        this.#explainSessionEnd(transport, failure.cause, owner()?.activeTurn ? "request" : "beforePrompt").pipe(
+          Effect.flatMap(Effect.fail),
+        ),
+      ),
       Effect.onExit((exit) => {
         if (Exit.isSuccess(exit)) return Effect.void;
         this.#openingSessionProcesses.delete(transport);
@@ -2037,9 +2046,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #explainSessionEnd(
     transport: AcpConnection,
     error: unknown,
-    serverLost = false,
+    context: AcpFailureContext,
   ): Effect.Effect<ProviderClientOperationError> {
-    return transport.explainEnd(error, transport.ended, serverLost).pipe(
+    return transport.explainEnd(error, transport.ended, context).pipe(
       Effect.catch(() => Effect.succeed(error)),
       Effect.map(providerFailure),
     );
@@ -2353,6 +2362,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     let closeRelays: Effect.Effect<void> | null = null;
     let relayedServers: RelayedMcpServers = { own: [], byName: new Map() };
     let retained = false;
+    const listsEachOpen = this.#flavor.mcpListedBeforeOpenReply === true && !this.#sessionProcesses;
     const relaysStdio =
       this.#flavor.relayStdioMcpServers === true ||
       (this.#flavor.relayStdioMcpServers === "unconfined" && !this.options.confine);
@@ -2365,6 +2375,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           (call, signal, detachAfterMs, subagent) => this.#callDynamicTool(call, signal, detachAfterMs, subagent),
           this.#flavor.mcpServersPerDirectory ? cwd : undefined,
           !this.#flavor.ignoresMcpProgress,
+          listsEachOpen,
         )
         .pipe(toProviderClientOperationError),
       (mcp) =>
@@ -2492,20 +2503,37 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             const connectLimit = this.#flavor.mcpConnectLimitMs;
             let mcpSentAt = sentAt;
             let mcpDropped = false;
-            if (connectLimit !== undefined && this.#supportsSessionResume && mcp.dropped(sentAt, connectLimit)) {
-              this.emit("diagnostic", `${this.#label} did not load OpenBot's tools in time. The session opens again.`);
+            const reopenWithNewTokens = (method: "resume" | "load") => {
               mcpServers = [...given, ...mcp.renew()];
-              const retriedAt = Date.now();
-              mcpSentAt = retriedAt;
-              const retry = this.#restoreSessionEffect(
+              mcpSentAt = Date.now();
+              const reopen = this.#restoreSessionEffect(
                 connection,
                 { sessionId: id, cwd, ...directories, mcpServers, ...meta },
-                "resume",
+                method,
               );
-              const retried = yield* Effect.result(this.#boundSessionOpen(retry, "session/resume", sessionTransport));
-              mcpDropped = mcp.dropped(retriedAt, connectLimit);
+              return Effect.result(this.#boundSessionOpen(reopen, `session/${method}`, sessionTransport));
+            };
+            if (connectLimit !== undefined && this.#supportsSessionResume && mcp.dropped(sentAt, connectLimit)) {
+              this.emit("diagnostic", `${this.#label} did not load OpenBot's tools in time. The session opens again.`);
+              const retried = yield* reopenWithNewTokens("resume");
+              mcpDropped = mcp.dropped(mcpSentAt, connectLimit);
               if (Result.isFailure(retried) || mcpDropped)
                 this.emit("diagnostic", `${this.#label} still did not load OpenBot's tools.`);
+            }
+            let toolsMissingWarning = false;
+            if (this.#flavor.mcpListedBeforeOpenReply && mcp.unlistedSince(sentAt)) {
+              const reopenMethod = this.#supportsSessionResume ? "resume" : "load";
+              this.#reopeningSessions.add(id);
+              const reopened = yield* reopenWithNewTokens(reopenMethod).pipe(
+                Effect.ensuring(Effect.sync(() => this.#reopeningSessions.delete(id))),
+              );
+              toolsMissingWarning = Result.isFailure(reopened) || mcp.unlistedSince(listsEachOpen ? mcpSentAt : sentAt);
+              logger.warn("An ACP agent opened a session without OpenBot's tools, so OpenBot opened it again.", {
+                provider: this.provider,
+                method: reopenMethod,
+                loaded: !toolsMissingWarning,
+                bridge: mcp.trace(sentAt),
+              });
             }
             if (this.#flavor.mcpServersLoadWithSession && !mcp.reached())
               throw new Error(sourceText("error.provider.acpMcpNotLoaded", { provider: this.#label }));
@@ -2531,6 +2559,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               mcpListed: this.#listedInTime(mcp, sentAt, openedAt - sentAt),
               mcpSentAt,
               mcpDropped,
+              toolsMissingWarning,
               relays: closeRelays ?? Effect.void,
               relayed: relayedServers,
               activeTurn: null,
@@ -2609,7 +2638,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             }
             if (!this.#signedIn) return yield* providerFailure(new Error(this.options.signInMessage));
             if (error instanceof ProviderStoppedError) return yield* providerFailure(error);
-            return yield* transport ? yield* this.#explainSessionEnd(transport, error) : providerFailure(error);
+            return yield* transport
+              ? yield* this.#explainSessionEnd(transport, error, "beforePrompt")
+              : providerFailure(error);
           }
         }),
       (mcp) =>
@@ -2728,7 +2759,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       }
       if (this.#flavor.sessionBusy?.(error)) return yield* providerFailure(new ProviderSessionBusyError(this.#label));
       recovery = this.#flavor.restoreFailure?.(error, method) ?? null;
-      if (!recovery && isUnloadableSession(error, method)) {
+      if (!recovery && isUnloadableSession(error, method, this.#flavor)) {
         logger.warn("An ACP agent could not open a saved session. OpenBot starts a new one.", {
           provider: this.provider,
           method,
@@ -2759,7 +2790,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       } catch (error) {
         if (
           (method === "load" && isSessionNotFound(error, request.sessionId, this.#flavor)) ||
-          isUnloadableSession(error, method)
+          isUnloadableSession(error, method, this.#flavor)
         )
           return yield* providerFailure(
             new MissingAcpSessionError(`ACP session not found: ${request.sessionId}`, error),
@@ -3297,6 +3328,17 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         ...(unprompted || wake ? { unprompted: true } : {}),
       },
     });
+    if (thread.toolsMissingWarning) {
+      thread.toolsMissingWarning = false;
+      this.emit("notification", {
+        method: "warning",
+        params: {
+          threadId: thread.id,
+          turnId: turn.id,
+          message: sourceText("error.provider.acpToolsMissingInChat", { provider: this.#label }),
+        },
+      });
+    }
     return turn;
   }
 
@@ -3598,10 +3640,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         ? error
         : serverLost
           ? yield* this.#transport
-              .explainEnd(error, this.#transport.ended, true)
+              .explainEnd(error, this.#transport.ended, "serverLost")
               .pipe(Effect.catch(() => Effect.succeed(error)))
           : transport
-            ? (yield* this.#explainSessionEnd(transport, error, lost)).cause
+            ? (yield* this.#explainSessionEnd(transport, error, lost ? "serverLost" : "request")).cause
             : this.#transport.explainClose(error);
       if (lost && failure instanceof AgentProcessExitError) {
         if (!transport) return;
@@ -4148,6 +4190,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #sessionUpdate(notification: SessionNotification): void {
+    if (this.#reopeningSessions.has(notification.sessionId)) return;
     if (notification.sessionId === this.#privateSession?.sessionId) {
       const update = notification.update;
       if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text")
@@ -6855,10 +6898,18 @@ const MODEL_RESTORE_REFUSAL =
 
 const INTERNAL_ERROR_PREFIX = /^Internal error:\s*/iu;
 
-function isUnloadableSession(error: unknown, method: "load" | "resume"): boolean {
+function isUnloadableSession(error: unknown, method: "load" | "resume", flavor: AcpFlavor): boolean {
   if (!(error instanceof RequestError)) return false;
-  if (error.code === -32603) return DAMAGED_SESSION_STORE.test(failureText(error));
+  if (error.code === -32603)
+    return (
+      DAMAGED_SESSION_STORE.test(failureText(error)) ||
+      (flavor.unloadableOnBareRestoreError === true && isBareInternalError(error))
+    );
   return method === "load" && error.code === -31002 && UNREADABLE_SESSION_STORE.test(error.message);
+}
+
+function isBareInternalError(error: RequestError): boolean {
+  return error.message === "Internal error" && (error.data === undefined || error.data === null);
 }
 
 function failureDetail(error: RequestError): string | null {

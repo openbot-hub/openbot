@@ -151,6 +151,7 @@ export const messages = {
   "error.agent.profileNotStarted": "Profil oluşturma sağlayıcı tarafından başlatılamadı.",
   "error.agent.deletionBusy": "Ajan silme işlemi zaten sürüyor.",
   "error.agent.stopBeforeDelete": "Silmeden önce ajanı durdurun ve sıradaki mesajlarını iptal edin.",
+  "error.agent.setupGuideProtected": "OpenBot ajanını gizleyebilir veya taşıyabilirsiniz. Silemezsiniz.",
   "error.agent.deleteIncomplete": "Ajan verileri tamamen kaldırılamadı. Ajanı silmeyi yeniden deneyin.",
   "error.agent.deleteFolderInUse":
     "Başka bir ajanın işi bu ajanın klasörünü hâlâ kullanıyor. Bu iş bittiğinde veya OpenBot'u yeniden başlattıktan sonra ajanı tekrar silin.",

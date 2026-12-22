@@ -772,6 +772,19 @@
   }
 }
 
+.agent-activity-entry[data-arrived] .agent-activity-avatar {
+  animation: none;
+}
+
+.agent-activity-entry[data-arrived]:not([data-state="exiting"]),
+.agent-activity-entry[data-arrived]:not([data-state="exiting"]) .agent-activity-content {
+  transition: none;
+}
+
+.agent-activity-entry[data-arrived]:not([data-plain="true"]) .agent-activity-label {
+  animation: agent-activity-label-fade var(--openbot-duration-overlay) ease-out backwards;
+}
+
 .agent-activity-entry[data-state="exiting"] .agent-activity-avatar {
   transform: translateY(4px) scale(0.6);
 }

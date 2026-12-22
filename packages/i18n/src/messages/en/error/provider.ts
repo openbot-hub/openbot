@@ -19,6 +19,8 @@ export const messages = defineMessages("error.provider", {
     "{provider} did not load OpenBot's tools, so this agent cannot use them or reach its teammates. A {provider} team policy can block local MCP servers. Ask your team admin to allow them, then try again.",
   "error.provider.acpToolsNotLoaded":
     "{provider} ran this message without OpenBot's tools, so the agent could not reach its teammates, use the browser or attach files. Try again.",
+  "error.provider.acpToolsMissingInChat":
+    "{provider} did not load OpenBot's tools in this chat, so the agent cannot reach its teammates, use the browser or attach files here. Start a new chat to load them again.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} could not start the MCP server {name}, so the reply stopped. This server is in your own {provider} settings, not in OpenBot. Remove the server there or repair it, then start a new chat.",
   "error.provider.endpointsReadOnly":
@@ -515,6 +517,14 @@ export const messages = defineMessages("error.provider", {
     "{provider} blocked this message because of its safety rules. The agent does not see this message now, so it does not stop your next messages. Send your request again with different words.",
   "error.provider.claudeSafetyBlockedKept":
     "{provider} blocked this message because of its safety rules. If {provider} also blocks your next messages, start a new chat.",
+  "error.provider.claudeSafetyBlockedDroppedAdvice":
+    "{provider} blocked this message because of its safety rules. The agent no longer sees this message. Send your request again with different words. If {provider} also blocks your next messages, start a new chat.",
+  "error.provider.claudeSafetyBlockedKeptAdvice":
+    "{provider} blocked this message because of its safety rules. Send your request again with different words. If {provider} also blocks your next messages, start a new chat.",
+  "error.provider.claudeSafetyBlockedThreadAdvice":
+    "{provider} blocked this message because of its safety rules. Send your request again with different words. If {provider} also blocks your next messages, use a new side thread, or start a new conversation in the channel settings.",
+  "error.provider.claudeSafetyBlockedLinkedChatAdvice":
+    "{provider} blocked this message because of its safety rules. Send your request again with different words. If {provider} also blocks your next messages, choose another provider for the agent.",
   "error.provider.codexAudioRefused":
     "This model cannot listen to audio, so it did not accept the sound in this chat. OpenBot started a new Codex session with the chat history. To continue, send your request again and ask the agent to work without the sound. To check sound, select a model that can listen to audio in the agent's model menu.",
   "error.provider.codexAudioUnreadable":
@@ -531,6 +541,8 @@ export const messages = defineMessages("error.provider", {
     "The model did not accept this chat again: it has too many images. One task opens more images than this model accepts, so a new session does not help. Select New chat and ask the agent to open fewer images in each step, or select a model that accepts more images.",
   "error.provider.imageUnreadable":
     "The model could not read an image in this chat. OpenBot started a new {provider} session with the chat history. Try again. If you sent an image, send a different one.",
+  "error.provider.mediaUnreadable":
+    "The model could not read a file in this chat. OpenBot started a new {provider} session with the chat history. Try again. If you sent an image or a file, send a different one. If the error continues, select a different model.",
   "error.provider.requestTooLarge":
     "This chat became too large to send to the model. Images in the chat often cause this. OpenBot started a new {provider} session with the chat history. Try again.",
   "error.provider.opencodeSessionRejected":

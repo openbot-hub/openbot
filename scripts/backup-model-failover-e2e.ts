@@ -2449,6 +2449,59 @@ try {
     });
   }
 
+  await check("a failed last backup is not chosen again at the next provider error", async () => {
+    await restart();
+    const looper = await withBackup("Looper");
+    failing([PRIMARY]);
+    const moved = await send(looper.id, "work");
+    assert.equal(moved.status, "completed", `The message completes: ${moved.error}`);
+    assert.equal(agentOf(looper.id).model, BACKUP, "The provider error moved the agent to its backup.");
+
+    failing([PRIMARY, BACKUP]);
+    let since = events.length;
+    let before = turns().length;
+    const backupFailed = await send(looper.id, "fail on the backup");
+    assert.equal(backupFailed.status, "failed", "The message fails on the backup.");
+    const backupModels = turns()
+      .slice(before)
+      .map((turn) => turn.model);
+    assert.deepEqual(backupModels, [BACKUP], "The message ran only on the backup.");
+    assert.ok(errorsFor(looper.id, since).length > 0, "The backup's error shows.");
+    assert.ok(
+      service.getRuntimeSnapshot().failedModels?.some((failed) => failed.model === BACKUP),
+      "The backup's failure is held.",
+    );
+
+    const switchNotes = (await markers(looper.id, MODEL_SWITCH_ITEM_TYPES["provider-error"])).length;
+    before = turns().length;
+    const stayed = await send(looper.id, "fail on the held backup");
+    assert.equal(stayed.status, "failed", "The message fails on the held backup.");
+    const stayedModels = turns()
+      .slice(before)
+      .map((turn) => turn.model);
+    assert.deepEqual(stayedModels, [BACKUP], "With no other model ready, the message runs on the held backup.");
+    assert.equal(agentOf(looper.id).model, BACKUP, "The agent stays on the backup.");
+
+    await runCauseEffect(service.updateAgent({ agentId: looper.id, provider: "claude", model: PRIMARY }));
+    since = events.length;
+    before = turns().length;
+    const primaryFailed = await send(looper.id, "fail on the own model");
+    assert.equal(primaryFailed.status, "failed", "The message fails on the own model.");
+    const primaryModels = turns()
+      .slice(before)
+      .map((turn) => turn.model);
+    assert.deepEqual(primaryModels, [PRIMARY], "The failed backup does not take the message.");
+    assert.equal(agentOf(looper.id).model, PRIMARY, "The agent stays on its own model.");
+    assert.equal(
+      (await markers(looper.id, MODEL_SWITCH_ITEM_TYPES["provider-error"])).length,
+      switchNotes,
+      "No new switch note shows.",
+    );
+    assert.ok(errorsFor(looper.id, since).length > 0, "The own model's error shows.");
+    failing([]);
+    return { backupModels, stayedModels, primaryModels };
+  });
+
   for (const account of ["model", "account"] as const) {
     await check(
       `a usage limit on Claude's own turn after a background command continues on the backup ${account}`,
@@ -2873,6 +2926,45 @@ try {
     } finally {
       writeFileSync(grokControl, "");
     }
+  });
+
+  await check("a last backup with a spent balance is not chosen again at the next provider error", async () => {
+    await restart();
+    const spender = await withBackup("Spender");
+    const warmUp = await createCodex("Spender warm-up");
+    await runCauseEffect(
+      service.updateAgent({
+        agentId: spender.id,
+        backupModels: { automatic: true, order: [{ provider: "codex", model: CODEX_MODEL }] },
+      }),
+    );
+    failing([PRIMARY]);
+    const moved = await send(spender.id, "work");
+    assert.equal(moved.status, "completed", `The message completes: ${moved.error}`);
+    assert.equal(agentOf(spender.id).model, CODEX_MODEL, "The provider error moved the agent to its backup.");
+
+    const spent = await send(spender.id, "usage-spent usage-empty case:spent-backup");
+    assert.equal(spent.status, "failed", "The message fails on the spent backup.");
+    assert.ok(
+      service.getRuntimeSnapshot().failedModels?.some((failed) => failed.model === CODEX_MODEL),
+      "The spent backup is held.",
+    );
+
+    await runCauseEffect(service.updateAgent({ agentId: spender.id, provider: "claude", model: PRIMARY }));
+    const beforeCodex = readLog<CodexTurn>(codexLog).length;
+    const before = turns().length;
+    const primaryFailed = await send(spender.id, "fail on the own model");
+    assert.equal(primaryFailed.status, "failed", "The message fails on the own model.");
+    const primaryModels = turns()
+      .slice(before)
+      .map((turn) => turn.model);
+    assert.deepEqual(primaryModels, [PRIMARY], "The message runs on the own model.");
+    assert.equal(readLog<CodexTurn>(codexLog).length, beforeCodex, "The spent backup does not take the message.");
+    assert.equal(agentOf(spender.id).model, PRIMARY, "The agent stays on its own model.");
+    failing([]);
+    await runCauseEffect(service.deleteAgent(spender.id));
+    await runCauseEffect(service.deleteAgent(warmUp.id));
+    return { primaryModels };
   });
 
   await check("a spend cap at a plan limit moves a pooled agent to another account", async () => {

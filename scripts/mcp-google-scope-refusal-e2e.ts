@@ -249,7 +249,10 @@ const records = new Map<string, McpOAuthRecord>([
   ],
 ]);
 const opened: string[] = [];
-const google = googleSignIn({ prepare: () => Effect.void, ticket: async () => null });
+const google = googleSignIn({
+  prepare: () => Effect.void,
+  ticket: () => Promise.reject(new Error("This check needs no host ticket.")),
+});
 assert.ok(google, "the OpenBot Google sign-in app is available");
 const oauth = new McpOAuth({
   storage: {

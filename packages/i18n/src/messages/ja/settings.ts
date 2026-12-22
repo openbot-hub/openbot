@@ -54,7 +54,7 @@ export const messages = {
   "settings.iconAnimations.title": "アイコンのアニメーション",
   "settings.iconAnimations.description": "ボタンなどにポインターを合わせると、アイコンが弾みます。",
   "settings.startupAnimation.title": "起動アニメーション",
-  "settings.startupAnimation.description": "OpenBot の起動中にエージェントのアニメーションを表示します。",
+  "settings.startupAnimation.description": "OpenBot の起動中にアニメーションを表示します。",
   "settings.logoColor.title": "ロゴの色",
   "settings.logoColor.description": "Dock、タスクバー、Dynamic Island に表示されます。",
   "settings.logoColor.buildNote": "このビルドは独自のロゴの色を使います。選択はリリース版のアプリに適用されます。",

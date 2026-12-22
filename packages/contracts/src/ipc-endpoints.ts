@@ -118,6 +118,7 @@ import type {
 } from "./ipc-agent-memories";
 import type { AgentMemorySourceSettings, UpdateAgentMemorySourceInput } from "./ipc-agent-memory-source";
 import type { AgentNotificationLevelsSnapshot, SetAgentNotificationLevelInput } from "./ipc-agent-notification-levels";
+import type { SaveAgentProfileInput, SaveAgentProfileResult } from "./ipc-agent-profile";
 import type { AgentRuntimePrompt, AgentRuntimeSnapshot } from "./ipc-agent-runtime";
 import type {
   AgentSessionSettings,
@@ -215,6 +216,8 @@ import type {
   SentMessageStats,
   SetAnalyticsPreferenceInput,
   SetCompanySignInEnabledInput,
+  SetupHistoryProvider,
+  SetupHistorySummary,
   TelemetryPreference,
   TestCompanySignInInput,
   TestCompanySignInResult,
@@ -954,6 +957,7 @@ export const IPC_ENDPOINTS = {
   app: {
     getAppInfo: request<undefined, AppInfo>()("app:get-info"),
     getSetupState: request<undefined, AppSetupState>()("app:get-setup-state"),
+    analyzeSetupHistory: request<SetupHistoryProvider, SetupHistorySummary | null>()("app:analyze-setup-history"),
     saveSetup: request<SaveSetupInput, AppSetupState>()("app:save-setup"),
     setupState: event<AppSetupState>()("app:setup-state"),
     getAnalyticsPreference: request<undefined, AnalyticsPreference>()("app:get-analytics-preference"),
@@ -1918,6 +1922,7 @@ export const IPC_ENDPOINTS = {
     removeNotificationException: scopedRequest<RemoveNotificationExceptionInput, NotificationRules>()(
       "agent:notification-rules:remove-exception",
     ),
+    saveProfile: scopedRequest<SaveAgentProfileInput, SaveAgentProfileResult>()("agent:save-profile"),
     askSideQuestion: scopedRequest<AskSideQuestionInput, string>()("agent:ask-side-question"),
     saveSkillSuggestion: scopedRequest<SaveSkillSuggestionInput, SaveSkillSuggestionResult>()(
       "agent:save-skill-suggestion",

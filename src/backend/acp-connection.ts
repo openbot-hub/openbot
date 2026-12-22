@@ -6,17 +6,12 @@ import { type Client, ClientSideConnection, ndJsonStream } from "@agentclientpro
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect } from "effect";
-import { AgentProcessExitError, type DiagnosticOrigin } from "./agent-client";
+import { AgentProcessExitError, type DiagnosticOrigin, ProviderExitedBeforeStartError } from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { LineTooLongError, limitLineLength, PROVIDER_LINE_LIMIT_BYTES } from "./jsonl";
 import type { SpawnTarget } from "./process-confinement";
 import { type ProcessLaunch, type StreamedProcess, stopUnspawned } from "./process-launch";
-import {
-  type ProviderClientOperationError,
-  providerCall,
-  providerFailure,
-  providerSync,
-} from "./provider-client-effects";
+import { type ProviderClientOperationError, providerFailure, providerSync } from "./provider-client-effects";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } from "./provider-process-group";
 import { registerProviderProcess } from "./provider-processes";
 import { type ProviderTempOptions, spawnWithProviderTemp } from "./provider-temp";
@@ -33,6 +28,7 @@ interface ProcessEnd {
   ending: string;
   detail: string | null;
 }
+export type AcpFailureContext = "beforePrompt" | "serverLost" | "request";
 export interface AcpConnectionOptions {
   provider: string;
   cli: AgentCliInfo;
@@ -59,6 +55,7 @@ export class AcpConnection {
   #lastOutputAt = 0;
   #lastStdoutAt = 0;
   readonly #stoppedProcesses = new WeakSet<StreamedProcess>();
+  readonly #unexpectedExits = new WeakSet<Deferred.Deferred<ProcessEnd>>();
   constructor(private readonly options: AcpConnectionOptions) {}
   get running(): boolean {
     return this.#process !== null && this.#process.exitCode === null && !this.#stopping;
@@ -212,6 +209,7 @@ export class AcpConnection {
     );
     child.once("error", (error) => this.#fail(error, child));
     child.once("exit", (code, signal) => {
+      if (this.#process === child && !this.#stopping) this.#unexpectedExits.add(ended);
       const suffix = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
       this.#fail(new Error(`ACP process exited with ${suffix}.`), child);
     });
@@ -263,24 +261,26 @@ export class AcpConnection {
     this: AcpConnection,
     error: unknown,
     ended: Deferred.Deferred<ProcessEnd> | null,
-    serverLost = false,
+    context: AcpFailureContext,
   ): Effect.fn.Return<unknown, ProviderClientOperationError> {
-    if (!ended || this.#stopping || (!serverLost && !isClosedConnection(error)))
-      return yield* providerSync(() => error);
-    const ending = yield* Deferred.await(ended).pipe(
-      Effect.timeoutOrElse({ duration: EXIT_REPORT_WAIT_MS, orElse: () => Effect.succeed(null) }),
-    );
-    if (ending === null) return yield* providerSync(() => error);
-    return yield* providerCall(
-      () =>
-        new AgentProcessExitError(
-          `${this.options.label()} stopped before it answered (${ending.ending}).`,
-          ending.detail,
-          {
-            cause: error,
-          },
-        ),
-    );
+    if (!ended || (context !== "serverLost" && !isClosedConnection(error))) return yield* providerSync(() => error);
+    const ending = this.#stopping
+      ? null
+      : yield* Deferred.await(ended).pipe(
+          Effect.timeoutOrElse({ duration: EXIT_REPORT_WAIT_MS, orElse: () => Effect.succeed(null) }),
+        );
+    return yield* providerSync(() => {
+      const exit = ending
+        ? new AgentProcessExitError(
+            `${this.options.label()} stopped before it answered (${ending.ending}).`,
+            ending.detail,
+            { cause: error },
+          )
+        : null;
+      if (context === "beforePrompt" && this.#unexpectedExits.has(ended))
+        return new ProviderExitedBeforeStartError(this.options.label(), exit);
+      return exit ?? error;
+    });
   });
 
   explainClose(error: unknown): unknown {

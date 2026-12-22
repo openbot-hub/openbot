@@ -20,7 +20,7 @@ computer of the user who signs in. A sign-in uses one of these kinds:
 
 | Kind | Example | On this computer | On a joined server |
 | --- | --- | --- | --- |
-| Loopback callback | URL MCP servers (`McpOAuth`), Codex browser sign-in, a page that an agent's CLI prints | The page sends the browser to `http://127.0.0.1:<port>/...`. The MCP listener uses port 28417 and takes the paths `/mcp-auth` and `/callback` ([`mcp-oauth-redirect-server.ts`](../../src/main/mcp-oauth-redirect-server.ts)). A sign-in on this computer registers `/callback` first: New Relic accepts a loopback page only on a common path such as `/callback` (#13216). A client that never finished a sign-in at `/mcp-auth` registers again. A sign-in that another computer opens (relay or live view) keeps `/mcp-auth`, because clients older than 0.70.0 take only that path. A server that refuses one path at registration gets the other. | The [callback relay](#remote-sign-in-the-callback-relay) (`sign-in-relay-v1`). MCP on an older host: the host's live view (`mcp-sign-in-v1`). |
+| Loopback callback | URL MCP servers (`McpOAuth`), Codex browser sign-in, a page that an agent's CLI prints | The page sends the browser to `http://127.0.0.1:<port>/...`. The MCP listener uses port 28417 and takes the paths `/mcp-auth` and `/callback` ([`mcp-oauth-redirect-server.ts`](../../src/main/mcp-oauth-redirect-server.ts)). A sign-in on this computer registers `/callback` first: New Relic accepts a loopback page only on a common path such as `/callback` (#13216). A client that never finished a sign-in at `/mcp-auth` registers again. A sign-in that another computer opens (relay or live view) keeps `/mcp-auth`, because clients older than 0.70.0 take only that path. The exception is the servers in `CALLBACK_PATH_MCP_SERVERS` (New Relic, #17755), matched by resource and issuer: their sign-in page refuses `/mcp-auth`, so OpenBot registers `/callback` for them on every sign-in and does not use the hosted return address or the deep link, which that page also refuses. The web client, the phone app and a desktop client older than 0.70.0 then ask the user to paste the address. A server that refuses one path at registration gets the other. | The [callback relay](#remote-sign-in-the-callback-relay) (`sign-in-relay-v1`). MCP on an older host: the host's live view (`mcp-sign-in-v1`). |
 | Device code | Codex (`codex-device`), Grok, Cline, Kimi, Muse, the GitHub connector | The user types a short code on the provider's page. Nothing comes back to OpenBot. | The host starts it and the client shows the code (`providers-v1` to `providers-v5`; Kimi `providers-v8` only). Muse: the relay opens its device page with no callback. GitHub: `connectors-v1`. |
 | Pasted code | Claude on Linux (`cli` / `paste`), Cursor (`cli` / `link`) | The page shows a code, and the user pastes it into OpenBot. | The host starts it and the client takes the code (`providers-v3` to `providers-v5`). |
 | CLI-owned browser login | Claude (`auth login`), Codex, Gemini (`acp-authenticate`) | The provider's CLI opens the browser and takes its own callback. | The relay (`provider/start`): the host captures the page, and the client sends the callback query to the CLI's listener on the host. Grok, Cursor and Cline: a code kind. Mistral: the host takes the page from Vibe (`acp-delegated`) and the client shows it as a link (`providers-v8` with `mistral-code-sign-in-v1`). |
@@ -480,7 +480,12 @@ Google's answer. The tokens stay on the host, and the MCP traffic goes to Google
 the Google page opens, the host must have a registered host identity. A desktop that is signed in to
 an OpenBot account but was never published gets one then, through `host.register()`, as for
 webhooks. A host with no OpenBot account gets the "sign in to your OpenBot account" text and no
-Google page; it can still save its own sign-in app. To add a
+Google page; it can still save its own sign-in app. The host also
+asks for a ticket before the page opens, so a refusal shows before the user gives consent. When the
+account service refuses the stored credential (`host_unauthorized`), before the page or at a later
+code exchange or refresh, the host registers once and asks for the ticket once more
+([`google-host.ts`](../../src/main/google-host.ts)). Any other ticket failure keeps the credential,
+writes a log line and gets the "try again later" text. To add a
 Google server, add its URL and scopes to `GOOGLE_MCP_SCOPES` and its scopes to the OAuth consent
 screen of the OpenBot Google Cloud project. `bun run test:mcp-google-broker` checks the sign-in.
 
@@ -1342,9 +1347,12 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   computer. A channel turn reaches no computer either, because all members read the channel: the
   tool tells the agent to ask the person to send the request in its direct chat, as `request_location`
   and `read_health` do. A failure text that the computer sends is redacted before the model sees it.
-- **Approval.** In "Ask each time" mode, the desktop shows one native question at a time (Deny / Allow /
-  "Always allow this agent") with the agent, the server and the full command, target or written text. The question never cuts
-  the text: a `run` command, an `open` target or a `write_file` text longer than 1,500 characters, or a
+- **Approval.** In "Ask each time" mode, the desktop shows one question at a time (Deny / Allow /
+  "Always allow this agent") in its own window (`src/main/client-computer-approval-window.ts`) with the agent, the server and
+  the full command, target or written text. The text wraps and the window grows to show it, up to 85% of the
+  screen height. Longer text scrolls, with a scrollbar that is always visible and a "Scroll down" marker until the end is in
+  view. The three buttons stay in view, and only the first click counts. Closing the window, Escape or a window that
+  cannot load denies the request. The question never cuts the text: a `run` command, an `open` target or a `write_file` text longer than 1,500 characters, or a
   written text with a format character or a control character other than tab and line breaks, or a `cwd` or `path` longer than 1,500 characters or with any control or format character (a line break included), fails with no question, and the agent is told to write in
   parts with `append: true` and to put a long command in a script file. Commands, paths and targets
   that hold NUL or a format character (`\p{Cf}`, such as a bidirectional control) are refused on the

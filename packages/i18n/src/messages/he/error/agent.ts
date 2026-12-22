@@ -138,6 +138,7 @@ export const messages = {
   "error.agent.profileNotStarted": "הספק לא הצליח להתחיל ליצור את הפרופיל.",
   "error.agent.deletionBusy": "מחיקת הסוכן כבר מתבצעת.",
   "error.agent.stopBeforeDelete": "יש לעצור את הסוכן ולבטל את ההודעות שלו בתור לפני המחיקה.",
+  "error.agent.setupGuideProtected": "אפשר להסתיר או להעביר את הסוכן של OpenBot. אי אפשר למחוק אותו.",
   "error.agent.deleteIncomplete": "לא ניתן היה להסיר את נתוני הסוכן לגמרי. יש לנסות למחוק את הסוכן שוב.",
   "error.agent.deleteFolderInUse":
     "עבודה של סוכן אחר עדיין משתמשת בתיקייה של הסוכן הזה. יש למחוק את הסוכן שוב כשהעבודה הזו מסתיימת, או אחרי הפעלה מחדש של OpenBot.",

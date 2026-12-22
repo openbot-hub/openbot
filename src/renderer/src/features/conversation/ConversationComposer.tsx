@@ -983,7 +983,7 @@ export function ConversationComposer() {
                 title={chatErrorTitle()}
                 tone={chatErrorTone()}
                 reference={currentChatErrorReference()}
-                onShown={() => reportErrorBanner(message(), "turn")}
+                onShown={(error) => reportErrorBanner(error, "turn")}
                 conversationKey={currentChatConversationKey()}
                 onDismiss={() => {
                   dismissCurrentChatErrors();

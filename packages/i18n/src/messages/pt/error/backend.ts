@@ -282,6 +282,8 @@ export const messages = {
     "O turno deste agente trabalha na sua mensagem e também numa mensagem do usuário ou de outro agente. Só o usuário pode pará-lo, com Parar agente no chat desse agente.",
   "error.backend.interruptStarting":
     "Este agente ainda está iniciando um turno. Tente de novo depois que o turno começar.",
+  "error.backend.interruptStartingCancelled":
+    "Suas solicitações na fila foram canceladas. O turno ainda está começando. Para interrompê-lo, tente novamente depois que ele começar.",
   "error.backend.interruptNoSession":
     "O OpenBot não consegue interromper este agente porque a sessão do provedor dele está indisponível.",
   "error.backend.memoryTextRequired": "O texto da memória é obrigatório.",
