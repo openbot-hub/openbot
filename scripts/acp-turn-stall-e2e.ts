@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
+import { Effect } from "effect";
 import { AcpAgentClient } from "../src/backend/acp-client";
 import {
   type AcpCustomEndpoint,
@@ -103,6 +104,7 @@ interface Report {
 interface ActiveSessionReport {
   stalledStatus: string | null;
   busyWhileOpen?: boolean;
+  historyBusy?: boolean;
   nextStatus: string | null;
   nextReply: string;
   refusedRestores: number;
@@ -869,11 +871,24 @@ try {
       () => false,
       (error: unknown) => error instanceof ProviderSessionBusyError,
     );
+    const historyBusy =
+      refusal === "internal-busy"
+        ? await runCauseEffect(
+            held.readHistory?.({ threadId: heldThread, cwd: workspace, items: "full", providerOnly: true }, () =>
+              Effect.succeed(true),
+            ) ?? Effect.void,
+          ).then(
+            () => false,
+            (error: unknown) => error instanceof ProviderSessionBusyError,
+          )
+        : undefined;
     await writeFile(release, "");
     await waitForEntry(heldLog, (entry) => entry.event === "prompt-ended", 15_000);
     const heldNext = await runTurn(held, heldThread, { timeoutMs: 10_000 });
     const heldReport = await activeSessionReport(heldLog, heldStall, heldNext, heldBusy);
-    report.heldSession[refusal] = heldReport;
+    report.heldSession[refusal] = historyBusy === undefined ? heldReport : { ...heldReport, historyBusy };
+    if (historyBusy !== undefined)
+      assert.equal(historyBusy, true, "A history read while the stopped prompt still runs is refused as busy.");
     assert.equal(heldStall.status, "failed", "A silent turn of a strict agent fails at the stall limit.");
     assert.equal(heldBusy, true, `While the stopped prompt still runs (${refusal}), the message waits as busy.`);
     assert.equal(heldNext.status, "completed", "The next message uses the session that the agent still holds.");

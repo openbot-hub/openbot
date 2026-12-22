@@ -975,7 +975,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       error: null,
     };
     this.#historyReplays.set(request.threadId, replay);
-    try {
+    const release = Effect.gen({ self: this }, function* () {
+      controller.abort();
+      if (!replay.sourceDone) this.#abortHistoryReplay(replay);
+      if (this.#historyReplays.get(request.threadId) === replay) this.#historyReplays.delete(request.threadId);
+      resolveEnded();
+      const thread = this.#threads.get(request.threadId);
+      if (thread && !thread.activeTurn) yield* this.#threads.markIdle(thread);
+    });
+    return yield* Effect.gen({ self: this }, function* () {
       try {
         providerResult(
           yield* Effect.result(
@@ -1008,14 +1016,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           ...(request.cwd === undefined ? {} : { cwd: request.cwd }),
         });
       }
-    } finally {
-      controller.abort();
-      if (!replay.sourceDone) this.#abortHistoryReplay(replay);
-      this.#historyReplays.delete(request.threadId);
-      resolveEnded();
-      const thread = this.#threads.get(request.threadId);
-      if (thread && !thread.activeTurn) yield* this.#threads.markIdle(thread);
-    }
+    }).pipe(Effect.ensuring(release));
   });
 
   get #label(): string {
