@@ -490,6 +490,12 @@ keeps the end of the answer in the input to the summary. The full answer stays i
 host removes secrets before it requests a summary and before it sends text for speech. If the
 request fails, the voice reads a short error instead of a summary.
 
+The last update of a turn can become its final answer ([agents.md](agents.md)). The host keeps the
+updates that it sent for each request, and does not send a final answer that sounds the same
+(#30572). An update that waits in the queue, or that the voice refuses, does not count. The host
+still sends a failure, an answer that is too long for one update, and a long answer with a table,
+code, a picture or HTML, because an update leaves these out.
+
 Each member has at most one session; a new start ends the earlier one of that member, and the local
 user's session stays. The host sends the `live-voice` event (transcript parts and the end) only to the
 connections of that member. `POST /v1/live-voice/stop` with `{ sessionId }` stops a session of the
@@ -621,6 +627,15 @@ upload or export with no request for 30 minutes is removed. The desktop client r
 part at a time, checks each part it gets, and sends or reads a part again up to three times when the
 connection fails; it does not send a part again when the host refuses it. A download appears only
 when it is complete.
+
+When the WebRTC connection is replaced, the host keeps each upload that it has only in part
+(`src/main/team-webrtc-held-uploads.ts`). The next connection of the same session gets it back when it
+opens the same transfer id with the same size and SHA-256: the first `file-ack` gives the bytes that the
+host has, and the client sends the rest. The host removes the file after 10 minutes, when the session is
+revoked and when the server stops. It keeps at most one file set (`TEAM_PROTOCOL_V2_MAX_FILE_SET_BYTES`)
+for each session. Held files do not block an update or a restart. This applies to every upload from the
+desktop app. The wire protocol is the same: a host without it answers 0, and the client sends the part
+again from the start.
 
 `instance-transfer-large-v1` raises the limit of a file that crosses the connection from 2 GB and
 50,000 files (`INSTANCE_TRANSFER_CHUNKS_V1_LIMITS`) to 64 GB and 500,000 files

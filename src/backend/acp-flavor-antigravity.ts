@@ -1,4 +1,5 @@
 import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { RequestError } from "@agentclientprotocol/sdk";
@@ -17,6 +18,7 @@ import {
   GOOGLE_TIMED_QUOTA,
 } from "./agent/provider-diagnostics";
 import { readAntigravitySubagentUsage } from "./antigravity-subagent-usage";
+import { isMissingFileError } from "./file-errors";
 import { getRecord, getString, isRecord } from "./protocol";
 
 const GEMINI_QUOTA_CHUNK = /^\s*(?:\u26A0 )?Usage Limit Reached\n\n([\s\S]*)$/u;
@@ -92,6 +94,8 @@ function geminiMcpLoadFailure(text: string): { name: string; reason: string } | 
 const GEMINI_NETWORK_FAILURE =
   /\bconnection reset by peer\b|\bunexpected EOF\b|\bforcibly closed by the remote host\b|\bnetwork issue connecting to the server\b/u;
 
+const GEMINI_NOT_FOUND = /\bError 404, Message: .+?, Status: (?:NOT_FOUND|404\b)|\bNOT_FOUND \(code 404\)/u;
+
 const GEMINI_REQUEST_FAILURES = [
   ["error.provider.antigravityLocationUnsupported", /\bUser location is not supported\b/iu],
   ["error.provider.antigravityLicenseRefused", GEMINI_LICENSE_REFUSED],
@@ -122,6 +126,7 @@ const GEMINI_REQUEST_FAILURES = [
   ],
   ["error.provider.antigravityRequestRejected", GEMINI_INVALID_ARGUMENT],
   ["error.provider.antigravityNetwork", GEMINI_NETWORK_FAILURE],
+  ["error.provider.antigravityServiceFailure", GEMINI_NOT_FOUND],
 ] as const satisfies readonly (readonly [keyof SourceMessages, RegExp])[];
 
 type GeminiRequestFailureKey = (typeof GEMINI_REQUEST_FAILURES)[number][0];
@@ -169,12 +174,10 @@ function geminiAnswerFailure(answer: string): { message: string; key: GeminiRequ
   return { message: shownFailureDetail(text), key };
 }
 
-const GEMINI_NOT_FOUND = /\bError 404, Message: .+?, Status: (?:NOT_FOUND|404\b)|\bNOT_FOUND \(code 404\)/u;
-
 function geminiTurnFailureCause(answer: string, reachedModel: boolean): CauseCode | null {
   if (geminiMcpLoadFailure(answer.replace(GEMINI_WARNING_ANSWER, "")) !== null) return null;
   const { key } = geminiAnswerFailure(answer);
-  if (key) return GEMINI_FAILURE_CAUSES[key] ?? null;
+  if (key && key !== "error.provider.antigravityServiceFailure") return GEMINI_FAILURE_CAUSES[key] ?? null;
   return reachedModel && GEMINI_NOT_FOUND.test(answer) ? "provider_unavailable" : null;
 }
 
@@ -252,6 +255,23 @@ const GOOGLE_FIELD_STEP = /\.(\w+)(?:\[([^\]]*)\])?/gu;
 const GEMINI_LOG_RECENT_MS = 10 * 60_000;
 const GEMINI_LOG_TAIL_BYTES = 256 * 1024;
 
+const GEMINI_SIGN_IN_FAILED = /\[auth-login\] attempt=\d+ done\b([^\n]*\boutcome=error\b[^\n]*)\n/gu;
+const GEMINI_SIGN_IN_REFUSED = /\bfailure_kind=(verification_required|ineligible|tos_violation)\b/u;
+const GEMINI_SIGN_IN_FAILED_AFTER_GOOGLE = /\berror_stage=(?:token_exchange|load_code_assist|onboard_user|validate)\b/u;
+const GEMINI_SIGN_IN_NETWORK_ERROR = /\berror_kind=net_error\b/u;
+
+function geminiSignInFailure(log: string) {
+  const fields = [...log.matchAll(GEMINI_SIGN_IN_FAILED)].at(-1)?.[1];
+  if (!fields) return null;
+  const refused = GEMINI_SIGN_IN_REFUSED.exec(fields)?.[1];
+  if (refused === "verification_required") return "error.provider.geminiSignInVerifyAccount";
+  if (refused) return "error.provider.geminiSignInAccountRefused";
+  if (!GEMINI_SIGN_IN_FAILED_AFTER_GOOGLE.test(fields)) return null;
+  return GEMINI_SIGN_IN_NETWORK_ERROR.test(fields)
+    ? "error.provider.geminiSignInGoogleUnreachable"
+    : "error.provider.geminiSignInSetupFailed";
+}
+
 function logTail(file: string, size: number): string {
   const length = Math.min(size, GEMINI_LOG_TAIL_BYTES);
   const buffer = Buffer.alloc(length);
@@ -263,11 +283,38 @@ function logTail(file: string, size: number): string {
   }
 }
 
-function* antigravityRecentLogs(argv: readonly string[], since: number): Generator<string> {
+function antigravityLogFolder(argv: readonly string[]): string | null {
   const home = flagValue(argv, GEMINI_DIR_FLAG);
   const appData = flagValue(argv, APP_DATA_DIR_FLAG);
-  if (!home || !appData) return;
-  const folder = join(home, appData, "log");
+  return home && appData ? join(home, appData, "log") : null;
+}
+
+function existingLogNames(folder: string): Set<string> | null {
+  try {
+    return new Set(readdirSync(folder));
+  } catch (error) {
+    return isMissingFileError(error) ? new Set() : null;
+  }
+}
+
+export function antigravitySignInRefusal(argv: readonly string[]): () => Promise<string | null> {
+  const folder = antigravityLogFolder(argv);
+  const before = folder ? existingLogNames(folder) : null;
+  if (!folder || !before) return () => Promise.resolve(null);
+  return async () => {
+    const names = await readdir(folder).catch(() => []);
+    for (const name of names) {
+      if (!name.endsWith(".log") || before.has(name)) continue;
+      const failure = geminiSignInFailure(await readFile(join(folder, name), "utf8").catch(() => ""));
+      if (failure) return sourceText(failure);
+    }
+    return null;
+  };
+}
+
+function* antigravityRecentLogs(argv: readonly string[], since: number): Generator<string> {
+  const folder = antigravityLogFolder(argv);
+  if (!folder) return;
   let logs: { file: string; size: number; mtimeMs: number }[];
   try {
     logs = readdirSync(folder)

@@ -77,6 +77,7 @@ export interface ProviderHistoryImportInput {
   quietRoutineDelivery(deliveryId: string): boolean;
   quietTeammateThread?: boolean;
   continuesQuietRun?(delivery: DeliveryContext["delivery"]): boolean;
+  skippableTaskReport?(deliveryId: string): boolean;
   requestAnswered?(deliveryId: string): boolean;
   requestReplied?(deliveryId: string): boolean;
   followsUpOwnAnswer?(delivery: DeliveryContext["delivery"]): boolean;
@@ -412,6 +413,7 @@ function routineTurnAnswers(
     let failureReported = false;
     let imageGenerated = false;
     let needsNoUpdate = false;
+    let reportsTask = false;
     const query = { sessionId: input.sessionId, turnId, afterIndex: -1, limit: TURN_PAGE_SIZE };
     for (;;) {
       const rows = yield* providerSync(() => input.database.stagedProviderHistoryItems(query));
@@ -423,7 +425,12 @@ function routineTurnAnswers(
             delivery !== undefined &&
             input.quietTeammateThread === true &&
             input.continuesQuietRun?.(delivery) === true;
-          if (continuesQuietRun) needsNoUpdate = true;
+          const skippableTaskReport =
+            delivery !== undefined &&
+            input.quietTeammateThread === true &&
+            input.skippableTaskReport?.(delivery.id) === true;
+          if (continuesQuietRun || skippableTaskReport) needsNoUpdate = true;
+          if (skippableTaskReport) reportsTask = true;
           const eligible =
             delivery !== undefined &&
             ((input.quietTeammateThread === true &&
@@ -433,7 +440,8 @@ function routineTurnAnswers(
                 followsUpOwnAnswer,
               )) ||
               (delivery.sender.kind === "routine" && input.quietRoutineDelivery(delivery.id)) ||
-              continuesQuietRun);
+              continuesQuietRun ||
+              skippableTaskReport);
           if (!eligible) return "none";
           foundDelivery = true;
           requestsOnly &&= teammateRequest(delivery);
@@ -451,7 +459,7 @@ function routineTurnAnswers(
     }
     if (!foundDelivery || (needsNoUpdate && !noUpdateCalled)) return "none";
     const { reported, filler, signaled } = answers.summary(routineOnly);
-    if (failureReported) return "answered";
+    if (failureReported || (reportsTask && (reported || filler))) return "answered";
     if (noUpdateCalled) return imageGenerated ? "image" : requestsOnly && replied && filler ? "replied" : "quiet";
     if (requestsOnly)
       return imageGenerated || reported || (filler && !replied) || storedTurnReport(input, turnId)

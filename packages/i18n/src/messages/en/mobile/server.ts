@@ -66,6 +66,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.incomingMcp.resourceIdsHint": "Separate the IDs with commas.",
   "mobile.server.incomingMcp.address": "Address",
   "mobile.server.incomingMcp.publicKey": "Use the public HTTPS address for this key",
+  "mobile.server.incomingMcp.relayHint": "Requests and replies pass through OpenBot. OpenBot does not store them.",
   "mobile.server.incomingMcp.redirect": "OAuth redirect URI",
   "mobile.server.incomingMcp.redirectPlaceholder": "https://app.example.com/oauth/callback",
   "mobile.server.incomingMcp.create": "Create connection",
@@ -483,7 +484,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.settings.leave": "Leave server",
   "mobile.server.settings.removeTitle": "Remove {name}?",
   "mobile.server.settings.removeBody":
-    "This removes the server from the account service for all members. Files and chats on its computer stay. To use it again, register it from that computer.",
+    "This removes the server from your account on all your devices and for all members. Files and chats on its computer stay. To use it again, turn on Publish this server in Server settings > Members in the OpenBot app on that computer. If that computer has no OpenBot window, run openbot mobile-connect there. Other members need a new invitation.",
   "mobile.server.settings.remove": "Remove server",
   "mobile.server.settings.hide": "Hide server",
   "mobile.server.settings.show": "Show server",
@@ -1354,6 +1355,8 @@ export const messages = defineMessages("mobile.server", {
     "WhatsApp removed this server from the linked devices. Link the number again.",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot cannot reach WhatsApp on this number. Reconnect, or disconnect the number.",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot lost the connection to WhatsApp and connects again by itself. Agent posts wait a few minutes for it.",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "OpenBot cannot read the saved keys of this number. Link the number again.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp asked OpenBot to wait. It tries again at {time}.",

@@ -3,6 +3,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "請求和回覆會經過 OpenBot。OpenBot 不會儲存它們。",
   "mobile.server.drawer.local": "本機",
   "mobile.server.remoteDesktop.title": "控制電腦",
   "mobile.server.remoteDesktop.unlockPrompt": "解鎖以控制電腦",
@@ -377,7 +378,7 @@ export const messages = {
   "mobile.server.settings.leave": "離開該伺服器",
   "mobile.server.settings.removeTitle": "要移除 {name} 嗎？",
   "mobile.server.settings.removeBody":
-    "這會把該伺服器從帳戶服務中為所有成員移除。其所在電腦上的檔案和聊天會保留。如需再次使用，請在那台電腦上重新註冊。",
+    "這會在你的所有裝置上為所有成員從你的帳號中移除該伺服器。其所在電腦上的檔案和對話會保留。如需再次使用，請在那台電腦的 OpenBot 應用中開啟伺服器選項 > 成員管理，然後開啟「發布此伺服器」。如果那台電腦沒有 OpenBot 視窗，請在其上執行 openbot mobile-connect。其他成員需要新的邀請。",
   "mobile.server.settings.remove": "移除該伺服器",
   "mobile.server.settings.hide": "隱藏伺服器",
   "mobile.server.settings.show": "顯示伺服器",
@@ -1049,6 +1050,8 @@ export const messages = {
     "你的「給自己發訊息」聊天和你允許的人可以聯絡 OpenBot。其他人會收到一個程式碼，需要把它交給你。",
   "mobile.server.connectors.whatsapp.helpLoggedOut": "WhatsApp 已把這台伺服器從已關聯的裝置中移除。請重新關聯該號碼。",
   "mobile.server.connectors.whatsapp.helpError": "OpenBot 無法透過該號碼連線 WhatsApp。請重新連線，或斷開該號碼。",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot 與 WhatsApp 的連線已斷開，正在自動重新連線。助手的訊息會等待幾分鐘。",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable": "OpenBot 無法讀取該號碼已儲存的金鑰。請重新關聯該號碼。",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp 要求 OpenBot 等待，將於 {time} 重試。",
   "mobile.server.connectors.whatsapp.linkAgain": "重新關聯",
