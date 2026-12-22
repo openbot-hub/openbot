@@ -1488,6 +1488,10 @@ export const messages = {
     "ChatGPT usa esta clave, no tu plan de ChatGPT. OpenAI cobra cada solicitud a la clave. No se muestra el uso del plan.",
   "mobile.server.providers.codexKeyAlternative":
     "O inicia sesión con una clave de API de OpenAI. OpenAI cobra cada solicitud a la clave.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "O usa una clave de API de Anthropic. Funciona sin un plan de Claude. Anthropic cobra cada solicitud a la clave.",
+  "mobile.server.providers.claudePlanHint":
+    "Para iniciar sesión en Claude se necesita un plan de Claude que incluya Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse usa esta clave, no tu inicio de sesión. Para usar tu inicio de sesión, elimina la clave.",
   "mobile.server.providers.sectionUse": "Uso",
@@ -1512,6 +1516,8 @@ export const messages = {
   "mobile.server.mcp.gone": "Este servidor MCP ya no está en este servidor.",
   "mobile.server.mcp.addTitle": "Añadir servidor MCP",
   "mobile.server.mcp.addConfirm": "Añadir",
+  "mobile.server.mcp.fromLink":
+    "Estos valores vienen de un enlace externo. Revisa el nombre y la dirección antes de añadir el servidor.",
   "mobile.server.mcp.name": "Nombre",
   "mobile.server.mcp.namePlaceholder": "Nombre del servidor MCP",
   "mobile.server.mcp.nameReserved": "OpenBot ya usa el nombre {name}.",
@@ -1913,7 +1919,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Leyendo los agentes…",
   "mobile.server.transfer.loadFailed": "No se pudieron leer los agentes de este servidor.",
   "mobile.server.transfer.contains": "Contenido del archivo",
-  "mobile.server.transfer.filesSize": "{size} de archivos",
+  "mobile.server.transfer.filesSize": "{size} de archivos del espacio de trabajo",
   "mobile.server.transfer.noFiles": "Sin archivos",
   "mobile.server.transfer.settings": "Ajustes del servidor",
   "mobile.server.transfer.noSettings": "Sin ajustes del servidor",
@@ -2040,6 +2046,20 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "Se actualiza automáticamente",
   "mobile.server.dashboard.autoUpdateFailed": "La última actualización automática falló",
   "mobile.server.dashboard.source": "{agent} · «{request}»",
+  "mobile.server.dashboard.updatedNow": "Actualizado ahora mismo",
+  "mobile.server.dashboard.updatedMinutes": {
+    one: "Actualizado hace {count} minuto",
+    other: "Actualizado hace {count} minutos",
+  },
+  "mobile.server.dashboard.updatedHours": {
+    one: "Actualizado hace {count} hora",
+    other: "Actualizado hace {count} horas",
+  },
+  "mobile.server.dashboard.updatedDays": {
+    one: "Actualizado hace {count} día",
+    other: "Actualizado hace {count} días",
+  },
+  "mobile.server.dashboard.updatedOn": "Actualizado el {date}",
   "mobile.server.dashboard.askUpdatePrompt": "Actualiza la tarjeta del panel «{title}» (ID {id}) con datos actuales.",
   "mobile.server.dashboard.changeFailed": "No se guardó el cambio en el panel.",
   "mobile.server.dashboard.tryAgain": "Inténtalo de nuevo.",

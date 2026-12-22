@@ -5,10 +5,18 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "إصلاح الفحوص في {pull}",
   "status.agent.followUpsFailedReason": "فشل فحص في GitHub على آخر عملية إيداع.",
   "status.agent.mcpToolApproval": "استخدام تطبيق {app}: {tool}",
+  "status.agent.mcpConsentAllowOnce": "السماح مرة واحدة",
+  "status.agent.mcpConsentAllowOnceDetail": "السماح بهذا الطلب من {name}.",
+  "status.agent.mcpConsentAllowAlways": "السماح دائمًا",
+  "status.agent.mcpConsentAllowAlwaysDetail": "تذكّر هذا الوصول لطلبات {name} القادمة.",
+  "status.agent.mcpConsentDecline": "عدم السماح",
+  "status.agent.mcpConsentDeclineDetail": "يبقى الوصول محظورًا.",
   "status.agent.claudeWriteOutside": "الكتابة إلى {path}، خارج مساحة عمل الوكيل والمجلد المشترك والمجلدات المؤقتة.",
   "status.agent.contextCleared": "تم مسح السياق. تبدأ دردشة جديدة هنا.",
   "status.agent.instructionsChanged": "حدّث تعليماته",
   "status.agent.modelSwitchedForLimit": "تم بلوغ حد الاستخدام. تم التبديل إلى {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "تم بلوغ حد الاستخدام بعد بدء العمل، لذلك استمر العمل على {model}، أول نموذج متاح في ترتيب النماذج الاحتياطية.",
   "status.agent.modelReturnedAfterLimit": "انتهى حد الاستخدام. تمت العودة إلى {model}.",
   "status.agent.modelTriedAfterLimit":
     "تمت العودة إلى {model} لتجربته مرة أخرى. لم يُظهر المزوّد ما إذا كان حد الاستخدام قد انتهى.",
@@ -219,9 +227,12 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(بلا موضوع)",
   "status.agent.gmailSend.bodyCut": "الرسالة أطول. افتح المسودة في Gmail لقراءتها كاملة.",
   "status.agent.outlookSend.bodyCut": "الرسالة أطول. افتح المسودة في Outlook لقراءتها كاملة.",
+  "status.agent.gmailSend.redirectedLinks":
+    "غيّر Gmail الروابط أدناه إلى روابط إعادة توجيه من Google. سيتلقى المستلم روابط إعادة التوجيه. لإرسال الروابط الأصلية، لا ترسل هذه الرسالة، وصحّح المسودة في Gmail.",
   "status.agent.gmailSend.textVersion": "تطبيقات البريد التي تعرض النص العادي فقط تعرض هذه النسخة:",
   "status.agent.gmailSend.send": "إرسال الرسالة",
   "status.agent.gmailSend.cancel": "عدم الإرسال",
   "status.agent.gmailSend.sendAlways": "إرسال وعدم السؤال مرة أخرى",
   "status.agent.gmailSend.automaticTitle": "جارٍ إرسال هذه الرسالة",
+  "status.agent.questionLateSkipped": "تخطّيت هذا السؤال.",
 } as const satisfies PartialTranslation<typeof source>;
