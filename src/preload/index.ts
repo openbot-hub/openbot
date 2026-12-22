@@ -280,6 +280,7 @@ import {
   decodePendingEmailLink,
   decodePendingListing,
   decodePendingMarketplaceListing,
+  decodePendingMcpInstall,
   decodeProviderDetectionSettings,
   decodeReferralState,
   decodeRemoteDesktopSetupFromMain,
@@ -1705,6 +1706,7 @@ const openbotApi: OpenBotDesktopApi = {
     discard: decodeVoid,
     copy: decodeInstanceTransferResult,
     uploadProgress: decodeInstanceTransferUploadProgress,
+    downloadProgress: decodeInstanceTransferUploadProgress,
   }),
   marketplaceAgents: bridgeGroup(IPC_ENDPOINTS.marketplaceAgents, {
     list: decodeMarketplaceAgentPage,
@@ -2009,6 +2011,8 @@ const openbotApi: OpenBotDesktopApi = {
   marketplace: bridgeGroup(IPC_ENDPOINTS.marketplace, {
     takePendingListing: decodePendingMarketplaceListing,
     openListing: dropInvalid(decodePendingMarketplaceListing),
+    takePendingMcpInstall: decodePendingMcpInstall,
+    openMcpInstall: dropInvalid(decodePendingMcpInstall),
   }),
   emailLinks: bridgeGroup(IPC_ENDPOINTS.emailLinks, {
     takePending: decodePendingEmailLink,

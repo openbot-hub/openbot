@@ -174,7 +174,8 @@ the calling agent's own key with that name, because the agent's own key wins in 
 Another agent's own key with that name stays and still wins for that agent. The value is in the provider's
 transcript because the agent sent it; OpenBot keeps no tool arguments in its trace. An agent cannot
 delete a Vault key: for a name that only the Vault has, `remove_api_key` fails and tells the agent
-that the user deletes it in Server settings > Vault.
+that the user deletes it in Server settings > Vault. When it deletes the agent's own key and the Vault
+has a key with that name for the agent, the agent then reads the Vault key, and the answer says this.
 
 `password-vault-router.ts` joins metadata from every manager and prefixes Bitwarden ids with
 `bitwarden:` and Proton Pass ids with `proton:`. Existing 1Password ids stay unchanged. The
