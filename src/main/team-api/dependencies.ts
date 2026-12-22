@@ -709,6 +709,7 @@ export type TeamApiBrowser = Pick<
   | "startTeach"
   | "stopTeach"
   | "stop"
+  | "setUserAgent"
   | "answerPermission"
   | "importSignIn"
   | "answerHttpSignIn"

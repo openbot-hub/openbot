@@ -22,6 +22,7 @@ import type {
   BrowserSiteMemory,
   BrowserSnapshot,
   BrowserTab,
+  BrowserTabUserAgentInput,
   BrowserTarget,
   BrowserTeachStep,
   BrowserViewTarget,
@@ -1696,6 +1697,35 @@ export class BrowserHost {
     yield* browserSync(() => tab.contents.stop());
   }).bind(this);
 
+  readonly setUserAgent = Effect.fn("BrowserHost.setUserAgent")(function* (
+    this: BrowserHost,
+    input: BrowserTabUserAgentInput,
+  ): Effect.fn.Return<void, BrowserOperationError> {
+    yield* this.#enqueue(input.tabId, (tab, keepQueueBlocked) =>
+      this.#changeEnvironment(tab, { tabId: input.tabId, userAgent: input.userAgent }, keepQueueBlocked),
+    );
+    yield* this.reload(input.tabId).pipe(Effect.ignore);
+  }).bind(this);
+
+  readonly #changeEnvironment = Effect.fn("BrowserHost.changeEnvironment")(function* (
+    this: BrowserHost,
+    tab: BrowserHostTab,
+    change: BrowserToolArguments<"set_environment">,
+    keepQueueBlocked: KeepQueueBlocked,
+  ): Effect.fn.Return<void, BrowserOperationError> {
+    const environment = yield* browserSync(() => resolveEnvironment(change, tab.environment, tab.view.getBounds()));
+    yield* boundEngineOperation(
+      tab,
+      tab.engine.setEnvironment(environment),
+      10_000,
+      "Browser environment change timed out.",
+      keepQueueBlocked,
+    );
+    tab.environment = environment;
+    yield* this.#persistState();
+    this.#emitChanged();
+  });
+
   readonly answerPermission = Effect.fn("BrowserHost.answerPermission")(function* (
     this: BrowserHost,
     answer: BrowserPermissionAnswer,
@@ -3225,19 +3255,7 @@ export class BrowserHost {
           this.#snapshotReader(params),
           yield* this.#enqueue(tabId, (tab, keepQueueBlocked) =>
             Effect.gen({ self: this }, function* () {
-              const environment = yield* browserSync(() =>
-                resolveEnvironment(args, tab.environment, tab.view.getBounds()),
-              );
-              yield* boundEngineOperation(
-                tab,
-                tab.engine.setEnvironment(environment),
-                10_000,
-                "Browser environment change timed out.",
-                keepQueueBlocked,
-              );
-              tab.environment = environment;
-              yield* this.#persistState();
-              this.#emitChanged();
+              yield* this.#changeEnvironment(tab, args, keepQueueBlocked);
               return (yield* readTabSnapshot(tab, tab.revision + 1, keepQueueBlocked)).snapshot;
             }),
           ),
@@ -4324,11 +4342,16 @@ export class BrowserHost {
           : contents && !contents.isDestroyed()
             ? contents.getURL()
             : "";
+      const tab =
+        details.webContentsId === undefined
+          ? undefined
+          : [...this.#tabs.values()].find((candidate) => candidate.contents.id === details.webContentsId);
       callback({
         requestHeaders: browserRequestHeaders(
           details.url,
           details.requestHeaders,
           hintRequests.requested(details.url, pageUrl),
+          tab?.environment.userAgent ?? null,
         ),
       });
     });

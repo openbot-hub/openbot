@@ -117,6 +117,10 @@ function ServerBrowserWindowRelay() {
       stop: (tabId) => {
         if (listed(tabId)) browser.stop(tabId).catch(failed(currentText().t("browser.error.stopLoading")));
       },
+      setUserAgent: (tabId, userAgent) => {
+        if (listed(tabId))
+          browser.setTabUserAgent({ tabId, userAgent }).catch(failed(currentText().t("browser.error.userAgent")));
+      },
       navigate: (tabId, direction) => {
         if (!listed(tabId)) return;
         browser

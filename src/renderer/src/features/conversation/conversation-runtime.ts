@@ -84,6 +84,7 @@ export interface ConversationRuntime {
     | "publishWindowModel"
     | "reload"
     | "stop"
+    | "setTabUserAgent"
     | "answerPermission"
     | "answerHttpSignIn"
     | "changeElementNotes"

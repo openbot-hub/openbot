@@ -33,6 +33,7 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
     openBrowserWindow,
     reloadBrowserTab,
     stopBrowserTab,
+    setBrowserTabUserAgent,
     answerBrowserHttpSignIn,
     setActiveRightPanel,
     setBrowserSurfaceElement,
@@ -57,6 +58,8 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
   const { t } = useText();
   const controls = createBrowserFullViewControls();
   const windowOpener = () => (browserCanDetach() ? openBrowserWindow : undefined);
+  const userAgentSetter = () =>
+    serverSupportsCapability(props.server, "browser-user-agent") ? setBrowserTabUserAgent : undefined;
   const pageShownHere = {
     capturePreview: (tabId: string) => conversationPort().browser.capturePreview(tabId),
     onShowHere: activateBrowserTab,
@@ -178,6 +181,7 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
       onReopenTab={controls.reopenTab}
       onReload={(tabId) => void reloadBrowserTab(tabId)}
       onStop={(tabId) => void stopBrowserTab(tabId)}
+      onSetUserAgent={userAgentSetter()}
       onNavigate={(tabId, direction) => void navigateBrowserTab(tabId, direction)}
       onOpenAddress={(url, tabId) => void openBrowserAddress(url, tabId === undefined)}
       canEnterPip={browserCanDetach()}

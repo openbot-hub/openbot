@@ -65,6 +65,7 @@ export function createMockBrowser(
           viewport: { mode: "fill", width: 1200, height: 800, deviceScaleFactor: 1, preset: null },
           colorScheme: "system",
           reducedMotion: false,
+          userAgent: null,
         },
         recording: false,
         diagnosticErrorCount: 0,
@@ -90,6 +91,13 @@ export function createMockBrowser(
     },
     reload: async () => undefined,
     stop: async () => undefined,
+    setTabUserAgent: async ({ tabId, userAgent }) => {
+      browserTabs = browserTabs.map((tab) =>
+        tab.id === tabId && tab.environment ? { ...tab, environment: { ...tab.environment, userAgent } } : tab,
+      );
+      emit(browserDisplayListeners, { tabs: browserTabs, activeTabId: activeBrowserTabId });
+      emitAgentEvent({ type: "browser-changed", tabs: browserTabs, activeTabId: activeBrowserTabId });
+    },
     answerPermission: async ({ tabId, requestId }) => {
       browserTabs = browserTabs.map((tab) => {
         if (tab.id !== tabId || tab.permissionRequest?.id !== requestId) return tab;

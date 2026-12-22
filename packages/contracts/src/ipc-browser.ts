@@ -1,3 +1,4 @@
+import { INPUT_LIMITS } from "./input-limits";
 import type { AvatarColor, AvatarHue } from "./ipc-agent-identity";
 import type { BrowserTabProfile } from "./ipc-browser-profiles";
 import { isDynamicRecord, isString } from "./runtime-values";
@@ -172,6 +173,13 @@ export interface BrowserEnvironment {
   viewport: BrowserViewport;
   colorScheme: "light" | "dark" | "system";
   reducedMotion: boolean;
+  userAgent: string | null;
+}
+
+const BROWSER_USER_AGENT_PATTERN = /^[!-~](?:[ -~]*[!-~])?$/u;
+
+export function isBrowserUserAgent(value: unknown): value is string {
+  return isString(value) && value.length <= INPUT_LIMITS.browserUserAgent && BROWSER_USER_AGENT_PATTERN.test(value);
 }
 
 export interface BrowserElement {
@@ -372,6 +380,7 @@ export interface BrowserWindowModel {
   canCloseTabs: boolean;
   liveViewTabId: string | null;
   liveViewClipboard: boolean;
+  canSetUserAgent: boolean;
   shortcuts: "mac" | "pc" | null;
 }
 
@@ -384,6 +393,7 @@ export type BrowserWindowAction =
   | { type: "reopen" }
   | { type: "reload"; tabId: string }
   | { type: "stop"; tabId: string }
+  | { type: "set-user-agent"; tabId: string; userAgent: string | null }
   | { type: "navigate"; tabId: string; direction: BrowserNavigationDirection }
   | { type: "open-address"; url: string; tabId?: string | undefined };
 
@@ -415,6 +425,11 @@ export interface BrowserLocalSignInResult {
 }
 
 export type BrowserNavigationDirection = "back" | "forward";
+
+export interface BrowserTabUserAgentInput {
+  tabId: string;
+  userAgent: string | null;
+}
 
 export type BrowserNavigateInput =
   | { tabId: string; direction: BrowserNavigationDirection }

@@ -13,6 +13,7 @@ import {
   type BrowserOpenInput,
   type BrowserTabAgent,
   type BrowserTabLabel,
+  type BrowserTabUserAgentInput,
   type BrowserTeachStopInput,
   type BrowserVisibilityInput,
   type BrowserWindowAction,
@@ -20,6 +21,7 @@ import {
   type BrowserWindowModel,
   type BrowserWindowTabDetails,
   isAvatarColor,
+  isBrowserUserAgent,
 } from "@openbot/contracts/ipc";
 import { isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import {
@@ -63,6 +65,17 @@ export function parseBrowserNavigate(value: unknown): BrowserNavigateInput {
     tabId: requireString(value.tabId, "tabId"),
     direction: value.direction,
   };
+}
+
+export function parseBrowserTabUserAgent(value: unknown): BrowserTabUserAgentInput {
+  if (!isObject(value)) throw new Error("Invalid browser user agent request.");
+  return { tabId: requireString(value.tabId, "tabId"), userAgent: browserUserAgent(value.userAgent) };
+}
+
+function browserUserAgent(value: unknown): string | null {
+  if (value === null) return null;
+  if (!isBrowserUserAgent(value)) throw new Error("Invalid browser user agent.");
+  return value;
 }
 
 export function parseBrowserTeachStop(value: unknown): BrowserTeachStopInput {
@@ -139,7 +152,12 @@ const BROWSER_WINDOW_AVATAR_URL_LIMIT = Math.ceil((AVATAR_IMAGE_LIMITS.storedByt
 
 export function parseBrowserWindowModel(value: unknown): BrowserWindowModel {
   if (!isObject(value)) throw new Error("Invalid browser window model.");
-  if (!isBoolean(value.canReopen) || !isBoolean(value.canCloseTabs) || !isBoolean(value.liveViewClipboard)) {
+  if (
+    !isBoolean(value.canReopen) ||
+    !isBoolean(value.canCloseTabs) ||
+    !isBoolean(value.liveViewClipboard) ||
+    !isBoolean(value.canSetUserAgent)
+  ) {
     throw new Error("Invalid browser window model.");
   }
   if (value.shortcuts !== null && value.shortcuts !== "mac" && value.shortcuts !== "pc") {
@@ -154,6 +172,7 @@ export function parseBrowserWindowModel(value: unknown): BrowserWindowModel {
     canCloseTabs: value.canCloseTabs,
     liveViewTabId: nullableIdentifier(value.liveViewTabId, "liveViewTabId"),
     liveViewClipboard: value.liveViewClipboard,
+    canSetUserAgent: value.canSetUserAgent,
     shortcuts: value.shortcuts,
   };
 }
@@ -182,6 +201,8 @@ export function parseBrowserWindowAction(value: unknown): BrowserWindowAction {
       return { type: "move", tabId: requireString(value.tabId, "tabId"), index: value.index };
     case "reopen":
       return { type: "reopen" };
+    case "set-user-agent":
+      return { type: "set-user-agent", ...parseBrowserTabUserAgent(value) };
     case "navigate":
       if (value.direction !== "back" && value.direction !== "forward") {
         throw new Error("Invalid browser navigation request.");

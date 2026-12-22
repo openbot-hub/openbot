@@ -102,6 +102,7 @@ import {
   inspectFillField,
   requireFillTime,
 } from "./browser-fill-fields";
+import { sessionBrowserUserAgent } from "./browser-identity";
 import {
   describeBrowserTarget,
   isCommittedNavigationTimeout,
@@ -2557,6 +2558,7 @@ export class BrowserCdpEngine {
         false,
       );
       this.#environment = environment;
+      this.#applyUserAgent(environment.userAgent);
     }).pipe(
       Effect.catch((operationFailure) =>
         Effect.gen({ self: this }, function* () {
@@ -4195,12 +4197,19 @@ export class BrowserCdpEngine {
     yield* send("Emulation.setEmulatedMedia", { features: [] });
   });
 
+  #applyUserAgent(userAgent: string | null): void {
+    if (this.#contents.isDestroyed()) return;
+    const next = userAgent ?? sessionBrowserUserAgent(this.#contents.session.getUserAgent());
+    if (this.#contents.getUserAgent() !== next) this.#contents.setUserAgent(next);
+  }
+
   #appliedEnvironment(environment: BrowserEnvironment | null): BrowserEnvironment | null {
     const viewport = this.#viewViewports.at(-1);
     if (!viewport || environment?.viewport.mode === "custom") return environment;
     return {
       colorScheme: environment?.colorScheme ?? "system",
       reducedMotion: environment?.reducedMotion ?? false,
+      userAgent: environment?.userAgent ?? null,
       viewport: { mode: "custom", width: viewport.width, height: viewport.height, deviceScaleFactor: 0, preset: null },
     };
   }

@@ -27,6 +27,7 @@ import {
   type BrowserWindowTabDetails,
   isAvatarColor,
   isBrowserElementNote,
+  isBrowserUserAgent,
 } from "@openbot/contracts/ipc";
 import {
   decodeList,
@@ -144,6 +145,7 @@ export function decodeBrowserWindowModel(value: unknown): BrowserWindowModel | n
     canCloseTabs: requiredBoolean(model, "canCloseTabs"),
     liveViewTabId: nullableString(model, "liveViewTabId"),
     liveViewClipboard: requiredBoolean(model, "liveViewClipboard"),
+    canSetUserAgent: requiredBoolean(model, "canSetUserAgent"),
     shortcuts,
   };
 }
@@ -313,7 +315,14 @@ function browserEnvironment(value: unknown): BrowserEnvironment {
     viewport: browserViewport(environment.viewport),
     colorScheme: environment.colorScheme,
     reducedMotion: requiredBoolean(environment, "reducedMotion"),
+    userAgent: browserUserAgent(environment.userAgent),
   };
+}
+
+function browserUserAgent(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (!isBrowserUserAgent(value)) throw new Error("Invalid userAgent.");
+  return value;
 }
 
 function browserViewport(value: unknown): BrowserViewport {

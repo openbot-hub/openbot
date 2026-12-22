@@ -23,6 +23,7 @@ export interface BrowserPort {
     | "reload"
     | "sendLiveViewInput"
     | "sendWindowAction"
+    | "setTabUserAgent"
     | "setVisible"
     | "startLiveView"
     | "stop"

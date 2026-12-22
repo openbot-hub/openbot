@@ -323,6 +323,10 @@ import {
   decodeBrowserTeachSteps,
 } from "@openbot/contracts/team-protocol/browser-teach-v1";
 import {
+  BROWSER_USER_AGENT_CAPABILITY,
+  BROWSER_USER_AGENT_ROUTES,
+} from "@openbot/contracts/team-protocol/browser-user-agent-v1";
+import {
   BROWSING_MEMORY_CAPABILITY,
   BROWSING_MEMORY_ROUTES,
 } from "@openbot/contracts/team-protocol/browsing-memory-v1";
@@ -3092,6 +3096,10 @@ const browser: TeamApiBrowser = {
   navigate: unused("navigate"),
   reload: unused("reload"),
   stop: unused("stop"),
+  setUserAgent: (input) => {
+    record("setUserAgent", input);
+    return Effect.void;
+  },
   answerPermission: (answer) => {
     record("answerPermission", answer);
     return Effect.void;
@@ -12918,6 +12926,57 @@ try {
           [{ tabId: "tab-1", requestId: "request-tab-1", allow: true, always: true, location }],
         ]),
       [summary(allowed), summary(blocked), summary(allowedAlways), callsOf("answerPermission").slice(answersBefore)],
+    );
+  }
+
+  {
+    const v10 = { capabilities: [BROWSER_USER_AGENT_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
+    const tab = (id: string) => ({
+      id,
+      title: id,
+      url: "https://example.test/",
+      loading: false,
+      ownerThreadId: null,
+      ownerAgentId: "agent-oc",
+    });
+    browserTabs = [tab("tab-1"), tab("tab-private")];
+    const setsBefore = callsOf("setUserAgent").length;
+    const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Mobile/15E148";
+    const setUserAgent = (json: object, options: CallOptions = v10) =>
+      call("POST", BROWSER_USER_AGENT_ROUTES.set, { token: bobToken, json, ...options });
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    const unsupported = await setUserAgent(
+      { tabId: "tab-1", userAgent: iphone },
+      { capabilities: [], protocol: TEAM_PROTOCOL_V10 },
+    );
+    const injected = await setUserAgent({ tabId: "tab-1", userAgent: "Mozilla/5.0\r\nX-Injected: 1" });
+    const tooLong = await setUserAgent({ tabId: "tab-1", userAgent: "x".repeat(513) });
+    const privateTab = await setUserAgent({ tabId: "tab-private", userAgent: iphone });
+    check(
+      "the host advertises browser-user-agent on protocol 10 only, and refuses a client without it, a User-Agent with a line break or over 512 characters, and a private tab",
+      list(field(compatibility.body, "capabilities")).includes(BROWSER_USER_AGENT_CAPABILITY) &&
+        !list(field(older.body, "capabilities")).includes(BROWSER_USER_AGENT_CAPABILITY) &&
+        errorIs(unsupported, 400, sourceText("error.backend.browserUserAgentUnsupported")) &&
+        injected.status === 400 &&
+        tooLong.status === 400 &&
+        errorIs(privateTab, 404, sourceText("error.backend.browserTabNotFound")) &&
+        callsOf("setUserAgent").length === setsBefore,
+      [summary(unsupported), summary(injected), summary(tooLong), summary(privateTab)],
+    );
+    const changed = await setUserAgent({ tabId: "tab-1", userAgent: iphone });
+    const reset = await setUserAgent({ tabId: "tab-1", userAgent: null });
+    browserTabs = [];
+    check(
+      "a member sets a tab's User-Agent and returns it to the default identity; the host gets both changes",
+      changed.status === 200 &&
+        reset.status === 200 &&
+        isDeepStrictEqual(changed.body, {}) &&
+        isDeepStrictEqual(callsOf("setUserAgent").slice(setsBefore), [
+          [{ tabId: "tab-1", userAgent: iphone }],
+          [{ tabId: "tab-1", userAgent: null }],
+        ]),
+      [summary(changed), summary(reset), callsOf("setUserAgent").slice(setsBefore)],
     );
   }
 

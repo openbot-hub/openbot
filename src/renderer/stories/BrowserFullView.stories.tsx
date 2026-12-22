@@ -74,6 +74,7 @@ const meta = {
     onReopenTab: fn(),
     onReload: fn(),
     onStop: fn(),
+    onSetUserAgent: fn(async () => undefined),
     onNavigate: fn(),
     onOpenAddress: fn(),
     onSurface: fn(),

@@ -97,6 +97,7 @@ async function runHost(root: string, configure: boolean): Promise<void> {
     navigate: unused,
     reload: unused,
     stop: unused,
+    setUserAgent: unused,
     answerPermission: unused,
     takeUserControl: unused,
     startTeach: unused,
