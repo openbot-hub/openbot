@@ -254,7 +254,12 @@ async function run(scenario: Scenario, index: number): Promise<Outcome> {
     const { cause } = update.failure;
     const message = cause instanceof Error ? cause.message : String(cause);
     const row = providers.status().providers?.find((candidate) => candidate.id === "cursor");
-    const oneMessage = !scenario.earlierIsBlocked || (row?.state === "error" && startErrors.length === 0);
+    const oneMessage =
+      !scenario.earlierIsBlocked ||
+      (row?.state === "error" &&
+        row.version === OLD &&
+        row.cliSource === (scenario.installedCli ? "system" : "managed") &&
+        startErrors.length === 0);
     let worksLater = true;
     if (scenario.earlierIsBlocked) {
       await writeFile(scenario.installedCli ? installedCli : older, fakeCursor(OLD, null));

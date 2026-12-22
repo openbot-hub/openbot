@@ -3058,8 +3058,9 @@ export class ProviderRuntime implements ProviderPort {
               const cause = error.cause;
               const blocked = cause instanceof Error && cause.message === sourceText("error.provider.windowsBlocked");
               const keptRuns = this.#clients.has(provider);
-              const keepsCurrent =
-                blocked && keepsWorkingCopy && (yield* this.#earlierCliWorks(provider, firstInstall));
+              const triesEarlier = blocked && keepsWorkingCopy;
+              const keepsCurrent = triesEarlier && (yield* this.#earlierCliWorks(provider, firstInstall));
+              const earlierRow = triesEarlier ? this.#status.providers?.find((row) => row.id === provider) : undefined;
               const failure = new Error(
                 keepsCurrent
                   ? sourceText("error.provider.windowsBlockedUpdate", { provider: providerLabel(provider) })
@@ -3076,7 +3077,7 @@ export class ProviderRuntime implements ProviderPort {
                 this.#setProviderConnectionFailure(
                   provider,
                   failure,
-                  previousVersion,
+                  previousVersion ?? earlierRow?.version,
                   installed,
                   !installed && wasAvailable,
                 );
