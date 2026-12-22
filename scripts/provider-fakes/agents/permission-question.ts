@@ -30,7 +30,7 @@ function promptText(request: AcpRequest): string {
   );
 }
 
-function resultText(outcome: string): string {
+function resultText(outcome: string) {
   if (outcome === "option_0") return "Plan approved — exited plan mode, now in auto-accept mode.";
   if (outcome === "allow_once") return "Permission granted.";
   if (outcome === "reject_once") return "Permission refused.";
