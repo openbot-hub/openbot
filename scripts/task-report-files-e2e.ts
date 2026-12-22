@@ -119,7 +119,8 @@ async function attachInTask(
   turnId: string,
   groups: readonly number[],
   label: string,
-): Promise<number> {
+  missing = 0,
+) {
   const snapshot = conversation.ensureSnapshot(agentId, taskThreadId);
   const staged: string[] = [];
   let index = 0;
@@ -140,6 +141,11 @@ async function attachInTask(
       );
       staged.push(copy.id);
       attachments.push(copy);
+    }
+    for (let file = 0; file < (groupIndex === 0 ? missing : 0); file += 1) {
+      const first = attachments[0];
+      assert.ok(first, "A group with a missing file also has a stored file.");
+      attachments.push({ ...first, id: `${label}-missing-${file}`, name: `${label}-missing-${file}.txt` });
     }
     const message: ConversationMessage = {
       id: `${label}-attachments-${groupIndex}`,
@@ -235,6 +241,19 @@ try {
     const afterRestart = tasks.taskReport(started.taskId, "")?.resultsShown;
     assert.equal(afterRestart, false, "The fallback check also leaves out the note.");
     return { attached, files, note, afterRestart };
+  });
+
+  await step("A task attaches a file that cannot be read: the report has no note", async () => {
+    const started = await startTask(agent.id, mainThread, "One missing file");
+    await runCauseEffect(mailbox.markStarting(started.briefId));
+    await runCauseEffect(mailbox.markRunning(started.briefId, "missing-turn"));
+    const attached = await attachInTask(agent.id, started.threadId, "missing-turn", [1], "gap", 1);
+    await finishTask(agent.id, started, "missing-turn");
+    const files = mainChatFiles(agent.id, mainThread, "gap");
+    assert.deepEqual(files, ["gap-1.txt"], "The main chat shows the file that can be read.");
+    const note = noteFor(started.taskId, "missing-turn");
+    assert.equal(note, false, "The report does not say that all files are in the chat.");
+    return { attached, files, note };
   });
 
   report.passed = true;

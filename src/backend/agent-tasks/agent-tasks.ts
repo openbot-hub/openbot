@@ -182,7 +182,7 @@ export class AgentTasks implements TaskLanes {
   readonly #naming = new Set<string>();
   readonly #stoppedTurns = new Map<string, string>();
   readonly #userStops = new Map<string, string>();
-  readonly #reportsWithResults = new Map<string, Set<string>>();
+  readonly #reportResults = new Map<string, Map<string, boolean>>();
   readonly #progressPublish = new Map<string, NodeJS.Timeout>();
   readonly #turnEndWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
   readonly #pendingReports = new Map<string, number>();
@@ -459,7 +459,7 @@ export class AgentTasks implements TaskLanes {
       closed: task.closedAt !== null,
       stillRunning,
       queued,
-      resultsShown: this.#reportsWithResults.get(task.taskId)?.has(messageId) === true || this.#resultsInChat(task),
+      resultsShown: this.#reportResults.get(task.taskId)?.get(messageId) ?? this.#resultsInChat(task),
     };
   }
 
@@ -678,7 +678,7 @@ export class AgentTasks implements TaskLanes {
     this.#progress.delete(task.taskId);
     this.#stoppedTurns.delete(task.taskId);
     this.#userStops.delete(task.taskId);
-    this.#reportsWithResults.delete(task.taskId);
+    this.#reportResults.delete(task.taskId);
     this.#turnEndWaiters.delete(task.taskId);
     this.#store.delete(task.taskId);
     this.changed(task.agentId);
@@ -826,7 +826,7 @@ export class AgentTasks implements TaskLanes {
       this.#progress.delete(taskId);
       this.#stoppedTurns.delete(taskId);
       this.#userStops.delete(taskId);
-      this.#reportsWithResults.delete(taskId);
+      this.#reportResults.delete(taskId);
     }
     this.#store.deleteForAgent(agentId);
   }
@@ -1284,9 +1284,7 @@ export class AgentTasks implements TaskLanes {
         idempotencyKey: `task-report:${event.turnId}`,
       })
       .pipe(
-        Effect.tap((receipt) =>
-          Effect.sync(() => resultsShown && this.#rememberReportWithResults(task, receipt.messageId)),
-        ),
+        Effect.tap((receipt) => Effect.sync(() => this.#rememberReportResults(task, receipt.messageId, resultsShown))),
         Effect.as(true),
         Effect.catch((failure) =>
           Effect.sync(() => {
@@ -1459,10 +1457,10 @@ export class AgentTasks implements TaskLanes {
     }).pipe(Effect.onError(() => this.#mailbox.discardStagedGeneratedAttachments(staged).pipe(Effect.ignore)));
   });
 
-  #rememberReportWithResults(task: AgentThreadRecord, messageId: string): void {
-    const reports = this.#reportsWithResults.get(task.taskId) ?? new Set<string>();
-    reports.add(messageId);
-    this.#reportsWithResults.set(task.taskId, reports);
+  #rememberReportResults(task: AgentThreadRecord, messageId: string, shown: boolean): void {
+    const reports = this.#reportResults.get(task.taskId) ?? new Map<string, boolean>();
+    reports.set(messageId, shown);
+    this.#reportResults.set(task.taskId, reports);
   }
 
   #resultsInChat(task: AgentThreadRecord): boolean {
