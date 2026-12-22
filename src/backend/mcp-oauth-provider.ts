@@ -387,11 +387,10 @@ export class McpOAuth implements McpOAuthAuthority {
   }
 
   #googleDiscovery(key: string, resource: string, fetch: FetchLike): FetchLike {
-    if (!this.#options.googleSignIn || !Object.hasOwn(GOOGLE_MCP_SCOPES, resource)) return fetch;
     const app = this.#options.storage.read(key)?.app;
-    return app && isGoogleSignInApp(resource, app)
-      ? withGoogleDiscoveryFallback(fetch, resource, this.#options.logger)
-      : fetch;
+    return this.#googleSignInAppScope(resource, app) === undefined
+      ? fetch
+      : withGoogleDiscoveryFallback(fetch, resource, this.#options.logger);
   }
 
   readonly #awaitRefresh = Effect.fn("McpOAuth.awaitRefresh")((exchange: Fiber.Fiber<McpRefreshOutcome>) =>
@@ -1762,7 +1761,10 @@ function withGoogleSignInApp(storage: McpOAuthStorage, google: GoogleSignIn): Mc
       if (!scope) return record;
       const app = record?.app;
       if (app && !isGoogleSignInApp(server, app)) return record;
-      const current: McpOAuthRecord = record ?? {};
+      const discovery = record?.discovery;
+      const stale =
+        discovery && !record?.tokens && issuersMatch(discovery.authorizationServerUrl, new URL(server).origin);
+      const current: McpOAuthRecord = stale ? { ...record, discovery: undefined } : (record ?? {});
       const { neededScope, ...rest } = current;
       const grantable = neededScope ? grantableScope(neededScope, scope, rest.tokens?.scope) || undefined : neededScope;
       return {
