@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES, WORKSPACE_FILE_EXACT_PATH_QUERY } from "@openbot/contracts/team-api-routes";
 import {
@@ -289,6 +289,40 @@ try {
     member.status === 404 && !member.text.includes(OUTSIDE_TEXT.trim()),
     { status: member.status },
   );
+
+  const workspaceFiles: Record<string, string> = {
+    "drafts/october/storyboard.md": "# storyboard\n",
+    "one/twice.md": "# one\n",
+    "two/twice.md": "# two\n",
+    ".private/hidden.md": "# hidden\n",
+  };
+  for (const [path, content] of Object.entries(workspaceFiles)) {
+    mkdirSync(dirname(join(created.workspacePath, path)), { recursive: true });
+    writeFileSync(join(created.workspacePath, path), content);
+  }
+  for (const [reader, token] of [
+    ["the owner", ownerToken],
+    ["a member", memberToken],
+  ] as const) {
+    const found = await call(query({ path: "storyboard.md" }), token);
+    check(
+      `Team API: ${reader} opens a file in a subfolder of the workspace by its name`,
+      found.status === 200 && found.text === "# storyboard\n",
+      { status: found.status },
+    );
+    const partial = await call(query({ path: "october/storyboard.md" }), token);
+    check(`Team API: ${reader} opens it by the end of its path`, partial.status === 200, { status: partial.status });
+    const exact = await call(query({ path: "storyboard.md", [WORKSPACE_FILE_EXACT_PATH_QUERY]: "1" }), token);
+    check(`Team API: an exact-path read of ${reader} does not search`, exact.status === 404, { status: exact.status });
+    const twice = await call(query({ path: "twice.md" }), token);
+    check(`Team API: ${reader} gets no file when two files have the name`, twice.status === 404, {
+      status: twice.status,
+    });
+    const hidden = await call(query({ path: "hidden.md" }), token);
+    check(`Team API: ${reader} gets no file from a hidden folder by its name`, hidden.status === 404, {
+      status: hidden.status,
+    });
+  }
 
   report.passed = report.checks.every((item) => item.passed);
 } catch (error) {
