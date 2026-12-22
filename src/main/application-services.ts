@@ -2239,7 +2239,7 @@ export async function createApplicationServices({
     downloadRoot: providerDownloads,
     hermesInstaller,
     ...(processLauncher ? { launchProcess: processLauncher.launch } : {}),
-    updateRuntime: (runtime, install, signal, onWait) => {
+    updateRuntime: (runtime, install, signal, onWait, keepsWorkingCopy) => {
       if (isManagedToolRuntime(runtime)) return install().pipe(Effect.asVoid);
       return service
         .updateProviderCli(
@@ -2252,6 +2252,7 @@ export async function createApplicationServices({
             ),
           signal,
           onWait,
+          keepsWorkingCopy,
         )
         .pipe(Effect.asVoid, toProviderRuntimeFailure);
     },

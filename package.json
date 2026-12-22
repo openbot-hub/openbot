@@ -475,6 +475,7 @@
     "test:server-incomplete-codex": "bun scripts/server-incomplete-codex-e2e.ts",
     "test:provider-runtime-repair": "bun scripts/provider-runtime-repair-e2e.ts",
     "test:provider-runtime-damaged": "bun scripts/provider-runtime-damaged-e2e.ts",
+    "test:provider-update-windows-block": "bun scripts/provider-update-windows-block-e2e.ts",
     "test:provider-update-only-copy": "bun scripts/provider-update-only-copy-e2e.ts",
     "test:provider-runtime-blocked": "bun scripts/provider-runtime-blocked-e2e.ts",
     "test:provider-runtime-kernel": "bun scripts/provider-runtime-kernel-e2e.ts",
