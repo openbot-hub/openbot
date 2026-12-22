@@ -107,6 +107,10 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
   if (adapter.pane) onCleanup(() => releaseBrowserPaneSurface(paneSurface));
   else onCleanup(localSignIn.cancel);
   const full = () => adapter.pane === undefined;
+  const renderDock = () => (
+    <BrowserDockAdapter tab={activeBrowserTab()} overlay={!props.runtime && props.server?.kind === "local"} />
+  );
+  const dock = () => (full() && props.agent ? renderDock : undefined);
 
   const pickerLabels = (): BrowserElementPickerLabels => ({
     placeholder: t("browser.elementNotes.placeholder"),
@@ -201,11 +205,7 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
       }
       teach={full() ? teach() : undefined}
       onPickElements={elementPicker()}
-      dock={
-        <Show when={full()}>
-          <BrowserDockAdapter tab={activeBrowserTab()} overlay={!props.runtime && props.server?.kind === "local"} />
-        </Show>
-      }
+      dock={dock()}
       dialogs={
         <Show when={full() && localSignIn.state()}>
           {(current) => (

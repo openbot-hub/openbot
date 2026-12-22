@@ -71,7 +71,7 @@ export interface BrowserFullViewProps {
   macWindowControls?: boolean;
   shortcuts?: BrowserShortcutPlatform | undefined;
   teach?: BrowserTeachBarProps | undefined;
-  dock?: JSX.Element;
+  dock?: (() => JSX.Element) | undefined;
   dialogs?: JSX.Element;
 }
 

@@ -7,6 +7,7 @@ import { feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback"
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentSummary,
+  AgentTaskHold,
   AgentWait,
   ConversationMessage,
   ConversationMessageSender,
@@ -16,7 +17,7 @@ import type {
   RoutineRun,
   WorkflowRunSource,
 } from "@openbot/contracts/ipc";
-import { isEmailAddress, ROUTINE_MISSED_COUNT_LIMIT } from "@openbot/contracts/ipc";
+import { isEmailAddress, ROUTINE_MISSED_COUNT_LIMIT, type TeamRole } from "@openbot/contracts/ipc";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets, redactText } from "@openbot/logging";
@@ -145,6 +146,7 @@ export interface DeliveryPromptSources {
   sendsVoiceAudio?: boolean;
   sharedComputers?: readonly ClientComputerInfo[];
   sender?: ConversationMessageSender | undefined;
+  senderRole?: TeamRole | null;
   closedQuestions?: readonly string[];
   chatGuidance?: ChatGuidance | undefined;
   steerFramedAsUser?: boolean;
@@ -169,15 +171,29 @@ export interface ShownReport {
   text: string;
 }
 
+export const TASK_HOLD_REASON = {
+  "task-limit": "waits for a free thread",
+  "agent-restarting": "waits for the agent to restart",
+  "usage-limit": "waits for the usage limit to end",
+  "server-busy": "waits for a free place on the computer",
+  "agent-busy": "waits for other work of this agent",
+  "one-turn": "waits for the other conversations of this agent, which run one at a time",
+  "sign-in": "waits for the user to sign in to the provider",
+} as const satisfies Record<AgentTaskHold, string>;
+
 export interface OpenThreadNote {
   taskId: string;
   title: string;
-  state: "working" | "done" | "failed" | "stopped" | "idle";
+  state: "working" | "queued" | "done" | "failed" | "stopped" | "idle";
+  hold: AgentTaskHold | null;
 }
 
 function openThreadsNote(threads: readonly OpenThreadNote[]): string {
   const list = threads
-    .map((thread) => `"${tagLine(thread.title, TAG_TITLE_LIMIT)}" (taskId ${thread.taskId}, ${thread.state})`)
+    .map(
+      (thread) =>
+        `"${tagLine(thread.title, TAG_TITLE_LIMIT)}" (taskId ${thread.taskId}, ${thread.state}${thread.hold ? `: ${TASK_HOLD_REASON[thread.hold]}` : ""})`,
+    )
     .join("; ");
   return `OpenBot note, not from the user: your open threads, newest first: ${list}. When this message continues the topic of one of them, send it to that thread with openbot.message_task and its taskId. Do not start a second thread for the same topic.`;
 }
@@ -221,6 +237,7 @@ export interface TaskReportState {
   outcome: "completed" | "failed" | "interrupted" | "stopped" | null;
   closed: boolean;
   stillRunning: ReadonlyArray<{ taskId: string; title: string }>;
+  queued: ReadonlyArray<{ taskId: string; title: string; hold: AgentTaskHold }>;
 }
 
 export interface AnsweredRoutine {
@@ -290,7 +307,9 @@ const ATTACHED_FILES_HEADER = "\n\nAttached local files:\n";
 const PASTED_TEXT_FILE_NAME = /^pasted-text(?:-\d+)?\.txt$/iu;
 const MOST_UTF8_BYTES_PER_UTF16_UNIT = 3;
 
-function isPastedTextFile(attachment: DeliveryContext["managedAttachments"][number]): boolean {
+export function isPastedTextFile(
+  attachment: Pick<DeliveryContext["managedAttachments"][number], "name" | "mimeType">,
+): boolean {
   const mimeType = attachment.mimeType.split(";")[0]?.trim().toLowerCase();
   return mimeType === "text/plain" && PASTED_TEXT_FILE_NAME.test(attachment.name);
 }
@@ -544,11 +563,17 @@ function taskReportFraming(taskId: string, report: TaskReportState | null, waiti
   const running = report?.stillRunning.length
     ? [`Still running: ${report.stillRunning.map((other) => `"${other.title}" (taskId ${other.taskId})`).join(", ")}.`]
     : [];
+  const queued = report?.queued.length
+    ? [
+        `Queued, not running: ${report.queued.map((other) => `"${other.title}" (taskId ${other.taskId}, ${TASK_HOLD_REASON[other.hold]})`).join(", ")}. OpenBot starts them by itself.`,
+      ]
+    : [];
   return [
     status,
     `The user can read the whole task in its tab. When the text ends with "${TASK_REPORT_CUT_MARK}", it is cut: openbot.history_read with this taskId gives the rest.`,
     ...running,
-    "While other tasks still run, tell the user in one line what is done, and give all results together after the last report. To continue a task, call openbot.message_task with {taskId, text}. To stop one, call openbot.close_task with {taskId}.",
+    ...queued,
+    "While other tasks still run or wait, tell the user in one line what is done, and give all results together after the last report. To continue a task, call openbot.message_task with {taskId, text}. To stop one, call openbot.close_task with {taskId}.",
     ...(waiting.length === 0
       ? []
       : [
@@ -787,7 +812,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     sources.executionText === undefined &&
     !sources.externalChat
   ) {
-    text = `This message is from ${personLabel(sources.sender)}.\n${text}`;
+    text = `This message is from ${senderRoleLabel(sources.senderRole)}${personLabel(sources.sender)}.\n${text}`;
   }
   const skillSuggestion = pendingSkillSuggestionNote(
     delivery,
@@ -1153,6 +1178,16 @@ export function renderHandoffMessage(
       : "";
   const body = displayMessageReferences(message.text, message.attachments ?? [], agentNames);
   return [`[${message.createdAt}] ${message.author}${sender}:`, body, attachmentMetadata].filter(Boolean).join("\n");
+}
+
+const SENDER_ROLE_LABELS: Record<TeamRole, string> = {
+  owner: "the owner of this server, ",
+  admin: "an admin of this server, ",
+  member: "a member of this server, ",
+};
+
+function senderRoleLabel(role: TeamRole | null | undefined): string {
+  return role ? SENDER_ROLE_LABELS[role] : "";
 }
 
 function personLabel(sender: ConversationMessageSender): string {
