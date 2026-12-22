@@ -43,7 +43,7 @@ const READ_AHEAD_MEMORY_SHARE = 0.8;
 const SQLITE_BUSY = 5;
 const SQLITE_FULL = 13;
 const SQLITE_READONLY_ROLLBACK = 776;
-const SQLITE_READONLY_CANTINIT = 1544;
+const SQLITE_READONLY_DIRECTORY = 1544;
 const SQLITE_READONLY = 8;
 const SQLITE_IOERR = 10;
 const SQLITE_CORRUPT = 11;
@@ -52,9 +52,15 @@ const WAL_SIZE_LIMIT_BYTES = 4 * 1024 * 1024;
 
 const DENIED_FUNCTIONS = new Set(["load_extension", "readfile", "writefile", "edit", "fts3_tokenizer"]);
 
+interface FileIdentity {
+  device: bigint;
+  inode: bigint;
+}
+
 interface OpenDatabase {
   database: DatabaseSync;
   lastUsedAt: number;
+  file: FileIdentity | null;
 }
 
 const open = new Map<string, OpenDatabase>();
@@ -119,8 +125,11 @@ function openDatabase(request: AgentDatabaseStatement): DatabaseSync {
   const key = `${request.mode}:${request.databasePath}`;
   const cached = open.get(key);
   if (cached) {
-    cached.lastUsedAt = Date.now();
-    return cached.database;
+    if (sameFile(cached.file, fileIdentity(request.databasePath))) {
+      cached.lastUsedAt = Date.now();
+      return cached.database;
+    }
+    closePath(request.databasePath);
   }
   if (!request.provision && !existsSync(request.databasePath)) {
     throw new HostFailure(
@@ -151,8 +160,17 @@ function openDatabase(request: AgentDatabaseStatement): DatabaseSync {
   }
 
   evictOldest();
-  open.set(key, { database, lastUsedAt: Date.now() });
+  open.set(key, { database, lastUsedAt: Date.now(), file: fileIdentity(request.databasePath) });
   return database;
+}
+
+function fileIdentity(path: string): FileIdentity | null {
+  const stats = statSync(path, { bigint: true, throwIfNoEntry: false });
+  return stats ? { device: stats.dev, inode: stats.ino } : null;
+}
+
+function sameFile(opened: FileIdentity | null, current: FileIdentity | null): boolean {
+  return opened !== null && current !== null && opened.device === current.device && opened.inode === current.inode;
 }
 
 function checkSchemaVersion(database: DatabaseSync, mode: AgentDatabaseMode): void {
@@ -480,7 +498,7 @@ class AgentDatabaseHost extends Context.Service<
                 () => rollBackHotJournal(request).pipe(Effect.andThen(run)),
               ),
               Effect.catchIf(
-                (failure) => request.mode === "read" && failure.sqliteCode === SQLITE_READONLY_CANTINIT,
+                (failure) => request.mode === "read" && failure.sqliteCode === SQLITE_READONLY_DIRECTORY,
                 () => reopenWritable(request).pipe(Effect.andThen(run)),
               ),
               Effect.catchIf(

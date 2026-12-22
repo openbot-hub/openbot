@@ -207,6 +207,22 @@ describe("agent database schema version", () => {
     expect(inspect(path)).toEqual({ userVersion: AGENT_DATABASE_SCHEMA_VERSION, notes: ["first", "second", "third"] });
   });
 
+  it("does not report a write as saved after the shared tables file is deleted", async () => {
+    const { sharedRoot, path } = await releasedFile("deleted", AGENT_DATABASE_SCHEMA_VERSION);
+    const agentTables = tables(sharedRoot);
+
+    const first = await Effect.runPromise(
+      agentTables.execute("agent-b", "INSERT INTO notes (body) VALUES (?)", ["third"]),
+    );
+    expect(first.ok).toBe(true);
+    await rm(path);
+    const second = await Effect.runPromise(
+      agentTables.execute("agent-b", "INSERT INTO notes (body) VALUES (?)", ["lost"]),
+    );
+    expect(second.ok ? "saved" : second.message).toContain("no such table: notes");
+    expect(existsSync(path)).toBe(true);
+  });
+
   it("refuses every read and write of a file from a newer release and leaves it unchanged", async () => {
     const { sharedRoot, path } = await releasedFile("newer", AGENT_DATABASE_SCHEMA_VERSION + 1);
     const before = await digest(path);
