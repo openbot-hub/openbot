@@ -1390,12 +1390,13 @@ restarts.
 
 #### Pool operator
 
-The pool operator is a small VPS with the reference `internal-pool-operator`. It is not in the pool and
-runs no OpenBot. `openbot-pool-moves.timer` starts `scripts/pool-operator/run-moves.sh` 2 minutes after
+The pool operator is a small Linux server that is always on. On Leaseweb, its reference is
+`internal-pool-operator`. It is not in the pool and runs no OpenBot. `openbot-pool-moves.timer` starts `scripts/pool-operator/run-moves.sh` 2 minutes after
 the end of the last run. Each run gets the newest `main`, installs the packages when `bun.lock` changed,
 and runs `leaseweb-pool.ts moves --apply` as the user `pool-operator`. When GitHub does not answer, the
 run uses the commit that it has. After 3 failed runs in a row it posts an alert, then one after each 30
-more, and one message when a run is good again. The daily `sync` stays on the computer of an operator.
+more, and one message when a run is good again. When a signal stops the moves, it posts `Move crashed` at
+once. The daily `sync` stays on the computer of an operator.
 The two can run at the same time: `move_started_at` lets only one of them move a server.
 
 The machine has root access to each pool machine, and to the core server of the operators, because its
@@ -1409,7 +1410,8 @@ public key is in the operator list. Protect it as the computer of an operator:
 
 To set it up, or to install changed units or a new Node or Bun version:
 
-1. Take a VPS with no reference and Ubuntu 24.04, and set the reference `internal-pool-operator`.
+1. Take a server with Ubuntu 24.04 that runs nothing else. A Leaseweb VPS must have no reference; set the
+   reference `internal-pool-operator` first.
 2. Run `ssh root@<address> bash -s < scripts/pool-operator/setup.sh`. It prints the public key of the
    machine. The private key does not leave the machine.
 3. Add that key, with no options, to `/root/.ssh/authorized_keys` of the core server and to
@@ -1426,6 +1428,24 @@ restart stops leaves its server offline until the lease of 6 hours ends. To revo
 key from the core server and from each pool machine, and replace each setting that it had.
 `bun run test:pool-operator` checks the runner and the settings, and `bun run test:hosted-late-move-alert`
 checks the alerts of the Worker.
+
+#### Discord messages of a plan move
+
+`moves` and `sync` post the result of each plan move to `HOSTED_POOL_ALERT_WEBHOOK_URL`, only with
+`--apply` and the production database:
+
+| Message | Meaning |
+| --- | --- |
+| 🚚 Moved | The server runs on the new machine, and the old machine is erased. It gives the offline time. |
+| ⚠️ Move failed | The move stopped. It tells whether the server runs again on the old machine, stays there, or can be offline. |
+| ⚠️ Move check | The server is on the new machine, but a person must examine something, such as an old machine that is not erased. |
+| ⏳ Move waits | A move that the customer requested cannot start: no ready machine, or data that the move does not copy. |
+| 🔴 Move crashed | A signal stopped the pool operator during its run. |
+| 🔴 Move not started, Move not finished | From the Worker, 15 minutes after the request or 60 minutes after the start. It covers a computer that died. |
+
+The same `Move waits`, or the same error before the server stops, comes again after 6 hours, not at each
+run. `move-alerts.json` in `STATE_DIRECTORY`, or in `~/.openbot-ops`, keeps the times.
+`bun run test:pool-move-alerts` checks the messages of `leaseweb-pool.ts`.
 
 #### Leaseweb references
 

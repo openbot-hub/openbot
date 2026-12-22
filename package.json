@@ -684,6 +684,7 @@
     "test:hosted-pool-restore": "bun apps/auth-api/scripts/hosted-pool-restore-e2e.ts",
     "test:hosted-late-move-alert": "bun apps/auth-api/scripts/hosted-late-move-alert-e2e.ts",
     "test:pool-operator": "bun scripts/pool-operator-e2e.ts",
+    "test:pool-move-alerts": "bun scripts/hosting/pool-move-alerts-e2e.ts",
     "test:hosted-tick-scale": "bun apps/auth-api/scripts/hosted-tick-scale-e2e.ts",
     "test:purchase-alert": "bun apps/auth-api/scripts/purchase-alert-e2e.ts",
     "test:credits": "bun apps/auth-api/scripts/credits-e2e.ts",

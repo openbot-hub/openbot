@@ -55,7 +55,12 @@ main() {
     report_failure "The update of the checkout failed"
     exit 1
   fi
-  if ! bun scripts/hosting/leaseweb-pool.ts moves --apply; then
+  local status=0
+  bun scripts/hosting/leaseweb-pool.ts moves --apply || status=$?
+  if [ "$status" -gt 128 ]; then
+    alert "🔴 **Move crashed** · signal $((status - 128)) stopped the plan moves · a server can be offline · see the journal of the pool operator"
+  fi
+  if [ "$status" -ne 0 ]; then
     report_failure "The plan moves failed"
     exit 1
   fi

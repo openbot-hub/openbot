@@ -46,12 +46,13 @@ async function run() {
     const calls = join(work, "calls");
     const failMoves = join(work, "fail-moves");
     const failInstall = join(work, "fail-install");
+    const crashMoves = join(work, "crash-moves");
     for (const folder of [origin, state, bin]) mkdirSync(folder);
     writeFileSync(
       join(bin, "bun"),
       `#!/bin/bash
 echo "$(git rev-parse HEAD) $*" >>'${calls}'
-if [ "$1" = install ]; then [ ! -e '${failInstall}' ]; else [ ! -e '${failMoves}' ]; fi
+if [ "$1" = install ]; then [ ! -e '${failInstall}' ]; elif [ -e '${crashMoves}' ]; then kill -KILL $$; else [ ! -e '${failMoves}' ]; fi
 `,
     );
     chmodSync(join(bin, "bun"), 0o755);
@@ -137,6 +138,13 @@ if [ "$1" = install ]; then [ ! -e '${failInstall}' ]; else [ ! -e '${failMoves}
     );
     await start();
     check("a later good run is quiet", alerts.length === 2, alerts);
+    writeFileSync(crashMoves, "");
+    const crash = await start();
+    check(
+      "a crash of the moves sends an alert at once",
+      crash.code === 1 && alerts.length === 3 && alerts[2]?.includes("Move crashed") === true,
+      alerts,
+    );
   } finally {
     webhook.close();
     rmSync(work, { recursive: true, force: true });
