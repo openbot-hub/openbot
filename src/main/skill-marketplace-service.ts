@@ -718,7 +718,7 @@ export class SkillMarketplaceService {
             });
         }
         const moved: typeof moves = [];
-        const removing = join(agent.workspacePath, ".openbot", "skills-removing", randomUUID());
+        const removing = join(removingDirectory(agent.workspacePath), randomUUID());
         const outcome = yield* Effect.result(
           Effect.gen(function* () {
             for (const move of moves) {
@@ -805,6 +805,10 @@ function targetDirectories(workspace: string, slug: string): [string, string] {
 
 function disabledDirectory(workspace: string, slug: string): string {
   return join(workspace, ".openbot", "skills-disabled", slug);
+}
+
+function removingDirectory(workspace: string): string {
+  return join(workspace, ".openbot", "skills-removing");
 }
 
 function packChildren(slug: string, files: Record<string, Uint8Array>): string[] {
@@ -1364,6 +1368,7 @@ const assertSkillPaths = Effect.fn("SkillMarketplace.checkPaths")(function* (wor
   for (const target of [
     ...targetDirectories(workspace, slug),
     disabledDirectory(workspace, slug),
+    removingDirectory(workspace),
     lockPath(workspace),
   ]) {
     let current = resolve(workspace);
