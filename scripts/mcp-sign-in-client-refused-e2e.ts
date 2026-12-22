@@ -567,6 +567,7 @@ async function newRelicCase(
         redirects,
         storedClient: records.get(key)?.client !== undefined,
         signedIn: oauth.signedIn(mcpUrl),
+        previousSignInKept: false,
         failures: [],
       };
     } finally {
