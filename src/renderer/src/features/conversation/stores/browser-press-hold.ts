@@ -3,6 +3,8 @@ import { createEffect, onCleanup } from "solid-js";
 
 type ControlRuntime = Pick<BrowserDesktopApi, "takeControl" | "releaseControl">;
 
+const RECENT_PRESS_MS = 60_000;
+
 interface BrowserPressHoldDeps {
   offered: () => boolean;
   tab: () => BrowserTab | undefined;
@@ -15,7 +17,8 @@ interface BrowserPressHoldDeps {
 export function createBrowserPressHold(deps: BrowserPressHoldDeps) {
   const toolTurns = new Map<string, string>();
   const held = new Map<string, ControlRuntime>();
-  let cursorTabId: string | null = null;
+  const chatTurns = new Map<string, string>();
+  let pressed: { tabId: string; at: number } | null = null;
 
   const canHold = (tab: BrowserTab) =>
     deps.offered() && !tab.userControl && !tab.elementNotes?.picking && !held.has(tab.id) && !deps.asksForPage(tab);
@@ -47,20 +50,31 @@ export function createBrowserPressHold(deps: BrowserPressHoldDeps) {
       return {
         tabId: tab?.id ?? null,
         turnId: tab ? deps.toolTurn(tab) : undefined,
+        activeTurnId: deps.activeTurnId() ?? undefined,
         controlled: tab?.userControl === true,
         asked: tab !== undefined && deps.asksForPage(tab),
         available: tab !== undefined && canHold(tab),
       };
     },
-    ({ tabId, turnId, controlled, asked, available }, previous) => {
-      if (tabId !== null && previous?.tabId === tabId && previous.controlled && !controlled) held.delete(tabId);
+    ({ tabId, turnId, activeTurnId, controlled, asked, available }, previous) => {
+      if (tabId !== null && previous?.tabId === tabId && previous.controlled && !controlled && held.delete(tabId))
+        pressed = null;
       releaseExcept(asked ? null : tabId);
-      if (asked) cursorTabId = null;
-      if (tabId === null || turnId === undefined) return;
+      if (asked) pressed = null;
+      if (tabId === null) return;
+      if (turnId === undefined) {
+        const chatTurn = chatTurns.get(tabId);
+        const runtime = held.get(tabId);
+        if (runtime && chatTurn !== undefined && chatTurn !== activeTurnId) release(tabId, runtime);
+        return;
+      }
       toolTurns.set(tabId, turnId);
-      if (cursorTabId !== tabId) return;
-      cursorTabId = null;
-      if (available) void hold(tabId);
+      if (turnId === activeTurnId) chatTurns.set(tabId, turnId);
+      else chatTurns.delete(tabId);
+      if (pressed?.tabId !== tabId || !available) return;
+      const recent = Date.now() - pressed.at < RECENT_PRESS_MS;
+      pressed = null;
+      if (recent) void hold(tabId);
     },
   );
   onCleanup(() => releaseExcept(null));
@@ -68,14 +82,15 @@ export function createBrowserPressHold(deps: BrowserPressHoldDeps) {
   return {
     press() {
       const tab = deps.tab();
-      if (!tab || !canHold(tab)) return;
+      if (!tab || deps.asksForPage(tab)) return;
+      pressed = { tabId: tab.id, at: Date.now() };
+      if (!canHold(tab)) return;
       const usedIn = toolTurns.get(tab.id);
       if (deps.toolTurn(tab) !== undefined || (usedIn !== undefined && usedIn === deps.activeTurnId()))
         void hold(tab.id);
-      else cursorTabId = tab.id;
     },
     leave() {
-      cursorTabId = null;
+      pressed = null;
     },
     keep(tabId: string) {
       held.delete(tabId);

@@ -236,6 +236,7 @@ export interface BrowserSiteVisit {
   agentId: string | null;
 }
 
+const RECENT_PRESS_MS = 60_000;
 const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
 const MAX_ENCODED_CAPTURE_PIXELS = 4_194_304;
 const MIN_CAPTURE_SIDE = 64;
@@ -668,7 +669,7 @@ export class BrowserHost {
   readonly #takeoverSignInTabIds = new Set<string>();
   readonly #takeoverRecoveries = new Map<string, Deferred.Deferred<boolean>>();
   readonly #userControlTabIds = new Map<string, BrowserUserControlHolder>();
-  readonly #pressHeldTabIds = new Set<string>();
+  readonly #pressHolds = new Map<string, Map<string, string>>();
   readonly #teachRecordings = new Map<string, BrowserTeachRecording>();
   readonly #userControlWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
   readonly #cacheTaintedOrigins = new WeakMap<Session, Set<string>>();
@@ -1249,6 +1250,11 @@ export class BrowserHost {
     this.#controls.end(threadId, turnId);
     for (const tab of this.#tabs.values()) {
       if (tab.activeToolTurns?.get(threadId) === turnId) tab.activeToolTurns.delete(threadId);
+      const turns = this.#pressHolds.get(tab.id);
+      if (turns?.get(threadId) === turnId) {
+        turns.delete(threadId);
+        if (turns.size === 0) this.#endPressHoldWithTurn(tab);
+      }
       tab.engine.handOffDialogs(threadId, turnId);
     }
   }
@@ -1257,6 +1263,7 @@ export class BrowserHost {
     this.#controls.clear();
     for (const tab of this.#tabs.values()) {
       tab.activeToolTurns?.clear();
+      if (this.#pressHolds.has(tab.id)) this.#endPressHoldWithTurn(tab);
       tab.engine.handOffDialogs();
     }
   }
@@ -1913,7 +1920,7 @@ export class BrowserHost {
     const tab = this.#tabs.get(tabId);
     if (!tab || tab.closing) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
     if (tab.secret) return yield* browserFailure(new Error(sourceText("error.backend.browserUserControlBusy")));
-    this.#pressHeldTabIds.delete(tabId);
+    this.#pressHolds.delete(tabId);
     if (this.#userControlTabIds.has(tabId)) return;
     tab.engine.invalidateReferences();
     this.#userControlTabIds.set(tabId, holder);
@@ -2018,7 +2025,7 @@ export class BrowserHost {
     const args = repairBrowserToolInput(params.tool, params.arguments).value;
     const tabId = isRecord(args) ? args.tabId : undefined;
     if (!isString(tabId) || !this.#userControlTabIds.has(tabId)) return null;
-    if (params.tool === "submit_secret" && this.#pressHeldTabIds.has(tabId)) return null;
+    if (params.tool === "submit_secret" && this.#pressHolds.has(tabId)) return null;
     return this.toolCanUseTab(params, tabId) ? tabId : null;
   }
 
@@ -2046,23 +2053,31 @@ export class BrowserHost {
   }
 
   #endPressHold(tab: BrowserHostTab): void {
-    tab.personHasCursor = false;
-    if (this.#pressHeldTabIds.has(tab.id)) this.releaseUserControl(tab.id);
+    tab.personPressedAt = undefined;
+    if (this.#pressHolds.has(tab.id)) this.releaseUserControl(tab.id);
+  }
+
+  #endPressHoldWithTurn(tab: BrowserHostTab): void {
+    const pressedAt = tab.personPressedAt;
+    this.#endPressHold(tab);
+    tab.personPressedAt = pressedAt;
   }
 
   #notePersonPress(tab: BrowserHostTab): void {
     if (tab.secret || this.#takeoverTabIds.has(tab.id)) return;
-    tab.personHasCursor = true;
-    if (tab.activeToolTurns?.size) this.#holdForPerson(tab);
+    tab.personPressedAt = Date.now();
+    if (tab.activeToolTurns?.size) this.#holdForPerson(tab, tab.activeToolTurns);
   }
 
-  #holdForPersonAtCursor(tab: BrowserHostTab): void {
-    if (!tab.personHasCursor) return;
-    tab.personHasCursor = false;
-    if (tab.contents.isFocused()) this.#holdForPerson(tab);
+  #holdForPersonAtCursor(tab: BrowserHostTab, turn: { threadId: string; turnId: string }): void {
+    const pressedAt = tab.personPressedAt;
+    if (pressedAt === undefined || this.#userControlTabIds.has(tab.id)) return;
+    tab.personPressedAt = undefined;
+    if (Date.now() - pressedAt < RECENT_PRESS_MS && tab.contents.isFocused())
+      this.#holdForPerson(tab, new Map([[turn.threadId, turn.turnId]]));
   }
 
-  #holdForPerson(tab: BrowserHostTab): void {
+  #holdForPerson(tab: BrowserHostTab, turns: ReadonlyMap<string, string>): void {
     if (
       !this.#offersUserControl ||
       this.#activeTabId !== tab.id ||
@@ -2073,22 +2088,22 @@ export class BrowserHost {
     )
       return;
     void runCauseEffect(this.takeUserControl(tab.id, { kind: "local" })).catch(() => undefined);
-    if (this.#userControlTabIds.has(tab.id)) this.#pressHeldTabIds.add(tab.id);
+    if (this.#userControlTabIds.has(tab.id)) this.#pressHolds.set(tab.id, new Map(turns));
   }
 
   #releasePressHoldsOutOfView(): void {
-    for (const tabId of [...this.#pressHeldTabIds]) {
+    for (const tabId of [...this.#pressHolds.keys()]) {
       if (this.#offersUserControl && this.#activeTabId === tabId) continue;
-      this.#pressHeldTabIds.delete(tabId);
+      this.#pressHolds.delete(tabId);
       this.releaseUserControl(tabId);
     }
   }
 
   #endUserControl(tabId: string): void {
     this.#userControlTabIds.delete(tabId);
-    this.#pressHeldTabIds.delete(tabId);
+    this.#pressHolds.delete(tabId);
     const tab = this.#tabs.get(tabId);
-    if (tab) tab.personHasCursor = false;
+    if (tab) tab.personPressedAt = undefined;
     this.#teachRecordings.delete(tabId);
     this.#completeUserControlWaiters(tabId);
     this.#emitChanged();
@@ -5414,7 +5429,7 @@ export class BrowserHost {
     if (secret && !(closing && secret.submitted && !secret.running))
       throw new Error("Browser inspection is protected during authentication. Use takeover.");
     if (this.#takeoverTabIds.has(tabId)) throw new Error(`Browser tab is under user takeover: ${tabId}`);
-    this.#holdForPersonAtCursor(tab);
+    this.#holdForPersonAtCursor(tab, params);
     if (this.#heldByUser(tabId)) throw new BrowserUserControlHeld(tabId);
     tab.lastToolChat = { threadId: params.threadId, at: Date.now() };
     this.#noteToolTurn(tab, params);

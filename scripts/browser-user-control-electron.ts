@@ -883,6 +883,40 @@ async function main(): Promise<void> {
       userControlEnded(success(await first));
       recordCases("agent-acts-when-person-left-page", "first-agent-action-waits-for-person");
 
+      const now = Date.now;
+      host.endControl("fixture-thread", "fixture-turn");
+      await page.press(75);
+      try {
+        Date.now = () => now() + 61_000;
+        assert.equal(success(await page.call("snapshot", { image: "never" })).success, true);
+      } finally {
+        Date.now = now;
+      }
+      assert(!page.held(), "An old press made a later turn wait.");
+      recordCases("old-press-does-not-hold-later-turn");
+
+      await page.press(75);
+      assert(page.held());
+      const stopped = page.call("snapshot", { image: "never" });
+      host.endControl("other-thread", "other-turn");
+      assert(page.held(), "The end of another turn ended the hold.");
+      host.endControl("fixture-thread", "fixture-turn");
+      assert(!page.held(), "The hold stayed after the turn that used the page.");
+      userControlEnded(success(await stopped));
+      const next = page.call("type", { target: page.subject, text: "AGENT" });
+      await turn();
+      assert(page.held(), "The next turn took the cursor of a person who still typed.");
+      host.endControl("fixture-thread", "fixture-turn");
+      userControlEnded(success(await next));
+      assert(!page.held(), "The hold of a first call stayed after its turn.");
+      recordCases("turn-end-ends-press-hold", "next-turn-waits-for-recent-press");
+
+      await runCauseEffect(host.takeUserControl(page.tab.id, { kind: "local" }));
+      host.endControl("fixture-thread", "fixture-turn");
+      assert(page.held(), "The end of a turn ended a Take over.");
+      host.releaseUserControl(page.tab.id);
+      recordCases("turn-end-keeps-take-over");
+
       focused = false;
       success(await page.call("snapshot", { image: "never" }));
       await page.press(75);

@@ -903,8 +903,11 @@ the control. A "Take over" that the person clicked does not end when they open a
   the keys of the agent.
 - An input action in progress stops before its next command (`BrowserInputHold`). The agent gets the
   usual result: the person gave the page back, and the agent must read it again.
-- When the person has the cursor in the page before the agent's first tool call of the turn, that
-  call starts the control and waits.
+- When the person pressed in the page less than 60 seconds before the agent's first tool call of the
+  turn and the page still has the focus, that call starts the control and waits. An older press does
+  not, so a routine does not wait for a person who left the computer.
+- The control ends when the turn that uses the page ends, so it does not block a later turn. A
+  "Take over" stays. The client of a joined server knows this only for a turn of the open chat.
 - The press that starts the control is not a step of the user browsing log.
 - On a joined server, the client (`browser-press-hold.ts`) calls the released take route, so the
   Team API does not change. The first agent action can run before that request arrives. The client
