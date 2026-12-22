@@ -2909,6 +2909,45 @@ try {
     }
   });
 
+  await check("a last backup with a spent balance is not chosen again at the next provider error", async () => {
+    await restart();
+    const spender = await withBackup("Spender");
+    const warmUp = await createCodex("Spender warm-up");
+    await runCauseEffect(
+      service.updateAgent({
+        agentId: spender.id,
+        backupModels: { automatic: true, order: [{ provider: "codex", model: CODEX_MODEL }] },
+      }),
+    );
+    failing([PRIMARY]);
+    const moved = await send(spender.id, "work");
+    assert.equal(moved.status, "completed", `The message completes: ${moved.error}`);
+    assert.equal(agentOf(spender.id).model, CODEX_MODEL, "The provider error moved the agent to its backup.");
+
+    const spent = await send(spender.id, "usage-spent usage-empty case:spent-backup");
+    assert.equal(spent.status, "failed", "The message fails on the spent backup.");
+    assert.ok(
+      service.getRuntimeSnapshot().failedModels?.some((failed) => failed.model === CODEX_MODEL),
+      "The spent backup is held.",
+    );
+
+    await runCauseEffect(service.updateAgent({ agentId: spender.id, provider: "claude", model: PRIMARY }));
+    const beforeCodex = readLog<CodexTurn>(codexLog).length;
+    const before = turns().length;
+    const primaryFailed = await send(spender.id, "fail on the own model");
+    assert.equal(primaryFailed.status, "failed", "The message fails on the own model.");
+    const primaryModels = turns()
+      .slice(before)
+      .map((turn) => turn.model);
+    assert.deepEqual(primaryModels, [PRIMARY], "The message runs on the own model.");
+    assert.equal(readLog<CodexTurn>(codexLog).length, beforeCodex, "The spent backup does not take the message.");
+    assert.equal(agentOf(spender.id).model, PRIMARY, "The agent stays on its own model.");
+    failing([]);
+    await runCauseEffect(service.deleteAgent(spender.id));
+    await runCauseEffect(service.deleteAgent(warmUp.id));
+    return { primaryModels };
+  });
+
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
