@@ -18,6 +18,8 @@ export const messages = {
   "error.workflow.nodeUnsupported": "Versi OpenBot ini belum dapat menjalankan langkah gambar, file, dan pesan.",
   "error.workflow.approvalAlone":
     "Langkah persetujuan tidak dapat dijalankan sendiri. Jalankan seluruh alur kerja atau jalankan mulai dari langkah ini.",
+  "error.workflow.branchNotTaken":
+    "Kondisi sebelum langkah ini memberikan jawaban yang lain, jadi langkah ini tidak dapat dijalankan. Jalankan alur kerja dari kondisi tersebut atau dari langkah sebelumnya.",
   "error.workflow.interrupted": "OpenBot berhenti saat langkah ini berjalan. Jalankan lagi.",
   "error.workflow.agentMissing": "Pilih agen untuk langkah ini.",
   "error.workflow.handoffFailed": "OpenBot gagal mengirim langkah ini ke agennya.",

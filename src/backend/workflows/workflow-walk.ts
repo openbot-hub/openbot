@@ -210,6 +210,65 @@ export function nextActions(
   return actions;
 }
 
+export function startOnlySkips(
+  graph: WorkflowGraph,
+  scope: { reused: ReadonlySet<string> },
+  answered: ReadonlyMap<string, StoredWorkflowStep>,
+  fromNodeId: string,
+): boolean {
+  const kinds = new Map(graph.nodes.map((node) => [node.id, node.kind]));
+  const latest = new Map<string, StoredWorkflowStep>();
+  let sequence = 0;
+  for (const nodeId of scope.reused) {
+    const step = answered.get(nodeId);
+    if (!step) continue;
+    sequence += 1;
+    latest.set(nodeId, { ...step, sequence });
+  }
+  for (let round = 0; round <= graph.nodes.length; round += 1) {
+    const done = new Set([...latest.values()].filter((step) => step.status === "done").map((step) => step.nodeId));
+    const nodes = runScope(graph, { triggerNodeId: null, fromNodeId }, done).nodes;
+    const next = outgoing(graph.edges.filter((edge) => nodes.has(edge.from) && nodes.has(edge.to)));
+    const actions = nextActions(graph, nodes, latest);
+    const runs = actions.filter((action) => action.action === "run");
+    if (runs.some((action) => reach(action.nodeId, next).has(fromNodeId))) return false;
+    const skips = actions.filter((action) => action.action === "skip");
+    if (skips.some((action) => action.nodeId === fromNodeId)) return true;
+    if (skips.length === 0) return false;
+    for (const { nodeId } of skips) {
+      const kind = kinds.get(nodeId);
+      sequence += 1;
+      if (kind) latest.set(nodeId, skippedStep(nodeId, kind, sequence));
+    }
+  }
+  return false;
+}
+
+function skippedStep(nodeId: string, kind: WorkflowNode["kind"], sequence: number): StoredWorkflowStep {
+  return {
+    id: `${nodeId}:skipped:${sequence}`,
+    workflowId: "",
+    runId: null,
+    nodeId,
+    attempt: 1,
+    agentId: null,
+    status: "skipped",
+    output: null,
+    branch: null,
+    error: null,
+    startedAt: null,
+    endedAt: null,
+    kind,
+    input: "",
+    settings: null,
+    sources: null,
+    deliveryId: null,
+    turnId: null,
+    createdAt: "",
+    sequence,
+  };
+}
+
 export function soloInputs(
   graph: WorkflowGraph,
   nodeId: string,
