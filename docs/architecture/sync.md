@@ -70,7 +70,8 @@ restore or when the cursor is too old. Streaming text is not in the log: it stay
 delta events, and the full row comes through the log when it is written.
 
 A change after the cursor that is older than the oldest row that the client holds is still sent.
-The client keeps it only when it holds that key, so older loaded rows do not go stale.
+The client keeps it only when it holds that key, so older loaded rows do not go stale. The oldest
+row is the one from before the batch, also when the batch deletes it.
 
 `references` is an optional list of `{key, value}`: rows that a row of the message refers to but
 that are not in the log window, for example the target of a quoted reply. The host sends them
@@ -183,6 +184,9 @@ a malformed message (close 1003).
   the client sends `sync-log-subscribe {after: null, limit}` in the background. The handle stays
   `synced` and keeps its rows until the reset arrives, and the reset then replaces the rows. The
   client does not open a new window after `loadOlder`, or while an older page or a new window loads.
+- When a diff deletes each loaded row but the host has older rows, the client drops its cursor and
+  sends `sync-log-subscribe {after: null, limit}`. It ignores diffs until the reset arrives, because
+  it has no oldest row to compare an old changed row with.
 - `release(name)` unsubscribes from one name and frees its handle.
 - `resubscribe()` subscribes each handle again: a collection sends `have`, a log sends `after`.
   Call it when the connection is online, and after an event reset.
@@ -632,9 +636,9 @@ stalled client, a drain check after a subscribe adds data to the buffer, the hel
 client, and a log or collection change that arrives while a client is busy with another read.
 
 `scripts/sync-convergence-case.ts` (the same command) connects `SyncHub` to 1-4 team clients and
-runs 1,000 seeded random sequences of changes, slow reads, drops, slow buffers, older pages and log
-resets. After a barrier, each client must have the rows and the page meta of the host. A failure
-gives the seed. It does not make reads fail.
+runs 1,000 seeded random sequences of changes, deletes of the newest log rows, slow reads, drops,
+slow buffers, older pages and log resets. After a barrier, each client must have the rows and the
+page meta of the host. A failure gives the seed. It does not make reads fail.
 
 `bun run test:sync` (`scripts/sync-e2e.ts`) starts a host and checks the subscribe diff, the push
 before each reload event, an update, a visibility change, the barrier, a reconnect with `have` and
