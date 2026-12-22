@@ -209,6 +209,10 @@ export class UsageLimitGate {
     return this.#limits.has(key) || this.#recovery.holds(key);
   }
 
+  returnConfirmed(limit: UsageLimitKey): boolean {
+    return this.#recovery.returnConfirmed(limitKey(limit.provider, limit.accountId, limit.model), limit.provider);
+  }
+
   returnCheck(limit: UsageLimitKey): ReturnCheck {
     return this.#recovery.returnCheck(limitKey(limit.provider, limit.accountId, limit.model), limit);
   }

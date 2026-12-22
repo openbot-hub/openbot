@@ -39,6 +39,7 @@ const usageReadLog = join(root, "usage-reads.jsonl");
 const usageReadModeFile = join(root, "usage-read-mode");
 const clockOffsetFile = join(root, "clock-offset");
 const heldTurnFile = join(root, "held-turn-release");
+const heldClaudeFile = join(root, "held-claude-release");
 const claudeExecutable = join(root, "claude");
 const codexExecutable = join(root, "codex");
 const codexLog = join(root, "codex-turns.jsonl");
@@ -153,6 +154,19 @@ const turn = (message) => {
   const drops = input.includes("drop-then-fail");
   const acts = drops || input.includes("act-then-fail");
   fs.appendFileSync(${JSON.stringify(turnLog)}, JSON.stringify({ model, failed: fails, input, pid: process.pid, config: process.env.CLAUDE_CONFIG_DIR }) + "\\n");
+  if (input.includes("held-claude-turn")) {
+    const release = () => {
+      if (fs.existsSync(${JSON.stringify(heldClaudeFile)})) {
+        assistant("Held work done.");
+        result({ is_error: false, result: "Held work done." });
+        return;
+      }
+      write({ type: "system", subtype: "status", status: null, session_id: sessionId, uuid: randomUUID() });
+      setTimeout(release, 50);
+    };
+    release();
+    return;
+  }
   if (input.includes("usage-command") && model === ${JSON.stringify(PRIMARY)} && process.env.CLAUDE_CONFIG_DIR === ${JSON.stringify(defaultClaudeConfig)}) {
     const commands = ["build", "lint"].map((name) => {
       const callId = "toolu_" + randomUUID().replaceAll("-", "");
@@ -2780,6 +2794,108 @@ try {
     } finally {
       stopClockControl();
       writeFileSync(usageWindowFile, "");
+    }
+  });
+
+  await check("a message waits for the return while another thread of the agent still works", async () => {
+    await restart();
+    writeFileSync(usageWindowFile, "");
+    await rm(heldClaudeFile, { force: true });
+    const agent = await createCodex("Busy return", automaticBackups);
+    startClockControl();
+    try {
+      const outcome = await send(agent.id, "usage-empty case:busy-return");
+      assert.equal(outcome.status, "completed", `The task completes on its backup: ${outcome.error}`);
+      assert.equal(agentOf(agent.id).provider, "claude", "The agent works on its backup.");
+      const task = await runCauseEffect(service.startTask({ agentId: agent.id, text: "held-claude-turn" }));
+      await waitFor("the long thread turn to start", () =>
+        turns().some((turn) => turn.input.includes("held-claude-turn")),
+      );
+      const readsBefore = readLog(usageReadLog).length;
+      writeFileSync(usageWindowFile, "1");
+      await advanceClockUntil(
+        "a usage read that shows the limit as free",
+        () =>
+          readLog<{ full: boolean }>(usageReadLog)
+            .slice(readsBefore)
+            .some((read) => !read.full),
+        6 * 60 * 60_000,
+      );
+      const deliveryId = await submit(agent.id, "Next step case:busy-return-next");
+      await settle();
+      assert.equal(mailbox.getDelivery(deliveryId)?.delivery.status, "queued", "The message waits for the return.");
+      assert.ok(
+        !turns().some((turn) => turn.input.includes("case:busy-return-next")),
+        "The message does not start on the backup model.",
+      );
+      writeFileSync(heldClaudeFile, "release");
+      await waitFor("the long thread turn to end", () =>
+        service.readTask(agent.id, task.id).messages.some((message) => message.text === "Held work done."),
+      );
+      const status = await waitFor("the message to end", () => {
+        const value = mailbox.getDelivery(deliveryId)?.delivery.status;
+        return value === "completed" || value === "failed" ? value : null;
+      });
+      assert.equal(status, "completed", "The message completes.");
+      assert.equal(agentOf(agent.id).provider, "codex", "The agent is back on its own model.");
+      assert.ok(
+        readLog<CodexTurn>(codexLog).some((turn) => turn.input.includes("case:busy-return-next")),
+        "The message runs on the own model.",
+      );
+      assert.ok(
+        !turns().some((turn) => turn.input.includes("case:busy-return-next")),
+        "The message never runs on the backup model.",
+      );
+      return { status };
+    } finally {
+      stopClockControl();
+      writeFileSync(usageWindowFile, "");
+      writeFileSync(heldClaudeFile, "release");
+    }
+  });
+
+  await check("a new task waits for the return while a long main chat turn runs", async () => {
+    await restart();
+    const resetAt = Math.floor(Date.now() / 1000) + 20 * 60;
+    writeFileSync(usageWindowFile, String(resetAt));
+    await rm(heldClaudeFile, { force: true });
+    const agent = await createCodex("Busy chat", automaticBackups);
+    startClockControl();
+    try {
+      const outcome = await send(agent.id, "usage-empty case:busy-chat");
+      assert.equal(outcome.status, "completed", `The task completes on its backup: ${outcome.error}`);
+      assert.equal(agentOf(agent.id).provider, "claude", "The agent works on its backup.");
+      const chatDelivery = await submit(agent.id, "held-claude-turn case:busy-chat-turn");
+      await waitFor("the long chat turn to start", () =>
+        turns().some((turn) => turn.input.includes("case:busy-chat-turn")),
+      );
+      await advanceClockUntil("the usage limit to end", () => Date.now() > (resetAt + 2 * 60) * 1_000, 30 * 60_000);
+      await settle();
+      const task = await runCauseEffect(service.startTask({ agentId: agent.id, text: "Next case:busy-chat-task" }));
+      await settle();
+      assert.notEqual(
+        mailbox.getDelivery(chatDelivery)?.delivery.status,
+        "completed",
+        "The long chat turn still runs.",
+      );
+      assert.ok(
+        !turns().some((turn) => turn.input.includes("case:busy-chat-task")),
+        "The task does not start on the backup model.",
+      );
+      writeFileSync(heldClaudeFile, "release");
+      await waitFor("the task to run on the own model", () =>
+        readLog<CodexTurn>(codexLog).some((turn) => turn.input.includes("case:busy-chat-task")),
+      );
+      assert.equal(agentOf(agent.id).provider, "codex", "The agent is back on its own model.");
+      assert.ok(
+        !turns().some((turn) => turn.input.includes("case:busy-chat-task")),
+        "The task never runs on the backup model.",
+      );
+      return { taskId: task.id };
+    } finally {
+      stopClockControl();
+      writeFileSync(usageWindowFile, "");
+      writeFileSync(heldClaudeFile, "release");
     }
   });
 

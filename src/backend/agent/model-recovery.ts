@@ -114,6 +114,12 @@ export class ModelRecovery {
     return checked;
   }
 
+  returnConfirmed(key: string, provider: AgentProvider): boolean {
+    const state = this.#states.get(key);
+    if (!state) return this.#known.has(key);
+    return !state.needsProof || (this.#resetPassed(state) && !this.#hooks.readsUsage(provider));
+  }
+
   returnCheck(key: string, limit: RecoveryKey): ReturnCheck {
     let state = this.#states.get(key);
     if (!state) {

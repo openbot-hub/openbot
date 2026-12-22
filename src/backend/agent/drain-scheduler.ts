@@ -110,6 +110,7 @@ export const OTHER_WORK_HOLDS: ReadonlySet<string> = new Set([
   "channel",
   "compaction",
   "routine",
+  "pending-runtime",
 ]);
 const PROVIDER_SESSION_BUSY_RETRY_MS = 15_000;
 const PROVIDER_SESSION_BUSY_RETRY_MAX_MS = 2 * 60_000;
@@ -145,6 +146,7 @@ export interface DrainHooks {
   mayFailOver(agentId: string): boolean;
   followUsageLimit(agentId: string, returnOnly?: boolean): boolean;
   pendingRuntimeWaits(agentId: string): boolean;
+  proveReturnWhileBusy(agentId: string): void;
   settleStaleTaskTurns(agentId: string): void;
   turnEndState(turnId: string): "completing" | "ended" | null;
   turnRunning(turnId: string): boolean;
@@ -713,6 +715,7 @@ export class DrainScheduler {
     if (hold) this.#reportHold(lane, hold);
     if (hold === "stopped-turn") this.#recheckStoppedTurn(lane.agentId);
     if (hold === "active-turn") this.#settleStaleTurn(lane);
+    if (followUsageLimit && hold === "active-turn") this.#hooks.proveReturnWhileBusy(lane.agentId);
     if (hold === "pending-runtime") this.#hooks.settleStaleTaskTurns(lane.agentId);
     if (hold === "machine") this.#recoverIdleLane(lane);
     if (hold === "pending-runtime") queueMicrotask(() => this.#recoverIdleLane(lane));

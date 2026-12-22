@@ -1658,7 +1658,11 @@ joined server's client queues the same change on `agent-pending-runtime-v1` (see
 [team-api.md](team-api.md)). An update that also changes other fields, a move to a backup model, a
 request on the released agent route (its released protocol has no `pendingRuntime`), and the
 automatic usage-limit, provider-error and endpoint moves still wait for idle work
-(`error.agent.waitForTasksBeforeProviderChange` / `error.agent.waitBeforeProviderChange`). A model or
+(`error.agent.waitForTasksBeforeProviderChange` / `error.agent.waitBeforeProviderChange`). A due
+return to the own model after a usage limit uses the same `pending-runtime` hold: while a turn of the
+agent runs, the return check starts the usage read that proves the limit ended, and once the return is
+confirmed (or it follows a provider error or a removed model), no lane starts a new turn on the backup
+model. The return applies when the last turn ends, before the waiting messages run. A model or
 effort change on the released agent route keeps the queued change, because an older remote client
 cannot see it. The channel threads of the agent
 (`ChannelStore.contextThreadsForAgent`) are retired too, and their work steps are saved. A channel

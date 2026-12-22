@@ -2554,7 +2554,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         newChatBeforeQueued: (agentId, deliveryIds) =>
           deliveryIds.every((id) => this.#waitsForTeammateNewChat(agentId, id)),
         pendingRuntimeWaits: (agentId) =>
-          Boolean(this.#store.get(agentId)?.pendingRuntime) && this.#runtimeHandoverBusy(agentId),
+          (Boolean(this.#store.get(agentId)?.pendingRuntime) || this.#returnDue(agentId)) &&
+          this.#runtimeHandoverBusy(agentId),
+        proveReturnWhileBusy: (agentId) => this.#proveReturnWhileBusy(agentId),
         settleStaleTaskTurns: (agentId) => this.#settleStaleTaskTurnsOnce(agentId),
         signInWait: (agentId, provider) => this.signInWaits.note(agentId, provider),
         stoppedTurnBlocks: (agentId) => this.#stoppedTurnBlocks(agentId),
@@ -5630,13 +5632,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         move: "pool",
       };
     if (!agent.usageLimitReturn && !agent.backupModels) return null;
-    if (this.#runsTurn(agentId) || this.#mailbox.hasStartedDelivery(agentId)) return null;
+    if (this.#runsTurn(agentId) || this.#mailbox.hasStartedDelivery(agentId)) {
+      this.#proveReturnWhileBusy(agentId);
+      return null;
+    }
     const move = (choice: AgentModelChoice, reasoningEffort = agent.reasoningEffort) =>
       this.#moveInput(agentId, choice, reasoningEffort);
     const returnTo = agent.usageLimitReturn && this.#returnTarget(agent.usageLimitReturn);
     const check =
       returnTo && this.#usageLimitReady(returnTo)
-        ? returnTo.cause === MODEL_REMOVED_RETURN_CAUSE || returnTo.cause === "provider-error"
+        ? returnsWithoutProof(returnTo)
           ? "confirmed"
           : this.#usageLimits.returnCheck(usageLimitOf(returnTo))
         : "wait";
@@ -5662,6 +5667,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           continuesStartedWork: agent.backupModels?.automatic === false,
         }
       : null;
+  }
+
+  #returnDue(agentId: string): boolean {
+    const returnTo = this.#store.get(agentId)?.usageLimitReturn;
+    if (!returnTo || !this.#usageLimitReady(returnTo)) return false;
+    return returnsWithoutProof(returnTo) || this.#usageLimits.returnConfirmed(usageLimitOf(returnTo));
+  }
+
+  #proveReturnWhileBusy(agentId: string): void {
+    const returnTo = this.#store.get(agentId)?.usageLimitReturn;
+    if (returnTo && !returnsWithoutProof(returnTo) && this.#usageLimitReady(returnTo))
+      this.#usageLimits.returnCheck(usageLimitOf(returnTo));
   }
 
   #returnWithChosenSettings(
@@ -10634,6 +10651,10 @@ function logUnlistedEndpoints(
 
 function backupEffort(agent: AgentSummary, choice: AgentBackupModelChoice): AgentReasoningEffort {
   return choice.reasoningEffort ?? agent.usageLimitReturn?.reasoningEffort ?? agent.reasoningEffort;
+}
+
+function returnsWithoutProof(returnTo: AgentUsageLimitReturn): boolean {
+  return returnTo.cause === MODEL_REMOVED_RETURN_CAUSE || returnTo.cause === "provider-error";
 }
 
 function usageLimitOf(choice: AgentModelChoice): UsageLimitKey {
