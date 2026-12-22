@@ -271,7 +271,6 @@ export interface AgentThreadViewProps {
   onSelectAgent?: ((agentId: string, tabId?: string) => void) | undefined;
   changeMarkerActions?: ChangeMarkerActions | undefined;
   onPreview: (attachment: AttachmentSummary) => void;
-  imagesInSidePanel?: boolean | undefined;
   onAttachmentAction: (attachment: AttachmentSummary, action: "open" | "reveal" | "download") => void;
   macWindowControls?: boolean | undefined;
   remoteContent?: boolean | undefined;
@@ -764,7 +763,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             onOpenTag={props.onOpenTag}
             onOpenLink={props.onOpenLink}
             onPreview={props.onPreview}
-            imagesInSidePanel={props.imagesInSidePanel}
             onAttachmentAction={props.onAttachmentAction}
             onOpenSharedFile={sharedFileOpener(current().exchange?.senderAgentId)}
             onOpenWorkspaceFile={workspaceFileOpener(current().exchange?.senderAgentId)}
@@ -1199,7 +1197,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           onOpenTag={props.onOpenTag}
                           onOpenLink={props.onOpenLink}
                           onPreview={props.onPreview}
-                          imagesInSidePanel={props.imagesInSidePanel}
                           onAttachmentAction={props.onAttachmentAction}
                           onOpenSharedFile={sharedFileOpener(props.agent.id)}
                           onOpenWorkspaceFile={workspaceFileOpener(props.agent.id)}

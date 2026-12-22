@@ -451,22 +451,6 @@
   object-fit: contain;
 }
 
-.file-preview-image-button {
-  display: block;
-  width: auto;
-  max-width: 100%;
-  height: auto;
-  max-height: 100%;
-  padding: 0;
-  border-radius: 0;
-  cursor: zoom-in;
-}
-
-.file-preview-image-button:focus-visible {
-  outline: 2px solid var(--openbot-border-focus);
-  outline-offset: 2px;
-}
-
 .file-preview-pdf {
   display: block;
   width: 100%;

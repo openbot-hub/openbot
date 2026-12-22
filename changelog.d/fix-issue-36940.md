@@ -3,5 +3,3 @@
 - Open a file on the right side when you click its name in a chat message and the file is in a
   subfolder of the agent's workspace. Before, the click only showed "Nothing exists at…". On a joined
   server, the server must also be on the new version.
-- Open a picture on the right side when you click it in a chat, so you can still read the chat. Click
-  the picture there to see it in the full window, with zoom and the other pictures of the message.
