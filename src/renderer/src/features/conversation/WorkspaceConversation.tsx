@@ -131,6 +131,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     activeRoutines,
     pendingPrompts,
     approvals,
+    approvalsComplete,
     approvalOfThread,
     activeTurns,
     turnProgress,
@@ -246,6 +247,12 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   const activeApproval = createMemo(() => {
     const agent = activeAgent();
     return agent ? approvalOfThread(agent.id, agent.threadId) : undefined;
+  });
+  const activeThreadApprovals = createMemo(() => {
+    const agent = activeAgent();
+    return agent
+      ? approvals().filter((approval) => approval.agentId === agent.id && approval.threadId === agent.threadId)
+      : [];
   });
 
   const remoteAgentAdmin = createRemoteAgentAdmin(() => {
@@ -619,6 +626,8 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         prompt={activePrompt()}
         promptUiBlock={activePromptUiBlock()}
         approval={activeApproval()}
+        threadApprovals={activeThreadApprovals()}
+        threadApprovalsComplete={approvalsComplete()}
         usageLimitAsk={usageLimitAsk()}
         usageLimited={usageLimitsShown() ? usageLimited : undefined}
         providerFailed={usageLimitsShown() ? providerFailed : undefined}
@@ -649,6 +658,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         onSelectAgent={selectAgent}
         agentWaits={agentWaits()}
         agentTakeoverTabIds={agentTakeoverTabs()}
+        takeoverTabIds={pendingTakeovers().map((request) => request.tabId)}
         onUpdateAgent={updateConversationAgent}
         onSetAgentAvatar={agents.setAgentAvatar}
         onSendMessage={sendMessage}

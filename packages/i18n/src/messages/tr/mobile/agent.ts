@@ -215,6 +215,8 @@ export const messages = {
   "mobile.agent.trigger.monthlyDescription": "Her ay seçilen günde",
   "mobile.agent.trigger.yearlyDescription": "Her yıl seçilen tarihte",
   "mobile.agent.trigger.customDescription": "Bir cron zamanlamasına göre",
+  "mobile.agent.trigger.interval": "Aralık",
+  "mobile.agent.trigger.intervalDescription": "Sabit aralıklarla",
   "mobile.agent.trigger.webhookDescription": "Bu webhook bir istek aldığında",
   "mobile.agent.record.eventType": "Olay türü",
   "mobile.agent.record.eventTypePlaceholder": "build.completed",
@@ -297,6 +299,11 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "{day}. günü olmayan aylar atlanır.",
   "mobile.agent.record.cronHint":
     "Beş alan: dakika, saat, ayın günü, ay ve haftanın günü. Örneğin 0 9 * * 1-5 hafta içi 9:00'da çalışır.",
+  "mobile.agent.record.intervalMinutes": "{amount} dakikada bir",
+  "mobile.agent.record.intervalHours": "{amount} saatte bir",
+  "mobile.agent.record.intervalDays": "{amount} günde bir",
+  "mobile.agent.record.intervalFirstRun": "İlk çalıştırma: {start}",
+  "mobile.agent.record.intervalStarted": "Başlangıç: {start}",
   "mobile.agent.record.problem.invalidDate": "Bu ayda bu gün yok.",
   "mobile.agent.record.problem.cronRequired": "Bir cron ifadesi girin.",
   "mobile.agent.record.problem.cronTooLong": "Cron ifadesi çok uzun.",
@@ -531,7 +538,7 @@ export const messages = {
   "mobile.agent.newChat.unsupported": "Bu ana makine uzak bir cihazdan yeni sohbet başlatamaz.",
   "mobile.agent.agentNewChat.title": "Ajan yeni sohbetler başlatır",
   "mobile.agent.agentNewChat.footer":
-    "Sohbeti uzadığında ajanın yeni bir sohbet başlatmasına izin verir. Önce notlarını kaydeder.",
+    "Sohbeti uzadığında ajanın yeni bir sohbet başlatmasına izin verir. Önce notlarını kaydeder. Diğer ajanlar da onun için yeni bir sohbet başlatabilir.",
   "mobile.agent.tables.title": "Tablolar",
   "mobile.agent.tables.loading": "Tablolar yükleniyor…",
   "mobile.agent.tables.failed": "Tablolar yüklenemedi.",
@@ -780,6 +787,7 @@ export const messages = {
   "mobile.agent.folders.inFolder": "{folder} klasörü, zaten eklenmiş olan {parent} klasörünün içinde",
   "mobile.agent.folders.protected":
     "{folder} klasörü eklenemez: OpenBot verilerini veya diğer ajanların dosyalarını içeriyor",
+  "mobile.agent.folders.wholeDrive": "{folder} bir sürücünün tamamı. İçindeki bir klasörü ekle",
   "mobile.agent.folders.missing": "{folder} ana bilgisayarda bir klasör değil",
   "mobile.agent.folders.limit": {
     one: "En fazla {count} klasör ekleyebilirsiniz",

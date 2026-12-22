@@ -205,6 +205,8 @@ export interface ConversationProps {
   prompt: Extract<AgentEvent, { type: "prompt" }> | undefined;
   promptUiBlock?: AgentMessage["uiBlock"];
   approval: Extract<AgentEvent, { type: "approval" }>["approval"] | undefined;
+  threadApprovals?: readonly AgentApproval[] | undefined;
+  threadApprovalsComplete?: boolean | undefined;
   usageLimitAsk?: UsageLimitAskCardProps | undefined;
   usageLimited?: ((choice: AgentModelChoice) => boolean) | undefined;
   providerFailed?: ((choice: AgentModelChoice) => boolean) | undefined;
@@ -212,6 +214,7 @@ export interface ConversationProps {
   onSelectAgent: (agentId: string, tabId?: string) => void;
   agentWaits?: Record<string, SidebarAgentWait> | undefined;
   agentTakeoverTabIds?: Record<string, string> | undefined;
+  takeoverTabIds?: readonly string[] | undefined;
   onUpdateAgent: (agentId: string, updates: Omit<UpdateAgentInput, "agentId">) => Promise<void>;
   onSetAgentAvatar: (agentId: string, image: AvatarImageInput | null) => Promise<void>;
   onSendMessage: (
