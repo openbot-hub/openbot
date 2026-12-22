@@ -548,6 +548,38 @@ function acpBridgedTool(item: ThreadItem) {
     : BUILTIN_TOOL_CATALOG.find((entry) => `${entry.namespace}_${entry.tool}` === named);
 }
 
+function acpMcpToolName(item: ThreadItem): string | null {
+  if (item.type !== "toolCall" || getString(item, "toolKind") === null) return null;
+  const args = getRecord(item, "arguments");
+  const argsServer = getString(args, "ServerName");
+  const argsTool = getString(args, "ToolName");
+  if (argsServer && argsTool) return `${argsServer}.${argsTool}`;
+  const title = getString(item, "name")?.trim() ?? "";
+  const run = ACP_MCP_TITLE.exec(title)?.[1];
+  if (run) return splitAcpMcpToolName(run);
+  const mcp = /^mcp__(.+?)__(.+)$/u.exec(title);
+  if (mcp?.[1] && mcp[2]) return `${mcp[1]}.${mcp[2]}`;
+  const separator = title.lastIndexOf(": ");
+  if (separator < 0) return null;
+  const titleTool = title.slice(separator + 2);
+  const name = title.slice(0, separator);
+  if (!titleTool || !name.endsWith(`-${titleTool}`)) return null;
+  const titleServer = name.slice(0, -(titleTool.length + 1));
+  return titleServer ? `${titleServer}.${titleTool}` : null;
+}
+
+function splitAcpMcpToolName(name: string): string | null {
+  const separator = name.indexOf("_");
+  if (separator <= 0 || separator === name.length - 1) return null;
+  return `${name.slice(0, separator)}.${name.slice(separator + 1)}`;
+}
+
+function toolTraceName(item: ThreadItem): string | null {
+  if (item.type !== "toolCall" || getString(item, "toolKind") === null) return toolCallName(item);
+  const usage = toolUsage(item);
+  return usage?.server && usage.tool ? `${usage.server}.${usage.tool}` : acpMcpToolName(item);
+}
+
 function bridgedTool(item: ThreadItem) {
   const name = bridgedToolName(item);
   return name ? BUILTIN_TOOL_CATALOG.find((entry) => entry.name === name) : acpBridgedTool(item);
@@ -638,7 +670,7 @@ function messageRecipients(item: ThreadItem): string[] {
 export function toolTraceDetail(item: ThreadItem, redact: (text: string) => string) {
   const command = getString(item, "command");
   const recipients = openBotTool(item) === "send_message" ? messageRecipients(item) : [];
-  const name = toolCallName(item);
+  const name = toolTraceName(item);
   const toolName = name && /^[\p{L}\p{N}_.:-]+$/u.test(name) ? redactText(redact(name)) : null;
   return { command, toolName, recipientAgentIds: recipients.length > 0 ? recipients : null };
 }

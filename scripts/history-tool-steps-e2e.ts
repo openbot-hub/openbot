@@ -16,6 +16,7 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 const root = await mkdtemp(join(tmpdir(), "openbot-tool-history-"));
 const out = resolve(import.meta.dirname, "../.openbot-build/history-tool-steps-e2e");
 const threadId = "openbot-thread-artist";
+type ToolFixture = string | { name: string; toolKind: string; arguments?: Record<string, string> };
 const agent = {
   id: "artist",
   provider: "claude",
@@ -35,11 +36,12 @@ const agent = {
 } satisfies AgentSummary;
 
 const traces = new TurnTraces();
-function reply(turnId: string, createdAt: string, text: string, names: string[]): ConversationMessage {
+function reply(turnId: string, createdAt: string, text: string, names: ToolFixture[]): ConversationMessage {
   traces.begin(turnId, createdAt, "claude");
-  for (const [index, name] of names.entries()) {
+  for (const [index, fixture] of names.entries()) {
+    const name = typeof fixture === "string" ? fixture : fixture.name;
     const id = `call-${index}`;
-    const item = { type: "toolCall", name };
+    const item = typeof fixture === "string" ? { type: "toolCall", name } : { type: "toolCall", ...fixture };
     traces.observe(turnId, id, "tool", {
       completed: false,
       text: toolProgressText(item, false),
@@ -80,6 +82,9 @@ try {
     "mcp__youart__pending",
     "mcp__privateName__other",
     "mcp__other__long_error",
+    { name: "github-create_issue: create_issue", toolKind: "other" },
+    { name: "Run mcp_github_search_issues", toolKind: "other" },
+    { name: "GitHub MCP call", toolKind: "other", arguments: { ServerName: "github", ToolName: "list_repos" } },
   ]);
   const profile = reply("profile", agent.updatedAt, "Done.", [
     claudeBridgedToolName("mcp__openbot__tool_call", {
@@ -122,6 +127,13 @@ try {
   assert.deepEqual((await search("image youart completed")).messages, [workflow]);
   const avatar = (await search("update_profile")).messages[0];
   assert.deepEqual(avatar?.matchedTools, ["openbot.update_profile (completed)"]);
+  assert.deepEqual((await search("github.create_issue")).messages[0]?.matchedTools, [
+    "github.create_issue (completed)",
+  ]);
+  assert.deepEqual((await search("github.search_issues")).messages[0]?.matchedTools, [
+    "github.search_issues (completed)",
+  ]);
+  assert.deepEqual((await search("github.list_repos")).messages[0]?.matchedTools, ["github.list_repos (completed)"]);
   const both = (await search("youart")).messages[0]?.matchedTools;
   assert.deepEqual(both, [
     "youart.run_project_workflow (completed)",
