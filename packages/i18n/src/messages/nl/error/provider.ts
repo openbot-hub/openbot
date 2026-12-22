@@ -251,6 +251,8 @@ export const messages = {
     "Het endpoint “{provider}” heeft zijn API-sleutel of headers geweigerd. Voer ze opnieuw in bij Serverinstellingen → Aanbieders en probeer het daarna opnieuw.",
   "error.provider.customEndpointAccessRefused":
     "Het endpoint “{provider}” heeft het verzoek geweigerd. Zijn API-sleutel of headers kunnen onjuist zijn, of zijn account mag dit model niet gebruiken. Controleer ze bij Serverinstellingen → Aanbieders of kies een ander model. Probeer het daarna opnieuw.",
+  "error.provider.customEndpointRefusalReason":
+    "Het endpoint “{provider}” heeft het verzoek geweigerd. Probeer het later opnieuw, controleer het bij Serverinstellingen → Aanbieders of kies een ander model. Reden:\n{detail}",
   "error.provider.customEndpointKeyMissing":
     "Het endpoint “{provider}” heeft een API-sleutel nodig. Voeg de sleutel toe bij Serverinstellingen → Aanbieders en probeer het daarna opnieuw.",
   "error.provider.customEndpointEffortRefused":
@@ -278,6 +280,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "OpenCode is gestopt, omdat een agent een bestand opende dat te groot is voor OpenCode. Daardoor stopte het werk van alle OpenCode-agents tegelijk. Stuur je bericht opnieuw. Vraag je agents om geen bestanden groter dan ongeveer 7 MB te openen.",
   "error.provider.opencodeStillStarting": "OpenCode is niet op tijd klaar met laden. OpenBot probeert het opnieuw.",
+  "error.provider.opencodeLocalServiceBlocked":
+    "OpenCode kan zijn eigen lokale service niet bereiken op de computer waarop het draait. Een firewall, een beveiligingsapp of een proxy- of VPN-app kan dit blokkeren. Sta OpenCode toe in die app en probeer het daarna opnieuw.",
   "error.provider.opencodeRateLimited":
     "De modelaanbieder heeft het verzoek geweigerd vanwege de limiet op het aantal verzoeken. Wacht een paar minuten of kies een ander model, en probeer het opnieuw.\n{detail}",
   "error.provider.opencodeBilling":
@@ -390,10 +394,9 @@ export const messages = {
     "Gemini kan het invoerformaat van een tool uit een van je apps niet lezen, dus deze agent heeft niet geantwoord. Zet in Marktplaats, Apps steeds één app uit en stuur je bericht opnieuw, of kies een model van een andere aanbieder.",
   "error.provider.antigravityRequestRejected":
     "Gemini heeft dit verzoek geweigerd. Kies een ander model en stuur je bericht opnieuw. Mislukt het weer, start dan een nieuwe chat.\n{detail}",
-  "error.provider.antigravityNetwork":
-    "Gemini heeft de verbinding met Google verloren. Stuur je bericht opnieuw. ({cause})",
+  "error.provider.antigravityNetwork": "Gemini heeft de verbinding verloren. Stuur je bericht opnieuw. ({cause})",
   "error.provider.antigravitySessionRejected":
-    "Gemini heeft dit verzoek geweigerd zonder de oorzaak te geven. Een item in de chatgeschiedenis kan de oorzaak zijn, zoals een afbeelding die de agent heeft geopend. OpenBot heeft een nieuwe Gemini-sessie gestart met de chatgeschiedenis. Probeer het opnieuw. Blijft de fout, kies dan een ander model.",
+    "Gemini heeft dit verzoek geweigerd zonder de oorzaak te geven. OpenBot heeft een nieuwe Gemini-sessie gestart met de chatgeschiedenis. Probeer het opnieuw. Blijft de fout, kies dan een ander model.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini kon de opgeslagen geschiedenis van deze chat niet lezen. OpenBot heeft een nieuwe Gemini-sessie met de chatgeschiedenis gestart. Stuur je bericht opnieuw.",
   "error.provider.acpTurnStuck":
@@ -497,6 +500,8 @@ export const messages = {
     "{provider} heeft het eerdere redeneren in deze chat niet geaccepteerd, omdat een ander account of een andere API-sleutel het heeft ontvangen. OpenBot heeft een nieuwe {provider}-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
   "error.provider.blankHistoryText":
     "Het model heeft deze chat niet geaccepteerd, omdat de opgeslagen geschiedenis een leeg bericht bevat. OpenBot heeft een nieuwe {provider}-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
+  "error.provider.duplicateToolResult":
+    "Het model heeft deze chat niet geaccepteerd, omdat de opgeslagen geschiedenis twee resultaten voor één toolaanroep bevat. OpenBot heeft een nieuwe {provider}-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
   "error.provider.codexHistoryItemMissing":
     "Codex kon deze chat niet voortzetten, omdat een item in de opgeslagen geschiedenis ontbreekt. OpenBot heeft een nieuwe Codex-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
   "error.provider.codexRequestRefused":

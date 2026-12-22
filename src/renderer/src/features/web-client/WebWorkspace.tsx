@@ -3705,6 +3705,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     workspace.conversation()?.loading === true;
   const conversationError = () =>
     workspace.state.status === "online" ? (workspace.conversation()?.error ?? null) : null;
+  const otherOnlineServer = () => {
+    const { hostOffline, hostedSleep, hostedIssue } = workspace.state;
+    if (!hostOffline || hostedSleep || hostedIssue || hostUpdating()) return null;
+    const other = servers().find((item) => !item.active && item.hidden !== true && item.state === "online");
+    return other ? { name: other.name, onOpen: () => selectServer(other.id) } : null;
+  };
   const coverPhase = () => (workspace.state.status === "online" ? "loading" : connectionPhase());
   const connectionNotice = (cover = false) => {
     const phase = cover ? coverPhase : connectionPhase;
@@ -3734,6 +3740,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         onWaitedLong={cover ? setLoadingWaitedLong : undefined}
         onManage={() => setBillingOpen(true)}
         upsell={offlineUpsell()}
+        otherServer={otherOnlineServer()}
       />
     );
   };
@@ -5135,6 +5142,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   prompt={view.prompt()}
                   promptUiBlock={view.promptUiBlock()}
                   approval={view.approval()}
+                  threadApprovals={view.approvals()}
+                  threadApprovalsComplete={view.approvalsComplete()}
                   browserTakeover={browserTakeover()}
                   onSelectAgent={(id, tabId) => {
                     if (tabId !== undefined) agentThreads()?.tabs.open(id, tabId);
@@ -5143,6 +5152,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   }}
                   agentWaits={agentWaits()}
                   agentTakeoverTabIds={agentTakeoverTabs()}
+                  takeoverTabIds={workspace.state.takeovers.map((request) => request.tabId)}
                   onUpdateAgent={async (agentId, updates) => {
                     await updateRemoteAgent(remoteAgentAdmin, { agentId, ...updates }, workspace.runtime.updateAgent);
                     await workspace.refresh();

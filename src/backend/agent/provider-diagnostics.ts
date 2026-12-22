@@ -338,8 +338,11 @@ const INPUT_TOKEN_CAP_ZH = /输入[^\n]{0,30}超过[^\n]{0,30}token ?上限/iu;
 
 const TOKEN_QUOTA_ZH = /每(?:秒|分钟|小时|天|日|月)|(?:今|本|当)(?:日|天|月)|分钟内|额度|配额|余额|\b[TR]PM\b/iu;
 
+export const GEMINI_MEDIA_BUDGET_EXCEEDED = /\brequest inline media budget exceeded\b/iu;
+
 export function isRequestBodyLimitDiagnostic(message: string): boolean {
   return (
+    GEMINI_MEDIA_BUDGET_EXCEEDED.test(message) ||
     /\brequest body exceeds \d+ bytes\b|\bmessage size exceeds [\d.,]+ ?MB limit\b|\b(?:payload|request entity) too large\b|\b(?:status(?: code)?|HTTP(?:\/[\d.]+)?)\W{0,4}413\b/iu.test(
       message,
     ) ||
@@ -360,7 +363,7 @@ export function isCodexAccountSettingsFailure(message: string): boolean {
 }
 
 export function isUnreadableContentDiagnostic(message: string): boolean {
-  return /\[unsupported_content_type\]|\bis not a multimodal model\b|\bmultimodal processing is not enabled\b|\bcontent part type "[^"]*" is not supported\b|\binvalid part type\b|\b(?:supports?|accepts?) (?:text[- ]only|only text)\b|\bdoes not support media type\b|\bimage_url is only supported by certain models\b|\b(?:does not|doesn['’]t|that) support image input\b|\bcontent\.type is invalid, allowed values: \[\\?['"]?text\\?['"]?\]|\bInvalid image or video input\b/iu.test(
+  return /\[unsupported_content_type\]|\bis not a multimodal model\b|\bmultimodal processing is not enabled\b|\bcontent part type "[^"]*" is not supported\b|\binvalid part type\b|\b(?:supports?|accepts?) (?:text[- ]only|only text)\b|\bdoes not support media type\b|\bimage_url is only supported by certain models\b|\b(?:does not|doesn['’]t|that) support image input\b|\bcontent\.type is invalid, allowed values: \[\\?['"]?text\\?['"]?\]|\bInvalid image or video input\b|\bcontent\[\d+\]\.type has unsupported value ['"]?image_url\b/iu.test(
     message,
   );
 }

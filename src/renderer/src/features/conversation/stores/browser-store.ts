@@ -260,10 +260,26 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     if (resolution && resolution.messageMarker !== messageMarker) setBrowserTakeoverResolution(null);
   });
   let takeoverFullViewTabId: string | null = null;
+  const [takeoverPageFocusTabId, setTakeoverPageFocusTabId] = createSignal<string | null>(null);
   createEffect(
     () => deps.panels.activeRightPanel() === "browser-expanded",
     (expanded) => {
-      if (!expanded) takeoverFullViewTabId = null;
+      if (expanded) return;
+      takeoverFullViewTabId = null;
+      setTakeoverPageFocusTabId(null);
+    },
+  );
+  createEffect(
+    () => {
+      const tabId = takeoverPageFocusTabId();
+      return (
+        tabId !== null &&
+        deps.props.browserTakeover?.tabId !== tabId &&
+        !(deps.props.takeoverTabIds ?? []).includes(tabId)
+      );
+    },
+    (takeoverEnded) => {
+      if (takeoverEnded) setTakeoverPageFocusTabId(null);
     },
   );
   const respondToBrowserTakeover = async (decision: "complete" | "cancel") => {
@@ -319,21 +335,24 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     },
   );
 
-  function openBrowserTakeoverTab(tab = browserTakeoverTab()) {
+  function openBrowserTakeoverTab(tab = browserTakeoverTab(), focusPage = true, requestedTakeover = false) {
     if (!tab) return;
+    const takeover = focusPage && (requestedTakeover || deps.props.browserTakeover?.tabId === tab.id);
     if (browserTabs().some((entry) => entry.id === tab.id)) {
       if (deps.props.activeBrowserTabId !== tab.id) activateBrowserTab(tab.id);
+      if (takeover) setTakeoverPageFocusTabId(tab.id);
       deps.panels.setActiveRightPanel("browser-expanded");
       takeoverFullViewTabId = tab.id;
       return;
     }
     const owner = browserTabOwner(tab);
-    if (owner && showTabInAgentChat(tab, owner.id)) deps.props.onSelectAgent(owner.id);
+    if (owner && showTabInAgentChat(tab, owner.id, takeover)) deps.props.onSelectAgent(owner.id);
   }
 
-  function showTabInAgentChat(tab: BrowserTab, agentId: string): boolean {
+  function showTabInAgentChat(tab: BrowserTab, agentId: string, takeover: boolean): boolean {
     if (!browserInteractionAvailable() || closingBrowserTabIds.has(tab.id)) return false;
     deps.props.onActivateBrowserTab(tab.id);
+    if (takeover) setTakeoverPageFocusTabId(tab.id);
     deps.panels.setActiveRightPanel("browser-expanded", agentId);
     return true;
   }
@@ -343,7 +362,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     const tabId =
       wait?.kind === "waiting" && wait.reason === "takeover" ? deps.props.agentTakeoverTabIds?.[agentId] : undefined;
     const tab = tabId ? allBrowserTabs().find((entry) => entry.id === tabId) : undefined;
-    if (tab) showTabInAgentChat(tab, agentId);
+    if (tab) showTabInAgentChat(tab, agentId, true);
     deps.props.onSelectAgent(agentId, MAIN_THREAD_ID);
   }
 
@@ -396,7 +415,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       if (!target) return;
       deps.setTakeoverPageRequest(null);
       if (!target.signInFromCard) {
-        untrack(() => openBrowserTakeoverTab(target.tab));
+        untrack(() => openBrowserTakeoverTab(target.tab, true, true));
         return;
       }
       if (untrack(deps.panels.activeRightPanel) === "browser-expanded") deps.panels.setActiveRightPanel("browser");
@@ -436,7 +455,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
   function signInTakeoverTabLocally() {
     const tab = browserTakeoverTab();
     if (!tab) return;
-    openBrowserTakeoverTab();
+    openBrowserTakeoverTab(tab, false);
     startLocalSignIn(tab.id);
   }
 
@@ -918,6 +937,8 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     respondToBrowserTakeover,
     openBrowserTakeoverTab,
     openWaitingAgent,
+    takeoverPageFocusTabId,
+    clearTakeoverPageFocus: () => setTakeoverPageFocusTabId(null),
     canOpenBrowserTakeoverTab,
     localSignIn: {
       state: localSignIn,

@@ -836,7 +836,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "ask_user",
     description:
-      "Ask the user 1–3 short questions and wait for structured answers. Use it, not a question in a normal message, when you need a clarification or a choice.",
+      "Ask the user 1–3 short questions and wait for answers. Option labels are the choice text the user sees. Use it, not a message, to clarify or to choose.",
     shape: {
       questions: z
         .array(
@@ -853,7 +853,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
               ),
             options: z
               .array(
-                z.strictObject({
+                z.looseObject({
                   label: z.string().min(1).max(INPUT_LIMITS.promptOptionLabel),
                   description: z.string().max(INPUT_LIMITS.promptOptionDescription).optional(),
                 }),

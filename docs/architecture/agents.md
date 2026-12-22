@@ -219,7 +219,11 @@ line. `runRoutineCheckScript` (`src/backend/agent/routine-check-script.ts`) reso
 `execFile` and no shell, in the workspace, with a 60 second limit, 64 KB of output, and a small
 environment: `PATH`, `HOME`, `LANG` and a few others, the standard Windows system, user and folder
 variables (`SystemRoot`, `SystemDrive`, `ProgramData`, `HOMEPATH` and others, which Windows tools such
-as `ssh.exe` need), with `OPENBOT_AGENT_ID`, `OPENBOT_ROUTINE_ID` and `OPENBOT_ROUTINE_SCHEDULED_FOR`. A workspace-only agent's script runs in the same macOS sandbox as its
+as `ssh.exe` need), with `OPENBOT_AGENT_ID`, `OPENBOT_ROUTINE_ID` and `OPENBOT_ROUTINE_SCHEDULED_FOR`. On Windows, `routineCheckScriptLaunch` starts a `.cmd` or `.bat` file through
+`cmd.exe` (`cliSpawnTarget`) and a `.ps1` file through the Windows PowerShell of `SystemRoot`
+(`-NoProfile -NonInteractive -ExecutionPolicy Bypass -File`); an execution policy that Group Policy
+sets still applies. Windows cannot start other files that are not programs, such as `.py`, so they
+wake the agent. A workspace-only agent's script runs in the same macOS sandbox as its
 provider (`confineSpawnTarget`), so the script has the agent's access, not the host's. When the last
 non-empty output line is the JSON object `{"wakeAgent": false}`, `RoutineScheduler` marks the run
 `succeeded` with no delivery, no model turn and no chat message. Any other output, an exit code other
@@ -1673,6 +1677,12 @@ describes the new rule for future requests. It also checks a reply that gives a 
 then says what the agent will do, unless the agent clearly names an immediate step. It can
 return a specific next step if a permitted method or an independent part of the task remains.
 A report of a block alone cannot authorize an action or start a retry.
+A wide search has no natural end, because each new source counts as new work. When a turn of the
+request used a web search, a web page fetch or a search tool of an app (`isSearchTool`), the check
+gets a rule for this: the search is done when the agent names its sources and the last ones gave
+nothing new. When the check still asks only for more sources, it sets `onlyMoreSources`, and OpenBot
+ends the request with no notice. Other requests do not get this text, because it made the check
+continue finished work that had no search (#35829).
 
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked
 or waits for the user, the requester does not repeat that work or send the same request again; it
@@ -2141,10 +2151,15 @@ the backup models and `usageLimitReturn`, the model that the agent left for a us
 that names no reset sets no `usageLimitReturn`, so the agent does not go back to it by itself. An unknown
 model or an unsupported effort is an error that names the valid values; OpenBot checks them before
 it creates the agent. Without a provider and a model, the new agent starts on the calling agent's
-provider, model and reasoning effort, so a team that one agent creates runs where that agent runs.
-When the caller's provider no longer lists its model, the new agent starts on the user's default.
-When that provider lists no model now, or the caller is a custom agent, the call fails and asks the
-caller to try again or to name a model: an empty or partial list is no proof that the model is gone (#11033).
+provider, model, reasoning effort and account, so a team that one agent creates runs where that agent
+runs. OpenBot finds the caller's model in the models of the caller's account, so a model that only a
+second account serves is inherited too (#31175). A request that names the caller's own model, with
+no provider or with the caller's provider, also gets the caller's account. For every other named model, the account choice is the
+same as before: the provider's own sign-in, or an account of its pool.
+When the caller's provider no longer lists its model, the new agent starts on the user's default only
+when that default is the caller's provider. When it is another provider, when the caller's provider
+lists no model now, or when the caller is a custom agent, the call fails and asks the caller to try
+again or to name a model: an empty or partial list is no proof that the model is gone (#11033).
 Creation stays this small. The calling agent then configures the new agent, or any other local
 agent, with the same tools that act on itself. `openbot.read_agent` returns one agent's setup:
 profile, runtime, access, Computer Use, notifications, auto-approve, installed skills, routines,
