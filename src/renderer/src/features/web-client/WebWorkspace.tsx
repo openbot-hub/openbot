@@ -2953,11 +2953,21 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return () =>
       Effect.runPromise(clearAgentContext(hostRequest(), agent.id).pipe(Effect.mapError((error) => error.cause)));
   });
+  let stoppingBackgroundWork = false;
   const stopSelectedBackgroundWork = () => {
     const agent = workspace.selected();
     if (agent?.provider !== "claude" || !workspace.state.capabilities.includes(AGENT_BACKGROUND_WORK_STOP_CAPABILITY))
       return undefined;
-    return () => void workspace.run(() => workspace.runtime.stopBackgroundWork(agent.id));
+    return () => {
+      if (stoppingBackgroundWork) return;
+      stoppingBackgroundWork = true;
+      void workspace.runtime
+        .stopBackgroundWork(agent.id)
+        .catch((error) => actionToast.error(text.errorMessage(error, t("app.errorStatus.stop"))))
+        .finally(() => {
+          stoppingBackgroundWork = false;
+        });
+    };
   };
   const compactSelectedAgentContext = createMemo(() => {
     const agent = workspace.selected();
