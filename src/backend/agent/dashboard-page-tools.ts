@@ -261,11 +261,12 @@ function replacement(old: string, args: DashboardPageToolArguments, existing: Da
   const shownAt = shown.indexOf(old);
   if (shownAt === -1) return { error: REPLACE_MISSING };
   if (shown.includes(old, shownAt + 1)) return { error: REPLACE_REPEATED };
-  const at = current.indexOf(old);
   const replaced = (page: string, start: number) => page.slice(0, start) + text + page.slice(start + old.length);
+  const shownContent = replaced(shown, shownAt);
+  let at = current.indexOf(old);
+  while (at !== -1 && redactSecrets(replaced(current, at)) !== shownContent) at = current.indexOf(old, at + 1);
+  if (at === -1) return { error: REPLACE_HIDDEN };
   const content = replaced(current, at);
-  if (at === -1 || current.includes(old, at + 1) || redactSecrets(content) !== replaced(shown, shownAt))
-    return { error: REPLACE_HIDDEN };
   return { content: args.html === undefined ? { markdown: content } : { html: content }, replacedIn: current };
 }
 

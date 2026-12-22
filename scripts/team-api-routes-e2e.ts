@@ -28612,6 +28612,8 @@ try {
     const insideHidden = await replaceIn("lantern", { html: "lamp" });
     const wrongGuess = await replaceIn("lamp post", { html: "lamp" });
     const copiedMask = await replaceIn("Room [redacted", { html: "Room 5" });
+    const guessAdded = await replaceIn("Status: Done", { html: "Status: Done harb" });
+    const guessReplaced = await replaceIn("harb", { html: "now" });
     const joinedHidden = await replaceIn("Status: Done", { html: savedValue });
     replaceSecretValueGroup("dashboard-page-e2e", []);
     const afterHidden = storedHtml();
@@ -28628,8 +28630,10 @@ try {
         !insideHidden.success &&
         insideHidden.result.error === wrongGuess.result.error &&
         String(copiedMask.result.error).includes("hides as a secret") &&
+        guessAdded.success &&
+        guessReplaced.success &&
         !joinedHidden.success &&
-        afterHidden === hiddenPage.replace("Status: Open", "Status: Done"),
+        afterHidden === hiddenPage.replace("Status: Open", "Status: Done now"),
       [
         refusedReplacements.map((reply) => reply.result.error),
         oneReplaced,
@@ -28638,6 +28642,8 @@ try {
         besideHidden,
         insideHidden,
         copiedMask,
+        guessAdded,
+        guessReplaced,
         joinedHidden,
         afterHidden,
       ],
