@@ -51,6 +51,11 @@ const MENTION_GUIDANCE: Partial<Record<MessagingPlatform, string>> = {
     "To mention a person so that WhatsApp notifies them, write @ and their WhatsApp user id, such as @15551234567.",
 };
 export const QUIET_ANSWER = "NO_REPLY";
+
+export function isQuietLine(text: string): boolean {
+  return text.trim().replace(/^[`*_"']+|[`*_"'.]+$/g, "") === QUIET_ANSWER;
+}
+
 const CONTEXT_MESSAGES = 30;
 const CONTEXT_CHARACTERS = 12_000;
 export const REPLY_CHARACTERS = 4_000;

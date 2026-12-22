@@ -1,3 +1,4 @@
+import { CLAUDE_JOINED_REPLY_SEPARATOR } from "@openbot/contracts/conversation-narration";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import type {
   AgentExchangeSummary,
@@ -23,6 +24,7 @@ import {
 import { TOOL_VIEW_NOTE_TAG } from "./agent/prompts";
 import { turnStartedAt } from "./delivery-turn-start";
 import type { DeliveryContext } from "./mailbox-store";
+import { isQuietLine } from "./messaging/messaging-prompt";
 import type { ThreadItem } from "./protocol";
 
 const REALTIME_DELEGATION = "<realtime_delegation>";
@@ -385,6 +387,14 @@ function reconcileClaudeHistoryMessages(
     if (!answer || !isClaudeAnswer(answer) || answer.turnId !== turnId) continue;
     const text = parts.map((part) => part.text).join("");
     const narration = importedNarration.get(turnId) ?? [];
+    const joined = joinedReplyParts(answer.text, [...narration, ...parts]);
+    const lastJoined = joined.at(-1);
+    if (lastJoined) {
+      replacements.set(lastJoined.id, answer);
+      for (const part of joined.slice(0, -1)) omitted.add(part.id);
+      omitNarrationShownLive(turnId, narration);
+      continue;
+    }
     const aggregate = narration.length > 0 && answer.text === `${narration.map((part) => part.text).join("")}${text}`;
     if (parts.some((part) => storedMessages.has(part.id))) {
       for (const part of parts) {
@@ -425,6 +435,15 @@ function reconcileClaudeHistoryMessages(
     ...imported.filter((message) => !omitted.has(message.id)).map((message) => replacements.get(message.id) ?? message),
     ...appended,
   ];
+}
+
+function joinedReplyParts(reply: string, parts: readonly ConversationMessage[]): readonly ConversationMessage[] {
+  for (let start = parts.length - 2; start >= 0; start -= 1) {
+    const joined = parts.slice(start);
+    const shown = isQuietLine(joined.at(-1)?.text ?? "") ? joined.slice(0, -1) : joined;
+    if (shown.map((part) => part.text).join(CLAUDE_JOINED_REPLY_SEPARATOR) === reply) return joined;
+  }
+  return [];
 }
 
 function isClaudeNarration(message: ConversationMessage): boolean {

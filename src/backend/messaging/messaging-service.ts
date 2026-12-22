@@ -59,7 +59,7 @@ import { discordOrchestratorMemories, discordOrchestratorProfile } from "./disco
 import { matchesHistoryFilter } from "./messaging-history-store";
 import { messagingIdempotencyKey } from "./messaging-idempotency";
 import { mentionNames, withMentionNames } from "./messaging-mentions";
-import { QUIET_ANSWER } from "./messaging-prompt";
+import { isQuietLine } from "./messaging-prompt";
 import { MessagingStatusPosts, type PendingFinal, type StatusPost, type StopButton } from "./messaging-status-posts";
 import type { MessagingConnectionRecord, MessagingLink } from "./messaging-store";
 import {
@@ -3072,10 +3072,6 @@ function roleName(name: string): string {
 
 function isQuietAnswer(answer: string): boolean {
   return isQuietLine(answer) || isQuietLine(answer.trim().split("\n").at(-1) ?? "");
-}
-
-function isQuietLine(text: string): boolean {
-  return text.trim().replace(/^[`*_"']+|[`*_"'.]+$/g, "") === QUIET_ANSWER;
 }
 
 function token(): string {

@@ -31,6 +31,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
+import { CLAUDE_JOINED_REPLY_SEPARATOR, claudeEndedReplyItemId } from "@openbot/contracts/conversation-narration";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentContextCategoryUsage,
@@ -174,6 +175,7 @@ import {
 } from "./mcp-provider-shapes";
 import { type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
 import { MAX_RUNS, untakenRunId } from "./message-run-ids";
+import { isQuietLine } from "./messaging/messaging-prompt";
 import { PendingServerRequests } from "./pending-server-requests";
 import type { ProcessLaunch } from "./process-launch";
 import {
@@ -442,7 +444,9 @@ interface ActiveTurn {
   modelStep: "idle" | "working" | "reply";
   writesFileChange: boolean;
   heldSteers: SDKUserMessage[];
-  replyFinished: boolean;
+  stopHookBlocked: boolean;
+  replyEnded: boolean;
+  joinedReply: string | null;
   thinking: string;
   thinkingStarted: boolean;
   thinkingBlocks: Map<string, string>;
@@ -703,6 +707,10 @@ interface LostBackgroundWork {
 }
 
 const LOST_TASK_LABEL_LENGTH = 160;
+
+function finalReplyText({ text, joinedReply }: Pick<ActiveTurn, "text" | "joinedReply">): string {
+  return joinedReply !== null && isQuietLine(text.slice(joinedReply.length)) ? joinedReply : text;
+}
 
 function claudeBackgroundTask(task: unknown): ClaudeBackgroundTask[] {
   if (!isRecord(task) || !isString(task.task_id)) return [];
@@ -3163,7 +3171,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       modelStep: "idle",
       writesFileChange: false,
       heldSteers: [],
-      replyFinished: false,
+      stopHookBlocked: false,
+      replyEnded: false,
+      joinedReply: null,
       thinking: "",
       thinkingStarted: false,
       thinkingBlocks: new Map<string, string>(),
@@ -3708,7 +3718,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       if (!isRecord(event)) return;
       const { delta, content_block: block } = event;
       if (event.type === "message_start") {
-        this.#closeFinishedReply(runtime);
+        this.#closeBlockedReply(runtime);
         this.#endUnfinishedFileChange(runtime);
         this.#releaseHeldUpdate(runtime);
         runtime.streamMessage = {
@@ -3727,7 +3737,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         const stopReason = isRecord(delta) ? delta.stop_reason : null;
         if (runtime.activeTurn && isString(stopReason)) {
           runtime.activeTurn.continuesCutReply = stopReason === "max_tokens";
-          if (stopReason === "end_turn") runtime.activeTurn.replyFinished = true;
+          if (stopReason === "end_turn" && runtime.activeTurn.text) runtime.activeTurn.replyEnded = true;
           if (stopReason !== "max_tokens") {
             runtime.activeTurn.modelStep = "idle";
             this.#releaseHeldSteers(runtime, false);
@@ -3761,6 +3771,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           turn.continuesCutReply = false;
           if (turn.modelStep === "idle") turn.modelStep = "reply";
           this.#closeThinkingBoundary(runtime);
+          if (delta.text) this.#separateEndedReply(runtime);
           this.#bufferText(runtime, delta.text);
         } else if (delta.type === "thinking_delta" && isString(delta.thinking)) {
           const turn = this.#outputTurn(runtime);
@@ -3812,7 +3823,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         default:
           if (message.error) return;
       }
-      this.#closeFinishedReply(runtime);
+      this.#closeBlockedReply(runtime);
       const thinking = messageThinking(message.message);
       const narration = thinking && textBeforeThinking(message.message);
       if (narration) {
@@ -3860,8 +3871,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (message.type === "user") {
       const turn = runtime.activeTurn;
       if (!turn) return;
-      if (!message.parent_tool_use_id && messageText(message.message).startsWith(CLAUDE_STOP_HOOK_FEEDBACK))
-        turn.replyFinished = true;
+      if (!message.parent_tool_use_id && messageText(message.message).startsWith(CLAUDE_STOP_HOOK_FEEDBACK)) {
+        turn.stopHookBlocked = true;
+        turn.replyEnded = false;
+        turn.joinedReply = null;
+      }
       for (const { id: toolCallId, text, isError } of messageToolResults(message.message)) {
         if (!message.parent_tool_use_id) {
           foldClaudePlanResult(runtime.plan, toolCallId, message.tool_use_result, text);
@@ -4254,7 +4268,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const { key, text } = turn.heldUpdate;
     turn.heldUpdate = null;
     turn.updateBlocks.add(key);
-    if (text.trim()) this.#emitNarration(runtime, turn, text.trim());
+    if (text.trim()) this.#emitNarration(runtime, turn, text.trim(), `${turn.id}:narration:${turn.narrationCount}`);
   }
 
   #setThinkingBlock(runtime: ThreadRuntime, key: string, text: string, streamed: boolean): void {
@@ -4344,10 +4358,19 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
-  #closeFinishedReply(runtime: ThreadRuntime): void {
+  #separateEndedReply(runtime: ThreadRuntime): void {
     const turn = runtime.activeTurn;
-    if (!turn?.replyFinished) return;
-    turn.replyFinished = false;
+    if (!turn?.replyEnded) return;
+    turn.replyEnded = false;
+    turn.joinedReply = turn.text;
+    turn.assistantMessages.set(randomUUID(), CLAUDE_JOINED_REPLY_SEPARATOR);
+    this.#bufferText(runtime, CLAUDE_JOINED_REPLY_SEPARATOR);
+  }
+
+  #closeBlockedReply(runtime: ThreadRuntime): void {
+    const turn = runtime.activeTurn;
+    if (!turn?.stopHookBlocked) return;
+    turn.stopHookBlocked = false;
     this.#reconcileText(runtime, [...turn.assistantMessages.values()].join(""));
     this.#flushNarration(runtime);
   }
@@ -4367,13 +4390,19 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const turn = runtime.activeTurn;
     if (!turn?.text) return;
     const text = turn.text;
-    turn.lastNarration = { id: this.#emitNarration(runtime, turn, text, idSuffix), text };
+    const holdsEndedReply = turn.replyEnded || turn.joinedReply !== null;
+    const id = holdsEndedReply
+      ? claudeEndedReplyItemId(turn.id, turn.narrationCount)
+      : `${turn.id}:narration:${turn.narrationCount}${idSuffix}`;
+    turn.replyEnded = false;
+    turn.joinedReply = null;
+    this.#emitNarration(runtime, turn, text, id);
+    turn.lastNarration = { id, text };
     turn.publishedText += text;
     turn.text = "";
   }
 
-  #emitNarration(runtime: ThreadRuntime, turn: ActiveTurn, text: string, idSuffix = ""): string {
-    const id = `${turn.id}:narration:${turn.narrationCount}${idSuffix}`;
+  #emitNarration(runtime: ThreadRuntime, turn: ActiveTurn, text: string, id: string): void {
     turn.narrationCount += 1;
     this.emit("notification", {
       method: "item/completed",
@@ -4383,7 +4412,6 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         item: { id, type: "agentMessage", phase: "commentary", text },
       },
     });
-    return id;
   }
 
   #suggestNextPrompt(runtime: ThreadRuntime, suggestion: unknown): void {
@@ -4430,7 +4458,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       params: {
         threadId: runtime.id,
         turnId: turn.id,
-        item: { id: turn.itemId, type: "agentMessage", text: turn.text },
+        item: { id: turn.itemId, type: "agentMessage", text: finalReplyText(turn) },
       },
     });
     runtime.refusedTurn =
