@@ -1067,16 +1067,18 @@ try {
       expired = done;
     });
     let checked: () => void = () => {};
-    const userControlChecked = new Promise<void>((done) => {
+    const inputChecked = new Promise<void>((done) => {
       checked = done;
     });
-    let released = false;
+    let inputAt: number | undefined;
     const expiring = limitedRegistry(() => ({}), {
       releasedTakeoverLimitMs: USER_ANSWER_LIMIT_MS,
       browser: {
-        listTabs: () => {
-          if (released) checked();
-          return tabs;
+        listTabs: () => tabs,
+        takeoverInputAt: () => {
+          inputAt ??= Date.now();
+          checked();
+          return inputAt;
         },
         toolCanUseTab: () => true,
         beginTakeover: () => Effect.succeed(false),
@@ -1094,15 +1096,12 @@ try {
     assert.equal(answer.status, "waiting");
     expiring.clearForTurn(THREAD, "turn-expiry-1", true);
     assert.equal(expiring.browserTakeoverBlocks(AGENT, THREAD, "tab-new"), true, "the released card did not lock");
-    const tab = tabs[0];
-    assert(tab);
-    tab.userControl = true;
-    released = true;
-    await withinFiveSeconds(userControlChecked, "the released card was never checked for expiry");
+    await withinFiveSeconds(inputChecked, "the released card was never checked for expiry");
     await Promise.resolve();
-    assert.equal(expiring.runtimeAttention().pendingBrowserTakeovers.length, 1, "the card closed under user control");
-    delete tab.userControl;
+    assert.equal(expiring.runtimeAttention().pendingBrowserTakeovers.length, 1, "the card closed on a user at work");
     await withinFiveSeconds(closed, "the released card did not close by itself");
+    assert(inputAt !== undefined);
+    assert(Date.now() - inputAt >= USER_ANSWER_LIMIT_MS, "the card closed before the limit after the last input");
     assert.equal(expiring.runtimeAttention().pendingBrowserTakeovers.length, 0, "the card stayed open");
     assert.equal(expiring.browserTakeoverBlocks(AGENT, THREAD, "tab-new"), false, "the chat stayed locked");
     assert.equal(expiring.browserTakeoverBlocks(AGENT, THREAD, TAB), false, "the tab stayed locked");

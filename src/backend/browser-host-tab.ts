@@ -85,6 +85,7 @@ export interface BrowserHostTab {
   lastToolChat?: { threadId: string; at: number } | undefined;
   activeToolTurns?: Map<string, string>;
   personPressedAt?: number | undefined;
+  takeoverInputAt?: number;
   focusOnVisible: boolean;
   focusOnCommit?: boolean | undefined;
   focusedAtPageClose?: boolean | undefined;

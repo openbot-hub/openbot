@@ -766,6 +766,7 @@ export interface AttentionBrowserHost {
   endTakeover(tabId: string, completed?: boolean): void;
   untriedCheckHost?(tabId: string): string | undefined;
   takeoverSignInArrived?(tabId: string): boolean;
+  takeoverInputAt?(tabId: string): number | undefined;
   takeoverRecovery?(tabId: string): Effect.Effect<boolean> | undefined;
 }
 
@@ -2439,13 +2440,19 @@ export class AttentionRegistry {
     answerCall(browserTakeoverReleasedResult(pending.params.tool, pending.request.tabId));
   }
 
-  #expireReleasedTakeoverLater(requestId: RequestId, pending: PendingBrowserTakeover): void {
+  #expireReleasedTakeoverLater(
+    requestId: RequestId,
+    pending: PendingBrowserTakeover,
+    delayMs = this.#releasedTakeoverLimitMs,
+  ): void {
     pending.releasedExpiry = setTimeout(() => {
       if (this.#takeovers.get(requestId) !== pending || !pending.released) return;
-      const tab = this.#browser.listTabs().find((candidate) => candidate.id === pending.request.tabId);
-      if (pending.submitting || tab?.userControl) this.#expireReleasedTakeoverLater(requestId, pending);
+      const inputAt = this.#browser.takeoverInputAt?.(pending.request.tabId);
+      const remainingMs = inputAt === undefined ? 0 : inputAt + this.#releasedTakeoverLimitMs - Date.now();
+      if (pending.submitting) this.#expireReleasedTakeoverLater(requestId, pending);
+      else if (remainingMs > 0) this.#expireReleasedTakeoverLater(requestId, pending, remainingMs);
       else this.#resolveBrowserTakeover(requestId, pending, "cancel");
-    }, this.#releasedTakeoverLimitMs);
+    }, delayMs);
   }
 
   #detachBrowserTakeover(requestId: RequestId, pending: PendingBrowserTakeover): void {
