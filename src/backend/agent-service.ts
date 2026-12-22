@@ -1321,7 +1321,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             return Effect.fail(
               new RoutineOperationFailed({ cause: new Error(sourceText("error.backend.routineRunNoSession")) }),
             );
-          if (!threadId || !this.#runningSession(agent, threadId)) {
+          if (!threadId || !this.#runningSession(agent, threadId, turnId)) {
             if (this.#turn.isCompleting(turnId)) return Effect.void;
             return this.#settleTurnWithoutProvider(agentId, turnId, threadId ?? undefined).pipe(
               toRoutineOperationFailed,
@@ -2615,7 +2615,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         closedQuestions: (deliveryId) => this.#closedQuestionNotes.get(deliveryId)?.titles ?? [],
         chatGuidance: (...args) => this.followUps.chatGuidance(...args),
         routineRunsTurn: (agent, threadId, turnId) => this.#routineRunsTurn(agent, threadId, turnId),
-        runningSession: (agent, threadId) => this.#runningSession(agent, threadId),
+        runningSession: (agent, threadId, turnId) => this.#runningSession(agent, threadId, turnId),
         asksUserInTurn: (agentId, threadId, turnId, messageId) =>
           this.#attention.asksUserInTurn(
             agentId,
@@ -7828,7 +7828,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
       if (!snapshot.activeTurnId) continue;
       const agent = this.#store.get(agentId);
-      const session = agent && snapshot.threadId ? this.#runningSession(agent, snapshot.threadId) : undefined;
+      const session =
+        agent && snapshot.threadId ? this.#runningSession(agent, snapshot.threadId, snapshot.activeTurnId) : undefined;
       if (session) this.#images.interrupt(agentId, session, snapshot.activeTurnId);
     }
     yield* this.#turn.dispose();
@@ -9815,7 +9816,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       if (!owner || (mayStop && !mayStop())) return false;
       targetThreadId ??= owner.threadId;
     }
-    const session = this.#runningSession(agent, targetThreadId);
+    const session = this.#runningSession(agent, targetThreadId, turnId);
     if (!session) return false;
     this.#images.interrupt(agentId, session, turnId);
     const stopParams = {
@@ -9931,7 +9932,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       if (!turnId || !agent || providerForAgent(agent) !== provider) return [];
       if (!this.#turnRunsOnlyInSnapshot(agentId, turnId)) return [];
       const client = this.#providers.clientForAgent(agent);
-      const session = this.#runningSession(agent, snapshot.threadId);
+      const session = this.#runningSession(agent, snapshot.threadId, turnId);
       if (!client?.runsTurn || !session || client.runsTurn(session, turnId)) return [];
       return [{ agentId, threadId: snapshot.threadId, turnId }];
     });
@@ -9956,11 +9957,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return turnSession === undefined || this.#conversation.isRoutineSession(turnSession);
   }
 
-  #runningSession(agent: AgentSummary, threadId: string | null | undefined): string | undefined {
+  #runningSession(agent: AgentSummary, threadId: string | null | undefined, turnId: string): string | undefined {
     const publicThreadId = threadId ?? agent.threadId;
     if (!publicThreadId) return undefined;
+    const turnSession = this.#turn.turnSession(turnId);
+    const ownTurn = turnSession !== undefined && !this.#conversation.isRoutineSession(turnSession);
     return (
-      this.#conversation.routineSession(agent.id, publicThreadId) ??
+      (ownTurn ? undefined : this.#conversation.routineSession(agent.id, publicThreadId)) ??
       this.#store.database.activeProviderSession(publicThreadId, agent.provider)?.externalSessionId
     );
   }
@@ -9973,7 +9976,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       if (!snapshot.threadId || !turnId) continue;
       const agent = this.#store.get(agentId);
       const client = agent ? this.#providers.clientForAgent(agent) : null;
-      const session = agent ? this.#runningSession(agent, snapshot.threadId) : undefined;
+      const session = agent ? this.#runningSession(agent, snapshot.threadId, turnId) : undefined;
       if (!client || !session) continue;
       this.#images.interrupt(agentId, session, turnId);
       requests.push(
