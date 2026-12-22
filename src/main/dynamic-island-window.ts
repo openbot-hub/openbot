@@ -54,7 +54,7 @@ export interface DynamicIslandWindowControllerOptions {
   windowKind: DynamicIslandWindowKind | null;
   preferencePath: string;
   defaultPreference?: DynamicIslandPreference;
-  createWindow: (bounds: Rectangle, display: Display) => BrowserWindow;
+  createWindow: (bounds: Rectangle) => BrowserWindow;
   loadWindow: (window: BrowserWindow, display: Display) => Promise<void>;
   getDisplays: () => Display[];
   getPrimaryDisplay: () => Display;
@@ -425,7 +425,7 @@ export class DynamicIslandWindowController {
   }
 
   #openDisplayWindow(display: Display, bounds: Rectangle): Effect.Effect<void, DynamicIslandFailed> {
-    const window = this.#options.createWindow(this.#windowBounds(display, bounds, false), display);
+    const window = this.#options.createWindow(this.#windowBounds(display, bounds, false));
     this.#windows.set(display.id, window);
     window.setHasShadow(false);
     window.setAlwaysOnTop(true, this.#options.windowKind === "panel" ? "status" : "normal");
