@@ -7,6 +7,7 @@ export const messages = {
   "status.computerUse.driverNoAnswer": "Computer Use ドライバーが応答しませんでした。{reason}",
   "status.computerUse.driverStopped": "Computer Use ドライバーが停止しました。",
   "status.computerUse.unsupported": "Computer Use は macOS、Windows、Linux で使用できます。",
+  "status.computerUse.windowsTooOld": "Computer Use を使うには Windows 10 バージョン 1809 以降が必要です。",
   "status.computerUse.driverMissing": "この OpenBot ビルドには Computer Use ドライバーが含まれていません。",
   "status.computerUse.inputRefused":
     "このデスクトップでは、OpenBot は他のアプリで入力やクリックができません。Web サイトでの作業は、エージェントに OpenBot ブラウザーを使うよう頼んでください。",

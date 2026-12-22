@@ -8,6 +8,7 @@ export const messages = {
   "status.computerUse.driverNoAnswer": "Computer Use 驅動程式沒有響應。{reason}",
   "status.computerUse.driverStopped": "Computer Use 驅動程式已停止。",
   "status.computerUse.unsupported": "Computer Use 適用於 macOS、Windows 和 Linux。",
+  "status.computerUse.windowsTooOld": "Computer Use 需要 Windows 10 1809 或更高版本。",
   "status.computerUse.driverMissing": "此 OpenBot 建置不含 Computer Use 驅動程式。",
   "status.computerUse.inputRefused":
     "在此桌面上，OpenBot 無法在其他應用中輸入或點選。對於網站上的任務，請讓智慧體使用 OpenBot 瀏覽器。",

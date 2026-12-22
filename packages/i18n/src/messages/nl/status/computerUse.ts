@@ -8,6 +8,7 @@ export const messages = {
   "status.computerUse.driverNoAnswer": "De driver voor Computerbesturing reageerde niet. {reason}",
   "status.computerUse.driverStopped": "De driver voor Computerbesturing is gestopt.",
   "status.computerUse.unsupported": "Computerbesturing is beschikbaar op macOS, Windows en Linux.",
+  "status.computerUse.windowsTooOld": "Computerbesturing vereist Windows 10 versie 1809 of nieuwer.",
   "status.computerUse.driverMissing": "Deze build van OpenBot bevat geen driver voor Computerbesturing.",
   "status.computerUse.inputRefused":
     "Op dit bureaublad kan OpenBot niet typen of klikken in andere apps. Vraag de agent voor taken op websites om de OpenBot-browser te gebruiken.",

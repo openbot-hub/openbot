@@ -7,6 +7,7 @@ export const messages = {
   "status.computerUse.driverNoAnswer": "لم يرد مشغّل التحكم في الحاسوب. {reason}",
   "status.computerUse.driverStopped": "توقف مشغّل التحكم في الحاسوب.",
   "status.computerUse.unsupported": "التحكم في الحاسوب متاح على macOS وWindows وLinux.",
+  "status.computerUse.windowsTooOld": "يتطلب التحكم في الحاسوب Windows 10 بالإصدار 1809 أو أحدث.",
   "status.computerUse.driverMissing": "لا يتضمن هذا الإصدار من OpenBot مشغّل التحكم في الحاسوب.",
   "status.computerUse.inputRefused":
     "على سطح المكتب هذا، لا يستطيع OpenBot الكتابة أو النقر في التطبيقات الأخرى. لمهام المواقع، اطلب من الوكيل استخدام متصفح OpenBot.",

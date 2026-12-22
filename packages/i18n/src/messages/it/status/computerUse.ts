@@ -8,6 +8,7 @@ export const messages = {
   "status.computerUse.driverNoAnswer": "Il driver di Controllo del computer non ha risposto. {reason}",
   "status.computerUse.driverStopped": "Il driver di Controllo del computer si è fermato.",
   "status.computerUse.unsupported": "Controllo del computer è disponibile su macOS, Windows e Linux.",
+  "status.computerUse.windowsTooOld": "Controllo del computer richiede Windows 10 versione 1809 o successiva.",
   "status.computerUse.driverMissing": "Questa build di OpenBot non include un driver del Controllo del computer.",
   "status.computerUse.inputRefused":
     "Su questo desktop, OpenBot non può scrivere o fare clic in altre app. Per le attività sui siti web, chiedi all’agente di usare il browser di OpenBot.",

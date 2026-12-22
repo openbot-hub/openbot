@@ -152,6 +152,7 @@ export interface CuaDriverRuntimeOptions {
   endpoint: CuaDriverEndpoint;
   stateDirectory: string;
   supported: boolean;
+  needsNewerWindows?: boolean;
   hostBundleId: string;
   platform: NodeJS.Platform;
   drawsCursor?: boolean;
@@ -496,13 +497,14 @@ export class CuaDriverRuntime {
     );
     this.#child = child;
     this.#pipeDiagnostics(child);
-    const spawnFailure = Deferred.makeUnsafe<never, CuaDriverFailure>();
+    const ended = Deferred.makeUnsafe<void, CuaDriverFailure>();
     child.once("error", (error: Error) => {
       if (this.#child === child) this.#child = null;
       this.#options.onDiagnostic?.(`OpenBot: the Computer Use driver could not start. ${error.message}\n`);
-      Deferred.doneUnsafe(spawnFailure, Exit.fail(new CuaDriverFailure({ cause: error })));
+      Deferred.doneUnsafe(ended, Exit.fail(new CuaDriverFailure({ cause: error })));
     });
     child.once("exit", (code) => {
+      Deferred.doneUnsafe(ended, Exit.void);
       if (this.#child !== child) return;
       this.#child = null;
       this.#options.onDiagnostic?.(`OpenBot: the Computer Use driver stopped with code ${code ?? "unknown"}.\n`);
@@ -516,12 +518,13 @@ export class CuaDriverRuntime {
     });
 
     const ready = yield* Effect.result(
-      Effect.raceFirst(waitForDriverSocket(this.#options.waitForSocket, socketPath), Deferred.await(spawnFailure)),
+      Effect.raceFirst(waitForDriverSocket(this.#options.waitForSocket, socketPath), Deferred.await(ended)),
     );
     if (Result.isFailure(ready)) {
       yield* this.#stop();
       return yield* ready.failure;
     }
+    if (!this.running()) yield* this.#stop();
   });
 
   #startTap = Effect.fn("CuaDriver.startTap")(function* (
@@ -718,7 +721,7 @@ export class CuaDriverRuntime {
   }
 
   #initialState(): DriverState {
-    return initialState(this.#options.platform, this.#options.supported, this.#executable);
+    return initialState(this.#options, this.#executable);
   }
 
   #publish(driver: DriverState): ComputerUseState {
@@ -747,12 +750,15 @@ function sameState(left: ComputerUseState, right: ComputerUseState): boolean {
   );
 }
 
-function initialState(platform: NodeJS.Platform, supported: boolean, executable: string | null): DriverState {
+function initialState(
+  { platform, supported, needsNewerWindows }: CuaDriverRuntimeOptions,
+  executable: string | null,
+): DriverState {
   if (!supported) {
     return {
       status: "unsupported",
       permissions: ungranted(platform),
-      message: sourceText("status.computerUse.unsupported"),
+      message: sourceText(needsNewerWindows ? "status.computerUse.windowsTooOld" : "status.computerUse.unsupported"),
     };
   }
   if (!executable) {

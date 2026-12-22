@@ -78,7 +78,7 @@ visited pages use the network, and installed plugins may connect to their own se
 OpenBot is ready for production use. A new release ships almost every day.
 
 OpenBot supports macOS 13 or newer on Apple silicon or Intel, Windows 10 or newer on x64 systems, and x64
-or arm64 Linux as an AppImage.
+or arm64 Linux as an AppImage. On Windows 10, Computer Use needs version 1809 or newer.
 
 ### macOS
 

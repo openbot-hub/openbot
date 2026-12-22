@@ -7,6 +7,7 @@ export const messages = {
   "status.computerUse.driverNoAnswer": "ไดรเวอร์ควบคุมคอมพิวเตอร์ไม่ตอบกลับ {reason}",
   "status.computerUse.driverStopped": "ไดรเวอร์ควบคุมคอมพิวเตอร์หยุดทำงาน",
   "status.computerUse.unsupported": "ควบคุมคอมพิวเตอร์ใช้ได้บน macOS, Windows และ Linux",
+  "status.computerUse.windowsTooOld": "ควบคุมคอมพิวเตอร์ต้องใช้ Windows 10 เวอร์ชัน 1809 ขึ้นไป",
   "status.computerUse.driverMissing": "OpenBot บิลด์นี้ไม่มีไดรเวอร์ควบคุมคอมพิวเตอร์",
   "status.computerUse.inputRefused":
     "บนเดสก์ท็อปนี้ OpenBot ไม่สามารถพิมพ์หรือคลิกในแอปอื่น สำหรับงานบนเว็บไซต์ ให้ขอให้เอเจนต์ใช้เบราว์เซอร์ OpenBot",

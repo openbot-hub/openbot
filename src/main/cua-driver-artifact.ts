@@ -10,6 +10,8 @@ const SUPPORTED_TARGETS: Readonly<Record<string, readonly string[]>> = {
   linux: ["x64", "arm64"],
 };
 
+const OLDEST_WINDOWS_BUILD = 17_763;
+
 export interface CuaDriverArtifactInput {
   isPackaged: boolean;
   resourcesPath: string;
@@ -26,6 +28,12 @@ export interface CuaDriverArtifactInput {
 
 export function isSupportedCuaDriverTarget(platform: NodeJS.Platform, architecture: string): boolean {
   return SUPPORTED_TARGETS[platform]?.includes(architecture) ?? false;
+}
+
+export function cuaDriverNeedsNewerWindows(platform: NodeJS.Platform, systemVersion: string): boolean {
+  if (platform !== "win32") return false;
+  const build = /^10\.0\.(\d+)/.exec(systemVersion)?.[1];
+  return build !== undefined && Number(build) < OLDEST_WINDOWS_BUILD;
 }
 
 export const resolveCuaDriver = Effect.fn("CuaDriver.resolve")(function* (input: CuaDriverArtifactInput) {

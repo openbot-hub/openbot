@@ -8,6 +8,7 @@ export const messages = {
   "status.computerUse.driverNoAnswer": "Sterownik Sterowania komputerem nie odpowiedział. {reason}",
   "status.computerUse.driverStopped": "Sterownik Sterowania komputerem się zatrzymał.",
   "status.computerUse.unsupported": "Sterowanie komputerem jest dostępne w systemach macOS, Windows i Linux.",
+  "status.computerUse.windowsTooOld": "Sterowanie komputerem wymaga systemu Windows 10 w wersji 1809 lub nowszej.",
   "status.computerUse.driverMissing": "Ta wersja OpenBot nie zawiera sterownika Sterowania komputerem.",
   "status.computerUse.inputRefused":
     "Na tym pulpicie OpenBot nie może pisać ani klikać w innych aplikacjach. Przy zadaniach na stronach internetowych poproś agenta, aby użył przeglądarki OpenBot.",

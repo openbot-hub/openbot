@@ -8,6 +8,7 @@ export const messages = {
   "status.computerUse.driverNoAnswer": "Драйвер управления компьютером не дал ответа. {reason}",
   "status.computerUse.driverStopped": "Драйвер управления компьютером остановился.",
   "status.computerUse.unsupported": "Управление компьютером работает в macOS, Windows и Linux.",
+  "status.computerUse.windowsTooOld": "Для управления компьютером нужна Windows 10 версии 1809 или новее.",
   "status.computerUse.driverMissing": "Драйвера управления компьютером в этой сборке OpenBot нет.",
   "status.computerUse.inputRefused":
     "На этом рабочем столе OpenBot не может печатать и нажимать в других приложениях. Для задач на сайтах попросите агента использовать браузер OpenBot.",

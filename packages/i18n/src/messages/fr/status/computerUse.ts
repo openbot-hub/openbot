@@ -7,6 +7,7 @@ export const messages = {
   "status.computerUse.driverNoAnswer": "Le pilote Computer Use n’a pas répondu. {reason}",
   "status.computerUse.driverStopped": "Le pilote Computer Use s’est arrêté.",
   "status.computerUse.unsupported": "Computer Use est disponible sur macOS, Windows et Linux.",
+  "status.computerUse.windowsTooOld": "Computer Use nécessite Windows 10 version 1809 ou ultérieure.",
   "status.computerUse.driverMissing": "Cette version d’OpenBot ne contient pas de pilote Computer Use.",
   "status.computerUse.inputRefused":
     "Sur ce bureau, OpenBot ne peut pas taper ni cliquer dans d’autres apps. Pour les tâches sur des sites web, demandez à l’agent d’utiliser le navigateur OpenBot.",

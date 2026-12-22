@@ -162,6 +162,10 @@ a missing driver means a development build, or a file that was removed. On macOS
 Screen Recording and Accessibility permissions; Windows and Linux ask for no permission, so there a
 driver that answers is ready. OpenBot starts the driver itself; it does not bypass the macOS prompts.
 
+On Windows 10, Computer Use needs version 1809 (build 17763) or newer, because the driver uses
+Windows functions that older versions do not have. On an older version, the panel says so and OpenBot
+does not start the driver. Update Windows to use Computer Use.
+
 If an installed release reports that the driver is missing, reinstall a complete OpenBot package,
 then start OpenBot again. Keep your OpenBot data folder. A separate driver installation cannot
 repair an installed release, because the application uses only its bundled driver.

@@ -7,6 +7,7 @@ export const messages = {
   "status.computerUse.driverNoAnswer": "Bilgisayar Kullanımı sürücüsünden cevap gelmedi. {reason}",
   "status.computerUse.driverStopped": "Bilgisayar Kullanımı sürücüsü kapandı.",
   "status.computerUse.unsupported": "Bilgisayar Kullanımı macOS, Windows ve Linux'ta kullanılabilir.",
+  "status.computerUse.windowsTooOld": "Bilgisayar Kullanımı için Windows 10 sürüm 1809 veya üstü gerekir.",
   "status.computerUse.driverMissing": "Bu OpenBot derlemesinde Bilgisayar Kullanımı sürücüsü yok.",
   "status.computerUse.inputRefused":
     "Bu masaüstünde OpenBot diğer uygulamalarda yazamaz veya tıklayamaz. Web sitelerindeki görevler için ajandan OpenBot tarayıcısını kullanmasını isteyin.",

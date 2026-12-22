@@ -188,6 +188,12 @@ task — neither of which opens a window — reaches them too. A user who grante
 process, and no prompt is raised either way: only using the driver asks for a grant. Every other
 start is lazy, on a state read from the panel.
 
+A start waits up to 20 seconds for the daemon socket. The wait ends at once when the process cannot
+start or exits, and the panel then says that the driver stopped. On Windows builds before 17763
+(Windows 10 version 1809) the state is `unsupported` and the driver never starts: `cua-driver.exe`
+imports the synthetic pointer functions of `user32.dll`, which older builds do not have, so Windows
+ends the process with `0xC0000139` (#35808).
+
 The control socket lives in the private per-user runtime directory, mode `0o700`, not in `/tmp`:
 whoever reaches it can drive the whole desktop. It cannot live under `userData`, because
 `sockaddr_un.sun_path` holds 104 bytes on macOS and an isolated development profile spends most of

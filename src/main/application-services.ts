@@ -293,7 +293,7 @@ import { createCreditMediaGateway } from "./credit-media-gateway";
 import { CreditsDesktopService } from "./credits-service";
 import { createCrmPreferenceStore, crmSettingsStore } from "./crm-preference-store";
 import { CuaDriverActionTap } from "./cua-driver-action-tap";
-import { isSupportedCuaDriverTarget, resolveCuaDriver } from "./cua-driver-artifact";
+import { cuaDriverNeedsNewerWindows, isSupportedCuaDriverTarget, resolveCuaDriver } from "./cua-driver-artifact";
 import { CuaDriverDaemonClient } from "./cua-driver-daemon-client";
 import {
   CuaDriverRuntime,
@@ -2581,6 +2581,7 @@ export async function createApplicationServices({
     isSupportedCuaDriverTarget(process.platform, process.arch) &&
     (await Effect.runPromise(waylandLayerShellAvailable(process.env)));
   const computerUseCursorShows = drawsComputerUseHighlight || cuaDriverDrawsCursor;
+  const needsNewerWindows = cuaDriverNeedsNewerWindows(process.platform, process.getSystemVersion());
   const cuaDriver = new CuaDriverRuntime({
     actionTap: new CuaDriverActionTap(Date.now, undefined, compactScreenshot, computerUseForegroundInput),
     executable: await Effect.runPromise(resolveCuaDriverExecutable()),
@@ -2600,7 +2601,8 @@ export async function createApplicationServices({
       }),
     ),
     stateDirectory: join(app.getPath("userData"), "cua-driver-home"),
-    supported: isSupportedCuaDriverTarget(process.platform, process.arch),
+    supported: isSupportedCuaDriverTarget(process.platform, process.arch) && !needsNewerWindows,
+    needsNewerWindows,
     hostBundleId: app.isPackaged ? PACKAGED_BUNDLE_IDENTIFIER : DEVELOPMENT_BUNDLE_IDENTIFIER,
     platform: process.platform,
     drawsCursor: cuaDriverDrawsCursor,
