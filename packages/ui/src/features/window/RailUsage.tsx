@@ -1,5 +1,5 @@
 import { ProviderLogo } from "@openbot/brand";
-import { agentProviderName, poolsProviderAccounts } from "@openbot/contracts/ipc";
+import { type AgentProviderId, agentProviderName, poolsProviderAccounts } from "@openbot/contracts/ipc";
 import { planLimitWindowKind, usagePaceRemainingPercent } from "@openbot/team-client/plan-limits";
 import { Button, ChartArea, Layers, RefreshCw, toast } from "@openbot/ui";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
@@ -200,6 +200,35 @@ function UsageUnavailable(props: { row: Row }) {
   );
 }
 
+function ConnectionError(props: { provider: AgentProviderId; error: string; onRetry: UsageActions["onRetry"] }) {
+  const { t, sourceText, errorMessage } = useText();
+  const [retrying, setRetrying] = createSignal(false);
+  async function retry(run: (provider: AgentProviderId) => Promise<void>) {
+    if (retrying()) return;
+    const fallback = sourceText(props.error);
+    setRetrying(true);
+    try {
+      await run(props.provider);
+    } catch (error) {
+      toast.error(errorMessage(error, fallback));
+    } finally {
+      setRetrying(false);
+    }
+  }
+  return (
+    <div class="usage-rail-connection">
+      <span class="usage-rail-unavailable">{sourceText(props.error)}</span>
+      <Show when={props.onRetry}>
+        {(run) => (
+          <Button variant="outline" size="sm" disabled={retrying()} onClick={() => void retry(run())}>
+            {t("common.retry")}
+          </Button>
+        )}
+      </Show>
+    </div>
+  );
+}
+
 function AccountList(props: {
   rows: Row[];
   now: number;
@@ -317,6 +346,7 @@ function AccountList(props: {
 interface UsageActions {
   pace: Pace;
   onRefresh: (() => Promise<void>) | undefined;
+  onRetry: ((provider: AgentProviderId) => Promise<void>) | undefined;
   onOpen: (button: HTMLElement) => void;
 }
 
@@ -329,6 +359,7 @@ function ProviderSection(props: UsageActions & { rows: Row[]; first: Row; now: n
     return selected() === undefined && current ? accountUsageRowKey(current) : (selected() ?? null);
   };
   const multiple = () => props.rows.length > 1;
+  const connectionError = () => props.rows.find((row) => row.connectionError)?.connectionError;
   const paceRow = () => (multiple() ? props.rows.find((row) => accountUsageRowKey(row) === expanded()) : props.first);
   const [refreshing, setRefreshing] = createSignal(false);
   async function refresh() {
@@ -390,10 +421,20 @@ function ProviderSection(props: UsageActions & { rows: Row[]; first: Row; now: n
       <Show when={!multiple() && props.first.pool === "excluded"}>
         <div class="usage-rail-outside">{t("provider.account.notInPool")}</div>
       </Show>
+      <Show when={connectionError()}>
+        {(error) => <ConnectionError provider={props.first.provider} error={error()} onRetry={props.onRetry} />}
+      </Show>
       <Show
         when={multiple()}
         fallback={
-          <Show when={props.first.windows.length} fallback={<UsageUnavailable row={props.first} />}>
+          <Show
+            when={props.first.windows.length}
+            fallback={
+              <Show when={!connectionError()}>
+                <UsageUnavailable row={props.first} />
+              </Show>
+            }
+          >
             <Show
               when={props.first.windows.some((w) => w.group)}
               fallback={<UsageMeters row={props.first} now={props.now} pace={props.pace} />}
@@ -486,6 +527,7 @@ export function RailUsage(props: UsageActions & { groups: ProviderUsage[]; overf
                   now={now()}
                   pace={props.pace}
                   onRefresh={props.onRefresh}
+                  onRetry={props.onRetry}
                   onOpen={(button) => {
                     card.close();
                     props.onOpen(card.anchor() ?? button);

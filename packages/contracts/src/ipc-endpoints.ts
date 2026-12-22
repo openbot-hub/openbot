@@ -1339,6 +1339,7 @@ export const IPC_ENDPOINTS = {
       "provider-admin:reset-usage",
     ),
     signOut: scopedRequest<AgentProviderId, void, "required">()("provider-admin:sign-out"),
+    retryProvider: scopedRequest<AgentProviderId, void, "required">()("provider-admin:retry-provider"),
     startRelaySignIn: scopedRequest<AgentProviderId, void, "required">()("provider-admin:start-relay-sign-in"),
     startAccountRelaySignIn: scopedRequest<ConnectProviderAccountInput, void, "required">()(
       "provider-admin:start-account-relay-sign-in",

@@ -665,6 +665,7 @@ interface TeamApiProviders {
     | "clearProviderCredential"
     | "signInCodexWithApiKey"
     | "getStatus"
+    | "refreshProvider"
     | "setProviderOn"
   >;
   credentials: Pick<ProviderCredentialStore, "status" | "set" | "clear">;

@@ -118,6 +118,7 @@ export function usePlanLimits(serverId: string) {
     accounts: limits.data?.accounts ?? null,
     online,
     loading: online && limits.isPending,
+    refresh: limits.refetch,
   };
 }
 

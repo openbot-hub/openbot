@@ -164,6 +164,7 @@ import { PROVIDER_DETECTION_CODECS } from "./provider-detection-v1";
 import { PROVIDER_ENVIRONMENT_CODECS } from "./provider-environment-v1";
 import { PROVIDER_HOST_SIGN_IN_CODECS } from "./provider-host-sign-in-v1";
 import { PROVIDER_MODEL_SOURCE_CODECS } from "./provider-model-source-v1";
+import { PROVIDER_RETRY_CODECS } from "./provider-retry-v1";
 import { PROVIDER_SIGN_IN_RELAY_V2_CODECS } from "./provider-sign-in-relay-v2";
 import { PROVIDER_SIGN_OUT_CODECS } from "./provider-sign-out-v1";
 import { PROVIDER_USAGE_RESET_CODECS } from "./provider-usage-reset-v1";
@@ -354,6 +355,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...THREAD_MESSAGE_SEARCH_CODECS,
   ...BACKGROUND_PROCESSES_CODECS,
   ...PROVIDER_USE_CODECS,
+  ...PROVIDER_RETRY_CODECS,
   ...ROUTINES_ONCE_CODECS,
   ...ROUTINE_RUN_COMMAND_CODECS,
   ...CLAUDE_USER_SETUP_CODECS,

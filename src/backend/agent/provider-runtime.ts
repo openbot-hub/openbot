@@ -488,6 +488,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #creditsAvailable = new WeakMap<AgentClient, boolean>();
   readonly #codexRoutesToOpenai = new WeakMap<AgentClient, boolean>();
   readonly #usageUnreported = new Set<AgentProvider>();
+  readonly #serviceUnreachable = new Set<AgentProvider>();
   readonly #usageReadFailed = new Map<AgentProvider, AccountUsageReadFailedReason | null>();
   readonly #usageForgets = new Map<AgentProvider, number>();
   readonly #checkedSignedInEmails = new WeakMap<AgentClient, string>();
@@ -1403,7 +1404,8 @@ export class ProviderRuntime implements ProviderPort {
       yield* Effect.forEach(
         providers,
         (provider) =>
-          Effect.gen(function* () {
+          Effect.gen({ self: this }, function* () {
+            if (this.#serviceUnreachable.has(provider)) collected.set(provider, readFailedUsageLimit(provider, null));
             if (reconnecting.has(provider)) {
               const kept = available.has(provider) ? keptReading(provider) : null;
               if (kept && !usageWindowHasReset(kept)) collected.set(provider, kept);
@@ -4539,6 +4541,7 @@ export class ProviderRuntime implements ProviderPort {
               const thrown = problem.cause;
               if (this.#clients.has(provider)) return null;
               const error = this.#withExitDetail(thrown);
+              if (!isProviderTimeout(error)) this.#serviceUnreachable.delete(provider);
               logger.warn("A provider did not start.", {
                 provider,
                 stage,
@@ -4565,6 +4568,7 @@ export class ProviderRuntime implements ProviderPort {
                 return message;
               }
               const unreachable = provider === "codex" && stage === "account" && isCodexServiceUnreachable(error);
+              if (unreachable) this.#serviceUnreachable.add(provider);
               const retrying = unreachable && this.#scheduleStartRetry(provider, !disposed());
               const failed =
                 stage === "account" && classifyUserError(error) === "auth"
@@ -4572,13 +4576,7 @@ export class ProviderRuntime implements ProviderPort {
                       message: sourceText("error.provider.signInExpired", { provider: providerLabel(provider) }),
                     })
                   : unreachable
-                    ? new Error(
-                        sourceText(
-                          retrying ? "error.provider.serviceUnreachable" : "error.provider.serviceUnreachableRefresh",
-                          { provider: providerLabel(provider) },
-                        ),
-                        { cause: error },
-                      )
+                    ? new Error(this.#serviceUnreachableMessage(provider, retrying), { cause: error })
                     : error;
               const message = this.#redactMcp(failed instanceof Error ? failed.message : String(failed));
               const failure = providerFailureStatus(provider, failed, cli?.version);
@@ -5060,6 +5058,7 @@ export class ProviderRuntime implements ProviderPort {
 
   #startStoppedMessage(provider: AgentProvider, reason?: string | null): string {
     if (this.#startWaitsForUser.has(provider) && userMustFixStart(reason)) return reason;
+    if (this.#serviceUnreachable.has(provider)) return this.#serviceUnreachableMessage(provider, false);
     if (reason === sourceText("error.provider.opencodeLocalServiceBlocked")) return reason;
     return sourceText("error.provider.startPaused", { provider: providerLabel(provider) });
   }
@@ -5147,10 +5146,17 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   #retryAfterTimeout(provider: AgentProvider, schedule: boolean): string {
-    return sourceText(
-      this.#scheduleStartRetry(provider, schedule) ? "error.provider.cliTimedOut" : "error.provider.cliTimedOutRefresh",
-      { provider: providerLabel(provider) },
-    );
+    const retrying = this.#scheduleStartRetry(provider, schedule);
+    if (this.#serviceUnreachable.has(provider)) return this.#serviceUnreachableMessage(provider, retrying);
+    return sourceText(retrying ? "error.provider.cliTimedOut" : "error.provider.cliTimedOutRefresh", {
+      provider: providerLabel(provider),
+    });
+  }
+
+  #serviceUnreachableMessage(provider: AgentProvider, retrying: boolean): string {
+    return sourceText(retrying ? "error.provider.serviceUnreachable" : "error.provider.serviceUnreachableRefresh", {
+      provider: providerLabel(provider),
+    });
   }
 
   signInRecheckPending(provider: AgentProvider): boolean {
@@ -5582,6 +5588,7 @@ export class ProviderRuntime implements ProviderPort {
       for (const row of patch.providers) {
         const current = this.#status.providers?.find((candidate) => candidate.id === row.id);
         if (row.state === "sign-in-required") this.#endSignInRefusal(row.id);
+        if (row.state !== "error" && row.state !== "checking") this.#serviceUnreachable.delete(row.id);
         if (row.state === "available" && current?.state !== "available") available.push(row.id);
         if (current?.state === "available" && current.off !== true && (row.state !== "available" || row.off === true))
           unready = true;

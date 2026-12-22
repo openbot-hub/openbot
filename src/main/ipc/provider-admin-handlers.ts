@@ -88,6 +88,7 @@ import {
   PROVIDER_HOST_SIGN_IN_ERROR_LIMIT,
   PROVIDER_HOST_SIGN_IN_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-host-sign-in-v1";
+import { PROVIDER_RETRY_CAPABILITY, PROVIDER_RETRY_ROUTES } from "@openbot/contracts/team-protocol/provider-retry-v1";
 import { providerSignInRelay } from "@openbot/contracts/team-protocol/provider-sign-in-relays";
 import {
   PROVIDER_SIGN_OUT_CAPABILITY,
@@ -206,6 +207,7 @@ interface RelayedSignIn {
 }
 
 const ACCOUNT_KEY_CONNECT_TIMEOUT_MS = 4 * 60_000;
+const PROVIDER_RETRY_TIMEOUT_MS = 4 * 60_000;
 
 export function providerAdminIpcHandlers({
   service,
@@ -590,6 +592,20 @@ export function providerAdminIpcHandlers({
             remoteServers.request(serverId, PROVIDER_SIGN_OUT_ROUTES.signOut, acceptEmpty, {
               method: "POST",
               body: { provider },
+            }),
+          );
+        },
+      }),
+      retryProvider: scopedHandler(parseProviderId, {
+        local: () => Promise.reject(new Error(sourceText("error.team.providersUnsupported"))),
+        remote: (provider, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, PROVIDER_RETRY_CAPABILITY))
+            throw new Error(sourceText("error.team.providersUnsupported"));
+          return runCauseEffect(
+            remoteServers.request(serverId, PROVIDER_RETRY_ROUTES.retry, acceptEmpty, {
+              method: "POST",
+              body: { provider },
+              timeoutMs: PROVIDER_RETRY_TIMEOUT_MS,
             }),
           );
         },

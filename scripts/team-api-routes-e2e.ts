@@ -706,6 +706,11 @@ import {
   PROVIDER_SIGN_OUT_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-sign-out-v1";
 import {
+  PROVIDER_RETRY_CAPABILITY,
+  PROVIDER_RETRY_CODECS,
+  PROVIDER_RETRY_ROUTES,
+} from "@openbot/contracts/team-protocol/provider-retry-v1";
+import {
   PROVIDER_USE_CAPABILITY,
   PROVIDER_USE_CODECS,
   PROVIDER_USE_ROUTES,
@@ -4669,6 +4674,11 @@ try {
               return NO_STATUS;
             }),
           getStatus: () => providerStatus(),
+          refreshProvider: (provider) =>
+            Effect.sync(() => {
+              record("refreshProvider", provider);
+              return providerStatus();
+            }),
           setProviderOn: (provider, on) => {
             record("setProviderOn", `${provider}:${on}`);
             if (!on && provider === "claude")
@@ -15659,6 +15669,30 @@ try {
         callsOf("setProviderOn").length === 3 &&
         offProviders.size === 0,
       [summary(member), summary(memberList), summary(inUse), summary(custom), summary(noCapability)],
+    );
+  }
+
+  {
+    const route = PROVIDER_RETRY_ROUTES.retry;
+    const json = { provider: "codex" };
+    const retry = { token: adaToken, protocol: TEAM_PROTOCOL_V10, capabilities: [PROVIDER_RETRY_CAPABILITY], json };
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    const admin = await call("POST", route, retry);
+    const member = await call("POST", route, { ...retry, token: bobToken });
+    const noCapability = await call("POST", route, { token: adaToken, protocol: TEAM_PROTOCOL_V10, json });
+    const unknown = await call("POST", route, { ...retry, json: { provider: "unknown" } });
+    check(
+      "the host advertises provider-retry-v1 to protocol 10 only, an admin reconnects a provider, a member or a client without it cannot, and an unknown provider gets 400",
+      list(field(compatibility.body, "capabilities")).includes(PROVIDER_RETRY_CAPABILITY) &&
+        !list(field(older.body, "capabilities")).includes(PROVIDER_RETRY_CAPABILITY) &&
+        admin.status === 200 &&
+        isDeepStrictEqual(PROVIDER_RETRY_CODECS.get(route)?.response(200, admin.body), {}) &&
+        member.status === 403 &&
+        errorIs(noCapability, 400, sourceText("error.team.providersUnsupported")) &&
+        unknown.status === 400 &&
+        isDeepStrictEqual(callsOf("refreshProvider"), [["codex"]]),
+      [summary(admin), summary(member), summary(noCapability), summary(unknown)],
     );
   }
 

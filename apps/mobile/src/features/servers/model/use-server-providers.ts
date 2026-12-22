@@ -5,6 +5,7 @@ import type {
   CustomProviderSummary,
   ProviderRuntimeSnapshot,
 } from "@openbot/contracts/ipc";
+import { keepConnectionErrors, type ProviderConnectionErrors } from "@openbot/team-client/plan-limits";
 import { type QueryKey, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -41,6 +42,18 @@ function useProviderStatusQuery(serverId: string, admin: ProviderAdmin | null, w
 export function useServerProviderStatus(serverId: string) {
   const { admin } = useProviderAdmin(serverId);
   return useProviderStatusQuery(serverId, admin, false);
+}
+
+export function useConnectionErrors(serverId: string) {
+  const status = useServerProviderStatus(serverId);
+  const kept = useRef<{ serverId: string; errors: ProviderConnectionErrors }>(undefined);
+  const providers = status.data?.providers;
+  const errors = useMemo(() => {
+    const previous = kept.current?.serverId === serverId ? kept.current.errors : undefined;
+    return keepConnectionErrors(previous, providers ?? []);
+  }, [providers, serverId]);
+  kept.current = { serverId, errors };
+  return { errors, refresh: status.refetch };
 }
 
 export function useServerProviders(serverId: string, options: { watchStatus?: boolean } = {}) {

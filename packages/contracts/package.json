@@ -453,6 +453,7 @@
     "./team-protocol/background-processes-v1": "./src/team-protocol/background-processes-v1.ts",
     "./team-protocol/routines-once-v1": "./src/team-protocol/routines-once-v1.ts",
     "./team-protocol/provider-use-v1": "./src/team-protocol/provider-use-v1.ts",
+    "./team-protocol/provider-retry-v1": "./src/team-protocol/provider-retry-v1.ts",
     "./team-protocol/routine-run-command-v1": "./src/team-protocol/routine-run-command-v1.ts",
     "./team-protocol/claude-user-setup-v1": "./src/team-protocol/claude-user-setup-v1.ts",
     "./team-protocol/claude-compact-window-v1": "./src/team-protocol/claude-compact-window-v1.ts",

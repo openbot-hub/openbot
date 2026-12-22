@@ -488,6 +488,7 @@ try {
           changeProviderCredential: unused,
           clearProviderCredential: unused,
           signInCodexWithApiKey: unused,
+          refreshProvider: unused,
           getStatus: () => agents.getStatus(),
           setProviderOn: (provider, on) => agents.setProviderOn(provider, on),
         },

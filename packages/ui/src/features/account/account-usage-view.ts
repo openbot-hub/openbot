@@ -12,6 +12,7 @@ import {
 } from "@openbot/contracts/ipc";
 import {
   type PlanLimitTone,
+  type ProviderConnectionErrors,
   planLimitWindowKind,
   reportedUsageWindows,
   usageRemainingPercent,
@@ -48,6 +49,7 @@ export interface AccountUsageProviderRow {
   sharedQuotaWith: AgentProviderId | null;
   readFailed: boolean;
   verifyAccount: boolean;
+  connectionError: string | null;
 }
 
 interface UsageProvider {
@@ -61,6 +63,7 @@ export function accountUsageProviderRows(
   usage: AccountUsage | null,
   providers?: readonly UsageProvider[],
   text: UsageText = currentText(),
+  connectionErrors?: ProviderConnectionErrors,
 ): AccountUsageProviderRow[] {
   const providerInfo = (provider: AgentProviderId) => providers?.find((candidate) => candidate.id === provider);
   const rows = new Map<string, AccountUsageProviderRow>();
@@ -86,6 +89,14 @@ export function accountUsageProviderRows(
       if (!rows.has(usageRowKey(provider.id, accountId)))
         rows.set(usageRowKey(provider.id, accountId), usageRow(provider.id, accountId, provider, null, text));
     }
+  }
+  for (const [provider, connectionError] of connectionErrors ?? []) {
+    if (!agentProviderDescriptor(provider).reportsUsage) continue;
+    rows.set(usageRowKey(provider, null), {
+      ...usageRow(provider, null, providerInfo(provider), null, text),
+      readFailed: true,
+      connectionError,
+    });
   }
   const accountOrder = (row: AccountUsageProviderRow) =>
     providerInfo(row.provider)?.accounts?.findIndex(
@@ -196,6 +207,7 @@ function usageRow(
     sharedQuotaWith: limit?.sharedQuotaWith ?? null,
     readFailed: limit?.readFailed === true && windows.length === 0,
     verifyAccount: limit?.readFailedReason === "accountVerification" && windows.length === 0,
+    connectionError: null,
   };
 }
 

@@ -733,6 +733,12 @@ status routes leave out `off`, so a client reads it from this list. The host ref
 provider (`acp`) with 400, and a provider that an agent uses or that is busy with 409 and the host's
 message. Without the capability a client hides the switch for that host.
 
+The optional `provider-retry-v1` capability (protocol 10) adds `POST /v1/admin/provider-retry`
+(`provider`). It connects a provider again that could not connect to its service, as **Retry** in the
+usage card does on this computer. Only owners and admins can use it (else 403). It does nothing while
+the provider runs or is off. It answers `{}` after the attempt; the provider status events carry the result.
+Without the capability a client shows the connection error with no Retry.
+
 The optional `routines-once-v1` capability (protocol 9 only) adds `POST /v1/routines-once/list`
 (`owner`), `POST /v1/routines-once/create` (`owner` and the routine, with a `once` schedule) and
 `POST /v1/routines-once/update` (`owner`, `id` and the changed fields). `owner` is

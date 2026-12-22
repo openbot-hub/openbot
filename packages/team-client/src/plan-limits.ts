@@ -3,9 +3,11 @@ import {
   type AccountUsageLimit,
   type AccountUsageWindow,
   type AgentProviderId,
+  type AgentProviderStatus,
   accountUsageCoversModel,
   accountUsageHasReading,
   agentProviderDescriptor,
+  agentProviderName,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   decodeUsageCredits,
   type HostProviderAccounts,
@@ -19,6 +21,7 @@ import {
 import { decodeRecord } from "@openbot/contracts/ipc-decoding";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
+import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { Effect, Schema } from "effect";
 import { listProviderAccounts, providerAccountUsage } from "./team-admin-requests";
 import type { TeamApiRequest } from "./team-api-requests";
@@ -142,6 +145,45 @@ function unavailableReading(limit: AccountUsageLimit): PlanLimitUnavailable | nu
   return limit.accountId === undefined ? null : "noReading";
 }
 
+type ProviderConnectionStatus = Pick<AgentProviderStatus, "id" | "off" | "state" | "message">;
+
+export type ProviderConnectionErrors = ReadonlyMap<AgentProviderId, string>;
+
+function providerConnectionError({ id, off, state, message }: ProviderConnectionStatus): string | undefined {
+  if (off || state !== "error" || !message) return undefined;
+  if (sourceTextValues(message, "error.provider.serviceUnreachable")) return message;
+  return sourceTextValues(message, "error.provider.serviceUnreachableRefresh")
+    ? sourceText("error.provider.serviceUnreachableTryAgain", { provider: agentProviderName(id) })
+    : undefined;
+}
+
+export function keepConnectionErrors(
+  kept: ProviderConnectionErrors | undefined,
+  providers: readonly ProviderConnectionStatus[],
+): ProviderConnectionErrors {
+  return new Map(
+    providers.flatMap((status): [AgentProviderId, string][] => {
+      const error = status.state === "checking" && !status.off ? kept?.get(status.id) : providerConnectionError(status);
+      return error ? [[status.id, error]] : [];
+    }),
+  );
+}
+
+export function withConnectionErrors(rows: readonly PlanLimitRow[], errors: ProviderConnectionErrors): PlanLimitRow[] {
+  return rows.map((row) =>
+    row.accountId === null && errors.has(row.provider)
+      ? {
+          ...row,
+          windows: [],
+          listedWindows: [],
+          remainingPercent: 100,
+          tone: usageTone(100),
+          unavailable: "readFailed",
+        }
+      : row,
+  );
+}
+
 export function planLimitRows(usage: AccountUsage | null | undefined): PlanLimitRow[] {
   const rows: PlanLimitRow[] = [];
   for (const limit of usage?.limits ?? []) {
@@ -198,7 +240,7 @@ export function withUsageEvent(current: AccountUsage | null | undefined, event: 
       usageLimitKey(limit),
       keepUsageCredits(
         kept,
-        accountUsageHasReading(limit) || limit.readFailedReason || !kept
+        accountUsageHasReading(limit) || limit.readFailedReason || !kept || !accountUsageHasReading(kept)
           ? limit
           : { ...withoutReadFailed(limit), primary: kept.primary, secondary: kept.secondary },
       ),

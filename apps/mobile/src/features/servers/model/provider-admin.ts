@@ -94,6 +94,7 @@ import { providerAccountRelay } from "@openbot/contracts/team-protocol/provider-
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { PROVIDER_DEFAULT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-default-v1";
 import { PROVIDER_ENVIRONMENT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-environment-v1";
+import { PROVIDER_RETRY_CAPABILITY } from "@openbot/contracts/team-protocol/provider-retry-v1";
 import { providerSignInRelay } from "@openbot/contracts/team-protocol/provider-sign-in-relays";
 import { PROVIDER_SIGN_OUT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-sign-out-v1";
 import { PROVIDER_USAGE_RESET_CAPABILITY } from "@openbot/contracts/team-protocol/provider-usage-reset-v1";
@@ -156,6 +157,7 @@ import {
   removeProviderAccount,
   renameProviderAccount,
   resetProviderUsage,
+  retryProvider,
   saveCustomAgent,
   saveCustomProvider,
   setHostBackgroundCompaction,
@@ -640,6 +642,9 @@ export function createProviderAdmin(request: TeamApiRequest, capabilities: reado
       : null,
     signOut: has(PROVIDER_SIGN_OUT_CAPABILITY)
       ? (provider: AgentProviderId): Promise<void> => runTeamRequest(signOutProvider(request, provider))
+      : null,
+    retry: has(PROVIDER_RETRY_CAPABILITY)
+      ? (provider: AgentProviderId): Promise<void> => runTeamRequest(retryProvider(request, provider))
       : null,
     usageResets: has(PROVIDER_USAGE_RESET_CAPABILITY)
       ? {

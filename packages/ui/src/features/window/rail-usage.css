@@ -297,6 +297,14 @@
   padding-block: var(--openbot-space-3);
 }
 
+.usage-rail-panel .usage-rail-connection {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--openbot-space-2);
+  padding-block: var(--openbot-space-2) var(--openbot-space-3);
+}
+
 .usage-rail-panel .account-usage-windows {
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(var(--openbot-space-8), 1fr) auto auto;

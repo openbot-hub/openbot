@@ -57,6 +57,7 @@ import {
   PROVIDER_DETECTION_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-detection-v1";
 import { peerProviderAccountLimit } from "@openbot/contracts/team-protocol/provider-many-accounts-v2";
+import { PROVIDER_RETRY_CAPABILITY } from "@openbot/contracts/team-protocol/provider-retry-v1";
 import { providerSignInRelay } from "@openbot/contracts/team-protocol/provider-sign-in-relays";
 import {
   PROVIDER_SIGN_OUT_CAPABILITY,
@@ -111,6 +112,7 @@ import {
   removeProviderAccount,
   renameProviderAccount,
   resetProviderUsage,
+  retryProvider,
   saveCustomAgent,
   saveCustomProvider,
   setHostProviderDefault,
@@ -355,6 +357,8 @@ function webProviderAdmin(
       runTeamEffect(resetProviderUsage(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
     signOut: async (provider, serverId) =>
       runTeamEffect(signOutProvider(request(serverId), provider).pipe(Effect.mapError((error) => error.cause))),
+    retryProvider: async (provider, serverId) =>
+      runTeamEffect(retryProvider(request(serverId), provider).pipe(Effect.mapError((error) => error.cause))),
     providerUse: async (serverId) =>
       runTeamEffect(getProviderUse(request(serverId)).pipe(Effect.mapError((error) => error.cause))),
     setProviderUse: async ({ provider, on }, serverId) =>
@@ -516,6 +520,7 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
       .catch(() => undefined);
   }
   createEffect(providerUseServerId, () => untrack(refreshProviderUse));
+  const providerRetryServerId = createMemo(() => remoteAdminServer(options.server(), PROVIDER_RETRY_CAPABILITY)?.id);
   async function setProviderOn(provider: AgentProviderId, on: boolean): Promise<void> {
     const id = providerUseServerId();
     if (!id) return;
@@ -913,6 +918,10 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
   };
   return {
     settings: (): HostProviderSettings | undefined => (serverId() ? settings : undefined),
+    retryProvider: () => {
+      const id = providerRetryServerId();
+      return id ? (provider: AgentProviderId) => admin.retryProvider(provider, id) : undefined;
+    },
     hostDefaultProviderCalls: admin,
     status,
     hostAccounts,

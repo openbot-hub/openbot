@@ -13,6 +13,7 @@ import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { AgentUsagePanel, LibraryPanel, WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
+import { useProviders } from "../../providers";
 import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
 import { useCreditModels } from "../credits/credits-context";
@@ -86,6 +87,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   );
   const auth = useAuth();
   const { refreshHostAccountUsage } = useAgents();
+  const { retryProvider } = useProviders();
   async function refreshUsage() {
     const key = auth.accountUsageTargetKey();
     await Promise.all([refreshHostAccountUsage(), key && auth.refreshAccountUsage(key)]);
@@ -200,6 +202,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onPinChange={layout.setRailPinned}
       usageRows={usageRows()}
       onRefreshUsage={refreshUsage}
+      onRetryProvider={retryProvider()}
       usagePace={{ shown: layout.usagePaceShown(), onChange: layout.setUsagePaceShown }}
       customAgentUsage={localAgentUsage()}
       serverResources={serverResources()}

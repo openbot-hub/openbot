@@ -488,6 +488,7 @@ import {
   PROVIDER_ENVIRONMENT_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-environment-v1";
 import { PROVIDER_HOST_SIGN_IN_ROUTES } from "@openbot/contracts/team-protocol/provider-host-sign-in-v1";
+import { PROVIDER_RETRY_ROUTES } from "@openbot/contracts/team-protocol/provider-retry-v1";
 import type {
   ProviderSignInRelay,
   ProviderSignInRelayProvider,
@@ -2182,6 +2183,13 @@ export function signOutProvider(
   provider: AgentProviderId,
 ): Effect.Effect<void, TeamAdminRequestError> {
   return adminCall(() => request("POST", PROVIDER_SIGN_OUT_ROUTES.signOut, ignoreResponse, { provider }));
+}
+
+export function retryProvider(
+  request: TeamApiRequest,
+  provider: AgentProviderId,
+): Effect.Effect<void, TeamAdminRequestError> {
+  return adminCall(() => request("POST", PROVIDER_RETRY_ROUTES.retry, ignoreResponse, { provider }));
 }
 
 export function getProviderUse(request: TeamApiRequest): Effect.Effect<AgentProviderId[], TeamAdminRequestError> {

@@ -1,5 +1,7 @@
 import type { CreditsState } from "@openbot/contracts/credits";
 import type { MachineMetrics } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
+import { keepConnectionErrors } from "@openbot/team-client/plan-limits";
 import { accountUsageProviderRows } from "@openbot/ui/features/account/account-usage-view";
 import { createRailCreditMove, creditsRailMenu } from "@openbot/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
@@ -89,8 +91,6 @@ const readFailedRows = accountUsageProviderRows({
   ],
 });
 
-const account = (id: string, label: string) =>
-  ({ id, label, email: `${label.toLowerCase()}@example.com`, state: "connected", message: null }) as const;
 const window5h = (usedPercent: number) => ({ usedPercent, windowDurationMins: 300, resetsAt: nowSeconds + 7_200 });
 const windowWeek = (usedPercent: number) => ({
   usedPercent,
@@ -98,6 +98,20 @@ const windowWeek = (usedPercent: number) => ({
   resetsAt: nowSeconds + 4 * 86_400,
 });
 
+const unreachableProvider = {
+  id: "codex",
+  state: "error",
+  message: sourceText("error.provider.serviceUnreachableRefresh", { provider: "ChatGPT" }),
+} as const;
+const unreachableRows = accountUsageProviderRows(
+  { limits: [{ id: "claude", primary: window5h(28), secondary: windowWeek(15) }] },
+  [unreachableProvider],
+  undefined,
+  keepConnectionErrors(undefined, [unreachableProvider]),
+);
+
+const account = (id: string, label: string) =>
+  ({ id, label, email: `${label.toLowerCase()}@example.com`, state: "connected", message: null }) as const;
 const manyAccountRows = accountUsageProviderRows(
   {
     limits: [
@@ -180,6 +194,7 @@ function RailPreview(props: {
   logo?: PageRailProps["logo"];
   customAgentUsage?: readonly CustomAgentUsageRailRow[];
   usageRows?: PageRailProps["usageRows"];
+  onRetryProvider?: PageRailProps["onRetryProvider"];
   mediaCredits?: readonly MediaCreditsRailRow[];
   creditBalance?: number | undefined;
   creditWallet?: PageRailProps["creditWallet"];
@@ -227,6 +242,7 @@ function RailPreview(props: {
             setPinned((pages) => (pin ? [...pages, page] : pages.filter((other) => other !== page)))
           }
           usageRows={props.usageRows ?? usageRows}
+          onRetryProvider={props.onRetryProvider}
           usagePace={{
             shown: paceShown(),
             onChange: (key, shown) =>
@@ -351,6 +367,10 @@ export const SharedQuota: Story = {
 
 export const UsageReadFailed: Story = {
   args: { usageRows: readFailedRows },
+};
+
+export const ProviderUnreachable: Story = {
+  args: { usageRows: unreachableRows, onRetryProvider: async () => undefined },
 };
 
 export const ManyAccounts: Story = {

@@ -298,6 +298,7 @@ function providersAdmin(store: ProviderAccountStore, agents: AgentService): Team
           ),
         clearProviderCredential: unused,
         signInCodexWithApiKey: unused,
+        refreshProvider: unused,
         getStatus: () => agents.getStatus(),
         setProviderOn: unused,
       },

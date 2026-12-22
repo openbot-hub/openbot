@@ -7,15 +7,19 @@ import { useTurns } from "../../turns";
 import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
 import { withHostAccountUsage } from "../agents/host-provider-accounts";
+import { useServers } from "../servers/servers-context";
+import { createConnectionErrors } from "./connection-errors";
 
 export function usePlanLimitRows() {
   const text = useText();
   const auth = useAuth();
   const { agentStatus, hostAccountLimits, agentList, modelOptions } = useAgents();
   const { usageLimits, usageLimitedModels } = useTurns();
+  const { activeServer } = useServers();
+  const connectionErrors = createConnectionErrors(() => activeServer()?.id, agentStatus);
   return createMemo(() => {
     const usage = withHostAccountUsage(auth.accountUsage(), hostAccountLimits());
-    const rows = accountUsageProviderRows(usage, agentStatus().providers, text);
+    const rows = accountUsageProviderRows(usage, agentStatus().providers, text, connectionErrors());
     const now = Date.now();
     const held = usageLimitedModels().filter((limit) => {
       const account = limit.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
@@ -28,6 +32,7 @@ export function usePlanLimitRows() {
     if (held.length === 0) return rows;
     const limits = usageLimits();
     return rows.map((row) => {
+      if (row.connectionError) return row;
       const account = row.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
       const windows = held
         .filter(

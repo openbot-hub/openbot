@@ -2377,6 +2377,9 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       signOut: async (provider) => {
         await api.signOutProvider(provider);
       },
+      retryProvider: async (provider) => {
+        await api.restartProvider(provider);
+      },
       startRelaySignIn: async () => undefined,
       startAccountRelaySignIn: async () => undefined,
       relaySignInStatus: async () => ({ page: null, result: null }),

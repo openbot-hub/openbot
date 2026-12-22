@@ -476,6 +476,7 @@ import { createCommunityCardVisibility } from "../sidebar/community-card";
 import { createSidebarAlertCards, SidebarAlertCards } from "../sidebar/SidebarAlertCards";
 import { ServerUpgradeOffer } from "../sidebar/server-upgrade-offer";
 import { isReaderAuthor } from "../team/reader-identity";
+import { createConnectionErrors } from "../usage/connection-errors";
 import { prefetchUsageReport, USAGE_WARM_UP_DELAY_MS } from "../usage/usage-report-cache";
 import type { ServerVaultOptions } from "../vault/ServerVaultPanel";
 import { createNearWalletStore } from "../vault/stores/near-wallet-store";
@@ -1285,7 +1286,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   function agentAccountUsage() {
     return agentAccountChoice() ? accountUsage() : undefined;
   }
-  const usageRows = createMemo(() => accountUsageProviderRows(accountUsage(), providerAdmin.status().providers, text));
+  const connectionErrors = createConnectionErrors(() => server()?.id, providerAdmin.status);
+  const usageRows = createMemo(() =>
+    accountUsageProviderRows(accountUsage(), providerAdmin.status().providers, text, connectionErrors()),
+  );
   async function refreshRailUsage() {
     await Promise.all([
       providerAdmin.hostAccounts.refreshUsage(),
@@ -3830,6 +3834,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               creditModels={creditModels()}
               usageRows={usageRows()}
               onRefreshUsage={refreshRailUsage}
+              onRetryProvider={providerAdmin.retryProvider()}
               usagePace={{ shown: layout.usagePaceShown(), onChange: layout.setUsagePaceShown }}
               serverResources={serverResources()}
               onAgents={showAgentsPage}

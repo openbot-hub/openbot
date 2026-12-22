@@ -33,6 +33,7 @@ import {
 } from "@openbot/contracts/team-protocol/provider-account-relays";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { peerProviderAccountLimit } from "@openbot/contracts/team-protocol/provider-many-accounts-v2";
+import { PROVIDER_RETRY_CAPABILITY } from "@openbot/contracts/team-protocol/provider-retry-v1";
 import {
   PROVIDER_SIGN_OUT_CAPABILITY,
   PROVIDER_SIGN_OUT_KEEPS_ACCOUNTS_CAPABILITY,
@@ -457,6 +458,17 @@ const Providers = createSimpleContext({
       };
     });
 
+    const retryProvider = createMemo<((provider: AgentProviderId) => Promise<void>) | undefined>(() => {
+      const server = activeServer();
+      if (server?.kind === "local")
+        return async (provider) => {
+          const status = await providersPort().restartProvider(provider);
+          if (activeServer()?.id === server.id) flush(() => applyAgentStatus(status));
+        };
+      const hostId = remoteAdminServer(server, PROVIDER_RETRY_CAPABILITY)?.id;
+      return hostId ? (provider) => providerAdmin().retryProvider(provider, hostId) : undefined;
+    });
+
     async function restartProvider(provider: AgentProviderId): Promise<void> {
       await changeProviderRestart(provider, providersPort().restartProvider);
     }
@@ -651,6 +663,7 @@ const Providers = createSimpleContext({
       measureProviderDownload,
       removeProviderDownload,
       providerAccounts,
+      retryProvider,
       restartProvider,
       cancelProviderRestart,
       chooseInstalledCli,
