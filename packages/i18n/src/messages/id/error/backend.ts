@@ -613,8 +613,9 @@ export const messages = {
   "error.backend.mcpServerHttpUrl":
     "Server merespons dengan status {status}. Periksa URL. Tautan mungkin salah, kedaluwarsa, atau sudah dihapus.",
   "error.backend.mcpServerTemporaryFailure": "{host} sedang mengalami masalah. Coba lagi dalam beberapa menit.",
-  "error.backend.mcpServerBlocksNetwork":
-    "{host} memblokir koneksi dari jaringan komputer yang menjalankan OpenBot. Masuk lagi tidak akan membantu. Coba lagi nanti atau gunakan jaringan lain.",
+  "error.backend.mcpServerSecurityCheck":
+    "{host} memerlukan pemeriksaan keamanan yang tidak dapat diselesaikan OpenBot.",
+  "error.backend.mcpServerRequestRefused": "{host} menolak permintaan ini.",
   "error.backend.mcpServerBearerKey":
     "Server ini menggunakan kunci API dan tidak memerlukan proses masuk. Di bagian Header, isi kunci dengan Authorization dan nilai dengan Bearer, satu spasi, lalu kunci API Anda.",
   "error.backend.mcpSignInAppUrl": "Aplikasi masuk memerlukan URL server yang valid.",
