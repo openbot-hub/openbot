@@ -1,7 +1,7 @@
 import { AVATAR_HUES, SETUP_HISTORY_PROVIDERS } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
 import { z } from "zod";
-import { type FirstRunDraft, GOAL_IDS } from "./first-run-profile";
+import { type FirstRunDraft, GOAL_IDS, ONBOARDING_FOCUSES } from "./first-run-profile";
 import type { FirstChat } from "./onboarding-context";
 
 const FIRST_CHAT_STORAGE_KEY = "openbot:first-chat";
@@ -57,6 +57,7 @@ const firstChatSchema: z.ZodType<FirstChat> = z.discriminatedUnion("action", [
     action: z.literal("resume"),
     historyProvider: z.enum(SETUP_HISTORY_PROVIDERS).nullable(),
     draft: draftSchema.optional().catch(undefined),
+    reviewOnly: z.boolean().optional(),
   }),
   z.object({
     ...targetShape,
@@ -79,10 +80,13 @@ const firstChatSchema: z.ZodType<FirstChat> = z.discriminatedUnion("action", [
       ),
       pages: z.partialRecord(pageSchema, z.boolean()),
       phone: phoneSchema.optional(),
-      weekly: z.object({ name: z.string(), instruction: z.string(), inbox: z.boolean() }).optional(),
+      weekly: z
+        .object({ name: z.string(), instruction: z.string(), focus: z.enum(ONBOARDING_FOCUSES).optional() })
+        .optional(),
     }),
     specialistIds: z.array(z.string()),
     reviewOnly: z.boolean().optional(),
+    after: z.string().optional(),
   }),
 ]);
 

@@ -483,7 +483,7 @@ html:active-view-transition-type(open)::view-transition-new(*) {
   overflow-y: auto;
 }
 
-.first-run-choice-rows + .first-run-existing-new {
+.first-run-choice-rows.first-run-existing-new {
   margin-top: var(--openbot-space-3);
 }
 

@@ -851,7 +851,7 @@
 @media (max-width: 780px) {
   .onboarding-screen.setup-meet {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: min(32vh, 70vw, max(0px, 100% - 500px)) minmax(0, 1fr);
+    grid-template-rows: min(32vh, 70vw, max(0px, 100% - 560px)) minmax(0, 1fr);
   }
   .setup-meet .setup-bar {
     margin-block: var(--openbot-space-3);
@@ -883,7 +883,7 @@
   }
 }
 
-@media (max-width: 780px) and (max-height: 620px) {
+@media (max-width: 780px) and (max-height: 660px) {
   .onboarding-screen.setup-meet {
     grid-template-rows: 0 minmax(0, 1fr);
   }

@@ -17,8 +17,19 @@ export type FirstChat = {
   agentId: string;
   threadId: string | null;
 } & (
-  | { action: "resume" | "resuming"; historyProvider: AgentProviderId | null; draft?: FirstRunDraft | undefined }
-  | { action: "start"; answers: FirstRunAnswers; specialistIds: string[]; reviewOnly?: boolean | undefined }
+  | {
+      action: "resume" | "resuming";
+      historyProvider: AgentProviderId | null;
+      draft?: FirstRunDraft | undefined;
+      reviewOnly?: boolean | undefined;
+    }
+  | {
+      action: "start";
+      answers: FirstRunAnswers;
+      specialistIds: string[];
+      reviewOnly?: boolean | undefined;
+      after?: string | undefined;
+    }
 );
 
 interface SetupRead {

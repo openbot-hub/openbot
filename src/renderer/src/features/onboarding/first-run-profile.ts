@@ -2,13 +2,15 @@ import { AGENT_PROVIDERS, agentProviderDescriptor } from "@openbot/contracts/age
 import type { AgentPromptQuestion, AgentProviderId } from "@openbot/contracts/ipc";
 import type { AppTranslate } from "@openbot/i18n";
 import type { FirstRunSpecialist } from "./first-run-specialists";
+import { typedGoalFocus } from "./first-run-typed-goal";
 import { weeklyFollowUp, weeklyTopics } from "./first-run-weekly";
 
 export const setupQuestions = ["plan", "work", "name", "experience"] as const;
 export type FirstRunPlan = AgentProviderId | "other" | "free";
 const PLAN_PROVIDERS = ["codex", "claude", "antigravity"] as const satisfies readonly AgentProviderId[];
 const TYPED_PROVIDERS = AGENT_PROVIDERS.filter((provider) => provider !== "opencode" && provider !== "acp");
-export type OnboardingFocus = "daily" | "email" | "research" | "writing" | "coding";
+export const ONBOARDING_FOCUSES = ["daily", "email", "research", "writing", "coding"] as const;
+export type OnboardingFocus = (typeof ONBOARDING_FOCUSES)[number];
 export const GOAL_IDS = ["week", "inbox", "shopping", "letter"] as const;
 export type GoalId = (typeof GOAL_IDS)[number];
 export type SetupOffer = "email" | "dictation";
@@ -40,6 +42,10 @@ export interface FirstRunDraft {
   applied: boolean;
 }
 
+export function isSetupStarted(draft: FirstRunDraft | undefined): draft is FirstRunDraft {
+  return draft !== undefined && draft.step !== "plan" && draft.step !== "connect";
+}
+
 export function pickLabel(options: readonly { label: string }[], pick: FirstRunPick | undefined): string {
   if (!pick) return "";
   return "text" in pick ? pick.text : (options[pick.index]?.label ?? "");
@@ -54,7 +60,7 @@ export interface FirstRunAnswers {
   specialists: FirstRunSpecialist[];
   pages: Partial<Record<FirstRunPage, boolean>>;
   phone?: PhonePlatform | undefined;
-  weekly?: { name: string; instruction: string; inbox: boolean } | undefined;
+  weekly?: { name: string; instruction: string; focus?: OnboardingFocus | undefined } | undefined;
 }
 
 const goalFocus = {
@@ -64,16 +70,8 @@ const goalFocus = {
   letter: "writing",
 } as const satisfies Record<GoalId, OnboardingFocus>;
 
-const typedFocus = [
-  ["daily", /\b(meals?|recipes?|trips?|travel|holidays?|shopping|errands?|everyday)\b/iu],
-  ["email", /\b(inbox|e-?mails?|repl(?:y|ies)|gmail)\b/iu],
-  ["research", /\b(research|compar(?:e|ing|ison)|search|sources|study)\b/iu],
-  ["writing", /\b(writ(?:e|ing)|edit(?:ing)?|drafts?|documents?|posts?|notes)\b/iu],
-  ["coding", /\b(cod(?:e|ing)|software|programming|bugs?|developers?|development)\b/iu],
-] as const satisfies readonly (readonly [OnboardingFocus, RegExp])[];
-
 export function goalFocuses(goals: readonly GoalId[], task: string): OnboardingFocus[] {
-  const typed = typedFocus.find(([, matches]) => matches.test(task))?.[0];
+  const typed = typedGoalFocus(task);
   return Array.from(new Set([...goals.map((goal) => goalFocus[goal]), ...(typed ? [typed] : [])]));
 }
 

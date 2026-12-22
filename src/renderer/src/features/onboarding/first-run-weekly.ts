@@ -16,9 +16,9 @@ export function weeklyTopics(t: AppTranslate, focus: OnboardingFocus) {
         question: t("onboarding.chat.research.weekly"),
         schedule: t("onboarding.chat.research.schedule"),
         topics: [
+          t("onboarding.chat.research.deals"),
+          t("onboarding.chat.research.products"),
           t("onboarding.chat.research.news"),
-          t("onboarding.chat.research.competitors"),
-          t("onboarding.chat.research.trends"),
         ],
         instruction: (topic: string) => t("onboarding.chat.research.instruction", { topic }),
       };
@@ -38,9 +38,9 @@ export function weeklyTopics(t: AppTranslate, focus: OnboardingFocus) {
         question: t("onboarding.chat.writing.weekly"),
         schedule: t("onboarding.chat.writing.schedule"),
         topics: [
-          t("onboarding.chat.writing.update"),
-          t("onboarding.chat.writing.newsletter"),
-          t("onboarding.chat.writing.meetings"),
+          t("onboarding.chat.writing.family"),
+          t("onboarding.chat.writing.post"),
+          t("onboarding.chat.writing.summary"),
         ],
         instruction: (topic: string) => t("onboarding.chat.writing.instruction", { topic }),
       };
@@ -81,7 +81,7 @@ export function weeklyFollowUp(t: AppTranslate, focuses: readonly OnboardingFocu
     find,
     task: (label: string) => {
       const { focus, instruction } = find(label) ?? { focus: first, ...weeklyTopics(t, first) };
-      return { instruction: instruction(label), inbox: focus === "email" };
+      return { instruction: instruction(label), focus };
     },
   };
 }
@@ -96,5 +96,5 @@ export function weeklySuggestion(
   const subject = customTask || topic;
   if (!subject) return;
   const name = subject.length <= INPUT_LIMITS.routineName ? subject : t("onboarding.chat.weekly.name");
-  return { name, ...(followUp ? followUp.task(topic) : { instruction: customTask, inbox: false }) };
+  return { name, ...(followUp ? followUp.task(topic) : { instruction: customTask }) };
 }

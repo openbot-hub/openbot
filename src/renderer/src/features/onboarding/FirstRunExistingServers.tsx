@@ -3,6 +3,7 @@ import { Button, ChevronRight, Spinner } from "@openbot/ui";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { ServerMark } from "@openbot/ui/features/servers/ServerRail";
 import { useText } from "@openbot/ui/text";
+import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import { ConsentNotice } from "./AnalyticsConsent";
 import type { OnboardingAvatarVariant } from "./onboarding-avatars";
@@ -13,6 +14,7 @@ export interface FirstRunExistingServersProps {
   servers: readonly FirstRunServer[];
   opening: string | null;
   disabled: boolean;
+  error: JSX.Element;
   onOpen: (server: FirstRunServer) => void;
   onStartNew: () => void;
   onOpenTerms: () => void;
@@ -59,6 +61,7 @@ export function FirstRunExistingServers(props: FirstRunExistingServersProps) {
           )}
         </For>
       </div>
+      {props.error}
       <div class="first-run-choice-rows first-run-existing-new">
         <Button
           type="button"

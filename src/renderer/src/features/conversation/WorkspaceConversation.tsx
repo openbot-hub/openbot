@@ -52,6 +52,7 @@ import { useCustomProviders } from "../custom-providers/custom-providers-context
 import { serverHasDashboardPages } from "../dashboard/dashboard-access";
 import { requestDashboardPage } from "../dashboard/dashboard-pages-store";
 import { dashboardPort } from "../dashboard/dashboard-port";
+import { isSetupStarted } from "../onboarding/first-run-profile";
 import { useSetup } from "../onboarding/onboarding-context";
 import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
 import { useServerActions } from "../servers/server-actions";
@@ -443,12 +444,19 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   createEffect(
     () => {
       const target = welcome();
-      return target && conversations[target.agentId]?.messages.some((message) => message.author === "you");
+      const after = target?.action === "start" ? target.after : undefined;
+      return (
+        target &&
+        conversations[target.agentId]?.messages.some(
+          (message) => message.author === "you" && (!after || !message.createdAt || message.createdAt > after),
+        )
+      );
     },
     (answered) => {
       if (!answered) return;
       const target = untrack(welcome);
-      if (target?.action === "start" && target.answers.weekly) {
+      const unfinished = target?.action === "start" ? target.answers.weekly : isSetupStarted(target?.draft);
+      if (target && unfinished) {
         if (!target.reviewOnly) setup.setFirstChat({ ...target, reviewOnly: true });
       } else setup.setFirstChat(undefined);
     },

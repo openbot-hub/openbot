@@ -21,7 +21,7 @@ import { useUsage } from "../usage/usage-context";
 import { FirstRunChat } from "./FirstRunChat";
 import { FirstRunFlow, type FirstRunFlowProps } from "./FirstRunFlow";
 import { createFirstRunAgents } from "./first-run-agents";
-import type { FirstRunAnswers, FirstRunDraft } from "./first-run-profile";
+import { type FirstRunAnswers, type FirstRunDraft, isSetupStarted } from "./first-run-profile";
 import { clearSetupDraft, readSetupDraft, saveFirstChat, saveSetupDraft } from "./first-run-storage";
 import { type FirstChat, useSetup } from "./onboarding-context";
 
@@ -36,6 +36,7 @@ interface WorkspaceFirstRunProps
     | "onStartNew"
     | "onNotifications"
     | "mobileConnect"
+    | "startedHere"
     | "draft"
     | "onDraft"
   > {
@@ -74,8 +75,9 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
   });
   const computerUse = () => props.platform === "darwin" && serverId === LOCAL_SERVER_ID;
   const initialName = () => props.initialName?.trim().slice(0, INPUT_LIMITS.agentName) ?? "";
-  const existingServers = () =>
-    serverId === LOCAL_SERVER_ID && setup.startingLocalFor() === props.accountId ? [] : (props.existingServers ?? []);
+  const startedHere = untrack(
+    () => isSetupStarted(draft) || (serverId === LOCAL_SERVER_ID && setup.startingLocalFor() === props.accountId),
+  );
 
   let testNotificationSent = false;
   function chooseNotifications(allowed: boolean) {
@@ -132,6 +134,7 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
           action: "start",
           answers: { ...answers, offer: answers.offer === "email" && !pinEmail ? undefined : answers.offer },
           specialistIds: result.specialistIds,
+          ...(resume?.reviewOnly ? { after: new Date().toISOString() } : {}),
         });
       }
     };
@@ -197,7 +200,7 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
       crmAvailable={crmAvailable()}
       routinesAvailable={routinesAvailable()}
       saveStatus={saveStatus()}
-      existingServers={existingServers()}
+      startedHere={startedHere}
       computerUse={computerUse()}
       onStartNew={startNew}
       onNotifications={chooseNotifications}

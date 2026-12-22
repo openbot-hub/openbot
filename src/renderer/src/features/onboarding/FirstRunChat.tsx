@@ -15,7 +15,6 @@ import {
   Button,
   CalendarClock,
   CalendarDays,
-  ChartNoAxesColumnIncreasing,
   Check,
   Clock3,
   ErrorReference,
@@ -30,7 +29,6 @@ import {
   ListChecks,
   Mail,
   MessageCircle,
-  MessagesSquare,
   Mic,
   MousePointer2,
   Pencil,
@@ -38,9 +36,12 @@ import {
   Progress,
   Reply,
   Search,
+  Send,
   Sparkles,
   Spinner,
+  Store,
   Sun,
+  Tag,
   UsersRound,
 } from "@openbot/ui";
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
@@ -50,7 +51,17 @@ import type { MobileConnectActions } from "@openbot/ui/features/settings/stores/
 import { useText } from "@openbot/ui/text";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, createStore, deep, onCleanup, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  deep,
+  onCleanup,
+  onSettled,
+  Show,
+  untrack,
+} from "solid-js";
 import { ComputerUseSetup } from "../computer-use/ComputerUseSetup";
 import { createFirstRunPhone, FirstRunPhone } from "./FirstRunPhone";
 import { FirstRunProgress } from "./FirstRunProgress";
@@ -68,6 +79,7 @@ import {
   firstRunQuestions,
   goalFocuses,
   goalLabels,
+  isSetupStarted,
   type PickStep,
   pickLabel,
   type SetupOffer,
@@ -87,7 +99,7 @@ export interface FirstRunChatPlan {
   actions?: () => JSX.Element;
   downloading: boolean;
   progress: number | null;
-  onChoose: (choice: FirstRunPlan) => void;
+  onChoose: (choice: FirstRunPlan, continued: boolean) => void;
 }
 
 const TYPING_MS = 360;
@@ -122,9 +134,7 @@ interface ChatState extends FirstRunDraft {
 type SavedPlace = Pick<FirstRunDraft, "step" | "detail">;
 
 function savedPlace(draft: FirstRunDraft | undefined): SavedPlace | undefined {
-  return draft && draft.step !== "plan" && draft.step !== "connect"
-    ? { step: draft.step, detail: draft.detail }
-    : undefined;
+  return isSetupStarted(draft) ? { step: draft.step, detail: draft.detail } : undefined;
 }
 
 function continuedPlace(place: SavedPlace | undefined, shown: { computer: boolean; notify: boolean }): SavedPlace {
@@ -364,11 +374,11 @@ export function FirstRunChat(props: FirstRunChatProps) {
         case "email":
           return index === 0 ? <Inbox /> : index === 1 ? <Reply /> : <CalendarDays />;
         case "writing":
-          return index === 0 ? <FileText /> : index === 1 ? <Mail /> : <MessagesSquare />;
+          return index === 0 ? <UsersRound /> : index === 1 ? <Send /> : <FileText />;
         case "coding":
           return index === 0 ? <GitCommitHorizontal /> : index === 1 ? <GitPullRequest /> : <Bug />;
         case "research":
-          return index === 0 ? <Globe2 /> : index === 1 ? <UsersRound /> : <ChartNoAxesColumnIncreasing />;
+          return index === 0 ? <Tag /> : index === 1 ? <Store /> : <Globe2 />;
       }
     }
     if (state.step === "notify") return interview().notifyAllowed(label) ? <Bell /> : <BellOff />;
@@ -416,7 +426,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
         if (wantsSchedule() && state.task) return t("onboarding.chat.weekly.reply");
         return chosenPages().length ? t("onboarding.chat.tools.reply") : t("onboarding.chat.tools.later");
       case "topic":
-        return weekly() ? t("onboarding.chat.weekly.reply") : t("onboarding.chat.tools.reply");
+        return weekly() ? t("onboarding.chat.weekly.reply") : t("onboarding.chat.weekly.later");
       case "notify":
         return interview().notifyAllowed(pick("notify"))
           ? t("onboarding.chat.notify.sent")
@@ -605,7 +615,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
     });
   }
 
-  function choosePlan(value: string) {
+  function choosePlan(value: string, continued = false) {
     const plan = props.plan;
     if (!plan || busy()) return;
     const choice = interview().planChoice(value);
@@ -617,8 +627,14 @@ export function FirstRunChat(props: FirstRunChatProps) {
       advance(draft, place.step);
       draft.detail = place.detail;
     });
-    plan.onChoose(choice);
+    plan.onChoose(choice, continued);
   }
+
+  onSettled(() => {
+    if (!props.plan || !continueAt) return;
+    const chosen = pick("plan");
+    if (chosen) choosePlan(chosen, true);
+  });
 
   function selection(step: PickStep, value: string): FirstRunPick {
     const index = interview()[step]?.[0]?.options?.findIndex((option) => option.label === value) ?? -1;

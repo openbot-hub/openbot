@@ -13,7 +13,7 @@ import { QuestionPromptBubble } from "./conversation-cards";
 import { useConversationViewScope } from "./conversation-scope";
 
 const GREETING_WAIT_MS = 8_000;
-const GOAL_ACTIONS = 5;
+const MAX_ACTIONS = 4;
 
 type FirstChatChoice = { label: string; description?: string } & (
   | { draft: string }
@@ -40,7 +40,7 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
   const usage = useUsage();
   const pages = useWindowPage();
   const view = useConversationViewScope();
-  const reviewOnly = () => props.target.action === "start" && props.target.reviewOnly === true;
+  const reviewOnly = () => props.target.reviewOnly === true;
   const [greetingLate, setGreetingLate] = createSignal(false);
   onSettled(() => {
     const timer = setTimeout(() => setGreetingLate(true), GREETING_WAIT_MS);
@@ -62,13 +62,23 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
   const choices = createMemo((): FirstChatChoice[] => {
     const target = props.target;
     if (target.action !== "start") {
+      const resume: FirstChatChoice = {
+        label: t("onboarding.chat.resume"),
+        run: () => setup.setFirstChat({ ...target, action: "resuming" }),
+      };
+      if (target.reviewOnly) return [resume];
+      const answered = target.draft;
+      const tasks = [
+        ...(answered?.task ? [draft(answered.task)] : []),
+        ...firstRunGoals(t)
+          .filter(({ id }) => answered?.goals.includes(id))
+          .map(({ starter }) => draft(starter)),
+      ].slice(0, MAX_ACTIONS - 2);
       return [
+        ...tasks,
         draft(t("onboarding.chat.tour")),
-        draft(t("onboarding.chat.day")),
-        {
-          label: t("onboarding.chat.resume"),
-          run: () => setup.setFirstChat({ ...target, action: "resuming" }),
-        },
+        ...(tasks.length ? [] : [draft(t("onboarding.chat.day"))]),
+        resume,
       ];
     }
 
@@ -135,7 +145,7 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
     const starter = goal ? draft(goal.starter) : draft(t("onboarding.chat.planTask"), task);
     const example = goal ? draft(goal.example) : draft(t("onboarding.chat.followUp"), task);
     const showExample = !task && experience === "new";
-    const tryOnce = weekly && !task && !weekly.inbox;
+    const tryOnce = weekly && !task && weekly.focus !== "email";
     if (tryOnce) priority.push({ label: t("onboarding.chat.weekly.once"), draft: weekly.instruction });
     else if (!several && (!weekly || !task)) options.push(showExample ? example : starter);
     if (pinned.library && view.agentReady()) {
@@ -167,11 +177,13 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
     )
       priority.unshift(draft(task));
     const actions = [...inbox, ...review, ...priority];
-    if (several) {
-      const goals = chosen.filter(({ focus }) => focus !== "email" || !inbox.length).map((item) => draft(item.starter));
-      actions.push(...goals.slice(0, Math.max(1, GOAL_ACTIONS - actions.length)));
-    }
-    actions.push(...specialists);
+    const covered = [...(inbox.length ? ["email"] : []), ...(tryOnce && weekly.focus ? [weekly.focus] : [])];
+    const [firstGoal, ...otherGoals] = several
+      ? chosen.filter(({ focus }) => !covered.includes(focus)).map((item) => draft(item.starter))
+      : [];
+    const [firstSpecialist, ...otherSpecialists] = specialists;
+    const next = [firstGoal, firstSpecialist, ...otherGoals, ...otherSpecialists].filter((item) => item !== undefined);
+    actions.push(...next.slice(0, Math.max(0, MAX_ACTIONS - actions.length)));
     if (actions.length < 3) actions.push(...options.slice(0, 3 - actions.length));
     if (install) actions.push(install);
     return actions;
@@ -182,7 +194,8 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
   });
 
   function title() {
-    if (reviewOnly()) return t("onboarding.chat.weekly.pending");
+    if (reviewOnly())
+      return props.target.action === "start" ? t("onboarding.chat.weekly.pending") : t("onboarding.chat.unfinished");
     const name = props.target.action === "start" ? props.target.answers.name : props.target.draft?.name.trim();
     return name ? t("onboarding.chat.nextNamed", { name }) : t("onboarding.chat.first");
   }

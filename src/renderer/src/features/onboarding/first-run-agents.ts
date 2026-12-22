@@ -26,6 +26,8 @@ import { isSuggestedSpecialist } from "./first-run-specialists";
 import { FREE_PROVIDER } from "./onboarding-provider-rows";
 
 export const GUIDE_NAME = "OpenBot";
+const MODEL_LIST_WAIT_MS = 30_000;
+const MODEL_LIST_POLL_MS = 500;
 const GUIDE_SEED = avatarSeedForFace("openbot", { shape: "carre", expression: "neutre" }, "plush");
 
 const GUIDE_ROLE = "You are OpenBot, the user's main agent.";
@@ -108,17 +110,30 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
     return item.setupGuide || isSuggestedSpecialist(item.name, item.avatarSeed);
   }
 
+  async function listedModels(provider: AgentProviderId) {
+    const deadline = Date.now() + MODEL_LIST_WAIT_MS;
+    for (;;) {
+      const listed = (await api.listModels(serverId)).filter(
+        (option) => option.provider === provider && option.listing !== "kept",
+      );
+      if (listed.length || !current() || Date.now() >= deadline) return listed;
+      await new Promise((resolve) => setTimeout(resolve, MODEL_LIST_POLL_MS));
+    }
+  }
+
   async function availableModel(provider: AgentProviderId) {
-    const listed = (await api.listModels(serverId)).filter(
-      (option) => option.provider === provider && option.listing !== "kept",
-    );
+    const listed = await listedModels(provider);
     const free = provider === FREE_PROVIDER;
     const preferred = free ? OPENCODE_RECOMMENDED_FREE_MODELS : [defaultProviderModel(provider)];
     const model =
       preferred.find((id) => listed.some((option) => option.id === id)) ??
       listed.find((option) => !free || isFreeOpencodeModel(option.id, option.name))?.id;
     if (!model)
-      throw new Error(t("onboarding.error.connect", { provider: agentProviderDescriptor(provider).displayName }));
+      throw new Error(
+        free
+          ? t("onboarding.error.free")
+          : t("onboarding.error.connect", { provider: agentProviderDescriptor(provider).displayName }),
+      );
     return model;
   }
 
@@ -131,7 +146,7 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
 
   function weeklyStart(answers: FirstRunAnswers | undefined) {
     if (!answers?.weekly) return;
-    return t(answers.weekly.inbox ? "onboarding.chat.email.ready" : "onboarding.chat.weekly.ready");
+    return t(answers.weekly.focus === "email" ? "onboarding.chat.email.ready" : "onboarding.chat.weekly.ready");
   }
 
   function goalStart(answers: FirstRunAnswers | undefined) {

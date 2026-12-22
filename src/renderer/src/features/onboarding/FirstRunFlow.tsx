@@ -1,5 +1,4 @@
 import type { AppLogoVariant } from "@openbot/brand";
-import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import {
   type AgentModelId,
   type AgentProviderId,
@@ -52,6 +51,7 @@ export interface FirstRunFlowProps extends SetupProviderProps {
   onProviderStepShown?: () => void;
   logoVariant?: AppLogoVariant;
   existingServers?: readonly FirstRunServer[];
+  startedHere?: boolean;
   onOpenServer?: (serverId: string, provider: AgentProviderId) => Promise<boolean>;
   onStartNew?: () => Promise<void>;
   onNotifications?: (allowed: boolean) => void;
@@ -93,6 +93,8 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
   const [changingLanguage, setChangingLanguage] = createSignal(false);
   let answers: FirstRunAnswers | undefined;
   let planBeforeSkip: PlanBeforeSkip | undefined;
+  let draft = untrack(() => props.draft);
+  const latestDraft = () => draft;
   const [skipFailure, setSkipFailure] = createSignal<{ message: string; reference: string | null }>();
   const [state, setState] = createStore<FirstRunState>({
     chatStep: "plan",
@@ -104,7 +106,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     skipped: false,
     analytics: false,
     analyticsTouched: false,
-    startNew: false,
+    startNew: untrack(() => props.startedHere === true),
     openingServer: null,
   });
   void onboardingPort()
@@ -221,8 +223,8 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     untrack(() => trackStep("viewed"));
   });
 
-  function chooseFree(fromPlan: boolean): void {
-    trackStep(fromPlan ? "skipped" : "next", "free");
+  function chooseFree(fromPlan: boolean, continued = false): void {
+    if (!continued) trackStep(fromPlan ? "skipped" : "next", "free");
     providers.chooseProvider(FREE_PROVIDER);
     setState((current) => {
       current.started = true;
@@ -232,22 +234,22 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     retryFree();
   }
 
-  function choosePlan(choice: FirstRunPlan): void {
-    props.onAnalyticsChoice(state.analytics, state.analyticsTouched);
+  function choosePlan(choice: FirstRunPlan, continued: boolean): void {
+    if (!continued) props.onAnalyticsChoice(state.analytics, state.analyticsTouched);
     clearErrors();
     planBeforeSkip = undefined;
     if (choice === "free") {
-      chooseFree(state.path === "plan");
+      chooseFree(state.path === "plan", continued);
       return;
     }
-    trackStep("next", "plan");
+    if (!continued) trackStep("next", "plan");
     setState((current) => {
       current.started = true;
       current.path = "plan";
       current.skipped = false;
     });
     const named = choice !== "other" && option(choice) ? choice : null;
-    autoSignIn = named;
+    autoSignIn = continued ? null : named;
     setState((current) => {
       current.picked = named;
     });
@@ -416,13 +418,27 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     });
   }
 
+  function leaveChat(): void {
+    if (!props.existingServers?.length) {
+      setChangingLanguage(true);
+      return;
+    }
+    clearErrors();
+    void firstRunTransition("step", () => {
+      setState((current) => {
+        current.startNew = false;
+        current.started = false;
+        current.path = null;
+        current.picked = null;
+      });
+    });
+  }
+
   async function finish(): Promise<void> {
     const provider = providers.selectedProvider();
     if (!provider || !providers.selectedProviderConnected() || state.saving) return;
     if (state.path === "free" && (provider !== FREE_PROVIDER || providers.customSelected())) {
-      providers.setError(
-        t("onboarding.error.connect", { provider: agentProviderDescriptor(FREE_PROVIDER).displayName }),
-      );
+      providers.setError(t("onboarding.error.free"));
       setState((current) => {
         current.finishWhenReady = false;
       });
@@ -530,6 +546,15 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
   const chatHidden = () => changingLanguage() || launchShown();
   const screenShown = () => !changingLanguage() && (existingShown() || launchShown());
 
+  const existingError = () => (
+    <Show when={providers.error()}>
+      <p class="onboarding-error" role="alert">
+        {providers.error()}
+        <ErrorReference reference={providers.errorReference()} />
+      </p>
+    </Show>
+  );
+
   const fullCard = () => (
     <div class="setup-connect-card" tabindex="-1">
       <SetupProviderPicker
@@ -575,14 +600,17 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
           error={setupError()}
           reference={setupReference()}
           onClearError={clearErrors}
-          draft={props.draft}
-          onDraft={props.onDraft}
+          draft={latestDraft()}
+          onDraft={(next) => {
+            draft = next;
+            props.onDraft?.(next);
+          }}
           onStep={(step) =>
             setState((current) => {
               current.chatStep = step;
             })
           }
-          onBack={() => setChangingLanguage(true)}
+          onBack={leaveChat}
           onFinish={finishChat}
           plan={{
             get connected() {
@@ -673,6 +701,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
                       servers={props.existingServers ?? []}
                       opening={state.openingServer}
                       disabled={busy()}
+                      error={existingError()}
                       onOpen={(server) => void openServer(server)}
                       onStartNew={() => void startNew()}
                       onOpenTerms={openTerms}
@@ -681,13 +710,6 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
                   </section>
                 </Show>
               </div>
-
-              <Show when={providers.error()}>
-                <p class="onboarding-error" role="alert">
-                  {providers.error()}
-                  <ErrorReference reference={providers.errorReference()} />
-                </p>
-              </Show>
             </div>
           </Show>
         </main>
