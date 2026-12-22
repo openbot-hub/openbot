@@ -111,8 +111,8 @@ history import reads and the end that released clients show. When only text foll
 empty line between them, so chat apps, teammates, workflows and routines get the full text, and the history import
 finds that reply by the same separator. A follow-up that is only `NO_REPLY` is left out of that reply, because this
 token on the last line would keep a chat app from posting the answer. An ended reply that is only a silent marker
-(`NO_REPLY`, `[SILENT]` or `[[no-update]]`) stays in the steps. A blocking Stop hook (`Stop hook feedback:`) still
-makes a normal progress message, because Claude writes the reply again.
+(`NO_REPLY`, `[SILENT]` or `[[no-update]]`) stays in the steps, with the id `<turn>:narration:<n>:silent`. A blocking
+Stop hook (`Stop hook feedback:`) still makes a normal progress message, because Claude writes the reply again.
 
 "Use my Claude Code setup" (`settingSources` in `claude-client.ts`) is off by default, also after an
 upgrade. The user's agents, skills and plugins make each request of each agent larger, and a user

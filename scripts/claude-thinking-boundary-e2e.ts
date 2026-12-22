@@ -234,6 +234,14 @@ const turn = (message) => {
     result(message, ANSWER);
     return;
   }
+  if (text.includes("SILENT-THEN-NOTE-TOOL-ANSWER")) {
+    streamReply(message, [{ type: "text", text: "[SILENT]" }]);
+    streamReply(message, [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: SECOND_NOTE }, { type: "tool_use", id: "toolu_silent", name: "Bash", input: { command: "true" } }], "tool_use");
+    toolResult(message, "toolu_silent");
+    streamReply(message, [{ type: "text", text: TOOL_ANSWER }]);
+    result(message, TOOL_ANSWER);
+    return;
+  }
   if (text.includes("REPORT-THEN-TOOL-FOLLOW-UP")) {
     streamReply(message, [{ type: "text", text: REPORT }]);
     streamReply(message, [{ type: "tool_use", id: "toolu_follow_up", name: "Bash", input: { command: "true" } }], "tool_use");
@@ -677,6 +685,17 @@ try {
     expect(`an ended ${silent}, then a follow-up (${name})`, await runCase(name), FOLLOW_UP, [
       { text: silent, progress: false },
     ]);
+  expect(
+    "an ended [SILENT], then an empty thinking block, a note, a tool step and the answer",
+    await runCase("SILENT-THEN-NOTE-TOOL-ANSWER"),
+    TOOL_ANSWER,
+    [
+      { text: "[SILENT]", progress: false },
+      { text: SECOND_NOTE, progress: true },
+    ],
+    [],
+    [SECOND_NOTE],
+  );
   expect(
     "an ended answer, a message with only NO_REPLY, then an empty thinking block and a follow-up",
     await runCase("QUIET-MIDDLE-THEN-FOLLOW-UP"),

@@ -4403,7 +4403,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const id =
       holdsEndedReply && !hiddenReply
         ? claudeEndedReplyItemId(turn.id, turn.narrationCount)
-        : `${turn.id}:narration:${turn.narrationCount}${hiddenReply ? ":aside" : idSuffix}`;
+        : `${turn.id}:narration:${turn.narrationCount}${hiddenReply ? ":silent" : idSuffix}`;
     const shownText = finalReplyText(turn);
     turn.replyEnded = false;
     turn.joinedReply = null;
