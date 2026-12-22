@@ -21,6 +21,7 @@ import {
 } from "@openbot/ui/features/conversation/AgentSteps";
 import { AttachmentCards } from "@openbot/ui/features/conversation/AttachmentCards";
 import { agentActivityExitDelay, agentActivityExitDuration } from "@openbot/ui/features/conversation/activity-timing";
+import { agentFileActions } from "@openbot/ui/features/conversation/agent-file-actions";
 import { UsageLimitAskCard } from "@openbot/ui/features/conversation/BackupModels";
 import { branchPointIds } from "@openbot/ui/features/conversation/branch-points";
 import { ChatActionMarker } from "@openbot/ui/features/conversation/ChatActionMarker";
@@ -204,6 +205,7 @@ export function ConversationTimeline() {
     changeMarkerActions,
     openAgentSettingRow,
     openSharedFile,
+    openThreadFile,
     openWorkspaceFile,
     openQuote,
     openTaggedReference,
@@ -265,6 +267,7 @@ export function ConversationTimeline() {
       return block?.state.status === "pending" ? undefined : block;
     };
     const open = (url: string) => void openExternalMessageUrl(url);
+    const files = () => agentFileActions(openThreadFile, channel ? message()?.senderAgentId : props.agent?.id);
     return (
       <Show when={complete() || question.resolution}>
         <article class="question-prompt-history-entry" data-chat-search-message={message()?.id}>
@@ -275,6 +278,8 @@ export function ConversationTimeline() {
                 {(value) => (
                   <QuestionPromptBubble
                     onOpenLink={open}
+                    onOpenSharedFile={files().onOpenSharedFile}
+                    onOpenWorkspaceFile={files().onOpenWorkspaceFile}
                     resolution={value}
                     questions={question.questions}
                     onSubmit={async () => false}
@@ -286,6 +291,8 @@ export function ConversationTimeline() {
             {(saved) => (
               <UiBlockPrompt
                 onOpenLink={open}
+                onOpenSharedFile={files().onOpenSharedFile}
+                onOpenWorkspaceFile={files().onOpenWorkspaceFile}
                 agents={props.agents}
                 block={saved()}
                 onSelectAgent={props.onSelectAgent}

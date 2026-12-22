@@ -43,7 +43,6 @@ type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter">
   streaming?: boolean;
   imagesAsLinks?: boolean | undefined;
   onOpenImage?: ((image: HTMLImageElement) => void) | undefined;
-  excerpt?: boolean | undefined;
   document?: boolean | undefined;
   onAction?: ((action: string, label: string) => void) | undefined;
   actionState?: ((action: string) => MarkdownActionState | undefined) | undefined;

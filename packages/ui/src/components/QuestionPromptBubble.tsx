@@ -31,6 +31,8 @@ export interface QuestionPromptBubbleProps {
   onSubmit: (answers: Record<string, string[]>) => Promise<boolean>;
   onResolutionPresented?: () => void;
   onOpenLink: (url: string) => void;
+  onOpenSharedFile?: ((path: string, asWritten?: string) => void) | undefined;
+  onOpenWorkspaceFile?: ((path: string, asWritten?: string) => void) | undefined;
   registerComposerAnswer?: ((answer: QuestionPromptComposerAnswer) => () => void) | undefined;
   drafts?: Record<string, string> | undefined;
   onDraftsChange?: ((drafts: Record<string, string> | undefined) => void) | undefined;
@@ -87,9 +89,21 @@ function summaryResolution(questions: AgentPromptQuestion[], answers: Record<str
   };
 }
 
-function QuestionText(props: { question: string; onOpenLink: (url: string) => void }) {
+interface QuestionTextProps {
+  question: string;
+  actions: Pick<QuestionPromptBubbleProps, "onOpenLink" | "onOpenSharedFile" | "onOpenWorkspaceFile">;
+}
+
+function QuestionText(props: QuestionTextProps) {
   return (
-    <MarkdownInlineText body={props.question} agents={[]} onSelectAgent={() => {}} onOpenLink={props.onOpenLink} />
+    <MarkdownInlineText
+      body={props.question}
+      agents={[]}
+      onSelectAgent={() => {}}
+      onOpenLink={props.actions.onOpenLink}
+      onOpenSharedFile={props.actions.onOpenSharedFile}
+      onOpenWorkspaceFile={props.actions.onOpenWorkspaceFile}
+    />
   );
 }
 
@@ -97,10 +111,17 @@ function isBlockQuestion(question: string): boolean {
   return question.trim().includes("\n");
 }
 
-function QuestionBody(props: { question: string; onOpenLink: (url: string) => void }) {
+function QuestionBody(props: QuestionTextProps) {
   return (
     <div class="question-prompt-body">
-      <MarkdownMessageText body={props.question} agents={[]} onSelectAgent={() => {}} onOpenLink={props.onOpenLink} />
+      <MarkdownMessageText
+        body={props.question}
+        agents={[]}
+        onSelectAgent={() => {}}
+        onOpenLink={props.actions.onOpenLink}
+        onOpenSharedFile={props.actions.onOpenSharedFile}
+        onOpenWorkspaceFile={props.actions.onOpenWorkspaceFile}
+      />
     </div>
   );
 }
@@ -423,10 +444,10 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
         <header class="question-prompt-header">
           <Show
             when={!isBlockQuestion(question().question)}
-            fallback={<QuestionBody question={question().question} onOpenLink={props.onOpenLink} />}
+            fallback={<QuestionBody question={question().question} actions={props} />}
           >
             <Questionnaire.Title class="question-prompt-title">
-              <QuestionText question={question().question} onOpenLink={props.onOpenLink} />
+              <QuestionText question={question().question} actions={props} />
             </Questionnaire.Title>
           </Show>
           <Show when={detail(question())}>
@@ -555,10 +576,10 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
               <section class="question-prompt-section" aria-label={markdownPlainText(question.question)}>
                 <Show
                   when={!isBlockQuestion(question.question)}
-                  fallback={<QuestionBody question={question.question} onOpenLink={props.onOpenLink} />}
+                  fallback={<QuestionBody question={question.question} actions={props} />}
                 >
                   <h2 class="question-prompt-title">
-                    <QuestionText question={question.question} onOpenLink={props.onOpenLink} />
+                    <QuestionText question={question.question} actions={props} />
                   </h2>
                 </Show>
                 <Show when={resolution()?.status === "answered"} fallback={<ClosedOptions question={question} />}>

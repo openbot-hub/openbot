@@ -3,6 +3,7 @@ import type { AppTextKey } from "@openbot/i18n";
 import { classifyFailure } from "@openbot/telemetry";
 import { Input } from "@openbot/ui";
 import type { AgentMessage } from "@openbot/ui/data";
+import type { OpenAgentFile } from "@openbot/ui/features/conversation/agent-file-actions";
 import { ChatSearch } from "@openbot/ui/features/conversation/ChatSearch";
 import { contextUsageView } from "@openbot/ui/features/conversation/ContextUsage";
 import { AgentThreadView } from "@openbot/ui/features/conversation/threads/AgentThreadView";
@@ -104,6 +105,8 @@ export function ConversationThread() {
     },
   });
   const fromThread = (open: () => void) => openFileFromThread(props.threads?.open?.id, open);
+  const openFile: OpenAgentFile = (kind, agentId, path, asWritten) =>
+    fromThread(() => openThreadFile(kind, agentId, path, asWritten));
   const takeoverShown = () => props.browserTakeover !== undefined || browserTakeoverResolution() !== null;
   const locationAsked = () => browserTabs().some((tab) => tab.permissionRequest !== undefined);
   const hasAttention = createMemo(() => takeoverShown() || locationAsked() || props.prompt !== undefined);
@@ -252,12 +255,15 @@ export function ConversationThread() {
     agents: () => props.agents,
     onSelectAgent: (agentId) => props.onSelectAgent(agentId),
     onOpenLink: (url) => void openExternalMessageUrl(url, { fromThread: true }),
+    onOpenFile: openFile,
+    fileAgentId: () => props.agent?.id,
   });
   const attention = () => {
     if (!hasAttention()) return undefined;
     return (
       <>
         <ConversationQuestionPrompt
+          onOpenFile={openFile}
           onAnswer={(answers, options) =>
             props.onAnswerPrompt(answers, options ?? failureToast("uiBlock.error.answerFailed"))
           }
@@ -347,9 +353,7 @@ export function ConversationThread() {
             }}
             onStop={() => current().threads.onStop()}
             onOpenLink={(url) => void openExternalMessageUrl(url, { fromThread: true })}
-            onOpenFile={(kind, agentId, path, asWritten) =>
-              fromThread(() => openThreadFile(kind, agentId, path, asWritten))
-            }
+            onOpenFile={openFile}
             onSelectAgent={props.onSelectAgent}
             changeMarkerActions={changeMarkerActions}
             onPreview={(attachment) => fromThread(() => void previewAttachment(attachment))}

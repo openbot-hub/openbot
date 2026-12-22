@@ -104,6 +104,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { agentFileActions, type OpenAgentFile } from "../agent-file-actions";
 import { ChatRunDock, createChatRunDock } from "../ChatRunDock";
 import { createComposerRowsResize } from "../createComposerRowsResize";
 import { type AgentThreadBranchSource, BranchDivider } from "./BranchDivider";
@@ -254,9 +255,7 @@ export interface AgentThreadViewProps {
   onSend: (text: string) => Promise<boolean>;
   onStop: () => void;
   onOpenLink: (url: string) => void;
-  onOpenFile?:
-    | ((kind: "shared" | "workspace", agentId: string | undefined, path: string, asWritten?: string) => void)
-    | undefined;
+  onOpenFile?: OpenAgentFile | undefined;
   onSelectAgent?: ((agentId: string, tabId?: string) => void) | undefined;
   changeMarkerActions?: ChangeMarkerActions | undefined;
   onPreview: (attachment: AttachmentSummary) => void;
@@ -710,16 +709,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const marker = message.actionMarker;
     return marker && MARKER_ROW_KINDS.has(marker.kind) ? marker : undefined;
   };
-  const sharedFileOpener = (agentId: string | undefined) => {
-    const open = props.onOpenFile;
-    return open ? (path: string, asWritten?: string) => open("shared", agentId, path, asWritten) : undefined;
-  };
-  const workspaceFileOpener = (agentId: string | undefined) => {
-    const open = props.onOpenFile;
-    return open && agentId
-      ? (path: string, asWritten?: string) => open("workspace", agentId, path, asWritten)
-      : undefined;
-  };
+  const filesOf = (agentId: string | undefined) => agentFileActions(props.onOpenFile, agentId);
   const agentMessageText = (messageId: string) => {
     const message = () => props.messages.find((candidate) => candidate.exchange?.messageId === messageId);
     return (
@@ -748,8 +738,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             onOpenLink={props.onOpenLink}
             onPreview={props.onPreview}
             onAttachmentAction={props.onAttachmentAction}
-            onOpenSharedFile={sharedFileOpener(current().exchange?.senderAgentId)}
-            onOpenWorkspaceFile={workspaceFileOpener(current().exchange?.senderAgentId)}
+            onOpenSharedFile={filesOf(current().exchange?.senderAgentId).onOpenSharedFile}
+            onOpenWorkspaceFile={filesOf(current().exchange?.senderAgentId).onOpenWorkspaceFile}
             macWindowControls={props.macWindowControls}
             remoteContent={props.remoteContent}
           />
@@ -1182,8 +1172,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           onOpenLink={props.onOpenLink}
                           onPreview={props.onPreview}
                           onAttachmentAction={props.onAttachmentAction}
-                          onOpenSharedFile={sharedFileOpener(props.agent.id)}
-                          onOpenWorkspaceFile={workspaceFileOpener(props.agent.id)}
+                          onOpenSharedFile={filesOf(props.agent.id).onOpenSharedFile}
+                          onOpenWorkspaceFile={filesOf(props.agent.id).onOpenWorkspaceFile}
                           mediaSource={props.mediaSource}
                           imageCopies={props.imageCopies}
                           downloads={props.downloads}

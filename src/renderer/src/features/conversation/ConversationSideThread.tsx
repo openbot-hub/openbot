@@ -3,6 +3,7 @@ import type { AppTextKey } from "@openbot/i18n";
 import { classifyFailure } from "@openbot/telemetry";
 import { Input } from "@openbot/ui";
 import type { AgentMessage } from "@openbot/ui/data";
+import type { OpenAgentFile } from "@openbot/ui/features/conversation/agent-file-actions";
 import { contextUsageView } from "@openbot/ui/features/conversation/ContextUsage";
 import { AgentThreadView } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import type { AgentThreadBranchSource } from "@openbot/ui/features/conversation/threads/BranchDivider";
@@ -123,6 +124,8 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     },
   );
   const fromThread = (open: () => void) => openFileFromThread(props.threadId, open);
+  const openFile: OpenAgentFile = (kind, agentId, path, asWritten) =>
+    fromThread(() => openThreadFile(kind, agentId, path, asWritten));
   const draftKey = () => threadComposer.sideDraftKey(props.threadId);
   const shownAt = untrack(besideFocusRequest);
   const focusRequest = () => {
@@ -192,6 +195,8 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     agents: () => view.agents,
     onSelectAgent: (agentId) => view.onSelectAgent(agentId),
     onOpenLink: (url) => void openExternalMessageUrl(url, { fromThread: true }),
+    onOpenFile: openFile,
+    fileAgentId: () => view.agent?.id,
   });
   const branch = () => {
     if (!view.threads?.onBranch) return undefined;
@@ -294,9 +299,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             onSend={(text) => sendSide(current().thread, text)}
             onStop={() => current().thread.onStop()}
             onOpenLink={(url) => void openExternalMessageUrl(url, { fromThread: true })}
-            onOpenFile={(kind, agentId, path, asWritten) =>
-              fromThread(() => openThreadFile(kind, agentId, path, asWritten))
-            }
+            onOpenFile={openFile}
             onSelectAgent={view.onSelectAgent}
             onOpenWaitingAgent={openWaitingAgent}
             changeMarkerActions={changeMarkerActions}
