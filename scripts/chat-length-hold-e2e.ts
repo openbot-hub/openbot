@@ -251,6 +251,32 @@ async function checkChat(page: Page, style: "classic" | "natural"): Promise<void
   );
 }
 
+async function checkPages(page: Page): Promise<void> {
+  await openStory(page, CHAT);
+  const slot = page.locator(".agent-activity-slot");
+  const show = async (loaded: typeof history, turn: string, frame: Frame) => {
+    const added = chatMessages(turn, frame).slice(history.length);
+    await updateStoryArgs(page, CHAT, {
+      activeTurnId: turn,
+      responseStyle: "classic",
+      messages: [...loaded, ...added],
+      unreadCount: 0,
+    });
+    if (frame.answer === null) await slot.getByText(`Reading part ${frame.steps}`, { exact: true }).first().waitFor();
+    else await slot.locator(".agent-activity-steps").waitFor({ state: "detached" });
+    await page.waitForTimeout(FRAME_WAIT_MS);
+  };
+  await show(history, "page", working(12));
+  await scrollToLatest(page);
+  await page.waitForTimeout(FRAME_WAIT_MS);
+  await record(page, "ask");
+  await show(history.slice(-9), "page", working(13));
+  const samples = await recorded(page);
+  check("A shorter page of messages leaves no empty room", last(samples).room === 0 && last(samples).below <= 1, {
+    after: last(samples),
+  });
+}
+
 async function checkThread(page: Page): Promise<void> {
   await openStory(page, THREAD);
   const set = (frame: Frame) =>
@@ -290,11 +316,21 @@ async function checkThread(page: Page): Promise<void> {
 const browser = await chromium.launch({ channel: "chrome", args: ["--disable-smooth-scrolling"] });
 try {
   const size = { viewport: { width: 1100, height: 820 } };
-  const pages = await Promise.all([browser.newPage(size), browser.newPage(size), browser.newPage(size)]);
+  const pages = await Promise.all([
+    browser.newPage(size),
+    browser.newPage(size),
+    browser.newPage(size),
+    browser.newPage(size),
+  ]);
   for (const page of pages) page.setDefaultTimeout(120_000);
-  const [classic, natural, thread] = pages;
-  await Promise.all([checkChat(classic, "classic"), checkChat(natural, "natural"), checkThread(thread)]);
-  report.passed = report.checks.length === 7 && report.checks.every(({ passed }) => passed);
+  const [classic, natural, thread, loaded] = pages;
+  await Promise.all([
+    checkChat(classic, "classic"),
+    checkChat(natural, "natural"),
+    checkThread(thread),
+    checkPages(loaded),
+  ]);
+  report.passed = report.checks.length === 8 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });

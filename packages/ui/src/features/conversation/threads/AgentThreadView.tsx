@@ -931,6 +931,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   };
   const running = () =>
     props.task?.state === "running" && !props.approval && !props.waitsForAnswer ? props.task : undefined;
+  const loadedPage = createMemo(() => `${props.newerMessages !== undefined}:${props.messages[0]?.id ?? ""}`);
+  createEffect(loadedPage, () => {
+    lengthHold?.notePageChange();
+  });
   createEffect(
     () => props.task?.state === "running",
     (runs) => {

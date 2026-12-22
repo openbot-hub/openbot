@@ -9,6 +9,8 @@ export interface ChatLengthHold {
   keep(following: boolean): void;
   noteScroll(following: boolean): void;
   noteReaderAction(): void;
+  notePageChange(): void;
+  heldRoom(): number;
   release(): void;
   reset(): void;
 }
@@ -35,7 +37,7 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
       const resized = scroller.clientWidth !== width;
       width = scroller.clientWidth;
       const mayGrow = following && !resized && performance.now() - readerActedAt > READER_ACTION_WINDOW_MS;
-      const lost = Math.max(0, (heldEnd ?? end) - end);
+      const lost = Math.max(0, (heldEnd ?? end + room) - end);
       const next = Math.min(lost, mayGrow ? MAX_ROOM_PX : room);
       setRoom(next);
       heldEnd = end + next;
@@ -48,6 +50,12 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
     noteReaderAction() {
       readerActedAt = performance.now();
     },
+    notePageChange() {
+      heldEnd = undefined;
+      steadyTop = 0;
+      readerActedAt = performance.now();
+    },
+    heldRoom: () => room,
     release() {
       if (room === 0) return;
       const from = room;

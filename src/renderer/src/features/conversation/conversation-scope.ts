@@ -2588,7 +2588,7 @@ export function createConversationViewScope(props: ConversationProps) {
         const start = readerMoved() || cardWaits ? undefined : answerStartOffset(element, messageId);
         if (settle) {
           if (!stickToLatest && start !== undefined) readingPlace.showAnswerStart(element, start);
-        } else if (start !== undefined && !readerLeftLatest && start < element.scrollHeight - element.clientHeight) {
+        } else if (start !== undefined && !readerLeftLatest && start < contentHeight(element) - element.clientHeight) {
           leaveLatest();
           readingPlace.showAnswerStart(element, start);
           place(true);
@@ -3098,6 +3098,13 @@ export function createConversationViewScope(props: ConversationProps) {
     const following = stickToLatest || answerStartFrame !== undefined;
     currentLengthHold()?.keep(turnRuns && following && !followAtOnce());
   }
+  function contentHeight(element: HTMLDivElement): number {
+    return element.scrollHeight - (lengthHold?.heldRoom() ?? 0);
+  }
+  const loadedPage = createMemo(() => `${Boolean(props.discontinuous)}:${props.messages[0]?.id ?? ""}`);
+  createEffect(loadedPage, () => {
+    lengthHold?.notePageChange();
+  });
   function readerClick() {
     lengthHold?.noteReaderAction();
   }
