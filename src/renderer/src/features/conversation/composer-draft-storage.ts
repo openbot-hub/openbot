@@ -28,18 +28,21 @@ interface ComposerDraftOwner {
   unsentDrafts: () => Record<string, Pick<ComposerDraft, "text" | "attachments">[]>;
 }
 
-export function readStoredComposerDrafts(): StoredComposerDrafts {
+export function readStoredComposerDrafts(keepAttachments = true): StoredComposerDrafts {
   try {
-    return decodeStoredDrafts(JSON.parse(window.localStorage.getItem(COMPOSER_DRAFTS_STORAGE_KEY) ?? "null"));
+    return decodeStoredDrafts(
+      JSON.parse(window.localStorage.getItem(COMPOSER_DRAFTS_STORAGE_KEY) ?? "null"),
+      keepAttachments,
+    );
   } catch {
     return { agents: {}, channels: {}, threads: {} };
   }
 }
 
-function decodeStoredDrafts(value: unknown): StoredComposerDrafts {
+function decodeStoredDrafts(value: unknown, keepAttachments: boolean): StoredComposerDrafts {
   return isDynamicRecord(value)
     ? {
-        agents: decodeDrafts(value.agents),
+        agents: decodeDrafts(value.agents, keepAttachments),
         channels: decodeDrafts(value.channels),
         threads: decodeThreadDrafts(value.threads),
       }
@@ -135,15 +138,25 @@ function storableThreadDrafts(drafts: Drafts): Record<string, string> {
   return Object.fromEntries(Object.entries(storableDrafts(drafts)).map(([key, draft]) => [key, draft.text]));
 }
 
-function decodeDrafts(value: unknown): Drafts {
+function decodeDrafts(value: unknown, keepAttachments = false): Drafts {
   if (!isDynamicRecord(value)) return {};
   return Object.fromEntries(
     Object.entries(value).flatMap(([key, draft]) =>
       isDynamicRecord(draft) && isString(draft.text)
-        ? [[key, { text: draft.text, attachments: storedAttachments(draft.attachments), replyToMessageId: null }]]
+        ? [[key, restoredDraft(draft.text, keepAttachments ? storedAttachments(draft.attachments) : [])]]
         : [],
     ),
   );
+}
+
+function restoredDraft(text: string, attachments: DraftAttachment[]): ComposerDraft {
+  return {
+    text: rewriteAttachmentReferences(text, (reference) =>
+      attachments.some((attachment) => attachment.id === reference.attachmentId) ? reference : null,
+    ),
+    attachments,
+    replyToMessageId: null,
+  };
 }
 
 function decodeThreadDrafts(value: unknown): Drafts {
