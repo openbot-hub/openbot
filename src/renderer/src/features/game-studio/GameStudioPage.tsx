@@ -1,3 +1,5 @@
+import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
+import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import { Show } from "solid-js";
 import { useProviders } from "../../providers";
 import { useTurns } from "../../turns";
@@ -9,13 +11,14 @@ import { composerDraftKey } from "../conversation/conversation-keys";
 import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
 import { useServerUsageLimitAsk } from "../conversation/server-usage-limit-ask";
 import { useSetup } from "../onboarding/onboarding-context";
+import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useUsage } from "../usage/usage-context";
 import { createGameWindowPort, desktopEngine, desktopStudioConversation } from "./desktop-studio-port";
 import { GameStudioScreen } from "./GameStudioScreen";
 import { localGameStudio } from "./game-studio-port";
-import { type StudioProjectPort, studioLimit } from "./studio-project-port";
+import { type StudioProjectPort, type StudioSpeedPort, studioLimit } from "./studio-project-port";
 
 export function GameStudioPage(props: { serverId: string }) {
   const agents = useAgents();
@@ -28,6 +31,32 @@ export function GameStudioPage(props: { serverId: string }) {
   const { openServerSettings } = useServerSettings();
   const { promptSuggestions } = useConversationController();
   const limitAsk = useServerUsageLimitAsk();
+  const localSpeed: StudioSpeedPort = {
+    async read(id) {
+      const agent = agents.studioProjects().find((project) => project.id === id);
+      return { fastMode: agent?.fastMode ?? null, ultrafast: agent?.ultrafast === true };
+    },
+    async change(id, fastMode, ultrafast) {
+      await agents.updateAgent(id, { fastMode, ...(ultrafast ? { ultrafast } : {}) });
+      return { fastMode, ultrafast };
+    },
+  };
+  const remoteSpeed: StudioSpeedPort = {
+    read: (id) => agentsPort().agent.getAgentFastMode(id, props.serverId),
+    change: (agentId, fastMode, ultrafast) =>
+      agentsPort().agent.updateAgentFastMode(
+        { agentId, fastMode, ...(ultrafast ? { ultrafast } : {}) },
+        props.serverId,
+      ),
+  };
+  const speed = () => {
+    const server = activeServer();
+    if (server?.kind === "local") return localSpeed;
+    return serverSupportsCapability(server, AGENT_SPEED_CAPABILITY) ||
+      serverSupportsCapability(server, AGENT_FAST_MODE_CAPABILITY)
+      ? remoteSpeed
+      : undefined;
+  };
   const port: StudioProjectPort = {
     ...desktopStudioConversation(() => props.serverId),
     engine: desktopEngine,
@@ -43,6 +72,9 @@ export function GameStudioPage(props: { serverId: string }) {
     history: (input) => localGameStudio().history(input, props.serverId),
     share: (input) => localGameStudio().share(input, props.serverId),
     changeModel: (id, choice) => agents.updateAgent(id, choice),
+    get speed() {
+      return speed();
+    },
     rename: (id, name) => agents.updateAgent(id, { name }),
     async remove(id) {
       await agentsPort().agent.deleteAgent(id, props.serverId);

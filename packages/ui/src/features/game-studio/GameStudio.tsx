@@ -18,23 +18,17 @@ import {
   Trash2,
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
-import { type ComponentProps, createMemo, createSignal, For, Show } from "solid-js";
-import { ProviderModelPicker } from "../../components/ProviderModelPicker";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
-import { type AgentDockChatVoice, AgentDockComposer } from "../agent-dock/AgentDockChat";
+import type { AgentDockChatVoice } from "../agent-dock/AgentDockChat";
 import type { SendShortcut } from "../conversation/send-shortcut";
 import { TabShape } from "../conversation/TabShape";
 import { PageHeader } from "../window/PageHeader";
 import controller from "./controller.webp";
 import { GameActionsSlot } from "./game-actions-slot";
 import { type ShareGame, ShareGameDialog } from "./ShareGameDialog";
-import {
-  createStudioDrop,
-  hasStudioFiles,
-  StudioFileButton,
-  type StudioFileControls,
-  StudioFileRow,
-} from "./StudioFiles";
+import { StudioComposer, type StudioModelPicker } from "./StudioComposer";
+import { createStudioDrop, hasStudioFiles, type StudioFileControls } from "./StudioFiles";
 import { DeleteProjectDialog, RenameProjectDialog, type StudioProjectActions } from "./StudioProjectDialogs";
 import { StudioProjectTabs, type StudioTabsProps, studioPanelId, studioTabKey } from "./StudioProjectTabs";
 import { EXAMPLE_IDEAS, STARTERS } from "./starters";
@@ -225,7 +219,7 @@ export function GameStudio(props: {
   focusRequest: number;
   sending: boolean;
   sendShortcut: SendShortcut;
-  modelPicker: ComponentProps<typeof ProviderModelPicker> | undefined;
+  modelPicker: StudioModelPicker | undefined;
   voice?: AgentDockChatVoice | undefined;
   onDraftChange: (value: string) => void;
   onStart: (idea: string, name: string) => void;
@@ -255,48 +249,26 @@ export function GameStudio(props: {
         <img class="studio-controller" src={controller} alt="" draggable={false} />
         <Badge>{t("app.gameStudio.experimental")}</Badge>
         <h1>{t("app.gameStudio.question")}</h1>
-        <div
-          class="studio-prompt"
-          data-recording={props.voice?.phase === "recording" ? "" : undefined}
-          data-dropping={drop.dropping() ? "" : undefined}
-        >
-          <AgentDockComposer
-            chatId="game-studio"
-            agents={[]}
-            draft={props.idea}
-            placeholder={t(props.voice ? "app.gameStudio.placeholder" : "app.gameStudio.typeIdea")}
-            suggestion={example()}
-            onDismissSuggestion={() => setExampleHidden(true)}
-            focusRequest={props.focusRequest}
-            sendShortcut={props.sendShortcut}
-            sending={busy() || props.files.uploads.length > 0}
-            hasFiles={props.files.attached.length > 0}
-            files={<StudioFileRow files={props.files} sending={props.sending} />}
-            disabled={props.sending}
-            onPasteFiles={async (files) => {
-              props.files.onAdd(files);
-              return undefined;
-            }}
-            voice={props.voice}
-            onDraftChange={props.onDraftChange}
-            onSend={() => {
-              if (!busy()) props.onSend();
-            }}
-            keepActionsDuringVoice
-            actions={
-              <>
-                <StudioFileButton disabled={props.sending} onAdd={props.files.onAdd} />
-                <div class="studio-model">
-                  <Show when={props.modelPicker}>
-                    {(picker) => (
-                      <ProviderModelPicker {...picker()} ariaLabel={t("provider.picker.model")} disabled={busy()} />
-                    )}
-                  </Show>
-                </div>
-              </>
-            }
-          />
-        </div>
+        <StudioComposer
+          id="game-studio"
+          draft={props.idea}
+          placeholder={t(props.voice ? "app.gameStudio.placeholder" : "app.gameStudio.typeIdea")}
+          suggestion={example()}
+          onDismissSuggestion={() => setExampleHidden(true)}
+          focusRequest={props.focusRequest}
+          sendShortcut={props.sendShortcut}
+          busy={busy()}
+          disabled={props.sending}
+          files={props.files}
+          filesSending={props.sending}
+          dropping={drop.dropping()}
+          voice={props.voice}
+          modelPicker={props.modelPicker}
+          onDraftChange={props.onDraftChange}
+          onSend={() => {
+            if (!busy()) props.onSend();
+          }}
+        />
         <Show when={props.games.length > 0}>
           <h2 id="studio-games-title">{t("app.gameStudio.projects")}</h2>
           <ul class="studio-games" aria-labelledby="studio-games-title">

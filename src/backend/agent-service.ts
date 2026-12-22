@@ -4714,6 +4714,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 input.reasoningEffort && requested.model.supportedReasoningEfforts.includes(input.reasoningEffort)
                   ? input.reasoningEffort
                   : (development?.model ?? requested.model).defaultReasoningEffort,
+              ...(input.fastMode && requested.model.fastServiceTier
+                ? { fastMode: true, ultrafast: !!input.ultrafast && !!requested.model.ultrafastServiceTier }
+                : {}),
               ...(account ? { providerAccountId: account } : {}),
             });
           }

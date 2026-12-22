@@ -169,29 +169,37 @@
 
 .studio-page .studio-prompt .agent-dock-composer.composer[data-compact] {
   --studio-lines: 2;
-  --composer-resize-duration: 0s;
-  --composer-editor-limit: calc(var(--studio-lines) * var(--openbot-leading-2xl));
+  --studio-lines-limit: 8;
+  --studio-text: var(--openbot-text-xl);
+  --studio-line: var(--openbot-leading-2xl);
+  --composer-editor-limit: calc(var(--studio-lines-limit) * var(--studio-line));
   margin: 0;
   grid-template-columns: minmax(0, 1fr);
   border-radius: var(--openbot-radius-xl);
   border-color: var(--openbot-glass-border);
-  padding: var(--openbot-space-3) var(--openbot-space-4);
-  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-3);
+  gap: var(--openbot-space-2);
 }
 
 .studio-page .studio-prompt .agent-dock-composer.composer:focus-within {
   border-color: var(--openbot-border-focus);
 }
 
+.studio-page
+  .studio-prompt
+  .composer[data-compact]
+  :is(.composer-input-label, .composer-editor-root, .composer-editor-surface) {
+  min-height: calc(var(--studio-lines) * var(--studio-line));
+}
+
 .studio-page .studio-prompt .composer[data-compact] .composer-input-label {
   align-items: flex-start;
-  height: var(--composer-editor-limit);
-  margin-block: var(--openbot-space-1);
+  padding-inline: var(--openbot-space-1);
 }
 
 .studio-page .studio-prompt .composer[data-compact] :is(.composer-editor-surface, .composer-editor-placeholder) {
-  font-size: var(--openbot-text-2xl);
-  line-height: var(--openbot-leading-2xl);
+  font-size: var(--studio-text);
+  line-height: var(--studio-line);
 }
 
 .studio-page .studio-prompt .composer[data-compact] .composer-editor-surface {
@@ -205,9 +213,8 @@
 
 .studio-page .studio-prompt .composer-primary-actions {
   grid-column: 1;
-  min-height: var(--openbot-control-lg);
   min-width: 0;
-  gap: var(--openbot-space-2);
+  gap: var(--openbot-space-1-5);
 }
 
 .studio-page .studio-prompt .voice-morph {
@@ -219,19 +226,20 @@
 }
 
 .studio-page .studio-prompt .dictation-button:not(:disabled) {
-  color: var(--openbot-text-primary);
+  color: var(--openbot-text-secondary);
 }
 
 .studio-page .studio-prompt .dictation-button:hover:not(:disabled) {
   background: var(--openbot-hover);
+  color: var(--openbot-text-primary);
 }
 
-.studio-page .studio-prompt .voice-morph:not([data-recording]) .voice-button:not(:disabled) {
+.studio-page .studio-prompt:not([data-recording]) .voice-button:not(:disabled, .composer-stop-button) {
   background: var(--openbot-onboarding-free);
   color: var(--openbot-text-on-light);
 }
 
-.studio-page .studio-prompt .voice-morph:not([data-recording]) .voice-button:hover:not(:disabled) {
+.studio-page .studio-prompt:not([data-recording]) .voice-button:hover:not(:disabled, .composer-stop-button) {
   background: color-mix(in srgb, var(--openbot-onboarding-free) 85%, var(--openbot-text-primary));
 }
 
@@ -249,16 +257,41 @@
 
 .studio-page .studio-attach {
   flex: none;
+  color: var(--openbot-text-secondary);
+}
+
+.studio-page .studio-attach:hover {
   color: var(--openbot-text-primary);
 }
 
 .studio-page .studio-model {
-  margin-inline-start: auto;
+  display: flex;
+  flex: 1 1 0;
+  justify-content: flex-end;
   min-width: 0;
 }
 
-.studio-page .studio-model .provider-model-trigger {
-  max-width: min(240px, 100%);
+.studio-page .studio-model .provider-model-picker {
+  min-width: 0;
+}
+
+.studio-page .studio-model .provider-model-trigger-effort:not(.provider-model-trigger-fast) {
+  flex-shrink: 1000;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.studio-page .studio-model .provider-model-trigger-fast::before {
+  content: none;
+}
+
+.studio-page .studio-model .provider-model-trigger-fast svg {
+  margin: 0;
+  color: var(--openbot-onboarding-free);
+}
+
+.studio-page .studio-model .provider-model-trigger.provider-model-trigger {
+  max-width: min(280px, 100%);
   border-color: transparent;
   border-radius: var(--openbot-radius-lg);
   background: transparent;
@@ -460,6 +493,12 @@
   height: var(--openbot-icon-sm);
 }
 
+.studio-page .studio-prompt .composer-stop-button svg {
+  width: var(--openbot-icon-xs);
+  height: var(--openbot-icon-xs);
+  fill: currentcolor;
+}
+
 .game-player-stage {
   min-height: 124px;
   overflow: hidden;
@@ -563,10 +602,6 @@
     width: 160px;
   }
 
-  .studio-page .studio-prompt .composer[data-compact] :is(.composer-editor-surface, .composer-editor-placeholder) {
-    font-size: var(--openbot-text-xl);
-  }
-
   .studio-page .studio-start h2 {
     margin-block: var(--openbot-space-6) var(--openbot-space-3);
   }
@@ -574,8 +609,7 @@
 
 @container studio (max-width: 360px) {
   .studio-page .studio-prompt .agent-dock-composer.composer[data-compact] {
-    --studio-lines: 3;
-    padding: var(--openbot-space-3) var(--openbot-space-2);
+    padding: var(--openbot-space-2);
   }
 
   .studio-page .studio-prompt .composer-primary-actions {
@@ -711,6 +745,7 @@
 }
 .studio-resizer.panel-resizer {
   position: absolute;
+  z-index: 1;
   inset-block-start: 0;
   inset-inline-start: 100%;
 }
@@ -735,6 +770,7 @@
   background: var(--openbot-text-secondary);
 }
 .studio-project:has(.panel-resizer-active) .studio-stage iframe,
+.studio-project:has(.provider-model-trigger[aria-expanded="true"]) .studio-stage iframe,
 .studio-page:has(.studio-project-actions [aria-haspopup="true"][aria-expanded="true"]) .studio-stage iframe {
   pointer-events: none;
 }
@@ -857,8 +893,11 @@
   padding: var(--openbot-space-3) var(--openbot-space-4) var(--openbot-space-4);
   min-width: 0;
 }
-.studio-page .studio-discussion .studio-model .provider-model-trigger {
-  max-width: min(168px, 100%);
+.studio-page .studio-discussion .studio-prompt .agent-dock-composer.composer[data-compact] {
+  --studio-lines: 1;
+  --studio-lines-limit: 6;
+  --studio-text: var(--openbot-text-lg);
+  --studio-line: var(--openbot-leading-lg);
 }
 @container studio-page (max-width: 960px) {
   .studio-page .studio-header {
@@ -895,6 +934,7 @@
     padding-block: var(--openbot-space-1) var(--openbot-space-2);
   }
   .studio-project[data-stacked] .studio-prompt .agent-dock-composer.composer[data-compact] {
+    --studio-lines-limit: 3;
     gap: var(--openbot-space-1);
     padding-block: var(--openbot-space-1);
   }

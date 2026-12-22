@@ -1,29 +1,27 @@
 import type { AgentApproval, AgentEvent, AttachmentSummary } from "@openbot/contracts/ipc";
-import { Bubble, BubbleContent, Button, IconButton, Square } from "@openbot/ui";
+import { Bubble, BubbleContent, Button } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
-import { type ComponentProps, createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { PanelResizer } from "../../components/PanelResizer";
-import { ProviderModelPicker } from "../../components/ProviderModelPicker";
 import { QuestionPromptBubble } from "../../components/QuestionPromptBubble";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { TypingDots } from "../../components/TypingDots";
 import type { AgentMessage } from "../../data";
 import { useText } from "../../text";
 import { formatUsageReset } from "../account/account-usage-view";
-import { type AgentDockChatVoice, AgentDockComposer, isDockMessage } from "../agent-dock/AgentDockChat";
+import { type AgentDockChatVoice, isDockMessage } from "../agent-dock/AgentDockChat";
 import type { AttachmentMediaSource } from "../conversation/AttachmentCards";
 import { UsageLimitAskCard, type UsageLimitAskCardProps } from "../conversation/BackupModels";
 import { ApprovalCard } from "../conversation/ConversationPrompts";
 import { MarkdownMessageText } from "../conversation/MarkdownMessageText";
 import type { MediaApprovalControls } from "../conversation/MediaApprovalCard";
 import type { SendShortcut } from "../conversation/send-shortcut";
+import { StudioComposer, type StudioModelPicker } from "./StudioComposer";
 import {
   createFileDrag,
   createStudioDrop,
   hasStudioFiles,
-  StudioFileButton,
   type StudioFileControls,
-  StudioFileRow,
   StudioSentFiles,
 } from "./StudioFiles";
 import { CHANGE_IDEAS, UNFINISHED_IDEA } from "./starters";
@@ -67,7 +65,7 @@ export function StudioProjectView(props: {
   draft: string;
   suggestion: string | null;
   focusRequest: number;
-  modelPicker: ComponentProps<typeof ProviderModelPicker> | undefined;
+  modelPicker: StudioModelPicker | undefined;
   sendShortcut: SendShortcut;
   voice?: AgentDockChatVoice | undefined;
   prompt?: ProjectPrompt | undefined;
@@ -334,61 +332,25 @@ export function StudioProjectView(props: {
               </ul>
             </ScrollEdges>
           </Show>
-          <div
-            class="studio-prompt"
-            data-recording={props.voice?.phase === "recording" ? "" : undefined}
-            data-dropping={drop.dropping() ? "" : undefined}
-          >
-            <AgentDockComposer
-              chatId={props.id}
-              agents={[]}
-              draft={props.draft}
-              placeholder={t("app.gameStudio.change")}
-              suggestion={hint()}
-              onDismissSuggestion={() => setHintHiddenAt(lastMessageId())}
-              focusRequest={props.focusRequest}
-              sendShortcut={props.sendShortcut}
-              sending={busy() || props.files.uploads.length > 0}
-              hasFiles={props.files.attached.length > 0}
-              files={<StudioFileRow files={props.files} sending={props.sending} />}
-              disabled={props.disabled}
-              onPasteFiles={async (files) => {
-                props.files.onAdd(files);
-                return undefined;
-              }}
-              voice={props.voice}
-              onDraftChange={props.onChange}
-              onSend={send}
-              keepActionsDuringVoice
-              actions={
-                <>
-                  <StudioFileButton disabled={props.disabled} onAdd={props.files.onAdd} />
-                  <Show when={props.canStop}>
-                    <IconButton
-                      type="button"
-                      variant="secondary"
-                      size="icon-sm"
-                      label={t("app.gameStudio.stopWork")}
-                      onClick={props.onStop}
-                    >
-                      <Square aria-hidden="true" />
-                    </IconButton>
-                  </Show>
-                  <div class="studio-model">
-                    <Show when={props.modelPicker}>
-                      {(picker) => (
-                        <ProviderModelPicker
-                          {...picker()}
-                          ariaLabel={t("provider.picker.model")}
-                          disabled={busy() || !!voiceBusy()}
-                        />
-                      )}
-                    </Show>
-                  </div>
-                </>
-              }
-            />
-          </div>
+          <StudioComposer
+            id={props.id}
+            draft={props.draft}
+            placeholder={t("app.gameStudio.change")}
+            suggestion={hint()}
+            onDismissSuggestion={() => setHintHiddenAt(lastMessageId())}
+            focusRequest={props.focusRequest}
+            sendShortcut={props.sendShortcut}
+            busy={busy()}
+            disabled={props.disabled}
+            files={props.files}
+            filesSending={props.sending}
+            dropping={drop.dropping()}
+            voice={props.voice}
+            modelPicker={props.modelPicker}
+            onStop={props.canStop ? props.onStop : undefined}
+            onDraftChange={props.onChange}
+            onSend={send}
+          />
           <Show when={resizeDimension()} keyed>
             {(dimension) => {
               let frame = 0;

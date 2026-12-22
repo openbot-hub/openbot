@@ -149,6 +149,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · รีเซ็ต {time}",
   "provider.picker.usageLimitLabel": "{name} ถึงขีดจำกัดการใช้งานแล้ว",
   "provider.picker.usageLimitResetsLabel": "{name} ถึงขีดจำกัดการใช้งานแล้ว รีเซ็ต {time}",
+  "provider.picker.thinking": "การคิด",
   "provider.picker.effort": "ระดับความพยายาม",
   "provider.picker.effortLabel": "ระดับความพยายามในการคิดของเอเจนต์",
   "provider.picker.effortFixed": "{effort} กำหนดโดย {provider}",

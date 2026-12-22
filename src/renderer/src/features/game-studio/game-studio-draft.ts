@@ -5,6 +5,11 @@ import { createEffect, createStore } from "solid-js";
 import { createStudioFiles } from "./studio-files";
 import { readStudioTabs, type StudioTabs, studioTabsKey, writeStudioTabs } from "./studio-tabs-storage";
 
+export interface StudioModelChoice extends CreationModelChoice {
+  fastMode?: boolean | undefined;
+  ultrafast?: boolean | undefined;
+}
+
 export function sameFiles(first: readonly string[] = [], second: readonly string[] = []) {
   return first.length === second.length && first.every((id, index) => id === second[index]);
 }
@@ -19,7 +24,7 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
       chatSizes: Record<string, StudioChatSize>;
       typed: string;
       starter: string;
-      model: CreationModelChoice | undefined;
+      model: StudioModelChoice | undefined;
       sending: boolean;
     }
   >({
@@ -109,7 +114,7 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
   }
   let request: CreateAgentInput | undefined;
   const idea = () => state.starter || state.typed;
-  function selectModel(model: CreationModelChoice) {
+  function selectModel(model: StudioModelChoice) {
     setState((draft) => {
       draft.model = model;
     });
@@ -129,6 +134,8 @@ export function createGameStudioDraft(serverId: string | undefined, accountId: s
       request.provider === input.provider &&
       request.model === input.model &&
       request.reasoningEffort === input.reasoningEffort &&
+      request.fastMode === input.fastMode &&
+      request.ultrafast === input.ultrafast &&
       sameFiles(request.attachmentDraftIds, input.attachmentDraftIds)
     )
       return request;

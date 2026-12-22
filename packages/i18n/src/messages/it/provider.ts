@@ -168,6 +168,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · Si azzera il {time}",
   "provider.picker.usageLimitLabel": "{name}, limite di utilizzo raggiunto",
   "provider.picker.usageLimitResetsLabel": "{name}, limite di utilizzo raggiunto, si azzera il {time}",
+  "provider.picker.thinking": "Ragionamento",
   "provider.picker.effort": "Livello di impegno",
   "provider.picker.effortLabel": "Impegno di ragionamento dell’agente",
   "provider.picker.effortFixed": "{effort}, fissato da {provider}",

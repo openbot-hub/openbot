@@ -157,6 +157,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · מתאפס {time}",
   "provider.picker.usageLimitLabel": "{name}, הגעת למגבלת השימוש",
   "provider.picker.usageLimitResetsLabel": "{name}, הגעת למגבלת השימוש, מתאפס {time}",
+  "provider.picker.thinking": "חשיבה",
   "provider.picker.effort": "מאמץ",
   "provider.picker.effortLabel": "מאמץ החשיבה של הסוכן",
   "provider.picker.effortFixed": "{effort}, נקבע על ידי {provider}",

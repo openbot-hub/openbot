@@ -14,7 +14,7 @@
 - OpenBot plays its sound when your game is ready, so you can do something else while you wait.
 - Select **⋯**, then **History** to see saved versions of your game next to it. Each version shows what you asked for. Select an earlier version to play it at full size, then select **Go back to version** to keep it. The version you left stays in History. Select **Undo** to return to it. Update your joined server to use History there.
 - New games on your computer use the Godot game engine, so they can be 3D or 2D and run fast. OpenBot gets the engine once, when you make your first game, and shows the progress. You do not install anything. On a hosted server, App Studio makes web games.
-- New games use Claude Opus 5.6 when Claude is connected. You can select another model in the input box.
+- New games use Claude Opus 5.6 when Claude is connected. Select the model name in the input box to use another model, to choose how long it thinks, or to turn on fast mode. **Update your joined server to start a game in fast mode there.**
 - Select **⋯**, then **Save to my computer** to get your game as an app in Downloads. It opens without OpenBot.
 - Select **⋯**, then **Share with friends** to get a link to your game. Friends open it in any browser and play, without OpenBot. The link works for 30 days. Select **Update** after a change to show your friends the new version, or **Stop sharing** to end the link. **Update your joined server to share games there.**
 - Games made on a computer also play in the web client.
@@ -23,6 +23,6 @@
 - Your open games sit in tabs at the top of the page. Select **+** to start a new game. Drag tabs to change their order. Move the pointer over a tab and select **×** to close it. Select **+** to see all your games.
 - Rename or delete a game from **⋯**, or from the menu of its tab. Delete removes the game, its chat and all its versions.
 - App Studio remembers your open tabs for each account and server on this device.
-- Each game keeps its messages, model and files. You can change the model in the input box. Your selected chat in Agents stays open.
+- Each game keeps its messages, model and files. You can change the model, thinking and speed in the input box. Your selected chat in Agents stays open.
 - Drag the divider to resize the chat and the game. Double-click it to restore the default size. Select the panel icon (**Hide game**) to stop the game and get more room to write.
 - Lists, chats and long ideas fade at the edge when there is more to see. In a narrow window, select the arrow to see more ideas.

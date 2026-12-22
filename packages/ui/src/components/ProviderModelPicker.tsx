@@ -81,6 +81,7 @@ interface ProviderModelPickerProps {
   modelOptions: ClientAgentModelOption[];
   agentStatus: AgentStatus;
   variant?: "pill" | "field";
+  compact?: boolean;
   portalClass?: string;
   ariaLabel?: string;
   label?: string;
@@ -645,8 +646,10 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     const model = splitServiceName(props.provider, fullName).name;
     const name = !field() && activeProvider() === "opencode" && model.trim() ? model : fullName;
     const prefix = `${railName(activeProvider(), t)} `;
-    return !field() && triggerAccount() && name.startsWith(prefix) ? name.slice(prefix.length) || name : name;
+    const shortens = props.compact || (!field() && triggerAccount());
+    return shortens && name.startsWith(prefix) ? name.slice(prefix.length) || name : name;
   };
+  const effortRowName = () => t(props.compact ? "provider.picker.thinking" : "provider.picker.effort");
   const triggerPool = () =>
     props.foreignProvider === undefined && railPool(props.provider) !== null && currentAccount() === null;
   const triggerSummary = () =>
@@ -758,7 +761,9 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
               {(name) => (
                 <span class="provider-model-trigger-effort provider-model-trigger-fast">
                   <Zap aria-hidden="true" />
-                  <SwapLabel text={name()} motion={TRIGGER_SWAP} />
+                  <Show when={!props.compact}>
+                    <SwapLabel text={name()} motion={TRIGGER_SWAP} />
+                  </Show>
                 </span>
               )}
             </Show>
@@ -1338,7 +1343,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                     </div>
                     <Show when={effortOptions().length > 0}>
                       <div class="provider-model-effort">
-                        <span>{t("provider.picker.effort")}</span>
+                        <span>{effortRowName()}</span>
                         <Select<EffortChoice>
                           class="provider-model-effort-select"
                           options={effortOptions()}
@@ -1390,7 +1395,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                     <Show when={ownsSelection() && effortOptions().length === 0 && selectedFixed()?.effort}>
                       {(effort) => (
                         <div class="provider-model-effort">
-                          <span>{t("provider.picker.effort")}</span>
+                          <span>{effortRowName()}</span>
                           <span>
                             {t("provider.picker.effortFixed", {
                               effort: reasoningLabel(effort(), t),

@@ -162,6 +162,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · {time} にリセット",
   "provider.picker.usageLimitLabel": "{name}、使用量の上限に達しました",
   "provider.picker.usageLimitResetsLabel": "{name}、使用量の上限に達しました、{time} にリセット",
+  "provider.picker.thinking": "思考",
   "provider.picker.effort": "推論の強さ",
   "provider.picker.effortLabel": "エージェントの推論の強さ",
   "provider.picker.effortFixed": "{effort}（{provider} が固定）",

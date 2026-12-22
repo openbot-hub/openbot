@@ -931,7 +931,13 @@ try {
         { ...first, attachmentDraftIds: "draft-1" },
         { ...first, attachmentDraftIds: Array.from({ length: 200 }, (_, index) => `draft-${index}`) },
       ];
-      for (const body of badFiles) assert.equal((await post(body)).status, 400);
+      const badSpeeds = [
+        { ...input, fastMode: true },
+        { ...first, fastMode: "true" },
+        { ...first, fastMode: false },
+        { ...first, ultrafast: true },
+      ];
+      for (const body of [...badFiles, ...badSpeeds]) assert.equal((await post(body)).status, 400);
       assert.equal(calls.length, 0);
       const created = await post(encode(first));
       assert.equal(created.status, 201, JSON.stringify(created.body));
@@ -951,6 +957,15 @@ try {
         encodeTeamProtocolV10WebRtcHttpRequest("POST", path, withFiles, options),
       );
       assert.ok("result" in filesFrame, JSON.stringify(filesFrame));
+      const fast = { ...first, fastMode: true };
+      const ultrafast = { ...fast, ultrafast: true };
+      assert.equal((await post(encode(fast))).status, 201);
+      const speedFrame = await web.call(
+        path,
+        teamCapabilityLists(TEAM_PROTOCOL_V10, full),
+        encodeTeamProtocolV10WebRtcHttpRequest("POST", path, ultrafast, options),
+      );
+      assert.ok("result" in speedFrame, JSON.stringify(speedFrame));
       const files = { ...input, attachmentDraftIds: withFiles.attachmentDraftIds };
       assert.deepEqual(calls, [
         { input, welcome: false },
@@ -958,8 +973,16 @@ try {
         { input, welcome: true },
         { input: files, welcome: false },
         { input: files, welcome: false },
+        { input: { ...input, fastMode: true }, welcome: false },
+        { input: { ...input, fastMode: true, ultrafast: true }, welcome: false },
       ]);
-      return { firstRequests: 4, withFiles: 2, welcomes: 1, refused: 2 + badFiles.length };
+      return {
+        firstRequests: 6,
+        withFiles: 2,
+        withSpeed: 2,
+        welcomes: 1,
+        refused: 2 + badFiles.length + badSpeeds.length,
+      };
     } finally {
       Object.assign(hostAgents, { createAgent: original });
     }

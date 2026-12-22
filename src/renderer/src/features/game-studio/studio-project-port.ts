@@ -8,8 +8,9 @@ import type {
 } from "@openbot/contracts/game-studio";
 import type {
   AgentApproval,
+  AgentBackupModelChoice,
   AgentEvent,
-  AgentModelChoice,
+  AgentFastModeSettings,
   ConversationPage,
   TeamRealtimeEvent,
 } from "@openbot/contracts/ipc";
@@ -47,6 +48,11 @@ export interface GameWindowPort {
   playing(id: string): string | undefined;
 }
 
+export interface StudioSpeedPort {
+  read(id: string): Promise<AgentFastModeSettings>;
+  change(id: string, fastMode: boolean, ultrafast: boolean): Promise<AgentFastModeSettings>;
+}
+
 export interface StudioProjectPort {
   gameWindow?: GameWindowPort;
   engine?: StudioEnginePort;
@@ -59,7 +65,8 @@ export interface StudioProjectPort {
   markRead(id: string, through: string): Promise<void>;
   send(id: string, text: string, fileIds: string[], operation: string): Promise<string>;
   stop(id: string, turnId: string): Promise<void>;
-  changeModel(id: string, choice: AgentModelChoice): Promise<void>;
+  changeModel(id: string, choice: AgentBackupModelChoice): Promise<void>;
+  speed?: StudioSpeedPort | undefined;
   rename(id: string, name: string): Promise<void>;
   remove(id: string): Promise<void>;
   subscribe(listener: (event: AgentEvent | TeamRealtimeEvent) => void, refresh: () => void): () => void;

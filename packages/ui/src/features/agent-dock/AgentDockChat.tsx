@@ -26,6 +26,7 @@ import {
   PinOff,
   Plus,
   Scan,
+  Square,
   X,
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
@@ -722,6 +723,7 @@ export function AgentDockComposer(props: {
     text?: string,
   ) => Promise<ComposerPasteResult | undefined>;
   onDropFiles?: (files: File[]) => void;
+  stop?: { label: string; onStop: () => void } | undefined;
   onDraftChange: (value: string) => void;
   onSend: () => void;
 }) {
@@ -743,17 +745,36 @@ export function AgentDockComposer(props: {
   }
   function sendButton() {
     const label = () => (recording() ? t("composer.send.voice") : t("agent.dock.send"));
+    const stop = () => (recording() ? undefined : props.stop);
     return (
-      <Button
-        type="submit"
-        variant="ghost"
-        class="voice-button"
-        aria-label={label()}
-        title={label()}
-        disabled={!recording() && (props.sending || transcribing() || !(props.draft.trim() || props.hasFiles))}
+      <Show
+        when={stop()}
+        fallback={
+          <Button
+            type="submit"
+            variant="ghost"
+            class="voice-button"
+            aria-label={label()}
+            title={label()}
+            disabled={!recording() && (props.sending || transcribing() || !(props.draft.trim() || props.hasFiles))}
+          >
+            <ArrowUp aria-hidden="true" />
+          </Button>
+        }
       >
-        <ArrowUp aria-hidden="true" />
-      </Button>
+        {(action) => (
+          <Button
+            type="button"
+            variant="ghost"
+            class="voice-button composer-stop-button"
+            aria-label={action().label}
+            title={action().label}
+            onClick={() => action().onStop()}
+          >
+            <Square aria-hidden="true" />
+          </Button>
+        )}
+      </Show>
     );
   }
 

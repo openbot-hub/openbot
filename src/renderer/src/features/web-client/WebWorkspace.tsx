@@ -14,7 +14,6 @@ import {
   type AgentWaitsSnapshot,
   type AppInfo,
   type AvatarColor,
-  agentFastModeSettings,
   CHANNEL_CHATS_CAPABILITY,
   CHANNEL_PARALLEL_LIMIT_CAPABILITY,
   CHANNEL_TASK_CANCEL_CAPABILITY,
@@ -26,11 +25,9 @@ import {
   decodeAgentBackupModelSettings,
   decodeAgentBuiltinMemorySettings,
   decodeAgentDefaultsOverview,
-  decodeAgentFastModeSettings,
   decodeAgentHostSettings,
   decodeAgentNewChatSettings,
   decodeAgentPlanCardSettings,
-  decodeAgentSpeedSettings,
   decodeHostAgentLimit,
   decodeHostSignalHomeSettings,
   decodeHostTurnLimits,
@@ -55,14 +52,14 @@ import { AGENT_BACKGROUND_WORK_STOP_CAPABILITY } from "@openbot/contracts/team-p
 import { AGENT_BACKUP_MODELS_ROUTES } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
 import { AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
-import { AGENT_FAST_MODE_ROUTES } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
+import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_HOST_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/agent-host-settings-v1";
 import { AGENT_IMPORT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-import-v1";
 import { AGENT_IMPORT_V2_CAPABILITY } from "@openbot/contracts/team-protocol/agent-import-v2";
 import { AGENT_NEW_CHAT_ROUTES } from "@openbot/contracts/team-protocol/agent-new-chat-v1";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { AGENT_PLAN_CARD_ROUTES } from "@openbot/contracts/team-protocol/agent-plan-card-v1";
-import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@openbot/contracts/team-protocol/agent-speed-v1";
+import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import { AGENT_USAGE_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-usage-limit-v1";
@@ -311,7 +308,8 @@ import { createFollowUps } from "../follow-ups/FollowUps";
 import { createAppStudioSwitch } from "../game-studio/app-studio-switch";
 import { supportsGameStudio } from "../game-studio/game-studio-access";
 import { createGameStudioDraft } from "../game-studio/game-studio-draft";
-import { studioLimit } from "../game-studio/studio-project-port";
+import { type StudioSpeedPort, studioLimit } from "../game-studio/studio-project-port";
+import { readWebAgentSpeed, updateWebAgentSpeed } from "./web-agent-speed";
 import { webStudioProjectPort } from "./web-studio-project";
 import "katex/contrib/copy-tex";
 import "../../selection-copy";
@@ -1385,6 +1383,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     void select(agentId);
     setSettingsRequest({ agentId, nonce: Date.now(), routine: { routineId: routine.id, name: routine.name } });
   }
+  function studioSpeed(serverId: string): StudioSpeedPort | undefined {
+    const { capabilities } = workspace.state;
+    if (!capabilities.includes(AGENT_SPEED_CAPABILITY) && !capabilities.includes(AGENT_FAST_MODE_CAPABILITY)) return;
+    return {
+      read: (agentId) => readWebAgentSpeed(hostRequest(serverId), capabilities, agentId),
+      change: (agentId, fastMode, ultrafast) =>
+        updateWebAgentSpeed(hostRequest(serverId), capabilities, { agentId, fastMode, ultrafast }),
+    };
+  }
   const remoteAgentAdmin = createRemoteAgentAdmin(
     () => {
       const current = server();
@@ -1436,27 +1443,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           agentId,
           memory,
         }),
-      getAgentFastMode: workspace.state.capabilities.includes(AGENT_SPEED_CAPABILITY)
-        ? async (agentId, serverId) =>
-            agentFastModeSettings(
-              await hostRequest(serverId)("POST", AGENT_SPEED_ROUTES.settings, decodeAgentSpeedSettings, { agentId }),
-            )
-        : (agentId, serverId) =>
-            hostRequest(serverId)("POST", AGENT_FAST_MODE_ROUTES.settings, decodeAgentFastModeSettings, { agentId }),
-      updateAgentFastMode: async ({ agentId, fastMode, ultrafast }, serverId) => {
-        if (workspace.state.capabilities.includes(AGENT_SPEED_CAPABILITY))
-          return agentFastModeSettings(
-            await hostRequest(serverId)("POST", AGENT_SPEED_ROUTES.update, decodeAgentSpeedSettings, {
-              agentId,
-              speed: fastMode ? (ultrafast ? "ultrafast" : "fast") : "standard",
-            }),
-          );
-        if (ultrafast) throw new Error(t("error.agent.settingsLocalOnly"));
-        return hostRequest(serverId)("POST", AGENT_FAST_MODE_ROUTES.update, decodeAgentFastModeSettings, {
-          agentId,
-          fastMode,
-        });
-      },
+      getAgentFastMode: (agentId, serverId) =>
+        readWebAgentSpeed(hostRequest(serverId), workspace.state.capabilities, agentId),
+      updateAgentFastMode: (input, serverId) =>
+        updateWebAgentSpeed(hostRequest(serverId), workspace.state.capabilities, input),
       getAgentAdminSettings: (agentId, serverId) =>
         runTeamEffect(
           getAgentAdminSettings(hostRequest(serverId), agentId).pipe(Effect.mapError((error) => error.cause)),
@@ -4237,6 +4227,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                     studioLimit(hostUsageLimits()?.usageLimits() ?? {}, id, () =>
                                       usageLimitAskFor(workspace.state.studioProjects.find((agent) => agent.id === id)),
                                     ),
+                                  () => studioSpeed(serverId),
                                 )}
                                 onConnect={connectGameStudioProvider()}
                                 server={server()}

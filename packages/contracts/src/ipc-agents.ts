@@ -348,6 +348,8 @@ export interface CreateAgentInput {
   initialMessage: string;
   firstRequest?: true;
   attachmentDraftIds?: string[];
+  fastMode?: true;
+  ultrafast?: true;
   provider?: AgentProviderId;
   model?: AgentModelId;
   reasoningEffort?: AgentReasoningEffort;

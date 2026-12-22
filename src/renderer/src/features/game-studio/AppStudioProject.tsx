@@ -1,7 +1,7 @@
 import { isKnownAgentProvider } from "@openbot/contracts/agent-providers";
 import type { GameProblem, StudioHistoryResult, StudioVersion } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentModelChoice } from "@openbot/contracts/ipc";
+import type { AgentBackupModelChoice } from "@openbot/contracts/ipc";
 import { toast } from "@openbot/ui";
 import { StudioHistory } from "@openbot/ui/features/game-studio/StudioHistory";
 import { StudioProjectView } from "@openbot/ui/features/game-studio/StudioProjectView";
@@ -19,6 +19,7 @@ import { restoreProblem, trackedStudioAction } from "./game-studio-analytics";
 import { desktopVersionPreview } from "./game-studio-port";
 import { createStudioMessages } from "./studio-messages";
 import type { StudioProject } from "./studio-project-port";
+import { createStudioSpeed } from "./studio-speed";
 import { createStudioVoice } from "./studio-voice";
 
 export function AppStudioProject(
@@ -161,7 +162,7 @@ export function AppStudioProject(
   function build() {
     void port.build?.(id).catch(() => undefined);
   }
-  async function changeModel(choice: AgentModelChoice) {
+  async function changeModel(choice: AgentBackupModelChoice) {
     if (!canSend()) return;
     setChanging(true);
     try {
@@ -172,16 +173,31 @@ export function AppStudioProject(
       if (mounted()) setChanging(false);
     }
   }
+  const speed = createStudioSpeed(id, port, () => {
+    const current = project();
+    return props.active && props.ready && current ? `${current.provider}/${current.model}` : undefined;
+  });
+  function changeSpeed(fastMode: boolean, ultrafast: boolean) {
+    if (canSend()) void speed.change(fastMode, ultrafast);
+  }
   const picker = createMemo<ComponentProps<typeof StudioProjectView>["modelPicker"]>(() => {
     const current = project();
+    const saved = speed.settings();
     if (!current || !isKnownAgentProvider(current.provider)) return;
+    const { provider, model } = current;
     return {
-      provider: current.provider,
-      value: current.model,
+      provider,
+      value: model,
       modelOptions: props.models,
       agentStatus: props.status,
       customProviders: props.customProviders,
-      onChange: (model, provider) => void changeModel({ provider, model }),
+      reasoningEffort: current.reasoningEffort,
+      onReasoningEffortChange: (reasoningEffort) => void changeModel({ provider, model, reasoningEffort }),
+      fastMode: saved?.fastMode === true,
+      ultrafast: saved?.ultrafast === true,
+      onFastModeChange: saved ? changeSpeed : undefined,
+      onChange: (model, provider, _account, reasoningEffort) =>
+        void changeModel({ provider, model, ...(reasoningEffort ? { reasoningEffort } : {}) }),
     };
   });
   const buildAction = () => (props.ready && port.build ? build : undefined);

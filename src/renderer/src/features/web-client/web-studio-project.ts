@@ -1,7 +1,7 @@
 import { browserGamePage } from "@openbot/contracts/game-studio";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import type { PromptSuggestion } from "../conversation/prompt-suggestions";
-import type { StudioProjectPort } from "../game-studio/studio-project-port";
+import type { StudioProjectPort, StudioSpeedPort } from "../game-studio/studio-project-port";
 import { withoutPreviewUrls } from "./web-agent-threads";
 import type { WebWorkspace } from "./web-client-context";
 
@@ -10,6 +10,7 @@ export function webStudioProjectPort(
   media: MediaApprovalControls,
   suggestion: (id: string) => PromptSuggestion | undefined,
   limit: StudioProjectPort["limit"],
+  speed: () => StudioSpeedPort | undefined,
 ): StudioProjectPort {
   const { runtime } = workspace;
   return {
@@ -25,6 +26,9 @@ export function webStudioProjectPort(
     send: (id, text, fileIds, operation) => runtime.send(id, text, fileIds, null, operation),
     stop: (id, turnId) => runtime.stop(id, turnId),
     changeModel: (agentId, choice) => runtime.updateAgent({ agentId, ...choice }),
+    get speed() {
+      return speed();
+    },
     rename: (agentId, name) => runtime.updateAgent({ agentId, name }),
     remove: (id) => workspace.deleteAgent(id),
     subscribe: (listener, refresh) => {

@@ -25,7 +25,7 @@ import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/se
 import { AppStudioProject } from "./AppStudioProject";
 import { createGameEngineStatus } from "./game-engine-status";
 import { savedAppProblem, trackedShare, trackedStudioAction } from "./game-studio-analytics";
-import type { GameStudioDraft } from "./game-studio-draft";
+import type { GameStudioDraft, StudioModelChoice } from "./game-studio-draft";
 import { GAME_STUDIO_PROMPT } from "./game-studio-prompt";
 import { resolveStudioModel } from "./studio-model";
 import type { StudioProject, StudioProjectPort } from "./studio-project-port";
@@ -197,19 +197,32 @@ function NewStudioProject(props: StudioScreenProps) {
     null,
     untrack(() => conversationRuntime(props).agent),
   );
-  const selected = createMemo(
+  const selected = createMemo<StudioModelChoice | null>(
     () => draft.state.model ?? resolveStudioModel(props.preference, props.models, props.status, props.development),
   );
   const picker = createMemo<ComponentProps<typeof GameStudio>["modelPicker"]>(() => {
     const selection = selected();
     if (!selection) return undefined;
+    const { provider, model } = selection;
+    const option = findModelOption(props.models, props.status.providers, provider, model);
     return {
-      provider: selection.provider,
-      value: selection.model,
+      provider,
+      value: model,
       modelOptions: props.models,
       agentStatus: props.status,
       customProviders: props.customProviders,
-      onChange: (model, provider) => draft.selectModel({ provider, model }),
+      reasoningEffort: selection.reasoningEffort ?? option?.defaultReasoningEffort,
+      onReasoningEffortChange: (reasoningEffort) => draft.selectModel({ ...selection, reasoningEffort }),
+      fastMode: selection.fastMode,
+      ultrafast: selection.ultrafast,
+      onFastModeChange: (fastMode, ultrafast) => draft.selectModel({ ...selection, fastMode, ultrafast }),
+      onChange: (nextModel, nextProvider, _account, reasoningEffort) =>
+        draft.selectModel({
+          ...(nextProvider === provider ? selection : {}),
+          provider: nextProvider,
+          model: nextModel,
+          reasoningEffort,
+        }),
     };
   });
 
@@ -229,7 +242,8 @@ function NewStudioProject(props: StudioScreenProps) {
       return;
     }
     const model = selected();
-    if (!props.ready || !model || !findModelOption(props.models, props.status.providers, model.provider, model.model)) {
+    const option = model && findModelOption(props.models, props.status.providers, model.provider, model.model);
+    if (!props.ready || !model || !option) {
       if (!props.ready || stillStarting(props.status)) actionToast.warning(t("app.gameStudio.starting"));
       else {
         const connect = props.onConnect;
@@ -251,6 +265,9 @@ function NewStudioProject(props: StudioScreenProps) {
       provider: model.provider,
       model: model.model,
       ...(model.reasoningEffort ? { reasoningEffort: model.reasoningEffort } : {}),
+      ...(model.fastMode && option.fastServiceTier
+        ? { fastMode: true, ...(model.ultrafast && option.ultrafastServiceTier ? { ultrafast: true } : {}) }
+        : {}),
       firstRequest: true,
       initialMessage: idea,
       ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
