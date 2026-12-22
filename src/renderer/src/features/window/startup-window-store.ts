@@ -74,7 +74,7 @@ function decodeSheet(value: unknown, index: number): DrawingSheet | null {
   return { ...sheet, above };
 }
 
-export function decodeSavedWindow(value: unknown): SavedWindow | null {
+function decodeSavedWindow(value: unknown): SavedWindow | null {
   if (!isDynamicRecord(value) || value.version !== VERSION || !isString(value.serverId)) return null;
   const width = decodeSize(value.width);
   const height = decodeSize(value.height);
