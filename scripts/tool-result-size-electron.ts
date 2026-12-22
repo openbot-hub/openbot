@@ -199,6 +199,35 @@ async function main(): Promise<void> {
     const fill = await call("set_environment", { tabId: page.tab.id, preset: "fill" });
     assert.equal(fill.success, true, text(fill));
 
+    const pageWidth = async () => Number(await page.contents.executeJavaScript("innerWidth"));
+    const widthBecomes = async (matches: (width: number) => boolean) => {
+      while (!matches(await pageWidth())) await new Promise((resolve) => setImmediate(resolve));
+    };
+    const ownWidth = await pageWidth();
+    const viewer = { width: 400, height: 700 };
+    const stopView = await runCauseEffect(
+      host.startView(page.tab.id, () => undefined, undefined, { viewport: viewer }),
+    );
+    await widthBecomes((width) => width === viewer.width);
+    const capturePage = page.contents.capturePage.bind(page.contents);
+    let captures = 0;
+    page.contents.capturePage = async (...options) => {
+      captures += 1;
+      if (captures === 1) {
+        await runCauseEffect(stopView());
+        await widthBecomes((width) => width !== viewer.width);
+      }
+      return capturePage(...options);
+    };
+    try {
+      await call("screenshot", { tabId: page.tab.id });
+    } finally {
+      page.contents.capturePage = capturePage;
+    }
+    measurements.closedViewerCaptures = captures;
+    measurements.closedViewerPageWidth = `${await pageWidth()} of ${ownWidth}`;
+    measurements.closedViewerKeepsPageWidth = captures > 1 && (await pageWidth()) === ownWidth;
+
     const evaluated = await call("evaluate", { tabId: page.tab.id, expression: LARGE_VALUE });
     measurements.evaluateValueJsonChars = JSON.stringify(await page.contents.executeJavaScript(LARGE_VALUE)).length;
     measurements.evaluateResultChars = text(evaluated).length;

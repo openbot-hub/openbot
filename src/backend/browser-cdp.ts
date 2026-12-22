@@ -2674,7 +2674,8 @@ export class BrowserCdpEngine {
           height: Math.round(capture.getSize().height / pixelsPerCss),
         });
         if (!fitsInside(inCss(image), viewport, 1)) {
-          yield* this.#applyEnvironmentEffect(send, environment);
+          const current = this.#appliedEnvironment(this.#environment);
+          yield* current ? this.#applyEnvironmentEffect(send, current) : this.#clearEnvironmentEffect(send);
           image = yield* browserCall(() => this.#contents.capturePage());
         }
         if (!sameShape(image.getSize(), viewport)) {
