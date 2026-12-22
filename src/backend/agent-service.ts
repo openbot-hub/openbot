@@ -9197,7 +9197,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#noteClosedQuestions(
         delivery.delivery.id,
         targetThreadId,
-        agent.provider === "claude" && isCompactCommand(input.text)
+        agent.provider === "claude" && isCompactCommand(delivery.delivery.text)
           ? []
           : this.#attention.takeClosedQuestions(agent.id, targetThreadId),
       );

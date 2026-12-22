@@ -73,6 +73,7 @@ import {
   isRecord,
   type ThreadItem,
 } from "../protocol";
+import { isCompactCommand } from "../slash-command";
 import type { AgentMemories } from "./agent-memories";
 import { answerFilePaths } from "./answer-file-paths";
 import type { AttentionBrowserHost, AttentionRegistry, CodexSubagentParent } from "./attention-registry";
@@ -5844,10 +5845,6 @@ function isCutAnswer(message: ConversationMessage): boolean {
 
 function hasText(item: { text?: unknown }): boolean {
   return isString(item.text) && item.text.trim() !== "";
-}
-
-function isCompactCommand(text: string): boolean {
-  return /^\/compact(?:\s|$)/.test(text.trim());
 }
 
 function replaysStartedResult({ delivery, restartedResult, restartedTurnId }: DeliveryContext): boolean {
