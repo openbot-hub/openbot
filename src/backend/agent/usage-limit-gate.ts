@@ -573,6 +573,7 @@ export class UsageLimitGate {
       this.#refusals.delete(key);
       this.#notOfferedStreaks.delete(key);
       this.#moveUpHolds.delete(key);
+      if (this.#movesUp.get(agentId)?.key === key) this.#movesUp.delete(agentId);
       if (this.#recovery.proven(key)) yield* this.#hooks.released({ provider, accountId, model: model ?? agent.model });
       if (this.#limits.has(key)) yield* this.#release(key);
       if (this.#failures.has(key)) yield* this.#releaseFailure(key);

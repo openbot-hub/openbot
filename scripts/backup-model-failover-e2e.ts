@@ -3210,6 +3210,23 @@ try {
     return { models, notes };
   });
 
+  await higherBackupCheck(
+    "one refused request after the agent went back up does not block the first backup",
+    async () => {
+      const agent = await onFirstBackup("Step up later refusal");
+      failing([PRIMARY]);
+      assert.deepEqual(await modelsOf(agent.id, ["fail on the first backup"]), [PRIMARY, BACKUP]);
+      failing([]);
+      await passTime(11);
+      assert.deepEqual(await modelsOf(agent.id, ["works again"]), [PRIMARY], "The agent went back up.");
+      assert.deepEqual(await modelsOf(agent.id, ["refused-request once"]), [PRIMARY, BACKUP]);
+      await passTime(11);
+      const models = await modelsOf(agent.id, ["one", "two"]);
+      assert.deepEqual(models, [PRIMARY, PRIMARY], "The first backup answers again.");
+      return { models };
+    },
+  );
+
   await higherBackupCheck("each failed try of a first backup makes the next wait longer", async () => {
     const agent = await onFirstBackup("Step up outage");
     failing([PRIMARY]);
