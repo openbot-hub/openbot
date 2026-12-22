@@ -624,6 +624,7 @@
     "test:user-answer-turn": "bun scripts/user-answer-turn-e2e.ts",
     "test:computer-activity": "bun scripts/computer-activity-e2e.ts && bun run test:linux-screenshot-portal",
     "test:linux-screenshot-portal": "bun scripts/linux-screenshot-portal-e2e.ts",
+    "test:computer-use-browser-setup": "bun scripts/computer-use-browser-setup-e2e.ts",
     "test:computer-use-side-thread": "bun scripts/computer-use-side-thread-e2e.ts",
     "test:computer-use-shared-app-typing": "bun scripts/computer-use-shared-app-typing-e2e.ts",
     "test:computer-use-cursor-motion": "bun scripts/computer-use-cursor-motion-e2e.ts",
