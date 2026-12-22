@@ -2328,11 +2328,12 @@ export class ChannelService {
     this: ChannelService,
     deliveryId: string,
     continueWork?: boolean,
+    backupWait = false,
   ) {
     const assignment = this.store.assignmentForDelivery(deliveryId);
     if (!assignment || !activeAssignment(assignment) || assignment.pendingRevision !== null) return false;
     const task = this.#taskForRetry(assignment);
-    const skipped = task && this.hooks.skipAtLimit?.(task) ? this.#skippedTasks(task) : null;
+    const skipped = task && !backupWait && this.hooks.skipAtLimit?.(task) ? this.#skippedTasks(task) : null;
     if (continueWork) {
       if (!task || skipped) return false;
       this.#keepAssignment(this.store.get(assignment.channelId), assignment, task);
