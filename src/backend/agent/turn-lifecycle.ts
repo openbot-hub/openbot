@@ -1503,7 +1503,12 @@ export class TurnLifecycle {
       clientUserMessageId: `tool-view-${randomUUID()}`,
       input: [{ type: "text", text: toolViewNote(getString(item, "server"), getString(item, "tool")) }],
     };
-    Effect.runFork(client.request("turn/steer", steer, decodeRecordResponse).pipe(Effect.ignore));
+    Effect.runFork(
+      client.request("turn/steer", steer, decodeRecordResponse).pipe(
+        Effect.tapError(() => Effect.sync(() => (running.toolViewNoted = false))),
+        Effect.ignore,
+      ),
+    );
   }
 
   #interruptForOpenBot(client: AgentClient, threadId: string, turnId: string, stop: OpenBotStop): void {
