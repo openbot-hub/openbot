@@ -2761,6 +2761,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         folderHeld: (agentId) => this.#folderHeld(agentId),
         currentClient: (provider) => this.#providers.currentClient(provider),
         sessionHistoryEnvironments: (provider) => this.#providers.sessionHistoryEnvironments(provider),
+        sessionHistoryClient: (provider) =>
+          this.#providers.ensureProvider(provider).pipe(
+            Effect.map(() => this.#providers.currentClient(provider)),
+            Effect.catch(() => Effect.succeed(null)),
+          ),
         usageLimitHolds: (agentId) => !this.#usageLimits.mayDrain(agentId),
         settleModelMoves: () => this.#endpoints.runExclusive(() => Effect.void),
       },

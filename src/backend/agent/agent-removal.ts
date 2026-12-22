@@ -37,6 +37,7 @@ export interface AgentRemovalHooks {
   folderHeld(agentId: string): boolean;
   currentClient(provider: AgentProvider): AgentClient | null;
   sessionHistoryEnvironments(provider: AgentProvider): SessionHistoryEnvironment[];
+  sessionHistoryClient(provider: AgentProvider): Effect.Effect<AgentClient | null>;
   usageLimitHolds(agentId: string): boolean;
   settleModelMoves(agentId: string): Effect.Effect<void>;
 }
@@ -237,8 +238,11 @@ export class AgentRemoval {
     sessions: readonly SessionHistory[],
   ) {
     const outcomes: SessionHistoryOutcome[] = [];
+    const clients = new Map<AgentProvider, AgentClient | null>();
     for (const session of sessions.filter((candidate) => !sessionHistoryInFiles(candidate.provider))) {
-      const client = this.#hooks.currentClient(session.provider);
+      if (!clients.has(session.provider))
+        clients.set(session.provider, yield* this.#hooks.sessionHistoryClient(session.provider));
+      const client = clients.get(session.provider);
       const outcome = client?.deleteSessionHistory
         ? yield* Effect.result(client.deleteSessionHistory(session.externalSessionId))
         : null;

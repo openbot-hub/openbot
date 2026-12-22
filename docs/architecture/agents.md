@@ -2184,13 +2184,13 @@ any record, `AgentRemoval` lists the provider sessions of every thread of the ag
 execution and channel-context threads) and skips a session id that a thread of another agent also
 records (`ProviderSessions.agentOwnedProviderSessions`). After the agent record is gone, so that a
 failed delete keeps the agent's provider context, it deletes each session: an ACP session (OpenCode,
-the other ACP providers and custom ACP agents) with `session/delete` through the running provider
-client, the Claude transcript (`<config dir>/projects/<folder>/<id>.jsonl` and its `<id>/` folder,
+the other ACP providers and custom ACP agents) with `session/delete` through the provider client,
+which it starts when it is not running, the Claude transcript (`<config dir>/projects/<folder>/<id>.jsonl` and its `<id>/` folder,
 only for a UUID id) and the Pi session file (only inside `<Pi agent dir>/sessions`). It looks in the
 config dir of the shared provider and of each provider account (`agent/provider-session-history.ts`),
 and reads each Claude project folder once for all the sessions. Codex threads stay archived. A
-session that the provider cannot delete now (no running client, no connection, no delete support, a
-failure, or the 15-second step limit) stays, and the log gives the provider and the count, not the id
+session that the provider cannot delete now (a provider that does not start, no connection, no delete
+support, a failure, or the 15-second step limit) stays, and the log gives the provider and the count, not the id
 or path; the delete does not fail for it. The app dialog and the `delete_agent` card say that Codex
 only archives its chats and that some provider history can stay. A client shows this text only when
 the host has `agent-delete-provider-history-v1`; for an older host it keeps the released text, which
