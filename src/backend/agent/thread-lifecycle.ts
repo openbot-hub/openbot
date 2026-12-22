@@ -217,6 +217,7 @@ const CAPTURE_READ_TIMEOUT_MS = 10_000;
 export interface ThreadLifecycleHooks {
   isRoutineThread(threadId: string): boolean;
   shortRoutineCache(agentId: string): boolean;
+  runsConcurrentTurns(agent: AgentSummary): boolean;
   logRecovery(agentId: string, provider: AgentProvider, outcome: "resumed" | "replaced"): void;
   logReleaseFailure(provider: AgentProvider, error: unknown): void;
   reportMcpDrops(provider: AgentProvider, drops: readonly McpServerDrop[]): void;
@@ -1303,10 +1304,7 @@ export class ThreadLifecycle {
 
   #runsBesideOwnChat(agent: AgentSummary, publicThreadId: string): boolean {
     if (this.#conversation.isTaskThread(publicThreadId)) return true;
-    return (
-      this.#conversation.channelForThread(publicThreadId) !== null &&
-      agentProviderDescriptor(agent.provider).concurrentTurns
-    );
+    return this.#conversation.channelForThread(publicThreadId) !== null && this.#hooks.runsConcurrentTurns(agent);
   }
 
   #agentMcpServers(agent: AgentSummary, publicThreadId: string): readonly McpServerConfig[] {
