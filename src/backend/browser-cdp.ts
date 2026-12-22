@@ -15,7 +15,8 @@ import { BROWSER_VIEW_MAX_CLIPBOARD_TEXT } from "@openbot/contracts/team-protoco
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Option, Scope } from "effect";
-import type { NativeImage, WebContents } from "electron";
+import { type NativeImage, nativeImage, type WebContents } from "electron";
+import { type CaptchaArea, findCaptchaArea, sameCaptchaArea } from "./browser-captcha-area";
 import {
   BROWSER_CARD_FIELDS,
   type BrowserCardField,
@@ -450,6 +451,11 @@ export class BrowserCdpEngine {
   #emptyWaitedDocument = -1;
   readonly #cardScrub: CardValueScrub;
   readonly #pageRequests: BrowserPageRequests;
+  #tabRecording = false;
+
+  setTabRecording(recording: boolean): void {
+    this.#tabRecording = recording;
+  }
 
   readonly prepareSecret = Effect.fn("BrowserCdp.prepareSecret")(function* (
     this: BrowserCdpEngine,
@@ -2573,45 +2579,101 @@ export class BrowserCdpEngine {
     return yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
         const clip = target ? yield* this.#elementClipEffect(send, target, deadline) : undefined;
-        const environment = this.#appliedEnvironment(this.#environment);
-        const fill = !environment || environment.viewport.mode === "fill";
-        let cssSize: { width: number; height: number } | undefined;
-        if (fill || (cssPixels && !clip)) {
-          const contextId = yield* automationContextId(send);
-          const result = yield* send("Runtime.evaluate", {
-            expression: "({ width: innerWidth, height: innerHeight, scale: devicePixelRatio })",
-            contextId,
-            returnByValue: true,
-          });
-          const viewport = recordValue(recordValue(result.result)?.value);
-          cssSize = { width: numberValue(viewport?.width), height: numberValue(viewport?.height) };
-          if (fill) {
-            yield* send("Emulation.setDeviceMetricsOverride", {
-              ...cssSize,
-              deviceScaleFactor: numberValue(viewport?.scale),
-              mobile: false,
-            });
-          }
-        }
-        if (clip) {
-          const zoom = this.#contents.getZoomFactor();
-          cssSize = { width: Math.round(clip.width / zoom), height: Math.round(clip.height / zoom) };
-        }
-        return yield* Effect.gen({ self: this }, function* () {
-          const image = yield* browserCall(() => this.#contents.capturePage(clip));
-          if (!cssPixels || !cssSize || cssSize.width < 1 || cssSize.height < 1) return image;
-          const size = image.getSize();
-          if (size.width <= cssSize.width && size.height <= cssSize.height) return image;
-          return image.resize({ ...cssSize, quality: "good" });
-        }).pipe(
-          Effect.ensuring(
-            Effect.gen({ self: this }, function* () {
-              if (fill) yield* send("Emulation.clearDeviceMetricsOverride");
-            }).pipe(Effect.orDie),
-          ),
-        );
+        return yield* this.#captureEffect(send, clip, cssPixels);
       }),
     );
+  });
+
+  readonly captchaScreenshot = Effect.fn("BrowserCdp.captchaScreenshot")(function* (
+    this: BrowserCdpEngine,
+    secrets: readonly string[],
+  ): Effect.fn.Return<{ image: NativeImage; area: CaptchaArea } | null, BrowserOperationError> {
+    return yield* this.#leaseEffect((send) =>
+      Effect.gen({ self: this }, function* () {
+        const area = yield* findCaptchaArea(send, secrets);
+        if (!area) return null;
+        const zoom = this.#contents.getZoomFactor();
+        const clip = {
+          x: Math.ceil(area.x * zoom),
+          y: Math.ceil(area.y * zoom),
+          width: Math.floor(area.width * zoom),
+          height: Math.floor(area.height * zoom),
+        };
+        const image = yield* this.#captureEffect(send, clip, true);
+        return sameCaptchaArea(area, yield* findCaptchaArea(send, secrets)) ? { image, area } : null;
+      }),
+    );
+  });
+
+  readonly #captureEffect = Effect.fn("BrowserCdp.capture")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    clip: Electron.Rectangle | undefined,
+    cssPixels: boolean,
+  ): Effect.fn.Return<NativeImage, BrowserOperationError> {
+    const environment = this.#appliedEnvironment(this.#environment);
+    const fill = !environment || environment.viewport.mode === "fill";
+    let cssSize: { width: number; height: number } | undefined;
+    if (fill || (cssPixels && !clip)) {
+      const contextId = yield* automationContextId(send);
+      const result = yield* send("Runtime.evaluate", {
+        expression: "({ width: innerWidth, height: innerHeight, scale: devicePixelRatio })",
+        contextId,
+        returnByValue: true,
+      });
+      const viewport = recordValue(recordValue(result.result)?.value);
+      cssSize = { width: numberValue(viewport?.width), height: numberValue(viewport?.height) };
+      if (fill) {
+        yield* send("Emulation.setDeviceMetricsOverride", {
+          ...cssSize,
+          deviceScaleFactor: numberValue(viewport?.scale),
+          mobile: false,
+        });
+      }
+    }
+    if (clip) {
+      const zoom = this.#contents.getZoomFactor();
+      cssSize = { width: Math.round(clip.width / zoom), height: Math.round(clip.height / zoom) };
+    }
+    return yield* Effect.gen({ self: this }, function* () {
+      const image = this.#tabRecording
+        ? yield* this.#recordingCaptureEffect(send, clip)
+        : yield* browserCall(() => this.#contents.capturePage(clip));
+      if (!cssPixels || !cssSize || cssSize.width < 1 || cssSize.height < 1) return image;
+      const size = image.getSize();
+      if (size.width <= cssSize.width && size.height <= cssSize.height) return image;
+      return image.resize({ ...cssSize, quality: "good" });
+    }).pipe(
+      Effect.ensuring(
+        Effect.gen({ self: this }, function* () {
+          if (fill) yield* send("Emulation.clearDeviceMetricsOverride");
+        }).pipe(Effect.orDie),
+      ),
+    );
+  });
+
+  readonly #recordingCaptureEffect = Effect.fn("BrowserCdp.recordingCapture")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    clip: Electron.Rectangle | undefined,
+  ): Effect.fn.Return<NativeImage, BrowserOperationError> {
+    const shot = yield* send("Page.captureScreenshot", { format: "png" });
+    const image = yield* browserSync(() => nativeImage.createFromBuffer(Buffer.from(stringValue(shot.data), "base64")));
+    if (!clip) return image;
+    const contextId = yield* automationContextId(send);
+    const result = yield* send("Runtime.evaluate", { expression: "innerWidth", contextId, returnByValue: true });
+    const cssWidth = numberValue(recordValue(result.result)?.value);
+    const size = image.getSize();
+    if (cssWidth < 1 || size.width < 1 || size.height < 1) return image;
+    const scale = size.width / cssWidth / this.#contents.getZoomFactor();
+    const x = Math.min(size.width - 1, Math.max(0, Math.floor(clip.x * scale)));
+    const y = Math.min(size.height - 1, Math.max(0, Math.floor(clip.y * scale)));
+    return image.crop({
+      x,
+      y,
+      width: Math.max(1, Math.min(size.width - x, Math.ceil(clip.width * scale))),
+      height: Math.max(1, Math.min(size.height - y, Math.ceil(clip.height * scale))),
+    });
   });
 
   readonly startScreencast = Effect.fn("BrowserCdp.startScreencast")(function* (

@@ -569,6 +569,12 @@ try {
   };
   const textRequest = await requestTurnOf("Check the docs build. TEAMMATE-REQUEST-TEXT");
   pass(
+    "The prompt of a teammate request says that the user can read the answer that stays in the chat",
+    textRequest.turn.text?.includes("The user can read your written answer in this chat.") === true &&
+      !textRequest.turn.text.includes("The user does not see your written answer"),
+    textRequest.turn.text,
+  );
+  pass(
     "An answered teammate request keeps the agent's text answer in the chat without the no-update tool",
     toolResults(textRequest.turn.turnId, "send_message")[0]?.result?.success === true &&
       toolResults(textRequest.turn.turnId, "routine_no_update").length === 0 &&
