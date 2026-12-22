@@ -51,6 +51,7 @@ interface Report {
   repeatedFailure?: { failures: string[]; starts: number; reasons: string[]; recovered: string[] };
   triggers?: TriggerStep[];
   pages?: Awaited<ReturnType<typeof checkQueryPages>>;
+  deletedOwner?: { refusedWhileOwnerExists: string[]; listed: unknown; afterDelete: string[] };
   concurrentCatalog?: { createdOwner: string | null; afterRemoval: number };
   failure?: string;
 }
@@ -66,6 +67,54 @@ const queryPage = z.object({
   limit: z.enum(["bytes", "rows"]).optional(),
   note: z.string().optional(),
 });
+
+async function checkDeletedOwner(tables: AgentTables, deletedAgents: Set<string>) {
+  const call = async (agent: string, tool: string, args: Record<string, string>) => {
+    const reply = await Effect.runPromise(handleDataTool(tool, args, agent, tables));
+    const text = reply?.contentItems[0]?.text;
+    assert.ok(reply && text, `${tool} gave no reply`);
+    return { ok: reply.success, text };
+  };
+  const names = ["left_alter", "left_drop", "left_delete", "left_rename"];
+  for (const name of names) {
+    const created = await call("GONE", "execute_data", { sql: `CREATE TABLE ${name} (id INTEGER PRIMARY KEY)` });
+    assert.ok(created.ok, created.text);
+  }
+  const changes: [string, Record<string, string>][] = [
+    ["execute_data", { sql: "ALTER TABLE left_alter ADD COLUMN note TEXT" }],
+    ["execute_data", { sql: "CREATE TRIGGER left_trigger AFTER INSERT ON left_alter BEGIN SELECT 1; END" }],
+    ["execute_data", { sql: "ALTER TABLE left_rename RENAME TO taken_over" }],
+    ["execute_data", { sql: "DROP TABLE left_drop" }],
+    ["delete_table", { name: "left_delete" }],
+  ];
+  const listing = z.object({
+    tables: z.array(z.object({ name: z.string(), ownerAgentId: z.string().nullable(), ownerDeleted: z.boolean() })),
+  });
+  const list = async () => listing.parse(JSON.parse((await call("A", "list_tables", {})).text)).tables;
+
+  const refusedWhileOwnerExists: string[] = [];
+  for (const [tool, args] of changes) {
+    const refused = await call("A", tool, args);
+    assert.ok(!refused.ok, `an agent changed the table of an agent that exists: ${JSON.stringify(args)}`);
+    refusedWhileOwnerExists.push(refused.text);
+  }
+  assert.ok((await list()).every((table) => !table.ownerDeleted));
+
+  deletedAgents.add("GONE");
+  const listed = await list();
+  for (const table of listed) assert.equal(table.ownerDeleted, table.ownerAgentId === "GONE", table.name);
+  for (const [tool, args] of changes) {
+    const changed = await call("A", tool, args);
+    assert.ok(changed.ok, `${JSON.stringify(args)}: ${changed.text}`);
+  }
+  const kept = await call("A", "execute_data", { sql: "ALTER TABLE b_table ADD COLUMN note TEXT" });
+  assert.ok(!kept.ok, "a deleted agent opened the table of another agent that exists");
+
+  const after = await list();
+  assert.equal(after.find((table) => table.name === "taken_over")?.ownerAgentId, "A");
+  assert.ok(!after.some((table) => ["left_drop", "left_delete", "left_rename"].includes(table.name)));
+  return { refusedWhileOwnerExists, listed, afterDelete: after.map((table) => table.name) };
+}
 
 async function checkQueryPages(tables: AgentTables) {
   const sql =
@@ -335,8 +384,10 @@ try {
   report.triggers = steps;
   children.length = 0;
   let onStatement: (() => void) | undefined;
+  const deletedAgents = new Set<string>();
   const tables = new AgentTables({
     sharedRoot: join(root, "triggers"),
+    agentExists: (agentId) => !deletedAgents.has(agentId),
     supervisor: new AgentDatabaseSupervisor({
       spawnHost: () => stdioHost(["--disable-warning=ExperimentalWarning", HOST]),
       onStatementSettled: () => onStatement?.(),
@@ -430,6 +481,7 @@ try {
     });
     assert.deepEqual(after, before);
     report.concurrentCatalog = { createdOwner: added.ownerAgentId, afterRemoval: after.length };
+    report.deletedOwner = await checkDeletedOwner(tables, deletedAgents);
   } finally {
     tables.dispose();
   }
