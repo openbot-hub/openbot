@@ -391,7 +391,7 @@ export const messages = {
   "mobile.server.settings.leave": "Lascia il server",
   "mobile.server.settings.removeTitle": "Vuoi rimuovere {name}?",
   "mobile.server.settings.removeBody":
-    "Questo rimuove il server dal servizio account per tutti i membri. File e chat sul suo computer restano. Per usarlo di nuovo, registralo da quel computer.",
+    "Questo rimuove il server dal tuo account su tutti i tuoi dispositivi e per tutti i membri. File e chat sul suo computer restano. Per usarlo di nuovo, attiva Pubblica il server in Impostazioni server > Membri nell’app OpenBot su quel computer. Se quel computer non ha una finestra di OpenBot, esegui openbot mobile-connect su di esso. Gli altri membri hanno bisogno di un nuovo invito.",
   "mobile.server.settings.remove": "Rimuovi il server",
   "mobile.server.settings.hide": "Nascondi il server",
   "mobile.server.settings.show": "Mostra il server",
@@ -1486,6 +1486,9 @@ export const messages = {
     "ChatGPT usa questa chiave, non il tuo piano ChatGPT. OpenAI addebita ogni richiesta alla chiave. L'utilizzo del piano non viene mostrato.",
   "mobile.server.providers.codexKeyAlternative":
     "Oppure accedi con una chiave API di OpenAI. OpenAI addebita ogni richiesta alla chiave.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Oppure usa una chiave API di Anthropic. Funziona senza un piano Claude. Anthropic addebita ogni richiesta alla chiave.",
+  "mobile.server.providers.claudePlanHint": "L’accesso a Claude richiede un piano Claude che includa Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse usa questa chiave, non il tuo accesso. Per usare il tuo accesso, rimuovi la chiave.",
   "mobile.server.providers.sectionUse": "Utilizzo",
@@ -1910,7 +1913,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Lettura degli agenti…",
   "mobile.server.transfer.loadFailed": "Impossibile leggere gli agenti di questo server.",
   "mobile.server.transfer.contains": "Contenuto del file",
-  "mobile.server.transfer.filesSize": "{size} di file",
+  "mobile.server.transfer.filesSize": "{size} di file del workspace",
   "mobile.server.transfer.noFiles": "Nessun file",
   "mobile.server.transfer.settings": "Impostazioni server",
   "mobile.server.transfer.noSettings": "Nessuna impostazione server",

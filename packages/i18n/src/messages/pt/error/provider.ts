@@ -219,6 +219,7 @@ export const messages = {
   "error.provider.codeLoginNotWaiting": "Nenhum login está aguardando um código. Inicie o login novamente.",
   "error.provider.codeLoginBadCode": "Cole o código mostrado na página de login.",
   "error.provider.codeLoginRefused": "O provedor não aceitou o código. Inicie o login novamente.",
+  "error.provider.codeLoginNotFinished": "O login não foi concluído. Inicie o login novamente.",
   "error.provider.codeLoginUnsupported":
     "Este servidor não pode entrar com um código colado. Entre no computador do servidor, no navegador dele.",
   "error.provider.claudeLoginNotSaved":
@@ -255,6 +256,8 @@ export const messages = {
     'O endpoint "{provider}" recusou a chave de API ou os cabeçalhos. Digite-os novamente em Configurações do servidor → Provedores e tente novamente.',
   "error.provider.customEndpointAccessRefused":
     'O endpoint "{provider}" recusou a solicitação. A chave de API ou os cabeçalhos podem estar incorretos, ou a conta não pode usar este modelo. Verifique-os em Configurações do servidor → Provedores ou escolha outro modelo. Depois tente novamente.',
+  "error.provider.customEndpointRefusalReason":
+    'O endpoint "{provider}" recusou a solicitação. Tente novamente mais tarde, verifique-o em Configurações do servidor → Provedores ou escolha outro modelo. Motivo:\n{detail}',
   "error.provider.customEndpointKeyMissing":
     'O endpoint "{provider}" precisa de uma chave de API. Adicione a chave em Configurações do servidor → Provedores e tente novamente.',
   "error.provider.customEndpointEffortRefused":
@@ -282,6 +285,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "O OpenCode parou porque um agente abriu um arquivo grande demais para ele. Isso parou o trabalho de todos os agentes do OpenCode ao mesmo tempo. Envie sua mensagem novamente. Peça aos seus agentes que não abram arquivos maiores que cerca de 7 MB.",
   "error.provider.opencodeStillStarting": "O OpenCode não terminou de carregar a tempo. O OpenBot vai tentar de novo.",
+  "error.provider.opencodeLocalServiceBlocked":
+    "O OpenCode não consegue acessar o próprio serviço local no computador em que ele roda. Um firewall, um app de segurança ou um app de proxy ou VPN pode bloquear o acesso. Libere o OpenCode nesse app e tente de novo.",
   "error.provider.opencodeRateLimited":
     "O provedor do modelo recusou a solicitação por causa do limite de taxa dele. Aguarde alguns minutos ou escolha outro modelo e tente novamente.\n{detail}",
   "error.provider.opencodeBilling":
@@ -308,6 +313,8 @@ export const messages = {
     "A resposta do modelo passou do limite de saída três vezes, então o turno parou. Escolha um esforço menor ou outro modelo e envie sua mensagem de novo.",
   "error.provider.opencodeOutputLimitEndpoint":
     "A resposta do modelo passou do limite de saída três vezes, então o turno parou. Em Configurações, abra Provedor personalizado, clique em Editar neste endpoint e defina uma Saída máxima maior para este modelo. Ou escolha um esforço menor ou outro modelo.",
+  "error.provider.opencodeContextFull":
+    "Esta conversa encheu a janela de contexto do modelo, então o modelo ficou sem espaço para responder. Compacte o contexto ou inicie uma nova conversa e envie sua mensagem de novo.",
   "error.provider.opencodeReasoningOverlap":
     "O OpenCode não conseguiu ler o raciocínio deste modelo com este esforço. Selecione um esforço menor ou outro modelo e envie sua mensagem de novo.",
   "error.provider.opencodeModelNotServed":
@@ -394,9 +401,9 @@ export const messages = {
     "O Gemini não consegue ler o formato de entrada de uma ferramenta de um dos seus apps, então este agente não respondeu. Em Loja, Apps, desative um app por vez e envie sua mensagem novamente, ou escolha um modelo de outro provedor.",
   "error.provider.antigravityRequestRejected":
     "O Gemini recusou esta solicitação. Escolha outro modelo e envie sua mensagem novamente. Se falhar de novo, inicie um novo chat.\n{detail}",
-  "error.provider.antigravityNetwork": "O Gemini perdeu a conexão com o Google. Envie sua mensagem de novo. ({cause})",
+  "error.provider.antigravityNetwork": "O Gemini perdeu a conexão. Envie sua mensagem de novo. ({cause})",
   "error.provider.antigravitySessionRejected":
-    "O Gemini recusou esta solicitação e não informou a causa. Um item do histórico do chat pode causar isso, como uma imagem que o agente abriu. O OpenBot iniciou uma nova sessão do Gemini com o histórico do chat. Tente novamente. Se o erro continuar, escolha outro modelo.",
+    "O Gemini recusou esta solicitação e não informou a causa. O OpenBot iniciou uma nova sessão do Gemini com o histórico do chat. Tente novamente. Se o erro continuar, escolha outro modelo.",
   "error.provider.antigravityHistoryUnreadable":
     "O Gemini não conseguiu ler o histórico salvo deste chat. O OpenBot iniciou uma nova sessão do Gemini com o histórico do chat. Envie sua mensagem novamente.",
   "error.provider.acpTurnStuck":
@@ -510,6 +517,12 @@ export const messages = {
     "O {provider} bloqueou esta mensagem por causa das regras de segurança dele: {reason} O agente não vê mais esta mensagem, então ela não impede suas próximas mensagens. Envie sua solicitação de novo com outras palavras.",
   "error.provider.codexSafetyBlockedKept":
     "O {provider} bloqueou esta mensagem por causa das regras de segurança dele: {reason} Se o {provider} também bloquear suas próximas mensagens, inicie um novo chat.",
+  "error.provider.codexChatStopped":
+    "O {provider} interrompeu este chat por precaução: {reason} Usar outras palavras ou outro modelo pode não ajudar. Para continuar com o mesmo agente, inicie um novo chat.",
+  "error.provider.codexConversationStopped":
+    "O {provider} interrompeu esta conversa por precaução: {reason} Usar outras palavras ou outro modelo pode não ajudar. Para continuar, use uma nova thread paralela ou inicie uma nova conversa nas configurações do canal.",
+  "error.provider.codexLinkedChatStopped":
+    "O {provider} interrompeu este chat vinculado por precaução: {reason} Usar outras palavras ou outro modelo pode não ajudar. Para continuar aqui, escolha outro provedor para o agente.",
   "error.provider.claudeSafetyBlocked":
     "O {provider} bloqueou esta mensagem por causa das regras de segurança dele. O agente não vê mais esta mensagem, então ela não impede suas próximas mensagens. Envie sua solicitação de novo com outras palavras.",
   "error.provider.claudeSafetyBlockedKept":
@@ -584,6 +597,14 @@ export const messages = {
     "O Gemini não consegue abrir o arquivo de configurações dele neste computador, então não consegue entrar. Feche os outros apps que usam o Gemini e depois feche e abra o OpenBot novamente.",
   "error.provider.geminiVerificationRequired":
     "O Google precisa verificar sua conta antes que o Gemini possa responder. Verifique sua conta do Google em um navegador e envie sua mensagem novamente.",
+  "error.provider.geminiSignInVerifyAccount":
+    "O Google precisa verificar esta conta do Google antes que o Gemini possa usá-la. Na primeira aba do Antigravity no seu navegador, clique em “Verify” e conclua as etapas do Google. Depois, tente novamente.",
+  "error.provider.geminiSignInAccountRefused":
+    "O Google não permite que esta conta do Google use o Gemini. A primeira aba do Antigravity no seu navegador mostra o motivo. Corrija o problema nessa página ou use outra conta do Google. Depois, tente novamente.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "O Google aceitou o login, mas depois o Gemini não conseguiu acessar o Google. Verifique a conexão de rede do computador que executa o OpenBot e o proxy dele, se houver. Depois, tente novamente.",
+  "error.provider.geminiSignInSetupFailed":
+    "O Google aceitou o login, mas não conseguiu configurar o Gemini para esta conta. Tente novamente mais tarde.",
   "error.provider.keyProviderRefused":
     "O {provider} recusou a chave de API salva. Substitua ou remova a chave nas Configurações e tente novamente.",
   "error.provider.keyProviderNoBalance":

@@ -886,6 +886,7 @@ export class ThreadLifecycle {
         yield* this.#workspaceSkills(agent, client),
         sharedRoot,
         [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
+        this.#mcpTaskThread(publicThreadId),
       ),
       serviceName: "openbot",
       dynamicTools: visibleDynamicTools(client.provider),
@@ -1457,6 +1458,7 @@ export class ThreadLifecycle {
     workspaceSkills: readonly string[] = [],
     sharedRoot = this.#store.sharedRoot,
     folders?: readonly string[],
+    mcpTask = false,
   ): DynamicRecord {
     const memoryEnabled = agentOpenBotMemoryActive(agent);
     const memories = memoryEnabled ? this.#memories.essentialFor(agent.id) : [];
@@ -1465,6 +1467,7 @@ export class ThreadLifecycle {
       ...(folders ? { folders } : {}),
       computerUseNotReady:
         agentComputerUseEnabled(agent) && !mcpServers.some((config) => config.id === COMPUTER_USE_MCP_SERVER_ID),
+      mcpTask,
       sideThread,
       passwordVault: this.#passwordVaultConnected(),
       vaultItems: this.#vaultItems(agent.id),
@@ -1624,6 +1627,7 @@ export class ThreadLifecycle {
         yield* this.#workspaceSkills(agent, client),
         sharedRoot,
         [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
+        this.#mcpTaskThread(publicThreadId),
       ),
       ...(client.provider === "codex" ? {} : { dynamicTools: visibleDynamicTools(client.provider) }),
       ...(yield* this.codexConfigEffect(

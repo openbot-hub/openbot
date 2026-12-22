@@ -384,7 +384,7 @@ export const messages = {
   "mobile.server.settings.leave": "Quitter le serveur",
   "mobile.server.settings.removeTitle": "Supprimer {name} ?",
   "mobile.server.settings.removeBody":
-    "Le serveur est supprimé du service de comptes pour tous les membres. Les fichiers et les discussions sur son ordinateur restent. Pour le réutiliser, enregistrez-le depuis cet ordinateur.",
+    "Le serveur est supprimé de votre compte sur tous vos appareils et pour tous les membres. Les fichiers et les discussions sur son ordinateur restent. Pour le réutiliser, activez Publier ce serveur dans Réglages du serveur > Membres dans l’app OpenBot sur cet ordinateur. Si cet ordinateur n’a pas de fenêtre OpenBot, exécutez-y openbot mobile-connect. Les autres membres ont besoin d’une nouvelle invitation.",
   "mobile.server.settings.remove": "Supprimer le serveur",
   "mobile.server.settings.hide": "Masquer le serveur",
   "mobile.server.settings.show": "Afficher le serveur",
@@ -1488,6 +1488,9 @@ export const messages = {
     "ChatGPT utilise cette clé, pas votre forfait ChatGPT. OpenAI facture chaque requête sur la clé. L’usage du forfait n’est pas affiché.",
   "mobile.server.providers.codexKeyAlternative":
     "Ou connectez-vous avec une clé API OpenAI. OpenAI facture chaque requête sur la clé.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Ou utilisez une clé d’API Anthropic. Elle fonctionne sans forfait Claude. Anthropic facture chaque requête à la clé.",
+  "mobile.server.providers.claudePlanHint": "La connexion à Claude demande un forfait Claude qui inclut Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse utilise cette clé, pas votre connexion. Pour utiliser votre connexion, supprimez la clé.",
   "mobile.server.providers.sectionUse": "Utilisation",
@@ -1917,7 +1920,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Lecture des agents…",
   "mobile.server.transfer.loadFailed": "Impossible de lire les agents de ce serveur.",
   "mobile.server.transfer.contains": "Contenu du fichier",
-  "mobile.server.transfer.filesSize": "{size} de fichiers",
+  "mobile.server.transfer.filesSize": "{size} de fichiers des espaces de travail",
   "mobile.server.transfer.noFiles": "Aucun fichier",
   "mobile.server.transfer.settings": "Réglages du serveur",
   "mobile.server.transfer.noSettings": "Aucun réglage de serveur",

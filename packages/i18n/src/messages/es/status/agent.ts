@@ -5,11 +5,19 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "Corregir las comprobaciones de {pull}",
   "status.agent.followUpsFailedReason": "Una comprobación de GitHub falló en el último commit.",
   "status.agent.mcpToolApproval": "Usar la app {app}: {tool}",
+  "status.agent.mcpConsentAllowOnce": "Permitir una vez",
+  "status.agent.mcpConsentAllowOnceDetail": "Permitir esta solicitud de {name}.",
+  "status.agent.mcpConsentAllowAlways": "Permitir siempre",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Recordar este acceso para futuras solicitudes de {name}.",
+  "status.agent.mcpConsentDecline": "No permitir",
+  "status.agent.mcpConsentDeclineDetail": "Mantener el acceso bloqueado.",
   "status.agent.claudeWriteOutside":
     "Escribir en {path}, fuera del espacio de trabajo del agente, la carpeta compartida y las carpetas temporales.",
   "status.agent.contextCleared": "Contexto borrado. Aquí empieza un nuevo chat.",
   "status.agent.instructionsChanged": "Actualizó sus instrucciones",
   "status.agent.modelSwitchedForLimit": "Límite de uso alcanzado. Se cambió a {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Límite de uso alcanzado después de empezar el trabajo. El trabajo continuó en {model}, el primer modelo disponible en el orden de modelos de respaldo.",
   "status.agent.modelReturnedAfterLimit": "El límite de uso terminó. Se volvió a {model}.",
   "status.agent.modelTriedAfterLimit":
     "Se volvió a {model} para probarlo de nuevo. El proveedor no indica si terminó el límite de uso.",
@@ -190,6 +198,8 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(sin asunto)",
   "status.agent.gmailSend.bodyCut": "El correo es más largo. Abre el borrador en Gmail para leerlo entero.",
   "status.agent.outlookSend.bodyCut": "El correo es más largo. Abre el borrador en Outlook para leerlo entero.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail cambió los enlaces de abajo por enlaces de redirección de Google. El destinatario recibe los enlaces de redirección. Para enviar los enlaces originales, no envíes este correo y corrige el borrador en Gmail.",
   "status.agent.gmailSend.textVersion": "Las apps de correo que solo muestran texto sin formato muestran esta versión:",
   "status.agent.gmailSend.send": "Enviar correo",
   "status.agent.gmailSend.cancel": "No enviar",

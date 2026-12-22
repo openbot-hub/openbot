@@ -437,7 +437,7 @@ export const messages = {
   "mobile.server.settings.leave": "Opuść serwer",
   "mobile.server.settings.removeTitle": "Usunąć serwer {name}?",
   "mobile.server.settings.removeBody":
-    "Serwer zostanie usunięty z usługi kont dla wszystkich członków. Pliki i czaty na jego komputerze zostaną. Aby znowu go używać, zarejestruj go z tamtego komputera.",
+    "Serwer zostanie usunięty z twojego konta na wszystkich twoich urządzeniach i dla wszystkich członków. Pliki i czaty na jego komputerze zostaną. Aby znowu go używać, włącz Opublikuj ten serwer w Ustawienia serwera > Członkowie w aplikacji OpenBot na tamtym komputerze. Jeśli tamten komputer nie ma okna OpenBot, uruchom na nim openbot mobile-connect. Pozostali członkowie potrzebują nowego zaproszenia.",
   "mobile.server.settings.remove": "Usuń serwer",
   "mobile.server.settings.hide": "Ukryj serwer",
   "mobile.server.settings.show": "Pokaż serwer",
@@ -1594,6 +1594,9 @@ export const messages = {
     "ChatGPT używa tego klucza, a nie Twojego planu ChatGPT. OpenAI nalicza opłatę za każde żądanie na klucz. Użycie planu nie jest pokazywane.",
   "mobile.server.providers.codexKeyAlternative":
     "Lub zaloguj się kluczem API OpenAI. OpenAI nalicza opłatę za każde żądanie na klucz.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Albo użyj klucza API Anthropic. Działa bez planu Claude. Anthropic nalicza opłatę za każde żądanie na klucz.",
+  "mobile.server.providers.claudePlanHint": "Logowanie do Claude wymaga planu Claude, który obejmuje Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse używa tego klucza, a nie Twojego logowania. Aby używać logowania, usuń klucz.",
   "mobile.server.providers.sectionUse": "Użycie",
@@ -2105,7 +2108,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Wczytywanie agentów…",
   "mobile.server.transfer.loadFailed": "Nie udało się wczytać agentów tego serwera.",
   "mobile.server.transfer.contains": "Zawartość pliku",
-  "mobile.server.transfer.filesSize": "Pliki: {size}",
+  "mobile.server.transfer.filesSize": "Pliki obszaru roboczego: {size}",
   "mobile.server.transfer.noFiles": "Brak plików",
   "mobile.server.transfer.settings": "Ustawienia serwera",
   "mobile.server.transfer.noSettings": "Brak ustawień serwera",

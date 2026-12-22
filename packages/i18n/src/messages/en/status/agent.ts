@@ -9,6 +9,12 @@ export const messages = defineMessages("status.agent", {
   "status.agent.mcpSignInPageDeclineDetail": "The request stops.",
   "status.agent.mcpToolApproval": "Use the {app} app: {tool}",
   "status.agent.elicitationMoreOptions": "More choices: {options}. To select one, type it as your answer.",
+  "status.agent.mcpConsentAllowOnce": "Allow once",
+  "status.agent.mcpConsentAllowOnceDetail": "Allow this {name} request.",
+  "status.agent.mcpConsentAllowAlways": "Always allow",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Remember this access for future {name} requests.",
+  "status.agent.mcpConsentDecline": "Don't allow",
+  "status.agent.mcpConsentDeclineDetail": "Keep access blocked.",
   "status.agent.planApprovalHeader": "Plan approval",
   "status.agent.planApprovalEmpty": "The agent did not write a plan.",
   "status.agent.planApprovalDetail": "Approve the plan to let the agent build it. To change it, write what to change.",
@@ -20,6 +26,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.contextCleared": "Context cleared. A new chat starts here.",
   "status.agent.instructionsChanged": "Updated its instructions",
   "status.agent.modelSwitchedForLimit": "Usage limit reached. Switched to {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Usage limit reached after the work started, so it continued on {model}, the first available model in the backup order.",
   "status.agent.modelReturnedAfterLimit": "Usage limit ended. Switched back to {model}.",
   "status.agent.modelTriedAfterLimit":
     "Switched back to {model} to try it again. The provider did not show if the usage limit ended.",
@@ -321,6 +329,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.gmailSend.noSubject": "(no subject)",
   "status.agent.gmailSend.bodyCut": "The email is longer. Open the draft in Gmail to read all of it.",
   "status.agent.outlookSend.bodyCut": "The email is longer. Open the draft in Outlook to read all of it.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail changed the links below to Google redirect links. The recipient gets the redirect links. To send the original links, do not send this email, and correct the draft in Gmail.",
   "status.agent.gmailSend.textVersion": "Mail apps that show only plain text show this version:",
   "status.agent.gmailSend.send": "Send email",
   "status.agent.gmailSend.cancel": "Don't send",

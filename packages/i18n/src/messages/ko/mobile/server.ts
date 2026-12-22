@@ -373,7 +373,7 @@ export const messages = {
   "mobile.server.settings.leave": "서버 나가기",
   "mobile.server.settings.removeTitle": "{name}을(를) 삭제할까요?",
   "mobile.server.settings.removeBody":
-    "모든 멤버의 계정 서비스에서 이 서버가 삭제돼요. 해당 컴퓨터의 파일과 채팅은 그대로 유지돼요. 다시 사용하려면 그 컴퓨터에서 서버를 등록하세요.",
+    "내 모든 기기와 모든 멤버에게서 이 서버가 계정에서 삭제돼요. 해당 컴퓨터의 파일과 채팅은 그대로 유지돼요. 다시 사용하려면 그 컴퓨터의 OpenBot 앱에서 서버 설정 > 멤버로 이동해 이 서버 게시를 켜세요. 그 컴퓨터에 OpenBot 창이 없으면 그곳에서 openbot mobile-connect를 실행하세요. 다른 멤버는 새 초대가 필요해요.",
   "mobile.server.settings.remove": "서버 삭제",
   "mobile.server.settings.hide": "서버 숨기기",
   "mobile.server.settings.show": "서버 표시",
@@ -1414,6 +1414,9 @@ export const messages = {
     "ChatGPT는 ChatGPT 요금제가 아니라 이 키를 사용해요. OpenAI는 요청마다 키에 요금을 청구해요. 요금제 사용량은 표시되지 않아요.",
   "mobile.server.providers.codexKeyAlternative":
     "또는 OpenAI API 키로 로그인하세요. OpenAI는 요청마다 키에 요금을 청구해요.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "또는 Anthropic API 키를 사용하세요. Claude 요금제 없이도 작동하며, Anthropic이 각 요청을 키에 청구합니다.",
+  "mobile.server.providers.claudePlanHint": "Claude 로그인에는 Claude Code가 포함된 Claude 요금제가 필요합니다.",
   "mobile.server.providers.museKeyInUse": "Muse는 로그인이 아닌 이 키를 사용해요. 로그인을 사용하려면 키를 제거하세요.",
   "mobile.server.providers.sectionUse": "사용",
   "mobile.server.providers.useProvider": "{name} 사용",
@@ -1830,7 +1833,7 @@ export const messages = {
   "mobile.server.transfer.loading": "에이전트를 읽는 중…",
   "mobile.server.transfer.loadFailed": "이 서버의 에이전트를 읽을 수 없어요.",
   "mobile.server.transfer.contains": "파일에 포함된 내용",
-  "mobile.server.transfer.filesSize": "파일 {size}",
+  "mobile.server.transfer.filesSize": "워크스페이스 파일 {size}",
   "mobile.server.transfer.noFiles": "파일 없음",
   "mobile.server.transfer.settings": "서버 설정",
   "mobile.server.transfer.noSettings": "서버 설정 없음",
