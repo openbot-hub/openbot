@@ -462,6 +462,9 @@ export function createConversationViewScope(props: ConversationProps) {
     editingPendingSave,
     pastePreviews,
     seenMessageIds: resources.seenMessageIds,
+    keepsErrorOnEdit: (target) =>
+      voice.keepsRecordingFor(target) &&
+      conversationErrors()[composerDraftKey(target)] === voice.keptRecording()?.message,
   });
   const {
     currentTarget,
@@ -1367,7 +1370,12 @@ export function createConversationViewScope(props: ConversationProps) {
       reportError: (message, retry) =>
         actionToast.error(
           message,
-          retry ? { action: { label: currentText().t("common.tryAgain"), onClick: retry } } : undefined,
+          retry
+            ? {
+                action: { label: currentText().t("common.tryAgain"), onClick: retry },
+                duration: Number.POSITIVE_INFINITY,
+              }
+            : undefined,
         ),
       reportStop: (notice) => toast.warning(voiceStopNoticeText(notice)),
     },
@@ -3017,7 +3025,7 @@ export function createConversationViewScope(props: ConversationProps) {
 
   const currentVoiceRetry = () => {
     const kept = voice.keptRecording();
-    if (!kept || kept.threadKey !== undefined || kept.message !== currentChatError()) return null;
+    if (!kept || kept.message !== currentChatError()) return null;
     return composerDraftKey(kept.target) === currentChatConversationKey() ? voice.retryKeptRecording : null;
   };
 

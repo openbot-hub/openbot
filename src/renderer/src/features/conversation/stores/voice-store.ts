@@ -177,8 +177,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       deps.setVoiceStopNotice?.(target, null);
       deps.clearConversationError(target);
       deps.setComposerError(null);
+      forgetKeptRecording(target);
     }
-    forgetKeptRecording(target, threadKey);
     resources.voiceSubmitRequest = undefined;
     const generation = ++resources.voiceRequestGeneration;
     deps.setVoicePhase("preparing");
@@ -614,10 +614,13 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     deps.setConversationErrors((current) => ({ ...current, [composerDraftKey(recording.target)]: message }));
   }
 
-  function forgetKeptRecording(target: ConversationTarget, threadKey?: string): void {
+  function keepsRecordingFor(target: ConversationTarget): boolean {
     const kept = keptRecording();
-    if (kept && kept.threadKey === threadKey && composerDraftKey(kept.target) === composerDraftKey(target))
-      setKeptRecording(null);
+    return kept !== null && composerDraftKey(kept.target) === composerDraftKey(target);
+  }
+
+  function forgetKeptRecording(target: ConversationTarget): void {
+    if (keepsRecordingFor(target)) setKeptRecording(null);
   }
 
   async function retryKeptRecording(recording: KeptVoiceRecording | null = keptRecording()): Promise<void> {
@@ -647,6 +650,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         deps.thread?.appendTranscript(threadKey, text);
         return;
       }
+      if (!deps.props.runtime)
+        noteDictatedMessage(target, text, { channel: deps.props.channel?.id === target.agentId });
       const key = composerDraftKey(target);
       deps.setDrafts((current) => {
         const draft = current[key] ?? EMPTY_DRAFT;
@@ -687,6 +692,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
 
   return {
     keptRecording,
+    keepsRecordingFor,
     retryKeptRecording,
     forgetKeptRecording,
     startVoiceRecording,
