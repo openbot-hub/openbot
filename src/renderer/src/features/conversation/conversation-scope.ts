@@ -2460,6 +2460,7 @@ export function createConversationViewScope(props: ConversationProps) {
     const blocks = scrollElement ? messageTextBlocks(scrollElement, messageId) : [];
     const firstBlock = blocks[0];
     if (!firstBlock) return false;
+    readingPlace.leaveAnswerStart();
     stickToLatest = false;
     unreadOpening.holding = false;
     const range = highlightQuotedText(blocks, text);
@@ -3046,11 +3047,12 @@ export function createConversationViewScope(props: ConversationProps) {
     stopChatGlides();
   }
   function readerFocusIn() {
-    if (readerDragging || !scrollElement) return;
+    if (readerDragging || !scrollElement || scrollElement.scrollTop === lastScrollTop) return;
+    readingPlace.leaveAnswerStart();
     if (scrollElement.scrollTop < lastScrollTop) {
       stopFollowingLatest();
       updateScrollFade(scrollElement);
-    } else if (scrollElement.scrollTop > lastScrollTop) unreadOpening.holding = false;
+    } else unreadOpening.holding = false;
   }
   function readerAboveShrinkingContent(element: HTMLDivElement): boolean {
     const maxScrollTop = element.scrollHeight - element.clientHeight;
