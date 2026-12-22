@@ -10,6 +10,7 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
   const frameWidth = onWindows ? 16 : 0;
   const toolbarHeight = onWindows ? 87 : 85;
   const promptRefusalsPerInput = 3;
+  const electronPromptError = "prompt() is not supported.";
 
   const isGlobal = (value: Window | null): value is Window & typeof globalThis => {
     try {
@@ -169,18 +170,15 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     };
     target.addEventListener("pointerdown", allowRefusalsAfterInput, { capture: true });
     target.addEventListener("keydown", allowRefusalsAfterInput, { capture: true });
-    const prompt = nativeProxy(target, descriptor.value, (method, self: unknown, args: [string?, string?]) => {
+    const prompt = nativeProxy(target, descriptor.value, () => {
       if (refusalsLeft > 0) {
         refusalsLeft -= 1;
         warn(promptRefusedMarker);
         return null;
       }
-      try {
-        return method.apply(self, args);
-      } catch (error) {
-        removeTrapFrame(error);
-        throw error;
-      }
+      const error = new target.Error(electronPromptError);
+      removeTrapFrame(error);
+      throw error;
     });
     natives.set(prompt, "prompt");
     Object.defineProperty(target, "prompt", { ...descriptor, value: prompt });

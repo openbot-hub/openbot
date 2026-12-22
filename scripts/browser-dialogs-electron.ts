@@ -76,7 +76,7 @@ const server = createServer((request, response) => {
     response.end('<!doctype html><meta charset="utf-8"><title>framed</title><iframe src="/inner"></iframe>');
   else if (request.url === "/inner")
     response.end(
-      `<!doctype html><meta charset="utf-8"><title>inner</title><button onclick="document.title = 'inner:' + prompt('Name?')">Ask in frame</button>`,
+      `<!doctype html><meta charset="utf-8"><title>inner</title><button onclick="document.title = 'inner:' + prompt('Name?')">Ask in frame</button><button onclick="let tries = 0; try { while (tries < 1000 && prompt('Name?') === null) tries += 1; } finally { document.title = 'inner-loop:' + tries; }">Ask again in frame</button>`,
     );
   else if (request.url === "/gate") {
     gateLoads += 1;
@@ -322,11 +322,26 @@ async function main(): Promise<void> {
       const inner = contents.mainFrame.frames[0];
       assert.ok(inner, "Missing the inner frame.");
       assert.equal(await inner.executeJavaScript("prompt.toString()"), "function prompt() { [native code] }");
+      assert.equal(
+        await inner.executeJavaScript(
+          "(() => { try { return String(prompt('Name?')); } catch (error) { return error.message; } })()",
+        ),
+        "prompt() is not supported.",
+        "A frame got a prompt answer with no user input.",
+      );
+      recordCases("prompt-in-loaded-frame-throws-with-no-input");
       const asked = await call("click", { tabId, target: { kind: "role", role: "button", name: "Ask in frame" } });
       assert.equal(asked.success, true, text(asked));
       assert.equal(await inner.executeJavaScript("document.title"), "inner:null");
       assert.match(text(asked), /cannot show this pop-up/);
       recordCases("prompt-in-loaded-frame-cancels");
+      const askedAgain = await call("click", {
+        tabId,
+        target: { kind: "role", role: "button", name: "Ask again in frame" },
+      });
+      assert.equal(askedAgain.success, true, text(askedAgain));
+      assert.equal(await inner.executeJavaScript("document.title"), "inner-loop:3");
+      recordCases("prompt-retry-loop-in-loaded-frame-ends");
     }
 
     {
