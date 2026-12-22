@@ -233,6 +233,11 @@ the same account in that case.
 1. The session cache answers first, as before: an entry that is at most 10 minutes old and that the
    change list does not invalidate.
 2. The Worker finds the owner of a token in the token directory. An access token has its user.
+   For a session token, the Worker then looks for the cached answer of the session (`linked` in
+   `session-cache.ts`). It uses this answer only when the token hash and the user agree. The answer
+   keeps its read time and its place in the change list, so the limits of step 1 do not change.
+   The Worker reads only the shared copy, and each session revoke deletes that copy, so after a
+   revoke in the same location this step gives no answer.
 3. It calls `sessionTruthRead` (or `sessionTruthWatchRead` for a watch ticket). The first
    `sessionTruthRead` for a WebSocket upgrade has a 5 s limit. Other reads keep the 2 s limit.
    A valid answer gives the session. An invalid or missing session gives 401 after the checks
