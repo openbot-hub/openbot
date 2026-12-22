@@ -94,6 +94,16 @@ function endsWait(method, sessionId, servers) {
   waits.set(key, (waits.get(key) ?? 0) + 1);
   return mode === "wait-ends-always" || waits.get(key) === 1;
 }
+const lost = new Set();
+let listed = false;
+function losesGateway(method, servers) {
+  if (mode === "gateway-lost-always") return listed;
+  if (mode !== "gateway-lost" || !listed) return false;
+  const step = method + (servers.length === 0 ? " empty" : "");
+  if (lost.has(step)) return false;
+  lost.add(step);
+  return true;
+}
 const connected = new Set();
 async function listServers(servers) {
   for (const server of servers) {
@@ -159,6 +169,12 @@ async function handle(message) {
       return send({ jsonrpc: "2.0", id: message.id,
         error: { code: -32603, message: "Internal error", data: { details: "" } } });
     }
+    if (servers.length > 0) listed = true;
+    if (losesGateway(message.method, servers)) {
+      log({ event: "gateway-lost", method: message.method, sessionId });
+      return send({ jsonrpc: "2.0", id: message.id, error: { code: -32603, message: "Internal error",
+        data: { details: "Gateway disconnected; turn outcome is unknown. Resume the printed session ID." } } });
+    }
     if (mode === "refuses" && message.method === "session/new" && servers.length > 0)
       return send({ jsonrpc: "2.0", id: message.id,
         error: { code: -32603, message: "Internal error", data: { details: "Gateway inaccessible" } } });
@@ -208,7 +224,7 @@ const whoamiTools = {
 
 interface LogEntry {
   pid: number;
-  event: "start" | "open" | "wait-ended" | "prompt";
+  event: "start" | "open" | "wait-ended" | "gateway-lost" | "prompt";
   method?: string;
   sessionId?: string;
   tools?: number;
@@ -417,6 +433,23 @@ const cases = [
     failure: sourceText("error.provider.acpSessionOpenTimedOut", { provider: "hermes" }),
   },
   {
+    agent: "gateway-lost",
+    mode: "gateway-lost",
+    resumes: "resume",
+    opens: ["session/new", "session/resume gateway lost", "session/resume"],
+    calls: true,
+    warned: false,
+  },
+  {
+    agent: "gateway-lost-always",
+    mode: "gateway-lost-always",
+    resumes: "resume",
+    opens: [],
+    calls: false,
+    warned: false,
+    failure: sourceText("error.provider.acpSessionOpenTimedOut", { provider: "hermes" }),
+  },
+  {
     agent: "wait-ends-old-version",
     mode: "wait-ends-once",
     resumes: "resume",
@@ -490,14 +523,20 @@ try {
   answerAndRecord(agentClient);
   agentClient.start();
 
+  const openResults: Partial<Record<LogEntry["event"], string>> = {
+    open: "",
+    "wait-ended": " wait ended",
+    "gateway-lost": " gateway lost",
+  };
   const readOpens = (entries: LogEntry[], ownsSession: (sessionId: string) => boolean) =>
     entries
       .filter(
         (entry) =>
-          (entry.event === "open" || (entry.event === "wait-ended" && entry.method !== "session/new")) &&
+          entry.event in openResults &&
+          (entry.event === "open" || entry.method !== "session/new") &&
           ownsSession(entry.sessionId ?? ""),
       )
-      .map((entry) => `${entry.method}${entry.event === "wait-ended" ? " wait ended" : ""}`);
+      .map((entry) => `${entry.method}${openResults[entry.event]}`);
 
   const runFailedStart = async (item: (typeof cases)[number], expected: string): Promise<CaseReport> => {
     const failure = await runCauseEffect(

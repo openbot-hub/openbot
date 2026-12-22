@@ -293,6 +293,8 @@ const ACP_SESSION_DELETE_MS = 3_000;
 
 const ACP_OPEN_WAIT_REPEATS = 3;
 
+const ACP_LOST_SERVER_PAUSE_MS = 5_000;
+
 const ACP_BACKGROUND_POLL_MS = 2_000;
 
 const ACP_BACKGROUND_WATCH_MS = 30 * 60_000;
@@ -2513,7 +2515,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                     servers: mcpServers.length,
                   },
                 );
-                const empty = yield* create([]);
+                const empty = yield* create([]).pipe(
+                  Effect.retry({
+                    times: ACP_OPEN_WAIT_REPEATS,
+                    while: (failed) => this.#repeatsNewSession(failed.cause),
+                  }),
+                );
                 const { sessionId } = empty;
                 sentAt = Date.now();
                 this.#reopeningSessions.add(sessionId);
@@ -2526,8 +2533,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               });
               const created = create(mcpServers).pipe(
                 Effect.catchIf(
-                  (failure) => this.#openWaitEnded(failure.cause),
-                  () => createThenAttach,
+                  (failure) => this.#newSessionRecovers(failure.cause),
+                  (failure) => this.#repeatsNewSession(failure.cause).pipe(Effect.andThen(createThenAttach)),
                 ),
               );
               const response = providerResult(
@@ -2803,7 +2810,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             Effect.flatMap(restore),
             Effect.retry({
               times: ACP_OPEN_WAIT_REPEATS,
-              while: (failed) => this.#openWaitEnded(failed.cause) && !this.#sentHistory(request.sessionId),
+              while: (failed) =>
+                this.#reopeningSessions.has(request.sessionId)
+                  ? this.#repeatsNewSession(failed.cause)
+                  : Effect.succeed(this.#openWaitEnded(failed.cause) && !this.#sentHistory(request.sessionId)),
             }),
           ),
         ),
@@ -5370,7 +5380,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   ) {
     const opened = request.pipe(
       Effect.catchIf(
-        (failure) => this.#openWaitEnded(failure.cause),
+        (failure) =>
+          method === "session/new" ? this.#newSessionRecovers(failure.cause) : this.#openWaitEnded(failure.cause),
         () => {
           logger.warn("An ACP agent stopped waiting for a session each time. Only this message fails.", {
             provider: this.provider,
@@ -5429,6 +5440,24 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #openWaitEnded(error: unknown): boolean {
     return !this.#sessionProcesses && this.#flavor.openWaitEnded?.(error) === true;
+  }
+
+  #lostServerWhileOpening(error: unknown): boolean {
+    return (
+      !this.#sessionProcesses &&
+      this.#flavor.openWaitEnded !== undefined &&
+      this.#flavor.lostServerUntilRestart?.(error) === true
+    );
+  }
+
+  #newSessionRecovers(error: unknown): boolean {
+    return this.#openWaitEnded(error) || this.#lostServerWhileOpening(error);
+  }
+
+  #repeatsNewSession(error: unknown): Effect.Effect<boolean> {
+    return this.#lostServerWhileOpening(error)
+      ? Effect.sleep(ACP_LOST_SERVER_PAUSE_MS).pipe(Effect.as(true))
+      : Effect.succeed(this.#openWaitEnded(error));
   }
 
   #whileProcessWrites<A>(request: Effect.Effect<A, ProviderClientOperationError>, method: string) {
