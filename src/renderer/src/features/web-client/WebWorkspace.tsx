@@ -55,6 +55,7 @@ import { AGENT_BACKGROUND_WORK_STOP_CAPABILITY } from "@openbot/contracts/team-p
 import { AGENT_BACKUP_MODELS_ROUTES } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
 import { AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
+import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import { AGENT_FAST_MODE_ROUTES } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_HOST_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/agent-host-settings-v1";
 import { AGENT_IMPORT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-import-v1";
@@ -4280,6 +4281,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   {sidebarPublishAgent.dialog()}
                   <Show when={sidebarShown()}>
                     <Sidebar
+                      providerHistoryDeleted={workspace.state.capabilities.includes(
+                        AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY,
+                      )}
                       agentsConnecting={!noHost() && !workspace.state.agentsLoaded}
                       channels={sidebarChannels().filter((channel) => !channel.archived)}
                       deletedChannels={sidebarChannels().filter((channel) => channel.archived)}

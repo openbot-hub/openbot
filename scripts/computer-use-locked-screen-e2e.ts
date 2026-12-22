@@ -362,7 +362,7 @@ async function main(): Promise<void> {
       socket.write(`${JSON.stringify({ ok: true, result: driverResult(request.name, args) })}\n`);
     });
   });
-  const guarded = new CuaDriverActionTap(Date.now, undefined, null, false, () => locked);
+  const guarded = new CuaDriverActionTap(Date.now, undefined, null, false, process.platform, () => locked);
   const unguarded = new CuaDriverActionTap();
   const clients: LineClient[] = [];
   const results: DynamicRecord[] = [];

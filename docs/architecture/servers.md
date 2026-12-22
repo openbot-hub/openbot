@@ -1628,6 +1628,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `server-recap-v1` | Read the Your Year with OpenBot recap of the server (see [Server recap](#server-recap)). Every member. Protocol 10 only | `agent` |
 | `routine-calendar-v1` | Read the routine calendar of a range in one request (see the Team API notes). Every member, with the visibility of the agent and channel lists. Protocol 10 only | `agent` |
 | `routine-calendar-pages-v1` | Read local day counts, upcoming runs and pages of calendar records or runs. The host checks agent and channel access on each page. Protocol 10 only | `agent` |
+| `agent-delete-provider-history-v1` | No route or field of its own. When the client has it, the agent `DELETE` route also deletes the provider history of the agent's chats; for a client without it, the host keeps that history, as the released dialog text says. A client shows the new text only when the host has it. Protocol 10 only | `agent` |
 | `routine-calendar-workflows-v1` | Read the next runs of the workflows with a schedule trigger in a range (see the Team API notes). Every member, with the visibility of the workflow list. Protocol 10 only | `agent` |
 | `discord-access-v1` | Read and set which Discord roles can use OpenBot in a Discord server; list its roles | `messaging` |
 | `events-v1` | Manage webhook routines, their secrets, and activity | `events` |

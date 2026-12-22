@@ -136,6 +136,8 @@ export const messages = {
   "status.agent.workflowDelete":
     "Hapus alur kerja {title} beserta riwayat pelaksanaan dan versinya. Langkah yang masih berjalan akan berhenti.",
   "status.agent.deleteAgents": "Hapus {agents} beserta obrolan dan filenya. Tindakan ini tidak dapat dibatalkan.",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "Hapus {agents} beserta obrolan, file, dan riwayat penyedianya. Codex hanya mengarsipkan obrolannya, dan sebagian riwayat penyedia bisa tetap ada. Tindakan ini tidak dapat dibatalkan.",
   "status.agent.vaultCardFillFrames": "Kolom kartu berada dalam bingkai dari {origins}.",
   "status.agent.linkCardFill":
     "Isi data kartu Link sekali pakai {card} di {site}. Anda menyetujui pembayaran ini di Link untuk {merchant}.",

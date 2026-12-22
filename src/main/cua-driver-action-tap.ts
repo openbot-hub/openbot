@@ -7,6 +7,12 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, type Logger, toLogValue } from "@openbot/logging";
 import { Effect, Result } from "effect";
+import {
+  type ExecutableLaunch,
+  executableLaunch,
+  launchOfRequestedExecutable,
+  launchStartedNothing,
+} from "./cua-driver-app-launch";
 import { CuaDriverDaemonClient } from "./cua-driver-daemon-client";
 import { CuaDriverFailure, cuaIO } from "./cua-driver-effects";
 import {
@@ -41,6 +47,8 @@ const TYPING_WAIT_MAX_MS = 30_000;
 const MAX_ELEMENT_SNAPSHOTS = 64;
 
 const ELEMENT_READ_SESSION_ID = "openbot-agent-cursor";
+const APP_READ_SESSION_ID = "openbot-app-launch";
+const APP_READ_TIMEOUT_MS = 5_000;
 
 const defaultLogger = createOpenBotLogger("cua-driver-tap");
 
@@ -456,6 +464,11 @@ interface PendingCall {
   settle?: (() => void) | undefined;
   onAnswer?: ((answer: DynamicRecord) => void) | undefined;
   sessionRefused?: ((heldByOther: boolean) => void) | undefined;
+  launchAsAsked?: (() => boolean) | undefined;
+}
+
+interface CheckedLaunch {
+  line: string | null;
 }
 
 type RequestPiece = { kind: "line" | "tail" | "chunk"; text: string };
@@ -590,6 +603,7 @@ class CallAnswerLines extends Transform {
       if (whole && !isFailedAnswer(line)) answering.revived();
     } else if (!whole) this.push(line);
     else if (answering === "list") this.push(this.#listed(line));
+    else if (answering?.launchAsAsked && launchStartedNothing(line) && answering.launchAsAsked()) return;
     else {
       const call = answering;
       const onAnswer = call?.onAnswer;
@@ -765,18 +779,22 @@ export class CuaDriverActionTap {
   readonly #elementReads = new CuaDriverDaemonClient(() => this.#upstream, ELEMENT_READ_SESSION_ID);
   #elementWanted: { agent: AgentTap | null; element: ElementTarget; snapshot: ElementSnapshot } | null = null;
   #elementReading = false;
+  readonly #appReads = new CuaDriverDaemonClient(() => this.#upstream, APP_READ_SESSION_ID);
+  readonly #checksLaunches: boolean;
 
   constructor(
     now: () => number = Date.now,
     logger: Logger = defaultLogger,
     compact: CompactScreenshot | null = null,
     foregroundInput = false,
+    platform: NodeJS.Platform = process.platform,
     screenLocked: () => boolean = () => false,
   ) {
     this.#now = now;
     this.#logger = logger;
     this.#compact = compact;
     this.#foregroundInput = foregroundInput;
+    this.#checksLaunches = platform === "win32";
     this.#screenLocked = screenLocked;
   }
 
@@ -955,6 +973,7 @@ export class CuaDriverActionTap {
     const server = this.#server;
     const agentServers = [...this.#agents.values()].map((agent) => agent.server);
     yield* this.#elementReads.close().pipe(Effect.catch(() => Effect.void));
+    yield* this.#appReads.close().pipe(Effect.catch(() => Effect.void));
     this.#snapshots.clear();
     this.#elementWanted = null;
     this.#server = null;
@@ -1072,6 +1091,8 @@ export class CuaDriverActionTap {
     let waitingToType: (() => void) | null = null;
     let typingWait: ReturnType<typeof setTimeout> | null = null;
     let skipTypingLock = false;
+    let launchHeld = false;
+    let checkedLaunch: CheckedLaunch | null = null;
     let begunConnectionId: string | null = null;
     const stopTypingWait = () => {
       if (typingWait) clearTimeout(typingWait);
@@ -1101,7 +1122,13 @@ export class CuaDriverActionTap {
       if (hadError) end();
     });
     daemon.pipe(answers).pipe(client);
-    const send = (line: string, at: number, request: ObservedRequest, settle: (() => void) | undefined) => {
+    const send = (
+      line: string,
+      at: number,
+      request: ObservedRequest,
+      settle: (() => void) | undefined,
+      launchLine: string | null,
+    ) => {
       if (isStopped(agent) && request.tool !== null) {
         answers.reply(stoppedAnswer());
         settle?.();
@@ -1120,7 +1147,7 @@ export class CuaDriverActionTap {
         } else if (connection === "begins") begunConnectionId = sessionId;
         else if (connection === "ends" && sessionId) forgetConnection(agent, sessionId);
       }
-      daemon.write(`${this.#forwarded(line)}\n`);
+      daemon.write(`${this.#forwarded(launchLine ?? line)}\n`);
       const { tool, list, pointer, element, readScope, sessionId, session } = request;
       const action = request.action ?? this.#elementAction(element);
       const onAnswer = readScope
@@ -1129,7 +1156,7 @@ export class CuaDriverActionTap {
       const sessionRefused =
         agent && session ? (heldByOther: boolean) => forgetRefusedSession(agent, session, heldByOther) : undefined;
       const screenLocked = tool !== null && takesWindowPicture(tool) && this.#screenLocked();
-      const call =
+      const call: PendingCall | null =
         tool === null
           ? null
           : {
@@ -1142,6 +1169,13 @@ export class CuaDriverActionTap {
               onAnswer,
               sessionRefused,
             };
+      if (call && launchLine !== null)
+        call.launchAsAsked = () => {
+          if (isStopped(agent)) return false;
+          daemon.write(`${this.#forwarded(line)}\n`);
+          answers.expect({ ...call, settle: undefined, launchAsAsked: undefined });
+          return true;
+        };
       answers.expect(list ? "list" : call);
       if (action) this.#action = action;
       if (pointer) this.#pointer = pointer === "unplaced" ? null : pointer;
@@ -1165,8 +1199,12 @@ export class CuaDriverActionTap {
       skipTypingLock = true;
       resumeTyping();
     };
+    const resumeAfterLaunch = () => {
+      launchHeld = false;
+      drain();
+    };
     const drain = () => {
-      while (waitingToType === null) {
+      while (waitingToType === null && !launchHeld) {
         const piece = queue[0];
         if (!piece) return;
         if (piece.kind === "chunk") daemon.write(piece.text);
@@ -1174,6 +1212,17 @@ export class CuaDriverActionTap {
           daemon.write(`${piece.text}\n`);
           answers.expect(null);
         } else {
+          const launch = checkedLaunch || isStopped(agent) ? null : this.#launchToCheck(piece.text);
+          if (launch) {
+            launchHeld = true;
+            this.#checkLaunch(launch, (line) => {
+              checkedLaunch = { line };
+              resumeAfterLaunch();
+            });
+            return;
+          }
+          const launchLine = isStopped(agent) ? null : (checkedLaunch?.line ?? null);
+          checkedLaunch = null;
           const at = this.#now();
           const request = readRequest(piece.text, at, (windowId) => this.#screenshotWidth(windowId));
           const locks = request.typesText && !isStopped(agent) && !skipTypingLock;
@@ -1184,7 +1233,9 @@ export class CuaDriverActionTap {
             return;
           }
           skipTypingLock = false;
-          send(piece.text, at, request, locks ? this.#typingSettler() : undefined);
+          launchHeld = launchLine !== null;
+          const settle = launchHeld ? resumeAfterLaunch : locks ? this.#typingSettler() : undefined;
+          send(piece.text, at, request, settle, launchLine);
         }
         queue.shift();
       }
@@ -1313,6 +1364,25 @@ export class CuaDriverActionTap {
       this.#typing = false;
       this.#typingWaiters.shift()?.resume();
     };
+  }
+
+  #launchToCheck(line: string): ExecutableLaunch | null {
+    return this.#checksLaunches ? executableLaunch(line) : null;
+  }
+
+  #checkLaunch(launch: ExecutableLaunch, checked: (line: string | null) => void): void {
+    Effect.runFork(
+      this.#appReads.call("list_apps", {}, APP_READ_TIMEOUT_MS).pipe(
+        Effect.match({
+          onFailure: (failure) => {
+            this.#logger.debug("Computer Use tap did not read the apps", { error: toLogValue(failure.cause) });
+            return null;
+          },
+          onSuccess: (answer) => (answer.ok ? launchOfRequestedExecutable(launch, answer.result) : null),
+        }),
+        Effect.map(checked),
+      ),
+    );
   }
 
   #forwarded(line: string): string {

@@ -1344,14 +1344,22 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this: AcpAgentClient,
     sessionId: string,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
-    if (!this.#deletesSessions) return;
+    yield* this.deleteSessionHistory(sessionId);
+  });
+
+  readonly deleteSessionHistory = Effect.fn("AcpAgentClient.deleteSessionHistory")(function* (
+    this: AcpAgentClient,
+    sessionId: string,
+  ): Effect.fn.Return<boolean, ProviderClientOperationError> {
+    if (!this.#deletesSessions) return false;
     const thread = this.#threads.get(sessionId);
     const connection = thread?.transport ? thread.transport.connection : this.#transport.connection;
-    if (!connection) return;
+    if (!connection) return false;
     yield* providerCall(() => connection.deleteSession({ sessionId })).pipe(
       Effect.timeout(ACP_SESSION_DELETE_MS),
       Effect.mapError(providerFailure),
     );
+    return true;
   });
 
   #answeredOnModel(thread: AcpThread): boolean {

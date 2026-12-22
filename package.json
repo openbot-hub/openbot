@@ -645,6 +645,7 @@
     "test:computer-use-side-thread": "bun scripts/computer-use-side-thread-e2e.ts",
     "test:computer-use-shared-app-typing": "bun scripts/computer-use-shared-app-typing-e2e.ts",
     "test:computer-use-cursor-motion": "bun scripts/computer-use-cursor-motion-e2e.ts",
+    "test:computer-use-exe-launch": "bun scripts/computer-use-exe-launch-e2e.ts",
     "test:live-update-android": "bun scripts/live-update-android-e2e.ts",
     "test:cua-driver-foreground-input": "bun scripts/cua-driver-foreground-input-e2e.ts",
     "test:notification-summary": "bun scripts/notification-summary-e2e.ts",
