@@ -113,7 +113,6 @@ import {
   earlierPlanOf,
   type FinishCheckMode,
   leavesWorkUndone,
-  nextStepTiming,
   type PlanContinuation,
   type TurnPlanMark,
   usedToolsInRecentRequests,
@@ -402,6 +401,7 @@ export interface TurnHooks {
   awaitsChannelResult(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
   briefedTaskWorks(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
   waitOpenInChat(agentId: string, taskId: string | null): boolean;
+  waitServesRequests(agentId: string, deliveryIds: readonly string[]): boolean;
   routineRunEndedQuiet?(turnId: string): void;
   emitToolUsage(usage: ToolUsageSignal): void;
   turnModel(agentId: string, turnId: string): string | null;
@@ -493,6 +493,12 @@ function keepBounded<V>(map: Map<string, V>, key: string, value: V): void {
     map.delete(oldest);
   }
 }
+
+type FinishCheckOutcome = { kind: "gap"; gap: string } | { kind: "ends" | "noVerdict" };
+
+const CHECK_ENDS: FinishCheckOutcome = { kind: "ends" };
+
+const NO_VERDICT: FinishCheckOutcome = { kind: "noVerdict" };
 
 interface HeldNoAnswerNotice {
   provider: AgentProviderId;
@@ -1269,20 +1275,22 @@ export class TurnLifecycle {
   ): boolean {
     return (
       !this.#hooks.turnStopped(agentId, taskId, turnId) &&
-      !this.#hooks.hasOpenWait(agentId, this.#requestIdsOf(agentId, deliveries)) &&
+      !this.#hooks.hasOpenWait(
+        agentId,
+        deliveries.map(({ delivery }) => delivery.id),
+      ) &&
       !this.#attention.hasAttentionFor(agentId) &&
       this.#mailbox.laneQueuedIds(agentId, taskId).length === 0
     );
   }
 
-  #requestIdsOf(agentId: string, deliveries: readonly DeliveryContext[]): string[] {
-    return deliveries.flatMap(({ delivery }) => {
-      const requests =
-        delivery.sender.kind === "agent" && delivery.sender.agentId !== agentId
-          ? this.#mailbox.userRequestsOfReply(agentId, delivery.messageId)
-          : [];
-      return [delivery.id, ...requests.map((request) => request.delivery.id)];
-    });
+  #repliesToWaitedRequest(agentId: string, deliveries: readonly DeliveryContext[]): boolean {
+    const requestIds = deliveries.flatMap(({ delivery }) =>
+      delivery.sender.kind === "agent" && delivery.sender.agentId !== agentId
+        ? this.#mailbox.userRequestsOfReply(agentId, delivery.messageId).map((request) => request.delivery.id)
+        : [],
+    );
+    return requestIds.length > 0 && this.#hooks.waitServesRequests(agentId, requestIds);
   }
 
   readonly #showDoneBeforeFinishCheck = Effect.fn("TurnLifecycle.showDoneBeforeFinishCheck")(function* (
@@ -1319,9 +1327,9 @@ export class TurnLifecycle {
     earlierGaps: readonly string[],
     awaitsTeammate: boolean,
     origin: DeliveryContext | null,
-  ): Effect.Effect<string | null> {
+  ): Effect.Effect<FinishCheckOutcome> {
     const check = this.#hooks.checkFinish;
-    if (!check) return Effect.succeed(null);
+    if (!check) return Effect.succeed(NO_VERDICT);
     const redact = (text: string) => redactText(this.#hooks.redactMcp(text));
     const redactAnswer = (text: string) => this.#hooks.redactMcpKeepingUnscanned(text);
     const texts = (contexts: readonly DeliveryContext[]) =>
@@ -1329,7 +1337,7 @@ export class TurnLifecycle {
     const originRequest = origin ? texts([origin]) : [];
     const linked = originRequest.length > 0;
     const request = linked ? originRequest : texts(deliveries);
-    if (request.length === 0) return Effect.succeed(null);
+    if (request.length === 0) return Effect.succeed(NO_VERDICT);
     const requestDeliveries = linked && origin ? [origin] : deliveries;
     const requestFromUser = requestDeliveries.every(({ delivery }) => delivery.sender.kind === "user");
     const requestAttachments = requestDeliveries.flatMap(({ delivery, managedAttachments }) =>
@@ -1438,44 +1446,51 @@ export class TurnLifecycle {
       ),
       aborted,
     ).pipe(
-      Effect.map((result) => {
-        if (result === null || !mayContinue()) return null;
+      Effect.map((result): FinishCheckOutcome => {
+        if (!mayContinue()) return CHECK_ENDS;
+        if (result === null) return NO_VERDICT;
         if (result.verdict === "continue" && result.otherSubject === true) {
           logger.info("A finish check asked for work on an earlier topic of the chat, so the request ends.", {
             agentId,
             turnId,
           });
-          return null;
+          return CHECK_ENDS;
         }
         if (result.verdict === "continue" && result.onlyMoreSources === true) {
           logger.info("A finish check asked only for more sources after a wide search, so the request ends.", {
             agentId,
             turnId,
           });
-          return null;
+          return CHECK_ENDS;
         }
         if (result.verdict === "continue" && waitsForApproval(result)) {
           logger.info("The agent asked the user to approve its plan, so the request waits for the user.", {
             agentId,
             turnId,
           });
-          return null;
+          return CHECK_ENDS;
         }
         const gap = finishCheckGap(result);
-        if (gap === null || !userTurn || !namesRoutineOnlyTool(gap)) return gap;
+        if (gap === null) return CHECK_ENDS;
+        if (!userTurn || !namesRoutineOnlyTool(gap)) return { kind: "gap", gap };
         logger.info("A finish check asked for a routine-only tool in a user's request, so the request ends.", {
           agentId,
           turnId,
         });
-        return null;
+        return CHECK_ENDS;
       }),
       Effect.catchCause((cause) =>
         Effect.sync(() => {
           logger.warn("The finish check of a turn failed.", { error: Cause.squash(cause) });
-          return null;
+          return mayContinue() ? NO_VERDICT : CHECK_ENDS;
         }),
       ),
     );
+  }
+
+  #continuationAfterCheck(agentId: string, taskId: string | null, checked: FinishCheckOutcome) {
+    if (checked.kind === "gap") return this.#planContinuation.afterFinishCheck(agentId, taskId, checked.gap);
+    return checked.kind === "noVerdict" ? this.#planContinuation.continueReplacedStep(agentId, taskId) : null;
   }
 
   #armCompactionDeadline(agentId: string, threadId: string, turnId: string, client: AgentClient): void {
@@ -1707,7 +1722,12 @@ export class TurnLifecycle {
       });
       return false;
     }
-    if (this.#hooks.hasOpenWait(agentId, this.#requestIdsOf(agentId, deliveries))) {
+    if (
+      this.#hooks.hasOpenWait(
+        agentId,
+        deliveries.map(({ delivery }) => delivery.id),
+      )
+    ) {
       logger.info("A turn that keeps a wait open ended with no answer.", {
         agentId,
         turnId,
@@ -1865,6 +1885,7 @@ export class TurnLifecycle {
       !ownRequest &&
       !inTask &&
       this.#userRequestOfReplies(agentId, deliveries) !== null &&
+      !this.#repliesToWaitedRequest(agentId, deliveries) &&
       !this.#requestWorkOpen(agentId, threadId);
     if (
       !this.#noAnswerNoticeThread(agentId, threadId) ||
@@ -4165,7 +4186,8 @@ export class TurnLifecycle {
         (!taskTurn || laneTaskId !== null) &&
         !this.#mailbox.awaitsTeammate(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.awaitsChannelResult(agentId, laneTaskId, requestTurns) &&
-        !this.#hooks.briefedTaskWorks(agentId, laneTaskId, requestTurns)
+        !this.#hooks.briefedTaskWorks(agentId, laneTaskId, requestTurns) &&
+        !this.#repliesToWaitedRequest(agentId, deliveries)
           ? this.#planContinues(agentId, laneTaskId, turnId, deliveries, judgedAnswer)
           : "no";
       const continueMode: FinishCheckMode =
@@ -4177,11 +4199,10 @@ export class TurnLifecycle {
             ))))
           ? "no"
           : planMode;
-      const awaitsTeammateResult =
+      const awaitsEarlierRequest =
         continueMode !== "no" &&
         (this.#otherRequestWorkOpen(agentId, laneTaskId) ||
           (yield* this.#waitsOnOwnSubagent(agentId, threadId, running)));
-      const waitsForEvent = continueMode !== "no" && this.#hooks.waitOpenInChat(agentId, laneTaskId);
       const turnPlan = continuationPlan(
         snapshot.messages.find((message) => message.id === `${turnId}:plan`)?.plan ?? null,
         planMark,
@@ -4217,8 +4238,7 @@ export class TurnLifecycle {
         (toolSteps.length === 0 &&
           instructionsChange === null &&
           !leavesWorkUndone(checkedAnswer) &&
-          !awaitsTeammateResult &&
-          !(waitsForEvent && nextStepTiming(checkedAnswer) !== null) &&
+          !awaitsEarlierRequest &&
           origin === null &&
           !continuesRecentWork)
           ? "no"
@@ -4235,10 +4255,11 @@ export class TurnLifecycle {
               answer: judgedAnswer,
               finishCheck,
               briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),
-              nextStep:
-                !awaitsTeammateResult &&
-                !(waitsForEvent && finishCheck !== "no") &&
-                (instructionsChange === null || finishCheck === "no"),
+              nextStep: !awaitsEarlierRequest && (instructionsChange === null || finishCheck === "no"),
+              checkFirst:
+                this.#hooks.checkFinish !== undefined &&
+                this.#hooks.skipsFinishCheck?.(agentId) !== true &&
+                this.#hooks.waitOpenInChat(agentId, laneTaskId),
               origin: origin?.delivery.id,
               worked: toolSteps.length > 0,
               evidence: toolSteps.map((step) =>
@@ -4247,6 +4268,7 @@ export class TurnLifecycle {
             });
       const doneBeforeCheck =
         proposed?.kind === "check" &&
+        proposed.replaces !== "plan" &&
         checkedAnswer !== undefined &&
         latestAssistant !== undefined &&
         outcome === "completed" &&
@@ -4264,9 +4286,8 @@ export class TurnLifecycle {
         );
         yield* this.#showDoneBeforeFinishCheck(agentId, snapshot, deliveries);
       }
-      const gap =
+      const checked: FinishCheckOutcome =
         proposed?.kind === "check" &&
-        checkedAnswer !== undefined &&
         (proposed.earlierGaps.length === 0 || !this.#briefedThread(agentId, laneTaskId, deliveries))
           ? yield* this.#checkFinish(
               agentId,
@@ -4277,19 +4298,15 @@ export class TurnLifecycle {
               toolSteps,
               toolOutcomes,
               turnPlan,
-              checkedAnswer,
+              checkedAnswer ?? "",
               proposed.continuations,
               proposed.earlierGaps,
-              awaitsTeammateResult,
+              awaitsEarlierRequest,
               origin,
             )
-          : null;
+          : NO_VERDICT;
       const considered =
-        proposed?.kind !== "check"
-          ? proposed
-          : gap === null
-            ? null
-            : this.#planContinuation.afterFinishCheck(agentId, laneTaskId, gap);
+        proposed?.kind !== "check" ? proposed : this.#continuationAfterCheck(agentId, laneTaskId, checked);
       const continuation =
         compactionContinuation ??
         (considered && considered.kind !== "stopped" && considered.kind !== "limitReached" ? considered : null);

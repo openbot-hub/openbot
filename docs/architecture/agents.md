@@ -1687,6 +1687,12 @@ The check also answers two yes/no questions apart from its verdict: whether the 
 approve or choose a plan that the agent made (`asksApproval`), and whether the user already approved it
 (`alreadyApproved`). When only the first is true, OpenBot waits for the user, also on a "continue"
 verdict. A rule in the verdict text alone did not hold on the small check models (#19945).
+While the chat has an open wait (`await_event`), OpenBot asks the finish check before it continues an open
+plan step or a named next step. The check can answer "waiting", so a status question does not make the agent
+look at the same job again. Work that does not need the event continues on a "continue" verdict. When the
+check gives no result, or the agent has no finish check, the step continues as in a chat with no wait. A
+teammate's reply to the request of the wait gets no such continuation. Retries after an empty answer and
+recovery after a dropped stream do not look at waits of other messages (#35323).
 
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked
 or waits for the user, the requester does not repeat that work or send the same request again; it

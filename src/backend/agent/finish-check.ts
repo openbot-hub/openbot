@@ -436,7 +436,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     ...(input.awaitsEvent
       ? [
           "",
-          "The agent opened a wait for an event, such as the end of a background job, and the event has not come yet. OpenBot wakes the agent with the event automatically, with no step of the agent.",
+          'The agent opened a wait for an event, such as the end of a background job, and the wait is still open. OpenBot wakes the agent with the event automatically, with no step of the agent. A part or a plan step that only waits for this event or checks for it again is "waiting". When another part can be done now without the event, choose "continue" and name only that part.',
         ]
       : []),
     "",
