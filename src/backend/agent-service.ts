@@ -9470,25 +9470,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const task = taskId === null ? null : this.#runningTask(recipientAgentId, taskId);
     const snapshot = taskId === null ? this.#conversation.snapshotToUpdate(recipientAgentId) : task?.snapshot;
     if (!snapshot) return Effect.succeed(null);
-    const ownTurn =
-      entry === "joins" ? this.#ownTurnReason(recipientAgentId, snapshot.activeTurnId, taskId, deliveryId) : entry;
+    const ownTurn = this.#ownTurnReason(recipientAgentId, entry, snapshot.activeTurnId, taskId, deliveryId);
     return this.#steerWhenBusy(agent, task, snapshot, deliveryId, false, wait, Effect.void, false, ownTurn);
   }
 
   #ownTurnReason(
     agentId: string,
+    entry: "joins" | OwnTurnReason,
     turnId: string | null,
     taskId: string | null,
     deliveryId: string,
   ): OwnTurnReason | null {
     if (turnId === null) return null;
-    if (
-      taskId === null &&
-      (this.#requestedNewChats.get(agentId)?.by === "self" || this.#waitsForTeammateNewChat(agentId, deliveryId))
-    )
-      return "new-chat";
+    if (taskId === null && this.#waitsForTeammateNewChat(agentId, deliveryId)) return "new-chat";
+    if (entry !== "joins") return entry;
     if (this.#personTurn(agentId, turnId, taskId)) return "person-turn";
-    return this.#noticeWaitsForQuietTurn(agentId, turnId, taskId, deliveryId) ? "quiet-turn" : null;
+    const recipientEndsChat = taskId === null && this.#requestedNewChats.get(agentId)?.by === "self";
+    return recipientEndsChat || this.#noticeWaitsForQuietTurn(agentId, turnId, taskId, deliveryId) ? "own-turn" : null;
   }
 
   #turnDeliveries(agentId: string, turnId: string, taskId: string | null) {

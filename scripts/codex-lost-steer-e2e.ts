@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type BusyMessageMode } from "@openbot/contracts/ipc";
@@ -62,11 +62,15 @@ const finishTurn = (threadId, turnId, text) => {
   write({ method: "item/completed", params: { threadId, turnId, item } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
 };
+const callTool = (id, threadId, turnId, name, args) =>
+  write({ id, method: "item/tool/call", params: { threadId, turnId, callId: "call-" + turnId, namespace: "openbot", tool: "tool_call", arguments: { name, arguments: args } } });
 const askTeammate = (threadId, turnId) => {
-  const request = control().request || { text: "TEAMMATE-REQUEST please check the report.", expectsReply: true };
   const id = "tool-" + turnId;
   toolCalls.set(id, { threadId, turnId });
-  write({ id, method: "item/tool/call", params: { threadId, turnId, callId: "call-" + turnId, namespace: "openbot", tool: "tool_call", arguments: { name: "openbot.send_message", arguments: { recipientAgentIds: [control().recipient], ...request } } } });
+  const { newChatFor } = control();
+  if (newChatFor) return callTool(id, threadId, turnId, "openbot.start_new_chat", { agentId: newChatFor });
+  const request = control().request || { text: "TEAMMATE-REQUEST please check the report.", expectsReply: true };
+  callTool(id, threadId, turnId, "openbot.send_message", { recipientAgentIds: [control().recipient], ...request });
 };
 const finishOnRelease = (threadId, turnId) => {
   const timer = setInterval(() => {
@@ -110,6 +114,7 @@ const answer = (message) => {
       const mode = control().mode;
       if (text.includes("HOLD-TURN")) {
         heldTurns.set(threadId + "/" + turnId, "held");
+        if (text.includes("OWN-NEW-CHAT")) callTool("own-" + turnId, threadId, turnId, "openbot.start_new_chat", {});
         return finishOnRelease(threadId, turnId);
       }
       if (mode === "teammate" ? text.includes("TEAMMATE-REQUEST") : first) {
@@ -244,14 +249,20 @@ function requests(method: string, threadId: string): unknown[] {
     .map((entry) => getRecord(entry, "params"));
 }
 
-function sentDeliveries(): SentDelivery[] {
+function toolResults(): string[] {
   return completeLines(readFileSync(logPath, "utf8"))
     .filter(Boolean)
     .map((line): unknown => JSON.parse(line))
     .flatMap((entry) => {
       const items = getRecord(entry, "result")?.contentItems;
-      const text = Array.isArray(items) ? getString(items[0], "text") : undefined;
-      if (!text?.startsWith('{"messageId"')) return [];
+      return (Array.isArray(items) && getString(items[0], "text")) || [];
+    });
+}
+
+function sentDeliveries(): SentDelivery[] {
+  return toolResults()
+    .filter((text) => text.startsWith('{"messageId"'))
+    .flatMap((text) => {
       const deliveries = getRecord({ sent: JSON.parse(text) }, "sent")?.deliveries;
       return (Array.isArray(deliveries) ? deliveries : []).map((delivery) => ({
         outcome: getString(delivery, "outcome"),
@@ -286,6 +297,19 @@ async function waitFor<T>(
   }
 }
 
+interface FakeControl {
+  mode: Mode;
+  recipient?: string;
+  request?: TeammateMessage;
+  newChatFor?: string;
+  release?: boolean;
+}
+
+async function setControl(control: FakeControl): Promise<void> {
+  await writeFile(`${controlPath}.next`, JSON.stringify(control));
+  await rename(`${controlPath}.next`, controlPath);
+}
+
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
@@ -303,7 +327,7 @@ const agents = new AgentService({
 try {
   await runCauseEffect(agents.initialize());
   for (const mode of ["lost", "late", "taken"] as const) {
-    await writeFile(controlPath, JSON.stringify({ mode }));
+    await setControl({ mode });
     const agent = await runCauseEffect(
       agents.createAgent({
         name: `Steer ${mode}`,
@@ -360,7 +384,7 @@ try {
     }
     result.passed = true;
   }
-  await writeFile(controlPath, JSON.stringify({ mode: "teammate" }));
+  await setControl({ mode: "teammate" });
   const recipient = await runCauseEffect(
     agents.createAgent({
       name: "Steer teammate",
@@ -374,7 +398,7 @@ try {
     const deliveries = agents.listQueue(recipient.id).deliveries;
     return deliveries.length === 1 && deliveries[0]?.status === "completed";
   });
-  await writeFile(controlPath, JSON.stringify({ mode: "teammate", recipient: recipient.id }));
+  await setControl({ mode: "teammate", recipient: recipient.id });
   const asker = await runCauseEffect(
     agents.createAgent({
       name: "Teammate asker",
@@ -404,7 +428,7 @@ try {
           delivery.id === userDeliveryId && delivery.status === "queued" && delivery.steerFallback === "steer-failed",
       ),
   );
-  await writeFile(controlPath, JSON.stringify({ mode: "teammate", recipient: recipient.id, release: true }));
+  await setControl({ mode: "teammate", recipient: recipient.id, release: true });
   await waitFor("teammate: all messages to end", () => {
     const deliveries = agents.listQueue(recipient.id).deliveries;
     return deliveries.length === 3 && deliveries.every((delivery) => delivery.status === "completed");
@@ -456,32 +480,47 @@ try {
   const teammates = [recipient.id, asker.id, colleague.id];
   const sendAs = async (senderId: string, recipientId: string, request: TeammateMessage) => {
     const before = sentDeliveries().length;
-    await writeFile(controlPath, JSON.stringify({ mode: "teammate", recipient: recipientId, request }));
+    await setControl({ mode: "teammate", recipient: recipientId, request });
     await runCauseEffect(agents.sendMessage({ agentId: senderId, text: "ASK-TEAMMATE now." }));
     return waitFor("the send_message result", () => sentDeliveries()[before]);
   };
   const running = (agentId: string) =>
     waitFor("the held turn", async () => (await runCauseEffect(agents.readConversation(agentId))).activeTurnId);
   const releaseAll = async () => {
-    await writeFile(controlPath, JSON.stringify({ mode: "teammate", release: true }));
+    await setControl({ mode: "teammate", release: true });
     for (const agentId of teammates) await idle(agentId);
   };
+  await runCauseEffect(store.updateAgent({ agentId: recipient.id, allowNewChat: true }));
+  const newChatAsked = (status: string) =>
+    waitFor("the start_new_chat result", () => toolResults().some((text) => text.includes(`"status":"${status}"`)));
   const reply = { replyToMessageId: result.messageId, text: "Here is what you need." };
   const waitCases = [
     { name: "request", turn: "teammate", request: { text: "One more request." }, reason: null },
     { name: "reply that expects an answer", turn: "teammate", request: reply, reason: "reply-expects-answer" },
     { name: "reply for information", turn: "teammate", request: { ...reply, expectsReply: false }, reason: null },
     { name: "request in a person's turn", turn: "person", request: { text: "Request." }, reason: "person-turn" },
+    { name: "request before its own new chat", turn: "own-chat", request: { text: "Request." }, reason: "own-turn" },
+    { name: "reply after it asked for a new chat", turn: "new-chat", request: reply, reason: "new-chat" },
     { name: "reply in Queue mode", turn: "queue", request: reply, reason: "recipient-queues" },
   ] as const;
   for (const { name, turn, request, reason } of waitCases) {
     await releaseAll();
     busyMessageMode = turn === "queue" ? "queue" : "steer";
     if (turn === "person") {
-      await writeFile(controlPath, JSON.stringify({ mode: "teammate" }));
+      await setControl({ mode: "teammate" });
       await runCauseEffect(agents.sendMessage({ agentId: recipient.id, text: "HOLD-TURN" }));
-    } else await sendAs(colleague.id, recipient.id, { text: "HOLD-TURN" });
+    } else {
+      const text = turn === "own-chat" ? "HOLD-TURN OWN-NEW-CHAT" : "HOLD-TURN";
+      await sendAs(colleague.id, recipient.id, { text });
+    }
     await running(recipient.id);
+    if (turn === "own-chat") await newChatAsked("requested");
+    if (turn === "new-chat") {
+      await setControl({ mode: "teammate", newChatFor: recipient.id });
+      await runCauseEffect(agents.sendMessage({ agentId: asker.id, text: "ASK-TEAMMATE now." }));
+      await newChatAsked("waiting");
+      await idle(asker.id);
+    }
     const sent = await sendAs(asker.id, recipient.id, request);
     const found: WaitCase = { name, ...sent };
     report.waits.push(found);
