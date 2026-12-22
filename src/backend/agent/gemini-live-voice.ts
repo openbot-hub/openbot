@@ -221,7 +221,7 @@ export class GeminiLiveVoice {
     const last = session.lastAsk;
     const firstUser = newHeard.findIndex((line) => line.role === "user");
     if (last?.awaitingTranscript && firstUser >= 0) {
-      if (requestWords(newHeard[firstUser]?.text ?? "") === last.words) newHeard.splice(firstUser, 1);
+      if (firstUser === 0 && requestWords(newHeard[0]?.text ?? "") === last.words) newHeard.splice(0, 1);
       session.lastAsk = { ...last, awaitingTranscript: false };
     }
     if (

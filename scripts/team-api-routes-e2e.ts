@@ -22985,6 +22985,37 @@ try {
         answersOf("call-2c").length === 0,
       [summary(joinedLate), summary(saidAfterJoined), geminiSends.length - sendsBeforeCalendar, answersOf("call-2c")],
     );
+    const weather = (callId: string, heard: { role: "user" | "assistant"; text: string }[]) =>
+      call("POST", route.ask, {
+        token: bobToken,
+        ...v10,
+        json: { sessionId, callId, request: "Check the weather", heard },
+      });
+    const sendsBeforeWeather = geminiSends.length;
+    await weather("call-3a", [{ role: "user", text: "Check the weather" }]);
+    geminiReplies.set(`gemini-delivery-${sendsBeforeWeather + 1}`, {
+      success: false,
+      text: "The agent could not finish the request.",
+    });
+    geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
+    const weatherFailed = await bobSocket.until(() => answersOf("call-3a").length === 1);
+    await weather("call-3b", []);
+    geminiReplies.set(`gemini-delivery-${sendsBeforeWeather + 2}`, { success: true, text: "Sunny." });
+    geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
+    const weatherAnswered = await bobSocket.until(() => answersOf("call-3b").length === 1);
+    const weatherSaidAgain = await weather("call-3c", [
+      { role: "assistant", text: "Sunny." },
+      { role: "user", text: "Check the weather" },
+    ]);
+    check(
+      "after a retry with no user line is answered, the same words that the user says after the voice's answer are sent",
+      weatherFailed &&
+        weatherAnswered &&
+        weatherSaidAgain.status === 200 &&
+        geminiSends.length === sendsBeforeWeather + 3 &&
+        answersOf("call-3c").length === 0,
+      [summary(weatherSaidAgain), geminiSends.length - sendsBeforeWeather, answersOf("call-3c")],
+    );
     const stopped = await call("POST", route.stop, { token: bobToken, ...v10, json: { sessionId } });
     const afterStop = await call("POST", route.ask, {
       token: bobToken,
@@ -22998,7 +23029,7 @@ try {
         isDeepStrictEqual(callsOf("stopGeminiLive").at(-1), [sessionId, bobId]) &&
         ended &&
         errorIs(afterStop, 409, disconnected) &&
-        geminiSends.length === 7,
+        geminiSends.length === 10,
       [summary(stopped), summary(afterStop), bobSocket.events],
     );
     {
