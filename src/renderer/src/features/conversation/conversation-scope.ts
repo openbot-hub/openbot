@@ -3096,7 +3096,11 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   function keepChatLength(): void {
     const following = stickToLatest || answerStartFrame !== undefined;
-    currentLengthHold()?.keep(turnRuns && following && !followAtOnce());
+    currentLengthHold()?.keep(turnRuns && following && !readerMovesUp() && !followAtOnce());
+  }
+  function readerMovesUp(): boolean {
+    const intent = readerIntent;
+    return readerDragging || (intent?.up === true && performance.now() - intent.at < READER_INPUT_WINDOW_MS);
   }
   function contentHeight(element: HTMLDivElement): number {
     return element.scrollHeight - (lengthHold?.heldRoom() ?? 0);
@@ -3105,6 +3109,12 @@ export function createConversationViewScope(props: ConversationProps) {
   createEffect(loadedPage, () => {
     lengthHold?.notePageChange();
   });
+  createEffect(
+    () => messageVirtualizer.getTotalSize(),
+    () => {
+      keepChatLength();
+    },
+  );
   function readerClick() {
     lengthHold?.noteReaderAction();
   }

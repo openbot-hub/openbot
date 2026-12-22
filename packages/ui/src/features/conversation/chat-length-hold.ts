@@ -1,7 +1,7 @@
 import { rendererDuration } from "./activity-timing";
 
 const MAX_ROOM_PX = 240;
-const READER_ACTION_WINDOW_MS = 600;
+const LAYOUT_CHANGE_WINDOW_MS = 600;
 export const CHAT_ROOM_RELEASE_DELAY_MS = 800;
 
 export interface ChatLengthHold {
@@ -20,7 +20,7 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
   let heldEnd: number | undefined;
   let width = scroller.clientWidth;
   let steadyTop = scroller.scrollTop;
-  let readerActedAt = Number.NEGATIVE_INFINITY;
+  let layoutChangedAt = Number.NEGATIVE_INFINITY;
 
   function setRoom(next: number): void {
     if (next === room) return;
@@ -34,9 +34,11 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
       const end = Math.round(
         tail.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + scroller.scrollTop,
       );
-      const resized = scroller.clientWidth !== width;
-      width = scroller.clientWidth;
-      const mayGrow = following && !resized && performance.now() - readerActedAt > READER_ACTION_WINDOW_MS;
+      if (scroller.clientWidth !== width) {
+        width = scroller.clientWidth;
+        layoutChangedAt = performance.now();
+      }
+      const mayGrow = following && performance.now() - layoutChangedAt > LAYOUT_CHANGE_WINDOW_MS;
       const lost = Math.max(0, (heldEnd ?? end + room) - end);
       const next = Math.min(lost, mayGrow ? MAX_ROOM_PX : room);
       setRoom(next);
@@ -48,12 +50,12 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
       steadyTop = following ? Math.max(steadyTop, scroller.scrollTop) : scroller.scrollTop;
     },
     noteReaderAction() {
-      readerActedAt = performance.now();
+      layoutChangedAt = performance.now();
     },
     notePageChange() {
       heldEnd = undefined;
       steadyTop = 0;
-      readerActedAt = performance.now();
+      layoutChangedAt = performance.now();
     },
     heldRoom: () => room,
     release() {

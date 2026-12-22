@@ -16,8 +16,8 @@ const FRAME_WAIT_MS = 700;
 const paragraph =
   "The release plan names an owner for each step, and the owner writes the date and the open risks in the shared list before the review starts.";
 const paragraphs = (count: number) => Array.from({ length: count }, () => paragraph).join("\n\n");
-const history = [
-  ...Array.from({ length: 30 }, (_, index) => ({
+const chatHistory = (length: number) => [
+  ...Array.from({ length }, (_, index) => ({
     id: `history-${index}`,
     author: index % 2 === 0 ? "you" : "agent",
     kind: "text",
@@ -26,6 +26,8 @@ const history = [
   })),
   { id: "ask", author: "you", kind: "text", time: "10:01", body: "Check the plan and tell me the risks." },
 ];
+const history = chatHistory(30);
+const longHistory = chatHistory(160);
 
 interface Frame {
   steps: number;
@@ -44,7 +46,7 @@ const TURN: Frame[] = [
   answered(14, paragraphs(3), [paragraph, paragraph]),
 ];
 
-function chatMessages(turn: string, frame: Frame) {
+function chatMessages(turn: string, frame: Frame, loaded = history) {
   const steps = Array.from({ length: frame.steps }, (_, index) => `Reading part ${index + 1}`);
   const thinking = {
     id: `thinking:${turn}`,
@@ -61,7 +63,7 @@ function chatMessages(turn: string, frame: Frame) {
     ],
     streaming: frame.answer === null,
   };
-  return [...history, thinking, ...answerMessages(turn, frame)];
+  return [...loaded, thinking, ...answerMessages(turn, frame)];
 }
 function answerMessages(turn: string, frame: Frame) {
   if (frame.answer === null) return [];
@@ -171,34 +173,49 @@ async function scrollToLatest(page: Page): Promise<void> {
   } while (await scroll.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop > 1));
 }
 
+async function waitForSlide(page: Page): Promise<void> {
+  const scroll = page.locator(".conversation-scroll");
+  const deadline = Date.now() + 5_000;
+  while (
+    Date.now() < deadline &&
+    (await scroll.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop > 1))
+  )
+    await page.waitForTimeout(100);
+}
+
 async function checkChat(page: Page, style: "classic" | "natural"): Promise<void> {
   await openStory(page, CHAT);
   const set = <Args>(args: Args) => updateStoryArgs(page, CHAT, args);
-  const show = async (turn: string, frame: Frame) => {
-    await set({ activeTurnId: turn, messages: chatMessages(turn, frame) });
+  const show = async (turn: string, frame: Frame, loaded = history) => {
+    await set({ activeTurnId: turn, messages: chatMessages(turn, frame, loaded) });
     const slot = page.locator(".agent-activity-slot");
     if (frame.answer === null) await slot.getByText(`Reading part ${frame.steps}`, { exact: true }).first().waitFor();
     else if (style === "classic") await slot.locator(".agent-activity-steps").waitFor({ state: "detached" });
     await page.waitForTimeout(FRAME_WAIT_MS);
   };
-  const start = async (turn: string, frame: Frame) => {
+  const start = async (turn: string, frame: Frame, loaded = history) => {
     const ask = page.locator('[data-chat-search-message="ask"]');
     do {
-      await set({ activeTurnId: null, responseStyle: style, messages: history, unreadCount: 0 });
+      await set({ activeTurnId: null, responseStyle: style, messages: loaded, unreadCount: 0 });
       await page.waitForTimeout(FRAME_WAIT_MS);
     } while ((await ask.count()) === 0);
     await scrollToLatest(page);
-    await show(turn, frame);
+    await show(turn, frame, loaded);
   };
 
-  await start(`${style}-turn`, working(2));
-  await record(page, "ask");
-  for (const frame of TURN) await show(`${style}-turn`, frame);
-  let samples = await recorded(page);
-  check(`${style}: the text stays while steps and answers replace each other`, movedDown(samples) <= 1, {
-    movedDown: movedDown(samples),
-    frames: samples.length,
-  });
+  let samples: Sample[] = [];
+  for (const loaded of [longHistory, history]) {
+    const turn = `${style}-${loaded.length}`;
+    await start(turn, working(2), loaded);
+    await record(page, "ask");
+    for (const frame of TURN) await show(turn, frame, loaded);
+    samples = await recorded(page);
+    check(
+      `${style}, ${loaded.length} messages: the text stays while steps and answers replace each other`,
+      movedDown(samples) <= 1,
+      { movedDown: movedDown(samples), frames: samples.length },
+    );
+  }
 
   if (style === "natural") return;
   await start("hide", working(12));
@@ -270,10 +287,31 @@ async function checkPages(page: Page): Promise<void> {
   await page.waitForTimeout(FRAME_WAIT_MS);
   await record(page, "ask");
   await show(history.slice(-9), 13);
-  const samples = await recorded(page);
+  await waitForSlide(page);
+  let samples = await recorded(page);
   check("A shorter page of messages leaves no empty room", last(samples).room === 0 && last(samples).below <= 1, {
     after: last(samples),
   });
+
+  await page.setViewportSize({ width: 480, height: 820 });
+  await show(longHistory, 12);
+  await scrollToLatest(page);
+  await page.waitForTimeout(FRAME_WAIT_MS);
+  await record(page, "ask");
+  for (const width of [600, 780, 940, 1100]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.waitForTimeout(FRAME_WAIT_MS);
+  }
+  await page.waitForTimeout(FRAME_WAIT_MS);
+  samples = await recorded(page);
+  check(
+    "A wider window leaves no empty room in a long chat",
+    samples.every(({ room }) => room === 0),
+    {
+      largestRoom: Math.max(...samples.map(({ room }) => room)),
+      after: last(samples),
+    },
+  );
 }
 
 async function checkThread(page: Page): Promise<void> {
@@ -329,7 +367,7 @@ try {
     checkThread(thread),
     checkPages(loaded),
   ]);
-  report.passed = report.checks.length === 8 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 11 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });
