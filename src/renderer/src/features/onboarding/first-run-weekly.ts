@@ -60,41 +60,51 @@ export function weeklyTopics(t: AppTranslate, focus: OnboardingFocus) {
 
 const TOPIC_COUNT = 3;
 
+function weeklyName(text: string) {
+  const line = text.replace(/\s+/gu, " ").trim();
+  if (line.length <= INPUT_LIMITS.routineName) return line;
+  const start = line.slice(0, INPUT_LIMITS.routineName - 1).replace(/\p{Surrogate}$/u, "");
+  const space = start.lastIndexOf(" ");
+  return `${space > 0 ? start.slice(0, space) : start}…`;
+}
+
 export function weeklyFollowUp(t: AppTranslate, focuses: readonly OnboardingFocus[], customTask: string) {
   const [first] = focuses;
-  if (!first || customTask) return undefined;
+  if (!first && !customTask) return undefined;
+  const own = customTask
+    ? [{ label: weeklyName(customTask), focus: undefined, index: 0, instruction: () => customTask }]
+    : [];
   const areas = focuses.map((focus) => ({ focus, ...weeklyTopics(t, focus) }));
-  const topics = Array.from({ length: TOPIC_COUNT }, (_, index) =>
+  const suggested = Array.from({ length: TOPIC_COUNT }, (_, index) =>
     areas.flatMap(({ focus, topics, instruction }) => {
       const label = topics[index];
       return label ? [{ label, focus, index, instruction }] : [];
     }),
   )
     .flat()
-    .slice(0, TOPIC_COUNT);
+    .filter(({ label }) => label !== own[0]?.label);
+  const topics = [...own, ...suggested].slice(0, TOPIC_COUNT);
   const skip = t("onboarding.chat.weekly.skip");
   const find = (label: string) => topics.find((topic) => topic.label === label);
   return {
-    question: areas.length === 1 ? weeklyTopics(t, first).question : t("onboarding.chat.weekly.question"),
+    question:
+      first && areas.length === 1 && !customTask
+        ? weeklyTopics(t, first).question
+        : t("onboarding.chat.weekly.question"),
     skip,
     options: [...topics.map(({ label }) => ({ label })), { label: skip }],
     find,
     task: (label: string) => {
-      const { focus, instruction } = find(label) ?? { focus: first, ...weeklyTopics(t, first) };
-      return { instruction: instruction(label), focus };
+      const topic = find(label) ?? (first ? { focus: first, ...weeklyTopics(t, first) } : undefined);
+      return { instruction: topic?.instruction(label) ?? label, focus: topic?.focus };
     },
   };
 }
 
 export function weeklySuggestion(
-  t: AppTranslate,
   followUp: ReturnType<typeof weeklyFollowUp>,
-  customTask: string,
   topic: string,
 ): FirstRunAnswers["weekly"] {
-  if (followUp && (!topic || topic === followUp.skip)) return;
-  const subject = customTask || topic;
-  if (!subject) return;
-  const name = subject.length <= INPUT_LIMITS.routineName ? subject : t("onboarding.chat.weekly.name");
-  return { name, ...(followUp ? followUp.task(topic) : { instruction: customTask }) };
+  if (!followUp || !topic || topic === followUp.skip) return;
+  return { name: weeklyName(topic), ...followUp.task(topic) };
 }

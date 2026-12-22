@@ -124,6 +124,8 @@ export const messages = {
   "onboarding.chat.plans.other": "Başka bir yapay zekâ",
   "onboarding.chat.connect": "{provider} kurulumunu sizin için yapacağım.",
   "onboarding.chat.connectOther": "Yapay zekânızı seçin ve oturum açın.",
+  "onboarding.chat.connectUnknown":
+    "Hangisini kastettiğinizden emin değilim. Yapay zekânızı bu listeden seçin veya ücretsiz başlayın.",
   "onboarding.chat.connected": "{provider} bağlantısı hazır.",
   "onboarding.chat.free": "Harika. Ücretsiz başlayabiliriz.",
   "onboarding.chat.name": "Size nasıl hitap edeyim?",
@@ -188,7 +190,6 @@ export const messages = {
   "onboarding.chat.weekly.ready":
     "Sizin için haftalık bir görev hazırladım. Kontrol edip kaydedin veya sohbette bir kez deneyin.",
   "onboarding.chat.weekly.pending": "Haftalık göreviniz kontrol etmeniz için hazır.",
-  "onboarding.chat.weekly.name": "Haftalık görev",
   "onboarding.chat.notify.question":
     "Bir işi bitirdiğimde veya yanıtınıza ihtiyaç duyduğumda size haber verebilir miyim?",
   "onboarding.chat.notify.yes": "Evet, haber ver",
@@ -280,6 +281,6 @@ export const messages = {
   "onboarding.chat.weekly.question": "Sizin için her hafta ne yapayım?",
   "onboarding.chat.ready": "Her şey hazır. Sohbette bana bir görev verebilirsiniz.",
   "onboarding.chat.skip": "Kurulumu atla",
-  "onboarding.chat.resume": "Şimdi ayarla",
+  "onboarding.chat.resume": "Kurulumu tamamla",
   "onboarding.chat.unfinished": "Kurulumunuz bitmedi. Yanıtlarınız kaydedildi.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -124,6 +124,8 @@ export const messages = {
   "onboarding.chat.plans.other": "Другой ИИ",
   "onboarding.chat.connect": "Я настрою {provider} для вас.",
   "onboarding.chat.connectOther": "Выберите ИИ и войдите.",
+  "onboarding.chat.connectUnknown":
+    "Не уверен, какой ИИ вы имеете в виду. Выберите его из списка или начните бесплатно.",
   "onboarding.chat.connected": "Подключение к {provider} готово.",
   "onboarding.chat.free": "Отлично. Можно начать бесплатно.",
   "onboarding.chat.name": "Как к вам обращаться?",
@@ -187,7 +189,6 @@ export const messages = {
   "onboarding.chat.weekly.ready":
     "Я подготовил для вас еженедельную задачу. Проверьте и сохраните её или попробуйте один раз в чате.",
   "onboarding.chat.weekly.pending": "Еженедельная задача готова к проверке.",
-  "onboarding.chat.weekly.name": "Еженедельная задача",
   "onboarding.chat.notify.question": "Могу я сообщать вам, когда закончу задачу или мне нужен ваш ответ?",
   "onboarding.chat.notify.yes": "Да, уведомляйте",
   "onboarding.chat.notify.no": "Нет, обойдусь без уведомлений",
@@ -277,6 +278,6 @@ export const messages = {
   "onboarding.chat.weekly.question": "Что делать для вас каждую неделю?",
   "onboarding.chat.ready": "Всё готово. Дайте мне задание в чате.",
   "onboarding.chat.skip": "Пропустить настройку",
-  "onboarding.chat.resume": "Настроить сейчас",
+  "onboarding.chat.resume": "Завершить настройку",
   "onboarding.chat.unfinished": "Настройка не завершена. Ваши ответы сохранены.",
 } as const satisfies PartialTranslation<typeof source>;

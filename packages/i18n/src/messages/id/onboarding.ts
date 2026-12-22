@@ -123,6 +123,8 @@ export const messages = {
   "onboarding.chat.plans.other": "AI lain",
   "onboarding.chat.connect": "Saya akan menyiapkan {provider} untuk Anda.",
   "onboarding.chat.connectOther": "Pilih AI Anda, lalu masuk.",
+  "onboarding.chat.connectUnknown":
+    "Saya tidak yakin AI mana yang Anda maksud. Pilih AI Anda dari daftar ini, atau mulai gratis.",
   "onboarding.chat.connected": "Anda sudah terhubung ke {provider}.",
   "onboarding.chat.free": "Bagus. Kita bisa mulai gratis.",
   "onboarding.chat.name": "Saya harus memanggil Anda siapa?",
@@ -190,7 +192,6 @@ export const messages = {
   "onboarding.chat.weekly.ready":
     "Saya sudah menyiapkan tugas mingguan untuk Anda. Periksa dan simpan, atau coba sekali di obrolan.",
   "onboarding.chat.weekly.pending": "Tugas mingguan Anda siap diperiksa.",
-  "onboarding.chat.weekly.name": "Tugas mingguan",
   "onboarding.chat.notify.question":
     "Bolehkah saya memberi tahu Anda saat tugas selesai atau saya membutuhkan jawaban Anda?",
   "onboarding.chat.notify.yes": "Ya, beri tahu saya",
@@ -286,6 +287,6 @@ export const messages = {
   "onboarding.chat.weekly.question": "Apa yang perlu saya lakukan untuk Anda setiap minggu?",
   "onboarding.chat.ready": "Semuanya siap. Anda dapat memberi saya tugas di obrolan kita.",
   "onboarding.chat.skip": "Lewati penyiapan",
-  "onboarding.chat.resume": "Siapkan sekarang",
+  "onboarding.chat.resume": "Selesaikan penyiapan",
   "onboarding.chat.unfinished": "Penyiapan Anda belum selesai. Jawaban Anda sudah disimpan.",
 } as const satisfies PartialTranslation<typeof source>;

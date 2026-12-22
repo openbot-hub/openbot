@@ -119,6 +119,7 @@ export const messages = {
   "onboarding.chat.plans.other": "其他 AI",
   "onboarding.chat.connect": "我來為你設定 {provider}。",
   "onboarding.chat.connectOther": "選擇你的 AI 並登入。",
+  "onboarding.chat.connectUnknown": "我不確定你指的是哪一個。請從清單中選擇你的 AI，或免費開始。",
   "onboarding.chat.connected": "已連線到 {provider}。",
   "onboarding.chat.free": "好的，我們可以免費開始。",
   "onboarding.chat.name": "怎麼稱呼你？",
@@ -179,7 +180,6 @@ export const messages = {
   "onboarding.chat.weekly.once": "在聊天中試做一次",
   "onboarding.chat.weekly.ready": "我為你準備了一項每週任務。請檢視並儲存，或先在聊天中試做一次。",
   "onboarding.chat.weekly.pending": "每週任務已準備好，等你檢視。",
-  "onboarding.chat.weekly.name": "每週任務",
   "onboarding.chat.notify.question": "我完成任務或需要你回覆時，可以通知你嗎？",
   "onboarding.chat.notify.yes": "可以，通知我",
   "onboarding.chat.notify.no": "我自己檢視",
@@ -266,6 +266,6 @@ export const messages = {
   "onboarding.chat.weekly.question": "每週要我為你做什麼？",
   "onboarding.chat.ready": "一切就緒。你可以在聊天中給我佈置任務。",
   "onboarding.chat.skip": "跳過設定",
-  "onboarding.chat.resume": "立即設定",
+  "onboarding.chat.resume": "完成設定",
   "onboarding.chat.unfinished": "設定還沒有完成。你的回答已儲存。",
 } as const satisfies PartialTranslation<typeof source>;

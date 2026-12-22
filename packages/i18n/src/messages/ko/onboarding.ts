@@ -120,6 +120,7 @@ export const messages = {
   "onboarding.chat.plans.other": "다른 AI",
   "onboarding.chat.connect": "{provider}을(를) 준비할게요.",
   "onboarding.chat.connectOther": "AI를 선택하고 로그인하세요.",
+  "onboarding.chat.connectUnknown": "어떤 AI를 말씀하시는지 잘 모르겠어요. 이 목록에서 선택하거나 무료로 시작하세요.",
   "onboarding.chat.connected": "{provider}에 연결되었어요.",
   "onboarding.chat.free": "좋아요. 무료로 시작할 수 있어요.",
   "onboarding.chat.name": "어떻게 불러 드릴까요?",
@@ -180,7 +181,6 @@ export const messages = {
   "onboarding.chat.weekly.once": "채팅에서 한 번 해 보기",
   "onboarding.chat.weekly.ready": "주간 작업을 준비했어요. 확인하고 저장하거나 채팅에서 한 번 해 보세요.",
   "onboarding.chat.weekly.pending": "주간 작업을 확인할 수 있어요.",
-  "onboarding.chat.weekly.name": "주간 작업",
   "onboarding.chat.notify.question": "작업을 끝냈거나 답변이 필요할 때 알려드려도 될까요?",
   "onboarding.chat.notify.yes": "네, 알려주세요",
   "onboarding.chat.notify.no": "제가 직접 확인할게요",
@@ -268,6 +268,6 @@ export const messages = {
   "onboarding.chat.weekly.question": "매주 무엇을 해 드릴까요?",
   "onboarding.chat.ready": "준비가 끝났어요. 채팅에서 작업을 맡겨 주세요.",
   "onboarding.chat.skip": "설정 건너뛰기",
-  "onboarding.chat.resume": "지금 설정",
+  "onboarding.chat.resume": "설정 마치기",
   "onboarding.chat.unfinished": "설정이 아직 끝나지 않았어요. 답변은 저장되어 있어요.",
 } as const satisfies PartialTranslation<typeof source>;

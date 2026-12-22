@@ -371,6 +371,7 @@
 }
 
 .setup-meet .setup-connect-card {
+  outline: none;
   display: flex;
   flex-direction: column;
   gap: var(--openbot-space-3);
@@ -674,6 +675,13 @@
 .setup-content[data-typing] .setup-reply bdi {
   visibility: hidden;
   opacity: 0;
+}
+
+.setup-meet .setup-history .ui-bubble[data-align="end"] bdi {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
 }
 
 .setup-meet .setup-actions {

@@ -123,6 +123,7 @@ export const messages = {
   "onboarding.chat.plans.other": "Otra IA",
   "onboarding.chat.connect": "Voy a configurar {provider} por ti.",
   "onboarding.chat.connectOther": "Elige tu IA e inicia sesión.",
+  "onboarding.chat.connectUnknown": "No sé con certeza cuál dices. Elige tu IA en esta lista o empieza gratis.",
   "onboarding.chat.connected": "Ya tienes conexión con {provider}.",
   "onboarding.chat.free": "Genial. Podemos empezar gratis.",
   "onboarding.chat.name": "¿Cómo quieres que te llame?",
@@ -187,7 +188,6 @@ export const messages = {
   "onboarding.chat.weekly.ready":
     "He preparado una tarea semanal para ti. Revísala y guárdala, o pruébala una vez en el chat.",
   "onboarding.chat.weekly.pending": "Tu tarea semanal está lista para que la revises.",
-  "onboarding.chat.weekly.name": "Tarea semanal",
   "onboarding.chat.notify.question": "¿Puedo avisarte cuando termine una tarea o necesite tu respuesta?",
   "onboarding.chat.notify.yes": "Sí, avísame",
   "onboarding.chat.notify.no": "No, lo reviso por mi cuenta",
@@ -276,6 +276,6 @@ export const messages = {
   "onboarding.chat.weekly.question": "¿Qué hago por ti cada semana?",
   "onboarding.chat.ready": "Todo listo. Puedes darme una tarea en el chat.",
   "onboarding.chat.skip": "Omitir configuración",
-  "onboarding.chat.resume": "Configurar ahora",
+  "onboarding.chat.resume": "Terminar la configuración",
   "onboarding.chat.unfinished": "Tu configuración no ha terminado. Tus respuestas están guardadas.",
 } as const satisfies PartialTranslation<typeof source>;

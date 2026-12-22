@@ -9,6 +9,13 @@ export const setupQuestions = ["plan", "work", "name", "experience"] as const;
 export type FirstRunPlan = AgentProviderId | "other" | "free";
 const PLAN_PROVIDERS = ["codex", "claude", "antigravity"] as const satisfies readonly AgentProviderId[];
 const TYPED_PROVIDERS = AGENT_PROVIDERS.filter((provider) => provider !== "opencode" && provider !== "acp");
+const TYPED_NAMES: Partial<Record<AgentProviderId, readonly string[]>> = {
+  codex: ["codex", "chat gpt", "gpt", "openai", "open ai"],
+  claude: ["anthropic"],
+  antigravity: ["antigravity", "google"],
+  grok: ["xai"],
+  copilot: [],
+};
 export const ONBOARDING_FOCUSES = ["daily", "email", "research", "writing", "coding"] as const;
 export type OnboardingFocus = (typeof ONBOARDING_FOCUSES)[number];
 export const GOAL_IDS = ["week", "inbox", "shopping", "letter"] as const;
@@ -136,7 +143,9 @@ function wholeWord(text: string): RegExp {
 
 function typedProvider(answer: string): AgentProviderId | undefined {
   return TYPED_PROVIDERS.find((provider) =>
-    [provider, agentProviderDescriptor(provider).displayName].some((name) => wholeWord(name).test(answer)),
+    [agentProviderDescriptor(provider).displayName, ...(TYPED_NAMES[provider] ?? [provider])].some((name) =>
+      wholeWord(name).test(answer),
+    ),
   );
 }
 

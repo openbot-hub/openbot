@@ -3,6 +3,7 @@ import {
   type AgentModelId,
   type AgentProviderId,
   type AppSetupState,
+  customProviderOfModel,
   type DesktopPlatform,
   isCustomProviderHarness,
   LOCAL_SERVER_ID,
@@ -477,6 +478,10 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     });
   });
   const chatBusy = () => busy() || launchShown();
+  const customName = () =>
+    providers.customSelected()
+      ? customProviderOfModel(providers.customModel(), props.customProviders ?? [])?.name
+      : undefined;
   const emailAvailable = () => props.emailAvailable ?? true;
   const historyProvider = () =>
     state.path === "plan" && !providers.customSelected() ? providers.selectedProvider() : null;
@@ -565,17 +570,19 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
         disabled={busy()}
         menuMount={undefined}
       />
-      <div class="setup-actions">
-        <Button aria-describedby={connectDescription()} disabled={busy()} onClick={next.connectSelected}>
-          {connectLabel()}
-        </Button>
-      </div>
-      <Show when={next.blockedReason()}>
-        {(reason) => (
-          <p class="onboarding-next-reason" id={connectReasonId}>
-            {reason()}
-          </p>
-        )}
+      <Show when={next.selectedOption()}>
+        <div class="setup-actions">
+          <Button aria-describedby={connectDescription()} disabled={busy()} onClick={next.connectSelected}>
+            {connectLabel()}
+          </Button>
+        </div>
+        <Show when={next.blockedReason()}>
+          {(reason) => (
+            <p class="onboarding-next-reason" id={connectReasonId}>
+              {reason()}
+            </p>
+          )}
+        </Show>
       </Show>
     </div>
   );
@@ -617,7 +624,10 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
               return state.path === "plan" && providers.selectedProviderConnected();
             },
             get provider() {
-              return option(providers.selectedProvider())?.name ?? "";
+              return customName() ?? option(providers.selectedProvider())?.name ?? "";
+            },
+            get choosing() {
+              return state.picked === null;
             },
             get downloading() {
               return freeDownloading();

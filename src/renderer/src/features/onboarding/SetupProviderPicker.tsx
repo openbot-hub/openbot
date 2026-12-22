@@ -141,6 +141,7 @@ export function createSetupProviders(
     untrack(() => initial?.customModel()) ?? null,
   );
   const [providerSelectedByUser, setProviderSelectedByUser] = createSignal(Boolean(initial?.provider));
+  const [choiceAwaited, setChoiceAwaited] = createSignal(false);
   let choiceChanged = false;
   const [keyProvider, setKeyProvider] = createSignal<KeyDialogProvider | null>(null);
   const [error, setErrorText] = createSignal("");
@@ -230,6 +231,7 @@ export function createSetupProviders(
   function chooseProvider(provider: AgentProviderId): void {
     keepProviderRows(provider);
     choiceChanged = true;
+    setChoiceAwaited(false);
     setProviderSelectedByUser(true);
     setSelectedProvider(provider);
     setCustomSelected(false);
@@ -313,6 +315,7 @@ export function createSetupProviders(
   function selectCustomProvider(harness: CustomProviderHarness = customHarness()): void {
     keepProviderRows();
     choiceChanged = true;
+    setChoiceAwaited(false);
     setProviderSelectedByUser(true);
     setSelectedProvider(harness);
     setCustomSelected(true);
@@ -340,8 +343,10 @@ export function createSetupProviders(
       selected: selectedProvider(),
       selectedByUser: providerSelectedByUser(),
       withFree: includeFree(),
+      awaited: choiceAwaited(),
     }),
-    ({ options: allOptions, selected, selectedByUser, withFree }) => {
+    ({ options: allOptions, selected, selectedByUser, withFree, awaited }) => {
+      if (awaited) return;
       if (selectedByUser && selected && allOptions.some((provider) => provider.id === selected)) return;
       const options = withFree ? allOptions : allOptions.filter((provider) => provider.id !== FREE_PROVIDER);
       const signedIn = options.find((provider) => provider.state === "available" && !provider.freeModels);
@@ -576,6 +581,7 @@ export function createSetupProviders(
     downloadProvider,
     clearChoice: () => {
       choiceChanged = true;
+      setChoiceAwaited(true);
       setProviderSelectedByUser(false);
       setCustomSelected(false);
       setSelectedProvider(null);

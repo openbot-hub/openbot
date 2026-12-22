@@ -140,18 +140,23 @@ const followUpRole = {
   marketing: "write",
 } as const satisfies Record<SetupHistoryRole, SetupHistoryRole>;
 
+const SUGGESTION_COUNT = 3;
+
 export function suggestedSpecialists(
   summary: SetupHistorySummary | null,
   focuses: readonly OnboardingFocus[],
   t: AppTranslate,
   format: AppFormat,
 ) {
-  const history = summary?.matches ?? [];
+  const found = (summary?.matches ?? []).slice(0, SUGGESTION_COUNT);
+  const leads: SetupHistoryRole[] = focuses.map((focus) => startingRoles[focus][0]);
+  const goalMissing = leads.length > 0 && !found.some((item) => leads.includes(item.role));
+  const history = goalMissing ? found.slice(0, SUGGESTION_COUNT - 1) : found;
   const matches: SetupHistoryMatch[] = [...history];
   const goals = focuses.length ? focuses.map((focus) => startingRoles[focus]) : [startingRoles.other];
   const related = history.map((item) => followUpRole[item.role]);
   for (const role of [...goals.map(([lead]) => lead), ...related, ...goals.flat()]) {
-    if (matches.length === 3) break;
+    if (matches.length === SUGGESTION_COUNT) break;
     if (matches.some((item) => item.role === role)) continue;
     const source = history.find((item) => followUpRole[item.role] === role);
     matches.push({ role, count: 0, tools: source?.tools.slice(0, 1) ?? [] });

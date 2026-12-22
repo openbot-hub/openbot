@@ -118,6 +118,7 @@ export const messages = {
   "onboarding.chat.plans.other": "AI อื่น",
   "onboarding.chat.connect": "ฉันจะตั้งค่า {provider} ให้คุณ",
   "onboarding.chat.connectOther": "เลือก AI ของคุณแล้วลงชื่อเข้าใช้",
+  "onboarding.chat.connectUnknown": "ฉันไม่แน่ใจว่าคุณหมายถึงตัวไหน เลือก AI ของคุณจากรายการนี้ หรือเริ่มใช้ฟรี",
   "onboarding.chat.connected": "เชื่อมต่อกับ {provider} แล้ว",
   "onboarding.chat.free": "เยี่ยมเลย เราเริ่มใช้ฟรีได้",
   "onboarding.chat.name": "ให้ฉันเรียกคุณว่าอะไรดี",
@@ -177,7 +178,6 @@ export const messages = {
   "onboarding.chat.weekly.once": "ลองทำหนึ่งครั้งในแชต",
   "onboarding.chat.weekly.ready": "ฉันเตรียมงานประจำสัปดาห์ไว้ให้คุณแล้ว ตรวจดูแล้วบันทึก หรือลองทำหนึ่งครั้งในแชต",
   "onboarding.chat.weekly.pending": "งานประจำสัปดาห์พร้อมให้คุณตรวจดูแล้ว",
-  "onboarding.chat.weekly.name": "งานประจำสัปดาห์",
   "onboarding.chat.notify.question": "ให้ฉันบอกคุณเมื่อทำงานเสร็จหรือต้องการคำตอบจากคุณไหม",
   "onboarding.chat.notify.yes": "ได้ แจ้งฉันด้วย",
   "onboarding.chat.notify.no": "ฉันจะตรวจเอง",
@@ -263,6 +263,6 @@ export const messages = {
   "onboarding.chat.weekly.question": "อยากให้ฉันทำอะไรให้คุณทุกสัปดาห์",
   "onboarding.chat.ready": "ทุกอย่างพร้อมแล้ว คุณส่งงานให้ฉันในแชตได้เลย",
   "onboarding.chat.skip": "ข้ามการตั้งค่า",
-  "onboarding.chat.resume": "ตั้งค่าตอนนี้",
+  "onboarding.chat.resume": "ตั้งค่าให้เสร็จ",
   "onboarding.chat.unfinished": "การตั้งค่ายังไม่เสร็จ คำตอบของคุณบันทึกไว้แล้ว",
 } as const satisfies PartialTranslation<typeof source>;

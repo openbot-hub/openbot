@@ -121,6 +121,7 @@ export const messages = {
   "onboarding.chat.plans.other": "Een andere AI",
   "onboarding.chat.connect": "Ik stel {provider} voor je in.",
   "onboarding.chat.connectOther": "Kies je AI en log in.",
+  "onboarding.chat.connectUnknown": "Ik weet niet zeker welke je bedoelt. Kies je AI uit deze lijst of begin gratis.",
   "onboarding.chat.connected": "Je bent verbonden met {provider}.",
   "onboarding.chat.free": "Prima. We kunnen gratis beginnen.",
   "onboarding.chat.name": "Hoe mag ik je noemen?",
@@ -184,7 +185,6 @@ export const messages = {
   "onboarding.chat.weekly.ready":
     "Ik heb een wekelijkse taak voor je klaargezet. Bekijk en bewaar die, of probeer die één keer in onze chat.",
   "onboarding.chat.weekly.pending": "Je wekelijkse taak staat klaar om te bekijken.",
-  "onboarding.chat.weekly.name": "Wekelijkse taak",
   "onboarding.chat.notify.question": "Mag ik je laten weten als ik een taak klaar heb of je antwoord nodig heb?",
   "onboarding.chat.notify.yes": "Ja, laat het me weten",
   "onboarding.chat.notify.no": "Ik kijk zelf",
@@ -273,6 +273,6 @@ export const messages = {
   "onboarding.chat.weekly.question": "Wat zal ik elke week voor je doen?",
   "onboarding.chat.ready": "Alles staat klaar. Je kunt me in de chat een taak geven.",
   "onboarding.chat.skip": "Instellen overslaan",
-  "onboarding.chat.resume": "Nu instellen",
+  "onboarding.chat.resume": "Instellen afronden",
   "onboarding.chat.unfinished": "Je bent nog niet klaar met instellen. Je antwoorden zijn bewaard.",
 } as const satisfies PartialTranslation<typeof source>;

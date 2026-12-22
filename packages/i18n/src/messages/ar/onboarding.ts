@@ -121,6 +121,7 @@ export const messages = {
   "onboarding.chat.plans.other": "ذكاء اصطناعي آخر",
   "onboarding.chat.connect": "سأُجهّز {provider} لك.",
   "onboarding.chat.connectOther": "اختر الذكاء الاصطناعي وسجّل الدخول.",
+  "onboarding.chat.connectUnknown": "لست متأكدًا أيها تقصد. اختر الذكاء الاصطناعي من هذه القائمة، أو ابدأ مجانًا.",
   "onboarding.chat.connected": "أنت متصل بـ {provider}.",
   "onboarding.chat.free": "رائع. يمكننا البدء مجانًا.",
   "onboarding.chat.name": "بأي اسم أناديك؟",
@@ -182,7 +183,6 @@ export const messages = {
   "onboarding.chat.weekly.once": "تجربتها مرة واحدة في المحادثة",
   "onboarding.chat.weekly.ready": "أعددت لك مهمة أسبوعية. راجعها واحفظها، أو جرّبها مرة واحدة في محادثتنا.",
   "onboarding.chat.weekly.pending": "مهمتك الأسبوعية جاهزة للمراجعة.",
-  "onboarding.chat.weekly.name": "مهمة أسبوعية",
   "onboarding.chat.notify.question": "هل يمكنني إخبارك عندما أنهي مهمة أو أحتاج إلى ردك؟",
   "onboarding.chat.notify.yes": "نعم، أخبرني",
   "onboarding.chat.notify.no": "سأتحقق بنفسي",
@@ -269,6 +269,6 @@ export const messages = {
   "onboarding.chat.weekly.question": "ماذا أفعل من أجلك كل أسبوع؟",
   "onboarding.chat.ready": "اكتمل الإعداد. يمكنك أن تسند إليّ مهمة في المحادثة.",
   "onboarding.chat.skip": "تخطّي الإعداد",
-  "onboarding.chat.resume": "الإعداد الآن",
+  "onboarding.chat.resume": "إكمال الإعداد",
   "onboarding.chat.unfinished": "لم يكتمل الإعداد بعد. إجاباتك محفوظة.",
 } as const satisfies PartialTranslation<typeof source>;

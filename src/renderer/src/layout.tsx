@@ -195,7 +195,6 @@ const Layout = createSimpleContext({
     }
 
     function setFirstRunPins(picked: Partial<Record<PageRailPinnablePage, boolean>>): void {
-      if (window.localStorage.getItem(LEFT_PANEL_COLLAPSED_STORAGE_KEY) === null) setSidebarCollapsed(true);
       const choices: RailPinChoices = {
         tasks: false,
         library: false,

@@ -225,7 +225,7 @@ export function OtpInput(props: OtpInputProps) {
     }
     if (event.key === "ArrowRight") {
       event.preventDefault();
-      setActive((index) => Math.min(index + 1, length() - 1));
+      setActive((index) => Math.min(index + 1, lastReachableSlot()));
       return;
     }
     if (event.key === "Home") {
@@ -235,7 +235,7 @@ export function OtpInput(props: OtpInputProps) {
     }
     if (event.key === "End") {
       event.preventDefault();
-      setActive(length() - 1);
+      setActive(lastReachableSlot());
     }
   }
 
@@ -244,7 +244,7 @@ export function OtpInput(props: OtpInputProps) {
     event.preventDefault();
     const slot = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("[data-otp-index]") : null;
     const requested = slot ? Number.parseInt(slot.dataset.otpIndex ?? "0", 10) : slotIndexAtX(event.clientX);
-    setActive(Math.min(Math.max(Number.isFinite(requested) ? requested : 0, 0), length() - 1));
+    setActive(Math.min(Math.max(Number.isFinite(requested) ? requested : 0, 0), lastReachableSlot()));
     inputElement?.focus();
   }
 
@@ -361,6 +361,10 @@ export function OtpInput(props: OtpInputProps) {
   function toSlots(value: string): string[] {
     const characters = sanitize(value);
     return Array.from({ length: length() }, (_, index) => characters[index] ?? "");
+  }
+
+  function lastReachableSlot(): number {
+    return Math.min(slots().findLastIndex(Boolean) + 1, length() - 1);
   }
 
   function firstEmptySlot(slots: string[]): number {

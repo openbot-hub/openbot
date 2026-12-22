@@ -122,6 +122,7 @@ export const messages = {
   "onboarding.chat.plans.other": "Outra IA",
   "onboarding.chat.connect": "Vou configurar o {provider} para você.",
   "onboarding.chat.connectOther": "Escolha sua IA e entre na conta.",
+  "onboarding.chat.connectUnknown": "Não sei bem qual você quer dizer. Escolha sua IA nesta lista ou comece grátis.",
   "onboarding.chat.connected": "Conexão com {provider} pronta.",
   "onboarding.chat.free": "Ótimo. Podemos começar de graça.",
   "onboarding.chat.name": "Como posso chamar você?",
@@ -185,7 +186,6 @@ export const messages = {
   "onboarding.chat.weekly.once": "Testar uma vez no chat",
   "onboarding.chat.weekly.ready": "Preparei uma tarefa semanal para você. Confira e salve, ou teste uma vez no chat.",
   "onboarding.chat.weekly.pending": "Sua tarefa semanal está pronta para você conferir.",
-  "onboarding.chat.weekly.name": "Tarefa semanal",
   "onboarding.chat.notify.question": "Posso avisar você quando terminar uma tarefa ou precisar da sua resposta?",
   "onboarding.chat.notify.yes": "Sim, me avise",
   "onboarding.chat.notify.no": "Não, prefiro verificar por conta própria",
@@ -278,6 +278,6 @@ export const messages = {
   "onboarding.chat.weekly.question": "O que devo fazer por você toda semana?",
   "onboarding.chat.ready": "Tudo pronto. Você pode me passar uma tarefa no chat.",
   "onboarding.chat.skip": "Pular configuração",
-  "onboarding.chat.resume": "Configurar agora",
+  "onboarding.chat.resume": "Concluir configuração",
   "onboarding.chat.unfinished": "Sua configuração não terminou. Suas respostas estão salvas.",
 } as const satisfies PartialTranslation<typeof source>;

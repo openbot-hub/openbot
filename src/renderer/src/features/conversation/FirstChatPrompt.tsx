@@ -145,7 +145,7 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
     const starter = goal ? draft(goal.starter) : draft(t("onboarding.chat.planTask"), task);
     const example = goal ? draft(goal.example) : draft(t("onboarding.chat.followUp"), task);
     const showExample = !task && experience === "new";
-    const tryOnce = weekly && !task && weekly.focus !== "email";
+    const tryOnce = weekly && weekly.instruction !== task && weekly.focus !== "email";
     if (tryOnce) priority.push({ label: t("onboarding.chat.weekly.once"), draft: weekly.instruction });
     else if (!several && (!weekly || !task)) options.push(showExample ? example : starter);
     if (pinned.library && view.agentReady()) {

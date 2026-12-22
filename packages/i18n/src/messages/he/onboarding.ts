@@ -119,6 +119,7 @@ export const messages = {
   "onboarding.chat.plans.other": "AI אחר",
   "onboarding.chat.connect": "אגדיר את {provider} עבורך.",
   "onboarding.chat.connectOther": "יש לבחור ספק AI ולהתחבר.",
+  "onboarding.chat.connectUnknown": "לא ברור לי לאיזה AI הכוונה. אפשר לבחור מהרשימה הזאת או להתחיל בחינם.",
   "onboarding.chat.connected": "החיבור ל-{provider} פעיל.",
   "onboarding.chat.free": "מצוין. אפשר להתחיל בחינם.",
   "onboarding.chat.name": "איך לקרוא לך?",
@@ -179,7 +180,6 @@ export const messages = {
   "onboarding.chat.weekly.once": "לנסות פעם אחת בצ׳אט",
   "onboarding.chat.weekly.ready": "הכנתי לך משימה שבועית. אפשר לבדוק ולשמור אותה, או לנסות אותה פעם אחת בצ׳אט.",
   "onboarding.chat.weekly.pending": "המשימה השבועית שלך מוכנה לבדיקה.",
-  "onboarding.chat.weekly.name": "משימה שבועית",
   "onboarding.chat.notify.question": "האם אפשר להודיע לך כשאסיים משימה או אצטרך תשובה ממך?",
   "onboarding.chat.notify.yes": "כן, הודע לי",
   "onboarding.chat.notify.no": "אבדוק בעצמי",
@@ -267,6 +267,6 @@ export const messages = {
   "onboarding.chat.weekly.question": "מה לעשות בשבילך בכל שבוע?",
   "onboarding.chat.ready": "הכול מוכן. אפשר לתת לי משימה בצ׳אט.",
   "onboarding.chat.skip": "דילוג על ההגדרה",
-  "onboarding.chat.resume": "הגדרה עכשיו",
+  "onboarding.chat.resume": "השלמת ההגדרה",
   "onboarding.chat.unfinished": "ההגדרה עוד לא הושלמה. התשובות שלך נשמרו.",
 } as const satisfies PartialTranslation<typeof source>;

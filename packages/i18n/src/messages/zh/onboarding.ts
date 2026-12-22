@@ -118,6 +118,7 @@ export const messages = {
   "onboarding.chat.plans.other": "其他 AI",
   "onboarding.chat.connect": "我来为你设置 {provider}。",
   "onboarding.chat.connectOther": "选择你的 AI 并登录。",
+  "onboarding.chat.connectUnknown": "我不确定你指的是哪一个。请从列表中选择你的 AI，或免费开始。",
   "onboarding.chat.connected": "已连接到 {provider}。",
   "onboarding.chat.free": "好的，我们可以免费开始。",
   "onboarding.chat.name": "怎么称呼你？",
@@ -178,7 +179,6 @@ export const messages = {
   "onboarding.chat.weekly.once": "在聊天中试做一次",
   "onboarding.chat.weekly.ready": "我为你准备了一项每周任务。请查看并保存，或先在聊天中试做一次。",
   "onboarding.chat.weekly.pending": "每周任务已准备好，等你查看。",
-  "onboarding.chat.weekly.name": "每周任务",
   "onboarding.chat.notify.question": "我完成任务或需要你回复时，可以通知你吗？",
   "onboarding.chat.notify.yes": "可以，通知我",
   "onboarding.chat.notify.no": "我自己查看",
@@ -264,6 +264,6 @@ export const messages = {
   "onboarding.chat.weekly.question": "每周要我为你做什么？",
   "onboarding.chat.ready": "一切就绪。你可以在聊天中给我布置任务。",
   "onboarding.chat.skip": "跳过设置",
-  "onboarding.chat.resume": "立即设置",
+  "onboarding.chat.resume": "完成设置",
   "onboarding.chat.unfinished": "设置还没有完成。你的回答已保存。",
 } as const satisfies PartialTranslation<typeof source>;

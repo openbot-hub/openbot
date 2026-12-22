@@ -93,6 +93,7 @@ import { onboardingPort } from "./onboarding-port";
 
 export interface FirstRunChatPlan {
   connected: boolean;
+  choosing: boolean;
   provider: string;
   consent: () => JSX.Element;
   card: () => JSX.Element;
@@ -227,8 +228,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
   const chosenPages = () => interview().pages.filter(({ page }) => state.pages.includes(page));
   const pageLabels = () => chosenPages().map(({ label }) => label);
   const wantsSchedule = () => props.routinesAvailable && state.pages.includes("schedule");
-  const weekly = () =>
-    wantsSchedule() ? weeklySuggestion(t, interview().weekly, state.task, pick("topic")) : undefined;
+  const weekly = () => (wantsSchedule() ? weeklySuggestion(interview().weekly, pick("topic")) : undefined);
   const focuses = () => interview().focuses;
   const connected = () => state.step === "connect" && props.plan?.connected;
   const planChoice = () => interview().planChoice(pick("plan"));
@@ -406,10 +406,12 @@ export function FirstRunChat(props: FirstRunChatProps) {
   const downloadShown = () => Boolean(props.plan?.downloading) && planChoice() === "free" && state.step !== "done";
   const planReply = () => {
     if (planChoice() === "free") return t("onboarding.chat.free");
-    if (state.step === "connect")
-      return planChoice() === "other" || !props.plan?.provider
+    if (state.step === "connect") {
+      if (planChoice() === "other") return t("onboarding.chat.connectUnknown");
+      return props.plan?.choosing || !props.plan?.provider
         ? t("onboarding.chat.connectOther")
         : t("onboarding.chat.connect", { provider: props.plan.provider });
+    }
     return t("onboarding.chat.connected", { provider: props.plan?.provider ?? "" });
   };
   const reply = (previous: Exclude<SetupQuestion, "name" | "agents">): string => {
@@ -423,7 +425,6 @@ export function FirstRunChat(props: FirstRunChatProps) {
       case "work":
         return t("onboarding.chat.work.reply");
       case "tools":
-        if (wantsSchedule() && state.task) return t("onboarding.chat.weekly.reply");
         return chosenPages().length ? t("onboarding.chat.tools.reply") : t("onboarding.chat.tools.later");
       case "topic":
         return weekly() ? t("onboarding.chat.weekly.reply") : t("onboarding.chat.weekly.later");
@@ -530,7 +531,11 @@ export function FirstRunChat(props: FirstRunChatProps) {
   createEffect(connected, (ready) => {
     if (!ready) return;
     const place = untrack(() => placeAfterPlan());
+    const provider = untrack(() => props.plan?.provider ?? "");
+    const changed = untrack(() => interview().planChoice(provider) !== planChoice());
+    const saved = untrack(() => selection("plan", provider));
     setState((draft) => {
+      if (changed) draft.picks.plan = saved;
       advance(draft, place.step);
       draft.detail = place.detail;
     });

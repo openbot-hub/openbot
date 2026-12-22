@@ -128,6 +128,7 @@ export const messages = {
   "onboarding.chat.plans.other": "別のAI",
   "onboarding.chat.connect": "{provider}を準備します。",
   "onboarding.chat.connectOther": "AIを選んでサインインしてください。",
+  "onboarding.chat.connectUnknown": "どのAIのことか分かりませんでした。この一覧から選ぶか、無料で始めてください。",
   "onboarding.chat.connected": "{provider}に接続しました。",
   "onboarding.chat.free": "わかりました。無料で始められます。",
   "onboarding.chat.name": "どうお呼びすればいいですか？",
@@ -190,7 +191,6 @@ export const messages = {
   "onboarding.chat.weekly.once": "チャットで一度試す",
   "onboarding.chat.weekly.ready": "毎週のタスクを用意しました。確認して保存するか、チャットで一度試してください。",
   "onboarding.chat.weekly.pending": "毎週のタスクを確認できます。",
-  "onboarding.chat.weekly.name": "毎週のタスク",
   "onboarding.chat.notify.question": "作業が終わったときや返事が必要なときに、お知らせしてもいいですか？",
   "onboarding.chat.notify.yes": "はい、通知してください",
   "onboarding.chat.notify.no": "自分で確認します",
@@ -279,6 +279,6 @@ export const messages = {
   "onboarding.chat.weekly.question": "毎週、何をしましょうか？",
   "onboarding.chat.ready": "準備ができました。チャットで作業を依頼できます。",
   "onboarding.chat.skip": "設定をスキップ",
-  "onboarding.chat.resume": "今すぐ設定",
+  "onboarding.chat.resume": "設定を完了する",
   "onboarding.chat.unfinished": "設定がまだ終わっていません。回答は保存されています。",
 } as const satisfies PartialTranslation<typeof source>;

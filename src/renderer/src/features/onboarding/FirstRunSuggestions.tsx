@@ -46,9 +46,9 @@ export function createFirstRunSuggestions(
   const detail = () => {
     if (state.summary === undefined) return t("onboarding.history.goal");
     if (state.summary === null) return t("onboarding.history.failed");
-    const matches = state.summary.matches.length;
-    if (!matches) return t("onboarding.history.empty", { provider: source() });
-    if (matches < 3) return t("onboarding.history.mixed", { provider: source() });
+    const shown = candidates();
+    if (!shown.some((item) => item.count)) return t("onboarding.history.empty", { provider: source() });
+    if (shown.some((item) => !item.count)) return t("onboarding.history.mixed", { provider: source() });
     return t("onboarding.history.found", { provider: source() });
   };
   const questions = createMemo((): AgentPromptQuestion[] =>
