@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { McpManagementInput } from "@openbot/contracts/openbot-mcp";
 import { decodeMcpManagementState } from "@openbot/contracts/openbot-mcp";
 import { MCP_RELAY_PATH } from "@openbot/contracts/signal-protocol/mcp-relay";
@@ -334,12 +335,35 @@ const post = (url: string, headers: Record<string, string>, body: string = rpc) 
     body,
   });
 
+function asTransport(inner: {
+  start(): Promise<void>;
+  send: Transport["send"];
+  close(): Promise<void>;
+  onclose?: (() => void) | undefined;
+  onerror?: ((error: Error) => void) | undefined;
+  onmessage?: Transport["onmessage"] | undefined;
+  setProtocolVersion?: ((version: string) => void) | undefined;
+}): Transport {
+  const transport: Transport = {
+    start: () => {
+      inner.onclose = () => transport.onclose?.();
+      inner.onerror = (error) => transport.onerror?.(error);
+      inner.onmessage = (message, extra) => transport.onmessage?.(message, extra);
+      return inner.start();
+    },
+    send: (message, options) => inner.send(message, options),
+    close: () => inner.close(),
+    setProtocolVersion: (version) => inner.setProtocolVersion?.(version),
+  };
+  return transport;
+}
+
 async function callListAgents(url: string, apiKey: string) {
   const client = new Client({ name: "public-address-e2e", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(url), {
     requestInit: { headers: { Authorization: `Bearer ${apiKey}` } },
   });
-  await client.connect(transport);
+  await client.connect(asTransport(transport));
   const { tools } = await client.listTools();
   const result = await client.callTool({ name: "list_agents", arguments: {} });
   await client.close();
