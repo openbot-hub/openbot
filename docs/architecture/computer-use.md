@@ -423,15 +423,28 @@ A stop stays on the host. A joined server's agent uses the server's display, whi
 does not see. The chat Stop of the client already stops that turn through the Team API. A client
 tray item would need a new Team API capability for a display that the client does not show.
 
-The pinned driver is 0.78.0. On Windows, drivers before 0.76.1 wait with no limit for the app to answer
+The pinned driver is 0.84.1. On Windows, drivers before 0.76.1 wait with no limit for the app to answer
 a click on an element. An app that does not answer holds the driver's one input lane, so each later
 click or key also times out after 150 s (#35846). Since trycua/cua#9434 the click waits at most 4 s.
-`invoke_menu` still has no limit (#19136). Do not pin 0.79.3 to 0.84.0 as they are: with them,
-`scripts/computer-use-stop-e2e.ts` finds no "Stop" item for a working agent in the tray, and from
-0.81.1 `scripts/cua-driver-foreground-input-e2e.ts` cannot type into an Electron window on Linux X11
-(`foreground_unavailable`). Run both scripts before you pin a newer driver.
+`invoke_menu` still has no limit (#19136).
 
-On macOS, drivers 0.52.9 to 0.78.0 keep no screenshot frame after a read that ends in
+On Windows, drivers before 0.84.0 can stop with `0xc0000005` in `uiautomationcore.dll_unloaded`
+(#32414, upstream trycua/cua#9664). They join COM only on worker threads that end after 10 s without
+work. Windows then unloads the UI Automation library, and the end of the agent's session releases
+saved elements into it. Since trycua/cua#9999 the driver holds COM for the life of the process.
+
+Since 0.79, `cua-driver mcp` first sends a `session_begin` with a protocol version and then sends
+JSON-RPC on that connection. The tap reads only the earlier lines, one JSON `call` for each tool call.
+Without them it has no tray "Stop" item, no highlight, no hidden tools and no foreground rule. So the
+tap answers a versioned `session_begin` itself, as a daemon with no version does, and
+`cua-driver mcp` then uses the earlier lines. The daemon still accepts them. On Linux and macOS the
+new protocol also passes a file descriptor over the socket, which Node cannot relay. When you pin a
+newer driver, run `scripts/computer-use-stop-e2e.ts`, `scripts/client-computer-use-e2e.ts` and
+`scripts/cua-driver-foreground-input-e2e.ts` first: they fail when a driver drops the earlier lines.
+Give the first two an X server that does not reset (`xvfb-run -s "-screen 0 1280x1024x24 -noreset"`),
+because 0.84.1 can close its last X11 connection between two calls.
+
+On macOS, drivers 0.52.9 to 0.84.1 keep no screenshot frame after a read that ends in
 `ax_window_unresolved`: the window exists, but no accessibility window claims it, as with Premiere
 Pro. Every pixel action on that window is then refused as `window_never_read`, also in the
 foreground, and a new full read does the same again (#14480, upstream trycua/cua#6755). A
@@ -439,7 +452,7 @@ screenshot-only read (`include_accessibility_tree: false`, `include_screenshot: 
 accessibility result to fail, so the driver keeps its frame. The agent instructions name that read
 on macOS. When a driver release with trycua/cua#8117 is pinned, the rule can go.
 
-Drivers 0.52.9 to 0.78.0 read an empty `screenshot_out_file` as a file path: `get_window_state` then takes a
+Drivers 0.52.9 to 0.84.1 read an empty `screenshot_out_file` as a file path: `get_window_state` then takes a
 screenshot also with `include_screenshot: false`, fails to write the PNG to `""`, and fails the
 whole read, accessibility tree included (#18369). Some models send `""` for each optional string. So
 the tap reads every request line on every platform and removes `screenshot_out_file` when it is
@@ -450,7 +463,7 @@ is. When a driver release reads an empty path as no path, the rewrite can go.
 On a Linux desktop where the driver uses its X11 routes (an X11 session, or XWayland without
 `CUA_DRIVER_RS_ENABLE_WAYLAND`) and no separate agent display is set, the tap sends every input
 call in the foreground. Background input on X11 adds an XInput2 master pointer and keyboard that
-drivers 0.52.9 to 0.78.0 keep until the X server exits, and while it exists Chromium and Electron windows,
+drivers 0.52.9 to 0.84.1 keep until the X server exits, and while it exists Chromium and Electron windows,
 OpenBot included, get no keys from the user's keyboard (#15359, upstream trycua/cua#7930). The tap
 reads which tools take `delivery_mode` from the tool list, sets `delivery_mode: "foreground"` on
 calls to those tools and on each `run_steps` step that names a mode, and leaves a request line that
@@ -493,7 +506,7 @@ the tool refresh, usually in its next turn. The driver does not resend the faile
 `scripts/computer-use-wayland-input-restart-e2e.ts` checks these rules with a fake driver. When a
 driver release opens a new portal session after a lost one, the restart can go.
 
-iPhone Mirroring (`com.apple.ScreenContinuity`) drops the window routes of drivers 0.52.9 to 0.78.0 on macOS 26,
+iPhone Mirroring (`com.apple.ScreenContinuity`) drops the window routes of drivers 0.52.9 to 0.84.1 on macOS 26,
 and the driver answers `unverifiable` (#14837). A background click stamps the screen point, which
 the mirror does not map to the phone (upstream trycua/cua#4920; #5492 changes this only on macOS 27).
 A foreground window click is posted to the pid, and the mirror takes no pid-posted tap. Only the

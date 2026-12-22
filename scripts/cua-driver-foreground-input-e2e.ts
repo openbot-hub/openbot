@@ -179,10 +179,12 @@ async function main(): Promise<void> {
       stdio: ["ignore", "pipe", "ignore"],
     });
     children.push(probe);
-    let typed = "";
+    let typed: string | null = null;
     onLines(probe.stdout, (line) => {
       if (line.startsWith("TEXT ")) typed = JSON.parse(line.slice(5));
     });
+
+    await waitFor(() => typed, "the focused probe window");
 
     const driverSocket = join(work, "driver.sock");
     const tapSocket = join(work, "tap.sock");
@@ -244,7 +246,7 @@ async function main(): Promise<void> {
         sent: call.args,
         ...delivery,
         ok: answer.ok,
-        typed: arrived,
+        typed: arrived ?? "",
         answer: JSON.stringify(answer.result).slice(0, 1500),
       });
       assert.equal(
