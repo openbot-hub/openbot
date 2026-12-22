@@ -191,7 +191,10 @@ const agents = new AgentService({
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
 });
-agents.on("event", (_event: AgentEvent) => {});
+const errors: string[] = [];
+agents.on("event", (event: AgentEvent) => {
+  if (event.type === "error") errors.push(event.message);
+});
 
 const SHORT = "This content was flagged for possible cybersecurity risk.";
 const LONG =
@@ -202,6 +205,10 @@ const SAFETY = "blocked this message because of its safety rules";
 const UNINTENDED = "This request was blocked by our safety systems. Reason: Potentially unintended activity.";
 const STOPPED_CHAT = sourceText("error.provider.codexChatStopped", { provider: "ChatGPT", reason: UNINTENDED });
 const STOPPED_SIDE_THREAD = sourceText("error.provider.codexConversationStopped", {
+  provider: "ChatGPT",
+  reason: UNINTENDED,
+});
+const STOPPED_LINKED_CHAT = sourceText("error.provider.codexLinkedChatStopped", {
   provider: "ChatGPT",
   reason: UNINTENDED,
 });
@@ -302,6 +309,29 @@ try {
   const sideThread = await step("a stopped side thread", "Hello.", { ...stopped, revert: true }, task.id);
   expectDeliveryText(sideThread, STOPPED_SIDE_THREAD);
   sideThread.passed = true;
+
+  await writeFile(controlPath, JSON.stringify(stopped));
+  const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
+  agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
+  const received = await runCauseEffect(
+    agents.messaging.receive({
+      connectionId: connection.connectionId,
+      agentId: agent.id,
+      platformChannelId: "client@s.whatsapp.net",
+      threadKey: "client",
+      isDirect: true,
+      title: "Client",
+      text: "Hello.",
+      sourcePaths: [],
+      origin: { authorId: "48200000000", authorName: "Client", platformMessageId: "client-message" },
+      idempotencyKey: "whatsapp:client",
+    }),
+  );
+  assert.equal(received.status, "queued");
+  const linkedError = await waitFor("the linked chat to fail", () =>
+    errors.find((text) => text.includes("linked chat")),
+  );
+  assert.equal(linkedError, STOPPED_LINKED_CHAT);
 
   const after = await step("the chat continues after that", "Something else.", {});
   assert.equal(after.deliveryStatus, "completed", `${after.name}: ${after.deliveryError}`);

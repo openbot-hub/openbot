@@ -455,6 +455,8 @@ export const messages = {
     "出于预防考虑，{provider} 已停止该对话：{reason} 换一种说法或换用其他模型可能没有帮助。要继续使用同一助手，请选择“新聊天”。",
   "error.provider.codexConversationStopped":
     "出于预防考虑，{provider} 已停止该对话：{reason} 换一种说法或换用其他模型可能没有帮助。要继续，请使用新的侧边线程，或在频道设置中开始新对话。",
+  "error.provider.codexLinkedChatStopped":
+    "出于预防考虑，{provider} 已停止该关联聊天：{reason} 换一种说法或换用其他模型可能没有帮助。要在此处继续，请为该助手选择其他服务商。",
   "error.provider.claudeSafetyBlocked":
     "{provider} 因其安全规则拦截了此消息。智能体现在看不到此消息，因此它不会阻止你后续的消息。请换一种说法重新发送你的请求。",
   "error.provider.claudeSafetyBlockedKept":

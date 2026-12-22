@@ -527,6 +527,8 @@ export const messages = {
     "{provider} ha interrotto questa chat per precauzione: {reason} Usare altre parole o un altro modello potrebbe non aiutare. Per continuare con lo stesso agente, avvia una nuova chat.",
   "error.provider.codexConversationStopped":
     "{provider} ha interrotto questa conversazione per precauzione: {reason} Usare altre parole o un altro modello potrebbe non aiutare. Per continuare, usa un nuovo thread secondario o avvia una nuova conversazione nelle impostazioni del canale.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} ha interrotto questa chat collegata per precauzione: {reason} Usare altre parole o un altro modello potrebbe non aiutare. Per continuare qui, scegli un altro provider per l'agente.",
   "error.provider.claudeSafetyBlocked":
     "{provider} ha bloccato questo messaggio per le sue regole di sicurezza. L'agente non vede più questo messaggio, quindi non blocca i tuoi prossimi messaggi. Invia di nuovo la richiesta con parole diverse.",
   "error.provider.claudeSafetyBlockedKept":

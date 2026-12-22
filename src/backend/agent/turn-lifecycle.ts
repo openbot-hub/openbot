@@ -244,6 +244,13 @@ interface SafetyBlock {
   stopsConversation: boolean;
 }
 
+const STOPPED_CONVERSATION_TEXT = {
+  mainChat: "error.provider.codexChatStopped",
+  sideThread: "error.provider.codexConversationStopped",
+  linkedChat: "error.provider.codexLinkedChatStopped",
+} as const;
+type ConversationPlace = keyof typeof STOPPED_CONVERSATION_TEXT;
+
 function isCodexSafetyBlock(provider: AgentProviderId, error: DynamicRecord | null | undefined): boolean {
   const errorInfo = error?.codexErrorInfo;
   return provider === "codex" && typeof errorInfo === "string" && CODEX_SAFETY_BLOCKS.has(errorInfo);
@@ -278,17 +285,14 @@ function carriesHandoff(item: DynamicRecord): boolean {
   );
 }
 
-function safetyBlockText(block: SafetyBlock, reason: string, dropped: boolean, sideThread: boolean): string {
+function safetyBlockText(block: SafetyBlock, reason: string, dropped: boolean, place: ConversationPlace): string {
   const provider = agentProviderName(block.provider);
   if (block.provider === "claude")
     return dropped
       ? sourceText("error.provider.claudeSafetyBlocked", { provider })
       : sourceText("error.provider.claudeSafetyBlockedKept", { provider });
   const shortReason = shortSafetyReason(reason);
-  if (block.stopsConversation)
-    return sideThread
-      ? sourceText("error.provider.codexConversationStopped", { provider, reason: shortReason })
-      : sourceText("error.provider.codexChatStopped", { provider, reason: shortReason });
+  if (block.stopsConversation) return sourceText(STOPPED_CONVERSATION_TEXT[place], { provider, reason: shortReason });
   return dropped
     ? sourceText("error.provider.codexSafetyBlocked", { provider, reason: shortReason })
     : sourceText("error.provider.codexSafetyBlockedKept", { provider, reason: shortReason });
@@ -4657,11 +4661,13 @@ export class TurnLifecycle {
             return Effect.succeed(false);
           }),
         ));
-    return safetyBlockText(block, reason, dropped, this.#inSideThread(agentId, threadId));
+    return safetyBlockText(block, reason, dropped, this.#conversationPlace(agentId, threadId));
   });
 
-  #inSideThread(agentId: string, threadId: string | null): boolean {
-    return threadId !== null && this.#conversation.isSideThread(this.#conversation.publicThreadId(agentId, threadId));
+  #conversationPlace(agentId: string, threadId: string | null): ConversationPlace {
+    const publicThreadId = threadId === null ? null : this.#conversation.publicThreadId(agentId, threadId);
+    if (this.#conversation.isSideThread(publicThreadId)) return "sideThread";
+    return this.#conversation.isExecutionThread(publicThreadId) ? "linkedChat" : "mainChat";
   }
 
   #showKeptSafetyBlock(agentId: string, threadId: string | null, turnId: string): void {
@@ -4670,7 +4676,7 @@ export class TurnLifecycle {
     this.#safetyBlockedTurns.delete(turnId);
     this.#hooks.emitError(
       "agent_error",
-      safetyBlockText(block, this.#turnErrors.get(turnId) ?? "", false, this.#inSideThread(agentId, threadId)),
+      safetyBlockText(block, this.#turnErrors.get(turnId) ?? "", false, this.#conversationPlace(agentId, threadId)),
       agentId,
       {
         causeCode: "content_blocked",

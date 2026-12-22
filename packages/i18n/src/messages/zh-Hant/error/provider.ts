@@ -456,6 +456,8 @@ export const messages = {
     "出於預防考慮，{provider} 已停止該對話：{reason} 換一種說法或換用其他模型可能沒有幫助。要繼續使用同一助手，請選擇「新聊天」。",
   "error.provider.codexConversationStopped":
     "出於預防考慮，{provider} 已停止該對話：{reason} 換一種說法或換用其他模型可能沒有幫助。要繼續，請使用新的側邊執行緒，或在頻道設定中開始新對話。",
+  "error.provider.codexLinkedChatStopped":
+    "出於預防考慮，{provider} 已停止該關聯聊天：{reason} 換一種說法或換用其他模型可能沒有幫助。要在此處繼續，請為該助手選擇其他供應商。",
   "error.provider.claudeSafetyBlocked":
     "{provider} 因其安全規則攔截了此訊息。智慧體現在看不到此訊息，因此它不會阻止你後續的訊息。請換一種說法重新發送你的請求。",
   "error.provider.claudeSafetyBlockedKept":

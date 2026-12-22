@@ -501,6 +501,8 @@ export const messages = defineMessages("error.provider", {
     "{provider} stopped this chat as a precaution: {reason} Different words or another model may not help. To continue with the same agent, start a new chat.",
   "error.provider.codexConversationStopped":
     "{provider} stopped this conversation as a precaution: {reason} Different words or another model may not help. To continue, use a new side thread, or start a new conversation in the channel settings.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} stopped this linked chat as a precaution: {reason} Different words or another model may not help. To continue here, choose another provider for the agent.",
   "error.provider.claudeSafetyBlocked":
     "{provider} blocked this message because of its safety rules. The agent does not see this message now, so it does not stop your next messages. Send your request again with different words.",
   "error.provider.claudeSafetyBlockedKept":

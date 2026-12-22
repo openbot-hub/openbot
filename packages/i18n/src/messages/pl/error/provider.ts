@@ -508,6 +508,8 @@ export const messages = {
     "{provider} zatrzymał ten czat z ostrożności: {reason} Inne słowa lub inny model mogą nie pomóc. Aby kontynuować z tym samym agentem, rozpocznij nowy czat.",
   "error.provider.codexConversationStopped":
     "{provider} zatrzymał tę rozmowę z ostrożności: {reason} Inne słowa lub inny model mogą nie pomóc. Aby kontynuować, użyj nowego wątku pobocznego lub rozpocznij nową rozmowę w ustawieniach kanału.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} zatrzymał ten połączony czat z ostrożności: {reason} Inne słowa lub inny model mogą nie pomóc. Aby kontynuować tutaj, wybierz innego dostawcę dla agenta.",
   "error.provider.claudeSafetyBlocked":
     "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa. Agent już nie widzi tej wiadomości, więc nie zatrzyma ona twoich kolejnych wiadomości. Wyślij prośbę ponownie innymi słowami.",
   "error.provider.claudeSafetyBlockedKept":

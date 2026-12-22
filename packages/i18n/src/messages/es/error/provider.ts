@@ -521,6 +521,8 @@ export const messages = {
     "{provider} detuvo este chat por precaución: {reason} Es posible que usar otras palabras u otro modelo no ayude. Para continuar con el mismo agente, inicia un nuevo chat.",
   "error.provider.codexConversationStopped":
     "{provider} detuvo esta conversación por precaución: {reason} Es posible que usar otras palabras u otro modelo no ayude. Para continuar, usa un nuevo hilo secundario o inicia una nueva conversación en los ajustes del canal.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} detuvo este chat vinculado por precaución: {reason} Es posible que usar otras palabras u otro modelo no ayude. Para continuar aquí, elige otro proveedor para el agente.",
   "error.provider.claudeSafetyBlocked":
     "{provider} bloqueó este mensaje por sus reglas de seguridad. El agente ya no ve este mensaje, así que no detiene tus próximos mensajes. Envía tu solicitud de nuevo con otras palabras.",
   "error.provider.claudeSafetyBlockedKept":

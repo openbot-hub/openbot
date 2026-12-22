@@ -514,6 +514,8 @@ export const messages = {
     "{provider} heeft deze chat uit voorzorg gestopt: {reason} Andere woorden of een ander model helpen mogelijk niet. Start een nieuwe chat om met dezelfde agent verder te gaan.",
   "error.provider.codexConversationStopped":
     "{provider} heeft dit gesprek uit voorzorg gestopt: {reason} Andere woorden of een ander model helpen mogelijk niet. Gebruik een nieuwe zijthread om verder te gaan, of start een nieuw gesprek in de kanaalinstellingen.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} heeft deze gekoppelde chat uit voorzorg gestopt: {reason} Andere woorden of een ander model helpen mogelijk niet. Kies een andere aanbieder voor de agent om hier verder te gaan.",
   "error.provider.claudeSafetyBlocked":
     "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels. De agent ziet dit bericht nu niet meer, dus het houdt je volgende berichten niet tegen. Stuur je verzoek opnieuw met andere woorden.",
   "error.provider.claudeSafetyBlockedKept":

@@ -517,6 +517,8 @@ export const messages = {
     "{provider} menghentikan obrolan ini sebagai tindakan pencegahan: {reason} Kata-kata lain atau model lain mungkin tidak membantu. Untuk melanjutkan dengan agen yang sama, mulai obrolan baru.",
   "error.provider.codexConversationStopped":
     "{provider} menghentikan percakapan ini sebagai tindakan pencegahan: {reason} Kata-kata lain atau model lain mungkin tidak membantu. Untuk melanjutkan, gunakan utas samping baru, atau mulai percakapan baru di pengaturan saluran.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} menghentikan obrolan tertaut ini sebagai tindakan pencegahan: {reason} Kata-kata lain atau model lain mungkin tidak membantu. Untuk melanjutkan di sini, pilih penyedia lain untuk agen.",
   "error.provider.claudeSafetyBlocked":
     "{provider} memblokir pesan ini karena aturan keamanannya. Agen kini tidak melihat pesan ini sehingga pesan berikutnya tidak terhambat. Kirim ulang permintaan dengan kata-kata lain.",
   "error.provider.claudeSafetyBlockedKept":
