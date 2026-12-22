@@ -150,6 +150,7 @@ import {
   AGENT_PENDING_RUNTIME_ROUTES,
   pendingRuntimeUpdateBody,
 } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
+import { AGENT_QUIET_START_CAPABILITY } from "@openbot/contracts/team-protocol/agent-quiet-start-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
@@ -477,7 +478,7 @@ export interface WebWorkspaceRuntime {
   acceptInvite(url: string): Promise<RemoteTeamHost>;
   connect(host: RemoteTeamHost, options?: WebConnectOptions): Promise<string[]>;
   disconnect(): Promise<void>;
-  listAgents(): Promise<ClientAgentSummary[]>;
+  listAgents(fromHost?: boolean): Promise<ClientAgentSummary[]>;
   conversation(
     agentId: string,
     before?: string,
@@ -1728,8 +1729,8 @@ export function createWebWorkspaceRuntime(
         void hosts?.select(null);
       }
     },
-    async listAgents() {
-      return syncedRead((state) => state.agents()) ?? readAgents();
+    async listAgents(fromHost) {
+      return (fromHost ? null : syncedRead((state) => state.agents())) ?? readAgents();
     },
     async conversation(id, before, fromHost, openingChat = false, limit = 50) {
       const synced = before || fromHost ? null : await syncedRead((state) => state.conversationPage(id));
@@ -2269,7 +2270,9 @@ export function createWebWorkspaceRuntime(
       return withUsageCredits(value, credits);
     },
     async createAgent(input) {
-      const { avatarColor, providerAccountId, ...profile } = input;
+      const { avatarColor, providerAccountId, quietStart, ...draft } = input;
+      const profile =
+        quietStart && capabilities.includes(AGENT_QUIET_START_CAPABILITY) ? { ...draft, quietStart } : draft;
       const operation = capabilities.includes(AGENT_CREATE_OPERATION_CAPABILITY)
         ? createOperationId([lockedHostId, profile])
         : null;

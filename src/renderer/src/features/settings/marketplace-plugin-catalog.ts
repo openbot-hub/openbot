@@ -915,13 +915,13 @@ const PAPER: MarketplacePluginDetail = {
   id: "plugin-paper",
   slug: "paper",
   name: "Paper",
-  tagline: "Design canvas built on HTML and CSS",
+  tagline: "Uses Paper Desktop",
   description:
     "Paper lets agents read and write the design file that is open in Paper Desktop: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Install Paper Desktop, open it once, and open a file before you start. OpenBot starts the Paper CLI that Paper Desktop installs. Paper needs no key. Write tools change the open file, so review each write before you approve it.",
   category: "design",
   creatorName: "Paper",
   iconUrl: "https://paper.design/apple-touch-icon.png",
-  version: "1.0.1",
+  version: "1.0.2",
   prompts: [
     { id: "prompt-implement", text: "Implement the selected Paper frame in this codebase, with our code conventions." },
     { id: "prompt-code-to-design", text: "Use the styles in this repository and design a settings page in Paper." },
@@ -945,6 +945,46 @@ const PAPER: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/paper",
+};
+
+const PAPER_CLOUD: MarketplacePluginDetail = {
+  id: "plugin-paper-cloud",
+  slug: "paper-cloud",
+  name: "Paper Cloud",
+  tagline: "No Paper Desktop needed",
+  description:
+    "Paper lets agents read and write your Paper design files: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Sign in with your Paper account. OpenBot connects to the remote Paper MCP server, so you do not need Paper Desktop, also when your agents run on a server. Paper calls this server early access. Write tools change your file, so review each write before you approve it.",
+  category: "design",
+  creatorName: "Paper",
+  iconUrl: "https://paper.design/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-code-to-design", text: "Use the styles in this repository and design a settings page in Paper." },
+    { id: "prompt-tokens", text: "List the design tokens in my Paper file and compare them with our theme." },
+  ],
+  apps: [
+    {
+      id: "app-paper-cloud-mcp",
+      name: "Paper Cloud",
+      description:
+        "Reads and writes your Paper files, over the remote Paper MCP server. Each user signs in to their own Paper account.",
+      iconUrl: "https://paper.design/apple-touch-icon.png",
+      server: {
+        name: "paper-cloud",
+        transport: "http",
+        url: "https://mcp.paper.design",
+        auth: [{ id: "paper-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://paper.design",
+  privacyPolicyUrl: "https://paper.design/legal/privacy",
+  termsUrl: "https://paper.design/legal/tos",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/paper-cloud",
 };
 
 const HIGGSFIELD: MarketplacePluginDetail = {
@@ -6139,48 +6179,6 @@ const HEX: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/hex",
 };
 
-const HEYREACH: MarketplacePluginDetail = {
-  id: "plugin-heyreach",
-  slug: "heyreach",
-  name: "HeyReach",
-  tagline: "LinkedIn outreach campaigns",
-  description:
-    "HeyReach lets agents read LinkedIn outreach campaigns, lead lists, and conversations in the signed-in HeyReach workspace. Each user signs in to their own HeyReach account through the browser.",
-  category: "automation",
-  creatorName: "HeyReach",
-  iconUrl:
-    "https://cdn.prod.website-files.com/6a295ff72cf042cd2bb5d03a/6a2961149bef90a92f912aea_HQ-Favicon-1000x1000.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-campaign-stats", text: "How are my active campaigns doing on acceptance and reply rates?" },
-    { id: "prompt-replies", text: "List the leads who replied this week and what they said." },
-    { id: "prompt-draft-message", text: "Draft a short LinkedIn follow-up for a lead who accepted but did not reply." },
-  ],
-  apps: [
-    {
-      id: "app-heyreach-mcp",
-      name: "HeyReach",
-      description: "Campaign, lead list, and conversation access, over HeyReach's MCP server with browser sign-in.",
-      iconUrl:
-        "https://cdn.prod.website-files.com/6a295ff72cf042cd2bb5d03a/6a2961149bef90a92f912aea_HQ-Favicon-1000x1000.png",
-      server: {
-        name: "heyreach",
-        transport: "http",
-        url: "https://mcp.heyreach.io/mcp",
-        auth: [{ id: "heyreach-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://www.heyreach.io",
-  privacyPolicyUrl: "https://www.heyreach.io/privacy-policy",
-  termsUrl: "https://www.heyreach.io/terms-of-service",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/heyreach",
-};
-
 const HIGHLEVEL: MarketplacePluginDetail = {
   id: "plugin-highlevel",
   slug: "highlevel",
@@ -11213,6 +11211,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   MEM0,
   FIGMA,
   PAPER,
+  PAPER_CLOUD,
   HIGGSFIELD,
   SUNRA,
   ELEVENLABS,
@@ -11336,7 +11335,6 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   HELPSCOUT,
   HEVY,
   HEX,
-  HEYREACH,
   HIGHLEVEL,
   HOSPITABLE,
   HOSTINGER,

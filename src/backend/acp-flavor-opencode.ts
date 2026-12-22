@@ -6,6 +6,7 @@ import type { CauseCode } from "@openbot/telemetry";
 import { userErrorMessage } from "@openbot/user-errors";
 import {
   type AcpConnectionFailure,
+  type AcpContextUse,
   type AcpCustomEndpoint,
   type AcpFlavor,
   type AcpProviderRefusal,
@@ -159,13 +160,15 @@ export function isOpenCodeInternalFailure(error: unknown): boolean {
 }
 
 const OPENCODE_STORAGE_FAILURE = /\bFailed to execute statement\b|\bdatabase is locked\b/u;
+const OPENCODE_CREDENTIALS_REJECTED =
+  /invalid api key|api key not valid|unauthori[sz]ed|token refresh failed|authentication failed/i;
 
-function isOpenCodeStorageFailure(error: unknown): boolean {
+function isOpenCodeStorageFailure(error: unknown, pattern = OPENCODE_STORAGE_FAILURE): boolean {
   if (!(error instanceof RequestError) || error.code !== -32603) return false;
   const data = isRecord(error.data) ? error.data : {};
   if (data.errorName !== undefined && data.errorName !== "unknown") return false;
-  if (OPENCODE_STORAGE_FAILURE.test(error.message)) return true;
-  return typeof data.details === "string" && OPENCODE_STORAGE_FAILURE.test(data.details);
+  if (pattern.test(error.message)) return true;
+  return typeof data.details === "string" && pattern.test(data.details);
 }
 
 function isOpenCodeEventTooLarge(error: unknown): boolean {
@@ -285,12 +288,27 @@ const OPENCODE_REQUEST_FAILURES = [
   ],
 ] as const satisfies readonly (readonly [keyof SourceMessages, RegExp])[];
 
+const FULL_CONTEXT_MIN_ROOM = 512;
+
+const FULL_CONTEXT_ROOM_SHARE = 0.02;
+
+function filledContextWindow(use: AcpContextUse | null): boolean {
+  if (!use) return false;
+  return use.size - use.used < Math.max(FULL_CONTEXT_MIN_ROOM, use.size * FULL_CONTEXT_ROOM_SHARE);
+}
+
+function outputLimitFailure(endpoint: AcpCustomEndpoint | null, contextUse: () => AcpContextUse | null): string {
+  if (filledContextWindow(contextUse())) return sourceText("error.provider.opencodeContextFull");
+  return sourceText(endpoint ? "error.provider.opencodeOutputLimitEndpoint" : "error.provider.opencodeOutputLimit");
+}
+
 function openCodeRequestFailure(
   error: unknown,
   detail: string,
   redact: (text: string) => string,
   log: (text: string) => void,
   endpoint: AcpCustomEndpoint | null,
+  contextUse: () => AcpContextUse | null,
 ): string {
   if (isOpenCodeSafetyRefusal(error)) {
     logger.warn("A model provider's safety rules refused an OpenCode turn.", { detail });
@@ -311,8 +329,7 @@ function openCodeRequestFailure(
   }
   if (isRecord(error.data) && error.data.errorName === "provider.invalid-output")
     return sourceText("error.provider.opencodeIncompleteReply", { detail: shownFailureDetail(redact(reason)) });
-  if (isRecord(error.data) && error.data.errorName === "output-limit")
-    return sourceText(endpoint ? "error.provider.opencodeOutputLimitEndpoint" : "error.provider.opencodeOutputLimit");
+  if (isRecord(error.data) && error.data.errorName === "output-limit") return outputLimitFailure(endpoint, contextUse);
   if (/\breasoning start before end\b/u.test(reason)) {
     log(`OpenCode could not read the model's reasoning stream: ${reason}`);
     return sourceText("error.provider.opencodeReasoningOverlap");
@@ -420,6 +437,8 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
     _label,
     refusal,
     savedKeyShadowed,
+    _answer,
+    contextUse,
   ) => {
     const authRequired = openCodeAuthRequired(
       error,
@@ -432,7 +451,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
       redact,
     );
     if (authRequired) return authRequired;
-    if (/invalid api key|api key not valid|unauthori[sz]ed|token refresh failed|authentication failed/i.test(detail))
+    if (OPENCODE_CREDENTIALS_REJECTED.test(detail))
       return sourceText("error.provider.opencodeCredentialsRejected", {
         detail: shownFailureDetail(detail.replace(/^RequestError:\s*Internal error:\s*/u, "")),
       });
@@ -447,7 +466,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
       logger.warn("A custom endpoint refused the reasoning effort.", { detail });
       return sourceText("error.provider.customEndpointEffortRefused", { provider: endpoint.name });
     }
-    return openCodeRequestFailure(error, detail, redact, log, endpoint);
+    return openCodeRequestFailure(error, detail, redact, log, endpoint, contextUse);
   },
   failureCause: (error, _answer, endpoint) => openCodeFailureCause(error, endpoint),
   serverLost: isOpenCodeServerLost,
@@ -461,6 +480,16 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
       : null,
   answerToolCall: { mayStart: mayStartJsonToolCall, whole: isJsonToolCall },
   stillStarting: isOpenCodeStarting,
+  retryableSessionSetupFailure: (error, detail) => {
+    if (OPENCODE_CREDENTIALS_REJECTED.test(detail)) return null;
+    if (isOpenCodeStorageFailure(error, /\bdatabase is locked\b/u))
+      return sourceText("error.provider.opencodeStorageFailure");
+    if (!isOpenCodeInternalFailure(error)) return null;
+    const cause = openCodeFailureCause(error, null);
+    return cause === null || cause === "provider_unavailable"
+      ? sourceText("error.provider.opencodeServiceFailure")
+      : null;
+  },
   restoreFailure: (error, method) => {
     if (method === "resume" && isOpenCodeStarting(error)) return "wait-for-start";
     return isOpenCodeServiceFailure(error) ? "list-sessions" : null;
@@ -475,6 +504,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   leadingTaggedThoughts: true,
   unsentBackgroundTurns: true,
   backgroundJobTurns: true,
+  backgroundTurnsSentSince: { tasks: "2.4.0", jobs: "2.6.7" },
   contextCompaction: "events",
   reopenKeepsPrompts: true,
   keepsFailedPrompts: true,

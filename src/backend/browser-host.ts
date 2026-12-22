@@ -127,6 +127,7 @@ import {
 } from "./browser-profiles/browser-proxy-relay";
 import type { BrowserProxyConnection } from "./browser-profiles/browser-proxy-store";
 import { BrowserRecorder, recordingFrameSize } from "./browser-recorder";
+import { endRenderer } from "./browser-renderer-exit";
 import {
   BROWSER_PAGE_CRASH_KEPT,
   BROWSER_PAGE_CRASH_RELOADED,
@@ -235,6 +236,8 @@ export interface BrowserSiteVisit {
   agentId: string | null;
 }
 
+const RECENT_PRESS_MS = 60_000;
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
 const MAX_ENCODED_CAPTURE_PIXELS = 4_194_304;
 const MIN_CAPTURE_SIDE = 64;
 const DOCUMENT_ENUMERATION_TIMEOUT_MS = 10_000;
@@ -413,6 +416,12 @@ const USES_BACKGROUND_WINDOW =
 
 const SHOWS_VIEWS_IN_BACKGROUND = process.platform === "linux";
 const PAGE_ALERT_ACCEPTED = "The page showed an alert. OpenBot pressed OK so the app stays usable. Alert text: ";
+const PAGE_PROMPT_REFUSED_MARKER = "openbot:page-prompt-refused";
+const ELECTRON_PROMPT_ERROR = "prompt() is not supported.";
+const PAGE_PROMPT_CANCELED =
+  "The page asked for text in a prompt() pop-up. The OpenBot browser cannot show this pop-up, so the page got Cancel and may have continued without the text. Do not try this action again. Check the page before you report the result. If the step is not done or needs the text, tell the user to do it in their own browser.";
+const PAGE_PROMPT_FAILED =
+  "The page asked for text in a prompt() pop-up. The OpenBot browser cannot show this pop-up, so the page did not get the text and its action did not finish. Do not try this action again. Tell the user to do this step in their own browser.";
 
 function createBackgroundWindow(): BaseWindow {
   const window = new BaseWindow({
@@ -656,6 +665,7 @@ export class BrowserHost {
   #pictureInPictureOverlayView: WebContentsView | null = null;
   #mainPageListener: ((page: BrowserMainPage | null) => void) | null = null;
   #target: BrowserViewTarget = "main";
+  #offersUserControl = false;
   readonly #mountedViews = new Map<WebContentsView, BrowserWindow>();
   readonly #callWindows = new Map<WebContentsView, BaseWindow>();
   #backgroundWindow: BaseWindow | null = null;
@@ -665,6 +675,7 @@ export class BrowserHost {
   readonly #takeoverSignInTabIds = new Set<string>();
   readonly #takeoverRecoveries = new Map<string, Deferred.Deferred<boolean>>();
   readonly #userControlTabIds = new Map<string, BrowserUserControlHolder>();
+  readonly #pressHolds = new Map<string, Map<string, string>>();
   readonly #teachRecordings = new Map<string, BrowserTeachRecording>();
   readonly #userControlWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
   readonly #cacheTaintedOrigins = new WeakMap<Session, Set<string>>();
@@ -1245,6 +1256,11 @@ export class BrowserHost {
     this.#controls.end(threadId, turnId);
     for (const tab of this.#tabs.values()) {
       if (tab.activeToolTurns?.get(threadId) === turnId) tab.activeToolTurns.delete(threadId);
+      const turns = this.#pressHolds.get(tab.id);
+      if (turns?.get(threadId) === turnId) {
+        turns.delete(threadId);
+        if (turns.size === 0) this.#endPressHoldWithTurn(tab);
+      }
       tab.engine.handOffDialogs(threadId, turnId);
     }
   }
@@ -1253,6 +1269,7 @@ export class BrowserHost {
     this.#controls.clear();
     for (const tab of this.#tabs.values()) {
       tab.activeToolTurns?.clear();
+      if (this.#pressHolds.has(tab.id)) this.#endPressHoldWithTurn(tab);
       tab.engine.handOffDialogs();
     }
   }
@@ -1880,6 +1897,7 @@ export class BrowserHost {
       return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
     tab.engine.invalidateReferences();
     this.#takeoverTabIds.add(tabId);
+    this.#endPressHold(tab);
     this.#takeoverSignInTabIds.delete(tabId);
     stopCookieBanners(tab.contents);
     this.#syncAttachedView();
@@ -1908,6 +1926,7 @@ export class BrowserHost {
     const tab = this.#tabs.get(tabId);
     if (!tab || tab.closing) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
     if (tab.secret) return yield* browserFailure(new Error(sourceText("error.backend.browserUserControlBusy")));
+    this.#pressHolds.delete(tabId);
     if (this.#userControlTabIds.has(tabId)) return;
     tab.engine.invalidateReferences();
     this.#userControlTabIds.set(tabId, holder);
@@ -2012,6 +2031,7 @@ export class BrowserHost {
     const args = repairBrowserToolInput(params.tool, params.arguments).value;
     const tabId = isRecord(args) ? args.tabId : undefined;
     if (!isString(tabId) || !this.#userControlTabIds.has(tabId)) return null;
+    if (params.tool === "submit_secret" && this.#pressHolds.has(tabId)) return null;
     return this.toolCanUseTab(params, tabId) ? tabId : null;
   }
 
@@ -2038,8 +2058,58 @@ export class BrowserHost {
     return this.#userControlTabIds.has(tabId);
   }
 
+  #endPressHold(tab: BrowserHostTab): void {
+    tab.personPressedAt = undefined;
+    if (this.#pressHolds.has(tab.id)) this.releaseUserControl(tab.id);
+  }
+
+  #endPressHoldWithTurn(tab: BrowserHostTab): void {
+    const pressedAt = tab.personPressedAt;
+    this.#endPressHold(tab);
+    tab.personPressedAt = pressedAt;
+  }
+
+  #notePersonPress(tab: BrowserHostTab): void {
+    if (tab.secret || tab.elementNotes?.picking || this.#takeoverTabIds.has(tab.id)) return;
+    tab.personPressedAt = Date.now();
+    if (tab.activeToolTurns?.size) this.#holdForPerson(tab, tab.activeToolTurns);
+  }
+
+  #holdForPersonAtCursor(tab: BrowserHostTab, turn: { threadId: string; turnId: string }): void {
+    const pressedAt = tab.personPressedAt;
+    if (pressedAt === undefined || this.#userControlTabIds.has(tab.id)) return;
+    tab.personPressedAt = undefined;
+    if (Date.now() - pressedAt < RECENT_PRESS_MS && tab.contents.isFocused())
+      this.#holdForPerson(tab, new Map([[turn.threadId, turn.turnId]]));
+  }
+
+  #holdForPerson(tab: BrowserHostTab, turns: ReadonlyMap<string, string>): void {
+    if (
+      !this.#offersUserControl ||
+      this.#activeTabId !== tab.id ||
+      tab.ownerAgentId === null ||
+      tab.closing ||
+      tab.elementNotes?.picking ||
+      this.#userControlTabIds.has(tab.id)
+    )
+      return;
+    void runCauseEffect(this.takeUserControl(tab.id, { kind: "local" })).catch(() => undefined);
+    if (this.#userControlTabIds.has(tab.id)) this.#pressHolds.set(tab.id, new Map(turns));
+  }
+
+  #releasePressHoldsOutOfView(): void {
+    for (const tabId of [...this.#pressHolds.keys()]) {
+      if (this.#offersUserControl && this.#activeTabId === tabId) continue;
+      this.#pressHolds.delete(tabId);
+      this.releaseUserControl(tabId);
+    }
+  }
+
   #endUserControl(tabId: string): void {
     this.#userControlTabIds.delete(tabId);
+    this.#pressHolds.delete(tabId);
+    const tab = this.#tabs.get(tabId);
+    if (tab) tab.personPressedAt = undefined;
     this.#teachRecordings.delete(tabId);
     this.#completeUserControlWaiters(tabId);
     this.#emitChanged();
@@ -2059,6 +2129,8 @@ export class BrowserHost {
     if (call.tool !== "submit_secret")
       return yield* browserFailure(new Error("Invalid secure authentication request."));
     const args = call.args;
+    const asked = this.#tabs.get(args.tabId);
+    if (asked && this.#canUseToolTab(params, asked)) this.#endPressHold(asked);
     yield* browserSync(() => this.#requireToolTab(params, args.tabId));
     const tab = yield* this.#requireTab(args.tabId);
     if (tab.secret) return yield* browserFailure(new Error(sourceText("error.backend.authActive")));
@@ -2335,10 +2407,10 @@ export class BrowserHost {
       );
   }
 
-  #requireNoKeptPassword(tab: BrowserHostTab, action: string): void {
+  #requireNoKeptPassword(tab: BrowserHostTab, action: string, next = ""): void {
     if (tab.keptSecrets)
       throw new Error(
-        `${action} is unavailable while the page holds a password that OpenBot typed. Use snapshots until it navigates.`,
+        `${action} is unavailable while the page holds a password that OpenBot typed. Use snapshots until it navigates.${next}`,
       );
   }
 
@@ -2537,6 +2609,14 @@ export class BrowserHost {
     return recovery ? Deferred.await(recovery) : undefined;
   }
 
+  untriedCheckHost(tabId: string): string | undefined {
+    const tab = this.#tabs.get(tabId);
+    const url = tab ? currentTabUrl(tab) : "";
+    if (!tab?.untriedCheckOrigin || !URL.canParse(url)) return undefined;
+    const { origin, hostname } = new URL(url);
+    return origin === tab.untriedCheckOrigin ? hostname : undefined;
+  }
+
   endTakeover(tabId: string, completed = false): void {
     const tab = this.#tabs.get(tabId);
     if (tab) {
@@ -2622,6 +2702,7 @@ export class BrowserHost {
       this.#visible = input.visible;
       if (input.bounds) this.#bounds = validateBounds(input.bounds);
       if (input.target) this.#target = input.target;
+      this.#offersUserControl = input.target === "main" && input.offersUserControl === true;
       this.#syncAttachedView();
       if (restoreRendererFocus) this.#window.webContents.focus();
       const shown = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
@@ -2750,6 +2831,41 @@ export class BrowserHost {
       }),
     );
   }).bind(this);
+
+  readonly #captchaScreenshot = Effect.fn("BrowserHost.captchaScreenshot")(function* (
+    this: BrowserHost,
+    tabId: string,
+  ): Effect.fn.Return<DynamicToolResult, BrowserOperationError> {
+    return yield* this.#enqueue(tabId, (tab, keepQueueBlocked) =>
+      Effect.gen({ self: this }, function* () {
+        yield* browserSync(() => this.#requireNoFilledCard(tab, "Browser screenshot"));
+        const captured = yield* boundEngineOperation(
+          tab,
+          this.#elementNotes.withoutPassivePins(tab, tab.engine.captchaScreenshot(tab.keptSecrets ?? [])),
+          10_000,
+          "Browser screenshot timed out.",
+          keepQueueBlocked,
+        );
+        if (!captured) {
+          yield* browserSync(() => this.#requireNoKeptPassword(tab, "Browser screenshot"));
+          return yield* browserFailure(new Error("The page changed during the screenshot. Try again."));
+        }
+        const { image, area } = captured;
+        const imageUrl = yield* browserSync(() => boundedCaptureDataUrl(image));
+        const result: DynamicToolResult = {
+          success: true,
+          contentItems: [
+            {
+              type: "inputText",
+              text: `The page holds a password that OpenBot typed, so this image shows only its security check: ${area.width} x ${area.height} px at x ${area.x}, y ${area.y} of the page. For a point target, add ${area.x} to the x and ${area.y} to the y that you read in the image.`,
+            },
+            { type: "inputImage", imageUrl },
+          ],
+        };
+        return result;
+      }),
+    );
+  });
 
   readonly capturePreview = Effect.fn("BrowserHost.capturePreview")(function* (
     this: BrowserHost,
@@ -3101,7 +3217,13 @@ export class BrowserHost {
           Effect.gen({ self: this }, function* () {
             if (mode === "always") {
               yield* browserSync(() => this.#requireNoFilledCard(tab, "A snapshot image"));
-              yield* browserSync(() => this.#requireNoKeptPassword(tab, "A snapshot image"));
+              yield* browserSync(() =>
+                this.#requireNoKeptPassword(
+                  tab,
+                  "A snapshot image",
+                  " To see a CAPTCHA, call screenshot without a ref.",
+                ),
+              );
             }
             let imageUrl: string | null = null;
             const result = yield* readTabSnapshot(
@@ -3275,6 +3397,7 @@ export class BrowserHost {
     act: ({ args }, params) =>
       Effect.gen({ self: this }, function* () {
         yield* browserSync(() => this.#requireToolTab(params, args.tabId));
+        this.#markCheckTried(args.tabId);
         return snapshotTextResult(
           this.#snapshotReader(params),
           yield* this.act(args.tabId, args.revision, args.action),
@@ -3286,6 +3409,7 @@ export class BrowserHost {
         const target: BrowserTarget | undefined = args.ref
           ? { kind: "ref", ref: args.ref, revision: Number(args.ref.split(":", 1)[0]) }
           : undefined;
+        if (!target && this.#tabs.get(args.tabId)?.keptSecrets) return yield* this.#captchaScreenshot(args.tabId);
         const imageUrl = yield* this.screenshot(args.tabId, target);
         return { success: true, contentItems: [{ type: "inputImage", imageUrl }] };
       }),
@@ -3632,6 +3756,13 @@ export class BrowserHost {
     };
   });
 
+  #markCheckTried(tabId: string): void {
+    const tab = this.#tabs.get(tabId);
+    if (!tab?.untriedCheckOrigin) return;
+    tab.triedCheckOrigin = tab.untriedCheckOrigin;
+    tab.untriedCheckOrigin = undefined;
+  }
+
   readonly #runInputTool = Effect.fn("BrowserHost.runInputTool")(function* (
     this: BrowserHost,
     call: BrowserInputCall,
@@ -3641,6 +3772,7 @@ export class BrowserHost {
     yield* browserSync(() => this.#requireToolTab(params, call.args.tabId));
     yield* this.#stopElementPicking(call.args.tabId);
     const action = yield* browserSync(() => browserInputAction(call, hooks));
+    this.#markCheckTried(call.args.tabId);
     const run = <A>(readResult: ActionResultReader<A>) =>
       this.#runAction(
         call.args.tabId,
@@ -3851,6 +3983,7 @@ export class BrowserHost {
   ) {
     yield* this.#stopElementPicking(call.args.tabId);
     const action = yield* browserSync(() => browserInputAction(call, hooks));
+    this.#markCheckTried(call.args.tabId);
     return yield* this.#runAction(
       call.args.tabId,
       action.name,
@@ -4644,7 +4777,10 @@ export class BrowserHost {
         this.#forwardKeyToWindow(input, shortcutWindow);
         return;
       }
-      if (!isCloseBrowserTabShortcut(input)) return;
+      if (!isCloseBrowserTabShortcut(input)) {
+        if (input.type === "keyDown" && !MODIFIER_KEYS.has(input.key)) this.#notePersonPress(tab);
+        return;
+      }
       event.preventDefault();
       setImmediate(() => void runCauseEffect(this.close(tab.id)).catch(() => undefined));
     });
@@ -4703,13 +4839,15 @@ export class BrowserHost {
         return;
       const details = readConsoleMessage(eventArgs);
       if (!details) return;
+      const promptNote = pagePromptNote(details.message);
+      const level = promptNote === null ? details.level : "error";
       tab.diagnostics.add({
         kind: "console",
-        level: details.level,
-        message: details.message,
+        level,
+        message: promptNote ?? details.message,
         ...diagnosticUrlField(details.sourceId),
       });
-      if (details.level === "error") this.#emitPageChange();
+      if (level === "error") this.#emitPageChange();
     });
     contents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
       if (!isMainFrame || code === -3) return;
@@ -5021,6 +5159,7 @@ export class BrowserHost {
   }
 
   #syncAttachedView(): void {
+    this.#releasePressHoldsOutOfView();
     const tab = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : null;
     const targetWindow = this.#target === "picture-in-picture" ? this.#pictureInPictureWindow : this.#window;
     if (
@@ -5298,6 +5437,7 @@ export class BrowserHost {
     if (secret && !(closing && secret.submitted && !secret.running))
       throw new Error("Browser inspection is protected during authentication. Use takeover.");
     if (this.#takeoverTabIds.has(tabId)) throw new Error(`Browser tab is under user takeover: ${tabId}`);
+    this.#holdForPersonAtCursor(tab, params);
     if (this.#heldByUser(tabId)) throw new BrowserUserControlHeld(tabId);
     tab.lastToolChat = { threadId: params.threadId, at: Date.now() };
     this.#noteToolTurn(tab, params);
@@ -5427,7 +5567,7 @@ export class BrowserHost {
       const gone = () => resume(Effect.void);
       contents.once("render-process-gone", gone);
       tab.endingSilentPage = true;
-      contents.forcefullyCrashRenderer();
+      endRenderer(contents);
       return Effect.sync(() => {
         if (!contents.isDestroyed()) contents.off("render-process-gone", gone);
       });
@@ -5547,7 +5687,11 @@ export class BrowserHost {
     });
     let press: { x: number; y: number; inPage: boolean } | null = null;
     contents.on("before-mouse-event", (_event, input) => {
-      if (input.type !== "mouseDown" || !records()) return;
+      if (input.type !== "mouseDown") return;
+      if (!records()) {
+        if (!tab.engine.takeSentMousePress()) this.#notePersonPress(tab);
+        return;
+      }
       const place = stepPlace(tab.engine.scrubText(contents.getURL()));
       if (!place) return;
       const zoom = contents.getZoomFactor() || 1;
@@ -5762,6 +5906,11 @@ function approximateSite(origin: string): string {
 function diagnosticUrlField(value: string): { url?: string } {
   const url = diagnosticUrl(value);
   return url === undefined ? {} : { url };
+}
+
+function pagePromptNote(message: string): string | null {
+  if (message === PAGE_PROMPT_REFUSED_MARKER) return PAGE_PROMPT_CANCELED;
+  return message.includes(ELECTRON_PROMPT_ERROR) ? PAGE_PROMPT_FAILED : null;
 }
 
 function readConsoleMessage(args: unknown[]): BrowserConsoleMessageDetails | null {

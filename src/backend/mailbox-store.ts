@@ -62,12 +62,15 @@ import { runIdOrigins } from "./message-run-ids";
 import type { OpenBotDatabase } from "./openbot-database";
 import { isRecord } from "./protocol";
 import { recordRestartActivity } from "./restart-activity";
+import { isSlashCommand } from "./slash-command";
 
 const logger = createOpenBotLogger("mailbox-store");
 const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
 const FAILED_REQUEST_REASON_LIMIT = 2_000;
 const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
+export const CHANNEL_RETURN_KEY_PREFIX = "channel-request-result:";
+export const SKIPPABLE_TASK_REPORT_KEY_PREFIX = "skippable-task-report:";
 const RESTARTED_RESULT_KEY_PREFIX = "restarted-result:";
 const RESTARTED_TURN_KEY_PREFIX = "restarted-turn:";
 const WELCOME_PENDING_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["queued", "starting", "running"]);
@@ -390,6 +393,15 @@ export function laneChannelId(lane: string | null): string | null {
   return lane?.startsWith(CHANNEL_LANE_PREFIX) ? lane.slice(CHANNEL_LANE_PREFIX.length) : null;
 }
 
+export function cleanReplyReference(reference: string | null | undefined): string | null {
+  return (
+    reference
+      ?.trim()
+      .replace(/^"(.*)"$/s, "$1")
+      .trim() || null
+  );
+}
+
 export const MESSAGING_LANE = "\u0001messaging";
 
 export class MailboxStore {
@@ -701,17 +713,17 @@ export class MailboxStore {
 
   #answerReturn(input: EnqueueInput, recipients: readonly string[]): MessagingOrigin | undefined {
     if (input.sender.kind !== "agent" || !input.replyToMessageId) return undefined;
-    return this.answerReturn([input.replyToMessageId], recipients);
+    return this.answerReturn([input.replyToMessageId], recipients, input.sender.agentId);
   }
 
-  answerReturn(requestIds: readonly string[], recipients: readonly string[]): MessagingOrigin | undefined {
-    if (recipients.length !== 1) return undefined;
-    const origins = requestIds.map((requestId) => {
-      const request = this.#messageById(requestId);
-      return request?.sender.kind === "agent" && request.sender.agentId === recipients[0]
-        ? request.messagingReturn
-        : undefined;
-    });
+  answerReturn(
+    requestIds: readonly string[],
+    recipients: readonly string[],
+    senderAgentId: string,
+  ): MessagingOrigin | undefined {
+    const [recipientAgentId] = recipients;
+    if (recipients.length !== 1 || recipientAgentId === undefined) return undefined;
+    const origins = requestIds.map((requestId) => this.#returnOrigin(requestId, senderAgentId, recipientAgentId));
     const [origin] = origins;
     if (
       !origin ||
@@ -721,6 +733,17 @@ export class MailboxStore {
     )
       return undefined;
     return structuredClone(origin);
+  }
+
+  #returnOrigin(messageId: string, senderAgentId: string, recipientAgentId: string): MessagingOrigin | undefined {
+    const message = this.#messageById(messageId);
+    if (message?.sender.kind !== "agent") return undefined;
+    if (message.sender.agentId === recipientAgentId) return message.messagingReturn;
+    if (message.sender.agentId !== senderAgentId || !message.messaging) return undefined;
+    const reachedRecipient = this.#deliveriesOfMessage(message.id).some(
+      (delivery) => delivery.recipientAgentId === recipientAgentId,
+    );
+    return reachedRecipient ? message.messaging : undefined;
   }
 
   answerTaskId(senderAgentId: string, replyToMessageId: string, recipientAgentIds: readonly string[]): string | null {
@@ -2429,12 +2452,13 @@ export class MailboxStore {
     );
   }
 
-  userMessagesToStartWith(deliveryId: string): DeliveryContext[] {
+  userMessagesToStartWith(deliveryId: string, commandsStartAlone = false): DeliveryContext[] {
     const next = this.#deliveryById(deliveryId);
     if (!next) return [];
     const messages = this.#messagesById();
     const first = this.#requireMessage(next.messageId, messages);
-    if (!isChatMessageFromPerson(first)) return [];
+    const startsAlone = (message: StoredMessage) => commandsStartAlone && isSlashCommand(message.text);
+    if (!isChatMessageFromPerson(first) || startsAlone(first)) return [];
     const lane = this.#laneOf(next, messages);
     const queued = this.#queuedFor(next.recipientAgentId).filter(
       (candidate) => this.#laneOf(candidate, messages) === lane && !this.#isHeldReply(candidate, messages),
@@ -2448,6 +2472,7 @@ export class MailboxStore {
         !this.#mayStart(candidate) ||
         candidate.resumeAfterUsageLimit?.turnId !== next.resumeAfterUsageLimit?.turnId ||
         !isChatMessageFromPerson(message) ||
+        startsAlone(message) ||
         message.senderMember?.id !== first.senderMember?.id
       )
         break;
@@ -2982,6 +3007,10 @@ export class MailboxStore {
   }
 
   userRequestOfReply(agentId: string, messageId: string): DeliveryContext | null {
+    return this.userRequestsOfReply(agentId, messageId)[0] ?? null;
+  }
+
+  userRequestsOfReply(agentId: string, messageId: string): DeliveryContext[] {
     const sourceTurnIds = this.#sourceTurnIds();
     const seen = new Set<string>();
     let reply = this.#messageById(messageId);
@@ -2989,23 +3018,25 @@ export class MailboxStore {
       seen.add(reply.id);
       const request = this.#answeredRequestOf(agentId, reply);
       const turnId = request ? sourceTurnIds.get(request.id) : undefined;
-      if (!turnId) return null;
+      if (!turnId) return [];
       const started = this.#deliveriesFor(agentId).filter(
         (delivery) =>
           delivery.turnId === turnId ||
           delivery.planContinuation?.turnIds.includes(turnId) === true ||
           delivery.resumeAfterUsageLimit?.previousTurnIds.includes(turnId) === true,
       );
-      const fromUser = started.find((delivery) => this.#messageById(delivery.messageId)?.sender.kind === "user");
-      if (fromUser) {
-        const context = this.#context(fromUser);
-        return context.channelId === undefined ? context : null;
-      }
+      const fromUser = started
+        .filter((delivery) => this.#messageById(delivery.messageId)?.sender.kind === "user")
+        .map((delivery) => this.#context(delivery));
+      if (fromUser.length > 0)
+        return fromUser[0]?.channelId === undefined
+          ? fromUser.filter((context) => context.channelId === undefined)
+          : [];
       reply = started
         .map((delivery) => this.#messageById(delivery.messageId))
         .find((message) => message !== undefined && isAnswer(message) && this.#answeredRequestOf(agentId, message));
     }
-    return null;
+    return [];
   }
 
   followsUpOwnAnswer(delivery: QueueDelivery): boolean {
@@ -3022,6 +3053,24 @@ export class MailboxStore {
     const turnId = this.#sourceTurnIds().get(request.id);
     if (!turnId || this.routineDeliveryOfRequest(delivery.recipientAgentId, request.id)) return null;
     return { createdAt: request.createdAt, turnId };
+  }
+
+  isChannelReturn(delivery: QueueDelivery): boolean {
+    if (delivery.sender.kind !== "agent" || delivery.expectsReply !== false || !delivery.replyToMessageId) return false;
+    return this.#queuedWithKeyPrefix(delivery.messageId, CHANNEL_RETURN_KEY_PREFIX);
+  }
+
+  isSkippableTaskReport(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    return (
+      delivery !== undefined &&
+      this.#plainOwnTaskReport(delivery, this.#messagesById()) &&
+      this.#queuedWithKeyPrefix(delivery.messageId, SKIPPABLE_TASK_REPORT_KEY_PREFIX)
+    );
+  }
+
+  #queuedWithKeyPrefix(messageId: string, prefix: string): boolean {
+    return Object.entries(this.#state.idempotency).some(([key, id]) => id === messageId && key.startsWith(prefix));
   }
 
   expectsReply(messageId: string): boolean {

@@ -21,6 +21,8 @@ export const messages = {
     "{provider} не загрузил инструменты OpenBot, поэтому этот агент не может ими пользоваться и связываться с коллегами. Политика команды {provider} может блокировать локальные MCP-серверы. Попросите администратора команды разрешить их и повторите попытку.",
   "error.provider.acpToolsNotLoaded":
     "{provider} выполнил это сообщение без инструментов OpenBot, поэтому агент не смог связаться с коллегами, воспользоваться браузером или прикрепить файлы. Повторите попытку.",
+  "error.provider.acpToolsMissingInChat":
+    "{provider} не загрузил инструменты OpenBot в этом чате, поэтому здесь агент не может связаться с коллегами, воспользоваться браузером или прикрепить файлы. Начните новый чат, чтобы загрузить их снова.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} не удалось запустить MCP-сервер {name}, поэтому ответ остановлен. Этот сервер находится в ваших собственных настройках {provider}, а не в OpenBot. Удалите или исправьте его там, затем начните новый чат.",
   "error.provider.endpointsReadOnly":
@@ -211,6 +213,7 @@ export const messages = {
   "error.provider.codeLoginNotWaiting": "Ни один вход не ждёт код. Начните вход заново.",
   "error.provider.codeLoginBadCode": "Вставьте код, который показала страница входа.",
   "error.provider.codeLoginRefused": "Провайдер отверг код. Начните вход с самого начала.",
+  "error.provider.codeLoginNotFinished": "Вход не завершён. Начните вход с самого начала.",
   "error.provider.codeLoginUnsupported":
     "Этот сервер не поддерживает вход со вставленным кодом. Выполните вход на компьютере сервера, в его браузере.",
   "error.provider.claudeLoginNotSaved":
@@ -302,6 +305,8 @@ export const messages = {
     "Ответ модели три раза превысил её лимит вывода, поэтому ход остановлен. Выберите меньшее усилие или другую модель и отправьте сообщение снова.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Ответ модели три раза превысил её лимит вывода, поэтому ход остановлен. В Настройках откройте Свой провайдер, нажмите Изменить у этой конечной точки и задайте для модели больший Макс. вывод. Или выберите меньшее усилие или другую модель.",
+  "error.provider.opencodeContextFull":
+    "Этот чат заполнил контекстное окно модели, поэтому модели не хватило места для ответа. Сожмите контекст или начните новый чат, а затем отправьте сообщение снова.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode не смог прочитать рассуждения этой модели при этом уровне усилий. Выберите меньший уровень усилий или другую модель, затем отправьте сообщение снова.",
   "error.provider.opencodeModelNotServed":
@@ -326,6 +331,8 @@ export const messages = {
     "Этому провайдеру нужен IPv6, а на этом компьютере IPv6 выключен. Включите IPv6 и повторите попытку. В WSL удалите ipv6.disable=1 из .wslconfig и выполните wsl --shutdown.",
   "error.provider.windowsBlocked":
     "Параметры безопасности Windows, например интеллектуальное управление приложениями, не дали запустить этого провайдера. Используйте другого провайдера.",
+  "error.provider.windowsBlockedUpdate":
+    "Windows или программа безопасности на этом компьютере, например интеллектуальное управление приложениями или антивирус, заблокировала файл новой версии {provider}. OpenBot продолжает использовать текущую версию.",
   "error.provider.opencodeDatabaseNewer":
     "OpenCode не смог открыть свою базу данных, потому что её изменила более новая версия OpenCode. Обновите OpenCode до версии 2 или новее и повторите попытку.",
   "error.provider.grokDefaultModelNotAllowed":
@@ -484,6 +491,10 @@ export const messages = {
     "На API-ключе Anthropic нет кредитов API. Тариф Claude не оплачивает запросы с API-ключом. Пополните кредиты в Anthropic Console или войдите в Claude в настройках и выберите аккаунт Claude в меню моделей агента.",
   "error.provider.claudeAccountNoCredit":
     "На аккаунте Claude слишком мало кредитов. Некоторые запросы, например в быстром режиме, расходуют кредиты использования, даже когда в тарифе Claude ещё есть лимит. Пополните кредиты использования в аккаунте Claude или выберите другую модель в меню моделей агента.",
+  "error.provider.claudeEnvTokenRefused":
+    "Claude отклонил токен входа в CLAUDE_CODE_OAUTH_TOKEN. Повторный вход его не заменяет. Удалите или замените переменную в окружении или настройках Claude Code на компьютере, где работает OpenBot, и перезапустите OpenBot.",
+  "error.provider.claudeEnvTokenRefusedSetting":
+    "Claude отклонил токен входа в CLAUDE_CODE_OAUTH_TOKEN в разделе «Окружение» настроек Claude. Повторный вход его не заменяет. Удалите или замените там переменную и отправьте сообщение ещё раз.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code использует недействительный ключ API Anthropic вместо вашего плана Claude. Удалите ключ из настроек Claude Code или из переменных среды, затем перезапустите OpenBot.",
   "error.provider.claudeCustomEndpointBilling":
@@ -504,6 +515,12 @@ export const messages = {
     "{provider} заблокировал это сообщение из-за своих правил безопасности: {reason} Агент больше не видит это сообщение, поэтому оно не мешает вашим следующим сообщениям. Отправьте запрос снова другими словами.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} заблокировал это сообщение из-за своих правил безопасности: {reason} Если {provider} блокирует и ваши следующие сообщения, начните новый чат.",
+  "error.provider.codexChatStopped":
+    "{provider} остановил этот чат из предосторожности: {reason} Другие слова или другая модель могут не помочь. Чтобы продолжить с тем же агентом, начните новый чат.",
+  "error.provider.codexConversationStopped":
+    "{provider} остановил этот диалог из предосторожности: {reason} Другие слова или другая модель могут не помочь. Чтобы продолжить, используйте новую побочную ветку или начните новый диалог в параметрах канала.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} остановил этот связанный чат из предосторожности: {reason} Другие слова или другая модель могут не помочь. Чтобы продолжить здесь, выберите другого провайдера для агента.",
   "error.provider.claudeSafetyBlocked":
     "{provider} заблокировал это сообщение из-за своих правил безопасности. Агент больше не видит это сообщение, поэтому оно не мешает вашим следующим сообщениям. Отправьте запрос снова другими словами.",
   "error.provider.claudeSafetyBlockedKept":
@@ -578,6 +595,14 @@ export const messages = {
     "Gemini не может открыть свой файл настроек на этом компьютере, поэтому не может войти. Закройте другие приложения, которые используют Gemini, затем закройте и снова откройте OpenBot.",
   "error.provider.geminiVerificationRequired":
     "Google нужно подтвердить ваш аккаунт, прежде чем Gemini сможет ответить. Подтвердите аккаунт Google в браузере, затем отправьте сообщение снова.",
+  "error.provider.geminiSignInVerifyAccount":
+    "Google нужно подтвердить этот аккаунт Google, прежде чем Gemini сможет его использовать. На первой вкладке Antigravity в браузере нажмите «Verify» и завершите шаги Google. Затем попробуйте снова.",
+  "error.provider.geminiSignInAccountRefused":
+    "Google не разрешает этому аккаунту Google использовать Gemini. Первая вкладка Antigravity в браузере показывает причину. Устраните проблему на этой странице или используйте другой аккаунт Google. Затем попробуйте снова.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google принял вход, но после этого Gemini не смог связаться с Google. Проверьте подключение к сети компьютера, на котором работает OpenBot, и его прокси, если он используется. Затем попробуйте снова.",
+  "error.provider.geminiSignInSetupFailed":
+    "Google принял вход, но не смог настроить Gemini для этого аккаунта. Попробуйте позже.",
   "error.provider.keyProviderRefused":
     "{provider} отклонил сохранённый ключ API. Замените или удалите ключ в настройках, затем повторите попытку.",
   "error.provider.keyProviderNoBalance":
@@ -602,6 +627,8 @@ export const messages = {
   "error.provider.customAgentWindowsScript":
     "В аргументах команды .cmd или .bat допустимы только буквы, цифры и символы - _ . , : = @ + / \\",
   "error.provider.customAgentNotFound": "OpenBot не может найти {command}. Укажите команду с полным путём.",
+  "error.provider.customAgentProgramMissing":
+    "OpenBot не может найти программу {agent}. В разделе «Настройки сервера → Провайдеры» установите её снова из реестра ACP или измените её команду в разделе «Свои агенты».",
   "error.provider.customAgentCheckTimedOut": "За 20 секунд агент не дал ответа.",
   "error.provider.customAgentCheckStopped": "Агент завершил работу, не успев ответить.",
   "error.provider.customAgentProtocolVersion": "Агент работает по ACP версии {version}, а OpenBot — по версии 1.",
@@ -683,6 +710,8 @@ export const messages = {
   "error.provider.piSessionIdentity": "Pi вернул другую сессию. Сохранённая сессия не заменена.",
   "error.provider.piExtensionFailed":
     "Pi остановился, потому что не смог загрузить расширение. Удалите или обновите это расширение и повторите попытку. {detail}",
+  "error.provider.piWorkspaceOnlyBlocked":
+    "Pi остановился, потому что режим «Рабочее пространство» блокирует нужный ему файл. Попробуйте «Полный доступ».",
   "error.provider.piThreadStopped":
     "Pi неожиданно остановился, не завершив этот ход. Отправьте сообщение, чтобы продолжить.",
   "error.provider.piModelInvalid": "Выберите модель Pi с указанием её провайдера.",

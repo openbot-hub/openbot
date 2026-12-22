@@ -9,7 +9,7 @@ import {
 } from "@openbot/contracts/ui-blocks";
 import { Button, type ButtonProps, NativeSelect, Textarea } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, createUniqueId, For, flush, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, flush, onSettled, Show, untrack } from "solid-js";
 import { useText } from "../../../text";
 import { cx } from "../../../utils";
 import { UiBlockCard } from "./UiBlockCard";
@@ -20,6 +20,8 @@ export interface UiConfirmBlockProps extends UiBlockProps<UiConfirmSpec> {
   onRespond(response: UiBlockResponse, preview?: string): void;
   canEditPreview?: boolean | undefined;
   onDraftChange?: ((draft: string | undefined) => void) | undefined;
+  confirmingActionId?: string | undefined;
+  onConfirmingChange?: ((actionId: string | undefined) => void) | undefined;
   renderPreview?: ((markdown: string) => JSX.Element) | undefined;
 }
 
@@ -82,13 +84,14 @@ function createConfirmationFields(props: UiConfirmBlockProps) {
         onChange={(event) => {
           const value = event.currentTarget.value;
           setChoices((previous) => new Map(previous).set(field.select, value));
+          props.onConfirmingChange?.(undefined);
         }}
       >
         <For each={field.options}>{(text) => <option value={text}>{text}</option>}</For>
       </NativeSelect>
     );
   }
-  return { response, display, stacking };
+  return { response, display, stacking, changed: () => choices().size > 0 };
 }
 
 function UiConfirmPreview(props: { children: JSX.Element }) {
@@ -165,7 +168,9 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
   const { card, state, locked, frozen, respond: send } = createBlockInteraction(props);
   const fields = createConfirmationFields(props);
   const holdHint = createUniqueId();
-  const [confirming, setConfirming] = createSignal<UiAction>();
+  const [confirming, setConfirming] = createSignal<UiAction | undefined>(
+    untrack(() => props.spec.actions.find((action) => action.id === props.confirmingActionId)),
+  );
   const buttons = createMemo(() => props.spec.actions.toReversed());
   const holdHintVisible = () => !frozen() && !confirming() && buttons().some((action) => needsHold(props.spec, action));
   const autoAnswer = () => state().autoAnswer;
@@ -217,6 +222,7 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
     try {
       setConfirming(next);
       flush();
+      props.onConfirmingChange?.(draft() === undefined && !fields.changed() ? next?.id : undefined);
       pendingFocus.target?.focus();
     } finally {
       pendingFocus = undefined;
@@ -237,6 +243,7 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
   function respond(action: UiAction): void {
     if (locked() || blankDraft()) return;
     setConfirming(undefined);
+    props.onConfirmingChange?.(undefined);
     if (opensEditor(action)) {
       startEditing();
       return;

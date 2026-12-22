@@ -140,7 +140,8 @@ job, the credit code, your network address, or the server ID.
 Each event has your account ID and only fixed values: the action, whether it is a server plan or a
 license, the plan, the number of license users, the billing period, the currency, the amount that
 Stripe reports, the place in the app where the plans were opened, the server size, the start reason,
-how long a start took, and an error code. It has
+how long a start took, and an error code. When you cancel a renewal and choose a reason, the event has that reason and if you
+wrote a comment, but not the text of the comment. It has
 no email, name, Stripe ID or server ID, except the payment history event below. The desktop analytics setting does not stop these events,
 because the account service sends them and not your computer.
 When you pay for a plan or a license (it starts, each payment succeeds, it changes, or its renewal
@@ -317,7 +318,11 @@ actions and resources that each app or peer can use. The agents can be any agent
 also agents with Full access, Computer Use or added folders. Such an agent can act on this computer
 for the app as it does for you. The listener runs on loopback. If you
 configure [remote access](docs/openbot-mcp-remote.md), the HTTPS proxy can see requests,
-credentials, responses and files. Only use a proxy that you trust. When you accept an invitation,
+credentials, responses and files. Only use a proxy that you trust. On an OpenBot Cloud server, a key
+can use a public HTTPS address of OpenBot instead. This is off until the owner or an admin selects it for
+a key. The requests, the key, the replies and the files then pass through OpenBot Signal, which can read
+them in transit. Signal does not store or log them. The account service stores only the random ID of the
+address and its server. When you accept an invitation,
 the host contacts the address in the link and saves a disabled MCP connection with a bearer token.
 
 The receiving host saves private token and grant files in your OpenBot profile. Apps running as
@@ -536,8 +541,10 @@ box shows and starts clear, and only the anonymous events that "Install ID" desc
 ticks it. A device is in that group when its region (of the system on desktop, of the browser language on
 web and in the extension, of the phone on mobile) is one of these countries, or its time zone is any
 `Europe/` time zone or a time zone of these countries and territories. When the region and the time zone are both unknown or not tied to a place (such as `UTC`), the
-device is not in that group. Everywhere else, the box does not show at setup or at web sign-in, and linking analytics to the account is
-on by default. The check runs on the device and sends nothing. Desktop users can turn it off
+device is not in that group. Everywhere else, linking analytics to the account is on by default.
+The desktop AI plan screen shows the box in both cases. You can select or clear it before you continue.
+Outside that group, the box stays hidden at phone setup, in the Chrome extension and at web sign-in.
+The region check runs on the device and sends nothing. Desktop users can also turn it off
 under **Settings → General → Permissions → Link analytics to my account**. The preference is stored
 locally and applies to UI analytics and to lifecycle analytics emitted by the local host: when it is
 off, both send only the anonymous events that "Install ID" describes. Website analytics does not use the desktop preference.
@@ -1352,7 +1359,10 @@ payment page is in another country than the one you gave, the account service se
 the ID of that payment page and the two countries, through a Discord webhook, to check the VAT. When you delete a hosted server, the account service
 tells Stripe to cancel its plan. When you manage billing,
 the account service sends Stripe your Stripe customer ID, and the subscription ID of the plan you
-change or cancel, to open the Stripe Customer Portal (`billing.stripe.com`). Stripe keeps the
+change or cancel, to open the Stripe Customer Portal (`billing.stripe.com`). When you cancel a renewal, OpenBot or the
+Customer Portal asks for the reason. The answer is optional. When you give a reason or a comment in OpenBot, the account
+service sends it to Stripe, which keeps it on the subscription. It removes known key and token formats from the comment
+first. Stripe keeps the
 customer, invoices and payment records under its own policy, also after the subscription ends.
 Billing is off, and Stripe receives nothing, when the account service has no Stripe key.
 
@@ -1362,7 +1372,9 @@ message to a private Discord channel of the OpenBot team, through a Discord webh
 your account email, the plan or the license tier and its number of users, the billing period, the
 currency, and the list amount or the amount of the payment. For a custom server, messages about the
 subscription also include the full server ID, location, hardware, and storage. Other purchase
-messages omit the server ID. No message includes card data or a Stripe ID. Discord keeps the
+messages omit the server ID. When you give a reason or a comment for the cancel, in OpenBot or in the Customer Portal, the
+message has them, or a second message has them when Stripe sends them later. The account service removes known key and token
+formats from the comment. No message includes card data or a Stripe ID. Discord keeps the
 message under its own policy.
 
 When your hosted server plan ends and the OpenBot team stores the data of the server in its archive,
@@ -2766,6 +2778,30 @@ as a shared team inbox.
   an owner or admin adds and the mail that an agent reads, OpenBot sends no mail content to its
   account service, to Signal, to a provider or to analytics. On a joined server, the mail goes from
   the server to the member's app over the encrypted Team API connection.
+
+## Agent suggestions during desktop setup
+
+When you connect ChatGPT, Claude or Gemini during desktop setup, OpenBot automatically checks
+the local history of Codex, Claude Code or Gemini for that provider. It uses this history to
+suggest three agents. The files can include work from other sign-ins under the same computer
+account. OpenBot does not request online chat history.
+
+OpenBot uses up to 100 recent, distinct user prompts to identify common tasks and tools.
+It does this in memory. It does not import, save or send the prompts for this check.
+Only task categories, counts and recognized tool names go to the setup screen.
+All three boxes start clear. You can skip the suggestions. When you finish setup, OpenBot saves
+only the profiles you select on the workspace host. Their descriptions and instructions can
+include the tool names you saw. As with other agents, the provider can receive the instructions.
+
+OpenBot also saves the name and the first tasks that you enter during setup. They go
+in the instructions of your OpenBot agent on the workspace host. The provider of that agent can
+receive them. You can edit or remove them in the agent settings.
+
+Until you finish setup, OpenBot keeps your answers in the local storage of the app on this computer,
+so a restart does not delete them. After setup, it keeps the answers for the first questions in your
+chat there. It deletes them when you answer the notification question after your first message, or
+when you select Skip. If setup prepared a weekly routine, it keeps them until you save the routine or
+select Skip.
 
 ## Agent access
 
