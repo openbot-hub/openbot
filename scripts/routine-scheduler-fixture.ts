@@ -85,7 +85,7 @@ const defaultProfile = {
 interface ProfileOptions {
   profile?: typeof defaultProfile;
   newAgent?: boolean;
-  hooks?: Pick<TestHooks, "emit" | "redactMcp">;
+  hooks?: Pick<TestHooks, "emit" | "redactMcp" | "checkScriptSkips">;
 }
 
 export async function openFixture(root: string, options: ProfileOptions = {}) {

@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "คำขอและคำตอบจะผ่าน OpenBot โดย OpenBot ไม่จัดเก็บข้อมูลเหล่านี้",
   "mobile.server.drawer.local": "ในเครื่อง",
   "mobile.server.remoteDesktop.title": "ควบคุมคอมพิวเตอร์",
   "mobile.server.remoteDesktop.unlockPrompt": "ปลดล็อกเพื่อควบคุมคอมพิวเตอร์",
@@ -364,7 +365,7 @@ export const messages = {
   "mobile.server.settings.leave": "ออกจากเซิร์ฟเวอร์",
   "mobile.server.settings.removeTitle": "นำ {name} ออกไหม",
   "mobile.server.settings.removeBody":
-    "การดำเนินการนี้จะนำเซิร์ฟเวอร์ออกจากบริการบัญชีสำหรับสมาชิกทุกคน ไฟล์และแชทบนคอมพิวเตอร์ของเซิร์ฟเวอร์ยังคงอยู่ หากต้องการใช้อีกครั้ง ให้ลงทะเบียนจากคอมพิวเตอร์นั้น",
+    "การดำเนินการนี้จะนำเซิร์ฟเวอร์ออกจากบัญชีของคุณบนอุปกรณ์ทุกเครื่องและสำหรับสมาชิกทุกคน ไฟล์และแชทบนคอมพิวเตอร์ของเซิร์ฟเวอร์ยังคงอยู่ หากต้องการใช้อีกครั้ง ให้เปิด “เผยแพร่เซิร์ฟเวอร์นี้” ใน การตั้งค่าเซิร์ฟเวอร์ > สมาชิก ในแอป OpenBot บนคอมพิวเตอร์เครื่องนั้น หากคอมพิวเตอร์เครื่องนั้นไม่มีหน้าต่าง OpenBot ให้เรียกใช้ openbot mobile-connect บนเครื่องนั้น สมาชิกคนอื่นต้องได้รับคำเชิญใหม่",
   "mobile.server.settings.remove": "นำเซิร์ฟเวอร์ออก",
   "mobile.server.settings.hide": "ซ่อนเซิร์ฟเวอร์",
   "mobile.server.settings.show": "แสดงเซิร์ฟเวอร์",
@@ -1161,6 +1162,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.helpLoggedOut": "WhatsApp นำเซิร์ฟเวอร์นี้ออกจากอุปกรณ์ที่ลิงก์แล้ว ลิงก์หมายเลขอีกครั้ง",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot เข้าถึง WhatsApp บนหมายเลขนี้ไม่ได้ เชื่อมต่อใหม่ หรือยกเลิกการเชื่อมต่อหมายเลข",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot ขาดการเชื่อมต่อกับ WhatsApp และกำลังเชื่อมต่ออีกครั้งเอง โพสต์ของเอเจนต์จะรอสักครู่",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable": "OpenBot ไม่สามารถอ่านคีย์ที่บันทึกไว้ของหมายเลขนี้ได้ ลิงก์หมายเลขอีกครั้ง",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp ขอให้ OpenBot รอ OpenBot จะลองอีกครั้งเวลา {time}",
   "mobile.server.connectors.whatsapp.linkAgain": "ลิงก์อีกครั้ง",

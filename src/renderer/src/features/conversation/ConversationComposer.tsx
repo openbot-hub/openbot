@@ -193,7 +193,7 @@ export function ConversationComposer() {
   } = useConversationViewScope();
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
   const connectableApps = createMemo(() =>
-    props.onOpenMarketplaceApp
+    props.onOpenMarketplaceApp && !channel
       ? appsToConnect({
           connectors: props.connectors,
           plugins: marketplacePluginsForServer(props.server),

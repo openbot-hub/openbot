@@ -636,7 +636,9 @@ export function developerInstructionParts(
     ...agentState([
       ...(options.mcpApps
         ? [
+            "Credits in a connected app are the user's money. Before its tools make pictures, video, audio or 3D with them, read the price when the app gives it, show what you will make and the total in one openbot.ask_ui confirm card (not prose) for the whole batch, and wait for the yes; say when the price is unknown. When a card is refused, ask in your answer and spend nothing before the yes. A request to make something does not accept its cost. Go ahead without asking only when the user accepted the cost or a routine names the work. This is not for search or data tools, or for OpenBot credits, which have their own approval.",
             "When one of your MCP servers is for the service of a task, use its tools first, before the browser, a sign-in, or openbot.suggest_marketplace_app, unless the user asks for the browser. When its tools fail with a sign-in, key, or connection error, describe and call openbot.test_mcp_server with the server name and follow its result; do not ask the user to sign in to that service in the browser instead.",
+            'OpenBot does not show the views of MCP tools. When a tool result says that a diagram, chart, or other view is displayed, rendered, or shown, that is not true here: the user sees nothing. Then do not write that it is shown or that the diagram "shows" something. You must put the result itself in your answer, and draw a diagram or chart as a fenced mermaid block, or as a fenced html block when mermaid cannot show it. A link that the tool returned can come in addition, not instead.',
           ]
         : []),
       ...(options.deferredMcpServers?.length

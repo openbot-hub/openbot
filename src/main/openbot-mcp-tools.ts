@@ -10,6 +10,7 @@ import { type McpTaskGrant, permitsMcpTasks } from "../backend/agent/mcp-task-ac
 import { type AgentService, userSendKey } from "../backend/agent-service";
 import type { MailboxStore } from "../backend/mailbox-store";
 import { McpOperationError, mcpCall, mcpSync } from "../backend/mcp-effects";
+import type { McpPublicAddressOptions } from "./mcp-public-address";
 import { digest, type McpAccess } from "./openbot-mcp-access";
 import { type McpActionHost, registerMcpActions } from "./openbot-mcp-actions";
 
@@ -81,6 +82,7 @@ export interface OpenBotMcpOptions {
   resources?: () => { id: string; name: string; action: string }[];
   cli?: string;
   publicOrigin?: string | undefined;
+  publicAddress?: McpPublicAddressOptions;
   savePeer?: AgentService["saveMcpServer"];
   removeServer?: AgentService["removeMcpServer"];
   listServers?: () => McpServerConfig[];
