@@ -229,8 +229,12 @@ A path every workspace reads (`package.json`, `bun.lock`, `bunfig.toml`, `.nvmrc
 `biome.full.json`, `.github/`, `packages/`, `tools/`, `patches/`, `vendor/`) runs every lane except `browser`,
 `provider`, `remote` and `schema`. Those run only for the paths in the table, `bun.lock`, `patches/`, `.nvmrc`,
 `bunfig.toml`, `ci.yml` and `setup-bun`. `bun run check:ci-lanes` (CI job Check) bundles the tests of `browser`,
-`provider` and `remote`, and fails when a file that they load is not in the pattern of the lane. It does not
-see files that a test reads by path, so add those to the pattern by hand. It ignores translation files. `code` runs for a
+`provider` and `remote`, and names each file that they load and the pattern of the lane does not have. Add these
+files to the pattern. The step has `continue-on-error`, because an import that merged before can make the
+check fail on a pull request that did not change it, and on `main` it would stop the Cloudflare deployment.
+Until the pattern has the file, a pull request that changes only that file skips the test, and the push to
+`main` runs it. The check does not see files that a test reads by path, so add those by hand. It ignores
+translation files. `code` runs for a
 mobile-only pull request: the desktop test run holds a mobile test, and lint and knip cover every
 workspace. The API Worker bundles the
 renderer preview and web client and imports `apps/site-router/src`, so `api` reads them. A push to
