@@ -2030,6 +2030,10 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "“{title}” pano kartını (kimlik {id}) güncel verilerle güncelle.",
   "mobile.server.dashboard.changeFailed": "Pano değişikliği kaydedilmedi.",
   "mobile.server.dashboard.tryAgain": "Tekrar deneyin.",
+  "mobile.server.dashboard.dataTable": "Verilerin tablosu",
+  "mobile.server.dashboard.pageStatic":
+    "Bu sunucuda uzak içerik kapalı olduğu için betikler ve uzak içerik olmadan gösteriliyor.",
+  "mobile.server.dashboard.quote": "Alıntıla",
   "mobile.server.providers.updateAllFailedTitle": "Bazı güncellemeler başlamadı",
   "mobile.server.route.googleApps": "Google uygulamaları",
   "mobile.server.googleApps.unsupported":

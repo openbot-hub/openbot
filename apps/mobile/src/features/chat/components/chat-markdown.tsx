@@ -8,6 +8,7 @@ import { type ChatChartSpec, chatChartHeading, chatChartSource } from "@openbot/
 import { chatMathStart } from "@openbot/contracts/chat-math";
 import { chatPreviewKind } from "@openbot/contracts/chat-preview";
 import { chatTagReferences } from "@openbot/contracts/chat-tag-references";
+import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
 import {
   isWordStarEmphasis,
   markdownInlinePlainText,
@@ -61,7 +62,7 @@ import {
   textDirection,
   textDirectionStyle,
 } from "@/shared/lib/text-direction";
-import { Blocks, Check, Copy, FileText, Globe, Maximize2, Sparkles } from "@/shared/ui/icons";
+import { Blocks, Check, Copy, FileText, Globe, LayoutDashboard, Maximize2, Sparkles } from "@/shared/ui/icons";
 import type { BubbleTone } from "../model/bubble-tone";
 import {
   chatChartReferenceToken,
@@ -82,6 +83,7 @@ import { tableCsv } from "../model/table-copy";
 import { useSolidChatFill } from "./chat-bubble-fill";
 import { ChatCodeBlock } from "./chat-code-block";
 import { ChatCodePreview } from "./chat-code-preview";
+import { useDashboardPageLink, useMarkdownActions } from "./chat-dashboard-links";
 import { useOpenMessageFile } from "./chat-file-actions";
 import { ChatMath } from "./chat-math";
 import { useOpenTaggedTab } from "./chat-tag-actions";
@@ -518,6 +520,72 @@ function SkillMention({ name, app, presentation }: { name: string; app: boolean;
   );
 }
 
+function DashboardPageLink({
+  pageId,
+  name,
+  presentation,
+}: {
+  pageId: string;
+  name: string;
+  presentation: TextPresentation;
+}) {
+  const openPage = useDashboardPageLink();
+  const chip = mentionChip(presentation);
+  if (!openPage) return name;
+  return (
+    <Pressable
+      collapsable={false}
+      className={chip.className}
+      style={chip.style}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={`${presentation.t("dashboard.tabs.open")}: ${name}`}
+      onPress={() => openPage(pageId)}
+    >
+      <LayoutDashboard
+        color={presentation.style.color === undefined ? undefined : String(presentation.style.color)}
+        size={chip.mark - 2 * presentation.fontScale}
+      />
+      <Text style={chip.label}>{name}</Text>
+    </Pressable>
+  );
+}
+
+function MarkdownAction({
+  action,
+  label,
+  presentation,
+}: {
+  action: string;
+  label: string;
+  presentation: TextPresentation;
+}) {
+  const actions = useMarkdownActions();
+  const [chosenBackground, chosenText] = useThemeColor(["foreground", "background"]);
+  const chip = mentionChip(presentation);
+  if (!actions || actions.disabled) return label;
+  const state = actions.state(action);
+  const chosen = state === "chosen";
+  return (
+    <Pressable
+      collapsable={false}
+      className={chip.className}
+      style={[
+        chip.style,
+        { paddingHorizontal: 8 * presentation.fontScale, opacity: state === "other" ? 0.5 : 1 },
+        chosen ? { backgroundColor: String(chosenBackground) } : null,
+      ]}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityState={{ selected: chosen }}
+      accessibilityLabel={label}
+      onPress={() => actions.choose(action, label)}
+    >
+      <Text style={[chip.label, chosen ? { color: chosenText } : null]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function TabMention({ id, name, presentation }: { id: string; name: string; presentation: TextPresentation }) {
   const openTab = useOpenTaggedTab();
   const chip = mentionChip(presentation);
@@ -671,6 +739,12 @@ function inline(tokens: Token[], presentation: TextPresentation): ReactNode {
     }
     if (tokenIs(token, "link") || tokenIs(token, "image")) {
       const url = webLink(token.href);
+      const pageId = tokenIs(token, "link") ? dashboardPageLinkId(token.href) : null;
+      const action = tokenIs(token, "link") ? dashboardPageActionId(token.href) : null;
+      const plainLabel = pageId || action ? decodeHtmlEntities(markdownInlinePlainText(token.text)) : "";
+      if (pageId)
+        return <DashboardPageLink key={offset} pageId={pageId} name={plainLabel} presentation={presentation} />;
+      if (action) return <MarkdownAction key={offset} action={action} label={plainLabel} presentation={presentation} />;
       const label = tokenIs(token, "image")
         ? decodeHtmlEntities(token.text) || presentation.t("mobile.chat.markdown.image")
         : inline(token.tokens, { ...presentation, agents: [], linkLabel: true });
@@ -1414,8 +1488,14 @@ function blockGroups(tokens: Token[]): BlockGroup[] {
   return groups.filter((group) => group.table || group.tokens.some((token) => token.type !== "space"));
 }
 
+export function ChatDataTable({ token }: { token: Tokens.Table }) {
+  const tokens = useMemo(() => [token], [token]);
+  return <ChatMarkdown body="" blocks={tokens} color={undefined} compact finished selectable={false} />;
+}
+
 export const ChatMarkdown = memo(function ChatMarkdown({
   body,
+  blocks,
   color,
   compact = false,
   streaming = false,
@@ -1438,6 +1518,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   looseTables = false,
 }: {
   body: string;
+  blocks?: Token[];
   color: ColorValue | undefined;
   tone?: BubbleTone;
   renderText?: (children: ReactNode, key: string) => ReactNode;
@@ -1463,8 +1544,8 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   const fontScale = useFontScale();
   const { t } = useText();
   const tokens = useMemo(
-    () => (inlineOnly ? parseInlineChatMarkdown(body) : parseChatBody(body, finished, looseTables)),
-    [body, finished, inlineOnly, looseTables],
+    () => blocks ?? (inlineOnly ? parseInlineChatMarkdown(body) : parseChatBody(body, finished, looseTables)),
+    [blocks, body, finished, inlineOnly, looseTables],
   );
   const reveal = useMemo(
     () => (finished ? finishedReplyReveal(tokens) : createReplyReveal(tokens)),

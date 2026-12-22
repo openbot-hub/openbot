@@ -8,6 +8,9 @@ export interface HtmlPageProps {
   scripts?: boolean;
   onHeight?: (height: number) => void;
   onFailed?: () => void;
+  onMessage?: (text: string) => void;
+  quoteLabel?: string;
+  onQuote?: (text: string) => void;
   insets?: { top: number; bottom: number };
 }
 

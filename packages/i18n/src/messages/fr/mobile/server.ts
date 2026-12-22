@@ -2073,6 +2073,10 @@ export const messages = {
     "Mets à jour la carte du tableau de bord « {title} » (ID {id}) avec des données actuelles.",
   "mobile.server.dashboard.changeFailed": "La modification du tableau de bord n’a pas été enregistrée.",
   "mobile.server.dashboard.tryAgain": "Réessayez.",
+  "mobile.server.dashboard.dataTable": "Tableau de données",
+  "mobile.server.dashboard.pageStatic":
+    "Affichée sans scripts ni contenu distant, car le contenu distant est désactivé sur ce serveur.",
+  "mobile.server.dashboard.quote": "Citer",
   "mobile.server.providers.updateAllFailedTitle": "Certaines mises à jour n’ont pas démarré",
   "mobile.server.route.googleApps": "Applications Google",
   "mobile.server.googleApps.unsupported":

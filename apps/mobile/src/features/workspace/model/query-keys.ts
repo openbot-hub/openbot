@@ -194,6 +194,20 @@ export const queryKeys = {
   serverStorage: (scope: QueryScope, serverId: string) => ["server-storage", ...scope, serverId],
   serverLibraryFolders: (scope: QueryScope, serverId: string) => ["server-library-folders", ...scope, serverId],
   serverDashboard: (scope: QueryScope, serverId: string) => ["server-dashboard", ...scope, serverId],
+  serverDashboardPages: (scope: QueryScope, serverId: string) => ["server-dashboard-pages", ...scope, serverId],
+  serverDashboardPageList: (scope: QueryScope, serverId: string) => [
+    "server-dashboard-pages",
+    ...scope,
+    serverId,
+    "list",
+  ],
+  serverDashboardPage: (scope: QueryScope, serverId: string, pageId: string) => [
+    "server-dashboard-pages",
+    ...scope,
+    serverId,
+    "page",
+    pageId,
+  ],
   customWidgets: (scope: QueryScope, serverId: string) => ["custom-widgets", ...scope, serverId],
   customWidgetPicture: (scope: QueryScope, serverId: string, widgetId: string, hash: string) => [
     "custom-widget-picture",

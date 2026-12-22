@@ -2265,6 +2265,10 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "Обнови карточку панели «{title}» (ID {id}) актуальными данными.",
   "mobile.server.dashboard.changeFailed": "Изменение панели не сохранено.",
   "mobile.server.dashboard.tryAgain": "Попробуйте ещё раз.",
+  "mobile.server.dashboard.dataTable": "Таблица с данными",
+  "mobile.server.dashboard.pageStatic":
+    "Показано без скриптов и внешнего контента, потому что внешний контент на этом сервере выключен.",
+  "mobile.server.dashboard.quote": "Цитировать",
   "mobile.server.providers.updateAllFailedTitle": "Некоторые обновления не запустились",
   "mobile.server.route.googleApps": "Приложения Google",
   "mobile.server.googleApps.unsupported":

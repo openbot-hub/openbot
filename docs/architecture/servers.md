@@ -176,8 +176,17 @@ visibility and access rules, the 404 and 400 answers, the passive list and read 
 removal with the agent are the same as for cards. The `dashboard-pages-changed` event carries no data.
 The instance transfer does not carry the pages. An agent names a page in a reply with a Markdown link
 `[Title](dashboard:<pageId>)` (the tool results give it as `chatLink`). The chat shows it as a chip that
-opens the page; it is not a chat tag, so the protocol adapters do not change it, and an older client or
-the phone shows only the title.
+opens the page; it is not a chat tag, so the protocol adapters do not change it, and an older client
+shows only the title.
+
+The phone app shows the same pages (`apps/mobile/src/features/dashboard/`). Tabs under the title select
+the cards or a page, and the phone remembers the last view of each server in its secure store.
+`packages/contracts/src/dashboard-page-document.ts` divides a Markdown page into parts and groups the
+notes of a request, for the desktop and the phone. The phone draws the parts with native views. It
+shows an HTML page in a WebView (`features/chat/model/html-page-document.ts`), and page messages only
+fill the request field. On the phone, a comment applies to a full part, not to selected text, and the
+card size does not change the layout. Run `bun run test:mobile-dashboard-pages` to check the parts,
+the request text and the HTML page bridge.
 
 The `publish` action makes a page public as a hosted site (`src/main/dashboard-page-publisher.ts`). Only
 an owner or admin can publish, and only when the host is signed in to OpenBot; otherwise the route

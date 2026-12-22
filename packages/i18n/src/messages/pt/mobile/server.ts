@@ -2062,6 +2062,10 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "Atualize o cartão do painel “{title}” (ID {id}) com dados atuais.",
   "mobile.server.dashboard.changeFailed": "A alteração no painel não foi guardada.",
   "mobile.server.dashboard.tryAgain": "Tente novamente.",
+  "mobile.server.dashboard.dataTable": "Tabela de dados",
+  "mobile.server.dashboard.pageStatic":
+    "Exibida sem scripts e conteúdo remoto porque o conteúdo remoto está desativado neste servidor.",
+  "mobile.server.dashboard.quote": "Citar",
   "mobile.server.providers.updateAllFailedTitle": "Algumas atualizações não começaram",
   "mobile.server.route.googleApps": "Apps do Google",
   "mobile.server.googleApps.unsupported":

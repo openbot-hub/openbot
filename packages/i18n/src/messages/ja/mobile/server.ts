@@ -2017,6 +2017,10 @@ export const messages = {
     "ダッシュボードのカード「{title}」(ID {id})を最新のデータで更新してください。",
   "mobile.server.dashboard.changeFailed": "ダッシュボードの変更は保存されませんでした。",
   "mobile.server.dashboard.tryAgain": "もう一度お試しください。",
+  "mobile.server.dashboard.dataTable": "データ表",
+  "mobile.server.dashboard.pageStatic":
+    "このサーバーではリモートコンテンツがオフのため、スクリプトとリモートコンテンツなしで表示しています。",
+  "mobile.server.dashboard.quote": "引用",
   "mobile.server.providers.updateAllFailedTitle": "一部のアップデートを開始できませんでした",
   "mobile.server.route.googleApps": "Google アプリ",
   "mobile.server.googleApps.unsupported":

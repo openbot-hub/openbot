@@ -1967,6 +1967,9 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "대시보드 카드 “{title}”(ID {id})을 최신 데이터로 업데이트해 주세요.",
   "mobile.server.dashboard.changeFailed": "대시보드 변경 사항이 저장되지 않았습니다.",
   "mobile.server.dashboard.tryAgain": "다시 시도하세요.",
+  "mobile.server.dashboard.dataTable": "데이터 표",
+  "mobile.server.dashboard.pageStatic": "이 서버에서 원격 콘텐츠가 꺼져 있어 스크립트와 원격 콘텐츠 없이 표시합니다.",
+  "mobile.server.dashboard.quote": "인용",
   "mobile.server.providers.updateAllFailedTitle": "일부 업데이트가 시작되지 않았어요",
   "mobile.server.route.googleApps": "Google 앱",
   "mobile.server.googleApps.unsupported":

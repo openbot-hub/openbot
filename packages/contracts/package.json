@@ -46,6 +46,7 @@
     "./chat-chart": "./src/chat-chart.ts",
     "./chat-preview": "./src/chat-preview.ts",
     "./chat-visual": "./src/chat-visual.ts",
+    "./dashboard-page-document": "./src/dashboard-page-document.ts",
     "./chat-tag-references": "./src/chat-tag-references.ts",
     "./conversation-narration": "./src/conversation-narration.ts",
     "./conversation-order": "./src/conversation-order.ts",

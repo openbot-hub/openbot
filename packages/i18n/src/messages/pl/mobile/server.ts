@@ -2280,6 +2280,10 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "Zaktualizuj kartę pulpitu „{title}” (ID {id}) aktualnymi danymi.",
   "mobile.server.dashboard.changeFailed": "Nie zapisano zmiany na pulpicie.",
   "mobile.server.dashboard.tryAgain": "Spróbuj ponownie.",
+  "mobile.server.dashboard.dataTable": "Tabela danych",
+  "mobile.server.dashboard.pageStatic":
+    "Pokazano bez skryptów i treści zdalnych, bo treści zdalne są wyłączone na tym serwerze.",
+  "mobile.server.dashboard.quote": "Cytuj",
   "mobile.server.providers.updateAllFailedTitle": "Niektóre aktualizacje się nie rozpoczęły",
   "mobile.server.route.googleApps": "Aplikacje Google",
   "mobile.server.googleApps.unsupported":

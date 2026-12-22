@@ -2428,6 +2428,10 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.dashboard.askUpdatePrompt": "Update the Dashboard card “{title}” (ID {id}) with current data.",
   "mobile.server.dashboard.changeFailed": "The Dashboard change was not saved.",
   "mobile.server.dashboard.tryAgain": "Try again.",
+  "mobile.server.dashboard.dataTable": "Data table",
+  "mobile.server.dashboard.pageStatic":
+    "Shown without scripts and remote content, because remote content is off on this server.",
+  "mobile.server.dashboard.quote": "Quote",
   "mobile.server.providers.updateAllFailedTitle": "Some updates did not start",
   "mobile.server.route.googleApps": "Google apps",
   "mobile.server.googleApps.unsupported":

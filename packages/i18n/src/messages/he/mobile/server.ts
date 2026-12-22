@@ -2369,6 +2369,9 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "עדכן את כרטיס לוח המחוונים „{title}” (מזהה {id}) בנתונים עדכניים.",
   "mobile.server.dashboard.changeFailed": "השינוי בלוח המחוונים לא נשמר.",
   "mobile.server.dashboard.tryAgain": "נסו שוב.",
+  "mobile.server.dashboard.dataTable": "טבלת נתונים",
+  "mobile.server.dashboard.pageStatic": "מוצג בלי סקריפטים ובלי תוכן מרוחק כי תוכן מרוחק כבוי בשרת הזה.",
+  "mobile.server.dashboard.quote": "ציטוט",
   "mobile.server.providers.updateAllFailedTitle": "חלק מהעדכונים לא התחילו",
   "mobile.server.route.googleApps": "אפליקציות Google",
   "mobile.server.googleApps.unsupported":
