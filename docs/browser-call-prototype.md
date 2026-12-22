@@ -29,6 +29,9 @@ The thinking dots and turning arc show while the agent prepares a reply. An uplo
 OpenBot uses no physical camera or microphone.
 
 During a call, the agent answers direct spoken requests and messages that start with an @ mention. If you say just the name, start the question within six seconds.
+A common greeting before the name also works in each language of the app, such as “Hej OpenBot” or “Cześć Chief”.
+Other words before the name do not. Western, full-width, Chinese, Japanese and Arabic punctuation after the name counts.
+The transcript can still mix languages. Each call finds the language itself, and Parakeet accepts no language setting.
 A different spelling with the same sound also counts, such as “John” for an agent named “Jon”.
 Without a greeting such as “Hey”, that spelling must have a punctuation mark after it. It does not count when a person with that name was visible in the call, also after that person left.
 The agent continues to listen while it answers. It handles new questions in order.
@@ -119,7 +122,8 @@ The result is in `.openbot-build/meet-slow-page/report.json`.
 ## Check agent names in Meet speech
 
 Run `bun scripts/meet-name-e2e.ts`. It needs no display, account or network and takes a few seconds.
-It gives transcript lines to the Meet reply code and checks which names get an answer in Meet chat.
+It gives transcript lines and typed mentions to the Meet reply code and checks which names get an answer in Meet chat.
+It checks greetings in each language of the app, greetings to another person and unknown words before the name.
 The result is in `.openbot-build/meet-name-e2e/report.json`.
 
 ## Check noise in a Meet call
