@@ -1814,7 +1814,7 @@ async function addSweepUsers(worker: Worker, prefix: string, users: number, sess
        k(j) AS (SELECT 1 UNION ALL SELECT j + 1 FROM k WHERE j < ${sessions})
      INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at)
      SELECT '${prefix}-' || i || '-s' || j, '${prefix}-' || i, '${prefix}-hash-' || i || '-' || j,
-       ${expires}, ${created}, ${created} FROM n, k`,
+       ${expires}, ${created} + j, ${created} + j FROM n, k`,
   );
   return Array.from({ length: users }, (_, index) => `${prefix}-${index + 1}`);
 }
@@ -1851,6 +1851,7 @@ async function phaseSweep(worker: Worker, users: Users) {
   const first = await sweepAll(worker);
   const manyWrong = await sweptRight(worker, many, 2);
   const overWrong = await sweptRight(worker, over, 500);
+  const overRows = (await objectState(worker, "sweepover-1")).sessions.map((row) => row.id);
   const phone = await sessionIds(worker, users.o.userId, true);
   const phoneRows = (await objectState(worker, users.o.userId)).sessions;
   check(
@@ -1859,7 +1860,11 @@ async function phaseSweep(worker: Worker, users: Users) {
     { ...first },
   );
   check("sweep: each user object gets only its own sessions and profile", manyWrong.length === 0, manyWrong);
-  check("sweep: a user over the session limit gets the newest 500 sessions", overWrong.length === 0, overWrong);
+  check(
+    "sweep: a user over the session limit gets the newest 500 sessions",
+    overWrong.length === 0 && !overRows.includes("sweepover-1-s1") && overRows.includes("sweepover-1-s501"),
+    overWrong,
+  );
   check(
     "sweep: a phone session keeps its device",
     phone.every((id) => phoneRows.find((row) => row.id === id)?.device_id != null),
