@@ -4132,6 +4132,8 @@ export class TurnLifecycle {
           message.turnId !== undefined &&
           requestTurnIds.includes(message.turnId) &&
           message.author === "assistant" &&
+          message.itemType !== CONVERSATION_PLAN_ITEM_TYPE &&
+          message.itemType !== CONVERSATION_SUBAGENTS_ITEM_TYPE &&
           showsOutput(message),
       );
       if (turnShowsResult) for (const id of requestTurnIds) this.#heldNoAnswerNotices.delete(id);

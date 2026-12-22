@@ -1548,8 +1548,9 @@ try {
       checked: Verdict,
       [firstAnswer, ...later]: [string, ...string[]],
       lastAnswer: string,
+      steps: FakeTurn["steps"] = [],
     ) => {
-      const turns = [firstAnswer, ...later].map((answer): FakeTurn => ({ steps: [], answer }));
+      const turns = [firstAnswer, ...later].map((answer): FakeTurn => ({ steps, answer }));
       const lead = await createAgent(`${name}Lead`);
       const helper = await createAgent(`${name}Helper`);
       const mark = loggedTurns().length;
@@ -1616,7 +1617,9 @@ try {
     assert.equal(answeredFirst, 1, "A hidden placeholder after the real answer still reports the answer for the user.");
     const done = await run("Done", { verdict: "done" }, [placeholder], asked);
     assert.equal(done, 0, "A turn that shows no answer does not report one for the user.");
-    return { continued, answeredFirst, done };
+    const planned = await run("Planned", { verdict: "done" }, [placeholder], asked, [["Read the result", "completed"]]);
+    assert.equal(planned, 0, "A plan with no answer does not report one for the user.");
+    return { continued, answeredFirst, done, planned };
   });
 
   await check("a teammate's answer is checked against the user's request from many messages before", async () => {
