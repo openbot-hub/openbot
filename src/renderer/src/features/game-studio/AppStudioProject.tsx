@@ -35,6 +35,8 @@ export function AppStudioProject(
     problem: GameProblem | undefined;
     historyOpen: boolean;
     onCloseHistory: () => void;
+    hasGame: boolean | undefined;
+    onGameFound: (found: boolean) => void;
   },
 ) {
   const { t, errorMessage } = useText();
@@ -54,7 +56,6 @@ export function AppStudioProject(
   const [restoring, setRestoring] = createSignal(false);
   const [revision, setRevision] = createSignal(0);
   const [testing, setTesting] = createSignal(false);
-  const [hasGame, setHasGame] = createSignal<boolean>();
   const focus = () => setFocusRequest((value) => value + 1);
   const stageOpen = () => props.previewOpen || props.historyOpen;
   const closeHistory = () => {
@@ -240,7 +241,7 @@ export function AppStudioProject(
       onResizeChat={(dimension, pixels) => draft.resizeChat(id, dimension, pixels)}
       messages={chat()}
       loaded={!!messages.page()}
-      hasGame={hasGame()}
+      hasGame={props.hasGame}
       failed={messages.failed()}
       hasOlder={!!messages.page()?.pageInfo.olderCursor}
       loadingOlder={messages.loadingOlder()}
@@ -308,7 +309,7 @@ export function AppStudioProject(
               working={making()}
               started={messages.started()}
               onTesting={setTesting}
-              onGameFound={setHasGame}
+              onGameFound={props.onGameFound}
               canSend={canSend()}
               onAsk={(request) => void ask(request)}
               onBuild={buildAction()}

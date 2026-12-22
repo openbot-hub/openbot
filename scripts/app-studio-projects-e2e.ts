@@ -440,8 +440,7 @@ async function checkShare(page: Page) {
       .waitForFunction((total) => window.shareCalls.length === total, count)
       .then(() => page.evaluate(() => window.shareCalls.at(-1)));
   const open = async () => {
-    await studio.getByRole("button", { name: t("chat.actions.more"), exact: true }).click();
-    await page.getByRole("menuitem", { name: t("app.gameStudio.share"), exact: true }).click();
+    await studio.getByRole("button", { name: t("settings.profile.share.action"), exact: true }).click();
     await dialog.waitFor();
   };
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -458,7 +457,29 @@ async function checkShare(page: Page) {
         window.shareCalls.push(kind);
       });
   });
+  const shareButton = studio.getByRole("button", { name: t("settings.profile.share.action"), exact: true });
+  const menuShare = page.getByRole("menuitem", { name: t("app.gameStudio.share"), exact: true });
+  const openMenu = () => studio.getByRole("button", { name: t("chat.actions.more"), exact: true }).click();
   await savedGames.getByRole("button", { name: fox, exact: true }).click();
+  await studio.getByText(t("app.gameStudio.idle"), { exact: true }).waitFor();
+  assert.equal(await shareButton.count(), 0);
+  await openMenu();
+  await menuShare.waitFor();
+  await page.keyboard.press("Escape");
+  await studio.getByRole("button", { name: t("app.gameStudio.newProject"), exact: true }).click();
+  await savedGames.getByRole("button", { name: rocket, exact: true }).click();
+  await shareButton.waitFor();
+  await openMenu();
+  await page.getByRole("menuitem", { name: t("common.rename"), exact: true }).waitFor();
+  assert.equal(await menuShare.count(), 0);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 380, height: 620 });
+  assert.ok(await shareButton.evaluate((el) => el.getBoundingClientRect().right <= innerWidth));
+  await page.screenshot({ path: resolve(out, "share-button-narrow.png") });
+  await page.setViewportSize({ width: 1140, height: 760 });
+  report.checks.push(
+    "A finished game has one Share button, also in a narrow window. A game that is not made yet has none.",
+  );
   await open();
   assert.equal(await calls(1), "status");
   await answer({ kind: "private" });

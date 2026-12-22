@@ -41,6 +41,7 @@ export function StudioFrame(
       historyOpen: boolean;
       onHistory?: (() => void) | undefined;
       onShare?: ShareGame | undefined;
+      hasGame: boolean;
       onSaveApp?: ((id: string) => void) | undefined;
       renderProject: (id: string | null) => JSX.Element;
     },
@@ -63,6 +64,7 @@ export function StudioFrame(
   const remove = () => (props.onDelete ? (id: string) => setDeleting(find(id)) : undefined);
   const canOpenHistory = () => !!props.onHistory && !props.historyOpen;
   const selectedProject = () => find(props.selected);
+  const canShareNow = () => !!props.onShare && props.hasGame && !props.historyOpen;
   return (
     <Tabs.Root as="main" class="studio-page" value={studioTabKey(props.selected)} activationMode="automatic">
       <PageHeader title={t("app.rail.gameStudio")} hideTitle frame="window" class="studio-header">
@@ -91,6 +93,22 @@ export function StudioFrame(
         <Show when={props.selected !== null}>
           <div class="studio-project-actions">
             <div ref={setGameActions} class="studio-game-actions" />
+            <Show when={canShareNow()}>
+              <LabelTooltip content={t("app.gameStudio.share")}>
+                <LabelTooltipTrigger
+                  as={Button}
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  class="studio-share-button"
+                  aria-label={t("settings.profile.share.action")}
+                  onClick={() => setSharing(selectedProject())}
+                >
+                  <Share2 aria-hidden="true" />
+                  <span>{t("settings.profile.share.action")}</span>
+                </LabelTooltipTrigger>
+              </LabelTooltip>
+            </Show>
             <DropdownMenu.Root placement="bottom-end" gutter={4} modal={false} onOpenChange={setMenuOpen}>
               <LabelTooltip content={menuLabel()} disabled={menuOpen()}>
                 <DropdownMenu.Trigger
@@ -109,7 +127,7 @@ export function StudioFrame(
                       <span>{t("app.gameStudio.history")}</span>
                     </DropdownMenu.Item>
                   </Show>
-                  <Show when={props.onShare}>
+                  <Show when={props.onShare && !canShareNow()}>
                     <DropdownMenu.Item onSelectAfterClose={() => setSharing(selectedProject())}>
                       <Share2 aria-hidden="true" />
                       <span>{t("app.gameStudio.share")}</span>
@@ -125,7 +143,12 @@ export function StudioFrame(
                       <span>{t("app.gameStudio.saveApp")}</span>
                     </DropdownMenu.Item>
                   </Show>
-                  <Show when={(canOpenHistory() || props.onShare || props.onSaveApp) && (rename() || remove())}>
+                  <Show
+                    when={
+                      (canOpenHistory() || (props.onShare && !canShareNow()) || props.onSaveApp) &&
+                      (rename() || remove())
+                    }
+                  >
                     <DropdownMenu.Separator />
                   </Show>
                   <Show when={rename()}>

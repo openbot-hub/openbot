@@ -18,7 +18,7 @@
 - New games on your computer use the Godot game engine, so they can be 3D or 2D and run fast. OpenBot gets the engine once, when you make your first game, and shows the progress. You do not install anything. On a hosted server, App Studio makes web games.
 - New games use Claude Opus 5.6 when Claude is connected. Select the model name in the input box to use another model, to choose how long it thinks, or to turn on fast mode. **Update your joined server to start a game in fast mode there.**
 - Select **⋯**, then **Save to my computer** to get your game as an app in Downloads. It opens without OpenBot.
-- Select **⋯**, then **Share with friends** to get a link to your game. Friends open it in any browser and play, without OpenBot. The link works for 30 days. Select **Update** after a change to show your friends the new version, or **Stop sharing** to end the link. **Update your joined server to share games there.**
+- Select **Share** above your game to get a link to your game. Friends open it in any browser and play, without OpenBot. The link works for 30 days. Select **Update** after a change to show your friends the new version, or **Stop sharing** to end the link. **Update your joined server to share games there.**
 - Games made on a computer also play in the web client.
 - A game can have about 16 MB of pictures, sounds and 3D models. A game that you share can have about 6 MB.
 - An owner or admin can turn App Studio off for a server in Server Settings. Games stay saved. App Studio is experimental and shows this in its tab.

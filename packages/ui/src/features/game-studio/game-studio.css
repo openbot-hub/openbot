@@ -112,6 +112,13 @@
 .studio-game-actions {
   display: contents;
 }
+.studio-project-actions .studio-share-button {
+  gap: var(--openbot-space-1-5);
+  height: var(--openbot-control-sm);
+  min-height: 0;
+  margin-inline: var(--openbot-space-1);
+  padding: 0 var(--openbot-space-2);
+}
 .studio-header .studio-preview-toggle[aria-expanded="true"]:not(:hover) {
   background: transparent;
   color: var(--openbot-text-muted);
@@ -928,6 +935,16 @@
 @container studio-page (max-width: 960px) {
   .studio-page .studio-header {
     gap: var(--openbot-space-1);
+  }
+}
+@container studio-page (max-width: 640px) {
+  .studio-project-actions .studio-share-button {
+    width: var(--openbot-control-sm);
+    margin-inline: 0;
+    padding: 0;
+  }
+  .studio-share-button span {
+    display: none;
   }
 }
 @container studio-page (max-width: 424px) {

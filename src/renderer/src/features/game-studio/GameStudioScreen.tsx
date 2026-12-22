@@ -118,6 +118,7 @@ export function GameStudioScreen(props: StudioScreenProps) {
       return false;
     }
   }
+  const [gamesFound, setGamesFound] = createSignal<Readonly<Record<string, boolean>>>({});
   const engine = createGameEngineStatus(untrack(() => props.port.engine));
   async function saveApp(id: string) {
     const save = props.port.saveApp;
@@ -161,6 +162,8 @@ export function GameStudioScreen(props: StudioScreenProps) {
           previewOpen={draft.previewOpen(id)}
           historyOpen={active() && historyOpen()}
           onCloseHistory={() => setHistoryId(null)}
+          hasGame={gamesFound()[id]}
+          onGameFound={(found) => setGamesFound((games) => ({ ...games, [id]: found }))}
         />
       </Show>
     );
@@ -179,6 +182,7 @@ export function GameStudioScreen(props: StudioScreenProps) {
       historyOpen={historyOpen()}
       onHistory={supportsHistory() ? () => setHistoryId(selected()) : undefined}
       onShare={supportsShare() ? share : undefined}
+      hasGame={gamesFound()[selected() ?? ""] === true}
       onSaveApp={props.ready && props.port.saveApp ? (id) => void saveApp(id) : undefined}
       onRename={props.ready ? rename : undefined}
       onDelete={canDelete() ? remove : undefined}
