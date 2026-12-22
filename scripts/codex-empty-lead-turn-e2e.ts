@@ -194,7 +194,7 @@ const decide = (text, model) => {
   const startTasks = /ASK-LEAD-TASKS mode:([a-z-]+)/.exec(text);
   if (startTasks) return { kind: "start", mode: startTasks[1], calls: ["first", "second"].map((name) => ({ tool: "start_task", arguments: { title: "REPORT-SILENT mode:" + startTasks[1] + " " + name, brief: "REPORT-SILENT mode:" + startTasks[1] + " " + name } })), empty: false, hold: RELEASE + "-" + startTasks[1], reply: "Started." };
   const startTask = /ASK-LEAD-TASK mode:([a-z-]+)/.exec(text);
-  if (startTask) return { kind: "start", mode: startTask[1], calls: [{ tool: "start_task", arguments: { title: "REPORT-SILENT mode:" + startTask[1], brief: "REPORT-SILENT mode:" + startTask[1] } }], empty: false, reply: "Started." };
+  if (startTask) return { kind: "start", mode: startTask[1], calls: [{ tool: "start_task", arguments: { title: "REPORT-SILENT mode:" + startTask[1], brief: "REPORT-SILENT mode:" + startTask[1] } }], empty: false, hold: startTask[1] === "shown-steer" ? RELEASE + "-shown-steer" : null, reply: "Started." };
   if (text.includes("STEP-THEN-FAIL")) return { kind: "step-fail", calls: [], empty: false, step: true, fail: true, reply: "" };
   if (text.includes("COMPACT-THEN-EMPTY") || text.includes("/compact")) return { kind: "compact-empty", calls: [], empty: true, compact: true, reply: "" };
   if (text.includes("STEP-THEN-EMPTY")) return { kind: "step-empty", calls: [], empty: true, step: true, reply: "" };
@@ -230,6 +230,13 @@ const answer = (message) => {
         return setTimeout(() => process.exit(1), 50);
       }
       return callNext(turn);
+    }
+    case "turn/steer": {
+      appendFileSync(LOG + ".steers", JSON.stringify((params.input || []).map((item) => item.text || "").join("\\n")) + "\\n");
+      write({ id: message.id, result: { turnId: params.expectedTurnId } });
+      const item = { type: "userMessage", id: "steer-" + params.clientUserMessageId, clientId: params.clientUserMessageId, content: params.input };
+      write({ method: "item/started", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
+      return write({ method: "item/completed", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
     }
     case "turn/interrupt": {
       write({ id: message.id, result: {} });
@@ -1656,6 +1663,37 @@ try {
       );
     }
     return { first, again };
+  });
+
+  await check("a shown answer that the user steers into the busy agent's turn says that the user saw it", async () => {
+    const mode = "shown-steer";
+    const before = new Set(agents.listQueue(lead.id).deliveries.map((delivery) => delivery.id));
+    await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: `ASK-LEAD-TASK mode:${mode}` }));
+    const queued = await waitFor("the report to wait for the busy agent", () =>
+      agents
+        .listQueue(lead.id)
+        .deliveries.find(
+          (delivery) =>
+            !before.has(delivery.id) && delivery.sender.kind === "agent" && delivery.sender.agentId === lead.id,
+        ),
+    );
+    assert.equal(queued.status, "queued");
+    const turnId = (await runCauseEffect(agents.readConversation(lead.id))).activeTurnId;
+    assert.ok(turnId, "The agent still works.");
+    await runCauseEffect(
+      agents.steerQueuedMessage({ agentId: lead.id, deliveryId: queued.id, expectedTurnId: turnId }),
+    );
+    writeFileSync(`${releaseFile}-${mode}`, "");
+    await waitFor("the lead to be idle", () => agents.listQueue(lead.id).deliveries.every((d) => ended(d.status)));
+    const steers: string[] = completeLines(readFileSync(`${fakeLog}.steers`, "utf8"))
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+    assert.equal(steers.length, 1);
+    assert.ok(steers[0]?.includes("OpenBot already showed this answer to the user"), JSON.stringify(steers));
+    assert.ok(!steers[0]?.includes("give all results together after the last report"), JSON.stringify(steers));
+    const turns = fakeTurns().filter((turn) => turn.kind === "report" && turn.mode === mode);
+    assert.equal(turns.length, 0, "The steered report starts no turn of its own.");
+    return { steers };
   });
 
   await check("an empty turn for a task report that a teammate waits for does not end quietly", async () => {
