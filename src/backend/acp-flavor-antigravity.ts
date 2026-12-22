@@ -255,7 +255,7 @@ const GEMINI_LOG_RECENT_MS = 10 * 60_000;
 const GEMINI_LOG_TAIL_BYTES = 256 * 1024;
 
 const GEMINI_SIGN_IN_FAILED = /\[auth-login\] attempt=\d+ done\b([^\n]*\boutcome=error\b[^\n]*)\n/gu;
-const GEMINI_SIGN_IN_REFUSED = /\bfailure_kind=(verification_required|ineligible)\b/u;
+const GEMINI_SIGN_IN_REFUSED = /\bfailure_kind=(verification_required|ineligible|tos_violation)\b/u;
 const GEMINI_SIGN_IN_FAILED_AFTER_GOOGLE = /\berror_stage=(?:token_exchange|load_code_assist|onboard_user|validate)\b/u;
 const GEMINI_SIGN_IN_NETWORK_ERROR = /\berror_kind=net_error\b/u;
 
@@ -264,7 +264,7 @@ function geminiSignInFailure(log: string) {
   if (!fields) return null;
   const refused = GEMINI_SIGN_IN_REFUSED.exec(fields)?.[1];
   if (refused === "verification_required") return "error.provider.geminiSignInVerifyAccount";
-  if (refused === "ineligible") return "error.provider.geminiSignInAccountRefused";
+  if (refused) return "error.provider.geminiSignInAccountRefused";
   if (!GEMINI_SIGN_IN_FAILED_AFTER_GOOGLE.test(fields)) return null;
   return GEMINI_SIGN_IN_NETWORK_ERROR.test(fields)
     ? "error.provider.geminiSignInGoogleUnreachable"

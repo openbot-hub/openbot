@@ -136,6 +136,13 @@ const REFUSAL_CASES = [
     expected: sourceText("error.provider.geminiSignInGoogleUnreachable"),
   },
   {
+    name: "terms-of-service-block",
+    logLine: signInResultLine(
+      "api_error_reason=TOS_VIOLATION error_kind=api_error error_stage=load_code_assist failure_kind=tos_violation http_status=403 last_step=code_exchanged outcome=error",
+    ),
+    expected: sourceText("error.provider.geminiSignInAccountRefused"),
+  },
+  {
     name: "account-setup-google-503",
     logLine: signInResultLine(
       "error_kind=http_error error_stage=load_code_assist failure_kind=general_error http_status=503 last_step=code_exchanged outcome=error",

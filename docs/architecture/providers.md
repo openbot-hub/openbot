@@ -1489,7 +1489,7 @@ sign-in still completes. When the setup fails, only the first tab shows the reas
 the CLI holds the `authenticate` answer for 300 s, then says only "Sign-in timed out" (#36017). So
 during a sign-in OpenBot reads the log files that this sign-in creates (`antigravitySignInRefusal`)
 and acts on the last `[auth-login] attempt=N done` line with `outcome=error`. `failure_kind` gives a
-refused or unverified account. For another failure, `error_stage` must be a step after the Google
+refused (`ineligible`, `tos_violation`) or unverified account. For another failure, `error_stage` must be a step after the Google
 login (`token_exchange`, `load_code_assist`, `onboard_user` or `validate`); `error_kind=net_error`
 gives the network text. The CLI does not try such a step again. Back in the browser writes
 `outcome=canceled`, and Cancel at Google writes `error_stage=callback`: both keep the sign-in open,
