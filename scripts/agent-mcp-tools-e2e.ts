@@ -541,6 +541,7 @@ try {
     signedInApp.result.next ?? "",
     /do not tell the user to remove it\. The new account does not copy who can use the app/,
   );
+  assert.match(signedInApp.result.next ?? "", /first Everyone, then each role.*never a higher level first/);
   assert.match(signedInApp.result.next ?? "", /or OpenBot refuses the change, a server owner or admin/);
 
   const unknown = await call("an unknown name", "test_mcp_server", { name: "nothing" });
