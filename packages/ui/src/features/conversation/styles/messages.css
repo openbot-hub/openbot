@@ -948,6 +948,7 @@
   min-width: 0;
   overflow: hidden;
   white-space: normal;
+  line-height: var(--openbot-leading-lg);
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
