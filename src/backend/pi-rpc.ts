@@ -6,9 +6,10 @@ import type { KeyOnlyProviderId } from "@openbot/contracts/agent-providers";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
+import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import { RequestTimeoutError } from "./agent-client";
-import { isDeniedWriteLine, type SpawnTarget, withWorkspaceOnlyHint } from "./process-confinement";
+import { isDeniedWriteLine, type SpawnTarget, WORKSPACE_ONLY_HINT, withWorkspaceOnlyHint } from "./process-confinement";
 import { limitProcessOutputDrain } from "./process-launch";
 import {
   type ProviderClientOperationError,
@@ -37,15 +38,39 @@ function piRecord(line: string): DynamicRecord | null {
 
 const PI_EXTENSION_FAILURE = /^(?:Error:\s*)?(Failed to load extension\b.*)$/u;
 const PI_FAILURE_DETAIL_LIMIT = 500;
+const DENIED_WRITE_REASON_LIMIT = 200;
+const DENIED_EXTENSION_DETAIL_LIMIT = 90;
+const DENIED_WRITE_CODE = /\bEPERM\b(?::?\s*operation not permitted)?/giu;
+const QUOTED_FOLDER = /(["'`])~?\/(?:[^"'`\n]*\/)?([^"'`/\n]+)\1/gu;
+const PLAIN_FOLDER = /(^|[\s(=])~?\/(?:[^\s/"'`]+\/)+/gu;
+const REPEATED_EXTENSION_FAILURE = /(?<=: )Failed to load extension: /u;
+
+function shortDeniedWrite(line: string, limit: number): string {
+  return line
+    .replace(DENIED_WRITE_CODE, "operation not permitted")
+    .replace(QUOTED_FOLDER, "$1$2$1")
+    .replace(PLAIN_FOLDER, "$1")
+    .replace(REPEATED_EXTENSION_FAILURE, "")
+    .slice(0, limit);
+}
+
+function deniedWriteMessage(reason: string): string {
+  const shown = userErrorMessage(withWorkspaceOnlyHint(reason), "");
+  return shown.endsWith(WORKSPACE_ONLY_HINT)
+    ? shown
+    : withWorkspaceOnlyHint(sourceText("error.provider.customAgentCheckStopped"));
+}
 
 function piExitFailure(extensionFailure: string | null, deniedWrite: string | null): string | null {
-  if (extensionFailure !== null) {
-    const text = sourceText("error.provider.piExtensionFailed", {
-      detail: extensionFailure.slice(0, PI_FAILURE_DETAIL_LIMIT),
-    });
-    return deniedWrite !== null && isDeniedWriteLine(extensionFailure) ? withWorkspaceOnlyHint(text) : text;
-  }
-  return deniedWrite === null ? null : withWorkspaceOnlyHint(deniedWrite.slice(0, PI_FAILURE_DETAIL_LIMIT));
+  if (extensionFailure === null)
+    return deniedWrite === null ? null : deniedWriteMessage(shortDeniedWrite(deniedWrite, DENIED_WRITE_REASON_LIMIT));
+  const denied = deniedWrite !== null && isDeniedWriteLine(extensionFailure);
+  const text = sourceText("error.provider.piExtensionFailed", {
+    detail: denied
+      ? shortDeniedWrite(extensionFailure, DENIED_EXTENSION_DETAIL_LIMIT)
+      : extensionFailure.slice(0, PI_FAILURE_DETAIL_LIMIT),
+  });
+  return denied ? deniedWriteMessage(text) : text;
 }
 
 export class PiProcessClosedError extends Error {}

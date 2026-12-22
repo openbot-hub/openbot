@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { userErrorMessage } from "@openbot/user-errors";
 import type { AgentClient } from "../src/backend/agent-client";
 import { resolvePiCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -102,7 +103,8 @@ async function runStateStoreExtension(confined: boolean, write: ExtensionCase["w
   result.stateWritten = existsSync(statePath);
 
   if (confined) {
-    assert.ok(result.startError?.includes(WORKSPACE_ONLY_HINT), "A denied extension write must name Workspace only.");
+    const shown = userErrorMessage(result.startError ?? "", "");
+    assert.ok(shown.endsWith(WORKSPACE_ONLY_HINT), "A denied extension write must name Workspace only.");
     assert.equal(result.stateWritten, false);
   } else {
     assert.equal(result.startError, null);
