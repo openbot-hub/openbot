@@ -127,6 +127,7 @@ import {
 } from "./browser-profiles/browser-proxy-relay";
 import type { BrowserProxyConnection } from "./browser-profiles/browser-proxy-store";
 import { BrowserRecorder, recordingFrameSize } from "./browser-recorder";
+import { endRenderer } from "./browser-renderer-exit";
 import {
   BROWSER_PAGE_CRASH_KEPT,
   BROWSER_PAGE_CRASH_RELOADED,
@@ -413,6 +414,12 @@ const USES_BACKGROUND_WINDOW =
 
 const SHOWS_VIEWS_IN_BACKGROUND = process.platform === "linux";
 const PAGE_ALERT_ACCEPTED = "The page showed an alert. OpenBot pressed OK so the app stays usable. Alert text: ";
+const PAGE_PROMPT_REFUSED_MARKER = "openbot:page-prompt-refused";
+const ELECTRON_PROMPT_ERROR = "prompt() is not supported.";
+const PAGE_PROMPT_CANCELED =
+  "The page asked for text in a prompt() pop-up. The OpenBot browser cannot show this pop-up, so the page got Cancel and may have continued without the text. Do not try this action again. Check the page before you report the result. If the step is not done or needs the text, tell the user to do it in their own browser.";
+const PAGE_PROMPT_FAILED =
+  "The page asked for text in a prompt() pop-up. The OpenBot browser cannot show this pop-up, so the page did not get the text and its action did not finish. Do not try this action again. Tell the user to do this step in their own browser.";
 
 function createBackgroundWindow(): BaseWindow {
   const window = new BaseWindow({
@@ -450,13 +457,15 @@ export interface AgentScriptTab {
   ownerAgentId: string | null;
 }
 
+export type BrowserSecretOutcome = "submitted" | "takeover" | "page-stayed" | "page-stayed-password-kept";
+
 export interface PreparedBrowserSecret {
   request: BrowserSecretRequest;
   agentScriptedOrigin: boolean;
   agentScriptTabs: AgentScriptTab[];
   vaultFillable: boolean;
   withCode: boolean;
-  submit(secret: string, vault: boolean, code?: string): Effect.Effect<"submitted" | "takeover", BrowserOperationError>;
+  submit(secret: string, vault: boolean, code?: string): Effect.Effect<BrowserSecretOutcome, BrowserOperationError>;
   cancel(): void;
 }
 
@@ -661,6 +670,7 @@ export class BrowserHost {
   #attachedViewShown = false;
   readonly #takeoverTabIds = new Set<string>();
   readonly #takeoverSignInTabIds = new Set<string>();
+  readonly #takeoverRecoveries = new Map<string, Deferred.Deferred<boolean>>();
   readonly #userControlTabIds = new Map<string, BrowserUserControlHolder>();
   readonly #teachRecordings = new Map<string, BrowserTeachRecording>();
   readonly #userControlWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
@@ -778,6 +788,7 @@ export class BrowserHost {
         const tab = this.#tabs.get(tabId);
         if (!tab) return;
         tab.recording = recording;
+        tab.engine.setTabRecording(recording);
         this.#emitChanged();
       },
       {
@@ -830,6 +841,7 @@ export class BrowserHost {
       );
       if (stored.sharedThreadIds) tab.sharedThreadIds = new Set(stored.sharedThreadIds);
       if (stored.openedBy === "person") tab.openedByPerson = true;
+      if (stored.kept) tab.kept = true;
       this.#tabs.set(tab.id, tab);
       this.#bindTabEvents(tab);
       tabs.push(tab);
@@ -838,7 +850,7 @@ export class BrowserHost {
     this.#syncAttachedView();
     this.#emitChanged();
 
-    for (const tab of tabs) tab.pendingRestore = () => loadSavedPage(tab);
+    for (const tab of tabs) tab.pendingRestore = loadSavedPage;
     const activeTab = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
     if (activeTab && this.#visible) yield* this.#wake(activeTab);
   }).bind(this);
@@ -958,6 +970,7 @@ export class BrowserHost {
       family.some(
         (member) =>
           member.openedByPerson ||
+          member.kept ||
           member.engine.dialog ||
           member.engine.hasUploadDocuments() ||
           this.#teachRecordings.has(member.id) ||
@@ -1162,7 +1175,8 @@ export class BrowserHost {
     const sleeping: NonNullable<BrowserHostTab["sleeping"]> = { title: tab.contents.getTitle(), preview: null };
     let unloaded = false;
     tab.sleeping = sleeping;
-    tab.pendingRestore = () => (unloaded ? loadSavedPage(tab) : Effect.void);
+    tab.pendingRestore = (restored, keepQueueBlocked) =>
+      unloaded ? loadSavedPage(restored, keepQueueBlocked) : Effect.void;
     yield* Effect.forkIn(
       enqueueTabOperation(
         tab,
@@ -1384,6 +1398,7 @@ export class BrowserHost {
     openedBy: "person" | "agent" | "call",
     privateSession?: Session,
     firstLoadEnd: NavigationEnd = "load",
+    kept = false,
   ): Effect.fn.Return<BrowserTab, BrowserOperationError> {
     if (this.#memoryLow()) {
       if (this.#ownedTabs(ownerThreadId, ownerAgentId).some((tab) => !tab.pendingRestore)) {
@@ -1412,6 +1427,7 @@ export class BrowserHost {
     );
 
     if (openedBy === "person") tab.openedByPerson = true;
+    if (kept) tab.kept = true;
     this.#tabs.set(tab.id, tab);
     this.#bindTabEvents(tab);
     if (openedBy === "person" || (openedBy === "agent" && !this.#pageWatched())) this.#activeTabId = tab.id;
@@ -2151,7 +2167,7 @@ export class BrowserHost {
           }
         },
         submit: (secret: string, vault: boolean, code?: string) =>
-          Effect.gen({ self: this }, function* (): Effect.fn.Return<"submitted" | "takeover", BrowserOperationError> {
+          Effect.gen({ self: this }, function* (): Effect.fn.Return<BrowserSecretOutcome, BrowserOperationError> {
             if (tab.secret !== protection || protection.submitted)
               return yield* browserFailure(new Error(sourceText("error.backend.authExpired")));
             yield* browserSync(requireIsolated);
@@ -2179,6 +2195,8 @@ export class BrowserHost {
             let kept = false;
             let shown = false;
             let leaked = false;
+            let stayed = false;
+            let codeCleared = false;
             let stopWaiting = () => {};
             let submitSent = false;
             const contents = tab.contents;
@@ -2222,7 +2240,10 @@ export class BrowserHost {
                           cleanup();
                           resume(Effect.void);
                         };
-                        const timer = setTimeout(finish, 5_000);
+                        const timer = setTimeout(() => {
+                          stayed = true;
+                          finish();
+                        }, 5_000);
                         stopWaiting = finish;
                         contents.once("did-navigate", finish);
                         contents.once("destroyed", finish);
@@ -2241,6 +2262,7 @@ export class BrowserHost {
                         for (const value of secrets) entry.hide(value, !cleared || (keepPassword && value === secret));
                         kept = true;
                         shown = !cleared;
+                        codeCleared = cleared && (args.method !== "password" || withCode);
                       }
                     }
                     if (!protection.replaced && !kept) {
@@ -2277,7 +2299,9 @@ export class BrowserHost {
                 }),
               ),
             );
-            return !leaked && (protection.replaced || kept) ? "submitted" : "takeover";
+            if (leaked || !(protection.replaced || kept)) return "takeover";
+            if (!stayed || protection.replaced || !codeCleared) return "submitted";
+            return keepPassword ? "page-stayed-password-kept" : "page-stayed";
           }),
       };
     }).pipe(
@@ -2318,10 +2342,10 @@ export class BrowserHost {
       );
   }
 
-  #requireNoKeptPassword(tab: BrowserHostTab, action: string): void {
+  #requireNoKeptPassword(tab: BrowserHostTab, action: string, next = ""): void {
     if (tab.keptSecrets)
       throw new Error(
-        `${action} is unavailable while the page holds a password that OpenBot typed. Use snapshots until it navigates.`,
+        `${action} is unavailable while the page holds a password that OpenBot typed. Use snapshots until it navigates.${next}`,
       );
   }
 
@@ -2515,6 +2539,19 @@ export class BrowserHost {
     return this.#takeoverSignInTabIds.has(tabId);
   }
 
+  takeoverRecovery(tabId: string): Effect.Effect<boolean> | undefined {
+    const recovery = this.#takeoverRecoveries.get(tabId);
+    return recovery ? Deferred.await(recovery) : undefined;
+  }
+
+  untriedCheckHost(tabId: string): string | undefined {
+    const tab = this.#tabs.get(tabId);
+    const url = tab ? currentTabUrl(tab) : "";
+    if (!tab?.untriedCheckOrigin || !URL.canParse(url)) return undefined;
+    const { origin, hostname } = new URL(url);
+    return origin === tab.untriedCheckOrigin ? hostname : undefined;
+  }
+
   endTakeover(tabId: string, completed = false): void {
     const tab = this.#tabs.get(tabId);
     if (tab) {
@@ -2527,29 +2564,39 @@ export class BrowserHost {
     this.#syncAttachedView();
     this.#emitChanged();
     const protection = tab?.secret;
-    if (tab && protection?.submitted)
-      Effect.runFork(
-        this.#reloadProtected(tab, protection).pipe(
-          Effect.tapError((error) =>
-            Effect.sync(() =>
-              logger.warn("Unable to reload a protected browser tab after a takeover", { error: toLogValue(error) }),
-            ),
+    if (!tab || !protection?.submitted) return;
+    const recovered = Deferred.makeUnsafe<boolean>();
+    this.#takeoverRecoveries.set(tabId, recovered);
+    let cleared = false;
+    Effect.runFork(
+      this.#reloadProtected(tab, protection).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            logger.warn("Unable to reload a protected browser tab after a takeover", { error: toLogValue(error) }),
           ),
-          Effect.ignore,
-          Effect.andThen(
-            this.#enqueue(
-              tab.id,
-              (current) =>
-                current.secret === protection
-                  ? navigateAndWait(current.contents, () => current.contents.loadURL("about:blank"))
-                  : Effect.void,
-              true,
-            ),
-          ),
-          Effect.ignore,
-          Effect.forkIn(tab.scope, { startImmediately: true }),
         ),
-      );
+        Effect.ignore,
+        Effect.andThen(
+          this.#enqueue(
+            tab.id,
+            (current) => {
+              if (current.secret !== protection) return Effect.void;
+              cleared = true;
+              return navigateAndWait(current.contents, () => current.contents.loadURL("about:blank"));
+            },
+            true,
+          ),
+        ),
+        Effect.ignore,
+        Effect.ensuring(
+          Effect.suspend(() => {
+            if (this.#takeoverRecoveries.get(tabId) === recovered) this.#takeoverRecoveries.delete(tabId);
+            return Deferred.succeed(recovered, cleared);
+          }),
+        ),
+        Effect.forkIn(tab.scope, { startImmediately: true }),
+      ),
+    );
   }
 
   #reloadProtected(tab: BrowserHostTab, protection: NonNullable<BrowserHostTab["secret"]>) {
@@ -2592,6 +2639,8 @@ export class BrowserHost {
       if (input.target) this.#target = input.target;
       this.#syncAttachedView();
       if (restoreRendererFocus) this.#window.webContents.focus();
+      const shown = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
+      if (input.visible && input.focus && shown) this.#focusTab(shown);
     });
   }).bind(this);
 
@@ -2716,6 +2765,41 @@ export class BrowserHost {
       }),
     );
   }).bind(this);
+
+  readonly #captchaScreenshot = Effect.fn("BrowserHost.captchaScreenshot")(function* (
+    this: BrowserHost,
+    tabId: string,
+  ): Effect.fn.Return<DynamicToolResult, BrowserOperationError> {
+    return yield* this.#enqueue(tabId, (tab, keepQueueBlocked) =>
+      Effect.gen({ self: this }, function* () {
+        yield* browserSync(() => this.#requireNoFilledCard(tab, "Browser screenshot"));
+        const captured = yield* boundEngineOperation(
+          tab,
+          this.#elementNotes.withoutPassivePins(tab, tab.engine.captchaScreenshot(tab.keptSecrets ?? [])),
+          10_000,
+          "Browser screenshot timed out.",
+          keepQueueBlocked,
+        );
+        if (!captured) {
+          yield* browserSync(() => this.#requireNoKeptPassword(tab, "Browser screenshot"));
+          return yield* browserFailure(new Error("The page changed during the screenshot. Try again."));
+        }
+        const { image, area } = captured;
+        const imageUrl = yield* browserSync(() => boundedCaptureDataUrl(image));
+        const result: DynamicToolResult = {
+          success: true,
+          contentItems: [
+            {
+              type: "inputText",
+              text: `The page holds a password that OpenBot typed, so this image shows only its security check: ${area.width} x ${area.height} px at x ${area.x}, y ${area.y} of the page. For a point target, add ${area.x} to the x and ${area.y} to the y that you read in the image.`,
+            },
+            { type: "inputImage", imageUrl },
+          ],
+        };
+        return result;
+      }),
+    );
+  });
 
   readonly capturePreview = Effect.fn("BrowserHost.capturePreview")(function* (
     this: BrowserHost,
@@ -3023,6 +3107,7 @@ export class BrowserHost {
           "agent",
           undefined,
           "ready",
+          args.keep === true,
         );
         this.#controls.updateTab(params, tab.id);
         yield* this.#enqueue(tab.id, (current) =>
@@ -3066,7 +3151,13 @@ export class BrowserHost {
           Effect.gen({ self: this }, function* () {
             if (mode === "always") {
               yield* browserSync(() => this.#requireNoFilledCard(tab, "A snapshot image"));
-              yield* browserSync(() => this.#requireNoKeptPassword(tab, "A snapshot image"));
+              yield* browserSync(() =>
+                this.#requireNoKeptPassword(
+                  tab,
+                  "A snapshot image",
+                  " To see a CAPTCHA, call screenshot without a ref.",
+                ),
+              );
             }
             let imageUrl: string | null = null;
             const result = yield* readTabSnapshot(
@@ -3240,6 +3331,7 @@ export class BrowserHost {
     act: ({ args }, params) =>
       Effect.gen({ self: this }, function* () {
         yield* browserSync(() => this.#requireToolTab(params, args.tabId));
+        this.#markCheckTried(args.tabId);
         return snapshotTextResult(
           this.#snapshotReader(params),
           yield* this.act(args.tabId, args.revision, args.action),
@@ -3251,6 +3343,7 @@ export class BrowserHost {
         const target: BrowserTarget | undefined = args.ref
           ? { kind: "ref", ref: args.ref, revision: Number(args.ref.split(":", 1)[0]) }
           : undefined;
+        if (!target && this.#tabs.get(args.tabId)?.keptSecrets) return yield* this.#captchaScreenshot(args.tabId);
         const imageUrl = yield* this.screenshot(args.tabId, target);
         return { success: true, contentItems: [{ type: "inputImage", imageUrl }] };
       }),
@@ -3597,6 +3690,13 @@ export class BrowserHost {
     };
   });
 
+  #markCheckTried(tabId: string): void {
+    const tab = this.#tabs.get(tabId);
+    if (!tab?.untriedCheckOrigin) return;
+    tab.triedCheckOrigin = tab.untriedCheckOrigin;
+    tab.untriedCheckOrigin = undefined;
+  }
+
   readonly #runInputTool = Effect.fn("BrowserHost.runInputTool")(function* (
     this: BrowserHost,
     call: BrowserInputCall,
@@ -3606,6 +3706,7 @@ export class BrowserHost {
     yield* browserSync(() => this.#requireToolTab(params, call.args.tabId));
     yield* this.#stopElementPicking(call.args.tabId);
     const action = yield* browserSync(() => browserInputAction(call, hooks));
+    this.#markCheckTried(call.args.tabId);
     const run = <A>(readResult: ActionResultReader<A>) =>
       this.#runAction(
         call.args.tabId,
@@ -3816,6 +3917,7 @@ export class BrowserHost {
   ) {
     yield* this.#stopElementPicking(call.args.tabId);
     const action = yield* browserSync(() => browserInputAction(call, hooks));
+    this.#markCheckTried(call.args.tabId);
     return yield* this.#runAction(
       call.args.tabId,
       action.name,
@@ -4668,13 +4770,15 @@ export class BrowserHost {
         return;
       const details = readConsoleMessage(eventArgs);
       if (!details) return;
+      const promptNote = pagePromptNote(details.message);
+      const level = promptNote === null ? details.level : "error";
       tab.diagnostics.add({
         kind: "console",
-        level: details.level,
-        message: details.message,
+        level,
+        message: promptNote ?? details.message,
         ...diagnosticUrlField(details.sourceId),
       });
-      if (details.level === "error") this.#emitPageChange();
+      if (level === "error") this.#emitPageChange();
     });
     contents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
       if (!isMainFrame || code === -3) return;
@@ -4829,6 +4933,7 @@ export class BrowserHost {
           popup.contents.setBackgroundThrottling(false);
           if (tab.sharedThreadIds?.size) popup.sharedThreadIds = new Set(tab.sharedThreadIds);
           if (tab.openedByPerson) popup.openedByPerson = true;
+          if (tab.kept) popup.kept = true;
           if (options.webContents?.opener) {
             popup.openerTabId = tab.id;
             popup.hasSharedBrowsingContext = true;
@@ -5391,7 +5496,7 @@ export class BrowserHost {
       const gone = () => resume(Effect.void);
       contents.once("render-process-gone", gone);
       tab.endingSilentPage = true;
-      contents.forcefullyCrashRenderer();
+      endRenderer(contents);
       return Effect.sync(() => {
         if (!contents.isDestroyed()) contents.off("render-process-gone", gone);
       });
@@ -5634,6 +5739,7 @@ export class BrowserHost {
         ...storedSessionFields(tab.tabSession),
         ...(tab.sharedThreadIds?.size ? { sharedThreadIds: [...tab.sharedThreadIds] } : {}),
         ...(tab.openedByPerson ? { openedBy: "person" as const } : {}),
+        ...(tab.kept ? { kept: true as const } : {}),
       })),
     };
     yield* this.#persistLock.withPermit(
@@ -5654,6 +5760,12 @@ function showsCurrentPage(tab: BrowserHostTab, page: BrowserPreviewPage): boolea
 }
 const CRASH_RELOAD_TIMEOUT_MS = 30_000;
 
+const SAVED_PAGE_BLANK_TIMEOUT_MS = 10_000;
+
+const SAVED_PAGE_ENVIRONMENT_TIMEOUT_MS = 10_000;
+
+const SAVED_PAGE_NAVIGATE_TIMEOUT_MS = 45_000;
+
 const SILENT_PAGE_EXIT_WAIT_MS = 5_000;
 
 const STOPPED_PAGE_ERROR =
@@ -5670,12 +5782,31 @@ const reloadCrashedPage = Effect.fn("BrowserHost.reloadCrashedPage")(function* (
   yield* tab.engine.setEnvironment(tab.environment);
 });
 
-const loadSavedPage = Effect.fn("BrowserHost.loadSavedPage")(function* (tab: BrowserHostTab) {
-  yield* browserCall(() => tab.contents.loadURL("about:blank"));
-  yield* tab.engine.setEnvironment(tab.environment);
-  yield* tab.engine.navigate(tab.requestedUrl);
+const loadSavedPage = Effect.fn("BrowserHost.loadSavedPage")(function* (
+  tab: BrowserHostTab,
+  keepQueueBlocked: KeepQueueBlocked,
+) {
+  yield* browserCall(() => tab.contents.loadURL("about:blank")).pipe(Effect.timeoutOption(SAVED_PAGE_BLANK_TIMEOUT_MS));
+  yield* boundEngineOperation(
+    tab,
+    tab.engine.setEnvironment(tab.environment),
+    SAVED_PAGE_ENVIRONMENT_TIMEOUT_MS,
+    "Browser environment change timed out.",
+    keepQueueBlocked,
+  );
+  yield* boundEngineOperation(
+    tab,
+    tab.engine.navigate(tab.requestedUrl),
+    SAVED_PAGE_NAVIGATE_TIMEOUT_MS,
+    "Browser navigate timed out.",
+    keepQueueBlocked,
+  ).pipe(Effect.tapError(() => browserSync(() => stopUnfinishedLoad(tab.contents))));
   yield* browserSync(() => tab.contents.navigationHistory.clear());
 });
+
+function stopUnfinishedLoad(contents: WebContents): void {
+  if (!contents.isDestroyed() && contents.isLoading()) contents.stop();
+}
 
 function savedPreview(tab: BrowserHostTab): BrowserPreview | null {
   return tab.preview && showsCurrentPage(tab, tab.preview) ? tab.preview.frame : null;
@@ -5700,6 +5831,11 @@ function approximateSite(origin: string): string {
 function diagnosticUrlField(value: string): { url?: string } {
   const url = diagnosticUrl(value);
   return url === undefined ? {} : { url };
+}
+
+function pagePromptNote(message: string): string | null {
+  if (message === PAGE_PROMPT_REFUSED_MARKER) return PAGE_PROMPT_CANCELED;
+  return message.includes(ELECTRON_PROMPT_ERROR) ? PAGE_PROMPT_FAILED : null;
 }
 
 function readConsoleMessage(args: unknown[]): BrowserConsoleMessageDetails | null {

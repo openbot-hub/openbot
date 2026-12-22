@@ -374,6 +374,7 @@ export class HostService extends EventEmitter<HostEvents> {
   #boundAccountId: string | null | undefined = undefined;
   #legacyCredentialRemoved = false;
   #adoptedReaderKey: string | null = null;
+  readonly #appSenders = new WeakSet<ConversationMessageSender>();
   readonly #remoteControlStreams = new Map<string, string>();
 
   constructor(options: HostServiceOptions) {
@@ -2224,6 +2225,12 @@ export class HostService extends EventEmitter<HostEvents> {
       );
   }
 
+  personRole(personId: string): TeamRole | null {
+    if (!this.#options.store.configured) return null;
+    const member = this.#options.store.getMember(personId);
+    return member && !member.disabled ? member.role : null;
+  }
+
   personCanAdminister(personId: string): boolean {
     if (!this.channelPersonIsRemote(personId)) return true;
     const member = this.#options.store.getMember(personId);
@@ -2264,7 +2271,13 @@ export class HostService extends EventEmitter<HostEvents> {
     } catch {
       return undefined;
     }
-    return conversationMessageSender(this.#currentAgentReaderId(), user.name?.trim() || user.email);
+    const sender = conversationMessageSender(this.#currentAgentReaderId(), user.name?.trim() || user.email);
+    if (sender) this.#appSenders.add(sender);
+    return sender;
+  }
+
+  sentFromThisApp(sender: ConversationMessageSender): boolean {
+    return this.#appSenders.has(sender);
   }
 
   #currentAgentReaderId(): string {
