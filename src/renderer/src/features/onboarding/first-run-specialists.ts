@@ -240,7 +240,7 @@ export interface FirstRunSpecialist {
   avatarSeed: string;
   description: string;
   intro: string;
-  instruction?: string;
+  instruction?: string | undefined;
 }
 
 const specialistRoles = Object.keys(roles).filter((role): role is SpecialistRole => role in roles);
