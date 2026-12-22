@@ -31,6 +31,9 @@ const WAKE_SHAPES = [
   "TIMER-WAKE-RETRIED-NOTE",
   "MIDREPLY-WAKE",
   "BLANK-WAKE",
+  "EARLY-WAKE",
+  "EARLY-WAKE-THOUGHT",
+  "SCHEDULE-WAKE",
   "WAIT-TEXT-WAKE",
   "WAIT-TEXT-WAKE-BLANK",
 ];
@@ -92,6 +95,7 @@ interface CaseResult {
   stored: StoredMessage[];
   reloaded: StoredMessage[];
   phoneReplies: string[];
+  preview: string;
   phoneSteps: string[];
 }
 
@@ -174,6 +178,7 @@ try {
       lastShownItemType: Object.fromEntries(lastShown),
       stored: stored(page.filter((message) => message.author === "assistant")),
       reloaded: [],
+      preview: store.list().find((item) => item.id === agent.id)?.preview ?? "",
       phoneReplies: rows.flatMap((row) =>
         row.kind === "message" && row.author === "agent" && row.progress !== true ? [row.body] : [],
       ),
@@ -186,7 +191,7 @@ try {
   const replyThenStep = await runCase("REPLY-THEN-STEP");
   const noteThenReply = await runCase("NOTE-THEN-REPLY");
   const retries: { turnId: string; text: string }[] = [];
-  for (const text of ["RETRIED-NOTE", "COMMAND-RETRIED-NOTE", "COMMAND-TWICE-RETRIED-NOTE"])
+  for (const text of ["RETRIED-NOTE", "INLINE-RETRIED-NOTE", "COMMAND-RETRIED-NOTE", "COMMAND-TWICE-RETRIED-NOTE"])
     retries.push({ turnId: (await runCase(text)).turnId, text });
   const wakes: { turnId: string; text: string }[] = [];
   for (const text of WAKE_SHAPES) wakes.push({ turnId: (await runCase(text)).turnId, text });
@@ -256,6 +261,7 @@ try {
       : text === "BLANK-WAKE"
         ? [REPLY]
         : [REPLY, WAKE_REPLY];
+    if (wake.preview !== replies.at(-1)) fail(`${text}: the agent preview is ${JSON.stringify(wake.preview)}.`);
     if (wake.reloaded.some((message) => !message.text.trim())) fail(`${text} saved an empty message.`);
     for (const reply of replies)
       if (itemTypeOf(wake.reloaded, reply) !== "final_answer")

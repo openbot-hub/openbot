@@ -88,11 +88,15 @@ function playWake(peer: AcpPeer, sessionId: string, shape: string): void {
   peer.update(sessionId, {
     sessionUpdate: "tool_call",
     toolCallId: command,
-    title: "sleep 8",
-    kind: "execute",
     status: "in_progress",
-    rawInput: { CommandLine: "sleep 8" },
+    ...(shape.startsWith("SCHEDULE-WAKE")
+      ? { title: "Run schedule", kind: "other", rawInput: { DurationSeconds: 5, Prompt: "Timer ended." } }
+      : { title: "sleep 8", kind: "execute", rawInput: { CommandLine: "sleep 8", WaitMsBeforeAsync: 0 } }),
   });
+  if (shape.startsWith("EARLY-WAKE")) {
+    if (thinks) think(peer, sessionId);
+    endCommand();
+  }
   if (shape.startsWith("NOTE-WAKE")) {
     peer.say(sessionId, "I check the last file now.");
     endResponse(peer, sessionId);
@@ -102,7 +106,7 @@ function playWake(peer: AcpPeer, sessionId: string, shape: string): void {
   if (shape.startsWith("MIDREPLY-WAKE")) endCommand();
   peer.say(sessionId, "3 files changed.");
   endResponse(peer, sessionId);
-  if (!/^(?:TIMER|MIDREPLY)-WAKE/u.test(shape)) endCommand();
+  if (!/^(?:TIMER|MIDREPLY|EARLY)-WAKE/u.test(shape)) endCommand();
   if (thinks) think(peer, sessionId);
   if (shape.endsWith("-WAKE-RETRIED-NOTE")) {
     peer.say(sessionId, "I check the last fi");
@@ -145,7 +149,25 @@ function playRetry(peer: AcpPeer, sessionId: string, shape: string): void {
   endResponse(peer, sessionId);
 }
 
-function playWaitText(peer: AcpPeer, sessionId: string, shape: string): void {
+function playInlineRetry(peer: AcpPeer, sessionId: string, shape: string): void {
+  const command = { toolCallId: `${shape}-command`, title: "ls", kind: "execute" } as const;
+  endResponse(peer, sessionId);
+  peer.update(sessionId, {
+    sessionUpdate: "tool_call",
+    ...command,
+    status: "in_progress",
+    rawInput: { CommandLine: "ls", WaitMsBeforeAsync: 5_000 },
+  });
+  peer.update(sessionId, { sessionUpdate: "tool_call_update", ...command, status: "completed" });
+  peer.say(sessionId, "I check the last file now.");
+  endResponse(peer, sessionId);
+  endResponse(peer, sessionId);
+  step(peer, sessionId, `${shape}-1`);
+  peer.say(sessionId, "All 4 files are correct.");
+  endResponse(peer, sessionId);
+}
+
+async function playWaitText(peer: AcpPeer, sessionId: string, shape: string): Promise<void> {
   const command = `${shape}-command`;
   endResponse(peer, sessionId);
   peer.update(sessionId, {
@@ -161,6 +183,7 @@ function playWaitText(peer: AcpPeer, sessionId: string, shape: string): void {
   peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: command, status: "completed" });
   endResponse(peer, sessionId);
   step(peer, sessionId, `${shape}-1`);
+  await new Promise((done) => setTimeout(done, 20));
   peer.say(sessionId, "The report is ready: 3 files changed.");
   endResponse(peer, sessionId);
   step(peer, sessionId, `${shape}-2`);
@@ -168,9 +191,13 @@ function playWaitText(peer: AcpPeer, sessionId: string, shape: string): void {
   endResponse(peer, sessionId);
 }
 
-function playShape(peer: AcpPeer, sessionId: string, shape: string): void {
+async function playShape(peer: AcpPeer, sessionId: string, shape: string): Promise<void> {
   if (shape.startsWith("WAIT-TEXT-WAKE")) {
-    playWaitText(peer, sessionId, shape);
+    await playWaitText(peer, sessionId, shape);
+    return;
+  }
+  if (shape === "INLINE-RETRIED-NOTE") {
+    playInlineRetry(peer, sessionId, shape);
     return;
   }
   if (shape.includes("-WAKE")) {
@@ -216,8 +243,8 @@ serveFakeAcpAgent({
     const sessionId = request.params.sessionId ?? "";
     const shape = promptText(request);
     logEntry({ event: "prompt", sessionId, text: shape });
-    void listOpenBotTools(sessionId).then(() => {
-      playShape(peer, sessionId, shape);
+    void listOpenBotTools(sessionId).then(async () => {
+      await playShape(peer, sessionId, shape);
       peer.reply(request, { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } });
     });
   },

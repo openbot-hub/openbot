@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { type AgentProviderId, agentProviderName, KEY_ONLY_PROVIDERS } from "@openbot/contracts/agent-providers";
 import { isNarrationItemId } from "@openbot/contracts/conversation-narration";
+import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentEvent,
@@ -1669,7 +1670,7 @@ export class TurnLifecycle {
     if (answered || messages.some((message) => message.id === `${turnId}:plan`)) {
       if (source.provider === "antigravity") dropEmptyAttempts(messages, turnId);
       const note = answered && ownChat ? noteBeforeLastSteps(source.provider, deliveries, running) : null;
-      if (note !== null) this.#answerWithNarration(messages, turnId, note);
+      if (note !== null && this.#answerWithNarration(messages, turnId, note)) sortConversationMessages(messages);
       return false;
     }
     if (

@@ -1880,8 +1880,11 @@ more come after the text, the text ended a response and a wake started a new one
 keeps that text as an answer, and the text after the wake is a separate answer. Text between the last
 two `usage_update` events is a note of the response that calls the tool, so it goes to the steps. A
 thought does not change this. The CLI sends the same order when it retries a failed response. So the text
-of a response counts as an answer only when a background command ran while it was written, and not when
-the next response starts with the same text. When the last note of the turn comes after its last answer,
+of a response counts as an answer only when background work ran during it, and not when the next
+response starts with the same text. Background work is a tool that is still open at the `usage_update`, or
+that ended during the response. The CLI gives no sign when a response starts, so a tool that ended before
+the first text counts when it wakes the agent by itself (`schedule`, a subagent), or when it is a command
+that ran at least as long as its `WaitMsBeforeAsync`, at most the 1000 ms of the OpenBot hook. When the last note of the turn comes after its last answer,
 that note also becomes an answer, so a short text before the wake cannot hide the report after it. `scripts/antigravity-reply-before-step-e2e.ts` checks these paths.
 
 Antigravity can end its prompt while a command that it moved to the background still runs

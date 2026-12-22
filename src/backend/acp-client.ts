@@ -277,6 +277,7 @@ const ACP_BACKGROUND_WATCH_MS = 30 * 60_000;
 const ACP_OWN_REPLY_WAIT_MS = 30_000;
 
 const ACP_OWN_REPLY_SETTLE_MS = 3_000;
+const ACP_HOOK_WAIT_MS = 1_000;
 
 const ACP_OWN_REPLY_QUIET_MS = 2 * 60_000;
 
@@ -413,8 +414,9 @@ interface AcpTurn {
   awaitingCommands: boolean;
   commandReplyPending: boolean;
   answeredTextLength: number;
-  lastResponse: { start: number; end: number; ranCommand: boolean };
-  commandEndedInText: boolean;
+  lastResponse: { start: number; end: number; background: boolean };
+  backgroundEnded: boolean;
+  toolStartedAt: Map<string, number>;
   ownReply: "none" | "reported" | "open" | "ended";
   abandoned: boolean;
   stallCancel: "waiting" | "answered" | null;
@@ -597,10 +599,14 @@ function usageLimitFailure(turn: AcpTurn): string | null {
   return turn.failureCause === "usage_limit" ? turn.providerError : null;
 }
 
+function runsInBackground(item: ThreadItem): boolean {
+  return item.status === "in_progress" && !(isRecord(item.arguments) && item.arguments.IsDaemon === true);
+}
+
 function resetResponses(turn: AcpTurn): void {
   turn.answeredTextLength = 0;
-  turn.lastResponse = { start: 0, end: 0, ranCommand: false };
-  turn.commandEndedInText = false;
+  turn.lastResponse = { start: 0, end: 0, background: false };
+  turn.backgroundEnded = false;
 }
 
 function ownReplyQuiet(turn: AcpTurn): boolean {
@@ -3221,8 +3227,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       awaitingCommands: false,
       commandReplyPending: false,
       answeredTextLength: 0,
-      lastResponse: { start: 0, end: 0, ranCommand: false },
-      commandEndedInText: false,
+      lastResponse: { start: 0, end: 0, background: false },
+      backgroundEnded: false,
+      toolStartedAt: new Map(),
       ownReply: "none",
       abandoned: false,
       stallCancel: null,
@@ -4561,6 +4568,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         result: (swept ? undefined : update.rawOutput) ?? turn.toolItems.get(update.toolCallId)?.result,
         ...(reported === "failed" && update.content ? { error: update.content } : {}),
       };
+      if (status === "in_progress" && turn.toolItems.get(update.toolCallId)?.status !== "in_progress")
+        turn.toolStartedAt.set(update.toolCallId, Date.now());
       turn.toolItems.set(update.toolCallId, item);
       if (update.locations?.length) turn.toolLocations.set(update.toolCallId, update.locations);
       if (this.#holdsUnshownTool(turn, update, reported)) return;
@@ -4589,7 +4598,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           this.#openQuestionToolCalls.get(call)?.abort(PROVIDER_STOPPED_WAITING);
           this.#openPermissionToolCalls.get(call)?.abort(PROVIDER_STOPPED_WAITING);
         }
-        if (toolKind === "execute" && turn.text.length > turn.lastResponse.end) turn.commandEndedInText = true;
+        if (this.#endedInBackground(turn, update.toolCallId, item)) turn.backgroundEnded = true;
+        turn.toolStartedAt.delete(update.toolCallId);
         turn.messages.push(shown);
         turn.toolItems.delete(update.toolCallId);
         turn.toolLocations.delete(update.toolCallId);
@@ -4808,18 +4818,27 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#endMessage(turn);
   }
 
+  #endedInBackground(turn: AcpTurn, id: string, item: ThreadItem): boolean {
+    if (turn.text.length > turn.lastResponse.end) return true;
+    if (isString(item.name) && this.#flavor.selfWakeTools?.test(item.name)) return true;
+    const startedAt = turn.toolStartedAt.get(id);
+    if (item.toolKind !== "execute" || startedAt === undefined) return false;
+    const wait = isRecord(item.arguments) ? item.arguments.WaitMsBeforeAsync : undefined;
+    return Date.now() - startedAt >= Math.min(typeof wait === "number" ? wait : ACP_HOOK_WAIT_MS, ACP_HOOK_WAIT_MS);
+  }
+
   #endResponse(turn: AcpTurn): void {
-    const { start, end, ranCommand } = turn.lastResponse;
+    const { start, end, background } = turn.lastResponse;
     const previous = turn.text.slice(start, end).trim();
     const current = turn.text.slice(end).trim();
     const retried = current !== "" && (current.startsWith(previous) || previous.startsWith(current));
-    if (ranCommand && !retried) turn.answeredTextLength = end;
+    if (background && !retried) turn.answeredTextLength = end;
     turn.lastResponse = {
       start: end,
       end: turn.text.length,
-      ranCommand: turn.commandEndedInText || this.#backgroundCommandIds(turn).length > 0,
+      background: turn.backgroundEnded || [...turn.toolItems.values()].some(runsInBackground),
     };
-    turn.commandEndedInText = false;
+    turn.backgroundEnded = false;
   }
 
   #completeAnswerBeforeWake(thread: AcpThread, turn: AcpTurn): void {
