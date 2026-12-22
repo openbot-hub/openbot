@@ -107,10 +107,13 @@ export function ConversationHeader() {
   }
   const keepRunningRuntime = () => {
     const agent = props.agent;
-    if (!agent || !isKnownAgentProvider(agent.provider)) return undefined;
+    const queued = agent?.pendingRuntime;
+    if (!agent || !queued || !isKnownAgentProvider(agent.provider)) return undefined;
     const provider = agent.provider;
-    return () =>
-      void selectAndConfirmModel(agent.model, provider, agent.providerAccountId ?? null, agent.reasoningEffort);
+    const sameProvider = queued.provider === provider;
+    if (sameProvider && props.server?.kind === "remote") return undefined;
+    const accountId = sameProvider ? (agent.providerAccountId ?? null) : agent.providerAccountId;
+    return () => void selectAndConfirmModel(agent.model, provider, accountId, agent.reasoningEffort);
   };
   const pendingModel = () => {
     const agent = props.agent;

@@ -353,9 +353,11 @@ function AgentForm({
     }
   }
 
+  const keepNeedsAccount = queued?.provider === agent.provider && !hostAccounts;
+
   async function keepCurrentRuntime(): Promise<void> {
     const { provider: current, model: currentModel, reasoningEffort: currentEffort } = agent;
-    if (!queued || !current || !currentModel || !available || pending.current) return;
+    if (!queued || !current || !currentModel || !available || pending.current || keepNeedsAccount) return;
     pending.current = true;
     setSaving(true);
     clear();
@@ -509,14 +511,16 @@ function AgentForm({
               <Typography.Paragraph className="text-muted" style={typeScale.caption}>
                 {t("mobile.agent.runtime.pendingWait")}
               </Typography.Paragraph>
-              <Button
-                variant="secondary"
-                size="sm"
-                isDisabled={!available || saving}
-                onPress={() => void keepCurrentRuntime()}
-              >
-                <Button.Label>{t("mobile.agent.runtime.keepCurrent")}</Button.Label>
-              </Button>
+              {keepNeedsAccount ? null : (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  isDisabled={!available || saving}
+                  onPress={() => void keepCurrentRuntime()}
+                >
+                  <Button.Label>{t("mobile.agent.runtime.keepCurrent")}</Button.Label>
+                </Button>
+              )}
             </View>
           ) : null}
         </>
