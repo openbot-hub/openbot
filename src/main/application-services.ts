@@ -13,6 +13,7 @@ import { isKeyOnlyProvider, isManagedRuntimeProvider } from "@openbot/contracts/
 import { agentTemplateShareOrigin } from "@openbot/contracts/agent-template-links";
 import { leadingAddress } from "@openbot/contracts/chat-tag-references";
 import { emailLinkWebOrigin } from "@openbot/contracts/email-links";
+import type { GameEngineStatus } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { selfHostedApiOrigin } from "@openbot/contracts/invite-links";
 import type {
@@ -332,6 +333,8 @@ import {
   type ExternalLinkPreferenceStore,
 } from "./external-link-opener";
 import { feedbackFacts, feedbackSender } from "./feedback";
+import { createGameStudioHost, type GameStudioHost } from "./game-studio-host";
+import { GameWebTest } from "./game-web-test";
 import { geminiLiveHost } from "./gemini-live-host";
 import { githubAppConfig } from "./github-connector-config";
 import { GitHubConnectorService } from "./github-connector-service";
@@ -572,6 +575,7 @@ import { SERVER_USAGE_PATH, ServerUsageReporter } from "./server-usage-reporter"
 import {
   configureApplicationProtocol,
   configureAttachmentProtocol,
+  configureGameEngineProtocol,
   configureServerLogoProtocols,
 } from "./session-configuration";
 import { sessionFetch } from "./session-fetch";
@@ -782,6 +786,7 @@ const TEARDOWN_ORDER = {
   remoteServers: 60,
   voice: 70,
   speech: 71,
+  gameEngine: 72,
   remoteDesktop: 80,
   routineResults: 84,
   messaging: 85,
@@ -852,6 +857,7 @@ export interface ApplicationServiceContext {
   forwardVoiceModelStatus: (status: VoiceModelStatus) => void;
   forwardVoiceStreamTranscript: (transcript: VoiceStreamTranscript) => void;
   forwardSpeechModelStatus: (status: SpeechModelStatus) => void;
+  forwardGameEngineStatus: (status: GameEngineStatus) => void;
   forwardVoiceServerSettings: (settings: VoiceServerSettings | null) => void;
   forwardWorkflowNotice: (notice: WorkflowNotice) => void;
   forwardAccountCreditsChanged: () => void;
@@ -862,6 +868,7 @@ export interface ApplicationServiceContext {
 
 export interface ApplicationServices extends RemoteSessionServices {
   service: AgentService;
+  gameStudio: GameStudioHost;
   workflows: WorkflowsHandle;
   workflowFiles: WorkflowFileExporter;
   workflowGitHub: WorkflowGitHubDirectory;
@@ -1318,6 +1325,7 @@ export async function createApplicationServices({
   forwardVoiceModelStatus,
   forwardVoiceStreamTranscript,
   forwardSpeechModelStatus,
+  forwardGameEngineStatus,
   forwardVoiceServerSettings,
   forwardWorkflowNotice,
   forwardAccountCreditsChanged,
@@ -2795,6 +2803,17 @@ export async function createApplicationServices({
     () => voiceServer,
   );
   await runCauseEffect(meetModels.load());
+  const gameStudio = createGameStudioHost(
+    Boolean(hostedServer || serverModeEnvironment || localServerChild),
+    language.translate,
+  );
+  const { engine: gameEngine } = gameStudio;
+  if (gameEngine) {
+    teardown.push(TEARDOWN_ORDER.gameEngine, "the game engine", () => Effect.runPromise(gameEngine.dispose()));
+    gameEngine.on("status", forwardGameEngineStatus);
+    configureGameEngineProtocol(gameEngine);
+  }
+  const gameWebTest = new GameWebTest(gameEngine);
   const service: AgentService = new AgentService({
     meet: {
       browser,
@@ -2814,6 +2833,8 @@ export async function createApplicationServices({
     mediaApprovalCredits: () => mediaApprovalCredits.get(),
     creditAsks,
     visualPreview: new ChatVisualPreviewer(),
+    gamePlaytest: gameWebTest.run,
+    gameBuild: gameStudio.builder,
     remoteChatContent: () => remoteChatContent.get().enabled,
     avatarDecoder: (bytes) => !nativeImage.createFromBuffer(Buffer.from(bytes)).isEmpty(),
     setCommitCoAuthor: (enabled) => agentDefaultsSettings.update({ commitCoAuthor: enabled }),
@@ -5945,6 +5966,7 @@ export async function createApplicationServices({
 
   return {
     service,
+    gameStudio,
     pluginCatalog,
     workflows: workflowRuntime,
     workflowFiles,

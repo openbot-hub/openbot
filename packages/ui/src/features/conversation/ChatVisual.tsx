@@ -76,6 +76,8 @@ interface ChatVisualProps {
   height?: number | undefined;
   failed?: boolean;
   fill?: boolean;
+  fullscreenRef?: ((enter: () => void) => void) | undefined;
+  focusOnLoad?: () => boolean;
   onOpenLink: (url: string) => void;
   onOpenFile?: ((path: string) => void) | undefined;
   onMessage?: ((text: string) => void) | undefined;
@@ -119,7 +121,7 @@ function VisualFrame(props: ChatVisualProps) {
   const [running, setRunning] = createSignal(false);
   let frame: HTMLIFrameElement | undefined;
   let box: HTMLDivElement | undefined;
-  let expandButton: HTMLButtonElement | undefined;
+  let fullscreenOpener: Element | null = null;
   const staticPage = createMemo(() => props.remoteContent !== true && !running());
   const url = () => {
     const current = theme();
@@ -136,6 +138,7 @@ function VisualFrame(props: ChatVisualProps) {
       : chatVisualDocument(props.html, { theme: current });
   };
   const filled = () => props.fill === true || fullscreen();
+  const expandable = () => props.fill !== true || props.fullscreenRef !== undefined;
   const pageFrame = (isStatic: boolean) => (
     <iframe
       ref={(element) => (frame = element)}
@@ -148,7 +151,10 @@ function VisualFrame(props: ChatVisualProps) {
       srcdoc={pageDocument()}
       style={filled() ? undefined : `height: ${chatVisualFrameHeight(reported(), props.height)}px`}
       onLoad={() => {
-        if (frame && untrack(theme)) frame.contentWindow?.postMessage(chatVisualThemeMessage(visualTheme(frame)), "*");
+        if (frame && untrack(theme)) {
+          frame.contentWindow?.postMessage(chatVisualThemeMessage(visualTheme(frame)), "*");
+          if (props.focusOnLoad?.()) frame.focus({ preventScroll: true });
+        }
       }}
     />
   );
@@ -157,7 +163,8 @@ function VisualFrame(props: ChatVisualProps) {
   const shown = () => box?.matches(":popover-open") === true;
 
   const enterFullscreen = () => {
-    if (props.fill || !box || shown()) return;
+    if (!expandable() || !box || shown()) return;
+    fullscreenOpener = document.activeElement;
     box.showPopover();
     frame?.focus({ preventScroll: true });
   };
@@ -168,7 +175,8 @@ function VisualFrame(props: ChatVisualProps) {
     const open = shown();
     setFullscreen(open);
     frame?.contentWindow?.postMessage(chatVisualDisplayModeMessage(open ? "fullscreen" : "inline"), "*");
-    if (!open && document.activeElement !== frame) expandButton?.focus({ preventScroll: true });
+    if (!open && document.activeElement !== frame && fullscreenOpener instanceof HTMLElement)
+      fullscreenOpener.focus({ preventScroll: true });
   };
 
   let quoted: string | undefined;
@@ -280,6 +288,7 @@ function VisualFrame(props: ChatVisualProps) {
 
   onSettled(() => {
     if (frame) setTheme(visualTheme(frame));
+    props.fullscreenRef?.(enterFullscreen);
     window.addEventListener("message", onMessage);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("pointerdown", onPointerDown);
@@ -309,7 +318,7 @@ function VisualFrame(props: ChatVisualProps) {
         "chat-visual-reply": props.fill !== true,
         "chat-visual-box-fill": props.fill === true,
       }}
-      popover={props.fill ? undefined : "manual"}
+      popover={expandable() ? "manual" : undefined}
     >
       <section class="chat-visual-surface" aria-label={fullscreen() ? props.title : undefined}>
         <Show when={fullscreen()}>
@@ -374,7 +383,6 @@ function VisualFrame(props: ChatVisualProps) {
             )}
           </Show>
           <Button
-            ref={(element) => (expandButton = element)}
             variant="secondary"
             size="icon-sm"
             type="button"

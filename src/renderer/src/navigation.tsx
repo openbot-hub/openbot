@@ -14,8 +14,10 @@ import { useAgents } from "./features/agents/agents-context";
 import { useChannels } from "./features/channels/channels-context";
 import { useConversation } from "./features/conversation/conversation-context";
 import { useDirectMessages } from "./features/conversation/direct-messages-context";
+import { serverHasGameStudio } from "./features/game-studio/game-studio-access";
 import { useServers } from "./features/servers/servers-context";
 import { usePresence } from "./features/team/team-context";
+import { useUsage } from "./features/usage/usage-context";
 import { useWindowPage } from "./features/window/window-page-context";
 import { createGlobalSearchVisibility } from "./global-search-visibility";
 import { createShortcut, insideOverlay } from "./keyboard-shortcut-preference";
@@ -28,10 +30,12 @@ const Navigation = createSimpleContext({
   init: () => {
     const platform = usePlatform();
     const { peopleEnabled } = platform;
-    const { activeServerId } = useServers();
+    const { activeServerId, activeServer } = useServers();
+    const { gameStudioDraft } = useUsage();
     const { currentTeamMember, directPeople } = usePresence();
     const {
       agentList,
+      studioProjects,
       activeAgent,
       activeAgentId,
       setActiveAgentId,
@@ -74,6 +78,13 @@ const Navigation = createSimpleContext({
     }
 
     function openAgent(agentId: string, tabId?: string): boolean {
+      if (studioProjects().some((project) => project.id === agentId)) {
+        if (!platform.secondaryWindow && serverHasGameStudio(activeServer())) {
+          gameStudioDraft().selectProject(agentId);
+          windowPage.openGameStudio(null);
+        }
+        return false;
+      }
       if (tabId !== undefined) agentThreads.open(agentId, tabId);
       const chatWindow = platform.chatWindow;
       if (chatWindow && agentId !== chatWindow.agentId) {
@@ -164,7 +175,7 @@ const Navigation = createSimpleContext({
         selectAgent(agentId);
         return;
       }
-      if (!selectAgent(agentId) && platform.secondaryWindow) return;
+      if (!selectAgent(agentId)) return;
       void openAgentMessage(agentId, messageId);
     }
 

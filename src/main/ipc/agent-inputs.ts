@@ -110,6 +110,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { AGENT_ACTIVE_QUEUES_LIMIT } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
+import { agentFirstRequest } from "@openbot/contracts/team-protocol/agent-first-request-v1";
 import { approvalAnswerScope } from "@openbot/contracts/team-protocol/approval-request-scope-v1";
 import { decodeQueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import { sourceText } from "@openbot/i18n/source";
@@ -255,6 +256,7 @@ export function parseSidebarLayoutAction(value: unknown): SidebarLayoutAction {
 
 export function parseCreateAgent(value: unknown): CreateAgentInput {
   if (!isObject(value)) throw new Error("Invalid agent creation request.");
+  const firstRequest = agentFirstRequest(value);
   const avatarHue = value.avatarHue;
   if (!isAvatarSeed(value.avatarSeed)) throw new Error("Invalid avatar seed.");
   if (avatarHue !== null && !isAvatarHue(avatarHue)) throw new Error("Invalid avatar hue.");
@@ -269,6 +271,7 @@ export function parseCreateAgent(value: unknown): CreateAgentInput {
     avatarHue,
     ...(avatarColor === undefined ? {} : { avatarColor }),
     initialMessage: requireString(value.initialMessage, "initialMessage", INPUT_LIMITS.messageText),
+    ...firstRequest,
   };
   if (value.provider !== undefined) {
     if (!isAgentProvider(value.provider)) throw new Error("Invalid agent provider.");

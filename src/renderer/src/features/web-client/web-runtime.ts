@@ -5,6 +5,11 @@ import {
 } from "@openbot/contracts/attachment-files";
 import { isAvatarMimeType } from "@openbot/contracts/avatar-images";
 import { FEEDBACK_CHECK_CAPABILITY, feedbackChatPath } from "@openbot/contracts/feedback";
+import {
+  isStudioHistoryResult,
+  type StudioHistoryInput,
+  type StudioHistoryResult,
+} from "@openbot/contracts/game-studio";
 import type {
   AccountUsage,
   AgentApproval,
@@ -139,6 +144,7 @@ import {
   AGENT_FAST_MODE_CAPABILITY,
   AGENT_FAST_MODE_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
+import { AGENT_FIRST_REQUEST_CAPABILITY } from "@openbot/contracts/team-protocol/agent-first-request-v1";
 import {
   AGENT_MODEL_INPUTS_CAPABILITY,
   AGENT_MODEL_INPUTS_ROUTES,
@@ -286,6 +292,7 @@ import {
   SPREADSHEET_CELLS_CAPABILITY,
   SPREADSHEET_CELLS_ROUTES,
 } from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
+import { STUDIO_HISTORY_CAPABILITY, STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import {
   decodeThreadMessageSearchResponse,
   THREAD_MESSAGE_SEARCH_CAPABILITY,
@@ -538,6 +545,7 @@ export interface WebWorkspaceRuntime {
   downloadPreview(attachmentId: string): Promise<WebFile>;
   sharedFile(path: string): Promise<WebFile>;
   workspaceFile(agentId: string, path: string, options?: { exactPath?: boolean }): Promise<WebFile>;
+  studioHistory(input: StudioHistoryInput): Promise<StudioHistoryResult>;
   workspaceDirectory(agentId: string, path: string): Promise<WorkspaceDirectory>;
   readSpreadsheetCell(input: SpreadsheetCellInput): Promise<SpreadsheetCellValue>;
   editSpreadsheetCell(input: EditSpreadsheetCellInput): Promise<void>;
@@ -2053,6 +2061,12 @@ export function createWebWorkspaceRuntime(
         await request("GET", `${TEAM_API_ROUTES.workspaceFiles}?${query}`, {}, undefined, WEB_FILE_DOWNLOAD),
       );
     },
+    async studioHistory(input) {
+      if (!capabilities.includes(STUDIO_HISTORY_CAPABILITY)) return { kind: "unavailable" };
+      const value = await request("POST", STUDIO_HISTORY_ROUTE, input);
+      if (!isStudioHistoryResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
+      return value;
+    },
     async workspaceDirectory(agentId, path) {
       if (!capabilities.includes(WORKSPACE_DIRECTORY_CAPABILITY))
         throw new Error(currentText().t("error.team.workspaceDirectoryUnsupported"));
@@ -2266,6 +2280,8 @@ export function createWebWorkspaceRuntime(
       return withUsageCredits(value, credits);
     },
     async createAgent(input) {
+      if (input.firstRequest && !capabilities.includes(AGENT_FIRST_REQUEST_CAPABILITY))
+        throw new Error(currentText().t("error.team.agentInstallUnsupported"));
       const { avatarColor, providerAccountId, ...profile } = input;
       const operation = capabilities.includes(AGENT_CREATE_OPERATION_CAPABILITY)
         ? createOperationId([lockedHostId, profile])
@@ -2278,6 +2294,7 @@ export function createWebWorkspaceRuntime(
         throw error;
       });
       if (!isClientAgentSummary(value)) throw new Error(currentText().t("error.remote.invalidData"));
+      removeCompletedDrafts(input.attachmentDraftIds ?? []);
       const agent: ClientAgentSummary = await withCreatedAgentAccount(value, providerAccountId);
       if (!avatarColor || !capabilities.includes(AGENT_COLORS_CAPABILITY)) return agent;
       const colored = await runTeamEffect(

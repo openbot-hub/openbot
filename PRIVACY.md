@@ -106,7 +106,9 @@ Browser email sign-in uses a persistent host-only `Secure`, `HttpOnly`, `SameSit
 Browser JavaScript cannot read the account credential. Trusted host public keys are stored in
 local storage separately for each account. The shared file preview can also store its panel width.
 The sidebar stores pinned agent and channel ids, collapsed section ids, and the selected channel id
-for each account and host. The server rail stores the order of host ids for each account. The
+for each account and host. On desktop and web, App Studio saves the project IDs of open tabs in
+order and the selected tab in local storage for each account and host. It does not save unsent text
+or game progress with the tabs. The server rail stores the order of host ids for each account. The
 browser also stores the chosen interface language and whether the completion sound is on. It stores
 no message content.
 Signing out revokes that credential's remote sessions and tells other open tabs to clear private
@@ -1522,6 +1524,17 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
 
 - `~/OpenBot/Agents` contains one workspace per agent. A profile written by a release before the
   bot-to-agent rename holds them under `~/OpenBot/Bots`; the application moves them on first launch.
+- App Studio keeps earlier versions of game files in `app-studio-history` in the OpenBot
+  data folder on the computer that hosts the project. This can include code, game settings,
+  images, sounds and files that you later remove from the game. Saving a version does not
+  send it to a Git service. A version can include the ID of the chat message that requested
+  the change. App Studio uses the messages already on screen to show the request in History.
+  On a joined server, a member who can view the project can see its version list and load a
+  saved web game on their device. A member with chat access can also restore a version.
+  Restore keeps the previous version and the chat. It does not send a request to a model.
+  When you ask the assistant about an earlier version, it can read a temporary copy in the
+  project. As with other project files, the model provider can receive the content it reads.
+  Closing a tab keeps the versions. Permanent deletion of the project removes them.
 - `~/OpenBot/Shared` contains managed transfers shared between agents, and
   `~/OpenBot/Shared/Data/agent-data.db` holds the records the agents keep for themselves between tasks.
   Every agent on this computer can read and write every table in that file, and the user can delete any
@@ -2279,7 +2292,8 @@ Network traffic can also occur when:
   versions and `native-runtime.lock.json` from `raw.githubusercontent.com/openbot-hub/openbot`. These requests contain no account, agent,
   conversation or file data;
 - an agent shows a visual reply or checks a page with `html_preview`, or a user previews an
-  HTML attachment, shared file or workspace file. The HTML comes from the agent or the file.
+  HTML attachment, shared file or workspace file. This includes web games in App Studio.
+  The HTML comes from the agent or the file.
   A sandbox runs its scripts. The page can request scripts, styles, fonts and images from any
   address, including a CDN. The server receives the request and the network address of the
   computer. The request contains no OpenBot cookies. The page cannot read the app, the conversation or other
@@ -2290,6 +2304,16 @@ Network traffic can also occur when:
   page in a web view, so the server gets the network address of the phone. On iPhone and iPad the
   web view keeps cookies and storage in memory only; on Android it has no page storage and no
   cookies for the files that the page loads. The page cannot call the app or read its files;
+- a user makes a game in App Studio on a desktop computer. OpenBot downloads the Godot game engine
+  from `github.com/godotengine/godot`, which sends the files from
+  `release-assets.githubusercontent.com`. It does this once for each engine version. The first
+  **Save to my computer** downloads one more part. The requests contain no account, agent, game or
+  conversation data. The engine stays in `game-engine` in the OpenBot data folder. OpenBot builds the
+  game on the computer and does not send it to Godot or GitHub;
+- App Studio tests a game. OpenBot runs a separate copy of the game on the
+  computer that hosts the project. The test window blocks external requests. The model provider
+  receives images of the game, visible text, canvas labels and filtered errors and warnings.
+  The test does not capture your desktop or change the game that you are playing;
 - a user opens an explicitly labeled external support or setup link;
 - a Slack workspace is connected. See [Slack connections](#slack-connections);
 - a Discord server is connected. See [Discord connections](#discord-connections);

@@ -1,4 +1,5 @@
 import type { AccountLiveTopic } from "@openbot/contracts/account-live";
+import { isStudioProject } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentApproval,
@@ -191,10 +192,18 @@ function trimToLatestPage(conversation: WebConversation): void {
   page.pageInfo = { ...page.pageInfo, hasOlder: true };
 }
 
+function splitProfiles(profiles: ClientAgentSummary[]) {
+  return {
+    agents: profiles.filter((profile) => !isStudioProject(profile)),
+    studioProjects: profiles.filter(isStudioProject),
+  };
+}
+
 interface WebWorkspaceState {
   hosts: RemoteTeamHost[];
   host: RemoteTeamHost | null;
   agents: ClientAgentSummary[];
+  studioProjects: ClientAgentSummary[];
   agentsLoaded: boolean;
   agentsFromFrame: boolean;
   frameChannels: ChannelSummary[];
@@ -284,6 +293,7 @@ export function createWebWorkspace(
     hosts: cachedHosts,
     host: null,
     agents: [],
+    studioProjects: [],
     agentsLoaded: false,
     agentsFromFrame: false,
     frameChannels: [],
@@ -1130,13 +1140,15 @@ export function createWebWorkspace(
       if (draft.presence) draft.presence = presenceWithChatColors(draft.presence, colors.members);
     });
   }
-  function reconcileAgents(agents: ClientAgentSummary[]): void {
+  function reconcileAgents(profiles: ClientAgentSummary[]): void {
+    const { agents, studioProjects } = splitProfiles(profiles);
     const ids = new Set(agents.map((agent) => agent.id));
     const nextSelected = selectedId && ids.has(selectedId) ? selectedId : null;
     selectedId = nextSelected;
     setState((draft) => {
       const removed = draft.agents.filter((agent) => !ids.has(agent.id)).map((agent) => agent.id);
       draft.agents = agents;
+      draft.studioProjects = studioProjects;
       draft.agentsLoaded = true;
       draft.agentsFromFrame = false;
       draft.hiddenIds = draft.hiddenIds.filter((id) => ids.has(id));
@@ -1233,6 +1245,7 @@ export function createWebWorkspace(
             draft.memberId = null;
             draft.selectedId = null;
             draft.agents = [];
+            draft.studioProjects = [];
             draft.agentsLoaded = false;
             draft.conversations = {};
             draft.queues = {};
@@ -1389,6 +1402,7 @@ export function createWebWorkspace(
       draft.workspaceLoaded = false;
       draft.synced = false;
       draft.agents = [];
+      draft.studioProjects = [];
       draft.agentsLoaded = false;
       draft.conversations = {};
       draft.queues = {};
@@ -1489,7 +1503,8 @@ export function createWebWorkspace(
     const keepWorkspace = sameHost && state.workspaceLoaded;
     const savedFrame = keepWorkspace ? null : readRemoteWorkspaceFrame(props.accountId, host.hostId);
     const frame = savedFrame?.agents.length ? savedFrame : null;
-    const frameSelected = frame?.agents.find((agent) => agent.id === frame.selectedAgentId) ?? frame?.agents[0];
+    const saved = splitProfiles(frame?.agents ?? []);
+    const frameSelected = saved.agents.find((agent) => agent.id === frame?.selectedAgentId) ?? saved.agents[0];
     const previousSelected = (sameHost ? selectedId : null) ?? frameSelected?.id ?? null;
     const recentAgentIds = frame?.recentAgentIds ?? [];
     hostId = host.hostId;
@@ -1515,6 +1530,7 @@ export function createWebWorkspace(
       draft.memberId = sameHost ? draft.memberId : null;
       if (!keepWorkspace) {
         draft.agents = [];
+        draft.studioProjects = [];
         draft.agentsLoaded = false;
         draft.agentsFromFrame = false;
         draft.frameChannels = [];
@@ -1574,7 +1590,8 @@ export function createWebWorkspace(
       if (frame) {
         if (frameSelected) selectedId = frameSelected.id;
         setState((draft) => {
-          draft.agents = frame.agents;
+          draft.agents = saved.agents;
+          draft.studioProjects = saved.studioProjects;
           draft.agentsLoaded = true;
           draft.agentsFromFrame = true;
           draft.workspaceLoaded = true;
@@ -1606,7 +1623,8 @@ export function createWebWorkspace(
           draft.restartReady = restartCapable;
         });
       }
-      const [agents, agentStatus, models] = await (early.gate ?? readGate());
+      const [profiles, agentStatus, models] = await (early.gate ?? readGate());
+      const { agents, studioProjects } = splitProfiles(profiles);
       if (disposed || current !== generation) return;
       const statusChangedDuringRead = statusChangesAtRead !== hostStatusChanges;
       revokedReconnect = false;
@@ -1621,6 +1639,7 @@ export function createWebWorkspace(
         if (unblocked) draft.recovery = null;
         draft.capabilities = capabilities;
         draft.agents = agents;
+        draft.studioProjects = studioProjects;
         draft.agentsLoaded = true;
         draft.agentsFromFrame = false;
         draft.workspaceLoaded = true;
@@ -1643,7 +1662,7 @@ export function createWebWorkspace(
         );
       syncedAt = Date.now();
       markRemoteSync("workspace-ready");
-      saveRemoteWorkspaceFrame(props.accountId, host.hostId, { agents, models });
+      saveRemoteWorkspaceFrame(props.accountId, host.hostId, { agents: profiles, models });
       if (capabilities.includes(SIDEBAR_PINS_CAPABILITY)) pinScopes.add(pinScope());
       else pinScopes.delete(pinScope());
       if (capabilities.includes(SIDEBAR_FOLDER_PINS_CAPABILITY)) folderPinScopes.add(pinScope());
@@ -1734,7 +1753,7 @@ export function createWebWorkspace(
     if (state.status !== "online" || !state.host) return;
     const panelsRead = !state.panelsLoading && !state.panelsFailed;
     saveRemoteWorkspaceFrame(props.accountId, state.host.hostId, {
-      agents: state.agents,
+      agents: [...state.agents, ...state.studioProjects],
       models: state.models,
       selectedAgentId: state.selectedId,
       ...(panelsRead ? { sidebarLayout: state.sidebarLayout, hiddenAgents: state.userHiddenAgents } : {}),
@@ -2083,6 +2102,7 @@ export function createWebWorkspace(
     });
   }
   async function select(id: string, openingChat = false) {
+    if (state.studioProjects.some((project) => project.id === id)) return;
     const current = generation;
     selectedId = id;
     runtime.focusSync?.(id);
@@ -2196,7 +2216,7 @@ export function createWebWorkspace(
       receiveChatColors(chatColors);
       loadQueues(agents.map((agent) => agent.id));
       loadReads();
-      if (!selectedId && agents[0]) await select(agents[0].id);
+      if (!selectedId && state.agents[0]) await select(state.agents[0].id);
       await refresh();
     } catch (error) {
       if (current === generation) report(error);
@@ -2540,9 +2560,15 @@ export function createWebWorkspace(
     listShownAgents: async () => {
       const agents = await runtime.listAgents();
       const loaded = avatars();
-      return agents.map((agent) => withShownPicture(agent, loaded));
+      return agents.filter((agent) => !isStudioProject(agent)).map((agent) => withShownPicture(agent, loaded));
     },
     profiles,
+    rememberStudioProject(project: ClientAgentSummary) {
+      if (disposed || !isStudioProject(project) || state.studioProjects.some((item) => item.id === project.id)) return;
+      setState((draft) => {
+        draft.studioProjects.unshift(project);
+      });
+    },
     retryPanels: loadPanels,
     selected,
     conversation,
@@ -2786,7 +2812,7 @@ export function createWebWorkspace(
       if (state.status !== "online") throw new Error(currentText().t("webClient.error.deleteOffline"));
       if (state.host && !canAdministerServer(state.host.role))
         throw new Error(currentText().t("error.team.membersCannotDeleteAgents"));
-      if (!state.agents.some((agent) => agent.id === agentId)) return;
+      if (![...state.agents, ...state.studioProjects].some((agent) => agent.id === agentId)) return;
       const current = generation;
       const wasSelected = selectedId === agentId;
       try {
@@ -2803,7 +2829,7 @@ export function createWebWorkspace(
         setState((draft) => {
           if (sidebarLayout.revision >= draft.sidebarLayout.revision) draft.sidebarLayout = sidebarLayout;
         });
-        if (wasSelected && selectedId === null && agents[0]) await select(agents[0].id);
+        if (wasSelected && selectedId === null && state.agents[0]) await select(state.agents[0].id);
       } catch (error) {
         if (current === generation) report(error);
         throw error;
@@ -3027,10 +3053,7 @@ export function createWebWorkspace(
         const current = generation;
         await runtime.updateAgent({ agentId: agent.id, notifications: !agent.notifications });
         const agents = await runtime.listAgents();
-        if (!disposed && current === generation)
-          setState((draft) => {
-            draft.agents = agents;
-          });
+        if (!disposed && current === generation) reconcileAgents(agents);
       }),
     async discard(attachmentId: string) {
       const id = selectedId;

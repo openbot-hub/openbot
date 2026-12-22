@@ -1,0 +1,24 @@
+### Added
+
+- Open the experimental App Studio tab on desktop or web to make a game. Type or say your idea, or select a picture to start that game at once. **Update your joined server to use App Studio there.**
+- Describe the game in your own words. App Studio handles the technical choices, tests the game and gives it a name. It asks only about what you want to play.
+- Add your own drawings, photos, sounds or other files to an idea. Select the paper clip, paste them, or drop files or a folder on the page, also on the running game. App Studio puts them in your game. You can send them without any words. **Update your joined server to start a game with files there.**
+- Select **Play** to try your game next to the chat. The game fills the whole preview. Use the buttons at the top of the page to restart it or open it in its own window. There it can fill the whole screen or sit on a second screen while you use OpenBot. In the browser, the button lets the game fill the page. You can play while App Studio works. Select **Play new version** when the change is ready.
+- Not sure what to write? The input box shows an idea in grey text. Press **Tab** or select the **Tab** button to use it. After a change, the idea fits your game.
+- Not sure what to change? Select an idea above the input box, such as **Add another level**. App Studio starts on it at once.
+- The chat shows what App Studio does: it makes your game, works on a change or tries it out.
+- If something goes wrong, App Studio says what happened in plain words and shows one button. If a change does not work, you can still play the version before it. Select **Fix it** and App Studio repairs the game.
+- If the internet connection stops while OpenBot gets the game engine, the download continues from the same place when you are online again.
+- If your AI plan reaches its limit, the chat shows when it resets and what you can do. Your message stays in the chat.
+- If the work stopped before your game was ready, select **Keep making my game**.
+- OpenBot plays its sound when your game is ready, so you can do something else while you wait.
+- Select **⋯**, then **History** to see saved versions of your game next to it. Each version shows what you asked for. Select an earlier version to play it at full size, then select **Go back to version** to keep it. The version you left stays in History. Select **Undo** to return to it. Update your joined server to use History there.
+- New games on your computer use the Godot game engine, so they can be 3D or 2D and run fast. OpenBot gets the engine once, when you make your first game, and shows the progress. You do not install anything. On a hosted server, App Studio makes web games.
+- New games use Claude Opus 5.6 when Claude is connected. You can select another model in the input box.
+- Select **⋯**, then **Save to my computer** to get your game as an app in Downloads. It opens without OpenBot.
+- Your open games sit in tabs at the top of the page. Select **+** to start a new game. Drag tabs to change their order. Move the pointer over a tab and select **×** to close it. Select **+** to see all your games.
+- Rename or delete a game from **⋯**, or from the menu of its tab. Delete removes the game, its chat and all its versions.
+- App Studio remembers your open tabs for each account and server on this device.
+- Each game keeps its messages, model and files. You can change the model in the input box. Your selected chat in Agents stays open.
+- Drag the divider to resize the chat and the game. Double-click it to restore the default size. Select the panel icon (**Hide game**) to stop the game and get more room to write.
+- Lists, chats and long ideas fade at the edge when there is more to see. In a narrow window, select the arrow to see more ideas.

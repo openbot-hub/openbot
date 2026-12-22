@@ -1,5 +1,6 @@
 import { type AgentProviderId, agentProviderName, KEY_ONLY_PROVIDERS } from "@openbot/contracts/agent-providers";
 import { isNarrationItemId } from "@openbot/contracts/conversation-narration";
+import { isStudioProject } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentEvent,
@@ -361,6 +362,7 @@ export interface TurnHooks {
   listAgents(): AgentSummary[];
   redactMcp(text: string): string;
   modelTextMask(): ModelTextMask;
+  finishGame(agent: AgentSummary, messageId: string | undefined): Effect.Effect<void>;
   checkFinish?(agentId: string, input: FinishCheckInput): Effect.Effect<FinishCheckResult | null>;
   requestTimezone?(deliveryId: string): { timezone: string; userTimezone: boolean };
   awaitsChannelResult(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
@@ -3481,6 +3483,7 @@ export class TurnLifecycle {
       const association = this.#turnAssociations.get(turnId);
       if (association) yield* Deferred.await(association).pipe(Effect.catch(() => Effect.void));
       const memoryChanges = this.#memories.finishTurn(turnId, status).get(agentId) ?? [];
+      yield* this.#store.studioHistory.finishTurn(agentId, turnId);
       const workspace = this.#store.get(agentId)?.workspacePath;
       const instructionsChange = yield* this.#instructions.finishTurn(agentId, turnId, workspace);
       const transientRoutine = this.#conversation.isRoutineSession(threadId);
@@ -3678,7 +3681,8 @@ export class TurnLifecycle {
         };
       });
       const subagents = snapshot.messages.find((message) => message.id === `${turnId}:subagents`);
-      const ownChat = !transientRoutine && snapshot.threadId === this.#store.get(agentId)?.threadId;
+      const turnAgent = this.#store.get(agentId);
+      const ownChat = !transientRoutine && snapshot.threadId === turnAgent?.threadId;
       const working = new Set(
         ownChat || (taskTurn && routineRun)
           ? this.#workingCodexChildren(turnId).map(({ threadId: child }) => child)
@@ -4282,6 +4286,11 @@ export class TurnLifecycle {
         deliveries.every(({ delivery }) => delivery.sender.kind === "user") &&
         deliveries.some(({ delivery }) => !this.#mailbox.isReminderDelivery(delivery.id)) &&
         !this.#hooks.inMessagingLane(agentId, publicThreadId);
+      if (directChat && ownChat && settles && turnAgent && isStudioProject(turnAgent)) {
+        yield* this.#hooks
+          .finishGame(turnAgent, deliveries.at(-1)?.delivery.id)
+          .pipe(Effect.forkIn(this.#scope, { startImmediately: true }));
+      }
       if (directChat) {
         const ids = new Set(deliveries.map(({ delivery }) => delivery.id));
         this.#hooks.followUpMessages(

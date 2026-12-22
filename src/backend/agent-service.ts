@@ -13,6 +13,7 @@ import { sortConversationMessages } from "@openbot/contracts/conversation-order"
 import { CREDIT_MEDIA_PREFERRED_MODELS } from "@openbot/contracts/credit-media";
 import { developmentStartingModel } from "@openbot/contracts/development-defaults";
 import type { FeedbackFacts } from "@openbot/contracts/feedback";
+import { isStudioProject, type StudioHistoryInput } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentAccessLevel,
@@ -293,6 +294,8 @@ import {
   FinishCheckResult,
   finishCheckPrompt,
 } from "./agent/finish-check";
+import { type GameBuildHost, gameProject } from "./agent/game-build";
+import type { GamePlaytestHost } from "./agent/game-playtest";
 import { type GeminiLiveFetch, GeminiLiveVoice } from "./agent/gemini-live-voice";
 import { type AgentHostedSites, HostedSiteCoordinator } from "./agent/hosted-site-coordinator";
 import { ImageGenRuntime } from "./agent/image-gen-runtime";
@@ -601,6 +604,8 @@ export interface AgentServiceOptions {
   prepareAgentWorkspace?: (agent: AgentSummary) => Effect.Effect<void, AgentLifecycleFailed>;
   hostedSites?: AgentHostedSites | null;
   visualPreview?: ChatVisualPreviewHost | null;
+  gamePlaytest?: GamePlaytestHost;
+  gameBuild?: GameBuildHost | undefined;
   remoteChatContent?: (() => boolean) | undefined;
   setCommitCoAuthor?: SetCommitCoAuthor | undefined;
   clearPictureBackground?: ((bytes: Uint8Array) => Uint8Array | null) | undefined;
@@ -692,6 +697,7 @@ export interface AgentServiceOptions {
   creditMedia?: CreditMediaGateway | null;
 }
 
+const GAME_BUILD_LIMIT = "4 minutes";
 const USER_SEND_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const LIVE_VOICE_RELAYED_LIMIT = 50;
 const FROM_CHROME_LIMIT = 200;
@@ -817,6 +823,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #conversationSearch: ConversationSearchHandle;
   readonly #hiddenModels: AgentServiceOptions["hiddenModels"];
   readonly #sendsVoiceAudio: AgentServiceOptions["sendsVoiceAudio"];
+  readonly #gameBuild: AgentServiceOptions["gameBuild"];
   readonly #clearPictureBackground: AgentServiceOptions["clearPictureBackground"];
   readonly #providers: ProviderRuntime;
   readonly #providerUseChanges = Semaphore.makeUnsafe(1);
@@ -936,6 +943,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#conversationSearch = options.conversationSearch ?? mainThreadConversationSearch(options.store.database);
     this.#hiddenModels = options.hiddenModels;
     this.#sendsVoiceAudio = options.sendsVoiceAudio;
+    this.#gameBuild = options.gameBuild;
     this.#clearPictureBackground = options.clearPictureBackground;
     const {
       store,
@@ -1929,6 +1937,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         near: options.nearWallet?.ready() ?? false,
       }),
       serverHost: hostMemory !== null,
+      godotGames: !!options.gameBuild,
       ...(options.hostedStorageGb ? { hostedStorageGb: options.hostedStorageGb } : {}),
       ...(options.agentCursorDrawn ? { agentCursorDrawn: true } : {}),
       ...(options.computerUseOnWayland ? { computerUseOnWayland: true } : {}),
@@ -2412,6 +2421,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hooks: {
         apiReference: options.apiReference ?? automaticApiReference,
         emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
+        prepareGame: (agent) => {
+          if (options.gameBuild) Effect.runFork(options.gameBuild.prepare(gameProject(agent)));
+        },
         redactMcp: (text) => this.#mcp.redact(text),
         tagReferences: (agentId, threadId) => this.#tagReferences(agentId, threadId),
         hasMeetingTranscript: (threadId) => this.#meet?.hasTranscript(threadId) ?? false,
@@ -2593,6 +2605,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         dropRefusedSession: (agentId, externalThreadId, failedTurnImages) =>
           this.#threads.dropRefusedProviderSession(agentId, externalThreadId, failedTurnImages),
         listAgents: () => this.listAgents(),
+        finishGame: (agent, messageId) => this.#finishGame(agent, messageId),
         redactMcp: (text) => this.#mcp.redact(text),
         modelTextMask: () => this.#mcp.modelTextMask(),
         ...(options.finishCheck === true
@@ -2761,6 +2774,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.chosenTimezone === undefined ? {} : { chosenTimezone: options.chosenTimezone }),
       ...(approvalAutomation === undefined ? {} : { approvalAutomation }),
       ...(options.visualPreview === undefined ? {} : { visualPreview: options.visualPreview }),
+      gamePlaytest: options.gamePlaytest,
+      gameBuild: options.gameBuild,
       ...(options.remoteChatContent === undefined ? {} : { remoteChatContent: options.remoteChatContent }),
       ...(options.setCommitCoAuthor === undefined ? {} : { setCommitCoAuthor: options.setCommitCoAuthor }),
       ...(options.screenCapture === undefined ? {} : { screenCapture: options.screenCapture }),
@@ -4543,7 +4558,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "create agent", cause: failure.cause })),
           );
         yield* this.#sendUserMessage(
-          { agentId: agent.id, text: initialMessage, attachmentDraftIds: [] },
+          { agentId: agent.id, text: initialMessage, attachmentDraftIds: input.attachmentDraftIds ?? [] },
           sender,
           undefined,
           idempotencyKey,
@@ -5789,6 +5804,48 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return (
       this.#providers.accountReady(choice.provider, choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) &&
       this.#agentModels(choice).some((model) => model.provider === choice.provider && model.id === choice.model)
+    );
+  }
+
+  studioHistory(input: StudioHistoryInput, access = { canRestore: true }) {
+    const { agentId } = input;
+    return this.#store.studioHistory.history(input, {
+      ...access,
+      busy: () => this.#studioBusy(agentId),
+    });
+  }
+
+  readonly finishStudioGame = Effect.fn("AgentService.finishStudioGame")(function* (
+    this: AgentService,
+    agentId: string,
+  ) {
+    const agent = this.#store.get(agentId);
+    if (agent && isStudioProject(agent) && !this.#studioBusy(agentId)) yield* this.#finishGame(agent);
+  }).bind(this);
+
+  readonly #finishGame = Effect.fn("AgentService.finishGame")(function* (
+    this: AgentService,
+    agent: AgentSummary,
+    messageId?: string,
+  ) {
+    const host = this.#gameBuild;
+    const project = gameProject(agent);
+    if (host && !host.ready(project)) {
+      yield* host.prepare(project);
+      if (this.#studioBusy(agent.id)) return;
+    }
+    const build = host?.ready(project)
+      ? host.build(project).pipe(Effect.timeout(GAME_BUILD_LIMIT), Effect.ignore)
+      : Effect.void;
+    yield* this.#store.studioHistory.save(agent.id, "after", messageId, build);
+  });
+
+  #studioBusy(agentId: string): boolean {
+    return (
+      this.#stopping ||
+      this.#removal.deleting().has(agentId) ||
+      this.#runtimeHandoverBusy(agentId) ||
+      this.#attention.hasAttentionFor(agentId)
     );
   }
 

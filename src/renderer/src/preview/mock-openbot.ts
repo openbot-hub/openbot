@@ -1,6 +1,7 @@
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES, essentialMemoryBytes } from "@openbot/contracts/agent-memory-context";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import { feedbackSentIssue, feedbackWithdrawnItemType } from "@openbot/contracts/feedback";
+import { IDLE_GAME_ENGINE } from "@openbot/contracts/game-studio";
 import {
   GOOGLE_APPS_CALLS_PER_CREDIT,
   GOOGLE_APPS_DEFAULT_LIMIT,
@@ -1549,6 +1550,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   );
   const billingPlans = previewBillingServers();
 
+  const draftFiles = new Map<string, AttachmentSummary>();
   async function createMockAgent(input: CreateAgentInput, welcome: boolean): Promise<ClientAgentSummary> {
     const agent = createAgentSummary({
       name: input.name,
@@ -1565,7 +1567,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     queues.set(agent.id, emptyQueue(agent.id));
     emitAgentEvent({ type: "agents-changed", agents });
     try {
-      await api.agent.sendMessage({ agentId: agent.id, text: input.initialMessage, attachmentDraftIds: [] });
+      await api.agent.sendMessage({
+        agentId: agent.id,
+        text: input.initialMessage,
+        attachmentDraftIds: input.attachmentDraftIds ?? [],
+      });
       if (welcome)
         updateSnapshot(agent.id, (snapshot) => {
           snapshot.messages = snapshot.messages.map((message) =>
@@ -1744,6 +1750,19 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       listDisplays: async () => [{ id: 1, label: "Built-in Retina Display", primary: true, internal: true }],
       drag: async () => undefined,
       onMoved: () => () => undefined,
+    },
+    gameStudio: {
+      history: async () => ({ kind: "versions", items: [], canRestore: true, busy: false, older: false }),
+      engine: async () => IDLE_GAME_ENGINE,
+      build: async () => undefined,
+      saveApp: async () => ({ kind: "saved", name: "My game.app" }),
+      onEngineStatus: () => () => {},
+      openWindow: async () => undefined,
+      closeWindow: async () => undefined,
+      listWindows: async () => [],
+      onWindowTargets: () => () => {},
+      toggleFullScreen: async () => undefined,
+      onFullScreen: () => () => {},
     },
     dynamicIsland: {
       getPreference: async () => clone(dynamicIslandPreference),
@@ -3235,7 +3254,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         if (!isAgentSummary(updated)) throw new Error("Mock profile agent has an unknown provider.");
         return { agent: { ...updated, avatarUrl: null }, layout };
       },
-      createAgent: (input) => createMockAgent(input, true),
+      createAgent: (input) => createMockAgent(input, !input.firstRequest),
       duplicateAgent: async (agentId) => {
         const source = agents.find((agent) => agent.id === agentId);
         if (!source) throw new Error("Agent not found");
@@ -3765,7 +3784,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         data.map<AttachmentSummary>(({ bytes, mimeType, name }) => {
           const image = mimeType.startsWith("image/");
           const blob = new Blob([new Uint8Array(bytes)], { type: mimeType });
-          return {
+          const file: AttachmentSummary = {
             name,
             mimeType,
             id: crypto.randomUUID(),
@@ -3774,6 +3793,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
             previewKind: image ? "image" : "none",
             previewUrl: URL.createObjectURL(blob),
           };
+          draftFiles.set(file.id, file);
+          return file;
         }),
       onAttachmentImport: (listener) => {
         attachmentListeners.add(listener);
@@ -3823,6 +3844,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         const deliveryId = `mock-delivery-${messageCounter++}`;
         const turnId = `mock-turn-${messageCounter++}`;
         const createdAt = new Date().toISOString();
+        const attachments = (input.attachmentDraftIds ?? []).flatMap((id) => draftFiles.get(id) ?? []);
         const userMessage: ConversationMessage = {
           id: deliveryId,
           turnId,
@@ -3832,6 +3854,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           createdAt,
           status: "completed",
           replyToMessageId: input.replyToMessageId ?? null,
+          ...(attachments.length ? { attachments } : {}),
         };
         const delivery: QueueDelivery = {
           id: deliveryId,
@@ -3839,7 +3862,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           recipientAgentId: input.agentId,
           sender: { kind: "user" },
           text: input.text,
-          attachments: [],
+          attachments,
           replyToMessageId: input.replyToMessageId ?? null,
           status: "running",
           position: null,

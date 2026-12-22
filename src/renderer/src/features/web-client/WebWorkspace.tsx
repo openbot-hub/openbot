@@ -304,6 +304,10 @@ import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { dashboardModelPicker } from "../dashboard/dashboard-model-picker";
 import { createFollowUps } from "../follow-ups/FollowUps";
+import { supportsGameStudio } from "../game-studio/game-studio-access";
+import { createGameStudioDraft } from "../game-studio/game-studio-draft";
+import { studioLimit } from "../game-studio/studio-project-port";
+import { webStudioProjectPort } from "./web-studio-project";
 import "katex/contrib/copy-tex";
 import "../../selection-copy";
 import type { CreationPreference } from "@openbot/ui/features/agents/agent-creation-model";
@@ -317,6 +321,7 @@ import {
   CrmScreen,
   DashboardScreen,
   EmailScreen,
+  GameStudioScreen,
   ScheduleView,
   ServerLibrary,
   ServerOnboarding,
@@ -569,7 +574,16 @@ async function reportedFailure(send: () => Promise<unknown>, options: PromptAnsw
   }
 }
 
-type HostPageView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "email" | "dashboard";
+type HostPageView =
+  | "usage"
+  | "schedule"
+  | "tasks"
+  | "workflows"
+  | "library"
+  | "game-studio"
+  | "crm"
+  | "email"
+  | "dashboard";
 
 type WebWorkspaceProps = {
   accountId: string;
@@ -1008,7 +1022,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   function preloadUsage(serverId: string | undefined) {
     void AgentUsagePanel.preload();
-    if (serverId) prefetchUsageReport(usageCalls, serverId);
+    if (serverId && workspace.runtime.admin) prefetchUsageReport(usageCalls, serverId);
   }
   createEffect(
     () => readyUsageServerId(),
@@ -1026,7 +1040,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       chatHistory.userOpens({ hostId, kind: "agent", id: agentId });
       await workspace.connect(host);
     }
-    if (workspace.state.host?.hostId === hostId && workspace.state.agents.some((agent) => agent.id === agentId)) {
+    if (workspace.state.host?.hostId !== hostId || openStudioProject(agentId)) return;
+    if (workspace.state.agents.some((agent) => agent.id === agentId)) {
       if (taskId !== undefined) agentThreads()?.tabs.open(agentId, taskId ?? MAIN_THREAD_ID);
       await select(agentId);
     }
@@ -1701,6 +1716,31 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return (button) => {
       const id = server()?.id;
       if (id) void openHostPage(id, "email", button);
+    };
+  }
+  const gameStudioHost = createMemo(() => workspace.state.host?.hostId);
+  const gameStudioDraft = createMemo(() => createGameStudioDraft(gameStudioHost(), props.accountId));
+  const gameStudioAllowed = () => supportsGameStudio(workspace.state.capabilities);
+  createEffect(
+    () => page() === "game-studio" && workspace.state.status === "online" && !gameStudioAllowed(),
+    (unsupported) => {
+      if (unsupported) setHostPage(null);
+    },
+  );
+  function openStudioProject(id: string): boolean {
+    if (!workspace.state.studioProjects.some((project) => project.id === id)) return false;
+    const hostId = gameStudioHost();
+    if (hostId && gameStudioAllowed()) {
+      gameStudioDraft().selectProject(id);
+      void openHostPage(hostId, "game-studio", null);
+    }
+    return true;
+  }
+  function gameStudioRailAction(): ((button: HTMLElement) => void) | undefined {
+    if (!gameStudioAllowed()) return undefined;
+    return (button) => {
+      const id = server()?.id;
+      if (id) void openHostPage(id, "game-studio", button);
     };
   }
   const dashboardAllowed = () => workspace.state.capabilities.includes(DASHBOARD_CAPABILITY);
@@ -2662,11 +2702,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const errorBanners = createTurnErrorBanners();
   const isMainThread = (agentId: string, threadId: string) =>
     workspace.state.agents.some((agent) => agent.id === agentId && agent.threadId === threadId);
+  const ownsSuggestion = (agentId: string, threadId: string) =>
+    isMainThread(agentId, threadId) ||
+    workspace.state.studioProjects.some((project) => project.id === agentId && project.threadId === threadId);
   const trackPromptSuggestion = createPromptSuggestionTracker(controller);
   onCleanup(
     workspace.onHostEvent((event) => {
       const serverId = server()?.id;
-      if (serverId) trackPromptSuggestion(event, serverId, isMainThread);
+      if (serverId) trackPromptSuggestion(event, serverId, ownsSuggestion);
       if (event.type === "turn-started") {
         if (serverId && isMainThread(event.agentId, event.threadId))
           errorBanners.noteTurnStarted(composerDraftKey({ agentId: event.agentId, serverId }));
@@ -2803,7 +2846,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       },
     ];
   });
-  const openProviderSettings = (trigger: HTMLElement) => {
+  const openProviderSettings = (trigger: HTMLElement | null) => {
     const current = server();
     if (current) void openServerSettings(current.id, trigger, "providers");
   };
@@ -3391,6 +3434,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     },
   );
   function select(id: string) {
+    if (openStudioProject(id)) return Promise.resolve();
     userOpensChat("agent", id);
     return openAgentChat(id);
   }
@@ -3777,6 +3821,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               onProviders={providersRailAction()}
               onCrm={crmRailAction()}
               onCrmConnectors={crmConnectorsAction()}
+              onGameStudio={gameStudioRailAction()}
               onEmail={emailRailAction()}
               onDashboard={dashboardRailAction()}
               onUsage={(button) => {
@@ -3891,6 +3936,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     page() === "schedule" ||
                     page() === "workflows" ||
                     page() === "library" ||
+                    page() === "game-studio" ||
                     page() === "crm" ||
                     page() === "email" ||
                     page() === "dashboard"
@@ -4107,6 +4153,38 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 pagesEnabled={dashboardPagesAllowed()}
                                 onOpenAgentChat={openDashboardAgentChat}
                                 modelPicker={dashboardModelChoice}
+                              />
+                            </Loading>
+                          )}
+                        </Show>
+                      </Match>
+                      <Match when={page() === "game-studio"}>
+                        <Show when={target().id} keyed>
+                          {(serverId) => (
+                            <Loading>
+                              <GameStudioScreen
+                                draft={gameStudioDraft()}
+                                ready={createSupported() && gameStudioAllowed() && server()?.id === serverId}
+                                models={models()}
+                                status={providerAdmin.status()}
+                                preference={serverSetupChoice()}
+                                customProviders={providerSettings()?.customProviders}
+                                agentNames={workspace.profiles().map((agent) => agent.name)}
+                                runtime={runtime}
+                                create={(input) => workspace.runtime.createAgent(input)}
+                                projects={workspace.state.studioProjects}
+                                port={webStudioProjectPort(
+                                  workspace,
+                                  mediaApproval,
+                                  (agentId) => controller.promptSuggestions[composerDraftKey({ agentId, serverId })],
+                                  (id) =>
+                                    studioLimit(hostUsageLimits()?.usageLimits() ?? {}, id, () =>
+                                      usageLimitAskFor(workspace.state.studioProjects.find((agent) => agent.id === id)),
+                                    ),
+                                )}
+                                onConnect={providerSettings() ? () => openProviderSettings(null) : undefined}
+                                server={server()}
+                                onCreated={workspace.rememberStudioProject}
                               />
                             </Loading>
                           )}

@@ -405,6 +405,12 @@ import {
   decodeEmailTemplateResult,
   decodeEmailThread,
 } from "./email-decoding";
+import {
+  decodeGameEngineStatus,
+  decodeGameFullScreen,
+  decodeSaveGameApp,
+  decodeStudioHistory,
+} from "./game-studio-decoding";
 import { decodeHostReleaseStatusFromMain } from "./host-release-decoding";
 import { decodeMacAutomationResults } from "./mac-automation-decoding";
 import {
@@ -1051,6 +1057,19 @@ const openbotApi: OpenBotDesktopApi = {
     listDisplays: decodeAgentDockDisplays,
     drag: decodeVoid,
     moved: decodeAgentDockOffset,
+  }),
+  gameStudio: bridgeGroup(IPC_ENDPOINTS.gameStudio, {
+    history: decodeStudioHistory,
+    engine: decodeGameEngineStatus,
+    build: decodeVoid,
+    saveApp: decodeSaveGameApp,
+    engineStatus: decodeGameEngineStatus,
+    openWindow: decodeVoid,
+    closeWindow: decodeVoid,
+    listWindows: decodeChatWindowTargets,
+    windowTargets: decodeChatWindowTargets,
+    toggleFullScreen: decodeVoid,
+    fullScreen: decodeGameFullScreen,
   }),
   dynamicIsland: bridgeGroup(IPC_ENDPOINTS.dynamicIsland, {
     getPreference: decodeDynamicIslandPreference,

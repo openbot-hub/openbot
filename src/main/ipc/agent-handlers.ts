@@ -85,6 +85,7 @@ import {
   AGENT_FAST_MODE_CAPABILITY,
   AGENT_FAST_MODE_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
+import { AGENT_FIRST_REQUEST_CAPABILITY } from "@openbot/contracts/team-protocol/agent-first-request-v1";
 import { AGENT_HIDDEN_CAPABILITY, AGENT_HIDDEN_ROUTES } from "@openbot/contracts/team-protocol/agent-hidden-v1";
 import { AGENT_MEET_MODEL_CAPABILITY, MEET_MODEL_ROUTE } from "@openbot/contracts/team-protocol/agent-meet-model-v1";
 import {
@@ -1211,9 +1212,11 @@ export function agentIpcHandlers({
           ),
       }),
       createAgent: scopedHandler(parseCreateAgent, {
-        local: (parsed) =>
-          runCauseEffect(service.createAgent(parsed, undefined, undefined, host.conversationSender(), true)),
+        local: ({ firstRequest, ...input }) =>
+          runCauseEffect(service.createAgent(input, undefined, undefined, host.conversationSender(), !firstRequest)),
         remote: async (parsed, serverId) => {
+          if (parsed.firstRequest && !remoteServers.supportsCapability(serverId, AGENT_FIRST_REQUEST_CAPABILITY))
+            throw new Error(sourceText("error.team.agentInstallUnsupported"));
           const { avatarColor, providerAccountId, ...input } = parsed;
           const operation = remoteServers.supportsCapability(serverId, AGENT_CREATE_OPERATION_CAPABILITY)
             ? createOperationId([serverId, input])

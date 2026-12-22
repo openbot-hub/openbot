@@ -227,6 +227,7 @@ export function serverSupportsCapability(
       capability === "owner-transfer-v1" ||
       capability === "provider-detection-v1" ||
       capability === "workspace-directory-v1" ||
+      capability === "studio-history-v1" ||
       capability === "agent-voices-v1" ||
       capability === "host-update-early-access-v1" ||
       capability === "dashboard-v1" ||

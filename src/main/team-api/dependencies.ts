@@ -243,6 +243,7 @@ type TeamApiAgentMethods = Pick<
 >;
 
 export type TeamApiAgents = TeamApiAgentMethods & {
+  studioHistory?: AgentService["studioHistory"];
   followUps?: Pick<
     AgentService["followUps"],
     "status" | "serverStatus" | "list" | "change" | "assistance" | "subscribe" | "reconcile" | "forget"

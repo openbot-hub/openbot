@@ -1,0 +1,176 @@
+import type { CreateAgentInput } from "@openbot/contracts/ipc";
+import type { CreationModelChoice } from "@openbot/ui/features/agents/agent-creation-model";
+import type { StudioChatSize } from "@openbot/ui/features/game-studio/StudioProjectView";
+import { createEffect, createStore } from "solid-js";
+import { createStudioFiles } from "./studio-files";
+import { readStudioTabs, type StudioTabs, studioTabsKey, writeStudioTabs } from "./studio-tabs-storage";
+
+export function sameFiles(first: readonly string[] = [], second: readonly string[] = []) {
+  return first.length === second.length && first.every((id, index) => id === second[index]);
+}
+
+export function createGameStudioDraft(serverId: string | undefined, accountId: string | undefined) {
+  const key = studioTabsKey(serverId, accountId);
+  const files = createStudioFiles(serverId);
+  const [state, setState] = createStore<
+    StudioTabs & {
+      drafts: Record<string, string>;
+      hiddenPreviews: Record<string, boolean>;
+      chatSizes: Record<string, StudioChatSize>;
+      typed: string;
+      starter: string;
+      model: CreationModelChoice | undefined;
+      sending: boolean;
+    }
+  >({
+    ...readStudioTabs(key),
+    drafts: {},
+    hiddenPreviews: {},
+    chatSizes: {},
+    typed: "",
+    starter: "",
+    model: undefined,
+    sending: false,
+  });
+  if (key) {
+    createEffect(
+      () => ({ tabs: [...state.tabs], projectId: state.projectId }),
+      ({ tabs, projectId }) => {
+        writeStudioTabs(key, tabs, projectId);
+      },
+      { defer: true },
+    );
+  }
+  const hasIdea = () => !!state.typed || state.sending || files.held(null);
+  function selectProject(id: string | null) {
+    const keepsIdea = hasIdea();
+    setState((draft) => {
+      if (!draft.tabs.length && id && keepsIdea) draft.tabs.push(null);
+      if (!draft.tabs.includes(id)) draft.tabs.push(id);
+      draft.projectId = id;
+    });
+  }
+  function openGame(id: string) {
+    selectProject(id);
+    if (!hasIdea()) closeTabs([null]);
+  }
+  function closeTabs(ids: readonly (string | null)[]) {
+    setState((draft) => {
+      const closing = new Set(ids);
+      const active = draft.tabs.indexOf(draft.projectId);
+      const remaining = draft.tabs.filter((id) => !closing.has(id));
+      if (closing.has(draft.projectId)) {
+        const before = draft.tabs.slice(0, active).filter((id) => !closing.has(id)).length;
+        draft.projectId = remaining[Math.min(before, remaining.length - 1)] ?? null;
+      }
+      draft.tabs = remaining.some((id) => id !== null) ? remaining : [];
+    });
+  }
+  function moveTab(id: string | null, target: string | null) {
+    setState((draft) => {
+      const from = draft.tabs.indexOf(id);
+      const to = draft.tabs.indexOf(target);
+      if (from < 0 || to < 0 || from === to) return;
+      draft.tabs.splice(from, 1);
+      draft.tabs.splice(to, 0, id);
+    });
+  }
+  function forgetProject(id: string) {
+    closeTabs([id]);
+    setState((draft) => {
+      delete draft.drafts[id];
+      delete draft.hiddenPreviews[id];
+      delete draft.chatSizes[id];
+    });
+  }
+  const previewOpen = (id = state.projectId) => !id || !state.hiddenPreviews[id];
+  function togglePreview() {
+    setState((draft) => {
+      const id = draft.projectId;
+      if (!id) return;
+      if (draft.hiddenPreviews[id]) delete draft.hiddenPreviews[id];
+      else draft.hiddenPreviews[id] = true;
+    });
+  }
+  function resizeChat(id: string, dimension: keyof StudioChatSize, pixels: number | undefined) {
+    setState((draft) => {
+      if (draft.chatSizes[id]?.[dimension] === pixels) return;
+      const next = { ...draft.chatSizes[id] };
+      if (pixels === undefined) delete next[dimension];
+      else next[dimension] = pixels;
+      draft.chatSizes[id] = next;
+    });
+  }
+  function changeProjectDraft(id: string, value: string) {
+    setState((draft) => {
+      if (value) draft.drafts[id] = value;
+      else delete draft.drafts[id];
+    });
+  }
+  let request: CreateAgentInput | undefined;
+  const idea = () => state.starter || state.typed;
+  function selectModel(model: CreationModelChoice) {
+    setState((draft) => {
+      draft.model = model;
+    });
+  }
+  function change(text: string) {
+    setState((draft) => {
+      draft.typed = text;
+    });
+  }
+  function begin(input: CreateAgentInput, fromStarter: boolean) {
+    setState((draft) => {
+      draft.starter = fromStarter ? (input.initialMessage ?? "") : "";
+      draft.sending = true;
+    });
+    if (
+      request?.initialMessage === input.initialMessage &&
+      request.provider === input.provider &&
+      request.model === input.model &&
+      request.reasoningEffort === input.reasoningEffort &&
+      sameFiles(request.attachmentDraftIds, input.attachmentDraftIds)
+    )
+      return request;
+    request = input;
+    return request;
+  }
+  function finish(createdId: string | undefined) {
+    if (createdId) {
+      files.clear(null, request?.attachmentDraftIds ?? []);
+      request = undefined;
+    }
+    setState((draft) => {
+      if (createdId) {
+        const index = draft.tabs.indexOf(null);
+        if (index >= 0) draft.tabs.splice(index, 1);
+        if (!draft.tabs.includes(createdId)) draft.tabs.splice(index < 0 ? draft.tabs.length : index, 0, createdId);
+        if (draft.projectId === null) draft.projectId = createdId;
+        if (!draft.starter) draft.typed = "";
+      }
+      draft.starter = "";
+      draft.sending = false;
+    });
+  }
+  return {
+    serverId,
+    state,
+    files,
+    idea,
+    change,
+    selectModel,
+    begin,
+    finish,
+    selectProject,
+    openGame,
+    closeTabs,
+    forgetProject,
+    moveTab,
+    previewOpen,
+    togglePreview,
+    resizeChat,
+    changeProjectDraft,
+  };
+}
+
+export type GameStudioDraft = ReturnType<typeof createGameStudioDraft>;

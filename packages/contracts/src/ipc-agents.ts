@@ -346,6 +346,8 @@ export interface CreateAgentInput {
   avatarHue: AvatarHue | null;
   avatarColor?: AvatarColor | null;
   initialMessage: string;
+  firstRequest?: true;
+  attachmentDraftIds?: string[];
   provider?: AgentProviderId;
   model?: AgentModelId;
   reasoningEffort?: AgentReasoningEffort;

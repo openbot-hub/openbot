@@ -32,6 +32,7 @@ import type {
   ExtensionSignInRequests,
 } from "./extension-sign-in";
 import type { FollowUpPreferences } from "./follow-up-preferences";
+import type { GameEngineStatus, SaveGameAppResult, StudioHistoryInput, StudioHistoryResult } from "./game-studio";
 import type { GoogleAppsLimitUpdate, GoogleAppsUsage } from "./google-apps-usage";
 import type {
   CreateHostedServerInput,
@@ -1130,6 +1131,19 @@ export const IPC_ENDPOINTS = {
     askGeminiLive: request<GeminiLiveAsk, void>()("voice:ask-gemini-live"),
     stopGeminiLive: request<GeminiLiveStop, void>()("voice:stop-gemini-live"),
     geminiLiveEvent: event<GeminiLiveEvent>()("voice:gemini-live-event"),
+  },
+  gameStudio: {
+    history: scopedRequest<StudioHistoryInput, StudioHistoryResult>()("game-studio:history"),
+    engine: request<undefined, GameEngineStatus>()("game-studio:engine"),
+    build: request<{ agentId: string }, void>()("game-studio:build"),
+    saveApp: request<{ agentId: string }, SaveGameAppResult>()("game-studio:save-app"),
+    engineStatus: event<GameEngineStatus>()("game-studio:engine-status"),
+    openWindow: request<ChatWindowTarget, void>()("game-studio:open-window"),
+    closeWindow: request<ChatWindowTarget, void>()("game-studio:close-window"),
+    listWindows: request<undefined, ChatWindowTarget[]>()("game-studio:list-windows"),
+    windowTargets: event<ChatWindowTarget[]>()("game-studio:window-targets"),
+    toggleFullScreen: request<undefined, void>()("game-studio:toggle-full-screen"),
+    fullScreen: event<boolean>()("game-studio:full-screen"),
   },
   dynamicIsland: {
     getPreference: request<undefined, DynamicIslandPreference>()("dynamic-island:get-preference"),
@@ -2581,6 +2595,7 @@ export const IPC_GROUP_PATHS = {
   providers: "",
   providerRuntimes: "providerRuntimes",
   voice: "voice",
+  gameStudio: "gameStudio",
   dynamicIsland: "dynamicIsland",
   browserDock: "browserDock",
   selectionSpeech: "selectionSpeech",

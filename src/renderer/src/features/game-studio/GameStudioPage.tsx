@@ -1,0 +1,92 @@
+import { Show } from "solid-js";
+import { useProviders } from "../../providers";
+import { useTurns } from "../../turns";
+import { attentionKey } from "../agents/agent-runtime-snapshot";
+import { useAgents } from "../agents/agents-context";
+import { agentsPort } from "../agents/agents-port";
+import { useConversationController } from "../conversation/conversation-controller-context";
+import { composerDraftKey } from "../conversation/conversation-keys";
+import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
+import { useServerUsageLimitAsk } from "../conversation/server-usage-limit-ask";
+import { useSetup } from "../onboarding/onboarding-context";
+import { useServerSettings } from "../servers/server-settings";
+import { useServers } from "../servers/servers-context";
+import { useUsage } from "../usage/usage-context";
+import { createGameWindowPort, desktopEngine, desktopStudioConversation } from "./desktop-studio-port";
+import { GameStudioScreen } from "./GameStudioScreen";
+import { serverHasGameStudio } from "./game-studio-access";
+import { localGameStudio } from "./game-studio-port";
+import { type StudioProjectPort, studioLimit } from "./studio-project-port";
+
+export function GameStudioPage(props: { serverId: string }) {
+  const agents = useAgents();
+  const turns = useTurns();
+  const media = useDesktopMediaApproval();
+  const { activeServer } = useServers();
+  const { setupState } = useSetup();
+  const { activeCustomProviders } = useProviders();
+  const { gameStudioDraft } = useUsage();
+  const { openServerSettings } = useServerSettings();
+  const { promptSuggestions } = useConversationController();
+  const limitAsk = useServerUsageLimitAsk();
+  const port: StudioProjectPort = {
+    ...desktopStudioConversation(() => props.serverId),
+    engine: desktopEngine,
+    gameWindow: createGameWindowPort(() => props.serverId),
+    get saveApp() {
+      return activeServer()?.kind === "local" ? (agentId: string) => localGameStudio().saveApp({ agentId }) : undefined;
+    },
+    get build() {
+      return activeServer()?.kind === "local" ? (agentId: string) => localGameStudio().build({ agentId }) : undefined;
+    },
+    limit: (id) =>
+      studioLimit(turns.usageLimits(), id, () => limitAsk(agents.studioProjects().find((agent) => agent.id === id))),
+    history: (input) => localGameStudio().history(input, props.serverId),
+    changeModel: (id, choice) => agents.updateAgent(id, choice),
+    rename: (id, name) => agents.updateAgent(id, { name }),
+    async remove(id) {
+      await agentsPort().agent.deleteAgent(id, props.serverId);
+      agents.forgetStudioProject(id);
+    },
+    approval: turns.approvalOfThread,
+    approve: (request, decision) => turns.respondToApprovalRequest(request.agentId, request.requestId, decision),
+    prompt: (id, threadId) => {
+      const prompt = turns.pendingPrompts()[attentionKey(id, threadId)];
+      return prompt?.type === "prompt" ? prompt : undefined;
+    },
+    answer: (prompt, answers) => turns.answerPromptRequest(prompt.agentId, prompt.threadId, prompt.requestId, answers),
+    suggestion: (agentId) => promptSuggestions[composerDraftKey({ agentId, serverId: props.serverId })],
+    media,
+  };
+  const ready = () => {
+    const server = activeServer();
+    return (
+      server?.id === props.serverId &&
+      agents.agentListSettled() &&
+      serverHasGameStudio(server) &&
+      (server.kind === "local" || server.state === "online")
+    );
+  };
+  return (
+    <Show when={gameStudioDraft()} keyed>
+      {(draft) => (
+        <GameStudioScreen
+          draft={draft}
+          ready={ready()}
+          models={agents.modelOptions()}
+          status={agents.agentStatus()}
+          preference={agents.serverSetupChoice() ?? setupState()}
+          development={agents.developmentCreation()}
+          customProviders={activeCustomProviders()}
+          agentNames={agents.agentList().map((agent) => agent.name)}
+          create={(input) => agentsPort().agent.createAgent(input, props.serverId)}
+          projects={agents.studioProjects()}
+          server={activeServer()}
+          port={port}
+          onCreated={agents.rememberStudioProject}
+          onConnect={() => openServerSettings(props.serverId, null, "providers")}
+        />
+      )}
+    </Show>
+  );
+}

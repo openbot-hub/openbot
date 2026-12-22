@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isStudioProject } from "@openbot/contracts/game-studio";
 import {
   AGENT_EXCHANGE_ITEM_TYPE,
   AGENT_PROVIDERS,
@@ -132,6 +133,7 @@ export interface DrainHooks {
   isStopping(): boolean;
   isDeleting(agentId: string): boolean;
   servesModel(model: string, provider: AgentProvider, configRevision: number | null): boolean;
+  prepareGame(agent: AgentSummary): void;
   redactMcp(text: string): string;
   tagReferences(agentId: string, threadId: string | null): TagReferenceSource;
   hasMeetingTranscript(threadId: string): boolean;
@@ -1358,6 +1360,11 @@ export class DrainScheduler {
             )
             .pipe(toDeliveryStartFailed);
         });
+      if (isStudioProject(agent) && inOwnChat(threadId)) {
+        this.#hooks.prepareGame(agent);
+        yield* this.#store.studioHistory.save(agent.id, "before").pipe(Effect.interruptible);
+        if (this.#hooks.isStopping() || this.#mailbox.getDelivery(delivery.id)?.delivery.status !== "starting") return;
+      }
       this.#hooks.turnRestarting(delivery.id);
       const firstStart = yield* Effect.result(startTurn(threadId));
       let response: Effect.Success<ReturnType<typeof startTurn>>;

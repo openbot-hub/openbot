@@ -701,10 +701,15 @@ export function AgentDockChat(props: {
 
 export function AgentDockComposer(props: {
   actions?: JSX.Element;
+  files?: JSX.Element;
+  hasFiles?: boolean;
+  keepActionsDuringVoice?: boolean;
   chatId: string;
   agents: ComposerAgent[];
   draft: string;
   placeholder: string;
+  suggestion?: string | null | undefined;
+  onDismissSuggestion?: (() => void) | undefined;
   focusRequest: number;
   sending: boolean;
   disabled?: boolean;
@@ -739,7 +744,7 @@ export function AgentDockComposer(props: {
         class="voice-button"
         aria-label={label()}
         title={label()}
-        disabled={!recording() && (props.sending || transcribing() || !props.draft.trim())}
+        disabled={!recording() && (props.sending || transcribing() || !(props.draft.trim() || props.hasFiles))}
       >
         <ArrowUp aria-hidden="true" />
       </Button>
@@ -764,16 +769,20 @@ export function AgentDockComposer(props: {
           const files = [...(event.dataTransfer?.files ?? [])];
           if (files.length === 0) return;
           event.preventDefault();
+          if (!props.onDropFiles) return;
           event.stopPropagation();
-          if (!transcribing()) props.onDropFiles?.(files);
+          if (!transcribing()) props.onDropFiles(files);
         }}
       >
+        {props.files}
         <div class="composer-input-label" ref={draftRows.label}>
           <ComposerEditor
             agentId={undefined}
             agents={props.agents}
             value={props.draft}
             placeholder={props.placeholder}
+            suggestion={props.suggestion}
+            onDismissSuggestion={props.onDismissSuggestion}
             ariaLabel={props.placeholder}
             disabled={disabled()}
             sendShortcut={props.sendShortcut}
@@ -786,7 +795,7 @@ export function AgentDockComposer(props: {
           />
         </div>
         <div class="composer-primary-actions">
-          <Show when={voicePhase() === "idle"}>{props.actions}</Show>
+          <Show when={props.keepActionsDuringVoice || voicePhase() === "idle"}>{props.actions}</Show>
           <Show when={props.voice} fallback={sendButton()}>
             {(voice) => (
               <ComposerVoiceControls

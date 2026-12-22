@@ -1,0 +1,261 @@
+import { type GameProblem, GODOT_PROJECT_FILE } from "@openbot/contracts/game-studio";
+import type { WorkspaceDirectoryEntry } from "@openbot/contracts/ipc";
+import type { AgentMessage } from "@openbot/ui/data";
+import {
+  type GamePhase,
+  GamePlayer,
+  type GamePreview,
+  type GameScreenAction,
+} from "@openbot/ui/features/game-studio/GamePlayer";
+import { useText } from "@openbot/ui/text";
+import { createEffect, createMemo, createSignal, onSettled, untrack } from "solid-js";
+import { actionToast } from "../../action-toast";
+import { createScopeGuard } from "../../scope-lifetime";
+import { isChatVisualAppShortcut } from "../conversation/chat-visual-shortcuts";
+import { previewPageOwner, releaseFilePreviewPage } from "../conversation/conversation-port";
+import { type ConversationRuntime, conversationRuntime } from "../conversation/conversation-runtime";
+import { gameSource, previewWebGame } from "./game-studio-port";
+import type { GameWindowPort } from "./studio-project-port";
+
+export function GamePlayPanel(props: {
+  projectId: string;
+  revision: number;
+  previewOpen: boolean;
+  downloading: number | null;
+  building: boolean;
+  problem: GameProblem | undefined;
+  active: boolean;
+  name: string;
+  serverId: string;
+  runtime?: ConversationRuntime | undefined;
+  messages: readonly AgentMessage[];
+  loaded: boolean;
+  working: boolean;
+  started: boolean;
+  gameWindow?: GameWindowPort | undefined;
+  screenAction?: GameScreenAction | undefined;
+  onTesting?: (testing: boolean) => void;
+  onGameFound?: (found: boolean) => void;
+  canSend: boolean;
+  onAsk: (request: string) => void;
+  onBuild: (() => void) | undefined;
+}) {
+  const { t } = useText();
+  const { agentId, serverId, runtime } = untrack(() => ({
+    agentId: props.projectId,
+    serverId: props.serverId,
+    runtime: conversationRuntime(props),
+  }));
+  const mounted = createScopeGuard();
+  const ownPage = previewPageOwner();
+  const [entries, setEntries] = createSignal<WorkspaceDirectoryEntry[]>();
+  const [readFailed, setReadFailed] = createSignal(false);
+  const [reload, setReload] = createSignal(0);
+  const [page, setPage] = createSignal<GamePreview>();
+  const [opening, setOpening] = createSignal(false);
+  const [failure, setFailure] = createSignal<"failed" | "offline">();
+  const source = createMemo(() => gameSource(entries() ?? [], props.messages));
+  const inWindow = createMemo(() => props.gameWindow?.isOpen(agentId) === true);
+  const working = createMemo(() => props.working);
+  const hasProject = createMemo(() => entries()?.some((entry) => entry.name === GODOT_PROJECT_FILE) === true);
+  const preparing = createMemo(() => props.building || (props.downloading !== null && hasProject()));
+  const problem = createMemo(() => (props.working || preparing() || !hasProject() ? undefined : props.problem));
+  const refresh = () => setReload((tick) => tick + 1);
+  const [before, setBefore] = createSignal<string | null>(null);
+  let previewRequest = 0;
+  let loadedRevision = 0;
+
+  createEffect(
+    () => ({ busy: props.working, loaded: props.active && props.loaded, tick: reload(), revision: props.revision }),
+    ({ busy, loaded, revision }) => {
+      if (!loaded) return;
+      if (revision !== loadedRevision) stopWeb();
+      let stale = false;
+      let timer: ReturnType<typeof setTimeout>;
+      const read = async () => {
+        try {
+          const listing = await runtime.agent.listWorkspaceDirectory({ agentId, path: "." }, serverId);
+          if (stale) return;
+          setEntries(listing.entries);
+          setReadFailed(false);
+          if (revision !== loadedRevision) {
+            loadedRevision = revision;
+            const restored = gameSource(listing.entries, props.messages);
+            if (props.previewOpen && !inWindow() && restored && !restored.attachment) void play(restored);
+          }
+        } catch {
+          if (!stale) setReadFailed(true);
+        }
+        if (!stale && busy) timer = setTimeout(read, 3_000);
+      };
+      void read();
+      return () => {
+        stale = true;
+        clearTimeout(timer);
+      };
+    },
+  );
+  createEffect(
+    () => props.building,
+    (building) => {
+      if (!building) refresh();
+    },
+    { defer: true },
+  );
+  createEffect(
+    () => props.previewOpen && !inWindow(),
+    (shown) => {
+      if (!shown) stopWeb();
+    },
+  );
+  createEffect(
+    working,
+    () => {
+      setFailure(undefined);
+    },
+    { defer: true },
+  );
+  const watching = createMemo(() => working() && entries() !== undefined);
+  createEffect(watching, (value) => {
+    setBefore(value ? (untrack(source)?.revision ?? "") : null);
+  });
+  let buildChecked = false;
+  createEffect(
+    () => ({ busy: props.working, idle: props.active && props.loaded && hasProject() }),
+    ({ busy, idle }) => {
+      if (buildChecked || !(busy || idle)) return;
+      buildChecked = true;
+      if (!busy) untrack(() => props.onBuild?.());
+    },
+  );
+  createEffect(
+    () => props.active && problem() === "offline",
+    (offline) => {
+      if (!offline) return;
+      const online = () => props.onBuild?.();
+      window.addEventListener("online", online);
+      return () => window.removeEventListener("online", online);
+    },
+  );
+  const testing = createMemo(() => {
+    const revision = source()?.revision;
+    return working() && before() !== null && revision !== undefined && revision !== before();
+  });
+  createEffect(testing, (value) => {
+    props.onTesting?.(value);
+  });
+  const found = createMemo(() => (entries() ? source() !== undefined : undefined));
+  createEffect(found, (value) => {
+    if (value !== undefined) props.onGameFound?.(value);
+  });
+
+  function stopWeb() {
+    previewRequest++;
+    ownPage();
+    setPage(undefined);
+    setFailure(undefined);
+    setOpening(false);
+  }
+
+  async function play(current = source()) {
+    if (!current) return refresh();
+    const request = ++previewRequest;
+    setOpening(true);
+    setFailure(undefined);
+    try {
+      const preview = await previewWebGame(runtime, agentId, serverId, current);
+      if (!mounted() || request !== previewRequest) {
+        releaseFilePreviewPage(preview?.owned);
+        return;
+      }
+      if (!preview) {
+        setFailure("failed");
+        return;
+      }
+      ownPage(preview.owned);
+      setPage(preview);
+    } catch {
+      if (mounted() && request === previewRequest) setFailure("offline");
+    } finally {
+      if (mounted() && request === previewRequest) setOpening(false);
+    }
+  }
+
+  async function openWindow(gameWindow: GameWindowPort) {
+    stopWeb();
+    try {
+      await gameWindow.open(agentId);
+    } catch {
+      actionToast.error(t("app.error.actionFailed"));
+    }
+  }
+
+  async function playHere() {
+    try {
+      await props.gameWindow?.close(agentId);
+    } catch {
+      actionToast.error(t("app.error.actionFailed"));
+      return;
+    }
+    if (mounted()) await play();
+  }
+
+  function screenAction(): GameScreenAction | undefined {
+    const { gameWindow } = props;
+    return gameWindow ? { kind: "window", run: () => void openWindow(gameWindow) } : props.screenAction;
+  }
+
+  onSettled(() => {
+    const focus = () => {
+      if (props.active && !opening() && !page()) refresh();
+    };
+    window.addEventListener("focus", focus);
+    return () => {
+      window.removeEventListener("focus", focus);
+      ownPage();
+    };
+  });
+
+  const phase = createMemo<GamePhase>(() => {
+    if (inWindow()) return "window";
+    const current = source();
+    const playing = page();
+    if (!playing && props.downloading !== null && hasProject()) return "making";
+    if (props.working || (preparing() && !current)) {
+      if (playing) return "playing";
+      return failure() ?? (current && props.started ? "ready" : "making");
+    }
+    const failed = failure();
+    if (failed) return failed;
+    if (playing) return current && current.revision !== playing.revision ? "updated" : "playing";
+    if (current) return "ready";
+    if (readFailed()) return "offline";
+    if (problem()) return problem() === "broken" ? "failed" : "blocked";
+    return entries() ? "empty" : "loading";
+  });
+  const canAsk = () => !props.working && props.canSend;
+  const ask = (request: string) => {
+    if (canAsk()) props.onAsk(request);
+  };
+  return (
+    <GamePlayer
+      name={props.name}
+      phase={phase()}
+      preview={page()}
+      downloading={props.downloading}
+      pending={opening()}
+      problem={problem()}
+      canAsk={canAsk()}
+      onFix={() =>
+        ask(t(source() && problem() === "broken" ? "app.gameStudio.changeBrokenPrompt" : "app.gameStudio.issuePrompt"))
+      }
+      onKeepGoing={ask}
+      onRetryBuild={() => props.onBuild?.()}
+      screenAction={screenAction()}
+      onPlay={() => void play()}
+      onPlayHere={() => void playHere()}
+      onOpenLink={(url) => void runtime.openUrl(url).catch(() => actionToast.error(t("app.error.actionFailed")))}
+      isAppShortcut={isChatVisualAppShortcut}
+    />
+  );
+}

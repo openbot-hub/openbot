@@ -40,6 +40,7 @@ import {
   type SimilarFeedbackIssue,
   withFeedbackPhone,
 } from "@openbot/contracts/feedback";
+import { isGameStudioProfile, isStudioProject } from "@openbot/contracts/game-studio";
 import {
   GOOGLE_APPS_STOP_ITEM_TYPE_PREFIX,
   type GoogleAppsStopEvent,
@@ -276,6 +277,8 @@ import {
 import { handleExternalMemoryTool } from "./external-memory";
 import { deliveryObservations } from "./feedback-observations";
 import type { FeedbackWithdrawal } from "./feedback-withdrawal";
+import type { GameBuildHost } from "./game-build";
+import { type GamePlaytestHost, PLAYTEST_GAME_TOOL, playtestGame } from "./game-playtest";
 import { HistoryTools, historyCursorThread, isHistoryBrowse, MAIN_CHAT_TASK_ID } from "./history-tools";
 import type { HostedSiteCoordinator } from "./hosted-site-coordinator";
 import { isHostedSiteMutationTool } from "./hosted-site-events";
@@ -360,6 +363,7 @@ import {
 } from "./setting-links";
 import { type AgentSidebar, handleSidebarTool, SIDEBAR_TOOL_NAMES } from "./sidebar-tools";
 import { LOCAL_SKILL_TOOL_DEFINITIONS, type LocalSkillTools, runLocalSkillTool } from "./skill-tools";
+import { PREVIOUS_GAME_FILE_TOOL } from "./studio-history";
 import { keepTeammateApprovals, teammateLimits } from "./teammate-limits";
 import { isDynamicToolCall } from "./thread-items";
 import { toolCallIdempotencyKey } from "./tool-call-idempotency";
@@ -672,6 +676,8 @@ export interface OpenBotToolRouterOptions {
   chosenTimezone?: (() => string | null) | undefined;
   approvalAutomation?: ApprovalAutomationPolicy | undefined;
   visualPreview?: ChatVisualPreviewHost | null | undefined;
+  gamePlaytest?: GamePlaytestHost | undefined;
+  gameBuild?: GameBuildHost | undefined;
   setCommitCoAuthor?: SetCommitCoAuthor | undefined;
   screenCapture?: ScreenCaptureHost | null | undefined;
   videoReader?: VideoReaderHost | null | undefined;
@@ -798,6 +804,8 @@ export class OpenBotToolRouter {
   readonly #chosenTimezone: (() => string | null) | undefined;
   readonly #approvalAutomation: ApprovalAutomationPolicy;
   readonly #visualPreview: ChatVisualPreviewHost | null;
+  readonly #gamePlaytest: GamePlaytestHost | undefined;
+  readonly #gameBuild: GameBuildHost | undefined;
   readonly #setCommitCoAuthor: SetCommitCoAuthor | null;
   readonly #screenCapture: ScreenCaptureHost | null;
   readonly #videoReader: VideoReaderHost | null;
@@ -888,6 +896,8 @@ export class OpenBotToolRouter {
     this.#chosenTimezone = options.chosenTimezone;
     this.#approvalAutomation = options.approvalAutomation ?? NO_APPROVAL_AUTOMATION;
     this.#visualPreview = options.visualPreview ?? null;
+    this.#gamePlaytest = options.gamePlaytest;
+    this.#gameBuild = options.gameBuild;
     this.#setCommitCoAuthor = options.setCommitCoAuthor ?? null;
     this.#screenCapture = options.screenCapture ?? null;
     this.#videoReader = options.videoReader ?? null;
@@ -2865,6 +2875,33 @@ export class OpenBotToolRouter {
       });
     }
 
+    if (params.tool === PREVIOUS_GAME_FILE_TOOL.name) {
+      if (
+        channelId ||
+        this.#messaging.store.linkForThread(executionThreadId) ||
+        this.#store.get(senderAgentId)?.threadId !== executionThreadId ||
+        !this.#requestedInPersonChat(senderAgentId, params.turnId, executionThreadId)
+      )
+        return openBotToolFailure("Only a person's request in this App Studio project can read an earlier version.");
+      return yield* this.#store.studioHistory.previousFile(senderAgentId, params.turnId, params.arguments);
+    }
+
+    if (params.tool === PLAYTEST_GAME_TOOL.name) {
+      if (
+        channelId ||
+        this.#messaging.store.linkForThread(executionThreadId) ||
+        !this.#requestedInPersonChat(senderAgentId, params.turnId, executionThreadId)
+      )
+        return openBotToolFailure("Only a person's request in App Studio can start a game test.");
+      const agent = this.#conversation.requireKnownAgent(senderAgentId);
+      return yield* playtestGame(
+        { play: this.#gamePlaytest, build: this.#gameBuild },
+        agent,
+        params.arguments,
+        (text) => this.#hooks.redactMcp(text),
+      );
+    }
+
     if (params.tool === "html_preview") {
       return yield* this.#previewVisual(params);
     }
@@ -4818,6 +4855,9 @@ export class OpenBotToolRouter {
       const target = this.#requireAgent(agentId, senderAgentId);
       if (widensAgentSettings(target, access, computerUse)) {
         return openBotToolFailure(sourceText("error.agent.onlyUserWidensSettings"));
+      }
+      if (isStudioProject(target) && fields.description !== undefined && !isGameStudioProfile(fields.description)) {
+        return openBotToolFailure("Keep the description of an App Studio project. You can change its name.");
       }
       const accountFor = (ownProvider: AgentProvider) => requestedAccount(target, ownProvider, providerAccountId);
       const statuses = this.#hooks.providerStatuses();

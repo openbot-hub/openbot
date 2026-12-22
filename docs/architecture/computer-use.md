@@ -281,6 +281,115 @@ session is live. When the agent has named no window yet, no rim shows. OpenBot n
 front window as a guess: on a shared desktop that is often the user's own window, also on another
 display (#17288).
 
+### App Studio tests
+
+App Studio keeps each project in its own workspace. The desktop and web clients show the
+project in **App Studio > Projects**. They keep the selected agent and the project separate.
+The host uses the same workspace and conversation services for both. The project keeps its
+message history and model when the user changes projects.
+
+The host saves game files in a private Git repository per project under
+`<userData>/app-studio-history/<agentId>.git`. It uses the bundled Git library. It does
+not need an account or a Git installation. It leaves the workspace's Git settings, index,
+hooks and branches alone. Closing a tab keeps the repository. Permanent project deletion
+removes it.
+
+Before each request in the project chat, the host saves any changes made outside the chat.
+After a successful request, a worker saves the new tree if it changed. It includes game
+source, settings and assets up to 128 MiB per file. It skips links, hidden files, excluded
+folders, files that match ignore rules, and build output. A failed
+save does not change the working files or stop the chat.
+
+**History** lists saved versions in pages of 40. The host can save changes made outside
+the chat when an editor opens History. Each version can refer to a message ID. The client
+uses the visible conversation to show the request. The host does not copy chat text into
+Git. The list takes the place of the chat. An earlier version opens in a separate sandbox
+above the current game, which keeps its state. The current version is the game itself.
+
+The desktop uses `game-studio:history`. Joined clients use `POST /v1/studio-history` only
+when the host offers `studio-history-v1`. Viewing requires project view access. Restoring
+requires chat access. A restore only accepts a version from this project's history.
+The host checks that the current version and files still match. If they changed, the
+client reloads the list. A restore waits for saves and cannot start during a turn.
+It writes the selected files and advances the project history to a
+new version. Undo restores the previous version in the same way. An interrupted restore
+leaves a marker so that the next history operation can recover the files.
+
+When the user asks about an earlier version, `openbot.previous_game_file` gives the assistant
+a temporary copy of one file from the same project. It checks the current folder restrictions
+and ignore rules. The assistant can use that copy to make the requested edit. The host
+removes the copy when the request ends. Run `bun scripts/studio-history-e2e.ts` to check
+the stored versions, isolation, recovery, and cleanup. The check uses Git to verify the result.
+
+Run `bun scripts/app-studio-projects-e2e.ts --storybook=<url>` with the URL that Storybook
+shows. The test checks project selection, separate drafts, voice input, a late reply to
+project creation, version previews, restore, undo, rename, delete
+and the controls in a narrow window.
+
+An App Studio agent can call `openbot.playtest_game` in response to a user in its project.
+A channel, a linked chat app or a scheduled run cannot start a test. The tool uses the current
+agent's workspace. The caller cannot supply a path, a URL, a script or a command.
+
+The host builds a Godot project first, then reads `index.html`. Each test uses a new hidden window in an in-memory
+session. The window has no preload. It blocks external requests, navigation, downloads,
+popups and permission requests. The tool sends input only to that window. It returns the
+game image before and after the inputs, the visible text and canvas labels at each step,
+and up to 12 warnings or errors. A cancelled test releases the window. Run
+`bun scripts/browser-game-playtest-e2e.ts` to check this path.
+
+### App Studio game window
+
+On the desktop, the user can open the running game in its own window. `openGameWindow` in
+`src/main/main-window.ts` owns the window, with one window for each server and agent. It has the same
+sandbox, navigation policy and preload as the chat window, and the renderer shows only the game
+(`src/renderer/src/features/game-studio/GameWindow.tsx`). A game window can call the App Studio IPC
+channels; the other secondary windows cannot.
+
+The game runs in one place only. The preview stops before the window opens, and it can play again
+after the window is closed. The game starts again after each move. When the window closes, the main
+process releases the preview pages that the window loaded. The window closes when the main window
+closes, or when its project or joined server is removed. The web client has no game window and keeps
+**Full screen**.
+
+### App Studio games with Godot
+
+On a desktop host, a new App Studio game is a Godot 4.8 project (`project.godot`, scenes and
+GDScript). A hosted server, a server in headless mode and an unsupported processor make web games in
+one `index.html`. An existing web game stays a web game.
+
+`GameEngine` (`src/main/game-engine.ts`) downloads the editor and the web templates from the Godot
+release on GitHub into `<userData>/game-engine/<version>` and compares each file with a pinned
+checksum. The templates are one 1.3 GB archive, so it requests only the byte range of the part that
+it needs. The download starts in the background with the first turn of a game. A stopped download
+keeps its partial file and continues from the same byte. To change the engine version, update the
+addresses, offsets and checksums in `game-engine-files.ts`.
+
+`GameBuilder` (`src/main/game-builder.ts`) copies the project to a temporary folder, runs the engine
+without a window and with a private home folder, and writes the result to `index.html`. The page holds
+the game data (at most 8 MB) and loads the engine from `openbot-game-engine://engine`, a read-only
+scheme that serves only the four engine files. The build runs before each test and after each
+completed turn, before the version is saved. A build with the same source files is skipped. The page
+runs in the same sandbox as a web game. The private test uses the debug engine, so script errors
+reach the agent.
+
+`GameEngineStatus` holds the last problem of each game: `offline` (the download has no connection),
+`space` (the disk is full) or `broken` (the project does not build). When a build fails, the older
+`index.html` stays, so the user can play the version before the change. App Studio shows the problem
+in plain words with one button: **Try again** starts the build again, and **Fix it** sends a repair
+request to the agent. App Studio also builds the open project once when it opens, and again when the
+computer is online after an `offline` problem. `gameStudio.build` is local only, because it uses the
+engine and the files of this computer. A joined desktop host builds its games after each turn.
+
+A joined desktop client plays a Godot game with its own engine download. The web client and the
+phone have no engine, so the page shows a message there. The engine file is 32 MB, more than the
+25 MiB limit for one asset of the web client.
+
+**Save to my computer** writes an app to Downloads on this computer. It is local only, because the
+result is a file and a program for the computer in front of the user. The Mac app has an ad-hoc
+signature, so macOS shows a warning when another person opens a downloaded copy.
+
+Run `bun scripts/browser-godot-game-e2e.ts` to check the download, the build, the test and the saved app.
+
 ### Signed-in Chrome profiles
 
 Open the Chrome window for the account and tell the agent which window or account to use.

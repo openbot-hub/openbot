@@ -1,0 +1,47 @@
+import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
+import type { PromptSuggestion } from "../conversation/prompt-suggestions";
+import type { StudioProjectPort } from "../game-studio/studio-project-port";
+import type { WebWorkspace } from "./web-client-context";
+
+export function webStudioProjectPort(
+  workspace: WebWorkspace,
+  media: MediaApprovalControls,
+  suggestion: (id: string) => PromptSuggestion | undefined,
+  limit: StudioProjectPort["limit"],
+): StudioProjectPort {
+  const { runtime } = workspace;
+  return {
+    history: (input) => runtime.studioHistory(input),
+    read: (id, before) => runtime.conversation(id, before, true),
+    async markRead(id, through) {
+      await runtime.markRead(id, through);
+    },
+    send: (id, text, fileIds, operation) => runtime.send(id, text, fileIds, null, operation),
+    stop: (id, turnId) => runtime.stop(id, turnId),
+    changeModel: (agentId, choice) => runtime.updateAgent({ agentId, ...choice }),
+    rename: (agentId, name) => runtime.updateAgent({ agentId, name }),
+    remove: (id) => workspace.deleteAgent(id),
+    subscribe: (listener, refresh) => {
+      const stop = workspace.onHostEvent(listener);
+      const stopResync = workspace.onHostResync(refresh);
+      return () => {
+        stop();
+        stopResync();
+      };
+    },
+    approval: (id, threadId) =>
+      workspace.state.approvals.find((item) => item.agentId === id && item.threadId === threadId),
+    prompt: (id, threadId) => workspace.state.prompts.find((item) => item.agentId === id && item.threadId === threadId),
+    async approve(request, decision) {
+      await workspace.approve({ requestId: request.requestId, decision });
+      return true;
+    },
+    async answer(prompt, answers) {
+      await workspace.answer({ requestId: prompt.requestId, answers });
+      return true;
+    },
+    suggestion,
+    limit,
+    media,
+  };
+}

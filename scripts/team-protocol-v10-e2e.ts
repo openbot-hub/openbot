@@ -6,10 +6,17 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
+  GAME_STUDIO_PROFILE,
+  isStudioHistoryResult,
+  type StudioHistoryInput,
+  type StudioHistoryResult,
+} from "@openbot/contracts/game-studio";
+import {
   type AgentEvent,
   type AgentModelOption,
   type ConversationMessage,
   type ConversationPage,
+  type CreateAgentInput,
   LEGACY_AGENT_REASONING_EFFORTS,
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
@@ -28,6 +35,7 @@ import {
   teamProtocolV2AuthenticationTranscript,
 } from "@openbot/contracts/team-protocol";
 import {
+  AGENT_FIRST_REQUEST_CAPABILITY,
   CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY,
   expandTeamCapabilitiesV10,
   TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES,
@@ -37,12 +45,14 @@ import {
   teamCapabilityLists,
   teamWebRtcClientProtocol,
 } from "@openbot/contracts/team-protocol/current";
+import { teamHttpCodec } from "@openbot/contracts/team-protocol/http-codecs";
 import { optionalTeamEvent } from "@openbot/contracts/team-protocol/optional-events";
 import {
   TEAM_REASONING_EFFORTS,
   TEAM_REASONING_EFFORTS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/reasoning-efforts-v1";
 import { STOPPED_NOTICE_TURN_CAPABILITY } from "@openbot/contracts/team-protocol/stopped-notice-turn-v1";
+import { STUDIO_HISTORY_CAPABILITY, STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import {
   decodeTeamProtocolV8BaseCurrentEvent,
   encodeTeamProtocolV8BaseCurrentEvent,
@@ -54,7 +64,10 @@ import {
   TEAM_CAPABILITY_BASELINE_CAPABILITY,
   TEAM_PROTOCOL_V10,
 } from "@openbot/contracts/team-protocol/v10";
-import { decodeTeamProtocolV10WebRtcHttpResponse } from "@openbot/contracts/team-protocol/v10-webrtc-adapter";
+import {
+  decodeTeamProtocolV10WebRtcHttpResponse,
+  encodeTeamProtocolV10WebRtcHttpRequest,
+} from "@openbot/contracts/team-protocol/v10-webrtc-adapter";
 import { VOICE_AGENT_PREPARE_CAPABILITY } from "@openbot/contracts/team-protocol/voice-agent-prepare-v1";
 import { plugin } from "bun";
 import { Effect } from "effect";
@@ -654,7 +667,11 @@ try {
       return frame?.type === "auth-confirmed" ? frame : null;
     });
 
-    async function call(path: string, keys: { capabilities: string[]; absent?: string[] }) {
+    async function call(
+      path: string,
+      keys: { capabilities: string[]; absent?: string[] },
+      body?: ReturnType<typeof encodeTeamProtocolV10WebRtcHttpRequest>,
+    ) {
       const requestId = randomUUID();
       const from = bridge.sent.length;
       bridge.emit(
@@ -662,7 +679,12 @@ try {
         peerId,
         "rpc",
         encodeTeamProtocolV2Frame(
-          createTeamProtocolV2Request(requestId, "http.request", { method: "GET", path, body: null, ...keys }),
+          createTeamProtocolV2Request(requestId, "http.request", {
+            method: body === undefined ? "GET" : "POST",
+            path,
+            body: body ?? null,
+            ...keys,
+          }),
         ),
       );
       return bridge.rpcFrom(from, rpcResponse(requestId));
@@ -691,6 +713,176 @@ try {
     assert.equal(sent.length, 2, "The web client did not read the protocol 10 lists.");
     assert.deepEqual(sorted(support.capabilities), sorted(protocol10Set.expanded));
     return { protocol: negotiated.protocol, reads: sent, names: support.capabilities.length };
+  });
+
+  await step("App Studio history uses the same project and access rules over HTTP and WebRTC", async () => {
+    const path = STUDIO_HISTORY_ROUTE;
+    const full = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
+    assert.ok(protocol10Set.expanded.includes(STUDIO_HISTORY_CAPABILITY));
+    assert.ok(!protocol9List.includes(STUDIO_HISTORY_CAPABILITY));
+    const game = await runCauseEffect(
+      hostAgents.createAgentProfile({
+        name: "History game",
+        description: GAME_STUDIO_PROFILE,
+        avatarSeed: "studio",
+        avatarHue: null,
+      }),
+    );
+    const agentId = game.id;
+    const file = join(game.workspacePath, "index.html");
+    writeFileSync(file, "<p>First game</p>");
+    await Effect.runPromise(agentStore.studioHistory.save(agentId, "after", "first"));
+    writeFileSync(file, "<p>New game</p>");
+    await Effect.runPromise(agentStore.studioHistory.save(agentId, "after", "second"));
+    const post = (body: unknown, capabilities = full) =>
+      http(
+        port,
+        { protocol: TEAM_PROTOCOL_V10, method: "POST", path, body, token },
+        teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilities),
+      );
+    async function fromWeb(input: StudioHistoryInput): Promise<StudioHistoryResult> {
+      const frame = await web.call(path, teamCapabilityLists(TEAM_PROTOCOL_V10, full), { ...input });
+      assert.ok("result" in frame, JSON.stringify(frame));
+      const response = record(frame.result, "history reply");
+      assert.equal(response.status, 200, JSON.stringify(response.body));
+      assert.ok(isStudioHistoryResult(response.body));
+      return response.body;
+    }
+    const ids = new Set([agentId]);
+    const level = (value: "view" | "chat" | "none") =>
+      Effect.runPromise(
+        access.set(
+          identity.serverId,
+          {
+            revision: access.get(identity.serverId).revision,
+            everyone: { [agentId]: value },
+            roles: [],
+          },
+          ids,
+          new Set(hostAgents.listAgents().map((agent) => agent.id)),
+          null,
+        ),
+      );
+    const query = { kind: "list", agentId } as const;
+    assert.equal(
+      (
+        await post(
+          query,
+          full.filter((name) => name !== STUDIO_HISTORY_CAPABILITY),
+        )
+      ).status,
+      400,
+    );
+    assert.equal((await post({ kind: "preview", agentId, version: "../other" })).status, 400);
+    await level("view");
+    const list = await post(query);
+    assert.equal(list.status, 200);
+    assert.ok(isStudioHistoryResult(list.body) && list.body.kind === "versions");
+    assert.equal(list.body.canRestore, false);
+    const [current, first] = list.body.items;
+    assert.ok(current && first);
+    assert.equal(first.messageId, "first");
+    const restore = { kind: "restore", agentId, current: current.id, version: first.id } as const;
+    assert.equal((await post(restore)).status, 403);
+    assert.equal(readFileSync(file, "utf8"), "<p>New game</p>");
+    assert.deepEqual(await fromWeb({ kind: "preview", agentId, version: first.id }), {
+      kind: "web",
+      html: "<p>First game</p>",
+    });
+    await level("none");
+    assert.equal((await post(query)).status, 404);
+    await level("chat");
+    const page = await fromWeb(query);
+    assert.ok(page.kind === "versions" && page.canRestore && !page.busy);
+    const restored = await fromWeb(restore);
+    assert.equal(restored.kind, "restored");
+    assert.equal(readFileSync(file, "utf8"), "<p>First game</p>");
+    assert.deepEqual((await post(restore)).body, { kind: "changed" });
+    const undo = await post({ kind: "restore", agentId, current: restored.version, version: restored.previous });
+    assert.ok(isStudioHistoryResult(undo.body) && undo.body.kind === "restored");
+    assert.equal(readFileSync(file, "utf8"), "<p>New game</p>");
+    return { versions: list.body.items.length, viewOnly: true, hidden: true, restore: "WebRTC", undo: "HTTP" };
+  });
+
+  await step("A first request starts an agent without a welcome over HTTP and WebRTC", async () => {
+    const path = TEAM_API_ROUTES.agents.all;
+    const full = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
+    assert.ok(protocol10Set.expanded.includes(AGENT_FIRST_REQUEST_CAPABILITY));
+    assert.ok(!protocol9List.includes(AGENT_FIRST_REQUEST_CAPABILITY));
+    const input: CreateAgentInput = {
+      name: "App Studio",
+      description: "Make a game.",
+      avatarSeed: "studio",
+      avatarHue: null,
+      provider: wideModel.provider,
+      model: wideModel.id,
+      initialMessage: "Help a fox jump between islands.",
+      operationId: randomUUID(),
+    };
+    const calls: { input: CreateAgentInput; welcome: boolean }[] = [];
+    const createAgent: AgentService["createAgent"] = (input, _configure, _operationId, _sender, welcome = false) => {
+      calls.push({ input, welcome });
+      return Effect.succeed(source);
+    };
+    const original = hostAgents.createAgent;
+    Object.assign(hostAgents, { createAgent });
+    try {
+      const first = { ...input, firstRequest: true };
+      const options = { agentCreateModel: true };
+      const post = (body: unknown, capabilities = full) =>
+        http(
+          port,
+          { protocol: TEAM_PROTOCOL_V10, method: "POST", path, body, token },
+          teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilities),
+        );
+      const encode = (body: unknown) =>
+        JSON.parse(teamHttpCodec(TEAM_PROTOCOL_V10).encodeRequest("POST", path, body, options));
+      const unsupported = await post(
+        encode(first),
+        full.filter((name) => name !== AGENT_FIRST_REQUEST_CAPABILITY),
+      );
+      assert.equal(unsupported.status, 400);
+      const invalid = await post({ ...first, firstRequest: "true" });
+      assert.equal(invalid.status, 400);
+      const withFiles = { ...first, attachmentDraftIds: ["draft-1", "draft-2"] };
+      const badFiles = [
+        { ...input, attachmentDraftIds: ["draft-1"] },
+        { ...first, attachmentDraftIds: ["draft-1", "draft-1"] },
+        { ...first, attachmentDraftIds: "draft-1" },
+        { ...first, attachmentDraftIds: Array.from({ length: 200 }, (_, index) => `draft-${index}`) },
+      ];
+      for (const body of badFiles) assert.equal((await post(body)).status, 400);
+      assert.equal(calls.length, 0);
+      const created = await post(encode(first));
+      assert.equal(created.status, 201, JSON.stringify(created.body));
+      const frame = await web.call(
+        path,
+        teamCapabilityLists(TEAM_PROTOCOL_V10, full),
+        encodeTeamProtocolV10WebRtcHttpRequest("POST", path, first, options),
+      );
+      assert.ok("result" in frame, JSON.stringify(frame));
+      assert.equal(record(frame.result, "created agent").status, 201);
+      const ordinary = await post(encode(input));
+      assert.equal(ordinary.status, 201);
+      assert.equal((await post(encode(withFiles))).status, 201);
+      const filesFrame = await web.call(
+        path,
+        teamCapabilityLists(TEAM_PROTOCOL_V10, full),
+        encodeTeamProtocolV10WebRtcHttpRequest("POST", path, withFiles, options),
+      );
+      assert.ok("result" in filesFrame, JSON.stringify(filesFrame));
+      const files = { ...input, attachmentDraftIds: withFiles.attachmentDraftIds };
+      assert.deepEqual(calls, [
+        { input, welcome: false },
+        { input, welcome: false },
+        { input, welcome: true },
+        { input: files, welcome: false },
+        { input: files, welcome: false },
+      ]);
+      return { firstRequests: 4, withFiles: 2, welcomes: 1, refused: 2 + badFiles.length };
+    } finally {
+      Object.assign(hostAgents, { createAgent: original });
+    }
   });
 
   await step("WebRTC web client: a host of protocols 1-9 stays on protocol 9 with one read", async () => {

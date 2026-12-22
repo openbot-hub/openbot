@@ -1,0 +1,217 @@
+import { GAME_STUDIO_PROFILE, type StudioVersion, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import {
+  AGENT_FIRST_REQUEST_CAPABILITY,
+  TEAM_AGENT_CREATE_MODEL_CAPABILITY,
+} from "@openbot/contracts/team-protocol/current";
+import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
+import { WORKSPACE_DIRECTORY_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-directory-v1";
+import pixelGames from "@openbot/ui/features/game-studio/pixel-games.webp?inline";
+import { currentText } from "@openbot/ui/text";
+import { onCleanup, untrack } from "solid-js";
+import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { App } from "../src/App";
+import { skipStartupSplash } from "../src/AppView";
+import { createMockOpenBot, type MockOpenBotOptions } from "../src/preview/mock-openbot";
+import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
+import { requireFixture, STORY_AGENT_SUMMARIES, STORY_SERVERS, STORY_SNAPSHOTS } from "./fixtures";
+
+const rocketId = "project-1";
+
+function starChaser(limit: number) {
+  return `<!doctype html>
+<style>
+  body { margin: 0; overflow: hidden; font: bold 5vmin system-ui; color: white; }
+  body::before { content: ""; position: fixed; inset: 0; background: midnightblue url("${pixelGames}") left bottom / 100% 201%; filter: ${limit === 3 ? "grayscale(1)" : "none"}; }
+  output { position: absolute; inset: 4% auto auto 3%; padding: 1vmin 4vmin; background: rgb(0 0 42 / 80%); border-radius: 6vmin; }
+  button { position: absolute; translate: -50% -50%; border: 0; background: transparent; color: gold; font: bold 16vmin system-ui; cursor: pointer; text-shadow: 0 0 1vmin midnightblue; }
+</style>
+<output id="score"></output>
+<button id="star">★</button>
+<script>
+  const spots = [[65, 36], [28, 62], [44, 30], [73, 72], [25, 45]];
+  let n = 0;
+  function show() {
+    const won = n === ${limit};
+    const [left, top] = won ? [50, 50] : spots[n];
+    score.textContent = n + " / ${limit}";
+    star.textContent = won ? "↻" : "★";
+    star.style.left = left + "%";
+    star.style.top = top + "%";
+  }
+  star.onclick = () => { n = n === ${limit} ? 0 : n + 1; show(); };
+  show();
+</script>`;
+}
+
+function createStudioMock(options?: MockOpenBotOptions) {
+  const mock = createMockOpenBot(options);
+  if (!options?.agents?.some((project) => project.id === rocketId)) return mock;
+  const { agent, gameStudio } = mock.api;
+  const { previewWorkspaceFile, listWorkspaceDirectory } = agent;
+  const { history } = gameStudio;
+  const { t } = currentText();
+  const id = (number: number) => String(number).padStart(40, "0");
+  const savedAt = Date.now();
+  const versions: StudioVersion[] = [
+    { id: id(2), number: 2, savedAt, messageId: "rocket-request" },
+    { id: id(1), number: 1, savedAt: savedAt - 3_600_000 },
+  ];
+  const games = new Map([
+    [id(1), starChaser(3)],
+    [id(2), starChaser(5)],
+  ]);
+  const current = () => requireFixture(versions[0], "Current version");
+  const file = () => {
+    const bytes = new TextEncoder().encode(requireFixture(games.get(current().id), "Game"));
+    return { name: WEB_GAME_FILE, size: bytes.length, bytes };
+  };
+  agent.listWorkspaceDirectory = async (input, serverId) => {
+    if (input.agentId !== rocketId) return listWorkspaceDirectory(input, serverId);
+    const entry = (name: string, size: number) => ({
+      kind: "file" as const,
+      name,
+      path: name,
+      size,
+      modifiedAt: current().savedAt,
+    });
+    return {
+      name: t("files.agent.workspace"),
+      root: ".",
+      path: ".",
+      parentPath: null,
+      truncated: false,
+      entries: [entry(WEB_GAME_FILE, file().size)],
+    };
+  };
+  agent.previewWorkspaceFile = async (input, serverId) =>
+    input.agentId === rocketId && input.path === WEB_GAME_FILE
+      ? { ...file(), mimeType: "text/html", previewKind: "text" }
+      : previewWorkspaceFile(input, serverId);
+  gameStudio.history = async (input, serverId) => {
+    if (input.agentId !== rocketId) return history(input, serverId);
+    if (input.kind === "list")
+      return { kind: "versions", items: versions.slice(), older: false, busy: false, canRestore: true };
+    const game = games.get(input.version);
+    if (!game) return { kind: "unavailable" };
+    if (input.kind === "preview") return { kind: "web", html: game };
+    if (current().id !== input.current) return { kind: "changed" };
+    const number = versions.length + 1;
+    const version = id(number);
+    games.set(version, game);
+    versions.unshift({ id: version, number, savedAt: Date.now(), restoredFrom: Number(input.version) });
+    return { kind: "restored", version, previous: input.current };
+  };
+  return mock;
+}
+
+function savedProjects(): MockOpenBotOptions {
+  const { t } = currentText();
+  const template = requireFixture(STORY_AGENT_SUMMARIES[0], "Story agent");
+  const projects = [t("app.gameStudio.fox"), t("app.gameStudio.rocket"), t("app.gameStudio.farm")].map(
+    (name, index) => ({
+      ...template,
+      id: `project-${index}`,
+      threadId: `thread-project-${index}`,
+      name,
+      description: GAME_STUDIO_PROFILE,
+      preview: "",
+    }),
+  );
+  const protocol = { minimum: TEAM_PROTOCOL_V10, maximum: TEAM_PROTOCOL_V10 };
+  return {
+    agents: [...STORY_AGENT_SUMMARIES, ...projects],
+    snapshots: {
+      ...STORY_SNAPSHOTS,
+      [rocketId]: {
+        agentId: rocketId,
+        threadId: `thread-${rocketId}`,
+        revision: 1,
+        activeTurnId: null,
+        messages: [
+          {
+            id: "rocket-request",
+            author: "user",
+            text: t("app.gameStudio.rocketIdea"),
+            status: "completed",
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      },
+    },
+    servers: [
+      STORY_SERVERS[0],
+      {
+        ...requireFixture(STORY_SERVERS[1], "Story remote server"),
+        compatibility: {
+          localAppVersion: "preview",
+          hostAppVersion: "preview",
+          localProtocol: protocol,
+          hostProtocol: protocol,
+          negotiatedProtocol: TEAM_PROTOCOL_V10,
+          capabilities: [
+            AGENT_FIRST_REQUEST_CAPABILITY,
+            TEAM_AGENT_CREATE_MODEL_CAPABILITY,
+            WORKSPACE_DIRECTORY_CAPABILITY,
+          ],
+        },
+      },
+    ],
+  };
+}
+
+function GameStudioInApp(props: { options?: MockOpenBotOptions }) {
+  skipStartupSplash();
+  const { name, more } = untrack(() => {
+    const { t } = currentText();
+    return { name: t("app.rail.gameStudio"), more: t("app.rail.more") };
+  });
+  const enter = (item: HTMLElement) =>
+    item.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }));
+  const observer = new MutationObserver(() => {
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>(".window-rail-button")];
+    const button = buttons.find((item) => item.getAttribute("aria-label") === name);
+    if (button) {
+      observer.disconnect();
+      button.click();
+      return;
+    }
+    const menu = buttons.find((item) => item.getAttribute("aria-label") === more);
+    if (!menu) return;
+    if (menu.getAttribute("aria-expanded") !== "true") {
+      enter(menu);
+      return;
+    }
+    const item = [...document.querySelectorAll<HTMLElement>('.window-rail-more-menu [role="menuitem"]')].find(
+      (option) => option.textContent?.trim() === name,
+    );
+    if (!item) return;
+    observer.disconnect();
+    enter(item);
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  onCleanup(() => observer.disconnect());
+  return (
+    <OpenBotPlayground
+      options={props.options}
+      dependencies={{ createMock: createStudioMock, renderApp: () => <App /> }}
+    />
+  );
+}
+
+const meta = {
+  title: "Features/App Studio",
+  parameters: { layout: "fullscreen", a11y: { test: "error" } },
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const StartWithAnIdea: Story = {
+  name: "Start with an idea",
+  render: () => <GameStudioInApp />,
+};
+
+export const SavedProjects: Story = {
+  name: "Saved projects",
+  render: () => <GameStudioInApp options={untrack(savedProjects)} />,
+};
