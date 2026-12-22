@@ -77,7 +77,7 @@ export function DashboardPageTabs({
       directionalLockEnabled
       contentInsetAdjustmentBehavior="never"
       accessibilityLabel={t("dashboard.tabs.label")}
-      style={{ flexGrow: 0 }}
+      style={{ flexGrow: 0, flexShrink: 0 }}
       contentContainerStyle={{ gap: 8, paddingHorizontal: EDGE, paddingBottom: 12 }}
     >
       {tabs.map((tab) => {
