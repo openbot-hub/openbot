@@ -8,6 +8,8 @@ import { desktopCrmHost } from "../crm/crm-port";
 import { serverHasEmail } from "../email/email-access";
 import { createEmailEnabled } from "../email/email-enabled";
 import { desktopEmailHost } from "../email/email-port";
+import { createAppStudioSwitch } from "../game-studio/app-studio-switch";
+import { serverHasGameStudio } from "../game-studio/game-studio-access";
 import { createGameStudioDraft } from "../game-studio/game-studio-draft";
 import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
@@ -48,6 +50,13 @@ const context = createSimpleContext({
     const { signedInAccount } = useAuth();
     const studioAccountId = createMemo(() => signedInAccount()?.id);
     const gameStudioDraft = createMemo(() => createGameStudioDraft(activeServerId(), studioAccountId()));
+    const appStudio = createAppStudioSwitch({
+      server: () => {
+        const server = activeServer();
+        return server && { id: server.id, local: server.kind === "local", online: server.state === "online" };
+      },
+      calls: () => window.openbot.hostAdmin,
+    });
     const crmServerId = createMemo(() => {
       const server = activeServer();
       return serverCanAdminister(server, CRM_CAPABILITY) ? server.id : undefined;
@@ -151,6 +160,8 @@ const context = createSimpleContext({
       openLibrary,
       openGameStudio,
       gameStudioDraft,
+      gameStudioAvailable: () => appStudio.on() && serverHasGameStudio(activeServer()),
+      appStudioSetting: appStudio.setting,
       openCrm,
       openEmail,
       openDashboard,

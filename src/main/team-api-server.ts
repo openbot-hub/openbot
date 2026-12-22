@@ -86,6 +86,7 @@ import { AGENT_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/agent
 import { AGENT_VOICES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-voices-v1";
 import { ANTIGRAVITY_ACCOUNT_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-account-code-sign-in-v1";
 import { ANTIGRAVITY_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-code-sign-in-v1";
+import { APP_STUDIO_SETTING_CAPABILITY } from "@openbot/contracts/team-protocol/app-studio-setting-v1";
 import {
   type AttachmentSizeLookup,
   TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY,
@@ -647,6 +648,7 @@ import { routeAgentUsageLimit } from "./team-api/route-agent-usage-limit";
 import { agentVoicesOf, routeAgentVoices, visibleAgentVoices } from "./team-api/route-agent-voices";
 import { routeAgentWaits } from "./team-api/route-agent-waits";
 import { routeAgents } from "./team-api/route-agents";
+import { routeAppStudio } from "./team-api/route-app-studio-setting";
 import { routeAttentionQueue } from "./team-api/route-attention-queue";
 import { routeBackgroundCompaction } from "./team-api/route-background-compaction";
 import { routeBackgroundProcesses } from "./team-api/route-background-processes";
@@ -2046,6 +2048,7 @@ export class TeamApiServer {
       if ((await routeContextCompactionSizes(context, this.#options.admin)) === "handled") return;
       if ((await routeCacheExpiryCompaction(context, this.#options.admin)) === "handled") return;
       if ((await routeBackgroundCompaction(context, this.#options.admin)) === "handled") return;
+      if ((await routeAppStudio(context, this.#options.admin)) === "handled") return;
       if ((await routePromptSuggestions(context, this.#options.admin)) === "handled") return;
       if ((await routeMediaApprovalCredits(context, this.#options.admin)) === "handled") return;
       if ((await routeGoogleAppsUsage(context, this.#options.admin)) === "handled") return;
@@ -4177,7 +4180,8 @@ export class TeamApiServer {
         if (capability === AGENT_THREAD_REQUESTS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_ACTIVE_QUEUES_CAPABILITY) return true;
-        if (capability === STUDIO_HISTORY_CAPABILITY) return !!this.#options.agents.studioHistory;
+        if (capability === STUDIO_HISTORY_CAPABILITY)
+          return !!this.#options.agents.studioHistory && this.#options.admin?.appStudio?.get().enabled !== false;
         if (capability === AGENT_CREATE_OPERATION_CAPABILITY || capability === AGENT_FIRST_REQUEST_CAPABILITY)
           return true;
         if (capability === AGENT_THREADS_CAPABILITY) return this.#options.agentTasks !== undefined;
@@ -4281,6 +4285,7 @@ export class TeamApiServer {
           return this.#options.admin?.cacheExpiryCompaction !== undefined;
         if (capability === BACKGROUND_COMPACTION_CAPABILITY)
           return this.#options.admin?.backgroundCompaction !== undefined;
+        if (capability === APP_STUDIO_SETTING_CAPABILITY) return this.#options.admin?.appStudio !== undefined;
         if (capability === PROMPT_SUGGESTION_CAPABILITY) return this.#options.admin?.promptSuggestions !== undefined;
         if (capability === MEDIA_APPROVAL_CREDITS_CAPABILITY)
           return this.#options.admin?.mediaApprovalCredits !== undefined;

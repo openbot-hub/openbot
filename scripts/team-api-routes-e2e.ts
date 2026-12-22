@@ -331,6 +331,12 @@ import {
   BROWSING_MEMORY_ROUTES,
 } from "@openbot/contracts/team-protocol/browsing-memory-v1";
 import {
+  APP_STUDIO_SETTING_CAPABILITY,
+  APP_STUDIO_SETTING_CODECS,
+  APP_STUDIO_SETTING_ROUTES,
+} from "@openbot/contracts/team-protocol/app-studio-setting-v1";
+import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
+import {
   BACKGROUND_COMPACTION_CAPABILITY,
   BACKGROUND_COMPACTION_CODECS,
   BACKGROUND_COMPACTION_ROUTES,
@@ -954,6 +960,7 @@ import { BitwardenConnectorStore } from "../src/main/bitwarden-connector-store";
 import { createBrowserProfileService } from "../src/main/browser-profile-service";
 import { BrowsingMemoryPreferenceStore } from "../src/main/browsing-memory-preference-store";
 import { BusyMessageModePreferenceStore } from "../src/main/busy-message-mode-preference-store";
+import { appStudioControl, createAppStudioPreferenceStore } from "../src/main/app-studio-preference-store";
 import {
   backgroundCompactionControl,
   createBackgroundCompactionPreferenceStore,
@@ -4564,6 +4571,7 @@ try {
       cacheExpiryCompaction: cacheExpiryCompactionControl(
         createCacheExpiryCompactionPreferenceStore(join(root, "cache-expiry-compaction.json")),
       ),
+      appStudio: appStudioControl(createAppStudioPreferenceStore(join(root, "app-studio.json"))),
       backgroundCompaction: backgroundCompactionControl(
         createBackgroundCompactionPreferenceStore(join(root, "background-compaction.json")),
         () => {},
@@ -15708,6 +15716,64 @@ try {
         errorIs(noCapability, 400, sourceText("error.team.cacheExpiryCompactionUnsupported")) &&
         isDeepStrictEqual(unchanged.body, { enabled: false }) &&
         isDeepStrictEqual(on.body, { enabled: true }),
+      [summary(member), summary(memberRead), summary(noCapability), summary(on)],
+    );
+  }
+
+  {
+    const setup = { token: adaToken, protocol: TEAM_PROTOCOL_V10, capabilities: [APP_STUDIO_SETTING_CAPABILITY] };
+    const advertised = async () => {
+      const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, {
+        protocol: TEAM_PROTOCOL_V10,
+        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES),
+      });
+      const { capabilities } = decodeTeamProtocolSupportExpanded(compatibility.body);
+      return {
+        studio: capabilities.includes(STUDIO_HISTORY_CAPABILITY),
+        setting: capabilities.includes(APP_STUDIO_SETTING_CAPABILITY),
+      };
+    };
+    const read = () => call("POST", APP_STUDIO_SETTING_ROUTES.settings, { ...setup, json: {} });
+    const set = (enabled: boolean) => call("POST", APP_STUDIO_SETTING_ROUTES.update, { ...setup, json: { enabled } });
+    fakeAgents.studioHistory = () => Effect.die("This check does not read the versions.");
+    const shown = await advertised();
+    const before = await read();
+    const off = await set(false);
+    const hidden = await advertised();
+    const saved = parseJson(readFileSync(join(root, "app-studio.json"), "utf8"));
+    check(
+      "App Studio is on by default, and when an admin turns it off, the host saves it and does not advertise App Studio, but still advertises the switch",
+      isDeepStrictEqual(shown, { studio: true, setting: true }) &&
+        isDeepStrictEqual(before.body, { enabled: true }) &&
+        isDeepStrictEqual(off.body, { enabled: false }) &&
+        isDeepStrictEqual(hidden, { studio: false, setting: true }) &&
+        isDeepStrictEqual(saved, { version: 1, enabled: false }) &&
+        APP_STUDIO_SETTING_CODECS.get(APP_STUDIO_SETTING_ROUTES.update)?.response(200, off.body) !== undefined,
+      [JSON.stringify({ shown, hidden }), summary(before), summary(off)],
+    );
+    const member = await call("POST", APP_STUDIO_SETTING_ROUTES.update, {
+      ...setup,
+      token: bobToken,
+      json: { enabled: true },
+    });
+    const memberRead = await call("POST", APP_STUDIO_SETTING_ROUTES.settings, { ...setup, token: bobToken, json: {} });
+    const noCapability = await call("POST", APP_STUDIO_SETTING_ROUTES.update, {
+      token: adaToken,
+      protocol: TEAM_PROTOCOL_V10,
+      json: { enabled: true },
+    });
+    const unchanged = await read();
+    const on = await set(true);
+    const again = await advertised();
+    delete fakeAgents.studioHistory;
+    check(
+      "a member cannot read or set the App Studio switch (403), a client without app-studio-setting-v1 gets 400, and an admin turns App Studio on again",
+      member.status === 403 &&
+        memberRead.status === 403 &&
+        errorIs(noCapability, 400, sourceText("error.team.appStudioUnsupported")) &&
+        isDeepStrictEqual(unchanged.body, { enabled: false }) &&
+        isDeepStrictEqual(on.body, { enabled: true }) &&
+        again.studio,
       [summary(member), summary(memberRead), summary(noCapability), summary(on)],
     );
   }

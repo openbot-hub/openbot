@@ -214,6 +214,7 @@ import { AnalyticsPreferenceService } from "./analytics-preference-service";
 import { readAnalyticsPreference, saveAnalyticsDefault } from "./analytics-preference-store";
 import { providerAuthKind } from "./analytics-provider-auth";
 import { APP_BEHAVIOR_PREFERENCE_FILE, AppBehaviorService } from "./app-behavior-service";
+import { type AppStudioControl, appStudioControl, createAppStudioPreferenceStore } from "./app-studio-preference-store";
 import { AppearanceService } from "./appearance-service";
 import { ApprovalAutomation, readApprovalAutomation } from "./approval-automation-store";
 import { AttachmentPreviews } from "./attachment-previews";
@@ -708,6 +709,7 @@ const PROMPT_CACHE_TTL_PREFERENCE_FILE = "openbot-prompt-cache-ttl-v1.json";
 const CLAUDE_USER_SETUP_PREFERENCE_FILE = "openbot-claude-user-setup-v1.json";
 const CACHE_EXPIRY_COMPACTION_PREFERENCE_FILE = "openbot-cache-expiry-compaction-v1.json";
 const BACKGROUND_COMPACTION_PREFERENCE_FILE = "openbot-background-compaction-v1.json";
+const APP_STUDIO_PREFERENCE_FILE = "openbot-app-studio-v1.json";
 const PROMPT_SUGGESTIONS_PREFERENCE_FILE = "openbot-prompt-suggestions-v1.json";
 const VOICE_AUDIO_PREFERENCE_FILE = "openbot-voice-audio-v1.json";
 const MEDIA_APPROVAL_CREDITS_PREFERENCE_FILE = "openbot-media-approval-credits-v1.json";
@@ -954,6 +956,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   claudeUserSetup: ClaudeUserSetupControl;
   cacheExpiryCompaction: CacheExpiryCompactionControl;
   backgroundCompaction: BackgroundCompactionControl;
+  appStudio: AppStudioControl;
   promptSuggestions: PromptSuggestionsControl;
   voiceAudio: VoiceAudioControl;
   mediaApprovalCredits: MediaApprovalCreditsControl;
@@ -2080,6 +2083,7 @@ export async function createApplicationServices({
   const backgroundCompaction = createBackgroundCompactionPreferenceStore(
     join(app.getPath("userData"), BACKGROUND_COMPACTION_PREFERENCE_FILE),
   );
+  const appStudio = createAppStudioPreferenceStore(join(app.getPath("userData"), APP_STUDIO_PREFERENCE_FILE));
   const promptSuggestions = createPromptSuggestionsPreferenceStore(
     join(app.getPath("userData"), PROMPT_SUGGESTIONS_PREFERENCE_FILE),
   );
@@ -2155,6 +2159,7 @@ export async function createApplicationServices({
       claudeUserSetup.load(),
       cacheExpiryCompaction.load(),
       backgroundCompaction.load(),
+      appStudio.load(),
       promptSuggestions.load(),
       voiceAudioPreference.load(),
       mediaApprovalCredits.load(),
@@ -3130,6 +3135,7 @@ export async function createApplicationServices({
   const backgroundCompactionSetting = backgroundCompactionControl(backgroundCompaction, (enabled) =>
     service.backgroundCompactionChanged(enabled),
   );
+  const appStudioSetting = appStudioControl(appStudio);
   const promptSuggestionsSetting = promptSuggestionsControl(promptSuggestions);
   const voiceAudio = voiceAudioControl(
     voiceAudioPreference,
@@ -4222,6 +4228,10 @@ export async function createApplicationServices({
         get: () => backgroundCompaction.get().enabled,
         set: (enabled) => backgroundCompactionSetting.set(enabled),
       },
+      appStudio: {
+        get: () => appStudio.get().enabled,
+        set: (enabled) => appStudioSetting.set(enabled),
+      },
       promptSuggestions: {
         get: () => promptSuggestions.get().enabled,
         set: (enabled) => promptSuggestionsSetting.set(enabled),
@@ -4637,6 +4647,7 @@ export async function createApplicationServices({
       claudeUserSetup: claudeUserSetupSetting,
       cacheExpiryCompaction: cacheExpiryCompactionSetting,
       backgroundCompaction: backgroundCompactionSetting,
+      appStudio: appStudioSetting,
       promptSuggestions: promptSuggestionsSetting,
       voiceAudio,
       mediaApprovalCredits: mediaApprovalCreditsSetting,
@@ -6074,6 +6085,7 @@ export async function createApplicationServices({
     claudeUserSetup: claudeUserSetupSetting,
     cacheExpiryCompaction: cacheExpiryCompactionSetting,
     backgroundCompaction: backgroundCompactionSetting,
+    appStudio: appStudioSetting,
     promptSuggestions: promptSuggestionsSetting,
     voiceAudio,
     mediaApprovalCredits: mediaApprovalCreditsSetting,

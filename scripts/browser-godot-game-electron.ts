@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import {
   GAME_STUDIO_PROFILE,
@@ -34,6 +34,7 @@ const page = join(workspacePath, WEB_GAME_FILE);
 const agent = { workspacePath, id: "studio", description: GAME_STUDIO_PROFILE };
 const project = gameProject(agent);
 const engineCache = join(reportPath, "..", "engine");
+const engineLicense = resolve("build/licenses/Godot-LICENSE");
 const observed = z.object({
   states: z.array(z.object({ printed: z.array(z.string()).default([]) })),
   issues: z.array(z.string()),
@@ -120,7 +121,7 @@ void launchFixture(fixtureRoot, async () => {
   const target = gameEngineTarget(process.platform, process.arch);
   assert.ok(target, "This computer has no Godot engine build.");
   const engine = new GameEngine({ directory: engineCache, target });
-  const builder = new GameBuilder({ engine, translate: translateFor("en") });
+  const builder = new GameBuilder({ engine, engineLicense, translate: translateFor("en") });
   const runner = new GameWebTest(engine);
   const build = () => Effect.runPromise(builder.build(project));
   const play = async (args: unknown) => {
@@ -173,7 +174,7 @@ void launchFixture(fixtureRoot, async () => {
           throw cause;
         },
       });
-      const maker = new GameBuilder({ engine: stopped, translate: translateFor("en") });
+      const maker = new GameBuilder({ engine: stopped, engineLicense, translate: translateFor("en") });
       assert.equal(maker.ready(blocked), false);
       assert.equal(maker.ready(project), true);
       await Effect.runPromise(maker.prepare(blocked));
@@ -290,6 +291,13 @@ void launchFixture(fixtureRoot, async () => {
       env: { ...process.env, HOME: fixtureRoot, XDG_DATA_HOME: fixtureRoot, APPDATA: fixtureRoot },
     });
     assert.match(stdout, /stars 0/u);
+    const files = await readdir(native.path, { recursive: true, withFileTypes: true }).catch(() => []);
+    const parts = files.length
+      ? files.filter((file) => file.isFile()).map((file) => join(file.parentPath, file.name))
+      : [native.path];
+    const contents = await Promise.all(parts.map((file) => readFile(file)));
+    assert.ok(contents.some((content) => content.includes("Copyright (c) 2007-2014 Juan Linietsky")));
+    recordCases("The saved app contains the Godot licence text.");
     const second = await save("Star: Game");
     assert.ok(second.path && second.path !== native.path);
     recordCases("The saved app starts without OpenBot. A second save does not replace the first.");

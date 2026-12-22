@@ -28,7 +28,6 @@ import { serverHasDashboard } from "./features/dashboard/dashboard-access";
 import { serverHasEmail } from "./features/email/email-access";
 import { serverHasStorage } from "./features/files/storage-usage";
 import { createDesktopFollowUps } from "./features/follow-ups/desktop-follow-ups";
-import { serverHasGameStudio } from "./features/game-studio/game-studio-access";
 import { WorkspaceServerOnboarding } from "./features/onboarding/WorkspaceServerOnboarding";
 import { useRemoteDesktop } from "./features/remote-desktop/remote-desktop-context";
 import { createRoutineTimezonePrompt, desktopRoutineZoneTargets } from "./features/schedule/routine-timezone-prompt";
@@ -180,7 +179,7 @@ export function WorkspaceShell(props: {
       const server = activeServer();
       if (usage.state.serverId === null) return false;
       if (usage.state.view === "game-studio")
-        return !!server?.compatibility?.hostAppVersion && !serverHasGameStudio(server);
+        return (server?.kind === "local" || !!server?.compatibility?.hostAppVersion) && !usage.gameStudioAvailable();
       if (usage.state.view !== "library") return false;
       return !!server?.compatibility?.hostAppVersion && !serverHasStorage(server);
     },

@@ -123,6 +123,7 @@ export const messages = {
   "app.gameStudio.deleteWarning": "Игра, её чат и все версии будут удалены. Это нельзя отменить.",
   "app.gameStudio.change": "Что хочешь изменить?",
   "app.gameStudio.stopWork": "Остановить работу",
+  "app.gameStudio.experimental": "Экспериментальные",
   "app.gameStudio.question": "Какую игру хочешь создать?",
   "app.gameStudio.placeholder": "Напиши или расскажи свою идею игры…",
   "app.gameStudio.typeIdea": "Опиши свою игру…",

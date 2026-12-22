@@ -1,0 +1,74 @@
+import { createEffect, createSignal, untrack } from "solid-js";
+import type { HostAppStudioCalls } from "../servers/ServerAppStudioSetting";
+
+interface AppStudioServer {
+  id: string;
+  local: boolean;
+  online: boolean;
+}
+
+export function createAppStudioSwitch(props: {
+  server: () => AppStudioServer | undefined;
+  calls: () => HostAppStudioCalls;
+}) {
+  const [turnedOff, setTurnedOff] = createSignal<ReadonlySet<string>>(new Set());
+
+  function show(serverId: string, enabled: boolean) {
+    if (untrack(turnedOff).has(serverId) !== enabled) return;
+    setTurnedOff((current) => {
+      const next = new Set(current);
+      if (enabled) next.delete(serverId);
+      else next.add(serverId);
+      return next;
+    });
+  }
+
+  createEffect(
+    () => {
+      const server = props.server();
+      return server?.local ? server.id : undefined;
+    },
+    (serverId) => {
+      if (serverId === undefined) return;
+      let current = true;
+      props
+        .calls()
+        .getAppStudio(serverId)
+        .then(
+          ({ enabled }) => {
+            if (current) show(serverId, enabled);
+          },
+          () => undefined,
+        );
+      return () => {
+        current = false;
+      };
+    },
+  );
+  createEffect(
+    () => {
+      const server = props.server();
+      return server && !server.local && !server.online ? server.id : undefined;
+    },
+    (disconnected) => {
+      if (disconnected !== undefined) show(disconnected, true);
+    },
+  );
+
+  const setting: HostAppStudioCalls = {
+    getAppStudio: (serverId) => props.calls().getAppStudio(serverId),
+    async setAppStudio(enabled, serverId) {
+      const saved = await props.calls().setAppStudio(enabled, serverId);
+      show(serverId, saved.enabled);
+      return saved;
+    },
+  };
+
+  return {
+    on: () => {
+      const server = props.server();
+      return !!server && !turnedOff().has(server.id);
+    },
+    setting,
+  };
+}

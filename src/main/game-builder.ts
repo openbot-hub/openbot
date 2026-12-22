@@ -48,6 +48,7 @@ const logger = createOpenBotLogger("game-build");
 const run = promisify(execFile);
 const PAGE_FORMAT = "openbot-game-page-1";
 const EXPORT_FILE = "export_presets.cfg";
+const ENGINE_LICENSE_FILE = "licenses/Godot.txt";
 const ENGINE_MISSING =
   "OpenBot could not get the game engine. It needs an internet connection the first time. Tell the person to check the connection and ask you to try again.";
 const DISK_FULL =
@@ -55,6 +56,7 @@ const DISK_FULL =
 
 export interface GameBuilderOptions {
   engine: GameEngine;
+  engineLicense: string;
   translate: AppTranslate;
 }
 
@@ -152,6 +154,7 @@ function appPreset(target: GameEngine["target"], template: string, id: string) {
       ...templates,
       "export/distribution_type": 1,
       "binary_format/architecture": "universal",
+      "application/copyright": "Made with Godot Engine. godotengine.org/license",
       "application/bundle_identifier": `run.openbot.game.${id.replace(/[^a-z0-9]/giu, "")}`,
       "codesign/codesign": 1,
       "notarization/notarization": 0,
@@ -227,11 +230,13 @@ function fileName(name: string) {
 
 export class GameBuilder implements GameBuildHost {
   readonly #engine: GameEngine;
+  readonly #engineLicense: string;
   readonly #translate: AppTranslate;
   readonly #lock = Semaphore.makeUnsafe(1);
 
   constructor(options: GameBuilderOptions) {
     this.#engine = options.engine;
+    this.#engineLicense = options.engineLicense;
     this.#translate = options.translate;
   }
 
@@ -342,8 +347,12 @@ export class GameBuilder implements GameBuildHost {
     }).pipe(Effect.mapError(engineFailure));
     const extension = target.startsWith("darwin") ? ".app" : target.startsWith("win32") ? ".exe" : "";
     const files = yield* this.#sources(project);
+    const license = yield* Effect.tryPromise({
+      try: () => readFile(this.#engineLicense),
+      catch: () => failure("OpenBot could not read the license of the game engine."),
+    });
     return yield* this.#inCopy(
-      files,
+      [...files.filter(({ path }) => path !== ENGINE_LICENSE_FILE), { path: ENGINE_LICENSE_FILE, bytes: license }],
       (copy) =>
         Effect.gen({ self: this }, function* () {
           const output = join(copy.home, `${name}${extension}`);

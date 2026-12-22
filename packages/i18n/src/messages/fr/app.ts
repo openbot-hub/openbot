@@ -117,6 +117,7 @@ export const messages = {
     "Le jeu, sa discussion et toutes ses versions seront supprimés. Cette action est irréversible.",
   "app.gameStudio.change": "Que veux-tu changer ?",
   "app.gameStudio.stopWork": "Arrêter le travail",
+  "app.gameStudio.experimental": "Expérimental",
   "app.gameStudio.question": "Quel jeu veux-tu créer ?",
   "app.gameStudio.placeholder": "Écris ou dicte ton idée de jeu…",
   "app.gameStudio.typeIdea": "Décris ton jeu…",

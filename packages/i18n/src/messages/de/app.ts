@@ -117,6 +117,7 @@ export const messages = {
     "Das löscht das Spiel, den Chat und alle Versionen. Du kannst das nicht rückgängig machen.",
   "app.gameStudio.change": "Was möchtest du ändern?",
   "app.gameStudio.stopWork": "Arbeit stoppen",
+  "app.gameStudio.experimental": "Experimentell",
   "app.gameStudio.question": "Welches Spiel möchtest du machen?",
   "app.gameStudio.placeholder": "Tippe deine Spielidee ein oder sprich sie aus…",
   "app.gameStudio.typeIdea": "Beschreibe deine Spielidee…",

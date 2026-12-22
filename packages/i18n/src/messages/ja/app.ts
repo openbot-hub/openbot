@@ -115,6 +115,7 @@ export const messages = {
   "app.gameStudio.deleteWarning": "ゲーム、チャット、すべてのバージョンが削除されます。元に戻せません。",
   "app.gameStudio.change": "何を変えたいですか？",
   "app.gameStudio.stopWork": "作業を停止",
+  "app.gameStudio.experimental": "試験運用",
   "app.gameStudio.question": "どんなゲームを作りたい？",
   "app.gameStudio.placeholder": "ゲームのアイデアを入力するか、話してね…",
   "app.gameStudio.typeIdea": "どんなゲームか書いてね…",

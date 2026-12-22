@@ -31,6 +31,7 @@ import {
   type AgentVoiceChanges,
   type AgentVoices,
   type AnswerWhatsAppRequestInput,
+  type AppStudioSetting,
   agentVoiceChangeBody,
   assertStorageUsageScope,
   type BackgroundCompactionSetting,
@@ -380,6 +381,10 @@ import { AGENT_PUBLISH_IMAGE_BYTES, AGENT_PUBLISH_ROUTES } from "@openbot/contra
 import { AGENT_SESSION_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/agent-session-settings-v1";
 import { AGENT_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/agent-update-v1";
 import { AGENT_VOICES_ROUTES, decodeAgentVoicesSnapshot } from "@openbot/contracts/team-protocol/agent-voices-v1";
+import {
+  APP_STUDIO_SETTING_ROUTES,
+  decodeAppStudioResponse,
+} from "@openbot/contracts/team-protocol/app-studio-setting-v1";
 import {
   BACKGROUND_COMPACTION_ROUTES,
   decodeBackgroundCompactionResponse,
@@ -1317,6 +1322,17 @@ export function setHostBackgroundCompaction(
   return adminCall(() =>
     request("POST", BACKGROUND_COMPACTION_ROUTES.update, decodeBackgroundCompactionResponse, { enabled }),
   );
+}
+
+export function getHostAppStudio(request: TeamApiRequest): Effect.Effect<AppStudioSetting, TeamAdminRequestError> {
+  return adminCall(() => request("POST", APP_STUDIO_SETTING_ROUTES.settings, decodeAppStudioResponse, {}));
+}
+
+export function setHostAppStudio(
+  request: TeamApiRequest,
+  enabled: boolean,
+): Effect.Effect<AppStudioSetting, TeamAdminRequestError> {
+  return adminCall(() => request("POST", APP_STUDIO_SETTING_ROUTES.update, decodeAppStudioResponse, { enabled }));
 }
 
 export function getHostPromptSuggestions(

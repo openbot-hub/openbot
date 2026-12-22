@@ -1,4 +1,5 @@
 import {
+  Badge,
   Button,
   buttonVariants,
   Download,
@@ -233,6 +234,7 @@ export function GameStudio(props: {
     >
       <div class="studio-start">
         <img class="studio-controller" src={controller} alt="" draggable={false} />
+        <Badge>{t("app.gameStudio.experimental")}</Badge>
         <h1>{t("app.gameStudio.question")}</h1>
         <div
           class="studio-prompt"

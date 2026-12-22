@@ -118,6 +118,7 @@ export const messages = {
     "Verranno eliminati il gioco, la sua chat e tutte le versioni. Non puoi annullare l’operazione.",
   "app.gameStudio.change": "Cosa vuoi cambiare?",
   "app.gameStudio.stopWork": "Interrompi il lavoro",
+  "app.gameStudio.experimental": "Sperimentale",
   "app.gameStudio.question": "Che gioco vuoi creare?",
   "app.gameStudio.placeholder": "Scrivi o detta la tua idea di gioco…",
   "app.gameStudio.typeIdea": "Descrivi il tuo gioco…",

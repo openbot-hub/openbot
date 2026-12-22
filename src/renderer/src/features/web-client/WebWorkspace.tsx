@@ -173,6 +173,7 @@ import {
   getAgentAdminSettings,
   getHostAgentAccess,
   getHostAgentMemoryLimit,
+  getHostAppStudio,
   getHostAuditLog,
   getHostBackgroundCompaction,
   getHostBrowsingMemory,
@@ -202,6 +203,7 @@ import {
   requestHostRestart,
   setHostAgentAccess,
   setHostAgentMemoryLimit,
+  setHostAppStudio,
   setHostBackgroundCompaction,
   setHostBrowsingMemory,
   setHostCacheExpiryCompaction,
@@ -306,6 +308,7 @@ import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { dashboardModelPicker } from "../dashboard/dashboard-model-picker";
 import { createFollowUps } from "../follow-ups/FollowUps";
+import { createAppStudioSwitch } from "../game-studio/app-studio-switch";
 import { supportsGameStudio } from "../game-studio/game-studio-access";
 import { createGameStudioDraft } from "../game-studio/game-studio-draft";
 import { studioLimit } from "../game-studio/studio-project-port";
@@ -425,6 +428,7 @@ import { createRemoteChatContent, RemoteChatContentProvider } from "../servers/r
 import { saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
 import type { HostAgentLimitCalls } from "../servers/ServerAgentLimitSetting";
 import type { HostAgentDefaultsCalls } from "../servers/ServerAgentsSection";
+import type { HostAppStudioCalls } from "../servers/ServerAppStudioSetting";
 import type { HostServerAuditCalls } from "../servers/ServerAuditSection";
 import type { HostBackgroundCompactionCalls } from "../servers/ServerBackgroundCompactionSetting";
 import type { HostBrowsingMemoryCalls } from "../servers/ServerBrowsingMemorySetting";
@@ -1725,7 +1729,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   const gameStudioHost = createMemo(() => workspace.state.host?.hostId);
   const gameStudioDraft = createMemo(() => createGameStudioDraft(gameStudioHost(), props.accountId));
-  const gameStudioAllowed = () => supportsGameStudio(workspace.state.capabilities);
+  const appStudio = createAppStudioSwitch({
+    server: () => {
+      const id = gameStudioHost();
+      return id === undefined ? undefined : { id, local: false, online: workspace.state.status === "online" };
+    },
+    calls: () => hostAppStudioCalls,
+  });
+  const gameStudioAllowed = () => appStudio.on() && supportsGameStudio(workspace.state.capabilities);
   createEffect(
     () => page() === "game-studio" && workspace.state.status === "online" && !gameStudioAllowed(),
     (unsupported) => {
@@ -2369,6 +2380,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       runTeamEffect(
         setHostCacheExpiryCompaction(hostRequest(serverId), enabled).pipe(Effect.mapError((error) => error.cause)),
       ),
+  };
+  const hostAppStudioCalls: HostAppStudioCalls = {
+    getAppStudio: async (serverId) =>
+      runTeamEffect(getHostAppStudio(hostRequest(serverId)).pipe(Effect.mapError((error) => error.cause))),
+    setAppStudio: async (enabled, serverId) =>
+      runTeamEffect(setHostAppStudio(hostRequest(serverId), enabled).pipe(Effect.mapError((error) => error.cause))),
   };
   const hostBackgroundCompactionCalls: HostBackgroundCompactionCalls = {
     getBackgroundCompaction: async (serverId) =>
@@ -4755,6 +4772,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         hostPromptCacheTtl={{ calls: hostPromptCacheTtlCalls }}
                         claudeUserSetup={{ calls: hostClaudeUserSetupCalls }}
                         promptSuggestions={{ calls: hostPromptSuggestionsCalls }}
+                        appStudio={{ calls: appStudio.setting }}
                         backgroundCompaction={{ calls: hostBackgroundCompactionCalls }}
                         voiceAudio={{ calls: hostVoiceAudioCalls }}
                         compactionSizes={{ calls: hostContextCompactionSizesCalls }}

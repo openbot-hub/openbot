@@ -14,7 +14,6 @@ import { useServers } from "../servers/servers-context";
 import { useUsage } from "../usage/usage-context";
 import { createGameWindowPort, desktopEngine, desktopStudioConversation } from "./desktop-studio-port";
 import { GameStudioScreen } from "./GameStudioScreen";
-import { serverHasGameStudio } from "./game-studio-access";
 import { localGameStudio } from "./game-studio-port";
 import { type StudioProjectPort, studioLimit } from "./studio-project-port";
 
@@ -25,7 +24,7 @@ export function GameStudioPage(props: { serverId: string }) {
   const { activeServer } = useServers();
   const { setupState } = useSetup();
   const { activeCustomProviders } = useProviders();
-  const { gameStudioDraft } = useUsage();
+  const { gameStudioDraft, gameStudioAvailable } = useUsage();
   const { openServerSettings } = useServerSettings();
   const { promptSuggestions } = useConversationController();
   const limitAsk = useServerUsageLimitAsk();
@@ -63,7 +62,7 @@ export function GameStudioPage(props: { serverId: string }) {
     return (
       server?.id === props.serverId &&
       agents.agentListSettled() &&
-      serverHasGameStudio(server) &&
+      gameStudioAvailable() &&
       (server.kind === "local" || server.state === "online")
     );
   };

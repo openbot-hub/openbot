@@ -90,6 +90,7 @@ import { codexLiveAccess as codexLiveAccessOf } from "./features/speech/codex-li
 import { useUpdates } from "./features/updates/updates-context";
 import { useWhatsNew } from "./features/updates/whats-new-context";
 import { usePlanLimitRows } from "./features/usage/plan-limit-rows";
+import { useUsage } from "./features/usage/usage-context";
 import { serverNearWalletApi } from "./features/vault/near-wallet-port";
 import { createLinkAccountStore } from "./features/vault/stores/link-account-store";
 import { createNearWalletStore } from "./features/vault/stores/near-wallet-store";
@@ -625,6 +626,7 @@ function TransferSignInDialogs() {
 function ServerSettings() {
   const windowPage = useWindowPage();
   const usageRows = usePlanLimitRows();
+  const usage = useUsage();
   const platform = usePlatform();
   const {
     servers,
@@ -1116,6 +1118,7 @@ function ServerSettings() {
           hostPromptCacheTtl={{}}
           claudeUserSetup={{}}
           promptSuggestions={{}}
+          appStudio={{ calls: usage.appStudioSetting }}
           backgroundCompaction={{}}
           voiceAudio={{}}
           compactionSizes={{}}

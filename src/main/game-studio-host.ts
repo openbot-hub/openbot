@@ -24,7 +24,10 @@ export function createGameStudioHost(headless: boolean, translate: AppTranslate)
         fetch: (input, init) => net.fetch(input, init),
       })
     : undefined;
-  const builder = engine && new GameBuilder({ engine, translate });
+  const licenses = app.isPackaged
+    ? join(process.resourcesPath, "licenses")
+    : join(app.getAppPath(), "build", "licenses");
+  const builder = engine && new GameBuilder({ engine, engineLicense: join(licenses, "Godot-LICENSE"), translate });
   return {
     engine,
     builder,

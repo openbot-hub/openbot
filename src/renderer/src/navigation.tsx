@@ -14,7 +14,6 @@ import { useAgents } from "./features/agents/agents-context";
 import { useChannels } from "./features/channels/channels-context";
 import { useConversation } from "./features/conversation/conversation-context";
 import { useDirectMessages } from "./features/conversation/direct-messages-context";
-import { serverHasGameStudio } from "./features/game-studio/game-studio-access";
 import { useServers } from "./features/servers/servers-context";
 import { usePresence } from "./features/team/team-context";
 import { useUsage } from "./features/usage/usage-context";
@@ -30,8 +29,8 @@ const Navigation = createSimpleContext({
   init: () => {
     const platform = usePlatform();
     const { peopleEnabled } = platform;
-    const { activeServerId, activeServer } = useServers();
-    const { gameStudioDraft } = useUsage();
+    const { activeServerId } = useServers();
+    const { gameStudioDraft, gameStudioAvailable } = useUsage();
     const { currentTeamMember, directPeople } = usePresence();
     const {
       agentList,
@@ -79,7 +78,7 @@ const Navigation = createSimpleContext({
 
     function openAgent(agentId: string, tabId?: string): boolean {
       if (studioProjects().some((project) => project.id === agentId)) {
-        if (!platform.secondaryWindow && serverHasGameStudio(activeServer())) {
+        if (!platform.secondaryWindow && gameStudioAvailable()) {
           gameStudioDraft().selectProject(agentId);
           windowPage.openGameStudio(null);
         }

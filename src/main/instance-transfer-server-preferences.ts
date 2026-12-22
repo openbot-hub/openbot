@@ -55,6 +55,7 @@ export interface TransferServerPreferencePort {
   claudeUserSetup: Preference<boolean>;
   cacheExpiryCompaction: Preference<boolean>;
   backgroundCompaction: Preference<boolean>;
+  appStudio: Preference<boolean>;
   promptSuggestions: Preference<boolean>;
   mediaApprovalCredits: Preference<MediaApprovalCreditsSetting>;
   claudeCompactWindow: Preference<number | null>;
@@ -165,6 +166,7 @@ function savers(
     claudeUserSetup: (value) => save(port.claudeUserSetup, parseBoolean, value),
     cacheExpiryCompaction: (value) => save(port.cacheExpiryCompaction, parseBoolean, value),
     backgroundCompaction: (value) => save(port.backgroundCompaction, parseBoolean, value),
+    appStudio: (value) => save(port.appStudio, parseBoolean, value),
     promptSuggestions: (value) => save(port.promptSuggestions, parseBoolean, value),
     mediaApprovalCredits: (value) => save(port.mediaApprovalCredits, parseMediaApprovalCredits, value),
     claudeCompactWindow: (value) =>
@@ -192,6 +194,7 @@ const KEYS: readonly (keyof TransferServerPreferencePort)[] = [
   "claudeUserSetup",
   "cacheExpiryCompaction",
   "backgroundCompaction",
+  "appStudio",
   "promptSuggestions",
   "mediaApprovalCredits",
   "claudeCompactWindow",
@@ -217,6 +220,7 @@ export function readServerPreferences(port: TransferServerPreferencePort, owner:
     claudeUserSetup: port.claudeUserSetup.get(),
     cacheExpiryCompaction: port.cacheExpiryCompaction.get(),
     backgroundCompaction: port.backgroundCompaction.get(),
+    appStudio: port.appStudio.get(),
     promptSuggestions: port.promptSuggestions.get(),
     mediaApprovalCredits: port.mediaApprovalCredits.get(),
     claudeCompactWindow: port.claudeCompactWindow.get(),

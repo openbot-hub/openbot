@@ -232,6 +232,7 @@ import type {
   VerifyEmailCodeInput,
 } from "./ipc-app-auth";
 import type { AppBehaviorPreference, AppBehaviorPreferenceChange } from "./ipc-app-behavior";
+import type { AppStudioSetting } from "./ipc-app-studio";
 import type {
   AgentApproval,
   ApprovalAutomationPreference,
@@ -1597,6 +1598,8 @@ export const IPC_ENDPOINTS = {
     setBackgroundCompaction: scopedRequest<boolean, BackgroundCompactionSetting, "required">()(
       "host-admin:set-background-compaction",
     ),
+    getAppStudio: scopedQuery<AppStudioSetting, "required">()("host-admin:get-app-studio"),
+    setAppStudio: scopedRequest<boolean, AppStudioSetting, "required">()("host-admin:set-app-studio"),
     getPromptSuggestions: scopedQuery<PromptSuggestionsSetting, "required">()("host-admin:get-prompt-suggestions"),
     setPromptSuggestions: scopedRequest<boolean, PromptSuggestionsSetting, "required">()(
       "host-admin:set-prompt-suggestions",

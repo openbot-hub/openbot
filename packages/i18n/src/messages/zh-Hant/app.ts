@@ -114,6 +114,7 @@ export const messages = {
   "app.gameStudio.deleteWarning": "這會刪除遊戲、聊天和所有版本，且無法撤銷。",
   "app.gameStudio.change": "想改些什麼？",
   "app.gameStudio.stopWork": "停止工作",
+  "app.gameStudio.experimental": "實驗性",
   "app.gameStudio.question": "你想做什麼遊戲？",
   "app.gameStudio.placeholder": "打字或說出你的遊戲創意…",
   "app.gameStudio.typeIdea": "描述一下你的遊戲…",

@@ -116,6 +116,7 @@ export const messages = {
   "app.gameStudio.deleteWarning": "Oyun, sohbeti ve tüm sürümleri silinir. Bunu geri alamazsın.",
   "app.gameStudio.change": "Neyi değiştirmek istersin?",
   "app.gameStudio.stopWork": "Çalışmayı durdur",
+  "app.gameStudio.experimental": "Deneysel",
   "app.gameStudio.question": "Nasıl bir oyun yapmak istiyorsun?",
   "app.gameStudio.placeholder": "Oyun fikrini yaz veya söyle…",
   "app.gameStudio.typeIdea": "Oyununu anlat…",

@@ -61,6 +61,7 @@ import {
   type AppLogoColorPreference,
   type ApprovalAutomationPreference,
   type AppSetupState,
+  type AppStudioSetting,
   type ArchivedAgentMemory,
   type ArchivedAgentTasksPage,
   type AttachmentImportEvent,
@@ -118,6 +119,7 @@ import {
   DEFAULT_APP_APPEARANCE,
   DEFAULT_APP_INTERFACE_SIZE,
   DEFAULT_APP_LOGO_COLOR,
+  DEFAULT_APP_STUDIO,
   DEFAULT_APPROVAL_AUTOMATION_PREFERENCE,
   DEFAULT_BACKGROUND_COMPACTION,
   DEFAULT_BROWSING_MEMORY_PREFERENCE,
@@ -611,6 +613,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   let claudeUserSetup: ClaudeUserSetupSetting = { ...DEFAULT_CLAUDE_USER_SETUP };
   let cacheExpiryCompaction: CacheExpiryCompactionSetting = { ...DEFAULT_CACHE_EXPIRY_COMPACTION };
   let backgroundCompaction: BackgroundCompactionSetting = { ...DEFAULT_BACKGROUND_COMPACTION };
+  let appStudio: AppStudioSetting = { ...DEFAULT_APP_STUDIO };
   let promptSuggestions: PromptSuggestionsSetting = { ...DEFAULT_PROMPT_SUGGESTIONS };
   let voiceAudioProviders: string[] = [];
   let defaultMeetModel: MeetModelId = DEFAULT_VOICE_MODEL_ID;
@@ -4511,6 +4514,12 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         if (typeof enabled !== "boolean") throw new Error("Invalid background compaction setting.");
         backgroundCompaction = { enabled };
         return clone(backgroundCompaction);
+      },
+      getAppStudio: async () => clone(appStudio),
+      setAppStudio: async (enabled) => {
+        if (typeof enabled !== "boolean") throw new Error("Invalid App Studio setting.");
+        appStudio = { enabled };
+        return clone(appStudio);
       },
       getPromptSuggestions: async () => clone(promptSuggestions),
       setPromptSuggestions: async (enabled) => {

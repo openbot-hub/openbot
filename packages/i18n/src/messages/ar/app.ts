@@ -127,6 +127,7 @@ export const messages = {
   "app.gameStudio.deleteWarning": "سيؤدي هذا إلى حذف اللعبة ومحادثتها وكل إصداراتها. لا يمكنك التراجع عن ذلك.",
   "app.gameStudio.change": "ما الذي تريد تغييره؟",
   "app.gameStudio.stopWork": "إيقاف العمل",
+  "app.gameStudio.experimental": "تجريبي",
   "app.gameStudio.question": "ما اللعبة التي تريد صنعها؟",
   "app.gameStudio.placeholder": "اكتب فكرة لعبتك أو قلها بصوتك…",
   "app.gameStudio.typeIdea": "اكتب فكرة لعبتك…",

@@ -117,6 +117,7 @@ export const messages = {
     "Hiermee verwijder je het spel, de chat en alle versies. Je kunt dit niet ongedaan maken.",
   "app.gameStudio.change": "Wat wil je veranderen?",
   "app.gameStudio.stopWork": "Werk stoppen",
+  "app.gameStudio.experimental": "Experimenteel",
   "app.gameStudio.question": "Welk spel wil je maken?",
   "app.gameStudio.placeholder": "Typ of vertel je idee voor een spel…",
   "app.gameStudio.typeIdea": "Beschrijf je spel…",

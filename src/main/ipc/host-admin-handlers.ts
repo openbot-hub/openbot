@@ -76,6 +76,11 @@ import {
   AGENT_MEMORY_LIMIT_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-memory-limit-v1";
 import {
+  APP_STUDIO_SETTING_CAPABILITY,
+  APP_STUDIO_SETTING_ROUTES,
+  decodeAppStudioResponse,
+} from "@openbot/contracts/team-protocol/app-studio-setting-v1";
+import {
   BACKGROUND_COMPACTION_CAPABILITY,
   BACKGROUND_COMPACTION_ROUTES,
   decodeBackgroundCompactionResponse,
@@ -198,6 +203,7 @@ import { Effect, Result } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { type AgentAccessStore, agentAccessSnapshot } from "../agent-access-store";
 import type { AgentMemoryLimitSetting } from "../agent-memory-limit-preference-store";
+import type { AppStudioControl } from "../app-studio-preference-store";
 import type { BackgroundCompactionControl } from "../background-compaction-preference-store";
 import type { BrowsingMemoryPreferenceStore } from "../browsing-memory-preference-store";
 import type { CacheExpiryCompactionControl } from "../cache-expiry-compaction-preference-store";
@@ -273,6 +279,7 @@ interface HostAdminIpcDependencies {
   claudeUserSetup: ClaudeUserSetupControl;
   cacheExpiryCompaction: CacheExpiryCompactionControl;
   backgroundCompaction: BackgroundCompactionControl;
+  appStudio: AppStudioControl;
   promptSuggestions: PromptSuggestionsControl;
   voiceAudio: Pick<VoiceAudioControl, "read" | "set">;
   mediaApprovalCredits: MediaApprovalCreditsControl;
@@ -311,6 +318,7 @@ export function hostAdminIpcHandlers({
   claudeUserSetup,
   cacheExpiryCompaction,
   backgroundCompaction,
+  appStudio,
   promptSuggestions,
   voiceAudio,
   mediaApprovalCredits,
@@ -447,6 +455,11 @@ export function hostAdminIpcHandlers({
     return runCauseEffect(
       remoteServers.request(serverId, route, decodeBackgroundCompactionResponse, { method: "POST", body }),
     );
+  }
+  function remoteAppStudio(serverId: string, route: string, body: { enabled?: boolean }) {
+    if (!remoteServers.supportsCapability(serverId, APP_STUDIO_SETTING_CAPABILITY))
+      throw new Error(sourceText("error.team.appStudioUnsupported"));
+    return runCauseEffect(remoteServers.request(serverId, route, decodeAppStudioResponse, { method: "POST", body }));
   }
   function remotePromptSuggestions(serverId: string, route: string, body: { enabled?: boolean }) {
     if (!remoteServers.supportsCapability(serverId, PROMPT_SUGGESTION_CAPABILITY))
@@ -815,6 +828,14 @@ export function hostAdminIpcHandlers({
         remote: (enabled, serverId) =>
           remoteBackgroundCompaction(serverId, BACKGROUND_COMPACTION_ROUTES.update, { enabled }),
       }),
+      getAppStudio: scopedQueryHandler({
+        local: () => appStudio.get(),
+        remote: (serverId) => remoteAppStudio(serverId, APP_STUDIO_SETTING_ROUTES.settings, {}),
+      }),
+      setAppStudio: scopedHandler(parseAppStudio, {
+        local: (enabled) => runCauseEffect(appStudio.set(enabled)),
+        remote: (enabled, serverId) => remoteAppStudio(serverId, APP_STUDIO_SETTING_ROUTES.update, { enabled }),
+      }),
       getPromptSuggestions: scopedQueryHandler({
         local: () => promptSuggestions.get(),
         remote: (serverId) => remotePromptSuggestions(serverId, PROMPT_SUGGESTION_ROUTES.settings, {}),
@@ -940,6 +961,11 @@ function parseCacheExpiryCompaction(value: unknown): boolean {
 
 function parseBackgroundCompaction(value: unknown): boolean {
   if (typeof value !== "boolean") throw new Error("Invalid background compaction setting.");
+  return value;
+}
+
+function parseAppStudio(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new Error("Invalid App Studio setting.");
   return value;
 }
 

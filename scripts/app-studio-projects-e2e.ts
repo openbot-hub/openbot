@@ -1038,10 +1038,13 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
     report.checks.push("A reload restores the open tabs in order and selects the same tab. The input is empty.");
 
     const serverMenu = (name: string) => rail(t("server.menu.open", { name }));
-    async function switchServer(from: string, to: string) {
+    async function chooseServer(from: string, to: string) {
       await serverMenu(from).click();
       await page.getByRole("menuitem", { name: to, exact: true }).click();
       await serverMenu(to).waitFor();
+    }
+    async function switchServer(from: string, to: string) {
+      await chooseServer(from, to);
       await gameMenu.or(savedGames).filter({ visible: true }).waitFor({ timeout: 40_000 });
     }
     await switchServer("Local", "OpenBot team");
@@ -1049,12 +1052,10 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
     await openProject(fox);
     await gameMenu.click();
     await menuItem(t("common.rename")).waitFor();
-    assert.equal(await menuItem(t("app.gameStudio.history")).count(), 0);
+    await menuItem(t("app.gameStudio.history")).waitFor();
     await page.keyboard.press("Escape");
     await menuItem(t("common.rename")).waitFor({ state: "detached" });
-    report.checks.push(
-      "A joined server without version history keeps the project available and hides History in the menu.",
-    );
+    report.checks.push("A joined server with App Studio shows its games and their History.");
     const nameInput = page.getByRole("textbox", { name: t("app.gameStudio.gameName"), exact: true });
     const deletion = page.getByRole("alertdialog").or(page.getByRole("dialog"));
     const joinedName = "Team Fox";
@@ -1069,7 +1070,13 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
     await deletion.waitFor({ state: "detached" });
     assert.deepEqual(await openTabs(), []);
     report.checks.push("Rename and delete work on a joined server.");
-    await switchServer("OpenBot team", "Local");
+    await chooseServer("OpenBot team", "Research server");
+    await page.locator(".studio-page").waitFor({ state: "detached" });
+    assert.equal(await rail(t("app.rail.gameStudio")).count(), 0);
+    report.checks.push("A joined server that does not offer App Studio shows no App Studio button and no page.");
+    await chooseServer("Research server", "Local");
+    await rail(t("app.rail.gameStudio")).click();
+    await gameMenu.or(savedGames).filter({ visible: true }).waitFor();
     await tab(rocket).and(selectedTab).waitFor();
     assert.deepEqual(await openTabs(), order);
     report.checks.push("Servers with the same project IDs keep separate tabs and selections.");

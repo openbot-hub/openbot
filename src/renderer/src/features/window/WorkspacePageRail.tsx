@@ -19,7 +19,6 @@ import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { serverHasDashboard } from "../dashboard/dashboard-access";
 import { serverHasEmail } from "../email/email-access";
 import { LIBRARY_FILES_INPUT, prefetchStorageUsage, serverHasStorage } from "../files/storage-usage";
-import { serverHasGameStudio } from "../game-studio/game-studio-access";
 import { createCreditAgentsRail } from "../servers/credit-agents-rail";
 import { openCreditPrices } from "../servers/credit-prices";
 import { useServerActions } from "../servers/server-actions";
@@ -222,7 +221,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
         void LibraryPanel.preload();
         prefetchStorageUsage({ serverId: server.id, input: LIBRARY_FILES_INPUT });
       }}
-      onGameStudio={serverHasGameStudio(activeServer()) ? windowPage.openGameStudio : undefined}
+      onGameStudio={usage.gameStudioAvailable() ? windowPage.openGameStudio : undefined}
       onProviders={openProviders()}
       onCrm={crmRailAction()}
       onCrmConnectors={crmConnectorsAction()}

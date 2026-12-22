@@ -10,6 +10,7 @@ import {
   type TeamPresenceMember,
   type UpdateTeamMemberInput,
 } from "@openbot/contracts/ipc";
+import { APP_STUDIO_SETTING_CAPABILITY } from "@openbot/contracts/team-protocol/app-studio-setting-v1";
 import { BACKGROUND_COMPACTION_CAPABILITY } from "@openbot/contracts/team-protocol/background-compaction-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { EMAIL_CAPABILITY } from "@openbot/contracts/team-protocol/email-v1";
@@ -93,6 +94,7 @@ import { type ServerVaultOptions, ServerVaultPanel } from "../vault/ServerVaultP
 import { type LinkServer, type OpenBotMcpCalls, OpenBotMcpPanel } from "./OpenBotMcpPanel";
 import type { ServerAgentLimitOptions } from "./ServerAgentLimitSetting";
 import { createServerAgentsSection, type ServerAgentDefaultsOptions } from "./ServerAgentsSection";
+import { type ServerAppStudioOptions, ServerAppStudioSetting } from "./ServerAppStudioSetting";
 import { createServerAuditSection, type ServerAuditOptions } from "./ServerAuditSection";
 import {
   type ServerBackgroundCompactionOptions,
@@ -210,6 +212,7 @@ export interface ServerSettingsModalProps {
   vault?: ServerVaultOptions | undefined;
   crm?: CrmHost | undefined;
   email?: EmailHost | undefined;
+  appStudio?: ServerAppStudioOptions | undefined;
   backgroundCompaction?: ServerBackgroundCompactionOptions | undefined;
   initialSection?: ServerSettingsSection | null;
   initialSectionRequest?: number | undefined;
@@ -316,7 +319,11 @@ const SECTION_ROWS: Partial<Record<Section, readonly AppTextKey[]>> = {
   providers: ["provider.settings.accounts", "provider.account.add"],
   storage: ["settings.backgroundProcesses.title"],
   "google-apps": ["settings.googleApps.limit.title", "settings.googleApps.balance.title"],
-  experimental: ["server.settings.experimentalCrm", "server.settings.backgroundCompaction"],
+  experimental: [
+    "server.settings.appStudio",
+    "server.settings.experimentalCrm",
+    "server.settings.backgroundCompaction",
+  ],
 };
 
 const NAV_SECTIONS: ReadonlyArray<{ value: Section; icon: typeof Settings; group?: AppTextKey }> = [
@@ -465,13 +472,17 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     if (!props.email || !actionsAvailable() || !serverCanAdminister(props.server, EMAIL_CAPABILITY)) return undefined;
     return props.email;
   }
+  function appStudioOptions(): ServerAppStudioOptions | undefined {
+    if (!props.appStudio || !actionsAvailable()) return undefined;
+    return serverCanAdminister(props.server, APP_STUDIO_SETTING_CAPABILITY) ? props.appStudio : undefined;
+  }
   function backgroundCompactionOptions(): ServerBackgroundCompactionOptions | undefined {
     const options = props.backgroundCompaction;
     if (!options || !actionsAvailable() || !serverCanAdminister(props.server, BACKGROUND_COMPACTION_CAPABILITY))
       return undefined;
     return options;
   }
-  const experimentalAvailable = () => Boolean(crmHost() || backgroundCompactionOptions());
+  const experimentalAvailable = () => Boolean(appStudioOptions() || crmHost() || backgroundCompactionOptions());
   function googleAppsOptions(): ServerGoogleAppsOptions | undefined {
     const options = props.googleApps;
     if (!options || !actionsAvailable() || !serverCanAdminister(props.server, GOOGLE_APPS_USAGE_CAPABILITY))
@@ -1160,6 +1171,11 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
           >
             <SettingsSection title={t("server.settings.experimentalFeatures")}>
               <ItemGroup class="settings-modal-card">
+                <Show when={appStudioOptions()}>
+                  {(options) => (
+                    <ServerAppStudioSetting {...options()} serverId={props.server.id} disabled={Boolean(busy())} />
+                  )}
+                </Show>
                 <Show when={crmHost()}>
                   {(crm) => <ServerCrmSetting host={crm()} disabled={Boolean(busy())} run={run} />}
                 </Show>

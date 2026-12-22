@@ -114,6 +114,7 @@ export const messages = {
   "app.gameStudio.deleteWarning": "การดำเนินการนี้จะลบเกม แชต และทุกเวอร์ชัน และย้อนกลับไม่ได้",
   "app.gameStudio.change": "อยากเปลี่ยนอะไรบ้าง",
   "app.gameStudio.stopWork": "หยุดทำงาน",
+  "app.gameStudio.experimental": "ทดลอง",
   "app.gameStudio.question": "อยากสร้างเกมแบบไหน",
   "app.gameStudio.placeholder": "พิมพ์หรือพูดไอเดียเกมของคุณ…",
   "app.gameStudio.typeIdea": "อธิบายเกมของคุณ…",
