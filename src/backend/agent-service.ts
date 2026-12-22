@@ -9,6 +9,7 @@ import {
   customAgentIdOfModel,
   isKnownAgentProvider,
 } from "@openbot/contracts/agent-providers";
+import { isNarrationItemId, showsNarration } from "@openbot/contracts/conversation-narration";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { CREDIT_MEDIA_PREFERRED_MODELS } from "@openbot/contracts/credit-media";
 import { developmentStartingModel } from "@openbot/contracts/development-defaults";
@@ -297,7 +298,7 @@ import {
   FinishCheckResult,
   finishCheckPrompt,
 } from "./agent/finish-check";
-import { type GeminiLiveFetch, GeminiLiveVoice } from "./agent/gemini-live-voice";
+import { type GeminiLiveFetch, type GeminiLiveReply, GeminiLiveVoice } from "./agent/gemini-live-voice";
 import { type AgentHostedSites, HostedSiteCoordinator } from "./agent/hosted-site-coordinator";
 import { ImageGenRuntime } from "./agent/image-gen-runtime";
 import {
@@ -2611,6 +2612,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       send: (agentId, relayed, sender, privileged) => this.#sendLiveVoiceRequest(agentId, relayed, sender, privileged),
       reply: (agentId, deliveryId) => this.#liveVoiceReply(agentId, deliveryId),
       turn: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.turnId ?? null,
+      readsEarlyAnswer: (agentId, turnId, messageId) =>
+        this.#mailbox.joinTimesOfTurn(agentId, turnId).length > 0 && !this.#turn.leavesAnswerUnread(turnId, messageId),
       questions: (agentId, turnId, requestId) => this.#attention.speakableQuestions(agentId, turnId, requestId),
       queued: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.status === "queued",
       queueNoticeDelay: Effect.sleep(2_000),
@@ -2635,7 +2638,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       apiKey: () => options.geminiLiveKey?.() ?? null,
       send: (agentId, relayed, sender, privileged) => this.#sendLiveVoiceRequest(agentId, relayed, sender, privileged),
-      reply: (agentId, deliveryId) => this.#liveVoiceReply(agentId, deliveryId),
+      reply: (agentId, deliveryId) => this.#geminiLiveReply(agentId, deliveryId),
       emit: (event, memberId) => this.emit("geminiLive", event, memberId),
       redact: (text) => this.#mcp.redact(text),
       ...(options.geminiLiveFetch ? { fetch: options.geminiLiveFetch } : {}),
@@ -8370,15 +8373,58 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
   }
 
+  #geminiLiveReply(agentId: string, deliveryId: string): GeminiLiveReply | null {
+    const reply = this.#liveVoiceReply(agentId, deliveryId);
+    if (!reply?.success || !reply.turnId) return reply;
+    const joinedAt = this.#mailbox.joinedOtherWorkAt(deliveryId);
+    if (joinedAt === null) return { ...reply, texts: [...this.#answersBeforeJoins(agentId, reply.turnId), reply.text] };
+    const texts = this.#textsSince(agentId, reply.turnId, joinedAt);
+    return { ...reply, texts: texts.length > 0 ? texts : [reply.text] };
+  }
+
+  #answersBeforeJoins(agentId: string, turnId: string): string[] {
+    const answers = this.#turnMessages(agentId, turnId).filter(
+      (message) => isAnswer(message) && !this.#turn.leavesAnswerUnread(turnId, message.id),
+    );
+    return this.#mailbox
+      .joinTimesOfTurn(agentId, turnId)
+      .flatMap(
+        (joinedAt) => answers.findLast((answer) => Date.parse(answer.createdAt) < Date.parse(joinedAt))?.text ?? [],
+      );
+  }
+
+  #textsSince(agentId: string, turnId: string, since: string): string[] {
+    const provider = this.#store.get(agentId)?.provider;
+    const notes = new Set<string>();
+    const messages = this.#turnMessages(agentId, turnId);
+    const last = messages.findLast(isAnswer);
+    return messages
+      .filter(
+        (message) =>
+          Date.parse(message.createdAt) >= Date.parse(since) &&
+          (message === last || !this.#turn.leavesAnswerUnread(turnId, message.id)) &&
+          (isAnswer(message) ||
+            (message.author === "assistant" &&
+              message.itemType === "commentary" &&
+              message.status === "completed" &&
+              isNarrationItemId(message.id, provider) &&
+              showsNarration(message.text, notes))),
+      )
+      .map((message) => message.text);
+  }
+
   #turnAnswer(agentId: string, turnId: string, threadId?: string): string | null {
+    return this.#turnMessages(agentId, turnId, threadId).findLast(isAnswer)?.text ?? null;
+  }
+
+  #turnMessages(agentId: string, turnId: string, threadId?: string): readonly ConversationMessage[] {
     const ofTurn = (messages: readonly ConversationMessage[]) =>
       messages.filter((message) => message.turnId === turnId);
     const snapshot = threadId
       ? this.#conversation.loadedExecutionSnapshot(threadId)
       : this.#conversation.loadedSnapshot(agentId);
     const loaded = ofTurn(snapshot?.messages ?? []);
-    const messages = loaded.length > 0 ? loaded : this.#store.database.readTurnAssistantMessages(agentId, turnId);
-    return messages.findLast(isAnswer)?.text ?? null;
+    return loaded.length > 0 ? loaded : this.#store.database.readTurnAssistantMessages(agentId, turnId);
   }
 
   readonly #liveVoiceSummary = Effect.fn("AgentService.liveVoiceSummary")(function* (

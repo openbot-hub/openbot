@@ -8,6 +8,7 @@ import type {
   AgentReasoningEffort,
   AgentSummary,
   CodexLiveVoice,
+  ConversationMessage,
   ConversationMessageSender,
   ConversationSnapshot,
   VoiceLiveEvent,
@@ -98,6 +99,16 @@ function shortAnswer(text: string): string | null {
   return speech === `${text}.` ? text : speech;
 }
 
+function isAnswerBeforeMoreText(messages: readonly ConversationMessage[], index: number): boolean {
+  const message = messages[index];
+  if (!message?.text.trim() || (message.itemType !== "final_answer" && message.itemType !== "agentMessage"))
+    return false;
+  return messages.some(
+    (later, position) =>
+      position > index && later.turnId === message.turnId && later.author === "assistant" && later.text.trim() !== "",
+  );
+}
+
 const UNSPOKEN_MARKDOWN = /```|~~~|^\s*\||!\[[^\]]*\]\(|<[^>\n]+>/mu;
 
 function wholeSpeech(text: string): string | null {
@@ -117,6 +128,7 @@ const transcriptKey = (text: string) =>
     .replace(/[.!?…。！？]+$/u, "")
     .replace(/\s+/gu, " ")
     .toLowerCase();
+const answerKey = (text: string) => `answer:${text.trim()}`;
 const requestWords = (text: string) =>
   text
     .toLocaleLowerCase()
@@ -176,6 +188,7 @@ export interface LiveVoiceHooks {
   ): Effect.Effect<string, { readonly cause: unknown }>;
   reply(agentId: string, deliveryId: string): LiveVoiceReply | null;
   turn(deliveryId: string): string | null;
+  readsEarlyAnswer(agentId: string, turnId: string, messageId: string): boolean;
   questions(agentId: string, turnId: string, requestId: string | number): readonly AgentPromptQuestion[] | null;
   queued(deliveryId: string): boolean;
   readonly queueNoticeDelay: Effect.Effect<void>;
@@ -583,12 +596,19 @@ export class LiveVoice {
     const { turnId } = reply;
     if (turnId && session.answeredTurns.has(turnId)) return;
     if (turnId) session.answeredTurns.add(turnId);
+    this.#say(session, this.#newSpeech(session, reply, turnId ? this.#turnUpdates(session, turnId) : []));
+  }
+
+  #newSpeech(
+    session: LiveSession,
+    reply: LiveVoiceReply,
+    updates: readonly DeliveryUpdates[],
+  ): Effect.Effect<SpokenLine> {
     const speech = this.#speech(session.agentId, reply);
-    const updates = turnId ? this.#turnUpdates(session, turnId) : [];
     const key = reply.success ? transcriptKey(wholeSpeech(this.#hooks.redact(reply.text)) ?? "") : "";
-    this.#say(
-      session,
-      Effect.suspend(() => (updates.some(({ said }) => said.has(key)) ? Effect.succeed({ text: "" }) : speech)),
+    const answer = reply.success ? answerKey(reply.text) : "";
+    return Effect.suspend(() =>
+      updates.some(({ said }) => said.has(key) || said.has(answer)) ? Effect.succeed({ text: "" }) : speech,
     );
   }
 
@@ -604,18 +624,24 @@ export class LiveVoice {
       for (const [deliveryId, updates] of session.updates) {
         const turnId = this.#hooks.turn(deliveryId);
         if (!turnId) continue;
-        for (const message of snapshot.messages) {
+        for (const [index, message] of snapshot.messages.entries()) {
           if (
             message.turnId !== turnId ||
             message.author !== "assistant" ||
-            message.itemType !== "commentary" ||
             message.status !== "completed" ||
-            session.readUpdates.has(message.id) ||
-            !isNarrationItemId(message.id, session.provider)
+            session.readUpdates.has(message.id)
           )
             continue;
+          const answersEarly =
+            isAnswerBeforeMoreText(snapshot.messages, index) &&
+            this.#hooks.readsEarlyAnswer(session.agentId, turnId, message.id);
+          if (!answersEarly && (message.itemType !== "commentary" || !isNarrationItemId(message.id, session.provider)))
+            continue;
           session.readUpdates.add(message.id);
-          if (Date.parse(message.createdAt) < updates.since || !showsNarration(message.text, updates.texts)) continue;
+          if (Date.parse(message.createdAt) < updates.since) continue;
+          const isNew = showsNarration(message.text, updates.texts);
+          if (answersEarly) this.#sayEarlyAnswer(session, updates, message.text);
+          if (answersEarly || !isNew) continue;
           const text = speechTextFromMarkdown(this.#hooks.redact(message.text));
           if (session.queueNotice && session.queueNotice !== "spoken") this.#updateQueueNotice(session);
           const key = transcriptKey(text);
@@ -635,6 +661,18 @@ export class LiveVoice {
         }
       }
     }
+  }
+
+  #sayEarlyAnswer(session: LiveSession, updates: DeliveryUpdates, text: string): void {
+    const answer = answerKey(text);
+    this.#say(
+      session,
+      this.#newSpeech(session, { success: true, text }, [updates]).pipe(
+        Effect.tap(() => Effect.sync(() => updates.said.add(answer))),
+      ),
+      true,
+      () => updates.said.delete(answer),
+    );
   }
 
   #sayCard(agentId: string, turnId: string, requestId: string | number): void {

@@ -1438,6 +1438,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         if (item.id) turn.items.set(item.id, item);
         if (toolsWillRun && item.type === "dynamicToolCall") continue;
         this.#notify("item/completed", thread, { item });
+        if (stop === "error" && item.type === "agentMessage")
+          this.#notify("openbot/answer-cut", thread, { itemId: item.id });
       }
       turn.failure = stop === "error" ? this.#failureText(getString(message, "errorMessage")) : null;
       turn.failureCause = stop === "error" ? piFailureCause(getString(message, "errorMessage")) : null;

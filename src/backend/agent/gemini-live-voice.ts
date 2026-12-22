@@ -29,6 +29,7 @@ const ANSWER_LIMIT = 100_000;
 const ASK_TOOL = "ask_agent";
 const RELAY_VERBATIM_BYTES = 600;
 const LONG_ANSWER_MARK = "[long answer]";
+const ALREADY_SAID_MARK = "[already said]";
 const EMPTY_REQUEST = "The request is empty.";
 const SUMMARY_RULES =
   "its most important facts in 150 words or fewer, in the language of the answer. " +
@@ -42,6 +43,8 @@ const RELAY_INSTRUCTIONS =
   "The result is the agent's answer, and you say it aloud. " +
   `If the first line of the result is ${LONG_ANSWER_MARK}, the answer is too long for the voice: say ` +
   SUMMARY_RULES +
+  "If the answer covers more than one task, start with the reply to the user's request. " +
+  `If the result is ${ALREADY_SAID_MARK}, an earlier result had the answer: say nothing for it. ` +
   "If the result has no such first line, say the complete result word for word and nothing else: " +
   "do not shorten it, and do not change its form.";
 
@@ -67,6 +70,10 @@ const decodeGoogleError = Schema.decodeUnknownOption(
 
 export type GeminiLiveFetch = (input: string, init: RequestInit) => Promise<Response>;
 
+export interface GeminiLiveReply extends LiveVoiceReply {
+  readonly texts?: readonly string[];
+}
+
 export interface GeminiLiveVoiceHooks {
   agent(agentId: string): AgentSummary;
   apiKey(): string | null;
@@ -76,7 +83,7 @@ export interface GeminiLiveVoiceHooks {
     sender: LiveVoiceOwner["sender"],
     privileged: boolean,
   ): Effect.Effect<string, { readonly cause: unknown }>;
-  reply(agentId: string, deliveryId: string): LiveVoiceReply | null;
+  reply(agentId: string, deliveryId: string): GeminiLiveReply | null;
   emit(event: GeminiLiveEvent, memberId: string | null): void;
   redact(text: string): string;
   fetch?: GeminiLiveFetch;
@@ -88,6 +95,7 @@ interface GeminiSession {
   readonly agentId: string;
   readonly owner: LiveVoiceOwner | null;
   readonly calls: Set<string>;
+  readonly given: Map<string, Set<string>>;
 }
 
 interface PendingAsk {
@@ -173,7 +181,7 @@ export class GeminiLiveVoice {
     const setup = geminiLiveSetup(name);
     const token = yield* this.#token(key, setup, owner !== null);
     if (start !== this.#starts.get(memberId)) return yield* failure(sourceText("error.voice.live.disconnected"));
-    const session: GeminiSession = { id: randomUUID(), agentId: agent.id, owner, calls: new Set() };
+    const session: GeminiSession = { id: randomUUID(), agentId: agent.id, owner, calls: new Set(), given: new Map() };
     this.#sessions.set(session.id, session);
     return { sessionId: session.id, token, setup: JSON.stringify({ setup }) } satisfies GeminiLiveSession;
   });
@@ -247,7 +255,7 @@ export class GeminiLiveVoice {
       const reply = this.#hooks.reply(ask.session.agentId, ask.deliveryId);
       if (!reply) continue;
       this.#asks.delete(ask);
-      this.#answer(ask.session, ask.callIds, reply);
+      this.#answer(ask.session, ask.callIds, { ...reply, text: newText(ask.session, reply) });
     }
   }
 
@@ -353,7 +361,22 @@ function heardLines(lines: readonly GeminiLiveLine[]): GeminiLiveLine[] {
     .slice(-HEARD_LINE_LIMIT);
 }
 
+function newText(session: GeminiSession, { text, texts, turnId }: GeminiLiveReply): string {
+  if (!texts || !turnId) return text;
+  const given = session.given.get(turnId) ?? new Set<string>();
+  session.given.set(turnId, given);
+  const fresh = texts
+    .map((part) => part.trim())
+    .filter((part) => {
+      const isNew = !given.has(part);
+      given.add(part);
+      return isNew;
+    });
+  return fresh.join("\n\n") || ALREADY_SAID_MARK;
+}
+
 function toolText(reply: LiveVoiceReply): string {
+  if (reply.text === ALREADY_SAID_MARK) return reply.text;
   if (reply.success && Buffer.byteLength(reply.text) > RELAY_VERBATIM_BYTES)
     return `${LONG_ANSWER_MARK}\n${reply.text}`;
   return (reply.success && speechTextFromMarkdown(reply.text)) || reply.text;
