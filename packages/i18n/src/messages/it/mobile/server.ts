@@ -391,7 +391,7 @@ export const messages = {
   "mobile.server.settings.leave": "Lascia il server",
   "mobile.server.settings.removeTitle": "Vuoi rimuovere {name}?",
   "mobile.server.settings.removeBody":
-    "Questo rimuove il server dal servizio account per tutti i membri. File e chat sul suo computer restano. Per usarlo di nuovo, registralo da quel computer.",
+    "Questo rimuove il server dal tuo account su tutti i tuoi dispositivi e per tutti i membri. File e chat sul suo computer restano. Per usarlo di nuovo, attiva Pubblica il server in Impostazioni server > Membri nell’app OpenBot su quel computer. Se quel computer non ha una finestra di OpenBot, esegui openbot mobile-connect su di esso. Gli altri membri hanno bisogno di un nuovo invito.",
   "mobile.server.settings.remove": "Rimuovi il server",
   "mobile.server.settings.hide": "Nascondi il server",
   "mobile.server.settings.show": "Mostra il server",
@@ -1486,6 +1486,9 @@ export const messages = {
     "ChatGPT usa questa chiave, non il tuo piano ChatGPT. OpenAI addebita ogni richiesta alla chiave. L'utilizzo del piano non viene mostrato.",
   "mobile.server.providers.codexKeyAlternative":
     "Oppure accedi con una chiave API di OpenAI. OpenAI addebita ogni richiesta alla chiave.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Oppure usa una chiave API di Anthropic. Funziona senza un piano Claude. Anthropic addebita ogni richiesta alla chiave.",
+  "mobile.server.providers.claudePlanHint": "L’accesso a Claude richiede un piano Claude che includa Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse usa questa chiave, non il tuo accesso. Per usare il tuo accesso, rimuovi la chiave.",
   "mobile.server.providers.sectionUse": "Utilizzo",
@@ -1510,6 +1513,8 @@ export const messages = {
   "mobile.server.mcp.gone": "Questo server MCP non è più su questo server.",
   "mobile.server.mcp.addTitle": "Aggiungi server MCP",
   "mobile.server.mcp.addConfirm": "Aggiungi",
+  "mobile.server.mcp.fromLink":
+    "Questi valori vengono da un link esterno. Controlla il nome e l’indirizzo prima di aggiungere il server.",
   "mobile.server.mcp.name": "Nome",
   "mobile.server.mcp.namePlaceholder": "Nome del server MCP",
   "mobile.server.mcp.nameReserved": "OpenBot usa già il nome {name}.",
@@ -1908,7 +1913,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Lettura degli agenti…",
   "mobile.server.transfer.loadFailed": "Impossibile leggere gli agenti di questo server.",
   "mobile.server.transfer.contains": "Contenuto del file",
-  "mobile.server.transfer.filesSize": "{size} di file",
+  "mobile.server.transfer.filesSize": "{size} di file del workspace",
   "mobile.server.transfer.noFiles": "Nessun file",
   "mobile.server.transfer.settings": "Impostazioni server",
   "mobile.server.transfer.noSettings": "Nessuna impostazione server",
@@ -2036,6 +2041,14 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "Si aggiorna automaticamente",
   "mobile.server.dashboard.autoUpdateFailed": "L'ultimo aggiornamento automatico non è riuscito",
   "mobile.server.dashboard.source": "{agent} · «{request}»",
+  "mobile.server.dashboard.updatedNow": "Aggiornato ora",
+  "mobile.server.dashboard.updatedMinutes": {
+    one: "Aggiornato {count} minuto fa",
+    other: "Aggiornato {count} minuti fa",
+  },
+  "mobile.server.dashboard.updatedHours": { one: "Aggiornato {count} ora fa", other: "Aggiornato {count} ore fa" },
+  "mobile.server.dashboard.updatedDays": { one: "Aggiornato {count} giorno fa", other: "Aggiornato {count} giorni fa" },
+  "mobile.server.dashboard.updatedOn": "Aggiornato il {date}",
   "mobile.server.dashboard.askUpdatePrompt": "Aggiorna la scheda della dashboard «{title}» (ID {id}) con dati attuali.",
   "mobile.server.dashboard.changeFailed": "La modifica alla dashboard non è stata salvata.",
   "mobile.server.dashboard.tryAgain": "Riprova.",

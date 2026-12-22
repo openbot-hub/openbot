@@ -44,7 +44,7 @@ import {
   type ProviderHistoryFragment,
   type ProviderHistoryRequest,
 } from "./provider-history";
-import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./provider-process-group";
+import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } from "./provider-process-group";
 import { registerProviderProcess } from "./provider-processes";
 import { createDiagnosticStream } from "./stderr-diagnostics";
 import { endProcessTree } from "./windows-process-tree";
@@ -196,6 +196,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #openTurns = new Set<string>();
   readonly #liveTurns = new Set<string>();
   readonly #unsandboxedTurns = new Set<string>();
+  readonly #linuxSandboxTurns = new Set<string>();
+  readonly #linuxSandboxCommands = new Map<string, { threadId: string; items: Set<string> }>();
   readonly #stopWatches = new Map<string, { timer: ReturnType<typeof setTimeout>; requests: RequestId[] }>();
   readonly #abandonedTurns = new Map<string, { threadId: string; at: number }>();
   readonly #subagentParents = new Map<string, string>();
@@ -211,6 +213,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #hearingModels = new Set<string>();
   readonly #turnModels = new Map<string, string>();
   readonly #userInputs = new Map<string, Set<string>>();
+  readonly #hostNotes = new Map<string, string[]>();
   readonly #threadClosings = new Map<string, Deferred.Deferred<void>>();
   readonly #failedMcpServers = new Map<string, Set<string>>();
   readonly #mcpReloadRetries = new Map<string, { at: number; delay: number }>();
@@ -303,11 +306,11 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
     child.once("error", (error) => this.#fail(error, child));
     child.once("exit", (code, signal) => {
-      if (signal) return this.#fail(new Error(`Codex App Server exited with signal ${signal}.`), child);
-      if (code === 0) return this.#fail(new Error("Codex App Server exited with code 0."), child);
+      if (!signal && code === 0) return this.#fail(new Error("Codex App Server exited with code 0."), child);
+      const ending = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
       const fail = () => {
         const detail = (lastCrash ?? lastRecord)?.replace(LOG_TIMESTAMP_PREFIX, "") ?? null;
-        this.#fail(new AgentProcessExitError(`Codex App Server exited with code ${code ?? "unknown"}.`, detail), child);
+        this.#fail(new AgentProcessExitError(`Codex App Server exited with ${ending}.`, detail), child);
       };
       if (child.stderr.readableEnded) return fail();
       const wait = setTimeout(fail, STDERR_END_WAIT_MS);
@@ -563,6 +566,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       !isString(item.id)
     )
       return;
+    this.#trackLinuxSandboxCommand(method, params.threadId, item.id, turnKey);
     const commands = this.#turnCommands.get(turnKey) ?? new Map<string, string | null>();
     const processId = isString(item.processId) ? item.processId : null;
     if (method === "item/completed") commands.delete(item.id);
@@ -574,6 +578,28 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     }
     if (method !== "item/started" || !this.#commandStops.has(turnKey)) return;
     this.#endLateCommands(params.threadId, new Map([[item.id, processId]]));
+  }
+
+  #trackLinuxSandboxCommand(method: string, threadId: string, itemId: string, turnKey: string): void {
+    const running = this.#linuxSandboxCommands.get(turnKey);
+    if (method === "item/completed") {
+      running?.items.delete(itemId);
+      if (running?.items.size === 0) this.#linuxSandboxCommands.delete(turnKey);
+    } else if (running) running.items.add(itemId);
+    else if (this.#linuxSandboxTurns.has(turnKey))
+      this.#linuxSandboxCommands.set(turnKey, { threadId, items: new Set([itemId]) });
+  }
+
+  runsBackgroundWork(): boolean {
+    return this.#linuxSandboxCommands.size > 0;
+  }
+
+  canReleaseProcess(): boolean {
+    return !this.runsBackgroundWork();
+  }
+
+  backgroundWorkThreads(): string[] {
+    return [...new Set(Array.from(this.#linuxSandboxCommands.values(), (running) => running.threadId))];
   }
 
   #endLateCommands(threadId: string, commands: ReadonlyMap<string, string | null>): void {
@@ -594,7 +620,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   #forgetThreadCommands(threadId: string): void {
     this.#stoppedParents.delete(threadId);
     const prefix = threadKeyPrefix(threadId);
-    for (const keys of [this.#turnCommands, this.#commandStops, this.#stoppedSubagentTurns])
+    for (const keys of [this.#turnCommands, this.#commandStops, this.#stoppedSubagentTurns, this.#linuxSandboxCommands])
       for (const key of [...keys.keys()]) if (key.startsWith(prefix)) keys.delete(key);
     for (const [key, child] of [...this.#stoppedSubagentTurns])
       if (child.stop.key.startsWith(prefix)) this.#stoppedSubagentTurns.delete(key);
@@ -958,6 +984,11 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       !isString(params.clientUserMessageId)
     )
       return null;
+    if (params.hostNote === true) {
+      const key = JSON.stringify([params.threadId, params.expectedTurnId]);
+      this.#hostNotes.set(key, [...(this.#hostNotes.get(key) ?? []), inputText(params.input)]);
+      return null;
+    }
     const steer: SteerInFlight = {
       threadId: params.threadId,
       turnId: params.expectedTurnId,
@@ -1173,6 +1204,13 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     if (inputs.has(item.id)) return;
     inputs.add(item.id);
     this.#userInputs.set(turnKey, inputs);
+    const text = inputText(item.content);
+    const notes = this.#hostNotes.get(turnKey);
+    const note = notes?.indexOf(text) ?? -1;
+    if (notes && note >= 0) {
+      notes.splice(note, 1);
+      return;
+    }
     const steers = this.#steers.get(turnKey);
     if (!steers) return;
     const continuation = isString(params.threadId) ? this.#continuations.get(params.threadId) : undefined;
@@ -1181,7 +1219,6 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       delete continuation.deliveries;
       return;
     }
-    const text = inputText(item.content);
     const matched = steers.findIndex((steer) => steer.text === text);
     const taken = matched >= 0 ? matched : inputs.size > 1 ? 0 : -1;
     if (taken >= 0) steers.splice(taken, 1);
@@ -1192,6 +1229,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const steers = this.#steers.get(turnKey) ?? [];
     this.#steers.delete(turnKey);
     this.#userInputs.delete(turnKey);
+    this.#hostNotes.delete(turnKey);
     const stopped = this.#interruptedTurns.has(turnKey);
     for (const steer of steers) steer.turnEnd = stopped ? "stopped" : "unread";
     const unreadSteers = stopped ? [] : steers.filter((steer) => steer.accepted).map((steer) => steer.deliveryId);
@@ -1222,7 +1260,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       return { ...params, turnId: continuation.activeId };
     if (!Array.isArray(params.input)) return params;
     if (method === "turn/steer") {
-      const { steerDuringCommand: _steerDuringCommand, ...steer } = params;
+      const { steerDuringCommand: _steerDuringCommand, hostNote: _hostNote, ...steer } = params;
       return {
         ...steer,
         ...(continuation && params.expectedTurnId === continuation.turnId
@@ -1273,8 +1311,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         isString(params.cwd) &&
         isRecord(params.sandboxPolicy) &&
         params.sandboxPolicy.type === "workspaceWrite"
-      )
+      ) {
+        this.#linuxSandboxTurns.add(turnKey);
         this.#checkLinuxSandbox(params.threadId, turn.id, params.cwd);
+      }
     } else if (method === "thread/resume") {
       this.#turnContext.set(params.threadId, params, true);
     } else if (method === "thread/archive" || method === "thread/delete") {
@@ -1515,6 +1555,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   #endStopWatch(key: string): void {
     this.#liveTurns.delete(key);
     this.#unsandboxedTurns.delete(key);
+    this.#linuxSandboxTurns.delete(key);
     const watch = this.#stopWatches.get(key);
     if (watch) clearTimeout(watch.timer);
     this.#stopWatches.delete(key);
@@ -1539,6 +1580,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       params: { threadId, turn: { id: activeId, status } },
     });
     this.#abandonedTurns.set(JSON.stringify([threadId, activeId]), { threadId, at: Date.now() });
+    this.#linuxSandboxCommands.delete(key);
+    this.#linuxSandboxCommands.delete(JSON.stringify([threadId, activeId]));
     this.#turnContext.resend(threadId);
     for (const id of requests) {
       const pending = this.#pending.get(id);
@@ -1801,6 +1844,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#stopWatches.clear();
     this.#liveTurns.clear();
     this.#unsandboxedTurns.clear();
+    this.#linuxSandboxTurns.clear();
+    this.#linuxSandboxCommands.clear();
     this.#abandonedTurns.clear();
     this.#subagentParents.clear();
     this.#stoppedParents.clear();
@@ -1812,6 +1857,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#hostRequests.clear();
     this.#steers.clear();
     this.#userInputs.clear();
+    this.#hostNotes.clear();
     this.#failedMcpServers.clear();
     this.#mcpReloadRetries.clear();
     this.#primedMcpThreads.clear();
@@ -1903,7 +1949,8 @@ function startCodexProcess(
     child.once("spawn", () => registerProviderProcess(child, "codex"));
     return child;
   }
-  const child = spawn(target.command, target.args, {
+  const launch = withParentDeathSignal(target.command, target.args, { env });
+  const child = spawn(launch.command, launch.args, {
     stdio: ["pipe", "pipe", "pipe"],
     env,
     windowsVerbatimArguments: target.windowsVerbatimArguments,

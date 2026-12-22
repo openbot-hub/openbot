@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
@@ -674,13 +674,6 @@ export class SkillMarketplaceService {
           yield* installedSkillDescription(agent.workspacePath, entry),
         );
       }
-      if (!input.enabled) {
-        const state = yield* installedState(agent.workspacePath, entry);
-        if (state === "modified")
-          return yield* new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.disableModified")) });
-        if (state === "needs-repair")
-          return yield* new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.disableNeedsRepair")) });
-      }
       if (input.enabled) {
         for (const folder of folders) {
           if (!(yield* pathExists(disabledDirectory(agent.workspacePath, folder))))
@@ -704,11 +697,19 @@ export class SkillMarketplaceService {
         for (const folder of folders)
           yield* skillIO(() => rm(disabledDirectory(agent.workspacePath, folder), { recursive: true, force: true }));
         delete entry.enabled;
+        yield* writeLock(agent.workspacePath, lock);
       } else {
+        const state = yield* installedState(agent.workspacePath, entry);
+        if (state === "needs-repair")
+          return yield* new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.disableNeedsRepair")) });
+        const changedCopies =
+          state === "modified" ? yield* changedCopiesToKeep(agent.workspacePath, entry) : new Map<string, string>();
         const moves: Array<{ source: string; stash: string }> = [];
         for (const folder of folders) {
           const [primary, fallback] = targetDirectories(agent.workspacePath, folder);
-          const source = (yield* pathExists(primary)) ? primary : (yield* pathExists(fallback)) ? fallback : null;
+          const source =
+            changedCopies.get(folder) ??
+            ((yield* pathExists(primary)) ? primary : (yield* pathExists(fallback)) ? fallback : null);
           const stash = disabledDirectory(agent.workspacePath, folder);
           if (source) moves.push({ source, stash });
           else if (!(yield* pathExists(stash)))
@@ -717,32 +718,35 @@ export class SkillMarketplaceService {
             });
         }
         const moved: typeof moves = [];
+        const removing = join(removingDirectory(agent.workspacePath), randomUUID());
         const outcome = yield* Effect.result(
-          Effect.forEach(
-            moves,
-            (move) =>
-              Effect.gen(function* () {
-                yield* skillIO(() => mkdir(dirname(move.stash), { recursive: true, mode: 0o700 }));
-                if (yield* pathExists(move.stash))
-                  yield* skillIO(() => rm(move.stash, { recursive: true, force: true }));
-                yield* skillIO(() => rename(move.source, move.stash));
-                moved.push(move);
-              }),
-            { discard: true },
-          ),
+          Effect.gen(function* () {
+            for (const move of moves) {
+              yield* skillIO(() => mkdir(dirname(move.stash), { recursive: true, mode: 0o700 }));
+              if (yield* pathExists(move.stash)) yield* skillIO(() => rm(move.stash, { recursive: true, force: true }));
+              yield* skillIO(() => rename(move.source, move.stash));
+              moved.push(move);
+            }
+            for (const folder of folders)
+              for (const target of targetDirectories(agent.workspacePath, folder)) {
+                if (!(yield* pathExists(target))) continue;
+                const aside = join(removing, String(moved.length));
+                yield* skillIO(() => mkdir(removing, { recursive: true, mode: 0o700 }));
+                yield* renameSkillFolder(target, aside);
+                moved.push({ source: target, stash: aside });
+              }
+            entry.enabled = false;
+            yield* writeLock(agent.workspacePath, lock);
+          }),
         );
         if (Result.isFailure(outcome)) {
+          delete entry.enabled;
           for (const move of moved.reverse())
             yield* skillIO(() => rename(move.stash, move.source)).pipe(Effect.catch(() => Effect.void));
           return yield* outcome.failure;
         }
-        for (const folder of folders)
-          for (const target of targetDirectories(agent.workspacePath, folder))
-            yield* skillIO(() => rm(target, { recursive: true, force: true }));
-        entry.enabled = false;
+        yield* skillIO(() => rm(removing, { recursive: true, force: true })).pipe(Effect.catch(() => Effect.void));
       }
-      lock.skills[input.skillId] = entry;
-      yield* writeLock(agent.workspacePath, lock);
       yield* this.refreshAgentRuntime(input.agentId).pipe(toSkillMarketplaceFailure);
       return toInstalledSkill(
         entry,
@@ -801,6 +805,10 @@ function targetDirectories(workspace: string, slug: string): [string, string] {
 
 function disabledDirectory(workspace: string, slug: string): string {
   return join(workspace, ".openbot", "skills-disabled", slug);
+}
+
+function removingDirectory(workspace: string): string {
+  return join(workspace, ".openbot", "skills-removing");
 }
 
 function packChildren(slug: string, files: Record<string, Uint8Array>): string[] {
@@ -1140,23 +1148,76 @@ const installedFolderState = Effect.fn("SkillMarketplace.installedFolderState")(
   for (const target of roots) {
     if (!(yield* pathExists(target))) continue;
     complete += 1;
-    const unexpected = yield* Effect.result(hasUnexpectedSkillFiles(target, files));
-    if (Result.isFailure(unexpected) || unexpected.success) return "modified";
-    for (const [name, hash] of Object.entries(files)) {
-      if (isRuntimeCacheFile(name)) continue;
-      const content = yield* Effect.result(skillIO(() => readFile(join(target, name))));
-      if (Result.isSuccess(content)) {
-        if (sha256(new Uint8Array(content.success)) !== hash) return "modified";
-      } else {
-        const error = content.failure.cause;
-        if (!isDynamicRecord(error) || error.code !== "ENOENT") return "modified";
-        missing = true;
-      }
-    }
+    const state = yield* skillCopyState(target, files);
+    if (state === "modified") return state;
+    if (state === "missing-files") missing = true;
   }
   const expected = enabled ? 2 : 1;
   return complete === expected && !missing ? "installed" : "needs-repair";
 });
+
+const skillCopyState = Effect.fn("SkillMarketplace.skillCopyState")(function* (
+  target: string,
+  files: Record<string, string>,
+): Effect.fn.Return<"installed" | "modified" | "missing-files", SkillMarketplaceFailure> {
+  const unexpected = yield* Effect.result(hasUnexpectedSkillFiles(target, files));
+  if (Result.isFailure(unexpected) || unexpected.success) return "modified";
+  let missing = false;
+  for (const [name, hash] of Object.entries(files)) {
+    if (isRuntimeCacheFile(name)) continue;
+    const content = yield* Effect.result(skillIO(() => readFile(join(target, name))));
+    if (Result.isSuccess(content)) {
+      if (sha256(new Uint8Array(content.success)) !== hash) return "modified";
+    } else {
+      const error = content.failure.cause;
+      if (!isDynamicRecord(error) || error.code !== "ENOENT") return "modified";
+      missing = true;
+    }
+  }
+  return missing ? "missing-files" : "installed";
+});
+
+const changedCopiesToKeep = Effect.fn("SkillMarketplace.changedCopiesToKeep")(function* (
+  workspace: string,
+  entry: LockEntry,
+): Effect.fn.Return<Map<string, string>, SkillMarketplaceFailure> {
+  const kept = new Map<string, string>();
+  for (const [folder, files] of skillFolders(entry.slug, entry.files, entry.folders ?? [])) {
+    const copies: Array<{ target: string; state: "installed" | "modified" | "missing-files" }> = [];
+    for (const target of targetDirectories(workspace, folder))
+      if (yield* pathExists(target)) copies.push({ target, state: yield* skillCopyState(target, files) });
+    const [primary, fallback] = copies;
+    if (!primary || !fallback || copies.some((copy) => copy.state === "missing-files"))
+      return yield* new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.disableNeedsRepair")) });
+    const [keep = primary, other] = copies.filter((copy) => copy.state === "modified");
+    const content = yield* readSkillFiles(keep.target);
+    if (!other) {
+      kept.set(folder, keep.target);
+      continue;
+    }
+    const otherContent = yield* readSkillFiles(other.target);
+    if (!sameSkillContent(content, otherContent))
+      return yield* new SkillMarketplaceFailure({
+        cause: new Error(sourceText("error.skill.disableDifferentChanges")),
+      });
+    kept.set(folder, otherContent.executable.size > content.executable.size ? other.target : keep.target);
+  }
+  return kept;
+});
+
+function sameSkillContent(left: SkillFolderContent, right: SkillFolderContent): boolean {
+  const names = (content: SkillFolderContent) =>
+    Object.keys(content.files)
+      .filter((name) => basename(name) !== FINDER_METADATA_FILE)
+      .sort();
+  const leftNames = names(left);
+  if (leftNames.join("\n") !== names(right).join("\n")) return false;
+  return leftNames.every((name) => {
+    const leftBytes = left.files[name];
+    const rightBytes = right.files[name];
+    return leftBytes !== undefined && rightBytes !== undefined && Buffer.compare(leftBytes, rightBytes) === 0;
+  });
+}
 
 const embeddedSkill = Effect.fn("SkillMarketplace.embeddedSkill")(function* (
   path: string,
@@ -1307,6 +1368,7 @@ const assertSkillPaths = Effect.fn("SkillMarketplace.checkPaths")(function* (wor
   for (const target of [
     ...targetDirectories(workspace, slug),
     disabledDirectory(workspace, slug),
+    removingDirectory(workspace),
     lockPath(workspace),
   ]) {
     let current = resolve(workspace);

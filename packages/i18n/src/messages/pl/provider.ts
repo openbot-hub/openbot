@@ -237,6 +237,11 @@ export const messages = {
   "provider.cursorKey.descriptionHost":
     "Każde konto Cursor po pierwszym używa klucza API. Utwórz klucz w panelu Cursor, w sekcji Integrations, i wklej go tutaj. Klucz jest zapisywany na hoście.",
   "provider.cursorKey.label": "Klucz API Cursor",
+  "provider.openCodeAccountKey.title": "Dodaj konto OpenCode Go",
+  "provider.openCodeAccountKey.description":
+    "Każde konto OpenCode po pierwszym używa klucza OpenCode Go. Utwórz klucz w konsoli OpenCode i wklej go tutaj. Klucz jest zapisany na tym komputerze.",
+  "provider.openCodeAccountKey.descriptionHost":
+    "Każde konto OpenCode po pierwszym używa klucza OpenCode Go. Utwórz klucz w konsoli OpenCode i wklej go tutaj. Klucz jest zapisany na hoście.",
   "provider.inceptionKey.title": "Klucz API Inception",
   "provider.inceptionKey.description":
     "Zapisz klucz API Inception na tym komputerze, aby używać modeli Mercury. OpenBot uruchamia je w pobranym Pi CLI.",
@@ -333,6 +338,9 @@ export const messages = {
   "provider.settings.disconnectHost": "OpenBot wyloguje {provider} na serwerze.",
   "provider.settings.geminiKeyReplacesAccount":
     "Zapisany klucz API Gemini jest używany zamiast logowania przez Google. Aby używać planu Google i jego modeli, usuń klucz.",
+  "provider.settings.claudeKeyAlternative":
+    "Albo użyj klucza API Anthropic. Działa bez planu Claude. Anthropic nalicza opłatę za każde żądanie na klucz.",
+  "provider.settings.claudePlanHint": "Logowanie do Claude wymaga planu Claude, który obejmuje Claude Code.",
   "provider.settings.museKeyInUse":
     "Muse używa tego klucza, a nie Twojego logowania. Aby używać logowania, usuń klucz.",
   "provider.settings.versionInstalledByUser": "{version} · zainstalowana przez Ciebie",

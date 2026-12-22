@@ -288,7 +288,8 @@ routine. The agent's chat shows the new routine, as when the agent makes one.
 
 Send the fields to change: `name`, `instruction`, `active`, `schedule`, `limitPolicy`,
 `missedPolicy` or `runIn`. Fields that you leave out keep their values. `{ "active": false }` pauses
-the routine and `{ "active": true }` resumes it. A routine of another agent, or one that is gone,
+the routine and `{ "active": true }` resumes it. A pause also cancels the runs of the routine that
+did not start. A routine of another agent, or one that is gone,
 gives `400`. A successful response is `200` with the routine.
 
 ### `POST /v1/agents/:agentId/routines/:routineId/delete`

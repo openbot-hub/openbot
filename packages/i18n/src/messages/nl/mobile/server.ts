@@ -379,7 +379,7 @@ export const messages = {
   "mobile.server.settings.leave": "Server verlaten",
   "mobile.server.settings.removeTitle": "{name} verwijderen?",
   "mobile.server.settings.removeBody":
-    "Hiermee verwijder je de server uit de accountdienst voor alle leden. Bestanden en chats op de computer blijven bewaard. Registreer de server vanaf die computer om hem weer te gebruiken.",
+    "Hiermee verwijder je de server uit je account op al je apparaten en voor alle leden. Bestanden en chats op de computer blijven bewaard. Zet Publiceer deze server aan in Serverinstellingen > Leden in de OpenBot-app op die computer om hem weer te gebruiken. Heeft die computer geen OpenBot-venster, voer daar dan openbot mobile-connect uit. Andere leden hebben een nieuwe uitnodiging nodig.",
   "mobile.server.settings.remove": "Server verwijderen",
   "mobile.server.settings.hide": "Server verbergen",
   "mobile.server.settings.show": "Server tonen",
@@ -1442,6 +1442,9 @@ export const messages = {
     "ChatGPT gebruikt deze sleutel, niet je ChatGPT-abonnement. OpenAI rekent elk verzoek af op de sleutel. Het gebruik van het abonnement wordt niet getoond.",
   "mobile.server.providers.codexKeyAlternative":
     "Of log in met een OpenAI-API-sleutel. OpenAI rekent elk verzoek af op de sleutel.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Of gebruik een Anthropic-API-sleutel. Die werkt zonder Claude-abonnement. Anthropic rekent elke aanvraag af op de sleutel.",
+  "mobile.server.providers.claudePlanHint": "Voor aanmelden bij Claude is een Claude-abonnement met Claude Code nodig.",
   "mobile.server.providers.museKeyInUse":
     "Muse gebruikt deze sleutel, niet je login. Verwijder de sleutel om je login te gebruiken.",
   "mobile.server.providers.sectionUse": "Gebruik",
@@ -1465,6 +1468,8 @@ export const messages = {
   "mobile.server.mcp.gone": "Deze MCP-server staat niet meer op deze server.",
   "mobile.server.mcp.addTitle": "MCP-server toevoegen",
   "mobile.server.mcp.addConfirm": "Toevoegen",
+  "mobile.server.mcp.fromLink":
+    "Deze waarden komen uit een externe link. Controleer de naam en het adres voordat je de server toevoegt.",
   "mobile.server.mcp.name": "Naam",
   "mobile.server.mcp.namePlaceholder": "Naam van MCP-server",
   "mobile.server.mcp.nameReserved": "OpenBot gebruikt de naam {name} al.",
@@ -1866,7 +1871,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Agents lezen…",
   "mobile.server.transfer.loadFailed": "De agents van deze server konden niet worden gelezen.",
   "mobile.server.transfer.contains": "Wat het bestand bevat",
-  "mobile.server.transfer.filesSize": "{size} aan bestanden",
+  "mobile.server.transfer.filesSize": "{size} aan werkruimtebestanden",
   "mobile.server.transfer.noFiles": "Geen bestanden",
   "mobile.server.transfer.settings": "Serverinstellingen",
   "mobile.server.transfer.noSettings": "Geen serverinstellingen",
@@ -1995,6 +2000,20 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "Wordt automatisch bijgewerkt",
   "mobile.server.dashboard.autoUpdateFailed": "De laatste automatische update is mislukt",
   "mobile.server.dashboard.source": "{agent} · ‘{request}’",
+  "mobile.server.dashboard.updatedNow": "Zojuist bijgewerkt",
+  "mobile.server.dashboard.updatedMinutes": {
+    one: "{count} minuut geleden bijgewerkt",
+    other: "{count} minuten geleden bijgewerkt",
+  },
+  "mobile.server.dashboard.updatedHours": {
+    one: "{count} uur geleden bijgewerkt",
+    other: "{count} uur geleden bijgewerkt",
+  },
+  "mobile.server.dashboard.updatedDays": {
+    one: "{count} dag geleden bijgewerkt",
+    other: "{count} dagen geleden bijgewerkt",
+  },
+  "mobile.server.dashboard.updatedOn": "Bijgewerkt op {date}",
   "mobile.server.dashboard.askUpdatePrompt": "Werk de dashboardkaart ‘{title}’ (ID {id}) bij met actuele gegevens.",
   "mobile.server.dashboard.changeFailed": "De wijziging aan het dashboard is niet opgeslagen.",
   "mobile.server.dashboard.tryAgain": "Probeer het opnieuw.",
