@@ -905,9 +905,10 @@ function AccountsSection(props: SectionProps) {
   const poolDescription = (): AppTextKey =>
     poolStrategy() === "spread" ? "provider.account.poolSpreadDescription" : "provider.account.poolDescription";
   const disconnectTarget = () => {
-    const target = accounts().find(
+    const ready = accounts().filter(
       (account) => account.id !== DEFAULT_PROVIDER_ACCOUNT_ID && account.state === "connected",
     );
+    const target = ready.find((account) => isApiKeyAccount(account.id)) ?? ready[0];
     return target ? providerAccountName(t, accounts(), target.id) : null;
   };
   const removeDescription = (account: ProviderPickerAccount | null) => {

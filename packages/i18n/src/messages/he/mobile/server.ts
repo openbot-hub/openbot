@@ -1599,6 +1599,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "לנתק את {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot מתנתק מ-{provider} בשרת. הסוכנים שלו ממתינים עד שיתבצע חיבור מחדש ל-{provider}.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot מתנתק מ-{provider} בשרת. לאחר מכן הסוכנים שלו משתמשים במפתח ה-API השמור, ו-Anthropic מחייבת את קרדיט ה-API של המפתח.",
   "mobile.server.providers.resetUsage": "איפוס שימוש",
   "mobile.server.providers.resettingUsage": "מאפס…",
   "mobile.server.providers.resetUsageTitle": "לאפס את השימוש של {name}?",

@@ -1341,6 +1341,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "斷開 {name}？",
   "mobile.server.providers.disconnectBody":
     "OpenBot 會在伺服器上登出 {provider}。其智慧體會等待，直到你重新連線 {provider}。",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot 會在伺服器上登出 {provider}。之後其助手會使用已儲存的 API 金鑰，Anthropic 從該金鑰的 API 額度計費。",
   "mobile.server.providers.resetUsage": "重置用量",
   "mobile.server.providers.resettingUsage": "正在重置…",
   "mobile.server.providers.resetUsageTitle": "重置 {name} 的用量？",

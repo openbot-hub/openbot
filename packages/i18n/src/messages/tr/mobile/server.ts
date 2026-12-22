@@ -1430,6 +1430,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "{name} bağlantısı kesilsin mi?",
   "mobile.server.providers.disconnectBody":
     "OpenBot sunucuda {provider} oturumunu kapatır. Ajanlar {provider} yeniden bağlanana kadar bekler.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot sunucuda {provider} oturumunu kapatır. Ardından ajanlar kayıtlı API anahtarını kullanır ve Anthropic anahtarın API kredisini faturalandırır.",
   "mobile.server.providers.resetUsage": "Kullanımı sıfırla",
   "mobile.server.providers.resettingUsage": "Sıfırlanıyor…",
   "mobile.server.providers.resetUsageTitle": "{name} kullanımı sıfırlansın mı?",

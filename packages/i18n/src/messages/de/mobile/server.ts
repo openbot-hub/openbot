@@ -1481,6 +1481,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "{name} trennen?",
   "mobile.server.providers.disconnectBody":
     "OpenBot meldet {provider} auf dem Server ab. Die Agenten warten, bis du {provider} wieder verbindest.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot meldet {provider} auf dem Server ab. Die Agenten verwenden dann den gespeicherten API-Schlüssel, und Anthropic rechnet über das API-Guthaben des Schlüssels ab.",
   "mobile.server.providers.resetUsage": "Nutzung zurücksetzen",
   "mobile.server.providers.resettingUsage": "Wird zurückgesetzt…",
   "mobile.server.providers.resetUsageTitle": "Nutzung von {name} zurücksetzen?",

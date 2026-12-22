@@ -1415,6 +1415,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "{name} の接続を解除しますか？",
   "mobile.server.providers.disconnectBody":
     "OpenBot はサーバー上で {provider} からサインアウトします。エージェントは {provider} を再接続するまで待機します。",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot はサーバー上で {provider} からサインアウトします。その後、エージェントは保存された API キーを使い、Anthropic はキーの API クレジットに課金します。",
   "mobile.server.providers.resetUsage": "使用量をリセット",
   "mobile.server.providers.resettingUsage": "リセット中…",
   "mobile.server.providers.resetUsageTitle": "{name} の使用量をリセットしますか？",

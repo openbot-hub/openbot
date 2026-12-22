@@ -1764,6 +1764,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "هل تريد قطع اتصال {name}؟",
   "mobile.server.providers.disconnectBody":
     "يسجّل OpenBot الخروج من {provider} على الخادم. ينتظر الوكلاء حتى تعيد الاتصال بـ {provider}.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "يسجّل OpenBot الخروج من {provider} على الخادم. بعد ذلك يستخدم وكلاؤه مفتاح API المحفوظ، وتحتسب Anthropic رصيد API للمفتاح.",
   "mobile.server.providers.resetUsage": "إعادة تعيين الاستخدام",
   "mobile.server.providers.resettingUsage": "جارٍ إعادة التعيين…",
   "mobile.server.providers.resetUsageTitle": "هل تريد إعادة تعيين استخدام {name}؟",

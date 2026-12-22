@@ -1675,6 +1675,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.providers.disconnectTitle": "Disconnect {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot signs {provider} out on the server. Its agents wait until you connect {provider} again.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot signs {provider} out on the server. Its agents then use the saved API key, and Anthropic bills the key's API credit.",
   "mobile.server.providers.resetUsage": "Reset usage",
   "mobile.server.providers.resettingUsage": "Resetting…",
   "mobile.server.providers.resetUsageTitle": "Reset the usage of {name}?",

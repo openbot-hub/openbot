@@ -1467,6 +1467,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "ยกเลิกการเชื่อมต่อ {name} ไหม",
   "mobile.server.providers.disconnectBody":
     "OpenBot จะออกจากระบบ {provider} บนเซิร์ฟเวอร์ เอเจนต์ของผู้ให้บริการนี้จะรอจนกว่าคุณจะเชื่อมต่อ {provider} อีกครั้ง",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot จะออกจากระบบ {provider} บนเซิร์ฟเวอร์ จากนั้นเอเจนต์จะใช้คีย์ API ที่บันทึกไว้ และ Anthropic จะเรียกเก็บจากเครดิต API ของคีย์",
   "mobile.server.providers.resetUsage": "รีเซ็ตการใช้งาน",
   "mobile.server.providers.resettingUsage": "กำลังรีเซ็ต…",
   "mobile.server.providers.resetUsageTitle": "รีเซ็ตการใช้งานของ {name} ไหม",

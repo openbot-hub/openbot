@@ -1412,6 +1412,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "{name} ontkoppelen?",
   "mobile.server.providers.disconnectBody":
     "OpenBot meldt {provider} af op de server. De agents wachten tot je {provider} opnieuw koppelt.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot meldt {provider} af op de server. De agents gebruiken daarna de opgeslagen API-sleutel en Anthropic brengt het API-tegoed van de sleutel in rekening.",
   "mobile.server.providers.resetUsage": "Gebruik resetten",
   "mobile.server.providers.resettingUsage": "Resetten…",
   "mobile.server.providers.resetUsageTitle": "Het gebruik van {name} resetten?",

@@ -1689,6 +1689,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "Putuskan koneksi {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot mengeluarkan Anda dari {provider} di server. Agen menunggu hingga Anda menghubungkan {provider} kembali.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot mengeluarkan Anda dari {provider} di server. Setelah itu, agennya menggunakan kunci API yang tersimpan, dan Anthropic membebankan biaya ke kredit API kunci tersebut.",
   "mobile.server.providers.resetUsage": "Reset penggunaan",
   "mobile.server.providers.resettingUsage": "Mereset…",
   "mobile.server.providers.resetUsageTitle": "Reset penggunaan {name}?",

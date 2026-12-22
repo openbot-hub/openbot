@@ -1385,6 +1385,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "{name} 연결을 해제할까요?",
   "mobile.server.providers.disconnectBody":
     "OpenBot이 서버에서 {provider} 로그아웃을 합니다. 에이전트는 {provider}에 다시 연결할 때까지 기다립니다.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot이 서버에서 {provider} 로그아웃을 해요. 그러면 에이전트는 저장된 API 키를 사용하고, Anthropic은 키의 API 크레딧으로 청구해요.",
   "mobile.server.providers.resetUsage": "사용량 재설정",
   "mobile.server.providers.resettingUsage": "재설정 중…",
   "mobile.server.providers.resetUsageTitle": "{name}의 사용량을 재설정할까요?",
