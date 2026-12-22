@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { access, mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -90,6 +90,14 @@ import type {
   ProviderHistoryRequest,
   ReadProviderHistory,
 } from "./provider-history";
+import {
+  type RepeatedStep,
+  type RepeatedStepStop,
+  repeatedStepKey,
+  repeatsSteps,
+  waitsOrPolls,
+  withRepeatedStep,
+} from "./repeated-steps";
 import { stopProcessTree } from "./windows-process-tree";
 
 const logger = createOpenBotLogger("provider-runtime");
@@ -252,7 +260,8 @@ interface PiTurn {
   openTools: Set<string>;
   waitingOnUser: number;
   compacting: boolean;
-  stalled: string | null;
+  openBotStop: { failure: string; cause: "stalled" | "turn_limit" } | null;
+  recentSteps: RepeatedStep[];
   unprompted: boolean;
 }
 interface PiThread {
@@ -1175,7 +1184,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       openTools: new Set(),
       waitingOnUser: 0,
       compacting: false,
-      stalled: null,
+      openBotStop: null,
+      recentSteps: [],
       unprompted,
     };
     thread.turn = turn;
@@ -1202,7 +1212,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       }
       this.emit("diagnostic", `Pi sent nothing for ${silentFor} ms; ending turn ${turn.id}.`);
       const failure = sourceText("error.agent.turnStalled", { provider: agentProviderName(this.provider) });
-      turn.stalled = failure;
+      turn.openBotStop = { failure, cause: "stalled" };
       yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.ignore);
       yield* thread.rpc.request({ type: "abort" }).pipe(Effect.ignore);
       yield* this.#finish(thread, "failed", failure, "stalled");
@@ -1215,7 +1225,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     params: unknown,
   ) {
     const turn = thread.turn;
-    if (!turn || turn.id !== getString(params, "expectedTurnId") || turn.stopped || turn.finishing)
+    if (!turn || turn.id !== getString(params, "expectedTurnId") || turn.stopped || turn.finishing || turn.openBotStop)
       return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
     const prompt = yield* piPrompt(params);
     yield* thread.rpc
@@ -1225,7 +1235,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
           failure.cause instanceof RequestTimeoutError ? this.#dropSteer(thread, turn, prompt.message) : Effect.void,
         ),
       );
-    if (thread.turn !== turn || turn.finishing || turn.stopped) {
+    if (thread.turn !== turn || turn.finishing || turn.stopped || turn.openBotStop) {
       yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.ignore);
       return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
     }
@@ -1355,14 +1365,14 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     if (!turn || turn.finishing) return;
     turn.lastActivityAt = Date.now();
     if (record.type === "agent_settled") {
-      const failure = turn.stalled ?? turn.failure;
+      const failure = turn.openBotStop?.failure ?? turn.failure;
       thread.heldRecords ??= [];
       this.#background(
         this.#finish(
           thread,
-          turn.stalled || (!turn.stopped && failure) ? "failed" : turn.stopped ? "interrupted" : "completed",
+          turn.openBotStop || (!turn.stopped && failure) ? "failed" : turn.stopped ? "interrupted" : "completed",
           failure ?? undefined,
-          turn.stalled ? "stalled" : (turn.failureCause ?? undefined),
+          turn.openBotStop?.cause ?? turn.failureCause ?? undefined,
         ),
       );
     } else if (record.type === "compaction_start" || record.type === "compaction_end") {
@@ -1426,7 +1436,37 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         item,
         filePaths: piToolFilePaths(item.tool, item.arguments, thread.cwd),
       });
+      if (done) this.#countRepeatedStep(thread, turn, id, item, getRecord(record, "result")?.content);
     }
+  }
+
+  #countRepeatedStep(thread: PiThread, turn: PiTurn, id: string, step: ThreadItem, content: unknown): void {
+    if (turn.unprompted || turn.recentSteps.some((recent) => recent.id === id)) return;
+    const failed = step.status === "failed";
+    if (!failed && waitsOrPolls(step.tool, step.arguments)) {
+      turn.recentSteps = [];
+      return;
+    }
+    const output = createHash("sha256")
+      .update(JSON.stringify(content ?? null))
+      .digest("hex");
+    const key = repeatedStepKey(step.tool, step.arguments, output);
+    turn.recentSteps = withRepeatedStep(turn.recentSteps, { id, key, output, failed });
+    const repeated = repeatsSteps(turn.recentSteps);
+    if (repeated) this.#stopRepeatingTurn(thread, turn, repeated);
+  }
+
+  #stopRepeatingTurn(thread: PiThread, turn: PiTurn, reason: RepeatedStepStop): void {
+    if (turn.stopped || turn.finishing || turn.openBotStop) return;
+    const failure = sourceText(reason, { provider: agentProviderName(this.provider) });
+    turn.openBotStop = { failure, cause: "turn_limit" };
+    this.#background(
+      Effect.gen({ self: this }, function* () {
+        yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.ignore);
+        yield* thread.rpc.request({ type: "abort" }).pipe(Effect.ignore);
+        if (thread.turn === turn) yield* this.#finish(thread, "failed", failure, "turn_limit");
+      }),
+    );
   }
 
   readonly #finish = Effect.fn("PiAgentClient.finishTurn")(function* (
@@ -1447,6 +1487,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         error: { message: this.#redact(failure) },
         willRetry: false,
         ...(causeCode ? { causeCode } : {}),
+        ...(turn.openBotStop ? { stoppedBy: "openbot" } : {}),
       });
     yield* thread.rpc.request({ type: "get_session_stats" }, 2_000).pipe(
       Effect.flatMap((stats) => {
@@ -1521,7 +1562,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         : getArray(record, "options").filter(isString);
     const question = getString(record, "message") ?? getString(record, "title") ?? "Pi";
     const turn = thread.turn;
-    if (turn) turn.waitingOnUser += 1;
+    if (turn) {
+      turn.waitingOnUser += 1;
+      turn.recentSteps = [];
+    }
     const result = yield* this.#requests
       .call("item/tool/requestUserInput", {
         threadId: thread.id,

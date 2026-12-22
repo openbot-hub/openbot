@@ -177,6 +177,15 @@ import type {
   ProviderHistoryRequest,
   ReadProviderHistory,
 } from "./provider-history";
+import {
+  REPEATED_STEPS,
+  type RepeatedStep,
+  type RepeatedStepStop,
+  repeatedStepKey,
+  repeatsSteps,
+  waitsOrPolls,
+  withRepeatedStep,
+} from "./repeated-steps";
 import { TimeoutError } from "./with-timeout";
 
 const logger = createOpenBotLogger("acp-client");
@@ -246,19 +255,7 @@ const ENDPOINT_RETRY_STATUS = {
 
 const ACP_STOP_GRACE_MS = 10_000;
 
-const ACP_REPEATED_TOOL_FAILURES = 5;
-
-const ACP_REPEATED_STEPS = 8;
-
-const ACP_REPEATED_STEP_CYCLE = 3;
-
 const ACP_REPEATED_TEXT_MIN_LENGTH = 40;
-
-const ACP_WAITING_TOOL = /(?:^|[^a-z])(?:sleep|wait|waiting|poll|polling|status)(?:[^a-z]|$)/iu;
-
-const ACP_WAITING_COMMAND = /(?:^|[^a-z])(?:sleep|wait|poll)(?:[^a-z]|$)/iu;
-
-const ACP_TOOL_IDENTIFIER = /^[\w-]+$/u;
 
 const ACP_STEER_ANSWER_MS = 3_000;
 
@@ -329,15 +326,6 @@ interface ClientEvents {
 
 type AcpEventReply = Omit<AcpReplyEvent, "sessionId">;
 
-type RepeatedStepStop = "error.agent.toolLoopStopped" | "error.agent.repeatedStepStopped";
-
-interface AcpStep {
-  readonly id: string;
-  readonly key: string;
-  readonly output: string;
-  readonly failed: boolean;
-}
-
 type AcpTextKind = "thought" | "commentary";
 
 interface AcpTurn {
@@ -390,7 +378,7 @@ interface AcpTurn {
   approvedEdits: { id: string; paths: readonly string[] }[];
   approvedEditRuns: Map<string, string>;
   approvedEditsRan: Set<string>;
-  recentSteps: AcpStep[];
+  recentSteps: RepeatedStep[];
   repeatedTexts: Map<AcpTextKind, { key: string; count: number }>;
   quietNoUpdate: boolean;
   stopped: boolean;
@@ -4896,17 +4884,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     failed: boolean,
   ): void {
     if (turn.unprompted || turn.recentSteps.some((recent) => recent.id === id)) return;
-    if (!failed && waitsOrPolls(step)) {
+    if (!failed && waitsOrPolls(step.name, step.arguments)) {
       turn.recentSteps = [];
       turn.repeatedTexts.clear();
       return;
     }
     const output = JSON.stringify(step.error ?? step.result ?? content ?? null);
     if (!turn.recentSteps.some((recent) => recent.output === output)) turn.repeatedTexts.clear();
-    const key = JSON.stringify([step.name, step.arguments ?? null, output]);
-    turn.recentSteps = [...turn.recentSteps, { id, key, output, failed }].slice(
-      -ACP_REPEATED_STEPS * ACP_REPEATED_STEP_CYCLE,
-    );
+    const key = repeatedStepKey(step.name, step.arguments, output);
+    turn.recentSteps = withRepeatedStep(turn.recentSteps, { id, key, output, failed });
     const repeated = repeatsSteps(turn.recentSteps);
     if (repeated) this.#stopRepeatingTurn(thread, turn, repeated);
   }
@@ -4918,7 +4904,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const last = turn.repeatedTexts.get(kind);
     const count = last?.key === key ? last.count + 1 : 1;
     turn.repeatedTexts.set(kind, { key, count });
-    if (count >= ACP_REPEATED_STEPS) this.#stopRepeatingTurn(thread, turn, "error.agent.repeatedStepStopped");
+    if (count >= REPEATED_STEPS) this.#stopRepeatingTurn(thread, turn, "error.agent.repeatedStepStopped");
   }
 
   #stopRepeatingTurn(thread: AcpThread, turn: AcpTurn, reason: RepeatedStepStop): void {
@@ -6320,32 +6306,6 @@ function printableInput(value: unknown): string | null {
 type PermissionRequestCalls = Map<string | number, string>;
 
 type AcpToolCallUpdate = Extract<SessionUpdate, { sessionUpdate: "tool_call" | "tool_call_update" }>;
-
-function waitsOrPolls(step: ThreadItem): boolean {
-  const name = isString(step.name) ? step.name : "";
-  const command = isRecord(step.arguments) && isString(step.arguments.command) ? step.arguments.command : "";
-  return (ACP_TOOL_IDENTIFIER.test(name) && ACP_WAITING_TOOL.test(name)) || ACP_WAITING_COMMAND.test(command);
-}
-
-function repeatsCycle(steps: readonly AcpStep[], period: number): boolean {
-  return steps.every((step, index) => index < period || step.key === steps[index - period]?.key);
-}
-
-function repeatsSteps(steps: readonly AcpStep[]): RepeatedStepStop | null {
-  for (let period = 1; period <= ACP_REPEATED_STEP_CYCLE; period += 1) {
-    const failures = steps.slice(-period * ACP_REPEATED_TOOL_FAILURES);
-    if (
-      failures.length === period * ACP_REPEATED_TOOL_FAILURES &&
-      failures.every((step) => step.failed) &&
-      repeatsCycle(failures, period)
-    )
-      return "error.agent.toolLoopStopped";
-    const repeated = steps.slice(-period * ACP_REPEATED_STEPS);
-    if (repeated.length === period * ACP_REPEATED_STEPS && repeatsCycle(repeated, period))
-      return "error.agent.repeatedStepStopped";
-  }
-  return null;
-}
 
 function toolCallKey(sessionId: string, toolCallId: string): string {
   return JSON.stringify([sessionId, toolCallId]);
