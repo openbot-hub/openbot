@@ -1,4 +1,5 @@
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
+import type { AgentMessage } from "../../data";
 
 const LABEL_KEYS: ReadonlyMap<string, AppTextKey> = new Map([
   ["status", "chat.teammateReply.status"],
@@ -21,6 +22,25 @@ const STATUS_VALUE = /^(\s*[*_`]*)(done|partial|blocked|paused|no reply)\b/iu;
 const STATUS_LINE =
   /^ {0,3}[*_]*Status[*_]*:[*_]*[ \t]*[*_`]*(?:[Dd]one|[Pp]artial|[Bb]locked|[Pp]aused|[Nn]o reply)\b/mu;
 const FENCE = /^ {0,3}(`{3,}|~{3,})([^\n]*)$/u;
+
+export function teammateTurnIds(messages: readonly AgentMessage[]): ReadonlySet<string> {
+  return new Set(
+    messages.flatMap((message) =>
+      message.turnId && message.exchange?.direction === "incoming" ? [message.turnId] : [],
+    ),
+  );
+}
+
+export function localizeTeammateAnswer(
+  message: AgentMessage,
+  teammateTurns: ReadonlySet<string>,
+  t: AppTranslate,
+): AgentMessage {
+  if (message.author !== "agent" || message.exchange || !message.turnId || !teammateTurns.has(message.turnId))
+    return message;
+  const body = localizeTeammateReply(message.body, t);
+  return body === message.body ? message : { ...message, body };
+}
 
 export function localizeTeammateReply(body: string, t: AppTranslate): string {
   if (!STATUS_LINE.test(body)) return body;
