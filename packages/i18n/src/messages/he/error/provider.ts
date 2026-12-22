@@ -232,6 +232,8 @@ export const messages = {
     "נקודת הקצה ״{provider}״ דחתה את מפתח ה-API או את הכותרות שלה. יש להזין אותם שוב בהגדרות שרת ← ספקים, ואז לנסות שוב.",
   "error.provider.customEndpointAccessRefused":
     "נקודת הקצה ״{provider}״ דחתה את הבקשה. ייתכן שמפתח ה-API או הכותרות שלה שגויים, או שהחשבון שלה לא יכול להשתמש במודל הזה. יש לבדוק אותם בהגדרות שרת ← ספקים, או לבחור מודל אחר. ואז לנסות שוב.",
+  "error.provider.customEndpointRefusalReason":
+    "נקודת הקצה ״{provider}״ דחתה את הבקשה. יש לנסות שוב מאוחר יותר, לבדוק אותה בהגדרות שרת ← ספקים, או לבחור מודל אחר. הסיבה:\n{detail}",
   "error.provider.customEndpointKeyMissing":
     "נקודת הקצה ״{provider}״ דורשת מפתח API. יש להוסיף את המפתח בהגדרות שרת ← ספקים, ואז לנסות שוב.",
   "error.provider.customEndpointEffortRefused":

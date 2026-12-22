@@ -216,6 +216,8 @@ export const messages = {
     "端点“{provider}”拒绝了它的 API 密钥或请求头。请在“服务器设置 → 服务商”中重新输入，然后重试。",
   "error.provider.customEndpointAccessRefused":
     "端点“{provider}”拒绝了请求。它的 API 密钥或请求头可能有误，或者它的账户无法使用此模型。请在“服务器设置 → 服务商”中检查，或选择其他模型，然后重试。",
+  "error.provider.customEndpointRefusalReason":
+    "端点“{provider}”拒绝了请求。请稍后重试，在“服务器设置 → 服务商”中检查它，或选择其他模型。原因：\n{detail}",
   "error.provider.customEndpointKeyMissing":
     "端点“{provider}”需要 API 密钥。请在“服务器设置 → 服务商”中添加密钥，然后重试。",
   "error.provider.customEndpointEffortRefused":

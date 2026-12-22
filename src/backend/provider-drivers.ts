@@ -134,7 +134,7 @@ import {
   hasOpenCodeProviderKey,
   readOpenCodeGoUsage,
   readOpenCodeMediaProviders,
-  readOpenCodeRefusalStatus,
+  readOpenCodeRefusal,
   readOpenCodeStoredKey,
 } from "./opencode-usage";
 import { openCodeWindowsShellEnv } from "./opencode-windows-shell";
@@ -1150,8 +1150,8 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           Boolean(openCodeGoKey(context)) && (modelId?.toLowerCase().startsWith("opencode-go/") ?? false),
         providerKeyStored: (provider) =>
           Effect.runSync(hasOpenCodeProviderKey(provider, { ...process.env, ...context.agentEnvironment?.() })),
-        providerRefusalStatus: (sessionId) =>
-          Effect.runSync(readOpenCodeRefusalStatus(sessionId, { ...process.env, ...context.agentEnvironment?.() })),
+        providerRefusal: (sessionId) =>
+          Effect.runSync(readOpenCodeRefusal(sessionId, { ...process.env, ...context.agentEnvironment?.() })),
         savedKeyShadowed: () => {
           const ownKey = Effect.runSync(
             readOpenCodeStoredKey(OPENCODE_GO_PROVIDER, { ...process.env, ...context.agentEnvironment?.() }),

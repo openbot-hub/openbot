@@ -262,6 +262,8 @@ export const messages = {
     'L\'endpoint "{provider}" ha rifiutato la sua chiave API o le sue intestazioni. Inseriscile di nuovo in Impostazioni server → Provider, poi riprova.',
   "error.provider.customEndpointAccessRefused":
     'L\'endpoint "{provider}" ha rifiutato la richiesta. La sua chiave API o le sue intestazioni potrebbero essere errate, oppure il suo account non può usare questo modello. Controllale in Impostazioni server → Provider o scegli un altro modello. Poi riprova.',
+  "error.provider.customEndpointRefusalReason":
+    'L\'endpoint "{provider}" ha rifiutato la richiesta. Riprova più tardi, controllalo in Impostazioni server → Provider o scegli un altro modello. Motivo:\n{detail}',
   "error.provider.customEndpointKeyMissing":
     'L\'endpoint "{provider}" ha bisogno di una chiave API. Aggiungi la chiave in Impostazioni server → Provider, poi riprova.',
   "error.provider.customEndpointEffortRefused":

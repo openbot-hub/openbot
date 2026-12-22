@@ -222,6 +222,8 @@ export const messages = {
     "เอนด์พอยต์ “{provider}” ปฏิเสธ API key หรือเฮดเดอร์ ป้อนอีกครั้งใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ แล้วลองอีกครั้ง",
   "error.provider.customEndpointAccessRefused":
     "เอนด์พอยต์ “{provider}” ปฏิเสธคำขอ API key หรือเฮดเดอร์อาจไม่ถูกต้อง หรือบัญชีของเอนด์พอยต์ใช้โมเดลนี้ไม่ได้ ตรวจสอบใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ หรือเลือกโมเดลอื่น จากนั้นลองอีกครั้ง",
+  "error.provider.customEndpointRefusalReason":
+    "เอนด์พอยต์ “{provider}” ปฏิเสธคำขอ ลองอีกครั้งภายหลัง ตรวจสอบใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ หรือเลือกโมเดลอื่น เหตุผล:\n{detail}",
   "error.provider.customEndpointKeyMissing":
     "เอนด์พอยต์ “{provider}” ต้องใช้ API key เพิ่มคีย์ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ แล้วลองอีกครั้ง",
   "error.provider.customEndpointEffortRefused":

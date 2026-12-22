@@ -259,6 +259,8 @@ export const messages = {
     "エンドポイント「{provider}」が API キーまたはヘッダーを拒否しました。サーバー設定 → プロバイダーでもう一度入力してから、もう一度お試しください。",
   "error.provider.customEndpointAccessRefused":
     "エンドポイント「{provider}」がリクエストを拒否しました。API キーまたはヘッダーが正しくないか、アカウントがこのモデルを使用できない可能性があります。サーバー設定 → プロバイダーで確認するか、別のモデルを選んでください。その後、もう一度お試しください。",
+  "error.provider.customEndpointRefusalReason":
+    "エンドポイント「{provider}」がリクエストを拒否しました。しばらくしてからもう一度試すか、サーバー設定 → プロバイダーで確認するか、別のモデルを選んでください。理由:\n{detail}",
   "error.provider.customEndpointKeyMissing":
     "エンドポイント「{provider}」には API キーが必要です。サーバー設定 → プロバイダーでキーを追加してから、もう一度お試しください。",
   "error.provider.customEndpointEffortRefused":

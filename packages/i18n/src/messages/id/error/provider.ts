@@ -252,6 +252,8 @@ export const messages = {
     "Endpoint “{provider}” menolak kunci API atau headernya. Masukkan kembali di Pengaturan server → Penyedia, lalu coba lagi.",
   "error.provider.customEndpointAccessRefused":
     "Endpoint “{provider}” menolak permintaan. Kunci API atau headernya mungkin salah, atau akunnya tidak dapat menggunakan model ini. Periksa di Pengaturan server → Penyedia atau pilih model lain. Lalu coba lagi.",
+  "error.provider.customEndpointRefusalReason":
+    "Endpoint “{provider}” menolak permintaan. Coba lagi nanti, periksa di Pengaturan server → Penyedia, atau pilih model lain. Alasan:\n{detail}",
   "error.provider.customEndpointKeyMissing":
     "Endpoint “{provider}” memerlukan kunci API. Tambahkan kunci di Pengaturan server → Penyedia, lalu coba lagi.",
   "error.provider.customEndpointEffortRefused":

@@ -1217,8 +1217,8 @@ same, and the text stays `error.provider.opencodeAuthRequired`.
 OpenCode 2.2.5 sends a 401 and a 403 as the same `-32000`, but it keeps the provider's status in the
 newest `session_message` row of the failed turn (`{"error":{"type":"provider.auth","status":403,…}}`).
 OpenCode Go answers a bad key with 401, and refuses a valid key with 403, for example when the Go
-plan is not active or the network is blocked. The client's `providerRefusalStatus` option reads that
-row read-only (`readOpenCodeRefusalStatus` in `opencode-usage.ts`), and with a saved key a 403 shows
+plan is not active or the network is blocked. The client's `providerRefusal` option reads that
+row read-only (`readOpenCodeRefusal` in `opencode-usage.ts`), and with a saved key a 403 shows
 `error.provider.opencodeGoRequestRefused`, which does not ask for a new key (#12281). No row, another
 status, or a database that cannot be read keeps `error.provider.opencodeKeyRefused`.
 
@@ -1230,6 +1230,13 @@ flavor shows `error.provider.opencodeProviderRefused`: the provider refused the 
 a proxy or a blocked country can be the cause. A key in an environment variable or a config file is
 not found, so the text stays `error.provider.opencodeAuthRequired`. An `opencode-go/` model keeps
 that text too, because it names the fix in OpenBot's settings for an expired Go key.
+
+For a custom provider with a saved key or secret header, OpenBot also shows the provider's message from
+that row (`error.provider.customEndpointRefusalReason`, #9172), for example a rate limit or a blocked
+region. The message goes through the client's redaction, onto one line, and is cut so that the whole
+text stays under the 300 characters of the chat in every language. No message, a web page, raw JSON,
+or a message that `@openbot/user-errors` replaces with its own text keeps
+`error.provider.customEndpointAccessRefused`.
 
 A `credential` row for `opencode-go` wins over OpenBot's saved key, and OpenBot cannot override it
 (OpenCode issue anomalyco/opencode#58394). With a saved key, the client's `savedKeyShadowed` option

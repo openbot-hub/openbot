@@ -241,6 +241,8 @@ export const messages = defineMessages("error.provider", {
     'The endpoint "{provider}" refused its API key or headers. Enter them again in Server settings → Providers, then try again.',
   "error.provider.customEndpointAccessRefused":
     'The endpoint "{provider}" refused the request. Its API key or headers can be wrong, or its account cannot use this model. Check them in Server settings → Providers, or choose another model. Then try again.',
+  "error.provider.customEndpointRefusalReason":
+    'The endpoint "{provider}" refused the request. Try again later, check it in Server settings → Providers, or choose another model. Reason:\n{detail}',
   "error.provider.customEndpointKeyMissing":
     'The endpoint "{provider}" needs an API key. Add the key in Server settings → Providers, then try again.',
   "error.provider.customEndpointEffortRefused":
