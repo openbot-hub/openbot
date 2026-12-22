@@ -1244,14 +1244,16 @@ export class AgentTasks implements TaskLanes {
     direct: boolean,
   ): Effect.fn.Return<void> {
     const task = this.#store.task(ended.taskId) ?? ended;
-    if (event.status === "completed")
-      yield* this.#showTaskResults(task, event.turnId).pipe(
+    const resultsShown =
+      event.status === "completed" &&
+      (yield* this.#showTaskResults(task, event.turnId).pipe(
         Effect.catchCause((cause) =>
-          Effect.sync(() =>
-            logger.warn("Could not show task pages and files in the main chat.", { agentId: task.agentId, cause }),
-          ),
+          Effect.sync(() => {
+            logger.warn("Could not show task pages and files in the main chat.", { agentId: task.agentId, cause });
+            return false;
+          }),
         ),
-      );
+      ));
     const answer = this.#hooks.turnAnswer(task.agentId, task.threadId, event.turnId)?.trim() ?? "";
     const shownId = shownReportId(task.taskId, event.turnId);
     const mainThreadId = this.#hooks.agent(task.agentId)?.threadId ?? null;
@@ -1268,7 +1270,6 @@ export class AgentTasks implements TaskLanes {
         });
       return;
     }
-    const resultsShown = event.status === "completed" && this.#resultsInChat(task);
     const text = taskReportText(task, event.status, answer);
     const queued = yield* this.#mailbox
       .enqueue({
@@ -1386,16 +1387,24 @@ export class AgentTasks implements TaskLanes {
     turnId: string,
   ) {
     const threadId = this.#hooks.agent(task.agentId)?.threadId;
-    if (!threadId) return;
+    if (!threadId) return false;
     const shown = new Set(this.#conversation.ensureSnapshot(task.agentId, threadId).messages.map(({ id }) => id));
     const staged: string[] = [];
-    yield* Effect.gen({ self: this }, function* () {
+    return yield* Effect.gen({ self: this }, function* () {
       const added: ConversationMessage[] = [];
       const copiedFiles = new Set<string>();
+      let alreadyShown = false;
       for (const result of runResults(this.#conversation.ensureSnapshot(task.agentId, task.threadId).messages)) {
         const visual = chatVisualReply(result);
         const id = resultCopyId(threadId, task.threadId, result);
-        if (shown.has(id)) continue;
+        if (shown.has(id)) {
+          alreadyShown = true;
+          for (const attachment of visual ? [] : (result.attachments ?? [])) {
+            const digest = this.#mailbox.attachmentSha256(attachment.id);
+            if (digest !== null) copiedFiles.add(digest);
+          }
+          continue;
+        }
         const copies: AttachmentSummary[] = [];
         for (const attachment of visual ? [visual.attachment] : (result.attachments ?? [])) {
           const digest = visual ? null : this.#mailbox.attachmentSha256(attachment.id);
@@ -1425,7 +1434,7 @@ export class AgentTasks implements TaskLanes {
           attachments: copies,
         });
       }
-      if (added.length === 0) return;
+      if (added.length === 0) return alreadyShown;
       const chat = this.#conversation.ensureSnapshot(task.agentId, threadId);
       chat.messages.push(...added);
       sortConversationMessages(chat.messages);
@@ -1441,6 +1450,7 @@ export class AgentTasks implements TaskLanes {
         throw error;
       }
       this.#conversation.publishConversation(chat);
+      return true;
     }).pipe(Effect.onError(() => this.#mailbox.discardStagedGeneratedAttachments(staged).pipe(Effect.ignore)));
   });
 
@@ -1551,7 +1561,8 @@ function resultCopyId(chatThreadId: string, taskThreadId: string, result: Conver
 
 function runResults(messages: readonly ConversationMessage[]): ConversationMessage[] {
   const run = messages.slice(
-    messages.findLastIndex((message) => message.author === "user" || message.author === "agent") + 1,
+    messages.findLastIndex((message) => (message.author === "user" || message.author === "agent") && !message.steered) +
+      1,
   );
   const pages = new Set(
     new Map(run.filter((message) => chatVisualReply(message)).map((page) => [page.text, page])).values(),
