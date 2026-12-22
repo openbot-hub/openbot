@@ -287,6 +287,7 @@ export class McpOAuth implements McpOAuthAuthority {
     if (stored.tokens.access_token !== rejected) return stored.tokens.access_token;
     if (!stored.tokens.refresh_token || !credentialIssuer(stored.tokens, stored))
       return yield* this.#end(key, rejected);
+    const generation = this.#generations.get(key) ?? 0;
     const { outcome, exchange } = yield* this.#refresh(key);
     if (outcome === "unusable") return yield* this.#end(key, rejected);
     const next = yield* mcpSync(() => this.#options.storage.read(key)?.tokens?.access_token ?? null);
@@ -296,7 +297,8 @@ export class McpOAuth implements McpOAuthAuthority {
       outcome,
     });
     if (outcome === "unreached") return null;
-    if (outcome === "pending") yield* Effect.forkIn(this.#recordUnlessUnreached(key, rejected, exchange), this.#scope);
+    if (outcome === "pending")
+      yield* Effect.forkIn(this.#recordUnlessUnreached(key, rejected, exchange, generation), this.#scope);
     else yield* this.#recordRenewalFailure(key, rejected);
     return null;
   }).bind(this);
@@ -306,8 +308,14 @@ export class McpOAuth implements McpOAuthAuthority {
     key: string,
     rejected: string,
     exchange: Fiber.Fiber<McpRefreshOutcome>,
+    generation: number,
   ) {
-    if ((yield* Fiber.join(exchange)) === "unreached") return;
+    const outcome = yield* Fiber.join(exchange);
+    if (outcome === "unreached" || outcome === "refreshed") return;
+    if ((this.#generations.get(key) ?? 0) !== generation) {
+      this.#options.logger?.warn("A failed MCP token renewal was not saved, because the sign-in changed.");
+      return;
+    }
     yield* this.#recordRenewalFailure(key, rejected).pipe(
       Effect.catch((error) =>
         Effect.sync(() =>

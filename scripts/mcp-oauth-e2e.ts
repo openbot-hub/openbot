@@ -429,6 +429,69 @@ async function main() {
     200,
   );
 
+  const waitForLog = (text: string) =>
+    new Promise<void>((done, reject) => {
+      const timer = setTimeout(() => reject(new Error(`No log line: ${text}`)), DEADLINE_MS);
+      onLog = () => {
+        if (!logLines.some((line) => line.includes(text))) return;
+        clearTimeout(timer);
+        done();
+      };
+      onLog();
+    });
+
+  auth.setTokenMode("rotate");
+  auth.reset();
+  const signOutDuringLateRefusal = await (async () => {
+    const records = new Map<string, McpOAuthRecord>([[mcpUrl, expiredRecord(auth.base)]]);
+    let queue: Promise<void> = Promise.resolve();
+    const enqueue = (change: () => void, before: Promise<void> = Promise.resolve()) =>
+      Effect.promise(() => {
+        queue = queue.then(() => before).then(change);
+        return queue;
+      });
+    const clearGate = Promise.withResolvers<void>();
+    const oauth = new McpOAuth({
+      refreshTimeoutMs: 200,
+      storage: {
+        read: (resource: string) => records.get(resource) ?? null,
+        write: (resource: string, record: McpOAuthRecord) =>
+          enqueue(() => {
+            records.set(resource, mcpOAuthRecordSchema.parse(record));
+          }),
+        clear: (resource: string) =>
+          enqueue(() => {
+            records.delete(resource);
+          }, clearGate.promise),
+      },
+      openExternal: async () => {
+        throw new Error("A silent path opened the browser.");
+      },
+      redirectUrl: REDIRECT_URL,
+      logger: createOpenBotLogger("mcp-oauth", (line) => {
+        logLines.push(line);
+        onLog();
+      }),
+    });
+    try {
+      const release = auth.holdToken();
+      assert.equal(await runCauseEffect(oauth.refreshAccessToken(mcpUrl, "access-on-file")), null);
+      const signedOut = runCauseEffect(oauth.signOut(mcpUrl));
+      auth.setTokenMode("server_error");
+      const skipped = waitForLog("A failed MCP token renewal was not saved, because the sign-in changed.");
+      release();
+      await skipped;
+      clearGate.resolve();
+      await signedOut;
+      await queue;
+      assert.equal(records.get(mcpUrl), undefined, "A late renewal failure brought back the signed-out tokens.");
+      return { lateMarkSkipped: true, tokensAfterSignOut: false };
+    } finally {
+      auth.setTokenMode("rotate");
+      await runCauseEffect(oauth.close());
+    }
+  })();
+
   const closedBase = await closedOrigin();
   const unreached = await withOAuth(expiredRecord(closedBase), async (oauth, records) => {
     const token = await runCauseEffect(oauth.refreshAccessToken(mcpUrl, "access-on-file"));
@@ -524,6 +587,7 @@ async function main() {
     unavailable,
     lateRenewal,
     lateRefusal,
+    signOutDuringLateRefusal,
     unreached,
     signInDuringSlowRenewal,
     signInDuringRenewal,
