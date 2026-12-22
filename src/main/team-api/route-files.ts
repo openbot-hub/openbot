@@ -130,7 +130,7 @@ export async function routeFiles(
     const workspaceFile = await runCauseEffect(
       canAdministerServer(member.role)
         ? agents.resolveLocalWorkspaceFile(agentId, workspacePath, { exactPath })
-        : agents.resolveWorkspaceFile(agentId, workspacePath),
+        : agents.resolveWorkspaceFile(agentId, workspacePath, { exactPath }),
     ).catch(rethrowWorkspacePathError);
     if (workspaceFile.size > ATTACHMENT_LIMITS.fileBytes) {
       throw new HttpError(413, sourceText("error.team.workspaceFileTooLarge"));

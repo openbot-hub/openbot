@@ -1,4 +1,4 @@
-import type { Stats } from "node:fs";
+import type { Dirent, Stats } from "node:fs";
 import { readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
@@ -140,6 +140,8 @@ interface WorkspacePathAccess {
 }
 
 const WORK_FOLDER_LIMIT = 50;
+const SUBFOLDER_ENTRY_LIMIT = 100_000;
+const SUBFOLDER_READS = 16;
 
 interface ToolHistory {
   fileHistory?: readonly string[];
@@ -235,8 +237,47 @@ const findOutsideWorkspace = Effect.fn("Workspace.findOutsideWorkspace")(functio
       return yield* Effect.fail(found.failure);
   }
   const workFolders = [...new Set([...(options.workFolders ?? [])].reverse())].slice(0, WORK_FOLDER_LIMIT);
-  return yield* onlyMatch(workFolders, relativePaths, mayAccess);
+  const inWorkFolder = yield* onlyMatch(workFolders, relativePaths, mayAccess);
+  if (inWorkFolder !== null) return inWorkFolder;
+  return yield* onlyMatchInSubfolders(workspaceRoot, relativePaths, mayAccess);
 });
+
+const onlyMatchInSubfolders = Effect.fn("Workspace.onlyMatchInSubfolders")(function* (
+  workspaceRoot: string,
+  relativePaths: readonly string[],
+  mayAccess: (path: string) => boolean,
+) {
+  const firstNames = new Set(relativePaths.map((path) => path.split(sep, 1)[0]?.normalize()));
+  const matches = new Set<string>();
+  let folders = [workspaceRoot];
+  let entriesLeft = SUBFOLDER_ENTRY_LIMIT;
+  while (folders.length > 0 && entriesLeft > 0) {
+    const batch = folders.splice(0, SUBFOLDER_READS);
+    const read = yield* Effect.forEach(
+      batch,
+      (folder) =>
+        attachmentCall(() => readdir(folder, { withFileTypes: true })).pipe(
+          Effect.orElseSucceed((): Dirent[] => []),
+          Effect.map((entries) => ({ folder, entries })),
+        ),
+      { concurrency: "unbounded" },
+    );
+    for (const { folder, entries } of read) {
+      entriesLeft -= entries.length;
+      if (entries.some((entry) => firstNames.has(entry.name.normalize()))) {
+        const found = yield* onlyMatch([folder], relativePaths, mayAccess);
+        if (found !== null) matches.add(found);
+      }
+      if (matches.size > 1) return null;
+      folders = folders.concat(entries.filter(isSearchedFolder).map((entry) => join(folder, entry.name)));
+    }
+  }
+  return [...matches][0] ?? null;
+});
+
+function isSearchedFolder(entry: Dirent): boolean {
+  return entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "node_modules";
+}
 
 function withLocationVariants(path: string): string[] {
   return path === "" ? [] : [...new Set([path, path.replace(LOCATION_SUFFIX, "")])];

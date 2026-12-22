@@ -6762,9 +6762,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     agentId: string,
     inputPath: string,
+    options: { exactPath?: boolean } = {},
   ) {
     const agent = yield* lifecycleStep("find workspace agent", () => this.#agentForFile(agentId));
-    return yield* resolveWorkspaceFile(agent, inputPath).pipe(
+    return yield* resolveWorkspaceFile(agent, inputPath, { exactPath: options.exactPath === true }).pipe(
       Effect.mapError(
         (failure) => new AgentLifecycleFailed({ operation: "resolve workspace file", cause: failure.cause }),
       ),
