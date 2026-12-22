@@ -59,7 +59,8 @@ async function run(
     | "own-process"
     | "limit"
     | "broken"
-    | "broken-second",
+    | "broken-second"
+    | "repaired",
 ) {
   const home = join(root, scenario);
   const userData = join(home, "user-data");
@@ -134,8 +135,12 @@ async function run(
       await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Continue." }));
       status = await waitForDelivery(1);
     }
-    if (scenario === "limit") {
+    if (scenario === "limit" || scenario === "repaired") {
       assert.equal(status, "failed");
+      if (scenario === "repaired") {
+        await writeFile(`${log}.repaired`, "");
+        await runCauseEffect(agents.restartProvider("opencode"));
+      }
       await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Again." }));
       status = await waitForDelivery(1);
     }
@@ -200,6 +205,7 @@ const report: {
   limit?: Result;
   broken?: Result;
   brokenSecond?: Result;
+  repaired?: Result;
   afterExit?: string[];
   workspaceOnly?: string;
 } = { passed: false };
@@ -253,6 +259,12 @@ try {
   assert.deepEqual(report.broken, stopped);
   report.brokenSecond = await run("broken-second");
   assert.deepEqual(report.brokenSecond, stopped);
+  report.repaired = await run("repaired");
+  assert.deepEqual(report.repaired, {
+    ...retried,
+    events: ["open", "open", "open", "open", "prompt"],
+    errors: ["delivery_start_failed"],
+  });
   const afterExit = await openFailure("always", false);
   report.afterExit = afterExit.map((failure) => failure.message);
   assert.equal(afterExit.length, 2);

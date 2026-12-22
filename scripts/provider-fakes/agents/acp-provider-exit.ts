@@ -6,6 +6,7 @@ const scenario = process.env.FAKE_SCENARIO;
 const log = process.env.FAKE_LOG ?? "";
 const opens = () => (existsSync(log) ? readFileSync(log, "utf8").split('"open"').length - 1 : 0);
 if (scenario?.startsWith("broken") && opens() > 0) process.exit(1);
+if (scenario === "repaired" && opens() === 2 && !existsSync(`${log}.repaired`)) process.exit(1);
 
 if (process.argv.includes("--version")) {
   process.stdout.write("2.4.5\n");
@@ -54,7 +55,8 @@ serveFakeAcpAgent({
         spawn("sleep", ["4"], { stdio: ["ignore", stdout, "inherit"], detached: true }).unref();
         process.exit(1);
       }
-      if (scenario?.startsWith("broken") || (scenario === "limit" && opens() <= 3)) process.exit(1);
+      if (scenario?.startsWith("broken") || ((scenario === "limit" || scenario === "repaired") && opens() <= 3))
+        process.exit(1);
       if (scenario === "denied") {
         process.stderr.write("Error: EPERM: operation not permitted, open 'state.json'\n", () => process.exit(1));
         return;

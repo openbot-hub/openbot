@@ -1508,13 +1508,15 @@ export class DrainScheduler {
           const providerStopped = error instanceof ProviderStoppedError;
           const settingsConflict = error instanceof ProviderSettingsConflictError;
           const providerGone = error instanceof ProviderExitedBeforeStartError && !(yield* this.#providerReturns());
+          const exitRetries = providerGone ? 0 : 1;
+          const retryLimit =
+            error instanceof ProviderExitedBeforeStartError ? exitRetries : SESSION_RESUME_TIMEOUT_RETRIES;
           const resumeTimedOut =
-            !providerGone &&
             (providerStopped || settingsConflict || isRequestTimeout(error, "thread/resume")) &&
             this.#mayRetryResume(
               delivery.recipientAgentId,
               laneKey({ agentId: delivery.recipientAgentId, taskId: laneId }),
-              error instanceof ProviderExitedBeforeStartError ? 1 : SESSION_RESUME_TIMEOUT_RETRIES,
+              retryLimit,
             );
           if (
             error instanceof ProviderTurnActiveError ||
