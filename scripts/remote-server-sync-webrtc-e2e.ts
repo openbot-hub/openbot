@@ -1104,6 +1104,24 @@ try {
     },
   );
 
+  await step("reply steps over WebRTC: a read and the synced log carry the steps, and no command", async () => {
+    const times = { startedAt: new Date(baseTime).toISOString(), endedAt: new Date(baseTime + 1000).toISOString() };
+    const shown = { id: "read", kind: "tool" as const, text: "Reading the notes", ...times };
+    writeAgentMessages([
+      {
+        ...conversationMessage("webrtc-steps", "assistant", "Done."),
+        trace: { ...times, costUsd: 0.4242, steps: [{ ...shown, command: "cat private.txt" }] },
+      },
+    ]);
+    const traceIn = (page: ConversationPage | null) =>
+      page?.messages.find((message) => message.id === "webrtc-steps")?.trace ?? null;
+    const read = traceIn(await overRpc());
+    const log = await until(client, () => traceIn(synced()));
+    const expected = { ...times, steps: [shown] };
+    assert.deepEqual({ read, log }, { read: expected, log: expected });
+    return { read, log };
+  });
+
   await step("agent-messages.v1 over WebRTC: after a drop and a reconnect, the client gets only the diff", async () => {
     loopback.cut();
     await until(client, () => (synced() === null ? true : null));

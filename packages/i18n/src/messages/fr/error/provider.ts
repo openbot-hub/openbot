@@ -6,6 +6,10 @@ export const messages = {
     "OpenBot n’a pas pu enregistrer les serveurs MCP dans la configuration de Codex. Vérifiez que votre fichier config.toml de Codex est valide et accessible en écriture, puis redémarrez OpenBot.",
   "error.provider.computerUseConfig":
     "OpenBot n’a pas pu enregistrer Computer Use dans la configuration de Codex. Vérifiez que votre fichier config.toml de Codex est valide et accessible en écriture, puis redémarrez OpenBot. Vous pouvez désactiver Computer Use dans les réglages du coéquipier pour continuer sans.",
+  "error.provider.codexSettingsRefused":
+    "Codex n’a pas accepté ses réglages. Corrigez le problème ci-dessous, puis renvoyez le message.\n{detail}",
+  "error.provider.codexComputerUseSettingsRefused":
+    "Codex n’a pas accepté ses réglages. Corrigez le problème ci-dessous, puis renvoyez le message.\n{detail}\nVous pouvez désactiver Computer Use dans les réglages du coéquipier pour continuer sans.",
   "error.provider.codexUnresponsive": "Codex ne répondait plus, OpenBot a donc arrêté son processus.",
   "error.provider.acpUnresponsive": "{provider} n’a pas répondu à temps, OpenBot a donc arrêté son processus.",
   "error.provider.acpSignInLost":
@@ -536,6 +540,8 @@ export const messages = {
     "Le modèle n’a pas accepté cette conversation, car son historique enregistré contient deux résultats pour un seul appel d’outil. OpenBot a ouvert une nouvelle session {provider} avec l’historique de la conversation. Réessayez.",
   "error.provider.codexHistoryItemMissing":
     "Codex n’a pas pu continuer cette conversation, car un élément manque dans son historique enregistré. OpenBot a ouvert une nouvelle session Codex avec l’historique de la conversation. Réessayez.",
+  "error.provider.codexHistoryStepIncomplete":
+    "Codex n’a pas pu continuer cette conversation, car une étape de son historique enregistré est incomplète. Votre prochain message ira à une nouvelle session Codex avec l’historique de la conversation. Réessayez.",
   "error.provider.codexRequestRefused":
     "{provider} a refusé la requête de ce chat sans en donner la cause. Cela peut arriver dans un long chat avec beaucoup d'images. OpenBot a démarré une nouvelle session {provider} avec l'historique du chat. Réessayez.",
   "error.provider.codexSafetyBlocked":
@@ -552,6 +558,14 @@ export const messages = {
     "{provider} a bloqué ce message à cause de ses règles de sécurité. L'agent ne voit plus ce message, il ne bloque donc pas vos prochains messages. Renvoyez votre demande avec d'autres mots.",
   "error.provider.claudeSafetyBlockedKept":
     "{provider} a bloqué ce message à cause de ses règles de sécurité. Si {provider} bloque aussi vos prochains messages, démarrez une nouvelle discussion.",
+  "error.provider.claudeSafetyBlockedDroppedAdvice":
+    "{provider} a bloqué ce message à cause de ses règles de sécurité. L’agent ne voit plus ce message. Renvoyez votre demande avec d’autres mots. Si {provider} bloque aussi vos prochains messages, démarrez une nouvelle discussion.",
+  "error.provider.claudeSafetyBlockedKeptAdvice":
+    "{provider} a bloqué ce message à cause de ses règles de sécurité. Renvoyez votre demande avec d’autres mots. Si {provider} bloque aussi vos prochains messages, démarrez une nouvelle discussion.",
+  "error.provider.claudeSafetyBlockedThreadAdvice":
+    "{provider} a bloqué ce message à cause de ses règles de sécurité. Renvoyez votre demande avec d’autres mots. Si {provider} bloque aussi vos prochains messages, utilisez un nouveau fil secondaire ou démarrez une nouvelle conversation dans les réglages du canal.",
+  "error.provider.claudeSafetyBlockedLinkedChatAdvice":
+    "{provider} a bloqué ce message à cause de ses règles de sécurité. Renvoyez votre demande avec d’autres mots. Si {provider} bloque aussi vos prochains messages, choisissez un autre fournisseur pour l’agent.",
   "error.provider.codexAudioRefused":
     "Ce modèle ne peut pas écouter l’audio, il n’a donc pas accepté le son de ce chat. OpenBot a démarré une nouvelle session Codex avec l’historique du chat. Pour continuer, renvoyez votre demande et demandez à l’agent de travailler sans le son. Pour vérifier le son, choisissez dans le menu des modèles de l’agent un modèle qui peut écouter l’audio.",
   "error.provider.codexAudioUnreadable":

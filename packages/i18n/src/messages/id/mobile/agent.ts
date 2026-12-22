@@ -413,7 +413,7 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "Jika {model} mencapai batas penggunaan sebelum {name} mulai menulis, {name} akan menanyakan model yang akan digunakan.",
   "mobile.agent.backupModels.introAutomatic":
-    "Jika {model} mencapai batas penggunaan atau pengeluaran, {name} beralih ke model pertama yang tersedia sesuai urutan. {name} juga beralih jika {model} gagal karena kesalahan penyedia sebelum {name} mulai menulis.",
+    "Jika {model} mencapai batas penggunaan atau pengeluaran, {name} beralih ke model pertama yang tersedia sesuai urutan. {name} juga dapat beralih jika {model} gagal karena kesalahan penyedia.",
   "mobile.agent.backupModels.ask": "Tanya sebelum beralih",
   "mobile.agent.backupModels.order": "Urutan",
   "mobile.agent.backupModels.empty": "Urutan belum diatur. {name} menawarkan setiap model yang tersedia.",
