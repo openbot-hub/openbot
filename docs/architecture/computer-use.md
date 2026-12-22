@@ -409,6 +409,9 @@ the stop ended, and drops that answer. It does this until one succeeds, because 
 while a call from before the stop still runs. The driver keeps a name that `end_session` ended after
 its proxy closes, so the tap keeps the names for each agent: a new provider process, or the next
 session on a shared computer, can use the old name. A session that the agent ended itself stays ended.
+The driver lets one connection end the session of another. So the tap ends only sessions that the
+agent's own live proxies use: it forgets a name when the driver refuses it, because another agent can
+hold it, and when the proxy that used it closes, because another agent can take it over.
 A `session_begin` from another connection does not revive a session.
 
 When the user turns off Computer Use in the agent's settings, `AgentService` sends the same stop

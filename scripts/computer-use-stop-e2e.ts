@@ -200,6 +200,40 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
     await stopTurn("turn-running-call", readWindow);
     const afterRunningCall = await call(stopped, PROBE_TOOL, read);
 
+    await stopTurn("turn-refused-name");
+    await call(stopped, "end_session", endedByAgent);
+    await call(stopped, PROBE_TOOL, endedByAgent);
+    await stopTurn("turn-after-refused-name");
+    const refusedNameStaysEnded = await call(stopped, PROBE_TOOL, endedByAgent);
+
+    const second = await connected(stoppedId);
+    const sharedNameRecords = await call(stopped, "start_recording", {
+      ...read,
+      output_dir: join(directory, "shared-name"),
+    });
+    const recordingBeforeStop = await call(other, "get_recording_state", work);
+    const refusedInSecondProcess = await call(second, PROBE_TOOL, read);
+    await stopTurn("turn-two-processes");
+    const sharedNameRecordingAfterStop = await call(other, "get_recording_state", work);
+    const sharedNameWorks = await call(stopped, PROBE_TOOL, read);
+
+    const borrowed = await call(stopped, PROBE_TOOL, work);
+    await call(other, "start_recording", { ...work, output_dir: join(directory, "borrowed") });
+    await stopTurn("turn-borrowed-name");
+    const otherAfterBorrowedName = await call(other, PROBE_TOOL, work);
+    const recordingAfterBorrowedName = await call(other, "get_recording_state", work);
+    await call(other, "stop_recording", work);
+
+    const passed = { session: "passed-on" };
+    await call(second, PROBE_TOOL, passed);
+    await second.close();
+    const takenOver = await until(
+      async () => (await call(other, PROBE_TOOL, passed)).ok,
+      "a closed process frees its name",
+    );
+    await stopTurn("turn-passed-on-name");
+    const otherAfterPassedOnName = await call(other, PROBE_TOOL, passed);
+
     await stopTurn("turn-new-process");
     await stopped.close();
     const replacement = await connected(stoppedId);
@@ -221,6 +255,19 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
       otherAgentRecording: { started: otherRecords.ok, keptByStop: otherRecordingAfterStop.text.includes("enabled") },
       ownRecording: { started: ownRecords.ok, endedByStop: ownRecordingAfterStop.text.includes("disabled") },
       worksAfterStopDuringCall: afterRunningCall,
+      refusedNameStaysEnded: !refusedNameStaysEnded.ok,
+      twoProcesses: {
+        recording: sharedNameRecords.ok && recordingBeforeStop.text.includes("enabled"),
+        refusedInSecond: !refusedInSecondProcess.ok,
+        recordingEndedByStop: sharedNameRecordingAfterStop.text.includes("disabled"),
+        worksInFirst: sharedNameWorks.ok,
+      },
+      sameNameOfOtherAgent: {
+        refusedForStoppedAgent: !borrowed.ok,
+        otherStillWorks: otherAfterBorrowedName,
+        otherStillRecords: recordingAfterBorrowedName.text.includes("enabled"),
+      },
+      nameOfClosedProcess: { takenOver, otherStillWorks: otherAfterPassedOnName },
       worksInNewProcess: inNewProcess.ok,
     };
   } finally {
@@ -230,7 +277,8 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
 }
 
 function namedSessionFailures(cases: Awaited<ReturnType<typeof namedSessionCases>>): string[] {
-  const { heldButton, otherAgentRecording, ownRecording } = cases;
+  const { heldButton, otherAgentRecording, ownRecording, twoProcesses, sameNameOfOtherAgent, nameOfClosedProcess } =
+    cases;
   return [
     !cases.refusedDuringTheStop && "a named call was not refused during the stop",
     !cases.namedSessionWorks.ok && `the named session stays ended: ${cases.namedSessionWorks.text}`,
@@ -243,6 +291,19 @@ function namedSessionFailures(cases: Awaited<ReturnType<typeof namedSessionCases
       "a stop did not release the held mouse button",
     !(otherAgentRecording.started && otherAgentRecording.keptByStop) && "a stop ended the other agent's recording",
     !(ownRecording.started && ownRecording.endedByStop) && "a stop did not end the agent's own recording",
+    !cases.refusedNameStaysEnded && "a refused call made a stop start a session that the agent ended",
+    !(
+      twoProcesses.recording &&
+      twoProcesses.refusedInSecond &&
+      twoProcesses.recordingEndedByStop &&
+      twoProcesses.worksInFirst
+    ) && "a stop missed a session that a second process of the agent also named",
+    !(
+      sameNameOfOtherAgent.refusedForStoppedAgent &&
+      sameNameOfOtherAgent.otherStillWorks.ok &&
+      sameNameOfOtherAgent.otherStillRecords
+    ) && "a stop ended the session of another agent with the same name",
+    !nameOfClosedProcess.otherStillWorks.ok && "a stop ended a session that another agent took over",
     !cases.worksAfterStopDuringCall.ok &&
       `the session stays ended after a stop during a call: ${cases.worksAfterStopDuringCall.text}`,
   ].filter((failure): failure is string => typeof failure === "string");
