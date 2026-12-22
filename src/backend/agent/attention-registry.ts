@@ -67,7 +67,6 @@ import {
   browserFailure,
   SECURE_INPUT_ADDRESS_BLOCKED,
   SECURE_INPUT_CAUSE_UNKNOWN,
-  secureInputErrorKind,
   secureInputFailure,
 } from "../browser-effects";
 import type { AgentScriptTab, PreparedBrowserSecret } from "../browser-host";
@@ -1668,15 +1667,14 @@ export class AttentionRegistry {
       secret.cancel();
     } else {
       pending.submitting = true;
+      let retryStep: string | undefined;
       const outcome = yield* secret.submit(input.secret, pending.vaultLoginId !== undefined, vaultCode).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {
-            const reason = secureInputFailure(error);
-            logger.warn("Unable to complete the secure browser input", {
-              reason: reason ?? "unknown",
-              error: secureInputErrorKind(error),
-            });
-            pending.secureInputFailed = reason ?? "";
+            const failure = secureInputFailure(error);
+            logger.warn("Unable to complete the secure browser input", { reason: failure?.reason ?? "unknown" });
+            pending.secureInputFailed = failure?.reason ?? "";
+            retryStep = failure?.retryStep;
             return "takeover" as const;
           }),
         ),
@@ -1707,7 +1705,8 @@ export class AttentionRegistry {
         return;
       }
       if (pending.vaultLoginId !== undefined && this.#routines.runsTurn(pending.request.turnId)) {
-        const reason = pending.secureInputFailed || SECURE_INPUT_CAUSE_UNKNOWN;
+        const cause = pending.secureInputFailed || SECURE_INPUT_CAUSE_UNKNOWN;
+        const reason = retryStep ? `${cause} ${retryStep}` : cause;
         pending.resolve(
           browserTakeoverError(
             `OpenBot could not finish filling saved login ${pending.vaultLoginId}. ${reason} ${ROUTINE_SAVED_LOGIN_NOT_FILLED}`,

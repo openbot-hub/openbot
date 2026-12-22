@@ -1299,6 +1299,18 @@ try {
     return answer;
   });
 
+  await step("a chat gets the cause of a failed fill with no step to call submit_secret again", async () => {
+    const answer = await failedFill(
+      "turn-same-site-popup",
+      new Error("Secure input is unavailable while a connected popup or opener tab shows the same site. Use takeover."),
+    );
+    assert.equal(
+      answer.secureInput,
+      "OpenBot could not finish entering the value. Secure input is unavailable while a connected popup or opener tab shows the same site. The page went to the user.",
+    );
+    return answer;
+  });
+
   await step("a failed fill with another error tells the agent no page text", async () => {
     const answer = await failedFill("turn-10", new Error(`ERR_ABORTED loading https://example.test/?code=${SECRET}`));
     assert.equal(answer.secureInput, "OpenBot could not finish entering the value. The page went to the user.");
@@ -1939,7 +1951,11 @@ try {
           ),
         ),
       );
-      assert.match(covered.next ?? "", /Target is covered by another element\./u, "a covered submit gave no reason");
+      assert.match(
+        covered.next ?? "",
+        /Target is covered by another element\. Dismiss the covering layer/u,
+        "a covered submit gave no reason or no step",
+      );
       assert.doesNotMatch(covered.next ?? "", /backendNodeId|4242/u, "page details reached the agent");
       const blocked = await failedFill("routine-address-blocked", Effect.succeed("address-blocked" as const));
       assert.match(
