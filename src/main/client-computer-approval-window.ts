@@ -49,6 +49,15 @@ a:focus-visible { outline: 2px solid CanvasText; outline-offset: 2px; }
 </html>`;
 }
 
+const ACCEPT_FIRST_CLICK_ONLY = `{
+  let answered = false;
+  document.addEventListener("click", (event) => {
+    const opensElsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+    if (answered || opensElsewhere) event.preventDefault();
+    else answered = event.target.closest("a") !== null;
+  }, true);
+}`;
+
 async function present(window: BrowserWindow, prompt: ComputerApprovalPrompt): Promise<void> {
   const contents = window.webContents;
   await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(approvalPage(prompt))}`);
@@ -58,6 +67,7 @@ async function present(window: BrowserWindow, prompt: ComputerApprovalPrompt): P
     {
       code: `document.querySelector("h1").textContent = ${JSON.stringify(prompt.message)};
       document.querySelector("pre").textContent = ${JSON.stringify(prompt.detail)};
+      ${ACCEPT_FIRST_CLICK_ONLY}
       document.querySelector("a").focus();`,
     },
   ]);

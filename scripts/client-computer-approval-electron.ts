@@ -2,13 +2,44 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { writeFileSync } from "node:fs";
 import { type TranslatedLocale, translateFor } from "@openbot/i18n";
-import { app, BrowserWindow, screen, shell } from "electron";
+import { app, BrowserWindow, screen, shell, type WebContents } from "electron";
+import type { ClientComputerApproval } from "../src/main/client-computer-client";
 import { electronComputerDevice } from "../src/main/client-computer-device";
 
-const actions = ["deny", "allow", "always", "escape", "close", "abort", "reload", "enter"] as const;
+const actions = [
+  "deny",
+  "allow",
+  "always",
+  "escape",
+  "close",
+  "abort",
+  "reload",
+  "enter",
+  "allow-then-always",
+  "deny-then-allow",
+  "control-click-then-allow",
+] as const;
+const expectedAnswers: Partial<Record<(typeof actions)[number], ClientComputerApproval>> = {
+  allow: "allow",
+  always: "always",
+  "allow-then-always": "allow",
+  "control-click-then-allow": "allow",
+};
+const buttonOrder = ["deny", "allow", "always"] as const;
 
 function ignoreFrameClosedByAnswer(error: unknown) {
   assert.match(String(error), /Render frame was disposed/u);
+}
+
+async function clickButton(contents: WebContents, button: ClientComputerApproval, modifiers: "control"[] = []) {
+  const point = await contents.executeJavaScript(`(() => {
+    const r = document.querySelectorAll("a")[${buttonOrder.indexOf(button)}].getBoundingClientRect();
+    return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+  })()`);
+  return () => {
+    for (const type of ["mouseDown", "mouseUp"] as const)
+      contents.sendInputEvent({ type, ...point, button: "left", clickCount: 1, modifiers });
+  };
 }
 
 async function check(action: (typeof actions)[number], locale: TranslatedLocale) {
@@ -72,13 +103,23 @@ async function check(action: (typeof actions)[number], locale: TranslatedLocale)
   else if (action === "reload") contents.reload();
   else if (action === "enter") contents.sendInputEvent({ type: "keyDown", keyCode: "Enter" });
   else if (action === "escape") contents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
-  else {
+  else if (action === "control-click-then-allow") {
+    const controlClick = await clickButton(contents, "allow", ["control"]);
+    const click = await clickButton(contents, "allow");
+    controlClick();
+    click();
+  } else if (action === "allow-then-always" || action === "deny-then-allow") {
+    const first = await clickButton(contents, action === "allow-then-always" ? "allow" : "deny");
+    const second = await clickButton(contents, action === "allow-then-always" ? "always" : "allow");
+    first();
+    second();
+  } else {
     void contents
-      .executeJavaScript(`document.querySelectorAll('a')[${actions.indexOf(action)}].click()`)
+      .executeJavaScript(`document.querySelectorAll('a')[${buttonOrder.indexOf(action)}].click()`)
       .catch(ignoreFrameClosedByAnswer);
   }
   const answer = await pending;
-  assert.equal(answer, action === "always" || action === "allow" ? action : "deny");
+  assert.equal(answer, expectedAnswers[action] ?? "deny");
   assert.ok(window.isDestroyed());
   return { action, locale, answer, length: command.length, layout };
 }

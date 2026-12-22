@@ -22,6 +22,7 @@ try {
     env: withoutElectronRuntimeFlags(process.env),
     stdio: "inherit",
     timeout: 45_000,
+    killSignal: "SIGKILL",
   });
 } finally {
   await rm(profile, { recursive: true, force: true });
