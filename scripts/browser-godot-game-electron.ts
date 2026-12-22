@@ -24,6 +24,7 @@ import { GameEngine } from "../src/main/game-engine";
 import { GAME_TEMPLATES_URL, GAME_WEB_TEMPLATES, gameEngineTarget } from "../src/main/game-engine-files";
 import { GAME_ENGINE_SCHEME } from "../src/main/game-engine-protocol";
 import { GameWebTest } from "../src/main/game-web-test";
+import { configureLinuxGpu } from "../src/main/linux-gpu-mode";
 import { argument, fixturePaths, fixtureProgress, launchFixture, writeFixtureReport } from "./browser-electron-fixture";
 
 const { fixtureRoot, reportPath } = fixturePaths();
@@ -114,6 +115,11 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 app.commandLine.appendSwitch("use-mock-keychain");
+configureLinuxGpu({
+  userDataPath: join(fixtureRoot, "profile"),
+  ownsInstance: false,
+  server: process.env.OPENBOT_GODOT_TEST_SERVER === "1",
+});
 app.on("window-all-closed", () => undefined);
 
 void launchFixture(fixtureRoot, async () => {
@@ -255,6 +261,16 @@ void launchFixture(fixtureRoot, async () => {
     assert.deepEqual(printed(fixed.states), ["stars 0", "stars 1"]);
     assert.notDeepEqual(fixed.frames[0], fixed.frames[1]);
     recordCases("After a fix, a key press changes the printed state and the picture.");
+
+    phase("no graphics");
+    const built = await readFile(page, "utf8");
+    const html = built.replace(
+      "<canvas",
+      "<script>HTMLCanvasElement.prototype.getContext = () => null</script><canvas",
+    );
+    const refused = await Effect.runPromise(Effect.flip(runner.run({ html, width: 1280, height: 720, steps: [] })));
+    assert.match(refused.reason, /WebGL 2 is off\. Do not change the game/u);
+    recordCases("On a computer without graphics, the agent learns that the game itself is not broken.");
 
     phase("big game");
     const pictures = join(workspacePath, "pictures.txt");

@@ -12,6 +12,8 @@ export const GAME_ENGINE_BOOT = `
   const page = document.documentElement;
   const base = new URL("index", document.currentScript.src).href;
   const start = async () => {
+    if (!document.createElement("canvas").getContext("webgl2"))
+      throw new Error("This computer cannot draw games because WebGL 2 is off. Do not change the game.");
     const text = atob(document.getElementById("game-pack").textContent);
     const packed = Uint8Array.from(text, (character) => character.charCodeAt(0));
     const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"));
