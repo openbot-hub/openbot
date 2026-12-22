@@ -73,7 +73,8 @@ export function messageFileReferences(body: string, attachments: AttachmentSumma
     if (isOccupied(occupied, candidate)) continue;
     const candidatePath = body.slice(candidate.start, candidate.end);
     if (!isSharedFilePath(candidatePath)) continue;
-    const attachment = attachmentForPath(candidatePath, attachments);
+    const name = cutPath === undefined ? fileName(candidatePath) : nameFromCut(candidatePath, cutPath);
+    const attachment = attachments.find((candidate) => candidate.name === name);
     const reference: MessageFileReference = attachment
       ? {
           kind: "attachment",
@@ -86,7 +87,7 @@ export function messageFileReferences(body: string, attachments: AttachmentSumma
           kind: "shared",
           path: candidatePath,
           ...(cutPath === undefined ? {} : { cutPath }),
-          name: cutPath === undefined ? fileName(candidatePath) : nameFromCut(candidatePath, cutPath),
+          name,
           start: candidate.start,
           end: candidate.end,
         };
@@ -184,11 +185,7 @@ function wholeFileNameEnd(
     if (!joinsFolder && CITATION_PATTERN.test(word)) return undefined;
     if (match.index > 0 && attachments.some(({ name }) => body.startsWith(name, wordStart))) return undefined;
     const path = trimPathPunctuation(body.slice(start, wordStart + word.length));
-    if (endsInFileName(path)) {
-      const namesLaterAttachment =
-        /[/\\]/u.test(path.slice(rawValue.length)) && attachmentForPath(path, attachments) !== undefined;
-      return hasPairedBrackets(path) && !namesLaterAttachment ? start + path.length : undefined;
-    }
+    if (endsInFileName(path)) return hasPairedBrackets(path) ? start + path.length : undefined;
     if (SENTENCE_BREAK_PATTERN.test(word)) return undefined;
   }
   return undefined;
@@ -201,11 +198,6 @@ function endsInFileName(path: string): boolean {
 function hasPairedBrackets(path: string): boolean {
   const count = (bracket: string) => path.split(bracket).length;
   return count("(") === count(")") && count("[") === count("]");
-}
-
-function attachmentForPath(path: string, attachments: AttachmentSummary[]): AttachmentSummary | undefined {
-  const name = fileName(path);
-  return attachments.find((attachment) => attachment.name === name);
 }
 
 function nameFromCut(path: string, cutPath: string): string {
