@@ -1801,8 +1801,7 @@
   display: inline-block;
   max-width: calc(100% - 16px - var(--openbot-space-1));
   overflow: hidden;
-  font-variant-numeric: normal;
-  text-overflow: ellipsis;
+  text-align: start;
   vertical-align: top;
 }
 
@@ -1818,7 +1817,6 @@
   content: attr(data-name);
   display: block;
   height: 0;
-  overflow: hidden;
   visibility: hidden;
 }
 
@@ -1833,6 +1831,7 @@
   overflow: hidden;
   clip-path: inset(50%);
   vertical-align: top;
+  white-space: pre;
 }
 
 .reference-chip.message-reference-chip > .sr-only {

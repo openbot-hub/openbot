@@ -1,5 +1,5 @@
 import { Dynamic, type JSX } from "@solidjs/web";
-import { createMemo, createSignal, omit, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, omit, onSettled, Show } from "solid-js";
 import { cx } from "./utils";
 
 export type TextVariant = "caption" | "label-sm" | "label" | "body-sm" | "body";
@@ -35,6 +35,7 @@ const FILE_NAME_LONGEST_EXTENSION = 8;
 const FILE_NAME_END_SHARE = 0.4;
 const FILE_NAME_SHORTEST_START = 3;
 const FILE_NAME_CUT_SAFETY = 0.5;
+const INLINE_FILE_NAME_CUT_SAFETY = 6;
 const TEXT_STYLE_ATTRIBUTES = [
   "data-openbot-text-weight",
   "data-openbot-letter-spacing",
@@ -94,9 +95,7 @@ function cutFileNameText(cut: FileNameCut): string {
   return `${cut.start}${FILE_NAME_ELLIPSIS}${cut.end}`;
 }
 
-function fitFileName(name: string, width: number, measure: (text: string) => number): FileNameCut | undefined {
-  if (measure(name) <= width) return undefined;
-  const cutWidth = width - FILE_NAME_CUT_SAFETY;
+function fitFileName(name: string, fits: (cut: FileNameCut) => boolean): FileNameCut {
   const characters = fileNameCharacters(name);
   const dot = characters.lastIndexOf(".");
   const extensionLength =
@@ -106,7 +105,7 @@ function fitFileName(name: string, width: number, measure: (text: string) => num
   let high = characters.length - 1;
   while (low <= high) {
     const kept = Math.floor((low + high) / 2);
-    if (measure(cutFileNameText(cutFileName(characters, extensionLength, kept))) <= cutWidth) {
+    if (fits(cutFileName(characters, extensionLength, kept))) {
       fitting = kept;
       low = kept + 1;
     } else {
@@ -114,6 +113,46 @@ function fitFileName(name: string, width: number, measure: (text: string) => num
     }
   }
   return cutFileName(characters, extensionLength, fitting);
+}
+
+function fitFileNameText(name: string, width: number, measure: (text: string) => number): string {
+  if (measure(name) <= width) return name;
+  return cutFileNameText(fitFileName(name, (cut) => measure(cutFileNameText(cut)) <= width - FILE_NAME_CUT_SAFETY));
+}
+
+function drawnTextWidth(element: Element, from: number, to: number): number {
+  const range = document.createRange();
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  let width = 0;
+  let offset = 0;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const length = node.nodeValue?.length ?? 0;
+    const start = Math.max(0, from - offset);
+    const end = Math.min(length, to - offset);
+    if (start < end) {
+      range.setStart(node, start);
+      range.setEnd(node, end);
+      for (const rect of range.getClientRects()) width += rect.width;
+    }
+    offset += length;
+  }
+  return width;
+}
+
+function fitInlineFileName(element: Element, name: string): FileNameCut | undefined {
+  if (element.scrollWidth <= element.clientWidth) return undefined;
+  const width = Number.parseFloat(getComputedStyle(element).width) || 0;
+  const scale = width > 0 ? element.getBoundingClientRect().width / width : 0;
+  if (scale === 0) return undefined;
+  const ellipsisWidth = fileNameMeasurer(element)?.(FILE_NAME_ELLIPSIS) ?? 0;
+  const available = (width - ellipsisWidth - INLINE_FILE_NAME_CUT_SAFETY) * scale;
+  return fitFileName(
+    name,
+    (cut) =>
+      drawnTextWidth(element, 0, cut.start.length) +
+        drawnTextWidth(element, name.length - cut.end.length, name.length) <=
+      available,
+  );
 }
 
 function fileNameBox(element: Element): FileNameBox {
@@ -155,34 +194,15 @@ export function fileNameHiddenWidth(container: Element): number {
   return full ? Math.max(0, full.scrollWidth - full.clientWidth) : 0;
 }
 
-function createFileNameCut(
-  name: () => string,
-  element: () => Element | undefined,
-  overflowAllowance = 0,
-): () => FileNameCut | undefined {
-  const [box, setBox] = createSignal<FileNameBox>({ width: 0, textStyle: 0 }, { equals: sameFileNameBox });
-  onSettled(() => {
-    const observed = element();
-    return observed ? observeFileNameBox(observed, setBox) : undefined;
-  });
-  return createMemo(() => {
-    const available = box().width;
-    const observed = element();
-    const measure = observed && available > 0 ? fileNameMeasurer(observed) : undefined;
-    return measure ? fitFileName(name(), available + overflowAllowance, measure) : undefined;
-  });
-}
-
 export function FileNameText(props: { name: string }): JSX.Element {
   let element: HTMLSpanElement | undefined;
-  const cut = createFileNameCut(
-    () => props.name,
-    () => element,
-  );
-  const shown = () => {
-    const parts = cut();
-    return parts ? cutFileNameText(parts) : props.name;
-  };
+  const [box, setBox] = createSignal<FileNameBox>({ width: 0, textStyle: 0 }, { equals: sameFileNameBox });
+  const shown = createMemo(() => {
+    const available = box().width;
+    const measure = element && available > 0 ? fileNameMeasurer(element) : undefined;
+    return measure ? fitFileNameText(props.name, available, measure) : props.name;
+  });
+  onSettled(() => (element ? observeFileNameBox(element, setBox) : undefined));
   return (
     <span ref={element} class="ui-file-name" data-shown={shown()}>
       <span class="ui-file-name-full">{props.name}</span>
@@ -196,20 +216,28 @@ export function isInlineFileNameCut(container: Element): boolean {
 
 export function InlineFileNameText(props: { name: string }): JSX.Element {
   let element: HTMLSpanElement | undefined;
-  const cut = createFileNameCut(
-    () => props.name,
-    () => element,
-    FILE_NAME_CUT_SAFETY,
-  );
+  const name = createMemo(() => props.name.replace(/[ \t\n\r\f]+/gu, " "));
+  const [measured, setMeasured] = createSignal<{ name: string; cut: FileNameCut | undefined }>();
+  const cut = () => {
+    const latest = measured();
+    return latest?.name === name() ? latest.cut : undefined;
+  };
+  createEffect(name, (current) => {
+    const observed = element;
+    if (!observed) return;
+    return observeFileNameBox(observed, () =>
+      setMeasured({ name: current, cut: fitInlineFileName(observed, current) }),
+    );
+  });
   return (
-    <span ref={element} class="inline-file-name" data-name={props.name} dir="auto">
-      <Show when={cut()} fallback={props.name}>
+    <span ref={element} class="inline-file-name" data-name={name()} dir="auto">
+      <Show when={cut()} fallback={name()}>
         {(parts) => (
           <>
             {parts().start}
             <span class="inline-file-name-cut">
               <span class="inline-file-name-hidden">
-                {props.name.slice(parts().start.length, props.name.length - parts().end.length)}
+                {name().slice(parts().start.length, name().length - parts().end.length)}
               </span>
             </span>
             {parts().end}
