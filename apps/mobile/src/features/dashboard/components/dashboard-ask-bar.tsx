@@ -242,6 +242,7 @@ export function DashboardAskBar({
   useEffect(() => () => onHeight(0), [onHeight]);
   const { editing } = draft;
   const asking = draft.askOpen && !editing;
+  const statusOnly = draft.status !== null && !editing && !asking && !commenting;
   return (
     <Animated.View
       pointerEvents="box-none"
@@ -258,7 +259,7 @@ export function DashboardAskBar({
           paddingBottom: editing || asking ? 0 : composerBottomGap(insets.bottom),
         }}
       >
-        {draft.status && !editing ? (
+        {draft.status && !statusOnly && !editing ? (
           <View className="flex-row" pointerEvents="box-none">
             <View className="shrink">
               <StatusPanel draft={draft} agent={agent} onOpenChat={onOpenChat} />
@@ -266,85 +267,93 @@ export function DashboardAskBar({
           </View>
         ) : null}
         <View className="flex-row items-center gap-2" pointerEvents="box-none">
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            className="min-w-0 flex-1"
-            contentContainerStyle={{ gap: 8 }}
-          >
-            {editing ? (
-              <>
-                <GlassSurface radius={PILL_HEIGHT / 2}>
-                  <PillContent
-                    icon={MessageCircle}
-                    label={t("dashboard.doc.comment.label", { part: editing.part.label })}
-                  />
-                </GlassSurface>
-                {editing.text === "" ? null : (
-                  <ChatGlassButton
-                    accessibilityLabel={t("dashboard.doc.comment.remove")}
-                    fallbackBackground={fallback}
-                    liquidGlassAvailable={liquidGlass}
-                    height={PILL_HEIGHT}
-                    width={PILL_HEIGHT}
-                    onPress={() => {
-                      void haptics.selection();
-                      draft.removeComment(editing.id);
-                    }}
-                  >
-                    <Trash2 color={String(foreground)} size={18} />
-                  </ChatGlassButton>
-                )}
-              </>
-            ) : (
-              <>
-                {commenting && !draft.hasNotes ? (
+          {statusOnly ? (
+            <View className="min-w-0 flex-1 flex-row" pointerEvents="box-none">
+              <View className="shrink">
+                <StatusPanel draft={draft} agent={agent} onOpenChat={onOpenChat} />
+              </View>
+            </View>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              className="min-w-0 flex-1"
+              contentContainerStyle={{ gap: 8 }}
+            >
+              {editing ? (
+                <>
                   <GlassSurface radius={PILL_HEIGHT / 2}>
-                    <PillContent icon={MessageCircle} label={t("dashboard.doc.comment.modeOn")} />
+                    <PillContent
+                      icon={MessageCircle}
+                      label={t("dashboard.doc.comment.label", { part: editing.part.label })}
+                    />
                   </GlassSurface>
-                ) : null}
-                {asking && draft.pendingChoices.length > 0 ? (
-                  <NotesPill
-                    icon={CircleCheck}
-                    label={t("dashboard.doc.choice.count", { count: draft.pendingChoices.length })}
-                    rows={draft.pendingChoices.map((choice) => ({
-                      id: choice.part.id,
-                      text: t("dashboard.doc.choice.row", { choice: choice.label, part: choice.part.label }),
-                    }))}
-                    clearLabel={t("dashboard.doc.choice.clear")}
-                    onSelect={onShowPart}
-                    onClear={draft.clearChoices}
-                  />
-                ) : null}
-                {asking && draft.pendingComments.length > 0 ? (
-                  <NotesPill
-                    icon={MessageCircle}
-                    label={t("dashboard.doc.comment.count", { count: draft.pendingComments.length })}
-                    rows={draft.pendingComments.map((comment) => ({ id: comment.id, text: comment.text }))}
-                    clearLabel={t("dashboard.doc.comment.clear")}
-                    onSelect={draft.editComment}
-                    onClear={draft.clearComments}
-                  />
-                ) : null}
-                {asking && model ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${t("mobile.agent.runtime.model")}, ${model}`}
-                    style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}
-                    onPress={() => {
-                      void haptics.selection();
-                      onOpenModel();
-                    }}
-                  >
+                  {editing.text === "" ? null : (
+                    <ChatGlassButton
+                      accessibilityLabel={t("dashboard.doc.comment.remove")}
+                      fallbackBackground={fallback}
+                      liquidGlassAvailable={liquidGlass}
+                      height={PILL_HEIGHT}
+                      width={PILL_HEIGHT}
+                      onPress={() => {
+                        void haptics.selection();
+                        draft.removeComment(editing.id);
+                      }}
+                    >
+                      <Trash2 color={String(foreground)} size={18} />
+                    </ChatGlassButton>
+                  )}
+                </>
+              ) : (
+                <>
+                  {commenting && !draft.hasNotes ? (
                     <GlassSurface radius={PILL_HEIGHT / 2}>
-                      <PillContent label={model} chevron />
+                      <PillContent icon={MessageCircle} label={t("dashboard.doc.comment.modeOn")} />
                     </GlassSurface>
-                  </Pressable>
-                ) : null}
-              </>
-            )}
-          </ScrollView>
+                  ) : null}
+                  {asking && draft.pendingChoices.length > 0 ? (
+                    <NotesPill
+                      icon={CircleCheck}
+                      label={t("dashboard.doc.choice.count", { count: draft.pendingChoices.length })}
+                      rows={draft.pendingChoices.map((choice) => ({
+                        id: choice.part.id,
+                        text: t("dashboard.doc.choice.row", { choice: choice.label, part: choice.part.label }),
+                      }))}
+                      clearLabel={t("dashboard.doc.choice.clear")}
+                      onSelect={onShowPart}
+                      onClear={draft.clearChoices}
+                    />
+                  ) : null}
+                  {asking && draft.pendingComments.length > 0 ? (
+                    <NotesPill
+                      icon={MessageCircle}
+                      label={t("dashboard.doc.comment.count", { count: draft.pendingComments.length })}
+                      rows={draft.pendingComments.map((comment) => ({ id: comment.id, text: comment.text }))}
+                      clearLabel={t("dashboard.doc.comment.clear")}
+                      onSelect={draft.editComment}
+                      onClear={draft.clearComments}
+                    />
+                  ) : null}
+                  {asking && model ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t("mobile.agent.runtime.model")}, ${model}`}
+                      style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}
+                      onPress={() => {
+                        void haptics.selection();
+                        onOpenModel();
+                      }}
+                    >
+                      <GlassSurface radius={PILL_HEIGHT / 2}>
+                        <PillContent label={model} chevron />
+                      </GlassSurface>
+                    </Pressable>
+                  ) : null}
+                </>
+              )}
+            </ScrollView>
+          )}
           <ChatGlassButton
             accessibilityLabel={t("common.close")}
             fallbackBackground={fallback}

@@ -9,7 +9,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, RefreshControl, View } from "react-native";
+import { Keyboard, RefreshControl, useWindowDimensions, View } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import Animated, { useAnimatedRef } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -44,6 +44,7 @@ import { LayoutDashboard } from "@/shared/ui/icons";
 
 const EMPTY_ICON_SIZE = 32;
 const PART_TOP_ROOM = 140;
+const PART_BAR_GAP = 12;
 const HEADER_BUTTONS = 3;
 const NO_CARDS: readonly DashboardCard[] = [];
 const NO_PAGES: readonly DashboardPageSummary[] = [];
@@ -188,6 +189,27 @@ function ServerDashboard({ serverId }: { serverId: string }) {
   const showPart = (partId: string) => {
     setHighlighted(partId);
     scrollToPart(partId);
+  };
+  const { height: windowHeight } = useWindowDimensions();
+  const chosenPart = useRef<string | null>(null);
+  useEffect(() => {
+    const view = chosenPart.current === null ? undefined : partViews.current.get(chosenPart.current);
+    if (barHeight === 0) return;
+    chosenPart.current = null;
+    view?.measureInWindow((_x, windowY, _width, height) => {
+      const covered = windowY + height + PART_BAR_GAP - (windowHeight - barHeight);
+      if (covered <= 0 || !content.current) return;
+      view.measureLayout(content.current, (_left, contentY) =>
+        scrollView.current?.scrollTo({ y: contentY - windowY + covered, animated: !reducedMotion }),
+      );
+    });
+  }, [barHeight, windowHeight, reducedMotion, scrollView]);
+  const partsDraft = {
+    ...draft,
+    choose: (...choice: Parameters<typeof draft.choose>) => {
+      chosenPart.current = choice[0].id;
+      draft.choose(...choice);
+    },
   };
   const editedPartId = draft.editing?.part.id;
   useEffect(() => {
@@ -380,7 +402,7 @@ function ServerDashboard({ serverId }: { serverId: string }) {
                       <DashboardPageMeta page={page} agentName={pageAgent} />
                       <DashboardPageParts
                         document={document}
-                        state={{ draft, readOnly, commenting, highlighted, register }}
+                        state={{ draft: partsDraft, readOnly, commenting, highlighted, register }}
                       />
                     </>
                   ) : (
