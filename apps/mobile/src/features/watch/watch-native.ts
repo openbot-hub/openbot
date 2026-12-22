@@ -83,7 +83,7 @@ function run(id: string, text: string) {
     .finally(endWatchWake);
 }
 
-export function watchGeneration(): number {
+export function watchGeneration() {
   return generation;
 }
 
