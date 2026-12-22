@@ -1,5 +1,5 @@
 ### Added
 
-- Settings > Language now shows a moving scene from a place where people speak the selected
-  language, with its own sky: storks over Kraków, cranes and cherry petals at Mount Fuji, lanterns in
-  Bangkok. A new language brings a new scene. With reduced motion, the scene stands still.
+- Settings > Language now shows a calm moving scene of a modern place where people speak the selected
+  language: the metro below the Burj Khalifa in Dubai, the Shinkansen in front of Mount Fuji, a tram
+  in Warsaw. A new language brings a new scene. With reduced motion, the scene stands still.

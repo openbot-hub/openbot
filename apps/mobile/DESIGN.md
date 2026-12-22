@@ -484,18 +484,26 @@ sticky header would stick under the native bar.
 ### Language scene
 
 Settings › Language shows a scene of the selected language (`LanguageScene`) on the bottom edge of the
-sheet: a landmark and a ground strip that come up once, then vehicles that cross and a sky that moves
-while the sheet is open. The sky has one to three groups that belong to the country, such as storks,
-balloons, lanterns, a kite, petals or snow, never plain confetti. Flying things go behind the landmark
-and falling things in front of it. On a language change, the scene goes down and the next one comes up.
+sheet. It moves while the sheet is open. On a language change, the scene goes down and the next one
+comes up.
+
+Each scene shows a place of today where people speak the language, such as Dubai with the Burj Khalifa
+and the metro, or Seoul with its bridge fountain. Do not show the past: no historical ships, costumes
+or machines. An old building is fine when it stands in the city today.
+
+Keep a scene calm. It has one main movement and at most one quiet second one, next to slow water. Give
+each scene its own composition. Do not make a new scene from the layout of another one.
+
+A scene is a list of layers from back to front in `features/settings/model/language-scene-art.ts`. A
+layer has its pictures (`assets/language-scenes`, WebP with a transparent background; two or more
+pictures make a walk or a wing beat), a box in shares of the stage width, a delay, one motion and the
+places where it shows. `features/settings/model/language-scene-motion.ts` has all motions as one pure
+function of the time. A new app language needs its own list.
 
 The scene takes no touches and has no text, and screen readers skip it. The page content has free
 space of the same height at its end, so large text scrolls clear of the scene. With reduced motion,
-the scene stands still, fades in and out, and nothing falls.
-
-Each language has a row in `features/settings/model/language-scene-art.ts` with its landmark, ground,
-vehicle and `sky-*` pictures: WebP with a transparent background in `assets/language-scenes`. A bird
-has a wings-up and a wings-down picture. A new app language needs its own row.
+the scene stands still, fades in and out, and nothing falls. Turn a picture only in 2D (`rotate`,
+`scaleX`): a 3D turn can change the order of the layers on iOS.
 
 ### Backdrop
 
