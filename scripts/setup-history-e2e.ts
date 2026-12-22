@@ -167,6 +167,21 @@ try {
   const tail = await scan("codex", "Use the recent tail of a long index in multiple languages");
   assert.equal(tail.requests, 2);
   assert.deepEqual(tail.matches, [{ role: "debug", count: 2, tools: ["Python"] }]);
+  process.env.CODEX_HOME = join(root, "languages");
+  await fixture(
+    "languages/history.jsonl",
+    lines({ text: "Нужен код" }, { text: "Yazılım" }, { text: "Кодекс" }, { text: "Araştır" }, { text: "Toplantı" }),
+  );
+  const languages = await scan("codex", "Match Cyrillic and Turkish words");
+  assert.equal(languages.requests, 5);
+  assert.deepEqual(
+    new Map(languages.matches.map((item) => [item.role, item.count])),
+    new Map([
+      ["build", 2],
+      ["research", 1],
+      ["plan", 1],
+    ]),
+  );
   process.env.CODEX_HOME = join(root, "office");
   await fixture(
     "office/history.jsonl",

@@ -235,7 +235,6 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
       current.path = "free";
       current.skipped = fromPlan;
     });
-    retryFree();
   }
 
   function choosePlan(choice: FirstRunPlan, continued: boolean): void {
@@ -244,6 +243,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     planBeforeSkip = undefined;
     if (choice === "free") {
       chooseFree(state.path === "plan", continued);
+      retryFree();
       return;
     }
     if (!continued) trackStep("next", "plan");

@@ -12,7 +12,7 @@ const activity = {
   debug:
     /\b(debug\w*|bugs?|regressions?|crash\w*|exceptions?|errors?|stack trace|broken|fails?|failing|fix\w*|troubleshoot\w*|napraw\w*|b[łl][aąe]d\w*|arregla\w*|corrig\w*|fehler\w*|erreur\w*|errore|fout\w*|hata)\b|исправ|ошиб|调试|修复|修復|バグ|エラー|버그|오류|خطأ|إصلاح|תקלה|ข้อผิดพลาด/iu,
   build:
-    /\b(implement\w*|refactor\w*|code|coding|programming|sdk|apis?|endpoints?|backend|database|migration\w*|algorithms?|programowa\w*|zbuduj|dodaj|codigo|codice|developp\w*|datenbank|entwick\w*|yazilim)\b|реализ|программ|код\b|代码|代碼|实现|実装|開発|개발|코드|برمج|קוד|โค้ด/iu,
+    /\b(implement\w*|refactor\w*|code|coding|programming|sdk|apis?|endpoints?|backend|database|migration\w*|algorithms?|programowa\w*|zbuduj|dodaj|codigo|codice|developp\w*|datenbank|entwick\w*|yazilim)\b|реализ|программ|код(?!\p{L})|代码|代碼|实现|実装|開発|개발|코드|برمج|קוד|โค้ด/iu,
   review:
     /\b(review\w*|pull requests?|prs?|diffs?|audit\w*|security review|sprawd[źz]|przegl[aą]d\w*|revis\w*|revue|verifi\w*|pruf\w*|controll\w*|incele\w*)\b|ревью|проверь|审查|審查|レビュー|검토|리뷰|مراجع|סקיר|ตรวจทาน/iu,
   test: /\b(tests?|testing|tester|specs?|coverage|e2e|assertions?|fixtures?|qa|testow\w*|testy|pruebas?|testes?|testen)\b|тест|测试|測試|テスト|테스트|اختبار|בדיק|ทดสอบ/iu,
@@ -126,6 +126,7 @@ export function setupHistorySummary(prompts: readonly string[]): SetupHistorySum
       .normalize("NFKD")
       .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
       .normalize("NFC")
+      .replace(/ı/gu, "i")
       .replace(/[-_]+/gu, " ")
       .trim();
     if (!text || text.startsWith("/") || text.startsWith("<") || seen.has(text.toLowerCase())) continue;
