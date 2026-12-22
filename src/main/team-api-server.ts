@@ -987,7 +987,7 @@ export class TeamApiServer {
   #localTypingAgentId: string | null = null;
   readonly #workflowPresence: WorkflowPresenceRelay<EventClientState | "local">;
   readonly #reportedUnrepresentableAgents = new Set<string>();
-  readonly #representableAgents = new Map<string, Map<string, { json: string; representable: boolean }>>();
+  readonly #representableAgents = new Map<string, Map<string, { agent: AgentSummary; representable: boolean }>>();
   #hiddenAgentIdsMemo: Map<string, ReadonlySet<string>> | null = null;
   #nextRateLimitSweepAt = 0;
   readonly #attachmentSizes: AttachmentSizeLookup;
@@ -1337,10 +1337,13 @@ export class TeamApiServer {
 
   #endRevokedClientReconnects(): void {
     for (const [sessionId, token] of this.#clientReconnects) {
+      const signedIn = this.#options.store.authenticate(token) !== null;
+      const dropped = !signedIn && this.#options.store.remoteSessionAlive(sessionId);
+      const waits = (hub: TeamApiClientSessionHub) => signedIn || (dropped && hub === this.#options.clientBrowser);
       const waiting = this.#clientHubs().filter((hub) => hub.shares(sessionId));
-      if (waiting.length && this.#options.store.authenticate(token)) continue;
+      for (const hub of waiting) if (!waits(hub)) hub.sessionEnded(sessionId);
+      if (waiting.some(waits)) continue;
       this.#clientReconnects.delete(sessionId);
-      for (const hub of waiting) hub.sessionEnded(sessionId);
     }
   }
 
@@ -2432,35 +2435,39 @@ export class TeamApiServer {
         turnStartedAt: capabilities.has(TEAM_TURN_STARTED_AT_CAPABILITY),
       });
       if (encoded === null) return null;
-      const answered = capabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)
-        ? withUiBlockAutoAnswers(encoded, visible)
-        : encoded;
-      const withVault = capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)
-        ? withUiBlockVaultRequests(answered, visible)
-        : answered;
-      const withLocation = capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)
-        ? withUiBlockLocationRequests(withVault, visible)
-        : withVault;
-      const withHealth = capabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY)
-        ? withUiBlockHealthRequests(withLocation, visible)
-        : withLocation;
-      const withPayments = capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)
-        ? withNearPayments(withHealth, visible)
-        : withHealth;
-      const withSkills = capabilities.has(SKILL_LEARNING_CAPABILITY)
-        ? withSkillSuggestionNames(withPayments, visible)
-        : withPayments;
-      const withDetails = capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)
-        ? withPromptQuestionDetails(withSkills, visible)
-        : withSkills;
-      const withVoice = capabilities.has(VOICE_MESSAGE_AUDIO_CAPABILITY)
-        ? withVoiceRecordings(withDetails, visible)
-        : withDetails;
-      return capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)
-        ? withAttachmentDimensions(withVoice, visible, this.#attachmentSizes, this.#thumbhashesFor(capabilities))
-        : withVoice;
+      return this.#withMessageExtensions(encoded, visible, capabilities);
     }
     return encodeTeamProtocolV1CurrentEvent(visible, options);
+  }
+
+  #withMessageExtensions(encoded: string, source: unknown, capabilities: ReadonlySet<string>): string {
+    const answered = capabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)
+      ? withUiBlockAutoAnswers(encoded, source)
+      : encoded;
+    const withVault = capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)
+      ? withUiBlockVaultRequests(answered, source)
+      : answered;
+    const withLocation = capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)
+      ? withUiBlockLocationRequests(withVault, source)
+      : withVault;
+    const withHealth = capabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY)
+      ? withUiBlockHealthRequests(withLocation, source)
+      : withLocation;
+    const withPayments = capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)
+      ? withNearPayments(withHealth, source)
+      : withHealth;
+    const withSkills = capabilities.has(SKILL_LEARNING_CAPABILITY)
+      ? withSkillSuggestionNames(withPayments, source)
+      : withPayments;
+    const withDetails = capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)
+      ? withPromptQuestionDetails(withSkills, source)
+      : withSkills;
+    const withVoice = capabilities.has(VOICE_MESSAGE_AUDIO_CAPABILITY)
+      ? withVoiceRecordings(withDetails, source)
+      : withDetails;
+    return capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)
+      ? withAttachmentDimensions(withVoice, source, this.#attachmentSizes, this.#thumbhashesFor(capabilities))
+      : withVoice;
   }
 
   #broadcastAgentEvent(event: AgentEvent, memberId?: string): void {
@@ -2803,7 +2810,9 @@ export class TeamApiServer {
                       }
                     : noticeTurnsForPeer(optional, connection.capabilities),
         );
-        if (connection.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY))
+        if (event.type === "agent-task-conversation")
+          outgoing = this.#withMessageExtensions(outgoing, event, connection.capabilities);
+        else if (connection.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY))
           outgoing = withAttachmentDimensions(
             outgoing,
             optional,
@@ -3305,10 +3314,13 @@ export class TeamApiServer {
         this.#options.liveActivityPush?.disconnected(sessionId);
         this.#options.pushNotifications?.disconnected(sessionId);
         this.#options.browser.releaseUserControlHeldBy({ kind: "session", sessionId });
-        if (this.#options.store.authenticate(connection.token)) {
-          this.#clientReconnects.set(sessionId, connection.token);
-          for (const hub of this.#clientHubs()) hub.connectionLost(sessionId);
-        } else for (const hub of this.#clientHubs()) hub.sessionEnded(sessionId);
+        const signedIn = this.#options.store.authenticate(connection.token) !== null;
+        const dropped = !signedIn && this.#options.store.remoteSessionAlive(sessionId);
+        if (signedIn || dropped) this.#clientReconnects.set(sessionId, connection.token);
+        for (const hub of this.#clientHubs()) {
+          if (signedIn || (dropped && hub === this.#options.clientBrowser)) hub.connectionLost(sessionId);
+          else hub.sessionEnded(sessionId);
+        }
         const liveVoice = this.#options.liveVoice;
         if (liveVoice)
           for (const voice of this.#liveVoiceSessions.ofTeamSession(sessionId)) {
@@ -3633,38 +3645,7 @@ export class TeamApiServer {
     const encoded = sideRoute
       ? JSON.stringify(sideRoute.response(route.path, status, effortValue, options))
       : teamHttpCodec(route.protocol).encodeResponse(route.method, route.path, status, effortValue, options);
-    const answered = route.capabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)
-      ? withUiBlockAutoAnswers(encoded, effortValue)
-      : encoded;
-    const withVault = route.capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)
-      ? withUiBlockVaultRequests(answered, effortValue)
-      : answered;
-    const withLocation = route.capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)
-      ? withUiBlockLocationRequests(withVault, effortValue)
-      : withVault;
-    const withHealth = route.capabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY)
-      ? withUiBlockHealthRequests(withLocation, effortValue)
-      : withLocation;
-    const withPayments = route.capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)
-      ? withNearPayments(withHealth, effortValue)
-      : withHealth;
-    const withSkills = route.capabilities.has(SKILL_LEARNING_CAPABILITY)
-      ? withSkillSuggestionNames(withPayments, effortValue)
-      : withPayments;
-    const withDetails = route.capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)
-      ? withPromptQuestionDetails(withSkills, effortValue)
-      : withSkills;
-    const withVoice = route.capabilities.has(VOICE_MESSAGE_AUDIO_CAPABILITY)
-      ? withVoiceRecordings(withDetails, effortValue)
-      : withDetails;
-    return route.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)
-      ? withAttachmentDimensions(
-          withVoice,
-          effortValue,
-          this.#attachmentSizes,
-          this.#thumbhashesFor(route.capabilities),
-        )
-      : withVoice;
+    return this.#withMessageExtensions(encoded, effortValue, route.capabilities);
   }
 
   #unrepresentableAgentIds(
@@ -3677,12 +3658,11 @@ export class TeamApiServer {
     const options = { preserveSemanticTags: supportsTeamSemanticTags(capabilities) };
     const cacheKey = `${protocol}:${efforts}:${options.preserveSemanticTags}`;
     const previous = this.#representableAgents.get(cacheKey);
-    const checked = new Map<string, { json: string; representable: boolean }>();
+    const checked = new Map<string, { agent: AgentSummary; representable: boolean }>();
     const hidden = new Set<string>();
     for (const agent of agents) {
-      const json = JSON.stringify(agent);
       const known = previous?.get(agent.id);
-      let representable = known?.json === json ? known.representable : null;
+      let representable = known && sameAgentFields(known.agent, agent) ? known.representable : null;
       if (representable === null) {
         representable = true;
         try {
@@ -3692,7 +3672,7 @@ export class TeamApiServer {
           representable = false;
         }
       }
-      checked.set(agent.id, { json, representable });
+      checked.set(agent.id, { agent, representable });
       if (!representable) {
         hidden.add(agent.id);
         const key = `${protocol}:${agent.id}`;
@@ -4467,7 +4447,7 @@ export class TeamApiServer {
       token,
       sessionId: authenticated.sessionId,
       sessionExpiresAt: authenticated.sessionExpiresAt,
-      fromChrome: this.#options.clientBrowser?.shares(authenticated.sessionId) === true,
+      fromChrome: this.#options.clientBrowser?.sentFromChrome(authenticated.sessionId) === true,
       sentMessage: (messageId) => this.#countMessage(request, authenticated.member.id, messageId),
       agentLevel: (agentId) => this.agentLevel(authenticated.member, agentId),
       json: (status, value) => this.#json(response, status, value),
@@ -4482,6 +4462,12 @@ export class TeamApiServer {
       },
     };
   }
+}
+
+function sameAgentFields(left: AgentSummary, right: AgentSummary): boolean {
+  const fields = Object.entries(left);
+  const others = new Map<string, unknown>(Object.entries(right));
+  return fields.length === others.size && fields.every(([name, value]) => Object.is(others.get(name), value));
 }
 
 function requestClientKind(request: IncomingMessage): TeamClientUseKind {

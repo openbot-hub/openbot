@@ -5,6 +5,7 @@ import {
 } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { sourceText } from "@openbot/i18n";
 import type { RemoteTeamHost } from "@openbot/team-client/remote-directory";
+import type { FirstAgentHost } from "@openbot/ui/features/agents/FirstAgentSetup";
 import { useText } from "@openbot/ui/text";
 import { createSignal, createStore, Match, onSettled, Show, Switch } from "solid-js";
 import { AgentSettingsScreen } from "./AgentSettingsScreen";
@@ -259,6 +260,10 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
   const connectStep = createSlowStep();
 
   const host = () => view.hosts.find((entry) => entry.hostId === view.hostId) ?? null;
+  const agentHost = (): FirstAgentHost | undefined => {
+    const active = host();
+    return active && view.hosts.length > 1 ? { kind: "server", name: active.name } : undefined;
+  };
 
   function clearWorkspace() {
     workspace()?.dispose();
@@ -266,6 +271,11 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
     browserLink?.dispose();
     browserLink = null;
     setPushed(false);
+  }
+
+  async function signOut() {
+    await browserLink?.stop();
+    props.onSignOut();
   }
 
   async function open(
@@ -277,6 +287,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
     reconnects.stop();
     const target = view.hosts.find((entry) => entry.hostId === hostId);
     if (!target || !connection) return "failed";
+    const left = view.hostId === hostId ? undefined : browserLink?.stop();
     clearWorkspace();
     setView((draft) => {
       draft.hostId = hostId;
@@ -287,6 +298,8 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
     if (choice === "chosen") void saveServerId(hostId);
     connectStep.start();
     try {
+      await left;
+      if (current !== attempt) return "stale";
       const granted = await connection.connect(target);
       if (current !== attempt) return "stale";
       return await showWorkspace(connection, target, granted, current);
@@ -297,9 +310,8 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
         draft.message =
           error instanceof Error ? error.message : t("extension.connection.offline", { server: target.name });
       });
-      const off = hostProblem(error) === "server_off";
-      if (off && choice === "chosen") reconnects.waitForServer(hostId);
-      return off ? "off" : "failed";
+      if (choice === "chosen" && !workspace()) reconnects.retryAfter(hostId, error);
+      return hostProblem(error) === "server_off" ? "off" : "failed";
     }
   }
 
@@ -557,7 +569,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
     <>
       <Switch>
         <Match when={view.status === "empty"}>
-          <NoServersScreen user={props.session.user} onRetry={listServersAgain} onSignOut={() => props.onSignOut()} />
+          <NoServersScreen user={props.session.user} onRetry={listServersAgain} onSignOut={() => void signOut()} />
         </Match>
         <Match when={(view.status === "failed" || (view.status !== "ready" && connectStep.slow())) && host()}>
           {(target) => (
@@ -568,7 +580,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
               failure={view.status === "failed" ? view.message : null}
               onSelectHost={(hostId) => void open(hostId)}
               onRetry={() => void open(target().hostId)}
-              onSignOut={() => props.onSignOut()}
+              onSignOut={() => void signOut()}
             />
           )}
         </Match>
@@ -578,7 +590,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
             <button type="button" class="ext-text-button" onClick={() => (view.hostId ? open(view.hostId) : start())}>
               {t("common.retry")}
             </button>
-            <button type="button" class="ext-text-button" onClick={() => props.onSignOut()}>
+            <button type="button" class="ext-text-button" onClick={() => void signOut()}>
               {t("extension.home.signOut")}
             </button>
           </div>
@@ -600,7 +612,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
                   }
                   onStartThread={startThread}
                   onSelectHost={(hostId) => void open(hostId)}
-                  onSignOut={() => props.onSignOut()}
+                  onSignOut={() => void signOut()}
                   onOpenSettings={() => push("settings")}
                   sharing={presence().sharing}
                   canShare={canShare()}
@@ -613,6 +625,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
                       <Match when={shown.kind === "new-agent"}>
                         <NewAgentScreen
                           workspace={current()}
+                          host={agentHost()}
                           onClose={back}
                           onCreated={(agentId) => openAgent(agentId)}
                         />

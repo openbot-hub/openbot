@@ -72,6 +72,10 @@ import { withTimeout } from "./with-timeout";
 
 const MCP_CLIENT_METADATA_URL = "https://openbot.run/oauth/mcp-client.json";
 
+const CLIENT_DOCUMENT_TIMEOUT_MS = 3_000;
+
+const clientDocumentSchema = z.object({ redirect_uris: z.array(z.string()) });
+
 const MCP_CLIENT_NAME = "OpenBot";
 
 export const MCP_OAUTH_RELAY_URL = "https://openbot.run/oauth/mcp-callback";
@@ -229,6 +233,7 @@ export interface McpOAuthAuthority {
   finishSignInAddress: (url: string, address: string) => Effect.Effect<McpSignInAddressOutcome>;
   signedIn: (url: string) => boolean;
   needsSignIn: (url: string) => boolean;
+  additionalScopes: (url: string) => string[] | undefined;
   hasSignIn: (url: string) => boolean;
   signInOffer: (url: string) => Effect.Effect<McpSignInOffer>;
   signOut: (url: string) => Effect.Effect<void, McpOperationError>;
@@ -366,7 +371,8 @@ export class McpOAuth implements McpOAuthAuthority {
     if (named === "") return "unavailable";
     if (key === null || stored?.tokens?.access_token !== rejected) return "sign-in";
     const union = scopeUnion(stored.neededScope, named);
-    const neededScope = union.length <= MAX_NEEDED_SCOPE_LENGTH ? union : (stored.neededScope ?? "");
+    const bounded = union.length <= MAX_NEEDED_SCOPE_LENGTH ? union : (stored.neededScope ?? "");
+    const neededScope = scopesWithoutCredentials(stored, bounded).join(" ");
     if (neededScope !== stored.neededScope) yield* this.#options.storage.write(key, { ...stored, neededScope });
     return "sign-in";
   }).bind(this);
@@ -690,6 +696,22 @@ export class McpOAuth implements McpOAuthAuthority {
     return record?.lostAt !== undefined || record?.app !== undefined;
   }
 
+  additionalScopes(url: string): string[] | undefined {
+    const key = mcpOAuthAccountKey(url);
+    const record = key === null ? undefined : this.#options.storage.read(key);
+    if (
+      !record?.tokens ||
+      record.neededScope === undefined ||
+      record.renewalFailedAt !== undefined ||
+      expiringSoon(record, 0)
+    )
+      return undefined;
+    const granted = new Set(record.tokens.scope?.split(/\s+/));
+    return scopesWithoutCredentials(record, record.neededScope).filter(
+      (scope) => !granted.has(scope) && /^[a-zA-Z0-9][a-zA-Z0-9:._/-]*$/u.test(scope),
+    );
+  }
+
   hasSignIn(url: string): boolean {
     const key = mcpOAuthAccountKey(url);
     const record = key === null ? undefined : this.#options.storage.read(key);
@@ -962,6 +984,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   readonly #localhostRedirectUrl: string | null;
   readonly #deepLinkRedirectUrl: string | null;
   readonly #retryRedirectUrl: string | null;
+  #documentRedirectUrl: string | null = null;
   #openedRedirectUrl: string | null = null;
   #openedUrl: string | null = null;
   #authorizedClient: OAuthClientInformationFull | undefined;
@@ -998,7 +1021,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const client = this.#registeredClient ?? record.client;
     if (!client) return own;
     const deepLink = this.#deepLinkRedirectUrl;
-    if (deepLink && client.redirect_uris.includes(deepLink)) return deepLink;
+    if (deepLink && this.#clientLists(client, deepLink)) return deepLink;
     const localhost = this.#localhostRedirectUrl;
     if (localhost && registersAddress(client.redirect_uris, localhost)) return localhost;
     if (registersAddress(client.redirect_uris, own)) return own;
@@ -1084,9 +1107,24 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       !client.scope ||
       !discovery?.resourceMetadata?.scopes_supported?.length ||
       !scopeWithOfflineAccess(client.scope, discovery.authorizationServerMetadata);
-    if (registersAddress(client.redirect_uris, this.redirectUrl) && scopeAllowed) return client;
+    if (this.#clientLists(client, this.redirectUrl) && scopeAllowed) return client;
     return this.#register();
   }
+
+  #clientLists(client: OAuthClientInformationFull, address: string): boolean {
+    return (
+      registersAddress(client.redirect_uris, address) ||
+      (client.client_id === MCP_CLIENT_METADATA_URL && address === this.#documentRedirectUrl)
+    );
+  }
+
+  readonly #findDocumentRedirect = Effect.fn("McpOAuthClientProvider.findDocumentRedirect")(function* (
+    this: McpOAuthClientProvider,
+  ) {
+    const hosted = this.#deepLinkRedirectUrl;
+    if (!hosted || !isMcpSignInReturnUrl(hosted) || this.#exchangingCode) return;
+    this.#documentRedirectUrl = (yield* clientDocumentLists(hosted)) ? hosted : null;
+  });
 
   #registersFirstAddress(client: OAuthClientInformationFull): boolean {
     const first = this.#options.firstRedirectUrl;
@@ -1173,12 +1211,18 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         sent = retry;
         response = await fetch(input, retry);
       }
-      const otherPath =
-        response.status === 401 || response.status === 403
-          ? this.#withOtherPath(request)
-          : (await replacesRedirectAddress(response, sent))
-            ? this.#withOtherPath(sent)
-            : null;
+      let otherPath: RequestInit | null = null;
+      if (response.status === 401 || response.status === 403) {
+        otherPath = this.#withOtherPath(request);
+      } else if (
+        sent !== request &&
+        this.#options.firstRedirectUrl === this.#options.redirectUrl &&
+        (await refusesRedirectAddress(response))
+      ) {
+        otherPath = this.#withOtherPath(request, this.#options.redirectUrl);
+      } else if (await replacesRedirectAddress(response, sent)) {
+        otherPath = this.#withOtherPath(sent);
+      }
       const retried = otherPath ? await fetch(input, otherPath) : null;
       if (retried?.ok) response = retried;
       this.#registrationStatus = response.status;
@@ -1187,6 +1231,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       if (!this.#documentReplacesRefusal(response.status)) return withoutNullFields(response);
       this.#redirectRefused = false;
       await response.body?.cancel();
+      await runCauseEffect(this.#findDocumentRedirect());
       return Response.json(
         {
           client_id: MCP_CLIENT_METADATA_URL,
@@ -1204,11 +1249,11 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     return registrationBodySchema.parse(JSON.parse(sent.body)).redirect_uris?.includes(deepLink) ?? false;
   }
 
-  #withOtherPath(init: RequestInit): RequestInit | null {
+  #withOtherPath(init: RequestInit, from?: string): RequestInit | null {
     if (typeof init.body !== "string") return null;
     const body = registrationBodySchema.parse(JSON.parse(init.body));
     const sent = body.redirect_uris?.length === 1 ? body.redirect_uris[0] : undefined;
-    const other = this.#otherRedirectPath(sent);
+    const other = this.#otherRedirectPath(from ?? sent);
     return other ? { ...init, body: JSON.stringify({ ...body, redirect_uris: [other] }) } : null;
   }
 
@@ -1469,7 +1514,10 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         this.#syncResourceValidation(discovery.authorizationServerUrl);
         this.#discoveryState = discovery;
         const metadata = discovery.authorizationServerMetadata;
-        if (metadata && !metadata.registration_endpoint) this.clientMetadataUrl = MCP_CLIENT_METADATA_URL;
+        if (metadata && !metadata.registration_endpoint) {
+          this.clientMetadataUrl = MCP_CLIENT_METADATA_URL;
+          if (metadata.client_id_metadata_document_supported === true) yield* this.#findDocumentRedirect();
+        }
         if (
           this.#options.hasUnboundCredentials &&
           (!this.#options.legacyIssuer || !issuersMatch(this.#options.legacyIssuer, discovery.authorizationServerUrl))
@@ -1572,6 +1620,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   ): Effect.fn.Return<void, McpOperationError> {
     const record = yield* mcpSync(() => this.#record());
     const next = { ...record, ...part };
+    if (part.tokens && next.neededScope !== undefined)
+      next.neededScope = scopesWithoutCredentials(record, next.neededScope).join(" ");
     if (!("discovery" in part) && this.#discoveryState && !hasUnboundCredentials(next)) {
       next.discovery = {
         authorizationServerUrl: this.#discoveryState.authorizationServerUrl,
@@ -1779,6 +1829,16 @@ function withAppScope(authorizationUrl: URL, app: McpOAuthApp | undefined): URL 
   return url;
 }
 
+function scopesWithoutCredentials(record: McpOAuthRecord, scopes: string): string[] {
+  const secrets = [
+    record.tokens?.access_token,
+    record.tokens?.refresh_token,
+    record.app?.clientSecret,
+    record.client?.client_secret,
+  ];
+  return scopes.split(/\s+/).filter((scope) => scope && !secrets.some((value) => value && scope.includes(value)));
+}
+
 function scopeUnion(...scopes: ReadonlyArray<string | null | undefined>): string {
   return [...new Set(scopes.flatMap((scope) => scope?.split(/\s+/).filter(Boolean) ?? []))].join(" ");
 }
@@ -1938,6 +1998,18 @@ function registersAddress(registered: readonly string[], address: string): boole
   url.port = "";
   return registered.includes(url.href);
 }
+
+const clientDocumentLists = Effect.fnUntraced(function* (address: string) {
+  const controller = new AbortController();
+  return yield* mcpCall(async () => {
+    const response = await secureOAuthFetch({ signal: controller.signal })(MCP_CLIENT_METADATA_URL);
+    return response.ok && clientDocumentSchema.parse(await response.json()).redirect_uris.includes(address);
+  }).pipe(
+    Effect.timeoutOrElse({ duration: CLIENT_DOCUMENT_TIMEOUT_MS, orElse: () => Effect.succeed(false) }),
+    Effect.catch(() => Effect.succeed(false)),
+    Effect.ensuring(Effect.sync(() => controller.abort())),
+  );
+});
 
 function scopeWithOfflineAccess(
   scope: string | null,
