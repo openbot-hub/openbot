@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -12,9 +12,14 @@ import {
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
 import { CODE_MODE_MODEL } from "./provider-fakes/codex-code-mode-model";
-import { completeProviderTurn, modelStreamServer, waitForProvider, writeProviderReport } from "./provider-fakes/host";
+import {
+  completeProviderTurn,
+  modelStreamServer,
+  readJsonl,
+  waitForProvider,
+  writeProviderReport,
+} from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-tool-schema-limit-e2e");
 const NL = String.fromCharCode(10);
@@ -299,12 +304,7 @@ interface ThreadRequest {
   servers: DynamicRecord;
 }
 
-async function threadRequests(): Promise<ThreadRequest[]> {
-  const text = await readFile(fakeLog, "utf8").catch(() => "");
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
+const threadRequests = () => readJsonl<ThreadRequest>(fakeLog);
 
 const unused = () => Effect.die(new Error("Not used by this check."));
 const browser: AgentBrowserHost = {
