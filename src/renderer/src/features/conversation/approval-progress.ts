@@ -1,9 +1,13 @@
 import type { AgentApproval } from "@openbot/contracts/ipc";
-import type { MediaApprovalProgress } from "@openbot/ui/features/conversation/MediaApprovalCard";
+import {
+  type MediaApprovalProgress,
+  mediaApprovalCandidate,
+} from "@openbot/ui/features/conversation/MediaApprovalCard";
 import { createMemo } from "solid-js";
 
+const KEPT_RUNS = 20;
+
 interface ApprovalRun {
-  turn: string;
   seen: Set<string>;
   shown: Set<string>;
   lowerBound: boolean;
@@ -22,17 +26,23 @@ export function createApprovalProgress(
   waiting: () => readonly AgentApproval[] | undefined,
   listComplete: () => boolean,
 ) {
-  let run: ApprovalRun | undefined;
+  const runs = new Map<string, ApprovalRun>();
   return createMemo((): MediaApprovalProgress | undefined => {
     const current = shown();
-    if (!current) return undefined;
+    if (!current || !mediaApprovalCandidate(current)) return undefined;
     const complete = listComplete();
     const turn = turnOf(current);
     const id = String(current.requestId);
-    const sameTurn = (waiting() ?? []).filter((approval) => turnOf(approval) === turn);
-    if (run?.turn !== turn || !run.seen.has(id)) {
+    const sameTurn = (waiting() ?? []).filter(
+      (approval) => turnOf(approval) === turn && mediaApprovalCandidate(approval),
+    );
+    let run = runs.get(turn);
+    if (!run?.seen.has(id)) {
       const cut = !complete && [current, ...sameTurn].some(fromSnapshot);
-      run = { turn, seen: new Set([id]), shown: new Set(), lowerBound: cut };
+      run = { seen: new Set([id]), shown: new Set(), lowerBound: cut };
+      runs.delete(turn);
+      runs.set(turn, run);
+      for (const old of runs.keys()) if (runs.size > KEPT_RUNS) runs.delete(old);
     }
     for (const approval of sameTurn) {
       const approvalId = String(approval.requestId);
@@ -41,8 +51,10 @@ export function createApprovalProgress(
     }
     if (complete) run.lowerBound = false;
     run.shown.add(id);
-    return run.seen.size > 1
-      ? { position: run.shown.size, total: run.seen.size, lowerBound: run.lowerBound }
-      : undefined;
+    const waitingCount = sameTurn.some((approval) => String(approval.requestId) === id)
+      ? sameTurn.length
+      : sameTurn.length + 1;
+    const position = Math.max(run.shown.size, complete ? run.seen.size - waitingCount + 1 : 0);
+    return run.seen.size > 1 ? { position, total: run.seen.size, lowerBound: run.lowerBound } : undefined;
   });
 }
