@@ -204,11 +204,14 @@ const { createRoot } = await import("solid-js");
 
 const asks: GeminiLiveAsk[] = [];
 const stops: string[] = [];
+let lastAskArrived: () => void = () => undefined;
+let holdAsk: Promise<void> | undefined;
 const session: GeminiLiveSession = { sessionId: "gemini-session", token: tuned.token, setup: tuned.setup };
 const port = {
   startGeminiLive: async () => session,
   askGeminiLive: async (input: GeminiLiveAsk) => {
     asks.push(input);
+    await holdAsk;
   },
   stopGeminiLive: async ({ sessionId }: { sessionId: string }) => {
     stops.push(sessionId);
@@ -321,14 +324,29 @@ check(
 );
 advance(2_000);
 
-socket.receive(toolCall("call-8", "never sent"));
+holdAsk = new Promise((resolveAsk) => {
+  lastAskArrived = resolveAsk;
+});
+socket.receive(toolCall("call-8", "last words"));
 socket.receive(transcript("words before the call ends"));
 disposeConversation();
+await Bun.sleep(0);
+check(
+  "ending the call sends the waiting request before the call stops",
+  asks.length === 8 &&
+    asks[7]?.callId === "call-8" &&
+    heardUser(asks[7])?.endsWith("words before the call ends") === true &&
+    stops.length === 0 &&
+    timers.size === 0,
+  { asks: asks.slice(7), stops, timers: timers.size },
+);
+lastAskArrived();
+await Bun.sleep(0);
 advance(5_000);
 check(
-  "ending the call drops the waiting request",
-  asks.length === 7 && stops.includes(session.sessionId) && timers.size === 0,
-  { asks: asks.length, stops, timers: timers.size },
+  "the call stops after the host has the last request, and the request goes once",
+  asks.length === 8 && stops.length === 1 && stops[0] === session.sessionId,
+  { asks: asks.length, stops },
 );
 
 await mkdir(OUT, { recursive: true });

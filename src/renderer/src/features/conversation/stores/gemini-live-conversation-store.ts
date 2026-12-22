@@ -269,17 +269,12 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     pending.timer = setTimeout(sendSettled, wait);
   }
 
-  function sendSettled(): void {
+  function sendSettled(): Promise<void> | undefined {
     const pending = settling;
     if (!pending) return;
     clearTimeout(pending.timer);
     settling = null;
-    ask(pending.callId, pending.request);
-  }
-
-  function dropSettling(): void {
-    clearTimeout(settling?.timer);
-    settling = null;
+    return ask(pending.callId, pending.request);
   }
 
   function hold(callId: string, request: string): void {
@@ -290,14 +285,14 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     settleTranscript(settling);
   }
 
-  function ask(callId: string, request: string): void {
+  function ask(callId: string, request: string): Promise<void> | undefined {
     if (!asking.has(callId)) return;
     flushLines();
     const lines = heard;
     heard = [];
     const current = sessionId;
     if (!current) return;
-    port
+    return port
       .askGeminiLive({ sessionId: current, callId, request: request.slice(0, REQUEST_LIMIT), heard: lines })
       .catch((error: unknown) => {
         if (!asking.delete(callId)) return;
@@ -480,7 +475,6 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     userLine = "";
     assistantLine = "";
     heardAt = 0;
-    dropSettling();
     asking.clear();
     try {
       microphone = await navigator.mediaDevices.getUserMedia({
@@ -536,8 +530,13 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
   function release(): void {
     if (meterTimer) clearInterval(meterTimer);
     meterTimer = undefined;
-    if (sessionId) void port.stopGeminiLive({ sessionId }).catch(() => undefined);
+    const lastAsk = sendSettled();
+    const ending = sessionId;
     sessionId = null;
+    if (ending) {
+      const stop = () => port.stopGeminiLive({ sessionId: ending }).catch(() => undefined);
+      void (lastAsk ? lastAsk.then(stop) : stop());
+    }
     const closing = socket;
     socket = null;
     ready = false;
@@ -556,7 +555,6 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     output = undefined;
     void context?.close().catch(() => undefined);
     context = undefined;
-    dropSettling();
     asking.clear();
     heldResponses.length = 0;
   }
