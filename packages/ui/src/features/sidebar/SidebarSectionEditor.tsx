@@ -40,7 +40,9 @@ export function SidebarSectionEditor() {
   const editor = () => pending.sectionEditor;
   let element: HTMLInputElement | undefined;
   let stopWaitingForWindow: (() => void) | undefined;
+  let removed = false;
   onCleanup(() => {
+    removed = true;
     stopWaitingForWindow?.();
     releaseSectionNameInput(element);
   });
@@ -69,6 +71,10 @@ export function SidebarSectionEditor() {
           else void saveSectionEditor();
         }}
         onBlur={(event) => {
+          if (removed) {
+            cancelSectionEditor();
+            return;
+          }
           const input = event.currentTarget;
           if (input.ownerDocument.activeElement !== input) {
             leaveSectionEditor();
