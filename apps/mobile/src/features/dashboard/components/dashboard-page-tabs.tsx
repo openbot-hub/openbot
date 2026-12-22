@@ -73,6 +73,9 @@ export function DashboardPageTabs({
       horizontal
       block={openingGesture}
       showsHorizontalScrollIndicator={false}
+      alwaysBounceVertical={false}
+      directionalLockEnabled
+      contentInsetAdjustmentBehavior="never"
       accessibilityLabel={t("dashboard.tabs.label")}
       style={{ flexGrow: 0 }}
       contentContainerStyle={{ gap: 8, paddingHorizontal: EDGE, paddingBottom: 12 }}

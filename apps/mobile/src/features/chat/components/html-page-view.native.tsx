@@ -15,6 +15,9 @@ const ANDROID = Platform.OS === "android";
 
 const HEIGHT_REPORT = `(()=>{const root=document.documentElement;let last=-1,queued=false;const report=()=>{queued=false;const height=Math.ceil(root.getBoundingClientRect().height);if(height===last)return;last=height;window.ReactNativeWebView.postMessage(String(height));};const queue=()=>{if(queued)return;queued=true;requestAnimationFrame(report);};new ResizeObserver(queue).observe(root);report();})();true;`;
 
+const READY_MESSAGE = "ready";
+const READY_REPORT = `window.ReactNativeWebView.postMessage("${READY_MESSAGE}");true;`;
+
 function openWebLink(url: string): void {
   if (/^https?:/iu.test(url)) void Linking.openURL(url);
 }
@@ -31,6 +34,7 @@ export function HtmlPageView({
   quoteLabel,
   onQuote,
   coveredBottom = 0,
+  onReady,
 }: HtmlPageProps) {
   const { t } = useText();
   const { theme } = useUniwind();
@@ -55,6 +59,10 @@ export function HtmlPageView({
   );
   const tapped = () => screen && Date.now() - lastTouch.current < TAP_WINDOW_MS;
   const receive = (data: string) => {
+    if (data === READY_MESSAGE) {
+      onReady?.();
+      return;
+    }
     const message = parseHtmlPageMessage(data);
     if (!message) return;
     const reply = (accepted: boolean) => webView.current?.injectJavaScript(htmlPageReplyScript(message.id, accepted));
@@ -92,7 +100,8 @@ export function HtmlPageView({
         contentInset={coveredBottom > 0 ? { top: 0, left: 0, right: 0, bottom: coveredBottom } : undefined}
         scrollEnabled={screen}
         javaScriptEnabled={scripts}
-        injectedJavaScript={measured ? HEIGHT_REPORT : undefined}
+        injectedJavaScript={measured ? HEIGHT_REPORT : bridged ? READY_REPORT : undefined}
+        onLoadEnd={onReady}
         onMessage={
           measured
             ? (event: { nativeEvent: { data: string } }) => {

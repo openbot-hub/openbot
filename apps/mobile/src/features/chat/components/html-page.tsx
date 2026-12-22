@@ -11,6 +11,7 @@ export interface HtmlPageProps {
   onMessage?: (text: string) => void;
   quoteLabel?: string;
   coveredBottom?: number;
+  onReady?: () => void;
   onQuote?: (text: string) => void;
   insets?: { top: number; bottom: number };
 }

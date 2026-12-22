@@ -9,13 +9,13 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, RefreshControl, useWindowDimensions, View } from "react-native";
+import { RefreshControl, useWindowDimensions, View } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import Animated, { useAnimatedRef } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DashboardPageLinkContext } from "@/features/chat/components/chat-dashboard-links";
 import { DashboardAskBar } from "@/features/dashboard/components/dashboard-ask-bar";
-import { DashboardHtmlPage } from "@/features/dashboard/components/dashboard-html-page";
+import { DashboardHtmlPage, DashboardPageLoading } from "@/features/dashboard/components/dashboard-html-page";
 import { DashboardList } from "@/features/dashboard/components/dashboard-list";
 import { DashboardPageActions } from "@/features/dashboard/components/dashboard-page-actions";
 import { DashboardPageMeta } from "@/features/dashboard/components/dashboard-page-meta";
@@ -36,6 +36,7 @@ import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles"
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { LargeTitleScrollView, useLargeTitleScroll } from "@/shared/components/large-title";
 import { RetryLine } from "@/shared/components/states/state-views";
+import { afterKeyboardDismiss } from "@/shared/lib/after-keyboard-dismiss";
 import { composerKeyboardOffset } from "@/shared/lib/composer-metrics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
@@ -216,21 +217,22 @@ function ServerDashboard({ serverId }: { serverId: string }) {
     if (editedPartId && keyboardHeight > 0) scrollToPart(editedPartId);
   }, [editedPartId, keyboardHeight, scrollToPart]);
   const toggleAsk = () => {
-    if (draft.askOpen) {
-      Keyboard.dismiss();
-      draft.closeAsk();
-    } else draft.openAsk();
+    if (draft.askOpen) afterKeyboardDismiss(draft.closeAsk);
+    else draft.openAsk();
   };
   const toggleCommenting = () => {
-    if (commenting) draft.saveComment();
-    setCommentingPage(commenting ? null : (page?.id ?? null));
+    const nextPage = commenting ? null : (page?.id ?? null);
+    afterKeyboardDismiss(() => {
+      if (commenting) draft.saveComment();
+      setCommentingPage(nextPage);
+    });
   };
-  const closeBar = () => {
-    Keyboard.dismiss();
-    setCommentingPage(null);
-    if (draft.editing) draft.closeComment();
-    else draft.closeAsk();
-  };
+  const closeBar = () =>
+    afterKeyboardDismiss(() => {
+      setCommentingPage(null);
+      if (draft.editing) draft.closeComment();
+      else draft.closeAsk();
+    });
   const maySetModel = page !== null && (!access.limited || access.level(page.agentId) === "manage");
   const modelName = useAgentModelName(serverId, page?.agentId ?? null);
 
@@ -341,9 +343,14 @@ function ServerDashboard({ serverId }: { serverId: string }) {
       retrying={pageQuery.isFetching}
       onRetry={refresh}
     />
+  ) : online ? (
+    <View className="h-40">
+      <DashboardPageLoading />
+    </View>
   ) : (
-    <DashboardNote>{t(online ? "common.loading" : "mobile.server.dashboard.reconnect")}</DashboardNote>
+    <DashboardNote>{t("mobile.server.dashboard.reconnect")}</DashboardNote>
   );
+  const showsHtml = page ? page.html !== undefined : summary?.html === true;
   const barShown =
     page !== null && !readOnly && (draft.askOpen || draft.editing !== null || draft.status !== null || commenting);
   const keyboardRoom = Math.max(0, keyboardHeight - composerKeyboardOffset(insets.bottom));
@@ -361,7 +368,17 @@ function ServerDashboard({ serverId }: { serverId: string }) {
         />
       ) : null}
       <View className="flex-1">
-        {page?.html !== undefined ? (
+        {showsHtml && page?.html === undefined ? (
+          <HtmlPageFrame tabs={tabs}>
+            {online && !pageFailed ? (
+              <View className="flex-1">
+                <DashboardPageLoading />
+              </View>
+            ) : (
+              pageNote
+            )}
+          </HtmlPageFrame>
+        ) : page?.html !== undefined ? (
           <HtmlPageFrame tabs={tabs}>
             <DashboardHtmlPage
               key={page.id}

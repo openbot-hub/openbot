@@ -1,11 +1,27 @@
 import type { DashboardPageView } from "@openbot/contracts/ipc";
-import { Button, Typography } from "heroui-native";
+import { Button, Spinner, Typography } from "heroui-native";
+import { useThemeColor } from "heroui-native/hooks";
 import { useState } from "react";
 import { View } from "react-native";
 import { HtmlPage } from "@/features/chat/components/html-page";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
+
+export function DashboardPageLoading() {
+  const { t } = useText();
+  const [muted] = useThemeColor(["muted"]);
+  return (
+    <View
+      pointerEvents="none"
+      className="absolute inset-0 items-center justify-center"
+      accessible
+      accessibilityLabel={t("common.loading")}
+    >
+      <Spinner color={String(muted)} />
+    </View>
+  );
+}
 
 export function DashboardHtmlPage({
   page,
@@ -27,6 +43,7 @@ export function DashboardHtmlPage({
   const { t } = useText();
   const [running, setRunning] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [ready, setReady] = useState(false);
   if (!HtmlPage || failed)
     return (
       <View className="items-start gap-3 px-5 pt-2">
@@ -51,6 +68,7 @@ export function DashboardHtmlPage({
             variant="secondary"
             onPress={() => {
               void haptics.selection();
+              setReady(false);
               setRunning(true);
             }}
           >
@@ -58,18 +76,22 @@ export function DashboardHtmlPage({
           </Button>
         </View>
       )}
-      <HtmlPage
-        source={html}
-        title={page.title}
-        mode="screen"
-        scripts={scripts}
-        insets={{ top: 0, bottom: bottomInset }}
-        coveredBottom={coveredBottom}
-        onFailed={() => setFailed(true)}
-        onMessage={onMessage}
-        quoteLabel={t("mobile.server.dashboard.quote")}
-        onQuote={onQuote}
-      />
+      <View className="flex-1">
+        <HtmlPage
+          source={html}
+          title={page.title}
+          mode="screen"
+          scripts={scripts}
+          insets={{ top: 0, bottom: bottomInset }}
+          coveredBottom={coveredBottom}
+          onFailed={() => setFailed(true)}
+          onMessage={onMessage}
+          quoteLabel={t("mobile.server.dashboard.quote")}
+          onQuote={onQuote}
+          onReady={() => setReady(true)}
+        />
+        {ready ? null : <DashboardPageLoading />}
+      </View>
     </View>
   );
 }

@@ -12,6 +12,7 @@ import { ChatGlassButton } from "@/features/chat/components/chat-glass-icon-butt
 import type { DashboardPageDraft } from "@/features/dashboard/model/dashboard-page-draft";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
+import { afterKeyboardDismiss } from "@/shared/lib/after-keyboard-dismiss";
 import { composerBottomGap, composerKeyboardOffset } from "@/shared/lib/composer-metrics";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
@@ -200,7 +201,7 @@ function BarComposer({
       raised={raised}
       onChangeDraft={onChange}
       onSend={() => {
-        onSend();
+        afterKeyboardDismiss(onSend);
         return true;
       }}
       keyboardProgress={fullWidth}
@@ -277,6 +278,8 @@ export function DashboardAskBar({
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              alwaysBounceVertical={false}
+              contentInsetAdjustmentBehavior="never"
               keyboardShouldPersistTaps="handled"
               className="min-w-0 flex-1"
               contentContainerStyle={{ gap: 8 }}

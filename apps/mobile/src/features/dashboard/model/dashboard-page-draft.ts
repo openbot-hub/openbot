@@ -160,7 +160,12 @@ export function useDashboardPageDraft(
       };
     });
   const setEditingText = (editingText: string) => update((current) => ({ ...current, editingText }));
-  const closeComment = () => update(withoutEmptyComment);
+  const closeComment = () =>
+    update((current) => ({
+      ...withoutEmptyComment(current),
+      askOpen: current.askOpen && hasNotes,
+      askFocus: false,
+    }));
   const saveComment = () =>
     update((current) => {
       if (current.editingId === null) return current;
@@ -171,6 +176,7 @@ export function useDashboardPageDraft(
     update((current) => ({
       ...current,
       editingId: current.editingId === id ? null : current.editingId,
+      askFocus: false,
       comments: current.comments.filter((comment) => comment.id !== id),
     }));
   const clearComments = () =>
@@ -212,6 +218,7 @@ export function useDashboardPageDraft(
     update((current) => ({
       ...current,
       askOpen: false,
+      askFocus: false,
       status: current.askOpen && current.status?.kind !== "failed" ? current.status : null,
     }));
   const addText = (text: string) =>
