@@ -216,8 +216,11 @@ export function usageLimitCause(cause: CauseCode, message: string): CauseCode {
 
 export const GOOGLE_TIMED_QUOTA = /\b(?:individual|third-party) quota reached\b[\s\S]{0,200}?\bresets? in \d/iu;
 
+const CLAUDE_SPEND_CAP_AT_PLAN_LIMIT =
+  /\bhit your (?:[\w'’-]+ ){0,2}spend limit\b[^\n]{0,400}?· your (?:[\w-]+ ){0,3}limit resets\b/iu;
+
 export function isPlanLimitDiagnostic(message: string): boolean {
-  if (GOOGLE_TIMED_QUOTA.test(message)) return true;
+  if (GOOGLE_TIMED_QUOTA.test(message) || CLAUDE_SPEND_CAP_AT_PLAN_LIMIT.test(message)) return true;
   if (isBalanceDiagnostic(message) && !/\b(?:try again at|limit · resets)\b/iu.test(message)) return false;
   return (
     /\bhit your (?:(?:session|daily|weekly|usage|plan|opus|sonnet|fable|\d+-hour) )*limit\b/iu.test(message) ||
@@ -363,7 +366,7 @@ export function isCodexAccountSettingsFailure(message: string): boolean {
 }
 
 export function isUnreadableContentDiagnostic(message: string): boolean {
-  return /\[unsupported_content_type\]|\bis not a multimodal model\b|\bmultimodal processing is not enabled\b|\bcontent part type "[^"]*" is not supported\b|\binvalid part type\b|\b(?:supports?|accepts?) (?:text[- ]only|only text)\b|\bdoes not support media type\b|\bimage_url is only supported by certain models\b|\b(?:does not|doesn['’]t|that) support image input\b|\bcontent\.type is invalid, allowed values: \[\\?['"]?text\\?['"]?\]|\bInvalid image or video input\b/iu.test(
+  return /\[unsupported_content_type\]|\bis not a multimodal model\b|\bmultimodal processing is not enabled\b|\bcontent part type "[^"]*" is not supported\b|\binvalid part type\b|\b(?:supports?|accepts?) (?:text[- ]only|only text)\b|\bdoes not support media type\b|\bimage_url is only supported by certain models\b|\b(?:does not|doesn['’]t|that) support image input\b|\bcontent\.type is invalid, allowed values: \[\\?['"]?text\\?['"]?\]|\bInvalid image or video input\b|\bcontent\[\d+\]\.type has unsupported value ['"]?image_url\b/iu.test(
     message,
   );
 }

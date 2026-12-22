@@ -35,7 +35,7 @@ import { closedQuestionTitle } from "./prompts";
 import type { ProviderRuntime } from "./provider-runtime";
 import { answeredRequestId } from "./routine-quiet-runs";
 import { stopRunningSubagents } from "./subagent-updates";
-import { isCodexMissingRollout, isCodexRolloutPending, providerForAgent } from "./thread-items";
+import { isCodexMissingRollout, isCodexRolloutPending, isTextBeforeWake, providerForAgent } from "./thread-items";
 import type { ThreadLifecycle } from "./thread-lifecycle";
 
 type UnresolvedDelivery = DeliveryContext["delivery"];
@@ -104,6 +104,7 @@ export class BootRecovery {
   readonly #planContinuation: PlanContinuation;
   readonly #hooks: BootRecoveryHooks;
   readonly #orphanedDeliveryIds = new Set<string>();
+  readonly #recoveringDeliveryIds = new Set<string>();
   readonly #lostToProviderExit = new Map<string, string | null>();
   readonly #unreadableHistory = new Set<string>();
   readonly #restartNoticeThreads = new Set<string>();
@@ -185,14 +186,26 @@ export class BootRecovery {
         (context) =>
           (context?.delivery.status !== "starting" && context?.delivery.status !== "running") || fromPerson(context),
       ) &&
-      !this.#conversation
-        .ensureSnapshot(agentId, threadId)
-        .messages.some((message) => message.turnId === turnId && isAgentAnswer(message))
+      !this.#answeredTurn(agentId, threadId, turnId)
     );
+  }
+
+  #answeredTurn(agentId: string, threadId: string, turnId: string): boolean {
+    const agent = this.#store.list().find((candidate) => candidate.id === agentId);
+    const wakesInTurn = agent !== undefined && providerForAgent(agent) === "antigravity";
+    return this.#conversation
+      .ensureSnapshot(agentId, threadId)
+      .messages.some(
+        (message) => message.turnId === turnId && isAgentAnswer(message) && !(wakesInTurn && isTextBeforeWake(message)),
+      );
   }
 
   isOrphanedDelivery(deliveryId: string): boolean {
     return this.#orphanedDeliveryIds.has(deliveryId);
+  }
+
+  awaitsRecovery(deliveryId: string): boolean {
+    return this.#orphanedDeliveryIds.has(deliveryId) || this.#recoveringDeliveryIds.has(deliveryId);
   }
 
   hasOrphanedOwnChatDelivery(agentId: string): boolean {
@@ -228,9 +241,7 @@ export class BootRecovery {
   ): boolean {
     return (
       this.#personMessageInOwnChat(delivery, agent, threadId) &&
-      !this.#conversation
-        .ensureSnapshot(agent.id, threadId)
-        .messages.some((message) => turnId !== null && message.turnId === turnId && isAgentAnswer(message))
+      (turnId === null || !this.#answeredTurn(agent.id, threadId, turnId))
     );
   }
 
@@ -282,6 +293,7 @@ export class BootRecovery {
     for (const { delivery } of unresolved) {
       if (ownChatAgentId !== undefined && !this.#inOwnChatOf(delivery, ownChatAgentId)) continue;
       if (!this.#orphanedDeliveryIds.delete(delivery.id)) continue;
+      this.#recoveringDeliveryIds.add(delivery.id);
       const batchIds = delivery.turnId ? null : (unconfirmedStarts.get(laneOf(delivery)) ?? null);
       yield* this.#reconcileOrphanedDelivery(delivery, batchIds).pipe(
         Effect.catchCause((cause) =>
@@ -292,6 +304,7 @@ export class BootRecovery {
                 this.#hooks.emitError("delivery_reconcile_failed", failure, delivery.recipientAgentId);
               }),
         ),
+        Effect.ensuring(Effect.sync(() => this.#recoveringDeliveryIds.delete(delivery.id))),
       );
     }
   });
@@ -662,6 +675,9 @@ export class BootRecovery {
         );
       }
     }
+  });
+
+  readonly compactImportedHistory = Effect.fn("BootRecovery.compactImportedHistory")(function* (this: BootRecovery) {
     if (this.#historyCompacted) return;
     this.#historyCompacted = true;
     yield* compactImportedProviderHistory(this.#store.database).pipe(
@@ -821,6 +837,7 @@ export class BootRecovery {
         const run = requestId ? this.#mailbox.routineDeliveryOfRequest(agentId, requestId) : null;
         return run !== null && this.#hooks.quietRunDelivery(run.delivery.id);
       },
+      skippableTaskReport: (deliveryId) => this.#mailbox.isSkippableTaskReport(deliveryId),
       requestAnswered: (deliveryId) =>
         this.#mailbox.hasOwnReplyFrom(deliveryId) || this.#mailbox.hasSentResultFor(deliveryId),
       requestReplied: (deliveryId) => this.#mailbox.hasOwnReplyFrom(deliveryId),

@@ -47,6 +47,7 @@ import type { ProviderTempOptions } from "./../provider-temp";
 import { shortenDiagnostic } from "./../stderr-diagnostics";
 import { stopProcessTree } from "../windows-process-tree";
 import {
+  asksForAccountVerification,
   type ModelAccountUsage,
   normalizeAccountUsage,
   readFailedUsageLimit,
@@ -405,6 +406,7 @@ export class ProviderAccounts {
             },
             methodId: command.methodId,
             timeoutMs: command.timeoutMs,
+            refusal: command.refusal,
             ...(added ? {} : { logout: true }),
             privateTemp: this.#host.signInTemp(provider),
             launchProcess: this.#host.launchProcess,
@@ -885,6 +887,7 @@ export class ProviderAccounts {
           const limit = reading();
           return limit !== null && usageWindowResetSince(limit, readAt);
         },
+        retriesSoon: asksForAccountVerification,
       })
       .pipe(
         Effect.catch((error) =>
@@ -950,6 +953,7 @@ export class ProviderAccounts {
       return yield* this.#usageGate(accountId).unlessWaiting({
         read: this.#host.readUsage(client, model),
         waiting: (): AccountUsage => ({ limits: [] }),
+        retriesSoon: asksForAccountVerification,
       });
     const kept = this.#usage.get(accountId)?.limit;
     const quota = kept && usageQuotaForModel(kept, model);
@@ -1155,11 +1159,13 @@ export class ProviderAccounts {
     const running = this.#host.agentClient(account.provider, account.id);
     if (running) return yield* this.#storeUsage(account, running, yield* this.#host.readUsage(running, model));
     if (homeSupport(account.provider)?.usageLeavesSession) {
-      if (this.#usageFailures.get(account.id)) return this.#keptOrFailedUsage(account);
       const kept = this.#usage.get(account.id);
-      if (!kept || !usageWindowResetSince(kept.limit, 0)) return kept?.limit ?? null;
+      const retry =
+        this.#usageFailures.get(account.id) === "accountVerification" || (!kept && this.#usageFailures.has(account.id));
+      if (!retry && (!kept || !usageWindowResetSince(kept.limit, 0))) return kept?.limit ?? null;
       const idleRead = this.#host.readIdleUsage?.(account.provider, this.environment(account), model);
-      return idleRead ? yield* this.#storeReading(account, yield* idleRead, kept.resetCredits) : null;
+      const reading = idleRead ? yield* this.#storeReading(account, yield* idleRead, kept?.resetCredits) : null;
+      return reading ?? (retry ? this.#keptOrFailedUsage(account) : null);
     }
     const readPlanUsage = keyPlanUsage(account.provider);
     if (readPlanUsage) {
@@ -1210,9 +1216,9 @@ export class ProviderAccounts {
   readonly signOutDefault = Effect.fn("ProviderAccounts.signOutDefault")(function* (
     this: ProviderAccounts,
     provider: AgentProviderId,
+    cli = this.#host.cli(provider),
   ) {
     const command = ProviderAccounts.signOutCommand(provider);
-    const cli = this.#host.cli(provider);
     if (!command || !cli)
       return yield* accountFailure(
         sourceText("error.provider.signOutUnsupported", { provider: providerLabel(provider) }),

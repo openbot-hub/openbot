@@ -217,6 +217,30 @@ async function main() {
       { ran, asked },
     );
 
+    const channelQuestionsBefore = asked.length;
+    const channelResultsBefore = results();
+    const channelCalls = await Promise.all(
+      [{ action: "list_machines" }, { action: "run", command: "echo channel" }].map((args) =>
+        Effect.runPromise(runUserComputerTool(hub, [MEMBER_ID], AGENT, args, "channel")),
+      ),
+    );
+    const directList = await tool({ action: "list_machines" });
+    check(
+      "a channel turn reaches no computer and sends the agent to the direct chat, not to the sharing switch",
+      channelCalls.every(
+        (call) =>
+          !call.success &&
+          text(call).includes("does not work in a channel") &&
+          text(call).includes("direct chat") &&
+          !text(call).includes("Share this computer"),
+      ) &&
+        asked.length === channelQuestionsBefore &&
+        results() === channelResultsBefore &&
+        directList.success &&
+        text(directList).includes(machine.id),
+      { channelCalls, directList },
+    );
+
     answers.push("deny");
     const denied = await tool({ action: "write_file", path: "~/denied.txt", text: "no" });
     const deniedFileExists = await readFile(join(home, "denied.txt")).then(
@@ -522,13 +546,20 @@ async function main() {
     );
 
     const typedHere = await Effect.runPromise(
-      runUserComputerTool(hub, [MEMBER_ID], AGENT, { action: "screenshot" }, true),
+      runUserComputerTool(hub, [MEMBER_ID], AGENT, { action: "screenshot" }, "chat", true),
     );
     const namedComputer = await Effect.runPromise(
-      runUserComputerTool(hub, [MEMBER_ID], AGENT, { action: "screenshot", machine: "Office Linux workstation" }, true),
+      runUserComputerTool(
+        hub,
+        [MEMBER_ID],
+        AGENT,
+        { action: "screenshot", machine: "Office Linux workstation" },
+        "chat",
+        true,
+      ),
     );
     const typedHereList = await Effect.runPromise(
-      runUserComputerTool(hub, [MEMBER_ID], AGENT, { action: "list_machines" }, true),
+      runUserComputerTool(hub, [MEMBER_ID], AGENT, { action: "list_machines" }, "chat", true),
     );
     check(
       "with no shared computer, list_machines from the computer that runs the agent gives both the own-computer text and the steps to share another computer",
