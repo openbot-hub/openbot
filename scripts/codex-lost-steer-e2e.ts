@@ -632,6 +632,39 @@ try {
     found.order = (await order()).slice(-3);
     assert.deepEqual(found.order, ["person", "report", "new chat"], `${name}: wrong order`);
   }
+  for (const stopped of [true, false]) {
+    const name = stopped ? "stopped routine run" : "teammate request during a routine run";
+    await runCauseEffect(agents.sendMessage({ agentId: recipient.id, text: `Work before the ${name}` }));
+    await idle(recipient.id);
+    agents.updateRoutine({
+      agentId: recipient.id,
+      routineId: routine.id,
+      instruction: "HOLD-TURN OWN-NEW-CHAT",
+    });
+    const before = await resets();
+    const { started: run, toolResult } = await askForOwnNewChat(() =>
+      runCauseEffect(agents.testRoutine({ agentId: recipient.id, routineId: routine.id })),
+    );
+    assert.match(toolResult, /"status":"requested"/, `${name}: OpenBot refused the new chat`);
+    if (stopped) {
+      await runCauseEffect(agents.stopRoutineRun({ agentId: recipient.id, routineId: routine.id, runId: run.id }));
+      await setControl({ mode: "teammate" });
+      const task = await runCauseEffect(agents.startTask({ agentId: recipient.id, text: "Side work." }));
+      await waitFor(`${name}: the end of the side work`, () =>
+        agents
+          .listTasks(recipient.id)
+          .tasks.some(({ id, state }) => id === task.id && (state === "idle" || state === "closed")),
+      );
+    } else {
+      const asked = await askForOwnNewChat(() =>
+        runCauseEffect(agents.sendMessage({ agentId: asker.id, text: "ASK-TEAMMATE now." })),
+      );
+      assert.match(asked.toolResult, /"status":"started"/, `${name}: the teammate's new chat did not start at once`);
+    }
+    await releaseAll();
+    report.newChats.push({ name, toolResult, personTurnKept: null, order: [] });
+    assert.equal(await resets(), before + (stopped ? 0 : 1), `${name}: wrong number of new chats`);
+  }
   const resetsBeforeTask = await resets();
   const { toolResult } = await askForOwnNewChat(() =>
     runCauseEffect(agents.startTask({ agentId: recipient.id, text: "ASK-TEAMMATE now." })),
