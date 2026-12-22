@@ -231,6 +231,7 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "该助手的这一轮在处理你的消息，同时也在处理来自用户或其他助手的消息。只有用户可以在该助手的聊天中用“停止助手”停止它。",
   "error.backend.interruptStarting": "该助手仍在启动一轮。请在该轮开始后重试。",
+  "error.backend.interruptStartingCancelled": "已取消你在队列中的请求。该轮仍在启动。要停止该轮，请在启动后重试。",
   "error.backend.interruptNoSession": "OpenBot 无法中断该助手，因为它的服务商会话不可用。",
   "error.backend.memoryTextRequired": "需要记忆文本。",
   "error.backend.memoryTextTooLong": "记忆文本太长。",
@@ -503,6 +504,8 @@ export const messages = {
   "error.backend.browserViewProtected": "认证期间，浏览器视图受到保护。",
   "error.backend.browserPreviewPageChanged": "预览期间浏览器页面发生了变化。请重试。",
   "error.backend.browserInputProtected": "认证期间，浏览器输入受到保护。",
+  "error.backend.browserScreenshotViewportCut":
+    "截图无法显示完整的模拟视口，因为浏览器视图在截取时改变了大小。重新截图。",
   "error.backend.mcpServerHttpCredentials": "该服务器返回了 {status}。请检查 API 密钥或其他凭据。",
   "error.backend.mcpServerHttpUrl": "该服务器返回了 {status}。请检查 URL。链接可能有误、已过期或已被删除。",
   "error.backend.mcpServerTemporaryFailure": "{host} 当前出现问题。请几分钟后再试。",

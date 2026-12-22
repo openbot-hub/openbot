@@ -109,7 +109,9 @@ export function ServerProviderAccountScreen() {
       primarySignIn={primarySignIn}
       signOut={
         account.id === DEFAULT_PROVIDER_ACCOUNT_ID &&
-        (account.state === "connected" || (account.state === "signed-out" && list.some(isSavedClaudeKey))) &&
+        (account.state === "connected" ||
+          account.state === "error" ||
+          (account.state === "signed-out" && list.some(isSavedClaudeKey))) &&
         admin.signOut &&
         rows.some((row) => row.id === provider && providerSignOutOffered(row))
           ? admin.signOut

@@ -9,6 +9,7 @@ import {
   IPC_ENDPOINTS,
   isDynamicIslandPresentation,
 } from "@openbot/contracts/ipc";
+import { translateFor } from "@openbot/i18n";
 import { Effect, Schema } from "effect";
 import { app, BrowserWindow, ipcMain, screen } from "electron";
 import { DynamicIslandWindowController } from "../src/main/dynamic-island-window";
@@ -172,8 +173,8 @@ async function start(): Promise<void> {
     windowKind: aboveAppsWindowKind(process.env.OPENBOT_E2E_SERVER === "1"),
     preferencePath: join(app.getPath("userData"), "dynamic-island-preference.json"),
     defaultPreference: DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
-    createWindow: (bounds, display) => {
-      const window = createDynamicIslandWindow(bounds, display);
+    createWindow: (bounds) => {
+      const window = createDynamicIslandWindow(bounds, translateFor("en"));
       window.webContents.on("console-message", (details) => {
         if (details.level === "error") rendererErrors.push(details.message);
         const missing = /No handler registered for '([^']+)'/u.exec(details.message);

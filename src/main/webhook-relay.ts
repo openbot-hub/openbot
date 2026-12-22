@@ -2,7 +2,7 @@ import { MCP_RELAY_PATH } from "@openbot/contracts/signal-protocol/mcp-relay";
 import { WEBHOOK_EVENTS_PATH } from "@openbot/contracts/signal-protocol/webhook-route";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
-import type { CentralAuthOperationError } from "./central-auth-effects";
+import { type CentralAuthOperationError, hasAuthCode } from "./central-auth-effects";
 import { HostEventsFailure, WebhookRouteConflict } from "./host-events-api";
 import type { HostWebhookRelay } from "./host-events-service";
 import type { SignalIngress } from "./signal-ingress";
@@ -23,11 +23,6 @@ export interface WebhookRelayOptions {
   ensureHost(replaceCredential: boolean): Effect.Effect<WebhookHostRegistration>;
   connectAgain(): Effect.Effect<void, { readonly cause: unknown }>;
   domain(): string | null;
-}
-
-function hasAuthCode(failure: CentralAuthOperationError, code: string): boolean {
-  const { cause } = failure;
-  return cause instanceof Error && "code" in cause && cause.code === code;
 }
 
 export class WebhookRelay implements HostWebhookRelay {

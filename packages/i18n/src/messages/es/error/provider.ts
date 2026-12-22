@@ -21,6 +21,8 @@ export const messages = {
     "{provider} no cargó las herramientas de OpenBot, así que este agente no puede usarlas ni comunicarse con sus compañeros. Una política de equipo de {provider} puede bloquear los servidores MCP locales. Pide al administrador de tu equipo que los permita y vuelve a intentarlo.",
   "error.provider.acpToolsNotLoaded":
     "{provider} ejecutó este mensaje sin las herramientas de OpenBot, así que el agente no pudo comunicarse con sus compañeros, usar el navegador ni adjuntar archivos. Vuelve a intentarlo.",
+  "error.provider.acpToolsMissingInChat":
+    "{provider} no cargó las herramientas de OpenBot en este chat, así que aquí el agente no puede comunicarse con sus compañeros, usar el navegador ni adjuntar archivos. Inicia un chat nuevo para cargarlas otra vez.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} no pudo iniciar el servidor MCP {name}, así que la respuesta se detuvo. Este servidor está en tu propia configuración de {provider}, no en OpenBot. Quítalo o repáralo allí y luego inicia un chat nuevo.",
   "error.provider.endpointsReadOnly":
@@ -341,6 +343,8 @@ export const messages = {
     "Este proveedor necesita IPv6, y IPv6 está desactivado en este equipo. Activa IPv6 y vuelve a intentarlo. En WSL, quita ipv6.disable=1 de .wslconfig y ejecuta wsl --shutdown.",
   "error.provider.windowsBlocked":
     "La configuración de seguridad de Windows, como el Control inteligente de aplicaciones, impidió que este proveedor se iniciara. Usa otro proveedor.",
+  "error.provider.windowsBlockedUpdate":
+    "Windows o un programa de seguridad de este equipo, como el Control inteligente de aplicaciones o un antivirus, bloqueó un archivo de la nueva versión de {provider}. OpenBot sigue usando la versión actual.",
   "error.provider.opencodeDatabaseNewer":
     "OpenCode no pudo abrir su base de datos porque una versión más reciente de OpenCode la cambió. Actualiza OpenCode a la versión 2 o posterior y vuelve a intentarlo.",
   "error.provider.grokDefaultModelNotAllowed":
@@ -500,6 +504,10 @@ export const messages = {
     "La clave de API de Anthropic no tiene crédito de API. Un plan de Claude no paga las solicitudes con una clave de API. Añade crédito en la Anthropic Console, o inicia sesión en Claude en Ajustes y selecciona la cuenta de Claude en el menú de modelos del agente.",
   "error.provider.claudeAccountNoCredit":
     "El saldo de créditos de tu cuenta de Claude es demasiado bajo. Algunas solicitudes, como el modo rápido, usan créditos de uso aunque tu plan de Claude tenga uso disponible. Añade créditos de uso en tu cuenta de Claude, o selecciona otro modelo en el menú de modelos del agente.",
+  "error.provider.claudeEnvTokenRefused":
+    "Claude rechazó el token de inicio de sesión de CLAUDE_CODE_OAUTH_TOKEN. Iniciar sesión de nuevo no lo reemplaza. Quita o cambia la variable en el entorno o en los ajustes de Claude Code del ordenador que ejecuta OpenBot y reinicia OpenBot.",
+  "error.provider.claudeEnvTokenRefusedSetting":
+    "Claude rechazó el token de inicio de sesión de CLAUDE_CODE_OAUTH_TOKEN, en la sección Entorno de los ajustes de Claude. Iniciar sesión de nuevo no lo reemplaza. Quita o cambia la variable allí y envía tu mensaje de nuevo.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code usa una clave de API de Anthropic que no es válida en lugar de tu plan de Claude. Quita la clave de la configuración de Claude Code o de las variables de entorno y luego reinicia OpenBot.",
   "error.provider.claudeCustomEndpointBilling":
@@ -546,6 +554,8 @@ export const messages = {
     "El modelo otra vez no aceptó este chat: tiene demasiadas imágenes. Una tarea abre más imágenes de las que este modelo acepta, así que una nueva sesión no ayuda. Selecciona Nuevo chat y pide al agente que abra menos imágenes en cada paso, o selecciona un modelo que acepte más imágenes.",
   "error.provider.imageUnreadable":
     "El modelo no pudo leer una imagen de este chat. OpenBot inició una nueva sesión de {provider} con el historial del chat. Inténtalo de nuevo. Si enviaste una imagen, envía otra.",
+  "error.provider.mediaUnreadable":
+    "El modelo no pudo leer un archivo de este chat. OpenBot inició una nueva sesión de {provider} con el historial del chat. Inténtalo de nuevo. Si enviaste una imagen o un archivo, envía otro archivo. Si el error continúa, elige otro modelo.",
   "error.provider.requestTooLarge":
     "Este chat se volvió demasiado grande para enviarlo al modelo. Las imágenes del chat suelen causarlo. OpenBot inició una nueva sesión de {provider} con el historial del chat. Inténtalo de nuevo.",
   "error.provider.opencodeSessionRejected":
@@ -632,6 +642,8 @@ export const messages = {
   "error.provider.customAgentWindowsScript":
     "Un comando .cmd o .bat solo puede aceptar letras, números y - _ . , : = @ + / \\ en sus argumentos.",
   "error.provider.customAgentNotFound": "OpenBot no encuentra {command}. Introduce la ruta completa del comando.",
+  "error.provider.customAgentProgramMissing":
+    "OpenBot no encuentra el programa de {agent}. En Ajustes del servidor → Proveedores, instálalo de nuevo desde el Registro ACP o cambia su comando en Agentes personalizados.",
   "error.provider.customAgentCheckTimedOut": "El agente no respondió en 20 segundos.",
   "error.provider.customAgentCheckStopped": "El agente se detuvo antes de responder.",
   "error.provider.customAgentProtocolVersion": "El agente usa la versión {version} de ACP. OpenBot usa la versión 1.",
@@ -715,6 +727,8 @@ export const messages = {
   "error.provider.piSessionIdentity": "Pi devolvió una sesión diferente. La sesión guardada no se reemplazó.",
   "error.provider.piExtensionFailed":
     "Pi se detuvo porque no pudo cargar una extensión. Elimina o actualiza esa extensión e inténtalo de nuevo. {detail}",
+  "error.provider.piWorkspaceOnlyBlocked":
+    "Pi se detuvo porque «Solo espacio de trabajo» bloquea un archivo que usa. Prueba «Acceso completo».",
   "error.provider.piThreadStopped":
     "Pi se detuvo de forma inesperada antes de terminar este turno. Envía un mensaje para continuar.",
   "error.provider.piModelInvalid": "Selecciona un modelo de Pi que incluya su proveedor.",

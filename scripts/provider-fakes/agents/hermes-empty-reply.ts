@@ -46,6 +46,17 @@ const REPORTS = new Map([
   ],
 ]);
 
+const BUDGET_NOTICE =
+  "No response was returned because static system messages and tool definitions exceed this model's context budget.";
+const CHECK_NOTICE =
+  "That content did not pass our automated check. Try asking again - a small rephrase usually helps.";
+const NO_WORK_REPLIES = new Map([
+  ["BUDGET", BUDGET_NOTICE],
+  ["CHECK", CHECK_NOTICE],
+  ["CHECK_USAGE", CHECK_NOTICE],
+  ["BUDGET_QUOTED", `The provider said: "${BUDGET_NOTICE}" I used a smaller prompt and the brief is ready.`],
+  ["TEXT_ONLY", "Reminder: the weekly report is due today."],
+]);
 const BLOCK_ANSWER = "The answer is 42.";
 const CODE_BLOCK = "💭 **Reasoning:**\n```\nweigh it\n```";
 const BLOCK_REPLIES: Readonly<Record<string, readonly string[]>> = {
@@ -91,6 +102,28 @@ serveFakeAcpAgent(
         const reply = LEGACY_REPLIES.get(legacy);
         if (reply) peer.say(sessionId, reply);
         const usage = legacy === "WITH_USAGE" ? { inputTokens: 10, outputTokens: 5, totalTokens: 15 } : undefined;
+        peer.reply(request, { stopReason: "end_turn", usage });
+        return;
+      }
+      const noWork = words.find((word) => word.startsWith("NOWORK:"))?.slice(7);
+      if (noWork) {
+        const reply = NO_WORK_REPLIES.get(noWork);
+        if (noWork === "BUDGET_RESENT") {
+          const messageId = `m-${Date.now()}`;
+          for (const text of [BUDGET_NOTICE.slice(0, 20), BUDGET_NOTICE.slice(20, 60), BUDGET_NOTICE.slice(60)])
+            peer.update(sessionId, {
+              sessionUpdate: "agent_message_chunk",
+              messageId,
+              content: { type: "text", text },
+            });
+          peer.update(sessionId, {
+            sessionUpdate: "agent_message_chunk",
+            messageId,
+            content: { type: "text", text: BUDGET_NOTICE },
+          });
+        }
+        if (reply) peer.say(sessionId, reply);
+        const usage = noWork === "CHECK_USAGE" ? { inputTokens: 10, outputTokens: 5, totalTokens: 15 } : undefined;
         peer.reply(request, { stopReason: "end_turn", usage });
         return;
       }

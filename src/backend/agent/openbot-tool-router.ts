@@ -729,6 +729,7 @@ export interface OpenBotToolRouterOptions {
   clientBrowser?: ClientBrowser | null | undefined;
   clientComputer?: ClientComputer | null | undefined;
   fromChrome?: ((deliveryId: string) => boolean) | undefined;
+  sentHere?: ((deliveryId: string) => boolean) | undefined;
   hooks: OpenBotToolRouterHooks;
 }
 
@@ -798,6 +799,7 @@ export class OpenBotToolRouter {
   readonly #clientBrowser: ClientBrowser | null;
   readonly #clientComputer: ClientComputer | null;
   readonly #fromChrome: (deliveryId: string) => boolean;
+  readonly #sentHere: (deliveryId: string) => boolean;
   readonly #attachments: AttachmentGateway;
   readonly #channels: ChannelService;
   readonly #messaging: MessagingThreads;
@@ -890,6 +892,7 @@ export class OpenBotToolRouter {
     this.#clientBrowser = options.clientBrowser ?? null;
     this.#clientComputer = options.clientComputer ?? null;
     this.#fromChrome = options.fromChrome ?? (() => false);
+    this.#sentHere = options.sentHere ?? (() => false);
     this.#attachments = options.attachments;
     this.#channels = options.channels;
     this.#messaging = options.messaging;
@@ -1247,7 +1250,23 @@ export class OpenBotToolRouter {
               return;
             }
             if (this.#vaultItems && VAULT_ITEM_TOOLS.has(toolRequest.params.tool)) yield* this.#vaultItems.reload();
-            if (toolRequest.params.tool === "request_takeover" || toolRequest.params.tool === "submit_secret") {
+            const params = {
+              ...toolRequest.params,
+              threadId: this.#conversation.publicThreadId(agentId, toolRequest.params.threadId),
+              ownerAgentId: agentId,
+            };
+            const userControl = (tabId: string) =>
+              this.#browser.awaitUserControlRelease(tabId).pipe(Effect.as(browserUserControlResult()));
+            const secretTabId = params.tool === "submit_secret" ? this.#browser.userControlTabFor(params) : null;
+            if (secretTabId) {
+              const signal = toolRequest.signal;
+              if (signal?.aborted) return;
+              const result = yield* userControl(secretTabId).pipe(Effect.raceFirst(requestAborted(signal)));
+              if (signal?.aborted || !client.running) return;
+              client.respond(toolRequest.id, result);
+              return;
+            }
+            if (params.tool === "request_takeover" || params.tool === "submit_secret") {
               const result = yield* this.#attention.surfaceBrowserTakeover(client, toolRequest);
               if (client.running) client.respond(toolRequest.id, result);
               return;
@@ -1270,11 +1289,6 @@ export class OpenBotToolRouter {
               if (client.running && !toolRequest.signal?.aborted) client.respond(toolRequest.id, result);
               return;
             }
-            const params = {
-              ...toolRequest.params,
-              threadId: this.#conversation.publicThreadId(agentId, toolRequest.params.threadId),
-              ownerAgentId: agentId,
-            };
             const callTabId = isRecord(callArgs) && isString(callArgs.tabId) ? callArgs.tabId : undefined;
             if (this.#attention.browserTakeoverBlocks(agentId, params.threadId, callTabId)) {
               client.respond(toolRequest.id, {
@@ -1283,8 +1297,6 @@ export class OpenBotToolRouter {
               });
               return;
             }
-            const userControl = (tabId: string) =>
-              this.#browser.awaitUserControlRelease(tabId).pipe(Effect.as(browserUserControlResult()));
             const operation = Effect.gen({ self: this }, function* () {
               const heldTabId = this.#browser.userControlTabFor(params);
               if (heldTabId) return yield* userControl(heldTabId);
@@ -1354,11 +1366,14 @@ export class OpenBotToolRouter {
               const agentId = this.#conversation.agentForThread(toolRequest.params.threadId);
               if (!agentId) throw new Error("The OpenBot agent is unknown.");
               const agent = this.#conversation.requireKnownAgent(agentId);
+              const threadId = this.#conversation.publicThreadId(agentId, toolRequest.params.threadId);
               const result = yield* runUserComputerTool(
                 this.#clientComputer,
                 this.#computerRequesters(agentId, toolRequest.params.turnId),
                 { id: agentId, name: agent.name },
                 toolRequest.params.arguments,
+                this.#channels.store.channelForThread(threadId) ? "channel" : "chat",
+                this.#allSentHere(agentId, toolRequest.params.turnId),
               ).pipe(Effect.raceFirst(requestAborted(signal)));
               if (!signal?.aborted && client.running)
                 client.respond(toolRequest.id, this.#observeTool(toolRequest.params, result));
@@ -1544,7 +1559,7 @@ export class OpenBotToolRouter {
             ? Effect.succeed(answer)
             : computerUse
               ? Effect.succeed({ error: sourceText("error.backend.mcpServerStoppedDuringCall") })
-              : servers.callTool(found.config, found.tool, call.arguments, agentId),
+              : servers.callTool(found.config, found.tool, call.arguments, agentId, params.threadId),
         ),
       ),
     ).pipe(Effect.raceFirst(requestAborted(request.signal)));
@@ -4461,6 +4476,11 @@ export class OpenBotToolRouter {
     if (members.size > 1) return null;
     const [memberId] = [...members];
     return memberId === undefined ? [] : [memberId];
+  }
+
+  #allSentHere(agentId: string, turnId: string): boolean {
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    return deliveries.length > 0 && deliveries.every(({ delivery }) => this.#sentHere(delivery.id));
   }
 
   #chromeRequesters(agentId: string, turnId: string): string[] {

@@ -253,6 +253,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "يعمل دور هذا الوكيل على رسالتك وأيضًا على رسالة من المستخدم أو من وكيل آخر. المستخدم وحده يمكنه إيقافه، باستخدام إيقاف الوكيل في محادثة ذلك الوكيل.",
   "error.backend.interruptStarting": "لا يزال هذا الوكيل يبدأ دورًا. حاول مرة أخرى بعد بدء الدور.",
+  "error.backend.interruptStartingCancelled":
+    "أُلغيت طلباتك في قائمة الانتظار. لا يزال الدور قيد البدء. لإيقافه، حاول مرة أخرى بعد أن يبدأ.",
   "error.backend.interruptNoSession": "لا يمكن لـ OpenBot مقاطعة هذا الوكيل لأن جلسة المزوّد غير متاحة.",
   "error.backend.memoryTextRequired": "يلزم نص الذكرى.",
   "error.backend.memoryTextTooLong": "نص الذكرى طويل جدًا.",
@@ -547,6 +549,8 @@ export const messages = {
     "نقلت الصفحة التركيز بعيدًا عن الهدف قبل الكتابة. لم تتم كتابة أي شيء. التقط لقطة جديدة.",
   "error.backend.browserTypingFocusMovedWhileTyping":
     "نقلت الصفحة التركيز بعيدًا قبل كتابة النص كله. الجزء الأول فقط من النص موجود في الحقل. التقط لقطة جديدة وتحقق من الحقل قبل أن تكتب مرة أخرى.",
+  "error.backend.browserScreenshotViewportCut":
+    "تعذّر أن تعرض لقطة الشاشة منفذ العرض المحاكى بالكامل، لأن حجم عرض المتصفح تغيّر أثناء الالتقاط. التقط لقطة الشاشة مرة أخرى.",
   "error.backend.browserTypingSubmitSkipped":
     "النص موجود في الحقل، لكن الصفحة نقلت التركيز بعيدًا، لذا لم يتم إرسال Enter. لا تكتب النص مرة أخرى. التقط لقطة جديدة.",
   "error.backend.mcpServerHttpCredentials": "أجاب الخادم بـ {status}. تحقق من مفتاح API أو بيانات الاعتماد الأخرى.",

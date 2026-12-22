@@ -2,6 +2,7 @@ import type { ChannelSummary, SidebarSection } from "@openbot/contracts/ipc";
 import { createMemo, createStore } from "solid-js";
 import { currentText } from "../../../text";
 import type { SidebarProps } from "../sidebar-types";
+import { saveSidebarFolder } from "./layout-actions";
 
 interface SidebarPendingDelete {
   deleting: boolean;
@@ -180,7 +181,8 @@ export function createSidebarPendingStore(deps: {
       state.sectionEditor.saving = true;
     });
     try {
-      await props.onMutateLayout(
+      await saveSidebarFolder(
+        props,
         target.kind === "create"
           ? {
               type: "create",

@@ -43,6 +43,8 @@ export interface CommandWaitResult {
 
 export type CommandWaitTarget = { readonly newCommands: number } | { readonly sessionIds: readonly string[] };
 
+export type ThreadMcpTools = readonly string[] | "pending" | "unreadable";
+
 export interface AgentClient {
   readonly provider: AgentProvider;
   readonly cliVersion?: string;
@@ -114,6 +116,7 @@ export interface AgentClient {
   carriedSessionId?(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError>;
   releaseIdleThreads?(): Effect.Effect<void, ProviderClientOperationError>;
   reloadMcpServers?(): Effect.Effect<void>;
+  threadMcpTools?(externalThreadId: string, serverKey: string): Effect.Effect<ThreadMcpTools>;
   releaseFolderProcesses?(folder: string): Effect.Effect<boolean | null>;
   releaseQuietBackgroundThreads?(): Effect.Effect<void, ProviderClientOperationError>;
   stopBackgroundWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
@@ -196,6 +199,15 @@ export class ProviderStoppedError extends Error {
   ) {
     super(message);
     this.name = "ProviderStoppedError";
+  }
+}
+
+export class ProviderExitedBeforeStartError extends ProviderStoppedError {
+  constructor(
+    providerName: string,
+    readonly exitError: AgentProcessExitError | null,
+  ) {
+    super(providerName, sourceText("error.provider.stoppedBeforeStart", { provider: providerName }));
   }
 }
 

@@ -475,6 +475,7 @@ export class MemoryReview {
             skillId: skill.skillId,
             name: redact(skill.name),
             description: skill.description === undefined ? undefined : redact(skill.description),
+            updatable: skill.updatable,
           })),
           earlierSuggestions: earlierSkillLines(messages).map(redact),
           automatic: mode === "automatic" && skillLearner !== undefined,
@@ -556,7 +557,7 @@ export class MemoryReview {
               description: options.redact(written.description),
               instructions: options.redact(written.instructions),
             };
-      const event = yield* learner.save(agent.id, draft);
+      const event = yield* learner.save(agent.id, draft, userAsked ? "manual" : "automatic");
       const line: ConversationMessage = {
         id: `${turnId}:skill-${event.action}`,
         turnId,

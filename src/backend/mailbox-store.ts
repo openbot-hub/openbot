@@ -71,6 +71,7 @@ const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
 export const CHANNEL_RETURN_KEY_PREFIX = "channel-request-result:";
 export const SKIPPABLE_TASK_REPORT_KEY_PREFIX = "skippable-task-report:";
+export const SHOWN_TASK_REPORT_KEY_PREFIX = "shown-task-report:";
 const RESTARTED_RESULT_KEY_PREFIX = "restarted-result:";
 const RESTARTED_TURN_KEY_PREFIX = "restarted-turn:";
 const WELCOME_PENDING_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["queued", "starting", "running"]);
@@ -2508,6 +2509,14 @@ export class MailboxStore {
   #plainOwnTaskReport(delivery: StoredDelivery, messages: ReadonlyMap<string, StoredMessage>): boolean {
     const message = this.#requireMessage(delivery.messageId, messages);
     return (
+      (message.requesterIds?.length ?? 0) === 0 &&
+      this.#state.idempotency[`${RESTARTED_RESULT_KEY_PREFIX}${delivery.id}`] === undefined &&
+      this.#unheldOwnTaskReport(delivery, message)
+    );
+  }
+
+  #unheldOwnTaskReport(delivery: StoredDelivery, message: StoredMessage): boolean {
+    return (
       message.senderTaskId !== undefined &&
       message.sender.kind === "agent" &&
       message.sender.agentId === delivery.recipientAgentId &&
@@ -2516,9 +2525,7 @@ export class MailboxStore {
       message.expectsReply === false &&
       message.replyToMessageId === null &&
       (message.heldRequestIds?.length ?? 0) === 0 &&
-      (message.requesterIds?.length ?? 0) === 0 &&
-      delivery.planContinuation === undefined &&
-      this.#state.idempotency[`${RESTARTED_RESULT_KEY_PREFIX}${delivery.id}`] === undefined
+      delivery.planContinuation === undefined
     );
   }
 
@@ -3007,6 +3014,10 @@ export class MailboxStore {
   }
 
   userRequestOfReply(agentId: string, messageId: string): DeliveryContext | null {
+    return this.userRequestsOfReply(agentId, messageId)[0] ?? null;
+  }
+
+  userRequestsOfReply(agentId: string, messageId: string): DeliveryContext[] {
     const sourceTurnIds = this.#sourceTurnIds();
     const seen = new Set<string>();
     let reply = this.#messageById(messageId);
@@ -3014,23 +3025,25 @@ export class MailboxStore {
       seen.add(reply.id);
       const request = this.#answeredRequestOf(agentId, reply);
       const turnId = request ? sourceTurnIds.get(request.id) : undefined;
-      if (!turnId) return null;
+      if (!turnId) return [];
       const started = this.#deliveriesFor(agentId).filter(
         (delivery) =>
           delivery.turnId === turnId ||
           delivery.planContinuation?.turnIds.includes(turnId) === true ||
           delivery.resumeAfterUsageLimit?.previousTurnIds.includes(turnId) === true,
       );
-      const fromUser = started.find((delivery) => this.#messageById(delivery.messageId)?.sender.kind === "user");
-      if (fromUser) {
-        const context = this.#context(fromUser);
-        return context.channelId === undefined ? context : null;
-      }
+      const fromUser = started
+        .filter((delivery) => this.#messageById(delivery.messageId)?.sender.kind === "user")
+        .map((delivery) => this.#context(delivery));
+      if (fromUser.length > 0)
+        return fromUser[0]?.channelId === undefined
+          ? fromUser.filter((context) => context.channelId === undefined)
+          : [];
       reply = started
         .map((delivery) => this.#messageById(delivery.messageId))
         .find((message) => message !== undefined && isAnswer(message) && this.#answeredRequestOf(agentId, message));
     }
-    return null;
+    return [];
   }
 
   followsUpOwnAnswer(delivery: QueueDelivery): boolean {
@@ -3058,8 +3071,32 @@ export class MailboxStore {
     const delivery = this.#deliveryById(deliveryId);
     return (
       delivery !== undefined &&
-      this.#plainOwnTaskReport(delivery, this.#messagesById()) &&
-      this.#queuedWithKeyPrefix(delivery.messageId, SKIPPABLE_TASK_REPORT_KEY_PREFIX)
+      ((this.#plainOwnTaskReport(delivery, this.#messagesById()) &&
+        this.#queuedWithKeyPrefix(delivery.messageId, SKIPPABLE_TASK_REPORT_KEY_PREFIX)) ||
+        this.isShownTaskReport(deliveryId))
+    );
+  }
+
+  isMissedTaskReport(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    const message = delivery && this.#messageById(delivery.messageId);
+    return (
+      delivery !== undefined &&
+      message !== undefined &&
+      (delivery.status === "failed" || delivery.status === "interrupted") &&
+      delivery.turnId === null &&
+      this.#unheldOwnTaskReport(delivery, message)
+    );
+  }
+
+  isShownTaskReport(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    const message = delivery && this.#messageById(delivery.messageId);
+    return (
+      delivery !== undefined &&
+      message !== undefined &&
+      this.#unheldOwnTaskReport(delivery, message) &&
+      this.#queuedWithKeyPrefix(message.id, SHOWN_TASK_REPORT_KEY_PREFIX)
     );
   }
 

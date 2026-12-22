@@ -384,7 +384,8 @@ thread. The counts continue while it is off, so the first turn after it is on ag
 review.
 
 The review is one profile-client generation without tools, on the agent's own provider. It uses
-the provider's default model (`defaultProviderModel`) when that model is listed and its standard
+the provider's light model (`lightModel`, Haiku 5.5 for Claude), or the provider's default model
+(`defaultProviderModel`) when no light model is listed, when that model is listed and its standard
 input price in `usage-pricing.ts` is lower than the price of the agent's model, with that model's
 default reasoning effort. Otherwise, also when a price is not known, it uses the agent's own model
 and reasoning effort. Benchmark v2 measured the review quality on `claude-haiku-5-5`. The review
@@ -582,6 +583,10 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   up to `mcp_optional_startup_grace_ms` (10 s) for each slow server. So `ProviderRuntime` stops an
   idle Codex app server 30 minutes after its last use, not after the 10 minutes of the other
   provider CLIs (#16388). A Workspace only Codex process still stops after 10 minutes.
+- Each provider that is on starts at launch, to read its sign-in state and models. `ProviderRuntime`
+  stops a provider that no agent uses 60 s after its start, and does not wait for the next idle check.
+  Its state and models stay in the app. While no agent has a provider, such as in the first setup, the
+  slower idle check applies. `bun run test:provider-unused-release` checks this.
 - A message to a provider CLI that stopped for idleness is stored at once
   (`ProviderRuntime.wakesAfterIdleStop`), and the drain starts the CLI again, so the chat shows the
   agent working during the start. After a failed start, or after any other stop, a send waits for
@@ -1122,8 +1127,8 @@ reach the next process with no other plumbing, and what carries `OPENCODE_DISABL
 managed install so the CLI cannot update past the pin. `src/main/provider-credential-store.ts` holds
 that optional key, encrypted by `safeStorage` in a `0o600` envelope under `userData`.
 
-OpenCode uses its own key before that config key: the newest active `credential` row (OpenCode 2.4
-also copies an `auth.json` key into that table once, when it makes its database), then
+Without the `openbot-go-key` plugin (see below), OpenCode uses its own key before that config key: the
+newest active `credential` row (OpenCode 2.4 also copies an `auth.json` key into that table once, when it makes its database), then
 `OPENCODE_API_KEY` (checked on OpenCode 2.2.5 and 2.4.1, #15988). An old `OPENCODE_API_KEY` in the
 host's environment, for example in a server's service file, thus shadowed the key saved in Settings.
 With a stored key, `clearedInheritedOpenCodeKeyEnv` sets an inherited `OPENCODE_API_KEY` to an empty
@@ -1289,13 +1294,21 @@ are left, the chat shows `error.provider.opencodeContextFull`, which says to com
 start a new chat. No row, no window, or more room keeps the output-limit text, which for a custom
 endpoint asks for a larger Max output.
 
-A `credential` row for `opencode-go` wins over OpenBot's saved key, and OpenBot cannot override it
-(OpenCode issue anomalyco/opencode#58394). With a saved key, the client's `savedKeyShadowed` option
-reads the newest active row read-only (`readOpenCodeStoredKey` in `opencode-usage.ts`). When that key
-differs from the saved key, a refused turn shows `error.provider.opencodeOwnGoKeyRefused`: OpenCode
-used its own other key, and `opencode auth logout opencode-go` removes it (#15988). The same key, no
-row, or an `auth.json` entry alone keeps `error.provider.opencodeKeyRefused`; OpenCode 2.2.5 uses
-the config key before an `auth.json` entry.
+In OpenCode 2, a `credential` row for `opencode-go` wins over the config key, also an inactive row
+(OpenCode issue anomalyco/opencode#58394). OpenCode finds that row by the provider's `integrationID`.
+So with a saved key or an account key, OpenBot adds the plugin folder `opencode/openbot-go-key` of
+`provider-state` to `plugins` in `OPENCODE_CONFIG_CONTENT` (`opencode-go-key-plugin.ts`, #22487). The
+plugin gives `opencode-go` an `integrationID` that has no row, so OpenCode uses the config key. The
+plugin has no key in it, and OpenBot does not change OpenCode's own row: an OpenCode in a terminal
+keeps its key, and that key works in OpenBot again after the user removes the saved key. OpenCode 1
+has no such row and gets no plugin. A custom provider with the ID `opencode-go` gets none either.
+`scripts/opencode-saved-go-key-e2e.ts` drives a real OpenCode (`OPENBOT_REAL_OPENCODE_PATH`), checked
+with 2.2.5, 2.4.5 and 2.6.7.
+
+When OpenBot cannot write the plugin, the client's `savedKeyShadowed` option reads the newest active
+row read-only (`readOpenCodeStoredKey` in `opencode-usage.ts`). When that key differs from the saved
+key, a refused turn shows `error.provider.opencodeOwnGoKeyRefused` (#15988). In all other cases a
+refused saved key shows `error.provider.opencodeKeyRefused`.
 
 OpenCode has no sign-in that OpenBot can run for each account, so an OpenCode account after the
 first is one OpenCode Go key (`ProviderKeyAccountSupport` in `provider-drivers.ts`,
@@ -1309,8 +1322,8 @@ it in the config (`provider["opencode-go"].options.apiKey`) instead of the saved
 agent moves to another account. Unlike a Cursor key, an OpenCode Go key has a plan: the driver's
 `readPlanUsage` reads the Go usage with the key, without a process, so a key account gets a usage
 reading and is a member of the account pool. When an account reaches a Go limit, the pool moves the
-agent to the next account. A `credential` row for `opencode-go` in OpenCode's own store wins over
-each account key too, and the same `error.provider.opencodeOwnGoKeyRefused` applies. A client
+agent to the next account. The `openbot-go-key` plugin makes each account key win over OpenCode's own
+`credential` row too. A client
 before this change shows these accounts but offers the browser sign-in to add one, which the host
 refuses with `error.provider.accountNeedsKey`.
 
@@ -1345,6 +1358,26 @@ command that runs in the background does the same when it ends (#7713). The flag
   limit. A step that writes for longer can split one turn in two; nothing is lost. A stop cancels the turn and marks its open tool calls as stopped. For 30 seconds
   after any turn that does not complete, a replay marks new entries as shown and does not show
   them, because OpenCode can go on with a stopped turn (#2858).
+
+OpenCode sends these turns itself since 2.4.0 for a background subagent or shell command, and since
+2.6.7 for each other job (`backgroundTurnsSentSince` of `OPENCODE_ACP_FLAVOR`). For these versions
+OpenBot does not read `session/list` or send `session/load` during the watch. A load ends the
+listener in OpenCode that also sends the approval requests of these turns. After a load, the next
+shell or edit call of the turn waited for an approval that never came, and the next message waited
+behind it (#28866). Instead:
+
+- The first live update with a new message or tool call ID opens the turn with `unprompted: true`.
+- The approval requests of the turn come to OpenBot as in a prompted turn.
+- `session/cancel` does not stop a turn that OpenCode started, but `session/close` does. A stop of such
+  a turn sends both, then `session/resume` for the same chat, in at most 10 seconds. If that fails,
+  the next message opens the session again. Other background jobs of the session go on.
+- A resume also ends the listener, until the next prompt. Until that prompt completes, OpenBot uses
+  the poll again, so the chat shows the turn of a later job. Before 2.6.7, OpenCode does not follow
+  the earlier jobs after a resume, so the poll stays until the watch ends.
+- In the 30 seconds after a turn that does not complete, OpenBot hides new entries and refuses the
+  approvals of their tool calls (`stoppedToolCalls`). The window ends when the next prompt completes.
+
+An earlier version, or a job that the version does not send, still uses the poll and the load.
 
 The watch is in memory. A background task that ends while OpenBot is closed, or after OpenBot
 loaded the session again, shows only in OpenCode's own store.

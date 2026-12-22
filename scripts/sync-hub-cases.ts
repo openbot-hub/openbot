@@ -174,38 +174,56 @@ async function liveChangeWithBuffer(levels: readonly number[]) {
   return { client, before, readings };
 }
 
-function gatedCollection(name: string) {
-  const gates: (() => void)[] = [];
-  const state = { gated: false };
-  const collection: SyncHostCollection<Viewer> = {
-    name,
-    read() {
-      if (!state.gated) return [];
-      return new Promise((resolve) => gates.push(() => resolve([])));
-    },
-  };
-  const release = () => {
-    state.gated = false;
-    for (const open of gates.splice(0)) open();
-  };
-  return { collection, state, release };
-}
-
-function revisionLog(name: string) {
-  const state = { revision: 1 };
-  const rows = (): SyncLogRow[] => [
-    { key: "m1", order: "00000001", value: { id: "m1", text: `revision ${state.revision}` } },
-  ];
+function countingLog(name: string, state: { last: number }, onSince = () => {}) {
+  const rows = (after: number): SyncLogRow[] =>
+    Array.from({ length: state.last - after }, (_, index) => {
+      const id = `m${after + index + 1}`;
+      return { key: id, order: String(after + index + 1).padStart(8, "0"), value: { id } };
+    });
   const log: SyncHostLog<Viewer> = {
     name,
-    latest: () => ({ rows: rows(), cursor: String(state.revision), olderCursor: null }),
-    since: (_viewer, _param, cursor) =>
-      cursor === String(state.revision)
-        ? { rows: [], deletes: [], cursor }
-        : { rows: rows(), deletes: [], cursor: String(state.revision) },
+    latest: () => ({ rows: rows(0), cursor: String(state.last), olderCursor: null }),
+    since: (_viewer, _param, cursor) => {
+      onSince();
+      return { rows: rows(Number(cursor)), deletes: [], cursor: String(state.last) };
+    },
     older: () => ({ rows: [], olderCursor: null }),
+    meta: () => ({ last: state.last }),
   };
-  return { log, state };
+  return log;
+}
+
+function gatedCollection(name: string) {
+  const gate = Promise.withResolvers<void>();
+  const collection: SyncHostCollection<Viewer> = {
+    name,
+    read: () => gate.promise.then(() => []),
+  };
+  return { collection, open: () => gate.resolve() };
+}
+
+async function twoChangesForBusyClient(
+  collections: SyncHostCollection<Viewer>[],
+  logs: SyncHostLog<Viewer>[],
+  subscribe: (client: TestClient) => void,
+  change: (hub: SyncHub<Viewer, object>, step: 1 | 2) => void,
+) {
+  const gated = gatedCollection("gated");
+  const { hub, connect, errors } = createHub([gated.collection, ...collections], logs);
+  const idle = connect();
+  const busy = connect();
+  subscribe(idle);
+  subscribe(busy);
+  await Promise.all([idle.barrier(), busy.barrier()]);
+  busy.subscribe("gated");
+  change(hub, 1);
+  hub.flush();
+  change(hub, 2);
+  hub.flush();
+  gated.open();
+  await Promise.all([idle.barrier(), busy.barrier()]);
+  assert.deepEqual(errors, []);
+  return { idle, busy };
 }
 
 export const syncHubCases: readonly { readonly name: string; run(): Promise<unknown> }[] = [
@@ -348,55 +366,6 @@ export const syncHubCases: readonly { readonly name: string; run(): Promise<unkn
       assert.deepEqual(calls.readKeys, []);
       assert.deepEqual(collectionChanges(client.messages).at(-1)?.deletes, ["a"]);
       return { reads: calls.read };
-    },
-  },
-  {
-    name: "hub refresh: a client with a busy queue gets the newest of two changes that another client already read",
-    async run() {
-      const rows = new Map<string, unknown>([["a", { id: "a", name: "first" }]]);
-      const { collection } = tableCollection("items", rows);
-      const whole = tableCollection("whole", rows);
-      const messages = revisionLog("messages");
-      const slow = gatedCollection("slow");
-      const { hub, connect, errors } = createHub([slow.collection, collection, whole.collection], [messages.log]);
-      const busy = connect();
-      const reader = connect();
-      busy.subscribe("slow");
-      for (const client of [busy, reader]) {
-        client.subscribe("items");
-        client.subscribe("whole");
-        client.subscribeLog("messages:thread-1", null, 10);
-        await client.barrier();
-      }
-      slow.state.gated = true;
-      hub.changed("slow");
-      hub.flush();
-      for (const revision of [2, 3]) {
-        rows.set("a", { id: "a", name: `revision ${revision}` });
-        messages.state.revision = revision;
-        hub.changed("items", ["a"]);
-        hub.changed("whole");
-        hub.changedLog("messages:thread-1");
-        await reader.barrier();
-      }
-      slow.release();
-      await busy.barrier();
-      const last = (client: TestClient) => ({
-        items: collectionChanges(client.messages).findLast((change) => change.collection === "items")?.upserts[0]
-          ?.value,
-        whole: collectionChanges(client.messages).findLast((change) => change.collection === "whole")?.upserts[0]
-          ?.value,
-        messages: logChanges(client.messages).at(-1)?.rows[0]?.value,
-      });
-      const newest = {
-        items: { id: "a", name: "revision 3" },
-        whole: { id: "a", name: "revision 3" },
-        messages: { id: "m1", text: "revision 3" },
-      };
-      assert.deepEqual(last(reader), newest);
-      assert.deepEqual(last(busy), newest);
-      assert.deepEqual(errors, []);
-      return last(busy);
     },
   },
   {
@@ -592,4 +561,80 @@ export const syncHubCases: readonly { readonly name: string; run(): Promise<unkn
       return { order: after.map((message) => message.type) };
     },
   },
+  {
+    name: "hub busy client: a log change during another read reaches a client that shares the earlier read",
+    async run() {
+      const state = { last: 1 };
+      const { idle, busy } = await twoChangesForBusyClient(
+        [],
+        [countingLog("messages", state)],
+        (client) => client.subscribeLog("messages:thread-1", null, 10),
+        (hub) => {
+          state.last += 1;
+          hub.changedLog("messages:thread-1");
+        },
+      );
+      for (const client of [idle, busy]) {
+        const changes = logChanges(client.messages);
+        assert.deepEqual(
+          changes.flatMap((change) => change.rows.map((row) => row.key)),
+          ["m1", "m2", "m3"],
+        );
+        assert.deepEqual(changes.at(-1)?.meta, { last: 3 });
+      }
+      return { rows: 3 };
+    },
+  },
+  {
+    name: "hub busy client: a barrier during another read keeps the shared read of the change",
+    async run() {
+      const state = { last: 1 };
+      let sinceReads = 0;
+      const gated = gatedCollection("gated");
+      const { hub, connect, errors } = createHub(
+        [gated.collection],
+        [
+          countingLog("messages", state, () => {
+            sinceReads += 1;
+          }),
+        ],
+      );
+      const clients = [connect(), connect(), connect()];
+      for (const client of clients) client.subscribeLog("messages:thread-1", null, 10);
+      await Promise.all(clients.map((client) => client.barrier()));
+      for (const client of clients) client.subscribe("gated");
+      state.last += 1;
+      hub.changedLog("messages:thread-1");
+      const settled = Promise.all(clients.map((client) => client.barrier()));
+      await new Promise((resolve) => setImmediate(resolve));
+      gated.open();
+      await settled;
+      for (const client of clients) assert.equal(logChanges(client.messages).at(-1)?.cursor, "2");
+      assert.equal(sinceReads, 1);
+      assert.deepEqual(errors, []);
+      return { sinceReads };
+    },
+  },
+  ...[true, false].map((keyed) => ({
+    name: `hub busy client: a ${keyed ? "keyed" : "whole"} collection change during another read reaches a client that shares the earlier read`,
+    async run() {
+      const rows = new Map<string, unknown>([["a", { id: "a", state: "idle" }]]);
+      const { idle, busy } = await twoChangesForBusyClient(
+        [tableCollection("items", rows).collection],
+        [],
+        (client) => client.subscribe("items"),
+        (hub, step) => {
+          rows.set("a", { id: "a", state: step === 1 ? "working" : "done" });
+          hub.changed("items", keyed ? ["a"] : undefined);
+        },
+      );
+      for (const client of [idle, busy]) {
+        const last = collectionChanges(client.messages)
+          .filter((change) => change.collection === "items")
+          .at(-1);
+        assert.deepEqual(last?.upserts[0]?.value, { id: "a", state: "done" });
+      }
+      return { state: "done" };
+    },
+  })),
 ];
