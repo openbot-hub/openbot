@@ -1228,11 +1228,11 @@ export class TurnLifecycle {
 
   #requestIdsOf(agentId: string, deliveries: readonly DeliveryContext[]): string[] {
     return deliveries.flatMap(({ delivery }) => {
-      const request =
+      const requests =
         delivery.sender.kind === "agent" && delivery.sender.agentId !== agentId
-          ? this.#mailbox.userRequestOfReply(agentId, delivery.messageId)
-          : null;
-      return request ? [delivery.id, request.delivery.id] : [delivery.id];
+          ? this.#mailbox.userRequestsOfReply(agentId, delivery.messageId)
+          : [];
+      return [delivery.id, ...requests.map((request) => request.delivery.id)];
     });
   }
 

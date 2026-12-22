@@ -1973,6 +1973,62 @@ try {
     return { checks: ran.length };
   });
 
+  await check("a teammate reply to a turn of two queued messages with an open wait does not continue", async () => {
+    const lead = await createAgent("Batcher");
+    const helper = await createAgent("Pinger");
+    const release = join(root, "batch-busy-turn");
+    const busy = await send(lead.id, `Warm up. ${plan({ steps: [], answer: "Warmed up.", holdUntil: release })}`);
+    await waitFor("the busy turn", () =>
+      current.service
+        .listQueue(lead.id)
+        .deliveries.some((delivery) => delivery.id === busy && delivery.status === "running"),
+    );
+    const openStep = Array.from(
+      { length: 4 },
+      (_, index): FakeTurn => ({
+        steps: [
+          ["Start the build", "completed"],
+          ["Ship the build", "pending"],
+        ],
+        commands: [`check build ${index}`],
+        answer: "The build still runs.",
+      }),
+    );
+    const reply = plan({ steps: [], answer: `Job status: running. ${plan(...openStep)}` });
+    const mark = loggedTurns().length;
+    await send(lead.id, "The build uses the cache.");
+    const id = await send(
+      lead.id,
+      `Ship the build. ${await openJobWait(lead.id, [
+        { tool: "send_message", arguments: { recipientAgentIds: [helper.id], text: reply } },
+      ])}`,
+    );
+    await writeFile(release, "");
+    assert.equal(await settled(id), "completed");
+    const shared = turnsSince(mark).find(
+      (turn) => turn.text.includes("The build uses the cache.") && turn.text.includes("Ship the build."),
+    );
+    assert.ok(shared, "Both queued messages run in one turn.");
+    await waitFor("the lead's turn on the reply", () =>
+      turnsSince(mark).some((turn) => turn.threadId === shared.threadId && turn.text.includes("Job status: running")),
+    );
+    await waitFor("the queue to end", () =>
+      [lead, helper].every((agent) =>
+        current.service.listQueue(agent.id).deliveries.every((delivery) => ended(delivery.status)),
+      ),
+    );
+    const afterReply = turnsSince(mark).filter(
+      (turn) => turn.threadId === shared.threadId && turn.turnId !== shared.turnId && !turn.text.includes("Warm up."),
+    );
+    assert.deepEqual(
+      afterReply.map((turn) => turn.note),
+      [false],
+      "The reply does not continue while the wait is open.",
+    );
+    assert.equal(current.service.listWaits(lead.id).waits.length, 1, "The wait stays open.");
+    return { turns: afterReply.length };
+  });
+
   await check("Stop during a continuation ends the chain, and the next message works", async () => {
     const agent = await createAgent("Stopped");
     const mark = loggedTurns().length;

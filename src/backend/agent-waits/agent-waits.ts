@@ -75,7 +75,7 @@ export class AgentWaits {
     return this.#store
       .list(agentId)
       .some((wait) =>
-        [wait.requestMessageId, wait.wakeDeliveryId, this.#userRequestOf(wait)].some(
+        [wait.requestMessageId, wait.wakeDeliveryId, ...this.#userRequestsOf(wait)].some(
           (id) => id !== null && deliveryIds.includes(id),
         ),
       );
@@ -238,10 +238,10 @@ export class AgentWaits {
     return this.#hooks.isSideThread(wait.agentId, taskId) ? taskId : undefined;
   }
 
-  #userRequestOf(wait: AgentWait): string | null {
+  #userRequestsOf(wait: AgentWait): string[] {
     const request = this.#mailbox.getDelivery(wait.requestMessageId)?.delivery;
-    if (request?.sender.kind !== "agent" || request.sender.agentId === wait.agentId) return null;
-    return this.#mailbox.userRequestOfReply(wait.agentId, request.messageId)?.delivery.id ?? null;
+    if (request?.sender.kind !== "agent" || request.sender.agentId === wait.agentId) return [];
+    return this.#mailbox.userRequestsOfReply(wait.agentId, request.messageId).map((context) => context.delivery.id);
   }
 
   #sideThreadOf(wait: AgentWait): string | null {

@@ -2980,6 +2980,10 @@ export class MailboxStore {
   }
 
   userRequestOfReply(agentId: string, messageId: string): DeliveryContext | null {
+    return this.userRequestsOfReply(agentId, messageId)[0] ?? null;
+  }
+
+  userRequestsOfReply(agentId: string, messageId: string): DeliveryContext[] {
     const sourceTurnIds = this.#sourceTurnIds();
     const seen = new Set<string>();
     let reply = this.#messageById(messageId);
@@ -2987,23 +2991,25 @@ export class MailboxStore {
       seen.add(reply.id);
       const request = this.#answeredRequestOf(agentId, reply);
       const turnId = request ? sourceTurnIds.get(request.id) : undefined;
-      if (!turnId) return null;
+      if (!turnId) return [];
       const started = this.#deliveriesFor(agentId).filter(
         (delivery) =>
           delivery.turnId === turnId ||
           delivery.planContinuation?.turnIds.includes(turnId) === true ||
           delivery.resumeAfterUsageLimit?.previousTurnIds.includes(turnId) === true,
       );
-      const fromUser = started.find((delivery) => this.#messageById(delivery.messageId)?.sender.kind === "user");
-      if (fromUser) {
-        const context = this.#context(fromUser);
-        return context.channelId === undefined ? context : null;
-      }
+      const fromUser = started
+        .filter((delivery) => this.#messageById(delivery.messageId)?.sender.kind === "user")
+        .map((delivery) => this.#context(delivery));
+      if (fromUser.length > 0)
+        return fromUser[0]?.channelId === undefined
+          ? fromUser.filter((context) => context.channelId === undefined)
+          : [];
       reply = started
         .map((delivery) => this.#messageById(delivery.messageId))
         .find((message) => message !== undefined && isAnswer(message) && this.#answeredRequestOf(agentId, message));
     }
-    return null;
+    return [];
   }
 
   followsUpOwnAnswer(delivery: QueueDelivery): boolean {
