@@ -149,6 +149,10 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import { TEAM_API_ROUTES, WORKSPACE_FILE_EXACT_PATH_QUERY } from "@openbot/contracts/team-api-routes";
 import { TEAM_PROTOCOL_V1_WEBSOCKET } from "@openbot/contracts/team-protocol";
 import {
+  AGENT_BACKGROUND_WORK_STOP_CAPABILITY,
+  AGENT_BACKGROUND_WORK_STOP_ROUTE,
+} from "@openbot/contracts/team-protocol/agent-background-work-v1";
+import {
   AGENT_ACTIVE_QUEUE_DELIVERY_LIMIT,
   AGENT_ACTIVE_QUEUES_CAPABILITY,
   AGENT_ACTIVE_QUEUES_ROUTES,
@@ -2133,6 +2137,7 @@ const fakeAgents: TeamApiAgents = {
   },
   interrupt: (agentId, turnId) => Effect.sync(() => record("interrupt", agentId, turnId)),
   retryTurn: (input) => Effect.sync(() => record("retryTurn", input)),
+  stopBackgroundWork: (agentId) => Effect.sync(() => record("stopBackgroundWork", agentId)),
   prepareImportedAttachments: (paths, data) =>
     Effect.sync(() => {
       record("prepareImportedAttachments", paths, data);
@@ -22007,6 +22012,30 @@ try {
       [summary(retrySame), summary(retryGone), summary(retryOther), summary(retryBadModel)],
     );
 
+    const stopWork = await call("POST", AGENT_BACKGROUND_WORK_STOP_ROUTE, {
+      token: bobToken,
+      json: { agentId: "agent-ada" },
+      capabilities: [AGENT_BACKGROUND_WORK_STOP_CAPABILITY],
+    });
+    const stopWorkGone = await call("POST", AGENT_BACKGROUND_WORK_STOP_ROUTE, {
+      token: bobToken,
+      json: { agentId: "agent-gone" },
+      capabilities: [AGENT_BACKGROUND_WORK_STOP_CAPABILITY],
+    });
+    const stopWorkOld = await call("POST", AGENT_BACKGROUND_WORK_STOP_ROUTE, {
+      token: bobToken,
+      json: { agentId: "agent-ada" },
+      capabilities: [],
+    });
+    check(
+      "background work stop gives 204 for a listed agent, 404 for an agent that is not listed, and no stop without the capability",
+      stopWork.status === 204 &&
+        errorIs(stopWorkGone, 404, sourceText("error.team.agentNotFound")) &&
+        stopWorkOld.status !== 204 &&
+        isDeepStrictEqual(callsOf("stopBackgroundWork"), [["agent-ada"]]),
+      [summary(stopWork), summary(stopWorkGone), summary(stopWorkOld)],
+    );
+
     const unsupported = sourceText("error.team.queueEditUnsupported");
     const begin = { action: "begin", deliveryId: "delivery-1", editId: "edit-1" };
     const noCapability = await call("POST", TEAM_API_ROUTES.agent.queueEdit("agent-ada"), {
@@ -26064,6 +26093,45 @@ try {
         ) &&
         bobSocket.events.length === scriptFrom + 3,
       [scriptResult, scriptCommands],
+    );
+
+    const chromeRef = { kind: "ref", ref: "e2", revision: 1 };
+    const refFrom = bobSocket.events.length;
+    const answersRef = async (index: number, running: ReturnType<typeof runTool>) => {
+      const refused = running.then((result) => (result.success ? null : result));
+      const early = await Promise.race([bobSocket.until(() => bobSocket.events.length > index), refused]);
+      return early === true ? { command: await answerCommand(index, page("Done.")), result: await running } : null;
+    };
+    const refClick = await answersRef(refFrom, runTool([bobId], "click", { tabId: chromeTabId, target: chromeRef }));
+    const refType = await answersRef(
+      refFrom + 1,
+      runTool([bobId], "type", { tabId: chromeTabId, target: chromeRef, text: "eggs" }),
+    );
+    const refScript = await answersRef(
+      refFrom + 2,
+      runTool([bobId], "run_script", {
+        tabId: chromeTabId,
+        script: `await click(${JSON.stringify(chromeRef)});`,
+        finalSnapshot: false,
+      }),
+    );
+    const partialRef = await runTool([bobId], "click", { tabId: chromeTabId, target: { ...chromeRef, ref: "2" } });
+    check(
+      "click, type and run_script send a ref of the Chrome snapshot to Chrome, and a partial ref sends nothing",
+      [refClick, refType, refScript].every((sent) => sent?.result.success === true) &&
+        isDeepStrictEqual(refClick?.command, { kind: "click", tabId: "41", target: { ref: "e2" } }) &&
+        isDeepStrictEqual(refType?.command, {
+          kind: "type",
+          tabId: "41",
+          target: { ref: "e2" },
+          text: "eggs",
+          submit: false,
+        }) &&
+        isDeepStrictEqual(refScript?.command, { kind: "click", tabId: "41", target: { ref: "e2" } }) &&
+        !partialRef.success &&
+        text(partialRef).includes("full ref") &&
+        bobSocket.events.length === refFrom + 3,
+      [refClick, refType, refScript, partialRef],
     );
 
     const sleepFrom = bobSocket.events.length;

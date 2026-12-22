@@ -3212,6 +3212,14 @@ export async function createApplicationServices({
     ...turnHistory,
     cli: join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "resources"), "cli", "openbot-mcp.mjs"),
     publicOrigin: process.env.OPENBOT_MCP_PUBLIC_ORIGIN,
+    publicAddress: {
+      available: () => process.env.OPENBOT_HOSTED_SERVER === "1",
+      register: (routeId) => webhookRelay.registerMcpRoute(routeId),
+      revoke: (routeId) => webhookRelay.revokeRoute(routeId),
+      acquire: () => signalIngress.acquireWebhooks(),
+      reconnect: () => signalIngress.reconnect(),
+      ready: () => signalIngress.mcpReady(),
+    },
     savePeer: (input) => service.saveMcpServer(input),
     removeServer: (input) => service.removeMcpServer(input),
     listServers: () => service.listMcpServers(),
@@ -3565,6 +3573,11 @@ export async function createApplicationServices({
   const receiveEmailArrival = Effect.fn("receiveEmailArrival")(function* (arrival: EmailArrival) {
     if (!workflowsOpen || !workflowRuntime.matchesEmail(arrival)) return;
     const mail = yield* email.readArrival(arrival).pipe(
+      Effect.tap((found) =>
+        found
+          ? Effect.void
+          : Effect.sync(() => logger.warn("OpenBot could not find a new email on the mail server for the workflows.")),
+      ),
       Effect.catch((failure) =>
         Effect.sync(() => {
           logger.warn("OpenBot could not read a new email for the workflows.", { code: failure.code });
@@ -3862,6 +3875,7 @@ export async function createApplicationServices({
   });
   const eventsRuntime = new HostEventsRuntime(events);
   signalIngress.handleWebhooks((input) => events.receive(input));
+  signalIngress.handleMcp((delivery) => openbotMcp.handlePublicRequest(delivery));
   githubRelay.handle({
     deliver: (delivery) => receiveGitHubDelivery(workflowRuntime, delivery),
     offline: (from, to) =>
@@ -5740,6 +5754,7 @@ export async function createApplicationServices({
       yield* eventsRuntime.start();
       yield* automation.sync();
       yield* openbotMcp.start();
+      yield* Effect.forkDetach(openbotMcp.resumePublicAddress());
       yield* routineFlowRuntime.sweep();
       yield* workflowRuntime.sweep();
       yield* routineResultRuntime.recover();

@@ -214,6 +214,7 @@ export const messages = {
   "error.provider.codeLoginNotWaiting": "Er wacht geen inlog op een code. Start het inloggen opnieuw.",
   "error.provider.codeLoginBadCode": "Plak de code die de inlogpagina toont.",
   "error.provider.codeLoginRefused": "De aanbieder heeft de code niet geaccepteerd. Start het inloggen opnieuw.",
+  "error.provider.codeLoginNotFinished": "Het inloggen is niet voltooid. Start het inloggen opnieuw.",
   "error.provider.codeLoginUnsupported":
     "Deze server kan niet inloggen met een geplakte code. Log in op de servercomputer, in de browser daar.",
   "error.provider.claudeLoginNotSaved":
@@ -308,6 +309,8 @@ export const messages = {
     "Het antwoord van het model was drie keer langer dan de outputlimiet, dus de beurt is gestopt. Kies een lager denkniveau of een ander model en stuur je bericht opnieuw.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Het antwoord van het model was drie keer langer dan de outputlimiet, dus de beurt is gestopt. Open in Instellingen Eigen aanbieder, klik bij dit endpoint op Bewerken en stel een grotere Max. output in voor dit model. Of kies een lager denkniveau of een ander model.",
+  "error.provider.opencodeContextFull":
+    "Deze chat heeft het contextvenster van het model gevuld, dus het model had geen ruimte meer om te antwoorden. Comprimeer de context of start een nieuwe chat en stuur je bericht opnieuw.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode kon de redenering van dit model bij dit denkniveau niet lezen. Kies een lager denkniveau of een ander model en stuur je bericht dan opnieuw.",
   "error.provider.opencodeModelNotServed":
@@ -510,6 +513,12 @@ export const messages = {
     "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels: {reason} De agent ziet dit bericht nu niet meer, dus het houdt je volgende berichten niet tegen. Stuur je verzoek opnieuw met andere woorden.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels: {reason} Als {provider} ook je volgende berichten blokkeert, start dan een nieuwe chat.",
+  "error.provider.codexChatStopped":
+    "{provider} heeft deze chat uit voorzorg gestopt: {reason} Andere woorden of een ander model helpen mogelijk niet. Start een nieuwe chat om met dezelfde agent verder te gaan.",
+  "error.provider.codexConversationStopped":
+    "{provider} heeft dit gesprek uit voorzorg gestopt: {reason} Andere woorden of een ander model helpen mogelijk niet. Gebruik een nieuwe zijthread om verder te gaan, of start een nieuw gesprek in de kanaalinstellingen.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} heeft deze gekoppelde chat uit voorzorg gestopt: {reason} Andere woorden of een ander model helpen mogelijk niet. Kies een andere aanbieder voor de agent om hier verder te gaan.",
   "error.provider.claudeSafetyBlocked":
     "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels. De agent ziet dit bericht nu niet meer, dus het houdt je volgende berichten niet tegen. Stuur je verzoek opnieuw met andere woorden.",
   "error.provider.claudeSafetyBlockedKept":
@@ -584,6 +593,14 @@ export const messages = {
     "Gemini kan zijn instellingenbestand op deze computer niet openen en kan dus niet inloggen. Sluit de andere apps die Gemini gebruiken en sluit en open OpenBot daarna opnieuw.",
   "error.provider.geminiVerificationRequired":
     "Google moet je account verifiëren voordat Gemini kan antwoorden. Verifieer je Google-account in een browser en stuur je bericht daarna opnieuw.",
+  "error.provider.geminiSignInVerifyAccount":
+    "Google moet dit Google-account verifiëren voordat Gemini het kan gebruiken. Klik in het eerste Antigravity-tabblad in je browser op “Verify” en rond de stappen van Google af. Probeer het daarna opnieuw.",
+  "error.provider.geminiSignInAccountRefused":
+    "Google laat dit Google-account Gemini niet gebruiken. Het eerste Antigravity-tabblad in je browser toont de reden. Los het probleem op die pagina op of gebruik een ander Google-account. Probeer het daarna opnieuw.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google heeft het inloggen geaccepteerd, maar daarna kon Gemini Google niet bereiken. Controleer de netwerkverbinding van de computer waarop OpenBot draait, en de proxy als die er een gebruikt. Probeer het daarna opnieuw.",
+  "error.provider.geminiSignInSetupFailed":
+    "Google heeft het inloggen geaccepteerd, maar kon Gemini niet instellen voor dit account. Probeer het later opnieuw.",
   "error.provider.keyProviderRefused":
     "{provider} heeft de opgeslagen API-sleutel geweigerd. Vervang of verwijder de sleutel in Instellingen en probeer het opnieuw.",
   "error.provider.keyProviderNoBalance":

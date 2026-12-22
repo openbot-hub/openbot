@@ -68,6 +68,7 @@ export const messages = {
   "mobile.server.incomingMcp.resourceIdsHint": "Pisahkan ID dengan koma.",
   "mobile.server.incomingMcp.address": "Alamat",
   "mobile.server.incomingMcp.publicKey": "Gunakan alamat HTTPS publik untuk kunci ini",
+  "mobile.server.incomingMcp.relayHint": "Permintaan dan balasan melewati OpenBot. OpenBot tidak menyimpannya.",
   "mobile.server.incomingMcp.redirect": "URI pengalihan OAuth",
   "mobile.server.incomingMcp.redirectPlaceholder": "https://app.example.com/oauth/callback",
   "mobile.server.incomingMcp.create": "Buat koneksi",
@@ -488,7 +489,7 @@ export const messages = {
   "mobile.server.settings.leave": "Keluar dari server",
   "mobile.server.settings.removeTitle": "Cabut pendaftaran {name}?",
   "mobile.server.settings.removeBody":
-    "Server akan dihapus dari layanan akun untuk semua anggota. File dan obrolan di komputernya tetap ada. Untuk menggunakannya lagi, daftarkan dari komputer tersebut.",
+    "Server akan dihapus dari akun Anda di semua perangkat Anda dan untuk semua anggota. File dan obrolan di komputernya tetap ada. Untuk menggunakannya lagi, aktifkan Publikasikan server ini di Pengaturan server > Anggota pada aplikasi OpenBot di komputer tersebut. Jika komputer tersebut tidak memiliki jendela OpenBot, jalankan openbot mobile-connect di sana. Anggota lain memerlukan undangan baru.",
   "mobile.server.settings.remove": "Cabut pendaftaran server",
   "mobile.server.settings.hide": "Sembunyikan server",
   "mobile.server.settings.show": "Tampilkan server",
@@ -1358,6 +1359,8 @@ export const messages = {
     "WhatsApp menghapus server ini dari perangkat tertaut. Tautkan kembali nomornya.",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot tidak dapat mengakses WhatsApp di nomor ini. Hubungkan kembali atau putuskan koneksi nomor.",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot kehilangan koneksi ke WhatsApp dan menghubungkan kembali secara otomatis. Postingan agen menunggu beberapa menit.",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "OpenBot tidak dapat membaca kunci tersimpan untuk nomor ini. Tautkan kembali nomornya.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp meminta OpenBot menunggu. OpenBot mencoba lagi pukul {time}.",
