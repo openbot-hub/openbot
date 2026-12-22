@@ -30,6 +30,7 @@ const COOKIE_HEADER =
   /(\bcookie["']?\s*:\s*["']?)[^\s=;,"'\\]{1,256}=(?:\\.|"[^"\r\n\\]{0,4096}"(?=;|[ \t]*(?:[\r\n]|$))|[^\r\n"'\\])*/giu;
 const QUERY_SECRET = /([?&](?:key|code|ticket|sig)=)(?!\[redacted\])(?=[^&#\s"'<>)\]]{0,256}\d)[^&#\s"'<>)\]]{8,}/giu;
 const URL_PASSWORD = /(\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s:/?#@[\]"'<>]{0,256}:)[^\s/?#@"'<>]{1,256}(?=@)/giu;
+const VARIABLE_REFERENCE = /^(?:\$[A-Z_][A-Z0-9_]*|\$\{[A-Z_][A-Z0-9_]*\}|%[A-Z_][A-Z0-9_]*%)$/u;
 const EMAIL = /[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,255}\.[A-Z]{2,24}/giu;
 const SECRET_KEY = new RegExp(`^(?:${SECRET_LABEL}|keys?)$`, "iu");
 
@@ -201,13 +202,18 @@ export function containsSecretBesidesSavedValues(value: string): boolean {
 }
 
 export function redactPostText(value: string): string {
-  return maskWholeRegisteredSecrets(applyKeyFormatRules(value));
+  return maskWholeRegisteredSecrets(
+    redactKeyFormatsAfterLabels(redactKeyFormatsBeforeLabels(value), maskUrlPasswordExceptVariable),
+  );
 }
 
 const POST_TOKEN_CHARACTER = /[\p{L}\p{N}._~+@%-]/u;
 const POST_TOKEN_TAIL = /^[\p{L}\p{N}._~+@-]*/u;
 const PERCENT_ESCAPE_BEFORE = /%[0-9A-Fa-f]{2}$/u;
 const SENTENCE_DOTS = /^\.*$/u;
+const LINK_PASSWORD_START = /:\/\/[^\s:/?#@[\]"'<>]{0,256}:(?:\$\{?|%)?$/u;
+const LINK_PASSWORD_END = /^[}%]?@/u;
+const LONGEST_LINK_PASSWORD_START = 262;
 
 function maskWholeRegisteredSecrets(value: string): string {
   return maskWholeMatches(value, registeredSecretPattern, registeredSecretValues, "[redacted]");
@@ -264,8 +270,13 @@ function isLinkUser(value: string, start: number, end: number): boolean {
   return value.charAt(end) === "@" && value.slice(Math.max(0, start - 3), start) === "://";
 }
 
+function isLinkPassword(value: string, start: number, end: number): boolean {
+  if (!LINK_PASSWORD_END.test(value.slice(end, end + 2))) return false;
+  return LINK_PASSWORD_START.test(value.slice(Math.max(0, start - LONGEST_LINK_PASSWORD_START), start));
+}
+
 function isWholeToken(value: string, start: number, end: number): boolean {
-  if (isLinkUser(value, start, end)) return true;
+  if (isLinkUser(value, start, end) || isLinkPassword(value, start, end)) return true;
   if (start > 0 && POST_TOKEN_CHARACTER.test(value.charAt(start - 1)) && !endsWithPercentEscape(value, start))
     return false;
   return SENTENCE_DOTS.test(POST_TOKEN_TAIL.exec(value.slice(end))?.[0] ?? "");
@@ -325,8 +336,12 @@ function urlHosts(value: string): Uint8Array {
   return flags;
 }
 
-function applyKeyFormatRules(value: string): string {
-  return redactKeyFormatsAfterLabels(redactKeyFormatsBeforeLabels(value));
+function maskUrlPassword(_match: string, beforePassword: string): string {
+  return `${beforePassword}[redacted]`;
+}
+
+function maskUrlPasswordExceptVariable(match: string, beforePassword: string): string {
+  return VARIABLE_REFERENCE.test(match.slice(beforePassword.length)) ? match : maskUrlPassword(match, beforePassword);
 }
 
 function redactKeyFormatsBeforeLabels(value: string): string {
@@ -337,9 +352,9 @@ function redactKeyFormatsBeforeLabels(value: string): string {
     .replace(BEARER_SECRET, "[redacted]");
 }
 
-function redactKeyFormatsAfterLabels(value: string): string {
+function redactKeyFormatsAfterLabels(value: string, maskPassword = maskUrlPassword): string {
   return value
-    .replace(URL_PASSWORD, "$1[redacted]")
+    .replace(URL_PASSWORD, maskPassword)
     .replace(WEBHOOK_URL_SECRET, "$1[redacted]")
     .replace(KNOWN_SECRET_PREFIXES, "$1[redacted]")
     .replace(JSON_WEB_TOKEN, "$1[redacted]");

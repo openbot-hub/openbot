@@ -60,6 +60,13 @@ describe("redactMcpModelText", () => {
   it("ends the reply mask when an app value that starts with an emoji is inside a word", () => {
     expect(redactMcpModelText("x🔑abcd and 🔑abcd", ["🔑abcd"])).toBe("x🔑abcd and •••");
   });
+
+  it("keeps a shell variable in the password spot of a link and masks an app value there (#33153)", () => {
+    const link = (password: string) => `postgres://app:${password}@db.example.com/app`;
+    expect(redactMcpModelText(link("$DB_PASS"), ["$APP_VALUE"])).toBe(link("$DB_PASS"));
+    expect(redactMcpModelText(link("$APP_VALUE"), ["$APP_VALUE"])).toBe(link("•••"));
+    expect(redactMcpModelText(link("${APPVALUE}"), ["APPVALUE"])).toBe(link("${•••}"));
+  });
 });
 
 describe("redactMcpRecord", () => {

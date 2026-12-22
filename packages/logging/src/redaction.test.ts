@@ -194,6 +194,22 @@ describe("redactText", () => {
     expect(redactPostText("Authorization: Bearer abcdef123456")).toBe("Authorization: [redacted]");
   });
 
+  it("keeps a shell variable in the password spot of a link in a post", () => {
+    for (const variable of ["$PASS", "${DB_PASSWORD}", "%DB_PASSWORD%"]) {
+      const command = `echo "DATABASE_URL=postgres://app:${variable}@db.example.com:5432/app" > .env`;
+      expect(redactPostText(command)).toBe(command);
+      expect(redactText(command)).not.toContain(variable);
+      expect(redactSecrets(`postgres://app:${variable}@db/app`)).toBe("postgres://app:[redacted]@db/app");
+    }
+  });
+
+  it("masks a link password in a post that is not wholly an upper-case variable", () => {
+    for (const password of ["pa$$word", "$ecretPassw0rd", "$pass", "$PASSx1", "x$PASS", "${PASS", "$PASS}", "$1PASS"]) {
+      expect(redactPostText(`postgres://app:${password}@db/app`)).toBe("postgres://app:[redacted]@db/app");
+    }
+    expect(redactPostText("postgres://app:$AKIAIOSFODNN7EXAMPLE@db/app")).toBe("postgres://app:$[redacted]@db/app");
+  });
+
   it("redacts secrets inside a payload that arrives as one string", () => {
     expect(redactText('{"apiKey":"pk_live_9f2b3c4d5e"}')).not.toContain("pk_live_9f2b3c4d5e");
     expect(redactText('{"machineToken":"mt_abc123def456"}')).not.toContain("mt_abc123def456");
@@ -503,6 +519,19 @@ describe("registerSecretValue", () => {
     expect(redactPostText("https://hooks.slack.com/services/mt4f9a2c7e1b3d5f60/B000/XXXXXXXX")).toBe(
       "https://hooks.slack.com/services/[redacted]",
     );
+  });
+
+  it("masks a saved value that looks like a shell variable in the password spot of a link", () => {
+    registerSecretValue("$SAVED_LINK_VALUE");
+    registerSecretValue("SAVEDUPPERVALUE");
+
+    for (const redactLine of [redactPostText, redactText, redactSecrets]) {
+      for (const password of ["$SAVED_LINK_VALUE", "$SAVEDUPPERVALUE", "${SAVEDUPPERVALUE}", "%SAVEDUPPERVALUE%"]) {
+        const masked = redactLine(`postgres://app:${password}@db.example.com/app`);
+        expect(masked).toContain("[redacted]");
+        expect(masked).not.toContain("SAVED");
+      }
+    }
   });
 
   it("keeps a value that cannot be URL-encoded masked, without throwing", () => {

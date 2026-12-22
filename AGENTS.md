@@ -50,6 +50,10 @@ and state which default you set aside. Do not argue by citing this file.
   values) only as whole tokens, not inside a word, an email address or a domain (`wholeTokenMask`).
   Logs, exports and the other send paths still mask them everywhere. Decided by the developer on
   2026-12-16.
+  Text that uses `redactPostText` keeps the password of a link when it is wholly an upper-case shell
+  variable (`$NAME`, `${NAME}` or `%NAME%`) and holds no saved secret. Logs, exports, diagnostics and
+  analytics still mask it. Decided by the automation under the maintainer's delegation of 2026-12-21
+  (#33153).
 - **Keep PolyForm Noncommercial 1.0.0.** Do not add incompatible dependencies or relicense files.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md#security-sensitive-changes) when a change touches the trust
