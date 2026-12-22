@@ -1120,7 +1120,37 @@ try {
           current: [requests.health, requests.vault, requests.location, adminActionIds],
           without: [null, null, null, null],
         });
-        return received;
+        const pageCards = async (declared: readonly string[]) => {
+          const frame = await web.call(
+            TEAM_API_ROUTES.agent.conversationPage(source.id),
+            teamCapabilityLists(TEAM_PROTOCOL_V10, [...declared]),
+          );
+          assert.ok("result" in frame, JSON.stringify(frame));
+          const body = record(record(frame.result, "result").body, "page");
+          assert.ok(Array.isArray(body.messages), "The page has no messages.");
+          return body.messages.map(
+            (message) => record(record(message, "message").uiBlock, "card").adminActionIds ?? null,
+          );
+        };
+        hostAgents.readConversationPageFor = () =>
+          Effect.succeed({
+            agentId: source.id,
+            threadId: "thread-task-cards",
+            activeTurnId: "turn-card",
+            revision: 1,
+            messages,
+            references: {},
+            pageInfo: { hasOlder: false, olderCursor: null },
+          });
+        const overWebRtc = {
+          current: await pageCards(capabilities),
+          without: await pageCards(capabilities.filter((capability) => !cardCapabilities.includes(capability))),
+        };
+        assert.deepEqual(overWebRtc, {
+          current: [null, null, null, adminActionIds],
+          without: [null, null, null, null],
+        });
+        return { ...received, overWebRtc };
       } finally {
         current.socket.close();
         without.socket.close();
