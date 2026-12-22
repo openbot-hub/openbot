@@ -2727,6 +2727,7 @@ export class TurnLifecycle {
           agentStepActivity(getString(params, "activity") ?? undefined),
           null,
           retry,
+          isRecord(params) && params.running === true,
         );
         return;
       }
@@ -5515,8 +5516,9 @@ export class TurnLifecycle {
     activity: AgentStepActivity | null = null,
     error: string | null = null,
     retry: TurnRetryWait | null = null,
+    writesCall = false,
   ): void {
-    const running = (this.#runningTurns.get(turnId)?.openTools.size ?? 0) > 0;
+    const running = writesCall || (this.#runningTurns.get(turnId)?.openTools.size ?? 0) > 0;
     this.#hooks.emit({
       type: "turn-progress",
       agentId,

@@ -57,7 +57,7 @@ const BACKGROUND_RESULT = HELD_BASH
   : { isAsync: true, status: "async_launched", agentId: "agent-held", description: "Long research" };
 const heldToolEvents: Array<{ method: string; turnId: string | null; status: string | null }> = [];
 const progressEvents: Array<{ detail: string; activity: string | null; running: boolean }> = [];
-const WRITE_PROGRESS = { detail: sourceText("status.agent.changesMaking"), activity: "editing", running: false };
+const WRITE_PROGRESS = { detail: sourceText("status.agent.changesMaking"), activity: "editing", running: true };
 const KEY_CARD_TITLE = "Key for the steer check";
 const HELD_HOST_TOOL = HELD_TAKEOVER ? "tool_call" : HELD_API_KEY ? "request_api_key" : "list_agents";
 const HELD_HOST_ARGUMENTS = HELD_TAKEOVER

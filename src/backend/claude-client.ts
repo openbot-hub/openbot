@@ -3328,7 +3328,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (activity !== "editing" || !detail) return;
     this.emit("notification", {
       method: "openbot/turn-progress",
-      params: { threadId: runtime.id, turnId: turn.id, detail, activity },
+      params: { threadId: runtime.id, turnId: turn.id, detail, activity, running: true },
     });
   }
 
