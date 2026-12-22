@@ -41,6 +41,12 @@ const CASES: Record<string, RefusalCase> = {
     detail: effects("unknown", false),
     expected: "turn-on-and-tab",
   },
+  macNoCloseButton: {
+    code: "browser_wrong_target_refused",
+    message: "the newly created Google Chrome tab has no exact Close button",
+    detail: effects("unknown", false),
+    expected: "turn-on-and-tab",
+  },
   macAddressField: {
     code: "browser_wrong_target_refused",
     message: "Google Chrome's exact address field did not retain the fixed setup URL",
