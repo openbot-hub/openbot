@@ -228,7 +228,7 @@ export function whatsappIntegrationState(
 }
 
 export function whatsappReconnecting(connections: readonly MessagingConnection[]): boolean {
-  return connections.some((connection) => connection.state === "reconnecting");
+  return connections.some((connection) => connection.state === "reconnecting" || connection.state === "connecting");
 }
 
 type DialogStart = "number" | "agent";

@@ -125,7 +125,10 @@ export function whatsappStatus(
 ): ConnectorStatus {
   if (whatsappAttentionCount(connections, agents) > 0) return "attention";
   if (connections.length === 0) return "idle";
-  return whatsappReconnectingIds(connections) ? "attention" : pausedOrConnected(connections);
+  const opening = connections.some(
+    (connection) => connection.state === "reconnecting" || connection.state === "connecting",
+  );
+  return opening ? "attention" : pausedOrConnected(connections);
 }
 
 export const WHATSAPP_RECONNECT_OFFER_MS = 30_000;
