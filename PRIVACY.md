@@ -163,8 +163,8 @@ address, session, route, or message content.
 The account service also records a return from Checkout without payment and later payment
 recovery. Verified paid invoices for servers, licenses and OpenBot credits produce a revenue event in USD, with the original amount,
 currency, and dated exchange rate. Refunds and disputes produce an event with the same USD amount,
-currency, and dated exchange rate. Daily totals contain recurring revenue, overdue recurring
-revenue, paid accounts, paid servers, scheduled cancellations, and license recurring revenue,
+currency, and dated exchange rate. Daily totals contain recurring revenue divided into plans
+that renew, scheduled cancellations, overdue payments and trials, paid accounts, paid servers, scheduled cancellations, and license recurring revenue,
 accounts and users. These totals have no account ID.
 The service stores payment facts and a delivery ledger in D1 to prevent duplicate revenue events.
 It does not send server identifiers or Checkout return tokens to OpenPanel. It sends Stripe
@@ -172,8 +172,8 @@ identifiers only in the payment history event: for each payment, failed payment,
 plan change, and once for each plan and license, this event has your account ID, the Stripe
 subscription ID, the Stripe invoice, refund or dispute ID, the plan or the number of license users,
 the billing period, the currency, the amount and its USD amount, the subscription status, the end of
-the paid period, whether the renewal is cancelled, and the reason that a payment failed or a plan
-ended. It has no email, name, card data or server ID.
+the paid period, whether the renewal is cancelled, the reason that a payment failed or a plan
+ended, and whether the plan ended before its first payment. It has no email, name, card data or server ID.
 An account deletion clears its profile reference and stops pending account event delivery.
 You can delete your account in Settings > Profile when it pays for no plan, license or hosted server
 and owns no server that has other members. The deletion happens 30 days later, and you can cancel it
