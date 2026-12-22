@@ -23,7 +23,7 @@ export function createHostedPlanMetrics(options: HostedPlanMetricsOptions) {
   function refresh(serverId: string): void {
     if (pending === serverId) return;
     pending = serverId;
-    options
+    void options
       .getDisk(serverId)
       .finally(() => {
         if (pending === serverId) pending = null;

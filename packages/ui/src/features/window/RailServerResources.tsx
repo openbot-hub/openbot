@@ -1,8 +1,8 @@
 import { type MachineMetric, type MachineMetrics, machineMetricPercent } from "@openbot/contracts/ipc";
-import { Button, buttonVariants, Gauge, Popover, SwitchField } from "@openbot/ui";
+import { buttonVariants, Gauge, Popover, SwitchField } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createSignal, For, onCleanup, Show } from "solid-js";
-import { MachineMetricDetail } from "../usage/UsageMachineMeter";
+import { MachineDiskButton, MachineMetricDetail } from "../usage/UsageMachineMeter";
 
 export interface RailServerResourcesData {
   title: string;
@@ -128,20 +128,13 @@ function RailServerResourcesGauge(props: {
               </div>
             )}
           </For>
-          <Button
-            variant="ghost"
-            type="button"
-            class="context-meter-action usage-machine-detail usage-machine-storage rail-server-disk"
-            data-tone={resourceTone(percent("disk"))}
+          <MachineDiskButton
+            class="rail-server-disk"
+            metrics={props.resources.metrics}
+            tone={resourceTone(percent("disk"))}
+            hostedPlan={props.resources.hostedPlan}
             onClick={openStorage}
-          >
-            <MachineMetricDetail
-              metrics={props.resources.metrics}
-              metric="disk"
-              hostedPlan={props.resources.hostedPlan}
-              inButton
-            />
-          </Button>
+          />
           <Show when={props.onAlwaysChange}>
             {(onAlwaysChange) => (
               <SwitchField
