@@ -1394,7 +1394,9 @@ export class AgentTasks implements TaskLanes {
       const added: ConversationMessage[] = [];
       const copiedFiles = new Set<string>();
       let alreadyShown = false;
-      for (const result of runResults(this.#conversation.ensureSnapshot(task.agentId, task.threadId).messages)) {
+      const run = runResults(this.#conversation.ensureSnapshot(task.agentId, task.threadId).messages);
+      let allShown = run.complete;
+      for (const result of run.results) {
         const visual = chatVisualReply(result);
         const id = resultCopyId(threadId, task.threadId, result);
         if (shown.has(id)) {
@@ -1411,7 +1413,10 @@ export class AgentTasks implements TaskLanes {
           if (digest !== null && copiedFiles.has(digest)) continue;
           if (digest !== null) copiedFiles.add(digest);
           const file = yield* this.#mailbox.resolveAttachment(attachment.id);
-          if (!file) continue;
+          if (!file) {
+            allShown = false;
+            continue;
+          }
           const copy = yield* this.#mailbox.stageGeneratedCopy({
             sourcePath: file.path,
             name: file.name,
@@ -1434,7 +1439,7 @@ export class AgentTasks implements TaskLanes {
           attachments: copies,
         });
       }
-      if (added.length === 0) return alreadyShown;
+      if (added.length === 0) return alreadyShown && allShown;
       const chat = this.#conversation.ensureSnapshot(task.agentId, threadId);
       chat.messages.push(...added);
       sortConversationMessages(chat.messages);
@@ -1450,7 +1455,7 @@ export class AgentTasks implements TaskLanes {
         throw error;
       }
       this.#conversation.publishConversation(chat);
-      return true;
+      return allShown;
     }).pipe(Effect.onError(() => this.#mailbox.discardStagedGeneratedAttachments(staged).pipe(Effect.ignore)));
   });
 
@@ -1464,9 +1469,8 @@ export class AgentTasks implements TaskLanes {
     const threadId = this.#hooks.agent(task.agentId)?.threadId;
     if (!threadId) return false;
     const chat = new Set(this.#conversation.ensureSnapshot(task.agentId, threadId).messages.map(({ id }) => id));
-    return runResults(this.#conversation.ensureSnapshot(task.agentId, task.threadId).messages).some((result) =>
-      chat.has(resultCopyId(threadId, task.threadId, result)),
-    );
+    const run = runResults(this.#conversation.ensureSnapshot(task.agentId, task.threadId).messages);
+    return run.complete && run.results.some((result) => chat.has(resultCopyId(threadId, task.threadId, result)));
   }
 
   #unfinishedTasks(agentId: string): number {
@@ -1559,7 +1563,7 @@ function resultCopyId(chatThreadId: string, taskThreadId: string, result: Conver
     : responseAttachmentMessageId(chatThreadId, taskThreadId, result.id);
 }
 
-function runResults(messages: readonly ConversationMessage[]): ConversationMessage[] {
+function runResults(messages: readonly ConversationMessage[]): { results: ConversationMessage[]; complete: boolean } {
   const run = messages.slice(
     messages.findLastIndex((message) => (message.author === "user" || message.author === "agent") && !message.steered) +
       1,
@@ -1569,20 +1573,23 @@ function runResults(messages: readonly ConversationMessage[]): ConversationMessa
   );
   const files = new Map<string, AttachmentSummary[]>();
   let room: number = TASK_RESULT_FILES;
+  let complete = true;
   for (const message of run.toReversed()) {
-    if (room === 0) break;
     if (message.author !== "assistant" || message.status !== "completed") continue;
     if (chatVisualReply(message) || chatBackdropPage(message)) continue;
-    const attachments = (message.attachments ?? []).slice(-room);
+    const all = message.attachments ?? [];
+    const attachments = room === 0 ? [] : all.slice(-room);
+    if (attachments.length < all.length) complete = false;
     if (attachments.length === 0) continue;
     files.set(message.id, attachments);
     room -= attachments.length;
   }
-  return run.flatMap((message) => {
+  const results = run.flatMap((message) => {
     if (pages.has(message)) return [message];
     const attachments = files.get(message.id);
     return attachments ? [{ ...message, attachments }] : [];
   });
+  return { results, complete };
 }
 
 function branchFiles(messages: readonly ConversationMessage[]): AttachmentSummary[] {
