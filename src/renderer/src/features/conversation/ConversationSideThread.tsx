@@ -320,8 +320,8 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             onCompactContext={current().thread.onCompactContext}
             waitsForAnswer={waitsForAnswer()}
             attention={answerCard()}
-            messageCard={(message, quote) =>
-              visualReplyCard(message, quote) ??
+            messageCard={(message, quote, keepDrawn) =>
+              visualReplyCard(message, quote, keepDrawn) ??
               mcpSignInCard(message) ??
               marketplaceCard(message) ??
               settingLinkCard(message) ??

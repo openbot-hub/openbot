@@ -376,8 +376,8 @@ export function ConversationThread() {
             onCompactContext={current().threads.onCompactContext}
             waitsForAnswer={props.prompt !== undefined || props.browserTakeover !== undefined}
             attention={attention()}
-            messageCard={(message, quote) =>
-              visualReplyCard(message, quote) ??
+            messageCard={(message, quote, keepDrawn) =>
+              visualReplyCard(message, quote, keepDrawn) ??
               mcpSignInCard(message) ??
               marketplaceCard(message) ??
               settingLinkCard(message) ??

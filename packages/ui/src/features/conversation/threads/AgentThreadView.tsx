@@ -278,7 +278,11 @@ export interface AgentThreadViewProps {
   olderMessages?: AgentThreadOlderMessages | undefined;
   newerMessages?: AgentThreadOlderMessages | undefined;
   messageCard?:
-    | ((message: AgentMessage, quote: (messageId: string, text: string) => void) => JSX.Element | undefined)
+    | ((
+        message: AgentMessage,
+        quote: (messageId: string, text: string) => void,
+        keepDrawn: (messageId: string) => void,
+      ) => JSX.Element | undefined)
     | undefined;
   stepsAbove?: ((messageId: string) => AgentStep[] | undefined) | undefined;
   factsAbove?: ((messageId: string) => AgentStepsFacts | undefined) | undefined;
@@ -466,6 +470,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const list = messageList;
     if (!element || !list) return fades.stop;
     let lastTop = element.scrollTop;
+    let lastDistance = element.scrollHeight - element.scrollTop - element.clientHeight;
     let readerUpAt = Number.NEGATIVE_INFINITY;
     let userActionAt = Number.NEGATIVE_INFINITY;
     let readerDragging = false;
@@ -520,10 +525,12 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     };
     const onScroll = () => {
       const { scrollTop } = element;
-      if (element.scrollHeight - scrollTop - element.clientHeight < STICK_DISTANCE) atEnd = true;
-      else if (scrollTop < lastTop && readerMovesUp()) atEnd = false;
+      const distance = element.scrollHeight - scrollTop - element.clientHeight;
+      if (distance < STICK_DISTANCE) atEnd = true;
+      else if ((scrollTop < lastTop || distance > lastDistance) && readerMovesUp()) atEnd = false;
       else if (scrollTop < lastTop && atEnd) element.scrollTop = element.scrollHeight;
       lastTop = scrollTop;
+      lastDistance = distance;
       rememberPlace(element);
       loadOlderNearTop(element);
     };
@@ -809,7 +816,17 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const shownRow = (message: AgentMessage) =>
     shownInThread(message) || (message.kind === "thinking" && props.stepsAbove?.(message.id) !== undefined);
   const shownRows = createMemo(() => groupRoutineCards(props.messages.filter(shownRow)));
-  const shownIndexById = createMemo(() => new Map(shownRows().map((message, index) => [message.id, index])));
+  const shownIndexById = createMemo(() => {
+    const indexes = new Map<string, number>();
+    for (const [index, message] of shownRows().entries()) indexes.set(message.id, index);
+    for (const [index, message] of shownRows().entries())
+      for (const id of groupedMessageIds(message)?.split(" ") ?? []) if (!indexes.has(id)) indexes.set(id, index);
+    return indexes;
+  });
+  const [drawnKeepIds, setDrawnKeepIds] = createSignal<ReadonlySet<string>>(new Set());
+  const keepDrawn = (messageId: string) => {
+    if (!untrack(drawnKeepIds).has(messageId)) setDrawnKeepIds((ids) => new Set(ids).add(messageId));
+  };
   const shownById = createMemo(() => new Map(shownRows().map((message) => [message.id, message])));
   const searchedRow = (message: AgentMessage) =>
     props.showFullMessage?.(message) === true ||
@@ -817,9 +834,14 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     (message.attachments?.length ?? 0) > 0 ||
     Boolean(agentMessageMarker(message)) ||
     Boolean(changeMarker(message));
-  const searchedRows = createMemo(() =>
-    props.searchOpen ? shownRows().flatMap((message, index) => (searchedRow(message) ? [index] : [])) : [],
-  );
+  const searchedRows = createMemo(() => {
+    const searched = props.searchOpen
+      ? shownRows().flatMap((message, index) => (searchedRow(message) ? [index] : []))
+      : [];
+    const indexes = shownIndexById();
+    const kept = [...drawnKeepIds()].flatMap((id) => indexes.get(id) ?? []);
+    return [...new Set([...searched, ...kept])].sort((left, right) => left - right);
+  });
   const messageVirtualizer = createChatVirtualizer<HTMLElement, HTMLDivElement>({
     count: () => shownRows().length,
     getScrollElement: () => scroller ?? null,
@@ -861,9 +883,15 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       if (!focus || focus.nonce === focusedNonce) return;
       if (showMessage(focus.messageId)) {
         focusedNonce = focus.nonce;
+        placeToRestore = undefined;
+        stopPlaceWait();
         return;
       }
-      if (focus.nonce !== scrolledNonce && scrollToUndrawnMessage(focus.messageId)) scrolledNonce = focus.nonce;
+      if (focus.nonce !== scrolledNonce && scrollToUndrawnMessage(focus.messageId)) {
+        scrolledNonce = focus.nonce;
+        placeToRestore = undefined;
+        stopPlaceWait();
+      }
     },
   );
   const holdsSenderRun = (message: AgentMessage) =>
@@ -1023,6 +1051,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           if (props.task && !runDock.article(cardId) && (await props.loadThreadMessage?.(props.task.id, cardId))) {
             await new Promise<void>((ready) => requestAnimationFrame(() => ready()));
           }
+          if (!runDock.article(cardId) && scrollToUndrawnMessage(cardId)) {
+            for (let frame = 0; frame < PLACE_WAIT_FRAMES && !runDock.article(cardId); frame += 1)
+              await new Promise<void>((ready) => requestAnimationFrame(() => ready()));
+          }
           return runDock.article(cardId) ?? undefined;
         }}
       />
@@ -1090,7 +1122,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             {(message) => {
               const index = () => shownIndexById().get(message().id) ?? -1;
               const virtualRow = () => virtualRowsById().get(message().id);
-              const card = createMemo(() => props.messageCard?.(message(), quoteSelection));
+              const card = createMemo(() => props.messageCard?.(message(), quoteSelection, keepDrawn));
               const subagentGroup = () =>
                 props.subagents && message().kind === "subagents" ? message().subagents : undefined;
               const actionsBeside = () =>
