@@ -391,13 +391,17 @@ keeps the stop in effect. Another thread of the same agent that ends does not en
 agent runs no turn, a stop does nothing, so a late menu click cannot refuse the next turn. When the
 stop ends, the agent's next call goes to the driver as before.
 
-A stop sends nothing to the driver, so the agent's driver sessions stay as they are until the agent
-ends them or the driver does. The driver reads its `session_end` method as "this proxy has closed":
-it ends every session of that connection and then refuses each session label from it, also in
-`start_session`. Only the unnamed session can start again. An agent that used a label then got
+A stop does not end the agent's driver sessions: they stay as they are until the agent ends them or
+the driver does. When the agent started a recording (`start_recording`) and did not stop it, the
+stop sends `stop_recording` on a separate connection, so a screen recording does not continue after
+the user stopped the agent. `stop_recording` stops the active recording whoever started it, so the
+tap sends it only for an agent whose own `start_recording` call it saw. The driver reads its
+`session_end` method as "this proxy has closed": it ends every session of that connection and then
+refuses each session label from it, also in `start_session`. Only the unnamed session can start
+again. An agent that used a label then got
 "session 'read' has ended" at each call after the stop, and the advice in that refusal failed too
-(#25276). `scripts/computer-use-stop-e2e.ts` drives one agent with a session label and checks that
-it works again after the stop.
+(#25276). `scripts/computer-use-stop-e2e.ts` drives one agent with a session label and a recording,
+and checks that the stop ends the recording and that the label works again after the stop.
 
 When the user turns off Computer Use in the agent's settings, `AgentService` sends the same stop
 (`stopComputerUse`), so a running turn loses Computer Use at once. The next turn starts without

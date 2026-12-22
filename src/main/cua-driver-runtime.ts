@@ -248,7 +248,7 @@ export class CuaDriverRuntime {
   }
 
   stopAgentComputerUse(agentId: string): Effect.Effect<void> {
-    return Effect.sync(() => this.#tap.stopAgent(agentId));
+    return this.#tap.stopAgent(agentId);
   }
 
   agentTurnStarted(agentId: string, threadId: string): void {

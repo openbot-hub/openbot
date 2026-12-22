@@ -34,6 +34,8 @@ const MAX_SCREENSHOT_WINDOWS = 32;
 
 const COMPUTER_USE_SESSION_IDLE_MS = 60_000;
 
+const RECORDING_STOP_TIMEOUT_MS = 2_000;
+
 const TYPING_WAIT_MAX_MS = 30_000;
 
 const MAX_ELEMENT_SNAPSHOTS = 64;
@@ -86,6 +88,7 @@ interface AgentTap {
   pointer: ObservedPointer | null;
   lastCallAt: number | null;
   stoppedThreadIds: Set<string>;
+  recording: { sessionId: string | null } | null;
 }
 
 interface TypingWaiter {
@@ -613,6 +616,33 @@ function stoppedAnswer(): Buffer {
   );
 }
 
+function stopDriverRecording(upstream: string, sessionId: string | null): Effect.Effect<void, CuaDriverFailure> {
+  const owner = sessionId === null ? {} : { session_id: sessionId };
+  return Effect.callback<void, CuaDriverFailure>((resume) => {
+    const socket = connect(upstream);
+    const finish = () => {
+      socket.destroy();
+      resume(Effect.void);
+    };
+    socket.once("error", (cause) => {
+      socket.destroy();
+      resume(Effect.fail(new CuaDriverFailure({ cause })));
+    });
+    socket.once("data", finish);
+    socket.once("close", finish);
+    socket.write(`${JSON.stringify({ method: "call", name: "stop_recording", args: {}, ...owner })}\n`);
+    return Effect.sync(() => socket.destroy());
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: RECORDING_STOP_TIMEOUT_MS,
+      orElse: () =>
+        Effect.fail(
+          new CuaDriverFailure({ cause: new Error("The Computer Use driver did not stop a recording in time.") }),
+        ),
+    }),
+  );
+}
+
 export class CuaDriverActionTap {
   #server: Server | null = null;
   #sockets = new Set<Socket>();
@@ -714,7 +744,7 @@ export class CuaDriverActionTap {
     return sessions.sort((left, right) => right.lastCallAt - left.lastCallAt);
   }
 
-  stopAgent(agentId: string): void {
+  stopAgent = Effect.fn("CuaDriverActionTap.stopAgent")(function* (this: CuaDriverActionTap, agentId: string) {
     const stopped = this.#stoppedThreads.get(agentId);
     const runningThreadIds = this.#runningThreadIds.get(agentId);
     if (!stopped || !runningThreadIds || runningThreadIds.size === 0) return;
@@ -727,7 +757,20 @@ export class CuaDriverActionTap {
     }
     this.#forgetActivity(agent);
     this.#announceSessions();
-  }
+    const { recording } = agent;
+    agent.recording = null;
+    const upstream = this.#upstream;
+    if (!recording || !upstream) return;
+    yield* stopDriverRecording(upstream, recording.sessionId).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          this.#logger.info("Computer Use driver did not stop a stopped agent's recording", {
+            error: toLogValue(failure.cause),
+          }),
+        ),
+      ),
+    );
+  });
 
   turnStarted(agentId: string, threadId: string): void {
     const running = this.#runningThreadIds.get(agentId) ?? new Set<string>();
@@ -853,6 +896,7 @@ export class CuaDriverActionTap {
       pointer: null,
       lastCallAt: null,
       stoppedThreadIds,
+      recording: null,
     };
     server.on("error", (error) =>
       this.#logger.warn("Computer Use tap did not listen for an agent", { error: toLogValue(error) }),
@@ -959,6 +1003,8 @@ export class CuaDriverActionTap {
         ? (answer: DynamicRecord) => this.#keepSnapshot(sessionId, readScope, answer)
         : undefined;
       answers.expect(list ? "list" : tool === null ? null : { tool, at, input: request.input, settle, onAnswer });
+      if (agent && tool === "start_recording") agent.recording = { sessionId };
+      if (agent && tool === "stop_recording") agent.recording = null;
       if (action) this.#action = action;
       if (pointer) this.#pointer = pointer === "unplaced" ? null : pointer;
       if (element) this.#placeOnElement(agent, element);

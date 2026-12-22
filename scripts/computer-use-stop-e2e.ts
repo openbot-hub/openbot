@@ -125,6 +125,12 @@ const TRAY_LABELS = {
   stop: (name: string) => `Stop ${name}`,
 };
 
+function recordingOn(answer: unknown): boolean | null {
+  if (!isDynamicRecord(answer) || answer.ok !== true || !isDynamicRecord(answer.result)) return null;
+  const state = answer.result.structuredContent;
+  return isDynamicRecord(state) && typeof state.enabled === "boolean" ? state.enabled : null;
+}
+
 function activeDriverSessions(payload: unknown): number {
   if (!isDynamicRecord(payload) || !Array.isArray(payload.sessions)) return 0;
   return payload.sessions.filter(
@@ -235,6 +241,13 @@ async function main(): Promise<void> {
 
     runtime.agentTurnStarted(agentA.id, MAIN_THREAD);
     runtime.agentTurnStarted(agentA.id, TASK_THREAD);
+    const recordingState = async () => recordingOn(await Effect.runPromise(reads.call("get_recording_state", {})));
+    const startedRecording = await agentA.client.callTool({
+      name: "start_recording",
+      arguments: { output_dir: join(directory, "recording"), include_accessibility_tree: false },
+    });
+    if (startedRecording.isError === true) throw new Error("Agent A did not start a recording.");
+    const recordingBeforeStop = await recordingState();
     const stopItem = computerUseTrayItems(traySessions(), TRAY_LABELS, (agentId) =>
       Effect.runFork(runtime.stopAgentComputerUse(agentId)),
     ).find((item) => item.type !== "separator" && item.agentId === agentA.id && item.click !== undefined);
@@ -245,6 +258,10 @@ async function main(): Promise<void> {
     const refused = await until(
       () => probes(agentA).find((call) => call.start >= clickedAt && !call.ok),
       "Agent A gets a refusal",
+    );
+    const recordingAfterStop = await until(
+      async () => ((await recordingState()) === false ? "stopped" : null),
+      "the stop ends Agent A's recording",
     );
     const trayAfterStop = trayLabels();
     await pause(WATCH_AFTER_STOP_MS);
@@ -295,6 +312,8 @@ async function main(): Promise<void> {
         otherAgentFailedCallsAfterStop: afterStop(agentB).filter((call) => !call.ok).length,
         sessionChangeEvents: sessionChanges,
         stoppedAgentSessionLabel: AGENT_A_SESSION,
+        recordingBeforeStop,
+        recordingAfterStop,
         resumesWhenTheStoppedTurnEnds: Boolean(resumed),
       },
       concurrentTurn: {
