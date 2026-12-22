@@ -552,6 +552,7 @@ interface ThreadRuntime {
   mcpRecovery: ClaudeMcpRecovery | null;
   sideloadFlags: boolean;
   skillsLeftOut: boolean;
+  starting: Deferred.Deferred<void> | null;
 }
 
 interface ClaudeMcpRecovery {
@@ -2358,6 +2359,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       sideloadFlags:
         !sideloadFlagsRefused && (skillPlugins.length > 0 || Object.keys(handoff?.servers ?? {}).length > 0),
       skillsLeftOut: sideloadFlagsRefused && skillPlugins.length > 0,
+      starting: null,
     };
     runtime.consume = yield* Effect.forkIn(this.#consume(runtime), this.#scope, { startImmediately: true });
     const initialization = mcpConfigFile ? claudeQuery.initializationResult?.() : undefined;
@@ -2366,23 +2368,28 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         providerCall(() => initialization).pipe(Effect.ignore, Effect.andThen(removeClaudeQueryFile(mcpConfigFile))),
         this.#scope,
       );
-    if (runtime.sideloadFlags) {
-      const startFailure = yield* this.#startFailure(runtime);
-      if (startFailure !== null) {
-        yield* this.#closeRuntime(runtime);
-        if (!CLAUDE_SIDELOAD_FLAGS_REFUSED.test(String(startFailure)))
-          return yield* providerFailure(startFailure instanceof Error ? startFailure : new Error(String(startFailure)));
+    if (runtime.sideloadFlags) runtime.starting = Deferred.makeUnsafe<void>();
+    this.#threads.add(runtime);
+    if (config.persistSession) this.#takenPrompts.set(threadId, runtime.promptIds);
+    yield* Effect.forkIn(this.#watchStall(runtime), this.#scope);
+    const starting = runtime.starting;
+    if (starting) {
+      const refused = yield* this.#refusedAtStart(runtime);
+      if (refused) this.#threads.detach(runtime);
+      runtime.starting = null;
+      if (!refused) yield* Deferred.succeed(starting, undefined);
+      else {
         this.#sideloadFlagsRefused = true;
         queryLogger.warn(
           "The managed settings of Claude refuse its MCP and plugin flags, so its query starts without them.",
           { threadId },
         );
-        return yield* this.#startThread(threadId, config, resume, drop);
+        yield* this.#closeRuntime(runtime);
+        return yield* this.#startThread(threadId, config, resume, drop).pipe(
+          Effect.ensuring(Deferred.succeed(starting, undefined)),
+        );
       }
     }
-    this.#threads.add(runtime);
-    if (config.persistSession) this.#takenPrompts.set(threadId, runtime.promptIds);
-    yield* Effect.forkIn(this.#watchStall(runtime), this.#scope);
     if (sideloadFlagsRefused && claudeServers && Object.keys(claudeServers).length > 0)
       yield* this.#addMcpServersAfterStart(
         runtime,
@@ -2423,12 +2430,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       });
   });
 
-  readonly #startFailure = Effect.fnUntraced(function* (this: ClaudeAgentClient, runtime: ThreadRuntime) {
+  readonly #refusedAtStart = Effect.fnUntraced(function* (this: ClaudeAgentClient, runtime: ThreadRuntime) {
     const query = runtime.query;
-    return yield* providerCall(() => query.initializationResult?.() ?? Promise.resolve()).pipe(
+    const failure = yield* providerCall(() => query.initializationResult?.() ?? Promise.resolve()).pipe(
       Effect.timeoutOption(CLAUDE_MCP_START_WAIT_MS),
       Effect.as<unknown>(null),
-      Effect.catch((failure) => Effect.succeed(runtime.stderr.addTo(failure.cause))),
+      Effect.catch((error) => Effect.succeed(runtime.stderr.addTo(error.cause))),
+    );
+    return (
+      failure !== null &&
+      CLAUDE_SIDELOAD_FLAGS_REFUSED.test(String(failure)) &&
+      this.#running &&
+      this.#threads.get(runtime.id) === runtime
     );
   });
 
@@ -2596,6 +2609,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#lostWork.delete(threadId);
     yield* this.#threads.wake(threadId).pipe(toProviderClientOperationError);
     const runtime = yield* providerSync(() => this.#requireThread(threadId));
+    if (runtime.starting) {
+      yield* Deferred.await(runtime.starting);
+      return yield* this.#openTurn(threadId, params);
+    }
     if (runtime.activeTurn) return yield* providerFailure(this.#turnActiveError(runtime.activeTurn));
     runtime.contextRequest += 1;
     const writeAreas = readWriteAreas(params);
@@ -3288,7 +3305,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       }
     } catch (caught) {
       if (!this.#running || this.#threads.get(runtime.id) !== runtime || runtime.verifyingDrop) return;
-      yield* this.#endFailedQuery(runtime, runtime.stderr.addTo(caught));
+      const failure = runtime.stderr.addTo(caught);
+      if (runtime.starting && CLAUDE_SIDELOAD_FLAGS_REFUSED.test(String(failure))) return;
+      yield* this.#endFailedQuery(runtime, failure);
     }
   });
 
