@@ -43,9 +43,7 @@
   {
     "version": "0.94.1",
     "date": "2026-12-22",
-    "notices": [
-      "Yeni sunucu özelliklerini ve düzeltmelerini kullanmak için katıldığınız sunucuyu 0.94.1 sürümüne güncelleyin."
-    ],
+    "notices": [],
     "groups": [
       {
         "type": "added",

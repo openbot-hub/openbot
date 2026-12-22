@@ -43,9 +43,7 @@
   {
     "version": "0.94.1",
     "date": "2026-12-22",
-    "notices": [
-      "Aktualisiere deinen verbundenen Server auf 0.94.1, um die neuen Serverfunktionen und Korrekturen zu nutzen."
-    ],
+    "notices": [],
     "groups": [
       {
         "type": "added",

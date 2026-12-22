@@ -484,8 +484,8 @@ All notable changes to OpenBot will be documented here. The project follows
 - After you rename an agent, the sidebar previews ("Assigned to …" and `@` mentions), the card of a stopped task, the "In this chat" list and the waiting-reply previews show the new name. Before, they kept the old name until a new message came. On a joined server, the server must also be on this version for the sidebar previews.
 - Show your first message in a new chat thread as soon as you send it. Before, it showed only after
   the agent's provider started, which can take some seconds on Windows. If the provider cannot start,
-  the message now stays in the thread with the error.
-- For an agent on a joined server, the server must also be on this version.
+  the message now stays in the thread with the error. For an agent on a joined server, the server
+  must also be on this version.
 - On a joined server, a member now sees an owner-only button on an agent card, such as Approve on a
   risky action, turned off, with the note "Only the server owner or an admin can choose this action."
   Before, the button looked ready, but each press failed. The other buttons still work, and members

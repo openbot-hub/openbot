@@ -43,7 +43,7 @@
   {
     "version": "0.94.1",
     "date": "2026-12-22",
-    "notices": ["Zaktualizuj dołączony serwer do wersji 0.94.1, aby korzystać z nowych funkcji serwera i poprawek."],
+    "notices": [],
     "groups": [
       {
         "type": "added",

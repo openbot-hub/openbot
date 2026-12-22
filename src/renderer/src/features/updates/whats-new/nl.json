@@ -43,7 +43,7 @@
   {
     "version": "0.94.1",
     "date": "2026-12-22",
-    "notices": ["Werk je aangesloten server bij naar 0.94.1 om de nieuwe serverfuncties en oplossingen te gebruiken."],
+    "notices": [],
     "groups": [
       {
         "type": "added",

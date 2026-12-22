@@ -43,7 +43,7 @@
   {
     "version": "0.94.1",
     "date": "2026-12-22",
-    "notices": ["Perbarui server yang Anda ikuti ke versi 0.94.1 untuk menggunakan fitur dan perbaikan server baru."],
+    "notices": [],
     "groups": [
       {
         "type": "added",

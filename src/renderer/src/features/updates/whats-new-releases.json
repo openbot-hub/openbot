@@ -43,7 +43,7 @@
   {
     "version": "0.94.1",
     "date": "2026-12-22",
-    "notices": ["Update your joined server to 0.94.1 to use the new server features and fixes."],
+    "notices": [],
     "groups": [
       {
         "type": "added",

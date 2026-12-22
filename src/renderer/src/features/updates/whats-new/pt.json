@@ -43,9 +43,7 @@
   {
     "version": "0.94.1",
     "date": "2026-12-22",
-    "notices": [
-      "Atualize o servidor em que você entrou para a versão 0.94.1 para usar os novos recursos e correções do servidor."
-    ],
+    "notices": [],
     "groups": [
       {
         "type": "added",
