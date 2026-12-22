@@ -519,6 +519,7 @@ export function ImageLightbox(props: {
     }
     if (zoomed() || closing() || images().length < 2) return;
     if (images().length === 2) setDirection(Math.sign(distance));
+    if (images().length === 4) setDirection(-Math.sign(distance));
     if (!motion) return;
     slide?.cancel();
     const count = images().length;
