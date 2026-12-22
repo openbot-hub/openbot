@@ -466,7 +466,7 @@ async function sendAndWait(
   text: string,
   taskId?: string,
 ): Promise<void> {
-  const receipt = await runCauseEffect(agents.sendMessage({ agentId, text, taskId }));
+  const receipt = await runCauseEffect(agents.sendMessage({ agentId, text, ...(taskId ? { taskId } : {}) }));
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId, `${text}: no delivery`);
   const status = await waitFor(`${text} to end`, () => {
