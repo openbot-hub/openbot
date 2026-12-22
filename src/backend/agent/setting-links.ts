@@ -562,7 +562,7 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     section: GENERAL_SECTION,
     place: `${SERVER_LIST} > Remove server, or ${SERVER_SETTINGS} > General > Remove server. ${PHONE_SERVERS} > Remove server.`,
     about:
-      "Only the owner. Removes the server from the account for all members and ends remote access, for example the server of an old computer that is not used now. It works also when that computer is off. Files and chats on that computer stay. It does not show for a hosted server or for the server on this computer.",
+      "Only the owner. Removes the server from the account for all members and ends remote access, for example the server of an old computer that is not used now. It works also when that computer is off. Files and chats on that computer stay. To use it again: turn on Publish this server on that computer, or, when it has no OpenBot window, run `openbot mobile-connect` there. Other members need a new invitation. It does not show for a hosted server or for the server on this computer.",
     words: "delete forget rid replace unregister old previous",
   },
   {

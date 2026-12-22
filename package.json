@@ -2,7 +2,7 @@
   "name": "openbot",
   "productName": "OpenBot",
   "desktopName": "openbot.desktop",
-  "version": "0.94.0",
+  "version": "0.94.1",
   "description": "A local-first multi-agent desktop workspace for Codex, Claude, and Grok.",
   "author": {
     "name": "Norbert Bodziony",
@@ -816,6 +816,7 @@
     "check:assets": "bun scripts/check-image-assets.ts",
     "check:doc-links": "bun scripts/check-doc-links.ts",
     "check:ci-shards": "bun scripts/check-ci-shards.ts",
+    "check:ci-lanes": "bun scripts/check-ci-lanes.ts",
     "check:app-minimum-version": "bun scripts/check-app-minimum-version.ts",
     "check:agent-context": "bun scripts/agent-context-budget.ts",
     "check:migrations": "bun scripts/check-frozen-migrations.ts",
@@ -980,7 +981,8 @@
     "expo-router@58.0.35": "patches/expo-router@58.0.35.patch",
     "expo-speech-recognition@58.2.0": "patches/expo-speech-recognition@58.2.0.patch",
     "expo-network@58.0.6": "patches/expo-network@58.0.6.patch",
-    "expo-sharing@58.0.24": "patches/expo-sharing@58.0.24.patch"
+    "expo-sharing@58.0.24": "patches/expo-sharing@58.0.24.patch",
+    "@legendapp/list@3.9.4": "patches/@legendapp%2Flist@3.9.4.patch"
   },
   "trustedDependencies": [
     "electron-winstaller",

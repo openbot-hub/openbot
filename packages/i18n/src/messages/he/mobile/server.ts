@@ -398,7 +398,7 @@ export const messages = {
   "mobile.server.settings.leave": "עזיבת השרת",
   "mobile.server.settings.removeTitle": "להסיר את {name}?",
   "mobile.server.settings.removeBody":
-    "הפעולה מסירה את השרת משירות החשבונות עבור כל החברים. הקבצים והצ'אטים במחשב שלו נשמרים. כדי להשתמש בו שוב, יש לרשום אותו מאותו מחשב.",
+    "הפעולה מסירה את השרת מהחשבון שלך בכל המכשירים שלך ועבור כל החברים. הקבצים והצ'אטים במחשב שלו נשמרים. כדי להשתמש בו שוב, יש להפעיל את פרסום השרת הזה בהגדרות השרת > חברים באפליקציית OpenBot באותו מחשב. אם באותו מחשב אין חלון של OpenBot, יש להריץ בו openbot mobile-connect. חברים אחרים יצטרכו הזמנה חדשה.",
   "mobile.server.settings.remove": "הסרת השרת",
   "mobile.server.settings.hide": "הסתרת השרת",
   "mobile.server.settings.show": "הצגת השרת",
