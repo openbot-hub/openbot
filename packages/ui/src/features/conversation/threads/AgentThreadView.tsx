@@ -66,6 +66,11 @@ import {
   groupedMessageIds,
   groupRoutineCards,
 } from "@openbot/ui/features/conversation/chat-grouping";
+import {
+  CHAT_ROOM_RELEASE_DELAY_MS,
+  type ChatLengthHold,
+  createChatLengthHold,
+} from "@openbot/ui/features/conversation/chat-length-hold";
 import type { ImageCopies } from "@openbot/ui/features/conversation/ImageLightbox";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import {
@@ -341,6 +346,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const otherThreads = createMemo(() => props.threads?.filter((thread) => thread.id !== props.task?.id));
   let scroller: HTMLElement | undefined;
   let messageList: HTMLDivElement | undefined;
+  let lengthHold: ChatLengthHold | undefined;
+  let turnRuns = false;
   const savedPlace = (taskId: string | undefined) => (taskId ? props.readingPlaces?.read(taskId) : undefined);
   let placeToRestore: ThreadReadingPlace | undefined = untrack(() => savedPlace(props.task?.id));
   let atEnd = placeToRestore === undefined;
@@ -466,6 +473,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     ({ taskId, place }) => {
       if (taskId === shownTaskId) return;
       shownTaskId = taskId;
+      lengthHold?.reset();
       placeToRestore = place;
       atEnd = place === undefined;
       olderAnchor = undefined;
@@ -532,16 +540,23 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const endDrag = () => {
       readerDragging = false;
     };
+    const threadHold = createChatLengthHold(element, list);
+    lengthHold = threadHold;
+    const onClick = () => {
+      threadHold.noteReaderAction();
+    };
     const onScroll = () => {
       const { scrollTop } = element;
       if (element.scrollHeight - scrollTop - element.clientHeight < STICK_DISTANCE) atEnd = true;
       else if (scrollTop < lastTop && readerMovesUp()) atEnd = false;
       else if (scrollTop < lastTop && atEnd) element.scrollTop = element.scrollHeight;
+      threadHold.noteScroll(atEnd);
       lastTop = scrollTop;
       rememberPlace(element);
       loadOlderNearTop(element);
     };
     const follow = new ResizeObserver(() => {
+      threadHold.keep(turnRuns && atEnd && !placeToRestore);
       const anchor = olderAnchor;
       if (anchor && untrack(() => props.messages[0]?.id) !== anchor.firstId) {
         olderAnchor = undefined;
@@ -561,6 +576,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     element.addEventListener("touchend", onTouchEnd);
     element.addEventListener("touchcancel", onTouchEnd);
     element.addEventListener("focusin", onFocusIn);
+    element.addEventListener("click", onClick, true);
     window.addEventListener("pointerdown", onUserPointerDown, true);
     window.addEventListener("keydown", onUserKeyDown, true);
     window.addEventListener("pointermove", onPointerMove, true);
@@ -575,6 +591,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       element.removeEventListener("touchend", onTouchEnd);
       element.removeEventListener("touchcancel", onTouchEnd);
       element.removeEventListener("focusin", onFocusIn);
+      element.removeEventListener("click", onClick, true);
       window.removeEventListener("pointerdown", onUserPointerDown, true);
       window.removeEventListener("keydown", onUserKeyDown, true);
       window.removeEventListener("pointermove", onPointerMove, true);
@@ -914,6 +931,20 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   };
   const running = () =>
     props.task?.state === "running" && !props.approval && !props.waitsForAnswer ? props.task : undefined;
+  createEffect(
+    () => props.task?.state === "running",
+    (runs) => {
+      if (runs) {
+        turnRuns = true;
+        return;
+      }
+      const timer = window.setTimeout(() => {
+        turnRuns = false;
+        lengthHold?.release();
+      }, CHAT_ROOM_RELEASE_DELAY_MS);
+      return () => window.clearTimeout(timer);
+    },
+  );
   const queued = () => (props.task && props.task.queuedMessages.length > 0 ? props.task : undefined);
   const backgroundWorkSince = () => (props.task?.state === "running" ? undefined : props.backgroundWorkSince);
   const hold = () => (props.task ? agentThreadHoldText(props.task, props.limit, t) : null);
