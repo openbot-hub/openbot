@@ -81,6 +81,7 @@ export const messages = {
     "النموذج «{model}» لا يدعم مستوى الاستدلال «{effort}». المستويات المدعومة: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "النموذج «{model}» ليس له إعداد لمستوى الاستدلال، لذلك لا يمكنك تغيير مستواه.",
+  "error.agent.providerNotConnected": "{provider} غير متصل. اربطه في إعدادات الخادم ← المزوّدون.",
   "error.agent.noStartingModelInSettings":
     "لا يتوفر نموذج لدى {provider}، ولا لدى أي مزوّد آخر مسجّل الدخول. سجّل الدخول إلى مزوّد، أو غيّر المزوّد الافتراضي في إعدادات الخادم ← المزوّدون.",
   "error.agent.noStartingModel":
@@ -232,6 +233,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "فشل التقاط الشاشة. أعد المحاولة.",
   "error.agent.screenCaptureDenied":
     "لم يسمح سطح المكتب لـ OpenBot بالتقاط لقطة شاشة. اسمح بلقطات الشاشة لـ OpenBot في إعدادات الخصوصية لسطح المكتب، ثم أعد المحاولة.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "لا يستطيع OpenBot معرفة الشاشة التي التقطها النظام. أرفق لقطة شاشة بالدردشة بدلًا من ذلك.",
   "error.agent.terminalNoAgent": "مجلد هذا الوكيل ليس على هذا الكمبيوتر.",
   "error.agent.terminalFailed": "تعذّر تشغيل الطرفية.",
   "error.agent.retryUnavailable": "لا يمكن إعادة هذه الجولة الآن.",

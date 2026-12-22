@@ -184,6 +184,7 @@ export const messages = {
   "error.provider.codeLoginNotWaiting": "没有正在等待验证码的登录。请重新开始登录。",
   "error.provider.codeLoginBadCode": "请粘贴登录页面显示的验证码。",
   "error.provider.codeLoginRefused": "该服务商不接受此验证码。请重新开始登录。",
+  "error.provider.codeLoginNotFinished": "登录未完成。请重新开始登录。",
   "error.provider.codeLoginUnsupported": "该服务器无法通过粘贴的验证码登录。请在服务器电脑上用它的浏览器登录。",
   "error.provider.claudeLoginNotSaved":
     "Claude 无法在 Mac 上保存登录信息。请重启运行 OpenBot 的 Mac，然后重新连接 Claude。",
@@ -271,6 +272,8 @@ export const messages = {
     "模型的回复三次超出了输出上限，因此本轮已停止。请选择更低的强度或其他模型，然后重新发送消息。",
   "error.provider.opencodeOutputLimitEndpoint":
     "模型的回复三次超出了输出上限，因此本轮已停止。请在设置中打开自定义服务商，点击此端点的编辑，为该模型设置更大的最大输出。也可以选择更低的强度或其他模型。",
+  "error.provider.opencodeContextFull":
+    "该对话已占满模型的上下文窗口，模型没有空间回复。请压缩上下文或开始新的对话，然后重新发送消息。",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode 无法在此推理强度下读取该模型的推理内容。请选择更低的推理强度或其他模型，然后重新发送消息。",
   "error.provider.opencodeModelNotServed": "模型服务商目前不向你的账号提供此模型。请选择其他模型，然后重新发送消息。",
@@ -291,6 +294,8 @@ export const messages = {
   "error.provider.ipv6Missing":
     "此服务商需要 IPv6，但这台电脑上的 IPv6 已关闭。请开启 IPv6 后重试。在 WSL 中，请从 .wslconfig 中删除 ipv6.disable=1，然后运行 wsl --shutdown。",
   "error.provider.windowsBlocked": "Windows 安全设置（例如智能应用控制）阻止了此服务商启动。请使用其他服务商。",
+  "error.provider.windowsBlockedUpdate":
+    "Windows 或此电脑上的安全程序（例如智能应用控制或杀毒软件）阻止了 {provider} 新版本的一个文件。OpenBot 会继续使用当前版本。",
   "error.provider.opencodeDatabaseNewer":
     "OpenCode 无法打开它的数据库，因为更新版本的 OpenCode 已更改了它。请将 OpenCode 更新到 2 或更高版本，然后重试。",
   "error.provider.grokDefaultModelNotAllowed":
@@ -451,6 +456,12 @@ export const messages = {
     "{provider} 因其安全规则拦截了此消息：{reason} 智能体现在看不到此消息，因此它不会阻止你后续的消息。请换一种说法重新发送你的请求。",
   "error.provider.codexSafetyBlockedKept":
     "{provider} 因其安全规则拦截了此消息：{reason} 如果 {provider} 也拦截你后续的消息，请开始新对话。",
+  "error.provider.codexChatStopped":
+    "出于预防考虑，{provider} 已停止该对话：{reason} 换一种说法或换用其他模型可能没有帮助。要继续使用同一助手，请选择“新聊天”。",
+  "error.provider.codexConversationStopped":
+    "出于预防考虑，{provider} 已停止该对话：{reason} 换一种说法或换用其他模型可能没有帮助。要继续，请使用新的侧边线程，或在频道设置中开始新对话。",
+  "error.provider.codexLinkedChatStopped":
+    "出于预防考虑，{provider} 已停止该关联聊天：{reason} 换一种说法或换用其他模型可能没有帮助。要在此处继续，请为该助手选择其他服务商。",
   "error.provider.claudeSafetyBlocked":
     "{provider} 因其安全规则拦截了此消息。智能体现在看不到此消息，因此它不会阻止你后续的消息。请换一种说法重新发送你的请求。",
   "error.provider.claudeSafetyBlockedKept":
@@ -521,6 +532,13 @@ export const messages = {
     "Gemini 无法打开此电脑上的设置文件，因此无法登录。请退出其他使用 Gemini 的应用，然后退出并重新打开 OpenBot。",
   "error.provider.geminiVerificationRequired":
     "Gemini 回答前，Google 需要验证你的账号。在浏览器中验证你的 Google 账号，然后重新发送消息。",
+  "error.provider.geminiSignInVerifyAccount":
+    "Gemini 使用该 Google 账号前，Google 需要验证该账号。在浏览器的第一个 Antigravity 标签页中点击“Verify”，并完成 Google 的步骤。然后重试。",
+  "error.provider.geminiSignInAccountRefused":
+    "Google 不允许该 Google 账号使用 Gemini。浏览器中的第一个 Antigravity 标签页会显示原因。在该页面上解决问题，或使用其他 Google 账号。然后重试。",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google 已接受登录，但之后 Gemini 无法连接到 Google。请检查运行 OpenBot 的电脑的网络连接；如果使用代理，也请检查代理。然后重试。",
+  "error.provider.geminiSignInSetupFailed": "Google 已接受登录，但无法为该账号设置 Gemini。请稍后重试。",
   "error.provider.keyProviderRefused": "{provider} 拒绝了已保存的 API 密钥。请在设置中更换或移除该密钥，然后重试。",
   "error.provider.keyProviderNoBalance": "已保存 API 密钥的 {provider} 账户没有余额。请为账户充值，然后重试。",
   "error.provider.keyProviderLowCredit":
@@ -537,6 +555,8 @@ export const messages = {
   "error.provider.customAgentArgsInvalid": "参数不能包含换行。最多使用 32 个参数。",
   "error.provider.customAgentWindowsScript": ".cmd 或 .bat 命令的参数只能包含字母、数字和 - _ . , : = @ + / \\。",
   "error.provider.customAgentNotFound": "OpenBot 找不到 {command}。请输入该命令的完整路径。",
+  "error.provider.customAgentProgramMissing":
+    "OpenBot 找不到 {agent} 的程序。请在“服务器设置 → 服务商”中从 ACP 注册表重新安装，或在“自定义助手”中更改它的命令。",
   "error.provider.customAgentCheckTimedOut": "该助手在 20 秒内没有响应。",
   "error.provider.customAgentCheckStopped": "该助手在响应之前就停止了。",
   "error.provider.customAgentProtocolVersion": "该助手使用 ACP 版本 {version}。OpenBot 使用版本 1。",
@@ -602,6 +622,7 @@ export const messages = {
   "error.provider.piResumeCancelled": "Pi 取消了会话恢复。请重试。",
   "error.provider.piSessionIdentity": "Pi 返回了另一个会话。已保存的会话没有被替换。",
   "error.provider.piExtensionFailed": "Pi 无法加载某个扩展，因此已停止。请移除或更新该扩展，然后重试。{detail}",
+  "error.provider.piWorkspaceOnlyBlocked": "“仅工作区”阻止了 Pi 使用的文件，因此 Pi 已停止。请尝试“完全访问”。",
   "error.provider.piThreadStopped": "Pi 在完成本轮之前意外停止。发送一条消息以继续。",
   "error.provider.piModelInvalid": "请选择包含提供商信息的 Pi 模型。",
   "error.provider.piToolInvalid": "该工具返回了无效的结果。",

@@ -96,6 +96,7 @@ export const messages = {
     "Model “{model}” ondersteunt redeneerniveau “{effort}” niet. Ondersteunde niveaus: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Model “{model}” heeft geen instelling voor het redeneerniveau, dus je kunt het niveau niet wijzigen.",
+  "error.agent.providerNotConnected": "{provider} is niet verbonden. Verbind het in Serverinstellingen → Aanbieders.",
   "error.agent.noStartingModelInSettings":
     "{provider} heeft geen model beschikbaar, en geen andere aanbieder waarbij je bent ingelogd heeft er een. Log in bij een aanbieder, of wijzig de standaardaanbieder in Serverinstellingen → Aanbieders.",
   "error.agent.noStartingModel":
@@ -263,6 +264,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "De schermopname is mislukt. Probeer het opnieuw.",
   "error.agent.screenCaptureDenied":
     "Je bureaublad heeft OpenBot geen schermafbeelding laten maken. Sta schermafbeeldingen voor OpenBot toe in de privacyinstellingen van je bureaublad en probeer het opnieuw.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "OpenBot kan niet zien welk scherm het systeem heeft vastgelegd. Voeg in plaats daarvan een screenshot toe aan de chat.",
   "error.agent.terminalNoAgent": "De map van deze agent staat niet op deze computer.",
   "error.agent.terminalFailed": "De terminal kon niet starten.",
   "error.agent.retryUnavailable": "Deze beurt kan nu niet opnieuw worden geprobeerd.",

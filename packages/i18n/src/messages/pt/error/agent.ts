@@ -93,6 +93,8 @@ export const messages = {
     "O modelo “{model}” não oferece suporte ao esforço de raciocínio “{effort}”. Esforços compatíveis: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     'O modelo "{model}" não tem configuração de esforço de raciocínio, então não é possível alterá-lo.',
+  "error.agent.providerNotConnected":
+    "{provider} não está conectado. Conecte-o em Configurações do servidor → Provedores.",
   "error.agent.noStartingModelInSettings":
     "{provider} não tem nenhum modelo disponível, e nenhum outro provedor conectado tem um. Entre em um provedor ou altere o provedor padrão em Configurações do servidor → Provedores.",
   "error.agent.noStartingModel":
@@ -241,6 +243,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "A captura de tela falhou. Tente de novo.",
   "error.agent.screenCaptureDenied":
     "Seu desktop não permitiu que o OpenBot fizesse uma captura de tela. Permita capturas de tela para o OpenBot nas configurações de privacidade do seu desktop e tente de novo.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "O OpenBot não consegue saber qual monitor o sistema capturou. Em vez disso, anexe uma captura de tela ao chat.",
   "error.agent.terminalNoAgent": "A pasta deste agente não está neste computador.",
   "error.agent.terminalFailed": "Não foi possível iniciar o terminal.",
   "error.agent.retryUnavailable": "Não é possível repetir este turno agora.",

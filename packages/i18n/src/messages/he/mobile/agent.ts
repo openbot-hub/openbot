@@ -148,8 +148,8 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "המארח הזה לא תומך במיומנויות. יש לעדכן את OpenBot במארח.",
   "mobile.agent.info.noSkills": "אין מיומנויות עדיין.",
   "mobile.agent.info.skillsManaged": "המיומנויות של הסוכן הזה מנוהלות במארח.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "אפשר ללחוץ על + כדי ליצור מיומנות עם הסוכן הזה. מיומנויות מהחנות מוסיפים ב-OpenBot במחשב או באפליקציית האינטרנט.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "אפשר ללחוץ על + כדי ליצור מיומנות עם הסוכן הזה. מיומנויות אחרות מוסיפים מהחנות.",
   "mobile.agent.info.filesUnsupported": "המארח הזה לא תומך בניהול קבצים. יש לעדכן את OpenBot במארח.",
   "mobile.agent.info.memoryGone": "הזיכרון הזה כבר לא זמין.",
   "mobile.agent.info.routineGone": "השגרה הזאת כבר לא זמינה.",
@@ -370,6 +370,9 @@ export const messages = {
   "mobile.agent.runtime.usageLimit": "הגעת למגבלת השימוש",
   "mobile.agent.runtime.usageLimitWindow": "מגבלת {window}",
   "mobile.agent.runtime.usageLimitResets": "{limit} · מתאפס {time}",
+  "mobile.agent.runtime.pendingWait":
+    "המודל הזה מתחיל כשהעבודה הנוכחית של הסוכן מסתיימת, גם בשרשורים צדדיים. עד אז הודעות חדשות ממתינות.",
+  "mobile.agent.runtime.keepCurrent": "להשאיר את המודל הנוכחי",
   "mobile.agent.access.title": "גישה",
   "mobile.agent.access.label": "גישת הסוכן",
   "mobile.agent.access.workspace": "סביבת עבודה בלבד",
