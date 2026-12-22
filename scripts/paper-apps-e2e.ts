@@ -3,14 +3,16 @@ import { spawnSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { isPluginAppConfig, type MarketplacePluginApp } from "@openbot/ui/features/settings/marketplace-plugins";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { testMcpServer } from "../src/backend/mcp-probe";
 import { McpServerStore } from "../src/backend/mcp-server-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { MARKETPLACE_PLUGINS } from "../src/renderer/src/features/settings/marketplace-plugin-catalog";
+import {
+  createPluginAppConfig,
+  MARKETPLACE_PLUGINS,
+} from "../src/renderer/src/features/settings/marketplace-plugin-catalog";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/paper-apps-e2e.json");
 const HOME_MARK = "OPENBOT_PAPER_E2E_HOME";
@@ -34,39 +36,18 @@ process.stdin.on("data", (chunk) => {
 });
 `;
 
-const EMPTY: McpServerConfig = {
-  id: "",
-  name: "",
-  transport: "stdio",
-  enabled: true,
-  command: "",
-  args: [],
-  env: [],
-  envPassthrough: [],
-  workingDirectory: "",
-  url: "",
-  headers: [],
-};
-
 function listedApp(slug: string): MarketplacePluginApp {
   const app = MARKETPLACE_PLUGINS.find((plugin) => plugin.slug === slug)?.apps[0];
   assert.ok(app, `the catalog lists ${slug}`);
   return app;
 }
 
-function installed(app: MarketplacePluginApp): McpServerConfig {
-  const server = app.server;
-  return server.transport === "http"
-    ? { ...EMPTY, name: server.name, transport: "http", url: server.url }
-    : { ...EMPTY, name: server.name, command: server.command, args: [...server.args] };
-}
-
 async function run(home: string) {
   assert.equal(homedir(), home, "the check uses its own home folder");
   const desktop = listedApp("paper");
   const cloud = listedApp("paper-cloud");
-  const local = installed(desktop);
-  const remote = installed(cloud);
+  const local = createPluginAppConfig(desktop);
+  const remote = createPluginAppConfig(cloud);
 
   const missing = await runCauseEffect(testMcpServer(local));
   assert.deepEqual(missing, { toolCount: 0, error: sourceText("error.backend.mcpPaperDesktopMissing") });
