@@ -538,6 +538,10 @@ export const messages = {
     "{provider} memblokir pesan ini karena aturan keamanannya. Agen kini tidak melihat pesan ini. Kirim ulang permintaan dengan kata-kata lain. Jika {provider} juga memblokir pesan berikutnya, mulai obrolan baru.",
   "error.provider.claudeSafetyBlockedKeptAdvice":
     "{provider} memblokir pesan ini karena aturan keamanannya. Kirim ulang permintaan dengan kata-kata lain. Jika {provider} juga memblokir pesan berikutnya, mulai obrolan baru.",
+  "error.provider.claudeSafetyBlockedThreadAdvice":
+    "{provider} memblokir pesan ini karena aturan keamanannya. Kirim ulang permintaan dengan kata-kata lain. Jika {provider} juga memblokir pesan berikutnya, gunakan utas samping baru, atau mulai percakapan baru di pengaturan saluran.",
+  "error.provider.claudeSafetyBlockedLinkedChatAdvice":
+    "{provider} memblokir pesan ini karena aturan keamanannya. Kirim ulang permintaan dengan kata-kata lain. Jika {provider} juga memblokir pesan berikutnya, pilih penyedia lain untuk agen.",
   "error.provider.codexAudioRefused":
     "Model ini tidak dapat mendengarkan audio sehingga tidak menerima suara dalam obrolan ini. OpenBot memulai sesi Codex baru dengan riwayat obrolan. Untuk melanjutkan, kirim ulang permintaan dan minta agen bekerja tanpa suara tersebut. Untuk memeriksa suara, pilih model yang dapat mendengarkan audio di menu model agen.",
   "error.provider.codexAudioUnreadable":

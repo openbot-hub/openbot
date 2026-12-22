@@ -522,6 +522,10 @@ export const messages = defineMessages("error.provider", {
     "{provider} blocked this message because of its safety rules. The agent no longer sees this message. Send your request again with different words. If {provider} also blocks your next messages, start a new chat.",
   "error.provider.claudeSafetyBlockedKeptAdvice":
     "{provider} blocked this message because of its safety rules. Send your request again with different words. If {provider} also blocks your next messages, start a new chat.",
+  "error.provider.claudeSafetyBlockedThreadAdvice":
+    "{provider} blocked this message because of its safety rules. Send your request again with different words. If {provider} also blocks your next messages, use a new side thread, or start a new conversation in the channel settings.",
+  "error.provider.claudeSafetyBlockedLinkedChatAdvice":
+    "{provider} blocked this message because of its safety rules. Send your request again with different words. If {provider} also blocks your next messages, choose another provider for the agent.",
   "error.provider.codexAudioRefused":
     "This model cannot listen to audio, so it did not accept the sound in this chat. OpenBot started a new Codex session with the chat history. To continue, send your request again and ask the agent to work without the sound. To check sound, select a model that can listen to audio in the agent's model menu.",
   "error.provider.codexAudioUnreadable":
