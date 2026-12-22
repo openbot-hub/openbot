@@ -69,6 +69,8 @@ export const messages = {
     "Het schermgebied op {x}, {y}, {width} × {height} punten vastleggen en de afbeelding naar het model van de agent sturen.",
   "status.agent.vaultCardFill":
     "De opgeslagen kaart {card} invullen op {site}. Na je goedkeuring kunnen agents deze kaart op deze site invullen zonder goedkeuring. Verwijder de site in Serverinstellingen > Kluis.",
+  "status.agent.solveSecurityCheck":
+    "Laat deze agent de beveiligingscontroles (CAPTCHA's) van {site} oplossen. Na je goedkeuring doet hij dit ook in latere taken en routines. Verwijder de herinnering voor {site} in de instellingen van de agent om dit te stoppen. Weiger om deze controle zelf op te lossen.",
   "status.agent.reportProblem":
     "Dit wordt een openbare GitHub-issue, met de appversie en je systeem. Je naam is niet zichtbaar.",
   "status.agent.reportPhoneProblem":

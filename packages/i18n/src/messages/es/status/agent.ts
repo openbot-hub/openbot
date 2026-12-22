@@ -64,6 +64,8 @@ export const messages = {
   "status.agent.screenCaptureWindow": "Capturar la ventana {name} y enviar la imagen al modelo del agente.",
   "status.agent.screenCaptureRegion":
     "Capturar el área de la pantalla en {x}, {y}, de {width} × {height} puntos, y enviar la imagen al modelo del agente.",
+  "status.agent.solveSecurityCheck":
+    "Permitir que este agente resuelva las comprobaciones de seguridad (CAPTCHA) de {site}. Si lo apruebas, también lo hará en tareas y rutinas posteriores. Para impedirlo, elimina el recuerdo de {site} en los ajustes del agente. Rechaza para resolver esta comprobación tú mismo.",
   "status.agent.reportProblem":
     "Esto será un issue público en GitHub, con la versión de la app y tu sistema. Tu nombre no aparece.",
   "status.agent.reportPhoneProblem":

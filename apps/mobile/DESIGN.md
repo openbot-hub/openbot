@@ -481,6 +481,16 @@ preview follows every setting, the text size too, so add a new appearance settin
 the preview when it changes how a chat looks. The preview and the tabs scroll with the page: a
 sticky header would stick under the native bar.
 
+### Proactivity
+
+Settings › Proactivity has the tabs, the pictures and the order of the desktop page: the main switch,
+then Topics, Follow-ups, Alerts and Sources (`ProactivityTabs`). A tab that is not selected shows only
+its icon. The selected tab shows its icon and its name, as the desktop tabs do in a narrow window. The
+names of all four tabs do not fit on a phone in every language. The selected tab is wider through
+`flexGrow` only: React Native keeps the first `flexBasis` of a view and ignores a later change, so a
+tab that changes its basis collapses. A private alert opens the Follow-ups tab for its server. A follow-up opens in its row. All open, History, Servers and
+Primary agent are inner pages of the sheet.
+
 ### Backdrop
 
 The backdrop of Settings › Appearance (`features/settings/model/chat-backdrop.ts`) is the desktop

@@ -345,7 +345,7 @@ export interface EmailChallengeRecord {
   deliveryState: EmailChallengeDeliveryState;
 }
 
-export type SessionReads = "replica" | "primary" | "strict";
+export type SessionReads = "replica" | "primary" | "fresh" | "strict";
 
 export interface AuthRepository {
   listAccountSessions(

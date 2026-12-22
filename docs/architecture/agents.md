@@ -299,8 +299,7 @@ History shows completed and dismissed items. The client sends each change to the
 host. Opening the source selects that host and locates the message.
 
 One switch controls Proactivity for this user on all supported servers.
-Open Settings > Proactivity on desktop, web or mobile. On desktop and web, the Topics
-tab opens first. It shows the four topic switches with examples. The main switch stays
+Open Settings > Proactivity on desktop, web or mobile. The Topics tab opens first. It shows the four topic switches with examples. The main switch stays
 above the tabs. Deadlines, Replies and Next steps are on by default. Ideas is off by
 default. An idea appears only in the list.
 The main switch pauses or resumes the selected topics. Turning off the last topic pauses
@@ -316,11 +315,12 @@ The list shows one priority per topic. The client uses the order
 in Today first, then the order in All open.
 It skips snoozed reminders and excluded servers. All open keeps these reminders available.
 Select a reminder to see its source and available actions. Select More to edit, pin or
-stop following the reminder. A draft opens only on request.
+stop following the reminder. On desktop and web, a draft opens only on request. On the phone, it
+opens with the reminder.
 An alert opens Today for the server that sent it. If that server is unavailable,
 the user can select All your servers to see other servers.
 
-Open Servers below the topic switches on desktop and web to select which servers can check in. Each supported
+Open Servers below the topic switches to select which servers can check in. Each supported
 server starts selected. The count shows the selected, available servers out of all servers.
 The list explains why you cannot select a server. The client sends no request to a server
 that does not support follow-ups. You can change the selection while Proactivity is paused. You can
@@ -684,7 +684,7 @@ Other tabs stay silent. Background alerts still use the system notification. Bot
 the same server mute and notification rules. The desktop notice event carries only the server ID.
 On desktop and web, opening Follow-ups clears the private notice. Opening Primary agent
 or Sources leaves it visible. Select More on a suggestion to snooze it or give feedback.
-The phone shows the private list on the Primary agent screen and in Proactivity data.
+The phone shows the private list in the Follow-ups tab and on the Primary agent screen.
 Edits to a draft stay in the open form. They do not change the stored suggestion.
 
 When the remaining allowance is unknown, a positive reserve pauses model requests. The form
