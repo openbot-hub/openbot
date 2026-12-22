@@ -47,9 +47,12 @@ const LOAD_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpErr
   "model-refused": () => internalError("Could not restore model model-a"),
   "model-refused-then-not-found": (sessionId) => ({ code: -32002, message: "Resource not found", data: { sessionId } }),
   "model-refused-sign-in": () => internalError("Could not restore model model-a: not logged in, run /login"),
-  "model-refused-unavailable": () => internalError("Failed to load session: 503 Service Unavailable"),
+  "model-refused-unavailable": () => internalError("Could not load model model-a: 503 Service Unavailable"),
   "model-refused-usage-limit": () => internalError("Could not restore model model-a: you have hit your usage limit"),
-  "mcp-start-failed": () => internalError("MCP server files failed to start"),
+  "model-refused-locked": () => internalError("Could not restore model model-a: database is locked"),
+  "model-refused-disk": () => internalError("Could not restore model model-a: No space left on device"),
+  "model-refused-mcp": () => internalError("Could not restore model model-a: MCP server files failed to start"),
+  "session-refused-locked": () => internalError("Failed to load session: database is locked"),
 };
 
 function invalidSessionIdentifier(sessionId: string): string {

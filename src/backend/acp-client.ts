@@ -2784,8 +2784,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#flavor.restoreRefusalReplaces === true &&
       error instanceof RequestError &&
       error.code === -32603 &&
-      RESTORE_REFUSAL_TEXT.test(failureText(error)) &&
-      !SIGN_IN_REQUIRED_TEXT.test(failureText(error)) &&
+      MODEL_RESTORE_REFUSAL_TEXT.test(failureText(error)) &&
+      !SESSION_UNRELATED_TEXT.test(failureText(error)) &&
       !namesOtherSession(error, sessionId) &&
       !isAuthenticationError(error) &&
       !SESSION_UNRELATED_CAUSES.has(classifyFailure(failureText(error))) &&
@@ -6726,10 +6726,11 @@ const DAMAGED_SESSION_STORE =
 
 const UNREADABLE_SESSION_STORE = /^Invalid Unified session store:/u;
 
-const RESTORE_REFUSAL_TEXT =
-  /\b(?:could not|couldn't|cannot|can't|unable to|failed to)\s+(?:restore|resume|load|reload|reopen)\s+(?:the\s+|this\s+|saved\s+)*(?:session|model)\b/iu;
+const MODEL_RESTORE_REFUSAL_TEXT =
+  /\b(?:could not|couldn't|cannot|can't|unable to|failed to)\s+(?:restore|resume|load|reload|find|use)\s+(?:the\s+|this\s+|saved\s+)*model\b/iu;
 
-const SIGN_IN_REQUIRED_TEXT = /\bnot (?:logged|signed) in\b|\b(?:log|sign) ?in (?:again|required)\b|\/login\b/iu;
+const SESSION_UNRELATED_TEXT =
+  /\b(?:locked|busy|no space left|ENOSPC|EACCES|EPERM|permission denied|failed to start|timed out|timeout|unavailable|try again|temporar(?:y|ily)|overloaded|rate limit|usage limit|quota|not (?:logged|signed) in|(?:log|sign) ?in (?:again|required))\b|\/login\b/iu;
 
 const SESSION_UNRELATED_CAUSES: ReadonlySet<CauseCode> = new Set([
   "authentication",
