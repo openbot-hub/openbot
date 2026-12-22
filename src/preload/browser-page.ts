@@ -163,15 +163,15 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     if (!descriptor || typeof descriptor.value !== "function") return;
     const warn = target.console.warn.bind(target.console);
     const functionSource = target.Function.prototype.toString;
-    let refusals = 0;
-    const resetRefusalsOnInput = (event: Event): void => {
-      if (event.isTrusted) refusals = 0;
+    let refusalsLeft = 0;
+    const allowRefusalsAfterInput = (event: Event): void => {
+      if (event.isTrusted) refusalsLeft = promptRefusalsPerInput;
     };
-    target.addEventListener("pointerdown", resetRefusalsOnInput, { capture: true });
-    target.addEventListener("keydown", resetRefusalsOnInput, { capture: true });
+    target.addEventListener("pointerdown", allowRefusalsAfterInput, { capture: true });
+    target.addEventListener("keydown", allowRefusalsAfterInput, { capture: true });
     const prompt = nativeProxy(target, descriptor.value, (method, self: unknown, args: [string?, string?]) => {
-      refusals += 1;
-      if (refusals <= promptRefusalsPerInput) {
+      if (refusalsLeft > 0) {
+        refusalsLeft -= 1;
         warn(promptRefusedMarker);
         return null;
       }

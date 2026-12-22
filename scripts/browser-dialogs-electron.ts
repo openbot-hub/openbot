@@ -59,6 +59,7 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>start</title>
 <form action="/done" onsubmit="return confirm('Send the form?')"><button id="submit">Send</button></form>`;
 
 let passwordChecks = 0;
+let gateLoads = 0;
 
 const server = createServer((request, response) => {
   response.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -68,7 +69,16 @@ const server = createServer((request, response) => {
     response.end();
   } else if (request.url === "/framed")
     response.end('<!doctype html><meta charset="utf-8"><title>framed</title><iframe src="/inner"></iframe>');
-  else if (request.url === "/done") response.end('<!doctype html><meta charset="utf-8"><title>done</title>');
+  else if (request.url === "/inner")
+    response.end(
+      `<!doctype html><meta charset="utf-8"><title>inner</title><button onclick="document.title = 'inner:' + prompt('Name?')">Ask in frame</button>`,
+    );
+  else if (request.url === "/gate") {
+    gateLoads += 1;
+    response.end(
+      `<!doctype html><meta charset="utf-8"><title>gate</title><script>if (prompt('Password?') !== 'secret') location.reload();</script>`,
+    );
+  } else if (request.url === "/done") response.end('<!doctype html><meta charset="utf-8"><title>done</title>');
   else if (request.url === "/greet")
     response.end("<!doctype html><title>start</title><script>alert('Welcome'); document.title = 'greeted'</script>");
   else response.end(PAGE);
@@ -306,13 +316,24 @@ async function main(): Promise<void> {
       await waitUntil(innerReady);
       const inner = contents.mainFrame.frames[0];
       assert.ok(inner, "Missing the inner frame.");
-      assert.equal(
-        await inner.executeJavaScript("String(prompt('Name?')) + '|' + prompt.toString()"),
-        "null|function prompt() { [native code] }",
-      );
-      const framedSnapshot = await call("snapshot", { tabId, image: "never" });
-      assert.match(text(framedSnapshot), /cannot show this pop-up/);
+      assert.equal(await inner.executeJavaScript("prompt.toString()"), "function prompt() { [native code] }");
+      const asked = await call("click", { tabId, target: { kind: "role", role: "button", name: "Ask in frame" } });
+      assert.equal(asked.success, true, text(asked));
+      assert.equal(await inner.executeJavaScript("document.title"), "inner:null");
+      assert.match(text(asked), /cannot show this pop-up/);
       recordCases("prompt-in-loaded-frame-cancels");
+    }
+
+    {
+      const { tabId } = await open();
+      const loadsBefore = gateLoads;
+      const gate = await call("navigate", { tabId, url: `${origin}/gate` });
+      assert.equal(gate.success, true, text(gate));
+      const gateSnapshot = await call("snapshot", { tabId, image: "never" });
+      assert.equal(gateSnapshot.success, true, text(gateSnapshot));
+      assert.equal(gateLoads - loadsBefore, 1, "A prompt() while the page loads made it reload again.");
+      assert.match(`${text(gate)}\n${text(gateSnapshot)}`, /cannot show this pop-up/);
+      recordCases("prompt-at-load-reload-gate-stops");
     }
 
     {

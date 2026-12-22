@@ -414,8 +414,9 @@ const USES_BACKGROUND_WINDOW =
 const SHOWS_VIEWS_IN_BACKGROUND = process.platform === "linux";
 const PAGE_ALERT_ACCEPTED = "The page showed an alert. OpenBot pressed OK so the app stays usable. Alert text: ";
 const PAGE_PROMPT_REFUSED_MARKER = "openbot:page-prompt-refused";
+const ELECTRON_PROMPT_ERROR = "prompt() is not supported.";
 const PAGE_PROMPT_REFUSED =
-  "The page asked for text in a prompt() pop-up. The OpenBot browser cannot show this pop-up, so the page got Cancel and its action did not finish. Do not try this action again. Tell the user to do this step in their own browser.";
+  "The page asked for text in a prompt() pop-up. The OpenBot browser cannot show this pop-up, so the page did not get the text and its action did not finish. Do not try this action again. Tell the user to do this step in their own browser.";
 
 function createBackgroundWindow(): BaseWindow {
   const window = new BaseWindow({
@@ -4707,7 +4708,7 @@ export class BrowserHost {
       const details = readConsoleMessage(eventArgs);
       if (!details) return;
       const { level, message } =
-        details.message === PAGE_PROMPT_REFUSED_MARKER
+        details.message === PAGE_PROMPT_REFUSED_MARKER || details.message.includes(ELECTRON_PROMPT_ERROR)
           ? { level: "error" as const, message: PAGE_PROMPT_REFUSED }
           : details;
       tab.diagnostics.add({
