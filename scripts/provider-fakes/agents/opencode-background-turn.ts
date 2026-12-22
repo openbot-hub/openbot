@@ -40,6 +40,7 @@ interface Session {
   tagged: boolean;
   loaded: boolean;
   listens: boolean;
+  ownTurns: number;
 }
 
 const sessions = new Map<string, Session>();
@@ -108,10 +109,12 @@ async function allowed(peer: AcpPeer, session: Session, toolCallId: string): Pro
   return accepted;
 }
 
-async function sendOwnTurn(peer: AcpPeer, session: Session, name: string, calls: number): Promise<void> {
+async function sendOwnTurn(peer: AcpPeer, session: Session, name: string, long: boolean): Promise<void> {
   await new Promise((next) => setTimeout(next, OWN_TURN_MS));
-  const toolCallIds = Array.from({ length: calls }, (_, index) => `${name}_check_${index}`);
-  const started = toolCallIds.flatMap((id) => tool(id, "in_progress"));
+  session.ownTurns += 1;
+  const run = session.ownTurns;
+  const toolCallId = `${name}_check`;
+  const started = tool(toolCallId, "in_progress");
   if (!session.listens) {
     session.history.push(...started);
     touch(session);
@@ -120,12 +123,16 @@ async function sendOwnTurn(peer: AcpPeer, session: Session, name: string, calls:
   }
   send(peer, session, [text(`${name}_note`, "Checking its file."), ...started]);
   touch(session);
-  let accepted = true;
-  for (const toolCallId of toolCallIds) {
-    if (!(await allowed(peer, session, toolCallId))) accepted = false;
-    else send(peer, session, [{ sessionUpdate: "tool_call_update", toolCallId, status: "completed" }]);
+  if (long) {
+    logEntry({ event: "running", session: session.id });
+    await new Promise((next) => setTimeout(next, OWN_TURN_MS));
+    if (run !== session.ownTurns) return;
   }
-  if (accepted) send(peer, session, [text(`${name}_answer`, "The background task finished: DONE.")]);
+  if (!(await allowed(peer, session, toolCallId)) || run !== session.ownTurns) return;
+  send(peer, session, [
+    { sessionUpdate: "tool_call_update", toolCallId, status: "completed" },
+    text(`${name}_answer`, "The background task finished: DONE."),
+  ]);
   touch(session);
 }
 
@@ -215,6 +222,7 @@ serveFakeAcpAgent({
       tagged: false,
       loaded: false,
       listens: true,
+      ownTurns: 0,
     };
     touch(session);
     sessions.set(session.id, session);
@@ -262,6 +270,15 @@ serveFakeAcpAgent({
     session.listens = false;
     session.followsChildren = false;
     for (const update of session.history) peer.update(session.id, update);
+    peer.reply(request, {});
+  },
+  "session/close": (request, peer) => {
+    const session = sessions.get(request.params.sessionId ?? "");
+    if (session) {
+      session.listens = false;
+      session.ownTurns += 1;
+      logEntry({ event: "closed", session: session.id });
+    }
     peer.reply(request, {});
   },
   "session/resume": (request, peer) => {
@@ -363,7 +380,7 @@ serveFakeAcpAgent({
         ...tool(`${turn}_task`, "completed", { metadata }),
         text(`${turn}_b`, "I started it."),
       ]);
-      if (SENDS_OWN_TURNS) void sendOwnTurn(peer, session, `${turn}_own`, prompt.includes("two calls") ? 2 : 1);
+      if (SENDS_OWN_TURNS) void sendOwnTurn(peer, session, `${turn}_own`, prompt.includes("long"));
       else session.pending = 1;
     } else {
       send(peer, session, [text(`${turn}_a`, "pong")]);

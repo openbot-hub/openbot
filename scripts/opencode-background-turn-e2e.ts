@@ -165,6 +165,7 @@ async function sentTurns(workspace: string, version: string): Promise<void> {
   const one = record(client, answered);
   const two = record(client, stopped);
 
+  const sendsJobs = version === "2.6.7";
   const answers = async () => {
     assert.equal((await runTurn(client, answered, { text: "background shell" })).status, "completed");
     const own = await one.until("the sent turn", (event) => event.method === "turn/started" && event.unprompted);
@@ -188,21 +189,32 @@ async function sentTurns(workspace: string, version: string): Promise<void> {
     assert.ok(events.includes("allowed"), "The command of the sent turn gets its approval.");
     assert.ok(!events.includes("load"), "OpenBot does not load the session again, which ends OpenCode's approvals.");
   };
+  const stop = (turnId: string | null) =>
+    runCauseEffect(client.request("turn/interrupt", { threadId: stopped, turnId }, (value) => value));
   const stops = async () => {
-    assert.equal((await runTurn(client, stopped, { text: "background shell two calls" })).status, "completed");
+    assert.equal((await runTurn(client, stopped, { text: "background shell long" })).status, "completed");
     const own = await two.until("the turn to stop", (event) => event.method === "turn/started" && event.unprompted);
+    await logged(sentLog, "running", stopped);
+    await stop(own.turnId);
+    assert.ok(
+      (await entriesOf(sentLog, stopped)).includes("closed"),
+      "Stop ends a command that OpenCode runs in its own turn.",
+    );
+    assert.equal((await runTurn(client, stopped, { text: "background shell" })).status, "completed");
+    const next = await two.until(
+      "the turn of a job that starts after Stop",
+      (event) => event.method === "turn/started" && event.unprompted && event.turnId !== own.turnId,
+    );
     await logged(sentLog, "asked", stopped);
-    await runCauseEffect(client.request("turn/interrupt", { threadId: stopped, turnId: own.turnId }, (value) => value));
-    const deadline = Date.now() + WAIT_MS;
-    while ((await entriesOf(sentLog, stopped)).filter((event) => event === "refused").length < 2) {
-      assert.ok(Date.now() < deadline, "Both commands of the stopped turn are refused.");
-      await new Promise((next) => setTimeout(next, 200));
-    }
-    assert.ok(!(await entriesOf(sentLog, stopped)).includes("allowed"), "No command runs after Stop.");
-    assert.equal(asked.filter((thread) => thread === stopped).length, 1, "Stop asks for no other approval.");
+    await stop(next.turnId);
+    await logged(sentLog, "refused", stopped);
+    const events = await entriesOf(sentLog, stopped);
+    assert.ok(!events.includes("allowed"), "No command runs after Stop.");
+    assert.ok(!events.includes("approval-lost"), "The message after Stop brings OpenCode's approvals back.");
+    assert.equal(asked.filter((thread) => thread === stopped).length, 1, "The stopped command asks for no approval.");
     assert.equal((await runTurn(client, stopped, { text: "ping" })).reply, "pong");
   };
-  await Promise.all([answers(), stops()]);
+  await Promise.all(sendsJobs ? [answers(), stops()] : [answers()]);
   report.events[`sent-${version}`] = one.events;
 }
 

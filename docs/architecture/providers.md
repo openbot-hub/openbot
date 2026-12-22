@@ -1359,11 +1359,14 @@ behind it (#28866). Instead:
 
 - The first live update with a new message or tool call ID opens the turn with `unprompted: true`.
 - The approval requests of the turn come to OpenBot as in a prompted turn.
-- `session/cancel` does not stop a turn that OpenCode started. After a stop, OpenBot refuses the
-  approval of each tool call that was open in the stopped turn, or that comes in the 30 seconds in
-  which new entries are not shown (`stoppedToolCalls`), and OpenCode then ends the turn. A message
-  sent before that joins the turn: OpenCode does not tell which of the two a call belongs to, so its
-  next call shows in the new turn and gets its approval there.
+- `session/cancel` does not stop a turn that OpenCode started, but `session/close` does. A stop of such
+  a turn sends both, then `session/resume` for the same chat, in at most 10 seconds. If that fails,
+  the next message opens the session again. Other background jobs of the session go on.
+- A resume also ends the listener, until the next prompt. Until that prompt completes, OpenBot uses
+  the poll again, so the chat shows the turn of a later job. Before 2.6.7, OpenCode does not follow
+  the earlier jobs after a resume, so the poll stays until the watch ends.
+- In the 30 seconds after a turn that does not complete, OpenBot hides new entries and refuses the
+  approvals of their tool calls (`stoppedToolCalls`). The window ends when the next prompt completes.
 
 An earlier version, or a job that the version does not send, still uses the poll and the load.
 
