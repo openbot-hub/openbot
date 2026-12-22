@@ -30,6 +30,7 @@ export interface ScenePose {
 }
 
 export const SCENE_HEIGHT_SHARE = 0.72;
+export const SCENE_BLEED_LIMIT = 0.076;
 
 const ENTER_SECONDS = 0.72;
 const CLEAR_OF_STAGE = -4;
@@ -49,6 +50,7 @@ export function scenePose(
   box: SceneBox,
   place: ScenePlace,
   delay: number,
+  bleed: number,
   seconds: number,
 ): ScenePose {
   "worklet";
@@ -61,8 +63,9 @@ export function scenePose(
     case "still":
       return pose;
     case "cross": {
-      const driven = seconds * Math.abs(motion.speed) - place.phase * motion.cycle;
-      const travelled = driven < 0 ? CLEAR_OF_STAGE : (driven % motion.cycle) - box.width - place.x;
+      const cycle = motion.cycle + bleed * 2;
+      const driven = seconds * Math.abs(motion.speed) - place.phase * cycle;
+      const travelled = driven < 0 ? CLEAR_OF_STAGE : (driven % cycle) - bleed - box.width - place.x;
       const wave = seconds * 3 + place.x * 16;
       return {
         ...pose,

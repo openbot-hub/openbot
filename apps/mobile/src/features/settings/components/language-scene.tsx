@@ -15,6 +15,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { LANGUAGE_SCENE_ART, type SceneLayer } from "@/features/settings/model/language-scene-art";
 import {
+  SCENE_BLEED_LIMIT,
   SCENE_HEIGHT_SHARE,
   type ScenePlace,
   sceneFrame,
@@ -32,7 +33,7 @@ const REDUCED_SECONDS = 6;
 const FADE_MS = 420;
 const LEAVE_EASING = Easing.bezier(0.5, 0, 0.9, 0.4);
 const SHOW_EASING = Easing.out(Easing.quad);
-const STAGE_HEIGHT_SHARE = 0.64;
+const STAGE_HEIGHT_SHARE = 0.65;
 
 export function languageStage(width: number, height: number): LanguageStage {
   return { width, height: Math.min(width * SCENE_HEIGHT_SHARE, height * STAGE_HEIGHT_SHARE) };
@@ -80,17 +81,19 @@ function Actor({
   place,
   clock,
   sceneWidth,
+  bleed,
   onReady,
 }: {
   layer: SceneLayer;
   place: ScenePlace;
   clock: SharedValue<number>;
   sceneWidth: number;
+  bleed: number;
   onReady: () => void;
 }) {
   const { motion, box, delay, frames } = layer;
   const style = useAnimatedStyle(() => {
-    const pose = scenePose(motion, box, place, delay, clock.get());
+    const pose = scenePose(motion, box, place, delay, bleed, clock.get());
     return {
       opacity: pose.opacity,
       transform: [
@@ -142,6 +145,7 @@ function Scene({
   const reduced = useReducedMotion();
   const layers = LANGUAGE_SCENE_ART[locale];
   const width = sceneWidth(stage);
+  const bleed = Math.min((stage.width / width - 1) / 2, SCENE_BLEED_LIMIT);
   const left = useRef(onLeft);
   left.current = onLeft;
   const waiting = useRef(pictureCount(layers));
@@ -186,14 +190,23 @@ function Scene({
   };
 
   return (
-    <Animated.View style={[{ flex: 1, width, alignSelf: "center", overflow: "hidden" }, style]}>
+    <Animated.View
+      style={[{ flex: 1, width: width * (1 + bleed * 2), alignSelf: "center", overflow: "hidden" }, style]}
+    >
       {layers.map((layer) =>
         layer.places.map((place) => (
           <View
             key={`${layer.frames[0]}:${layer.box.left}:${place.x}:${place.phase}`}
-            style={{ position: "absolute", inset: 0, opacity: reduced && layer.motion.kind === "fall" ? 0 : 1 }}
+            style={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              left: width * bleed,
+              width,
+              opacity: reduced && layer.motion.kind === "fall" ? 0 : 1,
+            }}
           >
-            <Actor layer={layer} place={place} clock={clock} sceneWidth={width} onReady={onReady} />
+            <Actor layer={layer} place={place} clock={clock} sceneWidth={width} bleed={bleed} onReady={onReady} />
           </View>
         )),
       )}
