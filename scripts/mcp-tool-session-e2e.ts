@@ -10,7 +10,7 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
 import { mcpServersFromGateway } from "../src/backend/agent/mcp-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -28,6 +28,7 @@ interface Session {
 
 const sessions = new Map<string, Session>();
 const counts = { initialized: 0, executions: 0, deletes: 0, unknownSession: 0 };
+const slowHandshake: { ms: number; arrived: (() => void) | null } = { ms: 0, arrived: null };
 
 function sessionServer(requests: Set<string>): Server {
   const server = new Server({ name: "session-executor", version: "1" }, { capabilities: { tools: {} } });
@@ -83,6 +84,10 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     await session.transport.handleRequest(request, response);
     return;
   }
+  if (slowHandshake.ms > 0) {
+    slowHandshake.arrived?.();
+    await new Promise((done) => setTimeout(done, slowHandshake.ms));
+  }
   const requests = new Set<string>();
   const transport: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
     sessionIdGenerator: () => randomUUID(),
@@ -116,6 +121,7 @@ const report: {
   sameChatResume?: ToolText;
   otherChatResume?: ToolText;
   restart?: { executions: number };
+  cancelledParallel?: ToolText;
 } = { passed: false };
 
 const config: McpServerConfig = {
@@ -173,6 +179,21 @@ try {
   assert.equal(counts.initialized - beforeRestart.initialized, 1, "an expired session opens one new session");
   assert.deepEqual(await call("resume", { id: afterRestart.text }, "thread-a"), { text: "resumed", isError: false });
   report.restart = { executions: counts.executions - beforeRestart.executions };
+
+  const beforeCancel = counts.initialized;
+  slowHandshake.ms = 500;
+  const handshake = new Promise<void>((done) => {
+    slowHandshake.arrived = done;
+  });
+  const cancelled = Effect.runFork(tools.callTool(config, "execute", {}, undefined, "thread-c"));
+  const parallel = call("execute", {}, "thread-c");
+  await handshake;
+  await Effect.runPromise(Fiber.interrupt(cancelled));
+  const survived = await parallel;
+  slowHandshake.ms = 0;
+  assert.equal(survived.isError, false, "a cancelled call does not stop a parallel call of the same chat");
+  assert.equal(counts.initialized - beforeCancel, 1, "both calls share one handshake");
+  report.cancelledParallel = survived;
 
   const beforeRelease = counts.deletes;
   await runCauseEffect(gateway.releaseToolSessions("thread-a"));
