@@ -323,6 +323,7 @@ import {
   EMAIL_LINKS_CAPABILITY,
   EMAIL_MULTI_ACCOUNT_CAPABILITY,
   EMAIL_ORDER_CAPABILITY,
+  EMAIL_SENT_RECIPIENT_CAPABILITY,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
   EMAIL_SUGGEST_CAPABILITY,
   EMAIL_SYNC_CAPABILITY,
@@ -397,6 +398,10 @@ import { PROVIDER_ACCOUNT_MODELS_CAPABILITY } from "@openbot/contracts/team-prot
 import { PROVIDER_ACCOUNT_POOL_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-models-v1";
 import { PROVIDER_ACCOUNT_POOL_STRATEGY_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-strategy-v1";
 import { PROVIDER_ACCOUNT_POOL_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-v1";
+import {
+  PROVIDER_ACCOUNT_USAGE_CAPABILITY,
+  providerAccountUsageSendMode,
+} from "@openbot/contracts/team-protocol/provider-account-usage-v1";
 import { PROVIDER_DETECTION_CAPABILITY } from "@openbot/contracts/team-protocol/provider-detection-v1";
 import { PROVIDER_ENVIRONMENT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-environment-v1";
 import { PROVIDER_MANY_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v1";
@@ -418,6 +423,7 @@ import {
   REMOTE_CHAT_CONTENT_EVENT,
   type RemoteChatContentEvent,
 } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
+import { ROUTINE_CALENDAR_PAGE_ROUTE } from "@openbot/contracts/team-protocol/routine-calendar-pages-v1";
 import { ROUTINE_CALENDAR_ROUTES } from "@openbot/contracts/team-protocol/routine-calendar-v1";
 import {
   ROUTINE_CALENDAR_WORKFLOWS_CAPABILITY,
@@ -1752,6 +1758,7 @@ export class TeamApiServer {
         ((method === "GET" && url.pathname === TEAM_API_ROUTES.agents.all) ||
           (method === "POST" &&
             (url.pathname === ROUTINE_CALENDAR_ROUTES.calendar ||
+              url.pathname === ROUTINE_CALENDAR_PAGE_ROUTE ||
               url.pathname === ROUTINE_CALENDAR_WORKFLOWS_ROUTES.workflows))) &&
         this.#options.agentsReady
       ) {
@@ -3580,6 +3587,7 @@ export class TeamApiServer {
       mcpManyServers: route.capabilities.has(MCP_MANY_SERVERS_CAPABILITY),
       providerManyAccounts: route.capabilities.has(PROVIDER_MANY_ACCOUNTS_CAPABILITY),
       providerManyAccountsV2: route.capabilities.has(PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY),
+      providerAccountUsage: providerAccountUsageSendMode(route.capabilities.has(PROVIDER_ACCOUNT_USAGE_CAPABILITY)),
       routineResultsWhatsApp: route.capabilities.has(ROUTINE_RESULTS_WHATSAPP_CAPABILITY),
       storageWorkflowFiles: route.capabilities.has(STORAGE_WORKFLOW_FILES_CAPABILITY),
       routineCards: route.capabilities.has(ROUTINE_CARDS_CAPABILITY),
@@ -4319,6 +4327,7 @@ export class TeamApiServer {
           capability === EMAIL_SYNC_CAPABILITY ||
           capability === EMAIL_DRAFTS_CAPABILITY ||
           capability === EMAIL_ORDER_CAPABILITY ||
+          capability === EMAIL_SENT_RECIPIENT_CAPABILITY ||
           capability === EMAIL_SUGGEST_CAPABILITY ||
           capability === EMAIL_FILES_CAPABILITY ||
           capability === EMAIL_TEMPLATES_CAPABILITY ||
