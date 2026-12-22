@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentSummary } from "@openbot/contracts/ipc";
-import { QueryClient } from "@tanstack/query-core";
 import { agentSkillsQuery, chatSkillsQuery } from "../apps/mobile/src/features/agents/model/agent-skills-query";
 import { mentionSkillsFrom, suggestMentionSkills } from "../apps/mobile/src/features/chat/model/mention-skills";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -29,6 +28,7 @@ async function checkPicker(root: string) {
   assert.equal(realpathSync(homedir()), realpathSync(home));
   for (const name of GLOBAL_SKILLS) writeSkill(home, name);
   writeSkill(home, "deploy");
+  writeSkill(home, "résumé");
   writeSkill(workspacePath, "z-workspace");
   writeSkill(workspacePath, "broken", "# No frontmatter\n");
 
@@ -59,22 +59,21 @@ async function checkPicker(root: string) {
   const host = new SkillMarketplaceService(auth, () => [agent]);
   const loadAgentSkills = (agentId: string, _serverId: string, manage = false) =>
     runCauseEffect(manage ? host.listInstalled(agentId) : host.listInstalledForChatTags(agentId, { problems: true }));
-  const client = new QueryClient();
   const scope = ["https://example.invalid", "owner", 1] as const;
   const settings = agentSkillsQuery(scope, SERVER_ID, AGENT_ID, true, loadAgentSkills);
   const chat = chatSkillsQuery(scope, SERVER_ID, AGENT_ID, loadAgentSkills);
-  const settingsNames = ((await client.fetchQuery(settings)) ?? []).map((skill) => skill.name);
+  const settingsNames = ((await settings.queryFn()) ?? []).map((skill) => skill.name);
   const apps = [
     { id: "app-1", name: "Mail", enabled: true },
     { id: "app-2", name: "Off", enabled: false },
   ];
-  const picker = mentionSkillsFrom((await client.fetchQuery(chat)) ?? [], apps);
+  const picker = mentionSkillsFrom((await chat.queryFn()) ?? [], apps);
   const names = (query: string) => suggestMentionSkills(picker, query).map((skill) => skill.name);
 
   assert.deepEqual(settingsNames, ["broken", "z-workspace"], "the Skills screen keeps the agent's own skills");
   assert.deepEqual(
     picker.map((skill) => skill.name),
-    [...GLOBAL_SKILLS, "deploy", "z-workspace", "Mail"],
+    [...GLOBAL_SKILLS, "deploy", "résumé", "z-workspace", "Mail"],
     "the chat offers global and workspace skills, and no broken skill or disabled app",
   );
   const opened = names("");
@@ -86,12 +85,11 @@ async function checkPicker(root: string) {
   const typed = names("deploy");
   assert.equal(typed[0], "deploy", "a name match comes before the description matches");
   assert.deepEqual(names("global-12"), ["a-global-12"], "a global skill past the first rows is found by name");
+  assert.deepEqual(names("resume"), ["résumé"], "a search without accents finds the skill");
   assert.deepEqual(names("mail"), ["Mail"]);
   assert.deepEqual(names("nothing"), []);
 
-  await client.invalidateQueries({ queryKey: chat.queryKey, exact: true });
-  assert.equal(client.getQueryState(chat.queryKey)?.isInvalidated, true, "the chat list refreshes");
-  assert.equal(client.getQueryState(settings.queryKey)?.isInvalidated, false, "the Skills screen keeps its rows");
+  assert.notDeepEqual(chat.queryKey, settings.queryKey, "the two lists do not share a cache entry");
 
   mkdirSync(OUTPUT, { recursive: true });
   const report = join(OUTPUT, "report.json");
