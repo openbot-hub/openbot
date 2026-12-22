@@ -140,6 +140,11 @@ const turn = (message) => {
     result(message, "The log says: " + ${JSON.stringify(PROMPT_BLOCK)});
     return;
   }
+  if (text.includes("HOOK-ECHO")) {
+    assistant(message, [{ type: "text", text: ${JSON.stringify(PROMPT_BLOCK)} }]);
+    result(message, ${JSON.stringify(PROMPT_BLOCK)});
+    return;
+  }
   if (text.includes("EMPTY-TURN")) {
     result(message, "");
     return;
@@ -512,10 +517,12 @@ try {
     blocked.turns !== 1
   )
     report.failures.push(`a blocked prompt in a channel: ${JSON.stringify(blocked)}.`);
-  const quoted = await runInChannel("HOOK-QUOTE in a channel");
-  report.channelCases["HOOK-QUOTE"] = quoted;
-  if (quoted.state !== "completed" || quoted.error !== null || quoted.replyStatus !== "completed")
-    report.failures.push(`an answer that quotes a block in a channel: ${JSON.stringify(quoted)}.`);
+  for (const mode of ["HOOK-QUOTE", "HOOK-ECHO"]) {
+    const answered = await runInChannel(`${mode} in a channel`);
+    report.channelCases[mode] = answered;
+    if (answered.state !== "completed" || answered.error !== null || answered.replyStatus !== "completed")
+      report.failures.push(`a model answer with the text of a block, ${mode}: ${JSON.stringify(answered)}.`);
+  }
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

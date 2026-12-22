@@ -2784,7 +2784,7 @@ export class TurnLifecycle {
         const rejected =
           reported === "completed" &&
           turn?.handledCommand !== true &&
-          (this.#channelPromptBlocked(agentId, threadId, turnId, source) ||
+          ((turn?.modelAnswered !== true && this.#channelPromptBlocked(agentId, threadId, turnId, source)) ||
             this.#holdNoAnswer(agentId, threadId, turnId, source));
         const status =
           ((reported === "failed" && this.#quietEmptyAnswers.has(turnId)) ||
