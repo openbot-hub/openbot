@@ -5,10 +5,18 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "{pull} 검사 수정",
   "status.agent.followUpsFailedReason": "최근 커밋의 GitHub 검사가 실패했어요.",
   "status.agent.mcpToolApproval": "{app} 앱 사용: {tool}",
+  "status.agent.mcpConsentAllowOnce": "한 번만 허용",
+  "status.agent.mcpConsentAllowOnceDetail": "이 {name} 요청을 허용해요.",
+  "status.agent.mcpConsentAllowAlways": "항상 허용",
+  "status.agent.mcpConsentAllowAlwaysDetail": "앞으로의 {name} 요청에도 이 액세스를 기억해요.",
+  "status.agent.mcpConsentDecline": "허용 안 함",
+  "status.agent.mcpConsentDeclineDetail": "액세스는 계속 차단돼요.",
   "status.agent.claudeWriteOutside": "에이전트의 워크스페이스, 공유 폴더, 임시 폴더 밖에 있는 {path}에 써요.",
   "status.agent.contextCleared": "컨텍스트를 지웠어요. 여기서 새 채팅이 시작돼요.",
   "status.agent.instructionsChanged": "지침을 업데이트했어요",
   "status.agent.modelSwitchedForLimit": "사용 한도에 도달했어요. {model}(으)로 전환했어요.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "작업을 시작한 뒤 사용 한도에 도달해서, 백업 모델 순서에서 처음으로 사용할 수 있는 {model}(으)로 작업을 이어 갔어요.",
   "status.agent.modelReturnedAfterLimit": "사용 한도가 끝났어요. {model}(으)로 다시 전환했어요.",
   "status.agent.modelTriedAfterLimit":
     "다시 시도하려고 {model}(으)로 전환했어요. 사용 한도가 끝났는지 제공자가 알려주지 않았어요.",

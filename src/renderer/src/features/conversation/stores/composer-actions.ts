@@ -821,6 +821,10 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.props.agentStatus.providers?.some((status) => status.id === provider && status.state === "outdated")
     )
       return false;
+    if (draft.attachments.length > INPUT_LIMITS.attachments) {
+      deps.setComposerError(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }), target);
+      return false;
+    }
     if (
       !keyChoiceMade &&
       !voice &&

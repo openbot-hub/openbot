@@ -96,18 +96,18 @@ for its turn either (`answeredRequestId`, #8364). Such a turn ends quiet only af
 `routine_no_update`: without the call its answer is a result and shows. The answer to a Test run's
 request always shows.
 
-A teammate's request that does not reply to a message of the agent ends quiet in the same way after
+A teammate's request that does not reply to a message of the agent can end quiet in the same way after
 the agent sent its result to that teammate with `send_message` (`quietTeammateTurnDelivery`, #7465).
-The turn does not need `routine_no_update`, and the prompt does not name it: Claude often does not
-load the tool, which waits behind its tool search. When only answered requests started the turn and
-its answers are text alone, that text repeats the reply, so it becomes quiet answers as after the tool
-call. A file, an image or a question keeps the whole turn in the chat. So the request prompt tells the
-agent that the user does not see its written answer, and to ask the user with `ask_user`, whose
-question card keeps the turn shown (#11012). The tool still accepts a
+It ends quiet when the agent wrote no answer text, or called `routine_no_update`. A written answer
+stays in the chat (`writesNoAnswer`, #14353). So the request prompt tells the agent that the user can
+read its written answer, to end with what the request asks it to tell the user, and else with at most
+one short line (#36018). It also tells the agent to ask the user with `ask_user`, whose question card
+the user does not miss (#11012). The prompt does not name `routine_no_update`: Claude often does not
+load the tool, which waits behind its tool search. The tool still accepts a
 request: before the reply it answers that the agent must send the result first, but only when the
 missing reply is all that keeps the turn from a quiet end. When the agent sends no reply, OpenBot
-sends the turn's answer to the teammate as its result when the turn ends (`#relayAgentResult`). The
-teammate then has the answer, so the turn ends quiet too (#8021). The turn completion makes this
+sends the turn's answer to the teammate as its result when the turn ends (`#relayAgentResult`), and
+the answer stays in the chat. The turn completion makes this
 decision with the same check as the relay (`#sendsResult`), and reads the answer before the quiet end
 changes it to a quiet answer. The history import runs after the relay. It counts the agent's own reply
 from the turn that ran the request (`MailboxStore.hasOwnReplyFrom`) or the stored idempotency key of
@@ -1677,6 +1677,12 @@ describes the new rule for future requests. It also checks a reply that gives a 
 then says what the agent will do, unless the agent clearly names an immediate step. It can
 return a specific next step if a permitted method or an independent part of the task remains.
 A report of a block alone cannot authorize an action or start a retry.
+A wide search has no natural end, because each new source counts as new work. When a turn of the
+request used a web search, a web page fetch or a search tool of an app (`isSearchTool`), the check
+gets a rule for this: the search is done when the agent names its sources and the last ones gave
+nothing new. When the check still asks only for more sources, it sets `onlyMoreSources`, and OpenBot
+ends the request with no notice. Other requests do not get this text, because it made the check
+continue finished work that had no search (#35829).
 
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked
 or waits for the user, the requester does not repeat that work or send the same request again; it
@@ -2074,13 +2080,16 @@ never comes. Routine runs, channel work and messages from Slack, Telegram or
 WhatsApp do not steer automatically: each starts a turn of its own. A question back (a reply that
 expects a reply) asks for no `send_message` reply, so it stays queued and its own turn's answer goes
 back. Channel and messaging work, and each answer to a request that went to two or more teammates, stay queued
-(`MailboxStore.joinsRunningTurn`), so those answers still start together. An answer to a thread (a
+(`MailboxStore.runningTurnEntry`), so those answers still start together. An answer to a thread (a
 branched chat, a side thread or a task) steers the running turn of that thread, not of the main chat
 (`AgentService.#runningTask`). A message from an agent that
 cannot steer gets no fallback reason on its row. A message from an agent also stays queued while a
 turn that only the person's messages started runs, and starts as a turn of its own after it: the tools
 that only a person's message can start check each message of the turn, and a message from an agent
 in the person's turn would make them refuse the person's own request (#11165).
+For each of these waits in a chat or a thread, the `send_message` result gives `queuedBecause`
+(`OwnTurnReason`) and a `note` that says why the message waits and what the sender can do (#35995).
+A setting, a provider or a routine run that stops every steer to the recipient is named first.
 The person can steer any queued answer into the running turn from the waiting block on desktop, the
 web and mobile; it has no other queue action. That is the person's choice, so it can take one answer
 of a group before the others.
@@ -2145,10 +2154,15 @@ the backup models and `usageLimitReturn`, the model that the agent left for a us
 that names no reset sets no `usageLimitReturn`, so the agent does not go back to it by itself. An unknown
 model or an unsupported effort is an error that names the valid values; OpenBot checks them before
 it creates the agent. Without a provider and a model, the new agent starts on the calling agent's
-provider, model and reasoning effort, so a team that one agent creates runs where that agent runs.
-When the caller's provider no longer lists its model, the new agent starts on the user's default.
-When that provider lists no model now, or the caller is a custom agent, the call fails and asks the
-caller to try again or to name a model: an empty or partial list is no proof that the model is gone (#11033).
+provider, model, reasoning effort and account, so a team that one agent creates runs where that agent
+runs. OpenBot finds the caller's model in the models of the caller's account, so a model that only a
+second account serves is inherited too (#31175). A request that names the caller's own model, with
+no provider or with the caller's provider, also gets the caller's account. For every other named model, the account choice is the
+same as before: the provider's own sign-in, or an account of its pool.
+When the caller's provider no longer lists its model, the new agent starts on the user's default only
+when that default is the caller's provider. When it is another provider, when the caller's provider
+lists no model now, or when the caller is a custom agent, the call fails and asks the caller to try
+again or to name a model: an empty or partial list is no proof that the model is gone (#11033).
 Creation stays this small. The calling agent then configures the new agent, or any other local
 agent, with the same tools that act on itself. `openbot.read_agent` returns one agent's setup:
 profile, runtime, access, Computer Use, notifications, auto-approve, installed skills, routines,

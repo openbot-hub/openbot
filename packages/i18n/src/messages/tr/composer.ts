@@ -91,6 +91,8 @@ export const messages = {
   "composer.reply.cancel": "Yanıttan vazgeç",
   "composer.attachment.remove": "{name} öğesini kaldır",
   "composer.attachment.adding": "{name} ekleniyor",
+  "composer.attachment.missing": "Artık kullanılamıyor. Yeniden ekleyin.",
+  "composer.attachment.attachAgain": "{name} dosyasını yeniden ekle",
   "composer.placeholder.hostSetup": "Başlamak için ana makinenizde sağlayıcı kurulumunu bitirin",
   "composer.placeholder.connectHost": "Başlayabilmek için ana makinenize bağlanın",
   "composer.placeholder.hostSleeping": "Bu sunucu uyku modunda. Uyandırmak için bir tuşa basın ya da tıklayın",
