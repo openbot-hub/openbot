@@ -135,6 +135,7 @@ import type { ConversationRuntime } from "./conversation-runtime";
 import type { FailureContext } from "./failure-signal";
 import { ModelCatalog } from "./model-catalog";
 import { startMuseDeviceLogin } from "./muse-login";
+import { PROVIDER_MISSING_KEYS } from "./new-agent-refusal";
 import type { PoolCandidate } from "./provider-account-pool";
 import type { ProviderAccountStore, StoredProviderAccount } from "./provider-account-store";
 import { defaultUsageModel, ownApiKeyNotice, ProviderAccountFailed, ProviderAccounts } from "./provider-accounts";
@@ -1001,12 +1002,11 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   needsConnection(provider: AgentProvider): boolean {
+    const message = this.#status.providers?.find(({ id }) => id === provider)?.message ?? "";
     return (
       this.#off.has(provider) ||
-      (this.#status.providers?.some(
-        ({ id, state }) => id === provider && (state === "sign-in-required" || state === "not-installed"),
-      ) ??
-        false)
+      this.signInRequired(provider) ||
+      matchingSourceKeys(message).some((key) => PROVIDER_MISSING_KEYS.has(key))
     );
   }
 
