@@ -185,6 +185,7 @@ import {
   bindingWindow,
   CLAUDE_API_KEY_ACCOUNT_TYPE,
   CLAUDE_CLI_API_KEY_ACCOUNT_TYPE,
+  type CredentialRefusal,
   decodeRequestedTurnId,
   getArray,
   getRecord,
@@ -444,6 +445,7 @@ interface ActiveTurn {
   thinkingSnapshots: Set<string>;
   assistantMessages: Map<string, string>;
   requestUsage: Map<string, { model: string; usage: unknown }>;
+  modelAnswered: boolean;
   toolCalls: Map<
     string,
     {
@@ -999,6 +1001,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #promptSuggestions: () => boolean;
   readonly #compactWindow: () => number | null;
   #onApiKey = false;
+  #tokenVariable: "setting" | "environment" | null = null;
   #cliApiKey = false;
   #accountRead = false;
   readonly readHistory: ReadProviderHistory;
@@ -1863,6 +1866,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#onApiKey = onApiKey && status.loggedIn === true;
     this.#accountRead = true;
     this.#cliApiKey = status.loggedIn === true && !this.#onApiKey && (yield* this.#billsOwnApiKey(status));
+    this.#tokenVariable = yield* this.#readTokenVariable(status);
     if (status.loggedIn !== true) return { account: null, requiresOpenaiAuth: false };
     return {
       account: {
@@ -1892,6 +1896,23 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       join(environment.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "settings.json"),
     );
     return !(isDynamicRecord(settings.env) && settings.env.ANTHROPIC_BASE_URL);
+  });
+
+  readonly #readTokenVariable = Effect.fn("ClaudeAgentClient.readTokenVariable")(function* (
+    this: ClaudeAgentClient,
+    status: DynamicRecord,
+  ) {
+    if (status.loggedIn !== true || status.authMethod !== "oauth_token") return null;
+    const setting = this.#environment(false);
+    const environment = { ...claudeEnvironment(this.#cli), ...setting };
+    const settings = yield* readClaudeSettingsFile(
+      join(environment.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "settings.json"),
+    );
+    const file = isDynamicRecord(settings.env) ? settings.env : {};
+    if (file.ANTHROPIC_AUTH_TOKEN || environment.ANTHROPIC_AUTH_TOKEN) return null;
+    if (file.CLAUDE_CODE_OAUTH_TOKEN) return "environment";
+    if (setting.CLAUDE_CODE_OAUTH_TOKEN) return "setting";
+    return environment.CLAUDE_CODE_OAUTH_TOKEN ? "environment" : null;
   });
 
   readonly #movesToApiKey = Effect.fn("ClaudeAgentClient.movesToApiKey")(function* (
@@ -1962,17 +1983,23 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
   }
 
-  #credentialRefusal(error: string): string | null {
+  #credentialRefusal(error: string): CredentialRefusal | null {
     const provider = agentProviderName("claude");
-    if (this.#onApiKey) return sourceText("error.provider.accountKeySignedOut", { provider });
-    if (this.#usesApiKey()) return sourceText("error.provider.claudeExternalApiKeyRefused");
-    const setting = this.#environment(false);
-    const inherited = claudeEnvironment(this.#cli);
-    if (setting.ANTHROPIC_AUTH_TOKEN || inherited.ANTHROPIC_AUTH_TOKEN) return null;
-    if (setting.CLAUDE_CODE_OAUTH_TOKEN) return sourceText("error.provider.claudeEnvTokenRefusedSetting");
-    if (inherited.CLAUDE_CODE_OAUTH_TOKEN) return sourceText("error.provider.claudeEnvTokenRefused");
+    if (this.#onApiKey)
+      return { kind: "saved-key", reason: sourceText("error.provider.accountKeySignedOut", { provider }) };
+    if (this.#usesApiKey())
+      return { kind: "variable", reason: sourceText("error.provider.claudeExternalApiKeyRefused") };
+    if (this.#tokenVariable)
+      return {
+        kind: "variable",
+        reason: sourceText(
+          this.#tokenVariable === "setting"
+            ? "error.provider.claudeEnvTokenRefusedSetting"
+            : "error.provider.claudeEnvTokenRefused",
+        ),
+      };
     return this.#onClaudeAccount() || CLAUDE_NOT_LOGGED_IN.test(error)
-      ? sourceText("error.provider.signInExpired", { provider })
+      ? { kind: "sign-in", reason: sourceText("error.provider.signInExpired", { provider }) }
       : null;
   }
 
@@ -3127,6 +3154,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       thinkingSnapshots: new Set<string>(),
       assistantMessages: new Map<string, string>(),
       requestUsage: new Map(),
+      modelAnswered: false,
       toolCalls: new Map(),
       usageLimit: null,
       ranTools: false,
@@ -4409,6 +4437,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           id: turn.id,
           status,
           ...(status === "completed" && turn.clearedConversation ? { handledCommand: true } : {}),
+          ...(status === "completed" && turn.modelAnswered ? { modelAnswered: true } : {}),
           ...this.#unreadSteersOf(runtime, turn, processEnds),
         },
       },
@@ -5685,6 +5714,7 @@ function recordClaudeRequest(turn: ActiveTurn, reply: unknown): void {
   const id = getString(reply, "id");
   const model = getString(reply, "model");
   if (!id || !model || model === "<synthetic>" || !isRecord(reply)) return;
+  turn.modelAnswered = true;
   turn.requestUsage.set(id, { model, usage: mergedRequestUsage(reply.usage, turn.requestUsage.get(id)?.usage) });
 }
 
