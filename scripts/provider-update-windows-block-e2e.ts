@@ -31,6 +31,7 @@ interface Scenario {
   stderr: string;
   olderCopy: boolean;
   installedCli?: boolean;
+  earlierIsBlocked?: boolean;
   runningBefore?: boolean;
   expected: string;
 }
@@ -90,6 +91,15 @@ const scenarios: Scenario[] = [
     installedCli: true,
     runningBefore,
     expected: BLOCKED_UPDATE,
+  })),
+  ...[false, true].map((installedCli) => ({
+    name: `start, the ${installedCli ? "CLI of the user" : "older copy"} is blocked too`,
+    failsAt: "start" as const,
+    stderr: `Error: node-loader:\nError: ${POLICY}\r\n${SQLITE}`,
+    olderCopy: !installedCli,
+    installedCli,
+    earlierIsBlocked: true,
+    expected: updateFailed(BLOCKED),
   })),
   {
     name: "first install, version check",
@@ -181,11 +191,15 @@ async function run(scenario: Scenario, index: number): Promise<Outcome> {
   const folder = join(root, `scenario-${index}`);
   const profile = join(folder, "profile");
   const store = new AgentStore(profile, join(folder, "home"), new OpenBotDatabase(profile));
-  const older = scenario.olderCopy ? await writeCopy(folder, OLD, null) : join(folder, NEW, "bin", "cursor-agent");
+  const blocked = { at: scenario.failsAt, stderr: scenario.stderr };
+  const earlierFailure = scenario.earlierIsBlocked ? blocked : null;
+  const older = scenario.olderCopy
+    ? await writeCopy(folder, OLD, earlierFailure)
+    : join(folder, NEW, "bin", "cursor-agent");
   const installedCli = join(folder, "installed", "cursor-agent.exe");
   if (scenario.installedCli) {
     await mkdir(join(folder, "installed"), { recursive: true });
-    await writeFile(installedCli, fakeCursor(OLD, null), { mode: 0o755 });
+    await writeFile(installedCli, fakeCursor(OLD, earlierFailure), { mode: 0o755 });
   }
   process.env.FAKE_INSTALLED_CURSOR = scenario.installedCli ? installedCli : "";
   process.env.PATH = [tools, join(folder, "installed"), systemPath].join(delimiter);
@@ -229,7 +243,7 @@ async function run(scenario: Scenario, index: number): Promise<Outcome> {
       Effect.result(
         providers.updateProviderCli(
           "cursor",
-          () => Effect.promise(() => writeCopy(folder, NEW, { at: scenario.failsAt, stderr: scenario.stderr })),
+          () => Effect.promise(() => writeCopy(folder, NEW, blocked)),
           new AbortController().signal,
           () => undefined,
           scenario.olderCopy || scenario.installedCli === true,
@@ -240,6 +254,7 @@ async function run(scenario: Scenario, index: number): Promise<Outcome> {
     const { cause } = update.failure;
     const message = cause instanceof Error ? cause.message : String(cause);
     const row = providers.status().providers?.find((candidate) => candidate.id === "cursor");
+    const oneMessage = !scenario.earlierIsBlocked || (row?.state === "error" && startErrors.length === 0);
     const keepsOlder =
       scenario.expected !== BLOCKED_UPDATE ||
       (row?.state === "available" && row.version === OLD && startErrors.length === 0);
@@ -249,7 +264,7 @@ async function run(scenario: Scenario, index: number): Promise<Outcome> {
       state: row?.state,
       version: row?.version,
       startErrors,
-      passed: message === scenario.expected && keepsOlder,
+      passed: message === scenario.expected && keepsOlder && oneMessage,
     };
   } finally {
     await runCauseEffect(providers.dispose());

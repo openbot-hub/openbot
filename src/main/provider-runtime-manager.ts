@@ -139,6 +139,7 @@ interface ProviderRuntimeManagerEvents {
 export interface ProviderRuntimeManagerOptions {
   isProviderOn?: (provider: AgentProviderId) => boolean;
   prefersInstalledCli?: (provider: ManagedProviderId) => boolean;
+  providerFails?: (runtime: ManagedRuntimeId) => boolean;
   root: string;
   downloadRoot?: string;
   platform?: NodeJS.Platform;
@@ -168,6 +169,7 @@ export function providerRuntimeRoot(input: { appData: string; userDataOverride: 
 export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerEvents> {
   readonly #isProviderOn: (provider: AgentProviderId) => boolean;
   readonly #prefersInstalledCli: (provider: ManagedProviderId) => boolean;
+  readonly #providerFails: (runtime: ManagedRuntimeId) => boolean;
   readonly #root: string;
   readonly #downloads: string;
   readonly #target: RuntimeTarget | null;
@@ -218,6 +220,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     super();
     this.#isProviderOn = options.isProviderOn ?? (() => true);
     this.#prefersInstalledCli = options.prefersInstalledCli ?? (() => false);
+    this.#providerFails = options.providerFails ?? (() => false);
     this.#root = options.root;
     this.#downloads = options.downloadRoot ?? join(options.root, ".downloads");
     this.#updateRuntime = options.updateRuntime ?? ((_runtime, install) => install().pipe(Effect.asVoid));
@@ -1160,9 +1163,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         yield* runtimeSync(() => signal.throwIfAborted());
         this.#setStatus(spec.runtime, { phase: "downloading", progress: 0, message: null, version: installed.version });
       }
-      yield* this.#activateEffect(spec, signal, installed.phase !== "ready", keepsWorkingCopy).pipe(
-        Effect.mapError((failure) => (keepsWorkingCopy ? windowsBlockedUpdateFailure(spec.runtime, failure) : failure)),
-      );
+      yield* this.#activateEffect(spec, signal, installed.phase !== "ready", keepsWorkingCopy);
       if (previous && previous !== spec.version && this.#isBlocked(spec.runtime, previous))
         yield* this.#removeBlockedCopiesEffect(spec.runtime, spec.target);
     });
@@ -1285,9 +1286,13 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         }),
       );
       if (Result.isFailure(result)) {
+        const failure =
+          keepsWorkingCopy && !this.#providerFails(spec.runtime)
+            ? windowsBlockedUpdateFailure(spec.runtime, result.failure)
+            : result.failure;
         if (installed && !this.#stopping) {
           const installRoot = this.#installRoot(spec);
-          const blockedUpdate = keepsWorkingCopy && isWindowsBlockedUpdate(spec.runtime, result.failure.cause);
+          const blockedUpdate = isWindowsBlockedUpdate(spec.runtime, failure.cause);
           if (
             signal.aborted ||
             blockedUpdate ||
@@ -1296,7 +1301,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
             yield* runtimeIO(() => rm(installRoot, { recursive: true, force: true }));
           else yield* this.#removeRuntimePartialsEffect(spec.runtime, spec.target);
         }
-        return yield* result.failure;
+        return yield* failure;
       }
       if (download) yield* this.#removeRuntimePartialsEffect(spec.runtime, spec.target);
       yield* this.#stampInUseEffect(spec.runtime, this.#installRoot(spec));
@@ -1974,9 +1979,7 @@ function windowsBlockedUpdateText(runtime: ManagedProviderId): string {
 
 function isWindowsBlockedUpdate(runtime: ManagedRuntimeId, cause: unknown): boolean {
   return (
-    !isManagedToolRuntime(runtime) &&
-    cause instanceof Error &&
-    [sourceText("error.provider.windowsBlocked"), windowsBlockedUpdateText(runtime)].includes(cause.message)
+    !isManagedToolRuntime(runtime) && cause instanceof Error && cause.message === windowsBlockedUpdateText(runtime)
   );
 }
 
@@ -1985,7 +1988,12 @@ function windowsBlockedUpdateFailure(
   failure: ProviderRuntimeFailure,
 ): ProviderRuntimeFailure {
   const { cause } = failure;
-  if (isManagedToolRuntime(runtime) || !isWindowsBlockedUpdate(runtime, cause)) return failure;
+  if (
+    isManagedToolRuntime(runtime) ||
+    !(cause instanceof Error) ||
+    cause.message !== sourceText("error.provider.windowsBlocked")
+  )
+    return failure;
   return new ProviderRuntimeFailure({ cause: new Error(windowsBlockedUpdateText(runtime), { cause }) });
 }
 

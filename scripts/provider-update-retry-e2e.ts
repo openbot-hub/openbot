@@ -47,7 +47,7 @@ interface Report {
   damagedOlderCopy?: { failedTry: FailedTry; retry: Retry };
   onlyCopy?: { failedTry: FailedTry; retry: Retry };
   cancelledWait?: { phase: string; version: string | null; installKept: boolean };
-  blockedByWindows?: { older: BlockedTries; damaged: BlockedTries; none: BlockedTries; installedCli: BlockedTries };
+  blockedByWindows?: Record<"older" | "damaged" | "none" | "installedCli" | "failingInstalledCli", BlockedTries>;
   movedPin?: { fallback: string | null; afterDownloadFailure: string | null; afterChange: string | null };
   error?: string;
 }
@@ -116,7 +116,11 @@ async function writeStore(name: string, olderCopy: "usable" | "damaged" | null) 
   return { store, downloads };
 }
 
-async function runBlockedByWindows(name: string, olderCopy: "usable" | "damaged" | null, installedCli = false) {
+async function runBlockedByWindows(
+  name: string,
+  olderCopy: "usable" | "damaged" | null,
+  installedCli: "works" | "fails" | null = null,
+) {
   const { store, downloads } = await writeStore(name, olderCopy);
   const tries: BlockedTries = { keepsWorkingCopy: [], messages: [], blockedCopyKept: false };
   const manager = new ProviderRuntimeManager({
@@ -127,6 +131,7 @@ async function runBlockedByWindows(name: string, olderCopy: "usable" | "damaged"
     lock,
     fetchImpl,
     availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
+    providerFails: () => installedCli === "fails",
     updateRuntime: (_runtime, install, _signal, _onWait, keepsWorkingCopy) =>
       install().pipe(
         Effect.flatMap(() => {
@@ -339,7 +344,8 @@ try {
     older: await runBlockedByWindows("blocked-older-copy", "usable"),
     damaged: await runBlockedByWindows("blocked-damaged-copy", "damaged"),
     none: await runBlockedByWindows("blocked-first-install", null),
-    installedCli: await runBlockedByWindows("blocked-installed-cli", null, true),
+    installedCli: await runBlockedByWindows("blocked-installed-cli", null, "works"),
+    failingInstalledCli: await runBlockedByWindows("blocked-failing-installed-cli", null, "fails"),
   };
   const blocked = sourceText("error.provider.windowsBlocked");
   const blockedUpdate = sourceText("error.provider.windowsBlockedUpdate", { provider: "ChatGPT" });
@@ -358,6 +364,7 @@ try {
     damaged: notKept,
     none: notKept,
     installedCli: kept,
+    failingInstalledCli: { ...notKept, keepsWorkingCopy: [true, true] },
   });
 
   report.passed =

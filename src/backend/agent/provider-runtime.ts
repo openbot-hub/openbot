@@ -3008,7 +3008,6 @@ export class ProviderRuntime implements ProviderPort {
     );
     const wasAvailable = this.#status.providers?.find((row) => row.id === provider)?.state === "available";
     let installed = false;
-    let blockedUpdate = false;
     const replaced = yield* Effect.acquireUseRelease(
       providerStep(() => {
         if ((provider === "codex" && this.#codexLogin.pending) || this.#cliLogin.has(provider))
@@ -3049,45 +3048,40 @@ export class ProviderRuntime implements ProviderPort {
             );
           return true;
         }).pipe(
-          Effect.mapError((error) => {
-            const installedIsOnlyCopy = installed && firstInstall;
-            if (!installedIsOnlyCopy) {
-              if (previousExecutable === undefined) delete this.#bundledExecutables[provider];
-              else this.#bundledExecutables[provider] = previousExecutable;
-            }
-            const cause = error.cause;
-            blockedUpdate =
-              keepsWorkingCopy &&
-              cause instanceof Error &&
-              cause.message === sourceText("error.provider.windowsBlocked");
-            if (blockedUpdate && firstInstall) this.#installedFallback.add(provider);
-            const failure = new Error(
-              blockedUpdate
-                ? sourceText("error.provider.windowsBlockedUpdate", { provider: providerLabel(provider) })
-                : sourceText("error.provider.cliUpdateFailed", {
-                    provider: providerLabel(provider),
-                    reason:
-                      cause instanceof Error && matchingSourceKeys(cause.message).length > 0
-                        ? redactText(cause.message)
-                        : sourceText("error.provider.tryAgain"),
-                  }),
-              { cause },
-            );
-            this.#setProviderConnectionFailure(
-              provider,
-              failure,
-              previousVersion,
-              installed,
-              !installed && wasAvailable,
-            );
-            return new ProviderOperationFailed({ cause: failure });
-          }),
-          Effect.tapError(() =>
-            blockedUpdate && !this.#clients.has(provider)
-              ? this.#connect("starting", [provider], { preserveCheckErrors: true, notifyReady: false }).pipe(
-                  Effect.ignore,
-                )
-              : Effect.void,
+          Effect.catch((error) =>
+            Effect.gen({ self: this }, function* () {
+              const installedIsOnlyCopy = installed && firstInstall;
+              if (!installedIsOnlyCopy) {
+                if (previousExecutable === undefined) delete this.#bundledExecutables[provider];
+                else this.#bundledExecutables[provider] = previousExecutable;
+              }
+              const cause = error.cause;
+              const blocked = cause instanceof Error && cause.message === sourceText("error.provider.windowsBlocked");
+              const keptRuns = this.#clients.has(provider);
+              const keepsCurrent =
+                blocked && keepsWorkingCopy && (yield* this.#earlierCliWorks(provider, firstInstall));
+              const failure = new Error(
+                keepsCurrent
+                  ? sourceText("error.provider.windowsBlockedUpdate", { provider: providerLabel(provider) })
+                  : sourceText("error.provider.cliUpdateFailed", {
+                      provider: providerLabel(provider),
+                      reason:
+                        cause instanceof Error && matchingSourceKeys(cause.message).length > 0
+                          ? redactText(cause.message)
+                          : sourceText("error.provider.tryAgain"),
+                    }),
+                { cause },
+              );
+              if (!keepsCurrent || keptRuns)
+                this.#setProviderConnectionFailure(
+                  provider,
+                  failure,
+                  previousVersion,
+                  installed,
+                  !installed && wasAvailable,
+                );
+              return yield* new ProviderOperationFailed({ cause: failure });
+            }),
           ),
         ),
       (idle) =>
@@ -3105,6 +3099,24 @@ export class ProviderRuntime implements ProviderPort {
       ).pipe(Effect.ignore);
     }
     return this.status();
+  }, Effect.uninterruptible);
+
+  readonly #earlierCliWorks = Effect.fn("ProviderRuntime.earlierCliWorks")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    usesInstalledCli: boolean,
+  ) {
+    if (usesInstalledCli) this.#installedFallback.add(provider);
+    if (this.#clients.has(provider) || this.#off.has(provider)) return true;
+    yield* this.#connect("starting", [provider], {
+      preserveCheckErrors: true,
+      notifyReady: false,
+      quietWindowsBlock: true,
+    }).pipe(Effect.ignore);
+    const state = this.#status.providers?.find((row) => row.id === provider)?.state;
+    const works = state === "available" || state === "sign-in-required";
+    if (usesInstalledCli && !works) this.#installedFallback.delete(provider);
+    return works;
   }, Effect.uninterruptible);
 
   clientForAgent(agent: AgentSummary): AgentClient | null {
