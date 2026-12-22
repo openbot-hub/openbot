@@ -359,6 +359,12 @@ export class HostState extends DurableObject<WorkerBindings> {
 
   #credentialCheck(hostId: string, credential: string): Effect.Effect<HostLiveCredentialCheck> {
     return Effect.suspend(() => {
+      const truth = this.truthSource() === "object" ? this.#hostTables().truth.read() : null;
+      if (truth?.state === "deleted") return Effect.succeed<HostLiveCredentialCheck>("invalid");
+      if (truth?.state === "valid") {
+        const stored = truth.host.machine_token_hash;
+        return Effect.succeed<HostLiveCredentialCheck>(stored && sameHash(stored, credential) ? "valid" : "invalid");
+      }
       const now = Date.now();
       const checked = this.#checkedCredential;
       if (
