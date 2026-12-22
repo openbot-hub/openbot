@@ -216,6 +216,7 @@ export const messages = {
   "error.provider.codeLoginNotWaiting": "Tidak ada proses masuk yang menunggu kode. Mulai lagi proses masuk.",
   "error.provider.codeLoginBadCode": "Tempelkan kode yang ditampilkan halaman masuk.",
   "error.provider.codeLoginRefused": "Penyedia tidak menerima kode. Mulai lagi proses masuk.",
+  "error.provider.codeLoginNotFinished": "Proses masuk tidak selesai. Mulai lagi proses masuk.",
   "error.provider.codeLoginUnsupported":
     "Server ini tidak dapat menggunakan kode yang ditempel untuk masuk. Masuk melalui browser di komputer server.",
   "error.provider.claudeLoginNotSaved":
@@ -309,6 +310,8 @@ export const messages = {
     "Balasan model tiga kali melebihi batas keluaran sehingga giliran terhenti. Pilih tingkat upaya lebih rendah atau model lain, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Balasan model tiga kali melebihi batas keluaran sehingga giliran terhenti. Di Pengaturan, buka Penyedia khusus, klik Edit pada endpoint ini, lalu naikkan Output maksimum model ini. Anda juga dapat memilih tingkat upaya lebih rendah atau model lain.",
+  "error.provider.opencodeContextFull":
+    "Obrolan ini memenuhi jendela konteks model, sehingga model tidak punya ruang untuk menjawab. Padatkan konteks atau mulai obrolan baru, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode gagal membaca penalaran model ini pada tingkat upaya ini. Pilih tingkat upaya lebih rendah atau model lain, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeModelNotServed":
@@ -332,6 +335,8 @@ export const messages = {
     "Penyedia ini memerlukan IPv6, tetapi IPv6 nonaktif di komputer ini. Aktifkan IPv6, lalu coba lagi. Di WSL, hapus ipv6.disable=1 dari .wslconfig dan jalankan wsl --shutdown.",
   "error.provider.windowsBlocked":
     "Pengaturan keamanan Windows seperti Smart App Control mencegah penyedia ini dimulai. Gunakan penyedia lain.",
+  "error.provider.windowsBlockedUpdate":
+    "Windows atau program keamanan di komputer ini, seperti Smart App Control atau program antivirus, memblokir sebuah file dari versi baru {provider}. OpenBot tetap menggunakan versi saat ini.",
   "error.provider.opencodeDatabaseNewer":
     "OpenCode gagal membuka database karena telah diubah oleh versi OpenCode yang lebih baru. Perbarui OpenCode ke versi 2 atau yang lebih baru, lalu coba lagi.",
   "error.provider.grokDefaultModelNotAllowed":
@@ -513,6 +518,12 @@ export const messages = {
     "{provider} memblokir pesan ini karena aturan keamanannya: {reason} Agen kini tidak melihat pesan ini sehingga pesan berikutnya tidak terhambat. Kirim ulang permintaan dengan kata-kata lain.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} memblokir pesan ini karena aturan keamanannya: {reason} Jika {provider} juga memblokir pesan berikutnya, mulai obrolan baru.",
+  "error.provider.codexChatStopped":
+    "{provider} menghentikan obrolan ini sebagai tindakan pencegahan: {reason} Kata-kata lain atau model lain mungkin tidak membantu. Untuk melanjutkan dengan agen yang sama, mulai obrolan baru.",
+  "error.provider.codexConversationStopped":
+    "{provider} menghentikan percakapan ini sebagai tindakan pencegahan: {reason} Kata-kata lain atau model lain mungkin tidak membantu. Untuk melanjutkan, gunakan utas samping baru, atau mulai percakapan baru di pengaturan saluran.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} menghentikan obrolan tertaut ini sebagai tindakan pencegahan: {reason} Kata-kata lain atau model lain mungkin tidak membantu. Untuk melanjutkan di sini, pilih penyedia lain untuk agen.",
   "error.provider.claudeSafetyBlocked":
     "{provider} memblokir pesan ini karena aturan keamanannya. Agen kini tidak melihat pesan ini sehingga pesan berikutnya tidak terhambat. Kirim ulang permintaan dengan kata-kata lain.",
   "error.provider.claudeSafetyBlockedKept":
@@ -587,6 +598,14 @@ export const messages = {
     "Gemini tidak dapat membuka file pengaturannya di komputer ini sehingga tidak dapat masuk. Tutup aplikasi lain yang menggunakan Gemini, lalu tutup dan buka kembali OpenBot.",
   "error.provider.geminiVerificationRequired":
     "Google harus memverifikasi akun Anda sebelum Gemini dapat menjawab. Verifikasi akun Google di browser, lalu kirim ulang pesan Anda.",
+  "error.provider.geminiSignInVerifyAccount":
+    "Google harus memverifikasi akun Google ini sebelum Gemini dapat menggunakannya. Di tab Antigravity pertama di browser Anda, klik “Verify” dan selesaikan langkah-langkah Google. Lalu coba lagi.",
+  "error.provider.geminiSignInAccountRefused":
+    "Google tidak mengizinkan akun Google ini menggunakan Gemini. Tab Antigravity pertama di browser Anda menunjukkan alasannya. Perbaiki masalah di halaman itu, atau gunakan akun Google lain. Lalu coba lagi.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google menerima proses masuk, tetapi setelah itu Gemini tidak dapat menghubungi Google. Periksa koneksi jaringan komputer yang menjalankan OpenBot, dan proksinya jika digunakan. Lalu coba lagi.",
+  "error.provider.geminiSignInSetupFailed":
+    "Google menerima proses masuk, tetapi tidak dapat menyiapkan Gemini untuk akun ini. Coba lagi nanti.",
   "error.provider.keyProviderRefused":
     "{provider} menolak kunci API yang tersimpan. Ganti atau hapus kunci di Pengaturan, lalu coba lagi.",
   "error.provider.keyProviderNoBalance":
@@ -611,6 +630,8 @@ export const messages = {
   "error.provider.customAgentWindowsScript":
     "Argumen perintah .cmd atau .bat hanya boleh berisi huruf, angka, dan - _ . , : = @ + / \\.",
   "error.provider.customAgentNotFound": "OpenBot tidak dapat menemukan {command}. Masukkan jalur lengkap perintah.",
+  "error.provider.customAgentProgramMissing":
+    "OpenBot tidak dapat menemukan program {agent}. Di Pengaturan server → Penyedia, instal lagi dari Registri ACP, atau ubah perintahnya di Agen khusus.",
   "error.provider.customAgentCheckTimedOut": "Agen tidak menjawab dalam 20 detik.",
   "error.provider.customAgentCheckStopped": "Agen berhenti sebelum menjawab.",
   "error.provider.customAgentProtocolVersion": "Agen menggunakan ACP versi {version}. OpenBot menggunakan versi 1.",

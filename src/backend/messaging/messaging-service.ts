@@ -329,6 +329,10 @@ export class MessagingService {
         const record = this.#threads.store.connection(connectionId);
         return record ? this.#summary(record).state === "secret_storage_unavailable" : false;
       },
+      liveState: (connectionId) => {
+        const record = this.#threads.store.connection(connectionId);
+        return record ? this.#summary(record).state : null;
+      },
       stopped: (connectionId) => this.#stopReason(connectionId),
       places: (connectionId) => this.#outboundPlaces(connectionId),
       history: (connectionId, placeId, limit, filter) => this.#outboundHistory(connectionId, placeId, limit, filter),
@@ -1646,7 +1650,7 @@ export class MessagingService {
           .pipe(Effect.catch(() => Effect.void));
       if (workflows !== "none") return;
     }
-    if (live.record.platform === "telegram" && !message.isDirect && !existing) {
+    if (live.record.platform === "telegram" && (message.isDirect || !existing)) {
       const workflows = yield* this.#threads.workflowTelegramMention({
         connectionId: live.record.connectionId,
         chatName: live.record.workspaceName,
@@ -1656,6 +1660,7 @@ export class MessagingService {
         authorId: message.authorId,
         authorName,
         text: named,
+        direct: message.isDirect,
         receivedAt: new Date().toISOString(),
       });
       if (workflows === "skipped")

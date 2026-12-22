@@ -7,7 +7,7 @@ the [root changelog](../../CHANGELOG.md).
 
 ## [Unreleased]
 
-## [1.4.18] - In review
+## [1.4.18] - 2026-12-22
 
 ### Added
 
