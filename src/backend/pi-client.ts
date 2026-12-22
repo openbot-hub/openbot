@@ -1319,12 +1319,38 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
 
   #completeUnendedText(thread: PiThread, turn: PiTurn): void {
     const unended = `${turn.id}:message:${turn.messageIndex}:`;
-    for (const [id, item] of turn.items) {
-      if (!id.startsWith(unended) || item.type !== "agentMessage" || !item.text?.trim()) continue;
-      const answer: ThreadItem = { ...item, phase: "final_answer" };
-      turn.items.set(id, answer);
-      this.#notify("item/completed", thread, { item: answer });
+    const answers: ThreadItem[] = [];
+    for (const [id, item] of turn.items)
+      if (id.startsWith(unended) && item.type === "agentMessage" && item.text?.trim())
+        answers.push({ ...item, phase: "final_answer" });
+    const replacedAnswerIds = this.#replaceFailedAnswers(turn, answers, false);
+    this.#completeFailedAnswers(thread, turn);
+    for (const item of answers) {
+      if (item.id) turn.items.set(item.id, item);
+      this.#notify("item/completed", thread, { item: item === answers[0] ? { ...item, replacedAnswerIds } : item });
     }
+  }
+
+  #replaceFailedAnswers(turn: PiTurn, answers: readonly ThreadItem[], complete: boolean): string[] {
+    const [answer, ...rest] = answers;
+    if (!answer || !turn.retried) return [];
+    const failedText = answersText(turn.failedAnswerIds.flatMap((id) => turn.items.get(id) ?? []));
+    if (!complete && failedText.length > answersText(answers).length) {
+      answer.text = failedText;
+      for (const item of rest) item.phase = "commentary";
+    }
+    const replaced = turn.failedAnswerIds;
+    turn.failedAnswerIds = [];
+    for (const id of replaced) turn.items.delete(id);
+    return replaced;
+  }
+
+  #completeFailedAnswers(thread: PiThread, turn: PiTurn): void {
+    for (const id of turn.failedAnswerIds) {
+      const item = turn.items.get(id);
+      if (item) this.#notify("item/completed", thread, { item });
+    }
+    turn.failedAnswerIds = [];
   }
 
   #notify(method: string, thread: PiThread, params: DynamicRecord): void {
@@ -1441,24 +1467,25 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         this.#notify("openbot/turn-progress", thread, { detail: sourceText("status.messaging.working") });
       turn.writesFileChange = false;
       const items = piMessageItems(message, id);
+      const complete = toolsWillRun && !items.some((item) => item.type === "dynamicToolCall");
+      const answers = items.filter(isPiAnswer);
+      const replacedAnswerIds = this.#replaceFailedAnswers(turn, answers, complete);
+      if (complete) {
+        this.#completeFailedAnswers(thread, turn);
+        turn.retried = false;
+      }
       for (const item of items) {
         if (item.id) turn.items.set(item.id, item);
         if (toolsWillRun && item.type === "dynamicToolCall") continue;
-        if (item.id && item.phase === "final_answer" && item.text?.trim()) {
-          if (stop === "error") turn.failedAnswerIds.push(item.id);
-          if (stop === "stop" && turn.retried && !turn.stopped && !turn.stalled) {
-            const replacedAnswerIds = turn.failedAnswerIds;
-            for (const replaced of replacedAnswerIds) turn.items.delete(replaced);
-            turn.failedAnswerIds = [];
-            this.#notify("item/completed", thread, { item: { ...item, replacedAnswerIds } });
-            continue;
-          }
-        }
-        this.#notify("item/completed", thread, { item });
-      }
-      if (toolsWillRun && !items.some((item) => item.type === "dynamicToolCall")) {
-        turn.failedAnswerIds = [];
-        turn.retried = false;
+        const failedAttempt = stop === "error" && isPiAnswer(item);
+        if (failedAttempt && item.id) turn.failedAnswerIds.push(item.id);
+        this.#notify("item/completed", thread, {
+          item: {
+            ...item,
+            ...(item === answers[0] ? { replacedAnswerIds } : {}),
+            ...(failedAttempt ? { failedAttempt } : {}),
+          },
+        });
       }
       turn.failure = stop === "error" ? this.#failureText(getString(message, "errorMessage")) : null;
       turn.failureCause = stop === "error" ? piFailureCause(getString(message, "errorMessage")) : null;
@@ -1933,6 +1960,14 @@ function withSafeModelText(safe: LogValue, original: unknown, values: readonly s
       ? { summary: original.summary.map((part) => redactMcpModelText(part, values)) }
       : {};
   return { ...safe, ...text, ...summary };
+}
+
+function isPiAnswer(item: ThreadItem): boolean {
+  return item.type === "agentMessage" && item.phase === "final_answer" && Boolean(item.text?.trim());
+}
+
+function answersText(answers: readonly ThreadItem[]): string {
+  return answers.map((answer) => answer.text ?? "").join("\n\n");
 }
 
 function withOwnIds(safe: LogValue, original: DynamicRecord | ThreadItem): LogValue {

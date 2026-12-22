@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
@@ -201,6 +202,15 @@ const server = createServer(async (req, res) => {
     else finishRetry = () => res.end();
     return;
   }
+  if (scenario === "failed answers" || scenario === "channel failure") {
+    chunk({ content: ["Part.", `Answer ${scenario}.`, "Answer"][attempt - 1] ?? "Too many requests." });
+    res.end();
+    return;
+  }
+  if (scenario === "stopped retry" && attempt === 2) {
+    chunk({ content: "Unfinished try " });
+    return;
+  }
   if (scenario === "tool" && attempt === 2) chunk({ content: "Checking a file." });
   else if (attempt > 1 && lastRequest.includes("Test follow-up.") && scenario.startsWith("steer"))
     chunk({ content: `Answer ${scenario} follow-up.` });
@@ -214,12 +224,14 @@ const server = createServer(async (req, res) => {
     callTool();
     return;
   }
-  chunk({}, "stop");
+  chunk({}, scenario === "length" ? "length" : "stop");
   res.end("data: [DONE]\n\n");
 });
 
 const answers = (messages: readonly ConversationMessage[]) =>
   messages.filter((m) => m.author === "assistant" && m.itemType === "final_answer").map((m) => m.text);
+const finishedAnswers = (messages: readonly ConversationMessage[]) =>
+  answers(messages.filter((message) => message.status === "completed"));
 const cases: Record<string, { attempt: number; status: string; answers: string[] }> = {};
 let service = startService();
 try {
@@ -255,9 +267,11 @@ try {
   const expected = ["Answer first."];
   let live: string[] = [];
   let sawPartial = false;
+  let streamed = "";
   service.agents.on("event", (event) => {
+    if (event.type === "conversation-delta") streamed += event.delta;
     if (event.type === "conversation" && event.snapshot.agentId === agent.id) {
-      live = answers(event.snapshot.messages);
+      live = finishedAnswers(event.snapshot.messages);
       if (live.includes("Partial.")) sawPartial = true;
     }
   });
@@ -272,15 +286,23 @@ try {
     ["steered tool", 3],
     ["steered failure", 4],
     ["cancel", 2],
+    ["stopped retry", 2],
+    ["length", 2],
     ["fail", 3],
+    ["failed answers", 3],
   ] as const) {
     scenario = name;
     attempt = 0;
     const receipt = await runCauseEffect(service.agents.sendMessage({ agentId: agent.id, text: `Test ${name}.` }));
     const id = receipt.deliveries[0]?.id;
     assert.ok(id);
-    if (name === "cancel") {
-      await waitFor("the pending retry", () => attempt === 2 && live.includes("Answer cancel."));
+    const stops = name === "cancel" || name === "stopped retry";
+    if (stops) {
+      await waitFor(
+        "the pending retry",
+        () =>
+          attempt === 2 && live.includes(`Answer ${name}.`) && (name === "cancel" || streamed.includes("Unfinished")),
+      );
       const { activeTurnId } = await runCauseEffect(service.agents.readConversation(agent.id));
       assert.ok(activeTurnId);
       await runCauseEffect(service.agents.interrupt(agent.id, activeTurnId));
@@ -302,7 +324,7 @@ try {
     const stored = answers(service.database.readConversationPage(agent.id, thread, { type: "latest" }, 200).messages);
     cases[name] = { attempt, status, answers: stored };
     assert.equal(attempt, requests, name);
-    assert.equal(status, name === "fail" ? "failed" : name === "cancel" ? "interrupted" : "completed", name);
+    assert.equal(status, name.startsWith("fail") ? "failed" : stops ? "interrupted" : "completed", name);
     const answersBoth = name.startsWith("steered ");
     if (!answersBoth) expected.push(`Answer ${name}.`);
     if (name.startsWith("steer")) {
@@ -314,6 +336,51 @@ try {
     assert.deepEqual(live, expected, name);
   }
   assert.ok(sawPartial);
+  const person = { id: "local", name: "Alex" };
+  const channelAnswers: Record<string, string[]> = {};
+  for (const name of ["channel", "channel failure"]) {
+    scenario = name;
+    attempt = 0;
+    const channelId = randomUUID();
+    const posts = () =>
+      service.agents.channels.store
+        .messages(channelId)
+        .filter(({ author, message }) => author.kind === "agent" && message.itemType === "final_answer");
+    const shown = new Set<string>();
+    service.agents.on("event", () => {
+      for (const { message } of posts()) shown.add(message.text);
+    });
+    await runCauseEffect(
+      service.agents.channels.command(
+        {
+          type: "save",
+          operationId: randomUUID(),
+          channelId,
+          draft: { name, title: "", instructions: "", members: [{ agentId: agent.id }], leadAgentId: agent.id },
+        },
+        person,
+      ),
+    );
+    await runCauseEffect(
+      service.agents.channels.command(
+        {
+          type: "send",
+          operationId: randomUUID(),
+          channelId,
+          text: `Test ${name}.`,
+          recipientAgentId: null,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        person,
+      ),
+    );
+    const state = name === "channel" ? "completed" : "failed";
+    await waitFor(name, () => service.agents.channels.store.tasks(channelId).some((task) => task.state === state));
+    channelAnswers[name] = posts().map(({ message }) => message.text);
+    assert.deepEqual(channelAnswers[name], [`Answer ${name}.`], name);
+    assert.deepEqual([...shown], [`Answer ${name}.`], name);
+  }
   const session = service.database.activeProviderSession(thread, "deepseek");
   assert.ok(session);
   const items = service.database
@@ -340,7 +407,10 @@ try {
   const joined = answers(decodeConversationPageFromHost(await response.json()).messages);
   assert.deepEqual(joined, expected);
   await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), JSON.stringify({ cases, sawPartial, history, reopened, joined }, null, 2));
+  await writeFile(
+    join(OUT, "report.json"),
+    JSON.stringify({ cases, channelAnswers, sawPartial, history, reopened, joined }, null, 2),
+  );
   process.stdout.write(`PASS ${OUT}\n`);
 } finally {
   await runCauseEffect(service.agents.stop());

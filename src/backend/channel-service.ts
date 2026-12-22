@@ -122,6 +122,7 @@ export interface ChannelHooks {
   spareGeneration?(): boolean;
   reportsCompactions?(agentId: string): boolean;
   provisionalAnswers?(agentId: string): boolean;
+  failedAttempt?(messageId: string): boolean;
   quietTurn?(turnId: string): boolean;
   channelNote?(turnId: string, messageId: string): "result" | "pending" | "running" | null;
   loadedSnapshot?(threadId: string): ConversationSnapshot | undefined;
@@ -3069,6 +3070,7 @@ export class ChannelService {
       )
         continue;
       if (!original && isNoUpdateMarkerText(message) && !shownRoutineRun(assignment)) continue;
+      if (!original && this.hooks.failedAttempt?.(message.id) === true) continue;
       if (
         !original &&
         message.author === "assistant" &&
