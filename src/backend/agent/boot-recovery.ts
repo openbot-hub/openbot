@@ -104,6 +104,7 @@ export class BootRecovery {
   readonly #planContinuation: PlanContinuation;
   readonly #hooks: BootRecoveryHooks;
   readonly #orphanedDeliveryIds = new Set<string>();
+  readonly #recoveringDeliveryIds = new Set<string>();
   readonly #lostToProviderExit = new Map<string, string | null>();
   readonly #unreadableHistory = new Set<string>();
   readonly #restartNoticeThreads = new Set<string>();
@@ -195,6 +196,10 @@ export class BootRecovery {
     return this.#orphanedDeliveryIds.has(deliveryId);
   }
 
+  awaitsRecovery(deliveryId: string): boolean {
+    return this.#orphanedDeliveryIds.has(deliveryId) || this.#recoveringDeliveryIds.has(deliveryId);
+  }
+
   hasOrphanedOwnChatDelivery(agentId: string): boolean {
     for (const id of this.#orphanedDeliveryIds) {
       const delivery = this.#mailbox.getDelivery(id)?.delivery;
@@ -282,6 +287,7 @@ export class BootRecovery {
     for (const { delivery } of unresolved) {
       if (ownChatAgentId !== undefined && !this.#inOwnChatOf(delivery, ownChatAgentId)) continue;
       if (!this.#orphanedDeliveryIds.delete(delivery.id)) continue;
+      this.#recoveringDeliveryIds.add(delivery.id);
       const batchIds = delivery.turnId ? null : (unconfirmedStarts.get(laneOf(delivery)) ?? null);
       yield* this.#reconcileOrphanedDelivery(delivery, batchIds).pipe(
         Effect.catchCause((cause) =>
@@ -292,6 +298,7 @@ export class BootRecovery {
                 this.#hooks.emitError("delivery_reconcile_failed", failure, delivery.recipientAgentId);
               }),
         ),
+        Effect.ensuring(Effect.sync(() => this.#recoveringDeliveryIds.delete(delivery.id))),
       );
     }
   });
@@ -378,7 +385,7 @@ export class BootRecovery {
         this.#mailbox.getDelivery(delivery.id)?.delivery.turnId ??
         this.#store.database.readConversationRuntime(agent.id, threadId).activeTurnId;
       const streaming = this.#store.database
-        .readConversationRecoveryMessages(agent.id, threadId, recoveryTurnId)
+        .readConversationRecoveryMessages(agent.id, threadId)
         .filter((message) => message.turnId === recoveryTurnId && message.status === "streaming");
       return { agent, threadId, turnId: recoveryTurnId, streaming };
     });
@@ -555,7 +562,11 @@ export class BootRecovery {
   });
 
   recoverPersistedTurns(): void {
-    for (const { delivery } of this.#mailbox.unresolvedDeliveries()) this.#orphanedDeliveryIds.add(delivery.id);
+    const deliveryTurnIds = new Set<string>();
+    for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
+      this.#orphanedDeliveryIds.add(delivery.id);
+      if (delivery.turnId) deliveryTurnIds.add(delivery.turnId);
+    }
     const runningTurns = this.#store.database.readRunningTurnIds();
     for (const agent of this.threads()) {
       if (!agent.threadId) continue;
@@ -563,7 +574,7 @@ export class BootRecovery {
       const staleTurns = (runningTurns.get(agent.threadId) ?? []).filter((candidate) => candidate !== turnId);
       const closedQuestions: string[] = [];
       const changedMessages = this.#store.database
-        .readConversationRecoveryMessages(agent.id, agent.threadId, turnId)
+        .readConversationRecoveryMessages(agent.id, agent.threadId)
         .flatMap((message) => {
           const changed = structuredClone(message);
           const title = expireUnansweredPrompt(changed);
@@ -574,7 +585,9 @@ export class BootRecovery {
             changed.nearPayment.detail = sourceText("error.connector.nearUncertain");
             changed.text = nearPaymentText(changed.nearPayment);
           }
-          if (turnId && changed.turnId === turnId && changed.status === "streaming") {
+          const settledByDelivery =
+            changed.turnId !== undefined && changed.turnId !== turnId && deliveryTurnIds.has(changed.turnId);
+          if (changed.status === "streaming" && !settledByDelivery) {
             changed.status = "interrupted";
             markIncompleteMediaGeneration(changed, "interrupted");
           }
@@ -656,6 +669,9 @@ export class BootRecovery {
         );
       }
     }
+  });
+
+  readonly compactImportedHistory = Effect.fn("BootRecovery.compactImportedHistory")(function* (this: BootRecovery) {
     if (this.#historyCompacted) return;
     this.#historyCompacted = true;
     yield* compactImportedProviderHistory(this.#store.database).pipe(
@@ -815,6 +831,7 @@ export class BootRecovery {
         const run = requestId ? this.#mailbox.routineDeliveryOfRequest(agentId, requestId) : null;
         return run !== null && this.#hooks.quietRunDelivery(run.delivery.id);
       },
+      skippableTaskReport: (deliveryId) => this.#mailbox.isSkippableTaskReport(deliveryId),
       requestAnswered: (deliveryId) =>
         this.#mailbox.hasOwnReplyFrom(deliveryId) || this.#mailbox.hasSentResultFor(deliveryId),
       requestReplied: (deliveryId) => this.#mailbox.hasOwnReplyFrom(deliveryId),
