@@ -2432,35 +2432,39 @@ export class TeamApiServer {
         turnStartedAt: capabilities.has(TEAM_TURN_STARTED_AT_CAPABILITY),
       });
       if (encoded === null) return null;
-      const answered = capabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)
-        ? withUiBlockAutoAnswers(encoded, visible)
-        : encoded;
-      const withVault = capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)
-        ? withUiBlockVaultRequests(answered, visible)
-        : answered;
-      const withLocation = capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)
-        ? withUiBlockLocationRequests(withVault, visible)
-        : withVault;
-      const withHealth = capabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY)
-        ? withUiBlockHealthRequests(withLocation, visible)
-        : withLocation;
-      const withPayments = capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)
-        ? withNearPayments(withHealth, visible)
-        : withHealth;
-      const withSkills = capabilities.has(SKILL_LEARNING_CAPABILITY)
-        ? withSkillSuggestionNames(withPayments, visible)
-        : withPayments;
-      const withDetails = capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)
-        ? withPromptQuestionDetails(withSkills, visible)
-        : withSkills;
-      const withVoice = capabilities.has(VOICE_MESSAGE_AUDIO_CAPABILITY)
-        ? withVoiceRecordings(withDetails, visible)
-        : withDetails;
-      return capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)
-        ? withAttachmentDimensions(withVoice, visible, this.#attachmentSizes, this.#thumbhashesFor(capabilities))
-        : withVoice;
+      return this.#withMessageExtensions(encoded, visible, capabilities);
     }
     return encodeTeamProtocolV1CurrentEvent(visible, options);
+  }
+
+  #withMessageExtensions(encoded: string, source: unknown, capabilities: ReadonlySet<string>): string {
+    const answered = capabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)
+      ? withUiBlockAutoAnswers(encoded, source)
+      : encoded;
+    const withVault = capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)
+      ? withUiBlockVaultRequests(answered, source)
+      : answered;
+    const withLocation = capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)
+      ? withUiBlockLocationRequests(withVault, source)
+      : withVault;
+    const withHealth = capabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY)
+      ? withUiBlockHealthRequests(withLocation, source)
+      : withLocation;
+    const withPayments = capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)
+      ? withNearPayments(withHealth, source)
+      : withHealth;
+    const withSkills = capabilities.has(SKILL_LEARNING_CAPABILITY)
+      ? withSkillSuggestionNames(withPayments, source)
+      : withPayments;
+    const withDetails = capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)
+      ? withPromptQuestionDetails(withSkills, source)
+      : withSkills;
+    const withVoice = capabilities.has(VOICE_MESSAGE_AUDIO_CAPABILITY)
+      ? withVoiceRecordings(withDetails, source)
+      : withDetails;
+    return capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)
+      ? withAttachmentDimensions(withVoice, source, this.#attachmentSizes, this.#thumbhashesFor(capabilities))
+      : withVoice;
   }
 
   #broadcastAgentEvent(event: AgentEvent, memberId?: string): void {
@@ -2803,7 +2807,9 @@ export class TeamApiServer {
                       }
                     : noticeTurnsForPeer(optional, connection.capabilities),
         );
-        if (connection.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY))
+        if (event.type === "agent-task-conversation")
+          outgoing = this.#withMessageExtensions(outgoing, event, connection.capabilities);
+        else if (connection.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY))
           outgoing = withAttachmentDimensions(
             outgoing,
             optional,
@@ -3633,38 +3639,7 @@ export class TeamApiServer {
     const encoded = sideRoute
       ? JSON.stringify(sideRoute.response(route.path, status, effortValue, options))
       : teamHttpCodec(route.protocol).encodeResponse(route.method, route.path, status, effortValue, options);
-    const answered = route.capabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)
-      ? withUiBlockAutoAnswers(encoded, effortValue)
-      : encoded;
-    const withVault = route.capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)
-      ? withUiBlockVaultRequests(answered, effortValue)
-      : answered;
-    const withLocation = route.capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)
-      ? withUiBlockLocationRequests(withVault, effortValue)
-      : withVault;
-    const withHealth = route.capabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY)
-      ? withUiBlockHealthRequests(withLocation, effortValue)
-      : withLocation;
-    const withPayments = route.capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)
-      ? withNearPayments(withHealth, effortValue)
-      : withHealth;
-    const withSkills = route.capabilities.has(SKILL_LEARNING_CAPABILITY)
-      ? withSkillSuggestionNames(withPayments, effortValue)
-      : withPayments;
-    const withDetails = route.capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)
-      ? withPromptQuestionDetails(withSkills, effortValue)
-      : withSkills;
-    const withVoice = route.capabilities.has(VOICE_MESSAGE_AUDIO_CAPABILITY)
-      ? withVoiceRecordings(withDetails, effortValue)
-      : withDetails;
-    return route.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)
-      ? withAttachmentDimensions(
-          withVoice,
-          effortValue,
-          this.#attachmentSizes,
-          this.#thumbhashesFor(route.capabilities),
-        )
-      : withVoice;
+    return this.#withMessageExtensions(encoded, effortValue, route.capabilities);
   }
 
   #unrepresentableAgentIds(

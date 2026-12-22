@@ -462,6 +462,7 @@ export function createConversationViewScope(props: ConversationProps) {
     editingPendingSave,
     pastePreviews,
     seenMessageIds: resources.seenMessageIds,
+    keepsConversationError: (target) => voice.keepsErrorFor(target, conversationErrors()[composerDraftKey(target)]),
   });
   const {
     currentTarget,
@@ -1363,7 +1364,16 @@ export function createConversationViewScope(props: ConversationProps) {
         } else await threadComposer.send(destination, threadComposer.draft(key).text.trim(), key);
         requestDraftFocus(key);
       },
-      reportError: (message) => actionToast.error(message),
+      reportError: (message, retry) =>
+        actionToast.error(
+          message,
+          retry
+            ? {
+                action: { label: currentText().t("common.tryAgain"), onClick: retry },
+                duration: Number.POSITIVE_INFINITY,
+              }
+            : undefined,
+        ),
       reportStop: (notice) => toast.warning(voiceStopNoticeText(notice)),
     },
   });
@@ -3001,6 +3011,7 @@ export function createConversationViewScope(props: ConversationProps) {
   function dismissCurrentChatErrors(): void {
     const target = currentTarget();
     if (!target) return;
+    if (currentChatError() === voice.keptRecordingFor(target)?.message) voice.forgetKeptRecording(target);
     clearChatErrors(target);
   }
 
@@ -3008,6 +3019,13 @@ export function createConversationViewScope(props: ConversationProps) {
     const target = currentTarget();
     return target ? composerDraftKey(target) : null;
   });
+
+  const currentVoiceRetry = () => {
+    const target = currentTarget();
+    const kept = target ? voice.keptRecordingFor(target) : null;
+    if (!kept || kept.message !== currentChatError()) return null;
+    return () => voice.retryKeptRecording(kept);
+  };
 
   const setConversationPanelElement = (element: HTMLElement) => {
     conversationPanel = element;
@@ -3339,6 +3357,7 @@ export function createConversationViewScope(props: ConversationProps) {
     retryCurrentTurn,
     dismissRetriedTurn,
     currentChatConversationKey,
+    currentVoiceRetry,
     dismissCurrentChatErrors,
     dismissAwaitingReplies,
     stopAwaitingReply,

@@ -717,6 +717,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       const revoked = revocation !== resetRevocation;
       resetRevocation = revocation;
       controller.setComposerErrors({});
+      controller.forgetKeptVoiceRecordings();
       controller.setConversationErrors({});
       controller.setChannelDrafts({});
       controller.setThreadDrafts({});
