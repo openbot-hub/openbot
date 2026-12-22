@@ -179,7 +179,7 @@ export class DynamicIslandWindowController {
     const display = this.#options.getDisplays().find((candidate) => candidate.id === displayId);
     const bounds = display ? this.#islandBounds(display) : undefined;
     this.#cancelCollapse(displayId);
-    if (interactive && bounds) window.setBounds(bounds, false);
+    if (interactive && bounds) placeWindow(window, bounds);
     if (this.#options.windowKind === "x11") this.#applyShape(displayId, window);
     else letPointerThrough(this.#options.pointerForwarding, window, !interactive);
     const wantsKeyboard = interactive && keyboard;
@@ -216,7 +216,7 @@ export class DynamicIslandWindowController {
         if (this.#interactiveDisplays.has(displayId) || window.isDestroyed()) return;
         const current = this.#options.getDisplays().find((candidate) => candidate.id === displayId);
         if (!current) return;
-        window.setBounds(this.#windowBounds(current, this.#islandBounds(current), false), false);
+        placeWindow(window, this.#windowBounds(current, this.#islandBounds(current), false));
         if (this.#options.windowKind === "x11") this.#applyShape(displayId, window);
       }, DYNAMIC_ISLAND_COLLAPSE_SETTLE_MS),
     );
@@ -379,13 +379,13 @@ export class DynamicIslandWindowController {
       const notchSize = this.#notchSize(display);
       const current = this.#windows.get(display.id);
       if (current && !current.isDestroyed()) {
-        current.setBounds(
+        placeWindow(
+          current,
           this.#windowBounds(
             display,
             bounds,
             this.#interactiveDisplays.has(display.id) || this.#collapseTimers.has(display.id),
           ),
-          false,
         );
         if (notchSizeChanged(this.#notchSizes.get(display.id), notchSize)) {
           if (sendToRenderer(current, IPC_ENDPOINTS.dynamicIsland.geometry, notchSize ?? null)) {
@@ -561,6 +561,10 @@ function criticalActionKey(action: CriticalAction): string {
         ? action.turnId
         : String(action.requestId);
   return [action.type, action.serverId, action.agentId, id].join("\u0000");
+}
+
+function placeWindow(window: BrowserWindow, bounds: Rectangle): void {
+  if (!isDeepStrictEqual(window.getBounds(), bounds)) window.setBounds(bounds, false);
 }
 
 function dynamicIslandWindowBounds(
