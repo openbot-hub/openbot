@@ -67,6 +67,7 @@ export const messages = {
   "composer.token.unavailableMcp": "שרת MCP לא זמין {name}",
   "composer.voice.stop": "עצירת הקלטת הקול",
   "composer.voice.cancel": "ביטול הקלטת הקול",
+  "composer.voice.cancelStart": "ביטול הקלט הקולי",
   "composer.voice.preparing": "מוריד מודל קול",
   "composer.voice.starting": "מתחיל הקלטה קולית",
   "composer.voice.requesting": "מבקש גישה למיקרופון",

@@ -67,6 +67,7 @@ export const messages = {
   "composer.token.unavailableMcp": "خادم MCP غير المتاح {name}",
   "composer.voice.stop": "إيقاف التسجيل الصوتي",
   "composer.voice.cancel": "إلغاء التسجيل الصوتي",
+  "composer.voice.cancelStart": "إلغاء الإدخال الصوتي",
   "composer.voice.preparing": "جارٍ تنزيل النموذج الصوتي",
   "composer.voice.starting": "جارٍ بدء التسجيل الصوتي",
   "composer.voice.requesting": "جارٍ طلب الوصول إلى الميكروفون",
