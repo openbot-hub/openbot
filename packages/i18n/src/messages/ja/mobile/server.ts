@@ -1878,7 +1878,7 @@ export const messages = {
   "mobile.server.transfer.loading": "エージェントを読み込んでいます…",
   "mobile.server.transfer.loadFailed": "このサーバーのエージェントを読み込めませんでした。",
   "mobile.server.transfer.contains": "ファイルの内容",
-  "mobile.server.transfer.filesSize": "{size} のファイル",
+  "mobile.server.transfer.filesSize": "ワークスペースのファイル {size}",
   "mobile.server.transfer.noFiles": "ファイルなし",
   "mobile.server.transfer.settings": "サーバー設定",
   "mobile.server.transfer.noSettings": "サーバー設定なし",

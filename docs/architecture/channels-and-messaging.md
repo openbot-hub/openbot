@@ -943,8 +943,9 @@ must not reach any host. Only Signal has it (`TELEGRAM_BOT_TOKENS`), and the con
   mention starts or continues a conversation; a reply without a mention continues only a linked one.
   Telegram has no history API, so `TelegramChatState` keeps the names and last messages it saw, in
   memory. One Telegram Orchestrator (`telegram-orchestrator.ts`) answers every chat. A new
-  conversation in a group goes first to the workflows' Telegram triggers; a message that starts a run
-  does not go to the orchestrator ([events.md](events.md#workflow-telegram-triggers)).
+  conversation in a group, and a direct message, go first to the workflows' Telegram triggers (in a
+  direct chat, only the triggers with a text filter); a message that starts a run does not go to the
+  orchestrator ([events.md](events.md#workflow-telegram-triggers)).
 
 The code has two halves. `MessagingThreads` (`src/backend/messaging/`) is built by `AgentService`
 beside `ChannelService` and knows no platform. `MessagingService` is built in the main process and
@@ -1220,7 +1221,10 @@ is one linked number (`workspace_id` is the number in digits).
   download stops after 10 minutes or when the connection closes. The copies of one connection stay
   under 2 GB (`trimFiles`, the oldest first, by the size on disk). A delete for everyone deletes the row
   and its copy, and an edit changes the text, only when the sender is the saved `author_id`: the sender
-  chooses the message id. A group admin's delete of another person's message is not followed. `MessagingService` deletes the rows and copies older than 90 days at start and
+  chooses the message id. A group admin's delete of another person's message is not followed. The saved
+  text has names for the people in WhatsApp's mention list (`historyText`): the account name for the
+  linked number, else the last name that the person used, or the name of the allowed contact. A person
+  with no known name keeps the number, and digits that somebody typed do not change. `MessagingService` deletes the rows and copies older than 90 days at start and
   each hour, also those of a number that is off; a disconnect deletes all of them for the connection.
   `messaging_history` gives each WhatsApp message a `direction` from the saved `author_id`: `outgoing`
   when it is the linked number (the owner's messages from any device and OpenBot's posts), else

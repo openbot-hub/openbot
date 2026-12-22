@@ -602,7 +602,10 @@ export class ProviderRuntime implements ProviderPort {
         this.#activateProviderClient(provider, client, cli, account, activateOptions).pipe(toCliLoginFailed),
       setConnecting: (provider) => this.#setProviderConnectionState(provider, "connecting", true),
       clearConnectionState: (provider) => this.#clearProviderConnectionState(provider),
-      setFailure: (provider, error, version) => this.#setProviderConnectionFailure(provider, error, version),
+      setFailure: (provider, error, version) => {
+        this.#endSignInRecheck(provider);
+        this.#setProviderConnectionFailure(provider, error, version);
+      },
     });
     this.#providerAccounts = options.accounts
       ? new ProviderAccounts(options.accounts, {
@@ -1225,6 +1228,7 @@ export class ProviderRuntime implements ProviderPort {
       };
       const readOwn = (provider: AgentProvider) =>
         Effect.gen({ self: this }, function* () {
+          const forgets = this.#usageForgets.get(provider) ?? 0;
           let usage: AccountUsage;
           if (provider === "opencode") {
             usage = normalizeAccountUsage(
@@ -1278,7 +1282,7 @@ export class ProviderRuntime implements ProviderPort {
           }
           const limit = usage.limits[0];
           if (!limit || !accountUsageHasReading(limit)) {
-            this.#usageUnreported.add(provider);
+            if ((this.#usageForgets.get(provider) ?? 0) === forgets) this.#usageUnreported.add(provider);
             this.#usageReadFailed.delete(provider);
             return null;
           }
@@ -1625,6 +1629,7 @@ export class ProviderRuntime implements ProviderPort {
   #forgetUsage(provider: AgentProvider): void {
     this.#usageGate(provider).reset();
     this.#lastUsage.delete(provider);
+    this.#usageUnreported.delete(provider);
     this.#usageReadFailed.delete(provider);
     this.#usageForgets.set(provider, (this.#usageForgets.get(provider) ?? 0) + 1);
     this.#ownResetCredits.delete(provider);
@@ -1985,6 +1990,7 @@ export class ProviderRuntime implements ProviderPort {
               env: { ...signIn.env, ...this.#signInVariables(provider) },
               methodId: signIn.methodId,
               timeoutMs: signIn.timeoutMs,
+              refusal: signIn.refusal,
               ...(fresh
                 ? {
                     logout: true,
