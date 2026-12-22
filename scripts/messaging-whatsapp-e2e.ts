@@ -3081,6 +3081,17 @@ async function run() {
       return { refusedCode: "whatsapp_463", acceptedId: accepted };
     });
 
+    await step("messaging_post: group mentions accept an international prefix (#36654)", async () => {
+      const literal = `mail@+${OWNER} and \`@+${OWNER}\``;
+      const start = phone.sent.length;
+      await postAs(agents, "agent-whatsapp-e2e", GROUP, `Hi @+${FRIEND}, @${LID_FRIEND} and @+${FRIEND}. ${literal}`);
+      const post = phone.sent.slice(start).find((entry) => entry.jid === GROUP);
+      assert.ok(post && "text" in post.content);
+      assert.equal(post.content.text, `Hi @${FRIEND}, @${LID_FRIEND} and @${FRIEND}. ${literal}`);
+      assert.deepEqual(post.content.mentions, [`${FRIEND}@s.whatsapp.net`, `${LID_FRIEND}@s.whatsapp.net`]);
+      return { mentions: post.content.mentions };
+    });
+
     await step("adapter: an answer that mentions a person is a new post that notifies them", async () => {
       const values = credentials.get(connectionId(agents));
       assert.ok(values);
