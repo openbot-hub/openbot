@@ -5,6 +5,13 @@ const LAUNCH_TOOL = "launch_app";
 const BARE_EXECUTABLE = /^[^\\/:"]+\.exe$/iu;
 const EXACT_TARGETS = ["path", "launch_path", "aumid", "bundle_id"];
 const NOTHING_STARTED = "Failed to launch: ";
+const APPS_FOLDER = "shell:appsfolder\\";
+
+const PACKAGES_BEHIND_STARTERS: ReadonlyMap<string, string> = new Map([
+  ["notepad.exe", "microsoft.windowsnotepad_8wekyb3d8bbwe"],
+  ["calc.exe", "microsoft.windowscalculator_8wekyb3d8bbwe"],
+  ["mspaint.exe", "microsoft.paint_8wekyb3d8bbwe"],
+]);
 
 export interface ExecutableLaunch {
   call: DynamicRecord;
@@ -15,6 +22,7 @@ export interface ExecutableLaunch {
 interface ListedApp {
   name: string;
   executable: string | null;
+  packageFamily: string | null;
   launchPath: string | null;
 }
 
@@ -46,6 +54,13 @@ function exactTarget(executable: string, apps: readonly ListedApp[]): DynamicRec
   const file = executable.toLowerCase();
   const name = file.slice(0, -".exe".length);
   const candidates = apps.filter((app) => app.name.startsWith(name));
+  const family = PACKAGES_BEHIND_STARTERS.get(file);
+  if (family && candidates.some((app) => opensOtherFile(app, file))) {
+    const packages = apps.filter((app) => app.packageFamily !== null);
+    if (packages.length === 0) return null;
+    const aumid = appUserModelId(packages.find((app) => app.packageFamily === family));
+    if (aumid) return { aumid };
+  }
   const named = candidates.filter((app) => app.name === name);
   if (named.length > 0) {
     const own = named.every((app) => app.executable === file) ? named[0] : undefined;
@@ -61,6 +76,11 @@ function opensOtherFile(app: ListedApp, file: string): boolean {
   return app.executable !== null && app.executable !== file;
 }
 
+function appUserModelId(app: ListedApp | undefined): string | null {
+  const path = app?.launchPath ?? "";
+  return path.toLowerCase().startsWith(APPS_FOLDER) ? path.slice(APPS_FOLDER.length) : null;
+}
+
 function listedApps(listed: unknown): ListedApp[] {
   const structured =
     isDynamicRecord(listed) && isDynamicRecord(listed.structuredContent) ? listed.structuredContent : {};
@@ -70,6 +90,7 @@ function listedApps(listed: unknown): ListedApp[] {
     return {
       name: app.name.trim().toLowerCase(),
       executable: app.kind === "desktop" ? fileName(app.bundle_id) : null,
+      packageFamily: app.kind === "uwp" ? app.bundle_id.toLowerCase() : null,
       launchPath: typeof app.launch_path === "string" ? app.launch_path : null,
     };
   });

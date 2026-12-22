@@ -21,42 +21,72 @@ interface StartApp {
   shown: string;
   listed?: string;
   file: string | null;
-  launchPath?: string;
+  family?: string;
+  failsToStart?: boolean;
 }
 
 interface Machine {
   apps: StartApp[];
   programs: string[];
   listApps?: "answers" | "fails" | "hangs";
+  hidesPackages?: boolean;
 }
 
 interface Check {
   name: string;
   machine: Machine;
   args: DynamicRecord;
-  opens: string;
+  opens: string | undefined;
   before: string;
   launches: number;
   reads: number;
   platform?: NodeJS.Platform;
 }
 
-const uwp = (shown: string): StartApp => ({ shown, file: null });
+const uwp = (shown: string, listed = shown, family = `${listed.replaceAll(" ", "")}_8wekyb3d8bbwe`): StartApp => ({
+  shown,
+  listed,
+  file: null,
+  family,
+});
 const desktop = (shown: string, file: string, listed = shown): StartApp => ({ shown, file, listed });
 
+const NOTEPAD_FAMILY = "Microsoft.WindowsNotepad_8wekyb3d8bbwe";
+const CALCULATOR_FAMILY = "Microsoft.WindowsCalculator_8wekyb3d8bbwe";
+const CLASSIC_NOTEPAD = "C:\\Windows\\system32\\notepad.exe";
+const PLUS = desktop("Notepad++", NOTEPAD_PLUS);
+const SETTINGS = uwp("Settings");
+
 const POLISH: Machine = {
-  apps: [uwp("Notatnik"), desktop("Notepad++", NOTEPAD_PLUS), uwp("Kalkulator")],
+  apps: [uwp("Notatnik", "Notatnik systemu Windows", NOTEPAD_FAMILY), PLUS, uwp("Kalkulator")],
   programs: ["notepad.exe", "calc.exe"],
 };
 const ENGLISH: Machine = {
-  apps: [uwp("Notepad"), desktop("Notepad++", NOTEPAD_PLUS), uwp("Calculator")],
+  apps: [
+    uwp("Notepad", "Windows Notepad", NOTEPAD_FAMILY),
+    PLUS,
+    uwp("Calculator", "Windows Calculator", CALCULATOR_FAMILY),
+  ],
   programs: ["notepad.exe", "calc.exe"],
+};
+const POLISH_CLASSIC: Machine = {
+  apps: [desktop("Notatnik", CLASSIC_NOTEPAD), PLUS, SETTINGS],
+  programs: ["notepad.exe"],
 };
 
 const CHECKS: Check[] = [
   {
-    name: "Polish Windows, notepad.exe",
+    name: "Polish Windows 11, notepad.exe",
     machine: POLISH,
+    args: { name: "notepad.exe" },
+    opens: "app:Notatnik",
+    before: "app:Notepad++",
+    launches: 1,
+    reads: 1,
+  },
+  {
+    name: "Polish Windows with the classic Notepad, notepad.exe",
+    machine: POLISH_CLASSIC,
     args: { name: "notepad.exe" },
     opens: "program:notepad.exe",
     before: "app:Notepad++",
@@ -64,8 +94,8 @@ const CHECKS: Check[] = [
     reads: 1,
   },
   {
-    name: "Polish Windows, NOTEPAD.EXE keeps the other arguments",
-    machine: POLISH,
+    name: "Polish Windows with the classic Notepad, NOTEPAD.EXE keeps the other arguments",
+    machine: POLISH_CLASSIC,
     args: { name: "NOTEPAD.EXE", additional_arguments: ["a.txt"], start_minimized: true },
     opens: "program:notepad.exe",
     before: "app:Notepad++",
@@ -73,7 +103,34 @@ const CHECKS: Check[] = [
     reads: 1,
   },
   {
-    name: "English Windows, notepad.exe",
+    name: "Polish Windows 11, the packaged Notepad does not start",
+    machine: { ...POLISH, apps: POLISH.apps.map((app) => ({ ...app, failsToStart: app.family === NOTEPAD_FAMILY })) },
+    args: { name: "notepad.exe" },
+    opens: undefined,
+    before: "app:Notepad++",
+    launches: 1,
+    reads: 1,
+  },
+  {
+    name: "The list has no packaged apps",
+    machine: { ...ENGLISH, hidesPackages: true },
+    args: { name: "notepad.exe" },
+    opens: "app:Notepad",
+    before: "app:Notepad",
+    launches: 1,
+    reads: 1,
+  },
+  {
+    name: "English Windows 11 with a different calculator, calc.exe",
+    machine: { ...ENGLISH, apps: [...ENGLISH.apps, desktop("Calc Pro", "C:\\Pro\\calcpro.exe")] },
+    args: { name: "calc.exe" },
+    opens: "app:Calculator",
+    before: "app:Calc Pro",
+    launches: 1,
+    reads: 1,
+  },
+  {
+    name: "English Windows 11 with Notepad++, notepad.exe",
     machine: ENGLISH,
     args: { name: "notepad.exe" },
     opens: "app:Notepad",
@@ -193,12 +250,13 @@ class FakeDriver {
     this.reads += 1;
     if (this.#machine.listApps === "hangs") return null;
     if (this.#machine.listApps === "fails") return { ok: false, error: "no apps" };
-    const installed = this.#machine.apps.map((app) => ({
+    const shown = this.#machine.apps.filter((app) => app.file !== null || !this.#machine.hidesPackages);
+    const installed = shown.map((app) => ({
       pid: 0,
       name: app.listed ?? app.shown,
       kind: app.file ? "desktop" : "uwp",
-      bundle_id: app.file ?? `${app.shown}_8wekyb3d8bbwe`,
-      launch_path: app.file ?? `shell:appsFolder\\${app.shown}_8wekyb3d8bbwe!App`,
+      bundle_id: app.file ?? app.family,
+      launch_path: app.file ?? `shell:appsFolder\\${app.family}!App`,
     }));
     const running = { pid: 7, name: "notepad-helper.exe", kind: "desktop", bundle_id: null, launch_path: null };
     return result("apps", { apps: [running, ...installed] });
@@ -208,6 +266,7 @@ class FakeDriver {
     this.launches.push(args);
     const exact = args.launch_path ?? args.path;
     if (typeof exact === "string") return this.#start(exact, args.launch_path !== undefined);
+    if (typeof args.aumid === "string") return this.#activate(args.aumid);
     const query = String(args.name).trim().toLowerCase();
     const stem = query.endsWith(".exe") ? query.slice(0, -4) : query;
     const { apps } = this.#machine;
@@ -217,6 +276,13 @@ class FakeDriver {
       .sort((left, right) => left.shown.length - right.shown.length)[0];
     const app = named ?? guess;
     return app ? launched(`app:${app.shown}`) : this.#start(query, true);
+  }
+
+  #activate(aumid: string): DynamicRecord {
+    const app = this.#machine.apps.find((candidate) => `${candidate.family}!App` === aumid);
+    if (app && !app.failsToStart) return launched(`app:${app.shown}`);
+    const text = `Failed to activate packaged app ${JSON.stringify(aumid)}`;
+    return { ok: true, result: { isError: true, content: [{ type: "text", text }] } };
   }
 
   #start(target: string, known: boolean): DynamicRecord {
@@ -314,7 +380,12 @@ async function runCheck(check: Check): Promise<DynamicRecord> {
     assert.equal(rig.driver.launches.length, check.launches, `${check.name}: launches`);
     assert.equal(rig.driver.reads, check.reads, `${check.name}: app list reads`);
     for (const [key, value] of Object.entries(rest)) assert.deepEqual(sent[key], value, `${check.name}: ${key}`);
-    return { check: check.name, before: check.before, after: check.opens, sent: rig.driver.launches };
+    return {
+      check: check.name,
+      before: check.before,
+      after: check.opens ?? "error, nothing opens",
+      sent: rig.driver.launches,
+    };
   });
 }
 
