@@ -982,7 +982,10 @@ export function createServerMembersSection(
                   {(amount) => {
                     const money = formatMinorMoney(format, amount(), step().license.currency);
                     if (toTeam())
-                      return t("billing.license.invite.oneUser", { users: format.number(users()), price: money });
+                      return t(step().link ? "billing.license.invite.linkOneUser" : "billing.license.invite.oneUser", {
+                        users: format.number(users()),
+                        price: money,
+                      });
                     return step().link
                       ? t("billing.license.invite.linkDescription", { price: money })
                       : t("billing.license.invite.description", { price: money });

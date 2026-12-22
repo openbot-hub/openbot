@@ -278,6 +278,8 @@ export const messages = {
   "billing.license.invite.confirm": "Tambah pengguna dan undang",
   "billing.license.invite.linkDescription":
     "Agar orang baru dapat bergabung dengan tautan ini, tambahkan 1 pengguna ke lisensi Anda dengan biaya tambahan {price} per bulan.",
+  "billing.license.invite.linkOneUser":
+    "Lisensi Anda untuk 1 pengguna. Agar orang baru dapat bergabung dengan tautan ini, ubah lisensi menjadi Team untuk {users} pengguna dengan biaya tambahan {price} per bulan.",
   "billing.license.invite.linkNote":
     "Orang yang sudah menggunakan server Anda dapat bergabung dengan tautan ini tanpa biaya tambahan. Selama lisensi Anda penuh, orang baru tidak dapat bergabung dengan tautan ini.",
   "billing.license.invite.linkOnly": "Buat tautan saja",

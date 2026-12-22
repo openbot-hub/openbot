@@ -266,6 +266,8 @@ export const messages = {
   "billing.license.invite.confirm": "新增使用者並發送邀請",
   "billing.license.invite.linkDescription":
     "要讓新成員透過此連結加入，請為你的許可證增加 1 個使用者：每月多支付 {price}。",
+  "billing.license.invite.linkOneUser":
+    "你的許可證只包含 1 位使用者。要讓新成員透過此連結加入，請將其改為 {users} 位使用者的團隊版：每月多 {price}。",
   "billing.license.invite.linkNote":
     "已在使用你伺服器的人可以透過連結加入，無需額外費用。許可證已滿時，新成員無法透過此連結加入。",
   "billing.license.invite.linkOnly": "僅建立連結",

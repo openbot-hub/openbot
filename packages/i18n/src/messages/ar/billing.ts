@@ -323,6 +323,8 @@ export const messages = {
   "billing.license.invite.confirm": "إضافة مستخدم ودعوة",
   "billing.license.invite.linkDescription":
     "لكي ينضم شخص جديد عبر هذا الرابط، أضف مستخدمًا واحدًا إلى ترخيصك: {price} إضافية شهريًا.",
+  "billing.license.invite.linkOneUser":
+    "ترخيصك لمستخدم واحد. لكي ينضم شخص جديد عبر هذا الرابط، غيّره إلى Team لـ {users} مستخدمين: {price} إضافية شهريًا.",
   "billing.license.invite.linkNote":
     "يمكن للأشخاص الذين يستخدمون خوادمك بالفعل الانضمام عبر الرابط بلا تكلفة إضافية. ما دام ترخيصك ممتلئًا، لا يمكن لشخص جديد الانضمام عبره.",
   "billing.license.invite.linkOnly": "إنشاء الرابط فقط",

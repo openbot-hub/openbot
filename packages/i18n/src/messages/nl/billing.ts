@@ -212,6 +212,8 @@ export const messages = {
   "billing.license.invite.confirm": "Toevoegen en uitnodigen",
   "billing.license.invite.linkDescription":
     "Voeg 1 gebruiker toe aan je licentie zodat een nieuwe persoon met deze link kan deelnemen: {price} meer per maand.",
+  "billing.license.invite.linkOneUser":
+    "Je licentie is voor 1 gebruiker. Zet haar om naar Team voor {users} gebruikers zodat een nieuwe persoon met deze link kan deelnemen: {price} meer per maand.",
   "billing.license.invite.linkNote":
     "Mensen die je servers al gebruiken, kunnen zonder extra kosten met de link deelnemen. Zolang je licentie vol is, kan een nieuwe persoon er niet mee deelnemen.",
   "billing.license.invite.linkOnly": "Alleen link maken",
