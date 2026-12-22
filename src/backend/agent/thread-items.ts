@@ -498,7 +498,7 @@ export function toolUsage(item: ThreadItem): ToolUsage | null {
 
 const WEB_SEARCH_NAME = /^(?:[a-z]+_)*web[ _-]?search|^search(?:ing|ed)?(?: the)?[ _-]?web\b/iu;
 const APP_SEARCH_NAME = /^[\w.-]*(?:(?<![A-Za-z])[Ss]earch|(?<=[a-z])Search)[\w.-]*$/u;
-const TOOL_DISCOVERY_NAME = /tools?[_-]?search|search[\w-]*tools?/iu;
+const TOOL_DISCOVERY_NAME = /tools?[_-]?search|search[_-]?tool(?![a-z])|search[\w-]*tools(?![a-z])/iu;
 
 const isAppSearchName = (tool: string) => APP_SEARCH_NAME.test(tool) && !TOOL_DISCOVERY_NAME.test(tool);
 
