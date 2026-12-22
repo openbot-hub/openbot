@@ -4054,6 +4054,14 @@ function welcomeAnswerText(questions: AgentPromptQuestion[], resolution: AgentPr
   return response?.status === "answered" && response.answers ? response.answers.join(", ").trim() : "";
 }
 
+function adminActionIds({ spec, confirmed }: SurfacedUiBlock): string[] {
+  if (spec.type !== "confirm") return [];
+  const ids = spec.actions.map((action) => action.id);
+  const alternative = confirmed?.alternative?.actionId;
+  if (confirmed?.members) return ids.filter((id) => id === alternative);
+  return ids.filter((id) => id === confirmed?.actionId || id === alternative || uiBlockActionIsPrivileged(spec, id));
+}
+
 function pendingUiBlock(block: SurfacedUiBlock, autoAnswer?: UiBlockAutoAnswer) {
   const { blockId, spec, location, vault, health, apiKey } = block;
   const state: UiBlockState = { status: "pending" };
@@ -4063,6 +4071,8 @@ function pendingUiBlock(block: SurfacedUiBlock, autoAnswer?: UiBlockAutoAnswer) 
   if (location) visible.location = true;
   if (vault) visible.vault = { kind: vault.kind };
   if (apiKey?.vault) visible.apiKey = true;
+  const adminOnly = adminActionIds(block);
+  if (adminOnly.length > 0) visible.adminActionIds = adminOnly;
   return normalizeConversationUiBlock(visible);
 }
 
