@@ -167,12 +167,14 @@ const summaries: string[] = [];
 const prepared: string[] = [];
 const routes: { provider: unknown; model: string | null }[] = [];
 const refusals: { signedOut: boolean; text: string | null }[] = [];
-const owner = { memberId: "member", sender: { id: "member", name: "Ana" }, privileged: false };
+let mayChat = true;
+const owner = { memberId: "member", sender: { id: "member", name: "Ana" }, privileged: false, mayChat: () => mayChat };
 let answer: LiveVoiceReply | null = { success: true, text: "**Done**." };
 let busy = false;
 let sendError: Error | null = null;
 let sendGate: Deferred.Deferred<void> | null = null;
 let signedOut = false;
+const callEnds: { name: string; messages: { shown: string; request: string }[] }[] = [];
 const pendingCards = new Map<string | number, readonly AgentPromptQuestion[]>();
 const cardsSpoken: string[] = [];
 const voice = new LiveVoice({
@@ -572,9 +574,160 @@ try {
   server.handoff("after-stop", "Ignore this.");
   Deferred.doneUnsafe(server.stopAllowed, Effect.void);
   await stopped;
-  assert.equal(delivered.length, beforeStop);
+  assert.deepEqual(
+    delivered.slice(beforeStop).map(({ shown, request }) => ({ shown, request })),
+    [{ shown: "Unfinished", request: "Unfinished sentence." }],
+  );
   assert.equal(events.at(-1)?.type, "ended");
   assert.deepEqual(server.interrupted, []);
+
+  answer = null;
+  const settled = () => Effect.runPromise(Effect.sleep("50 millis"));
+  const call = async (name: string, run: (stop: () => Promise<void>) => Promise<void> | void) => {
+    const from = delivered.length;
+    const { session: started } = await startAgain();
+    await run(() => Effect.runPromise(voice.stop(started.sessionId, owner.memberId)));
+    await settled();
+    const messages = delivered.slice(from).map(({ shown, request }) => ({ shown, request }));
+    callEnds.push({ name, messages });
+    return messages;
+  };
+  const same = (...texts: string[]) => texts.map((text) => ({ shown: text, request: text }));
+  const opening = async () => {
+    server.userSays("Write a report", false);
+    const sent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+    server.handoff("opening", "Write a report");
+    await sent;
+  };
+
+  assert.deepEqual(
+    await call("the user ends the call while the last words are transcribed", async (stop) => {
+      await opening();
+      server.userSays(". It must name private-value", false);
+      const stopping = stop();
+      server.userSays(" and Anna", false);
+      server.userSays("Write a report. It must name private-value and Anna.");
+      await stopping;
+    }),
+    same("Write a report", "It must name ••• and Anna."),
+  );
+  assert.deepEqual(
+    await call("the words after a sent request stay in the next request", async (stop) => {
+      await opening();
+      server.userSays(" . Also, book the small room", false);
+      server.userSays(" and order lunch", false);
+      const sent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+      server.handoff("lunch", "and order lunch");
+      await sent;
+      server.userSays("Write a report . Also, book the small room and order lunch.");
+      await stop();
+    }),
+    same("Write a report", "Also, book the small room and order lunch"),
+  );
+  assert.deepEqual(
+    await call("a request that is already in the chat is not sent again", async (stop) => {
+      await opening();
+      server.userSays("Write a report.");
+      server.voiceSays("Got it.");
+      await stop();
+    }),
+    same("Write a report"),
+  );
+  assert.deepEqual(
+    await call("a transcript that comes after its request is not sent again", async (stop) => {
+      const sent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+      server.handoff("early", "Which coach?");
+      await sent;
+      server.userSays("Which coach?");
+      server.userSays("And which seat?");
+      await stop();
+    }),
+    same("Which coach?", "And which seat?"),
+  );
+  assert.deepEqual(
+    await call("small talk that the voice answers stays out of the chat", async (stop) => {
+      server.userSays("What is two plus two?");
+      server.voiceSays("Four.");
+      server.userSays("And three plus three?");
+      server.voiceSays("Si", false);
+      await stop();
+    }),
+    [],
+  );
+  assert.deepEqual(
+    await call(
+      "a late part of an earlier voice reply does not answer the words that the user still says",
+      async (stop) => {
+        await opening();
+        server.userSays("Write a report");
+        server.voiceSays("Got it, I'll review the orders", false);
+        server.userSays("It", false);
+        server.voiceSays("Got it, I'll review the orders");
+        server.voiceSays(" and", false);
+        server.userSays(" must name", false);
+        server.voiceSays("and");
+        server.voiceSays(" then", false);
+        server.userSays(" Anna", false);
+        await Promise.all([stop(), server.userSays("It must name Anna")]);
+      },
+    ),
+    same("Write a report", "It must name Anna"),
+  );
+  assert.deepEqual(
+    await call("the connection to OpenAI drops", async () => {
+      server.userSays("Call Marta at five", false);
+      server.emit("notification", {
+        method: "thread/realtime/closed",
+        params: { threadId: THREAD, reason: "transport_closed" },
+      });
+    }),
+    same("Call Marta at five"),
+  );
+  assert.deepEqual(
+    await call("the member loses access while the last words are transcribed", async (stop) => {
+      server.userSays("Call Marta", false);
+      const stopping = stop();
+      mayChat = false;
+      server.userSays("Call Marta");
+      await stopping;
+    }),
+    [],
+  );
+  mayChat = true;
+  assert.deepEqual(
+    await call("a request before its transcript goes to the agent complete and one time", async (stop) => {
+      await opening();
+      server.userSays(" . Also, book the small", false);
+      const sent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+      server.handoff("room", "Also, book the small room");
+      await sent;
+      server.userSays(" room", false);
+      server.userSays("Write a report . Also, book the small room");
+      await stop();
+    }),
+    [...same("Write a report"), { shown: "Also, book the small", request: "Also, book the small room" }],
+  );
+  assert.deepEqual(
+    await call("a request in a language without spaces is not sent again in part", async (stop) => {
+      server.userSays("帮我写报告", false);
+      const sent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+      server.handoff("chinese", "帮我写报告给安娜");
+      await sent;
+      server.userSays("给安娜", false);
+      server.userSays("帮我写报告给安娜");
+      await stop();
+    }),
+    [{ shown: "帮我写报告", request: "帮我写报告给安娜" }],
+  );
+  sendError = new Error("The queue is closed.");
+  assert.deepEqual(
+    await call("a failed send does not stop the end of the call", async (stop) => {
+      server.userSays("Call Marta.");
+      await stop();
+    }),
+    [],
+  );
+  sendError = null;
 
   const defaultRoute = await startAgain();
   assert.deepEqual([defaultRoute.provider, defaultRoute.model], [null, agent.model]);
@@ -601,8 +754,12 @@ try {
   const signedOutText = await refusedText();
   assert.equal(signedOutText, sourceText("error.voice.live.signIn"));
   refusals.push({ signedOut: false, text: signedInText }, { signedOut: true, text: signedOutText });
+  await startAgain();
+  server.userSays("Call Marta when the app closes", false);
 } finally {
+  const beforeDispose = delivered.length;
   await Effect.runPromise(voice.dispose());
+  assert.equal(delivered.length, beforeDispose);
 }
 
 assert.equal(server.running, false);
@@ -615,6 +772,7 @@ const report = {
   spoken: server.spoken,
   cardsSpoken,
   summaries: summaries.length,
+  callEnds,
   stopped: !server.running,
   routes: routes.map(({ provider, model }) => ({ provider, model })),
   refusals,

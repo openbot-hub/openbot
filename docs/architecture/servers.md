@@ -481,7 +481,16 @@ the final transcript immediately. If the transcript is still open, the host wait
 for the final words. It can send the request sooner if the words match the handoff and have not
 changed for 0.5 seconds. The comparison ignores letter case, spaces and sentence endings.
 The host uses the order in which the user and voice started to speak. A progress update for an
-earlier request does not end a new request.
+earlier request does not end a new request. Words that the user says after a request was sent are a
+new part of the same spoken line: the next request, or the end of the call, sends them.
+
+When the call ends, the host waits up to 2 seconds for the last transcript. Then it sends the words
+that are not in the chat yet as one message of the member, and the agent works on them (#35892).
+Words that the voice answered itself stay out of the chat, and a request is not sent again. This is
+also true when the connection to OpenAI or the last event connection of the member drops. The host
+checks the member's access to the agent immediately before it sends, and discards the words when the
+member can no longer chat with the agent. It also discards them when the start failed and when the app
+closes.
 
 The host sends updates and answers to `thread/realtime/appendSpeech`. It asks the voice to read short
 answers exactly. For longer answers the voice gives a short summary. If the quoted answer and its

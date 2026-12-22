@@ -90,6 +90,7 @@ export interface LiveVoiceRouteOptions {
   hiddenAgentIds: ReadonlySet<string>;
   sessions: TeamLiveVoiceSessions;
   hasEventConnection(teamSessionId: string, memberId: string): boolean;
+  mayChat(memberId: string, agentId: string): boolean;
 }
 
 function requireVoiceChat(context: TeamApiRequestContext, options: LiveVoiceRouteOptions, agentId: string): void {
@@ -149,7 +150,12 @@ export async function routeLiveVoice(
       liveVoice.startLiveVoice(
         { agentId: input.agentId, sdp: input.sdp },
         isCodexLiveVoice(input.voice) ? input.voice : null,
-        { memberId: member.id, sender: memberSender(member), privileged: canAdministerServer(member.role) },
+        {
+          memberId: member.id,
+          sender: memberSender(member),
+          privileged: canAdministerServer(member.role),
+          mayChat: () => options.mayChat(member.id, input.agentId),
+        },
       ),
     );
   } catch (error) {
