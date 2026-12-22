@@ -85,7 +85,7 @@ import {
   hostedListCache,
   rememberHostedList,
 } from "./hosted-list-cache";
-import { createHostedPoolAlert, type HostedPoolAlert } from "./hosted-pool-alert";
+import { BACKEND_TEAM_ROLE_ID, createHostedPoolAlert, type HostedPoolAlert } from "./hosted-pool-alert";
 import {
   clientBookmarkD1,
   d1Wrote,
@@ -3294,6 +3294,7 @@ export class HostedServerService {
           ...(row.operator_host ? [row.operator_host] : []),
           "examine the pool operator",
         ].join(" · "),
+        BACKEND_TEAM_ROLE_ID,
       );
     }
   });
@@ -3301,10 +3302,11 @@ export class HostedServerService {
   readonly #alertPool = Effect.fn("HostedServerService.alertPool")(function* (
     this: HostedServerService,
     text: string,
+    mentionRoleId?: string,
   ): Effect.fn.Return<void, never, HostedServerDependencies> {
     if (!this.#poolAlert) return;
     const dependencies = yield* HostedServerDependencies;
-    dependencies.schedule(this.#poolAlert(text));
+    dependencies.schedule(this.#poolAlert(text, mentionRoleId));
   });
 
   readonly #leavePoolMachine = Effect.fn("HostedServerService.leavePoolMachine")(function* (

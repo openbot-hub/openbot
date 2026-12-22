@@ -15,6 +15,7 @@ import { HOSTED_PLAN_SIZE, HOSTED_SERVER_SIZE_NAMES } from "@openbot/contracts/h
 import { isOneOf } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
 import { z } from "zod";
+import { BACKEND_TEAM_ROLE_ID } from "../../apps/auth-api/src/server/hosted-pool-alert";
 import { cloudflareAccessHeaders } from "../cloudflare-access-headers";
 import {
   CONTABO_LOCATION_OF_REGION,
@@ -1728,6 +1729,7 @@ exit "$started"`,
         `${row.product} → ${PRODUCT_OF_PLAN[row.plan]}`,
         ...facts,
       ].join(" · "),
+      BACKEND_TEAM_ROLE_ID,
     );
     if (!delivered) return;
     try {
@@ -1905,6 +1907,7 @@ exit "$started"`,
           : "examine it by hand",
         ...notes,
       ].join(" · "),
+      BACKEND_TEAM_ROLE_ID,
     );
   }
 
@@ -2063,6 +2066,7 @@ loginctl disable-linger user 2>/dev/null || true`,
             : `${machine.host} keeps the old copy · OpenBot was not disabled there`,
           offline,
         ].join(" · "),
+        BACKEND_TEAM_ROLE_ID,
       );
       return;
     }
@@ -2350,6 +2354,7 @@ exit "$started"`,
         `${row.server_id.slice(0, 8)} on ${machine.host}`,
         ...(problems.length > 0 ? [...problems, "archive kept"] : facts),
       ].join(" · "),
+      problems.length > 0 ? BACKEND_TEAM_ROLE_ID : undefined,
     );
     if (problems.length === 0) {
       await this.#deleteStoredArchive({
@@ -2431,7 +2436,7 @@ ${compress ? INSTALL_ZSTD : ""}
     return { objectKey, versionId, bytes: archivedBytes };
   }
 
-  async #alert(text: string): Promise<boolean> {
+  async #alert(text: string, mentionRoleId?: string): Promise<boolean> {
     if (!this.#apply || this.#testDatabase) return false;
     const url = URL.parse(this.#environment.HOSTED_POOL_ALERT_WEBHOOK_URL?.trim() ?? "");
     if (url?.protocol !== "https:") {
@@ -2441,7 +2446,10 @@ ${compress ? INSTALL_ZSTD : ""}
     const sent = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: text, allowed_mentions: { parse: [] } }),
+      body: JSON.stringify({
+        content: mentionRoleId ? `<@&${mentionRoleId}> ${text}` : text,
+        allowed_mentions: mentionRoleId ? { parse: [], roles: [mentionRoleId] } : { parse: [] },
+      }),
       signal: AbortSignal.timeout(10_000),
     }).then(
       (response) => response.ok,

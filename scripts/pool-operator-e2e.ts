@@ -3,6 +3,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { BACKEND_TEAM_ROLE_ID } from "../apps/auth-api/src/server/hosted-pool-alert";
 import { operatorEnvironment } from "./pool-operator/environment";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -25,13 +27,16 @@ function git(cwd: string, ...args: string[]) {
 async function run() {
   const work = mkdtempSync(join(tmpdir(), "openbot-pool-operator-"));
   const alerts: string[] = [];
+  const mentions: unknown[] = [];
   const webhook = createServer((request, response) => {
     let body = "";
     request.on("data", (chunk) => {
       body += chunk;
     });
     request.on("end", () => {
-      alerts.push(JSON.parse(body).content);
+      const message = JSON.parse(body);
+      alerts.push(message.content);
+      mentions.push(message.allowed_mentions);
       response.writeHead(204).end();
     });
   });
@@ -144,6 +149,16 @@ if [ "$1" = install ]; then [ ! -e '${failInstall}' ]; elif [ -e '${crashMoves}'
       "a crash of the moves sends an alert at once",
       crash.code === 1 && alerts.length === 3 && alerts[2]?.includes("Move crashed") === true,
       alerts,
+    );
+    const tagged = { parse: [], roles: [BACKEND_TEAM_ROLE_ID] };
+    check(
+      "a problem tags the backend team and a recovery does not",
+      isDeepStrictEqual(mentions, [tagged, { parse: [] }, tagged]) &&
+        isDeepStrictEqual(
+          alerts.map((text) => text.startsWith(`<@&${BACKEND_TEAM_ROLE_ID}> `)),
+          [true, false, true],
+        ),
+      [alerts, mentions],
     );
   } finally {
     webhook.close();

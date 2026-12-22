@@ -2,6 +2,8 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { isDeepStrictEqual } from "node:util";
+import { BACKEND_TEAM_ROLE_ID } from "../../apps/auth-api/src/server/hosted-pool-alert";
 
 const root = resolve(import.meta.dirname, "../..");
 const out = join(root, ".openbot-build", "pool-move-alerts-e2e");
@@ -32,7 +34,7 @@ globalThis.fetch = async (input, init = {}) => {
   const method = init.method ?? "GET";
   if (url.href === "${WEBHOOK}") {
     if (fails("discord-fails")) return new Response(null, { status: 500 });
-    appendFileSync(join(home, "alerts"), JSON.stringify(JSON.parse(init.body).content) + "\\n");
+    appendFileSync(join(home, "alerts"), JSON.stringify(JSON.parse(init.body)) + "\\n");
     return new Response(null, { status: 204 });
   }
   if (url.host === "auth.contabo.com") return Response.json({ access_token: "token", expires_in: 300 });
@@ -261,12 +263,13 @@ async function run(scenario: Scenario) {
       output += result.output;
     }
     const alertsFile = join(dir, "alerts");
-    const alerts: string[] = existsSync(alertsFile)
+    const messages: { content: string; allowed_mentions: unknown }[] = existsSync(alertsFile)
       ? readFileSync(alertsFile, "utf8")
           .trim()
           .split("\n")
           .map((line) => JSON.parse(line))
       : [];
+    const alerts = messages.map(({ content }) => content);
     const row = db.prepare("SELECT operator_host FROM hosted_servers").get();
     const passed =
       result.exit === scenario.exit &&
@@ -276,6 +279,12 @@ async function run(scenario: Scenario) {
         [SERVER.slice(0, 8), "standard server", "VPS01 → VPS02", ...parts].every((part) =>
           alerts[index]?.includes(part),
         ),
+      ) &&
+      messages.every(({ content, allowed_mentions }) =>
+        content.startsWith("🚚")
+          ? isDeepStrictEqual(allowed_mentions, { parse: [] })
+          : content.startsWith(`<@&${BACKEND_TEAM_ROLE_ID}> `) &&
+            isDeepStrictEqual(allowed_mentions, { parse: [], roles: [BACKEND_TEAM_ROLE_ID] }),
       ) &&
       alerts.every((alert) => !alert.includes("Command failed")) &&
       !output.includes("hook-secret");

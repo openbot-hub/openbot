@@ -1443,6 +1443,10 @@ checks the alerts of the Worker.
 | 🔴 Move crashed | A signal stopped the pool operator during its run. |
 | 🔴 Move not started, Move not finished | From the Worker, 15 minutes after the request or 60 minutes after the start. It covers a computer that died. |
 
+Each message except `Moved` tags the backend team role, as the message of a new custom server does.
+The role ID is `BACKEND_TEAM_ROLE_ID` in `apps/auth-api/src/server/hosted-pool-alert.ts` and in
+`run-moves.sh`.
+
 The same `Move waits`, or the same error before the server stops, comes again after 6 hours, not at each
 run. `move-alerts.json` in `STATE_DIRECTORY`, or in `~/.openbot-ops`, keeps the times.
 `bun run test:pool-move-alerts` checks the messages of `leaseweb-pool.ts`.

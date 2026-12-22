@@ -2,7 +2,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { isDeepStrictEqual } from "node:util";
 import { Effect } from "effect";
+import { BACKEND_TEAM_ROLE_ID } from "../src/server/hosted-pool-alert";
 import { HostedServerService } from "../src/server/hosted-server-service";
 import { sqliteD1 } from "./sqlite-d1";
 
@@ -56,6 +58,7 @@ async function run() {
   server("deleting-server", { requestedAt: t0, deletionAt: t0 + 9_000 * MINUTE });
 
   const alerts: string[] = [];
+  const moveMentions: unknown[] = [];
   const work: Promise<void>[] = [];
   const service = new HostedServerService(
     {
@@ -67,7 +70,9 @@ async function run() {
     {
       fetch: async (input: string, init: RequestInit) => {
         if (input.startsWith(WEBHOOK)) {
-          alerts.push(String(JSON.parse(String(init.body)).content));
+          const message = JSON.parse(String(init.body));
+          alerts.push(String(message.content));
+          if (String(message.content).includes("**Move ")) moveMentions.push(message.allowed_mentions);
           return new Response(null, { status: 204 });
         }
         return Response.json({ ok: true, sandbox: { id: "sandbox", state: "running" } });
@@ -105,6 +110,13 @@ async function run() {
       sent.get(15)?.[0]?.includes("requested 15 min ago") === true &&
       sent.get(60)?.[0]?.includes("not finished") === true,
     [sent.get(15), sent.get(60)],
+  );
+  check(
+    "each alert tags the backend team",
+    [...sent.values()].flat().every((text) => text.startsWith(`<@&${BACKEND_TEAM_ROLE_ID}> `)) &&
+      moveMentions.length === 4 &&
+      moveMentions.every((item) => isDeepStrictEqual(item, { parse: [], roles: [BACKEND_TEAM_ROLE_ID] })),
+    moveMentions,
   );
   check(
     "a server with no move and a server with a planned deletion give no alert",

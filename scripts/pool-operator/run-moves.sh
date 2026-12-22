@@ -4,11 +4,13 @@ umask 077
 
 readonly ALERT_AFTER=3
 readonly ALERT_EVERY=30
+readonly BACKEND_TEAM_ROLE_ID=885535120361140275
 
 alert() {
   local payload
   [ -n "${HOSTED_POOL_ALERT_WEBHOOK_URL:-}" ] || return 0
-  payload=$(jq -nc --arg text "$1" '{content: $text, allowed_mentions: {parse: []}}') || return 0
+  payload=$(jq -nc --arg text "$1" --arg role "${2:-}" 'if $role == "" then {content: $text, allowed_mentions: {parse: []}}
+    else {content: "<@&\($role)> \($text)", allowed_mentions: {parse: [], roles: [$role]}} end') || return 0
   printf 'url = "%s"\n' "$HOSTED_POOL_ALERT_WEBHOOK_URL" |
     curl --silent --show-error --fail --max-time 10 --output /dev/null \
       --header 'Content-Type: application/json' --data "$payload" --config - ||
@@ -35,7 +37,7 @@ report_failure() {
   echo "$failures" >"$state/failures"
   echo "$1 ($failures in a row)."
   if [ "$failures" -ge "$ALERT_AFTER" ] && [ $(((failures - ALERT_AFTER) % ALERT_EVERY)) -eq 0 ]; then
-    alert "🔴 **Pool operator** · $1 · $failures runs in a row · see its journal"
+    alert "🔴 **Pool operator** · $1 · $failures runs in a row · see its journal" "$BACKEND_TEAM_ROLE_ID"
   fi
 }
 
@@ -58,7 +60,7 @@ main() {
   local status=0
   bun scripts/hosting/leaseweb-pool.ts moves --apply || status=$?
   if [ "$status" -gt 128 ]; then
-    alert "🔴 **Move crashed** · signal $((status - 128)) stopped the plan moves · a server can be offline · see the journal of the pool operator"
+    alert "🔴 **Move crashed** · signal $((status - 128)) stopped the plan moves · a server can be offline · see the journal of the pool operator" "$BACKEND_TEAM_ROLE_ID"
   fi
   if [ "$status" -ne 0 ]; then
     report_failure "The plan moves failed"
