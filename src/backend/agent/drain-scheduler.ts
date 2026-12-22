@@ -1113,6 +1113,7 @@ export class DrainScheduler {
       const quietChannelReturns =
         !this.#conversation.isExecutionThread(snapshot.threadId) &&
         batch.every((item) => this.#mailbox.isChannelReturn(item.delivery));
+      const skippableTaskReports = batch.every((item) => this.#mailbox.isSkippableTaskReport(item.delivery.id));
       const promptInput = (executionText: string | undefined) => {
         const continued = new Set<string>();
         const routineTasksSent = new Set<string>();
@@ -1158,6 +1159,7 @@ export class DrainScheduler {
               channelReturn: quietChannelReturns,
               taskReport: this.taskReport(item),
               taskReportWaiting: this.taskReportWaiting(item),
+              skippableTaskReport: skippableTaskReports,
               meetingContext: index === openThreadsItem ? meetingContext : undefined,
               openThreads: index === openThreadsItem ? openThreads : [],
               shownReports: index === 0 ? shownReports : [],

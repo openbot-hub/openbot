@@ -91,6 +91,15 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     });
   }
 
+  function replaceConversationError(target: ConversationTarget, shown: string | null, next: string | null): void {
+    const key = composerDraftKey(target);
+    deps.setConversationErrors((current) => {
+      if ((current[key] ?? null) !== shown) return current;
+      const { [key]: _removed, ...rest } = current;
+      return next === null ? rest : { ...rest, [key]: next };
+    });
+  }
+
   function clearComposerError(target: ConversationTarget): void {
     const key = composerDraftKey(target);
     deps.setComposerErrors((current) => {
@@ -183,6 +192,7 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     updateCurrentDraft,
     clearSubmittedDraft,
     clearConversationError,
+    replaceConversationError,
     setConversationError,
     clearComposerError,
     setComposerErrorForTarget,

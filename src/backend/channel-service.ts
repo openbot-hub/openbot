@@ -34,6 +34,7 @@ import {
   type DeleteChannelMemoryInput,
   type DeleteChannelMessageInput,
   isContextResetMarker,
+  marketplaceSuggestionEvent,
   mcpSignInEvent,
   type QueueHold,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
@@ -2328,11 +2329,12 @@ export class ChannelService {
     this: ChannelService,
     deliveryId: string,
     continueWork?: boolean,
+    backupWait = false,
   ) {
     const assignment = this.store.assignmentForDelivery(deliveryId);
     if (!assignment || !activeAssignment(assignment) || assignment.pendingRevision !== null) return false;
     const task = this.#taskForRetry(assignment);
-    const skipped = task && this.hooks.skipAtLimit?.(task) ? this.#skippedTasks(task) : null;
+    const skipped = task && !backupWait && this.hooks.skipAtLimit?.(task) ? this.#skippedTasks(task) : null;
     if (continueWork) {
       if (!task || skipped) return false;
       this.#keepAssignment(this.store.get(assignment.channelId), assignment, task);
@@ -4629,7 +4631,8 @@ function channelCandidate(message: ConversationMessage): boolean {
     Boolean(message.questionPrompt) ||
     Boolean(message.attachments?.length && message.author !== "user") ||
     mcpSignInEvent(message) !== null ||
-    settingLinkEvent(message) !== null
+    settingLinkEvent(message) !== null ||
+    marketplaceSuggestionEvent(message) !== null
   );
 }
 

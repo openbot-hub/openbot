@@ -69,6 +69,7 @@ const FAILED_REQUEST_REASON_LIMIT = 2_000;
 const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
 export const CHANNEL_RETURN_KEY_PREFIX = "channel-request-result:";
+export const SKIPPABLE_TASK_REPORT_KEY_PREFIX = "skippable-task-report:";
 const RESTARTED_RESULT_KEY_PREFIX = "restarted-result:";
 const RESTARTED_TURN_KEY_PREFIX = "restarted-turn:";
 const WELCOME_PENDING_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["queued", "starting", "running"]);
@@ -3027,9 +3028,20 @@ export class MailboxStore {
 
   isChannelReturn(delivery: QueueDelivery): boolean {
     if (delivery.sender.kind !== "agent" || delivery.expectsReply !== false || !delivery.replyToMessageId) return false;
-    return Object.entries(this.#state.idempotency).some(
-      ([key, messageId]) => messageId === delivery.messageId && key.startsWith(CHANNEL_RETURN_KEY_PREFIX),
+    return this.#queuedWithKeyPrefix(delivery.messageId, CHANNEL_RETURN_KEY_PREFIX);
+  }
+
+  isSkippableTaskReport(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    return (
+      delivery !== undefined &&
+      this.#plainOwnTaskReport(delivery, this.#messagesById()) &&
+      this.#queuedWithKeyPrefix(delivery.messageId, SKIPPABLE_TASK_REPORT_KEY_PREFIX)
     );
+  }
+
+  #queuedWithKeyPrefix(messageId: string, prefix: string): boolean {
+    return Object.entries(this.#state.idempotency).some(([key, id]) => id === messageId && key.startsWith(prefix));
   }
 
   expectsReply(messageId: string): boolean {
