@@ -182,6 +182,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   readonly #verified = new Map<string, VerifiedFile>();
   #status: Omit<VoiceModelStatus, "modelId"> = { phase: "missing", progress: null, message: null };
   #preparation: Fiber.Fiber<DownloadedModelStatus<Id>, VoiceOperationError> | null = null;
+  #completenessCheck: Fiber.Fiber<boolean, VoiceOperationError> | null = null;
   #removal: Fiber.Fiber<DownloadedModelStatus<Id>, VoiceOperationError> | null = null;
   readonly #scope = Scope.makeUnsafe();
   #abortController: AbortController | null = null;
@@ -202,7 +203,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   }
 
   readonly getStatus = Effect.fn("VoiceModel.getStatus")(function* (this: VoiceModelService<Id>) {
-    if (this.#status.phase === "downloading" || this.#removal || this.#preparation) return this.#copyStatus();
+    if (this.#status.phase === "downloading" || this.#removal) return this.#copyStatus();
     if (this.#status.phase === "error" && !(yield* this.#isComplete())) return this.#copyStatus();
     return yield* this.#readStatus();
   }).bind(this);
@@ -428,6 +429,18 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   }
 
   #isComplete(): Effect.Effect<boolean, VoiceOperationError> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.#completenessCheck) return yield* Fiber.join(this.#completenessCheck);
+      const fiber = yield* Effect.forkIn(this.#verifyFiles(), this.#scope, { startImmediately: true });
+      this.#completenessCheck = fiber;
+      fiber.addObserver(() => {
+        if (this.#completenessCheck === fiber) this.#completenessCheck = null;
+      });
+      return yield* Fiber.join(fiber);
+    });
+  }
+
+  #verifyFiles(): Effect.Effect<boolean, VoiceOperationError> {
     return Effect.gen({ self: this }, function* () {
       for (const file of this.#files) if (!(yield* this.#isVerified(file))) return false;
       return true;
