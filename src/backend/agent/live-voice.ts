@@ -105,7 +105,9 @@ const UNSPOKEN_MARKDOWN = /```|~~~|^\s*\||!\[[^\]]*\]\(|<[^>\n]+>/mu;
 function wholeSpeech(text: string): string | null {
   const short = shortAnswer(text);
   if (short !== null) return short;
-  return UNSPOKEN_MARKDOWN.test(text) ? null : speechTextFromMarkdown(text);
+  if (UNSPOKEN_MARKDOWN.test(text)) return null;
+  const speech = speechTextFromMarkdown(text);
+  return Buffer.byteLength(speech) > SPEECH_LIMIT_BYTES ? null : speech;
 }
 
 const HEARD_LINE_LIMIT = 20;

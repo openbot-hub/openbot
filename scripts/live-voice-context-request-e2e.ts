@@ -735,6 +735,24 @@ try {
   assert.equal(summaries.length, beforeErrors);
   assert.equal(delivered.at(-1)?.shown, "Check my seat.");
 
+  deliveryTurn = "journey-turn";
+  await sendRequest("journey", "Describe the whole journey.");
+  const journeyText = Array.from(
+    { length: 60 },
+    (_, index) => `On stop ${index + 1} of the journey the train waits for ten minutes near the river.`,
+  ).join(" ");
+  assert.ok(Buffer.byteLength(journeyText) > 4_000);
+  const summariesBeforeJourney = summaries.length;
+  await server.speechAfter(() => voice.observe(updateSnapshot("journey-turn", journeyText, "commentary")));
+  answer = { success: true, text: journeyText, turnId: "journey-turn" };
+  assert.equal(
+    await server.speechAfter(() => completed("journey-turn")),
+    "Summary with redacted.",
+    "An answer too long for one spoken update is still summarized.",
+  );
+  assert.equal(summaries.length, summariesBeforeJourney + 1);
+  deliveryTurn = "agent-turn";
+
   const beforeStop = delivered.length;
   server.userSays("Unfinished", false);
   server.handoff("unfinished", "Unfinished sentence.");
