@@ -623,14 +623,15 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
               fileTabReadFailed(place);
             }
           };
-          if (cutPath && !fallback && sharedFileMayBeMissing(error)) {
+          const joinsLaterPath = cutPath !== undefined && /[/\\]/u.test(path.slice(cutPath.length));
+          if (cutPath && (!fallback || joinsLaterPath) && sharedFileMayBeMissing(error)) {
             const showWholePathError = () => {
               const knownError = linkTargetMissing(error) ? error : undefined;
               showFileError(filePreviewError(knownError, path), target, threadId);
               fileTabReadFailed(place);
             };
             if (request.belongsToView())
-              openFileFromThread(threadId, () => openSharedFile(cutPath, place, showWholePathError));
+              openFileFromThread(threadId, () => openSharedFile(cutPath, place, fallback ?? showWholePathError));
             return;
           }
           if (serverId !== "local" || deps.props.runtime) {
