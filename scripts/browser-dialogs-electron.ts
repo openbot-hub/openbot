@@ -54,6 +54,7 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>start</title>
 <button id="later" onclick="setTimeout(() => { document.title = 'later:' + confirm('Later?') })">Later</button>
 <button id="prompt" onclick="document.title = 'prompt:' + prompt('Name?')">Prompt</button>
 <button id="prompt-loop" onclick="let name = null; let tries = 0; try { while (!name) { name = prompt('Name?'); tries += 1; } } finally { document.title = 'prompt-loop:' + tries; }">Prompt loop</button>
+<button id="prompt-alert-loop" onclick="let name = null; let tries = 0; try { while (!name) { name = prompt('Name?'); tries += 1; if (!name) { alert('Name is required'); const until = performance.now() + 400; while (performance.now() < until) {} } } } finally { document.title = 'prompt-alert-loop:' + tries; }">Prompt alert loop</button>
 <form action="/done" onsubmit="return confirm('Send the form?')"><button id="submit">Send</button></form>`;
 
 const server = createServer((request, response) => {
@@ -256,6 +257,22 @@ async function main(): Promise<void> {
       const after = await call("snapshot", { tabId, image: "never" });
       assert.equal(after.success, true, text(after));
       recordCases("prompt-retry-loop-ends");
+    }
+
+    {
+      const { tabId, contents } = await open();
+      let result = await click(tabId, "#prompt-alert-loop");
+      let alerts = 0;
+      while (JSON.parse(text(result)).dialog !== undefined) {
+        alerts += 1;
+        assert.ok(alerts <= 3, "The prompt and alert loop did not end.");
+        const required = agentDialog(result);
+        assert.equal(required.message, "Name is required");
+        result = await answer(tabId, required.id, true);
+      }
+      assert.equal(alerts, 3);
+      assert.equal(await title(contents), "prompt-alert-loop:3");
+      recordCases("prompt-alert-loop-ends");
     }
 
     {
