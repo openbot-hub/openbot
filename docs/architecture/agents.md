@@ -2061,7 +2061,8 @@ The `--held=thinking`, `--held=reply` and `--held=write` cases check a steer dur
 While Claude still writes a file change, the client sends only its progress label
 (`#showFileChangeBeingWritten`). The call is not open yet, so a steer can still stop it. The label is
 marked as running, so a workflow does not count the step as done and the chat does not say that it
-waits for Claude.
+waits for Claude. When a steer or a new model step ends the write before the call opens, the client
+sends a label that is not running (`#endUnfinishedFileChange`).
 `scripts/question-steer-order-e2e.ts` checks the order during a question.
 `scripts/steer-framing-bench.ts` measures the real CLIs.
 

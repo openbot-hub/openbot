@@ -58,6 +58,7 @@ const BACKGROUND_RESULT = HELD_BASH
 const heldToolEvents: Array<{ method: string; turnId: string | null; status: string | null }> = [];
 const progressEvents: Array<{ detail: string; activity: string | null; running: boolean }> = [];
 const WRITE_PROGRESS = { detail: sourceText("status.agent.changesMaking"), activity: "editing", running: true };
+const STOPPED_WRITE_PROGRESS = { detail: sourceText("status.messaging.working"), activity: null, running: false };
 const KEY_CARD_TITLE = "Key for the steer check";
 const HELD_HOST_TOOL = HELD_TAKEOVER ? "tool_call" : HELD_API_KEY ? "request_api_key" : "list_agents";
 const HELD_HOST_ARGUMENTS = HELD_TAKEOVER
@@ -569,7 +570,11 @@ try {
     "The chat shows the steered message and then its answer.",
   );
   if (HELD_WRITE)
-    assert.deepEqual(report.progressEvents, [WRITE_PROGRESS], "The chat shows the file change while Claude writes it.");
+    assert.deepEqual(
+      report.progressEvents,
+      [WRITE_PROGRESS, STOPPED_WRITE_PROGRESS],
+      "The chat shows the file change while Claude writes it, and the steer ends it.",
+    );
   if (HELD_STREAM) assert.deepEqual(report.heldToolEvents, [], "Claude starts no tool call before the steer.");
   else {
     assert.deepEqual(
