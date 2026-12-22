@@ -25,7 +25,7 @@ function gainAt(seconds: number): number {
   return exponentialRamp(PEAK_GAIN, SILENT_GAIN, (seconds - ATTACK_SECONDS) / (DURATION_SECONDS - ATTACK_SECONDS));
 }
 
-export function completionToneWav(): ArrayBuffer {
+function completionToneWav(): ArrayBuffer {
   const samples = Math.round(SAMPLE_RATE * DURATION_SECONDS);
   const dataBytes = samples * BYTES_PER_SAMPLE;
   const wav = new ArrayBuffer(WAV_HEADER_BYTES + dataBytes);
