@@ -1454,8 +1454,10 @@ export function runInLoginShell(
       finished = true;
       clearTimeout(timer);
       clearTimeout(killTimer);
-      if (failure) reject(failure);
-      else if (code !== 0) reject(new Error(`The login shell exited with ${signal ?? `code ${code}`}.`));
+      if (failure) {
+        signalGroup("SIGKILL");
+        reject(failure);
+      } else if (code !== 0) reject(new Error(`The login shell exited with ${signal ?? `code ${code}`}.`));
       else resolve(Buffer.concat(chunks).toString("utf8"));
     });
     return Effect.sync(() => {

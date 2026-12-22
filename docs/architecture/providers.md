@@ -743,9 +743,10 @@ version. The login shell is `$SHELL` when it is a known POSIX shell or fish; oth
 `/bin/zsh`. A shell that does not answer in 5 s does not replace the `PATH` of the last shell that
 answered. When no shell answered yet, a provider whose CLI was not found keeps its "not downloaded"
 row, and `ProviderRuntime` reads the shell again every 30 s, up to 10 times, and again after a wake
-(`recoverLoginPath`). Each of these reads can take 2 minutes and gets SIGTERM 10 s before SIGKILL,
-because a hard stop can leave a lock file of a version manager. When the shell answers, only those
-providers start again. A user refresh always reads the shell again. `bun run test:slow-login-shell`
+(`recoverLoginPath`). Each of these reads can take 2 minutes. A read that is too slow gets SIGTERM 10 s
+before SIGKILL, because a hard stop can leave a lock file of a version manager. When one of these
+reads answers, only those providers start again. A refresh by the user and a new start of one
+provider for a waiting routine also read the shell again. `bun run test:slow-login-shell`
 checks this; CI does not run it. The version probe and each process that OpenBot starts for the CLI (app server, ACP,
 Claude sessions, sign-in and sign-out) start with the resolved `launchPath`: the login-shell
 folders, then OpenBot's own, then the CLI's folder for a system copy. An app that Finder starts can

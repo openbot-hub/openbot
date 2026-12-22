@@ -1849,7 +1849,6 @@ export class ProviderRuntime implements ProviderPort {
     if (!options.automatic) {
       this.#startFailures.clear();
       forgetWindowsLookups();
-      forgetLoginPath();
     }
     if (
       options.automatic &&
@@ -1858,6 +1857,7 @@ export class ProviderRuntime implements ProviderPort {
       return this.status();
     if (this.#providerRefresh) return yield* Deferred.await(this.#providerRefresh);
     if (this.#status.phase === "starting" || this.#status.phase === "restarting") return this.status();
+    if (!options.automatic) forgetLoginPath();
     const completion = Deferred.makeUnsafe<AgentStatus, ProviderOperationFailed>();
     this.#providerRefresh = completion;
     const exit = yield* Effect.exit(this.#refreshProviders(options.automatic));
@@ -1875,6 +1875,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#resetRestarts(provider);
     this.#startFailures.delete(provider);
     yield* this.#startProvider(provider, { preserveCheckErrors: true, refreshRuntimeInBackground: true });
+    this.#recoverLoginPath();
     return this.status();
   }).bind(this);
 
@@ -4299,7 +4300,7 @@ export class ProviderRuntime implements ProviderPort {
                   message: failure.message === null ? null : this.#redactMcp(failure.message),
                 }),
               });
-              if (cliNotFound(provider, failed) && loginShellUnread()) {
+              if (!disposed() && cliNotFound(provider, failed) && loginShellUnread()) {
                 this.#notFoundWithoutShell.add(provider);
                 this.#recoverLoginPath();
               }
@@ -4833,18 +4834,25 @@ export class ProviderRuntime implements ProviderPort {
   readonly #startNotFoundProviders = Effect.fn("ProviderRuntime.startNotFoundProviders")(function* (
     this: ProviderRuntime,
   ) {
-    const providers = [...this.#notFoundWithoutShell];
+    const notFound = [...this.#notFoundWithoutShell];
     this.#notFoundWithoutShell.clear();
-    for (const provider of providers) {
-      for (let pending = this.#providerStarts.get(provider); pending; pending = this.#providerStarts.get(provider))
-        yield* Deferred.await(pending).pipe(Effect.ignore);
+    const pendingStarts = () => notFound.flatMap((provider) => this.#providerStarts.get(provider) ?? []);
+    for (let pending = pendingStarts(); pending.length > 0; pending = pendingStarts())
+      yield* Effect.forEach(pending, (start) => Deferred.await(start).pipe(Effect.ignore), { discard: true });
+    const providers = notFound.filter((provider) => {
       const state = this.#status.providers?.find((row) => row.id === provider)?.state;
-      if (this.#hooks.isStopping() || (state !== "error" && state !== "not-installed")) continue;
-      yield* this.#startProvider(provider, { preserveCheckErrors: true, refreshRuntimeInBackground: true }).pipe(
-        Effect.ignore,
-      );
-    }
-  });
+      return !this.#off.has(provider) && (state === "error" || state === "not-installed");
+    });
+    if (this.#hooks.isStopping() || providers.length === 0) return;
+    const completion = Deferred.makeUnsafe<void, ProviderOperationFailed>();
+    for (const provider of providers) this.#providerStarts.set(provider, completion);
+    const exit = yield* Effect.exit(
+      this.#connect("starting", providers, { preserveCheckErrors: true, refreshRuntimeInBackground: true }),
+    );
+    yield* Deferred.done(completion, exit);
+    for (const provider of providers)
+      if (this.#providerStarts.get(provider) === completion) this.#providerStarts.delete(provider);
+  }, Effect.uninterruptible);
 
   recheckAfterWake(): void {
     if (this.#hooks.isStopping()) return;
