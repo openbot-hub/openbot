@@ -622,6 +622,15 @@ part at a time, checks each part it gets, and sends or reads a part again up to 
 connection fails; it does not send a part again when the host refuses it. A download appears only
 when it is complete.
 
+When the WebRTC connection is replaced, the host keeps each upload that it has only in part
+(`src/main/team-webrtc-held-uploads.ts`). The next connection of the same session gets it back when it
+opens the same transfer id with the same size and SHA-256: the first `file-ack` gives the bytes that the
+host has, and the client sends the rest. The host removes the file after 10 minutes, when the session is
+revoked and when the server stops. It keeps at most one file set (`TEAM_PROTOCOL_V2_MAX_FILE_SET_BYTES`)
+for each session. Held files do not block an update or a restart. This applies to every upload from the
+desktop app. The wire protocol is the same: a host without it answers 0, and the client sends the part
+again from the start.
+
 `instance-transfer-large-v1` raises the limit of a file that crosses the connection from 2 GB and
 50,000 files (`INSTANCE_TRANSFER_CHUNKS_V1_LIMITS`) to 64 GB and 500,000 files
 (`INSTANCE_TRANSFER_LIMITS`, 8,192 parts). The routes of `instance-transfer-chunks-v1` keep their
@@ -1570,6 +1579,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `server-audit-v1` | Read the changes to the members, roles and agent access of the server (see [Audit log](#audit-log)). Protocol 9 only | `hostAdmin` |
 | `server-recap-v1` | Read the Your Year with OpenBot recap of the server (see [Server recap](#server-recap)). Every member. Protocol 10 only | `agent` |
 | `routine-calendar-v1` | Read the routine calendar of a range in one request (see the Team API notes). Every member, with the visibility of the agent and channel lists. Protocol 10 only | `agent` |
+| `routine-calendar-pages-v1` | Read local day counts, upcoming runs and pages of calendar records or runs. The host checks agent and channel access on each page. Protocol 10 only | `agent` |
 | `routine-calendar-workflows-v1` | Read the next runs of the workflows with a schedule trigger in a range (see the Team API notes). Every member, with the visibility of the workflow list. Protocol 10 only | `agent` |
 | `discord-access-v1` | Read and set which Discord roles can use OpenBot in a Discord server; list its roles | `messaging` |
 | `events-v1` | Manage webhook routines, their secrets, and activity | `events` |
@@ -2652,6 +2662,16 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   failed). After the desktop app changes or removes a member, it writes `members` without a request,
   and the child syncs it and closes the sessions that the directory no longer allows. The sync keeps
   the child's owner row (`passwordOwner`), because the desktop app logs in with its username.
+- **Account requests.** Marketplace installs, Slack and Discord connections, and feedback
+  (`send_feedback`, its similar-issue search, its follow-up question, and Withdraw) use the desktop
+  app's session through `LocalServerMarketplace`: the child writes
+  `OPENBOT_LOCAL_SERVER_REQUEST marketplace` and one JSON request to stdout. `LocalServers` sends
+  only the paths in its allow list, and decodes and encodes each POST body again (`parseFeedback`
+  for a report, with its `commentOnly` choice), so the child cannot add fields. A refused or
+  failed request answers with the error text and, for an account service error, its status, code and
+  wait, so a limit or a "not yours" withdrawal keeps its meaning. The desktop app writes
+  `{ "type": "account", "signedIn": … }` when the child is ready and at each account change, so the
+  feedback tool shows its approval card only while the desktop app is signed in (#19151).
 - **Directory.** The account then lists the server. `reconcileWebRtcHosts` leaves out every server
   that `setThisComputerServers` names, so the desktop app keeps its loopback entry. Other computers
   and phones of the account list it as a WebRTC server.

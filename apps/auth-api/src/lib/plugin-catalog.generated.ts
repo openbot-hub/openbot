@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "723cfb8f3f05014b612a2f4f2f132277c17c9b4043a115a06ebadc9daf93e95a",
+  catalogSha256: "8857fb5ad2059934cc0338a0ba2c2b3cfa33d7c753ea62fe17f064f63ad86fef",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -739,12 +739,6 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "703fb926aec018a3ca52da6d3f60768ffb3d3da457e0bfee71926dce1031c1ec",
-    },
-    {
-      slug: "excalidraw",
-      version: "1.0.0",
-      featured: false,
-      detailSha256: "889c76436e79a7271e744382d360881f68c9d6bcc3fe6a5c63bff675026eb3b5",
     },
     {
       slug: "extend",
@@ -6069,38 +6063,6 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://exa.ai",
     privacyPolicyUrl: "https://exa.ai/privacy-policy",
     termsUrl: "https://exa.ai/assets/Exa_Labs_Terms_of_Service.pdf",
-    skills: [],
-  },
-  excalidraw: {
-    slug: "excalidraw",
-    name: "Excalidraw",
-    tagline: "Hand-drawn diagrams",
-    description:
-      "Excalidraw lets agents draw hand-drawn style diagrams in the chat and export them to excalidraw.com as a shareable link. It needs no account and no key.",
-    category: "design",
-    creatorName: "Excalidraw",
-    iconUrl: "https://excalidraw.com/apple-touch-icon.png",
-    version: "1.0.0",
-    prompts: [
-      {
-        id: "prompt-architecture",
-        text: "Draw a diagram of a web app with a load balancer, two API servers, and a database.",
-      },
-      { id: "prompt-flow", text: "Sketch the sign-up flow from landing page to first login." },
-      { id: "prompt-export", text: "Export this diagram to Excalidraw and give me the link." },
-    ],
-    apps: [
-      {
-        id: "app-excalidraw-mcp",
-        name: "Excalidraw",
-        description: "Diagram drawing and export, over the Excalidraw MCP server with no sign-in.",
-        iconUrl: "https://excalidraw.com/apple-touch-icon.png",
-        server: { name: "excalidraw", transport: "http", url: "https://mcp.excalidraw.com/mcp" },
-      },
-    ],
-    websiteUrl: "https://excalidraw.com",
-    privacyPolicyUrl: "https://plus.excalidraw.com/privacy-policy",
-    termsUrl: "https://plus.excalidraw.com/terms-of-service",
     skills: [],
   },
   extend: {

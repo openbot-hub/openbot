@@ -223,6 +223,11 @@ export const messages = {
   "provider.cursorKey.descriptionHost":
     "Cada conta do Cursor depois da primeira usa uma chave de API. Crie uma chave no painel do Cursor, em Integrations, e cole aqui. A chave é salva no computador anfitrião.",
   "provider.cursorKey.label": "Chave de API do Cursor",
+  "provider.openCodeAccountKey.title": "Adicionar uma conta OpenCode Go",
+  "provider.openCodeAccountKey.description":
+    "Cada conta OpenCode após a primeira usa uma chave OpenCode Go. Crie uma chave no console do OpenCode e cole-a aqui. A chave é salva neste computador.",
+  "provider.openCodeAccountKey.descriptionHost":
+    "Cada conta OpenCode após a primeira usa uma chave OpenCode Go. Crie uma chave no console do OpenCode e cole-a aqui. A chave é salva no host.",
   "provider.inceptionKey.title": "Chave de API da Inception",
   "provider.inceptionKey.description":
     "Salve uma chave de API da Inception neste computador para usar os modelos Mercury. O OpenBot os executa na CLI do Pi que ele baixa.",
@@ -313,6 +318,9 @@ export const messages = {
   "provider.settings.disconnectHost": "O OpenBot sai do {provider} no servidor.",
   "provider.settings.geminiKeyReplacesAccount":
     "Uma chave de API do Gemini salva é usada no lugar de um login do Google. Para usar um plano do Google e os modelos dele, remova a chave.",
+  "provider.settings.claudeKeyAlternative":
+    "Ou use uma chave de API da Anthropic. Ela funciona sem um plano Claude. A Anthropic cobra cada solicitação na chave.",
+  "provider.settings.claudePlanHint": "O login no Claude precisa de um plano Claude que inclua o Claude Code.",
   "provider.settings.museKeyInUse": "O Muse usa esta chave, não o seu login. Para usar o seu login, remova a chave.",
   "provider.settings.versionInstalledByUser": "{version} · instalada por você",
   "provider.settings.versionDownloaded": "{version} · baixada pelo OpenBot",
