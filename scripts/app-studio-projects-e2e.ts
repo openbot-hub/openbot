@@ -400,7 +400,7 @@ async function checkFiles(page: Page) {
     .getByRole("list", { name: t("app.gameStudio.projects"), exact: true })
     .getByRole("button", { name: fox, exact: true })
     .click();
-  await studio.getByRole("button", { name: t("app.gameStudio.play"), exact: true }).click();
+  await studio.getByRole("button", { name: t("app.gameStudio.playHere"), exact: true }).click();
   const game = await studio.locator(".studio-stage:visible iframe").boundingBox();
   assert.ok(game);
   const mouse = await page.context().newCDPSession(page);
@@ -591,7 +591,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
     await page.keyboard.press("Escape");
     await history.waitFor({ state: "detached" });
     await showPreview.click();
-    await button(t("app.gameStudio.play")).click();
+    await button(t("app.gameStudio.playHere")).click();
     await running.locator("#star").click();
     await example.evaluate((fn) => fn("busy"));
     await openHistory();
@@ -784,7 +784,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
   const left = await discussion.boundingBox();
   const right = await stage.boundingBox();
   assert.ok(left && right && left.x + left.width <= right.x + 1);
-  await button(t("app.gameStudio.play")).click();
+  await button(t("app.gameStudio.playHere")).click();
   const score = stage.frameLocator("iframe").locator("#points");
   await score.click();
   assert.equal(await score.innerText(), "1");
@@ -805,11 +805,13 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
   await page.screenshot({ path: resolve(out, "in-window.png") });
   await playHere.click();
   await score.getByText("0", { exact: true }).waitFor();
-  assert.deepEqual(await page.evaluate(() => window.gameWindowCalls), ["open", "close"]);
+  assert.deepEqual(await page.evaluate(() => window.gameWindowCalls.slice(-2)), ["open", "close"]);
   await openWindow.click();
   await playHere.waitFor();
   await page.evaluate(() => window.closeGameWindows());
   await button(t("app.gameStudio.play")).click();
+  await stage.getByText(t("app.gameStudio.inWindow"), { exact: true }).waitFor();
+  await playHere.click();
   await score.click();
   assert.equal(await score.innerText(), "1");
   assert.deepEqual(await stage.locator("iframe").boundingBox(), right);
@@ -883,7 +885,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
   }, rocket);
   const followUp = "Give the fox a kite";
   await editor.fill(followUp);
-  await button(t("app.gameStudio.play")).click();
+  await button(t("app.gameStudio.playHere")).click();
   await score.click();
   assert.equal(await score.innerText(), "1");
   await current.locator(".dictation-button").click();
@@ -990,7 +992,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
   assert.equal(await selectedTab.innerText(), farm);
   report.checks.push("A late response selects the new project without switching the tab.");
   assert.deepEqual(await openTabs(), [rocket, fox, farm]);
-  await button(t("app.gameStudio.play")).click();
+  await button(t("app.gameStudio.playHere")).click();
   await score.click();
   await tab(farm).press("Home");
   await tab(rocket).and(selectedTab).waitFor();
@@ -1027,7 +1029,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
   await hidePreview.click();
   await page.setViewportSize({ width: 380, height: 620 });
   await showPreview.click();
-  await button(t("app.gameStudio.play")).click();
+  await button(t("app.gameStudio.playHere")).click();
   await score.click();
   await studio.locator('.studio-resizer[aria-orientation="horizontal"]').waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -1063,7 +1065,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
   await stage.waitFor();
   assert.equal((await discussion.boundingBox())?.height, bottom.height + 8);
   assert.equal(await openWindow.count(), 0);
-  await button(t("app.gameStudio.play")).click();
+  await button(t("app.gameStudio.playHere")).click();
   await score.waitFor();
   await page.screenshot({ path: resolve(out, "narrow-playing.png") });
   const restart = button(t("app.gameStudio.restart"));
