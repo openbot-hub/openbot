@@ -388,6 +388,42 @@ export const OfflineServerNewKey: Story = offlineServerStory({
   cachedKey: "old-offline-server-key",
 });
 
+const invitedToSleepingServerRuntime: WebRuntimeFactory = (id, events, fetchAccount) => {
+  const runtime = createMockWebRuntime(id, events, fetchAccount);
+  const saved = savedServerConnection(events, false);
+  let accepted = false;
+  return {
+    ...runtime,
+    listHosts: async () => (accepted ? [OFFLINE_SERVER] : []),
+    previewInvite: async () => ({
+      serverId: OFFLINE_SERVER.hostId,
+      serverName: OFFLINE_SERVER.name,
+      apiHostname: "openbot.run",
+      role: "member",
+      expiresAt: "2030-01-01T00:00:00.000Z",
+      emailBound: false,
+      permanent: false,
+    }),
+    acceptInvite: async () => {
+      accepted = true;
+      return OFFLINE_SERVER;
+    },
+    connect: async (host, options) => {
+      await saved.open(host);
+      return runtime.connect(host, options);
+    },
+  };
+};
+
+export const InvitedToSleepingServer: Story = {
+  args: {
+    accountId: "invited-to-sleeping-server",
+    createRuntime: invitedToSleepingServerRuntime,
+    inviteUrl: "https://openbot.run/join/preview",
+  },
+  beforeEach: () => writeCachedWebHosts("invited-to-sleeping-server", []),
+};
+
 export const NoHost: Story = {
   args: { accountEmail: "you@example.com", createRuntime: noHostRuntime },
 };

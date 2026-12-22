@@ -103,6 +103,26 @@ async function usesTheNewKey() {
   await page.close();
 }
 
+async function joinsTheSleepingServer() {
+  const page = await open("invited-to-sleeping-server");
+  await page.getByRole("button", { name: "Connect", exact: true }).click({ timeout: PAGE_LOAD_MS });
+  await page.getByText("Studio Mac is offline").first().waitFor({ timeout: PAGE_LOAD_MS });
+  const failed = page.getByText("the server is offline. Try again", { exact: false });
+  check("invitation: the join waits while the server is offline", !(await seen(failed, 3_000)));
+  await page.evaluate(() => window.dispatchEvent(new Event("preview-saved-server-online")));
+  check("invitation: the server opens when it comes online", await seen(composer(page), STEP_MS));
+  const closed = await page
+    .getByRole("dialog")
+    .waitFor({ state: "detached", timeout: STEP_MS })
+    .then(
+      () => true,
+      () => false,
+    );
+  check("invitation: the dialog closes with no error", closed && (await failed.count()) === 0);
+  await page.screenshot({ path: join(OUT, "invitation.png") });
+  await page.close();
+}
+
 const report: { passed: boolean; checks: typeof checks; errors: string[] } = { passed: false, checks, errors: [] };
 const attempt = (step: Promise<void>) =>
   step.catch((error: unknown) => {
@@ -122,6 +142,7 @@ try {
   ]);
   await attempt(skipsTheHiddenServer("hidden-server-online-after-cache"));
   await attempt(usesTheNewKey());
+  await attempt(joinsTheSleepingServer());
   report.passed = report.errors.length === 0 && checks.every((entry) => entry.passed);
 } finally {
   await browser.close();

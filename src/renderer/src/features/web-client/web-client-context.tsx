@@ -1464,6 +1464,7 @@ export function createWebWorkspace(
     acceptedInvite = { inviteUrl: normalizedInviteUrl, host };
     const hadHostSelection = hostId !== null;
     await refreshHosts();
+    if (connectionPromise?.hostId === host.hostId) await connectionPromise.promise.catch(() => undefined);
     if (state.host?.hostId !== host.hostId || (state.status !== "online" && hadHostSelection)) await connect(host);
     if (state.status !== "online" || state.host?.hostId !== host.hostId)
       throw new Error(currentText().t("webClient.error.invitationOffline"));
