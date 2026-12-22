@@ -294,7 +294,11 @@ const Conversation = createSimpleContext({
           if (!scopeIsCurrent() || conversationPageRequests.get(agentId) !== pageRequest) return;
           const { readState, ...pageWithoutReadState } = page;
           const readUnchanged = conversations[agentId]?.read === readAtStart;
-          applyConversationPage(readState && readUnchanged ? page : pageWithoutReadState, "latest");
+          if (!applyConversationPage(readState && readUnchanged ? page : pageWithoutReadState, "latest", "latest"))
+            return;
+          updateConversation(agentId, (conversation) => {
+            conversation.loadError = null;
+          });
         })
         .catch(() => undefined);
     }
