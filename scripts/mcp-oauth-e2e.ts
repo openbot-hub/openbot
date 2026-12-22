@@ -1107,6 +1107,18 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     assert.equal(records.get(direct.url)?.tokens?.access_token, "access-rotated", "The refusal ended the sign-in.");
     staleToken();
     auth.setTokenMode("drop");
+    const closed = await refusedCall("closed");
+    auth.setTokenMode("rotate");
+    resource.setRefusing(false);
+    assert.ok(closed instanceof McpError, "The closed-connection call did not fail with a JSON-RPC error.");
+    assert.ok(closed.message.includes(sourceText("error.backend.mcpOAuthRenewalFailed")), closed.message);
+    assert.equal(records.get(direct.url)?.renewalFailedAt, undefined);
+    assert.equal(oauth.signedIn(direct.url), true);
+    assert.equal(oauth.needsSignIn(direct.url), false);
+    assert.equal(textOf(await client.callTool({ name: "echo", arguments: { text: "reopened" } })), "reopened");
+    resource.setRefusing(true);
+    staleToken();
+    auth.setTokenMode("server_error");
     const unrenewed = await refusedCall("unrenewed");
     auth.setTokenMode("rotate");
     resource.setRefusing(false);
@@ -1149,6 +1161,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
       unrenewedNeedsSignIn: true,
       recoveredAfterRenewal: true,
       unreachedSignInServerKeepsSignIn: true,
+      closedConnectionKeepsSignIn: true,
       unreachedTestSaysTryAgain: true,
     };
 
