@@ -818,7 +818,9 @@ export function ConversationTimeline() {
         ? withCurrentAgentNames(message.body, currentAgentName)
         : undefined,
     reply: (message) =>
-      countableTimelineMessage(message) && REPLY_KINDS.has(message.kind ?? "text") ? message.body : undefined,
+      countableTimelineMessage(message) && REPLY_KINDS.has(message.kind ?? "text")
+        ? withCurrentAgentNames(message.body, currentAgentName)
+        : undefined,
     storedCount: () => props.messages.length,
     unloaded: () => props.unloadedHistory,
     virtualizer: messageVirtualizer,

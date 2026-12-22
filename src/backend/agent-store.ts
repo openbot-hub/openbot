@@ -247,7 +247,7 @@ function prepareWorkspace(agent: StoredAgent) {
   return ensureWorkspaceDirectory(agent).pipe(Effect.map((): AgentSummary => ({ ...agent })));
 }
 
-function previewText(text: string) {
+export function previewText(text: string) {
   return text.slice(0, AGENT_PREVIEW_MAX_LENGTH);
 }
 
@@ -1539,14 +1539,14 @@ export class AgentStore {
     id: string,
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
-      const apply = this.stageDeletedPreview(id, "");
+      const apply = this.stagePreview(id, "");
       apply?.();
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
   }, Effect.uninterruptible).bind(this);
 
-  stageDeletedPreview(id: string, replacement: string, expected?: string): (() => void) | undefined {
+  stagePreview(id: string, replacement: string, expected?: string): (() => void) | undefined {
     const agent = this.#requireAgent(id);
     if (expected !== undefined && agent.preview !== previewText(expected)) return;
     const preview = previewText(replacement);

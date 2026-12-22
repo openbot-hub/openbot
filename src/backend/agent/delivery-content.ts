@@ -1159,10 +1159,10 @@ export function combinedPromptInput(
 export function requestPreview(
   text: string,
   attachments: Array<{ id: string; name: string }>,
-  agents: AgentSummary[],
+  agentNames: ReadonlyMap<string, string>,
 ): string {
   return (
-    displayMessageReferences(text, attachments, agentNamesById(agents), { fileHeadings: false }) ||
+    displayMessageReferences(text, attachments, agentNames, { fileHeadings: false }) ||
     attachments.map((item) => item.name).join(", ")
   );
 }
