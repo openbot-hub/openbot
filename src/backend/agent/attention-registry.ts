@@ -116,7 +116,7 @@ import {
   type HostedSiteMutationContext,
 } from "./hosted-site-coordinator";
 import type { HostedSiteMutationTool } from "./hosted-site-events";
-import { ForbiddenAttentionAnswer, InactiveAttentionRequest } from "./inactive-attention-request";
+import { ForbiddenAttentionAnswer, InactiveAttentionRequest, UnlistedPromptAnswer } from "./inactive-attention-request";
 import { nearPaymentText } from "./near-payment-message";
 import {
   API_KEY_FIELD_ID,
@@ -1279,6 +1279,11 @@ export class AttentionRegistry {
       if (Object.keys(answers).some((id) => !questionIds.has(id))) {
         throw new Error(sourceText("error.backend.promptAnswerMismatch"));
       }
+      const typedOutsideChoices =
+        !pending.detached && !pending.uiBlock && answersOutsideChoices(pending.params, answers);
+      const typedTarget = typedOutsideChoices ? this.#lateAnswerTarget(pending.agentId, pending.publicThreadId) : null;
+      if (typedOutsideChoices && !typedTarget)
+        throw new UnlistedPromptAnswer(sourceText("error.backend.promptChoiceOnly"));
       const uiBlockResponse = pending.uiBlock ? uiBlockAnswer(pending.uiBlock.spec, answers, responder) : null;
       const preview = uiBlockResponse ? edit.preview : undefined;
       this.#routines.markRunningForTurn(getString(pending.params, "turnId"));
@@ -1368,10 +1373,6 @@ export class AttentionRegistry {
               : lateAnswerText(pending.questions, answers) || skippedLateAnswerText(pending.questions, answers);
       if (pending.detached && lateAnswer)
         this.#sendLateAnswer(pending.agentId, pending.detached, lateAnswer, responder?.sender);
-      const typedTarget =
-        !pending.detached && !pending.uiBlock && answersOutsideChoices(pending.params, answers)
-          ? this.#lateAnswerTarget(pending.agentId, pending.publicThreadId)
-          : null;
       if (typedTarget)
         this.#sendLateAnswer(
           pending.agentId,

@@ -476,6 +476,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "يمكن توجيه الرسائل الموجودة في قائمة الانتظار فقط.",
   "error.backend.promptInactive": "هذا الطلب لم يعد نشطًا.",
   "error.backend.promptAnswerMismatch": "إحدى الإجابات لا تطابق سؤالًا نشطًا.",
+  "error.backend.promptChoiceOnly": "يقبل هذا السؤال الخيارات المدرجة فقط. أجب بأحدها.",
   "error.backend.uiBlockAnswerInvalid": "هذه الإجابة لا تناسب كتلة الوكيل.",
   "error.backend.uiBlockActionNotAllowed": "يمكن لمالك الخادم أو المسؤول فقط اختيار هذا الإجراء.",
   "error.backend.approvalInactive": "هذه الموافقة لم تعد نشطة.",

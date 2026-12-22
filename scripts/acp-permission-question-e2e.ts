@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ConversationSnapshot } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { AttentionRegistry } from "../src/backend/agent/attention-registry";
 import { promptQuestions } from "../src/backend/agent/prompts";
@@ -28,6 +29,7 @@ type Mode =
   | "dismiss"
   | "typed answer"
   | "typed choice"
+  | "typed in a channel"
   | "provider cancel"
   | "permission"
   | "many choices"
@@ -49,6 +51,7 @@ interface Case {
   abortReason: string | null;
   agentOutcome: string | undefined;
   sentToAgent: string[];
+  refusal: string | null;
 }
 
 interface Report {
@@ -61,6 +64,7 @@ const root = await mkdtemp(join(tmpdir(), "openbot-acp-permission-question-e2e-"
 const report: Report = { passed: false, cases: {} };
 const clients: AgentClient[] = [];
 const sentToAgent: string[] = [];
+let agentThreadTakesMessages = true;
 const snapshot: ConversationSnapshot = {
   agentId: "agent-1",
   threadId: "agent-thread",
@@ -88,15 +92,24 @@ const registry = new AttentionRegistry({
   emit: () => {},
   emitError: () => {},
   emitRuntimeSnapshot: () => {},
-  lateAnswerTarget: () => ({}),
+  lateAnswerTarget: () => (agentThreadTakesMessages ? {} : null),
   sendLateAnswer: (_agentId, _target, text) => {
     sentToAgent.push(text);
   },
 });
-const ANSWERED_IN_APP: ReadonlySet<Mode> = new Set(["typed answer", "typed choice"]);
+const ANSWERED_IN_APP: ReadonlySet<Mode> = new Set(["typed answer", "typed choice", "typed in a channel"]);
 
 function typedAnswer(mode: Mode): string[] {
-  return mode === "typed answer" ? ["Make it shorter first"] : [" cancel "];
+  return mode === "typed choice" ? [" cancel "] : ["Make it shorter first"];
+}
+
+async function answerInApp(requestId: AppServerRequest["id"], answer: string[]): Promise<string | null> {
+  try {
+    await runCauseEffect(registry.respondToPrompt({ requestId, answers: { "question-0": answer } }));
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 }
 
 function within<T>(promise: Promise<T>, what: string): Promise<T> {
@@ -166,12 +179,13 @@ async function runCase(client: AgentClient, thread: string, flags: string, log: 
   const request = await within(card, `the ${mode} card`);
   const [question] = promptQuestions(request.params);
   let abortReason: string | null = null;
+  let refusal: string | null = null;
   const sentBefore = sentToAgent.length;
   if (ANSWERED_IN_APP.has(mode)) {
     registry.surfacePrompt(client, request);
-    await runCauseEffect(
-      registry.respondToPrompt({ requestId: request.id, answers: { "question-0": typedAnswer(mode) } }),
-    );
+    agentThreadTakesMessages = mode !== "typed in a channel";
+    refusal = await answerInApp(request.id, typedAnswer(mode));
+    if (refusal) assert.equal(await answerInApp(request.id, ["Cancel"]), null, "A refused card must stay open.");
   } else if (mode === "provider cancel") {
     await writeFile(join(flags, mode), "");
     abortReason = await within(abortOf(request.signal), `the ${mode} card to close`);
@@ -190,6 +204,7 @@ async function runCase(client: AgentClient, thread: string, flags: string, log: 
     abortReason,
     agentOutcome: entries.find((entry) => entry.event === "outcome" && entry.text === mode)?.outcome,
     sentToAgent: sentToAgent.slice(sentBefore),
+    refusal,
   };
 }
 
@@ -248,6 +263,7 @@ try {
 
   const typed = await runCase(client, thread, flags, log, "typed answer");
   assert.equal(typed.agentOutcome, "cancelled", "A typed answer that is no option must not select an option.");
+  assert.equal(typed.refusal, null);
   assert.equal(typed.sentToAgent.length, 1, "A typed answer that is no option must reach the agent as a message.");
   assert.ok(typed.sentToAgent[0]?.includes("Make it shorter first"));
   assert.ok(typed.sentToAgent[0]?.includes("Exit plan mode and begin implementation?"));
@@ -257,6 +273,16 @@ try {
   assert.equal(typedChoice.agentOutcome, "option_1", "A typed answer that names a choice must select it.");
   assert.deepEqual(typedChoice.sentToAgent, [], "A typed choice must not also send a message.");
   report.cases["typed choice"] = typedChoice;
+
+  const channel = await runCase(client, thread, flags, log, "typed in a channel");
+  assert.equal(
+    channel.refusal,
+    sourceText("error.backend.promptChoiceOnly"),
+    "Text with no way to the agent is refused.",
+  );
+  assert.deepEqual(channel.sentToAgent, []);
+  assert.equal(channel.agentOutcome, "option_1", "The choice after the refusal must reach the agent.");
+  report.cases["typed in a channel"] = channel;
 
   const many = await runCase(client, thread, flags, log, "many choices");
   assert.equal(many.method, "item/tool/requestUserInput");

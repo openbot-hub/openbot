@@ -533,6 +533,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "Hanya pesan dalam antrean yang dapat digunakan untuk mengarahkan agen.",
   "error.backend.promptInactive": "Prompt ini sudah tidak aktif.",
   "error.backend.promptAnswerMismatch": "Salah satu jawaban tidak sesuai dengan pertanyaan yang aktif.",
+  "error.backend.promptChoiceOnly": "Pertanyaan ini hanya menerima pilihan yang tercantum. Jawab dengan salah satunya.",
   "error.backend.uiBlockAnswerInvalid": "Jawaban ini tidak sesuai dengan blok agen.",
   "error.backend.uiBlockActionNotAllowed": "Hanya pemilik server atau admin yang dapat memilih tindakan ini.",
   "error.backend.approvalInactive": "Permintaan persetujuan ini sudah tidak aktif.",

@@ -444,6 +444,7 @@ export const messages = {
   "error.backend.steerQueuedOnly": "只有排隊中的訊息可以引導。",
   "error.backend.promptInactive": "此提示已失效。",
   "error.backend.promptAnswerMismatch": "提示的回答與目前有效的問題不匹配。",
+  "error.backend.promptChoiceOnly": "該問題只接受列出的選項。用其中一個選項來回答。",
   "error.backend.uiBlockAnswerInvalid": "該回答不適用於助手的這個區塊。",
   "error.backend.uiBlockActionNotAllowed": "只有伺服器所有者或管理員可以選擇此操作。",
   "error.backend.approvalInactive": "該批准已不再有效。",
