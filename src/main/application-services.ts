@@ -2833,6 +2833,7 @@ export async function createApplicationServices({
     },
     fitImage: fitImageForAgent,
     videoReader: new VideoReader({
+      ...(certificateEnvironment.SSL_CERT_FILE ? { systemCertificatesFile: certificateEnvironment.SSL_CERT_FILE } : {}),
       runtimeDirectory: join(app.getPath("userData"), "runtimes", "yt-dlp"),
       target: runtimeTarget(process.platform, process.arch),
       transcribe: (audio) => {
