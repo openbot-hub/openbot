@@ -254,23 +254,22 @@ async function checkChat(page: Page, style: "classic" | "natural"): Promise<void
 async function checkPages(page: Page): Promise<void> {
   await openStory(page, CHAT);
   const slot = page.locator(".agent-activity-slot");
-  const show = async (loaded: typeof history, turn: string, frame: Frame) => {
-    const added = chatMessages(turn, frame).slice(history.length);
+  const show = async (loaded: typeof history, steps: number) => {
+    const turn = "page";
     await updateStoryArgs(page, CHAT, {
       activeTurnId: turn,
       responseStyle: "classic",
-      messages: [...loaded, ...added],
+      messages: [...loaded, ...chatMessages(turn, working(steps)).slice(history.length)],
       unreadCount: 0,
     });
-    if (frame.answer === null) await slot.getByText(`Reading part ${frame.steps}`, { exact: true }).first().waitFor();
-    else await slot.locator(".agent-activity-steps").waitFor({ state: "detached" });
+    await slot.getByText(`Reading part ${steps}`, { exact: true }).first().waitFor();
     await page.waitForTimeout(FRAME_WAIT_MS);
   };
-  await show(history, "page", working(12));
+  await show(history, 12);
   await scrollToLatest(page);
   await page.waitForTimeout(FRAME_WAIT_MS);
   await record(page, "ask");
-  await show(history.slice(-9), "page", working(13));
+  await show(history.slice(-9), 13);
   const samples = await recorded(page);
   check("A shorter page of messages leaves no empty room", last(samples).room === 0 && last(samples).below <= 1, {
     after: last(samples),
