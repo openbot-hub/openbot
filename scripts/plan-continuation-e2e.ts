@@ -75,6 +75,7 @@ interface FakeTurn {
   subagent?: string;
   later?: string;
   commands?: string[];
+  folder?: string;
   searches?: string[];
   acpTools?: string[];
   screenshots?: string[];
@@ -128,7 +129,7 @@ const finish = (turn) => {
   if (plan.length > 0 || turn.script.planUpdate === "cleared") write({ method: "turn/plan/updated", params: { threadId: turn.threadId, turnId: turn.turnId, plan } });
   if (turn.script.planUpdate === "untracked") write({ method: "turn/plan/updated", params: { threadId: turn.threadId, turnId: turn.turnId, untracked: true } });
   (turn.script.commands || []).forEach((command, index) => {
-    const step = { type: "commandExecution", id: "command-" + turn.turnId + "-" + index, command, cwd: "/tmp", status: "completed", aggregatedOutput: "", exitCode: 0 };
+    const step = { type: "commandExecution", id: "command-" + turn.turnId + "-" + index, command, cwd: turn.script.folder || "/tmp", status: "completed", aggregatedOutput: "", exitCode: 0 };
     write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
   });
   (turn.script.searches || []).forEach((query, index) => {
@@ -4690,6 +4691,69 @@ try {
     return { turns: 1 };
   });
 
+  await check(
+    "feedback on a file that the user only shared ends the request, and work on a file continues",
+    async () => {
+      const agent = await createAgent("Reviewer");
+      const picture = join(root, "bakery-page.png");
+      await writeFile(
+        picture,
+        Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+      );
+      const run = async (request: string, facts: { workVerb: string; onlyFeedback: boolean }) => {
+        const drafts = await runCauseEffect(current.mailbox.prepareAttachments([picture]));
+        const mark = loggedTurns().length;
+        const { deliveries } = await runCauseEffect(
+          current.service.sendMessage({
+            agentId: agent.id,
+            text: `${request} ${verdicts({ verdict: "continue", missing: "Build the page.", ...facts })} ${plan(
+              { steps: [], commands: ["look at page"], answer: "The page is warm and easy to scan." },
+              { steps: [], commands: ["build page"], answer: "I built the page." },
+            )}`,
+            attachmentDraftIds: drafts.map(({ id }) => id),
+          }),
+        );
+        const id = deliveries[0]?.id;
+        assert.ok(id, "The message has a delivery.");
+        assert.equal(await settled(id), "completed");
+        return turnsSince(mark).map((turn) => turn.note);
+      };
+      const caption = await run("New bakery page: photo, opening hours and a map.", {
+        workVerb: "",
+        onlyFeedback: true,
+      });
+      assert.deepEqual(caption, [false], "The request ends with the feedback.");
+      const build = await run("Build this bakery page.", { workVerb: "Build", onlyFeedback: true });
+      assert.deepEqual(build, [false, true], "A request for work continues after feedback only.");
+      const half = await run("This page in Spanish and in French.", { workVerb: "", onlyFeedback: false });
+      assert.deepEqual(half, [false, true], "Half-done work from the file continues.");
+      assert.equal(stopLines(agent.id).length, 0, "No stop line shows.");
+      return { caption, build, half };
+    },
+  );
+
+  await check("the finish check names the folder of a command that did not run in the agent's workspace", async () => {
+    const agent = await createAgent("Packer");
+    const stepsShown = async (folder: string) => {
+      const checks = loggedChecks().length;
+      const id = await send(
+        agent.id,
+        `Write the README. ${verdicts({ verdict: "done", missing: "" })} ${plan({ steps: [], commands: ["cat > README.md"], folder, answer: "The README is ready." })}`,
+      );
+      assert.equal(await settled(id), "completed");
+      const prompt = loggedChecks()[checks]?.text ?? "";
+      return prompt.split("\n").find((line) => line.endsWith("cat > README.md"));
+    };
+    const inside = await stepsShown(join(agent.workspacePath, "smoke-temp"));
+    assert.equal(inside, "- [in folder smoke-temp] cat > README.md");
+    const workspace = await stepsShown(agent.workspacePath);
+    assert.equal(workspace, "- cat > README.md");
+    return { inside, workspace };
+  });
+
   await check("a restart while a continuation waits completes the request with no new turn", async () => {
     const agent = await createAgent("Restart");
     const mark = loggedTurns().length;
@@ -4844,50 +4908,6 @@ try {
     assert.ok(!later[0]?.text.includes("<request-attachments>"));
     return { checks: ran.length, laterChecks: later.length };
   });
-
-  await check(
-    "feedback on a file that the user only shared ends the request, and work on a file continues",
-    async () => {
-      const agent = await createAgent("Reviewer");
-      const picture = join(root, "bakery-page.png");
-      await writeFile(
-        picture,
-        Buffer.from(
-          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
-          "base64",
-        ),
-      );
-      const run = async (request: string, facts: { workVerb: string; onlyFeedback: boolean }) => {
-        const drafts = await runCauseEffect(current.mailbox.prepareAttachments([picture]));
-        const mark = loggedTurns().length;
-        const { deliveries } = await runCauseEffect(
-          current.service.sendMessage({
-            agentId: agent.id,
-            text: `${request} ${verdicts({ verdict: "continue", missing: "Build the page.", ...facts })} ${plan(
-              { steps: [], commands: ["look at page"], answer: "The page is warm and easy to scan." },
-              { steps: [], commands: ["build page"], answer: "I built the page." },
-            )}`,
-            attachmentDraftIds: drafts.map(({ id }) => id),
-          }),
-        );
-        const id = deliveries[0]?.id;
-        assert.ok(id, "The message has a delivery.");
-        assert.equal(await settled(id), "completed");
-        return turnsSince(mark).map((turn) => turn.note);
-      };
-      const caption = await run("New bakery page: photo, opening hours and a map.", {
-        workVerb: "",
-        onlyFeedback: true,
-      });
-      assert.deepEqual(caption, [false], "The request ends with the feedback.");
-      const build = await run("Build this bakery page.", { workVerb: "Build", onlyFeedback: true });
-      assert.deepEqual(build, [false, true], "A request for work continues after feedback only.");
-      const half = await run("This page in Spanish and in French.", { workVerb: "", onlyFeedback: false });
-      assert.deepEqual(half, [false, true], "Half-done work from the file continues.");
-      assert.equal(stopLines(agent.id).length, 0, "No stop line shows.");
-      return { caption, build, half };
-    },
-  );
 
   await check("an agent with no finish check still continues on a next step in a chat with an open wait", async () => {
     await runCauseEffect(current.service.stop());

@@ -1,3 +1,4 @@
+import { relative } from "node:path";
 import {
   type AttachmentSummary,
   type ConversationMessage,
@@ -6,6 +7,7 @@ import {
   isRoutineFields,
 } from "@openbot/contracts/ipc";
 import { Schema } from "effect";
+import { isWithin } from "../workspace-paths";
 import { tagSafe } from "./developer-instructions";
 import { ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
 
@@ -22,6 +24,7 @@ const CONTEXT_CHARACTERS = 600;
 const ANSWER_CHARACTERS = 4_000;
 const STEP_LINES = 40;
 const STEP_CHARACTERS = 160;
+const FOLDER_CHARACTERS = 80;
 const RESULT_CHARACTERS = 240;
 const MISSING_CHARACTERS = 600;
 const EARLIER_ANSWERS = 3;
@@ -44,6 +47,7 @@ export type FinishCheckResult = typeof FinishCheckResult.Type;
 interface FinishCheckStep extends ConversationTraceStep {
   tool?: string | undefined;
   result?: string | undefined;
+  folder?: string | undefined;
 }
 
 export const ROUTINE_RUN_AUTHOR = "routine run";
@@ -309,6 +313,12 @@ function requestAttachmentLines(attachments: readonly string[]): string[] {
   ];
 }
 
+export function stepFolder(folder: string, workspace: string): string | null {
+  const inWorkspace = relative(workspace, folder);
+  if (inWorkspace === "") return null;
+  return isWithin(workspace, folder) ? inWorkspace : folder;
+}
+
 function stepLine(step: FinishCheckStep): string {
   const named = [step.tool, step.command].filter((part) => part !== undefined && part.trim() !== "").join(": ");
   const what = oneLine(named || (step.text ?? "tool"));
@@ -317,7 +327,8 @@ function stepLine(step: FinishCheckStep): string {
     : step.result
       ? ` → ${resultPart(step.result)}`
       : "";
-  return `- ${clip(what, STEP_CHARACTERS)}${outcome}`;
+  const place = step.folder ? `[in folder ${clip(oneLine(step.folder), FOLDER_CHARACTERS)}] ` : "";
+  return `- ${place}${clip(what, STEP_CHARACTERS)}${outcome}`;
 }
 
 export function finishCheckPrompt(input: FinishCheckInput): string {

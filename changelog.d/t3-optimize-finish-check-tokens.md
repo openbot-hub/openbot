@@ -8,3 +8,5 @@
   a short title, and they answer with feedback.
 - Agents no longer keep trying to reach a target after they measured the result and told you about a
   limit that they cannot change.
+- ChatGPT agents no longer check a finished task one more time because OpenBot thought that a new file was
+  in the wrong folder.

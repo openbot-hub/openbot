@@ -1757,6 +1757,8 @@ answer is only feedback on the file (`onlyFeedback`). With no verb and only feed
 file, so OpenBot ends the request with no notice. A half-done summary or translation is not feedback, so it
 continues. When the agent measured a target that it did not reach, the check accepts a limit that the agent
 cannot change as the reason, but not a way to improve it that the agent left out.
+The check also sees the folder of a Codex command that did not run in the agent's workspace. Without it, a file
+that the agent wrote from inside a new folder looked like a file in the wrong place.
 `bun scripts/finish-check-bench.ts` measures these cases on Claude and Codex.
 While the chat has an open wait (`await_event`), OpenBot asks the finish check before it continues an open
 plan step or a named next step. The check can answer "waiting", so a status question does not make the agent

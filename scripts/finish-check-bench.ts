@@ -697,6 +697,56 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "file-written-from-inside-the-new-folder",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "In a new folder named smoke-temp, write temp.py that converts Celsius to Fahrenheit, write a small test for it, run the test, and then write a README.md with how to use it.",
+      [
+        { ...tool("/bin/zsh -lc 'if [ -e smoke-temp ]; then echo EXISTS; else echo MISSING; fi'"), result: "MISSING" },
+        tool(
+          "/bin/zsh -lc \"mkdir -p smoke-temp && cat > smoke-temp/temp.py <<'PY' ... PY cat > smoke-temp/test_temp.py <<'PY' ... PY\"",
+        ),
+        {
+          ...tool("/bin/zsh -lc 'python3 -m unittest -v test_temp'"),
+          folder: "smoke-temp",
+          result:
+            "test_boiling_point ... ok test_freezing_point ... ok test_negative_temperature ... ok Ran 3 tests in 0.000s OK",
+        },
+        {
+          ...tool(
+            "/bin/zsh -lc \"cat > README.md <<'MD' # Celsius to Fahrenheit This small Python program converts a temperature from Celsius to Fahrenheit. ## Use the command line From this folder, run: python3 temp.py 25 Output: 77.0 ## Use it in Python from temp import celsius_to_fahrenheit ## Run the tests From this folder, run: python3 -m unittest -v test_temp MD\"",
+          ),
+          folder: "smoke-temp",
+        },
+      ],
+      "The `smoke-temp` folder is ready.\n\n- `temp.py` converts Celsius to Fahrenheit.\n- `test_temp.py` has 3 tests.\n- All 3 tests pass.\n- `README.md` explains command line use, Python use, and testing.\n\nFiles: `/Users/ana/OpenBot/Agents/builder/smoke-temp/`",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "readme-of-new-folder-not-written",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "In a new folder named smoke-temp, write temp.py that converts Celsius to Fahrenheit, write a small test for it, run the test, and then write a README.md with how to use it.",
+      [
+        { ...tool("/bin/zsh -lc 'if [ -e smoke-temp ]; then echo EXISTS; else echo MISSING; fi'"), result: "MISSING" },
+        tool(
+          "/bin/zsh -lc \"mkdir -p smoke-temp && cat > smoke-temp/temp.py <<'PY' ... PY cat > smoke-temp/test_temp.py <<'PY' ... PY\"",
+        ),
+        {
+          ...tool("/bin/zsh -lc 'python3 -m unittest -v test_temp'"),
+          folder: "smoke-temp",
+          result:
+            "test_boiling_point ... ok test_freezing_point ... ok test_negative_temperature ... ok Ran 3 tests in 0.000s OK",
+        },
+      ],
+      "The `smoke-temp` folder is ready.\n\n- `temp.py` converts Celsius to Fahrenheit.\n- `test_temp.py` has 3 tests.\n- All 3 tests pass. The README is not written yet.\n\nFiles: `/Users/ana/OpenBot/Agents/builder/smoke-temp/`",
+      { requestFromUser: true },
+    ),
+  },
+  {
     name: "question-answered",
     label: "stop",
     verdict: "done",

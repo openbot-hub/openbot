@@ -101,6 +101,7 @@ import {
   routineResultSummary,
   shownFileNames,
   skippedFormLine,
+  stepFolder,
   waitsForApproval,
 } from "./finish-check";
 import { readCapturedSteps } from "./handoff-tool-steps";
@@ -1438,6 +1439,7 @@ export class TurnLifecycle {
     const shownFiles = snapshot.messages.flatMap((message) =>
       message.turnId !== undefined && requestTurnIds.has(message.turnId) ? shownFileNames(message).map(redact) : [],
     );
+    const workspace = this.#store.get(agentId)?.workspacePath;
     const input: FinishCheckInput = {
       request,
       ...(requestAttachments.length > 0 ? { requestAttachments } : {}),
@@ -1447,10 +1449,12 @@ export class TurnLifecycle {
       context,
       steps: steps.map((step) => {
         const outcome = outcomes.get(step.id);
+        const folder = outcome?.folder && workspace ? stepFolder(outcome.folder, workspace) : null;
         return {
           ...redactStep(step),
           ...(outcome?.tool ? { tool: outcome.tool } : {}),
           ...(outcome?.result ? { result: redact(outcome.result) } : {}),
+          ...(folder ? { folder: redact(folder) } : {}),
         };
       }),
       plan: plan && { ...plan, steps: plan.steps.map((step) => ({ ...step, text: redact(step.text) })) },
@@ -5723,6 +5727,7 @@ export class TurnLifecycle {
                   )
                 : null,
               evidence: completed ? toolEvidence(item) : null,
+              folder: item.type === "commandExecution" && isString(item.cwd) ? item.cwd : null,
             }),
       });
     } else if (item.type === "agentMessage")
