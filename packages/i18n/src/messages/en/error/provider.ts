@@ -571,6 +571,14 @@ export const messages = defineMessages("error.provider", {
     "Gemini cannot open its settings file on this computer, so it cannot sign in. Quit the other apps that use Gemini, then quit and open OpenBot again.",
   "error.provider.geminiVerificationRequired":
     "Google must verify your account before Gemini can answer. Verify your Google account in a browser, then send your message again.",
+  "error.provider.geminiSignInVerifyAccount":
+    "Google must verify this Google account before Gemini can use it. In the first Antigravity tab in your browser, click Verify and finish the Google steps. Then try again.",
+  "error.provider.geminiSignInAccountRefused":
+    "Google does not let this Google account use Gemini. The first Antigravity tab in your browser shows the reason. Fix the problem on that page, or use a different Google account. Then try again.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google accepted the sign-in, but Gemini could not reach Google after that. Check the network connection of the computer that runs OpenBot, and its proxy if it uses one. Then try again.",
+  "error.provider.geminiSignInSetupFailed":
+    "Google accepted the sign-in, but could not set up Gemini for this account. Try again later.",
   "error.provider.keyProviderRefused":
     "{provider} refused the saved API key. Replace or remove the key in Settings, then try again.",
   "error.provider.keyProviderNoBalance":

@@ -587,6 +587,14 @@ export const messages = {
     "Gemini tidak dapat membuka file pengaturannya di komputer ini sehingga tidak dapat masuk. Tutup aplikasi lain yang menggunakan Gemini, lalu tutup dan buka kembali OpenBot.",
   "error.provider.geminiVerificationRequired":
     "Google harus memverifikasi akun Anda sebelum Gemini dapat menjawab. Verifikasi akun Google di browser, lalu kirim ulang pesan Anda.",
+  "error.provider.geminiSignInVerifyAccount":
+    "Google harus memverifikasi akun Google ini sebelum Gemini dapat menggunakannya. Di tab Antigravity pertama di browser Anda, klik “Verify” dan selesaikan langkah-langkah Google. Lalu coba lagi.",
+  "error.provider.geminiSignInAccountRefused":
+    "Google tidak mengizinkan akun Google ini menggunakan Gemini. Tab Antigravity pertama di browser Anda menunjukkan alasannya. Perbaiki masalah di halaman itu, atau gunakan akun Google lain. Lalu coba lagi.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google menerima proses masuk, tetapi setelah itu Gemini tidak dapat menghubungi Google. Periksa koneksi jaringan komputer yang menjalankan OpenBot, dan proksinya jika digunakan. Lalu coba lagi.",
+  "error.provider.geminiSignInSetupFailed":
+    "Google menerima proses masuk, tetapi tidak dapat menyiapkan Gemini untuk akun ini. Coba lagi nanti.",
   "error.provider.keyProviderRefused":
     "{provider} menolak kunci API yang tersimpan. Ganti atau hapus kunci di Pengaturan, lalu coba lagi.",
   "error.provider.keyProviderNoBalance":
