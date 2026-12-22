@@ -487,6 +487,7 @@ function keepBounded<V>(map: Map<string, V>, key: string, value: V): void {
 interface HeldNoAnswerNotice {
   provider: AgentProviderId;
   model: string | null;
+  afterTeammateReply: boolean;
 }
 
 export interface TurnLifecycleOptions {
@@ -1824,17 +1825,20 @@ export class TurnLifecycle {
     workedBesidesReaction: boolean,
   ): void {
     const inTask = this.#conversation.isTaskThread(this.#conversation.publicThreadId(agentId, threadId));
+    const ownRequest = deliveries.every(
+      ({ delivery, channelId }) =>
+        channelId === undefined &&
+        (delivery.sender.kind === "user" ||
+          (inTask && delivery.sender.kind === "agent" && delivery.sender.agentId === agentId)),
+    );
+    const afterTeammateReply =
+      !ownRequest &&
+      !inTask &&
+      this.#userRequestOfReplies(agentId, deliveries) !== null &&
+      !this.#requestWorkOpen(agentId, threadId);
     if (
       !this.#noAnswerNoticeThread(agentId, threadId) ||
-      !(
-        deliveries.every(
-          ({ delivery, channelId }) =>
-            channelId === undefined &&
-            (delivery.sender.kind === "user" ||
-              (inTask && delivery.sender.kind === "agent" && delivery.sender.agentId === agentId)),
-        ) ||
-        (!inTask && this.#lastReplyToUserRequest(agentId, threadId, deliveries))
-      ) ||
+      !(ownRequest || afterTeammateReply) ||
       messages.some((message) => message.turnId === turnId && showsOutput(message)) ||
       (!workedBesidesReaction &&
         deliveries.some(
@@ -1850,16 +1854,16 @@ export class TurnLifecycle {
     keepBounded(this.#heldNoAnswerNotices, turnId, {
       provider: source.provider,
       model: this.#hooks.turnModel(agentId, turnId),
+      afterTeammateReply,
     });
   }
 
-  #lastReplyToUserRequest(agentId: string, threadId: string, deliveries: readonly DeliveryContext[]): boolean {
+  #requestWorkOpen(agentId: string, threadId: string): boolean {
     const taskId = this.#taskForThread(agentId, threadId);
     return (
-      this.#userRequestOfReplies(agentId, deliveries) !== null &&
-      this.#mailbox.laneQueuedIds(agentId, taskId).length === 0 &&
-      !this.#otherRequestWorkOpen(agentId, taskId) &&
-      this.#waitingThreads.get(threadId)?.agentId !== agentId
+      this.#mailbox.laneQueuedIds(agentId, taskId).length > 0 ||
+      this.#otherRequestWorkOpen(agentId, taskId) ||
+      this.#waitingThreads.get(threadId)?.agentId === agentId
     );
   }
 
@@ -1914,7 +1918,7 @@ export class TurnLifecycle {
     this.#showNoAnswerAfterSteps(
       agentId,
       turnId,
-      { provider: source.provider, model: this.#hooks.turnModel(agentId, turnId) },
+      { provider: source.provider, model: this.#hooks.turnModel(agentId, turnId), afterTeammateReply: false },
       messages,
     );
   }
@@ -4195,6 +4199,7 @@ export class TurnLifecycle {
         if (
           outcome === "completed" &&
           heldNoAnswerNotice !== undefined &&
+          !(heldNoAnswerNotice.afterTeammateReply && this.#requestWorkOpen(agentId, threadId)) &&
           !this.#hooks.turnStopped(agentId, laneTaskId, turnId)
         )
           this.#showNoAnswerAfterSteps(agentId, turnId, heldNoAnswerNotice, snapshot.messages);

@@ -1937,6 +1937,38 @@ try {
     return { notices: 0 };
   });
 
+  await check("a silent continuation after a teammate result shows no notice while a new message waits", async () => {
+    const lead = await createAgent("Reporter");
+    const tester = await createAgent("Inspector");
+    const releaseContinuation = join(root, "reporter-continuation");
+    const id = await send(
+      lead.id,
+      askForReport(
+        tester.id,
+        `Stage the release and tell me the QA result. ${verdicts({ verdict: "continue", missing: "Give the user the staging report of the tester." })}`,
+        [silentStep, { ...silentStep, holdUntil: releaseContinuation }],
+      ),
+    );
+    assert.equal(await settled(id), "completed");
+    await waitFor("the lead's continuation turn", () =>
+      loggedTurns().some((turn) => turn.note && turn.text.includes("Your last turn gave the user no answer")),
+    );
+    const extra = await send(lead.id, `Also check the docs. ${plan({ steps: [], answer: "The docs are fine." })}`);
+    await waitFor("the new message to wait in the queue", () =>
+      current.service
+        .listQueue(lead.id)
+        .deliveries.some((delivery) => delivery.id === extra && delivery.status === "queued"),
+    );
+    await writeFile(releaseContinuation, "");
+    assert.equal(await settled(extra), "completed");
+    await waitFor("the answer to the new message", () =>
+      chatMessages(lead.id).some((message) => message.text === "The docs are fine."),
+    );
+    assert.equal(noticesOf(lead.id).length, 0, "No no-answer notice shows while a new message waits.");
+    await deleteWhenIdle(lead, tester);
+    return { notices: 0 };
+  });
+
   await check("a request with no plan and no tool step continues at most 2 times for a next step", async () => {
     const agent = await createAgent("Repeater");
     const mark = loggedTurns().length;
