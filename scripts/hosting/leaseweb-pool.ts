@@ -1676,10 +1676,11 @@ exit "$started"`,
 
   async #alertMoveError(planned: PlanMoveRow, error: unknown) {
     const { place, state } = this.#placeAfterError(planned);
-    await this.#alertMoveOnce(planned, `error ${place}`, [
+    const reason = alertReason(error);
+    await this.#alertMoveOnce(planned, `error ${place} ${reason}`, [
       place === "moved" ? "⚠️ **Move check**" : "⚠️ **Move failed**",
       state,
-      alertReason(error),
+      reason,
       "see the log of the run",
     ]);
   }

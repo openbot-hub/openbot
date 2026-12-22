@@ -1411,6 +1411,8 @@ list. It has no root access to the core server, which also runs customer contain
   `apps/auth-api/.env.production` is a token for D1 only; the job gets it as `CLOUDFLARE_API_TOKEN`.
 - It runs the code of `main`, so a person who can merge to `main` can run code with its access. A person
   with root on the core server can use its key and settings.
+- The setup runs as root and does not trust the files of the job. It reads the units from its own copy of
+  `main`, and accepts the public key only when the file is exactly one `ssh-ed25519` key.
 
 To set it up, or to install changed units or a new Node or Bun version:
 

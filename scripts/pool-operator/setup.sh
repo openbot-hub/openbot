@@ -9,7 +9,9 @@ readonly BUN_VERSION=1.4.2
 readonly BUN_SHA256=c678040f14fe0440eb839d37cbd0ce4c051a32da72806ac97de6a6aab6bf728f
 readonly STATE=/var/lib/openbot-pool-operator
 readonly TOOLS=/opt/openbot-pool-operator
+readonly UNITS=/etc/systemd/system
 readonly KEY_LIST=/root/.ssh/pool-operator-keys
+readonly PUBLIC_KEY_PATTERN='^(ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43})( [A-Za-z0-9@._-]+)?$'
 
 as_operator() {
   runuser -u pool-operator -- env HOME="$STATE" PATH="$TOOLS/bin:/usr/bin:/bin" "$@"
@@ -53,15 +55,26 @@ install_tools() {
 install_operator() {
   id pool-operator >/dev/null 2>&1 ||
     useradd --system --user-group --home-dir "$STATE" --shell /usr/sbin/nologin pool-operator
-  install -d -m 0700 -o pool-operator -g pool-operator "$STATE" "$STATE/.ssh"
-  [ -f "$STATE/.ssh/id_ed25519" ] ||
+  install -d -m 0700 -o pool-operator -g pool-operator "$STATE"
+  as_operator mkdir -p -m 0700 "$STATE/.ssh"
+  as_operator test -f "$STATE/.ssh/id_ed25519" ||
     as_operator ssh-keygen -q -t ed25519 -N "" -C pool-operator -f "$STATE/.ssh/id_ed25519"
-  [ -d "$STATE/checkout/.git" ] || as_operator git clone --quiet --depth 1 "$REPOSITORY" "$STATE/checkout"
+  as_operator test -d "$STATE/checkout/.git" || as_operator git clone --quiet --depth 1 "$REPOSITORY" "$STATE/checkout"
+}
+
+read_public_key() {
+  local line
+  line=$(as_operator cat "$STATE/.ssh/id_ed25519.pub")
+  if ! [[ "$line" =~ $PUBLIC_KEY_PATTERN ]]; then
+    echo "$STATE/.ssh/id_ed25519.pub is not one ssh-ed25519 public key." >&2
+    exit 1
+  fi
+  echo "${BASH_REMATCH[1]}"
 }
 
 allow_key_list() {
   local key host_key lines
-  key=$(cut -d ' ' -f 1,2 "$STATE/.ssh/id_ed25519.pub")
+  key=$(read_public_key)
   echo "$key pool-operator" >"$KEY_LIST"
   chmod 0600 "$KEY_LIST"
   lines=$(grep -v ' pool-operator$' /root/.ssh/authorized_keys2 2>/dev/null || true)
@@ -72,15 +85,19 @@ allow_key_list() {
   )
   mv -f /root/.ssh/authorized_keys2.new /root/.ssh/authorized_keys2
   host_key="localhost $(cut -d ' ' -f 1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
-  grep -qxF "$host_key" "$STATE/.ssh/known_hosts" 2>/dev/null ||
+  as_operator grep -qsxF "$host_key" "$STATE/.ssh/known_hosts" ||
     echo "$host_key" | as_operator tee -a "$STATE/.ssh/known_hosts" >/dev/null
 }
 
 install_units() {
-  local unit
+  local unit work
+  work=$(mktemp -d)
+  git clone --quiet --depth 1 --filter=blob:none --no-checkout "$REPOSITORY" "$work/source"
   for unit in openbot-pool-moves.service openbot-pool-moves.timer; do
-    install -m 0644 "$STATE/checkout/scripts/pool-operator/$unit" "/etc/systemd/system/$unit"
+    git -C "$work/source" show "HEAD:scripts/pool-operator/$unit" >"$work/$unit"
+    install -m 0644 "$work/$unit" "$UNITS/$unit"
   done
+  rm -rf "$work"
   systemctl daemon-reload
 }
 
@@ -93,7 +110,7 @@ main() {
   allow_key_list
   install_units
   echo "The public key of the pool operator:"
-  cat "$STATE/.ssh/id_ed25519.pub"
+  cat "$KEY_LIST"
 }
 
 main

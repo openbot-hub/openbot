@@ -49,6 +49,7 @@ globalThis.fetch = async (input, init = {}) => {
       return Response.json({ data: [{}] });
     }
     if (url.pathname === "/v1/compute/instances/101") {
+      if (fails("contabo-fails")) return new Response(null, { status: 403 });
       return Response.json({ data: [{ instanceId: 101, displayName: "pool-0123456789ab", region: "EU",
         productId: "V153", status: "running", ipConfig: { v4: { ip: "192.0.2.1" } } }] });
     }
@@ -122,6 +123,18 @@ const scenarios: Scenario[] = [
     exit: 1,
     host: OLD,
     alerts: [["⚠️ **Move failed**", `the server stays on ${OLD}`, "did not give the OpenBot version"]],
+  },
+  {
+    name: "two different errors before the server stops",
+    faults: ["contabo-fails", "state-fails"],
+    clearAfterFirst: "contabo-fails",
+    runs: 2,
+    exit: 1,
+    host: OLD,
+    alerts: [
+      ["⚠️ **Move failed**", `the server stays on ${OLD}`, "403"],
+      ["⚠️ **Move failed**", `the server stays on ${OLD}`, "did not give the OpenBot version"],
+    ],
   },
   {
     name: "an alert that Discord refuses the first time",

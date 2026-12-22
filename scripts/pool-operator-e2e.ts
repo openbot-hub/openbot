@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -69,6 +69,50 @@ async function checkKeyList() {
     "two setups keep the other keys and write one line for the pool operator",
     lines.length === 2 && lines[0] === other && lines[1]?.startsWith("restrict,command=") === true,
     lines,
+  );
+  const publicKey = readFileSync(`${operatorKey}.pub`, "utf8");
+  const rootFiles = () =>
+    [keys2, join(rootHome, ".ssh", "pool-operator-keys")].map((file) => readFileSync(file, "utf8"));
+  const before = rootFiles();
+  const refused = [`${publicKey}${publicKey}`, `command="id" ${publicKey}`, "ssh-ed25519 AAAA", ""].map((planted) => {
+    writeFileSync(`${operatorKey}.pub`, planted);
+    return spawnSync("bash", ["-c", script], { stdio: "ignore" }).status;
+  });
+  writeFileSync(`${operatorKey}.pub`, publicKey);
+  check(
+    "a changed public key file stops the setup and changes no key list",
+    refused.every((code) => code === 1) && isDeepStrictEqual(rootFiles(), before),
+    refused,
+  );
+
+  const source = join(work, "source");
+  const planted = join(state, "checkout", "scripts", "pool-operator");
+  const units = join(work, "units");
+  for (const folder of [join(source, "scripts/pool-operator"), planted, units]) mkdirSync(folder, { recursive: true });
+  const names = ["openbot-pool-moves.service", "openbot-pool-moves.timer"];
+  for (const name of names) {
+    writeFileSync(join(source, "scripts/pool-operator", name), `main ${name}\n`);
+    writeFileSync(join(planted, name), "[Service]\nUser=root\n");
+  }
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", source, "-c", "user.name=t", "-c", "user.email=t@example.test", ...args], {
+      stdio: "ignore",
+    });
+  git("init", "--initial-branch=main");
+  git("add", ".");
+  git("-c", "commit.gpgsign=false", "commit", "--no-verify", "-m", "units");
+  const unitSetup = setup
+    .replace(/^readonly REPOSITORY=.*$/mu, `readonly REPOSITORY=file://${source}`)
+    .replace("UNITS=/etc/systemd/system", `UNITS=${units}`);
+  execFileSync("bash", ["-c", `${unitSetup}\nsystemctl() { :; }\ninstall_units\n`], { stdio: "ignore" });
+  const installed = names.map((name) => readFileSync(join(units, name), "utf8"));
+  check(
+    "the units come from main and not from the checkout of the job",
+    isDeepStrictEqual(
+      installed,
+      names.map((name) => `main ${name}\n`),
+    ),
+    installed,
   );
 
   const port = await freePort();
