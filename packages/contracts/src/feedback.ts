@@ -121,6 +121,31 @@ export interface FeedbackFollowUp {
   readonly question: FeedbackQuestion;
 }
 
+export type FeedbackOutcome =
+  | { readonly kind: "known"; readonly original: number | null }
+  | { readonly kind: "done"; readonly version: string | null };
+
+export type FeedbackStatus = { readonly kind: "open" } | FeedbackOutcome;
+
+export interface FeedbackCheck {
+  readonly followUp: FeedbackFollowUp | null;
+  readonly status: FeedbackStatus | null;
+}
+
+const RELEASE_VERSION = /^\d{1,5}(?:\.\d{1,5}){1,3}$/u;
+
+export function parseFeedbackStatus(value: unknown): FeedbackStatus | null {
+  if (!isDynamicRecord(value)) return null;
+  if (value.kind === "open") return { kind: "open" };
+  if (value.kind === "known") return { kind: "known", original: isIssueNumber(value.original) ? value.original : null };
+  if (value.kind === "done")
+    return {
+      kind: "done",
+      version: isString(value.version) && RELEASE_VERSION.test(value.version) ? value.version : null,
+    };
+  return null;
+}
+
 export const FEEDBACK_FINDERS = ["user", "agent"] as const;
 export type FeedbackFinder = (typeof FEEDBACK_FINDERS)[number];
 
@@ -593,6 +618,10 @@ function feedbackItemType(prefix: string, number: number): string {
   return `${prefix}${number}`;
 }
 
+export function feedbackIssueUrl(number: number): string {
+  return `https://github.com/${FEEDBACK_REPOSITORY}/issues/${number}`;
+}
+
 export function feedbackSentItemType(number: number): string {
   return feedbackItemType(FEEDBACK_SENT_ITEM_TYPE_PREFIX, number);
 }
@@ -621,5 +650,5 @@ export function feedbackSentIssue(message: ConversationMessage): FeedbackCardIss
   if (!/^[1-9][0-9]{0,15}$/u.test(digits)) return null;
   const number = Number(digits);
   if (!Number.isSafeInteger(number)) return null;
-  return { number, url: `https://github.com/${FEEDBACK_REPOSITORY}/issues/${number}`, withdrawn };
+  return { number, url: feedbackIssueUrl(number), withdrawn };
 }

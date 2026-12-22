@@ -103,6 +103,10 @@ export const messages = {
     "Tim dukungan OpenBot menanyakan isu #{issue}. Apa yang Anda lakukan tepat sebelum masalah terjadi? Balas di sini untuk menambahkan detail.",
   "status.agent.feedbackSurface":
     "Tim dukungan OpenBot menanyakan isu #{issue}. Apakah ini terjadi di aplikasi desktop, di web, atau di ponsel Anda? Balas di sini untuk menambahkan detail.",
+  "status.agent.feedbackKnown": "Sudah dilaporkan: {title}",
+  "status.agent.feedbackKnownIssue": "Sudah dilacak di isu #{issue}: {title}",
+  "status.agent.feedbackDone": "Selesai: {title}",
+  "status.agent.feedbackDoneVersion": "Selesai di OpenBot {version}: {title}",
   "status.agent.feedbackSent": "Dikirim ke tim OpenBot: {title}",
   "status.agent.feedbackWithdrawn": "Dihapus dari GitHub: {title}",
   "status.agent.feedbackWithdrawCommand": "Hapus laporan #{issue} dari GitHub",

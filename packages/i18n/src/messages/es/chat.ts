@@ -608,6 +608,14 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot no encuentra este informe en el chat.",
   "chat.feedbackSent.removeMoved":
     "OpenBot no puede eliminar este informe. Se movió a otro lugar de GitHub. Pide al equipo de OpenBot que lo elimine.",
+  "chat.feedbackKnown.title": "Ya estamos al tanto",
+  "chat.feedbackKnown.badge": "Conocido",
+  "chat.feedbackKnown.body": "Alguien ya lo reportó. Tu reporte ayuda al equipo a ver lo frecuente que es.",
+  "chat.feedbackKnown.issueBody": "Tu reporte está vinculado al issue #{number}. Sigue el progreso allí.",
+  "chat.feedbackDone.title": "Esto ya está listo 🎉",
+  "chat.feedbackDone.badge": "Listo",
+  "chat.feedbackDone.body": "Lo tendrás con la versión más reciente de OpenBot o con la siguiente.",
+  "chat.feedbackDone.versionBody": "Está en OpenBot {version}. Actualiza OpenBot para tenerlo.",
   "chat.feedbackWithdrawn.title": "Informe eliminado",
   "chat.feedbackWithdrawn.badge": "Eliminado",
   "chat.feedbackWithdrawn.body":

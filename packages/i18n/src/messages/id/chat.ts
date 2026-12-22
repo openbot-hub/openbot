@@ -606,6 +606,15 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot tidak dapat menemukan laporan ini di obrolan.",
   "chat.feedbackSent.removeMoved":
     "OpenBot tidak dapat menghapus laporan ini karena sudah dipindahkan ke lokasi lain di GitHub. Minta tim OpenBot menghapusnya.",
+  "chat.feedbackKnown.title": "Kami sudah melacak ini",
+  "chat.feedbackKnown.badge": "Diketahui",
+  "chat.feedbackKnown.body":
+    "Seseorang sudah melaporkan ini. Laporan Anda membantu tim melihat seberapa sering ini terjadi.",
+  "chat.feedbackKnown.issueBody": "Laporan Anda ditautkan ke isu #{number}. Ikuti perkembangannya di sana.",
+  "chat.feedbackDone.title": "Ini sudah selesai 🎉",
+  "chat.feedbackDone.badge": "Selesai",
+  "chat.feedbackDone.body": "Anda mendapatkannya di versi OpenBot terbaru atau versi berikutnya.",
+  "chat.feedbackDone.versionBody": "Ini ada di OpenBot {version}. Perbarui OpenBot untuk mendapatkannya.",
   "chat.feedbackWithdrawn.title": "Laporan dihapus",
   "chat.feedbackWithdrawn.badge": "Dihapus",
   "chat.feedbackWithdrawn.body":

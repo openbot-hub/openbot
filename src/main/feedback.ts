@@ -2,7 +2,9 @@ import {
   bugReportPlatform,
   FEEDBACK_QUESTIONS,
   type FeedbackFacts,
+  type FeedbackFollowUp,
   type FeedbackHost,
+  parseFeedbackStatus,
 } from "@openbot/contracts/feedback";
 import { decodeRecord, requiredNumber, requiredString } from "@openbot/contracts/ipc-decoding";
 import { isDynamicRecord, isOneOf } from "@openbot/contracts/runtime-values";
@@ -23,6 +25,18 @@ export function feedbackFacts(host?: FeedbackHost): FeedbackFacts {
     builtFromSource: !app.isPackaged,
     ...(host ? { host } : {}),
   };
+}
+
+function feedbackFollowUp(value: unknown): FeedbackFollowUp | null {
+  if (
+    !isDynamicRecord(value) ||
+    !isOneOf(FEEDBACK_QUESTIONS, value.question) ||
+    typeof value.id !== "number" ||
+    !Number.isSafeInteger(value.id) ||
+    value.id < 1
+  )
+    return null;
+  return { id: value.id, question: value.question };
 }
 
 interface FeedbackAuth {
@@ -47,16 +61,8 @@ export function feedbackSender(auth: FeedbackAuth): AgentFeedback {
             body: JSON.stringify({ number }),
           },
           (value) => {
-            const { followUp } = decodeRecord(value, "Feedback follow-up");
-            if (
-              !isDynamicRecord(followUp) ||
-              !isOneOf(FEEDBACK_QUESTIONS, followUp.question) ||
-              typeof followUp.id !== "number" ||
-              !Number.isSafeInteger(followUp.id) ||
-              followUp.id < 1
-            )
-              return null;
-            return { id: followUp.id, question: followUp.question };
+            const { followUp, status } = decodeRecord(value, "Feedback follow-up");
+            return { followUp: feedbackFollowUp(followUp), status: parseFeedbackStatus(status) };
           },
         )
         .pipe(Effect.catch(() => Effect.succeed("unavailable" as const))),

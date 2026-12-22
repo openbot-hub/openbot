@@ -571,6 +571,14 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot はチャット内にこのレポートを見つけられません。",
   "chat.feedbackSent.removeMoved":
     "OpenBot はこのレポートを削除できません。GitHub の別の場所に移動されました。OpenBot チームに削除を依頼してください。",
+  "chat.feedbackKnown.title": "すでに対応を追跡しています",
+  "chat.feedbackKnown.badge": "既知",
+  "chat.feedbackKnown.body": "以前にも報告されています。あなたの報告は、発生頻度の把握に役立ちます。",
+  "chat.feedbackKnown.issueBody": "あなたの報告は issue #{number} に関連付けられています。進捗はそちらで確認できます。",
+  "chat.feedbackDone.title": "対応が完了しました 🎉",
+  "chat.feedbackDone.badge": "完了",
+  "chat.feedbackDone.body": "OpenBot の最新バージョン、または次のバージョンで利用できます。",
+  "chat.feedbackDone.versionBody": "OpenBot {version} に含まれています。OpenBot を更新してください。",
   "chat.feedbackWithdrawn.title": "レポートを削除しました",
   "chat.feedbackWithdrawn.badge": "削除済み",
   "chat.feedbackWithdrawn.body":

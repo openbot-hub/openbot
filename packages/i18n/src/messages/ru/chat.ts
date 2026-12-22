@@ -696,6 +696,14 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot не может найти этот отчёт в чате.",
   "chat.feedbackSent.removeMoved":
     "OpenBot не может удалить этот отчёт. Он перемещён в другое место на GitHub. Попросите команду OpenBot удалить его.",
+  "chat.feedbackKnown.title": "Мы уже отслеживаем это",
+  "chat.feedbackKnown.badge": "Известно",
+  "chat.feedbackKnown.body": "Об этом уже сообщали. Ваш отзыв помогает команде понять, как часто это бывает.",
+  "chat.feedbackKnown.issueBody": "Ваш отзыв связан с issue #{number}. Следите за ходом работы там.",
+  "chat.feedbackDone.title": "Готово 🎉",
+  "chat.feedbackDone.badge": "Готово",
+  "chat.feedbackDone.body": "Это будет в новейшей версии OpenBot или в следующей.",
+  "chat.feedbackDone.versionBody": "Это есть в OpenBot {version}. Обновите OpenBot, чтобы получить это.",
   "chat.feedbackWithdrawn.title": "Отчёт удалён",
   "chat.feedbackWithdrawn.badge": "Удалён",
   "chat.feedbackWithdrawn.body":

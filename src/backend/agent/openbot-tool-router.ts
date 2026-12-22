@@ -24,8 +24,8 @@ import {
   FEEDBACK_LIMITS,
   FEEDBACK_SURFACES,
   type Feedback,
+  type FeedbackCheck,
   type FeedbackFacts,
-  type FeedbackFollowUp,
   type FeedbackPhone,
   featureRequestFormUrl,
   feedbackLacksPhone,
@@ -502,7 +502,7 @@ export type AgentMessageSteer =
 
 export interface AgentFeedback {
   signedIn(): boolean;
-  followUp?(number: number): Effect.Effect<FeedbackFollowUp | null | "unavailable">;
+  followUp?(number: number): Effect.Effect<FeedbackCheck | "unavailable">;
   send(feedback: Feedback): Effect.Effect<FeedbackSendResult, ToolOperationFailed>;
   withdraw(number: number): Effect.Effect<FeedbackWithdrawResult, ToolOperationFailed>;
 }
@@ -2036,12 +2036,17 @@ export class OpenBotToolRouter {
         const [oldest] = this.#feedbackChecks.keys();
         if (oldest !== undefined) this.#feedbackChecks.delete(oldest);
       }
-      const request = yield* sender.followUp(issue.number);
-      if (request === "unavailable") {
+      const check = yield* sender.followUp(issue.number);
+      if (check === "unavailable") {
         this.#feedbackChecks.set(issue.number, now + 5 * 60000);
         return;
       }
-      if (!request || !sender.signedIn()) return;
+      if (!sender.signedIn()) return;
+      if (check.status)
+        yield* this.#feedbackWithdrawal?.showStatus(agentId, threadId, issue.number, check.status, message) ??
+          Effect.void;
+      const request = check.followUp;
+      if (!request) return;
       const itemType = `feedback-request:${issue.number}:${request.id}:${request.question}`;
       const live = this.#conversation.ensureSnapshot(agentId, threadId);
       if (

@@ -12,7 +12,7 @@ import {
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { CREDIT_MEDIA_PREFERRED_MODELS } from "@openbot/contracts/credit-media";
 import { developmentStartingModel } from "@openbot/contracts/development-defaults";
-import type { FeedbackFacts } from "@openbot/contracts/feedback";
+import { type FeedbackFacts, feedbackSentIssue } from "@openbot/contracts/feedback";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentAccessLevel,
@@ -7856,7 +7856,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #checkFeedback(snapshot: ConversationSnapshot): void {
     if (
-      !snapshot.messages.slice(-100).some((message) => message.itemType?.startsWith("feedback-sent:")) ||
+      !snapshot.messages.slice(-100).some((message) => feedbackSentIssue(message)?.withdrawn === false) ||
       this.#scope.state._tag === "Closed"
     )
       return;

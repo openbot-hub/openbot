@@ -640,6 +640,14 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot non trova questa segnalazione nella chat.",
   "chat.feedbackSent.removeMoved":
     "OpenBot non può rimuovere questa segnalazione. È stata spostata in un'altra posizione su GitHub. Chiedi al team di OpenBot di rimuoverla.",
+  "chat.feedbackKnown.title": "Lo stiamo già seguendo",
+  "chat.feedbackKnown.badge": "Noto",
+  "chat.feedbackKnown.body": "Qualcuno l'ha già segnalato. La tua segnalazione aiuta il team a capire quanto è comune.",
+  "chat.feedbackKnown.issueBody": "La tua segnalazione è collegata alla issue #{number}. Segui i progressi lì.",
+  "chat.feedbackDone.title": "Fatto 🎉",
+  "chat.feedbackDone.badge": "Fatto",
+  "chat.feedbackDone.body": "Lo avrai con l'ultima versione di OpenBot o con la prossima.",
+  "chat.feedbackDone.versionBody": "È in OpenBot {version}. Aggiorna OpenBot per averlo.",
   "chat.feedbackWithdrawn.title": "Segnalazione rimossa",
   "chat.feedbackWithdrawn.badge": "Rimossa",
   "chat.feedbackWithdrawn.body":

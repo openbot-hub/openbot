@@ -13,7 +13,7 @@ import { sortConversationMessages } from "@openbot/contracts/conversation-order"
 import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
 import { coordinatorText } from "@openbot/contracts/coordinator-text";
 import { type CustomWidgetEventAction, customWidgetEvent } from "@openbot/contracts/custom-widgets";
-import { feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback";
+import { feedbackIssueUrl, feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback";
 import type {
   AgentContextState,
   AgentExchangeSummary,
@@ -71,6 +71,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
 import type { ConversationUiBlock } from "@openbot/contracts/ui-blocks";
+import { readFeedbackCardText } from "@openbot/i18n/feedback-card";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import { isNextStepContinuationNotice } from "@openbot/team-client/conversation-visibility";
@@ -713,7 +714,14 @@ function noticeKind(message: ConversationMessage): NoticeKind | null {
     return { notice: "instructions-change" };
   if (feedbackRequest(message)) return { notice: "feedback-request" };
   const issue = feedbackSentIssue(message);
-  if (issue) return { notice: issue.withdrawn ? "feedback-withdrawn" : "feedback-sent", url: issue.url };
+  if (issue) {
+    const { outcome } = readFeedbackCardText(message.text);
+    const original = outcome?.kind === "known" ? outcome.original : null;
+    return {
+      notice: issue.withdrawn ? "feedback-withdrawn" : "feedback-sent",
+      url: original === null ? issue.url : feedbackIssueUrl(original),
+    };
+  }
   return null;
 }
 

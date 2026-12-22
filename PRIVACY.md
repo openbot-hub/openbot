@@ -2246,7 +2246,8 @@ Network traffic can also occur when:
   chat, OpenBot can send the issue number with the account session to check for a question.
   It checks recent reports for up to 14 days. The service verifies the owner mark on the issue
   or a comment. For a request from a GitHub organization member or owner, it returns only a
-  comment ID and a question category. OpenBot shows a standard question in the chat. Each
+  comment ID and a question category. It also returns whether the issue is open, a duplicate or done,
+  with the number of the original issue or the release. OpenBot shows a standard question in the chat. Each
   reply to GitHub needs separate approval. When the user removes the report (Fix or remove on the
   thank-you card, or the agent's `withdraw_feedback` after the user approves), OpenBot sends the issue
   number with the account session. The service checks the mark, then deletes a comment, or moves an

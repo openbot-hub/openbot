@@ -85,6 +85,10 @@ export const messages = {
     "Zespół OpenBot pyta o zgłoszenie #{issue}. Co się stało tuż przed wystąpieniem problemu? Odpowiedz tutaj, aby dodać szczegóły.",
   "status.agent.feedbackSurface":
     "Zespół OpenBot pyta o zgłoszenie #{issue}. Czy problem wystąpił w aplikacji komputerowej, w przeglądarce czy na telefonie? Odpowiedz tutaj, aby dodać szczegóły.",
+  "status.agent.feedbackKnown": "Już zgłoszone: {title}",
+  "status.agent.feedbackKnownIssue": "Już śledzone w zgłoszeniu #{issue}: {title}",
+  "status.agent.feedbackDone": "Gotowe: {title}",
+  "status.agent.feedbackDoneVersion": "Gotowe w OpenBot {version}: {title}",
   "status.agent.feedbackSent": "Wysłano do zespołu OpenBot: {title}",
   "status.agent.feedbackWithdrawn": "Usunięto z GitHuba: {title}",
   "status.agent.feedbackWithdrawCommand": "Usuń zgłoszenie #{issue} z GitHuba",

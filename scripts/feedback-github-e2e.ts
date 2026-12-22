@@ -31,8 +31,10 @@ const issue = {
   body: await Effect.runPromise(owner.mark("Report")),
   comments: 1,
 };
+let stateReason: string | null = null;
 const comments = [request];
 const posted: string[] = [];
+let duplicateOf: { number: number; repository: { nameWithOwner: string } } | null = null;
 const github = new GitHubInstallationTokens({
   clientId: "test",
   privateKey: key,
@@ -44,13 +46,17 @@ const github = new GitHubInstallationTokens({
       posted.push(JSON.parse(String(init.body)).body);
       return Response.json({ id: 50 });
     }
+    if (url === "https://api.github.com/graphql")
+      return Response.json({ data: { repository: { issue: { duplicateOf } } } });
     assert.equal(init.method, "GET");
-    if (url === `${repoUrl}/issues/17`) return Response.json(issue);
+    if (url === `${repoUrl}/issues/17`) return Response.json({ ...issue, state_reason: stateReason });
     if (url.startsWith(`${repoUrl}/issues/17/comments?`)) return Response.json(comments);
     throw new Error("Unexpected request");
   },
 });
-const check = (sender = owner) => Effect.runPromise(github.feedbackFollowUp(repo, 17, sender.sentBy));
+const read = (sender = owner) => Effect.runPromise(github.feedbackFollowUp(repo, 17, sender.sentBy));
+const check = async (sender = owner) => (await read(sender)).followUp;
+const status = async (sender = owner) => (await read(sender)).status;
 assert.deepEqual(await check(), { id: 39, question: "regression" });
 assert.equal(await check(other), null);
 issue.repository_url = "https://api.github.com/repos/example/moved";
@@ -83,6 +89,23 @@ assert.deepEqual(posted, ["answer"]);
 issue.state = "closed";
 await checkRefusal();
 assert.equal(await check(), null);
+assert.equal(await status(), null);
+stateReason = "duplicate";
+assert.deepEqual(await status(), { kind: "known", original: null });
+duplicateOf = { number: 5, repository: { nameWithOwner: repo } };
+assert.deepEqual(await status(), { kind: "known", original: 5 });
+assert.equal(await status(other), null);
+duplicateOf = { number: 5, repository: { nameWithOwner: "example/private" } };
+assert.deepEqual(await status(), { kind: "known", original: null });
+stateReason = "completed";
+assert.deepEqual(await status(), { kind: "done", version: null });
+const mark = "Fixed in 0.94.0.\n\n<!-- xardas:fixed-in 0.94.0 -->";
+comments.push({ id: 60, author_association: "NONE", user: { login: "stranger" }, body: mark });
+assert.deepEqual(await status(), { kind: "done", version: null });
+comments.push({ id: 61, author_association: "NONE", user: { login: "github-actions[bot]" }, body: mark });
+assert.deepEqual(await status(), { kind: "done", version: "0.94.0" });
+issue.state = "open";
+assert.deepEqual(await status(), { kind: "open" });
 const out = resolve(".openbot-build/feedback-github-e2e");
 mkdirSync(out, { recursive: true });
 writeFileSync(
@@ -92,6 +115,7 @@ writeFileSync(
       verifiedRequest: true,
       ownReportComments: posted.length,
       otherReporterCommentRefused: true,
+      statuses: ["open", "known", "known with original", "done", "done with version", "not planned", "other reporter"],
       ignored: [
         "outside reporter",
         "moved issue",

@@ -3,15 +3,20 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   bugReportPlatform,
   type Feedback,
   type FeedbackPhone,
+  type FeedbackStatus,
   feedbackIssue,
+  feedbackIssueUrl,
+  feedbackSentIssue,
   parseFeedback,
 } from "@openbot/contracts/feedback";
 import { AGENT_PROVIDERS, settingLinkEvent } from "@openbot/contracts/ipc";
 import { TRANSLATED_LOCALES, translateFor } from "@openbot/i18n";
+import { readFeedbackCardText } from "@openbot/i18n/feedback-card";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -221,6 +226,8 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const sent: Feedback[] = [];
 const questionReady = Promise.withResolvers<void>();
 const checkedIssues: number[] = [];
+const statuses = new Map<number, FeedbackStatus>();
+let nextIssue = 9001;
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -239,15 +246,18 @@ const agents = new AgentService({
       Effect.promise(async () => {
         checkedIssues.push(number);
         await questionReady.promise;
-        return number === 9001 ? { id: 901, question: "frequency" as const } : null;
+        return {
+          followUp: number === 9001 ? { id: 901, question: "frequency" as const } : null,
+          status: statuses.get(number) ?? null,
+        };
       }),
     send: (feedback) =>
       Effect.sync(() => {
         sent.push(feedback);
         return {
           status: "sent" as const,
-          url: "https://github.com/openbot-hub/openbot/issues/9001",
-          number: 9001,
+          url: feedbackIssueUrl(nextIssue),
+          number: nextIssue,
           comment: feedback.sameAs !== null,
         };
       }),
@@ -676,6 +686,58 @@ try {
   await runCauseEffect(agents.respondToApproval({ requestId: other.requestId, decision: "decline" }));
   await logged("declined removal", otherIndex);
   pass("The messages sent no report", sent.length === sentBefore);
+  await idle();
+  nextIssue = 9002;
+  const statusTitle = "Search: no results";
+  const statusIndex = toolLogs().length;
+  const statusCard = await nextCard("the report with a status", () => say(callText(statusTitle)));
+  await runCauseEffect(agents.respondToApproval({ requestId: statusCard.requestId, decision: "accept" }));
+  await logged("report with a status", statusIndex);
+  await idle();
+  const realNow = Date.now;
+  let laterHours = 0;
+  const cardRow = () =>
+    database
+      .readConversation(agent.id, original.threadId)
+      .messages.find((message) => feedbackSentIssue(message)?.number === 9002);
+  const visitWithStatus = async (status: FeedbackStatus, expected: string) => {
+    statuses.set(9002, status);
+    laterHours += 7;
+    Date.now = () => realNow() + laterHours * 3600000;
+    try {
+      await runCauseEffect(
+        agents.readConversationPageFor(agent.id, PERSON.id, { type: "latest" }, 20, undefined, "chat"),
+      );
+      await waitFor(expected, () => cardRow()?.text === expected);
+    } finally {
+      Date.now = realNow;
+    }
+    const card = cardRow();
+    assert.ok(card);
+    return card;
+  };
+  const known = await visitWithStatus({ kind: "known", original: 77 }, `Already tracked in issue #77: ${statusTitle}`);
+  const knownRow = projectChatMessages([known])[0];
+  pass(
+    "A duplicate shows its original on the card, and the phone opens the original",
+    isDeepStrictEqual(readFeedbackCardText(known.text), {
+      title: statusTitle,
+      outcome: { kind: "known", original: 77 },
+    }) &&
+      known.itemType === "feedback-sent:9002" &&
+      knownRow?.kind === "notice" &&
+      knownRow.url === feedbackIssueUrl(77),
+  );
+  const reopened = await visitWithStatus({ kind: "open" }, `Sent to the OpenBot team: ${statusTitle}`);
+  pass("A reopened report goes back to Sent", readFeedbackCardText(reopened.text).outcome === null);
+  const done = await visitWithStatus({ kind: "done", version: "0.94.0" }, `Done in OpenBot 0.94.0: ${statusTitle}`);
+  pass(
+    "A fixed report shows the version and keeps its title",
+    isDeepStrictEqual(readFeedbackCardText(done.text), {
+      title: statusTitle,
+      outcome: { kind: "done", version: "0.94.0" },
+    }),
+  );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

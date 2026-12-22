@@ -1,4 +1,5 @@
 import type { AgentProviderId, AgentProviderRef } from "@openbot/contracts/agent-providers";
+import type { FeedbackOutcome } from "@openbot/contracts/feedback";
 import type { GoogleApp, GoogleAppsStop } from "@openbot/contracts/google-apps-usage";
 import type {
   AgentAccess,
@@ -218,6 +219,7 @@ export type ChatActionMarkerModel =
       number: number;
       url: string;
       withdrawn: boolean;
+      outcome?: FeedbackOutcome | null;
       timestamp: string;
     }
   | { kind: "context-reset"; timestamp: string }

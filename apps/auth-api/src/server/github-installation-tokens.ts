@@ -1,4 +1,9 @@
-import { FEEDBACK_QUESTIONS, type FeedbackFollowUp } from "@openbot/contracts/feedback";
+import {
+  FEEDBACK_QUESTIONS,
+  type FeedbackCheck,
+  type FeedbackFollowUp,
+  type FeedbackStatus,
+} from "@openbot/contracts/feedback";
 import {
   GITHUB_ROUTE_EVENTS,
   GITHUB_ROUTE_REPOSITORIES_LIMIT,
@@ -117,6 +122,7 @@ const followUpIssueSchema = Schema.Struct({
   number: Schema.Number,
   repository_url: Schema.String,
   state: Schema.String,
+  state_reason: Schema.optional(Schema.NullOr(Schema.String)),
   locked: Schema.Boolean,
   pull_request: Schema.optional(Schema.Unknown),
   user: authorSchema,
@@ -136,6 +142,18 @@ const feedbackCommentsSchema = Schema.Array(
 );
 const repositoryNodeSchema = Schema.Struct({ node_id: Schema.String });
 const graphqlSchema = Schema.Struct({ errors: Schema.optional(Schema.Array(Schema.Unknown)) });
+const duplicateSchema = Schema.Struct({
+  data: Schema.Struct({
+    repository: Schema.Struct({
+      issue: Schema.Struct({
+        duplicateOf: Schema.NullOr(
+          Schema.Struct({ number: Schema.Number, repository: Schema.Struct({ nameWithOwner: Schema.String }) }),
+        ),
+      }),
+    }),
+  }),
+});
+const FIXED_IN_MARK = /<!-- xardas:fixed-in (\d+(?:\.\d+){1,3}) -->/u;
 const MAX_COMMENT_PAGES = 10;
 
 const FEEDBACK_APP = "openbotgit";
@@ -438,22 +456,69 @@ export class GitHubInstallationTokens {
     repository: string,
     number: number,
     sentBy: FeedbackSender,
-  ): Effect.fn.Return<FeedbackFollowUp | null, GitHubInstallationTokensError> {
+  ): Effect.fn.Return<FeedbackCheck, GitHubInstallationTokensError> {
     const token = yield* this.#repositoryToken(repository, READ_ISSUES);
     const path = `/repos/${repository}/issues/${number}`;
     const issue = yield* this.#send(path, token, { method: "GET" }, followUpIssueSchema, [404, 410]);
     if (
       !issue ||
       issue.number !== number ||
-      issue.locked ||
-      issue.state !== "open" ||
       issue.pull_request !== undefined ||
       !issue.repository_url.toLowerCase().endsWith(`/repos/${repository.toLowerCase()}`) ||
       issue.user?.login !== `${FEEDBACK_APP}[bot]` ||
-      !issue.comments
+      !(yield* sentBy(issue.body ?? ""))
     )
-      return null;
-    const last = Math.ceil(issue.comments / PAGE_SIZE);
+      return { followUp: null, status: null };
+    if (issue.state !== "open")
+      return { followUp: null, status: yield* this.#closedFeedbackStatus(repository, issue, token) };
+    const followUp = issue.locked ? null : yield* this.#openQuestion(path, issue.comments, token, sentBy);
+    return { followUp, status: { kind: "open" } };
+  }).bind(this);
+
+  readonly #closedFeedbackStatus = Effect.fn("GitHubInstallationTokens.closedFeedbackStatus")(function* (
+    this: GitHubInstallationTokens,
+    repository: string,
+    issue: typeof followUpIssueSchema.Type,
+    token: Credential,
+  ): Effect.fn.Return<FeedbackStatus | null, GitHubInstallationTokensError> {
+    if (issue.state_reason === "duplicate") {
+      const [owner, name] = repository.split("/");
+      const answer = yield* this.#post(
+        "/graphql",
+        token,
+        {
+          query:
+            "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { duplicateOf { number repository { nameWithOwner } } } } }",
+          variables: { owner, name, number: issue.number },
+        },
+        duplicateSchema,
+      );
+      const original = answer.data.repository.issue.duplicateOf;
+      const here = original?.repository.nameWithOwner.toLowerCase() === repository.toLowerCase();
+      return { kind: "known", original: original && here ? original.number : null };
+    }
+    if (issue.state_reason !== "completed") return null;
+    if (!issue.comments) return { kind: "done", version: null };
+    const comments = yield* this.#get(
+      `/repos/${repository}/issues/${issue.number}/comments?per_page=${PAGE_SIZE}&page=${Math.ceil(issue.comments / PAGE_SIZE)}`,
+      token,
+      followUpCommentsSchema,
+    );
+    const mark = comments
+      .filter((comment) => comment.user?.login === "github-actions[bot]")
+      .map((comment) => FIXED_IN_MARK.exec(comment.body ?? "")?.[1])
+      .findLast((version) => version !== undefined);
+    return { kind: "done", version: mark ?? null };
+  });
+
+  readonly #openQuestion = Effect.fn("GitHubInstallationTokens.openQuestion")(function* (
+    this: GitHubInstallationTokens,
+    path: string,
+    count: number,
+    token: Credential,
+    sentBy: FeedbackSender,
+  ): Effect.fn.Return<FeedbackFollowUp | null, GitHubInstallationTokensError> {
+    const last = Math.ceil(count / PAGE_SIZE);
     let request: FeedbackFollowUp | null = null;
     for (let page = last; page >= Math.max(1, last - 1); page--) {
       const comments = yield* this.#get(
@@ -469,8 +534,8 @@ export class GitHubInstallationTokens {
         if (question) request = { id: comment.id, question };
       }
     }
-    return request && (yield* sentBy(issue.body ?? "")) ? request : null;
-  }).bind(this);
+    return request;
+  });
 
   readonly #repositoryToken = Effect.fn("GitHubInstallationTokens.repositoryToken")(function* (
     this: GitHubInstallationTokens,

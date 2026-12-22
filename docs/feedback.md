@@ -23,6 +23,23 @@ so they open a new issue too. Remove the route when those releases are outside t
 `same_as` adds a comment only to an open issue that the same account sent. The service checks the
 owner mark of the issue. For another issue it answers `issue_not_open`.
 
+## Status on the card
+
+When the user opens the chat or sends a message, the follow-up check also gives the state of the
+report, for the same 14 days. The thank-you card then shows one of these states. There is no notification.
+
+- **Known:** GitHub closed the issue as a duplicate. The card links to the original issue
+  (`duplicateOf`) when GitHub has it and it is in the public repository.
+- **Done:** the issue is closed as completed. The card names the release only when a comment from
+  `github-actions[bot]` has the mark `<!-- xardas:fixed-in 0.94.0 -->`.
+- **Sent:** the issue is open. A reopened issue goes back to this state. An issue that is closed as
+  not planned does not change the card.
+
+The check can be up to six hours behind. The state is in the English text of the card
+(`packages/i18n/src/feedback-card.ts`), and its item type stays `feedback-sent`: released phone apps
+hide an item type that they do not know. Do not change the English text of these keys without a
+reader for the old text.
+
 ## Follow-up
 
 Update the host for joined clients.

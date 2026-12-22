@@ -225,7 +225,8 @@ async function runParent(): Promise<void> {
         const body = typeof init.body === "string" ? JSON.parse(init.body) : null;
         calls.push({ path, body });
         if (path === "/v1/feedback/withdraw") return accountFailure(403, "feedback_not_yours");
-        if (path === "/v1/feedback/follow-up") return Effect.succeed({ followUp: { id: 3, question: "steps" } });
+        if (path === "/v1/feedback/follow-up")
+          return Effect.succeed({ followUp: { id: 3, question: "steps" }, status: { kind: "known", original: 7 } });
         if (path === "/v1/feedback") {
           feedbackPosts += 1;
           if (feedbackPosts === 1) return accountFailure(429, "feedback_daily_limit", 3600);
@@ -247,7 +248,10 @@ async function runParent(): Promise<void> {
     const signedIn = JSON.parse(readFileSync(join(exchange, SIGNED_IN_FILE), "utf8"));
     check("The server sees the desktop sign-in", () => assert.equal(signedIn.signedIn, true));
     check("A follow-up question comes through the desktop account", () =>
-      assert.deepEqual(signedIn.followUp, { id: 3, question: "steps" }),
+      assert.deepEqual(signedIn.followUp, {
+        followUp: { id: 3, question: "steps" },
+        status: { kind: "known", original: 7 },
+      }),
     );
     check("A daily limit keeps its code and wait", () =>
       assert.deepEqual(signedIn.limited, { status: "limited", daily: true, retryAfterSeconds: 3600 }),
