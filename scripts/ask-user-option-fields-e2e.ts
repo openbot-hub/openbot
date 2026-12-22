@@ -10,6 +10,7 @@ import { AttentionRegistry } from "../src/backend/agent/attention-registry";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type DynamicToolNamespace, LocalMcpBridge } from "../src/backend/local-mcp-bridge";
+import { OPENBOT_DYNAMIC_TOOLS } from "../src/backend/openbot-tools";
 import { PendingServerRequests } from "../src/backend/pending-server-requests";
 import { type DynamicToolResult, isRecord, type RequestId } from "../src/backend/protocol";
 
@@ -23,6 +24,7 @@ interface ToolAnswer {
 
 interface Report {
   passed: boolean;
+  optionSchemaKeepsUnknownFields?: boolean;
   refused?: Record<string, ToolAnswer>;
   cardsAfterRefusals?: number;
   shownOptions?: AgentPromptQuestion["options"];
@@ -141,6 +143,22 @@ const session = await runCauseEffect(
 );
 
 try {
+  const optionSchema = ["questions", "items", "options", "items"].reduce<unknown>(
+    (schema, key) =>
+      isRecord(schema)
+        ? key === "items"
+          ? schema.items
+          : isRecord(schema.properties)
+            ? schema.properties[key]
+            : undefined
+        : undefined,
+    OPENBOT_DYNAMIC_TOOLS.tools.find((tool) => tool.name === "ask_user")?.inputSchema,
+  );
+  report.optionSchemaKeepsUnknownFields = isRecord(optionSchema) && optionSchema.additionalProperties !== false;
+  assert.ok(
+    report.optionSchemaKeepsUnknownFields,
+    "The advertised option schema lets unknown fields through, so a client that drops unknown fields keeps them for OpenBot's check.",
+  );
   const server = session.servers[0];
   assert.ok(server);
   const authorization = server.headers.find((header) => header.name === "Authorization");
