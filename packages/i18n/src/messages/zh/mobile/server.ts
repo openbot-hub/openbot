@@ -1342,6 +1342,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "断开 {name}？",
   "mobile.server.providers.disconnectBody":
     "OpenBot 会在服务器上退出 {provider}。其智能体会等待，直到你重新连接 {provider}。",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot 会在服务器上退出 {provider}。之后其助手会使用已保存的 API 密钥，Anthropic 从该密钥的 API 额度计费。",
   "mobile.server.providers.resetUsage": "重置用量",
   "mobile.server.providers.resettingUsage": "正在重置…",
   "mobile.server.providers.resetUsageTitle": "重置 {name} 的用量？",
@@ -1365,7 +1367,7 @@ export const messages = {
   "mobile.server.providers.keyOptional": "可选。添加密钥后可使用付费模型。",
   "mobile.server.providers.geminiKeyInUse": "Gemini 使用该密钥，而不是你的 Google AI 套餐。不显示该套餐的用量。",
   "mobile.server.providers.claudeKeyInUse":
-    "Anthropic 从该密钥的 API 额度计费，而不是你的 Claude 套餐。在助手的模型菜单中选择 API 密钥账户。Claude 未登录时，所有助手都使用该密钥。",
+    "Anthropic 从该密钥的 API 额度计费，而不是你的 Claude 套餐。在助手的模型菜单中选择 API 密钥账户。如果你从未登录 Claude，或断开了它的连接，所有助手都使用该密钥。如果你的 Claude 登录过期，该账户上的助手会停止，直到你再次登录。",
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT 使用该密钥，而不是你的 ChatGPT 套餐。OpenAI 按每个请求向该密钥计费。不显示套餐用量。",
   "mobile.server.providers.codexKeyAlternative": "或使用 OpenAI API 密钥登录。OpenAI 按每个请求向该密钥计费。",
@@ -1450,6 +1452,32 @@ export const messages = {
   "mobile.server.mcp.signInHere": "此 MCP 服务器要求你登录。点按登录，然后再次测试。",
   "mobile.server.mcp.signInNotOffered":
     "此服务器不允许 OpenBot 登录。在地址或请求头中接受密钥的服务器无需登录：点按测试连接，查看它能否找到工具。如果找不到任何工具，请使用其他方式连接，例如本地 MCP 服务器。",
+  "mobile.server.mcp.signInApp.needed":
+    "登录服务器无法将 OpenBot 注册为应用，这与你的账号无关。请打开此页面上的“登录用应用”，添加你自己的应用，然后点按“登录”。",
+  "mobile.server.mcp.signInApp.neededSaveFirst":
+    "登录服务器无法将 OpenBot 注册为应用，这与你的账号无关。请先保存此服务器。然后重新打开它，点按“测试一下连接”，并添加登录用应用。",
+  "mobile.server.mcp.signInApp.neededOnComputer":
+    "登录服务器无法将 OpenBot 注册为应用，这与你的账号无关。请在电脑上的 OpenBot 中，在 市场、应用 中打开此服务器，点击 测试连接，然后添加登录用应用。之后在这里登录。",
+  "mobile.server.mcp.signInApp.title": "登录用应用",
+  "mobile.server.mcp.signInApp.description":
+    "使用你在服务器提供方处注册的 OAuth 应用。当服务器无法自行注册 OpenBot 时，OpenBot 会使用它。留空则由 OpenBot 自行注册。",
+  "mobile.server.mcp.signInApp.loadFailed": "登录用应用读取失败。",
+  "mobile.server.mcp.signInApp.callbackUrl": "回调网址",
+  "mobile.server.mcp.signInApp.callbackUrlHint": "将此 URL 原样添加到应用允许的重定向 URL 中。",
+  "mobile.server.mcp.signInApp.callbackUrlUnavailable": "没有可用的回调网址。",
+  "mobile.server.mcp.signInApp.copyCallbackUrl": "复制回调网址",
+  "mobile.server.mcp.signInApp.clientId": "客户端编号",
+  "mobile.server.mcp.signInApp.clientSecret": "客户端密钥",
+  "mobile.server.mcp.signInApp.clientSecretHint": "可选。仅适用于带有密钥的应用。",
+  "mobile.server.mcp.signInApp.clientSecretSaved": "密钥已保存。输入新密钥即可替换。",
+  "mobile.server.mcp.signInApp.clientSecretRemoved": "保存应用时会移除该密钥。",
+  "mobile.server.mcp.signInApp.removeClientSecret": "删除密钥",
+  "mobile.server.mcp.signInApp.scopes": "范围",
+  "mobile.server.mcp.signInApp.scopesHint": "可选。多个范围用空格分隔。",
+  "mobile.server.mcp.signInApp.save": "保存此应用",
+  "mobile.server.mcp.signInApp.remove": "删除此应用",
+  "mobile.server.mcp.signInApp.removeTitle": "要移除登录用应用吗？",
+  "mobile.server.mcp.signInApp.removeBody": "这也会让 OpenBot 退出此 MCP 服务器的登录。",
   "mobile.server.mcp.signedInDescription": "{server} 已登录此 MCP 服务器。",
   "mobile.server.mcp.signOut": "登出",
   "mobile.server.mcp.saveFailed": "无法保存更改。请重试。",

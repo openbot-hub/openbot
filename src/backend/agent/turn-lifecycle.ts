@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { type AgentProviderId, agentProviderName, KEY_ONLY_PROVIDERS } from "@openbot/contracts/agent-providers";
 import { isNarrationItemId } from "@openbot/contracts/conversation-narration";
+import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentEvent,
@@ -73,6 +74,7 @@ import {
   isRecord,
   type ThreadItem,
 } from "../protocol";
+import { isCompactCommand } from "../slash-command";
 import type { AgentMemories } from "./agent-memories";
 import { answerFilePaths } from "./answer-file-paths";
 import type { AttentionBrowserHost, AttentionRegistry, CodexSubagentParent } from "./attention-registry";
@@ -137,6 +139,7 @@ import {
   answeredRequestId,
   dropNoUpdateAnswers,
   isFillerAnswer,
+  isNoResponseRequestedAnswer,
   isNoUpdateAnswer,
   isNoUpdateToolCall,
   mayBecomeNoUpdateAnswer,
@@ -147,6 +150,7 @@ import {
   settleQuietChannelTurn,
   settleQuietRoutineTurn,
   teammateRequest,
+  teammateUpdate,
   writesNoAnswer,
 } from "./routine-quiet-runs";
 import { type SkillLoad, skillLoads, skillLoadTokens } from "./skill-loads";
@@ -165,9 +169,11 @@ import {
   isCodexLiveSearchFallback,
   isNonActionableCodexWarning,
   isSearchTool,
+  isTextBeforeWake,
   isToolItem,
   openBotTool,
   refusedSessionFailure,
+  TEXT_BEFORE_WAKE_ITEM_TYPE,
   type ToolUsageSignal,
   toolActivity,
   toolCallName,
@@ -489,6 +495,7 @@ function keepBounded<V>(map: Map<string, V>, key: string, value: V): void {
 interface HeldNoAnswerNotice {
   provider: AgentProviderId;
   model: string | null;
+  afterTeammateReply: boolean;
 }
 
 export interface TurnLifecycleOptions {
@@ -1386,6 +1393,7 @@ export class TurnLifecycle {
         return {
           ...step,
           ...(step.text === undefined ? {} : { text: redact(step.text) }),
+          ...(step.toolName === undefined ? {} : { toolName: redact(step.toolName) }),
           ...(step.command === undefined ? {} : { command: redact(step.command) }),
           ...(step.error === undefined ? {} : { error: redact(step.error) }),
           ...(outcome?.tool ? { tool: outcome.tool } : {}),
@@ -1640,7 +1648,6 @@ export class TurnLifecycle {
     const running = this.#runningTurns.get(turnId);
     if (
       running === undefined ||
-      (running.startedBackgroundWork && this.#waitingThreads.has(threadId)) ||
       this.#turnErrors.has(turnId) ||
       this.#failoverTurns.has(turnId) ||
       this.#limitedTurns.has(turnId) ||
@@ -1648,6 +1655,8 @@ export class TurnLifecycle {
       this.#hooks.turnStopped(agentId, this.#taskForThread(agentId, threadId), turnId)
     )
       return false;
+    if (source.provider === "antigravity") this.#settleTextBeforeWake(agentId, threadId, turnId, running.lastNote);
+    if (running.startedBackgroundWork && this.#waitingThreads.has(threadId)) return false;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     if (deliveries.length === 0) {
       if (!running.compacted) this.#noteSelfStartedNoAnswer(agentId, threadId, turnId, source, running);
@@ -1841,14 +1850,20 @@ export class TurnLifecycle {
     workedBesidesReaction: boolean,
   ): void {
     const inTask = this.#conversation.isTaskThread(this.#conversation.publicThreadId(agentId, threadId));
+    const ownRequest = deliveries.every(
+      ({ delivery, channelId }) =>
+        channelId === undefined &&
+        (delivery.sender.kind === "user" ||
+          (inTask && delivery.sender.kind === "agent" && delivery.sender.agentId === agentId)),
+    );
+    const afterTeammateReply =
+      !ownRequest &&
+      !inTask &&
+      this.#userRequestOfReplies(agentId, deliveries) !== null &&
+      !this.#requestWorkOpen(agentId, threadId);
     if (
       !this.#noAnswerNoticeThread(agentId, threadId) ||
-      !deliveries.every(
-        ({ delivery, channelId }) =>
-          channelId === undefined &&
-          (delivery.sender.kind === "user" ||
-            (inTask && delivery.sender.kind === "agent" && delivery.sender.agentId === agentId)),
-      ) ||
+      !(ownRequest || afterTeammateReply) ||
       messages.some((message) => message.turnId === turnId && showsOutput(message)) ||
       (!workedBesidesReaction &&
         deliveries.some(
@@ -1864,7 +1879,26 @@ export class TurnLifecycle {
     keepBounded(this.#heldNoAnswerNotices, turnId, {
       provider: source.provider,
       model: this.#hooks.turnModel(agentId, turnId),
+      afterTeammateReply,
     });
+  }
+
+  #requestWorkOpen(agentId: string, threadId: string): boolean {
+    const taskId = this.#taskForThread(agentId, threadId);
+    return (
+      this.#mailbox.laneQueuedIds(agentId, taskId).length > 0 ||
+      this.#otherRequestWorkOpen(agentId, taskId) ||
+      this.#waitingThreads.get(threadId)?.agentId === agentId
+    );
+  }
+
+  #otherRequestWorkOpen(agentId: string, taskId: string | null): boolean {
+    return (
+      this.#mailbox.awaitsTeammate(agentId, taskId, null) ||
+      this.#teammateWorksInBackground(agentId, taskId) ||
+      this.#hooks.awaitsChannelResult(agentId, taskId, null) ||
+      this.#hooks.briefedTaskWorks(agentId, taskId, null)
+    );
   }
 
   #noteSelfStartedNoAnswer(
@@ -1909,7 +1943,7 @@ export class TurnLifecycle {
     this.#showNoAnswerAfterSteps(
       agentId,
       turnId,
-      { provider: source.provider, model: this.#hooks.turnModel(agentId, turnId) },
+      { provider: source.provider, model: this.#hooks.turnModel(agentId, turnId), afterTeammateReply: false },
       messages,
     );
   }
@@ -1956,6 +1990,32 @@ export class TurnLifecycle {
       turnId,
       severity: "warning",
     });
+  }
+
+  #showsTextBeforeWake(agentId: string, threadId: string, turnId: string): boolean {
+    if (!this.#noAnswerNoticeThread(agentId, threadId)) return false;
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    if (deliveries.length === 0) return this.#lastRequestFromUser(agentId, threadId);
+    return deliveries.every(
+      ({ delivery, channelId, planContinuation }) =>
+        delivery.sender.kind === "user" && channelId === undefined && planContinuation === undefined,
+    );
+  }
+
+  #lastRequestFromUser(agentId: string, threadId: string): boolean {
+    const request = this.#threadSnapshot(agentId, threadId).messages.findLast(
+      (message) => message.author === "user" || message.exchange?.direction === "incoming",
+    );
+    return request?.author === "user" && !request.exchange && !request.routine;
+  }
+
+  #settleTextBeforeWake(agentId: string, threadId: string, turnId: string, lastNote: string | null): void {
+    const { messages } = this.#threadSnapshot(agentId, threadId);
+    const shown = messages.filter((message) => message.turnId === turnId && isTextBeforeWake(message));
+    if (shown.length === 0) return;
+    for (const message of shown) message.itemType = "final_answer";
+    dropEmptyAttempts(messages, turnId);
+    if (lastNote !== null && this.#answerWithNarration(messages, turnId, lastNote)) sortConversationMessages(messages);
   }
 
   #answerWithNarration(messages: ConversationMessage[], turnId: string, narrationId: string | null): boolean {
@@ -2424,8 +2484,12 @@ export class TurnLifecycle {
         }
         if (!threadId || !agentId) return;
         const turnId = getString(params, "turnId");
-        const item = getRecord(params, "item");
-        if (!turnId || !item) return;
+        const reported = getRecord(params, "item");
+        if (!turnId || !reported) return;
+        const item: DynamicRecord =
+          reported.beforeWake === true && this.#showsTextBeforeWake(agentId, threadId, turnId)
+            ? { ...reported, phase: TEXT_BEFORE_WAKE_ITEM_TYPE }
+            : reported;
         if (notification.method === "item/completed" && source.provider === "codex" && codexToolViewShown(item))
           this.#noteToolView(source, threadId, turnId, item);
         const workspace = this.#store.get(agentId)?.workspacePath;
@@ -2479,6 +2543,7 @@ export class TurnLifecycle {
           }
         } else if (running && isRepeatedWork(item) && !keepsNarration(item, notification.method === "item/completed"))
           running.narration = null;
+        if (running && notification.method === "item/completed" && isTextAnswerItem(item)) running.lastNote = null;
         if (item.type === "contextCompaction") {
           if (running) running.compacted = true;
           if (this.#conversation.openClientFor(threadId) !== source) return;
@@ -4008,8 +4073,17 @@ export class TurnLifecycle {
       if (failingSession)
         yield* this.#dropFailingSession(agentId, threadId, running.client.provider, failedTurnImages(deliveries));
       if (failingSession && freshAfterLoop) this.#markLoopRestart(agentId, publicThreadId);
+      const writtenAnswer = latestTurnAnswer(snapshot.messages, turnId)?.text;
       if (deliveries.some((delivery) => delivery.delivery.sender.kind === "agent")) {
-        dropPlaceholderAnswers(snapshot, turnId, this.#answeredEachTeammateRequest(deliveries));
+        dropPlaceholderAnswers(
+          snapshot,
+          turnId,
+          this.#answeredEachTeammateRequest(deliveries)
+            ? isFillerAnswer
+            : deliveries.every(({ delivery }) => teammateUpdate(delivery))
+              ? isNoResponseRequestedAnswer
+              : () => false,
+        );
       }
       const answerText = latestTurnAnswer(snapshot.messages, turnId)?.text;
       const resultSent = (delivery: QueueDelivery) =>
@@ -4054,6 +4128,14 @@ export class TurnLifecycle {
         keepNewest(this.#followUpTurns, turnId);
       if (!quiet) this.#quietChannelTurns.delete(turnId);
       const latestAssistant = latestTurnAnswer(snapshot.messages, turnId);
+      const hiddenAnswer =
+        !quiet &&
+        latestAssistant === undefined &&
+        writtenAnswer !== undefined &&
+        isNoResponseRequestedAnswer(writtenAnswer)
+          ? writtenAnswer
+          : undefined;
+      const judgedAnswer = latestAssistant?.text ?? hiddenAnswer;
       const markerAnswer = includesRoutine && latestAssistant !== undefined && isNoUpdateAnswer(latestAssistant.text);
       let routineDelivery = routineRun ? deliveries[0]?.delivery.id : undefined;
       if (!routineRun && laneTaskId && this.#hooks.isRoutineThread(publicThreadId)) {
@@ -4079,7 +4161,7 @@ export class TurnLifecycle {
         !this.#mailbox.awaitsTeammate(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.awaitsChannelResult(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.briefedTaskWorks(agentId, laneTaskId, requestTurns)
-          ? this.#planContinues(agentId, laneTaskId, turnId, deliveries, latestAssistant?.text)
+          ? this.#planContinues(agentId, laneTaskId, turnId, deliveries, judgedAnswer)
           : "no";
       const continueMode: FinishCheckMode =
         planMode !== "no" &&
@@ -4092,10 +4174,7 @@ export class TurnLifecycle {
           : planMode;
       const awaitsEarlierRequest =
         continueMode !== "no" &&
-        (this.#mailbox.awaitsTeammate(agentId, laneTaskId, null) ||
-          this.#teammateWorksInBackground(agentId, laneTaskId) ||
-          this.#hooks.awaitsChannelResult(agentId, laneTaskId, null) ||
-          this.#hooks.briefedTaskWorks(agentId, laneTaskId, null) ||
+        (this.#otherRequestWorkOpen(agentId, laneTaskId) ||
           (yield* this.#waitsOnOwnSubagent(agentId, threadId, running)));
       const turnPlan = continuationPlan(
         snapshot.messages.find((message) => message.id === `${turnId}:plan`)?.plan ?? null,
@@ -4107,10 +4186,18 @@ export class TurnLifecycle {
       const turnShowsResult =
         latestAssistant !== undefined ||
         snapshot.messages.some((message) => message.turnId === turnId && showsOutput(message));
+      const requestShowsResult = snapshot.messages.some(
+        (message) =>
+          message.turnId !== undefined &&
+          requestTurnIds.includes(message.turnId) &&
+          message.author === "assistant" &&
+          message.itemType !== CONVERSATION_PLAN_ITEM_TYPE &&
+          message.itemType !== CONVERSATION_SUBAGENTS_ITEM_TYPE &&
+          showsOutput(message),
+      );
       if (turnShowsResult) for (const id of requestTurnIds) this.#heldNoAnswerNotices.delete(id);
       const heldNoAnswerNotice = turnShowsResult ? undefined : this.#heldNoAnswerNotice(requestTurnIds);
-      const checkedAnswer =
-        latestAssistant?.text ?? (heldNoAnswerNotice !== undefined && toolSteps.length > 0 ? "" : undefined);
+      const checkedAnswer = judgedAnswer ?? (heldNoAnswerNotice !== undefined && toolSteps.length > 0 ? "" : undefined);
       const continuesRecentWork =
         checkedAnswer !== undefined &&
         !waitsForUser(checkedAnswer) &&
@@ -4138,7 +4225,7 @@ export class TurnLifecycle {
               deliveryIds: deliveries.map(({ delivery }) => delivery.id),
               plan: turnPlan,
               earlierPlan: earlierPlanOf(snapshot.messages, turnId),
-              answer: latestAssistant?.text,
+              answer: judgedAnswer,
               finishCheck,
               briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),
               nextStep: !awaitsEarlierRequest && (instructionsChange === null || finishCheck === "no"),
@@ -4207,6 +4294,7 @@ export class TurnLifecycle {
         if (
           outcome === "completed" &&
           heldNoAnswerNotice !== undefined &&
+          !(heldNoAnswerNotice.afterTeammateReply && this.#requestWorkOpen(agentId, threadId)) &&
           !this.#hooks.turnStopped(agentId, laneTaskId, turnId)
         )
           this.#showNoAnswerAfterSteps(agentId, turnId, heldNoAnswerNotice, snapshot.messages);
@@ -4442,6 +4530,7 @@ export class TurnLifecycle {
       }
       const answersUser =
         !quiet &&
+        (hiddenAnswer === undefined || requestShowsResult) &&
         !continuation &&
         !taskTurn &&
         !channelTurn &&
@@ -5473,7 +5562,7 @@ export class TurnLifecycle {
         shell: toolUsage(item)?.kind === "command",
         text: toolProgress,
         error: failure,
-        ...toolTraceDetail(item),
+        ...toolTraceDetail(item, (text) => this.#hooks.redactMcp(text)),
         ...(this.#hooks.checkFinish === undefined
           ? {}
           : {
@@ -5578,7 +5667,11 @@ function routineRunTurn(deliveries: readonly DeliveryContext[]): boolean {
   return deliveries.length > 0 && deliveries.every(({ delivery }) => delivery.sender.kind === "routine");
 }
 
-function dropPlaceholderAnswers(snapshot: ConversationSnapshot, turnId: string, dropsFillerWords: boolean): void {
+function dropPlaceholderAnswers(
+  snapshot: ConversationSnapshot,
+  turnId: string,
+  isDroppedFiller: (text: string) => boolean,
+): void {
   for (let index = snapshot.messages.length - 1; index >= 0; index -= 1) {
     const message = snapshot.messages[index];
     if (message?.author !== "assistant" || message.turnId !== turnId) continue;
@@ -5591,7 +5684,7 @@ function dropPlaceholderAnswers(snapshot: ConversationSnapshot, turnId: string, 
       continue;
     if (message.attachments?.length || message.imageGeneration || message.videoGeneration) continue;
     if (!message.text.trim()) continue;
-    if (/[\p{L}\p{N}]/u.test(message.text) && !(dropsFillerWords && isFillerAnswer(message.text))) continue;
+    if (/[\p{L}\p{N}]/u.test(message.text) && !isDroppedFiller(message.text)) continue;
     snapshot.messages.splice(index, 1);
   }
 }
@@ -5828,6 +5921,10 @@ function runsCommand(item: DynamicRecord): boolean {
   return item.type === "commandExecution" || (item.type === "toolCall" && item.toolKind === "execute");
 }
 
+function isTextAnswerItem(item: { type?: unknown; phase?: unknown; text?: unknown }): boolean {
+  return item.type === "agentMessage" && item.phase !== "commentary" && hasText(item);
+}
+
 function isEmptyAnswer(item: { type?: unknown; phase?: unknown; text?: unknown }): boolean {
   return item.type === "agentMessage" && item.phase !== "commentary" && !hasText(item);
 }
@@ -5854,10 +5951,6 @@ function hasText(item: { text?: unknown }): boolean {
   return isString(item.text) && item.text.trim() !== "";
 }
 
-function isCompactCommand(text: string): boolean {
-  return /^\/compact(?:\s|$)/.test(text.trim());
-}
-
 function replaysStartedResult({ delivery, restartedResult, restartedTurnId }: DeliveryContext): boolean {
   return restartedResult === true && restartedTurnId !== undefined && answeredRequestId(delivery) !== null;
 }
@@ -5865,6 +5958,7 @@ function replaysStartedResult({ delivery, restartedResult, restartedTurnId }: De
 function showsOutput(message: ConversationMessage): boolean {
   return (
     message.author !== "user" &&
+    message.delivery === undefined &&
     message.itemType !== "commentary" &&
     (message.text.trim() !== "" ||
       (message.attachments?.length ?? 0) > 0 ||

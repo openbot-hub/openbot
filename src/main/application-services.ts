@@ -338,6 +338,7 @@ import { GitHubConnectorService } from "./github-connector-service";
 import { GitHubConnectorStore } from "./github-connector-store";
 import { GitHubRelay, receiveGitHubDelivery } from "./github-relay";
 import { createGitHubRest, type WorkflowGitHubDirectory, workflowGitHubDirectory } from "./github-rest";
+import { githubRouteHeldFile } from "./github-route-held";
 import { githubSkillSource } from "./github-skill-source";
 import { GoogleAppsAllowance, type GoogleAppsUsageControl, googleAppsCreditsClient } from "./google-apps-allowance";
 import { googleSignIn } from "./google-token-broker";
@@ -726,6 +727,7 @@ const CUSTOM_PROVIDERS_FILE = "openbot-custom-providers-v1.json";
 const PROVIDER_CREDENTIAL_FILE = "openbot-provider-credentials-v1.json";
 const MESSAGING_CREDENTIAL_FILE = "openbot-messaging-credentials-v1.json";
 const INGRESS_QUEUE_KEY_FILE = "openbot-ingress-queue-key-v1.json";
+const GITHUB_ROUTE_HELD_FILE = "openbot-github-route-held-v1.json";
 const WATCH_RELAY_KEY_FILE = "openbot-watch-relay-key-v1.json";
 const WATCH_RELAY_WANTED_FILE = "openbot-watch-relay-v1.json";
 const MCP_OAUTH_FILE = "openbot-mcp-oauth-v1.json";
@@ -2239,7 +2241,12 @@ export async function createApplicationServices({
     downloadRoot: providerDownloads,
     hermesInstaller,
     ...(processLauncher ? { launchProcess: processLauncher.launch } : {}),
-    updateRuntime: (runtime, install, signal, onWait) => {
+    providerFails: (runtime) => {
+      const row = service.getStatus().providers?.find((provider) => provider.id === runtime);
+      if (!row || row.connectionState === "connecting") return false;
+      return row.state === "error" || row.state === "outdated" || row.state === "not-installed";
+    },
+    updateRuntime: (runtime, install, signal, onWait, keepsWorkingCopy) => {
       if (isManagedToolRuntime(runtime)) return install().pipe(Effect.asVoid);
       return service
         .updateProviderCli(
@@ -2252,6 +2259,7 @@ export async function createApplicationServices({
             ),
           signal,
           onWait,
+          keepsWorkingCopy,
         )
         .pipe(Effect.asVoid, toProviderRuntimeFailure);
     },
@@ -2886,6 +2894,7 @@ export async function createApplicationServices({
       return config ? { config, setupSteps: server.setupSteps } : null;
     },
     listedMarketplaceApps: () => pluginCatalog.slugs(),
+    loadMarketplaceApps: () => Effect.asVoid(pluginCatalog.load()),
     passwordManagerConnected: (manager) => {
       if (manager === "onepassword") return onePasswordConnector.connected();
       if (manager === "bitwarden") return bitwardenConnector.connected();
@@ -3647,6 +3656,7 @@ export async function createApplicationServices({
     account: centralAuth,
     githubTokens: () => githubConnector.accessTokens(),
     ingress: () => signalIngress,
+    held: githubRouteHeldFile(join(workspaceData, GITHUB_ROUTE_HELD_FILE)),
   });
   const { messaging, signalIngress } = await createMessagingServices({
     language,
@@ -3777,10 +3787,7 @@ export async function createApplicationServices({
   const skills = new SkillMarketplaceService(
     marketplaceAuth,
     () => service.listAgents(),
-    (agentId) =>
-      service
-        .refreshAgentRuntime(agentId)
-        .pipe(Effect.ensuring(Effect.sync(() => service.notifySkillsChanged(agentId)))),
+    (agentId, source) => service.skillsChanged(agentId, source),
     new LocalSkillLibrary(join(app.getPath("userData"), "local-skills"), () => service.listAgents()),
     githubSkillSource((url, init) => fetch(url, init)),
   );
@@ -3882,7 +3889,7 @@ export async function createApplicationServices({
       workflowRuntime
         .githubOffline(new Date(from), new Date(to))
         .pipe(
-          Effect.catch((failure) =>
+          Effect.tapError((failure) =>
             Effect.sync(() =>
               logger.warn("The time without GitHub events was not recorded.", { cause: String(failure.cause) }),
             ),
@@ -3899,7 +3906,7 @@ export async function createApplicationServices({
   );
   teardown.push(TEARDOWN_ORDER.hostEvents, "the event service", async () => {
     webhookRelay.stop();
-    githubRelay.stop();
+    await Effect.runPromise(githubRelay.stop());
     await Effect.runPromise(eventsRuntime.stop());
   });
   if (developmentRemoteRole && !defaultServerDeleted) {
@@ -4468,7 +4475,14 @@ export async function createApplicationServices({
     browser,
     chat: teamChatStore,
     channels: service.channels,
-    mcpServers: service,
+    mcpServers: {
+      listMcpServers: () => service.listMcpServers(),
+      saveMcpServer: (input) =>
+        pluginCatalog.loadForServer(input.config, homedir()).pipe(Effect.andThen(() => service.saveMcpServer(input))),
+      removeMcpServer: (input) => service.removeMcpServer(input),
+      setMcpServerEnabled: (input) => service.setMcpServerEnabled(input),
+      testMcpServer: (input, options) => service.testMcpServer(input, options),
+    },
     mcpServerOwners,
     mcpAccess,
     openbotMcp,
@@ -4697,6 +4711,7 @@ export async function createApplicationServices({
       },
       ensureToolRuntimesReady: () => providerRuntimes.ensureToolRuntimesReady(),
       toolRuntimes: () => providerRuntimes.mcpToolRuntimes(),
+      loadCatalogApp: (config) => pluginCatalog.loadForServer(config, homedir()),
     },
     teamWebRtcBridge,
     peerMemberChanged: browserEgress.peerMemberChanged,
@@ -4997,6 +5012,7 @@ export async function createApplicationServices({
     tabProcessIds: () => browser.tabProcessIds(),
     appWindowContents: () => BrowserWindow.getAllWindows().map((window) => window.webContents),
     turnRunning: () => service.earliestRunningTurnStartedAt() !== null,
+    localServerProcessIds: () => localServersForTeam?.pids() ?? new Set(),
     appPath: app.getAppPath(),
   });
   teardown.push(TEARDOWN_ORDER.resourceMonitor, "the resource monitor", () =>

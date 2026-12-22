@@ -246,13 +246,17 @@ async function main(): Promise<void> {
 
       const description = "Check the release: tags, notes and assets";
       const learned = await Effect.runPromiseExit(
-        localSkillLearner(service).save("caller", {
-          action: "update",
-          skillId: legacyId,
-          expectedRevision: 1,
-          description,
-          instructions: "Check the tag and the assets.",
-        }),
+        localSkillLearner(service).save(
+          "caller",
+          {
+            action: "update",
+            skillId: legacyId,
+            expectedRevision: 1,
+            description,
+            instructions: "Check the tag and the assets.",
+          },
+          "automatic",
+        ),
       );
       assert.ok(Exit.isSuccess(learned));
       assert.equal(learned.value.revision, 2);
@@ -283,12 +287,16 @@ async function main(): Promise<void> {
       "a learned skill stays in the library when its install is written but the refresh fails",
       async () => {
         const created = await Effect.runPromiseExit(
-          learner.save("learner", {
-            action: "create",
-            name: "deploy-steps",
-            description: "Deploy the site.",
-            instructions: "1. Build.\n2. Upload.",
-          }),
+          learner.save(
+            "learner",
+            {
+              action: "create",
+              name: "deploy-steps",
+              description: "Deploy the site.",
+              instructions: "1. Build.\n2. Upload.",
+            },
+            "manual",
+          ),
         );
         assert.ok(Exit.isFailure(created));
         const [learnedId, entry] = Object.entries(await learnerLock())[0] ?? [];
@@ -298,13 +306,17 @@ async function main(): Promise<void> {
         assert.ok(await Effect.runPromise(refreshFails.inLocalLibrary(learnedId)));
 
         const revised = await Effect.runPromiseExit(
-          learner.save("learner", {
-            action: "update",
-            skillId: learnedId,
-            expectedRevision: 1,
-            description: "Deploy the site.",
-            instructions: "1. Build.\n2. Test.\n3. Upload.",
-          }),
+          learner.save(
+            "learner",
+            {
+              action: "update",
+              skillId: learnedId,
+              expectedRevision: 1,
+              description: "Deploy the site.",
+              instructions: "1. Build.\n2. Test.\n3. Upload.",
+            },
+            "manual",
+          ),
         );
         assert.ok(Exit.isFailure(revised));
         assert.equal((await learnerLock())[learnedId]?.version, 2);
@@ -319,12 +331,16 @@ async function main(): Promise<void> {
         "---\nname: own-notes\ndescription: Mine.\n---\nMine.\n",
       );
       const created = await Effect.runPromiseExit(
-        learner.save("learner", {
-          action: "create",
-          name: "own-notes",
-          description: "Notes.",
-          instructions: "Write notes.",
-        }),
+        learner.save(
+          "learner",
+          {
+            action: "create",
+            name: "own-notes",
+            description: "Notes.",
+            instructions: "Write notes.",
+          },
+          "manual",
+        ),
       );
       assert.ok(Exit.isFailure(created));
       const listed = await Effect.runPromise(library.list());
