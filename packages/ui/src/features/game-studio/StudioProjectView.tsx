@@ -94,7 +94,7 @@ export function StudioProjectView(props: {
   const showIdeas = () =>
     props.loaded && !busy() && !props.draft && !hasStudioFiles(props.files) && !voiceBusy() && messages().length > 0;
   const unfinished = () => {
-    const last = messages().at(-1);
+    const last = messages().findLast((message) => message.itemType !== "commentary");
     return props.hasGame === false || last?.author === "you" || last?.kind === "error";
   };
   const ideas = createMemo(() => {

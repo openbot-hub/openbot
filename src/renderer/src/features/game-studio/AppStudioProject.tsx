@@ -7,11 +7,14 @@ import { StudioHistory } from "@openbot/ui/features/game-studio/StudioHistory";
 import { StudioProjectView } from "@openbot/ui/features/game-studio/StudioProjectView";
 import { useText } from "@openbot/ui/text";
 import { type ComponentProps, createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
+import { useShowAcpNotes } from "../../acp-notes-preference";
 import { actionToast } from "../../action-toast";
 import { createScopeGuard } from "../../scope-lifetime";
 import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { isChatVisualAppShortcut } from "../conversation/chat-visual-shortcuts";
 import { conversationRuntime } from "../conversation/conversation-runtime";
+import { naturalThreadRows } from "../conversation/narration-rows";
+import { createTurnStreamHold } from "../conversation/turn-stream-hold";
 import { trackUsageLimitShown } from "../conversation/usage-limit-ask";
 import { GamePlayPanel } from "./GamePlayPanel";
 import type { StudioScreenProps } from "./GameStudioScreen";
@@ -62,6 +65,11 @@ export function AppStudioProject(
   const files = draft.files.controls(id, runtime.agent);
   const change = (value: string) => draft.changeProjectDraft(id, value);
   const messages = createStudioMessages(id, port, () => props.active && props.ready);
+  const beingWritten = createTurnStreamHold(() => messages.page()?.activeTurnId);
+  const showAcpNotes = useShowAcpNotes();
+  const chat = createMemo(() =>
+    naturalThreadRows(messages.messages(), project()?.provider, beingWritten, showAcpNotes()),
+  );
   const limit = createMemo(() => (messages.queued() ? port.limit(id) : undefined));
   trackUsageLimitShown(() => {
     const ask = limit()?.ask;
@@ -226,7 +234,7 @@ export function AppStudioProject(
       previewOpen={stageOpen()}
       chatSize={draft.state.chatSizes[id]}
       onResizeChat={(dimension, pixels) => draft.resizeChat(id, dimension, pixels)}
-      messages={messages.messages()}
+      messages={chat()}
       loaded={!!messages.page()}
       hasGame={hasGame()}
       failed={messages.failed()}
