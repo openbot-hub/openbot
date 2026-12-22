@@ -446,7 +446,7 @@ const MARKETPLACE_APP_PLATFORMS: Readonly<Record<string, readonly string[]>> = {
   whatsapp: ["whatsapp", "whatsapp-agent"],
 };
 
-const LINKED_NUMBER_DOWN_STATES: ReadonlySet<string> = new Set(["reconnecting", "error"]);
+const LINKED_NUMBER_DOWN_STATES: ReadonlySet<string> = new Set(["connecting", "reconnecting", "error"]);
 
 const PIN_REFUSALS: Record<AgentPinRefusal, string> = {
   "not-found": "That message cannot be pinned: it is still streaming, it is a status line, or it was deleted.",
@@ -3574,13 +3574,17 @@ export class OpenBotToolRouter {
       if (down) {
         const name = PLATFORM_NAMES[down.platform];
         suggestCard();
+        const failed = this.#messaging.liveState(down.connectionId) === "error";
+        const now = failed
+          ? `OpenBot cannot reach ${name} now, and the user must use Reconnect`
+          : `${name} is not connected now. OpenBot connects again by itself, and the user can wait a few minutes or use Reconnect`;
         return openBotToolResult({
           status: "not_connected_now",
           app: args.app,
-          next: `${name} is linked on this server, but it is not connected now. OpenBot connects again by itself; a post waits a few minutes for it and can then fail. Do not say that ${name} is connected. ${
+          next: `${name} is linked on this server, but it is not connected now, so a post waits or fails. Do not say that ${name} is connected. ${
             inAgentTask
-              ? `${taskHasNoCard} End your report: ${name} is not connected now, the user can wait a few minutes or use Reconnect in Marketplace > Apps > ${name}, and you ${mainChatCall}.`
-              : `The card is in the chat. End your answer: tell the user in plain words that ${name} is not connected now, and that they can wait a few minutes or use Reconnect in the card or in Marketplace > Apps > ${name}.`
+              ? `${taskHasNoCard} End your report: ${now} in Marketplace > Apps > ${name}, and you ${mainChatCall}.`
+              : `The card is in ${cardPlace}. End your answer: tell the user in plain words that ${now} in the card or in Marketplace > Apps > ${name}.${channelPath}`
           }`,
         });
       }
