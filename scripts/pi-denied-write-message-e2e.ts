@@ -3,14 +3,14 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
-import { sourceText } from "@openbot/i18n/source";
+import { sourceText, sourceTranslateFor } from "@openbot/i18n/source";
 import { userErrorMessage } from "@openbot/user-errors";
 import { resolvePiCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { PiAgentClient } from "../src/backend/pi-client";
 import { withWorkspaceOnlyHint } from "../src/backend/process-confinement";
 import { getRecord, getString } from "../src/backend/protocol";
-import { startThread, stopClients } from "./provider-fakes/host";
+import { startThread, stopClients, writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-denied-write-message-e2e");
 const FALLBACK = "openbot-e2e-fallback";
@@ -61,7 +61,6 @@ interface Outcome {
 const extensionText = (detail: string) => sourceText("error.provider.piExtensionFailed", { detail });
 const denied = withWorkspaceOnlyHint;
 const lockFile = "Error: EPERM: operation not permitted, mkdir '/Users/ada/.pi/free.json.lock'";
-const agentStopped = sourceText("error.provider.customAgentCheckStopped");
 
 const CASES: readonly Case[] = [
   {
@@ -90,14 +89,21 @@ const CASES: readonly Case[] = [
     line: `Error: Failed to load extension "/Users/ada/.pi/agent/extensions/store.ts": Failed to load extension: EPERM: operation not permitted, open '/Users/ada/Library/Application Support/ctx/store.db'`,
     stage: "start",
     confined: true,
-    shown: denied(extensionText(`Failed to load extension "store.ts": operation not permitted, open 'store.db'`)),
+    shown: denied(extensionText(`"store.ts": operation not permitted, open 'store.db'`)),
+  },
+  {
+    name: "a folder extension that fails to load",
+    line: `Error: Failed to load extension "/Users/ada/.pi/agent/extensions/pi-free/index.ts": Failed to load extension: EPERM: operation not permitted, mkdir '/Users/ada/.pi/free.json.lock'`,
+    stage: "start",
+    confined: true,
+    shown: denied(extensionText(`"pi-free/index.ts": operation not permitted, mkdir 'free.json.lock'`)),
   },
   {
     name: "a line that the app hides",
     line: "[pi-free] { code: 'EPERM', path: '/Users/ada/.pi/free.log' }",
     stage: "start",
     confined: true,
-    shown: denied(agentStopped),
+    shown: sourceText("error.provider.piWorkspaceOnlyBlocked"),
   },
   {
     name: "a very long line",
@@ -170,12 +176,16 @@ try {
   for (const [index, piCase] of CASES.entries()) {
     const { status, error } = await outcome(piCase, index);
     const shown = error === null ? null : userErrorMessage(error, FALLBACK);
-    const longest =
-      error === null
-        ? 0
-        : Math.max(...TRANSLATED_LOCALES.map((locale) => userErrorMessage(error, FALLBACK, locale).length));
+    const texts = error === null ? [] : TRANSLATED_LOCALES.map((locale) => userErrorMessage(error, FALLBACK, locale));
+    const longest = Math.max(0, ...texts.map((text) => text.length));
     report.cases.push({ name: piCase.name, status, error, shown, longest });
     assert.equal(shown, piCase.shown, piCase.name);
+    if (piCase.shown === sourceText("error.provider.piWorkspaceOnlyBlocked"))
+      assert.deepEqual(
+        texts,
+        TRANSLATED_LOCALES.map((locale) => sourceTranslateFor(locale)("error.provider.piWorkspaceOnlyBlocked")),
+        `${piCase.name}: the whole text is translated`,
+      );
     assert.ok(longest <= DESKTOP_ERROR_LIMIT, `${piCase.name}: the desktop cuts the text in one language`);
     assert.equal(status, { start: "not started", turn: "failed", stop: "interrupted" }[piCase.stage], piCase.name);
   }
@@ -184,8 +194,6 @@ try {
   report.error = error instanceof Error ? error.message : String(error);
   process.exitCode = 1;
 } finally {
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });
 }
-process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+process.stdout.write(await writeProviderReport(OUT, report));

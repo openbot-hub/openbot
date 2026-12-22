@@ -700,6 +700,8 @@ export const messages = {
   "error.provider.piSessionIdentity": "Pi вернул другую сессию. Сохранённая сессия не заменена.",
   "error.provider.piExtensionFailed":
     "Pi остановился, потому что не смог загрузить расширение. Удалите или обновите это расширение и повторите попытку. {detail}",
+  "error.provider.piWorkspaceOnlyBlocked":
+    "Pi остановился, потому что режим «Рабочее пространство» блокирует нужный ему файл. Попробуйте «Полный доступ».",
   "error.provider.piThreadStopped":
     "Pi неожиданно остановился, не завершив этот ход. Отправьте сообщение, чтобы продолжить.",
   "error.provider.piModelInvalid": "Выберите модель Pi с указанием её провайдера.",

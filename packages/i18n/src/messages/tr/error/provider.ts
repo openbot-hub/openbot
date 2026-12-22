@@ -705,6 +705,8 @@ export const messages = {
   "error.provider.piSessionIdentity": "Pi farklı bir oturum döndürdü. Kayıtlı oturum değiştirilmedi.",
   "error.provider.piExtensionFailed":
     "Pi bir uzantıyı yükleyemediği için durdu. Bu uzantıyı kaldırın veya güncelleyin, ardından tekrar deneyin. {detail}",
+  "error.provider.piWorkspaceOnlyBlocked":
+    "Pi durdu çünkü “Yalnızca çalışma alanı” kullandığı bir dosyayı engelliyor. “Tam erişim”i deneyin.",
   "error.provider.piThreadStopped":
     "Pi bu turu bitirmeden beklenmedik şekilde durdu. Devam etmek için bir mesaj gönderin.",
   "error.provider.piModelInvalid": "Sağlayıcısını içeren bir Pi modeli seçin.",

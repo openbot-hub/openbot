@@ -41,24 +41,22 @@ const PI_FAILURE_DETAIL_LIMIT = 500;
 const DENIED_WRITE_REASON_LIMIT = 200;
 const DENIED_EXTENSION_DETAIL_LIMIT = 90;
 const DENIED_WRITE_CODE = /\bEPERM\b(?::?\s*operation not permitted)?/giu;
-const QUOTED_FOLDER = /(["'`])~?\/(?:[^"'`\n]*\/)?([^"'`/\n]+)\1/gu;
+const QUOTED_FOLDER = /(["'`])~?\/(?:[^"'`\n]*?\/)?((?:[^"'`/\n]+\/index\.)?[^"'`/\n]+)\1/gu;
 const PLAIN_FOLDER = /(^|[\s(=])~?\/(?:[^\s/"'`]+\/)+/gu;
-const REPEATED_EXTENSION_FAILURE = /(?<=: )Failed to load extension: /u;
+const EXTENSION_FAILURE_WORDS = /\bFailed to load extension:?\s*/gu;
 
 function shortDeniedWrite(line: string, limit: number): string {
   return line
     .replace(DENIED_WRITE_CODE, "operation not permitted")
     .replace(QUOTED_FOLDER, "$1$2$1")
     .replace(PLAIN_FOLDER, "$1")
-    .replace(REPEATED_EXTENSION_FAILURE, "")
+    .replace(EXTENSION_FAILURE_WORDS, "")
     .slice(0, limit);
 }
 
 function deniedWriteMessage(reason: string): string {
   const shown = userErrorMessage(withWorkspaceOnlyHint(reason), "");
-  return shown.endsWith(WORKSPACE_ONLY_HINT)
-    ? shown
-    : withWorkspaceOnlyHint(sourceText("error.provider.customAgentCheckStopped"));
+  return shown.endsWith(WORKSPACE_ONLY_HINT) ? shown : sourceText("error.provider.piWorkspaceOnlyBlocked");
 }
 
 function piExitFailure(extensionFailure: string | null, deniedWrite: string | null): string | null {
