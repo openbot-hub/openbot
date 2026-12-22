@@ -249,6 +249,8 @@ export const messages = {
     '엔드포인트 "{provider}"이(가) API 키 또는 헤더를 거부했어요. 서버 설정 → 제공자에서 다시 입력한 다음 다시 시도해 주세요.',
   "error.provider.customEndpointAccessRefused":
     '엔드포인트 "{provider}"이(가) 요청을 거부했어요. API 키 또는 헤더가 잘못되었거나, 계정이 이 모델을 사용할 수 없을 수 있어요. 서버 설정 → 제공자에서 확인하거나 다른 모델을 선택한 다음 다시 시도해 주세요.',
+  "error.provider.customEndpointRefusalReason":
+    '엔드포인트 "{provider}"이(가) 요청을 거부했어요. 나중에 다시 시도하거나, 서버 설정 → 제공자에서 확인하거나, 다른 모델을 선택해 주세요. 이유:\n{detail}',
   "error.provider.customEndpointKeyMissing":
     '엔드포인트 "{provider}"에는 API 키가 필요해요. 서버 설정 → 제공자에서 키를 추가한 다음 다시 시도해 주세요.',
   "error.provider.customEndpointEffortRefused":
@@ -276,6 +278,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "에이전트가 OpenCode에서 처리하기에 너무 큰 파일을 열어서 OpenCode가 멈췄어요. 이 때문에 모든 OpenCode 에이전트의 작업이 동시에 멈췄어요. 메시지를 다시 보내 주세요. 에이전트에게 약 7MB보다 큰 파일은 열지 말라고 알려 주세요.",
   "error.provider.opencodeStillStarting": "OpenCode가 제시간에 로드를 마치지 못했습니다. OpenBot이 다시 시도합니다.",
+  "error.provider.opencodeLocalServiceBlocked":
+    "OpenCode가 실행 중인 컴퓨터에서 자체 로컬 서비스에 연결하지 못해요. 방화벽, 보안 앱, 프록시 또는 VPN 앱이 막고 있을 수 있어요. 해당 앱에서 OpenCode를 허용한 뒤 다시 시도해 주세요.",
   "error.provider.opencodeRateLimited":
     "모델 제공자가 속도 제한 때문에 요청을 거부했어요. 몇 분 기다리거나 다른 모델을 선택한 후 다시 시도해 주세요.\n{detail}",
   "error.provider.opencodeBilling":
@@ -386,9 +390,9 @@ export const messages = {
     "Gemini가 앱 중 하나에 있는 도구의 입력 형식을 읽을 수 없어 이 에이전트가 답하지 않았어요. 마켓플레이스의 앱에서 앱을 하나씩 끄고 메시지를 다시 보내거나, 다른 제공업체의 모델을 선택해 주세요.",
   "error.provider.antigravityRequestRejected":
     "Gemini가 이 요청을 거부했어요. 다른 모델을 선택한 후 메시지를 다시 보내 주세요. 다시 실패하면 새 채팅을 시작해 주세요.\n{detail}",
-  "error.provider.antigravityNetwork": "Gemini와 Google의 연결이 끊겼어요. 메시지를 다시 보내 주세요. ({cause})",
+  "error.provider.antigravityNetwork": "Gemini의 연결이 끊겼어요. 메시지를 다시 보내 주세요. ({cause})",
   "error.provider.antigravitySessionRejected":
-    "Gemini가 원인을 알리지 않고 이 요청을 거부했어요. 에이전트가 연 이미지처럼 채팅 기록의 항목 때문일 수 있어요. OpenBot이 채팅 기록으로 새 Gemini 세션을 시작했어요. 다시 시도해 주세요. 오류가 계속되면 다른 모델을 선택하세요.",
+    "Gemini가 원인을 알리지 않고 이 요청을 거부했어요. OpenBot이 채팅 기록으로 새 Gemini 세션을 시작했어요. 다시 시도해 주세요. 오류가 계속되면 다른 모델을 선택하세요.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini가 이 채팅의 저장된 기록을 읽지 못했습니다. OpenBot이 채팅 기록으로 새 Gemini 세션을 시작했습니다. 메시지를 다시 보내세요.",
   "error.provider.acpTurnStuck":

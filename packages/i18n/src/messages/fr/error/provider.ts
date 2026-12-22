@@ -267,6 +267,8 @@ export const messages = {
     "Le point de terminaison « {provider} » a refusé sa clé d’API ou ses en-têtes. Saisissez-les de nouveau dans Réglages du serveur → Fournisseurs, puis réessayez.",
   "error.provider.customEndpointAccessRefused":
     "Le point de terminaison « {provider} » a refusé la requête. Sa clé d’API ou ses en-têtes sont peut-être incorrects, ou son compte ne peut pas utiliser ce modèle. Vérifiez-les dans Réglages du serveur → Fournisseurs, ou choisissez un autre modèle. Puis réessayez.",
+  "error.provider.customEndpointRefusalReason":
+    "Le point de terminaison « {provider} » a refusé la requête. Réessayez plus tard, vérifiez-le dans Réglages du serveur → Fournisseurs ou choisissez un autre modèle. Raison :\n{detail}",
   "error.provider.customEndpointKeyMissing":
     "Le point de terminaison « {provider} » a besoin d’une clé d’API. Ajoutez la clé dans Réglages du serveur → Fournisseurs, puis réessayez.",
   "error.provider.customEndpointEffortRefused":
@@ -294,6 +296,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "OpenCode s’est arrêté, car un agent a ouvert un fichier trop volumineux pour lui. Cela a arrêté le travail de tous les agents OpenCode en même temps. Renvoyez votre message. Demandez à vos agents de ne pas ouvrir de fichiers de plus de 7 Mo environ.",
   "error.provider.opencodeStillStarting": "OpenCode n’a pas fini de se charger à temps. OpenBot va réessayer.",
+  "error.provider.opencodeLocalServiceBlocked":
+    "OpenCode ne parvient pas à joindre son propre service local sur l’ordinateur où il s’exécute. Un pare-feu, une application de sécurité ou une application de proxy ou de VPN peut le bloquer. Autorisez OpenCode dans cette application, puis réessayez.",
   "error.provider.opencodeRateLimited":
     "Le fournisseur du modèle a refusé la requête à cause de sa limite de débit. Attendez quelques minutes ou choisissez un autre modèle, puis réessayez.\n{detail}",
   "error.provider.opencodeBilling":
@@ -407,9 +411,9 @@ export const messages = {
     "Gemini ne peut pas lire le format d’entrée d’un outil de l’une de vos apps, donc cet agent n’a pas répondu. Dans Marketplace, Apps, désactivez une app à la fois et renvoyez votre message, ou choisissez un modèle d’un autre fournisseur.",
   "error.provider.antigravityRequestRejected":
     "Gemini a refusé cette requête. Choisissez un autre modèle, puis renvoyez votre message. Si l’erreur revient, commencez une nouvelle discussion.\n{detail}",
-  "error.provider.antigravityNetwork": "Gemini a perdu la connexion à Google. Renvoyez votre message. ({cause})",
+  "error.provider.antigravityNetwork": "Gemini a perdu sa connexion. Renvoyez votre message. ({cause})",
   "error.provider.antigravitySessionRejected":
-    "Gemini a refusé cette requête sans en donner la cause. Un élément de l’historique de la conversation peut en être la cause, comme une image que l’agent a ouverte. OpenBot a démarré une nouvelle session Gemini avec l’historique de la conversation. Réessayez. Si l’erreur continue, choisissez un autre modèle.",
+    "Gemini a refusé cette requête sans en donner la cause. OpenBot a démarré une nouvelle session Gemini avec l’historique de la conversation. Réessayez. Si l’erreur continue, choisissez un autre modèle.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini n’a pas pu lire l’historique enregistré de cette conversation. OpenBot a démarré une nouvelle session Gemini avec l’historique de la conversation. Renvoyez votre message.",
   "error.provider.acpTurnStuck":

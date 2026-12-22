@@ -2620,6 +2620,8 @@ export class BrowserHost {
       if (input.target) this.#target = input.target;
       this.#syncAttachedView();
       if (restoreRendererFocus) this.#window.webContents.focus();
+      const shown = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
+      if (input.visible && input.focus && shown) this.#focusTab(shown);
     });
   }).bind(this);
 

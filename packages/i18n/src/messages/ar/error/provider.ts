@@ -231,6 +231,8 @@ export const messages = {
     "رفضت نقطة النهاية «{provider}» مفتاح API أو الترويسات. أدخلها مرة أخرى في إعدادات الخادم ← المزوّدون، ثم أعد المحاولة.",
   "error.provider.customEndpointAccessRefused":
     "رفضت نقطة النهاية «{provider}» الطلب. قد يكون مفتاح API أو الترويسات غير صحيحة، أو لا يمكن لحسابها استخدام هذا النموذج. تحقّق منها في إعدادات الخادم ← المزوّدون، أو اختر نموذجًا آخر. ثم أعد المحاولة.",
+  "error.provider.customEndpointRefusalReason":
+    "رفضت نقطة النهاية «{provider}» الطلب. أعد المحاولة لاحقًا، أو تحقّق منها في إعدادات الخادم ← المزوّدون، أو اختر نموذجًا آخر. السبب:\n{detail}",
   "error.provider.customEndpointKeyMissing":
     "تحتاج نقطة النهاية «{provider}» إلى مفتاح API. أضف المفتاح في إعدادات الخادم ← المزوّدون، ثم أعد المحاولة.",
   "error.provider.customEndpointEffortRefused":
@@ -258,6 +260,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "توقّف OpenCode لأن أحد الوكلاء فتح ملفًا أكبر مما يستطيع التعامل معه. أوقف هذا عمل جميع وكلاء OpenCode في الوقت نفسه. أرسل رسالتك مرة أخرى. اطلب من وكلائك ألا يفتحوا ملفات أكبر من 7 ميغابايت تقريبًا.",
   "error.provider.opencodeStillStarting": "لم ينتهِ OpenCode من التحميل في الوقت المحدد. سيحاول OpenBot مرة أخرى.",
+  "error.provider.opencodeLocalServiceBlocked":
+    "لا يستطيع OpenCode الوصول إلى خدمته المحلية على الكمبيوتر الذي يعمل عليه. قد يمنعه جدار حماية أو تطبيق أمان أو تطبيق وكيل أو VPN. اسمح لـ OpenCode في ذلك التطبيق، ثم أعد المحاولة.",
   "error.provider.opencodeRateLimited":
     "رفض مزوّد النموذج الطلب بسبب حد المعدل. انتظر بضع دقائق أو اختر نموذجًا آخر، ثم أعد المحاولة.\n{detail}",
   "error.provider.opencodeBilling":
@@ -363,9 +367,9 @@ export const messages = {
     "لا يستطيع Gemini قراءة تنسيق الإدخال لأداة من أحد تطبيقاتك، لذلك لم يُجب هذا الوكيل. في المتجر، التطبيقات، أوقف تطبيقًا واحدًا في كل مرة وأرسل رسالتك مرة أخرى، أو اختر نموذجًا من مزوّد آخر.",
   "error.provider.antigravityRequestRejected":
     "رفض Gemini هذا الطلب. اختر نموذجًا آخر، ثم أرسل رسالتك مرة أخرى. إذا فشل مرة أخرى، فابدأ دردشة جديدة.\n{detail}",
-  "error.provider.antigravityNetwork": "فقد Gemini الاتصال بـ Google. أرسل رسالتك مرة أخرى. ({cause})",
+  "error.provider.antigravityNetwork": "فقد Gemini اتصاله. أرسل رسالتك مرة أخرى. ({cause})",
   "error.provider.antigravitySessionRejected":
-    "رفض Gemini هذا الطلب ولم يذكر السبب. قد يسبب هذا عنصر في سجل الدردشة، مثل صورة فتحها الوكيل. بدأ OpenBot جلسة Gemini جديدة بسجل الدردشة. أعد المحاولة. إذا استمر الخطأ، اختر نموذجًا آخر.",
+    "رفض Gemini هذا الطلب ولم يذكر السبب. بدأ OpenBot جلسة Gemini جديدة بسجل الدردشة. أعد المحاولة. إذا استمر الخطأ، اختر نموذجًا آخر.",
   "error.provider.antigravityHistoryUnreadable":
     "تعذّر على Gemini قراءة السجل المحفوظ لهذه الدردشة. بدأ OpenBot جلسة Gemini جديدة مع سجل الدردشة. أرسل رسالتك مرة أخرى.",
   "error.provider.acpTurnStuck":

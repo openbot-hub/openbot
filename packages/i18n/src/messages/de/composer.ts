@@ -72,6 +72,7 @@ export const messages = {
   "composer.token.unavailableMcp": "Nicht verfügbarer MCP-Server {name}",
   "composer.voice.stop": "Sprachaufnahme stoppen",
   "composer.voice.cancel": "Sprachaufnahme abbrechen",
+  "composer.voice.cancelStart": "Spracheingabe abbrechen",
   "composer.voice.preparing": "Sprachmodell wird heruntergeladen",
   "composer.voice.starting": "Sprachaufnahme wird gestartet",
   "composer.voice.requesting": "Mikrofonzugriff wird angefordert",

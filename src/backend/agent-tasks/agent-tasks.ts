@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
-import { chatVisualReply } from "@openbot/contracts/chat-visual";
+import { chatBackdropPage, chatVisualReply } from "@openbot/contracts/chat-visual";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
@@ -31,6 +31,7 @@ import { z } from "zod";
 import type { ConversationRuntime } from "../agent/conversation-runtime";
 import {
   type OpenThreadNote,
+  responseAttachmentMessageId,
   type ShownReport,
   TASK_HOLD_REASON,
   TASK_REPORT_CUT_MARK,
@@ -71,6 +72,8 @@ const TASK_REPORT_ANSWER_LIMIT = 6000;
 const TASK_REPORT_ERROR_LIMIT = 500;
 
 const TASK_REPORT_RUNNING_LIMIT = 8;
+
+const TASK_RESULT_FILES = INPUT_LIMITS.attachments;
 
 const SHOWN_REPORTS_IN_TURN_NOTE = 3;
 
@@ -179,6 +182,7 @@ export class AgentTasks implements TaskLanes {
   readonly #naming = new Set<string>();
   readonly #stoppedTurns = new Map<string, string>();
   readonly #userStops = new Map<string, string>();
+  readonly #reportResults = new Map<string, Map<string, boolean>>();
   readonly #progressPublish = new Map<string, NodeJS.Timeout>();
   readonly #turnEndWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
   readonly #pendingReports = new Map<string, number>();
@@ -436,7 +440,7 @@ export class AgentTasks implements TaskLanes {
     return this.#store.task(thread.taskId) ?? thread;
   }
 
-  taskReport(taskId: string): TaskReportState | null {
+  taskReport(taskId: string, messageId: string): TaskReportState | null {
     const task = this.#store.task(taskId);
     if (!task || !isStartedTask(task)) return null;
     const unfinished = this.#store
@@ -448,7 +452,15 @@ export class AgentTasks implements TaskLanes {
     const stillRunning = unfinished.flatMap(({ taskId, title, hold }) => (hold === null ? [{ taskId, title }] : []));
     const queued = unfinished.flatMap(({ taskId, title, hold }) => (hold === null ? [] : [{ taskId, title, hold }]));
     const outcome = task.outcome === "interrupted" && this.#userStops.has(task.taskId) ? "stopped" : task.outcome;
-    return { taskId: task.taskId, title: task.title, outcome, closed: task.closedAt !== null, stillRunning, queued };
+    return {
+      taskId: task.taskId,
+      title: task.title,
+      outcome,
+      closed: task.closedAt !== null,
+      stillRunning,
+      queued,
+      resultsShown: this.#reportResults.get(task.taskId)?.get(messageId) ?? this.#resultsInChat(task),
+    };
   }
 
   openThreads(agentId: string): OpenThreadNote[] {
@@ -666,6 +678,7 @@ export class AgentTasks implements TaskLanes {
     this.#progress.delete(task.taskId);
     this.#stoppedTurns.delete(task.taskId);
     this.#userStops.delete(task.taskId);
+    this.#reportResults.delete(task.taskId);
     this.#turnEndWaiters.delete(task.taskId);
     this.#store.delete(task.taskId);
     this.changed(task.agentId);
@@ -813,6 +826,7 @@ export class AgentTasks implements TaskLanes {
       this.#progress.delete(taskId);
       this.#stoppedTurns.delete(taskId);
       this.#userStops.delete(taskId);
+      this.#reportResults.delete(taskId);
     }
     this.#store.deleteForAgent(agentId);
   }
@@ -1230,14 +1244,16 @@ export class AgentTasks implements TaskLanes {
     direct: boolean,
   ): Effect.fn.Return<void> {
     const task = this.#store.task(ended.taskId) ?? ended;
-    if (event.status === "completed")
-      yield* this.#showTaskPages(task, event.turnId).pipe(
+    const resultsShown =
+      event.status === "completed" &&
+      (yield* this.#showTaskResults(task, event.turnId).pipe(
         Effect.catchCause((cause) =>
-          Effect.sync(() =>
-            logger.warn("Could not show task pages in the main chat.", { agentId: task.agentId, cause }),
-          ),
+          Effect.sync(() => {
+            logger.warn("Could not show task pages and files in the main chat.", { agentId: task.agentId, cause });
+            return false;
+          }),
         ),
-      );
+      ));
     const answer = this.#hooks.turnAnswer(task.agentId, task.threadId, event.turnId)?.trim() ?? "";
     const shownId = shownReportId(task.taskId, event.turnId);
     const mainThreadId = this.#hooks.agent(task.agentId)?.threadId ?? null;
@@ -1268,6 +1284,7 @@ export class AgentTasks implements TaskLanes {
         idempotencyKey: `task-report:${event.turnId}`,
       })
       .pipe(
+        Effect.tap((receipt) => Effect.sync(() => this.#rememberReportResults(task, receipt.messageId, resultsShown))),
         Effect.as(true),
         Effect.catch((failure) =>
           Effect.sync(() => {
@@ -1362,43 +1379,65 @@ export class AgentTasks implements TaskLanes {
     }
   }
 
-  readonly #showTaskPages = Effect.fn("AgentTasks.showTaskPages")(function* (
+  readonly #showTaskResults = Effect.fn("AgentTasks.showTaskResults")(function* (
     this: AgentTasks,
     task: AgentThreadRecord,
     turnId: string,
   ) {
     const threadId = this.#hooks.agent(task.agentId)?.threadId;
-    if (!threadId) return;
+    if (!threadId) return false;
     const shown = new Set(this.#conversation.ensureSnapshot(task.agentId, threadId).messages.map(({ id }) => id));
     const staged: string[] = [];
-    yield* Effect.gen({ self: this }, function* () {
+    return yield* Effect.gen({ self: this }, function* () {
       const added: ConversationMessage[] = [];
-      for (const page of runPages(this.#conversation.ensureSnapshot(task.agentId, task.threadId).messages)) {
-        const visual = chatVisualReply(page);
-        const id = visualReplyMessageId(threadId, task.threadId, page.id);
-        if (!visual || shown.has(id)) continue;
-        const file = yield* this.#mailbox.resolveAttachment(visual.attachment.id);
-        if (!file) continue;
-        const copy = yield* this.#mailbox.stageGeneratedCopy({
-          sourcePath: file.path,
-          name: file.name,
-          mimeType: file.mimeType,
-          ownerAgentId: task.agentId,
-          ownerThreadId: threadId,
-        });
-        staged.push(copy.id);
+      const copiedFiles = new Set<string>();
+      let alreadyShown = false;
+      const run = runResults(this.#conversation.ensureSnapshot(task.agentId, task.threadId).messages);
+      let allShown = run.complete;
+      for (const result of run.results) {
+        const visual = chatVisualReply(result);
+        const id = resultCopyId(threadId, task.threadId, result);
+        if (shown.has(id)) {
+          alreadyShown = true;
+          for (const attachment of visual ? [] : (result.attachments ?? [])) {
+            const digest = this.#mailbox.attachmentSha256(attachment.id);
+            if (digest !== null) copiedFiles.add(digest);
+          }
+          continue;
+        }
+        const copies: AttachmentSummary[] = [];
+        for (const attachment of visual ? [visual.attachment] : (result.attachments ?? [])) {
+          const digest = visual ? null : this.#mailbox.attachmentSha256(attachment.id);
+          if (digest !== null && copiedFiles.has(digest)) continue;
+          if (digest !== null) copiedFiles.add(digest);
+          const file = yield* this.#mailbox.resolveAttachment(attachment.id);
+          if (!file) {
+            allShown = false;
+            continue;
+          }
+          const copy = yield* this.#mailbox.stageGeneratedCopy({
+            sourcePath: file.path,
+            name: file.name,
+            mimeType: file.mimeType,
+            ownerAgentId: task.agentId,
+            ownerThreadId: threadId,
+          });
+          staged.push(copy.id);
+          copies.push(copy);
+        }
+        if (copies.length === 0) continue;
         added.push({
           id,
           author: "assistant",
           source: "assistant",
-          text: page.text,
+          text: visual ? result.text : "",
           createdAt: new Date().toISOString(),
           status: "completed",
-          itemType: page.itemType,
-          attachments: [copy],
+          itemType: visual ? result.itemType : "agent_attachment",
+          attachments: copies,
         });
       }
-      if (added.length === 0) return;
+      if (added.length === 0) return alreadyShown && allShown;
       const chat = this.#conversation.ensureSnapshot(task.agentId, threadId);
       chat.messages.push(...added);
       sortConversationMessages(chat.messages);
@@ -1414,8 +1453,23 @@ export class AgentTasks implements TaskLanes {
         throw error;
       }
       this.#conversation.publishConversation(chat);
+      return allShown;
     }).pipe(Effect.onError(() => this.#mailbox.discardStagedGeneratedAttachments(staged).pipe(Effect.ignore)));
   });
+
+  #rememberReportResults(task: AgentThreadRecord, messageId: string, shown: boolean): void {
+    const reports = this.#reportResults.get(task.taskId) ?? new Map<string, boolean>();
+    reports.set(messageId, shown);
+    this.#reportResults.set(task.taskId, reports);
+  }
+
+  #resultsInChat(task: AgentThreadRecord): boolean {
+    const threadId = this.#hooks.agent(task.agentId)?.threadId;
+    if (!threadId) return false;
+    const chat = new Set(this.#conversation.ensureSnapshot(task.agentId, threadId).messages.map(({ id }) => id));
+    const run = runResults(this.#conversation.ensureSnapshot(task.agentId, task.threadId).messages);
+    return run.complete && run.results.some((result) => chat.has(resultCopyId(threadId, task.threadId, result)));
+  }
 
   #unfinishedTasks(agentId: string): number {
     return this.#store
@@ -1501,12 +1555,39 @@ export class AgentTasks implements TaskLanes {
   }
 }
 
-function runPages(messages: readonly ConversationMessage[]): ConversationMessage[] {
+function resultCopyId(chatThreadId: string, taskThreadId: string, result: ConversationMessage): string {
+  return chatVisualReply(result)
+    ? visualReplyMessageId(chatThreadId, taskThreadId, result.id)
+    : responseAttachmentMessageId(chatThreadId, taskThreadId, result.id);
+}
+
+function runResults(messages: readonly ConversationMessage[]): { results: ConversationMessage[]; complete: boolean } {
   const run = messages.slice(
-    messages.findLastIndex((message) => message.author === "user" || message.author === "agent") + 1,
+    messages.findLastIndex((message) => (message.author === "user" || message.author === "agent") && !message.steered) +
+      1,
   );
-  const newest = new Map(run.filter((message) => chatVisualReply(message)).map((page) => [page.text, page]));
-  return [...newest.values()];
+  const pages = new Set(
+    new Map(run.filter((message) => chatVisualReply(message)).map((page) => [page.text, page])).values(),
+  );
+  const files = new Map<string, AttachmentSummary[]>();
+  let room: number = TASK_RESULT_FILES;
+  let complete = true;
+  for (const message of run.toReversed()) {
+    if (message.author !== "assistant" || message.status !== "completed") continue;
+    if (chatVisualReply(message) || chatBackdropPage(message)) continue;
+    const all = message.attachments ?? [];
+    const attachments = room === 0 ? [] : all.slice(-room);
+    if (attachments.length < all.length) complete = false;
+    if (attachments.length === 0) continue;
+    files.set(message.id, attachments);
+    room -= attachments.length;
+  }
+  const results = run.flatMap((message) => {
+    if (pages.has(message)) return [message];
+    const attachments = files.get(message.id);
+    return attachments ? [{ ...message, attachments }] : [];
+  });
+  return { results, complete };
 }
 
 function branchFiles(messages: readonly ConversationMessage[]): AttachmentSummary[] {

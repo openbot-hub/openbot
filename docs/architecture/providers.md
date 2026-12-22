@@ -534,6 +534,10 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
 
 - Claude closes the `claude` process of an idle thread, and each ACP client closes an idle session
   (`IdleThreadPool` in `src/backend/idle-thread-pool.ts`). The client opens it again from the session.
+  No idle release closes a session while a resume or a turn start uses it (`keepOpen`). An ACP
+  client that shares one process between sessions waits for a `session/close` that still runs, at
+  most 10 seconds, before it opens the same session again. Without this, Grok refuses the message
+  with "failed to set session model" (#35915).
   An Antigravity turn that ends while one of its tool calls still runs, such as a daemon command, holds
   the session's process (`AcpThread.workHold`, #9551). No idle release closes it, and the provider
   process stays, until the session does not change for 30 minutes, or for 4 hours at most. A command
@@ -740,7 +744,14 @@ On macOS and Linux, discovery looks in the folders of the login-shell `PATH` (`l
 folders: `~/.local/bin`, `~/.npm-global/bin`, `~/.volta/bin`, `~/.bun/bin`, the pnpm home, Homebrew
 and the system folders. nvm folders are not searched, because only nvm's shell setup selects a
 version. The login shell is `$SHELL` when it is a known POSIX shell or fish; otherwise macOS uses
-`/bin/zsh`. The version probe and each process that OpenBot starts for the CLI (app server, ACP,
+`/bin/zsh`. A shell that does not answer in 5 s does not replace the `PATH` of the last shell that
+answered. When no shell answered yet, a provider whose CLI was not found keeps its "not downloaded"
+row, and `ProviderRuntime` reads the shell again every 30 s, up to 10 times, and again after a wake
+(`recoverLoginPath`). Each of these reads can take 2 minutes. A read that is too slow gets SIGTERM 10 s
+before SIGKILL, because a hard stop can leave a lock file of a version manager. When one of these
+reads answers, only those providers start again. A refresh by the user and a new start of one
+provider for a waiting routine also read the shell again. `bun run test:slow-login-shell`
+checks this; CI does not run it. The version probe and each process that OpenBot starts for the CLI (app server, ACP,
 Claude sessions, sign-in and sign-out) start with the resolved `launchPath`: the login-shell
 folders, then OpenBot's own, then the CLI's folder for a system copy. An app that Finder starts can
 then run a `#!/usr/bin/env node` CLI. A CLI that exists but does not start reports whether the
@@ -783,6 +794,18 @@ start a download loop; Settings then shows the copy as ready, or the download er
 the download failed, and the next start checks it again. `bun run test:provider-runtime-repair`
 (`test:provider-update-busy` also runs it) checks the repair, the folder that stays, the restart and
 the limit.
+
+A start reads the hashes only when the file fingerprint in `.<version>.verified.json` changed, so
+damage that keeps the fingerprint, or that occurs after the start, passes it. When OpenBot's own copy
+fails `--version` or the initialize step (not a timeout), `noteManagedStartFailure` records it, and the next
+`repairDamagedCopies` compares the files with their hashes, one time for each failure. When they
+differ, it deletes the fingerprint record and downloads the copy again, with the same limits as for a missing file.
+This also applies while an older installed CLI runs in its place. It does not apply when the user chose the
+installed CLI, or when the installed CLI is not older. An intact copy that fails to start is not
+downloaded. The pinned Codex has no hash for each file, so a failed `--version` shows its damage. When no
+release that can replace the copy is known, OpenBot looks for one first and keeps the repair attempt for
+the next event. When the repair download fails, Retry in Settings installs the copy again.
+`bun run test:provider-runtime-damaged` checks these cases.
 
 Installed runtimes live in one store per computer, `appData/OpenBot/provider-runtimes`, which is the
 path the packaged app always used: its `userData` is `appData/OpenBot`. Development profiles differ
@@ -1217,8 +1240,8 @@ same, and the text stays `error.provider.opencodeAuthRequired`.
 OpenCode 2.2.5 sends a 401 and a 403 as the same `-32000`, but it keeps the provider's status in the
 newest `session_message` row of the failed turn (`{"error":{"type":"provider.auth","status":403,…}}`).
 OpenCode Go answers a bad key with 401, and refuses a valid key with 403, for example when the Go
-plan is not active or the network is blocked. The client's `providerRefusalStatus` option reads that
-row read-only (`readOpenCodeRefusalStatus` in `opencode-usage.ts`), and with a saved key a 403 shows
+plan is not active or the network is blocked. The client's `providerRefusal` option reads that
+row read-only (`readOpenCodeRefusal` in `opencode-usage.ts`), and with a saved key a 403 shows
 `error.provider.opencodeGoRequestRefused`, which does not ask for a new key (#12281). No row, another
 status, or a database that cannot be read keeps `error.provider.opencodeKeyRefused`.
 
@@ -1230,6 +1253,13 @@ flavor shows `error.provider.opencodeProviderRefused`: the provider refused the 
 a proxy or a blocked country can be the cause. A key in an environment variable or a config file is
 not found, so the text stays `error.provider.opencodeAuthRequired`. An `opencode-go/` model keeps
 that text too, because it names the fix in OpenBot's settings for an expired Go key.
+
+For a custom provider with a saved key or secret header, OpenBot also shows the provider's message from
+that row (`error.provider.customEndpointRefusalReason`, #9172), for example a rate limit or a blocked
+region. The message goes through the client's redaction, onto one line, and is cut so that the whole
+text stays under the 300 characters of the chat in every language. No message, a web page, raw JSON,
+or a message that `@openbot/user-errors` replaces with its own text keeps
+`error.provider.customEndpointAccessRefused`.
 
 A `credential` row for `opencode-go` wins over OpenBot's saved key, and OpenBot cannot override it
 (OpenCode issue anomalyco/opencode#58394). With a saved key, the client's `savedKeyShadowed` option

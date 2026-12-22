@@ -152,6 +152,7 @@ export function ConversationComposer() {
     startVoiceRecording,
     stopVoiceRecording,
     cancelVoiceRecording,
+    voiceDownloading,
     submitComposer,
     steerComposer,
     composerAnswersPrompt,
@@ -456,7 +457,7 @@ export function ConversationComposer() {
     !steerRefused() &&
     !editingDeliveryId() &&
     composerHasContent() &&
-    sharedVoicePhase() === "idle" &&
+    (sharedVoicePhase() === "idle" || voiceDownloading()) &&
     agentReady() &&
     !attachmentBusy() &&
     !uploadFailed() &&
@@ -636,8 +637,8 @@ export function ConversationComposer() {
         submitting() ||
         !agentReady() ||
         Boolean(providerUpdateRequired()) ||
-        threadVoiceBusy() ||
-        voicePhase() === "preparing" ||
+        (threadVoiceBusy() && !voiceDownloading()) ||
+        (voicePhase() === "preparing" && !voiceDownloading()) ||
         voicePhase() === "requesting" ||
         voicePhase() === "transcribing"
       }

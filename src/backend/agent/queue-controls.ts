@@ -51,7 +51,7 @@ export interface QueueControlsHooks {
   chatGuidance: ChatGuidance;
   routineRunsTurn(agent: AgentSummary, threadId: string | null, turnId: string): boolean;
   runningSession(agent: AgentSummary, threadId: string | null): string | undefined;
-  asksUserInTurn(agentId: string, threadId: string, turnId: string): boolean;
+  asksUserInTurn(agentId: string, threadId: string, turnId: string, messageId: string): boolean;
 }
 
 export interface QueueControlsOptions {
@@ -325,7 +325,10 @@ export class QueueControls {
     const pastedTexts = yield* readPastedTexts([context]);
     const userSteer =
       context.delivery.sender.kind === "user" &&
-      !(publicThreadId !== null && this.#hooks.asksUserInTurn(agent.id, publicThreadId, turnId));
+      !(
+        publicThreadId !== null &&
+        this.#hooks.asksUserInTurn(agent.id, publicThreadId, turnId, context.delivery.messageId)
+      );
     yield* client
       .request(
         "turn/steer",

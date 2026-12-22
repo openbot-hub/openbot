@@ -3,10 +3,12 @@ import { isFreeOpencodeModel } from "@openbot/contracts/ipc";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { CauseCode } from "@openbot/telemetry";
+import { userErrorMessage } from "@openbot/user-errors";
 import {
   type AcpConnectionFailure,
   type AcpCustomEndpoint,
   type AcpFlavor,
+  type AcpProviderRefusal,
   type AcpRetryCause,
   shownFailureDetail,
 } from "./acp-flavor";
@@ -184,11 +186,32 @@ function isOpenCodeServerLost(error: unknown): boolean {
   );
 }
 
+const SIGN_IN_REQUIRED =
+  /\b(?:authentication|authorization|(?<!\bno )api[ _-]?key)(?: is)? required\b|\brequires an api[ _-]?key\b|\bmissing (?:api[ _-]?key|authentication|authorization)\b|\bno api[ _-]?key (?:found|passed|provided|supplied)\b|\bunauth(?:ori[sz]ed|enticated)\b/iu;
+
 function isKeylessEndpointRefusal(error: unknown, endpoint: AcpCustomEndpoint | null): boolean {
   if (!endpoint || endpoint.hasCredentials) return false;
   if (!(error instanceof RequestError) || error.code !== -32603 || !isRecord(error.data)) return false;
   const { errorName, status } = error.data;
-  return errorName === "provider.auth" || (errorName === "provider.quota" && status === 402);
+  if (errorName === "provider.auth") return true;
+  return errorName === "provider.quota" && status === 402 && SIGN_IN_REQUIRED.test(error.message);
+}
+
+const ENDPOINT_REFUSAL_ROOM = 125;
+
+const OPENCODE_STATUS_PREFIX = /^Provider request failed with HTTP \d{3}: /u;
+
+const NO_REFUSAL_REASON = /^(?:$|<|[{[]|Provider request failed with HTTP \d{3}\b)/u;
+
+function endpointRefusal(provider: string, savedReason: string): string {
+  const withoutReason = sourceText("error.provider.customEndpointAccessRefused", { provider });
+  const reason = savedReason.replace(/\s+/gu, " ").trim().replace(OPENCODE_STATUS_PREFIX, "");
+  if (NO_REFUSAL_REASON.test(reason)) return withoutReason;
+  const withReason = sourceText("error.provider.customEndpointRefusalReason", {
+    provider,
+    detail: shownFailureDetail(reason, ENDPOINT_REFUSAL_ROOM - provider.length),
+  });
+  return userErrorMessage(withReason, withoutReason) === withReason ? withReason : withoutReason;
 }
 
 function openCodeAuthRequired(
@@ -197,22 +220,20 @@ function openCodeAuthRequired(
   endpoint: AcpCustomEndpoint | null,
   savedKey: boolean,
   providerKeyStored: (provider: string) => boolean,
-  refusalStatus: () => number | null,
+  refusal: () => AcpProviderRefusal | null,
   savedKeyShadowed: () => boolean,
+  redact: (text: string) => string,
 ): string | null {
   if (!(error instanceof RequestError)) return null;
   if (error.code !== -32000 && !isKeylessEndpointRefusal(error, endpoint)) return null;
   if (endpoint)
-    return sourceText(
-      endpoint.hasCredentials
-        ? "error.provider.customEndpointAccessRefused"
-        : "error.provider.customEndpointKeyMissing",
-      { provider: endpoint.name },
-    );
+    return endpoint.hasCredentials
+      ? endpointRefusal(endpoint.name, redact(refusal()?.reason ?? ""))
+      : sourceText("error.provider.customEndpointKeyMissing", { provider: endpoint.name });
   if (model?.toLowerCase().startsWith("opencode/") && isFreeOpencodeModel(model, model))
     return sourceText("error.provider.opencodeFreeModelRefused");
   if (savedKey) {
-    if (refusalStatus() === 403) return sourceText("error.provider.opencodeGoRequestRefused");
+    if (refusal()?.status === 403) return sourceText("error.provider.opencodeGoRequestRefused");
     return sourceText(
       savedKeyShadowed() ? "error.provider.opencodeOwnGoKeyRefused" : "error.provider.opencodeKeyRefused",
     );
@@ -221,7 +242,7 @@ function openCodeAuthRequired(
   if (!provider) return sourceText("error.provider.opencodeAuthRequiredUnknown");
   if (provider.toLowerCase() === "opencode-go" || !providerKeyStored(provider))
     return sourceText("error.provider.opencodeAuthRequired", { provider });
-  if (refusalStatus() === 401) return sourceText("error.provider.opencodeProviderKeyRefused", { provider });
+  if (refusal()?.status === 401) return sourceText("error.provider.opencodeProviderKeyRefused", { provider });
   return sourceText("error.provider.opencodeProviderRefused", { provider });
 }
 
@@ -337,7 +358,7 @@ function openCodeRequestFailure(
       : errorName === "provider.no-route"
         ? "error.provider.opencodeModelUnavailable"
         : undefined);
-  if (!key) return detail;
+  if (!key) return errorName === "provider.quota" ? redact(reason) : detail;
   return sourceText(key, { detail: shownFailureDetail(redact(reason)) });
 }
 
@@ -397,7 +418,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
     savedKey,
     providerKeyStored,
     _label,
-    refusalStatus,
+    refusal,
     savedKeyShadowed,
   ) => {
     const authRequired = openCodeAuthRequired(
@@ -406,8 +427,9 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
       endpoint,
       savedKey,
       providerKeyStored,
-      refusalStatus,
+      refusal,
       savedKeyShadowed,
+      redact,
     );
     if (authRequired) return authRequired;
     if (/invalid api key|api key not valid|unauthori[sz]ed|token refresh failed|authentication failed/i.test(detail))
@@ -429,6 +451,8 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   },
   failureCause: (error, _answer, endpoint) => openCodeFailureCause(error, endpoint),
   serverLost: isOpenCodeServerLost,
+  startUnreachable: (error) =>
+    isOpenCodeServerLost(error) ? sourceText("error.provider.opencodeLocalServiceBlocked") : null,
   emptyAnswerFailure: ({ reasoned }) =>
     sourceText(reasoned ? "error.provider.opencodeReasoningWithoutAnswer" : "error.provider.opencodeNoAnswer"),
   textToolCallFailure: (answer) =>

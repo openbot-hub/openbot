@@ -47,11 +47,12 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import type { SavedApiKey } from "../agent-api-keys";
 import type { BrowserToolArguments } from "../browser-tools";
+import { isWebProtocol, websiteUrl } from "../password-vault";
 import { type DynamicToolResult, getArray, getRecord, getString, isRecord } from "../protocol";
 
-const MCP_ELICITATION_ALLOW_ONCE = "Allow once";
-const MCP_ELICITATION_ALLOW_ALWAYS = "Always allow";
-const MCP_ELICITATION_DECLINE = "Don't allow";
+const MCP_ELICITATION_ALLOW_ONCE = sourceText("status.agent.mcpConsentAllowOnce");
+const MCP_ELICITATION_ALLOW_ALWAYS = sourceText("status.agent.mcpConsentAllowAlways");
+const MCP_ELICITATION_DECLINE = sourceText("status.agent.mcpConsentDecline");
 const MCP_SIGN_IN_PAGE_DONE = sourceText("status.provider.confirmContinue");
 const MCP_SIGN_IN_PAGE_DECLINE = sourceText("status.agent.mcpSignInPageDecline");
 const SECRET_FIELD_PATTERN = /api[_-]?key|secret|token|password|passphrase|credential/i;
@@ -186,11 +187,19 @@ function elicitationConsentQuestion(params: unknown, serverName: string | null):
     question: message.slice(0, INPUT_LIMITS.promptQuestion),
     isSecret: false,
     options: [
-      { label: MCP_ELICITATION_ALLOW_ONCE, description: `Allow this ${subject} request.` },
+      {
+        label: MCP_ELICITATION_ALLOW_ONCE,
+        description: sourceText("status.agent.mcpConsentAllowOnceDetail", { name: subject }),
+      },
       ...(persistence.includes("always")
-        ? [{ label: MCP_ELICITATION_ALLOW_ALWAYS, description: `Remember this access for future ${subject} requests.` }]
+        ? [
+            {
+              label: MCP_ELICITATION_ALLOW_ALWAYS,
+              description: sourceText("status.agent.mcpConsentAllowAlwaysDetail", { name: subject }),
+            },
+          ]
         : []),
-      { label: MCP_ELICITATION_DECLINE, description: "Keep access blocked." },
+      { label: MCP_ELICITATION_DECLINE, description: sourceText("status.agent.mcpConsentDeclineDetail") },
     ],
   };
 }
@@ -443,6 +452,23 @@ export function promptQuestionsProblem(questions: AgentPromptQuestion[]): string
   return null;
 }
 
+const PROMPT_OPTION_FIELDS = new Set(["label", "description"]);
+
+export function promptOptionsProblem(params: unknown): string | null {
+  for (const [index, question] of getArray(params, "questions").entries()) {
+    if (!isRecord(question) || !Array.isArray(question.options)) continue;
+    for (const [position, option] of question.options.entries()) {
+      const at = `questions[${index}].options[${position}]`;
+      if (!isRecord(option)) return `${at} must be an object such as {"label": "Use the cloud"}.`;
+      const hidden = Object.keys(option).find((field) => !PROMPT_OPTION_FIELDS.has(field));
+      if (hidden)
+        return `${at} has the field ${hidden}, which the user does not see. Put the choice text in label and extra detail in description.`;
+      if (typeof option.label !== "string") return `${at}.label must be the choice text that the user sees.`;
+    }
+  }
+  return null;
+}
+
 export function validPromptQuestions(questions: AgentPromptQuestion[]): boolean {
   return promptQuestionsProblem(questions) === null;
 }
@@ -504,6 +530,9 @@ const DETACHED_PROMPT_NOTE =
 
 export const OWNER_DECISION_PROMPT_NOTE =
   "A member who cannot choose this card's owner-only action wrote a new message, so the card left this turn. It stays open in the chat until the server owner or an admin answers it or writes a new message, or OpenBot restarts, and an answer arrives as a later message, which quotes the question. If it closes with no answer, OpenBot tells you. Do not ask it again while it is open, and do not ask the member to choose its owner-only action. Follow the new message now.";
+
+export const VAULT_FORM_OPEN_NOTE =
+  "The user has not saved the form yet. It stays open in the chat, also after a new message from the user, until the user saves or skips it, you show a new card or question in this chat, or OpenBot restarts. A save arrives as a later message from the user, which quotes the form title. Do not call request_vault_item for it again while it is open. Follow the user's new message if there is one. Otherwise end your turn unless other work does not need the form.";
 
 export const SPOKEN_TURN_PROMPT_NOTE =
   "The user spoke in a voice call, so the card left this turn. It stays open in the chat until the user answers it, writes a new message, you show a new card or question in this chat, or OpenBot restarts, and an answer arrives as a later message, which quotes the question. If it closes with no answer, OpenBot tells you. Do not ask it again while it is open. Follow the spoken message now.";
@@ -944,6 +973,20 @@ export function healthPromptResult(
 
 type VaultRequestArguments = BrowserToolArguments<"request_vault_item">;
 
+export const VAULT_WEBSITE_INVALID =
+  "website must be an HTTP or HTTPS website, such as example.com or http://192.168.1.1.";
+
+const VAULT_REQUEST_WEBSITE_REFUSED = `${VAULT_WEBSITE_INVALID} The Vault keeps only website logins. Tell the user that OpenBot cannot keep this login in the Vault.`;
+
+const VAULT_REQUEST_WEBSITE_CREDENTIALS =
+  "website must not hold a user name or password. Give the website without them, and the user name as username.";
+
+function vaultWebsiteProblem(value: string): string | null {
+  const url = websiteUrl(value);
+  if (!url || !isWebProtocol(url) || !url.hostname) return VAULT_REQUEST_WEBSITE_REFUSED;
+  return url.username || url.password ? VAULT_REQUEST_WEBSITE_CREDENTIALS : null;
+}
+
 const VAULT_REQUEST_PREFILL: Record<VaultRequestArguments["kind"], readonly string[]> = {
   login: ["website", "username"],
   card: ["label", "nameOnCard", "expMonth", "expYear"],
@@ -988,6 +1031,8 @@ export function vaultRequestFormSpec(args: VaultRequestArguments): UiBlockSpec |
     ([key, value]) => value !== undefined && key !== "kind" && key !== "title" && !allowed.includes(key),
   );
   if (misplaced) return `${misplaced[0]} is not a field of a ${args.kind}. You can fill in: ${allowed.join(", ")}.`;
+  const websiteProblem = args.website?.trim() ? vaultWebsiteProblem(args.website) : null;
+  if (websiteProblem) return websiteProblem;
   if ((args.expMonth === undefined) !== (args.expYear === undefined)) return "Give expMonth and expYear together.";
   const fields = UI_VAULT_REQUEST_FIELDS[args.kind].map((id): UiFormField => {
     const value = vaultRequestValue(args, id);

@@ -60,6 +60,11 @@ export interface AcpCustomEndpoint {
   readonly contextWindow?: number;
 }
 
+export interface AcpProviderRefusal {
+  readonly status: number | null;
+  readonly reason: string | null;
+}
+
 export interface AcpMcpServerFailure {
   readonly sessionId: string;
   readonly name: string;
@@ -95,7 +100,7 @@ export interface AcpFlavor {
     savedKey: boolean,
     providerKeyStored: (provider: string) => boolean,
     label: string,
-    refusalStatus: () => number | null,
+    refusal: () => AcpProviderRefusal | null,
     savedKeyShadowed: () => boolean,
     answer: string,
   ): string;
@@ -216,6 +221,7 @@ export interface AcpFlavor {
   enableMcpServers?(cwd: string, names: readonly string[]): void;
   trustFolder?(cwd: string): void;
   mcpToolCallLimitMs?: number;
+  ignoresMcpProgress?: true;
   mcpToolsFixedAtStart?: true;
   catalogAsMcpTools?: true;
   toolCallRunsHiddenMcpTools?: true;
@@ -474,7 +480,7 @@ const hermesFlavorTurnFailure: NonNullable<AcpFlavor["turnFailure"]> = (
   _savedKey,
   _providerKeyStored,
   _label,
-  _refusalStatus,
+  _refusal,
   _savedKeyShadowed,
   answer,
 ) => hermesTurnFailure(error, detail, redact, answer);
@@ -741,7 +747,7 @@ function customSessionStillActive(error: unknown): boolean {
 }
 
 function customSessionBusy(error: unknown): boolean {
-  return sessionRefused(error, "session_busy");
+  return sessionRefused(error, "session_busy") || hermesSessionBusy(error);
 }
 
 function customEmptyAnswerFailure({ answered }: { answered: boolean }, label: string): string | null {
@@ -832,7 +838,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
       _savedKey,
       _providerKeyStored,
       label,
-      _refusalStatus,
+      _refusal,
       _savedKeyShadowed,
       answer,
     ) => customRefusal(error, hermesTurnFailure(error, detail, redact, answer), label),
@@ -868,9 +874,7 @@ export function customAgentFlavor(command: string): AcpFlavor {
 
 const FAILURE_DETAIL_LIMIT = 200;
 
-export function shownFailureDetail(text: string): string {
+export function shownFailureDetail(text: string, limit = FAILURE_DETAIL_LIMIT): string {
   const characters = Array.from(text);
-  return characters.length > FAILURE_DETAIL_LIMIT
-    ? `${characters.slice(0, FAILURE_DETAIL_LIMIT - 1).join("")}…`
-    : characters.join("");
+  return characters.length > limit ? `${characters.slice(0, limit - 1).join("")}…` : characters.join("");
 }

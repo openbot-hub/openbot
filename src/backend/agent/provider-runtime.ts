@@ -60,8 +60,12 @@ import {
   chooseInstalledFirst,
   cliPathEnvironment,
   cliSpawnTarget,
+  forgetLoginPath,
   forgetWindowsLookups,
   isVersion,
+  loginShellUnread,
+  noteManagedStartFailure,
+  recoverLoginPath,
 } from "./../cli";
 import { readCursorUsage } from "./../cursor-usage";
 import { CUSTOM_AGENT_MODELS_LISTED } from "./../custom-acp-agents-client";
@@ -246,6 +250,10 @@ const STABLE_RUN_MS = 2 * 60_000;
 
 function sameMajorVersion(copy: string, installed: string): boolean {
   return isVersion(copy) && isVersion(installed) && copy.split(".")[0] === installed.split(".")[0];
+}
+
+function cliNotFound(provider: AgentProvider, error: unknown): boolean {
+  return provider !== "acp" && error instanceof CodexCliError && (error.code === "missing" || error.code === "invalid");
 }
 
 function userMustFixStart(reason: string | null | undefined): reason is string {
@@ -492,6 +500,8 @@ export class ProviderRuntime implements ProviderPort {
   readonly #servedTurn = new WeakSet<AgentClient>();
   readonly #restartTimers = new Map<AgentProvider, NodeJS.Timeout>();
   readonly #exitRecovery = new Set<AgentProvider>();
+  readonly #notFoundWithoutShell = new Set<AgentProvider>();
+  #recoveringLoginPath = false;
   #disposals = 0;
   readonly #modelCatalog: ModelCatalog;
   readonly #off: Set<AgentProvider>;
@@ -1848,6 +1858,7 @@ export class ProviderRuntime implements ProviderPort {
       return this.status();
     if (this.#providerRefresh) return yield* Deferred.await(this.#providerRefresh);
     if (this.#status.phase === "starting" || this.#status.phase === "restarting") return this.status();
+    if (!options.automatic) forgetLoginPath();
     const completion = Deferred.makeUnsafe<AgentStatus, ProviderOperationFailed>();
     this.#providerRefresh = completion;
     const exit = yield* Effect.exit(this.#refreshProviders(options.automatic));
@@ -1861,9 +1872,11 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
   ) {
     if (this.#off.has(provider) || this.#clients.has(provider)) return this.status();
+    forgetLoginPath();
     this.#resetRestarts(provider);
     this.#startFailures.delete(provider);
     yield* this.#startProvider(provider, { preserveCheckErrors: true, refreshRuntimeInBackground: true });
+    this.#recoverLoginPath();
     return this.status();
   }).bind(this);
 
@@ -3403,6 +3416,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#signInCheck = null;
     this.#signInFiles.clear();
     this.#released.clear();
+    this.#notFoundWithoutShell.clear();
     const loginClient = this.#codexLogin.dispose();
     const stopCliLogins = this.#cliLogin.dispose();
     this.#providerConnectionCommands.clear();
@@ -3481,13 +3495,24 @@ export class ProviderRuntime implements ProviderPort {
     const providers = BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter(
       (provider) => !this.#off.has(provider) && !(automatic && this.#startPaused(provider)),
     );
-    const pendingStarts = () => providers.flatMap((provider) => this.#providerStarts.get(provider) ?? []);
+    yield* this.#connectTogether(providers);
+    return this.status();
+  }, Effect.uninterruptible);
+
+  readonly #connectTogether = Effect.fn("ProviderRuntime.connectTogether")(function* (
+    this: ProviderRuntime,
+    candidates: AgentProvider[],
+    stillNeeded: (provider: AgentProvider) => boolean = () => true,
+  ) {
+    const pendingStarts = () => candidates.flatMap((provider) => this.#providerStarts.get(provider) ?? []);
     for (let pending = pendingStarts(); pending.length > 0; pending = pendingStarts()) {
       yield* Effect.forEach(pending, (start) => Deferred.await(start).pipe(Effect.ignore), {
         concurrency: "unbounded",
         discard: true,
       });
     }
+    const providers = candidates.filter(stillNeeded);
+    if (providers.length === 0) return;
     const starting = providers.filter((provider) => !this.#clients.has(provider));
     for (const provider of starting) this.#resetRestarts(provider);
     const completion = Deferred.makeUnsafe<void, ProviderOperationFailed>();
@@ -3499,7 +3524,6 @@ export class ProviderRuntime implements ProviderPort {
     for (const provider of starting)
       if (this.#providerStarts.get(provider) === completion) this.#providerStarts.delete(provider);
     yield* exit;
-    return this.status();
   }, Effect.uninterruptible);
 
   readonly #refreshAccount = Effect.fn("ProviderRuntime.refreshAccount")(function* (
@@ -4247,6 +4271,8 @@ export class ProviderRuntime implements ProviderPort {
                 timeout: isProviderTimeout(error),
                 message: shortenDiagnostic(this.#redactMcp(error instanceof Error ? error.message : String(error))),
               });
+              if (stage === "initialize" && cli?.source === "managed" && !isProviderTimeout(error))
+                noteManagedStartFailure(cli.executable);
               if (isProviderTimeout(error)) {
                 this.#recordProviderError(provider, error);
                 if (stage === "initialize") this.#countSlowStart(provider, startTimeoutMs);
@@ -4287,6 +4313,10 @@ export class ProviderRuntime implements ProviderPort {
                   message: failure.message === null ? null : this.#redactMcp(failure.message),
                 }),
               });
+              if (!disposed() && cliNotFound(provider, failed) && loginShellUnread()) {
+                this.#notFoundWithoutShell.add(provider);
+                this.#recoverLoginPath();
+              }
               if (!(failed instanceof CodexCliError || failed instanceof ProviderSignInError)) {
                 this.#emitProviderError(provider, "start_failed", failed);
                 if (
@@ -4701,6 +4731,7 @@ export class ProviderRuntime implements ProviderPort {
 
   #startStoppedMessage(provider: AgentProvider, reason?: string | null): string {
     if (this.#startWaitsForUser.has(provider) && userMustFixStart(reason)) return reason;
+    if (reason === sourceText("error.provider.opencodeLocalServiceBlocked")) return reason;
     return sourceText("error.provider.startPaused", { provider: providerLabel(provider) });
   }
 
@@ -4797,8 +4828,37 @@ export class ProviderRuntime implements ProviderPort {
     return this.#signInRechecks.has(provider);
   }
 
+  #recoverLoginPath(): void {
+    if (this.#recoveringLoginPath || this.#notFoundWithoutShell.size === 0) return;
+    this.#recoveringLoginPath = true;
+    Effect.runFork(
+      recoverLoginPath().pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.#recoveringLoginPath = false;
+          }),
+        ),
+        Effect.flatMap((recovered) => (recovered ? this.#startNotFoundProviders() : Effect.void)),
+        Effect.ignore,
+        Effect.forkIn(this.#scope),
+      ),
+    );
+  }
+
+  readonly #startNotFoundProviders = Effect.fn("ProviderRuntime.startNotFoundProviders")(function* (
+    this: ProviderRuntime,
+  ) {
+    const notFound = [...this.#notFoundWithoutShell];
+    this.#notFoundWithoutShell.clear();
+    yield* this.#connectTogether(notFound, (provider) => {
+      const state = this.#status.providers?.find((row) => row.id === provider)?.state;
+      return !this.#hooks.isStopping() && !this.#off.has(provider) && (state === "error" || state === "not-installed");
+    });
+  }, Effect.uninterruptible);
+
   recheckAfterWake(): void {
     if (this.#hooks.isStopping()) return;
+    this.#recoverLoginPath();
     for (const driver of BUILT_IN_PROVIDER_DRIVERS) {
       const provider = driver.id;
       this.#retryUsageAfterRecovery(provider);

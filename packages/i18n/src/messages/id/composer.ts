@@ -72,6 +72,7 @@ export const messages = {
   "composer.token.unavailableMcp": "Server MCP {name} tidak tersedia",
   "composer.voice.stop": "Hentikan rekaman suara",
   "composer.voice.cancel": "Batalkan rekaman suara",
+  "composer.voice.cancelStart": "Batalkan input suara",
   "composer.voice.preparing": "Mengunduh model suara",
   "composer.voice.starting": "Memulai rekaman suara",
   "composer.voice.requesting": "Meminta akses mikrofon",

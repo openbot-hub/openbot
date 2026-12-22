@@ -171,7 +171,7 @@ try {
     const result = reportFor("task-turn-1");
     assert.equal(reported, true, "The first task turn reports.");
     assert.equal(result.shown, "FIRST ANSWER: the build passed.", "The main chat shows the first answer.");
-    const stillRunning = tasks.taskReport(started.taskId)?.stillRunning.map((entry) => entry.taskId);
+    const stillRunning = tasks.taskReport(started.taskId, "")?.stillRunning.map((entry) => entry.taskId);
     assert.deepEqual(stillRunning, [started.taskId], "The report says that the task still has the follow-up.");
     return { ...result, stillRunning };
   });
@@ -200,7 +200,7 @@ try {
       ["FIRST ANSWER: the build passed.", "SECOND ANSWER: the release notes are ready."],
       "The main chat shows both answers in order.",
     );
-    const stillRunning = tasks.taskReport(started.taskId)?.stillRunning.map((entry) => entry.taskId);
+    const stillRunning = tasks.taskReport(started.taskId, "")?.stillRunning.map((entry) => entry.taskId);
     assert.deepEqual(stillRunning, [], "The last report does not list the finished task.");
     return { ...result, stillRunning };
   });
