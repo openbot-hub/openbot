@@ -1334,10 +1334,13 @@ export class TeamApiServer {
 
   #endRevokedClientReconnects(): void {
     for (const [sessionId, token] of this.#clientReconnects) {
+      const signedIn = this.#options.store.authenticate(token) !== null;
+      const dropped = !signedIn && this.#options.store.remoteSessionAlive(sessionId);
+      const waits = (hub: TeamApiClientSessionHub) => signedIn || (dropped && hub === this.#options.clientBrowser);
       const waiting = this.#clientHubs().filter((hub) => hub.shares(sessionId));
-      if (waiting.length && this.#options.store.authenticate(token)) continue;
+      for (const hub of waiting) if (!waits(hub)) hub.sessionEnded(sessionId);
+      if (waiting.some(waits)) continue;
       this.#clientReconnects.delete(sessionId);
-      for (const hub of waiting) hub.sessionEnded(sessionId);
     }
   }
 
@@ -3301,10 +3304,13 @@ export class TeamApiServer {
         this.#options.liveActivityPush?.disconnected(sessionId);
         this.#options.pushNotifications?.disconnected(sessionId);
         this.#options.browser.releaseUserControlHeldBy({ kind: "session", sessionId });
-        if (this.#options.store.authenticate(connection.token)) {
-          this.#clientReconnects.set(sessionId, connection.token);
-          for (const hub of this.#clientHubs()) hub.connectionLost(sessionId);
-        } else for (const hub of this.#clientHubs()) hub.sessionEnded(sessionId);
+        const signedIn = this.#options.store.authenticate(connection.token) !== null;
+        const dropped = !signedIn && this.#options.store.remoteSessionAlive(sessionId);
+        if (signedIn || dropped) this.#clientReconnects.set(sessionId, connection.token);
+        for (const hub of this.#clientHubs()) {
+          if (signedIn || (dropped && hub === this.#options.clientBrowser)) hub.connectionLost(sessionId);
+          else hub.sessionEnded(sessionId);
+        }
         const liveVoice = this.#options.liveVoice;
         if (liveVoice)
           for (const voice of this.#liveVoiceSessions.ofTeamSession(sessionId)) {
