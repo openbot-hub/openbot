@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "723cfb8f3f05014b612a2f4f2f132277c17c9b4043a115a06ebadc9daf93e95a",
+  catalogSha256: "92d4cd3ad1bc85a4c22293bfd0e825f35e1f7582afef5c6994516e8dd6dd383d",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -741,12 +741,6 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       detailSha256: "703fb926aec018a3ca52da6d3f60768ffb3d3da457e0bfee71926dce1031c1ec",
     },
     {
-      slug: "excalidraw",
-      version: "1.0.0",
-      featured: false,
-      detailSha256: "889c76436e79a7271e744382d360881f68c9d6bcc3fe6a5c63bff675026eb3b5",
-    },
-    {
       slug: "extend",
       version: "1.0.0",
       featured: false,
@@ -889,12 +883,6 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "91e0e08b776ade344b4128d798cc95ffb513deca4768aa1bb6a93876984f4a2f",
-    },
-    {
-      slug: "heyreach",
-      version: "1.0.0",
-      featured: false,
-      detailSha256: "affb224fa6519d44327bc724015d2f449c7a386dcfd73a3a12241123204591da",
     },
     {
       slug: "highlevel",
@@ -6071,38 +6059,6 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     termsUrl: "https://exa.ai/assets/Exa_Labs_Terms_of_Service.pdf",
     skills: [],
   },
-  excalidraw: {
-    slug: "excalidraw",
-    name: "Excalidraw",
-    tagline: "Hand-drawn diagrams",
-    description:
-      "Excalidraw lets agents draw hand-drawn style diagrams in the chat and export them to excalidraw.com as a shareable link. It needs no account and no key.",
-    category: "design",
-    creatorName: "Excalidraw",
-    iconUrl: "https://excalidraw.com/apple-touch-icon.png",
-    version: "1.0.0",
-    prompts: [
-      {
-        id: "prompt-architecture",
-        text: "Draw a diagram of a web app with a load balancer, two API servers, and a database.",
-      },
-      { id: "prompt-flow", text: "Sketch the sign-up flow from landing page to first login." },
-      { id: "prompt-export", text: "Export this diagram to Excalidraw and give me the link." },
-    ],
-    apps: [
-      {
-        id: "app-excalidraw-mcp",
-        name: "Excalidraw",
-        description: "Diagram drawing and export, over the Excalidraw MCP server with no sign-in.",
-        iconUrl: "https://excalidraw.com/apple-touch-icon.png",
-        server: { name: "excalidraw", transport: "http", url: "https://mcp.excalidraw.com/mcp" },
-      },
-    ],
-    websiteUrl: "https://excalidraw.com",
-    privacyPolicyUrl: "https://plus.excalidraw.com/privacy-policy",
-    termsUrl: "https://plus.excalidraw.com/terms-of-service",
-    skills: [],
-  },
   extend: {
     slug: "extend",
     name: "Extend",
@@ -6979,45 +6935,6 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://hex.tech",
     privacyPolicyUrl: "https://learn.hex.tech/docs/legal/privacy",
     termsUrl: "https://learn.hex.tech/docs/legal/terms-and-conditions",
-    skills: [],
-  },
-  heyreach: {
-    slug: "heyreach",
-    name: "HeyReach",
-    tagline: "LinkedIn outreach campaigns",
-    description:
-      "HeyReach lets agents read LinkedIn outreach campaigns, lead lists, and conversations in the signed-in HeyReach workspace. Each user signs in to their own HeyReach account through the browser.",
-    category: "automation",
-    creatorName: "HeyReach",
-    iconUrl:
-      "https://cdn.prod.website-files.com/6a295ff72cf042cd2bb5d03a/6a2961149bef90a92f912aea_HQ-Favicon-1000x1000.png",
-    version: "1.0.0",
-    prompts: [
-      { id: "prompt-campaign-stats", text: "How are my active campaigns doing on acceptance and reply rates?" },
-      { id: "prompt-replies", text: "List the leads who replied this week and what they said." },
-      {
-        id: "prompt-draft-message",
-        text: "Draft a short LinkedIn follow-up for a lead who accepted but did not reply.",
-      },
-    ],
-    apps: [
-      {
-        id: "app-heyreach-mcp",
-        name: "HeyReach",
-        description: "Campaign, lead list, and conversation access, over HeyReach's MCP server with browser sign-in.",
-        iconUrl:
-          "https://cdn.prod.website-files.com/6a295ff72cf042cd2bb5d03a/6a2961149bef90a92f912aea_HQ-Favicon-1000x1000.png",
-        server: {
-          name: "heyreach",
-          transport: "http",
-          url: "https://mcp.heyreach.io/mcp",
-          auth: [{ id: "heyreach-oauth", kind: "link", label: "Sign in" }],
-        },
-      },
-    ],
-    websiteUrl: "https://www.heyreach.io",
-    privacyPolicyUrl: "https://www.heyreach.io/privacy-policy",
-    termsUrl: "https://www.heyreach.io/terms-of-service",
     skills: [],
   },
   highlevel: {

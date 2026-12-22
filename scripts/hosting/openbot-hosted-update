@@ -13,6 +13,8 @@ REQUESTS=/run/openbot
 STATE=/run/openbot-update.state
 UNIT_DIRECTORY=/etc/systemd/system
 MEMORY_GUARD_CONFIG=/etc/systemd/oomd.conf.d/50-openbot.conf
+TMP_MOUNT_UNIT=/usr/lib/systemd/system/tmp.mount
+TMP_MOUNT_FROM_FSTAB=/run/systemd/generator/tmp.mount
 REQUEST_UNITS=(openbot-update-request.path openbot-update-request.service)
 UNITS=(openbot.service openbot-update.service openbot-update.timer openbot-update-apply.service "${REQUEST_UNITS[@]}")
 BOAT_USER=user
@@ -210,6 +212,7 @@ check() {
     systemctl start --no-block openbot.service
   fi
   install_memory_guard "$INSTALL/app/resources/hosting" || echo "The memory guard is not installed." >&2
+  keep_tmp_on_disk || echo "The next boot still puts /tmp in the memory." >&2
   return "$staged"
 }
 
@@ -324,6 +327,13 @@ install_memory_guard() {
   systemctl reload dbus.service 2>/dev/null || true
   systemctl enable --quiet systemd-oomd.service
   systemctl restart systemd-oomd.service
+}
+
+keep_tmp_on_disk() {
+  if self_hosted || [ -d "$RESTORE" ] || [ ! -f "$TMP_MOUNT_UNIT" ]; then return 0; fi
+  if [ -e "$TMP_MOUNT_FROM_FSTAB" ] || [ -e "$UNIT_DIRECTORY/tmp.mount" ]; then return 0; fi
+  systemctl mask --quiet tmp.mount || return 1
+  echo "The next boot puts /tmp on the disk."
 }
 
 install_pre_stop() {
