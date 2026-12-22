@@ -1759,7 +1759,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ];
         const supportedReasoningEfforts =
           discoveredReasoningEfforts.length > 0 ? discoveredReasoningEfforts : ["medium" as const];
-        const preferredEffort = CLAUDE_MEDIUM_EFFORT_MODELS.has(id.replace(/\[1m\]$/u, "")) ? "medium" : "high";
+        const preferredEffort = CLAUDE_MEDIUM_EFFORT_MODELS.has(claudeModelKey(id)) ? "medium" : "high";
         const defaultReasoningEffort = supportedReasoningEfforts.includes(preferredEffort)
           ? preferredEffort
           : (supportedReasoningEfforts[0] ?? "medium");
