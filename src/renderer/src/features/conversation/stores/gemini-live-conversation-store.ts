@@ -125,6 +125,7 @@ const ServerMessage = Schema.Struct({
   ),
   toolCall: Schema.optionalKey(Schema.Struct({ functionCalls: Schema.optionalKey(Schema.Array(FunctionCall)) })),
   serverContent: Schema.optionalKey(ServerContent),
+  voiceActivity: Schema.optionalKey(Schema.Struct({ type: Schema.optionalKey(Schema.String) })),
 });
 const decodeServerMessage = Schema.decodeUnknownOption(Schema.fromJsonString(ServerMessage));
 
@@ -279,6 +280,7 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
 
   function hold(callId: string, request: string): void {
     void sendSettled();
+    if (!userLine.trim()) flushLines();
     asking.add(callId);
     if (step !== "speaking") setStep("thinking");
     settling = { callId, request, calledAt: performance.now(), timer: undefined };
@@ -357,7 +359,7 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     }
     const heardText = content.inputTranscription?.text;
     if (heardText) {
-      if (assistantLine.trim()) flushLines();
+      if (!settling && assistantLine.trim()) flushLines();
       userLine += heardText;
       heardAt = performance.now();
       if (settling) settleTranscript(settling);
@@ -372,8 +374,7 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
       }
     }
     if (content.turnComplete === true) {
-      void sendSettled();
-      flushLines();
+      if (!settling) flushLines();
       silenced = false;
       turnDone = true;
       if (playing.size === 0 && step === "speaking") setStep(settledStep());
@@ -395,6 +396,7 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     }
     const update = message.sessionResumptionUpdate;
     if (update?.newHandle && update.resumable !== false) resumeHandle = update.newHandle;
+    if (message.voiceActivity?.type === "ACTIVITY_START") void sendSettled();
     if (message.toolCall?.functionCalls) onToolCall(message.toolCall.functionCalls);
     if (message.serverContent) onContent(message.serverContent);
   }

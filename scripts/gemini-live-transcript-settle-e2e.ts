@@ -297,28 +297,42 @@ check(
 );
 
 const turnComplete: Json = { serverContent: { turnComplete: true } };
-socket.receive(transcript("check the "));
-socket.receive(toolCall("call-5", "check the build"));
-socket.receive({ serverContent: { inputTranscription: { text: "build" }, turnComplete: true } });
+const speechStarts: Json = { voiceActivity: { type: "ACTIVITY_START", audioOffset: "1.520s" } };
+const speechEnds: Json = { voiceActivity: { type: "ACTIVITY_END", audioOffset: "5.640s" } };
+const filler: Json = { serverContent: { outputTranscription: { text: "Let me check." } } };
+socket.receive(speechStarts);
+socket.receive(transcript("check the build status"));
+socket.receive(toolCall("call-5", "check the build status and tell me in Thai"));
+socket.receive(turnComplete);
+socket.receive(filler);
+socket.receive(transcript(" and tell me in Thai"));
+socket.receive(speechEnds);
+check("the end of Gemini's turn does not cut the wait for the transcript", asks.length === 4, asks.slice(4));
+advance(700);
 check(
-  "the end of Gemini's turn sends the waiting request with the transcript that came before it",
-  asks.length === 5 && asks[4]?.callId === "call-5" && heardUser(asks[4]) === "check the build",
+  "words that arrive after Gemini's turn ends stay in one line of their own request",
+  asks.length === 5 &&
+    asks[4]?.callId === "call-5" &&
+    asks[4].heard.filter((line) => line.role === "user").length === 1 &&
+    heardUser(asks[4]) === "check the build status and tell me in Thai",
   asks.slice(4),
 );
 
-socket.receive(transcript("deploy it"));
 socket.receive(toolCall("call-6", "deploy it"));
 socket.receive(turnComplete);
-socket.receive(transcript("and then run the tests"));
+socket.receive(transcript("deploy it"));
+advance(200);
+socket.receive(speechStarts);
 check(
-  "words that the user says after Gemini's turn ends do not join the earlier request",
+  "new speech sends the waiting request at once",
   asks.length === 6 && asks[5]?.callId === "call-6" && heardUser(asks[5]) === "deploy it",
   asks.slice(5),
 );
+socket.receive(transcript("and then run the tests"));
 socket.receive(toolCall("call-7", "run the tests"));
 socket.receive({ serverContent: { interrupted: true, inputTranscription: { text: "no, stop" } } });
 check(
-  "new speech that interrupts Gemini sends the waiting request first",
+  "new speech stays out of the earlier request, and an interruption sends the waiting request first",
   asks.length === 7 && asks[6]?.callId === "call-7" && heardUser(asks[6]) === "and then run the tests",
   asks.slice(6),
 );
