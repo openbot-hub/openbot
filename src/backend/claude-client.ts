@@ -101,6 +101,7 @@ import {
   ProviderTurnActiveError,
   RequestTimeoutError,
   reportsMissingClaudeSession,
+  type UnfinishedBackgroundWork,
 } from "./agent-client";
 import { OPENBOT_BROWSER_NAMESPACE } from "./browser-tools";
 import { CHANNEL_TOOL_DEFINITIONS } from "./channel-tools";
@@ -735,6 +736,11 @@ function lostBackgroundTaskLine(task: ClaudeBackgroundTask): string {
   return `- Background task "${label}" (task ${task.id}).`;
 }
 
+function stoppedBackgroundTaskLine(task: ClaudeBackgroundTask): string {
+  const kind = task.type === "local_agent" ? "subagent" : task.type === "local_bash" ? "command" : "task";
+  return `Background ${kind} "${task.description || task.id}" was stopped before its result arrived, because the agent moved to another provider or account.`;
+}
+
 function lostBackgroundWorkNote(tasks: readonly ClaudeBackgroundTask[]): string {
   return [
     `<${LOST_BACKGROUND_WORK_TAG}>`,
@@ -1020,6 +1026,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #turnContext: TurnContext;
   readonly #threadResumes = new Map<string, Deferred.Deferred<void, ProviderClientOperationError>>();
   readonly #lostWork = new Map<string, { runtime: ThreadRuntime; work: LostBackgroundWork }>();
+  readonly #lostWorkWakes = new Set<string>();
   readonly #missingSessions = new Set<string>();
   readonly #sandboxlessThreads = new Set<string>();
   readonly #turnEndUsage = new Map<string, ClaudeTurnEndUsage>();
@@ -1241,8 +1248,25 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   holdsBackgroundWork(threadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
     return Effect.sync(() => {
       const thread = this.#threads.get(threadId);
+      if (this.#lostWorkWakes.has(threadId)) return true;
       return thread !== undefined && (thread.backgroundTasks > 0 || thread.awaitsResultTurn);
     });
+  }
+
+  unfinishedBackgroundWork(threadId: string): UnfinishedBackgroundWork[] {
+    const runtime = this.#threads.get(threadId);
+    if (!runtime) return [];
+    const tasks = [
+      ...runtime.backgroundRoster,
+      ...(runtime.endedTaskReports.length > 0 ? [] : runtime.unreportedTasks),
+    ].filter((task) => runtime.taskTurns.get(task.id) !== SUBAGENT_OWNED_TASK);
+    return [
+      ...runtime.endedTaskReports,
+      ...tasks.map((task) => {
+        const origin = runtime.taskTurns.get(task.id);
+        return { origin: isString(origin) ? origin : null, text: stoppedBackgroundTaskLine(task) };
+      }),
+    ];
   }
 
   readonly #reportFailedMcpServers = Effect.fnUntraced(function* (
@@ -1284,14 +1308,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.backgroundTasks = tasks.length;
     runtime.backgroundRoster = next;
     const finished = previousCount > 0 && !tasks.length;
-    if (finished || tasks.length > previousCount) this.#emitBackgroundWork(runtime);
-    if (runtime.activeTurn) return;
-    if (finished) {
+    if (!runtime.activeTurn && finished) {
       runtime.awaitsResultTurn = true;
       this.#threads.awaitOwnTurn(runtime);
-    } else if (!previousCount && tasks.length) {
+    } else if (!runtime.activeTurn && !previousCount && tasks.length) {
       this.#threads.holdForTurn(runtime);
     }
+    if (finished || tasks.length > previousCount) this.#emitBackgroundWork(runtime);
   }
 
   #emitBackgroundWork(runtime: ThreadRuntime, closed = false): void {
@@ -1334,9 +1357,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const lost = this.#lostWork.get(threadId);
     this.#lostWork.delete(threadId);
     if (!lost || !this.#running || !this.#threads.isReleased(threadId)) return;
+    this.#lostWorkWakes.add(threadId);
     yield* this.#threads
       .keepOpen(threadId, () => this.#openLostWorkTurn(threadId, lost.work))
-      .pipe(toProviderClientOperationError);
+      .pipe(Effect.ensuring(Effect.sync(() => this.#lostWorkWakes.delete(threadId))), toProviderClientOperationError);
   });
 
   readonly #openLostWorkTurn = Effect.fn("ClaudeAgentClient.openLostWorkTurn")(function* (
@@ -1377,6 +1401,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       this.#takenPrompts.delete(threadId);
       this.#turnEndUsage.delete(threadId);
     }
+    yield* this.#threads.opened(threadId);
     const runtime = this.#threads.get(threadId);
     if (!runtime) return;
     yield* this.#threads.close(runtime).pipe(toProviderClientOperationError);

@@ -55,6 +55,9 @@ export const messages = {
   "conversation.header.modelAfterThreads": "אחרי השרשורים הצדדיים",
   "conversation.header.modelAfterThreadsDetail":
     "{next} מתחיל כשהשרשורים הצדדיים מסתיימים. עד אז הודעות חדשות ממתינות.",
+  "conversation.header.modelAfterBackground": "אחרי העבודה ברקע",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} מתחיל כשהעבודה ברקע מסתיימת. עד אז {running} עונה להודעות חדשות.",
   "conversation.header.modelKeepRunning": "להשאיר את {running}",
   "conversation.sidePanel.label": "פאנל צד",
   "conversation.sidePanel.open": "פתיחת פאנל הצד",

@@ -2842,6 +2842,14 @@ export class MailboxStore {
     );
   }
 
+  queuedContinuationsOfTurn(agentId: string, turnId: string): DeliveryContext[] {
+    return this.#contexts(
+      this.#queuedFor(agentId).filter(
+        (delivery) => delivery.resumeAfterUsageLimit?.previousTurnIds.includes(turnId) === true,
+      ),
+    );
+  }
+
   startingDeliveryForAgent(agentId: string, taskId?: string | null): DeliveryContext | null {
     const delivery = this.#state.deliveries.find((candidate) => this.#startingIn(candidate, agentId, taskId));
     return delivery ? this.#context(delivery) : null;
@@ -4080,7 +4088,11 @@ export class MailboxStore {
     try {
       const patch: Partial<StoredDelivery> = { status: "queued", turnId: null, error: null };
       if (resumeAfterUsageLimit) patch.resumeAfterUsageLimit = resumeAfterUsageLimit;
-      yield* this.#updateDeliveryEffect(deliveryId, finished ? ["completed"] : ["starting", "running"], patch);
+      yield* this.#updateDeliveryEffect(
+        deliveryId,
+        finished ? ["completed", "queued"] : ["starting", "running"],
+        patch,
+      );
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }

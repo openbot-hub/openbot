@@ -55,6 +55,9 @@ export const messages = {
   "conversation.header.modelAfterThreads": "사이드 스레드 이후",
   "conversation.header.modelAfterThreadsDetail":
     "사이드 스레드가 끝나면 {next}이(가) 시작돼요. 그때까지 새 메시지는 기다려요.",
+  "conversation.header.modelAfterBackground": "백그라운드 작업 이후",
+  "conversation.header.modelAfterBackgroundDetail":
+    "백그라운드 작업이 끝나면 {next}이(가) 시작돼요. 그때까지 {running}이(가) 새 메시지에 답해요.",
   "conversation.header.modelKeepRunning": "{running} 유지",
   "conversation.sidePanel.label": "사이드 패널",
   "conversation.sidePanel.open": "사이드 패널 열기",

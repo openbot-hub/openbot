@@ -5343,6 +5343,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         queuedModel === listedOnQueuedAccount ? {} : pin,
       );
     }
+    const waitsForBackgroundWork =
+      queueable && previous && providerChanged ? yield* this.#plannedMoveWaits(previous.id) : false;
     if (
       queueable &&
       !providerBound &&
@@ -5350,7 +5352,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       nextChoice &&
       runtimeFields &&
       providerChanged &&
-      idleRefusal(previous)
+      (idleRefusal(previous) || waitsForBackgroundWork)
     ) {
       yield* this.#prepareQueuedProvider(nextChoice.provider, Boolean(input.provider || input.model));
       if (!runtimeOnly) yield* this.#applyFieldsNow(input, initiatingAgentId);
@@ -5457,9 +5459,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (providerChanged || previous?.model !== agent.model || previous?.reasoningEffort !== agent.reasoningEffort)
       this.#compaction.dropPreparedCompactions(agent.id);
     if (previous && providerChanged) {
-      for (const threadId of this.#handedOverThreads(previous))
-        this.#store.database.deactivateProviderSessions(threadId);
+      const ended = this.#handedOverThreads(previous).flatMap((id) => this.#threads.deactivateSessions(id));
       for (const [session, steps] of captures) yield* this.#threads.saveWorkSteps(session, steps);
+      yield* this.#continueStoppedWork(agent.id, ended);
+      yield* this.#threads.endSessions(ended);
     } else if (activeSession && (input.model || input.reasoningEffort)) {
       this.#store.database.updateProviderSessionConfig(
         activeSession.id,
@@ -5633,11 +5636,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     };
   }
 
-  #poolMoveWaits(agentId: string): Effect.Effect<boolean> {
+  #plannedMoveWaits(
+    agentId: string,
+    threadsOf = (agent: AgentSummary) => this.#threadsWithShownWork(agent),
+  ): Effect.Effect<boolean> {
     const agent = this.#store.get(agentId);
     if (!agent || !this.#usageLimits.mayDrain(agentId) || !this.#usageLimitReady(agentModelChoice(agent)))
       return Effect.succeed(false);
-    return this.#threads.runsBackgroundWorkIn(this.#handedOverThreads(agent));
+    return this.#threads.runsBackgroundWorkIn(threadsOf(agent));
+  }
+
+  #threadsWithShownWork(agent: AgentSummary): string[] {
+    const openTasks = this.#tasks.openTaskIds(agent.id).flatMap((taskId) => this.#tasks.threadId(taskId) ?? []);
+    return [...(agent.threadId ? [agent.threadId] : []), ...openTasks];
   }
 
   #handedOverThreads(agent: AgentSummary): string[] {
@@ -5647,6 +5658,30 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...this.channels.store.contextThreadsForAgent(agent.id),
     ];
   }
+
+  readonly #continueStoppedWork = Effect.fn("AgentService.continueStoppedWork")(function* (
+    this: AgentService,
+    agentId: string,
+    sessions: readonly ProviderSession[],
+  ) {
+    for (const { externalSessionId, threadId } of sessions) {
+      const work = this.#conversation.openClientFor(externalSessionId)?.unfinishedBackgroundWork?.(externalSessionId);
+      const taskId = this.#tasks.taskForThread(threadId);
+      if (!work?.length || (taskId && this.#tasks.threadId(taskId) === null)) continue;
+      const continues = yield* this.#turn.continueStoppedWork(agentId, externalSessionId, work).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => {
+            logger.warn("An agent moved, but its stopped background work could not continue.", {
+              agentId,
+              error: failure.cause,
+            });
+            return false;
+          }),
+        ),
+      );
+      if (taskId && !continues) this.#tasks.backgroundWorkStopped(taskId);
+    }
+  });
 
   #mayFailOver(agentId: string): boolean {
     return this.#usageLimitBackup(agentId) !== undefined || this.#poolBackup(agentId);
@@ -5949,14 +5984,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     agentId: string,
   ) {
-    const change = this.#endpoints.runExclusive(() => {
-      const queued = this.#store.get(agentId)?.pendingRuntime;
-      if (!queued || this.#runtimeHandoverBusy(agentId) || this.#removal.deleting().has(agentId))
-        return Effect.succeed<boolean>(false);
-      const { provider, model, reasoningEffort, providerAccountId } = queued;
-      const update = { agentId, provider, model, reasoningEffort, providerAccountId: providerAccountId ?? null };
-      return this.#applyAgentUpdate(update, undefined, "next-turn", false, null, true).pipe(Effect.as(true));
-    });
+    const change = this.#endpoints.runExclusive(() =>
+      Effect.gen({ self: this }, function* () {
+        const queued = this.#store.get(agentId)?.pendingRuntime;
+        if (!queued || this.#runtimeHandoverBusy(agentId) || this.#removal.deleting().has(agentId)) return false;
+        if (yield* this.#plannedMoveWaits(agentId)) return false;
+        const { provider, model, reasoningEffort, providerAccountId } = queued;
+        const update = { agentId, provider, model, reasoningEffort, providerAccountId: providerAccountId ?? null };
+        yield* this.#applyAgentUpdate(update, undefined, "next-turn", false, null, true);
+        return true;
+      }),
+    );
     const result = yield* Effect.result(change);
     if (Result.isSuccess(result)) return result.success;
     this.#emitError("pending_runtime_switch_failed", result.failure, agentId);
@@ -6016,8 +6054,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.gen({ self: this }, function* () {
           const move = this.#removal.deleting().has(agentId) ? null : this.#usageLimitMove(agentId, returnOnly);
           if (!move) return false;
-          if (move.move === "pool" && (yield* this.#poolMoveWaits(agentId))) {
-            logger.info("A pool move waits: the agent's Claude session still runs background work.", { agentId });
+          const waits =
+            move.move === "pool"
+              ? this.#plannedMoveWaits(agentId, (agent) => this.#handedOverThreads(agent))
+              : move.move === "return" || move.move === "trial-return"
+                ? this.#plannedMoveWaits(agentId)
+                : Effect.succeed(false);
+          if (yield* waits) {
+            logger.info("A planned move waits: the agent's Claude session still runs background work.", {
+              agentId,
+              move: move.move,
+            });
             return false;
           }
           const moved = yield* this.#applyAgentUpdate(

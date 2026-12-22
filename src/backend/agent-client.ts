@@ -43,6 +43,11 @@ export interface CommandWaitResult {
 
 export type CommandWaitTarget = { readonly newCommands: number } | { readonly sessionIds: readonly string[] };
 
+export interface UnfinishedBackgroundWork {
+  readonly origin: string | null;
+  readonly text: string;
+}
+
 export interface AgentClient {
   readonly provider: AgentProvider;
   readonly cliVersion?: string;
@@ -97,6 +102,7 @@ export interface AgentClient {
   ): Effect.Effect<RelayedMcpToolOutcome | null>;
   relaysMcpServer?(externalThreadId: string, config: McpServerConfig): boolean;
   holdsBackgroundWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
+  unfinishedBackgroundWork?(externalThreadId: string): UnfinishedBackgroundWork[];
   waitForCommands?(
     threadId: string,
     turnId: string,

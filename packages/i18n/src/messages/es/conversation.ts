@@ -56,6 +56,9 @@ export const messages = {
   "conversation.header.modelAfterThreads": "Tras los hilos laterales",
   "conversation.header.modelAfterThreadsDetail":
     "{next} empieza cuando terminen los hilos laterales. Hasta entonces, los mensajes nuevos esperan.",
+  "conversation.header.modelAfterBackground": "Tras el segundo plano",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} empieza cuando termine el trabajo en segundo plano. Hasta entonces, {running} responde a los mensajes nuevos.",
   "conversation.header.modelKeepRunning": "Mantener {running}",
   "conversation.sidePanel.label": "Panel lateral",
   "conversation.sidePanel.open": "Abrir panel lateral",

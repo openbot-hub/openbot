@@ -55,6 +55,9 @@ export const messages = {
   "conversation.header.modelAfterThreads": "Nach Neben-Threads",
   "conversation.header.modelAfterThreadsDetail":
     "{next} startet, wenn die Neben-Threads fertig sind. Bis dahin warten neue Nachrichten.",
+  "conversation.header.modelAfterBackground": "Nach Hintergrundarbeit",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} startet, wenn die Hintergrundarbeit fertig ist. Bis dahin beantwortet {running} neue Nachrichten.",
   "conversation.header.modelKeepRunning": "{running} behalten",
   "conversation.sidePanel.label": "Seitenleiste",
   "conversation.sidePanel.open": "Seitenleiste öffnen",

@@ -56,6 +56,9 @@ export const messages = {
   "conversation.header.modelAfterThreads": "サイドスレッドの後",
   "conversation.header.modelAfterThreadsDetail":
     "サイドスレッドが終わると {next} を使います。それまで新しいメッセージは待機します。",
+  "conversation.header.modelAfterBackground": "バックグラウンド作業の後",
+  "conversation.header.modelAfterBackgroundDetail":
+    "バックグラウンド作業が終わると {next} を使います。それまでは {running} が新しいメッセージに返信します。",
   "conversation.header.modelKeepRunning": "{running} のままにする",
   "conversation.sidePanel.label": "サイドパネル",
   "conversation.sidePanel.open": "サイドパネルを開く",

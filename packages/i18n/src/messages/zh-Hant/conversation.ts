@@ -55,6 +55,8 @@ export const messages = {
   "conversation.header.modelNextTurnDetail": "{running} 完成本輪後，{next} 從下一輪開始。",
   "conversation.header.modelAfterThreads": "側邊討論串之後",
   "conversation.header.modelAfterThreadsDetail": "側邊討論串完成後，{next} 開始。在那之前，新訊息會等待。",
+  "conversation.header.modelAfterBackground": "背景任務之後",
+  "conversation.header.modelAfterBackgroundDetail": "背景任務完成後，{next} 開始。在那之前，由 {running} 回覆新訊息。",
   "conversation.header.modelKeepRunning": "保留 {running}",
   "conversation.sidePanel.label": "側邊欄",
   "conversation.sidePanel.open": "開啟側邊欄",
