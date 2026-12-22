@@ -28610,11 +28610,13 @@ try {
     replaceSecretValueGroup("dashboard-page-e2e", [{ values: [savedValue] }]);
     const besideHidden = await replaceIn("Status: Open", { html: "Status: Done" });
     const insideHidden = await replaceIn("lantern", { html: "lamp" });
+    const wrongGuess = await replaceIn("lamp post", { html: "lamp" });
+    const copiedMask = await replaceIn("Room [redacted", { html: "Room 5" });
     const joinedHidden = await replaceIn("Status: Done", { html: savedValue });
     replaceSecretValueGroup("dashboard-page-e2e", []);
     const afterHidden = storedHtml();
     check(
-      "an agent replaces one exact text of a long page and the rest stays, a text that is missing, repeated, empty, of the other kind or of another agent is refused, a late replacement does not remove a newer change, and a replacement keeps a hidden secret in the saved page",
+      "an agent replaces one exact text of a long page and the rest stays, a text that is missing, repeated, empty, of the other kind or of another agent is refused, a late replacement does not remove a newer change, and a replacement keeps a hidden secret in the saved page and does not confirm a guess of it",
       refusedReplacements.every((reply) => !reply.success) &&
         afterRefusedReplacements === htmlWithMarker &&
         oneReplaced.success &&
@@ -28624,6 +28626,8 @@ try {
         afterSameTime?.includes("First row") === true &&
         besideHidden.success &&
         !insideHidden.success &&
+        insideHidden.result.error === wrongGuess.result.error &&
+        String(copiedMask.result.error).includes("hides as a secret") &&
         !joinedHidden.success &&
         afterHidden === hiddenPage.replace("Status: Open", "Status: Done"),
       [
@@ -28633,6 +28637,7 @@ try {
         sameTimeSecond,
         besideHidden,
         insideHidden,
+        copiedMask,
         joinedHidden,
         afterHidden,
       ],

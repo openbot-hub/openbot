@@ -257,14 +257,15 @@ function replacement(old: string, args: DashboardPageToolArguments, existing: Da
   const text = args.html ?? args.markdown;
   const current = args.html === undefined ? existing?.markdown : existing?.html;
   if (old === "" || text === undefined || current === undefined) return { error: REPLACE_NEEDS };
-  const at = current.indexOf(old);
-  if (at === -1) return { error: REPLACE_MISSING };
-  if (current.includes(old, at + 1)) return { error: REPLACE_REPEATED };
-  const replaced = (page: string, start: number) => page.slice(0, start) + text + page.slice(start + old.length);
-  const content = replaced(current, at);
   const shown = redactSecrets(current);
   const shownAt = shown.indexOf(old);
-  if (shownAt === -1 || redactSecrets(content) !== replaced(shown, shownAt)) return { error: REPLACE_HIDDEN };
+  if (shownAt === -1) return { error: REPLACE_MISSING };
+  if (shown.includes(old, shownAt + 1)) return { error: REPLACE_REPEATED };
+  const at = current.indexOf(old);
+  const replaced = (page: string, start: number) => page.slice(0, start) + text + page.slice(start + old.length);
+  const content = replaced(current, at);
+  if (at === -1 || current.includes(old, at + 1) || redactSecrets(content) !== replaced(shown, shownAt))
+    return { error: REPLACE_HIDDEN };
   return { content: args.html === undefined ? { markdown: content } : { html: content }, replacedIn: current };
 }
 
