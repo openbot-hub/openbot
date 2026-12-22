@@ -401,12 +401,14 @@ class Account {
 }
 
 interface Fault {
-  step: "create" | "activate" | "all";
+  step: "create" | "activate" | "account-list" | "all";
   kind: "answer-lost" | "connection-lost" | "not-sent" | "offline";
 }
 
-function requestStep(path: string, init: RequestInit): "create" | "activate" | "other" {
+function requestStep(path: string, init: RequestInit): "create" | "activate" | "account-list" | "other" {
   if (path.endsWith("/activate")) return "activate";
+  if (path === "/v1/sites/" && init.method === "GET" && !new Headers(init.headers).has(HOSTED_SITE_HOST_ID_HEADER))
+    return "account-list";
   return init.method === "POST" ? "create" : "other";
 }
 
@@ -966,7 +968,6 @@ async function recoverOwnSite(account: Account) {
       conversation,
       hostedSites: {
         list: () => service.list().pipe(toHostedSiteOperationFailed),
-        recoverOwnSite: (siteId) => service.recoverOwnSite(siteId),
         publish: (input, roots) => service.publish(input, roots).pipe(toHostedSiteOperationFailed),
         replace: (input, roots) => service.replace(input, roots).pipe(toHostedSiteOperationFailed),
         delete: (siteId) => service.delete(siteId).pipe(toHostedSiteOperationFailed),
@@ -1005,8 +1006,15 @@ async function recoverOwnSite(account: Account) {
     check("the site belongs to this server", site.serverId === hostId, String(site.serverId));
 
     await signOut();
-    const hidden = await Effect.runPromise(service.list());
-    check("the site is not listed with no credential", hidden.sites.length === 0, `used ${hidden.used}`);
+    const listed = await Effect.runPromise(service.list());
+    check(
+      "the list shows the site at the same address with no credential",
+      listed.sites.length === 1 && listed.sites[0]?.url === site.url && listed.used === 1,
+      `${listed.sites.length} listed, used ${listed.used}`,
+    );
+    check("the list registers the host once", registrations === 1, String(registrations));
+
+    await signOut();
     const replaced = await call("replace_site", site.id, "Second");
     const [after] = (await Effect.runPromise(service.list())).sites;
     check(
@@ -1036,10 +1044,14 @@ async function recoverOwnSite(account: Account) {
     check("a site of another server does not register the host", registrations === 0, String(registrations));
 
     account.moveSite(site.id, hostId);
-    fault = { step: "all", kind: "not-sent" };
-    const failedLookup = await Effect.runPromise(service.recoverOwnSite(site.id));
+    fault = { step: "account-list", kind: "not-sent" };
+    const failedLookup = await Effect.runPromise(service.list());
     fault = null;
-    check("a failed lookup recovers nothing", failedLookup === null && registrations === 0, warnings.join("; "));
+    check(
+      "a failed lookup lists the unlinked sites",
+      failedLookup.sites.length === 0 && registrations === 0 && warnings.length === 1,
+      warnings.join("; "),
+    );
 
     account.removeHostMembership(hostId);
     const removed = await call("replace_site", site.id, "Fourth");

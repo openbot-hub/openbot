@@ -107,6 +107,7 @@ export class HostedSiteDesktopService {
 
   list(): Effect.Effect<HostedSiteList, HostedSiteFailure> {
     return Effect.gen({ self: this }, function* () {
+      yield* this.restoreOwnCredential();
       const credential = this.serverCredential();
       const unlinked = this.auth
         .requestAuthorized(`/v1/sites/${UNLINKED_SCOPE}`, { method: "GET" }, decodeSiteList)
@@ -127,25 +128,19 @@ export class HostedSiteDesktopService {
     });
   }
 
-  recoverOwnSite(siteId: string): Effect.Effect<HostedSiteSummary | null> {
+  private restoreOwnCredential(): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       const own = this.ownServer;
       const hostId = own?.hostId()?.toLowerCase();
-      if (!own || !hostId || this.serverCredential()) return null;
+      if (!own || !hostId || this.serverCredential()) return;
       const account = yield* this.auth
         .requestAuthorized("/v1/sites/", { method: "GET" }, decodeSiteList)
         .pipe(toHostedSiteFailure);
-      if (!account.sites.some((site) => site.id === siteId && site.serverId?.toLowerCase() === hostId)) return null;
-      yield* own.register().pipe(toHostedSiteFailure);
-      if (!this.serverCredential()) return null;
-      const { sites } = yield* this.list();
-      return sites.find((site) => site.id === siteId) ?? null;
+      if (account.sites.some((site) => site.serverId?.toLowerCase() === hostId))
+        yield* own.register().pipe(toHostedSiteFailure);
     }).pipe(
       Effect.catch(({ cause }) =>
-        Effect.sync(() => {
-          this.ownServer?.warn("A hosted site of this server could not be recovered.", cause);
-          return null;
-        }),
+        Effect.sync(() => this.ownServer?.warn("The hosted sites of this server could not be restored.", cause)),
       ),
     );
   }

@@ -2939,7 +2939,6 @@ export async function createApplicationServices({
       Effect.forEach(managedSkills, (skill) => skill.syncAgent(agent), { discard: true }),
     hostedSites: {
       list: () => hostedSites.list().pipe(toHostedSiteOperationFailed),
-      recoverOwnSite: (siteId) => hostedSites.recoverOwnSite(siteId),
       publish: (input, roots) => hostedSites.publish(input, roots).pipe(toHostedSiteOperationFailed),
       replace: (input, roots) => hostedSites.replace(input, roots).pipe(toHostedSiteOperationFailed),
       delete: (siteId) => hostedSites.delete(siteId).pipe(toHostedSiteOperationFailed),
