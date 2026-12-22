@@ -5,15 +5,30 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "Corrigir as verificações de {pull}",
   "status.agent.followUpsFailedReason": "Uma verificação do GitHub falhou no último commit.",
   "status.agent.mcpToolApproval": "Usar o app {app}: {tool}",
+  "status.agent.mcpConsentAllowOnce": "Permitir uma vez",
+  "status.agent.mcpConsentAllowOnceDetail": "Permitir esta solicitação de {name}.",
+  "status.agent.mcpConsentAllowAlways": "Sempre permitir",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Lembrar este acesso para as próximas solicitações de {name}.",
+  "status.agent.mcpConsentDecline": "Não permitir",
+  "status.agent.mcpConsentDeclineDetail": "Manter o acesso bloqueado.",
   "status.agent.claudeWriteOutside":
     "Gravar em {path}, fora da área de trabalho do agente, da pasta compartilhada e das pastas temporárias.",
   "status.agent.contextCleared": "Contexto limpo. Aqui começa um novo chat.",
   "status.agent.instructionsChanged": "Atualizou suas instruções",
   "status.agent.modelSwitchedForLimit": "Limite de uso atingido. O modelo mudou para {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Limite de uso atingido depois que o trabalho começou. O trabalho continuou em {model}, o primeiro modelo disponível na ordem dos modelos de reserva.",
   "status.agent.modelReturnedAfterLimit": "O limite de uso terminou. O modelo voltou para {model}.",
   "status.agent.modelTriedAfterLimit":
     "O modelo voltou para {model} para tentar de novo. O provedor não mostrou se o limite de uso terminou.",
   "status.agent.routineSkippedRunOpen": "Pulada: a última execução ainda não tinha terminado",
+  "status.agent.routineSkippedRunQueued": "Pulada: a última execução ainda espera na fila",
+  "status.agent.routineSkippedRunWaitsOtherWork": "Pulada: a última execução espera outro trabalho do agente terminar",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "Pulada: a última execução espera o limite de uso acabar",
+  "status.agent.routineSkippedRunWaitsSignIn": "Pulada: a última execução espera um login no provedor",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Pulada: a última execução espera capacidade livre no computador que executa o OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "Pulada: a última execução espera o provedor iniciar",
   "status.agent.routineSkippedUsageLimit": "Pulada: o limite de uso foi atingido",
   "status.agent.modelSwitchedForError": "Erro do provedor. O modelo mudou para {model}.",
   "status.agent.modelSwitchedForSpentBalance":

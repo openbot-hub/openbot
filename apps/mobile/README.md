@@ -389,6 +389,13 @@ the selection and checks the panel, screenshot and voice switches. It uses the c
 over Settings, Home and the agent list. It leaves Agent 2
 selected with voice off. The report is in `.openbot-build/mobile-assistant-e2e/report.json`.
 
+To check voice in the panel, use a test emulator with an online server. Select OpenBot as the
+default assistant, an agent, a speech model and a reply voice, and turn off Start voice
+automatically. Then run
+`bun scripts/mobile-assistant-voice-e2e.ts <agent-device-command> <adb-serial>`. It fails when voice
+opens an Android permission window although the app has microphone access: that window pauses the
+panel and ends the call. The report is in `.openbot-build/mobile-assistant-voice-e2e/report.json`.
+
 ## iOS shortcuts
 
 Go to Settings > Shortcuts in OpenBot and select an agent. Say “Siri, talk to my agent in

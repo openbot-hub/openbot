@@ -8,6 +8,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_PROVIDERS,
   type AgentEvent,
+  type BrowserSnapshot,
   type ConversationMessage,
   NO_ANSWER_NOTICE_ITEM_TYPE,
   PLAN_CONTINUATION_ITEM_TYPE,
@@ -19,6 +20,7 @@ import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { deliverSnapshot } from "../src/backend/browser-snapshot-delivery";
 import type { VaultItems } from "../src/backend/vault-items";
 import { completeLines } from "./complete-lines";
 
@@ -66,7 +68,10 @@ interface FakeTurn {
   subagent?: string;
   later?: string;
   commands?: string[];
+  searches?: string[];
+  acpTools?: string[];
   screenshots?: string[];
+  snapshots?: string[];
   calls?: { namespace?: string; tool: string; arguments: Record<string, string | string[] | boolean> }[];
 }
 
@@ -74,7 +79,14 @@ const plan = (...turns: FakeTurn[]) =>
   `<<PLAN${JSON.stringify(turns).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e")}PLAN>>`;
 
 type Verdict =
-  | { verdict: "done" | "continue" | "user" | "blocked" | "waiting"; missing?: string; delayMs?: number }
+  | {
+      verdict: "done" | "continue" | "user" | "blocked" | "waiting";
+      missing?: string;
+      onlyMoreSources?: boolean;
+      asksApproval?: boolean;
+      alreadyApproved?: boolean;
+      delayMs?: number;
+    }
   | string;
 
 const verdicts = (...answers: Verdict[]) => `<<VERDICT${JSON.stringify(answers)}VERDICT>>`;
@@ -110,8 +122,20 @@ const finish = (turn) => {
     const step = { type: "commandExecution", id: "command-" + turn.turnId + "-" + index, command, cwd: "/tmp", status: "completed", aggregatedOutput: "", exitCode: 0 };
     write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
   });
+  (turn.script.searches || []).forEach((query, index) => {
+    const step = { type: "webSearch", id: "search-" + turn.turnId + "-" + index, query, action: { type: "search", query } };
+    write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
+  });
+  (turn.script.acpTools || []).forEach((name, index) => {
+    const step = { type: "toolCall", id: "acp-" + turn.turnId + "-" + index, name, toolKind: "other", status: "completed", arguments: { query: "flats" }, result: "No new flat." };
+    write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
+  });
   (turn.script.screenshots || []).forEach((imageUrl, index) => {
     const step = { type: "dynamicToolCall", id: "screenshot-" + turn.turnId + "-" + index, tool: "browser", arguments: { action: "screenshot" }, status: "completed", success: true, contentItems: [{ type: "inputText", text: "Took a screenshot." }, { type: "inputImage", imageUrl }] };
+    write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
+  });
+  (turn.script.snapshots || []).forEach((text, index) => {
+    const step = { type: "dynamicToolCall", id: "snapshot-" + turn.turnId + "-" + index, namespace: "openbot_browser", tool: "snapshot", arguments: { tabId: "receipt" }, status: "completed", success: true, contentItems: [{ type: "inputText", text }] };
     write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
   });
   const item = { type: "agentMessage", id: "message-" + turn.turnId, text: turn.script.answer || "Done.", phase: "final_answer" };
@@ -2334,6 +2358,65 @@ try {
     return { turns: turns.length, checks: ran.length };
   });
 
+  await check("a finish check that only asks for more sources ends the request with no notice", async () => {
+    const agent = await createAgent("Searcher");
+    const missing = "Search the other rental sites.";
+    const run = async (request: string, checked: Verdict[], turns: FakeTurn[]) => {
+      const mark = loggedTurns().length;
+      const checks = loggedChecks().length;
+      const id = await send(agent.id, `${request} ${verdicts(...checked)} ${plan(...turns)}`);
+      assert.equal(await settled(id), "completed");
+      return {
+        notes: turnsSince(mark).map((turn) => turn.note),
+        rules: loggedChecks()
+          .slice(checks)
+          .map((entry) => entry.text.includes('onlyMoreSources":true|false')),
+      };
+    };
+    const more: Verdict = { verdict: "continue", missing, onlyMoreSources: true };
+    const other: Verdict = { verdict: "continue", missing, onlyMoreSources: false };
+    const sites = { steps: [], searches: ["flats site-a", "flats site-b"], answer: "Sites A and B gave no new flat." };
+
+    const ends = await run("Find every flat below 900 euros.", [more], [sites]);
+    assert.deepEqual(ends, { notes: [false], rules: [true] }, "The request ends with the agent's answer.");
+
+    const later = await run(
+      "Find every flat below 800 euros.",
+      [other, more],
+      [sites, { steps: [], answer: "I know of no other site." }],
+    );
+    assert.deepEqual(
+      later,
+      { notes: [false, true], rules: [true, true] },
+      "A continuation with no search keeps the search rule of its request.",
+    );
+    assert.equal(stopLines(agent.id).length, 0, "No stop line shows.");
+    assert.equal(continuationLines(agent.id).length, 0, "No continuation line shows.");
+
+    const command = await run(
+      "Fix the totals.",
+      [{ verdict: "done" }],
+      [{ steps: [], commands: ["fix totals.csv"], answer: "I fixed the totals." }],
+    );
+    assert.deepEqual(command, { notes: [false], rules: [false] }, "A request with no search gets no search rule.");
+
+    const acp = async (tool: string) =>
+      (
+        await run(
+          `Find every flat with ${tool}.`,
+          [{ verdict: "done" }],
+          [{ steps: [], acpTools: [tool], answer: "No new flat." }],
+        )
+      ).rules;
+    assert.deepEqual(await acp("websearch"), [true], "A web search of an ACP agent gets the search rule.");
+    assert.deepEqual(await acp("flats_search_listings"), [true], "An app search of an ACP agent gets the search rule.");
+    for (const title of ["github-search_issues: search_issues", "Run mcp_github_search_issues", "search_flights_tool"])
+      assert.deepEqual(await acp(title), [true], `The app search "${title}" gets the search rule.`);
+    for (const title of ["search_tools", "ToolSearch", "Roam_Research-create_page: create_page"])
+      assert.deepEqual(await acp(title), [false], `The step "${title}" gets no search rule.`);
+    return { ends, later, command };
+  });
+
   await check(
     "a slow finish check shows the request as done while it runs, and a gap starts the work again",
     async () => {
@@ -2551,6 +2634,67 @@ try {
     assert.equal(await settled(done), "completed");
     assert.equal(turnsSince(doneMark).length, 3);
     assert.equal(stopLines(confirmed.id).length, 0, "A request that the last check finds done gets no line.");
+    return { turns: turns.length };
+  });
+
+  await check("the finish check counts a changed receipt but stops after an unchanged browser read", async () => {
+    const agent = await createAgent("Receipt");
+    const mark = loggedTurns().length;
+    const gap: Verdict = { verdict: "continue", missing: "Verify the amount on the receipt." };
+    const read = (revision: number, text: string): FakeTurn => {
+      const reader = { threadId: "receipt", turnId: String(revision), full: false };
+      const page = (version: number): BrowserSnapshot => ({
+        tabId: "receipt",
+        revision: version,
+        title: "Receipt",
+        url: "https://example.test/receipt",
+        loading: false,
+        viewport: { mode: "fill", width: 1000, height: 800, deviceScaleFactor: 1, preset: null },
+        text,
+        elements: [
+          {
+            ref: `${version}:main:42`,
+            role: "button",
+            tag: "button",
+            name: "Download the receipt for this order",
+            description: "",
+            value: null,
+            states: [],
+            disabled: false,
+            bounds: null,
+            frame: null,
+          },
+        ],
+        truncated: false,
+        focus: null,
+        diagnostics: [],
+        actions: [],
+      });
+      const first = deliverSnapshot(page(revision), undefined, reader, 1, () => true);
+      const again = deliverSnapshot(page(revision + 1), first.delivered, reader, 1, () => true);
+      assert.ok("diff" in again.payload);
+      return {
+        steps: [],
+        snapshots: [JSON.stringify(first.payload), JSON.stringify(again.payload)],
+        answer: `Read ${revision}. ${text}`,
+      };
+    };
+    const receipt = "Success. Applied $25.";
+    const id = await send(
+      agent.id,
+      `Check the receipt. ${verdicts(gap, gap, gap, gap, { verdict: "done" })} ${plan(
+        read(1, "Pending."),
+        read(3, receipt),
+        read(5, receipt),
+        read(7, receipt),
+        read(9, receipt),
+      )}`,
+    );
+    assert.equal(await settled(id), "completed");
+    const turns = turnsSince(mark);
+    assert.equal(turns.length, 3, "The changed text permits one more check. Only revision numbers change after that.");
+    assert.equal(stopLines(agent.id).length, 1);
+    await runCauseEffect(current.service.deleteAgent(agent.id));
     return { turns: turns.length };
   });
 
@@ -3139,6 +3283,39 @@ try {
     assert.equal(await settled(question), "completed");
     assert.equal(turnsSince(asked).length, 1, "A question that needs the user does not continue.");
     return { offer: 2, question: 1 };
+  });
+
+  await check("a question that asks to approve a plan waits for the user, also on a continue verdict", async () => {
+    const agent = await createAgent("Planning");
+    const run = async (checked: Verdict) => {
+      const mark = loggedTurns().length;
+      const checks = loggedChecks().length;
+      const id = await send(
+        agent.id,
+        `Clean up the settings page. ${verdicts(checked, { verdict: "done" })} ${plan(
+          {
+            steps: [],
+            commands: ["cat settings.tsx"],
+            answer: "I propose to split the page into 4 parts. Do you want me to go ahead?",
+          },
+          { steps: [], commands: ["edit settings.tsx"], answer: "The page has 4 parts now." },
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      const prompt = loggedChecks()[checks]?.text ?? "";
+      assert.ok(prompt.includes('"asksApproval":true|false,"alreadyApproved":true|false'), "The check asks both.");
+      return turnsSince(mark).map((turn) => turn.note);
+    };
+    const go: Verdict = { verdict: "continue", missing: "Split the page into 4 parts." };
+    const waits = await run({ ...go, asksApproval: true, alreadyApproved: false });
+    assert.deepEqual(waits, [false], "The agent waits for the approval.");
+    assert.equal(stopLines(agent.id).length, 0, "No stop line shows.");
+    const approved = await run({ ...go, asksApproval: true, alreadyApproved: true });
+    assert.deepEqual(approved, [false, true], "A plan that the user already approved continues.");
+    const noAnswer = await run(go);
+    assert.deepEqual(noAnswer, [false, true], "A check without the two answers keeps its verdict.");
+    await runCauseEffect(current.service.deleteAgent(agent.id));
+    return { waits, approved, noAnswer };
   });
 
   await check("a key saved in an earlier turn of the request shows to each later check", async () => {
