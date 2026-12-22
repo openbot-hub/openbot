@@ -873,7 +873,7 @@ export function ImageLightbox(props: {
           image.animate(IMAGE_FADE_OUT_KEYFRAMES, IMAGE_FADE_OUT),
         );
         for (const element of content.querySelectorAll<HTMLElement>(
-          '.image-lightbox-slide[aria-hidden="true"], [data-position="0"] > .image-lightbox-continuation, .image-lightbox-chrome',
+          '.image-lightbox-slide[aria-hidden="true"], .image-lightbox-chrome',
         ))
           fade(element);
         tiles.restore(thumbnail, ZOOM_OUT_DURATION);
@@ -941,8 +941,7 @@ export function ImageLightbox(props: {
             if (swiped) swiped = false;
             else if (event.target instanceof HTMLImageElement && event.target.closest(".image-lightbox-slide")) {
               if (event.target.dataset.imageIndex !== undefined) {
-                if (images().length === 2) step(Number(event.target.dataset.side));
-                else selectImage(Number(event.target.dataset.imageIndex), Number(event.target.dataset.side));
+                selectImage(Number(event.target.dataset.imageIndex), Number(event.target.dataset.side));
                 return;
               }
               const offset = Number(event.target.closest<HTMLElement>(".image-lightbox-slide")?.dataset.position);
@@ -1051,14 +1050,10 @@ export function ImageLightbox(props: {
                   const offset = () => slideOffset(position());
                   const outside = createMemo(() => {
                     const count = images().length;
-                    let side = offset();
-                    if (side === undefined || count < 2) return;
-                    if (side === 0) {
-                      if (count !== 2) return;
-                      side = direction() > 0 ? 1 : -1;
-                    }
+                    const side = offset();
+                    if (side === undefined || side === 0 || count < 3) return;
                     const next = (position() + side + count) % count;
-                    if (count > 2 && !showsOutside(next, side)) return;
+                    if (!showsOutside(next, side)) return;
                     const photo = images()[next];
                     if (photo && !failed[photo.id]) return { photo, side, next };
                   });
