@@ -1833,7 +1833,7 @@ export const messages = {
   "mobile.server.transfer.loading": "에이전트를 읽는 중…",
   "mobile.server.transfer.loadFailed": "이 서버의 에이전트를 읽을 수 없어요.",
   "mobile.server.transfer.contains": "파일에 포함된 내용",
-  "mobile.server.transfer.filesSize": "파일 {size}",
+  "mobile.server.transfer.filesSize": "워크스페이스 파일 {size}",
   "mobile.server.transfer.noFiles": "파일 없음",
   "mobile.server.transfer.settings": "서버 설정",
   "mobile.server.transfer.noSettings": "서버 설정 없음",

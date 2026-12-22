@@ -611,6 +611,8 @@ const CLAUDE_MCP_START_WAIT_MS = 30_000;
 const CLAUDE_MCP_STATUS_TIMEOUT_MS = 2_000;
 
 const CLAUDE_STEER_BACKGROUND_WAIT_MS = 5_000;
+const CLAUDE_BACKGROUND_STOP_WAIT_MS = 5_000;
+const CLAUDE_BACKGROUND_STOP_POLL_MS = 100;
 
 const CLAUDE_MCP_STATUS_POLL_MS = 500;
 
@@ -831,6 +833,7 @@ interface ClaudeQuery extends AsyncIterable<ClaudeStreamMessage> {
   initializationResult?(): Promise<unknown>;
   mcpServerStatus?(): Promise<unknown>;
   backgroundTasks?(toolUseId?: string): Promise<boolean>;
+  stopTask?(taskId: string): Promise<void>;
   reconnectMcpServer?(serverName: string): Promise<void>;
   setModel(model?: string): Promise<void>;
   setPermissionMode(mode: PermissionMode): Promise<void>;
@@ -1194,6 +1197,26 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       });
   });
 
+  readonly stopBackgroundWork = Effect.fn("ClaudeAgentClient.stopBackgroundWork")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+  ): Effect.fn.Return<void, ProviderClientOperationError> {
+    const runtime = this.#threads.get(threadId);
+    if (!runtime || runtime.activeTurn || runtime.backgroundTasks === 0) return;
+    const { query } = runtime;
+    const taskIds = runtime.backgroundRoster.map((task) => task.id);
+    if (query.stopTask)
+      yield* Effect.promise(() =>
+        Promise.allSettled(taskIds.map((taskId) => Promise.resolve().then(() => query.stopTask?.(taskId)))),
+      ).pipe(Effect.timeoutOption(CLAUDE_BACKGROUND_STOP_WAIT_MS));
+    const deadline = Date.now() + CLAUDE_BACKGROUND_STOP_WAIT_MS;
+    while (runtime.backgroundTasks > 0 && !runtime.activeTurn && Date.now() < deadline)
+      yield* Effect.sleep(CLAUDE_BACKGROUND_STOP_POLL_MS);
+    yield* this.#threads.releaseWhere(
+      (candidate) => candidate === runtime && candidate.config.persistSession && candidate.backgroundTasks > 0,
+    );
+  });
+
   canReleaseProcess(): boolean {
     return !this.runsBackgroundWork();
   }
@@ -1278,6 +1301,17 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
   wakesAfterBackgroundWork(threadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
     return this.holdsBackgroundWork(threadId);
+  }
+
+  waitsOnBackgroundSubagent(threadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
+    return Effect.sync(() => {
+      const thread = this.#threads.get(threadId);
+      return (
+        thread !== undefined &&
+        thread.backgroundTasks > 0 &&
+        thread.backgroundRoster.some((task) => task.type === "local_agent")
+      );
+    });
   }
 
   readonly wakeAfterLostWork = Effect.fn("ClaudeAgentClient.wakeAfterLostWork")(function* (
@@ -3655,7 +3689,6 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           isError ? null : text,
         );
         if (
-          isError &&
           call.name === "Bash" &&
           runtime.config.workspaceOnly &&
           !turn.sandboxBlockedWarned &&

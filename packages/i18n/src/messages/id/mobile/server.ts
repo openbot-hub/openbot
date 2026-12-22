@@ -2318,7 +2318,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Membaca agen…",
   "mobile.server.transfer.loadFailed": "Gagal membaca agen server ini.",
   "mobile.server.transfer.contains": "Isi file",
-  "mobile.server.transfer.filesSize": "File sebesar {size}",
+  "mobile.server.transfer.filesSize": "File ruang kerja sebesar {size}",
   "mobile.server.transfer.noFiles": "Tidak ada file",
   "mobile.server.transfer.settings": "Pengaturan server",
   "mobile.server.transfer.noSettings": "Tidak ada pengaturan server",

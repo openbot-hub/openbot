@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { type AgentProviderId, type ConversationMessage, ROUTINE_QUIET_ANSWER_ITEM_TYPE } from "@openbot/contracts/ipc";
 import { Duration, Effect } from "effect";
 import { generatedMediaKind } from "./agent/image-generation";
+import { TOOL_VIEW_NOTE_ID_PREFIX } from "./agent/prompts";
 import {
   isFillerAnswer,
   isNoUpdateAnswer,
@@ -415,6 +416,7 @@ function routineTurnAnswers(
     for (;;) {
       const rows = yield* providerSync(() => input.database.stagedProviderHistoryItems(query));
       for (const { item } of rows) {
+        if (item.type === "userMessage" && item.clientId?.startsWith(TOOL_VIEW_NOTE_ID_PREFIX)) continue;
         if (item.type === "userMessage" && typeof item.clientId === "string") {
           const delivery = input.findDelivery(item.clientId)?.delivery;
           const continuesQuietRun =

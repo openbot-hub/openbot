@@ -1778,7 +1778,7 @@ export const messages = {
   "mobile.server.transfer.loading": "正在读取助手…",
   "mobile.server.transfer.loadFailed": "无法读取该服务器的助手。",
   "mobile.server.transfer.contains": "文件内容",
-  "mobile.server.transfer.filesSize": "{size} 的文件",
+  "mobile.server.transfer.filesSize": "{size} 的工作区文件",
   "mobile.server.transfer.noFiles": "无文件",
   "mobile.server.transfer.settings": "服务器设置",
   "mobile.server.transfer.noSettings": "无服务器设置",

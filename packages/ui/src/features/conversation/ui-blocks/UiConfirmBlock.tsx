@@ -39,8 +39,23 @@ function needsHold(spec: UiConfirmSpec, action: UiAction) {
   return !!spec.danger || spec.confirmHold !== undefined;
 }
 
+const INLINE_ROW_COLUMNS = { wide: 56, narrow: 34 };
+
+function textColumns(text: string): number {
+  return Array.from(text).reduce((columns, character) => columns + (character >= "\u2e80" ? 2 : 1), 0);
+}
+
+function selectRowStacking(fields: readonly UiConfirmField[] = []): "always" | "narrow" | undefined {
+  const selects = fields.flatMap((field) => ("select" in field ? [field] : []));
+  const label = Math.max(0, ...selects.map((field) => textColumns(field.label)));
+  const option = Math.max(0, ...selects.flatMap((field) => field.options.map(textColumns)));
+  if (label + option > INLINE_ROW_COLUMNS.wide) return "always";
+  return label + option > INLINE_ROW_COLUMNS.narrow ? "narrow" : undefined;
+}
+
 function createConfirmationFields(props: UiConfirmBlockProps) {
   const [choices, setChoices] = createSignal(new Map<string, string>());
+  const stacking = createMemo(() => selectRowStacking(props.spec.fields));
   function selection(field: Extract<UiConfirmField, { select: string }>) {
     const current = props.state;
     const saved = current && current.status !== "pending" ? current.response?.values?.[field.select] : undefined;
@@ -63,6 +78,7 @@ function createConfirmationFields(props: UiConfirmBlockProps) {
         disabled={disabled()}
         size="sm"
         aria-label={field.label}
+        title={stacking() ? selection(field) : undefined}
         onChange={(event) => {
           const value = event.currentTarget.value;
           setChoices((previous) => new Map(previous).set(field.select, value));
@@ -72,7 +88,7 @@ function createConfirmationFields(props: UiConfirmBlockProps) {
       </NativeSelect>
     );
   }
-  return { response, display };
+  return { response, display, stacking };
 }
 
 function UiConfirmPreview(props: { children: JSX.Element }) {
@@ -282,7 +298,7 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
       onSkip={skip()}
     >
       <Show when={props.spec.fields?.length}>
-        <dl class="ui-block-fields">
+        <dl class="ui-block-fields" data-stack-selects={fields.stacking()}>
           <For each={props.spec.fields}>
             {(field) => (
               <>
