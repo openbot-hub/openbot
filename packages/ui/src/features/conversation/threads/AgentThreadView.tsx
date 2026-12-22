@@ -623,6 +623,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     },
   );
   const teammateTurns = createMemo(() => teammateTurnIds(props.messages));
+  const shownTeammateAnswer = (message: AgentMessage | undefined) =>
+    message && localizeTeammateAnswer(message, teammateTurns(), t);
   const messagesById = createMemo(() => new Map(props.messages.map((message) => [message.id, message])));
   const referenced = (message: AgentMessage) => {
     const id = message.replyToMessageId;
@@ -1196,7 +1198,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           onDownload={(attachment) => props.onAttachmentAction(attachment, "download")}
                           macWindowControls={props.macWindowControls}
                           remoteContent={props.remoteContent}
-                          referencedMessage={referenced(message())}
+                          referencedMessage={shownTeammateAnswer(referenced(message()))}
                           referencedAuthorName={referenced(message())?.meetSpeaker}
                           onOpenReference={() => {
                             const id = message().replyToMessageId;
@@ -1368,7 +1370,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           <ComposerStackCard when={props.replyTo}>
             {(message) => (
               <ComposerReplyPreview
-                message={message()}
+                message={localizeTeammateAnswer(message(), teammateTurns(), t)}
                 agents={props.agents}
                 skills={props.skills}
                 disabled={sending() || voicePhase() === "transcribing"}

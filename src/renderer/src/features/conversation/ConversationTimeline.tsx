@@ -541,6 +541,8 @@ export function ConversationTimeline() {
       ? props.presence.members.find((member) => props.isOwnSender(member.id))?.chatColor
       : (props.currentUserChatColor ?? undefined);
   const teammateTurns = createMemo(() => teammateTurnIds(props.messages));
+  const shownTeammateAnswer = (message: AgentMessage | undefined) =>
+    message && localizeTeammateAnswer(message, teammateTurns(), t);
   const agentMessagesByExchangeId = createMemo(
     () =>
       new Map(
@@ -1835,7 +1837,7 @@ export function ConversationTimeline() {
                             textAtOnce={props.responseStyle === "natural"}
                             agents={props.agents}
                             skills={installedSkills()}
-                            referencedMessage={referencedMessage()}
+                            referencedMessage={shownTeammateAnswer(referencedMessage())}
                             referencedAuthorName={referencedAuthorName()}
                             onOpenReference={openReference}
                             referenceState={replyJump.referenceState(message(), referencedMessage())}
