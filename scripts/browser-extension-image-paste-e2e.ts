@@ -106,15 +106,18 @@ async function pasteRemoveAndPasteAgain(page: Page, field: Locator): Promise<boo
 }
 
 function previewCards(page: Page): Locator {
-  return page.getByRole("button", { name: english("attachment.preview", { name: IMAGE_NAME }) });
+  return page.getByRole("button", { name: english("chat.image.preview", { name: IMAGE_NAME }) }).filter({
+    has: page.locator("img"),
+  });
 }
 
 async function imageShown(page: Page, cardsBefore: number): Promise<boolean> {
   await page.waitForFunction(
     ({ name, count }) =>
-      Array.from(document.querySelectorAll("button")).filter((button) => button.getAttribute("aria-label") === name)
-        .length > count,
-    { name: english("attachment.preview", { name: IMAGE_NAME }), count: cardsBefore },
+      Array.from(document.querySelectorAll("button")).filter(
+        (button) => button.getAttribute("aria-label") === name && button.querySelector("img") !== null,
+      ).length > count,
+    { name: english("chat.image.preview", { name: IMAGE_NAME }), count: cardsBefore },
     { timeout: 60_000 },
   );
   const picture = previewCards(page).last().locator("img");

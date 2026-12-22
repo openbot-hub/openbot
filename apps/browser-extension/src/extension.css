@@ -1121,6 +1121,24 @@ textarea:focus-visible {
   align-self: flex-end;
 }
 
+.ch-pictures {
+  width: min(88%, 420px);
+  align-self: flex-start;
+}
+
+.ch-pictures-user {
+  align-self: flex-end;
+}
+
+.ch-pictures-user .image-generation {
+  justify-items: end;
+}
+
+.ch-user .ui-button.message-file-reference {
+  --file-reference-color: currentColor;
+  --file-reference-soft: color-mix(in srgb, currentColor 18%, transparent);
+}
+
 .ch-agent:has(table, pre, img, .katex-display) {
   width: 100%;
   max-width: 100%;
