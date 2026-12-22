@@ -1087,7 +1087,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         messagedTask: (agentId, threadId, deliveryId) => {
           this.#attention.closeDetachedPrompts(agentId, threadId, false, false);
-          if (this.#keepsClosedQuestions(deliveryId)) return;
           this.#noteClosedQuestions(deliveryId, threadId, this.#attention.takeClosedQuestions(agentId, threadId));
         },
         reportShown: (report) => this.#reportShown(report),
@@ -8940,7 +8939,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #keepsClosedQuestions(deliveryId: string): boolean {
     const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
-    return delivery !== undefined && !delivery.replyToMessageId && isSlashCommandText(delivery.text);
+    return delivery?.sender.kind === "user" && !delivery.replyToMessageId && isSlashCommandText(delivery.text);
   }
 
   #returnClosedQuestions(agentId: string, deliveryId: string): void {
