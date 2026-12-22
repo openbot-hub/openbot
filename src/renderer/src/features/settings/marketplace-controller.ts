@@ -254,6 +254,11 @@ export function createMarketplaceController(
   const libraryAllowed = createMemo(() => props.skillLibrary === true);
   const mcpSignInRequest = createMemo(() => props.mcpSignInRequest ?? null);
   const [savedServerSignIn, setSavedServerSignIn] = createSignal<string | null>(null);
+  const pendingMcpSignIn = () => savedServerSignIn() ?? mcpSignInRequest();
+  const endMcpSignInRequest = () => {
+    if (untrack(savedServerSignIn) === null) untrack(() => props.onMcpSignInRequestHandled)?.();
+    else setSavedServerSignIn(null);
+  };
 
   const [error, setErrorText] = createSignal<string | null>(null);
   const [errorCode, setErrorCode] = createSignal<string | null>(null);
@@ -1343,11 +1348,8 @@ export function createMarketplaceController(
       if (!props.pluginServerId || (props.pluginHostName && !signInRelay())) return undefined;
       return mcpSignIn;
     },
-    signInRequest: () => savedServerSignIn() ?? mcpSignInRequest(),
-    endSignInRequest: () => {
-      if (untrack(savedServerSignIn) === null) props.onMcpSignInRequestHandled?.();
-      else setSavedServerSignIn(null);
-    },
+    signInRequest: pendingMcpSignIn,
+    endSignInRequest: endMcpSignInRequest,
     requestSignIn: (id) => setSavedServerSignIn(id),
   };
 
@@ -2057,6 +2059,8 @@ export function createMarketplaceController(
     openPluginUrl,
     mcpServerApp,
     signInPluginServer,
+    pendingMcpSignIn,
+    endMcpSignInRequest,
     t3Connect,
     continueT3Code,
     finishT3CodeAgents,
