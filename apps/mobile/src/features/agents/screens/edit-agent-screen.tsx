@@ -361,15 +361,24 @@ function AgentForm({
     pending.current = true;
     setSaving(true);
     clear();
-    const currentAccount = hostAccounts?.agents.find((entry) => entry.agentId === agent.id)?.accountId ?? null;
     try {
+      const fresh =
+        queued.provider === current
+          ? await queryClient.fetchQuery({
+              queryKey: accountsKey,
+              queryFn: () => workspace.loadProviderAccounts(agent.serverId),
+              staleTime: 0,
+            })
+          : null;
+      if (queued.provider === current && !fresh) throw new Error(t("mobile.agent.edit.failed"));
+      const currentAccount = fresh?.agents.find((entry) => entry.agentId === agent.id)?.accountId ?? null;
       await updateAgent(
         {
           agentId: agent.id,
           provider: current,
           model: currentModel,
           ...(currentEffort ? { reasoningEffort: currentEffort } : {}),
-          ...(hostAccounts ? { providerAccountId: currentAccount } : {}),
+          ...(fresh ? { providerAccountId: currentAccount } : {}),
         },
         agent.serverId,
       );
