@@ -22,6 +22,16 @@ export const messages = {
   "status.agent.modelTriedAfterLimit":
     "Teruggeschakeld naar {model} om het opnieuw te proberen. De provider laat niet zien of de gebruikslimiet voorbij is.",
   "status.agent.routineSkippedRunOpen": "Overgeslagen: de vorige uitvoering was nog niet klaar",
+  "status.agent.routineSkippedRunQueued": "Overgeslagen: de vorige uitvoering wacht nog in de wachtrij",
+  "status.agent.routineSkippedRunWaitsOtherWork":
+    "Overgeslagen: de vorige uitvoering wacht tot ander werk van de agent klaar is",
+  "status.agent.routineSkippedRunWaitsUsageLimit":
+    "Overgeslagen: de vorige uitvoering wacht tot de gebruikslimiet voorbij is",
+  "status.agent.routineSkippedRunWaitsSignIn":
+    "Overgeslagen: de vorige uitvoering wacht op aanmelding bij de aanbieder",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Overgeslagen: de vorige uitvoering wacht op vrije capaciteit op de computer waarop OpenBot draait",
+  "status.agent.routineSkippedRunWaitsProvider": "Overgeslagen: de vorige uitvoering wacht tot de aanbieder start",
   "status.agent.routineSkippedUsageLimit": "Overgeslagen: gebruikslimiet bereikt",
   "status.agent.modelSwitchedForError": "Fout bij de aanbieder. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForSpentBalance":

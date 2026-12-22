@@ -22,6 +22,14 @@ export const messages = {
   "status.agent.modelTriedAfterLimit":
     "Снова используется {model}, чтобы попробовать ещё раз. Провайдер не показал, обновился ли лимит использования.",
   "status.agent.routineSkippedRunOpen": "Пропущено: предыдущий запуск ещё не завершился",
+  "status.agent.routineSkippedRunQueued": "Пропущено: предыдущий запуск всё ещё ждёт в очереди",
+  "status.agent.routineSkippedRunWaitsOtherWork":
+    "Пропущено: предыдущий запуск ждёт, пока агент закончит другую работу",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "Пропущено: предыдущий запуск ждёт окончания лимита использования",
+  "status.agent.routineSkippedRunWaitsSignIn": "Пропущено: предыдущий запуск ждёт входа у провайдера",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Пропущено: предыдущий запуск ждёт свободных ресурсов на компьютере, где работает OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "Пропущено: предыдущий запуск ждёт запуска провайдера",
   "status.agent.routineSkippedUsageLimit": "Пропущено: достигнут лимит использования",
   "status.agent.modelSwitchedForError": "Ошибка провайдера. Переключено на {model}.",
   "status.agent.modelSwitchedForSpentBalance":

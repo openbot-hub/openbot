@@ -22,6 +22,17 @@ export const messages = {
   "status.agent.modelTriedAfterLimit":
     "Retour à {model} pour un nouvel essai. Le fournisseur n’indique pas si la limite d’utilisation est terminée.",
   "status.agent.routineSkippedRunOpen": "Non exécutée : la dernière exécution n’était pas terminée",
+  "status.agent.routineSkippedRunQueued": "Non exécutée : la dernière exécution attend encore dans la file",
+  "status.agent.routineSkippedRunWaitsOtherWork":
+    "Non exécutée : la dernière exécution attend la fin d’autres travaux de l’agent",
+  "status.agent.routineSkippedRunWaitsUsageLimit":
+    "Non exécutée : la dernière exécution attend la fin de la limite d’utilisation",
+  "status.agent.routineSkippedRunWaitsSignIn":
+    "Non exécutée : la dernière exécution attend une connexion au fournisseur",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Non exécutée : la dernière exécution attend de la capacité libre sur l’ordinateur qui exécute OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider":
+    "Non exécutée : la dernière exécution attend le démarrage du fournisseur",
   "status.agent.routineSkippedUsageLimit": "Non exécutée : limite d’utilisation atteinte",
   "status.agent.modelSwitchedForError": "Erreur du fournisseur. Passage à {model}.",
   "status.agent.modelSwitchedForSpentBalance":

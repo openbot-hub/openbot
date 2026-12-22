@@ -562,7 +562,7 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     section: GENERAL_SECTION,
     place: `${SERVER_LIST} > Remove server, or ${SERVER_SETTINGS} > General > Remove server. ${PHONE_SERVERS} > Remove server.`,
     about:
-      "Only the owner. Removes the server from the account for all members and ends remote access, for example the server of an old computer that is not used now. It works also when that computer is off. Files and chats on that computer stay. It does not show for a hosted server or for the server on this computer.",
+      "Only the owner. Removes the server from the account for all members and ends remote access, for example the server of an old computer that is not used now. It works also when that computer is off. Files and chats on that computer stay. To use it again: turn on Publish this server on that computer, or, when it has no OpenBot window, run `openbot mobile-connect` there. Other members need a new invitation. It does not show for a hosted server or for the server on this computer.",
     words: "delete forget rid replace unregister old previous",
   },
   {
@@ -613,7 +613,7 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     section: MCP_SECTION,
     place: `On a computer: ${SERVER_SETTINGS} > MCP access. On the phone app: Server settings > MCP access. For an external app, select New connection. For another OpenBot server, look for Server links (Linked servers on the phone).`,
     about:
-      "Only the owner or an admin can let an external app send tasks to OpenBot agents and read their replies. Choose only the agents and permissions the app needs. For an app on another computer, first set up a public HTTPS address on the server, then select Use the public HTTPS address for this key. Create the connection and copy the URL and API key into the app. The key is shown only once. To let OpenBot use an external app instead, go to Marketplace > Apps.",
+      "Only the owner or an admin can let an external app send tasks to OpenBot agents and read their replies. Choose only the agents and permissions the app needs. For an app on another computer, select Use the public HTTPS address for this key. An OpenBot Cloud server has this option; on another server, first set up a public HTTPS address. Create the connection and copy the URL and API key into the app. The key is shown only once. To let OpenBot use an external app instead, go to Marketplace > Apps.",
     words: "incoming inbound connection endpoint external app apps api key keys scopes https origin link",
     matchesQuery: (query) =>
       (query.includes("mcp") && !query.includes("marketplace")) ||

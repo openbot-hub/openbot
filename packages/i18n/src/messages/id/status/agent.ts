@@ -34,6 +34,15 @@ export const messages = {
   "status.agent.modelTriedAfterLimit":
     "Beralih kembali ke {model} untuk mencobanya lagi. Penyedia tidak menunjukkan apakah batas penggunaan sudah direset.",
   "status.agent.routineSkippedRunOpen": "Dilewati karena pelaksanaan terakhir belum selesai",
+  "status.agent.routineSkippedRunQueued": "Dilewati karena pelaksanaan terakhir masih menunggu di antrean",
+  "status.agent.routineSkippedRunWaitsOtherWork":
+    "Dilewati karena pelaksanaan terakhir menunggu pekerjaan lain agen selesai",
+  "status.agent.routineSkippedRunWaitsUsageLimit":
+    "Dilewati karena pelaksanaan terakhir menunggu batas penggunaan berakhir",
+  "status.agent.routineSkippedRunWaitsSignIn": "Dilewati karena pelaksanaan terakhir menunggu Anda masuk ke penyedia",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Dilewati karena pelaksanaan terakhir menunggu kapasitas kosong di komputer yang menjalankan OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "Dilewati karena pelaksanaan terakhir menunggu penyedia dimulai",
   "status.agent.routineSkippedUsageLimit": "Dilewati karena batas penggunaan tercapai",
   "status.agent.modelSwitchedForError": "Kesalahan penyedia. Beralih ke {model}.",
   "status.agent.modelSwitchedForSpentBalance":

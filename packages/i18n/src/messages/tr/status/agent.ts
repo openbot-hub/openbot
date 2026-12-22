@@ -22,6 +22,13 @@ export const messages = {
   "status.agent.modelTriedAfterLimit":
     "Yeniden denemek için {model} modeline geri dönüldü. Sağlayıcı, kullanım sınırının bitip bitmediğini göstermedi.",
   "status.agent.routineSkippedRunOpen": "Atlandı: son çalıştırma henüz bitmemişti",
+  "status.agent.routineSkippedRunQueued": "Atlandı: son çalıştırma hâlâ kuyrukta bekliyor",
+  "status.agent.routineSkippedRunWaitsOtherWork": "Atlandı: son çalıştırma, ajanın diğer işinin bitmesini bekliyor",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "Atlandı: son çalıştırma, kullanım sınırının bitmesini bekliyor",
+  "status.agent.routineSkippedRunWaitsSignIn": "Atlandı: son çalıştırma, sağlayıcıda oturum açılmasını bekliyor",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Atlandı: son çalıştırma, OpenBot'u çalıştıran bilgisayarda boş kapasite bekliyor",
+  "status.agent.routineSkippedRunWaitsProvider": "Atlandı: son çalıştırma, sağlayıcının başlamasını bekliyor",
   "status.agent.routineSkippedUsageLimit": "Atlandı: kullanım sınırına ulaşıldı",
   "status.agent.modelSwitchedForError": "Sağlayıcı hatası. {model} modeline geçildi.",
   "status.agent.modelSwitchedForSpentBalance":

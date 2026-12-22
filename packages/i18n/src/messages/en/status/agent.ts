@@ -32,6 +32,13 @@ export const messages = defineMessages("status.agent", {
   "status.agent.modelTriedAfterLimit":
     "Switched back to {model} to try it again. The provider did not show if the usage limit ended.",
   "status.agent.routineSkippedRunOpen": "Skipped: the last run had not finished",
+  "status.agent.routineSkippedRunQueued": "Skipped: the last run still waits in the queue",
+  "status.agent.routineSkippedRunWaitsOtherWork": "Skipped: the last run waits for the agent's other work to finish",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "Skipped: the last run waits for the usage limit to end",
+  "status.agent.routineSkippedRunWaitsSignIn": "Skipped: the last run waits for a sign-in to the provider",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Skipped: the last run waits for free capacity on the computer that runs OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "Skipped: the last run waits for the provider to start",
   "status.agent.routineSkippedUsageLimit": "Skipped: usage limit reached",
   "status.agent.modelSwitchedForError": "Provider error. Switched to {model}.",
   "status.agent.modelSwitchedForSpentBalance":

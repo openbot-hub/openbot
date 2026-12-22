@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
 import { stat } from "node:fs/promises";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { RequestError } from "@agentclientprotocol/sdk";
 import type {
   AccountUsage,
@@ -77,7 +78,7 @@ import { McpHandoffLog } from "./../mcp-handoff-log";
 import { grokMcpServerName, providerMcpServerName } from "./../mcp-provider-shapes";
 import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
 import { readOpenCodeGoUsage } from "./../opencode-usage";
-import type { ProcessConfinement } from "../process-confinement";
+import { type ProcessConfinement, piAgentDirectory } from "../process-confinement";
 import type { RunningProcess } from "../process-launch";
 import {
   type AccountLoginCompletedResult,
@@ -461,6 +462,8 @@ export class ProviderRuntime implements ProviderPort {
   readonly #lateRelists = new Set<AgentProvider>();
   readonly #heldListTimeouts = new Map<AgentProvider, unknown>();
   #modelsReadAt = 0;
+  #catalogRefreshes = 0;
+  #piModelsFile: { path: string; seen: string; pending?: string } | null = null;
   readonly #relistedAfterFailure = new WeakSet<AgentClient>();
   readonly #reportedMcpFailures = new Set<string>();
   readonly #lastUsage = new Map<AgentProvider, AccountUsage["limits"][number]>();
@@ -1728,17 +1731,17 @@ export class ProviderRuntime implements ProviderPort {
         this.#signInFiles.set(driver.id, { paths, seen: filesVersion(paths) });
     }
     if (this.#signInFiles.size === 0) return;
-    this.#signInCheck ??= setInterval(() => this.#checkSignInFiles(), SIGN_IN_FILE_POLL_MS);
+    this.#signInCheck ??= setInterval(() => this.#checkProviderFiles(), SIGN_IN_FILE_POLL_MS);
     this.#signInCheck.unref?.();
   }
 
-  #checkSignInFiles(): void {
+  #checkProviderFiles(): void {
     if (this.#signInChecking) return;
     const candidates = [...this.#signInFiles].filter(([provider]) => this.#waitsForSignInFile(provider));
-    if (candidates.length === 0) return;
+    if (candidates.length === 0 && !this.#piModelsFile) return;
     this.#signInChecking = true;
     Effect.runFork(
-      this.#checkSignInFileVersions(candidates).pipe(
+      this.#checkProviderFileVersions(candidates).pipe(
         Effect.ensuring(
           Effect.sync(() => {
             this.#signInChecking = false;
@@ -1749,7 +1752,7 @@ export class ProviderRuntime implements ProviderPort {
     );
   }
 
-  readonly #checkSignInFileVersions = Effect.fn("ProviderRuntime.checkSignInFiles")(function* (
+  readonly #checkProviderFileVersions = Effect.fn("ProviderRuntime.checkProviderFiles")(function* (
     this: ProviderRuntime,
     candidates: readonly (readonly [AgentProvider, { paths: readonly string[]; seen: string }])[],
   ) {
@@ -1765,6 +1768,101 @@ export class ProviderRuntime implements ProviderPort {
           : this.#startProvider(provider, { preserveCheckErrors: true })
       ).pipe(Effect.ignore, Effect.forkIn(this.#scope));
     }
+    const file = this.#piModelsFile;
+    const cli = this.#cli.get("pi");
+    if (!file || !cli || this.#relisting.has("pi") || !this.#canReadPiModels()) return;
+    const version = yield* readFilesVersion([file.path]);
+    const stable = file.pending === version;
+    file.pending = version;
+    if (!stable || version === file.seen || version === "unreadable") return;
+    if (file !== this.#piModelsFile || cli !== this.#cli.get("pi")) return;
+    if (this.#relisting.has("pi") || !this.#canReadPiModels() || this.#providerInUse("pi")) return;
+    this.#relisting.add("pi");
+    yield* this.#relistPiFile(cli, file, version).pipe(
+      Effect.ensuring(Effect.sync(() => this.#releaseRelisting("pi"))),
+      Effect.forkIn(this.#scope),
+    );
+  });
+
+  #watchPiModels(): void {
+    const directory = piAgentDirectory({ ...process.env, ...this.#credentials.agentEnvironment?.() });
+    const path = join(directory, "models.json");
+    this.#piModelsFile = { path, seen: filesVersion([path]) };
+  }
+
+  #canReadPiModels(): boolean {
+    return (
+      this.isReady() &&
+      !this.#hooks.isStopping() &&
+      !this.#providerRefresh &&
+      !this.#catalogRefreshes &&
+      !this.#off.has("pi") &&
+      !this.#startFailures.has("pi") &&
+      !this.#ownSignedOut.has("pi") &&
+      !this.signInRequired("pi") &&
+      !this.#hooks.endpointsPending?.("pi") &&
+      !this.#environmentReloadPending.has("pi") &&
+      (this.#clients.has("pi") || this.wakesAfterIdleStop("pi"))
+    );
+  }
+
+  readonly #relistPiFile = Effect.fn("ProviderRuntime.relistPiFile")(function* (
+    this: ProviderRuntime,
+    cli: AgentCliInfo,
+    file: { path: string; seen: string },
+    version: string,
+  ) {
+    const live = this.#clients.get("pi");
+    const revision = this.#hooks.captureConfigRevision();
+    const readAt = this.#modelsReadAt;
+    const driver = requireProviderDriver("pi");
+    const read = (client: AgentClient) =>
+      this.#modelCatalog.read(client, driver.catalog, this.#requestTimeoutMs, { localPiModels: true });
+    const discovery = () =>
+      live
+        ? read(live)
+        : Effect.acquireUseRelease(
+            providerStep(() =>
+              this.#clientFactory
+                ? this.#clientFactory("pi", cli)
+                : driver.createClient(cli, this.#requestTimeoutMs, this.#credentials),
+            ),
+            (client) => providerStep(() => client.start()).pipe(Effect.andThen(read(client))),
+            (client) => client.stop().pipe(Effect.ignore),
+          );
+    const isCurrent = () =>
+      Effect.gen({ self: this }, function* () {
+        return (
+          (yield* readFilesVersion([file.path])) === version &&
+          this.#piModelsFile === file &&
+          this.#clients.get("pi") === live &&
+          this.#cli.get("pi") === cli &&
+          this.#hooks.captureConfigRevision() === revision &&
+          this.#modelsReadAt === readAt &&
+          this.#canReadPiModels() &&
+          !this.#providerInUse("pi")
+        );
+      });
+    let result = yield* Effect.result(discovery());
+    if (!(yield* isCurrent())) return;
+    for (const delayMs of FAILED_MODEL_LIST_RETRY_DELAYS_MS) {
+      if (Result.isSuccess(result) && result.success.listed) break;
+      logger.warn("Pi did not list models after a local change.");
+      yield* Effect.sleep(delayMs);
+      if (!(yield* isCurrent())) return;
+      result = yield* Effect.result(discovery());
+      if (!(yield* isCurrent())) return;
+    }
+    if (Result.isFailure(result) || !result.success.listed) {
+      file.seen = version;
+      return;
+    }
+    file.seen = version;
+    const previous = this.#modelCatalog.list().filter((model) => model.provider === "pi");
+    if (isDeepStrictEqual(previous, result.success.models)) return;
+    this.#modelCatalog.replaceProviderModels("pi", result.success.models);
+    this.#setStatus({});
+    this.#hooks.onModelsRelisted?.("pi", revision);
   });
 
   #markSignInFilesSeen(provider: AgentProvider): void {
@@ -2746,6 +2844,10 @@ export class ProviderRuntime implements ProviderPort {
       return yield* new ProviderOperationFailed({
         cause: new Error(sourceText("error.provider.cliBusyRetry", { provider: providerLabel(provider) })),
       });
+    const choosesFirstKey =
+      provider === "claude" &&
+      !this.hasProviderKey(provider) &&
+      (this.signInRequired(provider) || this.#ownSignedOut.has(provider));
     this.#replacingCli.add(provider);
     this.#hooks.onProviderHeld?.(provider);
     recordRestartActivity();
@@ -2757,10 +2859,47 @@ export class ProviderRuntime implements ProviderPort {
         }),
       ),
     );
+    if (choosesFirstKey && this.hasProviderKey(provider)) yield* this.#clearEndedSignIn(provider);
     this.#countActivation(provider);
     this.#forgetUsage(provider);
     return yield* this.#reprobeProvider(provider, { releaseOldClientOnFailure: true });
   }, Effect.uninterruptible);
+
+  readonly #clearEndedSignIn = Effect.fn("ProviderRuntime.clearEndedSignIn")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    const accounts = this.#providerAccounts;
+    if (!accounts) return;
+    yield* this.#resolveProviderCli(provider).pipe(
+      Effect.flatMap((cli) =>
+        this.#signInEnded(provider, cli).pipe(
+          Effect.flatMap((ended) => (ended ? accounts.signOutDefault(provider, cli) : Effect.void)),
+        ),
+      ),
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.warn("Could not clear the ended sign-in of a provider.", {
+            provider,
+            message: shortenDiagnostic(
+              this.#redactMcp(failure.cause instanceof Error ? failure.cause.message : String(failure.cause)),
+            ),
+          }),
+        ),
+      ),
+    );
+  });
+
+  #signInEnded(provider: AgentProvider, cli: AgentCliInfo): Effect.Effect<boolean, ProviderOperationFailed> {
+    return this.#authenticateClient(provider, cli, { startTimeoutMs: this.#longStartWaitMs(provider) }).pipe(
+      Effect.flatMap(({ client }) => client.stop().pipe(Effect.ignore, Effect.as(false))),
+      Effect.catch((failure) =>
+        failure.cause instanceof ProviderSignInError && failure.cause.message === this.#noAccountMessage(provider)
+          ? Effect.succeed(true)
+          : Effect.fail(failure),
+      ),
+    );
+  }
 
   readonly #releaseClientWithOldCredential = Effect.fn("ProviderRuntime.releaseClientWithOldCredential")(function* (
     this: ProviderRuntime,
@@ -3036,7 +3175,7 @@ export class ProviderRuntime implements ProviderPort {
     yield* this.ensureProvider(provider);
     if (this.#ownSignedOut.has(provider) && this.#usesOwnSignIn(agent))
       return yield* new ProviderOperationFailed({
-        cause: new ProviderSignInError({ message: this.#signInRequiredMessage(provider) }),
+        cause: new ProviderSignInError({ message: this.#ownSignedOutMessage(provider) }),
       });
     for (;;) {
       yield* this.#awaitConfinedStart(agent.id);
@@ -3421,6 +3560,7 @@ export class ProviderRuntime implements ProviderPort {
     if (this.#signInCheck) clearInterval(this.#signInCheck);
     this.#signInCheck = null;
     this.#signInFiles.clear();
+    this.#piModelsFile = null;
     this.#released.clear();
     this.#notFoundWithoutShell.clear();
     const loginClient = this.#codexLogin.dispose();
@@ -3834,6 +3974,12 @@ export class ProviderRuntime implements ProviderPort {
     );
   }
 
+  #ownSignedOutMessage(provider: AgentProvider): string {
+    return provider === "claude" && this.hasProviderKey(provider)
+      ? sourceText("error.provider.signInExpired", { provider: providerLabel(provider) })
+      : this.#signInRequiredMessage(provider);
+  }
+
   #signInRequiredMessage(provider: AgentProvider): string {
     return (
       this.#customProviderSignInMessage(provider) ??
@@ -4195,6 +4341,7 @@ export class ProviderRuntime implements ProviderPort {
           });
           stage = "initialize";
           stageStartedAt = performance.now();
+          if (provider === "pi") yield* providerStep(() => this.#watchPiModels());
           const candidate = yield* providerStep(() =>
             this.#clientFactory
               ? this.#clientFactory(provider, resolvedCli)
@@ -4950,7 +5097,14 @@ export class ProviderRuntime implements ProviderPort {
   readonly #refreshModelCatalog = Effect.fn("ProviderRuntime.refreshModelCatalog")(function* (this: ProviderRuntime) {
     this.#modelsReadAt = Date.now();
     const errorSerialAtStart = this.#errorSerial;
-    const { fresh, timedOut, failed, sourceChanged } = yield* this.#modelCatalog.refresh();
+    this.#catalogRefreshes++;
+    const { fresh, timedOut, failed, sourceChanged } = yield* this.#modelCatalog.refresh().pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#catalogRefreshes--;
+        }),
+      ),
+    );
     let changed = false;
     for (const provider of fresh) {
       const lastError = this.#lastErrors.get(provider);

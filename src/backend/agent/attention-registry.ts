@@ -1104,6 +1104,13 @@ export class AttentionRegistry {
     );
   }
 
+  #holdsTurn(pending: PendingPrompt): boolean {
+    if (pending.detached) return false;
+    if (!pending.subagent) return true;
+    const { activeTurnId } = this.#conversation.ensureSnapshot(pending.agentId, pending.publicThreadId);
+    return activeTurnId === pending.turnId;
+  }
+
   localAttention(agentId: string) {
     return {
       prompts: [...this.#prompts.values()]
@@ -1112,6 +1119,7 @@ export class AttentionRegistry {
           requestId: this.#localHandle(pending),
           questions: structuredClone(pending.questions),
           requiresOpenBot: pending.questions.some(localQuestionNeedsOpenBot),
+          ...(this.#holdsTurn(pending) ? {} : { detached: true as const }),
         })),
       approvals: [...this.#approvals.values()]
         .filter((pending) => pending.approval.agentId === agentId)
@@ -3246,6 +3254,10 @@ export class AttentionRegistry {
 
   closeDetachedForUserMessage(agentId: string, publicThreadId: string, privileged = true, spoken = false): void {
     this.closeDetachedPrompts(agentId, publicThreadId, privileged, spoken);
+    this.cancelReleasedTakeovers(agentId, publicThreadId);
+  }
+
+  cancelReleasedTakeovers(agentId: string, publicThreadId: string): void {
     for (const [requestId, pending] of this.#takeovers) {
       if (!pending.released || pending.submitting) continue;
       if (pending.request.agentId !== agentId || pending.request.threadId !== publicThreadId) continue;

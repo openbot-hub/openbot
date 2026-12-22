@@ -619,4 +619,14 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Exibida sem scripts e conteúdo remoto porque o conteúdo remoto está desativado neste servidor.",
   "chat.remoteContent.runPage": "Executar página",
+  "chat.teammateReply.status": "Situação",
+  "chat.teammateReply.result": "Resultado",
+  "chat.teammateReply.evidence": "Evidência",
+  "chat.teammateReply.unblock": "Para desbloquear",
+  "chat.teammateReply.next": "Próximo passo",
+  "chat.teammateReply.done": "concluído",
+  "chat.teammateReply.partial": "parcial",
+  "chat.teammateReply.blocked": "bloqueado",
+  "chat.teammateReply.paused": "pausado",
+  "chat.teammateReply.noReply": "sem resposta",
 } as const satisfies PartialTranslation<typeof source>;

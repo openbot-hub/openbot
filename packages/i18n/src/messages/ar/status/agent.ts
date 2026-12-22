@@ -21,6 +21,13 @@ export const messages = {
   "status.agent.modelTriedAfterLimit":
     "تمت العودة إلى {model} لتجربته مرة أخرى. لم يُظهر المزوّد ما إذا كان حد الاستخدام قد انتهى.",
   "status.agent.routineSkippedRunOpen": "تشغيل متخطى: لم يكن التشغيل السابق قد انتهى",
+  "status.agent.routineSkippedRunQueued": "تشغيل متخطى: لا يزال التشغيل السابق ينتظر في قائمة الانتظار",
+  "status.agent.routineSkippedRunWaitsOtherWork": "تشغيل متخطى: ينتظر التشغيل السابق انتهاء عمل آخر للوكيل",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "تشغيل متخطى: ينتظر التشغيل السابق انتهاء حد الاستخدام",
+  "status.agent.routineSkippedRunWaitsSignIn": "تشغيل متخطى: ينتظر التشغيل السابق تسجيل الدخول إلى المزوّد",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "تشغيل متخطى: ينتظر التشغيل السابق سعة متاحة على الكمبيوتر الذي يشغّل OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "تشغيل متخطى: ينتظر التشغيل السابق بدء المزوّد",
   "status.agent.routineSkippedUsageLimit": "تشغيل متخطى: تم بلوغ حد الاستخدام",
   "status.agent.modelSwitchedForError": "خطأ في المزوّد. تم التبديل إلى {model}.",
   "status.agent.modelSwitchedForSpentBalance":

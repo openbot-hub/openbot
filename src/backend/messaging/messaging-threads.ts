@@ -5,6 +5,7 @@ import type {
   AgentEvent,
   ConversationMessage,
   ConversationSnapshot,
+  MessagingConnectionState,
   MessagingPlatform,
   RoutineResultConnectionOption,
 } from "@openbot/contracts/ipc";
@@ -124,6 +125,7 @@ export type MessagingStopReason =
 
 export interface MessagingOutbound {
   keysUnreadable(connectionId: string): boolean;
+  liveState(connectionId: string): MessagingConnectionState | null;
   stopped(connectionId: string): MessagingStopReason | null;
   places(connectionId: string): Effect.Effect<{ places: MessagingPlace[]; note?: string } | { error: string }>;
   history(
@@ -397,6 +399,10 @@ export class MessagingThreads {
 
   keysUnreadable(connectionId: string): boolean {
     return this.#outbound?.keysUnreadable(connectionId) === true;
+  }
+
+  liveState(connectionId: string): MessagingConnectionState | null {
+    return this.#outbound?.liveState(connectionId) ?? null;
   }
 
   setMentionHandler(

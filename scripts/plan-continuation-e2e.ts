@@ -83,6 +83,8 @@ type Verdict =
       verdict: "done" | "continue" | "user" | "blocked" | "waiting";
       missing?: string;
       onlyMoreSources?: boolean;
+      asksApproval?: boolean;
+      alreadyApproved?: boolean;
       delayMs?: number;
     }
   | string;
@@ -3281,6 +3283,39 @@ try {
     assert.equal(await settled(question), "completed");
     assert.equal(turnsSince(asked).length, 1, "A question that needs the user does not continue.");
     return { offer: 2, question: 1 };
+  });
+
+  await check("a question that asks to approve a plan waits for the user, also on a continue verdict", async () => {
+    const agent = await createAgent("Planning");
+    const run = async (checked: Verdict) => {
+      const mark = loggedTurns().length;
+      const checks = loggedChecks().length;
+      const id = await send(
+        agent.id,
+        `Clean up the settings page. ${verdicts(checked, { verdict: "done" })} ${plan(
+          {
+            steps: [],
+            commands: ["cat settings.tsx"],
+            answer: "I propose to split the page into 4 parts. Do you want me to go ahead?",
+          },
+          { steps: [], commands: ["edit settings.tsx"], answer: "The page has 4 parts now." },
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      const prompt = loggedChecks()[checks]?.text ?? "";
+      assert.ok(prompt.includes('"asksApproval":true|false,"alreadyApproved":true|false'), "The check asks both.");
+      return turnsSince(mark).map((turn) => turn.note);
+    };
+    const go: Verdict = { verdict: "continue", missing: "Split the page into 4 parts." };
+    const waits = await run({ ...go, asksApproval: true, alreadyApproved: false });
+    assert.deepEqual(waits, [false], "The agent waits for the approval.");
+    assert.equal(stopLines(agent.id).length, 0, "No stop line shows.");
+    const approved = await run({ ...go, asksApproval: true, alreadyApproved: true });
+    assert.deepEqual(approved, [false, true], "A plan that the user already approved continues.");
+    const noAnswer = await run(go);
+    assert.deepEqual(noAnswer, [false, true], "A check without the two answers keeps its verdict.");
+    await runCauseEffect(current.service.deleteAgent(agent.id));
+    return { waits, approved, noAnswer };
   });
 
   await check("a key saved in an earlier turn of the request shows to each later check", async () => {

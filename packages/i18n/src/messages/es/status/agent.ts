@@ -22,6 +22,15 @@ export const messages = {
   "status.agent.modelTriedAfterLimit":
     "Se volvió a {model} para probarlo de nuevo. El proveedor no indica si terminó el límite de uso.",
   "status.agent.routineSkippedRunOpen": "Omitida: la última ejecución no había terminado",
+  "status.agent.routineSkippedRunQueued": "Omitida: la última ejecución sigue en la cola",
+  "status.agent.routineSkippedRunWaitsOtherWork":
+    "Omitida: la última ejecución espera a que termine otro trabajo del agente",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "Omitida: la última ejecución espera a que termine el límite de uso",
+  "status.agent.routineSkippedRunWaitsSignIn":
+    "Omitida: la última ejecución espera un inicio de sesión en el proveedor",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Omitida: la última ejecución espera capacidad libre en el equipo que ejecuta OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "Omitida: la última ejecución espera a que se inicie el proveedor",
   "status.agent.routineSkippedUsageLimit": "Omitida: se alcanzó el límite de uso",
   "status.agent.modelSwitchedForError": "Error del proveedor. Se cambió a {model}.",
   "status.agent.modelSwitchedForSpentBalance":

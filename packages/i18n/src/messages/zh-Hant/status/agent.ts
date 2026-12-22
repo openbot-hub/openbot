@@ -21,6 +21,12 @@ export const messages = {
   "status.agent.modelReturnedAfterLimit": "用量上限已結束。已切換回 {model}。",
   "status.agent.modelTriedAfterLimit": "已切換回 {model} 以重試。供應商未顯示用量上限是否已結束。",
   "status.agent.routineSkippedRunOpen": "已跳過：上一次執行尚未結束",
+  "status.agent.routineSkippedRunQueued": "已跳過：上一次執行仍在佇列中等待",
+  "status.agent.routineSkippedRunWaitsOtherWork": "已跳過：上一次執行在等待智慧體的其他工作完成",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "已跳過：上一次執行在等待用量上限結束",
+  "status.agent.routineSkippedRunWaitsSignIn": "已跳過：上一次執行在等待登入供應商",
+  "status.agent.routineSkippedRunWaitsComputer": "已跳過：上一次執行在等待執行 OpenBot 的電腦空出資源",
+  "status.agent.routineSkippedRunWaitsProvider": "已跳過：上一次執行在等待供應商啟動",
   "status.agent.routineSkippedUsageLimit": "已跳過：已達到使用額度上限",
   "status.agent.modelSwitchedForError": "供應商出錯。已切換到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":
