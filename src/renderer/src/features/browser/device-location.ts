@@ -43,7 +43,7 @@ export async function answerLocationRequest(
     await browser.answerPermission(answer);
     return "answered";
   }
-  const read = await readDeviceLocation().catch((): DeviceLocationRead => ({ failure: "unavailable" }));
+  const read = await readDeviceLocation();
   if ("failure" in read) return read.failure;
   await browser.answerPermission({ ...answer, location: read.location });
   return "answered";
