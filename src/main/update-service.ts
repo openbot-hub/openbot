@@ -1,7 +1,7 @@
 import type { StdioOptions } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { constants } from "node:fs";
-import { access, appendFile, mkdir, readdir, readFile, realpath, rename, rm, stat } from "node:fs/promises";
+import { access, appendFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type {
@@ -140,6 +140,7 @@ interface UpdateServiceOptions {
   currentUid?: number | undefined;
   platform?: NodeJS.Platform;
   appBundlePath?: string | undefined;
+  startupDrivePaths?: readonly string[] | undefined;
   restartFromInstalledCopy?: ((bundlePath: string) => Effect.Effect<boolean>) | undefined;
   appImagePath?: string | undefined;
   logDirectory?: string;
@@ -476,7 +477,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   #check(joinOutstandingRequest: boolean): Effect.Effect<UpdateStatus, UpdateOperationFailure> {
     return Effect.gen({ self: this }, function* () {
       if (this.#managedByHost || !this.#options.enabled || this.#teardownCommitted) return this.getStatus();
-      if (this.#status.phase === "ready" || this.#signatureRejected()) return yield* this.#checkSupersedingRelease();
+      if (this.#status.phase === "ready" || this.#needsManualDownload()) return yield* this.#checkSupersedingRelease();
       if (["checking", "downloading", "installing"].includes(this.#status.phase)) {
         if (this.#status.phase === "downloading" && !joinOutstandingRequest) {
           this.#scheduleCheck(this.#options.checkIntervalMs);
@@ -527,7 +528,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   }
 
   #canReplaceDownload(): boolean {
-    return this.#signatureRejected() || (this.#status.phase === "ready" && this.#autoDownload);
+    return this.#needsManualDownload() || (this.#status.phase === "ready" && this.#autoDownload);
   }
 
   #checkSupersedingRelease(): Effect.Effect<UpdateStatus, UpdateOperationFailure> {
@@ -609,8 +610,19 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     });
   }
 
-  #signatureRejected(): boolean {
-    return this.#status.errorCode === "install_failed" && this.#status.message === MAC_SIGNATURE_REJECTED;
+  #needsManualDownload(): boolean {
+    const { errorCode, message } = this.#status;
+    return errorCode === "install_failed" && (message === MAC_SIGNATURE_REJECTED || message === MAC_OTHER_DRIVE);
+  }
+
+  #refuseOtherDrive(bundle: string): Effect.Effect<void, UpdateOperationFailure> {
+    return Effect.gen({ self: this }, function* () {
+      if (!(yield* isOnOtherDrive(bundle, this.#options.startupDrivePaths ?? MAC_STARTUP_DRIVE_PATHS))) return;
+      logger.warn("OpenBot update install refused: the application runs from another drive.");
+      if (this.#canInstall() && !this.#installStarted && !this.#managedByHost)
+        this.#setError("install_failed", MAC_OTHER_DRIVE);
+      return yield* new UpdateOperationFailure({ cause: new Error(MAC_OTHER_DRIVE) });
+    });
   }
 
   openDownloadPageIfInstallKeepsFailing(): Effect.Effect<boolean> {
@@ -652,6 +664,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
           return yield* new UpdateOperationFailure({ cause: new Error(this.#siblingSessionMessage(siblings)) });
         const bundle = this.#options.platform === "darwin" ? this.#options.appBundlePath : undefined;
         if (bundle && (yield* isOnReadOnlyVolume(bundle))) return;
+        if (bundle) yield* this.#refuseOtherDrive(bundle);
         yield* stage;
       }).pipe(
         Effect.ensuring(
@@ -788,6 +801,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
         logger.warn("OpenBot update install refused: the application runs from a read-only volume.");
         return yield* new UpdateOperationFailure({ cause: new Error(sourceText("error.update.readOnlyLocation")) });
       }
+      if (bundle) yield* this.#refuseOtherDrive(bundle);
       const appImage = this.#options.platform === "linux" ? this.#options.appImagePath : undefined;
       const appImageProblem = appImage ? yield* findAppImageInstallProblem(appImage) : null;
       if (appImageProblem === "missing") {
@@ -912,7 +926,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   #reopenInstall(): void {
     this.#installStarted = false;
     this.#activeInstall = null;
-    if (!this.#signatureRejected()) this.#markReady(this.#downloadedVersion);
+    if (!this.#needsManualDownload()) this.#markReady(this.#downloadedVersion);
   }
 
   #siblingSessionMessage(siblings: readonly OpenBotSiblingInstance[]): string {
@@ -1117,6 +1131,8 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
 
 const INSTALL_FAILED_MESSAGE = sourceText("error.update.installFailed");
 const MAC_SIGNATURE_REJECTED = sourceText("error.update.macSignatureRejected");
+const MAC_OTHER_DRIVE = sourceText("error.update.macOtherDrive");
+const MAC_STARTUP_DRIVE_PATHS = ["/private/var/folders", "/Applications"];
 const MANAGED_HOST_MESSAGE = sourceText("error.update.managedByHost");
 const NOT_INSTALLED_MESSAGE = sourceText("error.update.notInstalled");
 const NOT_INSTALLED_AGAIN_MESSAGE = sourceText("error.update.notInstalledAgain");
@@ -1183,6 +1199,14 @@ function isOnReadOnlyVolume(bundlePath: string): Effect.Effect<boolean> {
       Effect.succeed(typeof cause === "object" && cause !== null && "code" in cause && cause.code === "EROFS"),
     ),
   );
+}
+
+function isOnOtherDrive(bundlePath: string, startupDrivePaths: readonly string[]): Effect.Effect<boolean> {
+  return Effect.gen(function* () {
+    const bundle = yield* updateIO(() => stat(bundlePath));
+    const drives = yield* Effect.forEach(startupDrivePaths, (path) => updateIO(() => lstat(path)));
+    return drives.every(({ dev }) => dev !== bundle.dev);
+  }).pipe(Effect.catch(() => Effect.succeed(false)));
 }
 
 function needsAdministratorToReplace(bundlePath: string): Effect.Effect<boolean> {

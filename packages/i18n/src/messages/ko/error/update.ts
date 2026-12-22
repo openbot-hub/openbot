@@ -18,6 +18,8 @@ export const messages = {
     "OpenBot이 업데이트를 확인할 수 없었어요. 다시 시도해 주세요. 이 오류가 계속되면 openbot.run/download에서 OpenBot을 다운로드하세요.",
   "error.update.macSignatureRejected":
     "macOS에서 업데이트 서명을 확인할 수 없습니다. openbot.run/download에서 OpenBot을 다운로드하여 직접 설치하세요.",
+  "error.update.macOtherDrive":
+    "OpenBot이 다른 드라이브에서 실행되는 동안에는 업데이트를 설치할 수 없습니다. openbot.run/download에서 OpenBot을 다운로드하고 OpenBot을 종료하세요. 그런 다음 새 사본을 이 Mac 자체 드라이브의 응용 프로그램 폴더로 드래그하고 그곳에서 여세요.",
   "error.update.checkFailed": "업데이트를 확인할 수 없었어요. 다시 시도해 주세요.",
   "error.update.checkStalled": "업데이트 확인이 응답하지 않아요. 다시 시도해 주세요.",
   "error.update.checkOffline": "업데이트 서비스에 연결할 수 없어요. 인터넷 연결을 확인한 후 다시 시도해 주세요.",

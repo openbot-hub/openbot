@@ -16,6 +16,8 @@ export const messages = {
   "error.update.signatureNotConfirmed":
     "OpenBot 无法验证此更新，请重试。如果仍然出错，请从 openbot.run/download 下载 OpenBot。",
   "error.update.macSignatureRejected": "macOS 无法验证更新的签名。请从 openbot.run/download 下载 OpenBot 并手动安装。",
+  "error.update.macOtherDrive":
+    "OpenBot 从其他驱动器运行时无法安装更新。请从 openbot.run/download 下载 OpenBot，然后退出 OpenBot。接着将新副本拖到这台 Mac 自带驱动器上的“应用程序”文件夹，并从那里打开。",
   "error.update.checkFailed": "无法检查更新。请重试。",
   "error.update.checkStalled": "更新检查没有响应。请重试。",
   "error.update.checkOffline": "无法连接更新服务。请检查你的网络连接，然后重试。",

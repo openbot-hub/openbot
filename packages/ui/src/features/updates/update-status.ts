@@ -18,7 +18,8 @@ export function needsManualDownload(status: UpdateStatus): boolean {
     !status.managedByHost &&
     status.phase === "error" &&
     status.errorCode === "install_failed" &&
-    status.message === sourceText("error.update.macSignatureRejected")
+    (status.message === sourceText("error.update.macSignatureRejected") ||
+      status.message === sourceText("error.update.macOtherDrive"))
   );
 }
 

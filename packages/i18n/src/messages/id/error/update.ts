@@ -19,6 +19,8 @@ export const messages = {
     "OpenBot gagal memverifikasi pembaruan. Coba lagi. Jika kesalahan berlanjut, unduh OpenBot dari openbot.run/download.",
   "error.update.macSignatureRejected":
     "macOS gagal memverifikasi tanda tangan pembaruan. Unduh OpenBot dari openbot.run/download dan instal secara manual.",
+  "error.update.macOtherDrive":
+    "OpenBot tidak dapat menginstal pembaruan saat berjalan dari drive lain. Unduh OpenBot dari openbot.run/download dan tutup OpenBot. Lalu seret salinan baru ke folder Aplikasi di drive Mac ini sendiri, dan buka dari sana.",
   "error.update.checkFailed": "Gagal memeriksa pembaruan. Coba lagi.",
   "error.update.checkStalled": "Pemeriksaan pembaruan berhenti merespons. Coba lagi.",
   "error.update.checkOffline": "Gagal menghubungi layanan pembaruan. Periksa koneksi internet Anda, lalu coba lagi.",

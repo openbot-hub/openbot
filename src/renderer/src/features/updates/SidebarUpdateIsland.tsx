@@ -1,7 +1,7 @@
+import { sourceText } from "@openbot/i18n/source-english";
 import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import { AccountUpdateIsland } from "@openbot/ui/features/account/AccountUpdateIsland";
-import { needsManualDownload } from "@openbot/ui/features/updates/update-status";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -9,6 +9,8 @@ import { beam, prepareBeam } from "../../theme-sweep";
 import { useUpdates } from "./updates-context";
 
 const RESTART_HOLD_MS = 600;
+
+const MAC_OTHER_DRIVE = sourceText("error.update.macOtherDrive");
 
 const UPDATE_FAILED_TOAST_ID = "app-update-action-failed";
 
@@ -23,8 +25,17 @@ export function SidebarUpdateIsland() {
     () => updates.status().phase,
     (phase) => {
       setUpdateError(null);
-      toast.dismiss(UPDATE_FAILED_TOAST_ID);
       if (phase !== "available" && phase !== "downloading") downloadRingShown = false;
+    },
+  );
+
+  createEffect(
+    () => {
+      const { message, phase } = updates.status();
+      return message === MAC_OTHER_DRIVE ? null : phase;
+    },
+    (phase) => {
+      if (phase) toast.dismiss(UPDATE_FAILED_TOAST_ID);
     },
   );
 
@@ -74,7 +85,7 @@ export function SidebarUpdateIsland() {
     try {
       await updates.runAction();
     } catch (cause) {
-      if (installing && needsManualDownload(updates.status())) return;
+      if (installing && updates.status().message === sourceText("error.update.macSignatureRejected")) return;
       const title = t("account.menu.updateFailed");
       const reason = errorMessage(cause, title);
       setUpdateError(title);

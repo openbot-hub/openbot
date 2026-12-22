@@ -17,6 +17,8 @@ export const messages = {
     "تعذّر على OpenBot التحقق من التحديث. حاول مرة أخرى. إذا استمر هذا الخطأ، نزّل OpenBot من openbot.run/download.",
   "error.update.macSignatureRejected":
     "تعذّر على macOS التحقق من توقيع التحديث. نزّل OpenBot من openbot.run/download وثبّته يدويًا.",
+  "error.update.macOtherDrive":
+    "لا يمكن لـ OpenBot تثبيت التحديثات أثناء تشغيله من محرك أقراص آخر. نزّل OpenBot من openbot.run/download وأغلق OpenBot. ثم اسحب النسخة الجديدة إلى مجلد التطبيقات على محرك الأقراص الخاص بجهاز Mac هذا، وافتحها من هناك.",
   "error.update.checkFailed": "تعذّر التحقق من وجود تحديثات. حاول مرة أخرى.",
   "error.update.checkStalled": "توقف التحقق من التحديثات عن الاستجابة. حاول مرة أخرى.",
   "error.update.checkOffline": "تعذّر الوصول إلى خدمة التحديث. تحقق من اتصالك بالإنترنت، ثم حاول مرة أخرى.",

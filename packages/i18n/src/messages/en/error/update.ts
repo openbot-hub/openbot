@@ -17,6 +17,8 @@ export const messages = defineMessages("error.update", {
     "OpenBot could not verify the update. Try again. If this error continues, download OpenBot from openbot.run/download.",
   "error.update.macSignatureRejected":
     "macOS could not verify the update’s signature. Download OpenBot from openbot.run/download and install it manually.",
+  "error.update.macOtherDrive":
+    "OpenBot cannot install updates while it runs from another drive. Download OpenBot from openbot.run/download and quit OpenBot. Then drag the new copy into the Applications folder on this Mac’s own drive, and open it there.",
   "error.update.checkFailed": "Could not check for updates. Try again.",
   "error.update.checkStalled": "The update check stopped responding. Try again.",
   "error.update.checkOffline": "Could not reach the update service. Check your internet connection, then try again.",

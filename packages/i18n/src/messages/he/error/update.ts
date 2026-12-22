@@ -18,6 +18,8 @@ export const messages = {
     "OpenBot לא הצליח לאמת את העדכון. יש לנסות שוב. אם השגיאה נמשכת, יש להוריד את OpenBot מ-openbot.run/download.",
   "error.update.macSignatureRejected":
     "macOS לא הצליחה לאמת את חתימת העדכון. יש להוריד את OpenBot מהכתובת openbot.run/download ולהתקין אותו ידנית.",
+  "error.update.macOtherDrive":
+    "OpenBot לא יכול להתקין עדכונים כשהוא פועל מכונן אחר. יש להוריד את OpenBot מהכתובת openbot.run/download ולצאת מ-OpenBot. לאחר מכן יש לגרור את העותק החדש לתיקייה 'יישומים' בכונן של ה-Mac הזה ולפתוח אותו משם.",
   "error.update.checkFailed": "לא ניתן לבדוק אם יש עדכונים. יש לנסות שוב.",
   "error.update.checkStalled": "בדיקת העדכונים הפסיקה להגיב. יש לנסות שוב.",
   "error.update.checkOffline": "לא ניתן להתחבר לשירות העדכונים. יש לבדוק את חיבור האינטרנט ולנסות שוב.",

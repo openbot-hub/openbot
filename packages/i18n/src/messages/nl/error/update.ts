@@ -21,6 +21,8 @@ export const messages = {
     "OpenBot kan de update niet verifiëren. Probeer het opnieuw. Blijft deze fout terugkomen, download OpenBot dan via openbot.run/download.",
   "error.update.macSignatureRejected":
     "macOS kon de handtekening van de update niet verifiëren. Download OpenBot van openbot.run/download en installeer het handmatig.",
+  "error.update.macOtherDrive":
+    "OpenBot kan geen updates installeren zolang het vanaf een andere schijf draait. Download OpenBot van openbot.run/download en sluit OpenBot af. Sleep de nieuwe kopie daarna naar de map Apps op de eigen schijf van deze Mac en open die daar.",
   "error.update.checkFailed": "Kan niet controleren op updates. Probeer het opnieuw.",
   "error.update.checkStalled": "De controle op updates reageert niet meer. Probeer het opnieuw.",
   "error.update.checkOffline":

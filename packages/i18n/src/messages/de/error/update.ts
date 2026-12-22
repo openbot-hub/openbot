@@ -21,6 +21,8 @@ export const messages = {
     "OpenBot konnte die Aktualisierung nicht prüfen. Versuche es erneut. Wenn der Fehler bleibt, lade OpenBot von openbot.run/download herunter.",
   "error.update.macSignatureRejected":
     "macOS konnte die Signatur des Updates nicht prüfen. Lade OpenBot von openbot.run/download herunter und installiere es manuell.",
+  "error.update.macOtherDrive":
+    "OpenBot kann keine Aktualisierungen installieren, solange es von einem anderen Laufwerk läuft. Lade OpenBot von openbot.run/download herunter und beende OpenBot. Ziehe die neue Kopie dann in den Ordner „Programme“ auf dem eigenen Laufwerk dieses Mac und öffne sie dort.",
   "error.update.checkFailed": "Es konnte nicht nach Aktualisierungen gesucht werden. Versuche es erneut.",
   "error.update.checkStalled": "Die Suche nach Aktualisierungen reagiert nicht mehr. Versuche es erneut.",
   "error.update.checkOffline":

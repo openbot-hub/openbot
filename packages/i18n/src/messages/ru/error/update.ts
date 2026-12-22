@@ -20,6 +20,8 @@ export const messages = {
     "OpenBot не удалось проверить обновление. Повторите попытку. Если ошибка повторяется, скачайте OpenBot на openbot.run/download.",
   "error.update.macSignatureRejected":
     "macOS не удалось проверить подпись обновления. Скачайте OpenBot с сайта openbot.run/download и установите его вручную.",
+  "error.update.macOtherDrive":
+    "OpenBot не может устанавливать обновления, пока он запущен с другого диска. Скачайте OpenBot с сайта openbot.run/download и закройте OpenBot. Затем перетащите новую копию в папку «Программы» на собственном диске этого Mac и откройте её оттуда.",
   "error.update.checkFailed": "Не удалось проверить наличие обновлений. Повторите попытку.",
   "error.update.checkStalled": "Проверка обновлений зависла. Попробуйте ещё раз.",
   "error.update.checkOffline":

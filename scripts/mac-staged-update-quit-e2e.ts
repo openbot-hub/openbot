@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { UpdateStatus } from "@openbot/contracts/ipc";
@@ -300,8 +300,87 @@ async function runRejectedUpdate(entry: "install" | "stage") {
   }
 }
 
-const results: Array<ScenarioResult | MissingDownloadResult | Awaited<ReturnType<typeof runRejectedUpdate>>> = [];
+async function driveScenario(startupDrivePaths: readonly string[]) {
+  const events: string[] = [];
+  const updater = new ProbeUpdater(events);
+  const directory = await mkdtemp(join(tmpdir(), "openbot-update-drive-"));
+  const bundle = join(directory, "Applications", "OpenBot.app");
+  await mkdir(bundle, { recursive: true });
+  const service = new UpdateService(updater, {
+    currentVersion: CURRENT,
+    enabled: true,
+    autoDownload: true,
+    platform: "darwin",
+    appBundlePath: bundle,
+    startupDrivePaths,
+    installRecordPath: join(directory, "update-install.json"),
+    stageInstall: () => Effect.sync(() => void events.push("stage")),
+    beforeInstall: async () => {
+      events.push("beforeInstall");
+    },
+  });
+  service.start(false);
+  await Effect.runPromise(service.checkForUpdates());
+  const close = async () => {
+    await Effect.runPromise(service.stop());
+    await rm(directory, { recursive: true, force: true });
+  };
+  return { service, updater, events, directory, close };
+}
+
+async function runOtherDriveUpdate(entry: "install" | "stage") {
+  const { service, updater, events, directory, close } = await driveScenario(["/dev"]);
+  try {
+    assert.notEqual((await stat("/dev")).dev, (await stat(directory)).dev, "the test needs two drives");
+    const attempt = () =>
+      Effect.runPromise(Effect.flip(entry === "install" ? service.installUpdate() : service.stageUpdate()));
+    const message = sourceText("error.update.macOtherDrive");
+    assert.equal(String((await attempt()).cause), `Error: ${message}`);
+    const refused = service.getStatus();
+    assert.equal(refused.phase, "error");
+    assert.equal(refused.errorCode, "install_failed");
+    assert.equal(refused.message, message);
+    await Effect.runPromise(service.checkForUpdates());
+    assert.deepEqual(service.getStatus(), refused, "a check for the same release keeps the message");
+    assert.equal(await readJson(join(directory, "update-install.json")), null, "no install attempt is recorded");
+    assert.equal(updater.downloads, 1);
+    updater.version = "1.2.0";
+    await Effect.runPromise(service.checkForUpdates());
+    assert.equal(service.getStatus().phase, "ready");
+    assert.equal(service.getStatus().availableVersion, updater.version);
+    assert.equal(String((await attempt()).cause), `Error: ${message}`);
+    assert.deepEqual(events, [], "the macOS installer never starts");
+    return { name: `an update from another drive stops before the ${entry}`, refused, events };
+  } finally {
+    await close();
+  }
+}
+
+async function runStartupDriveUpdate(name: string, startupDrivePaths: readonly string[]) {
+  const { service, updater, events, close } = await driveScenario(startupDrivePaths);
+  try {
+    await Effect.runPromise(service.stageUpdate());
+    await Effect.runPromise(service.installUpdate());
+    await updater.installed.promise;
+    assert.deepEqual(events, ["stage", "beforeInstall", "quitAndInstall"]);
+    return { name, events };
+  } finally {
+    await close();
+  }
+}
+
+const results: Array<{ name: string }> = [];
 results.push(await runRejectedUpdate("install"), await runRejectedUpdate("stage"));
+results.push(
+  await runOtherDriveUpdate("install"),
+  await runOtherDriveUpdate("stage"),
+  await runStartupDriveUpdate("an update from the startup drive installs", [tmpdir()]),
+  await runStartupDriveUpdate("an update installs when one startup path is on the drive of the app", [
+    "/dev",
+    tmpdir(),
+  ]),
+  await runStartupDriveUpdate("an update installs when the drive cannot be read", ["/openbot-missing-drive"]),
+);
 
 {
   const result = await runScenario("a macOS update is staged before the shutdown", "darwin", true);

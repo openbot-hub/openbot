@@ -119,7 +119,12 @@ async function createRecoveryUpdater(
     platform: process.platform,
     logDirectory: join(app.getPath("userData"), "logs", "update"),
     appImagePath: process.env.APPIMAGE?.trim() || undefined,
-    ...(process.platform === "darwin" ? { handoverPath: join(app.getPath("userData"), UPDATE_HANDOVER_FILE) } : {}),
+    ...(process.platform === "darwin"
+      ? {
+          handoverPath: join(app.getPath("userData"), UPDATE_HANDOVER_FILE),
+          appBundlePath: join(app.getPath("exe"), "..", "..", ".."),
+        }
+      : {}),
     updaterCacheDirectory: electronUpdaterCacheDirectory(),
   });
 }

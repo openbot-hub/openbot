@@ -20,6 +20,8 @@ export const messages = {
     "OpenBot n'a pas pu vérifier la mise à jour. Réessayez. Si l'erreur persiste, téléchargez OpenBot sur openbot.run/download.",
   "error.update.macSignatureRejected":
     "macOS n’a pas pu vérifier la signature de la mise à jour. Téléchargez OpenBot sur openbot.run/download et installez-le manuellement.",
+  "error.update.macOtherDrive":
+    "OpenBot ne peut pas installer de mises à jour lorsqu’il s’exécute depuis un autre disque. Téléchargez OpenBot sur openbot.run/download et quittez OpenBot. Faites ensuite glisser la nouvelle copie dans le dossier Applications du disque interne de ce Mac, puis ouvrez-la à cet endroit.",
   "error.update.checkFailed": "Impossible de rechercher des mises à jour. Réessayez.",
   "error.update.checkStalled": "La recherche de mise à jour ne répond plus. Réessayez.",
   "error.update.checkOffline":

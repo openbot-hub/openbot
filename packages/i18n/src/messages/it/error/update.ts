@@ -19,6 +19,8 @@ export const messages = {
     "OpenBot non è riuscito a verificare l'aggiornamento. Riprova. Se l'errore continua, scarica OpenBot da openbot.run/download.",
   "error.update.macSignatureRejected":
     "macOS non ha potuto verificare la firma dell’aggiornamento. Scarica OpenBot da openbot.run/download e installalo manualmente.",
+  "error.update.macOtherDrive":
+    "OpenBot non può installare aggiornamenti mentre è in esecuzione da un’altra unità. Scarica OpenBot da openbot.run/download ed esci da OpenBot. Poi trascina la nuova copia nella cartella Applicazioni sull’unità di questo Mac e aprila da lì.",
   "error.update.checkFailed": "La ricerca di aggiornamenti non è riuscita. Riprova.",
   "error.update.checkStalled": "La ricerca degli aggiornamenti ha smesso di rispondere. Riprova.",
   "error.update.checkOffline":
