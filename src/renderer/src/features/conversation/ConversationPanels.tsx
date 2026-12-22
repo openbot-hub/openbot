@@ -317,6 +317,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     startNewThread,
     channel,
     replyJump,
+    startNewMainChat,
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const { t, errorMessage } = useText();
@@ -1049,6 +1050,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               routineCheckScripts={
                 props.server?.kind === "remote" && serverSupportsCapability(props.server, "routine-check-scripts-v1")
               }
+              routineEndTimes={
+                props.server?.kind === "remote" && serverSupportsCapability(props.server, "routine-end-times-v1")
+              }
               routineResultsServerId={routineResultsServerId()}
               routineRunCommand={routineRunCommand()}
               folders={folderCalls()}
@@ -1102,7 +1106,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               agentDefaults={localAgentDefaults()}
               memoryLimit={agentMemoryLimit()}
               agents={props.agents}
-              onStartNewChat={props.onClearAgentContext}
+              onStartNewChat={startNewMainChat()}
               onDeleteHistory={props.onDeleteAgentHistory}
               onDeleteAgent={props.onDeleteAgent}
               onCreateSkill={

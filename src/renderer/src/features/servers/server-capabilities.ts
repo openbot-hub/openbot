@@ -164,6 +164,7 @@ export function serverSupportsCapability(
       capability === "routine-run-place-v1" ||
       capability === "routine-cards-v1" ||
       capability === "routine-check-scripts-v1" ||
+      capability === "routine-end-times-v1" ||
       capability === "webhook-tests-v1" ||
       capability === "webhook-sender-secret-v1" ||
       capability === "agent-import-v1" ||
@@ -229,6 +230,7 @@ export function serverSupportsCapability(
       capability === "agent-voices-v1" ||
       capability === "host-update-early-access-v1" ||
       capability === "dashboard-v1" ||
+      capability === "dashboard-refresh-v1" ||
       capability === "dashboard-pages-v1" ||
       capability === "provider-accounts-events-v1" ||
       capability === "notification-only-my-agents-v1" ||

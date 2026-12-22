@@ -174,6 +174,8 @@ export const messages = {
   "error.backend.memoryGone": "To wspomnienie już nie istnieje.",
   "error.backend.routineGone": "Ta rutyna już nie istnieje.",
   "error.backend.routineCheckScriptInvalid": "Skrypt sprawdzający musi być nazwą pliku w folderze skryptów agenta.",
+  "error.backend.routineEndTimeInvalid": "Czas zakończenia musi być prawidłową datą i godziną.",
+  "error.backend.routineEndTimePassed": "Czas zakończenia musi być w przyszłości.",
   "error.backend.routineRunGone": "To uruchomienie rutyny już nie istnieje.",
   "error.backend.routineProviderFailures":
     "Żądania do dostawcy nie powiodły się podczas trzech ostatnich zaplanowanych uruchomień procedury „{name}”. Harmonogram nadal jest aktywny. Sprawdź historię uruchomień i model agenta.",
@@ -290,6 +292,8 @@ export const messages = {
   "error.backend.agentWaitOwnChatOnly":
     "Otwieraj oczekiwanie we własnym czacie lub w wątku bocznym. Rozmowa kanału lub komunikatora nie może czekać.",
   "error.backend.agentWaitNoteRequired": "Podaj krótką notatkę, na co jest to oczekiwanie.",
+  "error.backend.agentWaitUnknownFields":
+    "{fields}: to nie jest pole openbot.await_event. Podaj tylko note i w razie potrzeby routineId. OpenBot tworzy waitId i zwraca go w wyniku.",
   "error.backend.agentWaitRoutineGone": "Ten agent nie ma rutyny o tym identyfikatorze.",
   "error.backend.agentWaitNoRoutine":
     "Oczekiwanie budzi tylko uruchomienie jednej z twoich rutyn, a nie masz żadnej rutyny. Utwórz ją za pomocą openbot.create_routine, a potem otwórz oczekiwanie.",
@@ -404,6 +408,8 @@ export const messages = {
     "OpenBot nie mógł uruchomić lokalnego połączenia logowania dla tego serwera. Uruchom ponownie OpenBot i spróbuj jeszcze raz.",
   "error.backend.mcpOAuthSignInNeeded":
     "Logowanie do tego serwera MCP wygasło. Użytkownik musi zalogować się ponownie w OpenBot.",
+  "error.backend.mcpOAuthScopeUnavailable":
+    "Serwer MCP potrzebuje do tego żądania większego dostępu, niż może dać logowanie Google w OpenBot. Logowanie zostaje zachowane dla innych narzędzi, a nowe logowanie nie może dać tego dostępu. Użytkownik może wykonać tę czynność w samej aplikacji, na przykład na jej stronie internetowej, albo zapisać w OpenBot własną aplikację logowania dla tego serwera.",
   "error.backend.mcpServerUnreachable": "OpenBot nie mógł połączyć się z serwerem. Sprawdź URL i sieć.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot nie ufa certyfikatowi bezpieczeństwa tego serwera. Upewnij się, że komputer, na którym działa OpenBot, mu ufa. Jeśli oznaczono go jako zaufany po uruchomieniu OpenBota, zamknij OpenBota na tym komputerze i otwórz go ponownie.",

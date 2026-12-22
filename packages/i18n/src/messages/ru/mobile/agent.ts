@@ -327,6 +327,17 @@ export const messages = {
     "Перед каждым запуском по расписанию OpenBot выполняет этот скрипт из папки скриптов агента. Если скрипт не находит ничего нового, запуск завершается без модели.",
   "mobile.agent.record.checkScript.remove": "Удалить скрипт",
   "mobile.agent.record.checkScript.removeFailed": "Скрипт проверки не удален. Повторите попытку.",
+  "mobile.agent.record.endTime": "Время окончания",
+  "mobile.agent.record.endTime.help":
+    "В это время OpenBot останавливает регулярную задачу и публикует одно сообщение в чате. Агент может завершить ее раньше, когда работа выполнена.",
+  "mobile.agent.record.endTime.set": "Указать время окончания",
+  "mobile.agent.record.endTime.remove": "Удалить время окончания",
+  "mobile.agent.record.endTime.passed": "Время окончания должно быть в будущем.",
+  "mobile.agent.record.endTime.resumeHint":
+    "Чтобы возобновить регулярную задачу, укажите более позднее время окончания или удалите его.",
+  "mobile.agent.record.endsAt": "Завершится {time}",
+  "mobile.agent.record.endedDone": "Выполнена · {time}",
+  "mobile.agent.record.endedCutoff": "Остановлена по времени окончания · {time}",
   "mobile.agent.record.resultDestination": "Отправлять ответы в",
   "mobile.agent.record.resultDestination.none": "Только этот чат",
   "mobile.agent.record.resultDestination.unavailable": "{place} (выключено)",
@@ -536,7 +547,7 @@ export const messages = {
   "mobile.agent.newChat.unsupported": "Этот хост не позволяет начать новый чат с удалённого устройства.",
   "mobile.agent.agentNewChat.title": "Агент начинает новые чаты",
   "mobile.agent.agentNewChat.footer":
-    "Агент может начать новый чат, когда его чат становится длинным. Сначала он сохраняет заметки.",
+    "Агент может начать новый чат, когда его чат становится длинным. Сначала он сохраняет заметки. Другие агенты тоже могут начать для него новый чат.",
   "mobile.agent.tables.title": "Таблицы",
   "mobile.agent.tables.loading": "Загрузка таблиц…",
   "mobile.agent.tables.failed": "Не удалось загрузить таблицы.",
@@ -823,6 +834,7 @@ export const messages = {
   "mobile.agent.folders.inShared": "Папка {folder} находится в общей папке, поэтому {agent} уже может её изменять",
   "mobile.agent.folders.inFolder": "Папка {folder} находится в уже добавленной папке {parent}",
   "mobile.agent.folders.protected": "Нельзя добавить папку {folder}: в ней данные OpenBot или файлы других агентов",
+  "mobile.agent.folders.wholeDrive": "{folder} — это весь диск. Добавьте папку внутри него",
   "mobile.agent.folders.missing": "{folder} не является папкой на компьютере хоста",
   "mobile.agent.folders.limit": {
     one: "Можно добавить не больше {count} папки",

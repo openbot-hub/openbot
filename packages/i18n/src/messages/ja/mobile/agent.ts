@@ -304,6 +304,17 @@ export const messages = {
     "予定された各実行の前に、OpenBot はエージェントの scripts フォルダーからこのスクリプトを実行します。新しいものが見つからない場合、実行はモデルを使わずに終了します。",
   "mobile.agent.record.checkScript.remove": "スクリプトを削除",
   "mobile.agent.record.checkScript.removeFailed": "チェックスクリプトを削除できませんでした。もう一度お試しください。",
+  "mobile.agent.record.endTime": "終了時刻",
+  "mobile.agent.record.endTime.help":
+    "この時刻に OpenBot はルーティンを停止し、チャットに更新を 1 件投稿します。タスクが終わったら、エージェントはそれより早く終了できます。",
+  "mobile.agent.record.endTime.set": "終了時刻を設定",
+  "mobile.agent.record.endTime.remove": "終了時刻を削除",
+  "mobile.agent.record.endTime.passed": "終了時刻は未来の時刻にしてください。",
+  "mobile.agent.record.endTime.resumeHint":
+    "このルーティンを再開するには、より遅い終了時刻を設定するか、終了時刻を削除してください。",
+  "mobile.agent.record.endsAt": "終了: {time}",
+  "mobile.agent.record.endedDone": "完了 · {time}",
+  "mobile.agent.record.endedCutoff": "終了時刻に停止 · {time}",
   "mobile.agent.record.resultDestination": "回答の送信先",
   "mobile.agent.record.resultDestination.none": "このチャットのみ",
   "mobile.agent.record.resultDestination.unavailable": "{place}（オフ）",
@@ -513,7 +524,7 @@ export const messages = {
   "mobile.agent.newChat.unsupported": "このホストでは、リモートデバイスから新しいチャットを始められません。",
   "mobile.agent.agentNewChat.title": "エージェントが新しいチャットを開始",
   "mobile.agent.agentNewChat.footer":
-    "チャットが長くなったときに、エージェントが新しいチャットを開始できます。開始前にメモを保存します。",
+    "チャットが長くなったときに、エージェントが新しいチャットを開始できます。開始前にメモを保存します。 他のエージェントも、このエージェントの新しいチャットを開始できます。",
   "mobile.agent.tables.title": "テーブル",
   "mobile.agent.tables.loading": "テーブルを読み込んでいます…",
   "mobile.agent.tables.failed": "テーブルを読み込めませんでした。",
@@ -754,6 +765,7 @@ export const messages = {
   "mobile.agent.folders.inFolder": "{folder} は追加済みの {parent} 内にあります",
   "mobile.agent.folders.protected":
     "{folder} は追加できません。OpenBot のデータか他のエージェントのファイルが含まれています",
+  "mobile.agent.folders.wholeDrive": "{folder} はドライブ全体です。その中のフォルダを追加してください",
   "mobile.agent.folders.missing": "{folder} はホストのコンピューター上のフォルダではありません",
   "mobile.agent.folders.limit": { other: "追加できるフォルダーは最大 {count} 個です" },
   "mobile.agent.folders.failed": "フォルダーを変更できませんでした",

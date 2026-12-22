@@ -136,7 +136,9 @@ import {
   type GmailAccountToken,
   type GmailApi,
   GmailDraftFailed,
+  gmailRedirectNote,
   gmailSendCardSpec,
+  gmailSentOutput,
   sendGmailDraft,
 } from "../gmail-drafts";
 import type { MailboxStore, TeammateRequestSender } from "../mailbox-store";
@@ -252,7 +254,7 @@ import {
   runDashboardPageTool,
 } from "./dashboard-page-tools";
 import { type AgentDashboard, dashboardToolSchema, runDashboardTool } from "./dashboard-tools";
-import { handleDataTool } from "./data-tools";
+import { dataToolErrorMessage, handleDataTool, isDataTool } from "./data-tools";
 import { handleDeleteAgentTool } from "./delete-agent-tool";
 import {
   backdropMessageId,
@@ -354,12 +356,14 @@ import {
   agentAccessSummary,
   type SettingLinkSummary,
   searchChatPlaces,
+  searchPhonePlaces,
   searchServerPlaces,
   searchSettingLinks,
   settingLinkSummary,
 } from "./setting-links";
 import { type AgentSidebar, handleSidebarTool, SIDEBAR_TOOL_NAMES } from "./sidebar-tools";
 import { LOCAL_SKILL_TOOL_DEFINITIONS, type LocalSkillTools, runLocalSkillTool } from "./skill-tools";
+import { handleStartNewChatTool, type NewChatStart } from "./start-new-chat-tool";
 import { keepTeammateApprovals, teammateLimits } from "./teammate-limits";
 import { isDynamicToolCall } from "./thread-items";
 import { toolCallIdempotencyKey } from "./tool-call-idempotency";
@@ -635,6 +639,7 @@ export interface OpenBotToolRouterHooks {
   ): "quiet" | "shown" | "unanswered" | null;
   reportRoutineFailure(agentId: string, turnId: string, reason: string, channelRun: boolean): boolean;
   requestNewChat(agentId: string): void;
+  startNewChatFor(agentId: string, requesterId: string): Effect.Effect<NewChatStart>;
   steerAgentMessage(recipientAgentId: string, deliveryId: string): Effect.Effect<AgentMessageSteer>;
   searchWeb(agentId: string, query: string): Effect.Effect<string, ToolOperationFailed>;
   providerVersion(provider: AgentProvider): string | null;
@@ -986,11 +991,20 @@ export class OpenBotToolRouter {
             const delegated =
               call && this.#mcpServers && !fromSubagent
                 ? yield* delegateMcpTask(this.#store, this.#mailbox, this.#mcpServers, caller, mcpSender, call).pipe(
-                    Effect.orElseSucceed(() => null),
+                    Effect.orElseSucceed(() => openBotToolFailure(sourceText("error.agent.toolRequestInvalid"))),
                   )
                 : null;
             if (!request.signal?.aborted && client.running)
-              client.respond(request.id, delegated ?? openBotToolFailure(sourceText("error.agent.toolRequestInvalid")));
+              client.respond(
+                request.id,
+                delegated ??
+                  openBotToolFailure(
+                    call
+                      ? sourceText("error.agent.mcpTaskToolsOff")
+                      : (deferredCallArgumentsError(params, client.provider) ??
+                          sourceText("error.agent.toolRequestInvalid")),
+                  ),
+              );
             return;
           }
           if (params.namespace === "openbot") {
@@ -1386,6 +1400,7 @@ export class OpenBotToolRouter {
               PROFILE_TOOL_NAMES.has(tool) ||
               CHANNEL_AGENT_TOOL_NAMES.has(tool) ||
               SIDEBAR_TOOL_NAMES.has(tool) ||
+              isDataTool(tool) ||
               tool.startsWith("channel_") ||
               tool === "list_channels" ||
               tool === "attach_files_to_response" ||
@@ -1399,6 +1414,8 @@ export class OpenBotToolRouter {
               tool === "messaging_post" ||
               tool === "web_search" ||
               tool === "list_sites" ||
+              tool === "show_setting" ||
+              tool === "suggest_marketplace_app" ||
               tool === "create_server_install_command";
             const correctable = (cause: unknown) =>
               correctableTool ||
@@ -1519,7 +1536,11 @@ export class OpenBotToolRouter {
   });
 
   #describeFailure(tool: string, error: unknown) {
-    const explain = CHANNEL_AGENT_TOOL_NAMES.has(tool) ? channelAgentToolErrorMessage : profileAgentToolErrorMessage;
+    const explain = CHANNEL_AGENT_TOOL_NAMES.has(tool)
+      ? channelAgentToolErrorMessage
+      : isDataTool(tool)
+        ? dataToolErrorMessage
+        : profileAgentToolErrorMessage;
     const message = this.#hooks.redactMcp(explain(tool, error));
     if (error instanceof z.ZodError) return openBotToolFailure(message);
     logger.warn("An OpenBot tool failed.", { tool, error: message });
@@ -1735,14 +1756,16 @@ export class OpenBotToolRouter {
     const spec = gmailSendCardSpec(draft);
     if (!spec) return openBotToolFailure("OpenBot could not show this draft.");
     const api = this.#gmailApi;
+    const note = gmailRedirectNote(draft);
     this.#attention.surfaceUiBlock(client, request, {
       blockId: randomUUID(),
       spec,
+      ...(note ? { note } : {}),
       confirmed: {
         actionId: GMAIL_SEND_ACTION_ID,
         run: () =>
           sendGmailDraft(draft, readAccounts ? readAccounts() : Effect.succeed([]), api).pipe(
-            Effect.map((sent) => ({ status: "sent", messageId: sent.messageId, threadId: sent.threadId })),
+            Effect.map((sent) => gmailSentOutput(draft, sent)),
             Effect.mapError((failure) => ({ cause: new Error(failure.message) })),
           ),
       },
@@ -3127,20 +3150,17 @@ export class OpenBotToolRouter {
 
     if (params.tool === "update_agents") return yield* handleUpdateAgentsTool(params, senderAgentId, this.#hooks);
 
-    if (params.tool === "start_new_chat") {
-      const agent = this.#store.list().find((candidate) => candidate.id === senderAgentId);
-      if (!agent || !agentNewChatAllowed(agent, this.#store.agentDefaults()))
-        return openBotToolFailure(
-          "The user has not allowed you to start a new chat. Ask the user to allow it in your settings, or to start a new chat there.",
-        );
-      if (agent.threadId !== this.#conversation.publicThreadId(senderAgentId, params.threadId))
-        return openBotToolFailure("You can start a new chat only from your own chat, not from a task or a channel.");
-      this.#hooks.requestNewChat(senderAgentId);
-      return openBotToolResult({
-        status: "requested",
-        note: "The new chat starts when this turn ends, your background subagents and commands finish, and your queue is empty. A queued message that runs first ends the request. When only routine runs wait and no background work runs, the new chat starts before them; otherwise a routine run also ends the request. Finish your answer now.",
+    if (params.tool === "start_new_chat")
+      return yield* handleStartNewChatTool(params, {
+        senderAgentId,
+        inOwnChat:
+          this.#store.get(senderAgentId)?.threadId ===
+          this.#conversation.publicThreadId(senderAgentId, params.threadId),
+        reachableAgents: this.#reachableAgents(senderAgentId, this.#memberRequesters(senderAgentId, params.turnId)),
+        allowed: (agent) => agentNewChatAllowed(agent, this.#store.agentDefaults()),
+        requestOwn: () => this.#hooks.requestNewChat(senderAgentId),
+        startFor: (agentId) => this.#hooks.startNewChatFor(agentId, senderAgentId),
       });
-    }
 
     if (params.tool === ROUTINE_NO_UPDATE_TOOL) {
       const channelRun = channelId
@@ -3565,7 +3585,8 @@ export class OpenBotToolRouter {
         const matches = searchSettingLinks(setting).map((match) => this.#settingForCaller(match, senderAgentId));
         const serverPlaces = searchServerPlaces(setting);
         const chatPlaces = searchChatPlaces(setting);
-        const found = matches.length > 0 || serverPlaces.length > 0 || chatPlaces.length > 0;
+        const phonePlaces = searchPhonePlaces(setting);
+        const found = matches.length > 0 || serverPlaces.length > 0 || chatPlaces.length > 0 || phonePlaces.length > 0;
         const apps =
           "An app in Marketplace, such as Telegram, Slack or Notion, is not a setting: for one, call suggest_marketplace_app with its id.";
         return openBotToolResult({
@@ -3573,6 +3594,7 @@ export class OpenBotToolRouter {
           matches,
           ...(serverPlaces.length > 0 ? { serverPlaces } : {}),
           ...(chatPlaces.length > 0 ? { chatPlaces } : {}),
+          ...(phonePlaces.length > 0 ? { phonePlaces } : {}),
           next: found
             ? [
                 matches.length > 0
@@ -3583,6 +3605,9 @@ export class OpenBotToolRouter {
                   : "",
                 chatPlaces.length > 0
                   ? "A chat place is a feature of the chat itself, with no id and no card: when it fits, tell the user in words where it is and what it does."
+                  : "",
+                phonePlaces.length > 0
+                  ? "A phone place is only in the OpenBot phone app, with no id and no card: when it fits, tell the user in words where it is, what it does and on which phones it shows."
                   : "",
                 apps,
                 "When none fits, try other English words once, then say that you found no setting for it.",
@@ -4337,12 +4362,13 @@ export class OpenBotToolRouter {
     return [...ids];
   }
 
-  #computerRequesters(agentId: string, turnId: string): string[] {
+  #computerRequesters(agentId: string, turnId: string): string[] | null {
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
-    if (!deliveries.length || deliveries.some(({ delivery }) => delivery.sender.kind !== "user")) return [];
+    if (deliveries.some(({ delivery }) => delivery.sender.kind !== "user")) return null;
     const members = new Set(deliveries.map(({ delivery }) => this.#mailbox.senderMember(delivery.messageId)?.id));
-    const [memberId, ...others] = [...members];
-    return memberId === undefined || others.length ? [] : [memberId];
+    if (members.size > 1) return null;
+    const [memberId] = [...members];
+    return memberId === undefined ? [] : [memberId];
   }
 
   #chromeRequesters(agentId: string, turnId: string): string[] {
@@ -4650,7 +4676,7 @@ export class OpenBotToolRouter {
       const caller = this.#requireAgent(senderAgentId);
       const listed = this.#hooks.listModels();
       const statuses = this.#hooks.providerStatuses();
-      const named = requestedToolModel(args, listed, statuses);
+      const named = requestedToolModel(args, listed, statuses, (provider) => this.#hooks.hiddenModels?.(provider));
       if (named) requireRunnableProvider(named, statuses);
       const inherited =
         named === null
@@ -4720,7 +4746,7 @@ export class OpenBotToolRouter {
                   throw new Error(
                     sourceText("error.agent.modelNotListed", {
                       model: agent.model,
-                      models: modelList(models, agent.provider),
+                      models: modelList(models, agent.provider, (provider) => this.#hooks.hiddenModels?.(provider)),
                     }),
                   );
                 }
@@ -4826,6 +4852,7 @@ export class OpenBotToolRouter {
         runtimeRequest,
         requestModels(target, { provider, model, providerAccountId }, this.#hooks),
         statuses,
+        (ownProvider) => this.#hooks.hiddenModels?.(ownProvider),
       );
       requireRunnableChange(target, runtime, statuses);
       const ownProvider = runtime.provider ?? target.provider;

@@ -1,18 +1,13 @@
 import { Effect } from "effect";
-import {
-  TRUTH_COUNTER_SINK_NAME,
-  type TruthCounterBindings,
-  truthCounterDay,
-  truthCounterSink,
-} from "./truth-counters";
+import { sendPendingHostCounts, type TruthCounterBindings, truthCounterSink } from "./truth-counters";
 
 const LIVE_FAILURE_SEND_MS = 10_000;
-const LIVE_FAILURE_CALL_LIMIT = "5 seconds";
 const PLACE = /^[A-Z]{3}$/;
 
-const pending: { readonly counts: Map<string, number>; sentAt: number | null } = {
+const pending: { readonly counts: Map<string, number>; sentAt: number | null; later: boolean } = {
   counts: new Map(),
   sentAt: null,
+  later: false,
 };
 
 type ElapsedBucket = "under1s" | "1to5s" | "5to10s" | "over10s";
@@ -33,17 +28,22 @@ export function liveFailureKind(colo: unknown, steps: readonly string[], elapsed
 export function countLiveFailure(bindings: TruthCounterBindings, kind: string, now: number): Effect.Effect<void> {
   if (!truthCounterSink(bindings)) return Effect.void;
   pending.counts.set(kind, (pending.counts.get(kind) ?? 0) + 1);
-  if (pending.sentAt !== null && now - pending.sentAt < LIVE_FAILURE_SEND_MS) return Effect.void;
-  return sendLiveFailures(bindings, now);
+  if (pending.sentAt === null || now - pending.sentAt >= LIVE_FAILURE_SEND_MS) return sendLiveFailures(bindings, now);
+  if (pending.later) return Effect.void;
+  pending.later = true;
+  return Effect.sleep(pending.sentAt + LIVE_FAILURE_SEND_MS - now).pipe(
+    Effect.andThen(
+      Effect.suspend(() => {
+        pending.later = false;
+        return sendLiveFailures(bindings, Date.now());
+      }),
+    ),
+  );
 }
 
 export function sendLiveFailures(bindings: TruthCounterBindings, now: number): Effect.Effect<void> {
   const sink = truthCounterSink(bindings);
   if (!sink || pending.counts.size === 0) return Effect.void;
-  const counts = Object.fromEntries(pending.counts);
-  pending.counts.clear();
   pending.sentAt = now;
-  return Effect.tryPromise(() =>
-    sink.get(sink.idFromName(TRUTH_COUNTER_SINK_NAME)).add("host", truthCounterDay(now), counts),
-  ).pipe(Effect.timeout(LIVE_FAILURE_CALL_LIMIT), Effect.ignore);
+  return sendPendingHostCounts(sink, pending.counts, now);
 }

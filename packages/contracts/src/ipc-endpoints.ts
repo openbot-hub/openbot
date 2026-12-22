@@ -394,7 +394,13 @@ import type {
   SaveCustomProviderInput,
   UpdateCustomProviderInput,
 } from "./ipc-custom-providers";
-import type { DashboardAction, DashboardSnapshot, DashboardWindowTarget } from "./ipc-dashboard";
+import type {
+  DashboardAction,
+  DashboardRefreshRequest,
+  DashboardRefreshResult,
+  DashboardSnapshot,
+  DashboardWindowTarget,
+} from "./ipc-dashboard";
 import type {
   DashboardPageAction,
   DashboardPageList,
@@ -879,6 +885,7 @@ import type {
   LicenseUsersRequest,
 } from "./license";
 import type { MarketplaceListingLink } from "./marketplace-links";
+import type { McpInstallRequest } from "./mcp-install-links";
 import type { AccountSession, MobileConnectedDevice, MobileConnectLink, MobileConnectTicket } from "./mobile-connect";
 import type { McpManagementInput, McpManagementState } from "./openbot-mcp";
 import type { AcceptedOwnerTransfer, OwnerTransfer } from "./owner-transfer";
@@ -2462,6 +2469,9 @@ export const IPC_ENDPOINTS = {
     ),
     getDashboard: scopedQuery<DashboardSnapshot | null, "required">()("storage:get-dashboard"),
     changeDashboard: scopedRequest<DashboardAction, DashboardSnapshot, "required">()("storage:change-dashboard"),
+    refreshDashboardCard: scopedRequest<DashboardRefreshRequest, DashboardRefreshResult, "required">()(
+      "storage:refresh-dashboard-card",
+    ),
     listDashboardPages: scopedQuery<DashboardPageList | null, "required">()("storage:list-dashboard-pages"),
     getDashboardPage: scopedRequest<DashboardPageRead, DashboardPageView | null, "required">()(
       "storage:get-dashboard-page",
@@ -2503,6 +2513,8 @@ export const IPC_ENDPOINTS = {
   marketplace: {
     takePendingListing: request<undefined, MarketplaceListingLink | null>()("marketplace:take-pending-listing"),
     openListing: event<MarketplaceListingLink>()("marketplace:open-listing"),
+    takePendingMcpInstall: request<undefined, McpInstallRequest | null>()("marketplace:take-pending-mcp-install"),
+    openMcpInstall: event<McpInstallRequest>()("marketplace:open-mcp-install"),
   },
   emailLinks: {
     takePending: request<undefined, EmailLink | null>()("email-links:take-pending"),

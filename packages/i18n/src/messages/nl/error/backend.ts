@@ -179,6 +179,8 @@ export const messages = {
   "error.backend.routineGone": "Deze routine bestaat niet meer.",
   "error.backend.routineCheckScriptInvalid":
     "Het controlescript moet de naam zijn van een bestand in de scriptmap van de agent.",
+  "error.backend.routineEndTimeInvalid": "De eindtijd moet een geldige datum en tijd zijn.",
+  "error.backend.routineEndTimePassed": "De eindtijd moet in de toekomst liggen.",
   "error.backend.routineRunGone": "Deze routine-uitvoering bestaat niet meer.",
   "error.backend.routineProviderFailures":
     "Verzoeken aan de aanbieder zijn mislukt bij de laatste drie geplande uitvoeringen van ‘{name}’. Het schema is nog actief. Controleer de uitvoeringsgeschiedenis en het model van de agent.",
@@ -303,6 +305,8 @@ export const messages = {
   "error.backend.agentWaitOwnChatOnly":
     "Open een wachtpunt in je eigen chat of in een zijthread. Een kanaal- of berichtengesprek kan niet wachten.",
   "error.backend.agentWaitNoteRequired": "Geef een korte notitie die zegt waarvoor het wachtpunt is.",
+  "error.backend.agentWaitUnknownFields":
+    "{fields}: geen veld van openbot.await_event. Geef alleen note en, als dat nodig is, routineId. OpenBot maakt de waitId en geeft die in het resultaat.",
   "error.backend.agentWaitRoutineGone": "Deze agent heeft geen routine met deze id.",
   "error.backend.agentWaitNoRoutine":
     "Alleen een run van een van je routines wekt een wachtpunt, en je hebt geen routine. Maak er een met openbot.create_routine en open dan het wachtpunt.",
@@ -421,6 +425,8 @@ export const messages = {
     "OpenBot kon de lokale inlogverbinding voor deze server niet starten. Start OpenBot opnieuw en probeer het nog eens.",
   "error.backend.mcpOAuthSignInNeeded":
     "De inlog bij deze MCP-server is verlopen. De gebruiker moet opnieuw inloggen in OpenBot.",
+  "error.backend.mcpOAuthScopeUnavailable":
+    "De MCP-server heeft voor dit verzoek meer toegang nodig dan de Google-inlog van OpenBot kan geven. De inlog blijft behouden voor de andere tools, en een nieuwe inlog kan deze toegang niet geven. De gebruiker kan deze actie in de app zelf doen, bijvoorbeeld op de webpagina, of in OpenBot een eigen inlog-app voor deze server opslaan.",
   "error.backend.mcpServerUnreachable": "OpenBot kan de server niet bereiken. Controleer de URL en je netwerk.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot vertrouwt het beveiligingscertificaat van deze server niet. Zorg dat de computer waarop OpenBot draait het vertrouwt. Heb je het vertrouwd nadat OpenBot was gestart, sluit OpenBot dan op die computer af en open het opnieuw.",

@@ -302,6 +302,16 @@ export const messages = {
     "Antes de cada ejecución programada, OpenBot ejecuta este script de la carpeta de scripts del agente. Si el script no encuentra nada nuevo, la ejecución termina sin el modelo.",
   "mobile.agent.record.checkScript.remove": "Quitar script",
   "mobile.agent.record.checkScript.removeFailed": "No se quitó el script de comprobación. Inténtalo de nuevo.",
+  "mobile.agent.record.endTime": "Hora de fin",
+  "mobile.agent.record.endTime.help":
+    "A esta hora, OpenBot detiene la rutina y publica una actualización en el chat. El agente puede terminarla antes cuando la tarea esté hecha.",
+  "mobile.agent.record.endTime.set": "Elegir hora de fin",
+  "mobile.agent.record.endTime.remove": "Quitar hora de fin",
+  "mobile.agent.record.endTime.passed": "La hora de finalización debe estar en el futuro.",
+  "mobile.agent.record.endTime.resumeHint": "Para reanudar esta rutina, elige una hora de fin posterior o quítala.",
+  "mobile.agent.record.endsAt": "Termina {time}",
+  "mobile.agent.record.endedDone": "Finalizada · {time}",
+  "mobile.agent.record.endedCutoff": "Detenida a su hora de fin · {time}",
   "mobile.agent.record.resultDestination": "Enviar respuestas a",
   "mobile.agent.record.resultDestination.none": "Solo este chat",
   "mobile.agent.record.resultDestination.unavailable": "{place} (desactivado)",
@@ -509,7 +519,7 @@ export const messages = {
   "mobile.agent.newChat.unsupported": "Este host no puede iniciar un nuevo chat desde un dispositivo remoto.",
   "mobile.agent.agentNewChat.title": "El agente inicia chats nuevos",
   "mobile.agent.agentNewChat.footer":
-    "Permite que el agente inicie un chat nuevo cuando su chat sea largo. Antes guarda notas.",
+    "Permite que el agente inicie un chat nuevo cuando su chat sea largo. Antes guarda notas. Otros agentes también pueden iniciar uno para él.",
   "mobile.agent.tables.title": "Tablas",
   "mobile.agent.tables.loading": "Cargando tablas…",
   "mobile.agent.tables.failed": "No se pudieron cargar las tablas.",
@@ -755,6 +765,7 @@ export const messages = {
   "mobile.agent.folders.inShared": "{folder} está en la carpeta compartida, así que {agent} ya puede modificarla",
   "mobile.agent.folders.inFolder": "{folder} está en {parent}, que ya está añadida",
   "mobile.agent.folders.protected": "No puedes añadir {folder}: contiene datos de OpenBot o archivos de otros agentes",
+  "mobile.agent.folders.wholeDrive": "{folder} es una unidad completa. Añade una carpeta dentro de ella",
   "mobile.agent.folders.missing": "{folder} no es una carpeta del ordenador anfitrión",
   "mobile.agent.folders.limit": {
     one: "Puedes añadir {count} carpeta como máximo",

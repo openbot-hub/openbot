@@ -12,7 +12,7 @@ export const CARD_PLACEMENTS: Record<SupportedAvatarSilhouetteId, CardPlacement>
   squircle: { bodyX: 44.5, shadowX: 175, shadowY: 514 },
   capsule: { bodyX: 45, shadowX: 175, shadowY: 522 },
   triangle: { bodyX: 45.5, shadowX: 175, shadowY: 544 },
-  hexagone: { bodyX: -9.5, shadowX: 120, shadowY: 544 },
+  hexagone: { bodyX: 45, shadowX: 175, shadowY: 544 },
   nuage: { bodyX: 47.5, shadowX: 175, shadowY: 544 },
   carre: { bodyX: 46, shadowX: 175, shadowY: 544 },
   losange: { bodyX: 44.5, shadowX: 175, shadowY: 544 },

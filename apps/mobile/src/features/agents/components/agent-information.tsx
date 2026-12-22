@@ -1,5 +1,6 @@
 import { analyticsRange, canAdministerServer } from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
+import { withRoutineEndTimes } from "@openbot/team-client/team-api-requests";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
@@ -24,7 +25,7 @@ import { AgentSkills, CreateSkillAction } from "./agent-skills";
 import { AgentUsageReport } from "./agent-usage-report";
 import { UsageLoading } from "./usage-motion";
 import { UsageRangePicker } from "./usage-range-picker";
-import { useEventRoutines } from "./use-event-routines";
+import { routineQueryOptions, useEventRoutines } from "./use-event-routines";
 
 type ListKind = "usage" | "memories" | "archived-memories" | "routines" | "skills" | "files";
 type RecordKind = "memory" | "archived-memory" | "routine";
@@ -176,7 +177,7 @@ export function AgentInformation({
     [showsRoutines, syncCollections, agent.serverId, agent.id],
   );
   const routines = useQuery({
-    ...options,
+    ...routineQueryOptions,
     enabled: showsRoutines,
     queryKey: queryKeys.agentRecord(queryScope, agent.serverId, agent.id, "routines"),
     queryFn: () => workspace.loadAgentRoutines(agent.id, agent.serverId),
@@ -187,28 +188,44 @@ export function AgentInformation({
     available && (section === "routines" || section === "routine"),
     queryKeys.agentEventRoutines(queryScope, agent.serverId, agent.id),
   );
-  const onceRoutinesEnabled = available && section === "routine" && Boolean(recordId);
+  const onceRoutinesEnabled =
+    available &&
+    section === "routine" &&
+    Boolean(recordId) &&
+    !routines.data?.some((item) => item.id === recordId) &&
+    !eventRoutines.data?.some((item) => item.id === recordId);
   const onceRoutines = useQuery({
-    ...options,
+    ...routineQueryOptions,
     enabled: onceRoutinesEnabled,
     queryKey: queryKeys.agentOnceRoutines(queryScope, agent.serverId, agent.id),
     queryFn: () => workspace.loadOnceAgentRoutines(agent.id, agent.serverId),
   });
-  const allRoutines = [...(routines.data ?? []), ...webhookRoutines];
-  const shownRoutines = [...allRoutines, ...(onceRoutinesEnabled ? (onceRoutines.data ?? []) : [])];
-  const onceNeeded =
-    onceRoutinesEnabled &&
-    !allRoutines.some((item) => item.id === recordId) &&
-    !eventRoutines.data?.some((item) => item.id === recordId);
+  const endTimesSupported = useMobileWorkspaceSelector((current) => current.canUseRoutineEndTimes(agent.serverId));
+  const endTimes = useQuery({
+    ...routineQueryOptions,
+    enabled: showsRoutines && endTimesSupported,
+    queryKey: queryKeys.agentRoutineEndTimes(queryScope, agent.serverId, agent.id),
+    queryFn: () => workspace.loadRoutineEndTimes(agent.id, agent.serverId),
+  });
+  const endTimeEntries = endTimesSupported ? (endTimes.data ?? []) : [];
+  const allRoutines = withRoutineEndTimes([...(routines.data ?? []), ...webhookRoutines], endTimeEntries);
+  const shownRoutines = [
+    ...allRoutines,
+    ...withRoutineEndTimes(onceRoutinesEnabled ? (onceRoutines.data ?? []) : [], endTimeEntries),
+  ];
   const routineLoad = {
-    pending: routines.isPending || (eventsEnabled && eventRoutines.isPending) || (onceNeeded && onceRoutines.isPending),
-    failed: routines.isError || (eventsEnabled && eventRoutines.isError) || (onceNeeded && onceRoutines.isError),
+    pending:
+      routines.isPending ||
+      (eventsEnabled && eventRoutines.isPending) ||
+      (onceRoutinesEnabled && onceRoutines.isPending),
+    failed:
+      routines.isError || (eventsEnabled && eventRoutines.isError) || (onceRoutinesEnabled && onceRoutines.isError),
     error: routines.error ?? eventRoutines.error ?? onceRoutines.error,
     retrying: routines.isFetching || eventRoutines.isFetching || onceRoutines.isFetching,
     retry: () => {
       void routines.refetch();
       if (eventsEnabled) void eventRoutines.refetch();
-      if (onceNeeded) void onceRoutines.refetch();
+      if (onceRoutinesEnabled) void onceRoutines.refetch();
     },
   };
   const manageSkills = useMobileWorkspaceSelector((current) => current.canManageAgentSkills(agent.serverId));
@@ -470,7 +487,7 @@ export function AgentInformation({
                 agent={agent}
                 available={available && !routines.isError && !(eventsEnabled && eventRoutines.isError)}
                 routine={
-                  eventRoutines.data?.find((item) => item.id === recordId) ??
+                  withRoutineEndTimes(eventRoutines.data ?? [], endTimeEntries).find((item) => item.id === recordId) ??
                   shownRoutines.find((item) => item.id === recordId)
                 }
               />

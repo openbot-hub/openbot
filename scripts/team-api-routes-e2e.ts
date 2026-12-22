@@ -445,6 +445,7 @@ import {
 import {
   DASHBOARD_CAPABILITY,
   DASHBOARD_NUMBER_FORMS_CAPABILITY,
+  DASHBOARD_REFRESH_CAPABILITY,
   DASHBOARD_ROUTES,
 } from "@openbot/contracts/team-protocol/dashboard-v1";
 import { CUSTOM_WIDGETS_CAPABILITY, CUSTOM_WIDGETS_ROUTES } from "@openbot/contracts/team-protocol/custom-widgets-v1";
@@ -728,6 +729,10 @@ import {
   ROUTINE_CHECK_SCRIPTS_CAPABILITY,
   ROUTINE_CHECK_SCRIPTS_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-check-scripts-v1";
+import {
+  ROUTINE_END_TIMES_CAPABILITY,
+  ROUTINE_END_TIMES_ROUTES,
+} from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import {
   ROUTINE_PAUSE_REASONS_CAPABILITY,
   ROUTINE_PAUSE_REASONS_ROUTES,
@@ -2338,8 +2343,11 @@ const fakeAgents: TeamApiAgents = {
     );
     if (current?.trigger.kind !== "schedule") throw new RoutineInputError(sourceText("error.backend.routineGone"));
     const { checkScript: _removedCheckScript, ...withoutCheckScript } = current;
+    const kept = input.checkScript === null ? withoutCheckScript : current;
+    const { endsAt: _removedEndsAt, ...withoutEndsAt } = kept;
     const saved: OwnedRoutineRecord = {
-      ...(input.checkScript === null ? withoutCheckScript : current),
+      ...(input.endsAt === null ? withoutEndsAt : kept),
+      ...(input.endsAt ? { endsAt: input.endsAt } : {}),
       ...routineChanges(input),
       ...(input.runIn ? { runIn: input.runIn } : {}),
       trigger: input.schedule ? { ...current.trigger, schedule: input.schedule } : current.trigger,
@@ -8258,6 +8266,21 @@ try {
       errorIs(refused, 409, sourceText("error.provider.accountKeyRefused", { provider: "Cursor" })) &&
         !JSON.stringify(refused.body).includes(REFUSED_ACCOUNT_KEY),
       summary(refused),
+    );
+    const openCodeWrites = callsOf("connectProviderAccountKey").length;
+    const openCode = await call("POST", connect, {
+      token: adaToken,
+      json: { provider: "opencode", accountId: null, key: ACCOUNT_KEY },
+      ...v9,
+    });
+    check(
+      "an admin adds an OpenCode account from an OpenCode Go key; the answer holds no key",
+      openCode.status === 200 &&
+        isDeepStrictEqual(openCode.body, {}) &&
+        isDeepStrictEqual(callsOf("connectProviderAccountKey").slice(openCodeWrites), [
+          [{ provider: "opencode", accountId: null, keyLength: ACCOUNT_KEY.length }],
+        ]),
+      summary(openCode),
     );
   }
 
@@ -19121,12 +19144,14 @@ try {
     const settings = await read();
     const merged = withWhatsAppSettings(plain, null, null, null, null, settings);
     assert.deepEqual(merged.accounts[0]?.failureNotices, notices);
-    const changeLanguage = await call("POST", update, {
-      ...admin,
-      json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language: "system" } }),
-    });
-    assert.equal(changeLanguage.status, 200);
-    assert.deepEqual((await read()).numbers[0]?.failureNotices, { ...notices, language: "system" });
+    for (const language of ["id", "system"]) {
+      const changeLanguage = await call("POST", update, {
+        ...admin,
+        json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language } }),
+      });
+      assert.equal(changeLanguage.status, 200);
+      assert.deepEqual((await read()).numbers[0]?.failureNotices, { ...notices, language });
+    }
     const restored = await call("POST", update, {
       ...admin,
       json: { ...input, failureNotices: DEFAULT_WHATSAPP_FAILURE_NOTICES },
@@ -21312,6 +21337,137 @@ try {
       errorIs(gone, 404, sourceText("error.backend.routineGone")) &&
         errorIs(missing, 404, sourceText("error.team.agentNotFound")),
       [summary(gone), summary(missing)],
+    );
+    routineRecords = unchanged;
+  }
+
+  {
+    const capabilities = [AGENT_HIDDEN_CAPABILITY, ROUTINE_END_TIMES_CAPABILITY];
+    const unchanged = routineRecords;
+    const cutoff = { at: "2026-11-20T09:00:00.000Z", reason: "cutoff" } as const;
+    routineRecords = routineRecords.map((routine) =>
+      routine.id === "routine-ada"
+        ? { ...routine, endsAt: "2026-12-31T23:00:00.000Z" }
+        : { ...routine, active: false, ended: cutoff },
+    );
+    const updatesBefore = callsOf("updateRoutine").length;
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    check(
+      "the host advertises routine-end-times-v1 to a protocol 10 peer and not to a protocol 9 peer",
+      list(field(compatibility.body, "capabilities")).includes(ROUTINE_END_TIMES_CAPABILITY) &&
+        !list(field(older.body, "capabilities")).includes(ROUTINE_END_TIMES_CAPABILITY),
+      [summary(compatibility), summary(older)],
+    );
+    const unsupported = await call("POST", ROUTINE_END_TIMES_ROUTES.list, {
+      token: bobToken,
+      json: { agentId: "agent-ada" },
+    });
+    check(
+      "the end-time routes without the capability get 400 routineEndTimesUnsupported",
+      errorIs(unsupported, 400, sourceText("error.team.routineEndTimesUnsupported")),
+      summary(unsupported),
+    );
+    const member = await call("POST", ROUTINE_END_TIMES_ROUTES.list, {
+      token: bobToken,
+      json: { agentId: "agent-ada" },
+      capabilities,
+    });
+    const admin = await call("POST", ROUTINE_END_TIMES_ROUTES.list, {
+      token: adaToken,
+      json: { agentId: "agent-ada" },
+      capabilities,
+    });
+    check(
+      "a member reads the end time of each released schedule routine, an admin also reads the webhook routines, and nobody reads a `once` routine",
+      member.status === 200 &&
+        isDeepStrictEqual(member.body, { routines: [{ routineId: "routine-ada", endsAt: "2026-12-31T23:00:00.000Z" }] }) &&
+        isDeepStrictEqual(admin.body, {
+          routines: [
+            { routineId: "routine-ada", endsAt: "2026-12-31T23:00:00.000Z" },
+            { routineId: "routine-hook", endedAt: cutoff.at, endReason: "cutoff" },
+          ],
+        }),
+      [summary(member), summary(admin)],
+    );
+    accessLevels = { revision: 301, everyone: { "agent-ada": "view" }, roles: [] };
+    const viewerSet = await call("POST", ROUTINE_END_TIMES_ROUTES.set, {
+      token: bobToken,
+      json: { agentId: "agent-ada", routineId: "routine-ada", endsAt: null },
+      capabilities,
+    });
+    const viewerList = await call("POST", ROUTINE_END_TIMES_ROUTES.list, {
+      token: bobToken,
+      json: { agentId: "agent-ada" },
+      capabilities,
+    });
+    accessLevels = { revision: 302, everyone: {}, roles: [] };
+    check(
+      "a member who can only view the agent reads the end times and gets 403 on set",
+      viewerSet.status === 403 &&
+        isDeepStrictEqual(viewerList.body, member.body) &&
+        callsOf("updateRoutine").length === updatesBefore,
+      [summary(viewerSet), summary(viewerList)],
+    );
+    const moved = await call("POST", ROUTINE_END_TIMES_ROUTES.set, {
+      token: adaToken,
+      json: { agentId: "agent-ada", routineId: "routine-ada", endsAt: "2027-01-15T10:00:00.000Z" },
+      capabilities,
+    });
+    const removed = await call("POST", ROUTINE_END_TIMES_ROUTES.set, {
+      token: adaToken,
+      json: { agentId: "agent-ada", routineId: "routine-ada", endsAt: null },
+      capabilities,
+    });
+    const afterRemove = await call("POST", ROUTINE_END_TIMES_ROUTES.list, {
+      token: bobToken,
+      json: { agentId: "agent-ada" },
+      capabilities,
+    });
+    check(
+      "an admin moves and removes the end time through updateRoutine with no chat event, and the list then omits the routine",
+      moved.status === 200 &&
+        isDeepStrictEqual(moved.body, { routineId: "routine-ada", endsAt: "2027-01-15T10:00:00.000Z" }) &&
+        removed.status === 200 &&
+        isDeepStrictEqual(removed.body, { routineId: "routine-ada" }) &&
+        isDeepStrictEqual(callsOf("updateRoutine").slice(updatesBefore), [
+          [
+            { agentId: "agent-ada", routineId: "routine-ada", endsAt: "2027-01-15T10:00:00.000Z" },
+            { recordConversationEvent: false },
+          ],
+          [{ agentId: "agent-ada", routineId: "routine-ada", endsAt: null }, { recordConversationEvent: false }],
+        ]) &&
+        isDeepStrictEqual(afterRemove.body, { routines: [] }),
+      [summary(moved), summary(removed), summary(afterRemove)],
+    );
+    const invalid = await call("POST", ROUTINE_END_TIMES_ROUTES.set, {
+      token: adaToken,
+      json: { agentId: "agent-ada", routineId: "routine-ada", endsAt: "tomorrow" },
+      capabilities,
+    });
+    const onceRoutine = await call("POST", ROUTINE_END_TIMES_ROUTES.set, {
+      token: adaToken,
+      json: { agentId: "agent-ada", routineId: "routine-once", endsAt: null },
+      capabilities,
+    });
+    const gone = await call("POST", ROUTINE_END_TIMES_ROUTES.set, {
+      token: adaToken,
+      json: { agentId: "agent-ada", routineId: "routine-none", endsAt: null },
+      capabilities,
+    });
+    const missing = await call("POST", ROUTINE_END_TIMES_ROUTES.list, {
+      token: adaToken,
+      json: { agentId: "agent-none" },
+      capabilities,
+    });
+    check(
+      "an end time that is not a UTC time gets 400 from the wire codec, a `once` or unknown routine gets 404 routineGone, an unknown agent gets 404, and none of them saves",
+      invalid.status === 400 &&
+        errorIs(onceRoutine, 404, sourceText("error.backend.routineGone")) &&
+        errorIs(gone, 404, sourceText("error.backend.routineGone")) &&
+        errorIs(missing, 404, sourceText("error.team.agentNotFound")) &&
+        callsOf("updateRoutine").length === updatesBefore + 2,
+      [summary(invalid), summary(onceRoutine), summary(gone), summary(missing)],
     );
     routineRecords = unchanged;
   }
@@ -26049,7 +26205,7 @@ try {
     );
 
     const agent = { id: "agent-ada", name: "Ada" };
-    const runTool = (requesters: string[], args: unknown) =>
+    const runTool = (requesters: string[] | null, args: unknown) =>
       Effect.runPromise(runUserComputerTool(clientComputer, requesters, agent, args));
     const text = (result: { contentItems: { type: string; text?: string }[] }) =>
       result.contentItems.map((item) => item.text ?? "").join("\n");
@@ -26121,19 +26277,27 @@ try {
 
     const notRequester = await runTool([adaId], { action: "screenshot" });
     const groupTurn = await runTool([adaId, bobId], { action: "screenshot" });
+    const unknownPerson = await runTool([], { action: "screenshot" });
+    const agentTurn = await runTool(null, { action: "screenshot" });
     const badArgs = await runTool([bobId], { action: "run" });
     const unknownAction = await runTool([bobId], { action: "format_disk" });
     check(
       "a person who did not request the turn, a turn of many people, a run with no command or an unknown action sends no command",
       !notRequester.success &&
         !groupTurn.success &&
-        text(notRequester) === text(groupTurn) &&
+        text(notRequester).includes("cannot reach a computer of the person") &&
+        text(groupTurn).includes("send the request again in their own message") &&
+        !text(groupTurn).includes("Share this computer with agents") &&
+        !unknownPerson.success &&
+        text(unknownPerson).includes("cannot reach a computer of the person") &&
+        !agentTurn.success &&
+        text(agentTurn) === text(groupTurn) &&
         !badArgs.success &&
         text(badArgs).startsWith("run needs command") &&
         !unknownAction.success &&
         text(unknownAction).startsWith("action must be one of") &&
         bobSocket.events.length === 4,
-      [notRequester, groupTurn, badArgs, unknownAction],
+      [notRequester, groupTurn, unknownPerson, agentTurn, badArgs, unknownAction],
     );
 
     const renameFrom = bobSocket.events.length;
@@ -27022,6 +27186,43 @@ try {
         badRun === "output" &&
         isDeepStrictEqual(storedCard("card-ada")?.body, { kind: "numbers", items }),
       [summary(statWithForms), summary(statPlain), summary(numbersWithForms), summary(numbersPlain), badRun],
+    );
+
+    const refreshCard = (json: Json, capabilities = [DASHBOARD_CAPABILITY, DASHBOARD_REFRESH_CAPABILITY]) =>
+      call("POST", DASHBOARD_ROUTES.refresh, { protocol: TEAM_PROTOCOL_V10, capabilities, token: bobToken, json });
+    await Effect.runPromise(
+      dashboardStore.mutate({
+        type: "update",
+        cardId: "card-ada",
+        patch: { refresh: { command: jsonOutput({ number: "88", caption: "users online" }), everySeconds: 3_600 } },
+      }),
+    );
+    const refreshed = await refreshCard({ cardId: "card-ada" });
+    const refreshUnsupported = await refreshCard({ cardId: "card-ada" }, [DASHBOARD_CAPABILITY]);
+    const refreshMalformed = await refreshCard({ cardId: 7 });
+    const refreshExtraField = await refreshCard({ cardId: "card-ada", command: "exit 1" });
+    const refreshUnknown = await refreshCard({ cardId: "card-missing" });
+    const actionMalformed = await act(bobToken, { type: "explode", cardId: "card-ada" });
+    check(
+      "a member refreshes one card through dashboard-refresh-v1 with no model turn, a client without it gets 400, a malformed body gets 400, and an unknown card gets 404",
+      list(field(compatibility.body, "capabilities")).includes(DASHBOARD_REFRESH_CAPABILITY) &&
+        !list(field(withoutCompatibility.body, "capabilities")).includes(DASHBOARD_REFRESH_CAPABILITY) &&
+        refreshed.status === 200 &&
+        isDeepStrictEqual(refreshed.body, { ok: true }) &&
+        isDeepStrictEqual(storedCard("card-ada")?.body, { kind: "stat", value: "88", caption: "users online" }) &&
+        errorIs(refreshUnsupported, 400, sourceText("error.team.dashboardUnsupported")) &&
+        errorIs(refreshMalformed, 400, "A valid JSON object is required.") &&
+        errorIs(refreshExtraField, 400, "A valid JSON object is required.") &&
+        errorIs(refreshUnknown, 404, sourceText("error.backend.dashboardCardGone")) &&
+        errorIs(actionMalformed, 400, "A valid JSON object is required."),
+      [
+        summary(refreshed),
+        summary(refreshUnsupported),
+        summary(refreshMalformed),
+        summary(refreshExtraField),
+        summary(refreshUnknown),
+        summary(actionMalformed),
+      ],
     );
     await Effect.runPromise(dashboardRefresher.dispose());
 

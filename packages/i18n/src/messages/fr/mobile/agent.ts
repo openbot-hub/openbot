@@ -311,6 +311,17 @@ export const messages = {
     "Avant chaque exécution planifiée, OpenBot exécute ce script du dossier de scripts de l’agent. Si le script ne trouve rien de nouveau, l’exécution se termine sans le modèle.",
   "mobile.agent.record.checkScript.remove": "Retirer le script",
   "mobile.agent.record.checkScript.removeFailed": "Le script de vérification n’a pas été retiré. Réessayez.",
+  "mobile.agent.record.endTime": "Heure de fin",
+  "mobile.agent.record.endTime.help":
+    "À cette heure, OpenBot arrête la routine et publie une mise à jour dans le chat. L’agent peut la terminer plus tôt quand la tâche est faite.",
+  "mobile.agent.record.endTime.set": "Définir une heure de fin",
+  "mobile.agent.record.endTime.remove": "Retirer l’heure de fin",
+  "mobile.agent.record.endTime.passed": "L’heure de fin doit être dans le futur.",
+  "mobile.agent.record.endTime.resumeHint":
+    "Pour reprendre cette routine, choisissez une heure de fin plus tardive ou retirez-la.",
+  "mobile.agent.record.endsAt": "Se termine {time}",
+  "mobile.agent.record.endedDone": "Terminée · {time}",
+  "mobile.agent.record.endedCutoff": "Arrêtée à son heure de fin · {time}",
   "mobile.agent.record.resultDestination": "Envoyer les réponses à",
   "mobile.agent.record.resultDestination.none": "Seulement cette discussion",
   "mobile.agent.record.resultDestination.unavailable": "{place} (désactivé)",
@@ -522,7 +533,7 @@ export const messages = {
     "Cet hôte ne peut pas commencer une nouvelle discussion depuis un appareil distant.",
   "mobile.agent.agentNewChat.title": "L’agent démarre de nouvelles discussions",
   "mobile.agent.agentNewChat.footer":
-    "L’agent peut démarrer une nouvelle discussion quand la sienne devient longue. Il enregistre d’abord des notes.",
+    "L’agent peut démarrer une nouvelle discussion quand la sienne devient longue. Il enregistre d’abord des notes. D’autres agents peuvent aussi en démarrer une pour lui.",
   "mobile.agent.tables.title": "Tables",
   "mobile.agent.tables.loading": "Chargement des tables…",
   "mobile.agent.tables.failed": "Impossible de charger les tables.",
@@ -774,6 +785,7 @@ export const messages = {
   "mobile.agent.folders.inFolder": "{folder} est dans {parent}, qui est déjà ajouté",
   "mobile.agent.folders.protected":
     "Vous ne pouvez pas ajouter {folder}, car il contient des données OpenBot ou les fichiers d’autres agents",
+  "mobile.agent.folders.wholeDrive": "{folder} est un disque entier. Ajoutez un dossier qu’il contient",
   "mobile.agent.folders.missing": "{folder} n’est pas un dossier de l’ordinateur hôte",
   "mobile.agent.folders.limit": {
     one: "Vous pouvez ajouter {count} dossier au maximum",

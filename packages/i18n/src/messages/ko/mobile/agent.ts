@@ -300,6 +300,17 @@ export const messages = {
     "예약된 실행 전마다 OpenBot이 에이전트의 scripts 폴더에서 이 스크립트를 실행해요. 스크립트가 새로운 것을 찾지 못하면 모델 없이 실행이 끝나요.",
   "mobile.agent.record.checkScript.remove": "스크립트 제거",
   "mobile.agent.record.checkScript.removeFailed": "확인 스크립트를 제거하지 못했어요. 다시 시도해 주세요.",
+  "mobile.agent.record.endTime": "종료 시간",
+  "mobile.agent.record.endTime.help":
+    "이 시간에 OpenBot이 루틴을 멈추고 채팅에 업데이트를 한 번 올려요. 작업이 끝나면 에이전트가 더 일찍 끝낼 수 있어요.",
+  "mobile.agent.record.endTime.set": "종료 시간 설정",
+  "mobile.agent.record.endTime.remove": "종료 시간 제거",
+  "mobile.agent.record.endTime.passed": "종료 시간은 미래여야 합니다.",
+  "mobile.agent.record.endTime.resumeHint":
+    "이 루틴을 다시 시작하려면 더 늦은 종료 시간을 정하거나 종료 시간을 제거하세요.",
+  "mobile.agent.record.endsAt": "종료: {time}",
+  "mobile.agent.record.endedDone": "완료 · {time}",
+  "mobile.agent.record.endedCutoff": "종료 시간에 멈춤 · {time}",
   "mobile.agent.record.resultDestination": "답변 보낼 곳",
   "mobile.agent.record.resultDestination.none": "이 채팅만",
   "mobile.agent.record.resultDestination.unavailable": "{place} (꺼짐)",
@@ -502,7 +513,8 @@ export const messages = {
   "mobile.agent.newChat.failedBody": "호스트가 새 채팅을 시작하지 못했어요.",
   "mobile.agent.newChat.unsupported": "이 호스트는 원격 기기에서 새 채팅을 시작할 수 없어요.",
   "mobile.agent.agentNewChat.title": "에이전트가 새 채팅 시작",
-  "mobile.agent.agentNewChat.footer": "채팅이 길어지면 에이전트가 새 채팅을 시작하도록 허용해요. 먼저 메모를 저장해요.",
+  "mobile.agent.agentNewChat.footer":
+    "채팅이 길어지면 에이전트가 새 채팅을 시작하도록 허용해요. 먼저 메모를 저장해요. 다른 에이전트도 이 에이전트의 새 채팅을 시작할 수 있어요.",
   "mobile.agent.tables.title": "테이블",
   "mobile.agent.tables.loading": "테이블 불러오는 중…",
   "mobile.agent.tables.failed": "테이블을 불러올 수 없어요.",
@@ -741,6 +753,7 @@ export const messages = {
   "mobile.agent.folders.inFolder": "{folder}은(는) 이미 추가된 {parent} 안에 있어요",
   "mobile.agent.folders.protected":
     "{folder}은(는) 추가할 수 없어요. OpenBot 데이터나 다른 에이전트의 파일이 들어 있어요",
+  "mobile.agent.folders.wholeDrive": "{folder}은(는) 드라이브 전체예요. 그 안의 폴더를 추가하세요",
   "mobile.agent.folders.missing": "{folder}은(는) 호스트 컴퓨터의 폴더가 아니에요",
   "mobile.agent.folders.limit": { other: "폴더는 최대 {count}개까지 추가할 수 있어요" },
   "mobile.agent.folders.failed": "폴더를 변경하지 못했어요",
