@@ -245,6 +245,9 @@ export const FAILOVER_CAUSES: ReadonlySet<CauseCode> = new Set([
 ]);
 
 const CODEX_SAFETY_BLOCKS: ReadonlySet<string> = new Set(["cyberPolicy", "misalignmentPolicyViolation"]);
+const PROMPT_HOOK_PROVIDERS: ReadonlySet<AgentProviderId> = new Set(["codex", "claude"]);
+const PROMPT_BLOCK_TEXT = /^UserPromptSubmit operation blocked by hook(?::|$)/u;
+const PROMPT_BLOCK_ORIGINAL = "\n\nOriginal prompt: ";
 const SAFETY_BLOCK_REVERT_TIMEOUT_MS = 10_000;
 const SAFETY_BLOCK_REASON_LIMIT = 160;
 
@@ -270,6 +273,11 @@ function safetyBlock(provider: AgentProviderId, error: DynamicRecord | null | un
     provider,
     stopsConversation: provider === "codex" && error?.codexErrorInfo === "misalignmentPolicyViolation",
   };
+}
+
+function promptBlockReason(text: string): string {
+  const original = text.indexOf(PROMPT_BLOCK_ORIGINAL);
+  return (original < 0 ? text : text.slice(0, original)).trim();
 }
 
 function shortSafetyReason(reason: string): string {
@@ -1710,7 +1718,7 @@ export class TurnLifecycle {
   #channelPromptBlocked(agentId: string, threadId: string, turnId: string, source: AgentClient): boolean {
     const running = this.#runningTurns.get(turnId);
     if (
-      source.provider !== "codex" ||
+      !PROMPT_HOOK_PROVIDERS.has(source.provider) ||
       running?.client !== source ||
       running.threadId !== threadId ||
       running.ranStep ||
@@ -1732,13 +1740,8 @@ export class TurnLifecycle {
       (reply && (reply.status !== "completed" || !isAgentAnswer(reply)))
     )
       return false;
-    if (
-      reply &&
-      reply.text !== running.promptBlock &&
-      !/^UserPromptSubmit operation blocked by hook(?::|$)/u.test(reply.text.trim())
-    )
-      return false;
-    const reason = reply?.text ?? running.promptBlock;
+    if (reply && reply.text !== running.promptBlock && !PROMPT_BLOCK_TEXT.test(reply.text.trim())) return false;
+    const reason = reply ? promptBlockReason(reply.text) : running.promptBlock;
     if (!reason) return false;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     if (deliveries.some(({ delivery }) => this.#hooks.channelResultPosted(delivery.id))) return false;
