@@ -3437,7 +3437,6 @@ export class TurnLifecycle {
     return (
       deliveries.length > 0 &&
       !this.#conversation.isExecutionThread(snapshot.threadId) &&
-      this.#conversation.channelForThread(snapshot.threadId) === null &&
       deliveries.every(({ delivery }) => this.#mailbox.isChannelReturn(delivery))
     );
   }

@@ -1105,7 +1105,6 @@ export class DrainScheduler {
       let shownReportsSent = false;
       const quietChannelReturns =
         !this.#conversation.isExecutionThread(snapshot.threadId) &&
-        this.#conversation.channelForThread(snapshot.threadId) === null &&
         batch.every((item) => this.#mailbox.isChannelReturn(item.delivery));
       const promptInput = (executionText: string | undefined) => {
         const continued = new Set<string>();
