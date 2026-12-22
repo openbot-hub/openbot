@@ -1168,7 +1168,10 @@ export function ConversationTimeline() {
                     messages
                       .slice(0, clicked < 0 ? messages.length : clicked + 1)
                       .filter(
-                        (candidate) => candidate.author === "agent" && (!channel || candidate.senderAgentId === sender),
+                        (candidate) =>
+                          candidate.author === "agent" &&
+                          !candidate.exchange &&
+                          (!channel || candidate.senderAgentId === sender),
                       )
                       .flatMap((candidate) => candidate.attachments ?? [])
                       .filter((attachment) => attachment.name === name)
