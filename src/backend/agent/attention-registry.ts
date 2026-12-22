@@ -209,6 +209,20 @@ function closesForUserMessage(
   );
 }
 
+function closesForOwnerMessage(
+  pending: PendingApproval,
+  agentId: string,
+  publicThreadId: string,
+  turnId: string,
+): boolean {
+  return (
+    pending.closesOnOwnerMessage === true &&
+    pending.approval.agentId === agentId &&
+    pending.executionThreadId === publicThreadId &&
+    pending.approval.turnId === turnId
+  );
+}
+
 function staysOpenForSpeech(pending: PendingPrompt): boolean {
   return pending.uiBlock !== undefined && pending.autoAnswer === undefined;
 }
@@ -376,6 +390,7 @@ interface PendingApproval {
   alwaysAsk?: boolean;
   ownerOnly?: boolean;
   needsPhone?: boolean;
+  closesOnOwnerMessage?: boolean;
   ownerCall?: OwnerCardCall;
   appTool?: string;
 }
@@ -389,7 +404,7 @@ interface OwnerCardCall {
   waiting?: true;
 }
 
-export type ToolApprovalDecision = "accept" | "decline" | "cancel";
+export type ToolApprovalDecision = "accept" | "decline" | "cancel" | "message";
 
 interface ToolAnswer {
   decision: ToolApprovalDecision;
@@ -1856,16 +1871,18 @@ export class AttentionRegistry {
     return yield* Deferred.await(answer);
   }).bind(this);
 
-  readonly awaitPhoneFeedbackApproval = Effect.fn("AttentionRegistry.awaitPhoneFeedbackApproval")(function* (
+  readonly awaitFeedbackApproval = Effect.fn("AttentionRegistry.awaitFeedbackApproval")(function* (
     this: AttentionRegistry,
     client: AgentClient,
     request: AppServerRequest,
     approval: AgentApproval,
+    needsPhone: boolean,
   ) {
     return yield* this.#awaitToolAnswer(client, request, approval, {
       ownerOnly: true,
-      needsPhone: true,
+      needsPhone,
       callAgain: true,
+      closesOnOwnerMessage: true,
     });
   }).bind(this);
 
@@ -1880,6 +1897,7 @@ export class AttentionRegistry {
       readonly needsPhone?: boolean;
       readonly media?: MediaApprovalOffer;
       readonly callAgain?: boolean;
+      readonly closesOnOwnerMessage?: boolean;
       readonly appTool?: string;
     },
   ) {
@@ -1919,6 +1937,7 @@ export class AttentionRegistry {
           ...(alwaysAsk ? { alwaysAsk: true } : {}),
           ...(options.ownerOnly ? { ownerOnly: true } : {}),
           ...(options.needsPhone ? { needsPhone: true } : {}),
+          ...(options.closesOnOwnerMessage ? { closesOnOwnerMessage: true } : {}),
           ...(ownerCall ? { ownerCall } : {}),
           ...(options.appTool ? { appTool: options.appTool } : {}),
         });
@@ -3135,9 +3154,13 @@ export class AttentionRegistry {
     }
   }
 
-  asksUserInTurn(agentId: string, publicThreadId: string, turnId: string): boolean {
-    return [...this.#prompts.values()].some((pending) =>
-      closesForUserMessage(pending, agentId, publicThreadId, turnId),
+  asksUserInTurn(agentId: string, publicThreadId: string, turnId: string, fromOwner = false): boolean {
+    return (
+      [...this.#prompts.values()].some((pending) => closesForUserMessage(pending, agentId, publicThreadId, turnId)) ||
+      (fromOwner &&
+        [...this.#approvals.values()].some((pending) =>
+          closesForOwnerMessage(pending, agentId, publicThreadId, turnId),
+        ))
     );
   }
 
@@ -3147,8 +3170,17 @@ export class AttentionRegistry {
     turnId: string,
     privileged = true,
     spoken = false,
+    fromOwner = false,
   ): void {
     let changed = false;
+    for (const [requestId, pending] of this.#approvals) {
+      if (!fromOwner || !closesForOwnerMessage(pending, agentId, publicThreadId, turnId)) continue;
+      this.#routines.markRunningForTurn(turnId);
+      this.#approvals.delete(requestId);
+      this.#emitInputResolved("approval", requestId, agentId);
+      pending.decide?.("message");
+      changed = true;
+    }
     for (const [requestId, pending] of this.#prompts) {
       if (!closesForUserMessage(pending, agentId, publicThreadId, turnId)) continue;
       this.#routines.markRunningForTurn(turnId);

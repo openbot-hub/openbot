@@ -2199,14 +2199,12 @@ export class OpenBotToolRouter {
       grantRoot: null,
       permissions: null,
     };
-    const answer = phoneReport
-      ? yield* this.#attention.awaitPhoneFeedbackApproval(client, request, approval)
-      : {
-          decision: yield* this.#attention.awaitToolApproval(client, request, approval, {
-            ownerOnly: true,
-            callAgain: true,
-          }),
-        };
+    const answer = yield* this.#attention.awaitFeedbackApproval(client, request, approval, phoneReport);
+    if (answer.decision === "message")
+      return openBotToolResult({
+        status: "not_sent",
+        next: "The user wrote a new message in this chat instead of answering the card, so the card closed and nothing was sent. Follow that message. When it asks for changes to the report, call send_feedback again with the changed text: a new card asks the user. If the message is not in your input, end your turn: it starts next.",
+      });
     if (answer.decision === "cancel")
       return openBotToolResult({
         status: "cancelled",
@@ -2219,7 +2217,7 @@ export class OpenBotToolRouter {
         status: "declined",
         next: phoneReport
           ? "The user selected Not now. Do not send it another way, and do not offer it again unasked. When the user later asks to send it, call send_feedback again. When the phone app cannot connect to this server, tell the user in one sentence that they can report it in the phone app, in Settings > Support > Report a problem on GitHub. Continue to help the user."
-          : "The user selected Not now. Confirm in one sentence that the report was not sent. Do not speculate about their choice or offer another attempt. Never send it another way. Continue to help the user.",
+          : "The user selected Not now. Confirm in one sentence that the report was not sent. Do not speculate about their choice or offer another attempt. When the user later asks to send it, call send_feedback again. Never send it another way. Continue to help the user.",
       });
     const phone = "phone" in answer && answer.phone ? redactedPhone(answer.phone) : undefined;
     const report = feedback.kind === "bug" && phone ? withFeedbackPhone(feedback, phone) : feedback;
