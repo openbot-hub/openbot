@@ -1941,17 +1941,26 @@ try {
     const lead = await createAgent("Reporter");
     const tester = await createAgent("Inspector");
     const releaseContinuation = join(root, "reporter-continuation");
+    const mark = loggedTurns().length;
     const id = await send(
       lead.id,
       askForReport(
         tester.id,
-        `Stage the release and tell me the QA result. ${verdicts({ verdict: "continue", missing: "Give the user the staging report of the tester." })}`,
+        `Stage the release and tell me the QA result. ${verdicts({ verdict: "continue", missing: "Tell the user the staging QA result." })}`,
         [silentStep, { ...silentStep, holdUntil: releaseContinuation }],
       ),
     );
     assert.equal(await settled(id), "completed");
+    const leadThread = await waitFor(
+      "the lead's request turn",
+      () =>
+        turnsSince(mark).find((turn) => turn.text.includes("Stage the release and tell me the QA result."))?.threadId,
+    );
     await waitFor("the lead's continuation turn", () =>
-      loggedTurns().some((turn) => turn.note && turn.text.includes("Your last turn gave the user no answer")),
+      turnsSince(mark).some(
+        (turn) =>
+          turn.threadId === leadThread && turn.note && turn.text.includes("Your last turn gave the user no answer"),
+      ),
     );
     const extra = await send(lead.id, `Also check the docs. ${plan({ steps: [], answer: "The docs are fine." })}`);
     await waitFor("the new message to wait in the queue", () =>
