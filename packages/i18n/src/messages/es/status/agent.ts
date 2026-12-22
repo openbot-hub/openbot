@@ -215,4 +215,6 @@ export const messages = {
   "status.agent.gmailSend.sendAlways": "Enviar y no volver a preguntar",
   "status.agent.gmailSend.automaticTitle": "Enviando este correo",
   "status.agent.questionLateSkipped": "Omití esta pregunta.",
+  "status.agent.channelAssignedTo": "Asignado a {name}.",
+  "status.agent.channelContinuedWith": "{name} continúa el trabajo existente.",
 } as const satisfies PartialTranslation<typeof source>;

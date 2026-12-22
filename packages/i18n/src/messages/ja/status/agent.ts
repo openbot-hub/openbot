@@ -213,4 +213,6 @@ export const messages = {
   "status.agent.gmailSend.sendAlways": "送信して今後は確認しない",
   "status.agent.gmailSend.automaticTitle": "このメールを送信します",
   "status.agent.questionLateSkipped": "この質問はスキップしました。",
+  "status.agent.channelAssignedTo": "{name} に割り当てました。",
+  "status.agent.channelContinuedWith": "{name} が既存の作業を続けます。",
 } as const satisfies PartialTranslation<typeof source>;
