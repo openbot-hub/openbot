@@ -505,12 +505,19 @@ export function isSearchTool(item: ThreadItem): boolean {
   if (usage.kind === "web_search" || usage.kind === "web_fetch") return true;
   if (usage.server === "openbot") return usage.tool === "web_search";
   if (usage.kind === "mcp") return APP_SEARCH_NAME.test(usage.tool ?? "");
-  const acpKind = getString(item, "toolKind");
-  if (acpKind !== "other" && acpKind !== "search") return false;
-  const name = getString(item, "name") ?? "";
-  return (
-    WEB_SEARCH_NAME.test(name) || ((acpKind === "other" || name.startsWith("mcp__")) && APP_SEARCH_NAME.test(name))
-  );
+  return isAcpSearch(item);
+}
+
+function isAcpSearch(item: ThreadItem): boolean {
+  const kind = getString(item, "toolKind");
+  if (kind === null) return false;
+  const args = getRecord(item, "arguments");
+  const appTool = getString(args, "ServerName") && getString(args, "ToolName");
+  if (appTool) return APP_SEARCH_NAME.test(appTool);
+  if (kind !== "other" && kind !== "search") return false;
+  const title = getString(item, "name") ?? "";
+  const name = ACP_MCP_TITLE.exec(title)?.[1] ?? title.split(":", 1)[0]?.trim() ?? "";
+  return WEB_SEARCH_NAME.test(name) || ((kind === "other" || name.startsWith("mcp__")) && APP_SEARCH_NAME.test(name));
 }
 
 const ACP_MCP_TITLE = /^Run mcp_(.+?)\??$/u;
