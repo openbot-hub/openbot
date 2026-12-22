@@ -94,6 +94,17 @@ const CASES: readonly Case[] = [
     expected: { endReason: "canceled", beforeFirstPayment: true },
   },
   {
+    name: "a server trial whose first payment fails",
+    product: "server",
+    trialEnd: TRIAL_END,
+    steps: [
+      { status: "trialing", periodEnd: TRIAL_END },
+      { status: "past_due", periodEnd: soon },
+      { status: "canceled", periodEnd: soon },
+    ],
+    expected: { endReason: "unpaid", beforeFirstPayment: true },
+  },
+  {
     name: "a paid server whose renewal fails",
     product: "server",
     trialEnd: null,

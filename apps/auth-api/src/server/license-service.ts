@@ -803,11 +803,7 @@ export class LicenseService {
         written?.meta.changes === 1
           ? licenseChange(previous, { users, status, cancelAtPeriodEnd, plan, currency })
           : null;
-      const unpaidTrial =
-        previous !== null &&
-        UNPAID_STATUSES.has(previous.status) &&
-        inFirstPeriodAfterTrial(subscription, plan.interval, periodEnd);
-      const neverPaid = previous === null || BEFORE_FIRST_PAYMENT_STATUSES.has(previous.status) || unpaidTrial;
+      const neverPaid = isBeforeFirstPayment(previous?.status ?? null, subscription, plan.interval, periodEnd);
       if (written?.meta.changes === 1 && status === "active" && neverPaid) {
         yield* this.#sendEmail(ownerId, subscription.id, {
           kind: "welcome",
@@ -1416,6 +1412,16 @@ function licensePlanChange(): BillingError {
 
 function noLicense(): BillingError {
   return new BillingError(404, "no_license", sourceText("error.billing.noLicense"));
+}
+
+export function isBeforeFirstPayment(
+  previousStatus: string | null,
+  subscription: StripeSubscription,
+  interval: BillingInterval,
+  periodEnd: number | null,
+): boolean {
+  if (previousStatus === null || BEFORE_FIRST_PAYMENT_STATUSES.has(previousStatus)) return true;
+  return UNPAID_STATUSES.has(previousStatus) && inFirstPeriodAfterTrial(subscription, interval, periodEnd);
 }
 
 function inFirstPeriodAfterTrial(
