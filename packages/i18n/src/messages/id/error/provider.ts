@@ -518,6 +518,8 @@ export const messages = {
     "Model tidak menerima obrolan ini karena riwayat tersimpannya memuat dua hasil untuk satu panggilan alat. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.codexHistoryItemMissing":
     "Codex gagal melanjutkan obrolan ini karena ada item yang hilang dari riwayat tersimpan. OpenBot memulai sesi Codex baru dengan riwayat obrolan. Coba lagi.",
+  "error.provider.codexHistoryStepIncomplete":
+    "Codex gagal melanjutkan obrolan ini karena ada langkah yang belum lengkap di riwayat tersimpan. Pesan Anda berikutnya masuk ke sesi Codex baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.codexRequestRefused":
     "{provider} menolak permintaan untuk obrolan ini tanpa memberikan alasan. Ini dapat terjadi pada obrolan panjang dengan banyak gambar. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.codexSafetyBlocked":
