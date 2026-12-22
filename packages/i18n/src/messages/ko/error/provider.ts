@@ -704,6 +704,8 @@ export const messages = {
   "error.provider.piSessionIdentity": "Pi가 다른 세션을 반환했어요. 저장된 세션은 교체되지 않았어요.",
   "error.provider.piExtensionFailed":
     "확장 프로그램을 불러올 수 없어 Pi가 중지되었습니다. 이 확장 프로그램을 제거하거나 업데이트한 후 다시 시도하세요. {detail}",
+  "error.provider.piWorkspaceOnlyBlocked":
+    "'워크스페이스만'이 Pi가 사용하는 파일을 막아 Pi가 중지되었어요. '전체 접근'을 사용해 보세요.",
   "error.provider.piThreadStopped":
     "Pi가 이 턴을 마치기 전에 예기치 않게 중지되었습니다. 계속하려면 메시지를 보내세요.",
   "error.provider.piModelInvalid": "제공자가 포함된 Pi 모델을 선택하세요.",

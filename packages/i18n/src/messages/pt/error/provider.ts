@@ -711,6 +711,8 @@ export const messages = {
   "error.provider.piSessionIdentity": "O Pi retornou uma sessão diferente. A sessão salva não foi substituída.",
   "error.provider.piExtensionFailed":
     "O Pi parou porque não conseguiu carregar uma extensão. Remova ou atualize essa extensão e tente de novo. {detail}",
+  "error.provider.piWorkspaceOnlyBlocked":
+    "Pi parou porque «Espaço de trabalho» bloqueia um arquivo que ele usa. Tente «Acesso completo».",
   "error.provider.piThreadStopped":
     "O Pi parou inesperadamente antes de terminar este turno. Envie uma mensagem para continuar.",
   "error.provider.piModelInvalid": "Selecione um modelo do Pi que inclua seu provedor.",
