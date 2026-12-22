@@ -88,6 +88,7 @@ import { decodeCapturedSteps, readCapturedSteps } from "./handoff-tool-steps";
 import { mcpFallbackRunsServer, mcpToolCallFallback } from "./mcp-tools";
 import { isProviderTimeout } from "./provider-status";
 import { sessionSettingsIdentity } from "./session-settings";
+import type { SkillInstallSource } from "./skill-learning";
 import { isArchivedThreadError, isMissingProviderSessionError, providerLabel } from "./thread-items";
 import { toolCatalogNames, visibleDynamicTools } from "./tool-catalog";
 import {
@@ -296,7 +297,7 @@ export class ThreadLifecycle {
   readonly #pendingHandoffs = new Map<string, string>();
   readonly #routineSources = new Map<string, { threadId: string; messageId: string }>();
   readonly #failedTurnImages = new Map<string, readonly string[]>();
-  readonly #givenTurnContext = new Map<string, string>();
+  readonly #givenTurnContext = new Map<string, string | null>();
   readonly #handoffWrites = Semaphore.makeUnsafe(1);
   readonly #archiveRetries: CodexArchiveRetries;
   readonly #pendingRuntimeRefreshes = new Set<string>();
@@ -376,9 +377,16 @@ export class ThreadLifecycle {
   readonly refreshAgentRuntime = Effect.fn("ThreadLifecycle.refreshAgentRuntime")(function* (
     this: ThreadLifecycle,
     agentId: string,
+    skillSource?: SkillInstallSource,
   ) {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     if (!agent) throw new Error(sourceText("error.agent.selectedGone"));
+    if (skillSource === "automatic" && !RUNTIME_RELOADED_ON_RESUME.has(agent.provider)) {
+      for (const [threadId] of this.#conversation.openAgentThreads(agentId)) {
+        if (this.#givenTurnContext.has(threadId)) this.#givenTurnContext.set(threadId, null);
+      }
+      return;
+    }
     this.#pendingRuntimeRefreshes.add(agentId);
     yield* this.applyPendingRuntimeRefresh(agent);
   }, Effect.uninterruptible).bind(this);
