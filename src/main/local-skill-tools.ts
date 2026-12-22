@@ -35,12 +35,13 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
       Effect.orElseSucceed(() => undefined),
     );
   const explainLostSkill =
-    (agentId: string | undefined, skillId: string) =>
+    (callerId: string | undefined, targetId: string | undefined, skillId: string) =>
     <A>(operation: Effect.Effect<A, ToolOperationFailed>): Effect.Effect<A, ToolOperationFailed> =>
       operation.pipe(
         Effect.catch((failure) =>
           Effect.gen(function* () {
-            const lostSkills = agentId === undefined ? [] : yield* skills.lostLocalSkills(agentId);
+            const ownSkill = callerId !== undefined && callerId === targetId;
+            const lostSkills = ownSkill ? yield* skills.lostLocalSkills(callerId) : [];
             if (!lostSkills.length) return yield* failure;
             const requested = lostSkills.find((lost) => lost.skillId === skillId);
             const saved = yield* savedSkill(
@@ -57,7 +58,7 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
       Effect.gen(function* () {
         const detail = yield* library
           .get(input.skillId, input.revision)
-          .pipe(toToolOperationFailed, explainLostSkill(input.agentId, input.skillId));
+          .pipe(toToolOperationFailed, explainLostSkill(input.callerId, input.callerId, input.skillId));
         return { ...detail, archivePath: join(library.root, detail.id, String(detail.version), "bundle.zip") };
       }),
     revise: (input) =>
@@ -65,7 +66,7 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
         const installed = yield* skills.installedRevision(input.agentId, input.skillId).pipe(toToolOperationFailed);
         const skill = yield* library
           .revise(input.agentId, input.skillId, input.expectedRevision, input.sourcePath)
-          .pipe(toToolOperationFailed, explainLostSkill(input.agentId, input.skillId));
+          .pipe(toToolOperationFailed, explainLostSkill(input.callerId, input.agentId, input.skillId));
         if (installed === null) return skill;
         yield* skills.installLocal({ agentId: input.agentId, skillId: skill.id, revision: skill.version }).pipe(
           Effect.mapError(
@@ -83,7 +84,7 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
       skills.installLocal(input).pipe(
         Effect.tap((skill) => keepSkillIdsReadable([skill])),
         toToolOperationFailed,
-        explainLostSkill(input.agentId, input.skillId),
+        explainLostSkill(input.callerId, input.agentId, input.skillId),
       ),
     listInstalled: (agentId) =>
       skills.listInstalled(agentId).pipe(Effect.tap(keepSkillIdsReadable), toToolOperationFailed),
@@ -107,7 +108,7 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
                 ),
               }),
           ),
-          explainLostSkill(input.agentId, skill.id),
+          explainLostSkill(input.callerId, input.agentId, skill.id),
         );
         return skill;
       }),

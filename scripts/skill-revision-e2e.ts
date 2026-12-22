@@ -344,6 +344,11 @@ async function main(): Promise<void> {
           assert.ok(String(result.cause).includes(`${steps}, then use create_skill with the copy.`));
         }
 
+        const helper = agentId === "caller" ? "other" : "caller";
+        const forOther = await run(helper, "install_local_skill", { agentId, skillId: lostId, revision: 1 });
+        assert.ok(Exit.isFailure(forOther));
+        assert.ok(String(forOther.cause).includes("This local skill does not exist."));
+
         let savedId = "";
         if (savesDraftFirst) {
           const blocked = await run(agentId, "create_skill", { sourcePath: `drafts/${name}` });
@@ -353,6 +358,13 @@ async function main(): Promise<void> {
           const reread = await run(agentId, "read_local_skill", { skillId: lostId });
           assert.ok(Exit.isFailure(reread));
           for (const result of [blocked, reread]) assert.ok(String(result.cause).includes(expected));
+          const fromScreen = await Effect.runPromiseExit(tools.install({ agentId, skillId: savedId, revision: 1 }));
+          const fromHelper = await run(helper, "install_local_skill", { agentId, skillId: savedId, revision: 1 });
+          for (const result of [fromScreen, fromHelper]) {
+            assert.ok(Exit.isFailure(result));
+            assert.ok(String(result.cause).includes("Another installed skill uses this folder name."));
+            assert.ok(!String(result.cause).includes("uninstall_skill"));
+          }
         }
 
         const copied = await readFile(join(workspace, ".agents/skills", name, "SKILL.md"), "utf8");
