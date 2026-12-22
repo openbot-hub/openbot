@@ -202,6 +202,11 @@ const CONTINUED = {
   "REPORT-THEN-VISIBLE-THINKING-FOLLOW-UP": [[{ type: "text", text: REPORT }], [{ type: "thinking", thinking: PRIVATE_THINKING, signature: "s" }, { type: "text", text: FOLLOW_UP }]],
   "REPORT-THEN-ONLY-FOLLOW-UP": [[{ type: "text", text: JOINED_REPORT }], [{ type: "text", text: FOLLOW_UP }]],
   "TWO-BLOCKS-THEN-FOLLOW-UP": [[{ type: "text", text: CITED }, { type: "text", text: " " + JOINED_REPORT }], [{ type: "text", text: FOLLOW_UP }]],
+  "SILENT-THEN-EMPTY-THINKING-FOLLOW-UP": [[{ type: "text", text: "[SILENT]" }], [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: FOLLOW_UP }]],
+  "NO-UPDATE-THEN-EMPTY-THINKING-FOLLOW-UP": [[{ type: "text", text: "[[no-update]]" }], [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: FOLLOW_UP }]],
+  "SILENT-THEN-VISIBLE-THINKING-FOLLOW-UP": [[{ type: "text", text: "[SILENT]" }], [{ type: "thinking", thinking: PRIVATE_THINKING, signature: "s" }, { type: "text", text: FOLLOW_UP }]],
+  "SILENT-THEN-PLAIN-FOLLOW-UP": [[{ type: "text", text: "[SILENT]" }], [{ type: "text", text: FOLLOW_UP }]],
+  "QUIET-MIDDLE-THEN-FOLLOW-UP": [[{ type: "text", text: REPORT }], [{ type: "text", text: "NO_REPLY" }], [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: FOLLOW_UP }]],
   "NO-REPLY-THEN-EMPTY-THINKING-FOLLOW-UP": [[{ type: "text", text: "NO_REPLY" }], [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: FOLLOW_UP }]],
   "REPORT-THEN-ONLY-NO-REPLY": [[{ type: "text", text: QUIET_REPORT }], [{ type: "text", text: "NO_REPLY" }]],
 };
@@ -662,11 +667,22 @@ try {
     `${CITED} ${joinedReply}`,
     [],
   );
+  for (const [silent, name] of [
+    ["NO_REPLY", "NO-REPLY-THEN-EMPTY-THINKING-FOLLOW-UP"],
+    ["[SILENT]", "SILENT-THEN-EMPTY-THINKING-FOLLOW-UP"],
+    ["[[no-update]]", "NO-UPDATE-THEN-EMPTY-THINKING-FOLLOW-UP"],
+    ["[SILENT]", "SILENT-THEN-VISIBLE-THINKING-FOLLOW-UP"],
+    ["[SILENT]", "SILENT-THEN-PLAIN-FOLLOW-UP"],
+  ] as const)
+    expect(`an ended ${silent}, then a follow-up (${name})`, await runCase(name), FOLLOW_UP, [
+      { text: silent, progress: false },
+    ]);
   expect(
-    "an ended NO_REPLY, then a message with an empty thinking block and a follow-up",
-    await runCase("NO-REPLY-THEN-EMPTY-THINKING-FOLLOW-UP"),
+    "an ended answer, a message with only NO_REPLY, then an empty thinking block and a follow-up",
+    await runCase("QUIET-MIDDLE-THEN-FOLLOW-UP"),
     FOLLOW_UP,
-    [{ text: "NO_REPLY", progress: false }],
+    shownReport,
+    [REPORT],
   );
   expect(
     "an ended answer, then a message with only NO_REPLY",
@@ -697,7 +713,9 @@ try {
     database
       .readConversationPage(agent.id, threadId, { type: "latest" }, 200)
       .messages.filter((message) =>
-        [REPORT, JOINED_REPORT, QUIET_REPORT, FOLLOW_UP, "NO_REPLY"].some((text) => message.text.includes(text)),
+        [REPORT, JOINED_REPORT, QUIET_REPORT, FOLLOW_UP, "NO_REPLY", "[SILENT]", "[[no-update]]"].some((text) =>
+          message.text.includes(text),
+        ),
       )
       .map((message) => `${message.itemType}: ${message.text}`);
   const followUpsBefore = followUps();
