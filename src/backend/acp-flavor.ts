@@ -66,6 +66,11 @@ export interface AcpProviderRefusal {
   readonly reason: string | null;
 }
 
+export interface AcpContextUse {
+  readonly used: number;
+  readonly size: number;
+}
+
 export interface AcpMcpServerFailure {
   readonly sessionId: string;
   readonly name: string;
@@ -104,6 +109,7 @@ export interface AcpFlavor {
     refusal: () => AcpProviderRefusal | null,
     savedKeyShadowed: () => boolean,
     answer: string,
+    contextUse: () => AcpContextUse | null,
   ): string;
   failureCause?(error: unknown, answer: string, endpoint: AcpCustomEndpoint | null): CauseCode | null;
   failureReport?: RegExp;
@@ -124,6 +130,7 @@ export interface AcpFlavor {
     method: "load" | "resume",
   ): "wait-for-start" | "list-sessions" | "confirm-missing" | null;
   stillStarting?(error: unknown): boolean;
+  retryableSessionSetupFailure?(error: RequestError, detail: string): string | null;
   lostTurns?: { refusal: RegExp; unsent: RegExp; discard(sessionId: string): readonly string[] };
   refusesUntilRestart?(error: unknown): boolean;
   lostServerUntilRestart?(error: unknown): boolean;
