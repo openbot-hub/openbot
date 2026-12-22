@@ -62,6 +62,7 @@ import { runIdOrigins } from "./message-run-ids";
 import type { OpenBotDatabase } from "./openbot-database";
 import { isRecord } from "./protocol";
 import { recordRestartActivity } from "./restart-activity";
+import { isSlashCommand } from "./slash-command";
 
 const logger = createOpenBotLogger("mailbox-store");
 const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
@@ -2430,12 +2431,13 @@ export class MailboxStore {
     );
   }
 
-  userMessagesToStartWith(deliveryId: string): DeliveryContext[] {
+  userMessagesToStartWith(deliveryId: string, commandsStartAlone = false): DeliveryContext[] {
     const next = this.#deliveryById(deliveryId);
     if (!next) return [];
     const messages = this.#messagesById();
     const first = this.#requireMessage(next.messageId, messages);
-    if (!isChatMessageFromPerson(first)) return [];
+    const startsAlone = (message: StoredMessage) => commandsStartAlone && isSlashCommand(message.text);
+    if (!isChatMessageFromPerson(first) || startsAlone(first)) return [];
     const lane = this.#laneOf(next, messages);
     const queued = this.#queuedFor(next.recipientAgentId).filter(
       (candidate) => this.#laneOf(candidate, messages) === lane && !this.#isHeldReply(candidate, messages),
@@ -2449,6 +2451,7 @@ export class MailboxStore {
         !this.#mayStart(candidate) ||
         candidate.resumeAfterUsageLimit?.turnId !== next.resumeAfterUsageLimit?.turnId ||
         !isChatMessageFromPerson(message) ||
+        startsAlone(message) ||
         message.senderMember?.id !== first.senderMember?.id
       )
         break;

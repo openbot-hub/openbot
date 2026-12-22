@@ -2028,7 +2028,15 @@ and Bash commands to the background with `backgroundTasks(toolUseId)`. It waits 
 reach Claude in order. A task keeps running after its tool call returns. Claude can answer the
 message at its next step and gets the task result later. For Bash, a separate `<openbot_steer>` block
 asks Claude to wait for the completion notice after it replies. This helps prevent a second run
-when the command has no output yet. Slash commands keep their original first text block.
+when the command has no output yet. Slash commands get no such block.
+
+Claude Code runs a typed command only when the last text block of the message starts with `/`. For a
+Claude agent, `deliveryPromptInput` therefore puts the sender line and the other notes in their own
+block before the command (`separatesCommand`), and `userMessagesToStartWith` starts the command in its
+own turn. Claude Code drops the notes when it runs `/compact`. The shown thread reports and the closed
+questions thus wait for the next message, and a pending history handoff keeps `/compact` as plain text.
+Other providers get one joined text. `scripts/claude-slash-command-e2e.ts` checks this with the real
+Claude Code program and a local fake API.
 
 Claude can start a Bash command several seconds before it registers the task. If the steer comes
 first, the client sends the message and marks that tool call with `moveOnStart`. When Claude sends

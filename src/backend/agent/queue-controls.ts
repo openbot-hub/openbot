@@ -384,6 +384,7 @@ export class QueueControls {
               steerFramedAsUser: provider === "claude",
               steersQuietTurn,
               pastedTexts,
+              separatesCommand: provider === "claude",
             }),
           ],
         },
