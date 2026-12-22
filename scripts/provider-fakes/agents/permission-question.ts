@@ -71,7 +71,7 @@ function planQuestion(sessionId: string, toolCallId: string) {
   };
 }
 
-const MANY_CHOICES = ["Red", "Green", "Blue", "Green", "Black", "White"];
+const MANY_CHOICES = ["Red", "Green", "Blue", "Green", "Green (2)", "White"];
 
 function manyChoices(sessionId: string, toolCallId: string) {
   return {

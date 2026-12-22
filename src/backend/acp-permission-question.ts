@@ -57,10 +57,12 @@ function choiceOf(option: PermissionOption, label: unknown): { label: string; de
 
 function uniqueLabels<T extends { label: string }>(choices: readonly T[]): T[] {
   const seen = new Set<string>();
-  return choices.map((choice, index) => {
-    const label = seen.has(comparable(choice.label))
-      ? bounded(`${choice.label} (${index + 1})`, INPUT_LIMITS.promptOptionLabel)
-      : choice.label;
+  return choices.map((choice) => {
+    let label = choice.label;
+    for (let number = 2; seen.has(comparable(label)); number += 1) {
+      const suffix = ` (${number})`;
+      label = `${bounded(choice.label, INPUT_LIMITS.promptOptionLabel - suffix.length)}${suffix}`;
+    }
     seen.add(comparable(label));
     return { ...choice, label };
   });

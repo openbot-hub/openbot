@@ -209,7 +209,7 @@ try {
 
   const many = await runCase(client, thread, flags, log, "many choices");
   assert.equal(many.method, "item/tool/requestUserInput");
-  assert.deepEqual(many.labels, ["Red", "Green", "Blue", "Green (4)", "Black"]);
+  assert.deepEqual(many.labels, ["Red", "Green", "Blue", "Green (2)", "Green (2) (2)"]);
   assert.ok(many.detail?.includes("White"), "A choice past the card limit must be named in the detail.");
   assert.equal(many.agentOutcome, "option_5", "A typed choice past the card limit must select it.");
   report.cases["many choices"] = many;
