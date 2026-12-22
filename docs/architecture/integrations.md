@@ -480,11 +480,12 @@ Google's answer. The tokens stay on the host, and the MCP traffic goes to Google
 the Google page opens, the host must have a registered host identity. A desktop that is signed in to
 an OpenBot account but was never published gets one then, through `host.register()`, as for
 webhooks. A host with no OpenBot account gets the "sign in to your OpenBot account" text and no
-Google page; it can still save its own sign-in app. Each code exchange and refresh does the same
-setup before it asks for the ticket ([`google-host.ts`](../../src/main/google-host.ts)). When the
-account service refuses the stored credential (`host_unauthorized`), the host registers once and asks
-for the ticket once more. Any other ticket failure keeps the credential, writes a log line and gets
-the "try again later" text. To add a
+Google page; it can still save its own sign-in app. The host also
+asks for a ticket before the page opens, so a refusal shows before the user gives consent. When the
+account service refuses the stored credential (`host_unauthorized`), before the page or at a later
+code exchange or refresh, the host registers once and asks for the ticket once more
+([`google-host.ts`](../../src/main/google-host.ts)). Any other ticket failure keeps the credential,
+writes a log line and gets the "try again later" text. To add a
 Google server, add its URL and scopes to `GOOGLE_MCP_SCOPES` and its scopes to the OAuth consent
 screen of the OpenBot Google Cloud project. `bun run test:mcp-google-broker` checks the sign-in.
 
