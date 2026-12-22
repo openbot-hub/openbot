@@ -871,17 +871,18 @@ try {
       () => false,
       (error: unknown) => error instanceof ProviderSessionBusyError,
     );
-    const historyBusy =
-      refusal === "internal-busy"
-        ? await runCauseEffect(
-            held.readHistory?.({ threadId: heldThread, cwd: workspace, items: "full", providerOnly: true }, () =>
-              Effect.succeed(true),
-            ) ?? Effect.void,
-          ).then(
-            () => false,
-            (error: unknown) => error instanceof ProviderSessionBusyError,
-          )
-        : undefined;
+    let historyBusy: boolean | undefined;
+    if (refusal === "internal-busy") {
+      assert.ok(held.readHistory, "The strict agent client reads history.");
+      historyBusy = await runCauseEffect(
+        held.readHistory({ threadId: heldThread, cwd: workspace, items: "full", providerOnly: true }, () =>
+          Effect.succeed(true),
+        ),
+      ).then(
+        () => false,
+        (error: unknown) => error instanceof ProviderSessionBusyError,
+      );
+    }
     await writeFile(release, "");
     await waitForEntry(heldLog, (entry) => entry.event === "prompt-ended", 15_000);
     const heldNext = await runTurn(held, heldThread, { timeoutMs: 10_000 });
@@ -894,10 +895,7 @@ try {
     assert.equal(heldNext.status, "completed", "The next message uses the session that the agent still holds.");
     assert.equal(heldNext.reply, "ok", "The agent answers in the held session.");
     assert.equal(heldReport.sameSession, true, "No new session replaces the chat.");
-    assert.ok(
-      heldReport.refusedRestores >= (refusal === "internal-busy" ? 1 : 2),
-      "The agent refused to open the held session again.",
-    );
+    assert.ok(heldReport.refusedRestores >= 2, "The agent refused to open the held session again.");
   }
 
   const closedLog = join(root, "closed-held-session.jsonl");
