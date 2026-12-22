@@ -110,7 +110,7 @@ The result is in `.openbot-build/meet-thread-e2e/report.json`.
 
 Run `bun scripts/meet-slow-page-e2e.ts`. On Linux without a display, put `xvfb-run -a` before the command.
 The test uses a local page instead of Google Meet. It needs no Google account or network and takes about 70 seconds.
-It checks a page that loads for 50 seconds, a slow form and request, and a loaded page without a guest form.
+It checks a page that loads for 50 seconds, a slow form and request, a loaded page without a guest form, and a slow Meet start page.
 The result is in `.openbot-build/meet-slow-page/report.json`.
 
 ## Check speech models without a Google account

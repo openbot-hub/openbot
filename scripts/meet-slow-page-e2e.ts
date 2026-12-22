@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 
-const pageCount = 3;
+const pageCount = 4;
 const project = resolve(import.meta.dirname, "..");
 const output = join(project, ".openbot-build/meet-slow-page");
 const electron = join(project, "node_modules/.bin/electron");

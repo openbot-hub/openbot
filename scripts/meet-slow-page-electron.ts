@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AGENT_PROVIDERS, DEFAULT_VOICE_MODEL_ID } from "@openbot/contracts/ipc";
-import { sourceText, sourceTextValues } from "@openbot/i18n/source";
+import { sourceTextValues } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { app, BrowserWindow } from "electron";
 import { AgentService } from "../src/backend/agent-service";
@@ -17,6 +17,7 @@ type SourceKey = Parameters<typeof sourceTextValues>[1];
 
 interface MeetPage {
   name: string;
+  startPageMs: number;
   loadMs: number;
   formMs: number | null;
   confirmMs: number;
@@ -32,6 +33,7 @@ assert(output);
 const pages: MeetPage[] = [
   {
     name: "page that loads for 50 seconds",
+    startPageMs: 0,
     loadMs: 50000,
     formMs: 1000,
     confirmMs: 1000,
@@ -41,6 +43,7 @@ const pages: MeetPage[] = [
   },
   {
     name: "form after 30 seconds and confirmation after 30 seconds",
+    startPageMs: 0,
     loadMs: 0,
     formMs: 30000,
     confirmMs: 30000,
@@ -50,12 +53,23 @@ const pages: MeetPage[] = [
   },
   {
     name: "loaded page without a guest form",
+    startPageMs: 0,
     loadMs: 0,
     formMs: null,
     confirmMs: 0,
     outcome: "status.agent.meetFormTimeout",
     minimumMs: 45000,
     maximumMs: 55000,
+  },
+  {
+    name: "start page that loads for 60 seconds",
+    startPageMs: 60000,
+    loadMs: 0,
+    formMs: 1000,
+    confirmMs: 1000,
+    outcome: "status.agent.meetStepAdmit",
+    minimumMs: 0,
+    maximumMs: 20000,
   },
 ];
 const outcomes: SourceKey[] = [
@@ -86,11 +100,13 @@ function pageHtml(page: MeetPage) {
 function servePage(host: MeetPage) {
   return async (request: Request) => {
     const { pathname } = new URL(request.url);
-    if (pathname === "/client.js") {
-      await new Promise((resolve) => setTimeout(resolve, host.loadMs));
+    if (pathname === "/client.js" || pathname === "/start.js") {
+      await new Promise((resolve) => setTimeout(resolve, pathname === "/start.js" ? host.startPageMs : host.loadMs));
       return new Response("", { headers: { "content-type": "text/javascript" } });
     }
-    const html = pathname === "/abc-defg-hij" ? pageHtml(host) : "<!doctype html><title>Meet</title>";
+    if (pathname === "/abc-defg-hij") return new Response(pageHtml(host), { headers: { "content-type": "text/html" } });
+    const start = pathname === "/" ? '<script src="/start.js" async></script>' : "";
+    const html = `<!doctype html><title>Meet</title>${start}`;
     return new Response(html, { headers: { "content-type": "text/html" } });
   };
 }
@@ -125,13 +141,12 @@ async function joinPage(page: MeetPage, index: number) {
     store.createAgent({ name: "Chief", description: "Take notes.", avatarSeed: "chief", avatarHue: 245 }),
   );
   const { promise, resolve } = Promise.withResolvers<{ outcome: SourceKey; ms: number }>();
-  let openedAt = 0;
+  const sentAt = performance.now();
   agents.on("event", (event) => {
     if (event.type !== "conversation" || event.snapshot.agentId !== agent.id) return;
     for (const { text } of event.snapshot.messages) {
-      if (!openedAt && text === sourceText("status.agent.meetStepOpen")) openedAt = performance.now();
       const outcome = outcomes.find((key) => sourceTextValues(text, key));
-      if (outcome) resolve({ outcome, ms: Math.round(performance.now() - openedAt) });
+      if (outcome) resolve({ outcome, ms: Math.round(performance.now() - sentAt) });
     }
   });
   app.once("session-created", (session) => session.protocol.handle("https", servePage(page)));

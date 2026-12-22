@@ -32,6 +32,7 @@ import type { MeetWork } from "./meet-work";
 
 const logger = createOpenBotLogger("meet");
 const origin = "https://meet.google.com";
+const avatarPage = `${origin}/robots.txt`;
 const retry = /^(?:try again(?: now)?|retry|join again|spr[óo]buj (?:ponownie|jeszcze raz))[.!]?$/iu;
 const retryWindowMs = 30 * 60 * 1000;
 const pageLoadMs = 120000;
@@ -662,7 +663,7 @@ export class AgentMeet {
     let step = "open";
     const progress = (text: string) => browserSync(() => this.#chat.publish(agentId, text, false, undefined, id));
     yield* Effect.acquireUseRelease(
-      browser.openPrivate(origin, "call"),
+      browser.openPrivate(avatarPage, "call"),
       (tab) =>
         Effect.gen({ self: this }, function* () {
           const page = yield* browser.controlPrivateCall(tab.id);
