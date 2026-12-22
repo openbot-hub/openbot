@@ -12,7 +12,7 @@ export const startNewChatToolSchema = z.object({
 
 export type NewChatStart = "started" | "waiting" | "failed";
 
-export type NewChatCaller = "own-chat" | "own-routine-run" | "elsewhere";
+type NewChatCaller = "own-chat" | "own-routine-run" | "elsewhere";
 
 export interface StartNewChatToolOptions {
   senderAgentId: string;
