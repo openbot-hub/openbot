@@ -62,7 +62,7 @@ function CommentPins({ part }: { part: DashboardPagePartRef }) {
   );
   if (pins.length === 0) return null;
   return (
-    <View pointerEvents="box-none" className="absolute end-1.5 top-1.5 flex-row gap-1">
+    <View pointerEvents="box-none" className="absolute end-1.5 bottom-1.5 flex-row gap-1">
       {pins.map(({ comment, number }) => (
         <Pressable
           key={comment.id}

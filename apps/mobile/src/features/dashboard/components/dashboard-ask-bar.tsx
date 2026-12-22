@@ -4,7 +4,7 @@ import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, useEffect, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUniwind } from "uniwind";
 import { ChatComposer } from "@/features/chat/components/chat-composer";
@@ -163,7 +163,7 @@ function BarComposer({
 }) {
   const insets = useSafeAreaInsets();
   const liquidGlass = useLiquidGlass();
-  const { progress } = useReanimatedKeyboardAnimation();
+  const fullWidth = useSharedValue(1);
   const [focusVersion, setFocusVersion] = useState(0);
   const [foreground, muted, fieldBackground, raised, action, actionForeground] = useThemeColor([
     "foreground",
@@ -203,7 +203,7 @@ function BarComposer({
         onSend();
         return true;
       }}
-      keyboardProgress={progress}
+      keyboardProgress={fullWidth}
       focusVersion={focusVersion}
     />
   );
