@@ -98,6 +98,7 @@ export interface VoiceStoreDeps {
     voiceElapsedTimer: ReturnType<typeof setInterval> | undefined;
     voiceChunks: Blob[];
     voiceLiveRequest: Promise<void> | undefined;
+    keptVoiceRecordings?: Map<string, KeptVoiceRecording>;
     voiceCloudStream: VoiceCloudStream | undefined;
     voiceMeterStop: (() => void) | undefined;
     voiceAgentId: string | undefined;
@@ -124,7 +125,6 @@ export interface VoiceStoreDeps {
   viewIsMounted: () => boolean;
   setVoiceStopNotice?: (target: ConversationTarget, notice: VoiceStopNotice | null) => void;
   offerVoiceLanguageChoice?: (target: ConversationTarget) => void;
-  composerRetriesRecording?: boolean;
   hooks: VoiceSubmitHooks;
   thread?: VoiceThreadHooks;
 }
@@ -149,12 +149,8 @@ export interface KeptVoiceRecording {
 
 export function createVoiceStore(deps: VoiceStoreDeps) {
   const { resources } = deps;
-  const [keptRecording, setKeptRecordingSignal] = createSignal<KeptVoiceRecording | null>(null);
-  let currentKeptRecording: KeptVoiceRecording | null = null;
-  const setKeptRecording = (recording: KeptVoiceRecording | null) => {
-    currentKeptRecording = recording;
-    setKeptRecordingSignal(recording);
-  };
+  const keptRecordings = resources.keptVoiceRecordings;
+  const [keptRecordingsVersion, setKeptRecordingsVersion] = createSignal(0);
   let preparingModelId: VoiceModelId | null = null;
   let stopNotice: VoiceStopNotice | null = null;
   let usesDefaultParakeet = false;
@@ -527,7 +523,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       }
       if (!result.text.trim())
         throw new Error(await noSpeechText(new Blob(chunks, { type: mimeType }), microphoneName(recorder.stream)));
-      if (retryable && transcriptTooShortForRecording(result.text, audioDurationSeconds))
+      if (retryable && keptRecordings && transcriptTooShortForRecording(result.text, audioDurationSeconds))
         throw new Error(currentText().t("composer.voice.transcriptTooShort"));
       retryable = undefined;
       analytics.track("voice_transcription", {
@@ -615,32 +611,37 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       deps.thread?.reportError(message, () => void retryKeptRecording(kept));
       return;
     }
-    if (deps.composerRetriesRecording) setKeptRecording(kept);
+    if (keptRecordings) {
+      keptRecordings.set(composerDraftKey(recording.target), kept);
+      setKeptRecordingsVersion((version) => version + 1);
+    }
     deps.setConversationErrors((current) => ({ ...current, [composerDraftKey(recording.target)]: message }));
   }
 
-  function keepsRecordingFor(target: ConversationTarget): boolean {
-    const kept = currentKeptRecording;
-    return kept !== null && composerDraftKey(kept.target) === composerDraftKey(target);
+  function keptRecordingFor(target: ConversationTarget): KeptVoiceRecording | null {
+    keptRecordingsVersion();
+    return keptRecordings?.get(composerDraftKey(target)) ?? null;
   }
 
   function keepsErrorFor(target: ConversationTarget, shownError: string | undefined): boolean {
-    return keepsRecordingFor(target) && currentKeptRecording?.message === shownError;
+    const kept = keptRecordings?.get(composerDraftKey(target));
+    return kept !== undefined && kept.message === shownError;
   }
 
-  function forgetKeptRecording(target: ConversationTarget): void {
-    if (keepsRecordingFor(target)) setKeptRecording(null);
+  function forgetKeptRecording(target: ConversationTarget, recording?: KeptVoiceRecording): void {
+    const key = composerDraftKey(target);
+    if (!keptRecordings?.has(key) || (recording && keptRecordings.get(key) !== recording)) return;
+    keptRecordings.delete(key);
+    setKeptRecordingsVersion((version) => version + 1);
   }
 
-  async function retryKeptRecording(recording: KeptVoiceRecording | null = keptRecording()): Promise<void> {
-    const kept = recording;
-    if (!kept) return;
+  async function retryKeptRecording(kept: KeptVoiceRecording): Promise<void> {
     if (deps.voicePhase() !== "idle") {
       if (kept.threadKey !== undefined) deps.thread?.reportError(kept.message, () => void retryKeptRecording(kept));
       return;
     }
-    if (currentKeptRecording === kept) setKeptRecording(null);
     const { target, threadKey } = kept;
+    forgetKeptRecording(target, kept);
     if (threadKey === undefined) deps.clearConversationError(target);
     deps.setVoiceThreadKey(threadKey);
     deps.setVoicePhase("transcribing");
@@ -700,7 +701,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   }
 
   return {
-    keptRecording,
+    keptRecordingFor,
     keepsErrorFor,
     retryKeptRecording,
     forgetKeptRecording,

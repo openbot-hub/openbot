@@ -1309,7 +1309,6 @@ export function createConversationViewScope(props: ConversationProps) {
   const voice = createVoiceStore({
     props,
     resources,
-    composerRetriesRecording: true,
     voicePhase,
     setVoicePhase,
     setVoiceModelProgress,
@@ -3022,9 +3021,10 @@ export function createConversationViewScope(props: ConversationProps) {
   });
 
   const currentVoiceRetry = () => {
-    const kept = voice.keptRecording();
+    const target = currentTarget();
+    const kept = target ? voice.keptRecordingFor(target) : null;
     if (!kept || kept.message !== currentChatError()) return null;
-    return composerDraftKey(kept.target) === currentChatConversationKey() ? voice.retryKeptRecording : null;
+    return () => voice.retryKeptRecording(kept);
   };
 
   const setConversationPanelElement = (element: HTMLElement) => {
