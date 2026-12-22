@@ -12,6 +12,7 @@ import {
   snoozeChoices,
   snoozeLabel,
   snoozeUntil,
+  topicLabel,
 } from "@openbot/team-client/follow-ups";
 import { router } from "expo-router";
 import { Button, Typography } from "heroui-native";
@@ -110,15 +111,22 @@ function FollowUpEntry({ expanded, onToggle, ...props }: EntryProps & { expanded
   const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
   const { item, snapshot, serverName } = props.row;
   const { timezone } = snapshot.settings;
-  const time =
-    item.state !== "open"
-      ? t(item.state === "done" ? "common.done" : "followUps.dismissed")
-      : item.snoozedUntil
-        ? t("followUps.snoozed", {
-            time: format.date(new Date(item.snoozedUntil), followUpDateFormat(item.snoozedUntil, timezone)),
-          })
-        : followUpTopicTime(props.row, t, format);
-  const agent = snapshot.agents.find((entry) => entry.id === item.agentId)?.name;
+  const open = item.state === "open";
+  const title = item.source === "github" ? sourceText(item.title) : item.title;
+  const snoozed = item.snoozedUntil
+    ? t("followUps.snoozed", {
+        time: format.date(new Date(item.snoozedUntil), followUpDateFormat(item.snoozedUntil, timezone)),
+      })
+    : null;
+  const details = [
+    followUpCheckBack(item) ? t("followUps.checkBack") : null,
+    open ? followUpTopicTime(props.row, t, format) : t(item.state === "done" ? "common.done" : "followUps.dismissed"),
+    open ? snoozed : null,
+    snapshot.agents.find((entry) => entry.id === item.agentId)?.name,
+    serverName,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const Chevron = expanded ? ChevronUp : ChevronDown;
   return (
     <View>
@@ -127,12 +135,11 @@ function FollowUpEntry({ expanded, onToggle, ...props }: EntryProps & { expanded
         expanded={expanded}
         disclosure={false}
         leading={<TopicArt topic={item.topic} />}
-        supportingText={[followUpCheckBack(item) ? t("followUps.checkBack") : null, time, agent, serverName]
-          .filter(Boolean)
-          .join(" · ")}
+        accessibilityLabel={[t(topicLabel[item.topic]), title, details].join(", ")}
+        supportingText={details}
         trailing={<Chevron size={18} color={muted} />}
       >
-        <Typography.Paragraph>{item.source === "github" ? sourceText(item.title) : item.title}</Typography.Paragraph>
+        <Typography.Paragraph>{title}</Typography.Paragraph>
       </SettingsRow>
       {expanded ? <EntryDetails {...props} /> : null}
     </View>

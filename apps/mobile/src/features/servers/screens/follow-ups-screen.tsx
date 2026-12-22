@@ -276,7 +276,6 @@ function FollowUpsTab({ state, serverId }: { state: PersonalFollowUps; serverId:
   const today = followUpOverview(showing, "today");
   const summary = followUpSummary(showing);
   const views = scope ? today.views.filter((view) => view !== "today") : topics.views;
-  const settled = !summary.loading && !summary.reviewing && !summary.pending && !summary.incomplete;
   const suggestionsSettled = showing.every(
     (server) => !server.assistance?.offers.length && (!server.hasAssistance || server.assistance),
   );
@@ -307,7 +306,7 @@ function FollowUpsTab({ state, serverId }: { state: PersonalFollowUps; serverId:
         title={scopedName ? `${scopedName} · ${t(today.title)}` : undefined}
         state={state}
         empty={
-          settled && suggestionsSettled && nothingOpen ? (
+          !summary.incomplete && !stillChecking(summary) && suggestionsSettled && nothingOpen ? (
             <EmptyFollowUps
               title={t(scope ? "followUps.clear" : "followUps.empty")}
               description={t(followUpDescription(preferences))}
@@ -336,6 +335,10 @@ function FollowUpsTab({ state, serverId }: { state: PersonalFollowUps; serverId:
       ) : null}
     </>
   );
+}
+
+function stillChecking({ loading, reviewing, pending }: ReturnType<typeof followUpSummary>) {
+  return loading || reviewing || pending > 0;
 }
 
 function EmptyFollowUps({ title, description }: { title: string; description: string }) {
@@ -407,15 +410,18 @@ export function FollowUpListScreen() {
   const params = useLocalSearchParams<{ view?: string; serverId?: string }>();
   const view = followUpViews.find((entry) => entry === params.view) ?? "following";
   const state = usePersonalFollowUps();
-  const { groups, pending, failure } = state;
+  const { groups, pending, failure, preferences } = state;
   const [picked, setPicked] = useState(params.serverId ?? "");
   const scope = groups.some((server) => server.id === picked) ? picked : "";
   const showing = followUpScope(groups, scope);
-  const { rows, hasContent } = followUpOverview(showing, view);
-  const loading = followUpSummary(showing).loading;
+  const { rows, title, hasContent } = followUpOverview(showing, view);
+  const summary = followUpSummary(showing);
+  const clearToday = preferences.enabled && summary.active > 0 && !summary.incomplete;
+  const showEmpty =
+    view !== "history" && !hasContent && !stillChecking(summary) && (view === "following" || clearToday);
   return (
     <SettingsContent>
-      <Stack.Screen options={{ title: t(viewLabel[view]) }} />
+      <Stack.Screen options={{ title: t(title) }} />
       <SaveError failure={failure} className="px-4" />
       {groups.length > 1 ? (
         <View className="px-4">
@@ -441,13 +447,11 @@ export function FollowUpListScreen() {
         view={view}
         state={state}
         empty={
-          loading || hasContent || view === "history" ? null : (
-            <SettingsNote>{t(view === "today" ? "followUps.clear" : "followUps.empty")}</SettingsNote>
-          )
+          showEmpty ? <SettingsNote>{t(view === "today" ? "followUps.clear" : "followUps.empty")}</SettingsNote> : null
         }
       />
       {view === "following" ? <WatchedPullRequests groups={showing} state={state} /> : null}
-      {view === "history" && !loading ? <SettingsNote>{t("followUps.emptyHistory")}</SettingsNote> : null}
+      {view === "history" && !summary.loading ? <SettingsNote>{t("followUps.emptyHistory")}</SettingsNote> : null}
     </SettingsContent>
   );
 }

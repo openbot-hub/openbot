@@ -22,6 +22,7 @@ import {
   frequencyLabel,
   offerLabel,
   primarySelection,
+  unavailableReason,
 } from "@openbot/team-client/follow-ups";
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
@@ -124,18 +125,32 @@ export function PrimaryAgentList() {
   return (
     <SettingsContent>
       <SettingsSection footer={t("followUps.primaryInfo")}>
-        {groups
-          .filter((group) => group.online && group.hasAssistance)
-          .map((group) => (
+        {groups.map((group) => {
+          const { id, name, server, online, hasAssistance, assistance } = group;
+          const leading = <ServerAvatar server={server} size={28} showStatus={false} />;
+          if (!online || !hasAssistance)
+            return (
+              <SettingsRow
+                key={id}
+                leading={leading}
+                value={t(online ? "followUps.updateServer" : unavailableReason(group))}
+                disclosure={false}
+              >
+                <Typography.Paragraph>{name}</Typography.Paragraph>
+              </SettingsRow>
+            );
+          const chosen = assistance?.settings.agentId ? "followUps.agent" : "followUps.off";
+          return (
             <SettingsRow
-              key={group.id}
-              leading={<ServerAvatar server={group.server} size={28} showStatus={false} />}
-              value={group.assistance ? (primaryAgentName(group) ?? t("followUps.off")) : undefined}
-              onPress={() => router.push({ pathname: "/settings/proactivity-primary", params: { serverId: group.id } })}
+              key={id}
+              leading={leading}
+              value={assistance ? (primaryAgentName(group) ?? t(chosen)) : undefined}
+              onPress={() => router.push({ pathname: "/settings/proactivity-primary", params: { serverId: id } })}
             >
-              <Typography.Paragraph>{group.name}</Typography.Paragraph>
+              <Typography.Paragraph>{name}</Typography.Paragraph>
             </SettingsRow>
-          ))}
+          );
+        })}
       </SettingsSection>
     </SettingsContent>
   );
