@@ -33,6 +33,26 @@ describe("stderr diagnostics", () => {
     expect(messages.join("\n")).not.toContain("tenant-secret");
   });
 
+  it("redacts the crash line of a record by itself", () => {
+    const key = `sk-proj-${"a1B2c3D4".repeat(6)}`;
+    const crashLines: (string | null)[] = [];
+    const messages: string[] = [];
+    const stream = createDiagnosticStream({
+      redact: redactText,
+      emit: (message, crashLine) => {
+        messages.push(message);
+        crashLines.push(crashLine);
+      },
+    });
+    stream.push(
+      `loading\n1 | (async function () { "use strict";const a = { "b": 1 };\n  ^\nerror: extension failed with ${key}\n      at x.ts:1:2\n`,
+    );
+    stream.flush();
+
+    expect(messages).toEqual(["loading", "1 | (async function () [redacted-unscanned]"]);
+    expect(crashLines).toEqual([null, "error: extension failed with [redacted]"]);
+  });
+
   it("waits for the text that says what an opening bracket is", () => {
     const { messages, stream } = collect();
     stream.push("ERROR {");

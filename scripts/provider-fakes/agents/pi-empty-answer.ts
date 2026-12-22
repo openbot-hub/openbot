@@ -79,6 +79,9 @@ function turn(text: string): void {
   const answeredTool = /ANSWER-AFTER (\S+)/u.exec(text)?.[1];
   if (text.includes("UNREAD-BODY")) {
     if (!refuseUnreadBodyOnce()) done();
+  } else if (text.includes("CRASH-TURN")) {
+    process.stderr.write("TypeError: the fake extension crashed\n    at extension.ts:1:1\n");
+    process.exit(1);
   } else if (text.includes("EMPTY-TURN")) assistant([]);
   else if (text.includes("KEY-CAP"))
     assistant([], "error", "402 Key limit exceeded (total limit). Manage it at https://openrouter.ai/settings/keys");

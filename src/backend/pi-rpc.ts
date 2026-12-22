@@ -36,9 +36,16 @@ function piRecord(line: string): DynamicRecord | null {
 }
 
 const PI_EXTENSION_FAILURE = /^(?:Error:\s*)?(Failed to load extension\b.*)$/u;
-const PI_EXTENSION_FAILURE_DETAIL_LIMIT = 500;
+const PI_EXIT_DETAIL_LIMIT = 500;
 
-export class PiProcessClosedError extends Error {}
+export class PiProcessClosedError extends Error {
+  constructor(
+    message: string,
+    readonly crashed = false,
+  ) {
+    super(message);
+  }
+}
 
 export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [string]; exit: [Error] }> {
   readonly #pending = new Map<string, (result: Effect.Effect<DynamicRecord, ProviderClientOperationError>) => void>();
@@ -69,9 +76,13 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
     const decoder = new StringDecoder("utf8");
     let buffered = "";
     let extensionFailure: string | null = null;
+    let lastRecord: string | null = null;
+    let lastCrash: string | null = null;
     const diagnostics = createDiagnosticStream({
       redact: this.redact,
-      emit: (line) => {
+      emit: (line, crashLine) => {
+        lastRecord = line;
+        lastCrash = crashLine ?? lastCrash;
         extensionFailure ??= PI_EXTENSION_FAILURE.exec(line.trim())?.[1] ?? null;
         this.emit("diagnostic", line);
       },
@@ -83,7 +94,7 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
       const message = this.redact(error.message);
       const safe =
         error instanceof PiProcessClosedError && !this.#stopping
-          ? new PiProcessClosedError(message)
+          ? new PiProcessClosedError(message, error.crashed)
           : new Error(message);
       for (const resume of this.#pending.values()) resume(Effect.fail(providerFailure(safe)));
       this.#pending.clear();
@@ -95,14 +106,17 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
     child.once("error", fail);
     child.once("close", (code, signal) => {
       diagnostics.flush();
+      const failedByItself = code !== 0 && signal === null;
+      const ending = `Pi process closed (${signal ?? code ?? "unknown"}).`;
+      const detail = failedByItself ? (lastCrash ?? lastRecord)?.slice(0, PI_EXIT_DETAIL_LIMIT) : undefined;
       fail(
-        extensionFailure !== null && code !== 0 && signal === null
+        extensionFailure !== null && failedByItself
           ? new Error(
               sourceText("error.provider.piExtensionFailed", {
-                detail: extensionFailure.slice(0, PI_EXTENSION_FAILURE_DETAIL_LIMIT),
+                detail: extensionFailure.slice(0, PI_EXIT_DETAIL_LIMIT),
               }),
             )
-          : new PiProcessClosedError(`Pi process closed (${signal ?? code ?? "unknown"}).`),
+          : new PiProcessClosedError(detail ? `${ending} ${detail}` : ending, failedByItself && lastCrash !== null),
       );
       if (this.#child === child) this.#child = null;
     });

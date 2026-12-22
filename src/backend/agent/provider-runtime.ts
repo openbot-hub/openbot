@@ -4678,14 +4678,19 @@ export class ProviderRuntime implements ProviderPort {
         stderrLogger.warn("Mistral Vibe logged a diagnostic.", { provider: client.provider, message });
         return;
       }
+      const runsOnPi = client.provider === "pi" || isKeyOnlyProvider(client.provider);
       if (
         isGlogBelowErrorDiagnostic(message) ||
         isRustLogBelowErrorDiagnostic(message) ||
         isStructuredLogBelowErrorDiagnostic(redacted) ||
         isNodeProcessWarningDiagnostic(message) ||
-        ((client.provider === "pi" || isKeyOnlyProvider(client.provider)) && isPiWarningDiagnostic(message))
+        (runsOnPi && isPiWarningDiagnostic(message))
       ) {
         stderrLogger.info("A provider logged an info or warning record.", { provider: client.provider, message });
+        return;
+      }
+      if (runsOnPi && origin?.stderr && mcpServer === undefined) {
+        stderrLogger.warn("Pi logged a diagnostic.", { provider: client.provider, message });
         return;
       }
       if (client.provider === "antigravity") {
