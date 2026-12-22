@@ -682,7 +682,7 @@
 }
 
 .agent-activity-slot[data-reserved="true"],
-.agent-activity-slot[data-reserved="true"] .agent-activity-content:not(.channel-activity-content) {
+.agent-activity-slot[data-reserved="true"] .agent-activity-content {
   min-height: calc(var(--openbot-space-3) + 2 * var(--openbot-leading-md) + var(--openbot-space-2));
 }
 
