@@ -258,6 +258,7 @@ export function ConversationTimeline() {
     updateScrollFade,
     updateUnreadDividerVisibility,
     setAgentActivitySlotElement,
+    setLiveAreaElement,
     setChatSearchInputElement,
     setScrollElement,
     setStickToLatest,
@@ -2049,7 +2050,7 @@ export function ConversationTimeline() {
               }}
             </For>
           </div>
-          <div class="conversation-live">
+          <div class="conversation-live" ref={setLiveAreaElement}>
             <Show when={!compactionBefore()}>
               <CompactionMarker />
             </Show>
