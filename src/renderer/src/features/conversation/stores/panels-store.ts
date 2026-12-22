@@ -597,7 +597,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     return { active, belongsToView, accepts };
   }
 
-  function openSharedFile(path: string, place: FileTabPlace = "tab", fallback?: () => void) {
+  function openSharedFile(path: string, place: FileTabPlace = "tab", fallback?: () => void, cutPath?: string) {
     const ownerAgentId = conversationOwnerId(deps.props);
     if (!ownerAgentId) return;
     const threadId = openingThreadId;
@@ -623,6 +623,16 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
               fileTabReadFailed(place);
             }
           };
+          if (cutPath && !fallback && sharedFileMayBeMissing(error)) {
+            const showWholePathError = () => {
+              const knownError = linkTargetMissing(error) ? error : undefined;
+              showFileError(filePreviewError(knownError, path), target, threadId);
+              fileTabReadFailed(place);
+            };
+            if (request.belongsToView())
+              openFileFromThread(threadId, () => openSharedFile(cutPath, place, showWholePathError));
+            return;
+          }
           if (serverId !== "local" || deps.props.runtime) {
             showError();
             return;
@@ -683,9 +693,15 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     );
   }
 
-  function openThreadFile(kind: "shared" | "workspace", agentId: string | undefined, path: string, asWritten?: string) {
+  function openThreadFile(
+    kind: "shared" | "workspace",
+    agentId: string | undefined,
+    path: string,
+    asWritten?: string,
+    cutPath?: string,
+  ) {
     const written = asWritten && agentId ? () => openWorkspaceFile(asWritten, undefined, agentId) : undefined;
-    if (kind === "shared") openSharedFile(path, "tab", written);
+    if (kind === "shared") openSharedFile(path, "tab", written, cutPath);
     else if (agentId) openWorkspaceFile(path, undefined, agentId, "tab", undefined, written);
   }
 
@@ -1056,6 +1072,10 @@ const MISSING_LINK_TARGET_KEYS = new Set([...MISSING_PATH_KEYS, "error.backend.w
 function linkTargetMissing(error: unknown): boolean {
   if (error instanceof Error && /\bENOENT\b/u.test(error.message)) return true;
   return matchingSourceKeys(normalizeMessage(error)).some((key) => MISSING_LINK_TARGET_KEYS.has(key));
+}
+
+function sharedFileMayBeMissing(error: unknown): boolean {
+  return linkTargetMissing(error) || matchingSourceKeys(normalizeMessage(error)).includes("error.team.requestFailed");
 }
 
 interface WorkspaceLinkLookup {

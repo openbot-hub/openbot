@@ -31,7 +31,7 @@ export interface RichMessageTextProps {
   onSelectAgent: (agentId: string) => void;
   onOpenLink: (url: string) => void;
   onOpenAttachment?: ((attachment: AttachmentSummary) => void) | undefined;
-  onOpenSharedFile?: ((path: string, asWritten?: string) => void) | undefined;
+  onOpenSharedFile?: ((path: string, asWritten?: string, cutPath?: string) => void) | undefined;
   onOpenWorkspaceFile?: ((path: string, asWritten?: string) => void) | undefined;
   onOpenQuote?: ((messageId: string, text: string) => void) | undefined;
   onOpenTag?: ((kind: "tab" | "thread" | "dashboard", id: string) => void) | undefined;
@@ -132,7 +132,7 @@ export function RichMessageText(props: RichMessageTextProps) {
                   if (!usesTouchLayout()) setTooltip(null);
                   else openTooltip(event.currentTarget, name, true);
                   if (attachment) props.onOpenAttachment?.(attachment);
-                  else if (sharedPath) props.onOpenSharedFile?.(sharedPath);
+                  else if (sharedPath) props.onOpenSharedFile?.(sharedPath, undefined, part.sharedCutPath);
                 }}
               >
                 <AttachmentReferenceVisual name={name} />
@@ -374,6 +374,7 @@ interface RichMessagePart {
   citation?: MessageCitation;
   attachment?: AttachmentSummary;
   sharedPath?: string;
+  sharedCutPath?: string | undefined;
   url?: string;
 }
 
@@ -465,7 +466,7 @@ function referencedMessageParts(body: string, attachmentsById: Map<string, Attac
     if (reference.kind === "attachment") {
       parts.push({ text: reference.name, attachment: reference.attachment });
     } else {
-      parts.push({ text: reference.name, sharedPath: reference.path });
+      parts.push({ text: reference.name, sharedPath: reference.path, sharedCutPath: reference.cutPath });
     }
     cursor = reference.end;
   }

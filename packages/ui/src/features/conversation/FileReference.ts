@@ -12,6 +12,7 @@ export type MessageFileReference =
   | {
       kind: "shared";
       path: string;
+      cutPath?: string;
       name: string;
       start: number;
       end: number;
@@ -20,6 +21,10 @@ export type MessageFileReference =
 interface TextRange {
   start: number;
   end: number;
+}
+
+interface SharedPathCandidate extends TextRange {
+  cutEnd?: number;
 }
 
 const PATH_CHARACTER_EXCLUSIONS = "\\s\"'`<>()[\\]";
@@ -31,6 +36,15 @@ const UNQUOTED_PATH_PATTERNS = [
 ];
 const QUOTED_PATH_PATTERN = /(["'`])([^"'`\r\n]+)\1/gu;
 const FILENAME_CHARACTER_PATTERN = /[\p{L}\p{N}_.-]/u;
+const FILE_NAME_END_PATTERN =
+  /(?:\.(?=[\p{N}_-]{0,19}\p{L})[\p{L}\p{N}_-]{1,20}(?::\d+){0,2}|(?:^|[/\\])(?:Dockerfile|Makefile|LICENSE|README))$/u;
+const ABBREVIATION_END_PATTERN = /(?:^|[\s(])\p{L}\.\p{L}$/u;
+const NEXT_REFERENCE_PATTERN =
+  /^[([]*(?:[/\\~]|[A-Za-z]:[/\\]|[A-Za-z][A-Za-z\d+.-]*:\/\/|(?:OpenBot[/\\])?Shared[/\\])|\]\(/u;
+const CITATION_PATTERN = /^\[\d+\]/u;
+const SENTENCE_BREAK_PATTERN = /[.,;:!?]$/u;
+const FILE_NAME_LIMIT = 255;
+const FILE_NAME_EXTRA_WORDS = 4;
 const URL_PREFIX_PATTERN = /^(?:(?:https?:)?\/\/|[A-Za-z]:\/\/)/iu;
 
 export function messageFileReferences(body: string, attachments: AttachmentSummary[] = []): MessageFileReference[] {
@@ -51,7 +65,9 @@ export function messageFileReferences(body: string, attachments: AttachmentSumma
     });
   }
 
-  for (const candidate of sharedPathCandidates(body)) {
+  for (const { cutEnd, ...whole } of sharedPathCandidates(body, attachments)) {
+    const isCut = cutEnd !== undefined && isOccupied(occupied, whole);
+    const candidate = isCut ? { start: whole.start, end: cutEnd } : whole;
     if (isOccupied(occupied, candidate)) continue;
     const candidatePath = body.slice(candidate.start, candidate.end);
     if (!isSharedFilePath(candidatePath)) continue;
@@ -67,6 +83,7 @@ export function messageFileReferences(body: string, attachments: AttachmentSumma
       : {
           kind: "shared",
           path: candidatePath,
+          ...(cutEnd === undefined || isCut ? {} : { cutPath: body.slice(candidate.start, cutEnd) }),
           name: fileName(candidatePath),
           start: candidate.start,
           end: candidate.end,
@@ -111,34 +128,72 @@ function isSharedFilePath(value: string): boolean {
   return segments.some((segment, index) => segment === "OpenBot" && segments[index + 1] === "Shared");
 }
 
-function sharedPathCandidates(body: string): TextRange[] {
-  const ranges: TextRange[] = [];
+function sharedPathCandidates(body: string, attachments: AttachmentSummary[]): SharedPathCandidate[] {
+  const ranges: SharedPathCandidate[] = [];
   const seen = new Set<string>();
-  const add = (start: number, rawValue: string) => {
+  const add = (start: number, rawValue: string, quoted: boolean) => {
     const value = trimPathPunctuation(rawValue);
     if (!value || URL_PREFIX_PATTERN.test(value) || !isSharedFilePath(value)) return;
-    const end = start + value.length;
+    const cutEnd = start + value.length;
+    const wholeEnd = quoted ? undefined : wholeFileNameEnd(body, start, rawValue, attachments);
+    const end = wholeEnd ?? cutEnd;
     const key = `${start}:${end}`;
     if (seen.has(key)) return;
     seen.add(key);
-    ranges.push({ start, end });
+    ranges.push(wholeEnd === undefined ? { start, end } : { start, end, cutEnd });
   };
 
   for (const match of body.matchAll(QUOTED_PATH_PATTERN)) {
     const value = match[2] ?? "";
     const start = (match.index ?? 0) + (match[0]?.indexOf(value) ?? 0);
-    add(start, value);
+    add(start, value, true);
   }
 
   for (const expression of UNQUOTED_PATH_PATTERNS) {
     for (const match of body.matchAll(expression)) {
       const value = match[1] ?? match[0] ?? "";
       const offset = match[1] ? (match[0]?.indexOf(value) ?? 0) : 0;
-      add((match.index ?? 0) + offset, value);
+      add((match.index ?? 0) + offset, value, false);
     }
   }
 
   return ranges.sort((left, right) => left.start - right.start || right.end - left.end);
+}
+
+function wholeFileNameEnd(
+  body: string,
+  start: number,
+  rawValue: string,
+  attachments: AttachmentSummary[],
+): number | undefined {
+  const cutEnd = start + rawValue.length;
+  const next = body[cutEnd] ?? "";
+  const cutAtSpace = /[^\S\r\n]/u.test(next);
+  if (!cutAtSpace && next !== "(" && next !== "[") return undefined;
+  if (cutAtSpace && /[/\\.,;:!?]$/u.test(rawValue)) return undefined;
+  if (endsInFileName(rawValue)) return undefined;
+  const rest = /^[^\r\n"'`<>]*/u.exec(body.slice(cutEnd, cutEnd + FILE_NAME_LIMIT))?.[0] ?? "";
+  for (const [index, match] of [...rest.matchAll(/\S+/gu)].entries()) {
+    const word = match[0];
+    const wordStart = cutEnd + match.index;
+    const joinsFolder = match.index === 0 && /[/\\]$/u.test(rawValue);
+    if (index >= FILE_NAME_EXTRA_WORDS || NEXT_REFERENCE_PATTERN.test(word)) return undefined;
+    if (!joinsFolder && CITATION_PATTERN.test(word)) return undefined;
+    if (match.index > 0 && attachments.some(({ name }) => body.startsWith(name, wordStart))) return undefined;
+    const path = trimPathPunctuation(body.slice(start, wordStart + word.length));
+    if (endsInFileName(path)) return hasPairedBrackets(path) ? start + path.length : undefined;
+    if (SENTENCE_BREAK_PATTERN.test(word)) return undefined;
+  }
+  return undefined;
+}
+
+function endsInFileName(path: string): boolean {
+  return FILE_NAME_END_PATTERN.test(path) && !ABBREVIATION_END_PATTERN.test(path);
+}
+
+function hasPairedBrackets(path: string): boolean {
+  const count = (bracket: string) => path.split(bracket).length;
+  return count("(") === count(")") && count("[") === count("]");
 }
 
 function attachmentForPath(path: string, attachments: AttachmentSummary[]): AttachmentSummary | undefined {
@@ -147,7 +202,7 @@ function attachmentForPath(path: string, attachments: AttachmentSummary[]): Atta
 }
 
 function fileName(path: string): string {
-  return path.replaceAll("\\", "/").split("/").at(-1) || "Shared file";
+  return path.replaceAll("\\", "/").split("/").filter(Boolean).at(-1) ?? path;
 }
 
 function attachmentPathRange(body: string, start: number, end: number): TextRange | null {
