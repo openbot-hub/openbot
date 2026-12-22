@@ -236,9 +236,10 @@ try {
       downloads: 1,
       cli: `system ${OLD_SYSTEM_VERSION}`,
     });
-    await runCauseEffect(store.manager.download("codex"));
-    await store.settled();
-    await store.expect("Download repairs it again", { ...REPAIRED, downloads: 2 });
+    await store.restart();
+    await store.resolveCli();
+    await store.statusEvent();
+    await store.expect("the next run repairs it again", { ...REPAIRED, downloads: 2 });
   });
 
   await withStore(new Store("no-installed-codex"), async (store) => {
@@ -275,6 +276,14 @@ try {
     await store.expect("a pinned copy that crashes is repaired", REPAIRED);
   });
 
+  await withStore(new Store("pinned-codex-manifest", [oldCodex], false, pinnedLock), async (store) => {
+    writeFileSync(join(dirname(dirname(store.program())), "codex-package.json"), Buffer.alloc(32));
+    store.damage();
+    await store.resolveCli();
+    await store.statusEvent();
+    await store.expect("a pinned copy with a manifest of zeros is repaired", REPAIRED);
+  });
+
   await withStore(new Store("release-unknown", [oldCodex]), async (store) => {
     store.damage();
     store.offline = true;
@@ -296,6 +305,10 @@ try {
     noteManagedStartFailure(store.program());
     await store.statusEvent();
     await store.expect("an intact copy is not downloaded", { ...REPAIRED, downloads: 0 });
+    noteManagedStartFailure(store.program());
+    await runCauseEffect(store.manager.download("codex"));
+    await store.settled();
+    await store.expect("a download request does not replace an intact copy", { ...REPAIRED, downloads: 0 });
     store.damage();
     noteManagedStartFailure(store.program());
     await store.statusEvent();

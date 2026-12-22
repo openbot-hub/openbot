@@ -837,14 +837,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         isLockManagedProvider(runtime) && this.#statuses[runtime].version === null && !this.#systemVersions.has(runtime)
           ? this.#automaticTargetSpec(runtime, this.#target)
           : this.#targetSpec(runtime, this.#target);
-      const executable = this.executablePath(runtime);
-      const { version } = this.#statuses[runtime];
-      const reinstalls =
-        executable !== null &&
-        version !== null &&
-        managedStartFailure(executable) !== null &&
-        !olderVersion(spec.version, version);
-      return yield* this.#startDownload(runtime, this.#target, reinstalls, spec);
+      return yield* this.#startDownload(runtime, this.#target, false, spec);
     });
   }
 
@@ -872,7 +865,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         !(current.version !== spec.version && this.#isBlocked(runtime, current.version))
       ) {
         if (current.phase !== "ready") this.#setStatus(runtime, yield* this.#inspectEffect(runtime));
-        return this.getStatus();
+        const { phase, version } = this.#statuses[runtime];
+        if (phase === "ready" && version && !olderVersion(version, spec.version)) return this.getStatus();
       }
 
       const controller = new AbortController();
