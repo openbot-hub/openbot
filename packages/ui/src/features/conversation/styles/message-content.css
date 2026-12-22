@@ -1529,7 +1529,7 @@
 }
 
 .message-file-reference {
-  max-width: calc(100% - 8px);
+  max-width: calc(100% - 2px);
 }
 
 .reference-chip.message-reference-chip,
@@ -1704,7 +1704,6 @@
 }
 
 @media (hover: none), (pointer: coarse) {
-  .message-file-reference,
   .composer-file-reference {
     max-width: calc(100% - 8px);
   }
