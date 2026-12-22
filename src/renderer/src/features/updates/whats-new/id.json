@@ -1,5 +1,46 @@
 [
   {
+    "version": "0.95.0",
+    "date": "2026-12-22",
+    "notices": [
+      "Perbarui server yang Anda ikuti ke versi 0.95.0 untuk menggunakan fitur dan perbaikan server baru.",
+      "Agen Claude Anda dapat berhenti setelah pembaruan ini jika masa berlaku login Claude Anda habis dan agen tersebut menggunakan kunci API Anda yang tersimpan. Untuk melanjutkan, buka Pengaturan server > Penyedia > Claude lalu pilih “Masuk lagi”."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Atur model dan upaya semua agen dalam satu halaman. Buka Pengaturan server > Pengaturan bawaan agen > Model dan upaya. “Urungkan” mengembalikan model lama.",
+          "Siapkan OpenBot di komputer baru dalam obrolan singkat. Gunakan paket AI Anda atau model gratis, pilih tugas Anda, dan dapatkan tiga agen yang sesuai dengannya.",
+          "Biarkan agen menyelesaikan CAPTCHA situs secara mandiri. OpenBot akan bertanya kepada Anda terlebih dahulu, dan Anda dapat mematikannya di pengaturan agen.",
+          "Lihat seberapa penuh disk server Anda di bilah halaman. Klik disk untuk membuka Pengaturan server > Penyimpanan.",
+          "Hubungkan Paper Cloud di Marketplace. Anda masuk dengan browser dan tidak perlu Paper Desktop."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agen Claude baru menggunakan Claude Sonnet 5.6. Agen yang sudah Anda miliki tetap menggunakan modelnya.",
+          "Claude Opus 5.6 dan Claude Sonnet 5.6 mulai dengan upaya “Sedang”. Agen yang sudah memiliki upaya tetap menggunakannya.",
+          "OpenBot menggunakan CPU lebih sedikit saat Anda tidak menggunakannya, dan memori sekitar 70 MB lebih sedikit."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot tidak lagi tertutup tak lama setiap kali dimulai ketika obrolan Codex atau Claude memiliki giliran yang sangat besar.",
+          "Saluran dapat dibuka lagi meskipun aplikasi tidak dapat membaca salah satu pesannya. Sebelumnya, satu pesan seperti itu juga dapat menghentikan semua agen setelah dimulai ulang.",
+          "Agen tidak lagi menggunakan kunci API Anthropic Anda tanpa peringatan saat masa berlaku login Claude Anda habis.",
+          "File video atau audio dalam obrolan tetap diputar saat agen bekerja.",
+          "Rutinitas yang dijeda tidak lagi memulai proses yang menunggu dalam antrean.",
+          "/compact dan perintah keahlian Anda kembali berfungsi di obrolan Claude Code.",
+          "Dikte tidak lagi kehilangan rekaman saat transkripsi gagal. Klik “Coba lagi” untuk menggunakan rekaman yang sama.",
+          "Ekstensi Chrome menampilkan kartu saat agen meminta persetujuan Anda. Anda dapat mengizinkan atau menolak permintaan itu di panel samping."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.94.1",
     "date": "2026-12-22",
     "notices": ["Perbarui server yang Anda ikuti ke versi 0.94.1 untuk menggunakan fitur dan perbaikan server baru."],

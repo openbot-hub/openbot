@@ -1,5 +1,46 @@
 [
   {
+    "version": "0.95.0",
+    "date": "2026-12-22",
+    "notices": [
+      "Mettez à jour le serveur que vous avez rejoint en version 0.95.0 pour utiliser les nouvelles fonctions du serveur et les corrections.",
+      "Vos agents Claude peuvent s’arrêter après cette mise à jour si votre connexion à Claude a expiré et qu’ils utilisaient votre clé API enregistrée. Pour continuer, ouvrez Réglages du serveur › Fournisseurs › Claude et sélectionnez « Se reconnecter »."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Réglez le modèle et l’effort de tous les agents sur une seule page. Ouvrez Réglages du serveur › Valeurs par défaut des agents › Modèle et effort. « Annuler » remet les anciens modèles en place.",
+          "Configurez OpenBot sur un nouvel ordinateur dans une courte discussion. Utilisez votre abonnement IA ou un modèle gratuit, choisissez vos tâches et obtenez trois agents qui leur correspondent.",
+          "Laissez un agent résoudre lui-même les CAPTCHA d’un site. OpenBot vous demande d’abord votre accord, et vous pouvez désactiver cette option dans les réglages de l’agent.",
+          "Consultez le remplissage du disque de votre serveur dans la barre des pages. Cliquez sur le disque pour ouvrir Réglages du serveur › Stockage.",
+          "Connectez Paper Cloud dans Marketplace. Vous vous connectez avec le navigateur et n’avez pas besoin de Paper Desktop."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Les nouveaux agents Claude utilisent Claude Sonnet 5.6. Vos agents actuels conservent leur modèle.",
+          "Claude Opus 5.6 et Claude Sonnet 5.6 démarrent avec l’effort « Moyen ». Un agent qui a déjà un effort le garde.",
+          "OpenBot utilise moins de CPU lorsque vous ne l’utilisez pas, et environ 70 Mo de mémoire en moins."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot ne se ferme plus peu après chaque démarrage lorsqu’une discussion Codex ou Claude contient un tour très volumineux.",
+          "Un canal s’ouvre à nouveau, même lorsque l’app ne peut pas lire l’un de ses messages. Avant, un seul message de ce type pouvait aussi arrêter tous les agents après un redémarrage.",
+          "Les agents n’utilisent plus votre clé API Anthropic sans avertissement lorsque votre connexion à Claude expire.",
+          "Une vidéo ou un fichier audio dans une discussion continue d’être lu pendant que l’agent travaille.",
+          "Une routine en pause ne démarre plus les exécutions qui attendaient dans la file d’attente.",
+          "/compact et vos commandes de compétence fonctionnent à nouveau dans les discussions Claude Code.",
+          "La saisie vocale ne perd plus d’enregistrement lorsque la transcription échoue. Cliquez sur « Réessayer » pour utiliser le même enregistrement.",
+          "L’extension Chrome affiche la carte lorsqu’un agent demande votre approbation. Vous pouvez autoriser ou refuser la demande dans le panneau latéral."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.94.1",
     "date": "2026-12-22",
     "notices": [
