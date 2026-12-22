@@ -46,6 +46,7 @@ export interface ClaudeSessionMessage {
   parent_agent_id: string | null;
   timestamp?: string;
   task_run_id?: string;
+  error?: string;
 }
 
 interface ParsedRecord {
@@ -67,6 +68,8 @@ interface ParsedRecord {
   origin?: unknown;
   forkedFrom?: unknown;
   message?: unknown;
+  isApiErrorMessage?: unknown;
+  error?: unknown;
 }
 
 interface TranscriptRow {
@@ -172,6 +175,10 @@ export function isClaudeNoResponsePlaceholder(message: unknown): boolean {
   if (!isRecord(message) || message.model !== "<synthetic>" || !Array.isArray(message.content)) return false;
   const [block, ...rest] = message.content;
   return rest.length === 0 && isRecord(block) && block.type === "text" && block.text === CLAUDE_NO_RESPONSE_TEXT;
+}
+
+function isClaudeBillingRefusal(message: ClaudeSessionMessage): boolean {
+  return message.type === "assistant" && message.error === "billing_error";
 }
 
 export function claudeTaskTurnId(sessionId: string, taskId: string, runId: string): string {
@@ -614,7 +621,12 @@ async function findFinalAnswer(
     if (signal.aborted) throw signal.reason;
     const row = decodeTranscriptRow(raw);
     const message = await readMessage(file, row);
-    if (message?.type !== "assistant" || isClaudeNoResponsePlaceholder(message.message)) continue;
+    if (
+      message?.type !== "assistant" ||
+      isClaudeNoResponsePlaceholder(message.message) ||
+      isClaudeBillingRefusal(message)
+    )
+      continue;
     const text = messageText(message.message);
     const thinking = messageThinking(message.message);
     const endsStep = messageToolCalls(message.message).length > 0;
@@ -837,6 +849,7 @@ async function emitTurnFragments(
         wakeWithoutRun = false;
         liveTurnId = claudeWakeTurnId(message.session_id, apiMessageId);
       }
+      if (isClaudeBillingRefusal(message)) continue;
       const thinking = messageThinking(message.message);
       const endsStep = messageToolCalls(message.message).length > 0;
       if (!thinking && !text && !endsStep) continue;
@@ -948,6 +961,7 @@ async function readMessage(
     parent_agent_id: stringOrNull(parsed.parentAgentId ?? parsed.parent_agent_id),
     ...(parsed.timestamp ? { timestamp: String(parsed.timestamp) } : {}),
     ...(taskRunId ? { task_run_id: taskRunId } : {}),
+    ...(parsed.isApiErrorMessage === true && typeof parsed.error === "string" ? { error: parsed.error } : {}),
   };
 }
 
@@ -1096,6 +1110,8 @@ function parseRecord(line: string): ParsedRecord | null {
       origin: value.origin,
       forkedFrom: value.forkedFrom,
       message: value.message,
+      isApiErrorMessage: value.isApiErrorMessage,
+      error: value.error,
     };
   } catch {
     return null;

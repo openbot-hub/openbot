@@ -29,6 +29,9 @@ publishes.
 - Team members can send messages to the Claude agents on your computer or host. These turns use your
   Claude sign-in.
 - OpenBot sets `CLAUDE_CODE_ENTRYPOINT` to `openbot`, or to `sdk-ts` when `ANTHROPIC_API_KEY` is set.
+  When Anthropic refuses a turn of a Claude plan sign-in for billing under `openbot`, OpenBot runs
+  the turn again once with `sdk-ts`. When that turn is not refused for billing, OpenBot keeps
+  `sdk-ts` for that account until OpenBot restarts or a different Claude account signs in.
 
 ### What Anthropic says
 
