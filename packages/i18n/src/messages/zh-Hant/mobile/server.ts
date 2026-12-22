@@ -1780,6 +1780,8 @@ export const messages = {
   "mobile.server.import.importAgents": "匯入{agents}",
   "mobile.server.import.importBoth": "匯入{agents}和{channels}",
   "mobile.server.import.importing": "正在匯入…",
+  "mobile.server.import.waitForResult":
+    "OpenBot 還未匯入完檔案、技能、記憶和頻道時，智慧體就可能出現在清單中。請等待匯入結果，不要重複匯入。",
   "mobile.server.import.applyFailed": "匯入未完成。",
   "mobile.server.import.duplicatesTitle": "匯入重複的助手？",
   "mobile.server.import.duplicatesBody":

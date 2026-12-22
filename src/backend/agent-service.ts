@@ -901,7 +901,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #failedStops = new Map<string, string>();
   readonly #steersAfterTurnStart = new Map<string, { agentId: string; taskId: string | null; threadId: string }>();
 
-  readonly #requestedNewChats = new Map<string, { by: "self" } | { by: "teammate"; requesterId: string }>();
+  readonly #requestedNewChats = new Map<
+    string,
+    { by: "self" } | { by: "teammate"; requesterId: string } | { by: "routine"; deliveryId: string }
+  >();
   #slotRetryQueued = false;
   readonly #settlingStaleTaskTurns = new Set<string>();
   readonly signInWaits = new ProviderSignInWaits((agentId) => this.#store.get(agentId) !== undefined);
@@ -3012,11 +3015,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#turn.requestNoUpdate(agentId, threadId, turnId, channelRun),
         reportRoutineFailure: (agentId, turnId, reason, channelRun) =>
           this.#turn.reportRoutineFailure(agentId, turnId, reason, channelRun),
-        requestNewChat: (agentId) => {
-          this.#requestedNewChats.set(agentId, { by: "self" });
+        requestNewChat: (agentId, routineDeliveryId) => {
+          if (routineDeliveryId === null) this.#requestedNewChats.set(agentId, { by: "self" });
+          else if (this.#noNewChatRequestOutsideRoutines(agentId))
+            this.#requestedNewChats.set(agentId, { by: "routine", deliveryId: routineDeliveryId });
         },
         startNewChatFor: (agentId, requesterId) => {
-          if (!this.#requestedNewChats.has(agentId))
+          if (this.#noNewChatRequestOutsideRoutines(agentId))
             this.#requestedNewChats.set(agentId, { by: "teammate", requesterId });
           const target = this.#store.get(agentId);
           if (target && this.#mainChatBusy(target)) return Effect.succeed("waiting");
@@ -6736,10 +6741,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #startRequestedNewChat(agentId: string, queuedRuns: readonly string[] = []): Effect.Effect<NewChatStart> {
     if (!this.#requestedNewChats.has(agentId)) return Effect.succeed("failed");
     const agent = this.#store.get(agentId);
-    if (!agent || !agentNewChatAllowed(agent, this.#store.agentDefaults())) {
+    const run = this.#routineRunOfNewChat(agentId);
+    if (!agent || !agentNewChatAllowed(agent, this.#store.agentDefaults()) || run === "stopped") {
       this.#requestedNewChats.delete(agentId);
       return Effect.succeed("failed");
     }
+    if (run === "open") return Effect.succeed("waiting");
     const startNewChat = this.clearAgentContext(agentId, queuedRuns).pipe(
       Effect.map((): "started" => {
         this.#requestedNewChats.delete(agentId);
@@ -9581,6 +9588,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.forkIn(this.#scope, { startImmediately: true }),
       ),
     );
+  }
+
+  #noNewChatRequestOutsideRoutines(agentId: string): boolean {
+    const request = this.#requestedNewChats.get(agentId);
+    return request === undefined || request.by === "routine";
+  }
+
+  #routineRunOfNewChat(agentId: string): "open" | "ended" | "stopped" | null {
+    const request = this.#requestedNewChats.get(agentId);
+    if (request?.by !== "routine") return null;
+    const status = this.#routines.runForDelivery(request.deliveryId)?.status;
+    if (status === "queued" || status === "running" || status === "needs-attention") return "open";
+    return status === "succeeded" || status === "failed" ? "ended" : "stopped";
   }
 
   #waitsForTeammateNewChat(agentId: string, deliveryId: string): boolean {

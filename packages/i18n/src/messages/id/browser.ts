@@ -265,7 +265,12 @@ export const messages = {
   "browser.location.block": "Blokir",
   "browser.location.allow": "Izinkan",
   "browser.location.allowAlways": "Selalu izinkan",
-  "browser.location.unavailable": "Gagal mendapatkan lokasi perangkat ini.",
+  "browser.location.retry":
+    "Gagal mendapatkan lokasi perangkat ini. Klik Izinkan untuk mencoba lagi, atau klik Blokir.",
+  "browser.location.denied":
+    "Perangkat ini tidak membagikan lokasinya. Aktifkan lokasi untuk OpenBot di pengaturan perangkat atau browser ini, lalu klik Izinkan lagi. Untuk menghentikan permintaan, klik Blokir.",
+  "browser.location.deniedMac":
+    "Mac ini tidak membagikan lokasinya. Buka Pengaturan Sistem > Privasi & Keamanan > Layanan Lokasi, aktifkan Layanan Lokasi dan OpenBot, lalu klik Izinkan lagi. Untuk menghentikan permintaan, klik Blokir.",
   "browser.location.answerFailed": "Gagal menjawab permintaan lokasi.",
   "browser.elementNotes.pick": "Komentari elemen",
   "browser.elementNotes.list": "Catatan pada elemen halaman",

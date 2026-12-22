@@ -651,7 +651,7 @@ export interface OpenBotToolRouterHooks {
     channelRun: boolean,
   ): "quiet" | "shown" | "unanswered" | null;
   reportRoutineFailure(agentId: string, turnId: string, reason: string, channelRun: boolean): boolean;
-  requestNewChat(agentId: string): void;
+  requestNewChat(agentId: string, routineDeliveryId: string | null): void;
   startNewChatFor(agentId: string, requesterId: string): Effect.Effect<NewChatStart>;
   steerAgentMessage(recipientAgentId: string, deliveryId: string): Effect.Effect<AgentMessageSteer>;
   searchWeb(agentId: string, query: string): Effect.Effect<string, ToolOperationFailed>;
@@ -3173,17 +3173,21 @@ export class OpenBotToolRouter {
 
     if (params.tool === "update_agents") return yield* handleUpdateAgentsTool(params, senderAgentId, this.#hooks);
 
-    if (params.tool === "start_new_chat")
+    if (params.tool === "start_new_chat") {
+      const callerThreadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
+      const inOwnChat = this.#store.get(senderAgentId)?.threadId === callerThreadId;
+      const routineDeliveryId = inOwnChat
+        ? null
+        : this.#routineRunDelivery(senderAgentId, callerThreadId, params.turnId);
       return yield* handleStartNewChatTool(params, {
         senderAgentId,
-        inOwnChat:
-          this.#store.get(senderAgentId)?.threadId ===
-          this.#conversation.publicThreadId(senderAgentId, params.threadId),
+        caller: inOwnChat ? "own-chat" : routineDeliveryId === null ? "elsewhere" : "own-routine-run",
         reachableAgents: this.#reachableAgents(senderAgentId, this.#memberRequesters(senderAgentId, params.turnId)),
         allowed: (agent) => agentNewChatAllowed(agent, this.#store.agentDefaults()),
-        requestOwn: () => this.#hooks.requestNewChat(senderAgentId),
+        requestOwn: () => this.#hooks.requestNewChat(senderAgentId, routineDeliveryId),
         startFor: (agentId) => this.#hooks.startNewChatFor(agentId, senderAgentId),
       });
+    }
 
     if (params.tool === ROUTINE_NO_UPDATE_TOOL) {
       const channelRun = channelId
@@ -4338,6 +4342,15 @@ export class OpenBotToolRouter {
     if (this.#routineRunTurns.size <= ROUTINE_RUN_TURNS) return;
     const [oldest] = this.#routineRunTurns.keys();
     if (oldest !== undefined) this.#routineRunTurns.delete(oldest);
+  }
+
+  #routineRunDelivery(agentId: string, threadId: string, turnId: string): string | null {
+    const taskId = this.#tasks.taskForThread(threadId);
+    if (taskId === null || !this.#tasks.isRoutineThread(taskId)) return null;
+    const run = this.#mailbox
+      .findDeliveriesByTurn(agentId, turnId)
+      .find(({ delivery }) => delivery.sender.kind === "routine");
+    return run?.delivery.id ?? null;
   }
 
   #runsAgentTask(agentId: string, threadId: string, turnId: string): boolean {

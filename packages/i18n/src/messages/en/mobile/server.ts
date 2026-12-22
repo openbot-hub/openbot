@@ -2287,6 +2287,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.import.importAgents": "Import {agents}",
   "mobile.server.import.importBoth": "Import {agents} and {channels}",
   "mobile.server.import.importing": "Importing…",
+  "mobile.server.import.waitForResult":
+    "Agents can appear before OpenBot finishes importing files, skills, memories and channels. Wait for the result. Do not start the import again.",
   "mobile.server.import.applyFailed": "The import did not finish.",
   "mobile.server.import.duplicatesTitle": "Import duplicate agents?",
   "mobile.server.import.duplicatesBody":
