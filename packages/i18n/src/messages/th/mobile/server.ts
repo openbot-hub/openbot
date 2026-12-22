@@ -1645,7 +1645,7 @@ export const messages = {
   "mobile.server.customProviders.addModel": "เพิ่มโมเดล",
   "mobile.server.customProviders.modelIdRequired": "ป้อน ID โมเดล",
   "mobile.server.customProviders.modelIdDuplicate": "ผู้ให้บริการนี้มี {id} ในรายการอยู่แล้ว",
-  "mobile.server.customProviders.modelIdInvalid": "ใช้ ID โมเดลนี้ไม่ได้ นำช่องว่าง เครื่องหมายคำพูด และเครื่องหมายวรรคตอนอื่นออก",
+  "mobile.server.customProviders.modelIdInvalid": "ใช้ ID โมเดลนี้ไม่ได้ นำเครื่องหมายคำพูดและเครื่องหมายวรรคตอนอื่นออก",
   "mobile.server.customProviders.headers": "เฮดเดอร์",
   "mobile.server.customProviders.headersHint": "ไม่บังคับ เซิร์ฟเวอร์จะส่งไปพร้อมแต่ละคำขอถึงเอนด์พอยต์",
   "mobile.server.customProviders.headersKeptHint": "ว่างค่าของเฮดเดอร์ที่บันทึกไว้เพื่อคงค่าเดิม นำเฮดเดอร์ออกเพื่อลบออกจากเซิร์ฟเวอร์",

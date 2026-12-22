@@ -1787,8 +1787,7 @@ export const messages = {
   "mobile.server.customProviders.addModel": "הוספת מודל",
   "mobile.server.customProviders.modelIdRequired": "יש להזין מזהה מודל.",
   "mobile.server.customProviders.modelIdDuplicate": "הספק הזה כבר מפרט את {id}.",
-  "mobile.server.customProviders.modelIdInvalid":
-    "אי אפשר להשתמש במזהה המודל הזה. יש להסיר רווחים, מרכאות וסימני פיסוק אחרים.",
+  "mobile.server.customProviders.modelIdInvalid": "אי אפשר להשתמש במזהה המודל הזה. יש להסיר מרכאות וסימני פיסוק אחרים.",
   "mobile.server.customProviders.headers": "כותרות",
   "mobile.server.customProviders.headersHint": "אופציונלי. השרת שולח אותן עם כל בקשה לנקודת הקצה.",
   "mobile.server.customProviders.headersKeptHint":

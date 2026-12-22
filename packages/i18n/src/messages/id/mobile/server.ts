@@ -1887,7 +1887,7 @@ export const messages = {
   "mobile.server.customProviders.modelIdRequired": "Masukkan ID model.",
   "mobile.server.customProviders.modelIdDuplicate": "Penyedia ini sudah mencantumkan {id}.",
   "mobile.server.customProviders.modelIdInvalid":
-    "ID model ini tidak dapat digunakan. Hapus spasi, tanda kutip, dan tanda baca lainnya.",
+    "ID model ini tidak dapat digunakan. Hapus tanda kutip dan tanda baca lainnya.",
   "mobile.server.customProviders.headers": "Header",
   "mobile.server.customProviders.headersHint": "Opsional. Server mengirimnya bersama setiap permintaan ke endpoint.",
   "mobile.server.customProviders.headersKeptHint":
