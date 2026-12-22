@@ -348,6 +348,8 @@ export const messages = {
     "Der Server hat die Anmeldung nicht akzeptiert. Melde dich erneut an. Wenn das Problem bleibt, prüfe, ob dein Konto auf derselben Site oder in derselben Region wie diese App ist.",
   "error.backend.mcpSignInAccountRefused":
     "Der Server hat das Konto abgelehnt, mit dem du dich angemeldet hast. Prüfe, ob dieses Konto den Dienst nutzen darf. Für ein anderes Konto melde dich ab und dann wieder an.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "Der Server hat dieses Konto abgelehnt. Prüfe, ob das Konto Zugriff hat, oder wechsle im Browser das Konto und versuche es erneut.",
   "error.backend.mcpSignInClientRefused":
     "Der Anmeldeserver hat OpenBot beim Abschluss der Anmeldung nicht akzeptiert. Melde dich erneut an: OpenBot registriert sich erneut beim Server.",
   "error.backend.googleSignInNeedsAccount":

@@ -175,6 +175,7 @@ import { WORKFLOWS_MEDIA_SERVICE_ACCOUNT_ROUTES } from "@openbot/contracts/team-
 import { WORKFLOWS_STEP_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/workflows-step-settings-v1";
 import { WORKFLOWS_SUNRA_ROUTES } from "@openbot/contracts/team-protocol/workflows-sunra-v1";
 import { WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/workflows-v1";
+import { WORKSPACE_PATH_FIND_ROUTE } from "@openbot/contracts/team-protocol/workspace-path-find-v1";
 
 export type SyncWriteScope = "workflows" | "crm" | "channels" | "messages" | "workspace";
 
@@ -261,6 +262,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   STORAGE_ROUTES.usage,
   STORAGE_DISK_ROUTES.disk,
   STORAGE_USER_FILES_ROUTES.disk,
+  WORKSPACE_PATH_FIND_ROUTE,
   LIBRARY_FOLDERS_ROUTES.read,
   DASHBOARD_ROUTES.read,
   DASHBOARD_PAGES_ROUTES.list,

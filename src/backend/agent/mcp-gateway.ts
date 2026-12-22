@@ -434,13 +434,28 @@ export class McpGateway {
           }
         : (stored ?? undefined);
     if (options.interactive) {
+      let refusedToken: string | undefined;
       const outcome = yield* inspectMcpServer(
         config,
         undefined,
         this.#toolRuntimes(),
         opened,
         options.signInPlace ?? null,
+        undefined,
+        (token) => {
+          refusedToken = token;
+        },
       ).pipe(toMcpGatewayFailed);
+      if (refusedToken && stored && outcome.error === sourceText("error.backend.mcpSignInAccountRefused")) {
+        const key = mcpOAuthAccountKey(config.url);
+        const saved = this.#servers
+          .list()
+          .some((row) => row.transport === "http" && mcpOAuthAccountKey(row.url) === key);
+        if (!saved) {
+          yield* stored.endRefusedSignIn(config.url, refusedToken).pipe(toMcpGatewayFailed);
+          return { toolCount: 0, error: sourceText("error.backend.mcpSignInUnsavedAccountRefused") };
+        }
+      }
       return { toolCount: outcome.toolCount, error: outcome.error };
     }
     const outcome = yield* this.#probeStoredSignIn(config, silent, options.signInPlace ?? null);

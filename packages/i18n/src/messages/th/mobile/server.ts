@@ -2046,6 +2046,8 @@ export const messages = {
   "mobile.server.import.importAgents": "นำเข้า {agents}",
   "mobile.server.import.importBoth": "นำเข้า {agents} และ {channels}",
   "mobile.server.import.importing": "กำลังนำเข้า…",
+  "mobile.server.import.waitForResult":
+    "เอเจนต์อาจปรากฏก่อนที่ OpenBot จะนำเข้าไฟล์ สกิล ความจำ และช่องเสร็จ โปรดรอผลและอย่าเริ่มนำเข้าอีกครั้ง",
   "mobile.server.import.applyFailed": "การนำเข้าไม่สำเร็จ",
   "mobile.server.import.duplicatesTitle": "นำเข้าเอเจนต์ที่ซ้ำกันไหม",
   "mobile.server.import.duplicatesBody":

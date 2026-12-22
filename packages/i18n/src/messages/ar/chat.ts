@@ -742,7 +742,7 @@ export const messages = {
   "chat.reference.open.thread": "فتح السلسلة {name}",
   "chat.feedbackSent.title": "شكرًا على ملاحظاتك 🙏",
   "chat.feedbackSent.badge": "تم الإرسال",
-  "chat.feedbackSent.body": "سيقرأها فريق OpenBot ويتولى أمرها 💜",
+  "chat.feedbackSent.body": "سيقرأها فريق OpenBot. وإذا سبق الإبلاغ عنها، فسنربطها بتلك المشكلة 💜",
   "chat.feedbackSent.openNamed": "فتح المشكلة #{number} على GitHub",
   "chat.feedbackSent.remove": "إزالة",
   "chat.feedbackSent.removeConfirm":
@@ -766,6 +766,14 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "لا يجد OpenBot هذا البلاغ في الدردشة.",
   "chat.feedbackSent.removeMoved":
     "لا يستطيع OpenBot إزالة هذا البلاغ. لقد نُقل إلى مكان آخر على GitHub. اطلب من فريق OpenBot إزالته.",
+  "chat.feedbackKnown.title": "نتابع هذا بالفعل",
+  "chat.feedbackKnown.badge": "معروف",
+  "chat.feedbackKnown.body": "أبلغ شخص عن هذا من قبل. تساعد ملاحظتك الفريق على معرفة مدى شيوعه.",
+  "chat.feedbackKnown.issueBody": "ملاحظتك مرتبطة بالمشكلة #{number}. تابع التقدم هناك.",
+  "chat.feedbackDone.title": "تم هذا 🎉",
+  "chat.feedbackDone.badge": "تم",
+  "chat.feedbackDone.body": "ستحصل عليه مع أحدث إصدار من OpenBot أو مع الإصدار التالي.",
+  "chat.feedbackDone.versionBody": "هذا متوفر في OpenBot {version}. حدّث OpenBot للحصول عليه.",
   "chat.feedbackWithdrawn.title": "أُزيل البلاغ",
   "chat.feedbackWithdrawn.badge": "أُزيل",
   "chat.feedbackWithdrawn.body": "لم يعد بلاغك على GitHub. لإرسال بلاغ مصحَّح، اطلب ذلك من الوكيل.",

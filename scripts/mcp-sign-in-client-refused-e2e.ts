@@ -46,6 +46,7 @@ interface Case {
   redirects: string[];
   storedClient: boolean;
   signedIn: boolean;
+  previousSignInKept: boolean;
   failures: string[];
 }
 
@@ -81,7 +82,7 @@ const REGISTRATION_FORBIDDEN = {
     "Dynamic client registration is not supported. Only pre-registered MCP trusted partners are allowed.",
 };
 type RegistrationForbidden = "dropbox" | "forbidden" | "namecheap";
-type AccountRefusal = "forbidden" | "insufficientScope";
+type AccountRefusal = "forbidden" | "insufficientScope" | "anonymousStream";
 
 const DROPBOX_REDIRECTS = ["http://localhost/callback", "http://127.0.0.1/callback", "http://127.0.0.1"];
 const METHOD_REQUIRED = {
@@ -103,7 +104,7 @@ function basicSecret(authorization: string | undefined): boolean {
   return Buffer.from(authorization.slice("Basic ".length), "base64").toString("utf8").endsWith(`:${CLIENT_SECRET}`);
 }
 
-async function fakeServer(
+export async function fakeServer(
   authMethods: string[],
   secretAccepted: SecretAccepted,
   registrationRefused: RegistrationRefusal | null,
@@ -210,7 +211,11 @@ async function fakeServer(
         return json(response, 200, { access_token: ACCESS_TOKEN, token_type: "Bearer", expires_in: 3600 });
       }
       if (path !== "/mcp") return json(response, 404, { error: "not found" });
-      if (request.headers.authorization !== `Bearer ${ACCESS_TOKEN}`)
+      if (request.headers.authorization === "Bearer refused-account")
+        return json(response, 403, { message: "Forbidden" });
+      const anonymousCall =
+        accountRefused === "anonymousStream" && request.method === "POST" && !request.headers.authorization;
+      if (request.headers.authorization !== `Bearer ${ACCESS_TOKEN}` && !anonymousCall)
         return json(
           response,
           401,
@@ -243,6 +248,7 @@ async function fakeServer(
           },
         });
       if (message.method === "tools/list") {
+        while (anonymousCall && state.pagesOpened.length === 0) await new Promise((done) => setImmediate(done));
         state.toolLists.push(true);
         return json(response, 200, {
           jsonrpc: "2.0",
@@ -299,6 +305,8 @@ async function runCase(
     accountRefused = null,
     tokenForbidden = false,
     storedTokens = false,
+    refusedToken = false,
+    code = "e2e-grant",
     secretForPublic = false,
     methodRequired = false,
   }: {
@@ -314,6 +322,8 @@ async function runCase(
     accountRefused?: AccountRefusal | null;
     tokenForbidden?: boolean;
     storedTokens?: boolean;
+    refusedToken?: boolean;
+    code?: string;
     secretForPublic?: boolean;
     methodRequired?: boolean;
   } = {},
@@ -340,10 +350,15 @@ async function runCase(
       },
       ...(storedClientLost ? { lostAt: Date.now() } : {}),
     });
-  if (storedTokens)
+  if (storedTokens || refusedToken)
     records.set(server.url, {
       client: { client_id: "e2e-client", token_endpoint_auth_method: "none", redirect_uris: [] },
-      tokens: { access_token: ACCESS_TOKEN, token_type: "Bearer", expires_in: 3600 },
+      tokens: {
+        access_token: refusedToken ? "refused-account" : ACCESS_TOKEN,
+        token_type: "Bearer",
+        expires_in: 3600,
+        issuer: new URL(server.url).origin,
+      },
       obtainedAt: Date.now(),
       discovery: {
         authorizationServerUrl: new URL(server.url).origin,
@@ -368,7 +383,7 @@ async function runCase(
       server.redirects.push(`page ${new URL(page).searchParams.get("redirect_uri")}`);
       const state = new URL(page).searchParams.get("state");
       assert.ok(state, "the page has a state");
-      setTimeout(() => oauth.receiveAuthorizationCode(state, "e2e-grant"), 50);
+      setTimeout(() => oauth.receiveAuthorizationCode(state, code), 50);
     },
     redirectUrl: "http://127.0.0.1:28417/mcp-auth",
     signInTimeoutMs: 10_000,
@@ -410,6 +425,7 @@ async function runCase(
       redirects: [...server.redirects],
       storedClient: records.get(server.url)?.client !== undefined,
       signedIn: oauth.signedIn(server.url),
+      previousSignInKept: records.get(server.url)?.tokens?.access_token === "refused-account",
       failures: [],
     };
   } finally {
@@ -551,6 +567,7 @@ async function newRelicCase(
         redirects,
         storedClient: records.get(key)?.client !== undefined,
         signedIn: oauth.signedIn(mcpUrl),
+        previousSignInKept: false,
         failures: [],
       };
     } finally {
@@ -740,6 +757,42 @@ async function main(): Promise<void> {
     check(gitlab, gitlab.silentTest?.needs === null, `the Test asked for: ${gitlab.silentTest?.needs}`);
     report.cases.push(gitlab);
 
+    const recovered = await runCase("saved-account-refused", ["none"], 1, { refusedToken: true });
+    check(recovered, recovered.pagesOpened === 1, "expected one sign-in page for the refused account");
+    check(recovered, recovered.attempts[0]?.toolCount === 1, "the new account could not list tools");
+    check(recovered, recovered.signedIn, "the new sign-in was not saved");
+    report.cases.push(recovered);
+
+    const refusedAgain = await runCase("both-accounts-refused", ["none"], 1, {
+      refusedToken: true,
+      accountRefused: "forbidden",
+    });
+    check(refusedAgain, refusedAgain.pagesOpened === 1, "expected just one sign-in page");
+    check(refusedAgain, refusedAgain.attempts[0]?.error === accountRefused, "the second refusal was lost");
+    report.cases.push(refusedAgain);
+
+    const originMetadata = await runCase("saved-account-refused-origin-metadata", ["none"], 1, {
+      refusedToken: true,
+      scopes: { resource: null },
+    });
+    check(originMetadata, originMetadata.pagesOpened === 1, "expected one sign-in page from the origin metadata");
+    check(originMetadata, originMetadata.attempts[0]?.toolCount === 1, "the new account could not list tools");
+    report.cases.push(originMetadata);
+
+    const openPage = await runCase("page-open-before-tools-listed", ["none"], 1, { accountRefused: "anonymousStream" });
+    check(openPage, openPage.pagesOpened === 1, "expected the first sign-in page to stay the only one");
+    check(openPage, openPage.attempts[0]?.error === null, `the sign-in failed: ${openPage.attempts[0]?.error}`);
+    check(openPage, openPage.signedIn, "the finished sign-in page was dropped");
+    report.cases.push(openPage);
+
+    const scopeMissing = await runCase("new-account-lacks-scope", ["none"], 1, { accountRefused: "insufficientScope" });
+    check(
+      scopeMissing,
+      scopeMissing.attempts[0]?.error === sourceText("error.backend.mcpSignInNotAccepted"),
+      `the sign-in reported: ${scopeMissing.attempts[0]?.error}`,
+    );
+    report.cases.push(scopeMissing);
+
     const stepUp = await runCase("account-scope-step-up", ["none"], 0, {
       accountRefused: "insufficientScope",
       storedTokens: true,
@@ -777,6 +830,49 @@ async function main(): Promise<void> {
     );
     check(tokenRefused, !tokenRefused.signedIn, "a token is stored after a refused grant");
     report.cases.push(tokenRefused);
+
+    const failedExchange = await runCase("saved-account-exchange-forbidden", ["none"], 1, {
+      refusedToken: true,
+      tokenForbidden: true,
+    });
+    check(failedExchange, failedExchange.pagesOpened === 1, "the failed exchange opened another page");
+    check(failedExchange, failedExchange.attempts[0]?.error === notAccepted, "the exchange error was lost");
+    check(failedExchange, failedExchange.signedIn, "the failed exchange removed the previous sign-in");
+    report.cases.push(failedExchange);
+
+    const expiredCode = await runCase("saved-account-exchange-invalid-grant", ["none"], 1, {
+      refusedToken: true,
+      code: "expired-grant",
+    });
+    check(expiredCode, expiredCode.pagesOpened === 1, "the failed exchange opened another page");
+    check(expiredCode, expiredCode.attempts[0]?.error !== null, "the exchange error was lost");
+    check(expiredCode, expiredCode.previousSignInKept, "the refused code removed the previous sign-in");
+    report.cases.push(expiredCode);
+
+    const refusedClient = await runCase("saved-account-exchange-invalid-client", ["client_secret_basic"], 1, {
+      refusedToken: true,
+    });
+    check(refusedClient, refusedClient.pagesOpened === 1, "the failed exchange opened another page");
+    check(
+      refusedClient,
+      refusedClient.attempts[0]?.error === refused,
+      `the sign-in reported: ${refusedClient.attempts[0]?.error}`,
+    );
+    check(refusedClient, refusedClient.previousSignInKept, "the refused client removed the previous sign-in");
+    check(refusedClient, refusedClient.storedClient, "the client of the previous sign-in was removed");
+    report.cases.push(refusedClient);
+
+    for (const registrationRefused of ["revenueCat", "omnisend"] as const) {
+      const registration = await runCase(`saved-account-registration-refused-${registrationRefused}`, ["none"], 1, {
+        refusedToken: true,
+        registrationRefused,
+      });
+      check(registration, registration.pagesOpened === 0, "a page opened with no registered client");
+      check(registration, registration.attempts[0]?.error !== null, "the registration error was lost");
+      check(registration, registration.previousSignInKept, "the refused registration removed the previous sign-in");
+      check(registration, registration.storedClient, "the client of the previous sign-in was removed");
+      report.cases.push(registration);
+    }
 
     const dropbox = await runCase("registration-forbidden-except-callback", ["none"], 1, {
       registrationForbidden: "dropbox",
@@ -1091,4 +1187,4 @@ async function main(): Promise<void> {
   if (!report.passed) process.exitCode = 1;
 }
 
-await main();
+if (import.meta.main) await main();

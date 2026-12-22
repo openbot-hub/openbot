@@ -1918,6 +1918,8 @@ export const messages = {
   "mobile.server.import.importAgents": "Importer {agents}",
   "mobile.server.import.importBoth": "Importer {agents} et {channels}",
   "mobile.server.import.importing": "Import…",
+  "mobile.server.import.waitForResult":
+    "Les agents peuvent apparaître avant la fin de l’importation des fichiers, des compétences, des souvenirs et des canaux. Attendez le résultat. Ne relancez pas l’importation.",
   "mobile.server.import.applyFailed": "L’import ne s’est pas terminé.",
   "mobile.server.import.duplicatesTitle": "Importer des agents en double ?",
   "mobile.server.import.duplicatesBody":

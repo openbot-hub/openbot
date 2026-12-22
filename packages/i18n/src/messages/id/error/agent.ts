@@ -167,7 +167,7 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "OpenBot tidak memiliki izin untuk menghapus beberapa file di folder agen ini. Minta administrator komputer yang menjalankan agen ini untuk menghapus file tersebut, lalu hapus agen lagi.",
   "error.agent.deleteWhenFolderFree":
-    "Agen lain masih menggunakan folder agen ini untuk tugasnya. OpenBot akan menghapus agen ini setelah tugas itu selesai.",
+    "Tugas lain di OpenBot masih menggunakan folder agen ini. OpenBot akan menghapus agen ini setelah tugas itu selesai. Jika OpenBot ditutup atau dimulai ulang sebelum itu, hapus agen ini lagi.",
   "error.agent.duplicationBusy": "Agen ini sedang diduplikasi.",
   "error.agent.waitBeforeDuplicate": "Tunggu hingga agen selesai dan antreannya kosong sebelum menduplikasinya.",
   "error.agent.saveOtherAgent": "Data tersimpan ini milik agen lain.",

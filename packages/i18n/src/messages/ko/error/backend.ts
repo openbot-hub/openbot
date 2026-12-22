@@ -308,6 +308,8 @@ export const messages = {
     "서버가 로그인을 받아들이지 않았습니다. 다시 로그인하세요. 문제가 계속되면 계정이 이 앱과 같은 사이트 또는 리전에 있는지 확인하세요.",
   "error.backend.mcpSignInAccountRefused":
     "서버가 로그인한 계정을 거부했어요. 이 계정이 서비스를 사용할 수 있는지 확인하세요. 다른 계정을 사용하려면 로그아웃한 다음 다시 로그인하세요.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "서버가 이 계정을 거부했습니다. 계정에 접근 권한이 있는지 확인하거나 브라우저에서 계정을 전환한 후 다시 시도하세요.",
   "error.backend.mcpSignInClientRefused":
     "로그인을 완료할 때 로그인 서버가 OpenBot을 받아들이지 않았어요. 다시 로그인하세요. OpenBot이 서버에 다시 등록해요.",
   "error.backend.googleSignInNeedsAccount":
