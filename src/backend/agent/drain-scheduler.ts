@@ -144,6 +144,7 @@ export interface DrainHooks {
   requeueChannelDelivery(deliveryId: string, continueWork?: boolean): Effect.Effect<boolean>;
   mayFailOver(agentId: string): boolean;
   followUsageLimit(agentId: string, returnOnly?: boolean): boolean;
+  tellEndedRequests(agentId: string): void;
   pendingRuntimeWaits(agentId: string): boolean;
   settleStaleTaskTurns(agentId: string): void;
   turnEndState(turnId: string): "completing" | "ended" | null;
@@ -615,6 +616,7 @@ export class DrainScheduler {
       if (laneOf(key).agentId === agentId) this.#providerTurnHolds.delete(key);
     this.#scheduleDrain(agentId, followUsageLimit);
     this.retrySlotWaiters();
+    if (!this.#hooks.isStopping()) this.#hooks.tellEndedRequests(agentId);
   }
 
   scheduleDrains(agentIds: Iterable<string>): void {

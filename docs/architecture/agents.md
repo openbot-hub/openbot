@@ -1829,7 +1829,16 @@ for a sub-agent result. The later answer stays in the chat. A turn whose results
 before the restart (`restartedTurnId`): the requester can have taken them in that turn, and the turn note tells it
 to check its earlier work. A result that was only `starting`, also a steer that the provider did not confirm, keeps the retry and
 the error. An OpenBot note for a failed request does
-not count as an earlier answer, so the first real result after it still fails as above. The error waits for the end
+not count as an earlier answer, so the first real result after it still fails as above.
+A turn with no answer does not take its results (#25718): the delivery keeps `unansweredResult`, and
+`answersHandledRequest` skips it. The second empty run ends quietly when the end of the teammate's work is
+sure to follow (`MailboxStore.endOfWorkFollows`): a plain reply, not a question, to the requester's own
+request, which was not steered into other work and which the teammate or its thread still works on. The
+delivery is then `open`, and `hasReplyFrom` treats the request as not answered. The teammate's final text
+goes to the requester as usual. When the work ends with no such text (no text, a failure, a stop, a cancel or
+a restart), `TurnLifecycle.tellEndedRequests` sends one neutral note with the teammate's last message, because
+that message can be the full result. Both start the usual turn, second run and error. In each other case the
+delivery is `settled`: the error showed, and the same text and files again end quietly. The error waits for the end
 of the turn, also with no backup model. A backup model then runs the turn again, as for a provider
 error. With no backup, a turn that only teammate results started runs once more on the same model.
 A thread turn does the same: a backup model runs it again, and with no backup it runs once more on

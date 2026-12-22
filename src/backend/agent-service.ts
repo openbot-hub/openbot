@@ -2548,6 +2548,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         signInWait: (agentId, provider) => this.signInWaits.note(agentId, provider),
         stoppedTurnBlocks: (agentId) => this.#stoppedTurnBlocks(agentId),
         waitsForStoppedTurn: (agentId) => this.#waitsForStoppedTurn(agentId),
+        tellEndedRequests: (agentId) => this.#turn.tellEndedRequests(agentId),
         followUsageLimit: (agentId, returnOnly = false) => {
           if (this.#startPendingRuntime(agentId)) return true;
           if (!this.#usageLimitMove(agentId, returnOnly)) return false;

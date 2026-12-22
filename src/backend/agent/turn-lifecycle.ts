@@ -1848,6 +1848,21 @@ export class TurnLifecycle {
       dropEmptyAttempts(messages, turnId);
       return false;
     }
+    if (
+      !running.acted &&
+      teammateResults &&
+      deliveries.every(({ delivery }) => this.#repeatsOrPrecedesResult(delivery))
+    ) {
+      logger.info("A turn for a repeated teammate result or a teammate's progress update ended quietly.", {
+        agentId,
+        turnId,
+        provider: source.provider,
+      });
+      for (const { delivery } of deliveries)
+        this.#mailbox.markResultUnanswered(delivery.id, this.#mailbox.endOfWorkFollows(delivery) ? "open" : "settled");
+      dropEmptyAttempts(messages, turnId);
+      return false;
+    }
     if (deliveries.every(replaysStartedResult)) {
       logger.info("A turn for a teammate result that a restart gave again ended quietly.", {
         agentId,
@@ -1917,6 +1932,13 @@ export class TurnLifecycle {
     this.#turnCauses.set(turnId, context.causeCode);
     this.#failoverTurns.set(turnId, { message, context });
     return true;
+  }
+
+  #repeatsOrPrecedesResult(delivery: QueueDelivery): boolean {
+    return (
+      this.#mailbox.repeatsUnansweredResult(delivery.id) ||
+      (this.#emptyAnswerRetries.has(delivery.id) && this.#mailbox.endOfWorkFollows(delivery))
+    );
   }
 
   #awaitsTeammateInOwnLane(agentId: string, threadId: string, publicThreadId: string | null): boolean {
@@ -4270,6 +4292,9 @@ export class TurnLifecycle {
           yield* this.#spentWindowReset(agentId, model, run, failover),
           running,
         );
+      if (failover?.context.causeCode === "empty_answer" && !channelTask)
+        for (const { delivery } of deliveries)
+          if (teammateReply(delivery)) this.#mailbox.markResultUnanswered(delivery.id, "settled");
       if (failover && channelRetry !== "scheduled")
         this.#showFailoverError(agentId, threadId, failover, status === "failed" && !limited);
       if (compactionFailure && compactionContinuation)
@@ -4598,7 +4623,7 @@ export class TurnLifecycle {
               )
             )
               resulted.push(delivery);
-          yield* this.#relayTaskResults(agentId, turnId, deliveries, resultText ?? noResult);
+          yield* this.#relayTaskResults(agentId, turnId, deliveries, resultText, noResult);
         }
         if (resulted.length > 0)
           keepBounded(this.#lastResults, resultsKey, {
@@ -4621,6 +4646,7 @@ export class TurnLifecycle {
             agentId,
             turnId,
             deliveries,
+            undefined,
             endedTaskReportNote(
               terminal === "failed" && failure ? this.#hooks.redactMcp(failure) : null,
               terminal === "failed" ? "The provider gave no reason." : "The turn was stopped.",
@@ -4851,6 +4877,7 @@ export class TurnLifecycle {
                 this.#completingTurns.delete(turnId);
                 this.#quietChannelTurns.delete(turnId);
                 if (this.#mailbox.releaseMainLaneAfterFinishCheck(turnId)) this.#hooks.scheduleDrain(agentId);
+                this.tellEndedRequests(agentId);
               }),
               () => this.#closeRoutineSession(threadId, this.#archivableRoutineSessions.delete(threadId)),
             ),
@@ -4858,6 +4885,29 @@ export class TurnLifecycle {
         );
       }),
   );
+
+  tellEndedRequests(agentId: string): void {
+    const ended = this.#mailbox.endedOpenRequests(agentId).filter(({ requesterId }) => this.#store.has(requesterId));
+    if (ended.length === 0 || this.#completesTurnOf(agentId)) return;
+    for (const request of ended)
+      Effect.runFork(
+        this.#mailbox
+          .tellEndOfOpenRequest(request, (taskId) => this.#hooks.taskOpen(taskId))
+          .pipe(
+            Effect.match({
+              onFailure: (failure) => this.#hooks.emitError("failed_request_answer_failed", failure.cause, agentId),
+              onSuccess: () => {
+                this.#mailboxSync.emitQueue(request.requesterId);
+                this.#hooks.scheduleDrain(request.requesterId);
+              },
+            }),
+          ),
+      );
+  }
+
+  #completesTurnOf(agentId: string): boolean {
+    return [...this.#completingTurns].some((turnId) => this.#mailbox.findDeliveriesByTurn(agentId, turnId).length > 0);
+  }
 
   readonly settleOrphanedTurn = Effect.fn("TurnLifecycle.settleOrphanedTurn")(function* (
     this: TurnLifecycle,
@@ -5279,6 +5329,12 @@ export class TurnLifecycle {
     const originAgentId = this.#mailbox.chainOriginAgentId(messageId);
     const recipientAgentId = delivery.sender.agentId;
     if (!this.#store.has(recipientAgentId)) return false;
+    if (this.#mailbox.requestLeftOpen(agentId, messageId))
+      return (
+        text !== undefined &&
+        !this.#mailbox.heldByTask(agentId, messageId) &&
+        !this.#mailbox.steeredIntoOtherWork(delivery.id)
+      );
     const requestIds = new Set(
       turnDeliveries
         .filter(
@@ -5340,7 +5396,8 @@ export class TurnLifecycle {
     agentId: string,
     turnId: string,
     deliveries: readonly DeliveryContext[],
-    text: string,
+    text: string | undefined,
+    noResult: string,
   ) {
     const reportedTaskIds = new Set(
       deliveries.flatMap(({ delivery, senderTaskId }) =>
@@ -5360,11 +5417,13 @@ export class TurnLifecycle {
         !requesterId ||
         !this.#store.has(requesterId) ||
         this.#mailbox.hasReplyFrom(agentId, requestId) ||
-        this.#mailbox.hasAgentMessageFromTurnTo(agentId, turnId, requesterId, turnRequestIds) ||
+        (this.#mailbox.requestLeftOpen(agentId, requestId)
+          ? text === undefined
+          : this.#mailbox.hasAgentMessageFromTurnTo(agentId, turnId, requesterId, turnRequestIds)) ||
         this.#mailbox.heldByTask(agentId, requestId, finishedTaskIds)
       )
         continue;
-      yield* this.#sendResult(agentId, turnId, requestId, requesterId, text);
+      yield* this.#sendResult(agentId, turnId, requestId, requesterId, text ?? noResult);
     }
   });
 
