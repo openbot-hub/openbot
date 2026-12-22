@@ -219,6 +219,7 @@ const BLOCKED_BACKUPS_TEXT = {
 const QUIET_END_MS = 30_000;
 const QUIET_END_MAX_MS = 2 * 60_000;
 const QUIET_REPEAT_POLL_MS = 1_000;
+const QUIET_REPEAT_REFUSALS = 3;
 const TURN_USAGE_MARGIN_MS = 60 * 60 * 1_000;
 const TEXT_RESET_MARGIN_MS = 60_000;
 export const FAILOVER_CAUSES: ReadonlySet<CauseCode> = new Set([
@@ -427,6 +428,7 @@ export interface TurnHooks {
     memoryCommitted: boolean,
   ): Effect.Effect<void>;
   turnStopped(agentId: string, taskId: string | null, turnId: string): boolean;
+  turnInterrupted(agentId: string, taskId: string | null, turnId: string): boolean;
   newChatRequested(agentId: string): boolean;
   hasOpenWait(agentId: string, deliveryIds: readonly string[]): boolean;
   closeRoutineSession(externalThreadId: string, archive?: boolean): Effect.Effect<void>;
@@ -630,6 +632,7 @@ export class TurnLifecycle {
   readonly #openBotStops = new Map<string, OpenBotStop>();
   readonly #stopNotes = new Map<string, StopNote & { agentId: string }>();
   readonly #quietRepeats = new Set<string>();
+  readonly #quietRepeatRefusals = new Map<string, number>();
   readonly #reportedFailures = new Map<string, string>();
   readonly #endedTurns = new Set<string>();
   readonly #channelResultNotes = new Map<string, Set<string>>();
@@ -983,6 +986,7 @@ export class TurnLifecycle {
     this.#openBotStops.clear();
     this.#stopNotes.clear();
     this.#quietRepeats.clear();
+    this.#quietRepeatRefusals.clear();
     this.#reportedFailures.clear();
     this.#endedTurns.clear();
     this.#channelResultNotes.clear();
@@ -3242,12 +3246,11 @@ export class TurnLifecycle {
     threadId: string,
     turnId: string,
     channelRun = false,
-  ): "quiet" | "shown" | "unanswered" | null {
+  ): "quiet" | "repeated" | "shown" | "unanswered" | null {
     if (channelRun) {
       this.#quietChannelTurns.add(turnId);
       if (this.#reportedFailures.has(turnId)) return "shown";
-      this.#armQuietEnd(agentId, turnId);
-      return "quiet";
+      return this.#armQuietEnd(agentId, turnId);
     }
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     const running = this.#runningTurns.get(turnId);
@@ -3257,8 +3260,7 @@ export class TurnLifecycle {
     ) {
       this.#noUpdateTurns.add(turnId);
       if (this.#reportedFailures.has(turnId)) return "shown";
-      this.#armQuietEnd(agentId, turnId);
-      return "quiet";
+      return this.#armQuietEnd(agentId, turnId);
     }
     if (deliveries.length === 0 && running?.unprompted && running.continues.length > 0) return "shown";
     if (
@@ -3273,10 +3275,7 @@ export class TurnLifecycle {
       return null;
     this.#noUpdateTurns.add(turnId);
     if (this.#reportedFailures.has(turnId)) return "shown";
-    if (this.#quietRoutineTurn(agentId, threadId, deliveries, true)) {
-      this.#armQuietEnd(agentId, turnId);
-      return "quiet";
-    }
+    if (this.#quietRoutineTurn(agentId, threadId, deliveries, true)) return this.#armQuietEnd(agentId, turnId);
     return this.#quietRoutineTurn(agentId, threadId, deliveries, true, () => true) ? "unanswered" : "shown";
   }
 
@@ -3331,10 +3330,11 @@ export class TurnLifecycle {
     );
   }
 
-  #armQuietEnd(agentId: string, turnId: string): void {
+  #armQuietEnd(agentId: string, turnId: string): "quiet" | "repeated" {
     const armed = this.#quietEndTimers.get(turnId);
     if (armed) {
-      if (this.#quietRepeats.has(turnId)) return;
+      if (this.#refusesQuietRepeat(turnId)) return "repeated";
+      if (this.#quietRepeats.has(turnId)) return "quiet";
       this.#quietRepeats.add(turnId);
       clearTimeout(armed);
     }
@@ -3348,10 +3348,10 @@ export class TurnLifecycle {
       const { client, threadId } = running;
       if (
         !this.#quietAfterNoUpdate(agentId, threadId, turnId) ||
-        this.#hooks.turnStopped(agentId, this.#taskForThread(agentId, threadId), turnId)
+        this.#hooks.turnInterrupted(agentId, this.#taskForThread(agentId, threadId), turnId)
       )
         return;
-      if (this.#stopKillsBackgroundWork(client, threadId)) {
+      if (this.#stopKillsBackgroundWork(client, threadId) && !this.#quietRepeats.has(turnId)) {
         calledAt = Date.now();
         wait(QUIET_END_MS);
         return;
@@ -3373,7 +3373,7 @@ export class TurnLifecycle {
           : silentFor < quietFor
             ? "A quiet turn did not end in time after its no-update call; OpenBot ends it."
             : "A quiet turn sent nothing after its no-update call; OpenBot ends it.",
-        { agentId, turnId, provider: client.provider },
+        { agentId, turnId, provider: client.provider, refusedRepeats: this.#quietRepeatRefusals.get(turnId) ?? 0 },
       );
       this.#interruptForOpenBot(client, threadId, turnId, "quiet");
     };
@@ -3383,6 +3383,16 @@ export class TurnLifecycle {
       this.#quietEndTimers.set(turnId, timer);
     };
     wait(quietFor);
+    return "quiet";
+  }
+
+  #refusesQuietRepeat(turnId: string): boolean {
+    const running = this.#runningTurns.get(turnId);
+    if (!running || !this.#stopKillsBackgroundWork(running.client, running.threadId)) return false;
+    const refused = this.#quietRepeatRefusals.get(turnId) ?? 0;
+    if (refused >= QUIET_REPEAT_REFUSALS) return false;
+    this.#quietRepeatRefusals.set(turnId, refused + 1);
+    return true;
   }
 
   #waitsOnOwnSubagent(agentId: string, threadId: string, running: RunningTurn | undefined): Effect.Effect<boolean> {
@@ -3404,6 +3414,7 @@ export class TurnLifecycle {
     this.#quietEndTimers.delete(turnId);
     this.#quietStops.delete(turnId);
     this.#quietRepeats.delete(turnId);
+    this.#quietRepeatRefusals.delete(turnId);
   }
 
   quietChannelTurn(turnId: string): boolean {

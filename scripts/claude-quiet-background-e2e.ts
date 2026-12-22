@@ -30,6 +30,8 @@ const CLAUDE_MODEL = defaultProviderModel("claude");
 const QUIET_HOLD_MS = 4_000;
 const BACKGROUND_END_MS = 2_000;
 const QUIET_END_AFTER_WORK_MS = 30_000;
+const QUIET_REPEAT_REFUSALS = 3;
+const QUIET_LOOP_STOP_MS = 15_000;
 
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
@@ -98,8 +100,10 @@ const callTool = (message, name, input, next) => {
   const requestId = "req_" + name + "_" + ++calls;
   const toolUseId = "toolu_" + name + "_" + calls;
   assistant(message, [{ type: "tool_use", id: toolUseId, name: "mcp__openbot__" + name, input }], "tool_use");
-  pending.set(requestId, () => {
+  pending.set(requestId, (response) => {
     if (active !== message) return;
+    const outcome = response?.response?.mcp_response?.result;
+    log({ event: "tool-result", name, isError: outcome?.isError === true, text: outcome?.content?.[0]?.text ?? "" });
     const toolResult = { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content: "ok" }] };
     const uuid = randomUUID();
     save({ type: "user", uuid, message: toolResult });
@@ -129,6 +133,13 @@ const interrupt = () => {
 const turn = (message) => {
   active = message;
   const text = JSON.stringify(message.message);
+  if (text.includes("idle-worker")) {
+    begin(message, "Ready.");
+    finish(message, "Ready.");
+    active = null;
+    fs.writeFileSync(${JSON.stringify(workerReady)}, sessionId);
+    return;
+  }
   if (text.includes("quiet-worker")) {
     begin(message, "Started.");
     backgroundRuns = true;
@@ -142,7 +153,15 @@ const turn = (message) => {
   if (text.includes("quiet-teammate")) {
     begin(message, "");
     const worker = fs.readFileSync(${JSON.stringify(workerIdFile)}, "utf8").trim();
-    const note = text.includes("quiet-teammate-hang") ? "QUIET-HANG" : "QUIET-NOTE";
+    const note = text.includes("quiet-teammate-hang")
+      ? "QUIET-HANG"
+      : text.includes("quiet-teammate-loop")
+        ? "QUIET-LOOP"
+        : text.includes("quiet-teammate-spent")
+          ? "QUIET-SPENT"
+          : text.includes("quiet-teammate-new-chat")
+            ? "QUIET-NEW-CHAT"
+            : "QUIET-NOTE";
     callTool(message, "send_message", { recipientAgentIds: [worker], text: note + " The build is live.", expectsReply: false }, () => {
       finish(message, "Sent.");
       active = null;
@@ -164,6 +183,31 @@ const turn = (message) => {
         }, ${BACKGROUND_END_MS});
       }),
     );
+    return;
+  }
+  if (text.includes("QUIET-NEW-CHAT")) {
+    begin(message, "");
+    log({ event: "new-chat-loop-started" });
+    const loop = () => callTool(message, "routine_no_update", {}, () => setTimeout(loop, 200));
+    callTool(message, "tool_call", { name: "openbot.start_new_chat", arguments: {} }, loop);
+    return;
+  }
+  if (text.includes("QUIET-SPENT")) {
+    begin(message, "");
+    let left = 4;
+    const call = () => callTool(message, "routine_no_update", {}, () => {
+      left -= 1;
+      if (left > 0) call();
+      else log({ event: "spent-silent" });
+    });
+    call();
+    return;
+  }
+  if (text.includes("QUIET-LOOP")) {
+    begin(message, "");
+    log({ event: "loop-started" });
+    const loop = () => callTool(message, "routine_no_update", {}, () => setTimeout(loop, 200));
+    loop();
     return;
   }
   if (text.includes("QUIET-NOTE")) {
@@ -204,7 +248,7 @@ process.stdin.on("data", (chunk) => {
     } else if (message.type === "control_response" && pending.has(message.response?.request_id)) {
       const next = pending.get(message.response.request_id);
       pending.delete(message.response.request_id);
-      next();
+      next(message.response);
     } else if (message.type === "user") turn(message);
   }
 });
@@ -315,11 +359,16 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
   }
 }
 
-const events = (): Array<{ event: string; sessionId: string; pid: number }> =>
+type StandInEvent = { event: string; sessionId: string; pid: number; name?: string; isError?: boolean; text?: string };
+
+const events = (): StandInEvent[] =>
   existsSync(eventLog) ? completeLines(readFileSync(eventLog, "utf8")).map((line) => JSON.parse(line)) : [];
 
+const noUpdateResults = (entries: StandInEvent[]) =>
+  entries.filter((entry) => entry.event === "tool-result" && entry.name === "routine_no_update");
+
 const report: {
-  events?: Array<{ event: string; sessionId: string; pid: number }>;
+  events?: StandInEvent[];
   workerDeliveries?: Array<{ status: string; sender: string }>;
   passed: boolean;
   error?: string;
@@ -339,35 +388,41 @@ const agents = new AgentService({
 });
 const deliveries = (agentId: string) =>
   agents.listQueue(agentId).deliveries.map((delivery) => ({ status: delivery.status, sender: delivery.sender.kind }));
-try {
-  await runCauseEffect(agents.initialize());
+const startQuietWorker = async (name: string, teammateMessage: string, initialMessage = "quiet-worker") => {
+  const seed = `quiet-${name.toLowerCase().replaceAll(" ", "-")}`;
+  rmSync(workerReady, { force: true });
   const worker = await runCauseEffect(
     agents.createAgent({
-      name: "Worker",
+      name,
       description: "Waits for a background subagent.",
-      avatarSeed: "quiet-worker",
+      avatarSeed: seed,
       avatarHue: null,
-      initialMessage: "quiet-worker",
+      initialMessage,
       provider: "claude",
       model: CLAUDE_MODEL,
     }),
   );
   writeFileSync(workerIdFile, worker.id);
-  await waitFor("the worker to start its background subagent", () => existsSync(workerReady));
-  await waitFor("the worker's first turn to end", () =>
+  await waitFor(`${name} to start its background subagent`, () => existsSync(workerReady));
+  await waitFor(`${name}'s first turn to end`, () =>
     deliveries(worker.id).every((delivery) => delivery.status === "completed"),
   );
   await runCauseEffect(
     agents.createAgent({
-      name: "Teammate",
-      description: "Sends the worker an update.",
-      avatarSeed: "quiet-teammate",
+      name: `${name} teammate`,
+      description: `Sends ${name} an update.`,
+      avatarSeed: `${seed}-teammate`,
       avatarHue: null,
-      initialMessage: "quiet-teammate",
+      initialMessage: teammateMessage,
       provider: "claude",
       model: CLAUDE_MODEL,
     }),
   );
+  return worker;
+};
+try {
+  await runCauseEffect(agents.initialize());
+  const worker = await startQuietWorker("Worker", "quiet-teammate");
   await waitFor("the worker to call routine_no_update twice", () =>
     events().some((entry) => entry.event === "no-update-called-twice"),
   );
@@ -397,34 +452,12 @@ try {
     report.workerDeliveries.every((delivery) => delivery.status === "completed"),
     "Each delivery of the worker completes.",
   );
-  rmSync(workerReady, { force: true });
-  const hungWorker = await runCauseEffect(
-    agents.createAgent({
-      name: "Hung worker",
-      description: "Waits for a background subagent, then hangs.",
-      avatarSeed: "quiet-hung-worker",
-      avatarHue: null,
-      initialMessage: "quiet-worker",
-      provider: "claude",
-      model: CLAUDE_MODEL,
-    }),
-  );
-  writeFileSync(workerIdFile, hungWorker.id);
-  await waitFor("the hung worker to start its background subagent", () => existsSync(workerReady));
-  await waitFor("the hung worker's first turn to end", () =>
-    deliveries(hungWorker.id).every((delivery) => delivery.status === "completed"),
-  );
-  await runCauseEffect(
-    agents.createAgent({
-      name: "Hang teammate",
-      description: "Sends the hung worker an update.",
-      avatarSeed: "quiet-hang-teammate",
-      avatarHue: null,
-      initialMessage: "quiet-teammate-hang",
-      provider: "claude",
-      model: CLAUDE_MODEL,
-    }),
-  );
+  const [quietResult, repeatResult] = noUpdateResults(report.events);
+  assert.equal(quietResult?.isError, false, "The first routine_no_update call ends the turn quietly.");
+  assert.equal(repeatResult?.isError, true, "A repeated call while background work runs gets a refusal.");
+  assert.match(repeatResult?.text ?? "", /already ended this turn/, "The refusal says that the turn already ended.");
+  assert.doesNotMatch(repeatResult?.text ?? "", /user/i, "The refusal does not mention the user.");
+  await startQuietWorker("Hung worker", "quiet-teammate-hang");
   const hungPid = (
     await waitFor("the hung worker to call routine_no_update twice", () =>
       events().find((entry) => entry.event === "hang-no-update-called-twice"),
@@ -443,6 +476,61 @@ try {
     !report.events.some((entry) => entry.event === "background-stopped" && entry.pid === hungPid),
     "The hung worker's background subagent ends by itself, not by the stop.",
   );
+  await startQuietWorker("Looping worker", "quiet-teammate-loop");
+  const loopPid = (
+    await waitFor("the looping worker to start its loop", () =>
+      events().find((entry) => entry.event === "loop-started"),
+    )
+  ).pid;
+  await waitFor(
+    "OpenBot to stop the looping quiet turn after its refusals",
+    () => events().some((entry) => entry.event === "interrupt" && entry.pid === loopPid),
+    QUIET_LOOP_STOP_MS,
+  );
+  report.events = events();
+  const loopResults = noUpdateResults(report.events.filter((entry) => entry.pid === loopPid));
+  assert.equal(loopResults[0]?.isError, false, "The looping worker's first call ends the turn quietly.");
+  assert.equal(
+    loopResults.filter((result) => result.isError).length,
+    QUIET_REPEAT_REFUSALS,
+    "OpenBot refuses a fixed number of repeated calls before it stops the turn.",
+  );
+  assert.ok(
+    loopResults.slice(1, 1 + QUIET_REPEAT_REFUSALS).every((result) => result.isError),
+    "The refusals come right after the first quiet call.",
+  );
+  assert.ok(loopResults.length < 20, "The loop ends after a few calls.");
+  await startQuietWorker("Spent worker", "quiet-teammate-spent");
+  const spentPid = (
+    await waitFor("the spent worker to use up its refusals", () =>
+      events().find((entry) => entry.event === "spent-silent"),
+    )
+  ).pid;
+  await new Promise((done) => setTimeout(done, QUIET_END_AFTER_WORK_MS + 5_000));
+  report.events = events();
+  assert.ok(
+    !report.events.some((entry) => entry.event === "interrupt" && entry.pid === spentPid),
+    "OpenBot does not stop a turn that stops calling after its refusals while background work runs.",
+  );
+  await startQuietWorker("New chat worker", "quiet-teammate-new-chat", "idle-worker");
+  const newChatPid = (
+    await waitFor("the new chat worker to start its loop", () =>
+      events().find((entry) => entry.event === "new-chat-loop-started"),
+    )
+  ).pid;
+  await waitFor(
+    "OpenBot to stop the quiet turn that asked for a new chat",
+    () => events().some((entry) => entry.event === "interrupt" && entry.pid === newChatPid),
+    QUIET_LOOP_STOP_MS,
+  );
+  report.events = events();
+  const newChatResults = report.events.filter((entry) => entry.pid === newChatPid && entry.event === "tool-result");
+  assert.equal(
+    newChatResults.find((entry) => entry.name === "tool_call")?.isError,
+    false,
+    "The worker's start_new_chat call succeeds.",
+  );
+  assert.ok(noUpdateResults(newChatResults).length < 20, "The loop after start_new_chat ends after a few calls.");
   report.passed = true;
 } catch (error) {
   report.events = events();
