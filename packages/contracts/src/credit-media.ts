@@ -251,6 +251,8 @@ type ByteSignature = readonly (readonly [offset: number, bytes: readonly number[
 
 const asciiBytes = (text: string) => [...text].map((character) => character.charCodeAt(0));
 
+const ISO_MEDIA_FIRST_BOXES = ["ftyp", "moov", "mdat", "free", "skip", "wide", "pnot"];
+
 const MEDIA_SIGNATURES: readonly ByteSignature[] = [
   [[0, [0x89, 0x50, 0x4e, 0x47]]],
   [[0, [0xff, 0xd8, 0xff]]],
@@ -259,10 +261,7 @@ const MEDIA_SIGNATURES: readonly ByteSignature[] = [
     [0, asciiBytes("RIFF")],
     [8, asciiBytes("WEBP")],
   ],
-  [[4, asciiBytes("ftyp")]],
-  [[4, asciiBytes("moov")]],
-  [[4, asciiBytes("mdat")]],
-  [[4, asciiBytes("wide")]],
+  ...ISO_MEDIA_FIRST_BOXES.map((box): ByteSignature => [[4, asciiBytes(box)]]),
   [[0, [0x1a, 0x45, 0xdf, 0xa3]]],
 ];
 
