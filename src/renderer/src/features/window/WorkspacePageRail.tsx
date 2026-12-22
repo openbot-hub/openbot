@@ -6,6 +6,7 @@ import { STORAGE_USER_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/
 import { createRailCreditMove, creditsRailMenu, serverCreditPayment } from "@openbot/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
 import { ServerMenu } from "@openbot/ui/features/servers/ServerMenu";
+import { waitsForIdleInstall } from "@openbot/ui/features/updates/update-status";
 import { PageRail, type PageRailPage } from "@openbot/ui/features/window/PageRail";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, Show } from "solid-js";
@@ -119,8 +120,10 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       ? windowPage.page() !== "agents" || layout.narrowPane() === "conversation"
       : layout.leftPanelCompact();
   const updateNotice = () => {
-    const phase = updates.status().phase;
+    const status = updates.status();
+    const phase = status.phase;
     if (!sidebarHidden() || !isUpdateActivePhase(phase)) return undefined;
+    if (waitsForIdleInstall(status)) return text.t("account.update.waiting");
     return text.t(phase === "ready" || phase === "installing" ? "account.update.ready" : "account.update.available");
   };
   const tasksAvailable = () => {
