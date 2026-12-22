@@ -566,7 +566,13 @@ export function ConversationTimeline() {
     const quoted = (): AgentMessage | undefined => {
       const current = request();
       return (
-        current && { id: current.id, author: current.author, body: current.body, time: current.time, kind: "text" }
+        current && {
+          id: current.id,
+          author: current.author,
+          body: current.exchange ? localizeTeammateReply(current.body, t) : current.body,
+          time: current.time,
+          kind: "text",
+        }
       );
     };
     const quotedAuthorName = () => {
