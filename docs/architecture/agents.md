@@ -219,7 +219,11 @@ line. `runRoutineCheckScript` (`src/backend/agent/routine-check-script.ts`) reso
 `execFile` and no shell, in the workspace, with a 60 second limit, 64 KB of output, and a small
 environment: `PATH`, `HOME`, `LANG` and a few others, the standard Windows system, user and folder
 variables (`SystemRoot`, `SystemDrive`, `ProgramData`, `HOMEPATH` and others, which Windows tools such
-as `ssh.exe` need), with `OPENBOT_AGENT_ID`, `OPENBOT_ROUTINE_ID` and `OPENBOT_ROUTINE_SCHEDULED_FOR`. A workspace-only agent's script runs in the same macOS sandbox as its
+as `ssh.exe` need), with `OPENBOT_AGENT_ID`, `OPENBOT_ROUTINE_ID` and `OPENBOT_ROUTINE_SCHEDULED_FOR`. On Windows, `routineCheckScriptLaunch` starts a `.cmd` or `.bat` file through
+`cmd.exe` (`cliSpawnTarget`) and a `.ps1` file through the Windows PowerShell of `SystemRoot`
+(`-NoProfile -NonInteractive -ExecutionPolicy Bypass -File`); an execution policy that Group Policy
+sets still applies. Windows cannot start other files that are not programs, such as `.py`, so they
+wake the agent. A workspace-only agent's script runs in the same macOS sandbox as its
 provider (`confineSpawnTarget`), so the script has the agent's access, not the host's. When the last
 non-empty output line is the JSON object `{"wakeAgent": false}`, `RoutineScheduler` marks the run
 `succeeded` with no delivery, no model turn and no chat message. Any other output, an exit code other
@@ -1704,6 +1708,18 @@ turn drains the queue as it completes. It keeps the caller's answers, because th
 them (see below). Then it queues a notice from the caller with `expectsReply` false. The notice
 starts one short turn on an idle target, so the provider thread records why the work stopped.
 
+`openbot.start_new_chat` with an `agentId` (`src/backend/agent/start-new-chat-tool.ts`) starts a new
+chat for another agent, as the New chat action does (#11366). The target's "Agent starts new chats"
+switch must be on, and each person whose message started the caller's turn must have chat access to
+the target. The tool tries to start it at once and answers `started`. When the target runs a turn,
+has queued messages or runs background work, it answers `waiting`, and the drain starts the new chat
+after that turn, as for the agent's own request. When every queued message of the main chat comes from
+the agent that asked (`newChatBeforeQueued`), the new chat starts before them, so a lead agent can ask
+for the new chat and then send the task. A queued message from another sender ends the request.
+`AgentService` records who asked: only the agent's own request counts as a stop of its running turn
+(`turnStopped`), so a teammate's request does not change a backup model move or a run again of the
+target's current turn.
+
 An answer to a request that went to two or more teammates waits in the requester's queue while
 another teammate's copy of that request is queued, starting or running (`MailboxStore.nextQueued`).
 When the last copy ends, the waiting answers start in one turn, and the prompt names each teammate
@@ -1780,6 +1796,13 @@ or an image, or teammates or subagents still work for it. A teammate's such turn
 its work (#8214). Voice on the desktop does not read the answer again when it read that narration as
 a progress update.
 `scripts/codex-empty-lead-turn-e2e.ts` checks these paths.
+
+Gemini (Antigravity) can write its reply and then run one more tool step before the turn ends
+(#34041). The ACP client keeps text before a tool step as a step note, and Antigravity gets no
+"no answer" notice, so the chat showed no reply. For a completed main-chat turn that only the user
+asked for and that has no answer, `TurnLifecycle` makes the last note of an Antigravity turn the
+answer, also when tool steps came after it (`noteBeforeLastSteps`). A later reply still wins, and
+the other providers keep the rule above. `scripts/antigravity-reply-before-step-e2e.ts` checks it.
 
 A message to an agent that runs a turn follows the busy-message mode: "steer" takes it into the
 running turn, "queue" starts it after the turn. The default is "steer" (`DEFAULT_BUSY_MESSAGE_MODE`).

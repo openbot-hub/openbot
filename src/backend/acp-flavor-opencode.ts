@@ -10,6 +10,7 @@ import {
   type AcpRetryCause,
   shownFailureDetail,
 } from "./acp-flavor";
+import { acpToolPlanSteps } from "./agent/plan-updates";
 import {
   isContextTooSmallFailure,
   isImageCountDiagnostic,
@@ -30,6 +31,19 @@ function isOpenCodeTimeoutRetry(update: SessionUpdate): boolean {
   const retry = update._meta["opencode/retry"];
   if (retry === null) return true;
   return isRecord(retry) && isRecord(retry.error) && /\btimed out\b/iu.test(String(retry.error.message ?? ""));
+}
+
+const OPENCODE_HEADER_WAIT_MS = 300_000;
+
+const OPENCODE_LONG_HEADER_WAIT_MS = 600_000;
+
+const OPENCODE_LONG_HEADER_MODELS = ["gemini", "deepseek"];
+
+function openCodeHeaderWaitFactor(modelId: string | null): number {
+  const parts = modelId?.toLowerCase().split("/") ?? [];
+  return parts.some((part) => OPENCODE_LONG_HEADER_MODELS.some((prefix) => part.startsWith(prefix)))
+    ? OPENCODE_LONG_HEADER_WAIT_MS / OPENCODE_HEADER_WAIT_MS
+    : 1;
 }
 
 function openCodeFinishedCompaction(update: SessionUpdate): string | null {
@@ -57,6 +71,33 @@ const TEXT_TOOL_CALL_ENDING = new RegExp(
   String.raw`(?:^|\n)[ \t]*(?:<${TEXT_TOOL_CALL_TAG}\b[^>]*>[\s\S]*</${TEXT_TOOL_CALL_TAG}>|<｜tool▁calls▁begin｜>[\s\S]*<｜tool▁calls▁end｜>|\[Assistant tool call\]:[ \t]*[\w.-]+\([\s\S]*\))\s*$`,
   "u",
 );
+
+const JSON_TOOL_CALL_OPENINGS = ["", "```", "```json"].flatMap((fence) =>
+  ['{"function":', '{"name":', '{"arguments":'].map((key) => `${fence}${key}`),
+);
+const JSON_FENCE = /^```(?:json)?\s*([\s\S]*?)\s*```$/u;
+
+function mayStartJsonToolCall(prefix: string): boolean {
+  const compact = prefix.replace(/\s+/gu, "");
+  return JSON_TOOL_CALL_OPENINGS.some((opening) => opening.startsWith(compact) || compact.startsWith(opening));
+}
+
+function isJsonToolCall(answer: string): boolean {
+  const trimmed = answer.trim();
+  const body = JSON_FENCE.exec(trimmed)?.[1] ?? trimmed;
+  if (!body.startsWith("{")) return false;
+  let call: unknown;
+  try {
+    call = JSON.parse(body);
+  } catch {
+    return false;
+  }
+  if (!isRecord(call) || Object.keys(call).length !== 2) return false;
+  const name = "function" in call ? call.function : call.name;
+  return (
+    typeof name === "string" && name.trim() !== "" && (isRecord(call.arguments) || typeof call.arguments === "string")
+  );
+}
 
 const OPENCODE_OUT_OF_MEMORY = /\bout of memory\b|\binsufficient memory\b|\bmemory limit exceeded\b/iu;
 
@@ -106,6 +147,8 @@ function isOpenCodeServiceFailure(error: unknown): boolean {
 }
 
 const OPENCODE_PROMPT_MEDIA_BASE64_BYTES = 8 * 1024 * 1024;
+
+const OPENCODE_LOADING_REFUSAL_MS = 4_000;
 
 export const OPENCODE_INTERNAL_FAILURE = "Internal error: Internal service failure";
 
@@ -334,7 +377,8 @@ function openCodeFailureCause(error: unknown, endpoint: AcpCustomEndpoint | null
 }
 
 export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
-  planTool: "todowrite",
+  toolPlan: (name, update) =>
+    name === "todowrite" && update.status === "completed" ? acpToolPlanSteps(update.rawOutput) : null,
   sessionNotFound: (error, sessionId) =>
     error.code === -32602
       ? isRecord(error.data) &&
@@ -388,7 +432,10 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   emptyAnswerFailure: ({ reasoned }) =>
     sourceText(reasoned ? "error.provider.opencodeReasoningWithoutAnswer" : "error.provider.opencodeNoAnswer"),
   textToolCallFailure: (answer) =>
-    TEXT_TOOL_CALL_ENDING.test(answer) ? sourceText("error.provider.opencodeToolCallsAsText") : null,
+    TEXT_TOOL_CALL_ENDING.test(answer) || isJsonToolCall(answer)
+      ? sourceText("error.provider.opencodeToolCallsAsText")
+      : null,
+  answerToolCall: { mayStart: mayStartJsonToolCall, whole: isJsonToolCall },
   stillStarting: isOpenCodeStarting,
   restoreFailure: (error, method) => {
     if (method === "resume" && isOpenCodeStarting(error)) return "wait-for-start";
@@ -396,6 +443,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   },
   keepModelsOnRefreshFailure: true,
   partialModelsAtStart: true,
+  loadingRefusalMs: OPENCODE_LOADING_REFUSAL_MS,
   modelNotOffered: (error) => error.code === -32602 && isRecord(error.data) && typeof error.data.modelId === "string",
   streamAnswerBeforePromptReturns: true,
   thoughtsInsideAnswer: true,
@@ -407,6 +455,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   reopenKeepsPrompts: true,
   keepsFailedPrompts: true,
   modelRetryUpdate: isOpenCodeTimeoutRetry,
+  modelStallFactor: openCodeHeaderWaitFactor,
   retryUpdate: openCodeRetryUpdate,
   attemptRetry: isOpenCodeAttemptRetry,
   finishedCompaction: openCodeFinishedCompaction,
