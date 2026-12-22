@@ -21,6 +21,7 @@ type Random = (limit: number) => number;
 const STEPS = 60;
 const ROW_KEYS = 6;
 const LOG_LIMIT = 5;
+const READ_SEED_OFFSET = 1_000_000_000;
 const LOG_NAME = "messages";
 const LOG_PARAM = "thread-1";
 
@@ -57,7 +58,7 @@ function byId(rows: Iterable<Row>): Row[] {
   return [...rows].sort((left, right) => left.id.localeCompare(right.id));
 }
 
-function createHost(random: Random, onError: (error: unknown) => void) {
+function createHost(random: Random, readRandom: Random, onError: (error: unknown) => void) {
   const keyed = new Map<string, Row>();
   const whole = new Map<string, Row>();
   const messages = new Map<string, Row>();
@@ -77,12 +78,12 @@ function createHost(random: Random, onError: (error: unknown) => void) {
     olderCursor: rows.length > limit ? (rows.at(-limit)?.key ?? null) : null,
   });
   const slowRead = async <Value>(read: () => Value): Promise<Value> => {
-    await waitTasks(random(3));
+    await waitTasks(readRandom(3));
     const value = read();
-    await waitTasks(random(4));
+    await waitTasks(readRandom(4));
     return value;
   };
-  const read = <Value>(value: () => Value): Value | Promise<Value> => (random(2) ? value() : slowRead(value));
+  const read = <Value>(value: () => Value): Value | Promise<Value> => (readRandom(2) ? value() : slowRead(value));
 
   const hub = new SyncHub<null, object>(
     {
@@ -238,7 +239,7 @@ async function runSequence(seed: number): Promise<number> {
   const random = seededRandom(seed);
   const errors: unknown[] = [];
   const onError = (error: unknown) => errors.push(error);
-  const host = createHost(random, onError);
+  const host = createHost(random, seededRandom(seed + READ_SEED_OFFSET), onError);
   const peers = Array.from({ length: 1 + random(4) }, (_, index) =>
     createPeer(host, random(3) ? "member-a" : `member-${index}`, onError),
   );
