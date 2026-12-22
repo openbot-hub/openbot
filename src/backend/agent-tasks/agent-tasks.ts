@@ -1282,7 +1282,7 @@ export class AgentTasks implements TaskLanes {
         text,
         replyToMessageId: null,
         expectsReply: false,
-        idempotencyKey: `${this.#skippableReport(task, event) ? SKIPPABLE_TASK_REPORT_KEY_PREFIX : TASK_REPORT_KEY_PREFIX}${event.turnId}`,
+        idempotencyKey: this.#reportKey(task, event),
       })
       .pipe(
         Effect.tap((receipt) => Effect.sync(() => this.#rememberReportResults(task, receipt.messageId, resultsShown))),
@@ -1297,11 +1297,18 @@ export class AgentTasks implements TaskLanes {
     if (queued) this.#hooks.queued(task.agentId);
   });
 
+  #reportKey(task: AgentThreadRecord, event: AgentTurnCompletedEvent): string {
+    const skippableKey = `${SKIPPABLE_TASK_REPORT_KEY_PREFIX}${event.turnId}`;
+    return this.#skippableReport(task, event) || this.#mailbox.deliveryForKey(skippableKey) !== null
+      ? skippableKey
+      : `${TASK_REPORT_KEY_PREFIX}${event.turnId}`;
+  }
+
   #skippableReport(task: AgentThreadRecord, event: AgentTurnCompletedEvent): boolean {
-    return (
-      event.status === "completed" &&
-      runResults(this.#conversation.ensureSnapshot(task.agentId, task.threadId).messages).results.length === 0
-    );
+    if (event.status !== "completed") return false;
+    const { messages } = this.#conversation.ensureSnapshot(task.agentId, task.threadId);
+    const turnEnd = messages.findLastIndex((message) => message.turnId === event.turnId) + 1;
+    return turnEnd > 0 && runResults(messages.slice(0, turnEnd)).results.length === 0;
   }
 
   #decideDirectReport(task: AgentThreadRecord, event: AgentTurnCompletedEvent): boolean {

@@ -248,6 +248,23 @@ try {
     return { attached, files, note, afterRestart };
   });
 
+  await step("A message waits in a task that attached files: the agent still cannot skip the report", async () => {
+    const started = await startTask(agent.id, mainThread, "Waiting message");
+    await runCauseEffect(mailbox.markStarting(started.briefId));
+    await runCauseEffect(mailbox.markRunning(started.briefId, "waiting-turn"));
+    const attached = await attachInTask(agent.id, started.threadId, "waiting-turn", [2], "waiting");
+    conversation.ensureSnapshot(agent.id, started.threadId).messages.push({
+      id: "waiting-user-message",
+      author: "user",
+      text: "Also check the second list.",
+      createdAt: new Date(Date.now() + 1000).toISOString(),
+      status: "completed",
+    });
+    await finishTask(agent.id, started, "waiting-turn");
+    noteFor(started.taskId, "waiting-turn");
+    return { attached };
+  });
+
   await step("A task attaches a file that cannot be read: the report has no note", async () => {
     const started = await startTask(agent.id, mainThread, "One missing file");
     await runCauseEffect(mailbox.markStarting(started.briefId));
