@@ -45,6 +45,7 @@ interface Case {
   redirects: string[];
   storedClient: boolean;
   signedIn: boolean;
+  previousSignInKept: boolean;
   failures: string[];
 }
 
@@ -304,6 +305,7 @@ async function runCase(
     tokenForbidden = false,
     storedTokens = false,
     refusedToken = false,
+    code = "e2e-grant",
     secretForPublic = false,
     methodRequired = false,
   }: {
@@ -320,6 +322,7 @@ async function runCase(
     tokenForbidden?: boolean;
     storedTokens?: boolean;
     refusedToken?: boolean;
+    code?: string;
     secretForPublic?: boolean;
     methodRequired?: boolean;
   } = {},
@@ -379,7 +382,7 @@ async function runCase(
       server.redirects.push(`page ${new URL(page).searchParams.get("redirect_uri")}`);
       const state = new URL(page).searchParams.get("state");
       assert.ok(state, "the page has a state");
-      setTimeout(() => oauth.receiveAuthorizationCode(state, "e2e-grant"), 50);
+      setTimeout(() => oauth.receiveAuthorizationCode(state, code), 50);
     },
     redirectUrl: "http://127.0.0.1:28417/mcp-auth",
     signInTimeoutMs: 10_000,
@@ -421,6 +424,7 @@ async function runCase(
       redirects: [...server.redirects],
       storedClient: records.get(server.url)?.client !== undefined,
       signedIn: oauth.signedIn(server.url),
+      previousSignInKept: records.get(server.url)?.tokens?.access_token === "refused-account",
       failures: [],
     };
   } finally {
@@ -690,6 +694,28 @@ async function main(): Promise<void> {
     check(failedExchange, failedExchange.attempts[0]?.error === notAccepted, "the exchange error was lost");
     check(failedExchange, failedExchange.signedIn, "the failed exchange removed the previous sign-in");
     report.cases.push(failedExchange);
+
+    const expiredCode = await runCase("saved-account-exchange-invalid-grant", ["none"], 1, {
+      refusedToken: true,
+      code: "expired-grant",
+    });
+    check(expiredCode, expiredCode.pagesOpened === 1, "the failed exchange opened another page");
+    check(expiredCode, expiredCode.attempts[0]?.error !== null, "the exchange error was lost");
+    check(expiredCode, expiredCode.previousSignInKept, "the refused code removed the previous sign-in");
+    report.cases.push(expiredCode);
+
+    const refusedClient = await runCase("saved-account-exchange-invalid-client", ["client_secret_basic"], 1, {
+      refusedToken: true,
+    });
+    check(refusedClient, refusedClient.pagesOpened === 1, "the failed exchange opened another page");
+    check(
+      refusedClient,
+      refusedClient.attempts[0]?.error === refused,
+      `the sign-in reported: ${refusedClient.attempts[0]?.error}`,
+    );
+    check(refusedClient, refusedClient.previousSignInKept, "the refused client removed the previous sign-in");
+    check(refusedClient, refusedClient.storedClient, "the client of the previous sign-in was removed");
+    report.cases.push(refusedClient);
 
     const dropbox = await runCase("registration-forbidden-except-callback", ["none"], 1, {
       registrationForbidden: "dropbox",
