@@ -25,6 +25,7 @@ import {
   type ChannelTask,
   type ChannelTaskWait,
   CONTEXT_RESET_ITEM_TYPE,
+  CONVERSATION_PLAN_ITEM_TYPE,
   type ConversationMessage,
   type ConversationSnapshot,
   type CreateChannelMemoryInput,
@@ -87,6 +88,7 @@ import {
 import { ChannelMemoryStore } from "./channel-memory-store";
 import { CHANNEL_REPLY_ID_PREFIX, channelReplyExpectedResult, checkChannelReply, isReplyTask } from "./channel-replies";
 import { type ChannelAssignment, type ChannelContext, ChannelStore } from "./channel-store";
+import { normalizeCompletionStatus } from "./conversation-snapshots";
 import type { CommittedChannelAttachments, DeliveryContext, MailboxStore } from "./mailbox-store";
 import { type MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { OpenBotDatabase } from "./openbot-database";
@@ -228,6 +230,7 @@ export class ChannelService {
   readonly #providerTurns = new Set<string>();
   readonly #steeringAssignments = new Set<string>();
   readonly #lateTurns = new Map<string, string>();
+  #closedMessagesLeftOpen = false;
   readonly #deletedChannels = new Set<string>();
   readonly #tryTasks = new Set<string>();
   readonly #assignmentTerminalWaiters = new Map<string, Set<() => void>>();
@@ -2500,8 +2503,10 @@ export class ChannelService {
           .map((task): ChannelTask => ({ ...task, error: sourceText("error.backend.channelTaskStopped") }));
         if (stopped.length) yield* channelSync(() => this.store.update(this.store.get(channelId), { tasks: stopped }));
       }
+      if (!this.#closedMessagesLeftOpen) yield* channelSync(() => this.#closeMessagesLeftOpen(channelId));
       this.publish(channelId);
     }
+    this.#closedMessagesLeftOpen = true;
     yield* this.wake();
   }).bind(this);
 
@@ -2778,6 +2783,9 @@ export class ChannelService {
         this.#dispatchEvent(this.wake());
         return false;
       }
+      this.#closeOpenMessages(channelId, this.store.openMessagesOfTurn(channelId, event.turnId), () =>
+        normalizeCompletionStatus(event.status),
+      );
       this.#dispatchEvent(this.complete(channelId, event.turnId, event.status));
       this.#summarizeAhead(channelId);
       return true;
@@ -2883,6 +2891,32 @@ export class ChannelService {
       own.flatMap((assignment) => (assignment.turnId === null ? [] : [assignment.turnId])),
     );
     if (turnId) this.capture(this.store.database.readTurnConversation(context.id, context.threadId, turnId), turnId);
+  }
+
+  #closeOpenMessages(
+    channelId: string,
+    open: readonly ChannelMessage[],
+    outcome: (entry: ChannelMessage) => ConversationMessage["status"],
+  ): void {
+    if (!open.length) return;
+    const messages = open.map((entry) => closedMessage(entry, outcome(entry)));
+    const written = this.store.update(this.store.get(channelId), { messages });
+    this.hooks.changed(channelId, written.revision, true);
+  }
+
+  #closeMessagesLeftOpen(channelId: string): void {
+    const assignments = new Map(
+      this.store.assignments(channelId).flatMap((item) => (item.turnId === null ? [] : [[item.turnId, item] as const])),
+    );
+    const assignmentOf = ({ message }: ChannelMessage) =>
+      message.turnId === undefined ? undefined : assignments.get(message.turnId);
+    const left = this.store.openMessages(channelId).filter((entry) => {
+      const assignment = assignmentOf(entry);
+      return !assignment || !activeAssignment(assignment);
+    });
+    this.#closeOpenMessages(channelId, left, (entry) =>
+      assignmentOf(entry)?.state === "completed" ? "completed" : "interrupted",
+    );
   }
 
   private capture(snapshot: ConversationSnapshot, turnId?: string): boolean {
@@ -3027,11 +3061,13 @@ export class ChannelService {
       )
         message = { ...message, replyToMessageId: task.requestMessageId };
       if (entryId !== message.id) message = { ...message, id: entryId };
+      const revisionId = `${entryId}-revision-${assignment.taskRevision}`;
       const messageId =
-        original?.superseded && task?.revision === assignment.taskRevision
-          ? `${entryId}-revision-${task.revision}`
+        original?.superseded && (task?.revision === assignment.taskRevision || existing(revisionId))
+          ? revisionId
           : entryId;
-      if (messageId !== entryId && JSON.stringify(original?.message) === JSON.stringify(message)) continue;
+      const previous = existing(messageId);
+      if (messageId !== entryId && !previous && JSON.stringify(original?.message) === JSON.stringify(message)) continue;
       const value: ChannelMessage = {
         id: messageId,
         channelId,
@@ -3042,7 +3078,13 @@ export class ChannelService {
           task?.revision !== assignment.taskRevision || (messageId === entryId && original?.superseded === true),
         message,
       };
-      const previous = existing(value.id);
+      if (!previous && messageId !== entryId && message.turnId !== undefined)
+        messages.push(
+          ...this.store
+            .openMessagesOfTurn(channelId, message.turnId)
+            .filter(({ id }) => id === entryId || id.startsWith(`${entryId}-revision-`))
+            .map((entry) => closedMessage(entry, "completed")),
+        );
       if (
         !previous ||
         JSON.stringify(previous.message) !== JSON.stringify(value.message) ||
@@ -4550,6 +4592,12 @@ function channelCandidate(message: ConversationMessage): boolean {
     mcpSignInEvent(message) !== null ||
     settingLinkEvent(message) !== null
   );
+}
+
+function closedMessage(entry: ChannelMessage, outcome: ConversationMessage["status"]): ChannelMessage {
+  const planStatus = entry.superseded ? "completed" : outcome;
+  const status = entry.message.itemType === CONVERSATION_PLAN_ITEM_TYPE ? planStatus : "interrupted";
+  return { ...entry, message: { ...entry.message, status } };
 }
 
 function activeAssignment(assignment: ChannelAssignment): boolean {

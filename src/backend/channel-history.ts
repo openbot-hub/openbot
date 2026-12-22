@@ -4,6 +4,8 @@ import {
   type ChannelMessage,
   type ChannelPage,
   type ChannelTask,
+  CONVERSATION_PLAN_ITEM_TYPE,
+  type ConversationMessage,
   type ConversationMessageSender,
   channelBrowserAgent,
   channelRoutingConversationEvent,
@@ -127,14 +129,20 @@ function newest(messages: ChannelMessage[], limit: number): { kept: ChannelMessa
   return { kept: messages.slice(start), omitted: messages.slice(0, start) };
 }
 
+function isCompletedAnswer({ status, itemType, text }: ConversationMessage): boolean {
+  return (
+    status === "completed" &&
+    itemType !== "commentary" &&
+    itemType !== CONVERSATION_PLAN_ITEM_TYPE &&
+    text.trim() !== ""
+  );
+}
+
 function answeredTurn({ id, message }: ChannelMessage): string | null {
   return message.turnId &&
     (id.startsWith("channel-result-") ||
       id.startsWith(CHANNEL_REPLY_ID_PREFIX) ||
-      (message.author === "assistant" &&
-        message.itemType !== "commentary" &&
-        message.status === "completed" &&
-        message.text.trim()))
+      (message.author === "assistant" && isCompletedAnswer(message)))
     ? message.turnId
     : null;
 }
@@ -345,8 +353,7 @@ export function isTaskAnswer(message: ChannelMessage, taskId: string): boolean {
     message.author.kind === "agent" &&
     message.taskId === taskId &&
     message.message.text.trim() !== "" &&
-    (message.id.startsWith("channel-result-") ||
-      (message.message.status === "completed" && message.message.itemType !== "commentary"))
+    (message.id.startsWith("channel-result-") || isCompletedAnswer(message.message))
   );
 }
 

@@ -566,6 +566,14 @@ export class ChannelStore {
     });
   }
 
+  openMessages(channelId: string): ChannelMessage[] {
+    return this.#messagesWhere("json_extract(message_json, '$.message.status') = 'streaming'", [channelId]);
+  }
+
+  openMessagesOfTurn(channelId: string, turnId: string): ChannelMessage[] {
+    return this.messagesOfTurns(channelId, 0, [turnId]).filter(({ message }) => message.status === "streaming");
+  }
+
   #messagesWhere(condition: string, parameters: readonly (string | number)[]): ChannelMessage[] {
     return databaseRows(
       cachedStatement(
