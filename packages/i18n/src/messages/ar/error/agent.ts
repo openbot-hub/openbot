@@ -138,6 +138,7 @@ export const messages = {
   "error.agent.profileNotStarted": "تعذّر على المزوّد بدء إنشاء الملف التعريفي.",
   "error.agent.deletionBusy": "حذف الوكيل قيد التنفيذ بالفعل.",
   "error.agent.stopBeforeDelete": "أوقف الوكيل وألغِ رسائله في قائمة الانتظار قبل حذفه.",
+  "error.agent.setupGuideProtected": "يمكنك إخفاء وكيل OpenBot أو نقله. لا يمكنك حذفه.",
   "error.agent.deleteIncomplete": "تعذّرت إزالة بيانات الوكيل بالكامل. أعد محاولة حذف الوكيل.",
   "error.agent.deleteFolderInUse":
     "لا يزال عمل وكيل آخر يستخدم مجلد هذا الوكيل. احذف هذا الوكيل مرة أخرى عند انتهاء ذلك العمل، أو بعد إعادة تشغيل OpenBot.",

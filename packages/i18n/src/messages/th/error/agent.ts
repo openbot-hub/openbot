@@ -130,6 +130,7 @@ export const messages = {
   "error.agent.profileNotStarted": "ผู้ให้บริการเริ่มสร้างโปรไฟล์ไม่สำเร็จ",
   "error.agent.deletionBusy": "กำลังลบเอเจนต์อยู่แล้ว",
   "error.agent.stopBeforeDelete": "หยุดเอเจนต์และยกเลิกข้อความในคิวก่อนลบเอเจนต์",
+  "error.agent.setupGuideProtected": "คุณสามารถซ่อนหรือย้ายเอเจนต์ OpenBot ได้ แต่ไม่สามารถลบได้",
   "error.agent.deleteIncomplete": "นำข้อมูลเอเจนต์ออกได้ไม่ครบ ลองลบเอเจนต์อีกครั้ง",
   "error.agent.deleteFolderInUse":
     "งานของเอเจนต์อื่นยังใช้โฟลเดอร์ของเอเจนต์นี้อยู่ ลบเอเจนต์นี้อีกครั้งเมื่องานนั้นเสร็จ หรือหลังจากเริ่ม OpenBot ใหม่",

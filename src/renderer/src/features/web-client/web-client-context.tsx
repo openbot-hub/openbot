@@ -2809,7 +2809,8 @@ export function createWebWorkspace(
       if (state.status !== "online") throw new Error(currentText().t("webClient.error.deleteOffline"));
       if (state.host && !canAdministerServer(state.host.role))
         throw new Error(currentText().t("error.team.membersCannotDeleteAgents"));
-      if (!state.agents.some((agent) => agent.id === agentId)) return;
+      const agent = state.agents.find((entry) => entry.id === agentId);
+      if (!agent || agent.setupGuide) return;
       const current = generation;
       const wasSelected = selectedId === agentId;
       try {

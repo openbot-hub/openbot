@@ -1272,6 +1272,69 @@ user's own message. A local create always marks the message; a remote host does
 it when the client sends `agent-welcome-v1` (see [Team API](team-api.md)). Agents that other agents
 create keep a visible first message.
 
+Desktop setup uses a separate welcome for the main agent. `first-run-agents.ts` asks the
+agent to show the greeting without starting a task. Setup can save the user's name
+and first tasks as preferences in the agent instructions. These preferences do not authorize actions.
+
+Only OpenBot says hello after desktop setup. `first-run-agents.ts` creates each agent that the user
+selected with `quietStart: true`. The host then creates the agent and its thread, but does not send
+`initialMessage`: no turn runs, no notification or unread badge appears, and no plan usage or credits
+are used. The empty chat greets with the agent's name and job and asks "What should I start with?" with
+three first tasks for its role (`specialistTasks`, `AgentFirstTasks.tsx`). The renderer draws this from
+the avatar seed of the agent (`specialistRole`), so it also works on a joined server and after a
+restart, and it shows only to a user who can chat with the agent. A click sends the task as the user's
+first message. The sidebar row of an agent without messages shows its description. Agents that the
+user creates later still say hello. The host keeps the `operationId` of a quiet create in memory for
+24 hours, so a retry after a host restart makes a new agent. When setup starts the create
+again, it first looks in the list for the agent that the failed create made.
+
+Desktop setup creates one OpenBot agent with `setupGuide: true` and an empty title. The host
+keeps this flag in the agent profile when the user changes its name, picture, title or folder.
+Edits cannot set the flag. Copies do not inherit it. Setup on a joined server creates an agent
+without the flag, because a server has only the setup agent of its owner.
+
+`AgentRemoval` checks the flag before it cancels work or removes data. The same check applies
+to desktop requests, the `delete_agent` tool and joined clients. The Team API returns HTTP 409
+for an administrator's attempt to delete the agent. Protocol 10 clients with
+`agent-setup-guide-v1` receive the flag in agent lists, updates and roster events. They omit
+Delete agent in the menu and settings. Hide, Restore, Move to and Unpin stay available.
+
+`first-run-storage.ts` keeps the setup progress and the first prompt in the local storage of the
+main window, with the account ID and the server ID. After a restart or a skip, setup asks for the AI
+plan again if needed and then continues at the same question. The end of setup deletes the progress.
+An answer to the first prompt, or Skip, deletes the prompt. Damaged data and data of another account
+are ignored.
+
+`FirstChatPrompt` uses these setup answers to show up to four first choices. One click sends the
+selected task. When a user chose a weekly task in setup, the prompt can open the routine editor with a
+weekly draft. The default time is Monday at 09:00 in the user's local time zone. Only Save creates a
+routine. Setup does not ask for access to the Mac, for tools or for notifications. The agent asks for
+access when a task needs it, and the chat asks about notifications after the first task.
+
+## Suggestions from local history
+
+Desktop setup explains the local check before the user chooses a plan. When a supported provider
+connects, `FirstRunChat` starts the check in the background. The user can answer all setup
+questions during the check. Back keeps the results and selections for the same provider.
+Changing providers clears the selections and makes the old result invalid.
+
+Only the main window can call `app.analyzeSetupHistory`. It accepts a provider ID.
+`src/main/setup-history.ts` finds the local Claude Code, Codex or Gemini files. It samples
+bounded parts of the history index and recent sessions, skips symbolic links and extracts user
+requests. The check stops after 1.5 seconds, when the current file operation ends. `setup-history-patterns.ts` ranks tasks by frequency
+and recency across up to 100 distinct prompts. The preload decoder accepts only counts, known
+roles and known tool names. Prompt text stays in the main process. The check uses no model.
+
+`first-run-specialists.ts` prepares three profiles. The last question, after phone setup,
+shows all three with no boxes selected. The selected tasks fill gaps in the history and supplies
+all three suggestions if the check is still running. Once the choices are visible, a late result
+cannot replace them. Skip keeps the previous answers and adds no suggested agents.
+
+On completion, `first-run-agents.ts` uses the existing agent and instruction operations on the
+selected server. It reuses IDs on retry and preserves edited instructions. The first chat links
+to each selected agent. The history check stays on the desktop because its input files belong
+to that computer.
+
 ## Exact agent colours
 
 An agent can have an exact colour, `avatarColor` (`#rrggbb`, lower case). The store also keeps the

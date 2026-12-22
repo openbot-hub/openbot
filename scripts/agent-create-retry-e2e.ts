@@ -12,7 +12,8 @@ import {
   TEAM_PROTOCOL_VERSION_HEADER,
 } from "@openbot/contracts/team-protocol";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@openbot/contracts/team-protocol/agent-create-operation-v1";
-import { teamCapabilitiesForProtocol } from "@openbot/contracts/team-protocol/current";
+import { AGENT_QUIET_START_CAPABILITY } from "@openbot/contracts/team-protocol/agent-quiet-start-v1";
+import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
 import { teamHttpCodec } from "@openbot/contracts/team-protocol/http-codecs";
 import { TEAM_PROTOCOL_V8 } from "@openbot/contracts/team-protocol/v8";
 import { TEAM_PROTOCOL_V9 } from "@openbot/contracts/team-protocol/v9";
@@ -20,6 +21,11 @@ import {
   decodeTeamProtocolV9WebRtcHttpRequest,
   encodeTeamProtocolV9WebRtcHttpRequest,
 } from "@openbot/contracts/team-protocol/v9-webrtc-adapter";
+import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
+import {
+  decodeTeamProtocolV10WebRtcHttpRequest,
+  encodeTeamProtocolV10WebRtcHttpRequest,
+} from "@openbot/contracts/team-protocol/v10-webrtc-adapter";
 import { sourceText } from "@openbot/i18n/source";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { plugin } from "bun";
@@ -81,7 +87,7 @@ const answer = (message) => {
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
     case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
+    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
     case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
     case "thread/turns/list":
@@ -176,6 +182,7 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   unverified: [
     "A real provider. A fake Codex app-server answers each turn.",
     "A lost answer on a real network. The checks send the retry themselves, as a client does after a failed request.",
+    "A retry of a quiet create after a host restart. The host keeps that operation id in memory only.",
     "A host crash after the agent is saved and before its initial message is stored: a retry then makes a second agent.",
   ],
   steps: [],
@@ -341,13 +348,16 @@ async function waitFor<T>(read: () => T | null | undefined | false | Promise<T |
 async function call(
   method: string,
   path: string,
-  input: { token?: string; body?: unknown } = {},
+  input: { token?: string; body?: unknown; protocol?: typeof TEAM_PROTOCOL_V9 | typeof TEAM_PROTOCOL_V10 } = {},
 ): Promise<{ status: number; body: unknown }> {
+  const protocol = input.protocol ?? TEAM_PROTOCOL_V9;
   const headers: Record<string, string> = {
     Accept: "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V9),
+    [TEAM_PROTOCOL_VERSION_HEADER]: String(protocol),
     [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-    [TEAM_CAPABILITIES_HEADER]: teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9).join(","),
+    ...(protocol === TEAM_PROTOCOL_V10
+      ? teamCapabilityHeaders(protocol, teamCapabilitiesForProtocol(protocol))
+      : { [TEAM_CAPABILITIES_HEADER]: teamCapabilitiesForProtocol(protocol).join(",") }),
   };
   if (input.body !== undefined) headers["Content-Type"] = "application/json";
   if (input.token) headers.Authorization = `Bearer ${input.token}`;
@@ -398,7 +408,9 @@ async function settled(agentId: string) {
   return waitFor(async () => {
     const conversation = await runCauseEffect(agents.readConversation(agentId));
     const answered = conversation.messages.some((message) => message.author === "assistant");
-    return answered && conversation.activeTurnId === null && agents.listQueue(agentId).deliveries.length === 0
+    return answered &&
+      conversation.activeTurnId === null &&
+      agents.listQueue(agentId).deliveries.every((delivery) => delivery.status === "completed")
       ? conversation
       : null;
   });
@@ -561,6 +573,98 @@ try {
     );
     assert.notEqual(results[0]?.id, results[1]?.id);
     return { agents: results.length };
+  });
+
+  await step("the protocol 10 codecs keep quietStart, protocol 9 drops it and a bad value is refused", async () => {
+    const body = {
+      name: "codec",
+      description: "",
+      avatarSeed: "codec",
+      avatarHue: null,
+      initialMessage: "codec",
+      quietStart: true,
+    };
+    const path = TEAM_API_ROUTES.agents.all;
+    const http = JSON.parse(teamHttpCodec(TEAM_PROTOCOL_V10).encodeRequest("POST", path, body, {}));
+    const frame = encodeTeamProtocolV10WebRtcHttpRequest("POST", path, body);
+    for (const value of [
+      http,
+      teamHttpCodec(TEAM_PROTOCOL_V10).decodeRequest("POST", path, http, {}),
+      frame,
+      decodeTeamProtocolV10WebRtcHttpRequest("POST", path, frame),
+    ])
+      assert.ok(isRecord(value) && value.quietStart === true, "A protocol 10 codec dropped quietStart.");
+    const v9 = JSON.parse(teamHttpCodec(TEAM_PROTOCOL_V9).encodeRequest("POST", path, body, {}));
+    assert.equal(v9.quietStart, undefined, "The protocol 9 codec carried quietStart.");
+    const token = await login(OWNER);
+    const refused = await call("POST", path, {
+      token,
+      protocol: TEAM_PROTOCOL_V10,
+      body: { ...body, quietStart: "yes" },
+    });
+    assert.equal(refused.status, 400);
+    return { kept: 4, protocol9: "dropped", invalid: refused.status };
+  });
+
+  await step("a quiet create starts no turn, leaves nothing unread and gives one agent on a retry", async () => {
+    const support = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    assert.ok(isRecord(support.body) && Array.isArray(support.body.capabilities));
+    assert.ok(support.body.capabilities.includes(AGENT_QUIET_START_CAPABILITY), "The host does not advertise it.");
+    const token = await login(OWNER);
+    const { agents, events } = current();
+    const before = agentIds().length;
+    const eventsBefore = events.length;
+    const request = {
+      token,
+      protocol: TEAM_PROTOCOL_V10,
+      body: {
+        name: "Quiet",
+        description: "Checks orders.",
+        avatarSeed: "quiet",
+        avatarHue: null,
+        initialMessage: "Say hello. quiet-marker",
+        operationId: crypto.randomUUID(),
+        quietStart: true,
+      },
+    } as const;
+    const parallel = await Promise.all([
+      call("POST", TEAM_API_ROUTES.agents.all, request),
+      call("POST", TEAM_API_ROUTES.agents.all, request),
+    ]);
+    const answers = [...parallel, await call("POST", TEAM_API_ROUTES.agents.all, request)];
+    const ids = new Set(answers.map((answer) => (isRecord(answer.body) ? answer.body.id : null)));
+    assert.deepEqual(
+      answers.map((answer) => answer.status),
+      [201, 201, 201],
+    );
+    assert.equal(ids.size, 1, "A retry made a second quiet agent.");
+    assert.equal(agentIds().length - before, 1);
+    const [id] = ids;
+    assert.ok(typeof id === "string");
+    const quiet = await runCauseEffect(agents.readConversation(id));
+    assert.equal(quiet.messages.length, 0, "The quiet agent has a message.");
+    assert.equal(quiet.activeTurnId, null);
+    assert.equal(agents.listQueue(id).deliveries.length, 0, "The quiet agent has queued work.");
+    assert.ok(
+      events.slice(eventsBefore).some((event) => event.type === "agents-changed"),
+      "The host did not announce the quiet agent.",
+    );
+    const reads = await call("GET", TEAM_API_ROUTES.agents.conversationReads, { token, protocol: TEAM_PROTOCOL_V10 });
+    const read = isRecord(reads.body) ? reads.body[id] : undefined;
+    assert.ok(!isRecord(read) || !read.unreadCount, "The quiet agent has unread messages.");
+    const loud = await create(token, "after-quiet");
+    assert.ok(loud.id);
+    await settled(loud.id);
+    assert.equal(turns().filter((turn) => turn.text.includes("quiet-marker")).length, 0, "The quiet agent ran a turn.");
+    const sent = await call("POST", TEAM_API_ROUTES.agent.messages(id), {
+      token,
+      protocol: TEAM_PROTOCOL_V10,
+      body: { text: "first-real-message", attachmentDraftIds: [], clientMessageId: crypto.randomUUID() },
+    });
+    assert.ok(sent.status < 300, `The first message returned ${sent.status}.`);
+    const first = await sentFor(id, "first-real-message");
+    assert.deepEqual(first, { messages: 1, turns: 1 });
+    return { newAgents: 1, messages: 0, unread: 0, turns: 0, firstMessage: first };
   });
 
   await step(

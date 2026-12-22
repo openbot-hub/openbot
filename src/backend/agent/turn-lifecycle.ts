@@ -190,6 +190,7 @@ import type { SessionStart } from "./thread-lifecycle";
 import { type ToolOutcome, TurnTraces, traceMessage } from "./turn-traces";
 import { collectCodexChildUsage, collectProviderUsage } from "./usage-collection";
 import { type RunAccount, USAGE_LIMIT_METHOD, type UsageLimitGate } from "./usage-limit-gate";
+import { isWelcomeAnswer } from "./welcome-answer";
 import { codexSandboxMode } from "./workspace-sandbox";
 
 const logger = createOpenBotLogger("turn-lifecycle");
@@ -1249,6 +1250,20 @@ export class TurnLifecycle {
       return "no";
     if (!this.#mayContinue(agentId, taskId, turnId, deliveries)) return "no";
     return waitsForUser(answer) ? "only" : "allowed";
+  }
+
+  #onlyWelcomed(
+    snapshot: ConversationSnapshot,
+    turnId: string,
+    deliveries: readonly DeliveryContext[],
+    trace: ConversationTurnTrace | null,
+  ): boolean {
+    return (
+      deliveries.length > 0 &&
+      deliveries.every(({ delivery }) => this.#mailbox.isWelcomeDelivery(delivery.id)) &&
+      !trace?.steps.some((step) => step.kind === "tool") &&
+      !snapshot.messages.some((message) => message.turnId === turnId && isWelcomeAnswer(message))
+    );
   }
 
   #userRequestOfReplies(agentId: string, deliveries: readonly DeliveryContext[]): DeliveryContext | null {
@@ -4234,6 +4249,7 @@ export class TurnLifecycle {
         !silentTaskReport &&
         !channelTurn &&
         !routineRun &&
+        !this.#onlyWelcomed(snapshot, turnId, deliveries, trace) &&
         (!taskTurn || laneTaskId !== null) &&
         !this.#mailbox.awaitsTeammate(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.awaitsChannelResult(agentId, laneTaskId, requestTurns) &&

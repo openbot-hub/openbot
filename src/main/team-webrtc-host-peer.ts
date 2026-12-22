@@ -35,6 +35,7 @@ import {
 } from "@openbot/contracts/team-protocol/conditional-read-v1";
 import {
   AGENT_ERROR_LINK_CAPABILITY,
+  AGENT_SETUP_GUIDE_CAPABILITY,
   AGENT_TURN_RETRY_CAPABILITY,
   BROWSER_SIGN_IN_CAPABILITY,
   BROWSER_VAULT_SKIP_CAPABILITY,
@@ -1227,6 +1228,7 @@ export class TeamWebRtcHostPeer {
             usageReadFailed: peerCapabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
             usageReadFailedReason: peerCapabilities.has(TEAM_USAGE_READ_FAILED_REASON_CAPABILITY),
             agentPendingRuntime: peerCapabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
+            agentSetupGuide: peerCapabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
             queueHold: peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
             queueHoldSignIn: peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
             queueWelcome: peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),
@@ -1324,6 +1326,7 @@ export class TeamWebRtcHostPeer {
                 usageReadFailed: this.#peerCapabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
                 usageReadFailedReason: this.#peerCapabilities.has(TEAM_USAGE_READ_FAILED_REASON_CAPABILITY),
                 agentPendingRuntime: this.#peerCapabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
+                agentSetupGuide: this.#peerCapabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
                 queueHold: this.#peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
                 queueHoldSignIn: this.#peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
                 queueWelcome: this.#peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),

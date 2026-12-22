@@ -165,6 +165,7 @@ import {
 } from "./prompts";
 import { compactRuntimeApproval, compactRuntimeQuestion } from "./runtime-snapshot";
 import { isDynamicToolCall } from "./thread-items";
+import { welcomeAnswerMessageId } from "./welcome-answer";
 
 const logger = createOpenBotLogger("attention-registry");
 
@@ -4024,7 +4025,7 @@ export class AttentionRegistry {
     const inTurn = snapshot.messages.filter((message) => message.turnId === pending.turnId);
     const welcomeTurn = inTurn.some((message) => message.itemType === AGENT_WELCOME_ITEM_TYPE);
     const firstQuestion = inTurn.find((message) => message.questionPrompt)?.id === pending.messageId;
-    const id = `welcome-answer:${pending.turnId}:${String(pending.id)}`;
+    const id = welcomeAnswerMessageId(pending.turnId, pending.id);
     if (!welcomeTurn || !firstQuestion || inTurn.some((message) => message.id === id)) return;
     snapshot.messages.push({
       id,

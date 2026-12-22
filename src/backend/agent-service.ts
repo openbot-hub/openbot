@@ -814,6 +814,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #pendingUserSends = new Map<string, Deferred.Deferred<QueuedMessageReceipt, AgentLifecycleFailed>>();
   readonly #pendingTaskStarts = new Map<string, Deferred.Deferred<AgentTask, AgentLifecycleFailed>>();
   readonly #pendingAgentCreates = new Map<string, Deferred.Deferred<AgentSummary, AgentLifecycleFailed>>();
+  readonly #quietAgentCreates = new Map<string, { agentId: string; createdAt: number }>();
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
   readonly #browser: AgentBrowserHost;
@@ -2771,6 +2772,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hooks: {
         emit: (event) => this.#emit(event),
         listAgents: () => this.listAgents(),
+        cancelPlan: (agentId) => this.#planContinuation.cancel(agentId),
         deleteTasks: (agentId) =>
           Effect.gen({ self: this }, function* () {
             this.#attention.expireDetached(agentId, null);
@@ -4611,12 +4613,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#createAgent(input, configure, profileOperationId, request ?? sender, welcome, agentSetup, key);
     if (!input.operationId) return yield* create();
     const key = agentCreateKey(sender, input.operationId);
-    this.#mailbox.forgetIdempotencyKeys("agent-create:", new Date(Date.now() - USER_SEND_RETRY_WINDOW_MS));
+    const oldestRetry = Date.now() - USER_SEND_RETRY_WINDOW_MS;
+    this.#mailbox.forgetIdempotencyKeys("agent-create:", new Date(oldestRetry));
+    for (const [quietKey, quiet] of this.#quietAgentCreates)
+      if (quiet.createdAt < oldestRetry) this.#quietAgentCreates.delete(quietKey);
     const pending = this.#pendingAgentCreates.get(key);
     if (pending) return yield* Deferred.await(pending);
-    const createdId = this.#mailbox.receiptForKey(key)?.deliveries[0]?.recipientAgentId;
+    const createdId =
+      this.#quietAgentCreates.get(key)?.agentId ?? this.#mailbox.receiptForKey(key)?.deliveries[0]?.recipientAgentId;
     const created = createdId ? this.#store.get(createdId) : undefined;
     if (created) return created;
+    this.#quietAgentCreates.delete(key);
     this.#mailbox.forgetIdempotencyKey(key);
     const start = Deferred.makeUnsafe<AgentSummary, AgentLifecycleFailed>();
     this.#pendingAgentCreates.set(key, start);
@@ -4658,6 +4665,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           .pipe(
             Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "create agent", cause: failure.cause })),
           );
+        if (input.quietStart) {
+          if (idempotencyKey) this.#quietAgentCreates.set(idempotencyKey, { agentId: agent.id, createdAt: Date.now() });
+          this.#emit({ type: "agents-changed", agents: this.listAgents() });
+          return this.#store.get(agent.id) ?? agent;
+        }
         yield* this.#sendUserMessage(
           { agentId: agent.id, text: initialMessage, attachmentDraftIds: [] },
           sender,
@@ -4678,7 +4690,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ? provider
         : null;
     const failure = newAgentRefusal(result.failure.cause, signedOut) ?? result.failure.cause;
-    const rollback = yield* Effect.result(this.#removal.deleteData(agent));
+    const rollback = yield* Effect.result(this.#removal.deleteData(agent, "rollback-creation"));
     this.#emit({ type: "agents-changed", agents: this.listAgents() });
     return yield* new AgentLifecycleFailed({
       operation: "create agent",
@@ -4857,7 +4869,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
     if (Result.isSuccess(result)) return result.success;
     yield* this.#removal
-      .deleteData(agent)
+      .deleteData(agent, "rollback-creation")
       .pipe(
         Effect.mapError(
           (failure) => new AgentLifecycleFailed({ operation: "rollback agent profile", cause: failure.cause }),
@@ -6821,8 +6833,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   deleteAgent(agentId: string): Effect.Effect<void, AgentLifecycleFailed> {
-    return Effect.sync(() => this.#planContinuation.cancel(agentId)).pipe(
-      Effect.andThen(this.#removal.delete(agentId)),
+    return this.#removal.delete(agentId).pipe(
       Effect.tap(() => Effect.sync(() => this.followUps.reconcile())),
       Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteAgent", cause: failure.cause })),
       Effect.andThen(this.#removeAgentMemoryApps(agentId)),

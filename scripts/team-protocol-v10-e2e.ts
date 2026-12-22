@@ -28,6 +28,7 @@ import {
   teamProtocolV2AuthenticationTranscript,
 } from "@openbot/contracts/team-protocol";
 import {
+  AGENT_SETUP_GUIDE_CAPABILITY,
   CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY,
   expandTeamCapabilitiesV10,
   TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES,
@@ -743,6 +744,67 @@ try {
     assert.deepEqual(left.supportedReasoningEfforts, [...LEGACY_AGENT_REASONING_EFFORTS]);
     return { full: full.defaultReasoningEffort, absent: left.defaultReasoningEffort };
   });
+
+  await step(
+    "Only clients that support the setup agent receive its flag. The host refuses all attempts to delete it",
+    async () => {
+      const guide = await runCauseEffect(
+        agentStore.createAgent({
+          name: "OpenBot",
+          setupGuide: true,
+          description: "First chat",
+          avatarSeed: "openbot:face:243",
+          avatarHue: null,
+        }),
+      );
+      const owner = await http(
+        port,
+        { protocol: TEAM_PROTOCOL_V1, method: "POST", path: "/v1/auth/login", body: OWNER },
+        v1Headers,
+      );
+      assert.equal(owner.status, 200);
+      const token = text(record(owner.body, "owner login").sessionToken, "owner session");
+      const full = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
+      assert.ok(full.includes(AGENT_SETUP_GUIDE_CAPABILITY));
+      assert.ok(!teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9).includes(AGENT_SETUP_GUIDE_CAPABILITY));
+      const guideFrom = (agents: unknown) => {
+        assert.ok(Array.isArray(agents));
+        return record(
+          agents.find((entry) => isRecord(entry) && entry.id === guide.id),
+          "setup agent",
+        );
+      };
+      const path = TEAM_API_ROUTES.agents.all;
+      for (const enabled of [true, false]) {
+        const capabilities = enabled ? full : full.filter((item) => item !== AGENT_SETUP_GUIDE_CAPABILITY);
+        const headers = teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilities);
+        const expected = enabled ? true : undefined;
+        const list = await http(port, { protocol: TEAM_PROTOCOL_V10, path, token }, headers);
+        assert.equal(list.status, 200);
+        assert.equal(guideFrom(list.body).setupGuide, expected);
+        const webList = await web.call(path, teamCapabilityLists(TEAM_PROTOCOL_V10, capabilities));
+        assert.ok("result" in webList);
+        const body = record(webList.result, "web roster").body;
+        assert.equal(guideFrom(decodeTeamProtocolV10WebRtcHttpResponse("GET", path, 200, body)).setupGuide, expected);
+        const encoded = encodeTeamProtocolV8BaseCurrentEvent(
+          { type: "agents-changed", agents: [guide] },
+          { agentSetupGuide: enabled },
+        );
+        assert.ok(encoded);
+        const event = decodeTeamProtocolV8BaseCurrentEvent(JSON.parse(encoded));
+        assert.ok(event.kind === "known" && event.event.type === "agents-changed");
+        assert.equal(guideFrom(event.event.agents).setupGuide, expected);
+        const refused = await http(
+          port,
+          { protocol: TEAM_PROTOCOL_V10, path: TEAM_API_ROUTES.agent.one(guide.id), method: "DELETE", token },
+          headers,
+        );
+        assert.equal(refused.status, 409);
+        assert.deepEqual(agentStore.get(guide.id), guide);
+      }
+      return { capability: AGENT_SETUP_GUIDE_CAPABILITY, deleteStatus: 409 };
+    },
+  );
 
   await step("WebRTC protocol 10: a malformed list fails closed with protocol_error", async () => {
     const frame = await web.call("/v1/compatibility", {

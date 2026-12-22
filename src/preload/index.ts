@@ -289,6 +289,7 @@ import {
   decodeRemoteSessionReusePreference,
   decodeSentMessageStats,
   decodeServerClaim,
+  decodeSetupHistory,
   decodeSpeechAudio,
   decodeSpeechModelStatus,
   decodeSpeechSettings,
@@ -925,6 +926,7 @@ const openbotApi: OpenBotDesktopApi = {
   ...bridgeGroup(IPC_ENDPOINTS.app, {
     getAppInfo: decodeAppInfo,
     getSetupState: decodeAppSetupState,
+    analyzeSetupHistory: decodeSetupHistory,
     saveSetup: decodeAppSetupState,
     setupState: decodeAppSetupState,
     getAnalyticsPreference: decodeAnalyticsPreference,
