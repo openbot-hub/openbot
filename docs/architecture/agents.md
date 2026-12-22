@@ -1752,6 +1752,12 @@ The check also answers two yes/no questions apart from its verdict: whether the 
 approve or choose a plan that the agent made (`asksApproval`), and whether the user already approved it
 (`alreadyApproved`). When only the first is true, OpenBot waits for the user, also on a "continue"
 verdict. A rule in the verdict text alone did not hold on the small check models (#19945).
+When the user attached a file, the check also copies the verb that asks for work (`workVerb`) and says if the
+answer is only feedback on the file (`onlyFeedback`). With no verb and only feedback, the user just showed the
+file, so OpenBot ends the request with no notice. A half-done summary or translation is not feedback, so it
+continues. When the agent measured a target that it did not reach, the check accepts a limit that the agent
+cannot change as the reason, but not a way to improve it that the agent left out.
+`bun scripts/finish-check-bench.ts` measures these cases on Claude and Codex.
 While the chat has an open wait (`await_event`), OpenBot asks the finish check before it continues an open
 plan step or a named next step. The check can answer "waiting", so a status question does not make the agent
 look at the same job again. Work that does not need the event continues on a "continue" verdict. When the

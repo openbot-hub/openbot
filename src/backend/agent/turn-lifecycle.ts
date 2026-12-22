@@ -87,6 +87,7 @@ import { type OpenBotStop, openBotStopNote, type StopNote } from "./developer-in
 import type { FailureContext, FailureSignal } from "./failure-signal";
 import {
   completedFormLine,
+  describesSharedFile,
   FINISH_CHECK_ABORT_POLL,
   FINISH_CHECK_CONTEXT_MESSAGES,
   FINISH_CHECK_DEADLINE_MS,
@@ -1494,6 +1495,13 @@ export class TurnLifecycle {
         }
         if (result.verdict === "continue" && result.onlyMoreSources === true) {
           logger.info("A finish check asked only for more sources after a wide search, so the request ends.", {
+            agentId,
+            turnId,
+          });
+          return CHECK_ENDS;
+        }
+        if (result.verdict === "continue" && describesSharedFile(result)) {
+          logger.info("A finish check asked for work on a file that the user only shared, so the request ends.", {
             agentId,
             turnId,
           });

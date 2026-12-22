@@ -34,6 +34,8 @@ export const FinishCheckResult = Schema.Struct({
   missing: Schema.optional(Schema.NullOr(Schema.String)),
   otherSubject: Schema.optional(Schema.NullOr(Schema.Boolean)),
   onlyMoreSources: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  workVerb: Schema.optional(Schema.NullOr(Schema.String)),
+  onlyFeedback: Schema.optional(Schema.NullOr(Schema.Boolean)),
   asksApproval: Schema.optional(Schema.NullOr(Schema.Boolean)),
   alreadyApproved: Schema.optional(Schema.NullOr(Schema.Boolean)),
 });
@@ -477,6 +479,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           "A search is different, because it can always find one more source. When the request asks for a wide or complete search and gives no number, the search is done when the agent names at least three sources that it checked and the last ones gave nothing new. Do not ask for more sources then, but a source that the request names must still be checked.",
         ]
       : []),
+    'A number that the request sets as a target, such as a load time, is a special case. When the agent already improved and measured that number, and the answer says that the rest comes from a limit that the agent cannot change, such as a closed library or the limit of an outside service, choose "done" and do not suggest other ways. A missed target with no such limit, or with a way to improve it that the answer names, is "continue". A step that failed is not such a limit.',
     'If the agent cannot start a requested timer or alarm and asks whether to schedule a chat reminder instead, choose "user". The substitution needs consent.',
     ...(routineChanged
       ? [
@@ -526,11 +529,17 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     "",
-    `JSON shape: {"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate || input.awaitsEvent ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},"asksApproval":true|false,"alreadyApproved":true|false}`,
+    `JSON shape: {${attached.length > 0 ? '"workVerb":"...","onlyFeedback":true|false,' : ""}"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate || input.awaitsEvent ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},"asksApproval":true|false,"alreadyApproved":true|false}`,
     'For "continue", set "otherSubject" to true when the missing work is on an earlier topic of the chat than the newest chat messages, the request does not name that earlier topic, and the agent did the request on the topic of the newest chat messages. Else set it to false.',
     ...(input.searched
       ? [
           'For "continue", set "onlyMoreSources" to true only when the only missing work is to look at more sources, sites, or places for more results, the agent already checked at least three sources, and the last ones gave nothing new. Set it to false when the agent checked only one or two sources, when the last source still gave new results, or when the request names a source that the agent did not check or a number that is not reached.',
+        ]
+      : []),
+    ...(attached.length > 0
+      ? [
+          '"workVerb": the verb in the text of the request that tells the agent to do work, such as build, make, fix, or change, copied exactly. Use "" when the text has no such verb, for example when it is only a title or a list of parts. A noun or an adjective is not a verb. Do not add a verb that the user did not write.',
+          '"onlyFeedback": true when the answer only gives an opinion, remarks, or ideas about the shared file as it is. Set it to false when the answer gives something made from the file, such as a summary, a translation, a list, facts, or a change, also when it gives only a part of it, or when the answer says that the agent will do work.',
         ]
       : []),
     'Set "asksApproval" and "alreadyApproved" for each verdict, apart from the verdict itself.',
@@ -543,11 +552,16 @@ export function waitsForApproval(result: FinishCheckResult): boolean {
   return result.asksApproval === true && result.alreadyApproved !== true;
 }
 
+export function describesSharedFile(result: FinishCheckResult): boolean {
+  return result.onlyFeedback === true && result.workVerb?.trim() === "";
+}
+
 export function finishCheckGap(result: FinishCheckResult): string | null {
   if (
     result.verdict !== "continue" ||
     result.otherSubject === true ||
     result.onlyMoreSources === true ||
+    describesSharedFile(result) ||
     waitsForApproval(result)
   )
     return null;
