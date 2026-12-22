@@ -39,8 +39,9 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
 CONF
+  install -d -m 0755 /run/sshd
   sshd -t
-  systemctl reload ssh
+  systemctl try-reload-or-restart ssh
   ufw default deny incoming
   ufw default allow outgoing
   ufw allow OpenSSH
