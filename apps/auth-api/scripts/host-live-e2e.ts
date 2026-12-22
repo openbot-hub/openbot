@@ -69,12 +69,15 @@ const SOURCE_HOST_ID = "host-push-source";
 const SOURCE_TOKEN = "host-push-source-machine-token-0123456789";
 const UNSYNCED_HOST_ID = "host-push-unsynced";
 const UNSYNCED_TOKEN = "host-push-unsynced-machine-token-0123456789";
+const ROLLED_BACK_HOST_ID = "host-push-rolled-back";
+const ROLLED_BACK_TOKEN = "host-push-rolled-back-machine-token-0123456789";
 const PUSH_HOSTS = [
   [PUSH_HOST_ID, PUSH_TOKEN],
   [STRICT_LIMIT_HOST_ID, LIMITED_TOKEN],
   [ROTATED_HOST_ID, ROTATED_TOKEN],
   [SOURCE_HOST_ID, SOURCE_TOKEN],
   [UNSYNCED_HOST_ID, UNSYNCED_TOKEN],
+  [ROLLED_BACK_HOST_ID, ROLLED_BACK_TOKEN],
 ] as const;
 const HOST_LIVE_CREDENTIAL_CLOSE_CODE = 4003;
 const STRICT_LIMIT = 2;
@@ -205,6 +208,7 @@ async function prepareProbe(): Promise<() => Promise<Unstable_DevWorker>> {
           { name: "HOST_STATE", class_name: "MeasuredHostState" },
           { name: "HOST_STATE_PUSH", class_name: "PushHostState" },
           { name: "HOST_STATE_SOURCE", class_name: "SourceHostState" },
+          { name: "HOST_STATE_ROLLED_BACK", class_name: "RolledBackHostState" },
           { name: "HOST_STATE_THROWS", class_name: "ThrowingHostState" },
           { name: "ACCOUNT_LIVE", class_name: "MeasuredAccountLive" },
           { name: "APNS_PROVIDER_TOKEN", class_name: "ApnsProviderToken" },
@@ -218,6 +222,7 @@ async function prepareProbe(): Promise<() => Promise<Unstable_DevWorker>> {
             "MeasuredHostState",
             "PushHostState",
             "SourceHostState",
+            "RolledBackHostState",
             "ThrowingHostState",
             "MeasuredAccountLive",
             "ApnsProviderToken",
@@ -588,6 +593,21 @@ async function sourcePushChecks() {
     "the object closes the socket of the old credential with 4003",
     closed.code === HOST_LIVE_CREDENTIAL_CLOSE_CODE,
     closed,
+  );
+
+  const newToken = "host-push-rolled-back-new-token-0123456789";
+  await probe({ op: "sync-source", hostId: ROLLED_BACK_HOST_ID, rolledBack: true });
+  await probe({ op: "rotate", hostId: ROLLED_BACK_HOST_ID, hash: tokenHash(newToken) });
+  const rolledBack = await open(pushHostUrl(ROLLED_BACK_HOST_ID), {
+    ...hostHeaders(newToken),
+    "x-probe-push": "rolled-back",
+  });
+  await rolledBack.next();
+  const accepted = await pushResult(rolledBack, "push-rolled-back", DEVICES.sent);
+  check(
+    "with the host truth off, an old row in the object does not refuse a new credential",
+    isOutcome(accepted, 204, null),
+    accepted,
   );
 }
 

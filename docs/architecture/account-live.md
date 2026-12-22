@@ -619,8 +619,9 @@ Limits and checks in `HostState`:
 
 - At most 6 APNs requests at the same time for each host. At most 64 pushes wait; more get 503.
 - A push writes 0 rows. The object checks the credential hash before each push. While
-  `HOST_TRUTH_SOURCE` is `object` and the object holds the current row of its host, it reads the
-  hash from that row, with no D1 read and no memory of an earlier check. In all other cases it reads
+  `HOST_TRUTH_SOURCE` is `object`, `HOST_TRUTH_MODE` and `TICKET_TRUTH_MODE` are `read`, and the
+  object holds the current row of its host, it reads the hash from that row, with no D1 read and no
+  memory of an earlier check. In all other cases it reads
   from memory for 30 s after a good check, then from the fresh local copy of the host row, then from
   the D1 replica, then from the primary.
 - The rate limit key is `host:<id>`, the same key as HTTP, so both paths share one budget.
