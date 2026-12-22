@@ -260,6 +260,7 @@ export function WorkflowTriggerScreen() {
               <RoutineTriggerPicker
                 value={schedule.kind}
                 webhook={false}
+                interval={schedule.kind === "interval"}
                 disabled={!editable}
                 onSelect={(choice) => {
                   if (choice !== "webhook") changeSchedule(switchDraftKind(schedule, choice, new Date()));

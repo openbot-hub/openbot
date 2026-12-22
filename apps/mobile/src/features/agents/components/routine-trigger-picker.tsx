@@ -50,12 +50,14 @@ export function RoutineTriggerPicker({
   value,
   webhook,
   once = false,
+  interval = false,
   disabled,
   onSelect,
 }: {
   value: RoutineTriggerChoice;
   webhook: boolean;
   once?: boolean;
+  interval?: boolean;
   disabled: boolean;
   onSelect: (choice: RoutineTriggerChoice) => void;
 }) {
@@ -104,6 +106,7 @@ export function RoutineTriggerPicker({
           <Divider />
           <GroupLabel>{t("mobile.agent.record.schedule")}</GroupLabel>
           {(once ? ROUTINE_DRAFT_KIND_VALUES : ROUTINE_SAVED_DRAFT_KIND_VALUES).map(option)}
+          {interval ? option("interval") : null}
           {webhook ? (
             <>
               <Divider />

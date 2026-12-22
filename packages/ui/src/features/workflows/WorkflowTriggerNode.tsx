@@ -1,6 +1,7 @@
 import type { WorkflowWebhookSecret } from "@openbot/contracts/ipc";
 import {
   type RoutineScheduleDraft,
+  routineDraftProblemCode,
   routineScheduleFromDraft,
   routineScheduleToDraft,
 } from "@openbot/team-client/routine-schedule-draft";
@@ -55,13 +56,14 @@ export function TriggerNode(props: {
   const schedule = () => {
     const saved = board.schedule(props.id) ?? newTriggerSchedule();
     const draft = edited();
+    if (draft && routineDraftProblemCode(draft)) return draft;
     return draft && stableJson(routineScheduleFromDraft(draft)) === stableJson(saved)
       ? draft
       : routineScheduleToDraft(saved);
   };
   const changeSchedule = (draft: RoutineScheduleDraft) => {
     setEdited(draft);
-    board.setSchedule(props.id, routineScheduleFromDraft(draft));
+    if (!routineDraftProblemCode(draft)) board.setSchedule(props.id, routineScheduleFromDraft(draft));
   };
   const [secret, setSecret] = createSignal<WorkflowWebhookSecret | null>(null);
   const [creating, setCreating] = createSignal(false);
