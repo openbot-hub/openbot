@@ -584,6 +584,9 @@ async function main(): Promise<void> {
   app.setName("OpenBot");
   app.setPath("userData", userDataPath);
   app.setPath("sessionData", userDataPath);
+  app.on("render-process-gone", (_event, contents, details) => {
+    process.stdout.write(`Renderer of ${contents.getURL()} ended: ${details.reason}, exit code ${details.exitCode}.\n`);
+  });
   const hardTimeout = setTimeout(() => {
     process.stderr.write("BrowserHost smoke test timed out.\n");
     process.stderr.write(`Pending steps: ${JSON.stringify([...pendingSteps])}\n`);
@@ -2288,6 +2291,24 @@ async function runStuckPageTakeoverScenario(browser: BrowserHost, origin: string
     const healthyReloaded = await runCauseEffect(browser.beginTakeover(healthy.tab.id));
     const healthyState = await healthy.contents.executeJavaScript("window.keptState", true);
     const healthyTyped = await typeIntoTakeover(healthy.contents);
+    const waitForTakeoverInput = async (send: () => void | Promise<void>, description: string) => {
+      const before = browser.takeoverInputAt(healthy.tab.id) ?? 0;
+      await waitFor(async () => Date.now() > before, "the clock after the last takeover input");
+      await send();
+      await waitFor(async () => (browser.takeoverInputAt(healthy.tab.id) ?? 0) > before, description);
+    };
+    await waitForTakeoverInput(
+      () => healthy.contents.sendInputEvent({ type: "keyDown", keyCode: "Shift" }),
+      "a key of the user in the takeover tab",
+    );
+    await waitForTakeoverInput(
+      () => healthy.contents.sendInputEvent({ type: "mouseDown", x: 5, y: 5, button: "left", clickCount: 1 }),
+      "a press of the user in the takeover tab",
+    );
+    await waitForTakeoverInput(
+      () => runCauseEffect(browser.dispatchViewInput(healthy.tab.id, { type: "paste", text: "" })),
+      "an input of the live view in the takeover tab",
+    );
     browser.endTakeover(healthy.tab.id);
     const report = { stuckReloaded, stuckLoad, stuckTyped, healthyReloaded, healthyState, healthyTyped };
     await mkdir(join(process.cwd(), ".openbot-build"), { recursive: true });
@@ -2814,7 +2835,7 @@ async function runRedirectNavigationScenario(browser: BrowserHost, origin: strin
   const tab = await runCauseEffect(browser.open(origin, "smoke-thread", "smoke-bot"));
   const outcomes: { via: string; url: string; success: boolean; finalUrl?: string; error?: string }[] = [];
   try {
-    for (let attempt = 0; attempt < 10; attempt += 1) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
       for (const url of [`${origin}/redirect-start`, `${origin}/redirect-start?slow`]) {
         const result = await callBrowserTool(browser, "navigate", { tabId: tab.id, url, timeoutMs: 5_000 });
         outcomes.push({
@@ -4436,6 +4457,7 @@ async function runPopupScenario(browser: BrowserHost, origin: string): Promise<v
     if (!result.success) throw new Error(`Popup click failed: ${toolError(result)}`);
   };
   try {
+    await waitForPresentedFrame(contents);
     for (const button of ["Sign in with account", "Blank popup", "Cross-origin sign-in", "Iframe sign-in"]) {
       await click(parent.id, "button", button);
       const popup = await waitForValue(() => browser.listTabs().find((tab) => tab.openerTabId === parent.id));

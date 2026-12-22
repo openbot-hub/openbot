@@ -109,6 +109,7 @@ function initialFocus(
 
 export function NearWalletDialog(props: {
   title: string;
+  logo?: JSX.Element | undefined;
   busy?: boolean | undefined;
   focusSearch?: boolean | undefined;
   focusCheckbox?: boolean | undefined;
@@ -144,7 +145,7 @@ export function NearWalletDialog(props: {
               }}
             >
               <header class="vault-dialog-header">
-                <NearIntentsLogo />
+                {props.logo ?? <NearIntentsLogo />}
                 <Dialog.Title as="h2" class="vault-dialog-title">
                   {props.title}
                 </Dialog.Title>
