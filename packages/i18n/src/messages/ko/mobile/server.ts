@@ -373,7 +373,7 @@ export const messages = {
   "mobile.server.settings.leave": "서버 나가기",
   "mobile.server.settings.removeTitle": "{name}을(를) 삭제할까요?",
   "mobile.server.settings.removeBody":
-    "모든 멤버의 계정 서비스에서 이 서버가 삭제돼요. 해당 컴퓨터의 파일과 채팅은 그대로 유지돼요. 다시 사용하려면 그 컴퓨터에서 서버를 등록하세요.",
+    "내 모든 기기와 모든 멤버에게서 이 서버가 계정에서 삭제돼요. 해당 컴퓨터의 파일과 채팅은 그대로 유지돼요. 다시 사용하려면 그 컴퓨터의 OpenBot 앱에서 서버 설정 > 멤버로 이동해 이 서버 게시를 켜세요. 그 컴퓨터에 OpenBot 창이 없으면 그곳에서 openbot mobile-connect를 실행하세요. 다른 멤버는 새 초대가 필요해요.",
   "mobile.server.settings.remove": "서버 삭제",
   "mobile.server.settings.hide": "서버 숨기기",
   "mobile.server.settings.show": "서버 표시",

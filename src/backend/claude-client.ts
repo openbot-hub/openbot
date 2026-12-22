@@ -86,6 +86,7 @@ import {
   stopSubagents,
   subagentFor,
 } from "./agent/subagent-updates";
+import { toolActivity, toolProgressText } from "./agent/thread-items";
 import { claudeBridgedToolName, DIRECT_BROWSER_TOOL_DEFINITIONS, visibleToolDefinitions } from "./agent/tool-catalog";
 import { TurnContext } from "./agent/turn-context";
 import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
@@ -208,6 +209,7 @@ import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } 
 
 const execFileAsync = promisify(execFile);
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+const CLAUDE_MEDIUM_EFFORT_MODELS: ReadonlySet<string> = new Set(["claude-opus-5-6", "claude-sonnet-5-6"]);
 const CLAUDE_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
 type ClaudeEffort = (typeof CLAUDE_EFFORTS)[number];
 const CLAUDE_NATIVE_SCHEDULING = [
@@ -428,6 +430,7 @@ interface ActiveTurn {
   thinkingBoundary: boolean;
   continuesCutReply: boolean;
   modelStep: "idle" | "working" | "reply";
+  writesFileChange: boolean;
   heldSteers: SDKUserMessage[];
   stopHookBlocked: boolean;
   thinking: string;
@@ -1758,8 +1761,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ];
         const supportedReasoningEfforts =
           discoveredReasoningEfforts.length > 0 ? discoveredReasoningEfforts : ["medium" as const];
-        const defaultReasoningEffort = supportedReasoningEfforts.includes("high")
-          ? "high"
+        const preferredEffort = CLAUDE_MEDIUM_EFFORT_MODELS.has(claudeModelKey(id)) ? "medium" : "high";
+        const defaultReasoningEffort = supportedReasoningEfforts.includes(preferredEffort)
+          ? preferredEffort
           : (supportedReasoningEfforts[0] ?? "medium");
         effortCapabilities.set(
           id,
@@ -3002,6 +3006,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       thinkingBoundary: false,
       continuesCutReply: false,
       modelStep: "idle",
+      writesFileChange: false,
       heldSteers: [],
       stopHookBlocked: false,
       thinking: "",
@@ -3318,6 +3323,27 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
+  #showFileChangeBeingWritten(runtime: ThreadRuntime, name: string | null): void {
+    const turn = runtime.activeTurn;
+    if (!turn || !name) return;
+    const item = { type: "toolCall", name };
+    const activity = toolActivity(item, false);
+    const detail = toolProgressText(item, false);
+    if (activity !== "editing" || !detail) return;
+    turn.writesFileChange = true;
+    this.emit("notification", {
+      method: "openbot/turn-progress",
+      params: { threadId: runtime.id, turnId: turn.id, detail, activity, running: true },
+    });
+  }
+
+  #endUnfinishedFileChange(runtime: ThreadRuntime): void {
+    const turn = runtime.activeTurn;
+    if (!turn?.writesFileChange) return;
+    turn.writesFileChange = false;
+    this.#emitTurnProgress(runtime, turn, sourceText("status.messaging.working"));
+  }
+
   #fail(error: Error): void {
     if (!this.#running) return;
     this.#running = false;
@@ -3523,8 +3549,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const { delta, content_block: block } = event;
       if (event.type === "message_start") {
         this.#closeBlockedReply(runtime);
+        this.#endUnfinishedFileChange(runtime);
         runtime.streamMessage = { id: getString(event.message, "id"), thinkingBlocks: new Map<number, string>() };
-        this.#emitNoToolPreparing(runtime);
         this.#startModelStep(runtime, "working");
       } else if (event.type === "message_delta") {
         const request = runtime.streamMessage.id
@@ -3555,7 +3581,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           case "mcp_tool_use":
             this.#flushNarration(runtime);
             this.#startModelStep(runtime, "working", false);
-            this.#emitToolPreparing(runtime, block);
+            this.#showFileChangeBeingWritten(runtime, getString(block, "name"));
             break;
         }
       } else if (event.type === "content_block_delta" && isRecord(delta)) {
@@ -3639,6 +3665,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const toolCalls = messageToolCalls(message.message);
       if (toolCalls.length > 0) {
         turn.ranTools = true;
+        turn.writesFileChange = false;
         this.#flushNarration(runtime);
       }
       for (const toolCall of toolCalls) {
@@ -3779,8 +3806,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       turn.toolCalls.clear();
       for (const hostToolCall of turn.hostToolCalls) hostToolCall.abort();
       turn.hostToolCalls.clear();
-      this.#emitNoToolPreparing(runtime);
       this.#flushNarration(runtime);
+      this.#endUnfinishedFileChange(runtime);
       queryLogger.info("Claude stopped a model step to take a steered message.", { threadId: runtime.id });
       return;
     }
@@ -3920,26 +3947,6 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...(categories ? { categories } : {}),
         },
       },
-    });
-  }
-
-  #emitToolPreparing(runtime: ThreadRuntime, block: DynamicRecord): void {
-    const turn = runtime.activeTurn;
-    const id = getString(block, "id");
-    const name = getString(block, "name");
-    if (!turn || block.type !== "tool_use" || !id || !name) return;
-    this.emit("notification", {
-      method: "openbot/tool-preparing",
-      params: { threadId: runtime.id, turnId: turn.id, item: { id, type: "toolCall", name } },
-    });
-  }
-
-  #emitNoToolPreparing(runtime: ThreadRuntime): void {
-    const turn = runtime.activeTurn;
-    if (!turn) return;
-    this.emit("notification", {
-      method: "openbot/tool-preparing",
-      params: { threadId: runtime.id, turnId: turn.id },
     });
   }
 

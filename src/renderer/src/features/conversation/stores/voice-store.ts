@@ -25,7 +25,14 @@ import { EMPTY_DRAFT } from "../composer-draft";
 import { composerDraftKey } from "../conversation-keys";
 import { type ConversationRuntime, conversationRuntime } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget, VoiceLiveTranscript } from "../conversation-types";
-import { type VoiceStopNotice, voiceCaptureError, voiceTranscriptionError } from "../voice-status";
+import {
+  microphoneName,
+  noSpeechText,
+  silentMicrophoneText,
+  type VoiceStopNotice,
+  voiceCaptureError,
+  voiceTranscriptionError,
+} from "../voice-status";
 import { conversationOwnerId } from "./composer-store";
 
 const LIVE_TRANSCRIPT_INTERVAL_MS = 1_000;
@@ -104,6 +111,7 @@ export interface VoiceStoreDeps {
   setComposerError: (error: string | null, targetOverride?: ConversationTarget) => void;
   setComposerFocusRequest: (update: (current: number) => number) => void;
   clearConversationError: (target: ConversationTarget) => void;
+  replaceConversationError: (target: ConversationTarget, shown: string | null, next: string | null) => void;
   setConversationError: (target: ConversationTarget, message: string) => void;
   viewIsMounted: () => boolean;
   setVoiceStopNotice?: (target: ConversationTarget, notice: VoiceStopNotice | null) => void;
@@ -232,10 +240,10 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
           stopNotice = "microphone";
           deps.setVoicePhase("transcribing");
         }
-        void finishVoiceRecording(recorder.mimeType);
+        void finishVoiceRecording(recorder);
       });
       recorder.start(cloud ? STREAM_INTERVAL_MS : LIVE_TRANSCRIPT_INTERVAL_MS);
-      startVoiceMeter(stream);
+      startVoiceMeter(stream, target, threadKey);
       startVoiceElapsedTimer();
       deps.setVoicePhase("recording");
       resources.voiceRecordingTimer = setTimeout(stopVoiceRecordingAtLimit, VOICE_AUDIO_LIMITS.maximumSeconds * 1_000);
@@ -391,12 +399,17 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     deps.setVoicePhase("idle");
   }
 
-  function startVoiceMeter(stream: MediaStream): void {
+  function startVoiceMeter(stream: MediaStream, target: ConversationTarget, threadKey: string | undefined): void {
     resources.voiceMeterStop?.();
-    const stop = startLevelMeter(stream, deps.setVoiceLevels);
+    const notice = silentMicrophoneText(microphoneName(stream));
+    const showNotice = () =>
+      threadKey === undefined ? deps.replaceConversationError(target, null, notice) : deps.thread?.reportError(notice);
+    const clearNotice = () => deps.replaceConversationError(target, notice, null);
+    const stop = startLevelMeter(stream, deps.setVoiceLevels, (silent) => (silent ? showNotice() : clearNotice()));
     if (!stop) return;
     resources.voiceMeterStop = () => {
       stop();
+      if (!resources.voiceDisposed) clearNotice();
       resources.voiceMeterStop = undefined;
     };
   }
@@ -421,7 +434,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     } catch {}
   }
 
-  async function finishVoiceRecording(mimeType: string): Promise<void> {
+  async function finishVoiceRecording(recorder: Pick<MediaRecorder, "mimeType" | "stream">): Promise<void> {
+    const mimeType = recorder.mimeType;
     const targetAgentId = resources.voiceAgentId;
     const targetServerId = resources.voiceServerId;
     const threadKey = deps.voiceThreadKey();
@@ -477,7 +491,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         const rest = await voice.transcribe({ audio: samplesToWav(samples.subarray(segments.samples)) });
         result = { text: joinTranscriptText(segments.text, rest.text.trim()) };
       }
-      if (!result.text.trim()) throw new Error(currentText().t("composer.voice.noSpeechDetected"));
+      if (!result.text.trim())
+        throw new Error(await noSpeechText(new Blob(chunks, { type: mimeType }), microphoneName(recorder.stream)));
       analytics.track("voice_transcription", {
         result: "succeeded",
         audio_duration_seconds: audioDurationSeconds,
