@@ -3011,7 +3011,7 @@ export function createConversationViewScope(props: ConversationProps) {
   function dismissCurrentChatErrors(): void {
     const target = currentTarget();
     if (!target) return;
-    voice.forgetKeptRecording(target);
+    if (currentChatError() === voice.keptRecordingFor(target)?.message) voice.forgetKeptRecording(target);
     clearChatErrors(target);
   }
 

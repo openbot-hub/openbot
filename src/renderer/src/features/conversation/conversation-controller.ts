@@ -299,14 +299,17 @@ export function createStableConversationState(
     changed: () => setKeptVoiceRecordingsVersion((version) => version + 1),
   };
   createEffect(conversationErrors, (errors) => {
-    let removed = false;
+    const restored: Record<string, string> = {};
     for (const [key, kept] of keptVoiceRecordings.entries) {
-      if (errors[key] === kept.message) continue;
-      keptVoiceRecordings.entries.delete(key);
-      removed = true;
+      if (errors[key] === undefined) restored[key] = kept.message;
     }
-    if (removed) keptVoiceRecordings.changed();
+    if (Object.keys(restored).length > 0) setConversationErrors((current) => ({ ...current, ...restored }));
   });
+  function forgetKeptVoiceRecordings(): void {
+    if (keptVoiceRecordings.entries.size === 0) return;
+    keptVoiceRecordings.entries.clear();
+    keptVoiceRecordings.changed();
+  }
   const resources: ConversationResources = {
     agentActivityLabels: new Map(),
     turnRuntimes: new Map(),
@@ -443,6 +446,7 @@ export function createStableConversationState(
     restoredAttachmentDraftKeys,
     conversationErrors,
     setConversationErrors,
+    forgetKeptVoiceRecordings,
     conversationErrorRuns,
     setConversationErrorRuns,
     composerErrors,
