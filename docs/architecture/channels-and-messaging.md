@@ -698,8 +698,9 @@ the person asks for another member or for help, or when a part clearly needs ano
 - A change to `supersededAt` only does not reset the summary or the contexts. A text edit resets them
   (#3761).
 - The summary uses the lead's provider. `backgroundModel` (`src/backend/agent/background-model.ts`)
-  selects the provider's default model when its price is lower than the lead's model, as a memory
-  review does. When the lead's provider or model is not available, the summary uses the model of
+  selects the provider's light model (Haiku 5.5 for Claude), or its default model when no light model is
+  listed, when that price is lower than the price of the lead's model, as a memory review does. When the
+  lead's provider or model is not available, the summary uses the model of
   another visible member (#3957).
 - An isolated channel (`Channel.isolated`, off by default, in `channel_json`, so no migration) keeps
   what its members learn there (#4332). `OpenBotToolRouter` saves `openbot.remember` of a channel turn
