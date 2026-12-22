@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { type AgentProviderId, agentProviderName, KEY_ONLY_PROVIDERS } from "@openbot/contracts/agent-providers";
 import { isNarrationItemId } from "@openbot/contracts/conversation-narration";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -115,7 +116,7 @@ import {
 } from "./plan-continuation";
 import { PLAN_UPDATED_METHOD, planFromNotification } from "./plan-updates";
 import { PromptSuggestions } from "./prompt-suggestions";
-import { codexAppNeedsAutoReview } from "./prompts";
+import { codexAppNeedsAutoReview, codexToolViewShown, toolViewNote } from "./prompts";
 import {
   GEMINI_INVALID_CREDENTIALS,
   isBalanceDiagnostic,
@@ -526,6 +527,7 @@ interface RunningTurn {
   reports: Map<string, string>;
   continues: readonly string[];
   taskReports: Map<string, string[]>;
+  toolViewNoted: boolean;
 }
 
 export class TurnLifecycle {
@@ -1491,6 +1493,19 @@ export class TurnLifecycle {
     this.#interruptForOpenBot(client, threadId, turnId, "compaction");
   }
 
+  #noteToolView(client: AgentClient, threadId: string, turnId: string, item: unknown): void {
+    const running = this.#runningTurns.get(turnId);
+    if (!running || running.toolViewNoted) return;
+    running.toolViewNoted = true;
+    const steer = {
+      threadId,
+      expectedTurnId: turnId,
+      clientUserMessageId: `tool-view-${randomUUID()}`,
+      input: [{ type: "text", text: toolViewNote(getString(item, "server"), getString(item, "tool")) }],
+    };
+    Effect.runFork(client.request("turn/steer", steer, decodeRecordResponse).pipe(Effect.ignore));
+  }
+
   #interruptForOpenBot(client: AgentClient, threadId: string, turnId: string, stop: OpenBotStop): void {
     this.#openBotStops.set(turnId, stop);
     Effect.runFork(
@@ -2281,6 +2296,7 @@ export class TurnLifecycle {
           continues:
             unprompted && isRecord(params) && Array.isArray(params.continues) ? params.continues.filter(isString) : [],
           taskReports: unprompted ? startedTaskReports(params) : new Map(),
+          toolViewNoted: false,
         });
         this.#traces.begin(turnId, new Date().toISOString(), source.provider);
         const publicThreadId = this.#conversation.publicThreadId(agentId, threadId);
@@ -2338,6 +2354,8 @@ export class TurnLifecycle {
         const turnId = getString(params, "turnId");
         const item = getRecord(params, "item");
         if (!turnId || !item) return;
+        if (notification.method === "item/completed" && source.provider === "codex" && codexToolViewShown(item))
+          this.#noteToolView(source, threadId, turnId, item);
         const workspace = this.#store.get(agentId)?.workspacePath;
         if (notification.method === "item/completed" && item.status === "completed" && workspace) {
           const written = writesFiles(item) ? getArray(params, "filePaths").filter(isString) : [];
