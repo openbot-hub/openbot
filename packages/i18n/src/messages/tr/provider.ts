@@ -230,6 +230,11 @@ export const messages = {
   "provider.cursorKey.descriptionHost":
     "İlkinden sonraki her Cursor hesabı bir API anahtarı kullanır. Cursor panelinde, Integrations bölümünde bir anahtar oluşturun ve buraya yapıştırın. Anahtar ana makineye kaydedilir.",
   "provider.cursorKey.label": "Cursor API anahtarı",
+  "provider.openCodeAccountKey.title": "OpenCode Go hesabı ekle",
+  "provider.openCodeAccountKey.description":
+    "İlkinden sonraki her OpenCode hesabı bir OpenCode Go anahtarı kullanır. OpenCode konsolunda bir anahtar oluşturun ve buraya yapıştırın. Anahtar bu bilgisayara kaydedilir.",
+  "provider.openCodeAccountKey.descriptionHost":
+    "İlkinden sonraki her OpenCode hesabı bir OpenCode Go anahtarı kullanır. OpenCode konsolunda bir anahtar oluşturun ve buraya yapıştırın. Anahtar sunucuya kaydedilir.",
   "provider.inceptionKey.title": "Inception API anahtarı",
   "provider.inceptionKey.description":
     "Mercury modellerini kullanmak için bu bilgisayara bir Inception API anahtarı kaydedin. OpenBot bunları indirdiği Pi CLI'da çalıştırır.",
@@ -319,6 +324,9 @@ export const messages = {
   "provider.settings.disconnectHost": "OpenBot sunucuda {provider} oturumunu kapatır.",
   "provider.settings.geminiKeyReplacesAccount":
     "Google oturumu yerine kayıtlı bir Gemini API anahtarı kullanılıyor. Bir Google planını ve modellerini kullanmak için anahtarı kaldır.",
+  "provider.settings.claudeKeyAlternative":
+    "Ya da bir Anthropic API anahtarı kullanın. Claude planı olmadan çalışır. Anthropic her isteği anahtara faturalandırır.",
+  "provider.settings.claudePlanHint": "Claude girişi için Claude Code içeren bir Claude planı gerekir.",
   "provider.settings.museKeyInUse":
     "Muse oturum açmanızı değil, bu anahtarı kullanır. Oturum açmanızı kullanmak için anahtarı kaldırın.",
   "provider.settings.versionInstalledByUser": "{version} · senin yüklediğin",

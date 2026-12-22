@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { resolve } from "node:path";
 import { createHostGrantKeyPair } from "@openbot/contracts/host-grant";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { decodeSignalServerMessage } from "@openbot/contracts/signal-protocol/decode";
 import {
   GITHUB_DELIVERY_BODY_BYTES_LIMIT,
@@ -59,9 +60,12 @@ import {
   WEBHOOK_SIGNATURE_HEADER,
   WEBHOOK_TIMESTAMP_HEADER,
 } from "@openbot/contracts/signal-protocol/webhook-route";
+import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
   decodeTeamProtocolV2AuthFrame,
+  decodeTeamProtocolV2RpcFrame,
   encodeTeamProtocolV2Frame,
+  TEAM_WEBRTC_CLIENT_PROTOCOL,
   teamProtocolV2AuthenticationTranscript,
 } from "@openbot/contracts/team-protocol";
 import type { WatchCommand } from "@openbot/contracts/watch-protocol";
@@ -955,6 +959,10 @@ async function checkEncryptedTeamConnection(changeBinding: boolean) {
   const payload = randomBytes(1024 * 1024);
   const received = Promise.withResolvers<boolean>();
   const disconnected = Promise.withResolvers<void>();
+  const resumeCheck = Promise.withResolvers<void>();
+  const retained = Promise.withResolvers<boolean>();
+  const relayRoundTripMs = 200;
+  let holdNextCheck = false;
   let route: string | undefined;
   let authenticated = false;
   let ticket = "";
@@ -980,6 +988,7 @@ async function checkEncryptedTeamConnection(changeBinding: boolean) {
         async onDiagnostic({ step, detail }) {
           if (step === "route") route = detail;
           if (step === "authenticated") authenticated = true;
+          if (step === "path-check" && detail === "host answered another request") retained.resolve(true);
         },
         async onTeamEvent() {},
         onHostStreamData(data) {
@@ -1013,6 +1022,31 @@ async function checkEncryptedTeamConnection(changeBinding: boolean) {
       data(channel, data) {
         if (channel !== "rpc") return;
         expect(binding !== undefined && typeof data === "string", "Missing relay binding.");
+        if (authenticated) {
+          const request = decodeTeamProtocolV2RpcFrame(data);
+          expect(
+            request.type === "request" &&
+              isDynamicRecord(request.payload) &&
+              request.payload.path === TEAM_API_ROUTES.compatibility,
+            "Unexpected relay request.",
+          );
+          if (holdNextCheck) {
+            holdNextCheck = false;
+            resumeCheck.resolve();
+            return;
+          }
+          const body = { appVersion: "0.0.0-e2e", protocol: TEAM_WEBRTC_CLIENT_PROTOCOL, capabilities: [] };
+          const response = encodeTeamProtocolV2Frame({
+            version: 2,
+            type: "response",
+            requestId: request.requestId,
+            result: { status: 200, body },
+          });
+          setTimeout(() => {
+            void relay?.send("rpc", response).catch(() => retained.resolve(false));
+          }, relayRoundTripMs);
+          return;
+        }
         const frame = decodeTeamProtocolV2AuthFrame(data);
         if (frame.type === "auth-init") {
           expect(frame.ticket === ticket && frame.clientPublicKey === clientKey, "Wrong client ticket or key.");
@@ -1076,6 +1110,25 @@ async function checkEncryptedTeamConnection(changeBinding: boolean) {
       return;
     }
     expect(result.ok && authenticated, "Phone authentication failed.");
+    const compatibility = () =>
+      phone.execute({
+        type: "request",
+        id: randomUUID(),
+        method: "GET",
+        path: TEAM_API_ROUTES.compatibility,
+        body: null,
+      });
+    expect((await withDeadline(compatibility(), "initial relay check")).status === 200, "Missing host support.");
+    holdNextCheck = true;
+    phone.setActive(false);
+    phone.setActive(true);
+    await withDeadline(resumeCheck.promise, "automatic relay check");
+    expect((await withDeadline(compatibility(), "second relay check")).status === 200, "No reply after resume.");
+    const stayedOnline = await withDeadline(
+      Promise.race([retained.promise, disconnected.promise.then(() => false)]),
+      "relay stays online",
+    );
+    expect(stayedOnline, "A late automatic check closed the relay after a successful return check.");
     await withDeadline(relay.send("desktop", Uint8Array.from(payload).buffer), "encrypted stream send");
     expect(await withDeadline(received.promise, "encrypted stream receive"), "Stream data changed.");
     relay.close();
@@ -1112,7 +1165,7 @@ try {
   await check("A phone without WebRTC verifies both relay keys and receives a large binary stream", async () => {
     await checkEncryptedTeamConnection(false);
     await checkEncryptedTeamConnection(true);
-    return "The phone received 1 MiB, detected relay loss, retried and refused an invalid key and a changed binding.";
+    return "The phone kept the relay after overlapping checks, received 1 MiB, detected loss, retried and refused an invalid key and a changed binding.";
   });
 
   await check("An encrypted Team record cannot be sent back to its sender", async () => {
@@ -1933,6 +1986,98 @@ try {
       peer.socket.close();
     }
     return `older host 401, unsigned form 415, Tally form 415, malformed 401; ${results.join(", ")}`;
+  });
+
+  await check("A webhook with a +json content type reaches the host as JSON", async () => {
+    const event = JSON.stringify({
+      specversion: "1.0",
+      id: "cloud-event-e2e",
+      source: "/monitors/1",
+      type: "alert.triggered",
+      data: { state: "Triggered" },
+    });
+    const post = (contentType: string, headers: Record<string, string>, path = "") =>
+      fetch(`${base}${WEBHOOK_EVENTS_PATH}/${SENDER_ROUTE}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": contentType, ...headers },
+        body: event,
+      });
+    const timestamp = nowSeconds();
+    const deliveryId = "cloud-event-signed";
+    const signed = {
+      "X-OpenBot-Timestamp": timestamp,
+      "X-OpenBot-Delivery-Id": deliveryId,
+      "X-OpenBot-Signature": `sha256=${hmac("cloud-event-secret", `${timestamp}.${deliveryId}.${event}`, "hex")}`,
+    };
+    const bearer = { Authorization: `Bearer ${SENDER_URL_TOKEN}` };
+    const peer = await connect(signalUrl);
+    try {
+      peer.socket.send(
+        JSON.stringify({
+          type: "hello",
+          version: 1,
+          peer: "ingress",
+          token: await remoteTicket({ hostId: SENDER_HOST_ID, membershipId: `${SENDER_HOST_ID}:host` }),
+          webhookRoute: await sign(
+            { hid: SENDER_HOST_ID, routes: [{ id: SENDER_ROUTE, linkedAt: 1_000 }] },
+            WEBHOOK_ROUTE_AUDIENCE,
+          ),
+          webhookFormats: [URL_TOKEN_WEBHOOK_FORMAT],
+        }),
+      );
+      await peer.next((frame) => frame.includes('"type":"ready"'), "+json ingress ready");
+      const refused: number[] = [];
+      for (const contentType of ["text/plain", "text/event+json", "application/+json", "application/jsonx"])
+        refused.push((await post(contentType, bearer)).status);
+      expect(
+        refused.every((status) => status === 415),
+        `other content types: ${refused.join(", ")}`,
+      );
+      const unsigned = await post("application/cloudevents+json", {});
+      expect(unsigned.status === 401, `+json with no signature: ${unsigned.status}`);
+      expect(
+        !peer.frames.some((frame) => frame.includes('"type":"webhook-delivery"')),
+        "The host got a refused request.",
+      );
+      const results: string[] = [];
+      for (const item of [
+        { name: "signed", contentType: "application/cloudevents+json", headers: signed, path: "", status: 202 },
+        {
+          name: "Bearer token",
+          contentType: "Application/CloudEvents+JSON; charset=utf-8",
+          headers: bearer,
+          path: "",
+          status: 200,
+        },
+        {
+          name: "path token",
+          contentType: "application/vnd.api+json",
+          headers: {},
+          path: `/${SENDER_URL_TOKEN}`,
+          status: 200,
+        },
+      ]) {
+        const seen = peer.frames.length;
+        const response = post(item.contentType, item.headers, item.path);
+        const frame = JSON.parse(
+          await peer.next(
+            (value) => value.includes('"type":"webhook-delivery"') && peer.frames.indexOf(value) >= seen,
+            item.name,
+          ),
+        );
+        expect(frame.bodyType === undefined, `${item.name} body type: ${frame.bodyType}`);
+        expect(Buffer.from(frame.bodyBase64, "base64").toString() === event, `${item.name} body changed.`);
+        peer.socket.send(
+          JSON.stringify({ type: "webhook-delivery-result", version: 1, requestId: frame.requestId, status: 202 }),
+        );
+        const answered = await response;
+        expect(answered.status === item.status, `${item.name} status: ${answered.status}`);
+        results.push(`${item.name} ${answered.status}`);
+      }
+      return `other content types 415, unsigned 401, ${results.join(", ")}`;
+    } finally {
+      peer.socket.close();
+    }
   });
 
   await check("A webhook above 64 KiB reaches only a host that takes large webhook bodies", async () => {
