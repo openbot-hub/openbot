@@ -482,6 +482,10 @@ export const messages = {
     "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} הסוכן כבר לא רואה את ההודעה הזאת, ולכן היא לא עוצרת את ההודעות הבאות שלך. שלח את הבקשה שוב במילים אחרות.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} אם {provider} חוסם גם את ההודעות הבאות שלך, התחל צ'אט חדש.",
+  "error.provider.codexChatStopped":
+    "{provider} עצר את הצ'אט הזה כאמצעי זהירות: {reason} ייתכן שניסוח אחר או מודל אחר לא יעזרו. כדי להמשיך עם אותו סוכן, יש להתחיל צ'אט חדש.",
+  "error.provider.codexConversationStopped":
+    "{provider} עצר את השיחה הזאת כאמצעי זהירות: {reason} ייתכן שניסוח אחר או מודל אחר לא יעזרו. כדי להמשיך, יש להשתמש בשרשור צדדי חדש או להתחיל שיחה חדשה בהגדרות הערוץ.",
   "error.provider.claudeSafetyBlocked":
     "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו. הסוכן כבר לא רואה את ההודעה הזאת, ולכן היא לא עוצרת את ההודעות הבאות שלך. שלח את הבקשה שוב במילים אחרות.",
   "error.provider.claudeSafetyBlockedKept":

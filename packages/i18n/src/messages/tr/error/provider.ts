@@ -512,6 +512,10 @@ export const messages = {
     "{provider}, güvenlik kuralları nedeniyle bu mesajı engelledi: {reason} Ajan artık bu mesajı görmüyor, bu yüzden mesaj sonraki mesajlarınızı durdurmaz. İsteğinizi farklı kelimelerle yeniden gönderin.",
   "error.provider.codexSafetyBlockedKept":
     "{provider}, güvenlik kuralları nedeniyle bu mesajı engelledi: {reason} {provider} sonraki mesajlarınızı da engellerse yeni bir sohbet başlatın.",
+  "error.provider.codexChatStopped":
+    "{provider}, önlem olarak bu sohbeti durdurdu: {reason} Farklı sözcükler veya başka bir model işe yaramayabilir. Aynı ajanla devam etmek için yeni bir sohbet başlatın.",
+  "error.provider.codexConversationStopped":
+    "{provider}, önlem olarak bu konuşmayı durdurdu: {reason} Farklı sözcükler veya başka bir model işe yaramayabilir. Devam etmek için yeni bir yan konu kullanın veya kanal ayarlarında yeni bir konuşma başlatın.",
   "error.provider.claudeSafetyBlocked":
     "{provider}, güvenlik kuralları nedeniyle bu mesajı engelledi. Ajan artık bu mesajı görmüyor, bu yüzden mesaj sonraki mesajlarınızı durdurmaz. İsteğinizi farklı kelimelerle yeniden gönderin.",
   "error.provider.claudeSafetyBlockedKept":

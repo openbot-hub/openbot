@@ -527,6 +527,10 @@ export const messages = {
     "{provider} hat diese Nachricht wegen seiner Sicherheitsregeln blockiert: {reason} Der Agent sieht diese Nachricht jetzt nicht mehr, daher hält sie deine nächsten Nachrichten nicht auf. Sende deine Anfrage erneut mit anderen Worten.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} hat diese Nachricht wegen seiner Sicherheitsregeln blockiert: {reason} Wenn {provider} auch deine nächsten Nachrichten blockiert, starte einen neuen Chat.",
+  "error.provider.codexChatStopped":
+    "{provider} hat diesen Chat vorsichtshalber gestoppt: {reason} Andere Worte oder ein anderes Modell helfen möglicherweise nicht. Um mit demselben Agenten weiterzumachen, starte einen neuen Chat.",
+  "error.provider.codexConversationStopped":
+    "{provider} hat diese Unterhaltung vorsichtshalber gestoppt: {reason} Andere Worte oder ein anderes Modell helfen möglicherweise nicht. Um weiterzumachen, nutze einen neuen Nebenthread oder starte in den Kanaleinstellungen eine neue Unterhaltung.",
   "error.provider.claudeSafetyBlocked":
     "{provider} hat diese Nachricht wegen seiner Sicherheitsregeln blockiert. Der Agent sieht diese Nachricht jetzt nicht mehr, daher hält sie deine nächsten Nachrichten nicht auf. Sende deine Anfrage erneut mit anderen Worten.",
   "error.provider.claudeSafetyBlockedKept":

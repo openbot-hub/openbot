@@ -507,6 +507,10 @@ export const messages = {
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 에이전트가 이제 이 메시지를 보지 않으므로 다음 메시지는 막히지 않습니다. 다른 표현으로 요청을 다시 보내세요.",
   "error.provider.codexSafetyBlockedKept":
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} {provider}이(가) 다음 메시지도 차단하면 새 채팅을 시작하세요.",
+  "error.provider.codexChatStopped":
+    "{provider}이(가) 예방 조치로 이 채팅을 중단했어요: {reason} 다른 표현이나 다른 모델을 써도 해결되지 않을 수 있어요. 같은 에이전트와 계속하려면 새 채팅을 시작하세요.",
+  "error.provider.codexConversationStopped":
+    "{provider}이(가) 예방 조치로 이 대화를 중단했어요: {reason} 다른 표현이나 다른 모델을 써도 해결되지 않을 수 있어요. 계속하려면 새 사이드 스레드를 사용하거나 채널 설정에서 새 대화를 시작하세요.",
   "error.provider.claudeSafetyBlocked":
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다. 에이전트가 이제 이 메시지를 보지 않으므로 다음 메시지는 막히지 않습니다. 다른 표현으로 요청을 다시 보내세요.",
   "error.provider.claudeSafetyBlockedKept":

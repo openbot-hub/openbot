@@ -514,6 +514,10 @@ export const messages = {
     "O {provider} bloqueou esta mensagem por causa das regras de segurança dele: {reason} O agente não vê mais esta mensagem, então ela não impede suas próximas mensagens. Envie sua solicitação de novo com outras palavras.",
   "error.provider.codexSafetyBlockedKept":
     "O {provider} bloqueou esta mensagem por causa das regras de segurança dele: {reason} Se o {provider} também bloquear suas próximas mensagens, inicie um novo chat.",
+  "error.provider.codexChatStopped":
+    "O {provider} interrompeu este chat por precaução: {reason} Usar outras palavras ou outro modelo pode não ajudar. Para continuar com o mesmo agente, inicie um novo chat.",
+  "error.provider.codexConversationStopped":
+    "O {provider} interrompeu esta conversa por precaução: {reason} Usar outras palavras ou outro modelo pode não ajudar. Para continuar, use uma nova thread paralela ou inicie uma nova conversa nas configurações do canal.",
   "error.provider.claudeSafetyBlocked":
     "O {provider} bloqueou esta mensagem por causa das regras de segurança dele. O agente não vê mais esta mensagem, então ela não impede suas próximas mensagens. Envie sua solicitação de novo com outras palavras.",
   "error.provider.claudeSafetyBlockedKept":

@@ -504,6 +504,10 @@ export const messages = {
     "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa: {reason} Agent już nie widzi tej wiadomości, więc nie zatrzyma ona twoich kolejnych wiadomości. Wyślij prośbę ponownie innymi słowami.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa: {reason} Jeśli {provider} zablokuje także twoje kolejne wiadomości, rozpocznij nowy czat.",
+  "error.provider.codexChatStopped":
+    "{provider} zatrzymał ten czat z ostrożności: {reason} Inne słowa lub inny model mogą nie pomóc. Aby kontynuować z tym samym agentem, rozpocznij nowy czat.",
+  "error.provider.codexConversationStopped":
+    "{provider} zatrzymał tę rozmowę z ostrożności: {reason} Inne słowa lub inny model mogą nie pomóc. Aby kontynuować, użyj nowego wątku pobocznego lub rozpocznij nową rozmowę w ustawieniach kanału.",
   "error.provider.claudeSafetyBlocked":
     "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa. Agent już nie widzi tej wiadomości, więc nie zatrzyma ona twoich kolejnych wiadomości. Wyślij prośbę ponownie innymi słowami.",
   "error.provider.claudeSafetyBlockedKept":

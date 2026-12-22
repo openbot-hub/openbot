@@ -531,6 +531,10 @@ export const messages = {
     "{provider} a bloqué ce message à cause de ses règles de sécurité : {reason} L'agent ne voit plus ce message, il ne bloque donc pas vos prochains messages. Renvoyez votre demande avec d'autres mots.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} a bloqué ce message à cause de ses règles de sécurité : {reason} Si {provider} bloque aussi vos prochains messages, démarrez une nouvelle discussion.",
+  "error.provider.codexChatStopped":
+    "{provider} a arrêté cette discussion par précaution : {reason} D’autres mots ou un autre modèle n’aideront peut-être pas. Pour continuer avec le même agent, démarrez une nouvelle discussion.",
+  "error.provider.codexConversationStopped":
+    "{provider} a arrêté cette conversation par précaution : {reason} D’autres mots ou un autre modèle n’aideront peut-être pas. Pour continuer, utilisez un nouveau fil secondaire ou démarrez une nouvelle conversation dans les réglages du canal.",
   "error.provider.claudeSafetyBlocked":
     "{provider} a bloqué ce message à cause de ses règles de sécurité. L'agent ne voit plus ce message, il ne bloque donc pas vos prochains messages. Renvoyez votre demande avec d'autres mots.",
   "error.provider.claudeSafetyBlockedKept":

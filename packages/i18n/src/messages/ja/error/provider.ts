@@ -525,6 +525,10 @@ export const messages = {
     "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} エージェントにはこのメッセージが見えなくなったため、次のメッセージは止まりません。別の言葉でもう一度リクエストを送ってください。",
   "error.provider.codexSafetyBlockedKept":
     "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} 次のメッセージも {provider} にブロックされる場合は、新しいチャットを開始してください。",
+  "error.provider.codexChatStopped":
+    "{provider} が念のためこのチャットを停止しました: {reason} 言い換えたり別のモデルを使ったりしても、解決しない場合があります。同じエージェントで続けるには、新しいチャットを開始してください。",
+  "error.provider.codexConversationStopped":
+    "{provider} が念のためこの会話を停止しました: {reason} 言い換えたり別のモデルを使ったりしても、解決しない場合があります。続けるには、新しいサイドスレッドを使うか、チャンネル設定で新しい会話を開始してください。",
   "error.provider.claudeSafetyBlocked":
     "{provider} が安全ルールによりこのメッセージをブロックしました。エージェントにはこのメッセージが見えなくなったため、次のメッセージは止まりません。別の言葉でもう一度リクエストを送ってください。",
   "error.provider.claudeSafetyBlockedKept":

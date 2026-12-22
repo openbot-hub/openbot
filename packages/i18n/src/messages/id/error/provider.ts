@@ -513,6 +513,10 @@ export const messages = {
     "{provider} memblokir pesan ini karena aturan keamanannya: {reason} Agen kini tidak melihat pesan ini sehingga pesan berikutnya tidak terhambat. Kirim ulang permintaan dengan kata-kata lain.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} memblokir pesan ini karena aturan keamanannya: {reason} Jika {provider} juga memblokir pesan berikutnya, mulai obrolan baru.",
+  "error.provider.codexChatStopped":
+    "{provider} menghentikan obrolan ini sebagai tindakan pencegahan: {reason} Kata-kata lain atau model lain mungkin tidak membantu. Untuk melanjutkan dengan agen yang sama, mulai obrolan baru.",
+  "error.provider.codexConversationStopped":
+    "{provider} menghentikan percakapan ini sebagai tindakan pencegahan: {reason} Kata-kata lain atau model lain mungkin tidak membantu. Untuk melanjutkan, gunakan utas samping baru, atau mulai percakapan baru di pengaturan saluran.",
   "error.provider.claudeSafetyBlocked":
     "{provider} memblokir pesan ini karena aturan keamanannya. Agen kini tidak melihat pesan ini sehingga pesan berikutnya tidak terhambat. Kirim ulang permintaan dengan kata-kata lain.",
   "error.provider.claudeSafetyBlockedKept":
