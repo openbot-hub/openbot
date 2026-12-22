@@ -4,10 +4,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { siteLimitForPlan } from "@openbot/contracts/billing";
 import {
   HOSTED_SITE_HOST_ID_HEADER,
   HOSTED_SITE_HOST_TOKEN_HEADER,
   HOSTED_SITE_RELEASE_ON_FAILURE_HEADER,
+  HOSTED_SITE_SHARED_FREE_LIMIT,
+  HOSTED_SITE_UNLINKED_LIMIT,
 } from "@openbot/contracts/hosted-sites";
 import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
 import { sourceText, sourceTranslateFor } from "@openbot/i18n/source";
@@ -23,6 +26,9 @@ import { developmentChildEnvironment } from "./development-environment";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPORT = join(ROOT, ".openbot-build", "hosted-site-limits-e2e.json");
 const DAY = 86_400_000;
+const FREE = HOSTED_SITE_SHARED_FREE_LIMIT;
+const STARTER = siteLimitForPlan("starter");
+const FREE_POOL_FULL = `share ${FREE} active sites`;
 const SCENARIOS = [
   "free-pool",
   "license-pool",
@@ -398,13 +404,14 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
   async "free-pool"(account) {
     const first = account.addServer("first");
     const second = account.addServer("second");
-    expectPublished("free-pool", "the first server gets the 1 free site", await account.publish(first));
-    expectRefused("free-pool", "the second server shares it", await account.publish(second), "share 1 active site");
-    await expectList("free-pool", "the first server shows its site", account, first, {
-      limit: 1,
-      used: 1,
+    await account.publishMany(first, FREE);
+    record("free-pool", "the first server gets the free sites", true, `${FREE} published`);
+    expectRefused("free-pool", "the second server shares it", await account.publish(second), FREE_POOL_FULL);
+    await expectList("free-pool", "the first server shows its sites", account, first, {
+      limit: FREE,
+      used: FREE,
       reason: "shared",
-      sites: 1,
+      sites: FREE,
     });
     await expectList("free-pool", "the second server shows no free slot", account, second, {
       limit: 0,
@@ -412,7 +419,14 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       reason: "shared",
       sites: 0,
     });
-    expectPublished("free-pool", "the unlinked bucket stays separate", await account.publish(null));
+    await account.publishMany(null, HOSTED_SITE_UNLINKED_LIMIT);
+    record("free-pool", "the unlinked bucket stays separate", true, `${HOSTED_SITE_UNLINKED_LIMIT} published`);
+    expectRefused(
+      "free-pool",
+      "the unlinked bucket stops at its limit",
+      await account.publish(null),
+      `limit of ${HOSTED_SITE_UNLINKED_LIMIT} active sites`,
+    );
   },
 
   async "license-pool"(account) {
@@ -438,15 +452,20 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       sites: 3,
     });
     account.setLicense(3, "past_due", Date.now() - DAY);
-    expectRefused("license-pool", "a lapsed license gives the free pool", await account.publish(first), "share 1");
+    expectRefused("license-pool", "a lapsed license gives the free pool", await account.publish(first), FREE_POOL_FULL);
     await expectList("license-pool", "a lapsed license deletes no site", account, first, {
-      limit: 1,
+      limit: FREE,
       used: 4,
       reason: "shared",
       sites: 4,
     });
     account.setLicense(3, "canceled", Date.now() + 30 * DAY);
-    expectRefused("license-pool", "an ended license gives the free pool", await account.publish(second), "share 1");
+    expectRefused(
+      "license-pool",
+      "an ended license gives the free pool",
+      await account.publish(second),
+      FREE_POOL_FULL,
+    );
   },
 
   async "server-plan"(account) {
@@ -456,14 +475,19 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     account.setPlan(paid, "starter");
     await account.publishMany(pool, 3);
     expectRefused("server-plan", "the pool of 1 user holds 3 sites", await account.publish(pool), "share 3");
-    await account.publishMany(paid, 3);
-    record("server-plan", "the Starter server has its own 3 sites", true, "3 published with a full pool");
-    expectRefused("server-plan", "the Starter server stops at 3", await account.publish(paid), "3 active sites");
+    await account.publishMany(paid, STARTER);
+    record("server-plan", "the Starter server has its own sites", true, `${STARTER} published with a full pool`);
+    expectRefused(
+      "server-plan",
+      "the Starter server stops at its limit",
+      await account.publish(paid),
+      `${STARTER} active sites`,
+    );
     await expectList("server-plan", "the Starter list shows its plan", account, paid, {
-      limit: 3,
-      used: 3,
+      limit: STARTER,
+      used: STARTER,
       reason: null,
-      sites: 3,
+      sites: STARTER,
     });
   },
 
@@ -471,7 +495,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     const pool = account.addServer("pool");
     const custom = account.addServer("custom");
     account.setCustomLimit(custom, 2);
-    expectPublished("custom-limit", "the pool gets its 1 free site", await account.publish(pool));
+    await account.publishMany(pool, FREE);
     await account.publishMany(custom, 2);
     record("custom-limit", "the custom server gets 2 sites with a full pool", true, "2 published");
     expectRefused("custom-limit", "the custom server stops at 2", await account.publish(custom), "2 active sites");
@@ -488,6 +512,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
   async race(account) {
     const first = account.addServer("first");
     const second = account.addServer("second");
+    await account.publishMany(first, FREE - 1);
     const results = await Promise.all([account.start(first), account.start(second)]);
     const accepted = results.filter((result) => result.ok).length;
     const refused = results.filter((result) => !result.ok && result.code === "site_limit").length;
@@ -495,7 +520,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     for (const result of results) if (result.ok) await account.finish(result.upload, result.body);
     const lists = await Promise.all([account.list(first), account.list(second)]);
     const used = lists.reduce((sum, list) => sum + list.used, 0);
-    record("race", "the pool holds 1 site", used === 1, `${used} used`);
+    record("race", "the pool holds only its limit", used === FREE, `${used} used`);
   },
 
   async "account-cap"(account) {
@@ -568,20 +593,16 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
 
   async "idle-new-upload"(account) {
     const pool = account.addServer("pool");
+    await account.publishMany(pool, FREE - 1);
     const stopped = await account.start(pool);
     if (!stopped.ok) throw new Error(`The upload was refused: ${stopped.code} ${stopped.message}`);
     await expectList("idle-new-upload", "the stopped upload holds the slot, not shown", account, pool, {
-      limit: 1,
-      used: 1,
+      limit: FREE,
+      used: FREE,
       reason: "shared",
-      sites: 0,
+      sites: FREE - 1,
     });
-    expectRefused(
-      "idle-new-upload",
-      "a live upload keeps the slot",
-      await account.publish(pool),
-      "share 1 active site",
-    );
+    expectRefused("idle-new-upload", "a live upload keeps the slot", await account.publish(pool), FREE_POOL_FULL);
     const put = await account.put(stopped.upload, stopped.body);
     record("idle-new-upload", "the stopped upload sends its file", put.ok, String(put.status));
     account.backdateUploads(61_000, false);
@@ -589,23 +610,24 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       "idle-new-upload",
       "a recent file upload keeps the slot",
       await account.publish(pool),
-      "share 1 active site",
+      FREE_POOL_FULL,
     );
     account.backdateUploads(61_000, true);
     expectPublished("idle-new-upload", "a new site takes the slot of the idle upload", await account.publish(pool));
     const late = await account.put(stopped.upload, stopped.body);
     const code = late.ok ? "accepted" : errorSchema.parse(await late.json()).error.code;
     record("idle-new-upload", "the idle upload is closed", code === "upload_expired", code);
-    await expectList("idle-new-upload", "the pool holds 1 site", account, pool, {
-      limit: 1,
-      used: 1,
+    await expectList("idle-new-upload", "the pool holds only its limit", account, pool, {
+      limit: FREE,
+      used: FREE,
       reason: "shared",
-      sites: 1,
+      sites: FREE,
     });
   },
 
   async "failed-new-upload"(account) {
     const server = account.addServer("pool");
+    await account.publishMany(server, FREE - 1);
     const started = await account.start(server);
     if (!started.ok) throw new Error(`The upload was refused: ${started.code} ${started.message}`);
     const { upload, uploadKey } = started;
@@ -620,11 +642,11 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     await check("an active file upload keeps its slot", uploadKey, "upload_incomplete");
     account.leakClaim(upload.uploadId, 91_000);
     await check("the failed upload releases the slot", uploadKey, "upload_released");
-    await expectList("failed-new-upload", "the empty list has a free slot", account, server, {
-      limit: 1,
-      used: 0,
+    await expectList("failed-new-upload", "the list has a free slot", account, server, {
+      limit: FREE,
+      used: FREE - 1,
       reason: "shared",
-      sites: 0,
+      sites: FREE - 1,
     });
     expectPublished("failed-new-upload", "the next publish starts immediately", await account.publish(server));
   },
@@ -656,6 +678,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     );
 
     const pool = account.addServer("pool");
+    await account.publishMany(pool, FREE - 1);
     const stopped = await account.start(pool);
     if (!stopped.ok) throw new Error(`The upload was refused: ${stopped.code} ${stopped.message}`);
     const sent = await account.put(stopped.upload, stopped.body);
@@ -666,7 +689,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       "leaked-claim",
       "a recent claim keeps the slot of the new site",
       await account.publish(pool),
-      "share 1 active site",
+      FREE_POOL_FULL,
     );
     account.leakClaim(stopped.upload.uploadId, 91_000);
     expectPublished(
@@ -681,6 +704,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
 
   async "desktop-recovery"(account) {
     const server = account.addServer("pool");
+    await account.publishMany(server, FREE - 1);
     const sourcePath = mkdtempSync(join(tmpdir(), "openbot-site-e2e-"));
     writeFileSync(join(sourcePath, "index.html"), "<!doctype html><title>e2e</title>");
     let fault: Fault | null = null;
@@ -721,11 +745,11 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       const lostCreate = await publish("First", { step: "create", kind: "answer-lost" });
       check("a lost create answer says how to recover", asksToRetry(lostCreate.shown), lostCreate.shown);
       check("the time starts at the last attempt", lostCreate.shown.includes("up to 15 min"), lostCreate.shown);
-      const list = { limit: 1, reason: "shared" as const };
+      const list = { limit: FREE, reason: "shared" as const };
       await expectList("desktop-recovery", "the hidden upload holds the slot", account, server, {
         ...list,
-        used: 1,
-        sites: 0,
+        used: FREE,
+        sites: FREE - 1,
       });
       const other = await publish("Second");
       check("another publish names the hidden upload and the limit", namesHiddenUpload(other.shown), other.shown);
@@ -744,7 +768,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         !/fetch failed/iu.test(lostActivation.shown),
         lostActivation.shown,
       );
-      await expectList("desktop-recovery", "the site is live", account, server, { ...list, used: 1, sites: 1 });
+      await expectList("desktop-recovery", "the site is live", account, server, { ...list, used: FREE, sites: FREE });
       await expectLimitOnly("a live site with a lost answer gives only the limit", "Second");
       const replayed = await publish("Third");
       check("the same publish returns the live site", replayed.siteId !== null, replayed.shown);

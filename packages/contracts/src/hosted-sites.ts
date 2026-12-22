@@ -9,9 +9,9 @@ export const HOSTED_SITE_UPLOAD_LIMITS = {
   uploadLifetimeMs: 15 * 60_000,
 } as const;
 
-export const HOSTED_SITE_UNLINKED_LIMIT = 1;
+export const HOSTED_SITE_UNLINKED_LIMIT = 3;
 
-export const HOSTED_SITE_SHARED_FREE_LIMIT = 1;
+export const HOSTED_SITE_SHARED_FREE_LIMIT = 3;
 
 export const HOSTED_SITE_ACCOUNT_LIMIT = 300;
 
