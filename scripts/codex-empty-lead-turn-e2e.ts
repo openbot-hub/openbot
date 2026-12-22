@@ -50,10 +50,12 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-interface FakeCall {
-  tool: "send_message";
-  arguments: { recipientAgentIds: string[]; text: string; expectsReply: boolean; replyToMessageId?: string };
-}
+type FakeCall =
+  | {
+      tool: "send_message";
+      arguments: { recipientAgentIds: string[]; text: string; expectsReply: boolean; replyToMessageId?: string };
+    }
+  | { tool: "send_to_channel"; arguments: { channelId: string; text: string; recipientAgentIds: string[] } };
 
 const calls = (...items: FakeCall[]) => `<<CALLS${JSON.stringify(items)}CALLS>>`;
 
@@ -114,6 +116,11 @@ const finish = (turn) => {
     write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
     return;
   }
+  if (turn.compact) {
+    const item = { type: "contextCompaction", id: "compact-" + turnId };
+    write({ method: "item/started", params: { threadId, turnId, item } });
+    write({ method: "item/completed", params: { threadId, turnId, item } });
+  }
   if (turn.step) {
     const item = { type: "commandExecution", id: "command-" + turnId, command: "ls", cwd: "/", status: "completed", aggregatedOutput: "", exitCode: 0 };
     write({ method: "item/completed", params: { threadId, turnId, item } });
@@ -161,8 +168,8 @@ const decide = (text, model) => {
     const mode = result[1];
     const run = nextRun(mode);
     if (mode === "channel-narration-only" || mode === "channel-narration-after-step") return { kind: "narration", mode, after: true, only: mode === "channel-narration-only", calls: [], empty: false, reply: "" };
-    if (mode === "late-quiet" || mode === "late-user" || mode === "thread-ack-quiet") return { kind: "result", mode, calls: [{ tool: "routine_no_update", arguments: {} }], empty: true, reply: "" };
-    const empty = (mode === "empty-until-note" && !text.includes(EMPTY_NOTE)) || mode === "empty-always" || mode === "pending-empty" || mode === "repeat-new" || (mode === "repeat" && run > 1) || mode === "thread-empty-always" || mode === "chat-empty-always" || mode === "channel-empty-always" || ((mode === "empty-once" || mode === "thread-empty-once" || mode === "chat-empty-once" || mode === "channel-empty-once") && run === 1) || ((mode === "empty-on-primary" || mode === "channel-retry-backup") && model === PRIMARY) || (mode === "restart-replay" && run > 1);
+    if (mode === "late-quiet" || mode === "late-user" || mode === "thread-ack-quiet" || mode === "channel-return-quiet") return { kind: "result", mode, calls: [{ tool: "routine_no_update", arguments: {} }], empty: true, reply: "" };
+    const empty = (mode === "empty-until-note" && !text.includes(EMPTY_NOTE)) || mode === "empty-always" || mode === "pending-empty" || mode === "repeat-new" || (mode === "repeat" && run > 1) || mode === "thread-empty-always" || mode === "chat-empty-always" || mode === "channel-empty-always" || mode === "channel-return-empty" || ((mode === "empty-once" || mode === "thread-empty-once" || mode === "chat-empty-once" || mode === "channel-empty-once") && run === 1) || ((mode === "empty-on-primary" || mode === "channel-retry-backup") && model === PRIMARY) || (mode === "restart-replay" && run > 1);
     return { kind: "result", mode, calls: [], empty, crash: mode === "restart-replay" && run === 1, reply: "Team done." };
   }
   const named = /<<CALLS([\\s\\S]*?)CALLS>>/.exec(text);
@@ -179,6 +186,7 @@ const decide = (text, model) => {
   const startTask = /ASK-LEAD-TASK mode:([a-z-]+)/.exec(text);
   if (startTask) return { kind: "start", mode: startTask[1], calls: [{ tool: "start_task", arguments: { title: "REPORT-SILENT mode:" + startTask[1], brief: "REPORT-SILENT mode:" + startTask[1] } }], empty: false, reply: "Started." };
   if (text.includes("STEP-THEN-FAIL")) return { kind: "step-fail", calls: [], empty: false, step: true, fail: true, reply: "" };
+  if (text.includes("COMPACT-THEN-EMPTY") || text.includes("/compact")) return { kind: "compact-empty", calls: [], empty: true, compact: true, reply: "" };
   if (text.includes("STEP-THEN-EMPTY")) return { kind: "step-empty", calls: [], empty: true, step: true, reply: "" };
   if (text.includes("EMPTY-TURN")) return { kind: "empty", calls: [], empty: true, reply: "" };
   return { kind: "chat", calls: [], empty: false, reply: "All good." };
@@ -251,6 +259,7 @@ interface FakeTurn {
     | "empty"
     | "step-empty"
     | "step-fail"
+    | "compact-empty"
     | "chat"
     | "narration"
     | "self-started"
@@ -668,6 +677,42 @@ async function taskReportTurn(leadId: string, mode: string, start: () => Promise
   };
 }
 
+async function askChannelFromChat(leadId: string, memberId: string, mode: string) {
+  const channelId = randomUUID();
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: { name: mode, title: "", instructions: "", members: [{ agentId: memberId }], leadAgentId: memberId },
+      },
+      { id: "local", name: "Alex" },
+    ),
+  );
+  const before = new Set(agents.listQueue(leadId).deliveries.map((delivery) => delivery.id));
+  const since = events.length;
+  await runCauseEffect(
+    agents.sendMessage({
+      agentId: leadId,
+      text: `Ask the channel. ${calls({
+        tool: "send_to_channel",
+        arguments: { channelId, text: `TEAM-QUESTION mode:${mode}`, recipientAgentIds: [memberId] },
+      })}`,
+    }),
+  );
+  const results = await waitFor(`the ${mode} channel result to end`, () => {
+    const found = newResults(leadId, before);
+    return found.length === 1 && found.every((delivery) => ended(delivery.status)) ? found : null;
+  });
+  await waitFor("the lead to be idle", () => agents.listQueue(leadId).deliveries.every((d) => ended(d.status)));
+  return {
+    status: results.map((delivery) => delivery.status),
+    turns: fakeTurns().filter((turn) => turn.kind === "result" && turn.mode === mode),
+    errors: errorsFor(leadId, since),
+  };
+}
+
 async function lastAnswer(agentId: string): Promise<string | undefined> {
   const snapshot = await runCauseEffect(agents.readConversation(agentId));
   return snapshot.messages.findLast((message) => message.author === "assistant" && message.itemType !== "commentary")
@@ -871,6 +916,34 @@ try {
     assert.equal(fakeTurns().filter((turn) => turn.kind === "step-empty").length, before + 1, "It does not run again.");
     assert.deepEqual(errorsFor(lead.id, since), [NO_ANSWER_AFTER_STEPS]);
     return { status: delivery.status, errors: errorsFor(lead.id, since) };
+  });
+
+  await check("a person's message that gets an empty turn after a compaction shows the error", async () => {
+    const since = events.length;
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "COMPACT-THEN-EMPTY" }));
+    const deliveryId = receipt.deliveries[0]?.id;
+    assert.ok(deliveryId);
+    const delivery = await waitFor("the message to end", () => {
+      const found = mailbox.getDelivery(deliveryId)?.delivery;
+      return ended(found?.status) ? found : null;
+    });
+    assert.equal(delivery.status, "failed");
+    assert.deepEqual(errorsFor(lead.id, since), [NO_ANSWER]);
+    return { status: delivery.status, error: delivery.error };
+  });
+
+  await check("a typed /compact that compacts with no answer ends quietly", async () => {
+    const since = events.length;
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "/compact" }));
+    const deliveryId = receipt.deliveries[0]?.id;
+    assert.ok(deliveryId);
+    const delivery = await waitFor("the message to end", () => {
+      const found = mailbox.getDelivery(deliveryId)?.delivery;
+      return ended(found?.status) ? found : null;
+    });
+    assert.equal(delivery.status, "completed");
+    assert.deepEqual(errorsFor(lead.id, since), []);
+    return { status: delivery.status };
   });
 
   const solo = await createAgent("Solo");
@@ -1181,6 +1254,26 @@ try {
       return outcome;
     },
   );
+
+  await check("a channel result that the agent ends with routine_no_update stays quiet", async () => {
+    const outcome = await askChannelFromChat(lead.id, alpha.id, "channel-return-quiet");
+    assert.deepEqual(
+      outcome.turns.map((turn) => turn.empty),
+      [true],
+      `The channel result does not run again: ${JSON.stringify(outcome)}`,
+    );
+    assert.deepEqual(outcome.status, ["completed"]);
+    assert.deepEqual(outcome.errors, []);
+    return outcome;
+  });
+
+  await check("a plain empty turn for a channel result still runs once more and shows the error", async () => {
+    const outcome = await askChannelFromChat(lead.id, alpha.id, "channel-return-empty");
+    assert.equal(outcome.turns.length, 2, `The channel result runs again only once: ${JSON.stringify(outcome)}`);
+    assert.deepEqual(outcome.status, ["failed"]);
+    assert.deepEqual(outcome.errors, [TEAMMATE_NO_ANSWER]);
+    return outcome;
+  });
 
   await check("in a thread, a first result after an answer to the person still runs once more and fails", async () => {
     const outcome = await resultAfterUserAnswerInThread(lead.id, beta.id, "late-user");

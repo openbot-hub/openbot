@@ -663,6 +663,7 @@ export class BrowserHost {
   #attachedViewShown = false;
   readonly #takeoverTabIds = new Set<string>();
   readonly #takeoverSignInTabIds = new Set<string>();
+  readonly #takeoverRecoveries = new Map<string, Deferred.Deferred<boolean>>();
   readonly #userControlTabIds = new Map<string, BrowserUserControlHolder>();
   readonly #teachRecordings = new Map<string, BrowserTeachRecording>();
   readonly #userControlWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
@@ -780,6 +781,7 @@ export class BrowserHost {
         const tab = this.#tabs.get(tabId);
         if (!tab) return;
         tab.recording = recording;
+        tab.engine.setTabRecording(recording);
         this.#emitChanged();
       },
       {
@@ -832,6 +834,7 @@ export class BrowserHost {
       );
       if (stored.sharedThreadIds) tab.sharedThreadIds = new Set(stored.sharedThreadIds);
       if (stored.openedBy === "person") tab.openedByPerson = true;
+      if (stored.kept) tab.kept = true;
       this.#tabs.set(tab.id, tab);
       this.#bindTabEvents(tab);
       tabs.push(tab);
@@ -840,7 +843,7 @@ export class BrowserHost {
     this.#syncAttachedView();
     this.#emitChanged();
 
-    for (const tab of tabs) tab.pendingRestore = () => loadSavedPage(tab);
+    for (const tab of tabs) tab.pendingRestore = loadSavedPage;
     const activeTab = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
     if (activeTab && this.#visible) yield* this.#wake(activeTab);
   }).bind(this);
@@ -960,6 +963,7 @@ export class BrowserHost {
       family.some(
         (member) =>
           member.openedByPerson ||
+          member.kept ||
           member.engine.dialog ||
           member.engine.hasUploadDocuments() ||
           this.#teachRecordings.has(member.id) ||
@@ -1164,7 +1168,8 @@ export class BrowserHost {
     const sleeping: NonNullable<BrowserHostTab["sleeping"]> = { title: tab.contents.getTitle(), preview: null };
     let unloaded = false;
     tab.sleeping = sleeping;
-    tab.pendingRestore = () => (unloaded ? loadSavedPage(tab) : Effect.void);
+    tab.pendingRestore = (restored, keepQueueBlocked) =>
+      unloaded ? loadSavedPage(restored, keepQueueBlocked) : Effect.void;
     yield* Effect.forkIn(
       enqueueTabOperation(
         tab,
@@ -1386,6 +1391,7 @@ export class BrowserHost {
     openedBy: "person" | "agent" | "call",
     privateSession?: Session,
     firstLoadEnd: NavigationEnd = "load",
+    kept = false,
   ): Effect.fn.Return<BrowserTab, BrowserOperationError> {
     if (this.#memoryLow()) {
       if (this.#ownedTabs(ownerThreadId, ownerAgentId).some((tab) => !tab.pendingRestore)) {
@@ -1414,6 +1420,7 @@ export class BrowserHost {
     );
 
     if (openedBy === "person") tab.openedByPerson = true;
+    if (kept) tab.kept = true;
     this.#tabs.set(tab.id, tab);
     this.#bindTabEvents(tab);
     if (openedBy === "person" || (openedBy === "agent" && !this.#pageWatched())) this.#activeTabId = tab.id;
@@ -2525,6 +2532,11 @@ export class BrowserHost {
     return this.#takeoverSignInTabIds.has(tabId);
   }
 
+  takeoverRecovery(tabId: string): Effect.Effect<boolean> | undefined {
+    const recovery = this.#takeoverRecoveries.get(tabId);
+    return recovery ? Deferred.await(recovery) : undefined;
+  }
+
   endTakeover(tabId: string, completed = false): void {
     const tab = this.#tabs.get(tabId);
     if (tab) {
@@ -2537,29 +2549,39 @@ export class BrowserHost {
     this.#syncAttachedView();
     this.#emitChanged();
     const protection = tab?.secret;
-    if (tab && protection?.submitted)
-      Effect.runFork(
-        this.#reloadProtected(tab, protection).pipe(
-          Effect.tapError((error) =>
-            Effect.sync(() =>
-              logger.warn("Unable to reload a protected browser tab after a takeover", { error: toLogValue(error) }),
-            ),
+    if (!tab || !protection?.submitted) return;
+    const recovered = Deferred.makeUnsafe<boolean>();
+    this.#takeoverRecoveries.set(tabId, recovered);
+    let cleared = false;
+    Effect.runFork(
+      this.#reloadProtected(tab, protection).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            logger.warn("Unable to reload a protected browser tab after a takeover", { error: toLogValue(error) }),
           ),
-          Effect.ignore,
-          Effect.andThen(
-            this.#enqueue(
-              tab.id,
-              (current) =>
-                current.secret === protection
-                  ? navigateAndWait(current.contents, () => current.contents.loadURL("about:blank"))
-                  : Effect.void,
-              true,
-            ),
-          ),
-          Effect.ignore,
-          Effect.forkIn(tab.scope, { startImmediately: true }),
         ),
-      );
+        Effect.ignore,
+        Effect.andThen(
+          this.#enqueue(
+            tab.id,
+            (current) => {
+              if (current.secret !== protection) return Effect.void;
+              cleared = true;
+              return navigateAndWait(current.contents, () => current.contents.loadURL("about:blank"));
+            },
+            true,
+          ),
+        ),
+        Effect.ignore,
+        Effect.ensuring(
+          Effect.suspend(() => {
+            if (this.#takeoverRecoveries.get(tabId) === recovered) this.#takeoverRecoveries.delete(tabId);
+            return Deferred.succeed(recovered, cleared);
+          }),
+        ),
+        Effect.forkIn(tab.scope, { startImmediately: true }),
+      ),
+    );
   }
 
   #reloadProtected(tab: BrowserHostTab, protection: NonNullable<BrowserHostTab["secret"]>) {
@@ -2602,6 +2624,8 @@ export class BrowserHost {
       if (input.target) this.#target = input.target;
       this.#syncAttachedView();
       if (restoreRendererFocus) this.#window.webContents.focus();
+      const shown = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
+      if (input.visible && input.focus && shown) this.#focusTab(shown);
     });
   }).bind(this);
 
@@ -3033,6 +3057,7 @@ export class BrowserHost {
           "agent",
           undefined,
           "ready",
+          args.keep === true,
         );
         this.#controls.updateTab(params, tab.id);
         yield* this.#enqueue(tab.id, (current) =>
@@ -4839,6 +4864,7 @@ export class BrowserHost {
           popup.contents.setBackgroundThrottling(false);
           if (tab.sharedThreadIds?.size) popup.sharedThreadIds = new Set(tab.sharedThreadIds);
           if (tab.openedByPerson) popup.openedByPerson = true;
+          if (tab.kept) popup.kept = true;
           if (options.webContents?.opener) {
             popup.openerTabId = tab.id;
             popup.hasSharedBrowsingContext = true;
@@ -5644,6 +5670,7 @@ export class BrowserHost {
         ...storedSessionFields(tab.tabSession),
         ...(tab.sharedThreadIds?.size ? { sharedThreadIds: [...tab.sharedThreadIds] } : {}),
         ...(tab.openedByPerson ? { openedBy: "person" as const } : {}),
+        ...(tab.kept ? { kept: true as const } : {}),
       })),
     };
     yield* this.#persistLock.withPermit(
@@ -5664,6 +5691,12 @@ function showsCurrentPage(tab: BrowserHostTab, page: BrowserPreviewPage): boolea
 }
 const CRASH_RELOAD_TIMEOUT_MS = 30_000;
 
+const SAVED_PAGE_BLANK_TIMEOUT_MS = 10_000;
+
+const SAVED_PAGE_ENVIRONMENT_TIMEOUT_MS = 10_000;
+
+const SAVED_PAGE_NAVIGATE_TIMEOUT_MS = 45_000;
+
 const SILENT_PAGE_EXIT_WAIT_MS = 5_000;
 
 const STOPPED_PAGE_ERROR =
@@ -5680,12 +5713,31 @@ const reloadCrashedPage = Effect.fn("BrowserHost.reloadCrashedPage")(function* (
   yield* tab.engine.setEnvironment(tab.environment);
 });
 
-const loadSavedPage = Effect.fn("BrowserHost.loadSavedPage")(function* (tab: BrowserHostTab) {
-  yield* browserCall(() => tab.contents.loadURL("about:blank"));
-  yield* tab.engine.setEnvironment(tab.environment);
-  yield* tab.engine.navigate(tab.requestedUrl);
+const loadSavedPage = Effect.fn("BrowserHost.loadSavedPage")(function* (
+  tab: BrowserHostTab,
+  keepQueueBlocked: KeepQueueBlocked,
+) {
+  yield* browserCall(() => tab.contents.loadURL("about:blank")).pipe(Effect.timeoutOption(SAVED_PAGE_BLANK_TIMEOUT_MS));
+  yield* boundEngineOperation(
+    tab,
+    tab.engine.setEnvironment(tab.environment),
+    SAVED_PAGE_ENVIRONMENT_TIMEOUT_MS,
+    "Browser environment change timed out.",
+    keepQueueBlocked,
+  );
+  yield* boundEngineOperation(
+    tab,
+    tab.engine.navigate(tab.requestedUrl),
+    SAVED_PAGE_NAVIGATE_TIMEOUT_MS,
+    "Browser navigate timed out.",
+    keepQueueBlocked,
+  ).pipe(Effect.tapError(() => browserSync(() => stopUnfinishedLoad(tab.contents))));
   yield* browserSync(() => tab.contents.navigationHistory.clear());
 });
+
+function stopUnfinishedLoad(contents: WebContents): void {
+  if (!contents.isDestroyed() && contents.isLoading()) contents.stop();
+}
 
 function savedPreview(tab: BrowserHostTab): BrowserPreview | null {
   return tab.preview && showsCurrentPage(tab, tab.preview) ? tab.preview.frame : null;

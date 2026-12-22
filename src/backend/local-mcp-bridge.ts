@@ -130,6 +130,7 @@ interface BridgeRoute {
   namespace: DynamicToolNamespace;
   members: BridgeMember[];
   shareKey: string | null;
+  streamsProgress: boolean;
   call: (
     params: {
       threadId: string;
@@ -172,6 +173,7 @@ export class LocalMcpBridge {
     activeTurnId: () => string | null,
     call: BridgeRoute["call"],
     directory?: string,
+    streamsProgress = true,
   ): Effect.fn.Return<LocalMcpSession, McpOperationError> {
     const closes = this.#closes;
     if (this.#closing) return yield* mcpFailure(new Error("The local OpenBot MCP bridge closed."));
@@ -209,6 +211,7 @@ export class LocalMcpBridge {
         namespace,
         members: [member],
         shareKey,
+        streamsProgress,
         call,
         running: new Map(),
         reached: false,
@@ -463,7 +466,7 @@ export class LocalMcpBridge {
           const progressToken = extra._meta?.progressToken;
           let progress = 0;
           const keepAlive =
-            progressToken === undefined
+            progressToken === undefined || !route.streamsProgress
               ? undefined
               : setInterval(() => {
                   progress += 1;
@@ -533,7 +536,7 @@ export class LocalMcpBridge {
           const requestId = cancelled.success ? cancelled.data.params.requestId : undefined;
           if (requestId !== undefined) route.running.get(requestId)?.abort(PROVIDER_STOPPED_WAITING);
         }
-        const enableJsonResponse = !hasProgressToken(body);
+        const enableJsonResponse = !route.streamsProgress || !hasProgressToken(body);
         const currentTransport = new StreamableHTTPServerTransport({ enableJsonResponse });
         transport = currentTransport;
         mcpResult(yield* Effect.result(mcpCall(() => mcp.connect(currentTransport))));
