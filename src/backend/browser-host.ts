@@ -2064,7 +2064,7 @@ export class BrowserHost {
   }
 
   #notePersonPress(tab: BrowserHostTab): void {
-    if (tab.secret || this.#takeoverTabIds.has(tab.id)) return;
+    if (tab.secret || tab.elementNotes?.picking || this.#takeoverTabIds.has(tab.id)) return;
     tab.personPressedAt = Date.now();
     if (tab.activeToolTurns?.size) this.#holdForPerson(tab, tab.activeToolTurns);
   }

@@ -917,6 +917,27 @@ async function main(): Promise<void> {
       host.releaseUserControl(page.tab.id);
       recordCases("turn-end-keeps-take-over");
 
+      const labels = {
+        placeholder: "Note",
+        add: "Add",
+        save: "Save",
+        remove: "Remove",
+        close: "Close",
+        parent: "Parent",
+        openNote: "Open",
+      };
+      success(await page.call("snapshot", { image: "never" }));
+      await runCauseEffect(host.changeElementNotes({ tabId: page.tab.id, kind: "start", labels }));
+      assert.equal(listed(page.tab.id)?.elementNotes?.picking, true);
+      page.contents.sendInputEvent({ type: "keyDown", keyCode: "a" });
+      page.contents.sendInputEvent({ type: "mouseDown", x: 50, y: 300, button: "left", clickCount: 1 });
+      page.contents.sendInputEvent({ type: "mouseUp", x: 50, y: 300, button: "left", clickCount: 1 });
+      await page.contents.executeJavaScript("new Promise((resolve) => requestAnimationFrame(() => resolve(0)))");
+      await runCauseEffect(host.changeElementNotes({ tabId: page.tab.id, kind: "stop" }));
+      assert.equal(success(await page.call("snapshot", { image: "never" })).success, true);
+      assert(!page.held(), "A press in the element picker made the agent wait.");
+      recordCases("picker-press-does-not-hold");
+
       focused = false;
       success(await page.call("snapshot", { image: "never" }));
       await page.press(75);

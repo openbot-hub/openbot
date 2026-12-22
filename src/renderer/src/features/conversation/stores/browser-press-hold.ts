@@ -82,7 +82,7 @@ export function createBrowserPressHold(deps: BrowserPressHoldDeps) {
   return {
     press() {
       const tab = deps.tab();
-      if (!tab || deps.asksForPage(tab)) return;
+      if (!tab || tab.elementNotes?.picking || deps.asksForPage(tab)) return;
       pressed = { tabId: tab.id, at: Date.now() };
       if (!canHold(tab)) return;
       const usedIn = toolTurns.get(tab.id);
