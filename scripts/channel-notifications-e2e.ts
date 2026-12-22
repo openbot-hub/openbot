@@ -1457,6 +1457,7 @@ try {
       });
       const hooks = channels.hooks;
       const realHold = hooks.queueHold;
+      assert.ok(realHold, "The host has no queue hold hook.");
       const realNow = Date.now;
       let hold: ReturnType<NonNullable<typeof hooks.queueHold>> = null;
       hooks.queueHold = () => hold;
