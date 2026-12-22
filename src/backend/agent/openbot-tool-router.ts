@@ -179,6 +179,7 @@ import {
   sendOutlookDraft,
 } from "../outlook-drafts";
 import { PASSWORD_MANAGER_BRANDS } from "../password-vault";
+import { workspaceOnlyUnavailable } from "../process-confinement";
 import {
   type AppServerRequest,
   type DynamicToolCallParams,
@@ -2606,11 +2607,15 @@ export class OpenBotToolRouter {
     });
   }
 
+  #permissionLevels(agent: AgentSummary, current: AgentPermissionLevel): readonly AgentPermissionLevel[] {
+    return agentPermissionLevels(agent.provider, current, !workspaceOnlyUnavailable(agent.provider));
+  }
+
   #settingForCaller(summary: SettingLinkSummary, callerId: string): SettingLinkSummary {
     if (summary.id !== "agent.access") return summary;
     const caller = this.#hooks.listAgents().find((candidate) => candidate.id === callerId);
     if (!caller) return summary;
-    return agentAccessSummary(summary, agentPermissionLevels(caller.provider, this.#permissionLevel(caller)));
+    return agentAccessSummary(summary, this.#permissionLevels(caller, this.#permissionLevel(caller)));
   }
 
   #requireAgent(agentId: string, senderAgentId: string = agentId): AgentSummary {
@@ -2681,7 +2686,7 @@ export class OpenBotToolRouter {
       ...agentAccountSetup(agent),
       access,
       permissions,
-      permissionLevels: agentPermissionLevels(agent.provider, permissions),
+      permissionLevels: this.#permissionLevels(agent, permissions),
       computerUse,
       ...(computerUse ? { computerUseReady } : {}),
       ...(computerUseMissing.length > 0 ? { computerUseMissingPermissions: computerUseMissing } : {}),
