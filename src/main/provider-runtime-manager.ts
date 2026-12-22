@@ -182,7 +182,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   readonly #cancelled = new Set<ManagedRuntimeId>();
   readonly #systemVersions = new Map<ManagedProviderId, string>();
   readonly #incompleteSystemClis = new Set<ManagedProviderId>();
-  readonly #rejected = new Set<ManagedRuntimeId>();
+  readonly #rejected = new Map<ManagedRuntimeId, string>();
   readonly #repairedCopies = new Set<string>();
   readonly #checkedStartFailures = new Map<string, symbol>();
   #checkingCopies = false;
@@ -486,18 +486,9 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         (provider) => this.#removeBlockedCopiesEffect(provider, target),
         { discard: true },
       );
-      const repairs = PROVIDERS.filter(
-        (provider) =>
-          this.#rejected.has(provider) &&
-          this.#statuses[provider].phase === "not-downloaded" &&
-          this.#cliInUse(provider) &&
-          !configuredCliPath(provider),
-      );
-      this.#rejected.clear();
       yield* Effect.forEach(
-        this.#stopping ? [] : repairs,
-        (provider) =>
-          Effect.ignore(this.#startDownload(provider, target, false, this.#automaticTargetSpec(provider, target))),
+        PROVIDERS,
+        (provider) => this.#repairRejectedCopyEffect(provider, target).pipe(Effect.ignore),
         { discard: true },
       );
       this.#revision += 1;
@@ -695,15 +686,46 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     });
   }
 
+  #repairRejectedCopyEffect(
+    provider: ManagedProviderId,
+    target: RuntimeTarget,
+  ): Effect.Effect<void, ProviderRuntimeFailure> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<void, ProviderRuntimeFailure> {
+      const rejected = this.#rejected.get(provider);
+      if (this.#stopping || !rejected || this.#tasks.has(provider)) return;
+      const { phase, version } = this.#statuses[provider];
+      const missing = phase === "not-downloaded";
+      const fellBack = phase === "ready" && version !== null && olderVersion(version, rejected);
+      const inUse = this.#cliInUse(provider);
+      if (fellBack && !inUse) return;
+      this.#rejected.delete(provider);
+      if (!(missing || fellBack) || !inUse || configuredCliPath(provider) || this.#declined.has(provider)) return;
+      if (fellBack && this.#installedCliReplaces(provider, rejected)) return;
+      const copy = installedSpec(runtimeSpec(provider, target, this.#lock), rejected, this.#lock);
+      const blocked = this.#isBlocked(provider, rejected);
+      const works = !blocked && (yield* this.#verifiesEffect(this.#installRoot(copy), copy));
+      const damaged = !blocked && !works && (yield* this.#copyIsDamagedEffect(provider, target, rejected));
+      const repair = works ? copy : damaged ? this.#knownRepairSpec(provider, target, rejected) : null;
+      if (damaged && !repair) this.#rejected.set(provider, rejected);
+      const spec = repair ?? (missing ? this.#automaticTargetSpec(provider, target) : null);
+      if (spec) yield* this.#startDownload(provider, target, false, spec);
+    });
+  }
+
+  #knownRepairSpec(provider: ManagedProviderId, target: RuntimeTarget, version: string): RuntimeSpec | null {
+    return (
+      [this.#automaticTargetSpec(provider, target), this.#targetSpec(provider, target)].find(
+        (spec) => !olderVersion(spec.version, version),
+      ) ?? null
+    );
+  }
+
   #repairSpecEffect(
     provider: ManagedProviderId,
     target: RuntimeTarget,
     version: string,
   ): Effect.Effect<RuntimeSpec | null> {
-    const known = () =>
-      [this.#automaticTargetSpec(provider, target), this.#targetSpec(provider, target)].find(
-        (spec) => !olderVersion(spec.version, version),
-      ) ?? null;
+    const known = () => this.#knownRepairSpec(provider, target, version);
     return Effect.suspend(() => {
       const spec = known();
       return spec ? Effect.succeed(spec) : this.#findLatestRelease(provider, target).pipe(Effect.map(known));
@@ -733,18 +755,22 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       if (!failure || this.#checkedStartFailures.get(executable) === failure || !this.#runsHere(provider)) return false;
       if (!(yield* this.#repairSpecEffect(provider, target, version))) return false;
       this.#checkedStartFailures.set(executable, failure);
-      const spec = installedSpec(runtimeSpec(provider, target, this.#lock), version, this.#lock);
-      const installRoot = dirname(dirname(executable));
-      const check =
-        provider === "codex" && spec.source === "lock"
-          ? verifyInstalledRuntime(installRoot, spec, this.#lock, this.#runsHere, this.#launchProcess)
-          : verifyInstalledFiles(installRoot, spec, this.#lock);
-      const damaged = yield* check.pipe(
-        Effect.as(false),
-        Effect.catch(({ cause }) => Effect.succeed(!explainsFailedStart(cause))),
-      );
+      const damaged = yield* this.#copyIsDamagedEffect(provider, target, version);
       return damaged && !this.#installedCliReplaces(provider, version);
     });
+  }
+
+  #copyIsDamagedEffect(provider: ManagedProviderId, target: RuntimeTarget, version: string): Effect.Effect<boolean> {
+    const spec = installedSpec(runtimeSpec(provider, target, this.#lock), version, this.#lock);
+    const installRoot = this.#installRoot(spec);
+    const check =
+      provider === "codex" && spec.source === "lock"
+        ? verifyInstalledRuntime(installRoot, spec, this.#lock, this.#runsHere, this.#launchProcess)
+        : verifyInstalledFiles(installRoot, spec, this.#lock);
+    return check.pipe(
+      Effect.as(false),
+      Effect.catch(({ cause }) => Effect.succeed(!explainsFailedStart(cause))),
+    );
   }
 
   #installedCliReplaces(provider: ManagedProviderId, version: string): boolean {
@@ -1044,7 +1070,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       if (!this.#target) return this.#statuses[runtime];
       const pinned = runtimeSpec(runtime, this.#target, this.#lock);
       const { installed, rejected } = yield* this.#newestInstalledEffect(pinned);
-      if (atStart && !installed && rejected) this.#rejected.add(runtime);
+      if (atStart && rejected) this.#rejected.set(runtime, rejected);
       return installed
         ? readyStatus(installed)
         : { ...emptyStatus(), version: yield* this.#previousVersionEffect(pinned) };
@@ -1053,9 +1079,9 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
 
   #newestInstalledEffect(
     pinned: RuntimeSpec,
-  ): Effect.Effect<{ installed: string | null; rejected: boolean }, ProviderRuntimeFailure> {
+  ): Effect.Effect<{ installed: string | null; rejected: string | null }, ProviderRuntimeFailure> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<
-      { installed: string | null; rejected: boolean },
+      { installed: string | null; rejected: string | null },
       ProviderRuntimeFailure
     > {
       const targetRoot = dirname(this.#installRoot(pinned));
@@ -1064,7 +1090,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         .filter((entry) => entry.isDirectory() && isVersion(entry.name))
         .map((entry) => entry.name)
         .sort((a, b) => compareReleases(b, a) || Number(b === pinned.version) - Number(a === pinned.version));
-      let rejected = false;
+      let rejected: string | null = null;
       for (const version of versions) {
         const spec = installedSpec(pinned, version, this.#lock);
         const installRoot = join(targetRoot, version);
@@ -1083,7 +1109,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
             spec.source === "lock" ||
             (!olderVersion(version, pinned.version) && (yield* pathExists(join(installRoot, INSTALL_RECORD))));
           if (checkable) {
-            rejected = true;
+            rejected ??= version;
             logger.warn("Provider runtime check failed.", {
               runtime: pinned.runtime,
               version,

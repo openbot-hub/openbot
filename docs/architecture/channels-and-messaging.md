@@ -1217,7 +1217,10 @@ is one linked number (`workspace_id` is the number in digits).
   download stops after 10 minutes or when the connection closes. The copies of one connection stay
   under 2 GB (`trimFiles`, the oldest first, by the size on disk). A delete for everyone deletes the row
   and its copy, and an edit changes the text, only when the sender is the saved `author_id`: the sender
-  chooses the message id. A group admin's delete of another person's message is not followed. `MessagingService` deletes the rows and copies older than 90 days at start and
+  chooses the message id. A group admin's delete of another person's message is not followed. The saved
+  text has names for the people in WhatsApp's mention list (`historyText`): the account name for the
+  linked number, else the last name that the person used, or the name of the allowed contact. A person
+  with no known name keeps the number, and digits that somebody typed do not change. `MessagingService` deletes the rows and copies older than 90 days at start and
   each hour, also those of a number that is off; a disconnect deletes all of them for the connection.
   `messaging_history` gives each WhatsApp message a `direction` from the saved `author_id`: `outgoing`
   when it is the linked number (the owner's messages from any device and OpenBot's posts), else

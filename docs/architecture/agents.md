@@ -96,18 +96,18 @@ for its turn either (`answeredRequestId`, #8364). Such a turn ends quiet only af
 `routine_no_update`: without the call its answer is a result and shows. The answer to a Test run's
 request always shows.
 
-A teammate's request that does not reply to a message of the agent ends quiet in the same way after
+A teammate's request that does not reply to a message of the agent can end quiet in the same way after
 the agent sent its result to that teammate with `send_message` (`quietTeammateTurnDelivery`, #7465).
-The turn does not need `routine_no_update`, and the prompt does not name it: Claude often does not
-load the tool, which waits behind its tool search. When only answered requests started the turn and
-its answers are text alone, that text repeats the reply, so it becomes quiet answers as after the tool
-call. A file, an image or a question keeps the whole turn in the chat. So the request prompt tells the
-agent that the user does not see its written answer, and to ask the user with `ask_user`, whose
-question card keeps the turn shown (#11012). The tool still accepts a
+It ends quiet when the agent wrote no answer text, or called `routine_no_update`. A written answer
+stays in the chat (`writesNoAnswer`, #14353). So the request prompt tells the agent that the user can
+read its written answer, to end with what the request asks it to tell the user, and else with at most
+one short line (#36018). It also tells the agent to ask the user with `ask_user`, whose question card
+the user does not miss (#11012). The prompt does not name `routine_no_update`: Claude often does not
+load the tool, which waits behind its tool search. The tool still accepts a
 request: before the reply it answers that the agent must send the result first, but only when the
 missing reply is all that keeps the turn from a quiet end. When the agent sends no reply, OpenBot
-sends the turn's answer to the teammate as its result when the turn ends (`#relayAgentResult`). The
-teammate then has the answer, so the turn ends quiet too (#8021). The turn completion makes this
+sends the turn's answer to the teammate as its result when the turn ends (`#relayAgentResult`), and
+the answer stays in the chat. The turn completion makes this
 decision with the same check as the relay (`#sendsResult`), and reads the answer before the quiet end
 changes it to a quiet answer. The history import runs after the relay. It counts the agent's own reply
 from the turn that ran the request (`MailboxStore.hasOwnReplyFrom`) or the stored idempotency key of
