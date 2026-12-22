@@ -63,6 +63,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "ウィンドウ {name} をキャプチャし、その画像をエージェントのモデルに送信します。",
   "status.agent.screenCaptureRegion":
     "画面の {x}, {y}, {width} × {height} ポイントの領域をキャプチャし、その画像をエージェントのモデルに送信します。",
+  "status.agent.vaultCardPayment":
+    "保存済みカード {card} で {site} に {amount} を支払います: {item}。承認すると、エージェントはカードの上限内でこのサイトでこのカードを使用できます。サイトは「サーバーの設定 > Vault」で削除できます。",
+  "status.agent.vaultCardFillNoAmount":
+    "保存済みカード {card} を {site} に入力します。ページに金額が表示されていません。承認すると、エージェントはカードの上限内でこのサイトでこのカードを使用できます。サイトは「サーバーの設定 > Vault」で削除できます。",
+  "status.agent.vaultCardUsed": "カード {card} を {site} に入力しました ({amount}): {item}",
   "status.agent.solveSecurityCheck":
     "このエージェントに {site} のセキュリティチェック（CAPTCHA）を解くことを許可します。承認すると、以降のタスクやルーティンでも同じように解きます。やめるには、エージェントの設定で {site} のメモリを削除してください。自分で解く場合は拒否してください。",
   "status.agent.reportProblem":
@@ -72,6 +77,10 @@ export const messages = {
   "status.agent.sendIdea": "公開の GitHub issue になります。あなたの名前は表示されません。",
   "status.agent.feedbackRecentErrors": "チャットの最近のエラー:",
   "status.agent.feedbackSameAs": "issue #{issue} に追加します",
+  "status.agent.feedbackKnown": "OpenBot チームに送信しました: {title}\n報告済み",
+  "status.agent.feedbackKnownIssue": "OpenBot チームに送信しました: {title}\nissue #{issue} で追跡中",
+  "status.agent.feedbackDone": "OpenBot チームに送信しました: {title}\n完了",
+  "status.agent.feedbackDoneVersion": "OpenBot チームに送信しました: {title}\nOpenBot {version} で完了",
   "status.agent.feedbackSent": "OpenBot チームに送信しました: {title}",
   "status.agent.feedbackWithdrawn": "GitHub から削除しました: {title}",
   "status.agent.feedbackWithdrawCommand": "レポート #{issue} を GitHub から削除",
@@ -120,6 +129,14 @@ export const messages = {
     "エージェントは、あなたのルールの範囲内で再びこのウォレットから支払えるようになります。",
   "status.agent.screenCaptureProgress": "画面のキャプチャを要求しています…",
   "status.agent.screenCaptureReviewing": "画面のキャプチャを確認しています…",
+  "status.agent.meetSearchNotConnected":
+    "Web を検索できませんでした。通話中の Web 検索には ChatGPT が必要です。サーバーの設定 → プロバイダーで接続するか、オンにしてください。",
+  "status.agent.meetSearchUsageLimit":
+    "Web を検索できませんでした。ChatGPT アカウントが使用量の上限に達しました。上限がリセットされたら、もう一度頼んでください。",
+  "status.agent.meetSearchBusy":
+    "Web を検索できませんでした。実行中の検索が多すぎます。1 分後にもう一度頼んでください。",
+  "status.agent.meetSearchFailed":
+    "Web 検索が完了しませんでした。もう一度頼んでください。また失敗する場合は、サーバーの設定 → プロバイダーで ChatGPT を確認してください。",
   "status.agent.browserOpening": "Web ページを開いています…",
   "status.agent.browserReading": "Web ページを読み取っています…",
   "status.agent.browserClicking": "Web ページをクリックしています…",
@@ -213,4 +230,6 @@ export const messages = {
   "status.agent.gmailSend.sendAlways": "送信して今後は確認しない",
   "status.agent.gmailSend.automaticTitle": "このメールを送信します",
   "status.agent.questionLateSkipped": "この質問はスキップしました。",
+  "status.agent.channelAssignedTo": "{name} に割り当てました。",
+  "status.agent.channelContinuedWith": "{name} が既存の作業を続けます。",
 } as const satisfies PartialTranslation<typeof source>;

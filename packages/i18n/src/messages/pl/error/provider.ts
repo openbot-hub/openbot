@@ -6,6 +6,10 @@ export const messages = {
     "Nie udało się zarejestrować serwerów MCP w konfiguracji Codex. Sprawdź, czy plik config.toml Codex jest poprawny i zapisywalny, a potem uruchom ponownie OpenBot.",
   "error.provider.computerUseConfig":
     "Nie udało się zarejestrować Sterowania komputerem w konfiguracji Codex. Sprawdź, czy plik config.toml Codex jest poprawny i zapisywalny, a potem uruchom ponownie OpenBot. Aby kontynuować bez tej funkcji, wyłącz Sterowanie komputerem w ustawieniach członka zespołu.",
+  "error.provider.codexSettingsRefused":
+    "Codex nie przyjął swoich ustawień. Popraw problem poniżej, a potem wyślij wiadomość ponownie.\n{detail}",
+  "error.provider.codexComputerUseSettingsRefused":
+    "Codex nie przyjął swoich ustawień. Popraw problem poniżej, a potem wyślij wiadomość ponownie.\n{detail}\nAby kontynuować bez tej funkcji, wyłącz Sterowanie komputerem w ustawieniach członka zespołu.",
   "error.provider.codexUnresponsive": "Codex przestał odpowiadać, więc OpenBot zakończył jego proces.",
   "error.provider.acpUnresponsive": "{provider} nie odpowiedział na czas, więc OpenBot zakończył jego proces.",
   "error.provider.acpSignInLost":
@@ -509,6 +513,8 @@ export const messages = {
     "Model nie przyjął tego czatu, ponieważ jego zapisana historia zawiera dwa wyniki jednego wywołania narzędzia. OpenBot rozpoczął nową sesję {provider} z historią czatu. Spróbuj ponownie.",
   "error.provider.codexHistoryItemMissing":
     "Codex nie mógł kontynuować tego czatu, ponieważ w jego zapisanej historii brakuje elementu. OpenBot rozpoczął nową sesję Codex z historią czatu. Spróbuj ponownie.",
+  "error.provider.codexHistoryStepIncomplete":
+    "Codex nie mógł kontynuować tego czatu, ponieważ krok w jego zapisanej historii jest niepełny. Twoja następna wiadomość trafi do nowej sesji Codex z historią czatu. Spróbuj ponownie.",
   "error.provider.codexRequestRefused":
     "{provider} odrzucił żądanie tego czatu i nie podał przyczyny. Może się to zdarzyć w długim czacie z wieloma obrazami. OpenBot rozpoczął nową sesję {provider} z historią czatu. Spróbuj ponownie.",
   "error.provider.codexSafetyBlocked":
@@ -525,6 +531,14 @@ export const messages = {
     "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa. Agent już nie widzi tej wiadomości, więc nie zatrzyma ona twoich kolejnych wiadomości. Wyślij prośbę ponownie innymi słowami.",
   "error.provider.claudeSafetyBlockedKept":
     "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa. Jeśli {provider} zablokuje także twoje kolejne wiadomości, rozpocznij nowy czat.",
+  "error.provider.claudeSafetyBlockedDroppedAdvice":
+    "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa. Agent już nie widzi tej wiadomości. Wyślij prośbę ponownie innymi słowami. Jeśli {provider} zablokuje także twoje kolejne wiadomości, rozpocznij nowy czat.",
+  "error.provider.claudeSafetyBlockedKeptAdvice":
+    "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa. Wyślij prośbę ponownie innymi słowami. Jeśli {provider} zablokuje także twoje kolejne wiadomości, rozpocznij nowy czat.",
+  "error.provider.claudeSafetyBlockedThreadAdvice":
+    "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa. Wyślij prośbę ponownie innymi słowami. Jeśli {provider} zablokuje także twoje kolejne wiadomości, użyj nowego wątku pobocznego lub rozpocznij nową rozmowę w ustawieniach kanału.",
+  "error.provider.claudeSafetyBlockedLinkedChatAdvice":
+    "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa. Wyślij prośbę ponownie innymi słowami. Jeśli {provider} zablokuje także twoje kolejne wiadomości, wybierz innego dostawcę dla agenta.",
   "error.provider.codexAudioRefused":
     "Ten model nie może słuchać dźwięku, więc nie przyjął dźwięku z tego czatu. OpenBot rozpoczął nową sesję Codex z historią czatu. Aby kontynuować, wyślij prośbę ponownie i poproś agenta, aby pracował bez dźwięku. Aby sprawdzić dźwięk, wybierz w menu modeli agenta model, który może słuchać dźwięku.",
   "error.provider.codexAudioUnreadable":
@@ -541,6 +555,8 @@ export const messages = {
     "Model znowu nie przyjął tego czatu: czat zawiera za dużo obrazów. Zadanie otwiera więcej obrazów, niż ten model przyjmuje, więc nowa sesja nie pomoże. Wybierz Nowy czat i poproś agenta, aby w każdym kroku otwierał mniej obrazów, albo wybierz model, który przyjmuje więcej obrazów.",
   "error.provider.imageUnreadable":
     "Model nie mógł odczytać obrazu w tym czacie. OpenBot rozpoczął nową sesję {provider} z historią czatu. Spróbuj ponownie. Jeśli wysłano obraz, wyślij inny.",
+  "error.provider.mediaUnreadable":
+    "Model nie mógł odczytać pliku w tym czacie. OpenBot rozpoczął nową sesję {provider} z historią czatu. Spróbuj ponownie. Jeśli wysłano obraz lub plik, wyślij inny plik. Jeśli błąd się powtarza, wybierz inny model.",
   "error.provider.requestTooLarge":
     "Ten czat stał się za duży, aby wysłać go do modelu. Często powodują to obrazy w czacie. OpenBot rozpoczął nową sesję {provider} z historią czatu. Spróbuj ponownie.",
   "error.provider.opencodeSessionRejected":

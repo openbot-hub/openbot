@@ -42,6 +42,7 @@ import {
   isImageTooLargeDiagnostic,
   isImageTooSmallDiagnostic,
   isImageUnreadableDiagnostic,
+  isMediaUnreadableDiagnostic,
   isRequestBodyLimitDiagnostic,
   isUnreadableContentDiagnostic,
 } from "./provider-diagnostics";
@@ -138,6 +139,10 @@ function isDuplicateToolResult(message: string): boolean {
 
 function isCodexUnstoredItem(provider: AgentProvider, message: string): boolean {
   return provider === "codex" && /\bItems are not persisted when `?store`? is set to false\b/i.test(message);
+}
+
+function isCodexUnmatchedToolOutput(provider: AgentProvider, message: string): boolean {
+  return provider === "codex" && /\bNo tool call found for (?:custom tool|function) call output\b/i.test(message);
 }
 
 function isCodexBareBadRequest(provider: AgentProvider, message: string): boolean {
@@ -297,6 +302,7 @@ export function refusedSessionFailure(
   if (isDuplicateToolResult(message))
     return sourceText("error.provider.duplicateToolResult", { provider: providerLabel(provider) });
   if (isCodexUnstoredItem(provider, message)) return sourceText("error.provider.codexHistoryItemMissing");
+  if (isCodexUnmatchedToolOutput(provider, message)) return sourceText("error.provider.codexHistoryStepIncomplete");
   if (isCodexBareBadRequest(provider, message))
     return sourceText("error.provider.codexRequestRefused", { provider: providerLabel(provider) });
   if (isCodexRefusedAudio(provider, message)) return sourceText("error.provider.codexAudioRefused");
@@ -311,6 +317,8 @@ export function refusedSessionFailure(
       : sourceText("error.provider.imageCountLimit", { provider: providerLabel(provider) });
   if (isImageUnreadableDiagnostic(message) || isUnsendableOpenCodeMedia(provider, message))
     return sourceText("error.provider.imageUnreadable", { provider: providerLabel(provider) });
+  if (isMediaUnreadableDiagnostic(message))
+    return sourceText("error.provider.mediaUnreadable", { provider: providerLabel(provider) });
   if (isRequestBodyLimitDiagnostic(message))
     return sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) });
   if (provider === "opencode" && isUnreadableContentDiagnostic(message))

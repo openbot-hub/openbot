@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
 import { BACKEND_TEAM_ROLE_ID } from "../../apps/auth-api/src/server/hosted-pool-alert";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -12,6 +13,12 @@ const WEBHOOK = "https://discord.example.test/hook-secret";
 const SERVER = "11111111-2222-4333-8444-555555555555";
 const OLD = "contabo:101";
 const NEW = "leaseweb:103";
+const OLD_ADDRESS = "192.0.2.1";
+const NEW_ADDRESS = "192.0.2.3";
+const CURRENT_KEY = "current";
+const EARLIER_KEY = "earlier";
+const OTHER_SERVER = "99999999-2222-4333-8444-555555555555";
+const keyName = (host: string, server: string) => `openbot-${host.replace(":", "-")}-${server}`;
 
 const wrangler = `import { DatabaseSync } from "node:sqlite";
 const sql = process.argv.find(arg => arg.startsWith("--command=")).slice("--command=".length);
@@ -63,10 +70,19 @@ globalThis.fetch = async (input, init = {}) => {
 `;
 
 const ssh = `import { DatabaseSync } from "node:sqlite";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+const knownFile = join(process.env.HOME, "known-hosts.json");
+const known = JSON.parse(readFileSync(knownFile, "utf8"));
+const alias = process.argv.find((arg) => arg.startsWith("HostKeyAlias="))?.slice("HostKeyAlias=".length);
+const name = alias ?? process.argv.at(-2).slice("root@".length);
+if ((known[name] ?? "${CURRENT_KEY}") !== "${CURRENT_KEY}") {
+  process.stderr.write("Host key verification failed.\\n");
+  process.exit(255);
+}
+writeFileSync(knownFile, JSON.stringify({ ...known, [name]: "${CURRENT_KEY}" }));
 const command = process.argv.at(-1);
-const source = process.argv.at(-2) === "root@192.0.2.1";
+const source = process.argv.at(-2) === "root@${OLD_ADDRESS}";
 const fails = (name) => existsSync(join(process.env.HOME, name));
 const update = (sql) => new DatabaseSync(process.env.DB_FILE).exec(sql);
 const answer = (text) => process.stdout.write(text + "\\n");
@@ -88,6 +104,19 @@ else if (command.includes("move-from-boat.sh offer")) update("UPDATE operator_ho
 else if (command === "bash -s") answer("checked=yes\\ncontainers=" + (source && fails("has-containers") ? 2 : 0));
 `;
 
+const sshKeygen = `import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const [option, name] = process.argv.slice(2);
+if (option === "-R") {
+  const file = join(process.env.HOME, "known-hosts.json");
+  const known = JSON.parse(readFileSync(file, "utf8"));
+  delete known[name];
+  writeFileSync(file, JSON.stringify(known));
+}
+`;
+
+const knownHostsSchema = z.record(z.string(), z.string());
+
 interface Scenario {
   name: string;
   faults?: string[];
@@ -95,13 +124,45 @@ interface Scenario {
   runs?: number;
   apply?: boolean;
   clearAfterFirst?: string;
+  known?: Record<string, string>;
+  knownAfter?: Record<string, string>;
   exit: number;
   host: string;
   alerts: string[][];
 }
 
 const scenarios: Scenario[] = [
-  { name: "a good move", exit: 0, host: NEW, alerts: [["🚚 **Moved**", NEW, "offline", `${OLD} free`]] },
+  {
+    name: "a good move",
+    exit: 0,
+    host: NEW,
+    knownAfter: { [keyName(NEW, SERVER)]: CURRENT_KEY },
+    alerts: [["🚚 **Moved**", NEW, "offline", `${OLD} free`]],
+  },
+  {
+    name: "a new machine that was reinstalled after an earlier contact",
+    known: { [NEW_ADDRESS]: EARLIER_KEY, [keyName(NEW, SERVER)]: EARLIER_KEY },
+    exit: 0,
+    host: NEW,
+    knownAfter: { [keyName(NEW, SERVER)]: CURRENT_KEY },
+    alerts: [["🚚 **Moved**", NEW, `${OLD} free`]],
+  },
+  {
+    name: "an old machine that was reinstalled before it got this server",
+    known: { [OLD_ADDRESS]: EARLIER_KEY, [keyName(OLD, OTHER_SERVER)]: EARLIER_KEY },
+    exit: 0,
+    host: NEW,
+    knownAfter: { [keyName(OLD, OTHER_SERVER)]: EARLIER_KEY, [keyName(NEW, SERVER)]: CURRENT_KEY },
+    alerts: [["🚚 **Moved**", NEW, `${OLD} free`]],
+  },
+  {
+    name: "an old machine with a new host key while it has this server",
+    known: { [keyName(OLD, SERVER)]: EARLIER_KEY },
+    exit: 1,
+    host: OLD,
+    knownAfter: { [keyName(OLD, SERVER)]: EARLIER_KEY },
+    alerts: [["⚠️ **Move failed**", `the server stays on ${OLD}`]],
+  },
   {
     name: "a copy that fails",
     faults: ["export-fails"],
@@ -264,7 +325,9 @@ async function run(scenario: Scenario) {
       `case "$*" in *core.example.test*) echo '${key}'; exit 0;; esac\nexec "$BUN" --no-env-file "$HOME/ssh.js" "$@"`,
     );
     script("ssh-add", `echo '${key}'`);
-    script("ssh-keygen", "exit 0");
+    writeFileSync(join(dir, "ssh-keygen.js"), sshKeygen);
+    writeFileSync(join(dir, "known-hosts.json"), JSON.stringify(scenario.known ?? {}));
+    script("ssh-keygen", 'exec "$BUN" --no-env-file "$HOME/ssh-keygen.js" "$@"');
     script("ssh-keyscan", 'if [ -e "$HOME/reinstalled" ]; then echo "host new key"; else echo "host old key"; fi');
     for (const fault of scenario.faults ?? []) writeFileSync(join(dir, fault), "");
 
@@ -284,8 +347,10 @@ async function run(scenario: Scenario) {
       : [];
     const alerts = messages.map(({ content }) => content);
     const row = db.prepare("SELECT operator_host FROM hosted_servers").get();
+    const known = knownHostsSchema.parse(JSON.parse(readFileSync(join(dir, "known-hosts.json"), "utf8")));
     const passed =
       result.exit === scenario.exit &&
+      (scenario.knownAfter === undefined || isDeepStrictEqual(known, scenario.knownAfter)) &&
       row?.operator_host === scenario.host &&
       alerts.length === scenario.alerts.length &&
       scenario.alerts.every((parts, index) =>
@@ -306,6 +371,7 @@ async function run(scenario: Scenario) {
       passed,
       exit: result.exit,
       host: row?.operator_host,
+      known,
       alerts,
       ...(passed ? {} : { output }),
     };

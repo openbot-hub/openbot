@@ -1010,8 +1010,14 @@ export const messages = {
   "mobile.server.vault.billingContact": "عنوان الفوترة",
   "mobile.server.vault.billingNone": "لا شيء",
   "mobile.server.vault.fillSites": "المواقع المعتمدة",
-  "mobile.server.vault.fillSitesFooter":
-    "يملأ الوكلاء هذه البطاقة على هذه المواقع دون موافقة. أزل موقعًا لطلب الموافقة من المالك مجددًا.",
+  "mobile.server.vault.payWithoutAsking": "الدفع دون سؤال",
+  "mobile.server.vault.cardLimitPayment": "الحد لكل دفعة (بالدولار الأمريكي)",
+  "mobile.server.vault.cardLimitDay": "الحد لكل يوم (بالدولار الأمريكي)",
+  "mobile.server.vault.cardLimitInvalid": "أدخل مبلغًا أكبر من 0، مثل 50 أو 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "هذا أكثر من الحد اليومي.",
+  "mobile.server.vault.cardSpent": "{spent} من {limit} اليوم",
+  "mobile.server.vault.cardAsks": "يسأل الوكلاء قبل كل دفعة",
+  "mobile.server.vault.fillSitesFooter": "يسأل الوكلاء المالك قبل استخدام هذه البطاقة على موقع آخر.",
   "mobile.server.vault.remove": "إزالة",
   "mobile.server.vault.removeSite": "إزالة {site}",
   "mobile.server.vault.fullName": "الاسم الكامل",
@@ -2493,6 +2499,8 @@ export const messages = {
   "mobile.server.import.importAgents": "استيراد {agents}",
   "mobile.server.import.importBoth": "استيراد {agents} و{channels}",
   "mobile.server.import.importing": "جارٍ الاستيراد…",
+  "mobile.server.import.waitForResult":
+    "قد يظهر الوكلاء قبل أن ينتهي OpenBot من استيراد الملفات والمهارات والذكريات والقنوات. انتظر النتيجة ولا تبدأ الاستيراد مرة أخرى.",
   "mobile.server.import.applyFailed": "لم يكتمل الاستيراد.",
   "mobile.server.import.duplicatesTitle": "هل تريد استيراد وكلاء مكررين؟",
   "mobile.server.import.duplicatesBody":

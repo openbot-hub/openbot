@@ -54,7 +54,7 @@ export const messages = {
   "settings.iconAnimations.title": "Symbolanimationen",
   "settings.iconAnimations.description": "Symbole hüpfen, wenn du den Mauszeiger über ein Bedienelement bewegst.",
   "settings.startupAnimation.title": "Startanimation",
-  "settings.startupAnimation.description": "Zeigt die Agentenanimation, während OpenBot startet.",
+  "settings.startupAnimation.description": "Zeigt eine Animation, während OpenBot startet.",
   "settings.logoColor.title": "Logofarbe",
   "settings.logoColor.description": "Im Dock, in der Taskleiste und in Dynamic Island.",
   "settings.logoColor.buildNote":

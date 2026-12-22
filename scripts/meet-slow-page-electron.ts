@@ -135,6 +135,7 @@ async function joinPage(page: MeetPage, index: number) {
     meet: {
       browser,
       transcribe: () => Effect.succeed(""),
+      hasSpeech: () => Effect.succeed(true),
       models: {
         defaultModel: () => DEFAULT_VOICE_MODEL_ID,
         available: () => Effect.succeed({ available: [DEFAULT_VOICE_MODEL_ID], serverModelName: null }),

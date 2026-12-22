@@ -347,7 +347,7 @@ function readAntigravityPlanUsage(
   }).pipe(Effect.mapError((failure) => providerFailure(failure.cause)));
 }
 
-function antigravityKeyOptions(context: ProviderClientContext, agentEnvironment: boolean) {
+function antigravityKeyOptions(cli: AgentCliInfo, context: ProviderClientContext, agentEnvironment: boolean) {
   const account = context.accountEnvironment;
   const variables = () => context.providerEnvironment?.("antigravity") ?? {};
   const accountKey = account?.GEMINI_API_KEY || null;
@@ -361,7 +361,7 @@ function antigravityKeyOptions(context: ProviderClientContext, agentEnvironment:
       importAntigravityToken(antigravityAppDataDir({ ...process.env, ...account }));
       const saved = savedKey();
       return {
-        ...windowsPowerShellPathEnv(process.env),
+        ...windowsPowerShellPathEnv({ ...process.env, ...cliPathEnvironment(cli) }),
         ...(agentEnvironment ? context.agentEnvironment?.() : {}),
         ...account,
         ...(saved ? { GEMINI_API_KEY: saved } : {}),
@@ -994,6 +994,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         context.promptSuggestions,
         context.claudeTurnContext,
         context.claudeCompactWindow,
+        context.accountEnvironment?.ANTHROPIC_API_KEY,
       ),
     authState: (account) => ({ kind: "claude", email: account?.email ?? null }),
     validateAccount: () => undefined,
@@ -1262,7 +1263,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         ...(confinement
           ? { confine: (target) => confineSpawnTarget(target, confinement, antigravityAccountStatePaths(context)) }
           : {}),
-        ...antigravityKeyOptions(context, true),
+        ...antigravityKeyOptions(cli, context, true),
         signInMessage: sourceText("error.provider.antigravitySignIn"),
         servesModel: context.servesModel,
         mcpServers: context.mcpServers,
@@ -1289,7 +1290,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         profileGeneration: true,
         discoveryCwd: () => discoveryFolder("antigravity"),
         privateTemp: antigravityTemp(context),
-        ...antigravityKeyOptions(context, false),
+        ...antigravityKeyOptions(cli, context, false),
         signInMessage: sourceText("error.provider.antigravitySignIn"),
         servesModel: context.servesModel,
       }),

@@ -6,6 +6,9 @@ export const messages = {
     "OpenBot 无法在 Codex 配置中注册 MCP 服务器。请检查你的 Codex config.toml 是否有效且可写，然后重启 OpenBot。",
   "error.provider.computerUseConfig":
     "OpenBot 无法在 Codex 配置中注册 Computer Use。请检查你的 Codex config.toml 是否有效且可写，然后重启 OpenBot。你也可以在助手设置中关闭 Computer Use，不使用它而继续。",
+  "error.provider.codexSettingsRefused": "Codex 不接受其设置。请修正下方的问题，然后重新发送消息。\n{detail}",
+  "error.provider.codexComputerUseSettingsRefused":
+    "Codex 不接受其设置。请修正下方的问题，然后重新发送消息。\n{detail}\n你也可以在助手设置中关闭 Computer Use，不使用它而继续。",
   "error.provider.codexUnresponsive": "Codex 停止响应，OpenBot 已结束其进程。",
   "error.provider.acpUnresponsive": "{provider} 未及时响应，OpenBot 已结束其进程。",
   "error.provider.acpSignInLost": "{provider} 的登录已失效，OpenBot 已结束其进程。请重新发送消息。",
@@ -456,6 +459,8 @@ export const messages = {
     "已保存的历史记录中，同一次工具调用有两个结果，因此模型未接受此聊天。OpenBot 已带着聊天记录开启新的 {provider} 会话，请重试。",
   "error.provider.codexHistoryItemMissing":
     "Codex 保存的历史记录中缺少一项内容，因此无法继续此聊天。OpenBot 已带着聊天记录开启新的 Codex 会话，请重试。",
+  "error.provider.codexHistoryStepIncomplete":
+    "Codex 保存的历史记录中有一个步骤不完整，因此无法继续此聊天。你的下一条消息将发送到带有聊天记录的新 Codex 会话，请重试。",
   "error.provider.codexRequestRefused":
     "{provider} 拒绝了此聊天的请求，但没有给出原因。在包含大量图片的长聊天中可能出现这种情况。OpenBot 已使用聊天记录开始新的 {provider} 会话。请重试。",
   "error.provider.codexSafetyBlocked":
@@ -472,6 +477,14 @@ export const messages = {
     "{provider} 因其安全规则拦截了此消息。智能体现在看不到此消息，因此它不会阻止你后续的消息。请换一种说法重新发送你的请求。",
   "error.provider.claudeSafetyBlockedKept":
     "{provider} 因其安全规则拦截了此消息。如果 {provider} 也拦截你后续的消息，请开始新对话。",
+  "error.provider.claudeSafetyBlockedDroppedAdvice":
+    "{provider} 因其安全规则拦截了此消息。智能体现在看不到此消息。请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请开始新对话。",
+  "error.provider.claudeSafetyBlockedKeptAdvice":
+    "{provider} 因其安全规则拦截了此消息。请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请开始新对话。",
+  "error.provider.claudeSafetyBlockedThreadAdvice":
+    "{provider} 因其安全规则拦截了此消息。请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请使用新的侧边线程，或在频道设置中开始新对话。",
+  "error.provider.claudeSafetyBlockedLinkedChatAdvice":
+    "{provider} 因其安全规则拦截了此消息。请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请为该智能体选择其他服务商。",
   "error.provider.codexAudioRefused":
     "此模型无法收听音频，因此未接受此聊天中的声音。OpenBot 已使用聊天记录开始新的 Codex 会话。要继续，请重新发送你的请求，并让智能体在不使用声音的情况下工作。要检查声音，请在智能体的模型菜单中选择一个可以收听音频的模型。",
   "error.provider.codexAudioUnreadable":
@@ -488,6 +501,8 @@ export const messages = {
     "此聊天中的图片太多，模型再次未接受此聊天。一个任务打开的图片超过此模型接受的数量，因此新会话也无法解决。请选择“新对话”，并让智能体在每一步打开更少的图片，或者选择一个可以接受更多图片的模型。",
   "error.provider.imageUnreadable":
     "模型无法读取此聊天中的一张图片。OpenBot 已使用聊天记录开始新的 {provider} 会话。请重试。如果你发送了图片，请换一张图片。",
+  "error.provider.mediaUnreadable":
+    "模型无法读取该对话中的一个文件。OpenBot 已带着对话历史开始新的 {provider} 会话。请重试。如果你发送了图片或文件，请换一个文件。如果错误仍然出现，请选择其他模型。",
   "error.provider.requestTooLarge":
     "此聊天太大，无法发送给模型。这通常是聊天中的图片导致的。OpenBot 已使用聊天记录开始新的 {provider} 会话。请重试。",
   "error.provider.opencodeSessionRejected":

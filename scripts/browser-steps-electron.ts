@@ -111,6 +111,33 @@ async function main(): Promise<void> {
     assert(tools.includes("run_script") && !tools.includes("run_steps"), "The catalog lacks run_script alone.");
     recordCases("catalog-lists-run-script");
 
+    phase("close-during-wait");
+    for (const wait of ["load", "url"]) {
+      const { tab, contents } = await open("/form");
+      if (wait === "load") {
+        const loading = await call("navigate", { tabId: tab.id, url: `${origin}/slow-console`, timeoutMs: 1_000 });
+        assert(loading.success && contents.isLoading(), text(loading));
+      }
+      const events: NodeJS.EventEmitter = contents;
+      const closeWhenWaiting = (event: string | symbol) => {
+        if (event !== "did-navigate-in-page") return;
+        events.off("newListener", closeWhenWaiting);
+        setImmediate(() => contents.close());
+      };
+      events.on("newListener", closeWhenWaiting);
+      const condition = wait === "url" ? { url: "/never-commit" } : { state: "load" };
+      const result = await call("wait_for", { tabId: tab.id, ...condition });
+      assert.equal(result.success, false);
+      assert.match(text(result), /Browser tab was closed\./u);
+      recordCases(`closed-tab-ends-${wait}-wait`);
+    }
+
+    const replacement = await open("/form");
+    const ready = await call("wait_for", { tabId: replacement.tab.id, url: "/form", state: "load" });
+    assert.equal(ready.success, true, text(ready));
+    await close(replacement.tab.id);
+    recordCases("wait-succeeds-on-new-tab");
+
     phase("script-sequence");
     const form = await open("/form");
     const searched = await runScript({

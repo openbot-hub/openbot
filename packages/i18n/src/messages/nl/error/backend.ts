@@ -128,6 +128,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "Dit verzoek overschrijdt de contextlimiet voor routering. Kies een lid of stuur een korter verzoek.",
   "error.backend.channelTaskMemberRequired": "Kies een lid voor deze taak.",
+  "error.backend.channelPromptBlocked":
+    "Codex heeft het verzoek geblokkeerd voordat de taak begon. Wijzig het verzoek of wijs de taak opnieuw toe.",
   "error.backend.channelTaskStopped": "Gestopt. Ga verder of wijs deze taak opnieuw toe.",
   "error.backend.channelSteerUnconfirmed":
     "De agent heeft niet bevestigd dat hij je nieuwe bericht heeft ontvangen. Bekijk zijn laatste antwoord en ga dan verder of wijs deze taak opnieuw toe.",
@@ -335,6 +337,8 @@ export const messages = {
     "De server heeft de aanmelding niet geaccepteerd. Meld je opnieuw aan. Als het probleem blijft, controleer dan of je account op dezelfde site of in dezelfde regio staat als deze app.",
   "error.backend.mcpSignInAccountRefused":
     "De server heeft het account geweigerd waarmee je bent ingelogd. Controleer of dit account de dienst mag gebruiken. Log uit en log opnieuw in om een ander account te gebruiken.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "De server heeft dit account geweigerd. Controleer of het account toegang heeft of wissel van account in je browser en probeer het opnieuw.",
   "error.backend.mcpSignInClientRefused":
     "De inlogserver heeft OpenBot niet geaccepteerd bij het voltooien van de aanmelding. Meld je opnieuw aan: OpenBot registreert zich dan opnieuw bij de server.",
   "error.backend.googleSignInNeedsAccount":
@@ -353,6 +357,8 @@ export const messages = {
     "OpenBot kan nu geen credits krijgen voor aanroepen van {service}. Probeer het later opnieuw.",
   "error.backend.googleAppsMonthlyLimit":
     "Deze server heeft deze maand geen betaalde aanroepen van Google-apps meer. Voeg credits toe en probeer het opnieuw.",
+  "error.backend.googleCalendarWithheld":
+    "Google heeft dit verzoek geweigerd: een regel voor gegevensbescherming van Google beschermt een of meer van de agenda's of afspraken erin. OpenBot kan deze regel niet wijzigen. Probeer het opnieuw met alleen de hoofdagenda of een kortere periode om afspraken te lezen.",
   "error.backend.mcpSignInAppRefused":
     "De inlogserver heeft de inlog-app van deze server niet geaccepteerd. Controleer de client-ID en het clientgeheim van de inlog-app en log daarna opnieuw in.",
   "error.backend.mcpSignInAppSecretMissing":

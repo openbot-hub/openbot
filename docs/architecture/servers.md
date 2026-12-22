@@ -208,6 +208,17 @@ fails, the user can try again. A deletion through the host's site settings also 
 Agent removal saves outstanding site IDs in `pendingDeletes` in the same file write that removes
 the pages. The host retries these deletions at startup, at sign-in and on page changes.
 
+Codex cuts the middle out of a tool result of more than about 48,000 bytes before its model sees it. A
+`read` with `offset` returns one part of the page in `part`, with `totalLength`, `nextOffset` and
+`updatedAt`, and at most 32,000 bytes of JSON for each reply. The host masks secrets in the full page
+before it splits the page. A `read` without `offset` always returns the full page in `html` or
+`markdown`, so `html` never holds only a part. On a long page, its `next` text tells the agent to use
+`offset`. A `write` with `offset` is refused, because a write replaces the full content.
+A model does not send a long page again for a small change. A `write` with `replace` holds the exact old
+text there and the new text in `html` or `markdown`, and the host changes only that text. It refuses an
+old text that is not in the page or is there more than once, and a change that touches masked text. The
+store refuses the change if the content is no longer the content that the replacement was made in.
+
 The `dashboard_page` tool also has `show`, `publish` and `unpublish`. `show` posts a
 `dashboard-page:shown:<pageId>` card in the agent's own chat for a visible page. The tool uses
 the access of all requesters, including for delegated work. Channels and external chats have no
@@ -304,14 +315,14 @@ stays the accountable owner, for abuse reports, blocks and account deletion. The
 `OpenBot-Host-Id` and `OpenBot-Host-Token` (the machine token of `/v2/remote/hosts/register`) on each
 `/v1/sites` request when it is a registered server. The Worker checks the hash and that the host owner
 is the request user; a wrong token is refused with 401, never counted as unlinked. A server with a
-custom limit (see below) or an entitled plan (`siteLimitForPlan`: Starter 3, Standard 10, Pro 50) has its
+custom limit (see below) or an entitled plan (`siteLimitForPlan`: Starter 5, Standard 10, Pro 50) has its
 own active-site limit. The other servers of the account share one pool: 3 sites for each user of an
-entitled license (`LICENSE_SITES_PER_USER`), else 1 (`HOSTED_SITE_SHARED_FREE_LIMIT`). The pool is for
+entitled license (`LICENSE_SITES_PER_USER`), else 3 (`HOSTED_SITE_SHARED_FREE_LIMIT`). The pool is for
 the account, not for each server, so more self-hosted servers do not give more sites. An account has at
 most 300 active sites on its pool and plan servers (`HOSTED_SITE_LIMITS.accountSites`); sites on a
 custom-limit server do not count, so staff can lift the cap for one customer with a custom row. A
 license that lapses gives the free pool again and deletes nothing. A request with no server headers creates only into the account's
-unlinked bucket (limit 1, `server_id IS NULL`); with no `?scope=unlinked`, it still lists and deletes every site of the account,
+unlinked bucket (limit 3, `HOSTED_SITE_UNLINKED_LIMIT`, `server_id IS NULL`); with no `?scope=unlinked`, it still lists and deletes every site of the account,
 the released meaning of `/v1/sites`. Replace and delete in a server scope refuse a site of another
 bucket with 409 `site_other_server`. Every slot count is one SQL condition (`bucketHasRoomSql`,
 `holdsSiteSlotSql`) inside the insert or update that creates or activates the site, so two requests
@@ -407,6 +418,14 @@ workspace when the agent has no workspace limit, so a phone can open a file that
 `~/Desktop`. A missing path answers 404 with a
 message that names the path and the workspace. A client without the capability shows the file preview
 error. The desktop lists a local folder without the containment when the agent has no workspace limit.
+
+`workspace-path-find-v1` adds `POST /v1/workspace-path/find` with `{ agentId, path }`. Any member who can
+see the agent can send it. The host searches the subfolders of the agent workspace for a relative path
+that a chat message names, such as `report.md` or `october/report.md`, and answers `{ path }`: the path
+from the workspace, or null when no file or more than one file matches. A client sends it only after a
+click on a file that was not found, and then opens the answered path. A read, a list and a cell edit
+never search, so an open file cannot change to another file with the same name. An older host does not
+have the capability, and the client keeps the message that the file is missing.
 
 ### Conversation files
 
@@ -1128,6 +1147,24 @@ the item and the last four digits of a card; it never holds a secret value. The 
 Vault card with it and answers through the released prompt route. A client without it gets the form
 as questions. The desktop transports do not copy it yet.
 
+`ui-block-admin-actions-v1` (`team-protocol/ui-block-admin-actions-v1.ts`, protocol 10 only) adds
+`adminActionIds` to a confirm block in the same way (`withUiBlockAdminActions`,
+`addUiBlockAdminActions`). It lists the actions that the host refuses to a member (`adminActionIds` in
+`attention-registry.ts`), so it leaves out Send of a team mailbox card, which a member may press. The
+desktop, the web client and the mobile app turn these buttons off for a member and say why. Every
+transport copies the list. A client that gets no list, such as from an older host, keeps all buttons
+on; the host refuses the answer, and the card shows the reason.
+
+`reply-steps-v1` (`team-protocol/reply-steps-v1.ts`, protocol 10 only) adds `trace` to a reply of an
+agent in the same way (`withReplySteps`, `addReplySteps`), so a client can show the steps of an old
+turn after a reload. A step has its ID, kind, text, start and end times, failure and error: the same
+strings that a member gets live in `turn-progress`, masked when the host records them. The host does
+not send the tool name, the command, the agents that a message went to, the tokens or the cost.
+Channel messages get no steps. One reply has at most 32 KiB of steps (`REPLY_STEPS_BYTES_LIMIT`),
+and the first steps stay. An event stays below 1 MiB and a response below the WebRTC frame budget:
+when the steps do not fit, the newest replies keep theirs. A row of the synced log has the steps of
+each reply. An older host sends no steps.
+
 `ui-block-preview-edit-v1` (`team-protocol/ui-block-preview-edit-v1.ts`, protocol 9 only) adds
 nothing to the wire of a block. A host with it reads one more key, `_preview`
 (`UI_CONFIRM_PREVIEW_ANSWER_ID`), beside the answers of a confirm that has a preview: the text that
@@ -1599,6 +1636,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `vault-v1` | The host's Vault: list, add, change and delete logins, cards and contact info; show one saved password, card number or security code; reset a Vault that the host cannot read. No CSV import. A change sends `vault-changed` with no data, so a client reads the list again | `vault` |
 | `vault-v2` | All of `vault-v1`, under `/v1/admin/vault/v2/`, and API keys as a fourth item kind: list each key's variable name and notes, add, change and delete keys, and show one saved key. The host leaves API keys out of every `vault-v1` answer, and `vault-v1` cannot delete or show one, so an older client keeps a valid list. It uses the `vault-changed` event of `vault-v1` | `vault` |
 | `vault-v3` | All of `vault-v2`, under `/v1/admin/vault/v3/`, and a two-step (TOTP) key on a login: list items carry `hasTwoStep`, save adds, replaces or removes the key (absent keeps it, empty removes it), and `codes` answers the current code of each login with a key. No route answers with a key. `vault-v1` and `vault-v2` lists leave out `hasTwoStep`, and their save keeps the saved key. It uses the `vault-changed` event of `vault-v1` | `vault` |
+| `vault-v5` | All of `vault-v4`, under `/v1/admin/vault/v5/`, and the limits of a card: list items carry `limit` and `spentTodayCents`, save sets or removes `limit` (absent keeps it), and the list answers `cardPayments`, the open card payment approvals. Older versions leave these fields out, and their save keeps the saved limit. It uses the `vault-changed` event of `vault-v1` | `vault` |
 | `vault-import-v1` | A CSV password export that an owner or admin sends as text, at most 256 KiB, below the JSON body limit. The host adds its logins as from its own file dialog and answers only the counts. The iPhone app uses it; the phone never calls the `vault-v1` reveal or reset | none: only the mobile app sends it |
 | `vault-member-save-v1` | No route or field of its own. The host takes a password save on `browser-secret-vault-v1` and a `request_vault_item` or API key card answer from any member, not only from an owner or admin. The item goes to all agents of the host | `agent` |
 
@@ -2677,7 +2715,7 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   and the child syncs it and closes the sessions that the directory no longer allows. The sync keeps
   the child's owner row (`passwordOwner`), because the desktop app logs in with its username.
 - **Account requests.** Marketplace installs, Slack and Discord connections, and feedback
-  (`send_feedback`, its similar-issue search, its follow-up question, and Withdraw) use the desktop
+  (`send_feedback`, its follow-up question, and Withdraw) use the desktop
   app's session through `LocalServerMarketplace`: the child writes
   `OPENBOT_LOCAL_SERVER_REQUEST marketplace` and one JSON request to stdout. `LocalServers` sends
   only the paths in its allow list, and decodes and encodes each POST body again (`parseFeedback`

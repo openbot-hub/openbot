@@ -48,6 +48,7 @@ import type {
   DuplicateAgentResult,
   EditQueuedMessageInput,
   EditSpreadsheetCellInput,
+  FoundWorkspacePath,
   HiddenAgentsSnapshot,
   InvitePreview,
   LocalBrowserSecretResponse,
@@ -97,6 +98,7 @@ import {
   decodeAgentModelListings,
   decodeAgentSteeringModels,
   decodeCreditsAskMuted,
+  decodeFoundWorkspacePath,
   decodeProviderModelSources,
   decodeSpreadsheetCellValue,
   decodeUsageCredits,
@@ -307,6 +309,10 @@ import {
   WORKSPACE_DIRECTORY_ROUTES,
 } from "@openbot/contracts/team-protocol/workspace-directory-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-only-process-limit-v1";
+import {
+  WORKSPACE_PATH_FIND_CAPABILITY,
+  WORKSPACE_PATH_FIND_ROUTE,
+} from "@openbot/contracts/team-protocol/workspace-path-find-v1";
 import { runTeamEffect } from "@openbot/team-client";
 import type { AccountLiveHostList } from "@openbot/team-client/account-live";
 import { bytesToBase64 } from "@openbot/team-client/base64";
@@ -542,6 +548,7 @@ export interface WebWorkspaceRuntime {
   sharedFile(path: string): Promise<WebFile>;
   workspaceFile(agentId: string, path: string, options?: { exactPath?: boolean }): Promise<WebFile>;
   workspaceDirectory(agentId: string, path: string): Promise<WorkspaceDirectory>;
+  findWorkspacePath(agentId: string, path: string): Promise<FoundWorkspacePath>;
   readSpreadsheetCell(input: SpreadsheetCellInput): Promise<SpreadsheetCellValue>;
   editSpreadsheetCell(input: EditSpreadsheetCellInput): Promise<void>;
   listHiddenAgents?: () => Promise<HiddenAgentsSnapshot>;
@@ -2061,6 +2068,10 @@ export function createWebWorkspaceRuntime(
       if (!capabilities.includes(WORKSPACE_DIRECTORY_CAPABILITY))
         throw new Error(currentText().t("error.team.workspaceDirectoryUnsupported"));
       return decodeWorkspaceDirectory(await request("POST", WORKSPACE_DIRECTORY_ROUTES.list, { agentId, path }));
+    },
+    async findWorkspacePath(agentId, path) {
+      if (!capabilities.includes(WORKSPACE_PATH_FIND_CAPABILITY)) return { path: null };
+      return decodeFoundWorkspacePath(await request("POST", WORKSPACE_PATH_FIND_ROUTE, { agentId, path }));
     },
     async readSpreadsheetCell(input) {
       if (!capabilities.includes(SPREADSHEET_CELLS_CAPABILITY))

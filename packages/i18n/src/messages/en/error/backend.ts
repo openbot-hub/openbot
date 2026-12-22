@@ -120,6 +120,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.channelRoutingTooLong":
     "This request exceeds the routing context limit. Select a member or send a shorter request.",
   "error.backend.channelTaskMemberRequired": "Choose a member for this task.",
+  "error.backend.channelPromptBlocked":
+    "Codex blocked the request before the task started. Change the request or reassign the task.",
   "error.backend.channelTaskStopped": "Stopped. Continue or reassign this task.",
   "error.backend.channelSteerUnconfirmed":
     "The agent did not confirm that it got your new message. Check its last reply, then continue or reassign this task.",
@@ -310,6 +312,8 @@ export const messages = defineMessages("error.backend", {
     "The server did not accept the sign-in. Sign in again. If the problem continues, make sure that your account is on the same site or region as this app.",
   "error.backend.mcpSignInAccountRefused":
     "The server refused the account that you signed in with. Check that this account can use the service. To use another account, sign out, then sign in again.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "The server refused this account. Check that the account has access, or switch accounts in your browser and try again.",
   "error.backend.mcpSignInClientRefused":
     "The sign-in server did not accept OpenBot when it completed the sign-in. Sign in again: OpenBot registers with the server again.",
   "error.backend.googleSignInNeedsAccount":
@@ -325,6 +329,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.googleAppsCreditsUnavailable": "OpenBot cannot get credits for {service} calls now. Try again later.",
   "error.backend.googleAppsMonthlyLimit":
     "This server has no paid Google app calls left this month. Add credits, then try again.",
+  "error.backend.googleCalendarWithheld":
+    "Google refused this request: a Google data protection rule protects one or more of the calendars or events in it. OpenBot cannot change this rule. To read events, try again with only the main calendar or a shorter time range.",
   "error.backend.mcpSignInAppRefused":
     "The sign-in server did not accept the sign-in app of this server. Check the client ID and the client secret of the sign-in app, then sign in again.",
   "error.backend.mcpSignInAppSecretMissing":

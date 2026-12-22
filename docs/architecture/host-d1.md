@@ -556,9 +556,33 @@ account origin. `accountBookmarkHeaders` sends both, and `rememberAccountBookmar
 server failure (5xx) deletes both. The desktop main process, the web client and mobile use these
 functions, so they send the host header from this release.
 
-`adoptAccountBookmark` (the bookmark from AccountLive) changes only the main bookmark. AccountLive,
-`withD1ReplicaReads` in Durable Objects, and the host list copy (`host-list-copy.ts`) use only the
-main bookmark. A later step adds the host bookmark to them when they read `HOST_DB`.
+`adoptAccountBookmark` (the bookmark from AccountLive) changes only the main bookmark.
+
+### Host list in AccountLive
+
+The host list copy (`host-list-copy.ts`) gets both bookmarks of `GET /v2/remote/hosts/` and gives the
+`HOST_DB` bookmark of its read back in the host header. `HostListReads` (`host-list-reads.ts`) selects
+where the `HOST_DB` session starts:
+
+| State of the object | Start of the `HOST_DB` session |
+| --- | --- |
+| A `servers` or `profile` change came after the last read | `first-primary` |
+| The object read the list after its last change | The newer of its own bookmark and the client bookmark |
+| New or evicted object, last change less than 5 minutes ago | `first-primary` |
+| New or evicted object, client host bookmark | The client host bookmark |
+| New or evicted object, client with only the main bookmark | `first-primary` |
+| New or evicted object, client with no bookmark | `first-unconstrained` |
+| New or evicted object, list over the live socket | `first-primary` |
+
+The object keeps the time of a change in SQLite (`host_list_change`, 1 row), so an eviction between a
+change and the next list does not lose it. It writes the time at most once each minute, and uses it for
+6 minutes, so each change has at least 5 minutes. Most lists come to a new or evicted object. Before
+this rule, each of them read the primary.
+
+The object gives its kept list only to a client whose two bookmarks are not newer than the bookmarks of
+that list. Thus a client that wrote a host row does not get a list from a replica that lags.
+
+`apps/auth-api/scripts/host-list-replica-reads-e2e.ts` checks the rules.
 
 ### Host state copy
 
@@ -1325,7 +1349,9 @@ server credit grant and an expired remote session, and the retention cron with a
 session. With the gate off, each flow sends the same SQL, in the same order, to the same database as
 the code before this step. The baseline is
 `apps/auth-api/scripts/host-d1-write-outer-wiring.unset.json`; `--write-baseline` writes it again.
-With the gate on, each host row statement runs on the `HOST_DB` primary and not on the main D1,
+With the gate on, each host row statement runs on the `HOST_DB` primary and not on the main D1.
+The hosted server list is the exception: it reads a `HOST_DB` replica with the
+[bookmark rule](#bookmarks-for-each-database) of the request. Also,
 the flows give the same results as with the gate off, and the Signal cron sends the host outbox
 event. The only host table statements on the main D1 are the main prunes of `remote_sessions`.
 Both crons delete the expired remote session on the `HOST_DB` primary with a bounded `LIMIT`, and

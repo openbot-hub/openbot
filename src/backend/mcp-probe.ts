@@ -22,7 +22,7 @@ import {
 import type { FetchLike, Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { type CallToolRequest, ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { GITHUB_CONNECTOR_MCP_SERVER_ID, type McpServerConfig } from "@openbot/contracts/ipc";
+import { GITHUB_CONNECTOR_MCP_SERVER_ID, hasMcpCredentialHeader, type McpServerConfig } from "@openbot/contracts/ipc";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
@@ -107,6 +107,7 @@ export const inspectMcpServer = Effect.fnUntraced(function* (
   oauth?: Pick<McpOAuthAuthority, "accessToken" | "signIn">,
   signInPlace: McpSignInPlace | null = null,
   recordScopeRefusal?: McpOAuthAuthority["recordScopeRefusal"],
+  onRefusedAccount?: (token: string) => void,
 ) {
   clearMcpCommandCache();
   return yield* Effect.acquireUseRelease(
@@ -123,7 +124,14 @@ export const inspectMcpServer = Effect.fnUntraced(function* (
                   .pipe(Effect.map((authorization) => ({ url: subject.url, authorization, proxied: false })))
             : undefined,
         );
-        return yield* probeMcpServerEffect(server, timeoutMs, signIn, signInPlace, recordScopeRefusal);
+        return yield* probeMcpServerEffect(
+          server,
+          timeoutMs,
+          signIn,
+          signInPlace,
+          recordScopeRefusal,
+          onRefusedAccount,
+        );
       }),
     (signIn) => Effect.sync(() => signIn?.abandon()),
   );
@@ -436,6 +444,7 @@ export class McpToolSessions {
 
 interface McpChallenge {
   status: number;
+  refusedToken?: string;
   bearer: boolean;
   resourceMetadata: boolean;
   keyOnly?: boolean;
@@ -450,6 +459,7 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
   signIn: McpSignIn | null,
   signInPlace: McpSignInPlace | null,
   recordScopeRefusal?: McpOAuthAuthority["recordScopeRefusal"],
+  onRefusedAccount?: (token: string) => void,
 ): Effect.fn.Return<McpProbeOutcome, McpShapeFailed> {
   const { config } = server;
   if (server.reason === "command_not_found" && isPaperDesktopServer(config))
@@ -461,6 +471,7 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
   };
   const failure = (error: unknown, signedIn = false): McpProbeOutcome => {
     const accountRefused = refusesSignedInAccount(error, server, signIn, seen.challenge, signedIn);
+    if (accountRefused && signedIn && seen.challenge?.refusedToken) onRefusedAccount?.(seen.challenge.refusedToken);
     const described = describeProbeFailure(error, config, signIn, seen.challenge, signInPlace, accountRefused);
     return {
       toolCount: 0,
@@ -476,6 +487,7 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
     needs: null,
   });
   const afterSignIn = Effect.fnUntraced(function* (active: McpSignIn) {
+    seen.challenge = null;
     const retry = yield* Effect.result(
       active
         .complete()
@@ -498,7 +510,7 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
     recordScopeRefusal &&
     server.authorization &&
     unexplained?.scope !== undefined &&
-    !hasCredentialHeader(config)
+    !hasMcpCredentialHeader(config)
   ) {
     const refusal = yield* recordScopeRefusal(config.url, server.authorization, unexplained.scope).pipe(
       toMcpShapeFailed,
@@ -507,7 +519,7 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
       return { toolCount: 0, error: sourceText("error.backend.mcpOAuthScopeUnavailable"), tools: [], needs: null };
     return { ...failure(first.failure.cause), scopeRefused: true };
   }
-  if (!signIn && signInPlace !== null && unexplained && !hasCredentialHeader(config)) {
+  if (!signIn && signInPlace !== null && unexplained && !hasMcpCredentialHeader(config)) {
     const lookupMs = timeoutMs - (Date.now() - startedAt);
     if (unexplained.status === 401 && !unexplained.bearer)
       seen.challenge = {
@@ -532,9 +544,15 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
   }
   if (!signIn) return failure(first.failure.cause);
   if (first.failure.cause instanceof UnauthorizedError) return yield* afterSignIn(signIn);
-  if (httpStatus(first.failure.cause) !== 403 || hasCredentialHeader(config)) return failure(first.failure.cause);
-  const begun = yield* Effect.result(signIn.begin("this-server"));
-  if (Result.isFailure(begun)) return failure(begun.failure.cause);
+  if (httpStatus(first.failure.cause) !== 403 || hasMcpCredentialHeader(config)) return failure(first.failure.cause);
+  const refused = seen.challenge?.refusedToken;
+  const begun = yield* Effect.result(
+    signIn.begin("this-server", refused === server.authorization ? refused : undefined),
+  );
+  if (Result.isFailure(begun)) {
+    seen.challenge = null;
+    return failure(begun.failure.cause);
+  }
   return begun.success ? yield* afterSignIn(signIn) : failure(first.failure.cause);
 });
 
@@ -561,7 +579,7 @@ function describeProbeFailure(
     return sourceText("error.backend.mcpSignInNotAccepted");
   if (challenge?.status === 401 && challenge.bearer && (challenge.keyOnly || authorizationWithoutScheme(config)))
     return BEARER_KEY;
-  if (challenge?.bearer && !hasCredentialHeader(config)) {
+  if (challenge?.bearer && !hasMcpCredentialHeader(config)) {
     const described = describeSignInChallenge(config.url, challenge.url, signInPlace);
     if (described) return described;
   }
@@ -577,7 +595,7 @@ function refusesSignedInAccount(
   signedIn: boolean,
 ): boolean {
   if (httpStatus(error) !== 403 || signIn?.exchangeFailed() || challenge?.insufficientScope) return false;
-  return signedIn || (Boolean(server.authorization) && !hasCredentialHeader(server.config));
+  return signedIn || (Boolean(server.authorization) && !hasMcpCredentialHeader(server.config));
 }
 
 function describeSignInChallenge(url: string, finalUrl: string, place: McpSignInPlace | null): string | null {
@@ -597,12 +615,8 @@ function httpsAddress(finalUrl: string, url: string): string {
 
 function probeNeed(config: McpServerConfig, challenge: McpChallenge | null): McpProbeNeed | null {
   if (!challenge || !isAccessRefusal(challenge.status)) return null;
-  if (!challenge.bearer || challenge.keyOnly || hasCredentialHeader(config)) return "key";
+  if (!challenge.bearer || challenge.keyOnly || hasMcpCredentialHeader(config)) return "key";
   return normalizeResource(config.url) ? "sign_in" : null;
-}
-
-export function hasCredentialHeader(config: McpServerConfig): boolean {
-  return config.headers.some(({ key, value }) => CREDENTIAL_HEADER.test(key) && value.trim().length > 0);
 }
 
 function authorizationWithoutScheme(config: McpServerConfig): boolean {
@@ -612,8 +626,6 @@ function authorizationWithoutScheme(config: McpServerConfig): boolean {
 }
 
 const BEARER_KEY = sourceText("error.backend.mcpServerBearerKey");
-
-const CREDENTIAL_HEADER = /auth|key|token|secret/i;
 
 function probeSecrets(server: UsableMcpServer, signIn: McpSignIn | null): string[] {
   const values = server.authorization ? [server.authorization] : [];
@@ -823,14 +835,7 @@ function createTransport(
     const headers = authProvider
       ? Object.fromEntries(config.headers.map(({ key, value }) => [key, value]))
       : mcpHandoffHeaders(server);
-    const transportFetch = signIn
-      ? signIn.watchRegistration(
-          withMicrosoftGraphMcpFetch(
-            botProtectionRefusingFetch(secureOAuthFetch({ resource: config.url, mcpTraffic: true })),
-            config.url,
-          ),
-        )
-      : challengeRecordingFetch(onChallenge, config.url);
+    const transportFetch = challengeRecordingFetch(onChallenge, config, signIn);
     return new StreamableHTTPClientTransport(new URL(authProvider ? config.url : handoffUrl(server)), {
       fetch: transportFetch,
       ...(authProvider ? { authProvider } : {}),
@@ -852,16 +857,38 @@ function handoffUrl(server: ResolvedMcpServer): string {
   return server.proxied ? server.url : server.config.url;
 }
 
-function challengeRecordingFetch(onChallenge: (challenge: McpChallenge) => void, resource: string): FetchLike {
-  const run = withMicrosoftGraphMcpFetch(fetchAgainWhenNotConnected, resource);
+function challengeRecordingFetch(
+  onChallenge: (challenge: McpChallenge) => void,
+  config: McpServerConfig,
+  signIn: McpSignIn | null,
+): FetchLike {
+  const resource = config.url;
+  const request = signIn
+    ? botProtectionRefusingFetch(secureOAuthFetch({ resource, mcpTraffic: true }))
+    : fetchAgainWhenNotConnected;
+  const run = withMicrosoftGraphMcpFetch(request, resource);
+  const send = signIn ? signIn.watchRegistration(run) : botProtectionRefusingFetch(run);
   return async (input, init) => {
-    const response = await refuseBotProtection(await run(input, init), input);
+    const response = await send(input, init);
+    if (
+      signIn &&
+      (response.status !== 403 ||
+        init?.method !== "POST" ||
+        hasMcpCredentialHeader(config) ||
+        normalizeResource(String(input)) !== normalizeResource(resource))
+    )
+      return response;
     if (response.status === 401 || response.status === 403) {
       const challenge = response.headers.get("www-authenticate") ?? "";
       const bearer = /(?:^|,)\s*bearer\b/iu.test(challenge);
       const scope = response.status === 403 ? insufficientScopeChallenge(challenge) : undefined;
       const insufficientScope = scope !== undefined;
+      const refusedToken = signIn
+        ? new Headers(init?.headers).get("authorization")?.match(/^Bearer (\S+)$/iu)?.[1]
+        : undefined;
+      if (signIn && (insufficientScope || !refusedToken)) return response;
       onChallenge({
+        ...(refusedToken ? { refusedToken } : {}),
         status: response.status,
         bearer: (response.status === 401 && bearer) || insufficientScope,
         insufficientScope,
@@ -1046,7 +1073,7 @@ function describeMcpErrorText(error: unknown, config: McpServerConfig, host: str
   if (status !== null) return httpStatusMessage(status, host);
   if (config.transport === "http" && isNetworkFailure(error)) return sourceText("error.backend.mcpServerUnreachable");
   if (config.transport === "http" && error instanceof McpInitializeUnreadable)
-    return hasCredentialHeader(config)
+    return hasMcpCredentialHeader(config)
       ? sourceText("error.backend.mcpServerKeyNotAccepted")
       : sourceText("error.backend.mcpServerIncompatible");
   const message = error instanceof Error ? error.message : String(error);

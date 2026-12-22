@@ -3,11 +3,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
+import { MCP_SIGN_IN_RETURN_URLS } from "@openbot/contracts/mcp-sign-in-return";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
+import { McpOAuth, type McpOAuthRecord, mcpOAuthAccountKey } from "../src/backend/mcp-oauth-provider";
 import { inspectMcpServer, testMcpServer } from "../src/backend/mcp-probe";
 
 const out = resolve(import.meta.dirname, "../.openbot-build/mcp-sign-in-client-refused-e2e");
@@ -45,6 +46,7 @@ interface Case {
   redirects: string[];
   storedClient: boolean;
   signedIn: boolean;
+  previousSignInKept: boolean;
   failures: string[];
 }
 
@@ -80,7 +82,7 @@ const REGISTRATION_FORBIDDEN = {
     "Dynamic client registration is not supported. Only pre-registered MCP trusted partners are allowed.",
 };
 type RegistrationForbidden = "dropbox" | "forbidden" | "namecheap";
-type AccountRefusal = "forbidden" | "insufficientScope";
+type AccountRefusal = "forbidden" | "insufficientScope" | "anonymousStream";
 
 const DROPBOX_REDIRECTS = ["http://localhost/callback", "http://127.0.0.1/callback", "http://127.0.0.1"];
 const METHOD_REQUIRED = {
@@ -102,7 +104,7 @@ function basicSecret(authorization: string | undefined): boolean {
   return Buffer.from(authorization.slice("Basic ".length), "base64").toString("utf8").endsWith(`:${CLIENT_SECRET}`);
 }
 
-async function fakeServer(
+export async function fakeServer(
   authMethods: string[],
   secretAccepted: SecretAccepted,
   registrationRefused: RegistrationRefusal | null,
@@ -209,7 +211,11 @@ async function fakeServer(
         return json(response, 200, { access_token: ACCESS_TOKEN, token_type: "Bearer", expires_in: 3600 });
       }
       if (path !== "/mcp") return json(response, 404, { error: "not found" });
-      if (request.headers.authorization !== `Bearer ${ACCESS_TOKEN}`)
+      if (request.headers.authorization === "Bearer refused-account")
+        return json(response, 403, { message: "Forbidden" });
+      const anonymousCall =
+        accountRefused === "anonymousStream" && request.method === "POST" && !request.headers.authorization;
+      if (request.headers.authorization !== `Bearer ${ACCESS_TOKEN}` && !anonymousCall)
         return json(
           response,
           401,
@@ -242,6 +248,7 @@ async function fakeServer(
           },
         });
       if (message.method === "tools/list") {
+        while (anonymousCall && state.pagesOpened.length === 0) await new Promise((done) => setImmediate(done));
         state.toolLists.push(true);
         return json(response, 200, {
           jsonrpc: "2.0",
@@ -298,6 +305,8 @@ async function runCase(
     accountRefused = null,
     tokenForbidden = false,
     storedTokens = false,
+    refusedToken = false,
+    code = "e2e-grant",
     secretForPublic = false,
     methodRequired = false,
   }: {
@@ -313,6 +322,8 @@ async function runCase(
     accountRefused?: AccountRefusal | null;
     tokenForbidden?: boolean;
     storedTokens?: boolean;
+    refusedToken?: boolean;
+    code?: string;
     secretForPublic?: boolean;
     methodRequired?: boolean;
   } = {},
@@ -339,10 +350,15 @@ async function runCase(
       },
       ...(storedClientLost ? { lostAt: Date.now() } : {}),
     });
-  if (storedTokens)
+  if (storedTokens || refusedToken)
     records.set(server.url, {
       client: { client_id: "e2e-client", token_endpoint_auth_method: "none", redirect_uris: [] },
-      tokens: { access_token: ACCESS_TOKEN, token_type: "Bearer", expires_in: 3600 },
+      tokens: {
+        access_token: refusedToken ? "refused-account" : ACCESS_TOKEN,
+        token_type: "Bearer",
+        expires_in: 3600,
+        issuer: new URL(server.url).origin,
+      },
       obtainedAt: Date.now(),
       discovery: {
         authorizationServerUrl: new URL(server.url).origin,
@@ -367,7 +383,7 @@ async function runCase(
       server.redirects.push(`page ${new URL(page).searchParams.get("redirect_uri")}`);
       const state = new URL(page).searchParams.get("state");
       assert.ok(state, "the page has a state");
-      setTimeout(() => oauth.receiveAuthorizationCode(state, "e2e-grant"), 50);
+      setTimeout(() => oauth.receiveAuthorizationCode(state, code), 50);
     },
     redirectUrl: "http://127.0.0.1:28417/mcp-auth",
     signInTimeoutMs: 10_000,
@@ -409,11 +425,156 @@ async function runCase(
       redirects: [...server.redirects],
       storedClient: records.get(server.url)?.client !== undefined,
       signedIn: oauth.signedIn(server.url),
+      previousSignInKept: records.get(server.url)?.tokens?.access_token === "refused-account",
       failures: [],
     };
   } finally {
     await runCauseEffect(oauth.close());
     await server.close();
+  }
+}
+
+const NEW_RELIC_MCP_URL = "https://mcp.newrelic.com/mcp/";
+const NEW_RELIC_ISSUER = "https://oauth2.service.newrelic.com";
+const NEW_RELIC_REGISTRATION = "https://dcr.service.newrelic.com/register";
+
+async function newRelicCase(
+  name: string,
+  {
+    issuer = NEW_RELIC_ISSUER,
+    mcpUrl = NEW_RELIC_MCP_URL,
+    storedClientRedirects = null,
+    attempts = 1,
+    offeredRedirect,
+  }: {
+    issuer?: string;
+    mcpUrl?: string;
+    storedClientRedirects?: string[] | null;
+    attempts?: number;
+    offeredRedirect?: string;
+  },
+): Promise<Case> {
+  const redirects: string[] = [];
+  const registrations: (string | null)[] = [];
+  const pages: string[] = [];
+  const authorizationServer = new URL(issuer).origin;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = Object.assign(
+    async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+      const target = new URL(input instanceof Request ? input.url : input);
+      if (
+        target.origin === new URL(mcpUrl).origin &&
+        target.pathname.startsWith("/.well-known/oauth-protected-resource")
+      )
+        return Response.json({ resource: mcpUrl, authorization_servers: [issuer] });
+      if (
+        target.origin === authorizationServer &&
+        target.pathname.startsWith("/.well-known/oauth-authorization-server")
+      )
+        return Response.json({
+          issuer,
+          authorization_endpoint: `${issuer}/oauth2/auth`,
+          token_endpoint: `${issuer}/oauth2/token`,
+          registration_endpoint: NEW_RELIC_REGISTRATION,
+          response_types_supported: ["code"],
+          code_challenge_methods_supported: ["S256"],
+          grant_types_supported: ["authorization_code", "refresh_token"],
+          token_endpoint_auth_methods_supported: ["none"],
+        });
+      if (target.href === NEW_RELIC_REGISTRATION && init?.method === "POST") {
+        const asked = registrationRequest.parse(JSON.parse(String(init.body)));
+        registrations.push(asked.token_endpoint_auth_method ?? null);
+        redirects.push(`register ${asked.redirect_uris.join(" ")}`);
+        return Response.json(
+          {
+            client_id: `e2e-new-relic-${registrations.length}`,
+            token_endpoint_auth_method: "none",
+            redirect_uris: asked.redirect_uris,
+          },
+          { status: 201 },
+        );
+      }
+      if (target.href === `${issuer}/oauth2/token` && init?.method === "POST") {
+        redirects.push(`token ${new URLSearchParams(String(init.body)).get("redirect_uri")}`);
+        return Response.json({ access_token: ACCESS_TOKEN, token_type: "Bearer", expires_in: 3600 });
+      }
+      if (target.hostname.endsWith(".newrelic.com") || target.origin === authorizationServer)
+        return Response.json({ error: "not_found" }, { status: 404 });
+      return realFetch(input, init);
+    },
+    realFetch,
+  );
+  try {
+    const key = mcpOAuthAccountKey(mcpUrl);
+    assert.ok(key, "McpOAuth takes the New Relic MCP address");
+    const records = new Map<string, McpOAuthRecord>();
+    if (storedClientRedirects)
+      records.set(key, {
+        client: {
+          client_id: "e2e-unfinished-new-relic",
+          token_endpoint_auth_method: "none",
+          redirect_uris: storedClientRedirects,
+          issuer,
+        },
+      });
+    const oauth: McpOAuth = new McpOAuth({
+      storage: {
+        read: (resource) => records.get(resource) ?? null,
+        write: (resource, record) => Effect.sync(() => void records.set(resource, record)),
+        clear: (resource) => Effect.sync(() => void records.delete(resource)),
+      },
+      openExternal: async () => {
+        throw new Error("A relayed sign-in opened a page on the host.");
+      },
+      redirectUrl: "http://127.0.0.1:28417/mcp-auth",
+      signInTimeoutMs: 10_000,
+      lookup: () => Effect.succeed(["162.247.241.14"]),
+    });
+    let attempt = 0;
+    const relayed = async (page: string) => {
+      pages.push(page);
+      redirects.push(`page ${new URL(page).searchParams.get("redirect_uri")}`);
+      const state = new URL(page).searchParams.get("state");
+      assert.ok(state, "the page has a state");
+      setTimeout(() => {
+        if (attempt < attempts - 1) oauth.cancelSignIn(mcpUrl);
+        else oauth.receiveAuthorizationCode(state, "e2e-grant");
+      }, 50);
+    };
+    const results: Case["attempts"] = [];
+    try {
+      for (attempt = 0; attempt < attempts; attempt++) {
+        const signIn = oauth.signIn(mcpUrl, relayed, offeredRedirect);
+        assert.ok(signIn, "the New Relic sign-in starts");
+        const error = await runCauseEffect(
+          Effect.gen(function* () {
+            if (!(yield* signIn.begin())) return "the sign-in did not open a page";
+            yield* signIn.complete();
+            return null;
+          }),
+        ).catch((failure: unknown) => (failure instanceof Error ? failure.message : String(failure)));
+        results.push({ toolCount: 0, error });
+      }
+      return {
+        name,
+        attempts: results,
+        registrations,
+        registrationScopes: [],
+        pageScopes: pages.map((page) => new URL(page).searchParams.get("scope")),
+        tokenRequestsWithSecret: [],
+        toolLists: [],
+        pagesOpened: pages.length,
+        redirects,
+        storedClient: records.get(key)?.client !== undefined,
+        signedIn: oauth.signedIn(mcpUrl),
+        previousSignInKept: false,
+        failures: [],
+      };
+    } finally {
+      await runCauseEffect(oauth.close());
+    }
+  } finally {
+    globalThis.fetch = realFetch;
   }
 }
 
@@ -596,6 +757,42 @@ async function main(): Promise<void> {
     check(gitlab, gitlab.silentTest?.needs === null, `the Test asked for: ${gitlab.silentTest?.needs}`);
     report.cases.push(gitlab);
 
+    const recovered = await runCase("saved-account-refused", ["none"], 1, { refusedToken: true });
+    check(recovered, recovered.pagesOpened === 1, "expected one sign-in page for the refused account");
+    check(recovered, recovered.attempts[0]?.toolCount === 1, "the new account could not list tools");
+    check(recovered, recovered.signedIn, "the new sign-in was not saved");
+    report.cases.push(recovered);
+
+    const refusedAgain = await runCase("both-accounts-refused", ["none"], 1, {
+      refusedToken: true,
+      accountRefused: "forbidden",
+    });
+    check(refusedAgain, refusedAgain.pagesOpened === 1, "expected just one sign-in page");
+    check(refusedAgain, refusedAgain.attempts[0]?.error === accountRefused, "the second refusal was lost");
+    report.cases.push(refusedAgain);
+
+    const originMetadata = await runCase("saved-account-refused-origin-metadata", ["none"], 1, {
+      refusedToken: true,
+      scopes: { resource: null },
+    });
+    check(originMetadata, originMetadata.pagesOpened === 1, "expected one sign-in page from the origin metadata");
+    check(originMetadata, originMetadata.attempts[0]?.toolCount === 1, "the new account could not list tools");
+    report.cases.push(originMetadata);
+
+    const openPage = await runCase("page-open-before-tools-listed", ["none"], 1, { accountRefused: "anonymousStream" });
+    check(openPage, openPage.pagesOpened === 1, "expected the first sign-in page to stay the only one");
+    check(openPage, openPage.attempts[0]?.error === null, `the sign-in failed: ${openPage.attempts[0]?.error}`);
+    check(openPage, openPage.signedIn, "the finished sign-in page was dropped");
+    report.cases.push(openPage);
+
+    const scopeMissing = await runCase("new-account-lacks-scope", ["none"], 1, { accountRefused: "insufficientScope" });
+    check(
+      scopeMissing,
+      scopeMissing.attempts[0]?.error === sourceText("error.backend.mcpSignInNotAccepted"),
+      `the sign-in reported: ${scopeMissing.attempts[0]?.error}`,
+    );
+    report.cases.push(scopeMissing);
+
     const stepUp = await runCase("account-scope-step-up", ["none"], 0, {
       accountRefused: "insufficientScope",
       storedTokens: true,
@@ -633,6 +830,49 @@ async function main(): Promise<void> {
     );
     check(tokenRefused, !tokenRefused.signedIn, "a token is stored after a refused grant");
     report.cases.push(tokenRefused);
+
+    const failedExchange = await runCase("saved-account-exchange-forbidden", ["none"], 1, {
+      refusedToken: true,
+      tokenForbidden: true,
+    });
+    check(failedExchange, failedExchange.pagesOpened === 1, "the failed exchange opened another page");
+    check(failedExchange, failedExchange.attempts[0]?.error === notAccepted, "the exchange error was lost");
+    check(failedExchange, failedExchange.signedIn, "the failed exchange removed the previous sign-in");
+    report.cases.push(failedExchange);
+
+    const expiredCode = await runCase("saved-account-exchange-invalid-grant", ["none"], 1, {
+      refusedToken: true,
+      code: "expired-grant",
+    });
+    check(expiredCode, expiredCode.pagesOpened === 1, "the failed exchange opened another page");
+    check(expiredCode, expiredCode.attempts[0]?.error !== null, "the exchange error was lost");
+    check(expiredCode, expiredCode.previousSignInKept, "the refused code removed the previous sign-in");
+    report.cases.push(expiredCode);
+
+    const refusedClient = await runCase("saved-account-exchange-invalid-client", ["client_secret_basic"], 1, {
+      refusedToken: true,
+    });
+    check(refusedClient, refusedClient.pagesOpened === 1, "the failed exchange opened another page");
+    check(
+      refusedClient,
+      refusedClient.attempts[0]?.error === refused,
+      `the sign-in reported: ${refusedClient.attempts[0]?.error}`,
+    );
+    check(refusedClient, refusedClient.previousSignInKept, "the refused client removed the previous sign-in");
+    check(refusedClient, refusedClient.storedClient, "the client of the previous sign-in was removed");
+    report.cases.push(refusedClient);
+
+    for (const registrationRefused of ["revenueCat", "omnisend"] as const) {
+      const registration = await runCase(`saved-account-registration-refused-${registrationRefused}`, ["none"], 1, {
+        refusedToken: true,
+        registrationRefused,
+      });
+      check(registration, registration.pagesOpened === 0, "a page opened with no registered client");
+      check(registration, registration.attempts[0]?.error !== null, "the registration error was lost");
+      check(registration, registration.previousSignInKept, "the refused registration removed the previous sign-in");
+      check(registration, registration.storedClient, "the client of the previous sign-in was removed");
+      report.cases.push(registration);
+    }
 
     const dropbox = await runCase("registration-forbidden-except-callback", ["none"], 1, {
       registrationForbidden: "dropbox",
@@ -712,6 +952,79 @@ async function main(): Promise<void> {
     );
     check(openedElsewhere, openedElsewhere.signedIn, "no token is stored after the sign-in");
     report.cases.push(openedElsewhere);
+
+    const newRelicCallback = "http://127.0.0.1:28417/callback";
+    const newRelicSignIn = [`register ${newRelicCallback}`, `page ${newRelicCallback}`, `token ${newRelicCallback}`];
+    const newRelicCases = [
+      { entry: await newRelicCase("new-relic-opened-elsewhere-registers-callback", {}), expected: newRelicSignIn },
+      {
+        entry: await newRelicCase("new-relic-opened-elsewhere-replaces-unfinished-mcp-auth-client", {
+          storedClientRedirects: [ownListener],
+        }),
+        expected: newRelicSignIn,
+      },
+      {
+        entry: await newRelicCase("new-relic-opened-elsewhere-keeps-callback-client", {
+          storedClientRedirects: [newRelicCallback],
+        }),
+        expected: newRelicSignIn.slice(1),
+      },
+      {
+        entry: await newRelicCase("new-relic-address-with-other-issuer-keeps-mcp-auth", {
+          issuer: "https://login.example.com",
+        }),
+        expected: [`register ${ownListener}`, `page ${ownListener}`, `token ${ownListener}`],
+      },
+    ];
+    const newRelicLocalhost = "http://localhost:28417/callback";
+    newRelicCases.push(
+      {
+        entry: await newRelicCase("new-relic-eu-opened-elsewhere-registers-callback", {
+          mcpUrl: "https://mcp.eu.newrelic.com/mcp/",
+        }),
+        expected: newRelicSignIn,
+      },
+      {
+        entry: await newRelicCase("new-relic-web-client-skips-hosted-return", {
+          offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web,
+        }),
+        expected: newRelicSignIn,
+      },
+      {
+        entry: await newRelicCase("new-relic-phone-skips-hosted-return", {
+          offeredRedirect: MCP_SIGN_IN_RETURN_URLS.app,
+        }),
+        expected: newRelicSignIn,
+      },
+      {
+        entry: await newRelicCase("other-issuer-web-client-keeps-hosted-return", {
+          issuer: "https://login.example.com",
+          offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web,
+        }),
+        expected: ["register", "page", "token"].map((step) => `${step} ${MCP_SIGN_IN_RETURN_URLS.web}`),
+      },
+      {
+        entry: await newRelicCase("new-relic-opened-elsewhere-retries-unanswered-callback", {
+          attempts: 3,
+          offeredRedirect: "openbot://mcp-auth",
+        }),
+        expected: [
+          `register ${newRelicCallback}`,
+          `page ${newRelicCallback}`,
+          `register ${newRelicLocalhost}`,
+          `page ${newRelicLocalhost}`,
+          `register ${newRelicCallback}`,
+          `page ${newRelicCallback}`,
+          `token ${newRelicCallback}`,
+        ],
+      },
+    );
+    for (const { entry, expected } of newRelicCases) {
+      check(entry, entry.attempts.at(-1)?.error === null, `the sign-in failed: ${entry.attempts.at(-1)?.error}`);
+      check(entry, entry.redirects.join() === expected.join(), `the addresses were ${entry.redirects.join()}`);
+      check(entry, entry.signedIn, "no token is stored after the sign-in");
+      report.cases.push(entry);
+    }
 
     const lostElsewhere = await runCase("opened-elsewhere-after-lost-callback-sign-in", ["none"], 1, {
       storedClient: "e2e-lost-callback-client",
@@ -874,4 +1187,4 @@ async function main(): Promise<void> {
   if (!report.passed) process.exitCode = 1;
 }
 
-await main();
+if (import.meta.main) await main();

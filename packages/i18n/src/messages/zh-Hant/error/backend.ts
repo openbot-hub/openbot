@@ -109,6 +109,7 @@ export const messages = {
   "error.backend.channelLeadRequired": "選擇一位可用的頻道負責人，或把該任務分配給某位成員。",
   "error.backend.channelRoutingTooLong": "該請求超出了路由上下文上限。請選擇一位成員，或傳送更短的請求。",
   "error.backend.channelTaskMemberRequired": "為該任務選擇一位成員。",
+  "error.backend.channelPromptBlocked": "Codex 在任務開始前阻止了請求。請修改請求或重新分派任務。",
   "error.backend.channelTaskStopped": "已停止。請繼續或重新分派該任務。",
   "error.backend.channelSteerUnconfirmed":
     "智慧體沒有確認收到你的新訊息。請檢視它的最後一條回覆，然後繼續或重新分派該任務。",
@@ -277,6 +278,8 @@ export const messages = {
     "伺服器未接受此次登入。請重新登入。如果問題仍然存在，請確認你的帳號與此應用位於同一站點或區域。",
   "error.backend.mcpSignInAccountRefused":
     "伺服器拒絕了你登入所用的帳號。請確認該帳號可以使用此服務。要使用其他帳號，請先登出，再重新登入。",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "伺服器拒絕了此帳號。請確認該帳號有存取權限，或在瀏覽器中切換帳號後重試。",
   "error.backend.mcpSignInClientRefused":
     "完成登入時，登入伺服器未接受 OpenBot。請重新登入，OpenBot 會重新向伺服器註冊。",
   "error.backend.googleSignInNeedsAccount": "請先登入你的 OpenBot 帳戶。OpenBot 需要它來完成 Google 登入。",
@@ -289,6 +292,8 @@ export const messages = {
     "{service} 已停止：此伺服器的點數不足，無法繼續呼叫 Google 應用。所有者或管理員可以在「伺服器設定 > Google 應用」中購買點數。",
   "error.backend.googleAppsCreditsUnavailable": "OpenBot 現在無法取得 {service} 呼叫所需的點數。請稍後重試。",
   "error.backend.googleAppsMonthlyLimit": "此伺服器本月已沒有付費的 Google 應用呼叫。請新增點數，然後重試。",
+  "error.backend.googleCalendarWithheld":
+    "Google 拒絕了此請求：Google 的資料保護規則保護了其中的一個或多個日曆或活動。OpenBot 無法更改此規則。要讀取活動，請只使用主日曆或縮短時間範圍後重試。",
   "error.backend.mcpSignInAppRefused":
     "登入伺服器未接受該伺服器的登入應用。請檢查登入應用的用戶端 ID 和用戶端金鑰，然後重新登入。",
   "error.backend.mcpSignInAppSecretMissing":

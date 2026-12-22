@@ -88,7 +88,13 @@ import {
 } from "./channel-management";
 import { ChannelMemoryStore } from "./channel-memory-store";
 import { CHANNEL_REPLY_ID_PREFIX, channelReplyExpectedResult, checkChannelReply, isReplyTask } from "./channel-replies";
-import { type ChannelAssignment, type ChannelContext, ChannelStore } from "./channel-store";
+import {
+  CHANNEL_HANDOFF_AUTHOR_PREFIX,
+  type ChannelAssignment,
+  type ChannelContext,
+  ChannelStore,
+  channelRoutingText,
+} from "./channel-store";
 import type { CommittedChannelAttachments, DeliveryContext, MailboxStore } from "./mailbox-store";
 import { type MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { OpenBotDatabase } from "./openbot-database";
@@ -190,8 +196,6 @@ type ChannelServiceCommand = ChannelCommand | ChannelHandoffCommand;
 
 export type ChannelActor = { id: string; name: string; unusableAgentIds?: ReadonlySet<string> };
 
-const CHANNEL_HANDOFF_AUTHOR_PREFIX = "agent:";
-
 function withoutFolders({ folders: _folders, ...channel }: Channel): Channel {
   return channel;
 }
@@ -250,7 +254,11 @@ export class ChannelService {
     readonly images: ChannelImages,
     readonly hooks: ChannelHooks,
   ) {
-    this.store = new ChannelStore(database, (agentIds) => hooks.memberFoldersChanged?.(agentIds));
+    this.store = new ChannelStore(
+      database,
+      (agentIds) => hooks.memberFoldersChanged?.(agentIds),
+      () => new Map(hooks.agents().map((agent) => [agent.id, agent.name] as const)),
+    );
     setChannelFolderSource((agentId) => this.store.memberFolders(agentId));
     this.memories = new ChannelMemoryStore(database);
     this.#history = new ChannelHistory(this.store, hooks.generate, this.memories);
@@ -1496,8 +1504,7 @@ export class ChannelService {
     action: ChannelRoutingConversationEventAction,
     targetAgentId: string,
   ): ChannelMessage {
-    const name = this.memberName(targetAgentId);
-    const text = action === "assigned" ? `Assigned to ${name}.` : `Continuing existing work with ${name}.`;
+    const text = channelRoutingText(action, this.memberName(targetAgentId));
     return this.message(
       channelId,
       taskId,
@@ -4383,6 +4390,14 @@ export class ChannelService {
     this.publish(channelId);
     if (!interrupted.length) return;
     for (const { id } of this.hooks.agents()) this.hooks.schedule(id);
+  }
+
+  agentRenamed(agentId: string): void {
+    for (const channelId of this.store.ids()) {
+      const channel = this.store.get(channelId);
+      if (channel.members.some((member) => member.agentId === agentId) || this.store.previewIsBy(channelId, agentId))
+        this.hooks.changed(channelId, channel.revision, true);
+    }
   }
 
   private publish(channelId: string): void {

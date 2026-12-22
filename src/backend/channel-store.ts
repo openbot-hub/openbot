@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { withCurrentAgentNames } from "@openbot/contracts/chat-tag-references";
 import {
   CHANNEL_PREVIEW_LIMIT,
   CHANNEL_ROUTING_EVENT_ITEM_TYPE_PREFIX,
@@ -8,6 +9,7 @@ import {
   type ChannelMessage,
   type ChannelPage,
   type ChannelPreview,
+  type ChannelRoutingConversationEventAction,
   type ChannelSummary,
   type ChannelTask,
   type ChannelThread,
@@ -18,6 +20,7 @@ import {
   isChannelTask,
   MARKETPLACE_SUGGESTION_ITEM_TYPE_PREFIX,
   MCP_SIGN_IN_ITEM_TYPE_PREFIX,
+  parseChannelRoutingConversationEventItemType,
   SETTING_LINK_ITEM_TYPE_PREFIX,
   SIGNED_OUT_CHANNEL_MEMBER_ID,
   withBrowserMember,
@@ -313,6 +316,7 @@ export class ChannelStore {
   constructor(
     readonly database: OpenBotDatabase,
     private readonly memberFoldersChanged: (agentIds: readonly string[]) => void = () => {},
+    private readonly agentNames: () => ReadonlyMap<string, string> = () => new Map(),
   ) {}
 
   memberFolders(agentId: string): readonly string[] {
@@ -503,6 +507,7 @@ export class ChannelStore {
     const excludedId = signedOutMessagesAreTheirs ? SIGNED_OUT_CHANNEL_MEMBER_ID : memberId;
     const hiddenAgentIdsJson = hiddenAgentIds.size === 0 ? null : JSON.stringify([...hiddenAgentIds].sort());
     const keepsCounts = this.#keepsCounts();
+    const names = this.agentNames();
     const threads = new Map<string, ChannelThread[]>();
     for (const row of threadRows) {
       const channelId = requiredStringColumn(row, "channel_id");
@@ -521,12 +526,17 @@ export class ChannelStore {
         unreadCount: this.#unreadCount(channel.id, memberId, excludedId, hiddenAgentIdsJson, keepsCounts),
         activeTasks: tasks.running,
         openTasks: tasks.open,
-        lastMessage: latest ? channelPreview(latest) : null,
+        lastMessage: latest ? channelPreview(latest, names) : null,
         threads: (threads.get(channel.id) ?? []).filter((thread) =>
           channel.members.some((item) => item.agentId === thread.agentId),
         ),
       };
     });
+  }
+
+  previewIsBy(channelId: string, agentId: string): boolean {
+    const latest = this.latestPreviewWithoutAgents(channelId, NO_HIDDEN_AGENTS);
+    return latest?.author !== undefined && authorAgentId(latest.author) === agentId;
   }
 
   latestPreviewWithoutAgents(channelId: string, agentIds: ReadonlySet<string>): ChannelPreview | null {
@@ -537,7 +547,7 @@ export class ChannelStore {
       ),
     );
     const latest = row ? listedChannelMessage(row.latest_json) : undefined;
-    return latest ? channelPreview(latest) : null;
+    return latest ? channelPreview(latest, this.agentNames()) : null;
   }
 
   create(channelId: string, draft: ChannelDraft): Channel {
@@ -1640,18 +1650,36 @@ function channelRoutineIds(db: DatabaseSync, channelId: string): string[] {
   return [...ids];
 }
 
-function channelPreview(entry: ChannelMessage): ChannelPreview {
+export const CHANNEL_HANDOFF_AUTHOR_PREFIX = "agent:";
+
+function authorAgentId({ kind, id }: Pick<ChannelMessage["author"], "kind" | "id">): string | null {
+  if (kind === "agent") return id;
+  return kind === "member" && id.startsWith(CHANNEL_HANDOFF_AUTHOR_PREFIX)
+    ? id.slice(CHANNEL_HANDOFF_AUTHOR_PREFIX.length)
+    : null;
+}
+
+function channelPreview(entry: ChannelMessage, names: ReadonlyMap<string, string>): ChannelPreview {
   return {
-    authorName: entry.author.name,
+    authorName: names.get(authorAgentId(entry.author) ?? "") ?? entry.author.name,
     author: { kind: entry.author.kind, id: entry.author.id },
     status: entry.message.status,
-    text: previewText(entry),
+    text: previewText(entry, names),
     at: entry.message.createdAt,
   };
 }
 
-function previewText({ message }: ChannelMessage): string {
-  const source = message.text.substring(0, 16 * CHANNEL_PREVIEW_LIMIT);
+export function channelRoutingText(action: ChannelRoutingConversationEventAction, name: string): string {
+  return action === "assigned"
+    ? sourceText("status.agent.channelAssignedTo", { name })
+    : sourceText("status.agent.channelContinuedWith", { name });
+}
+
+function previewText({ message }: ChannelMessage, names: ReadonlyMap<string, string>): string {
+  const routing = parseChannelRoutingConversationEventItemType(message.itemType);
+  const routedName = routing && names.get(routing.agentId);
+  if (routing && routedName) return channelRoutingText(routing.action, routedName).slice(0, CHANNEL_PREVIEW_LIMIT);
+  const source = withCurrentAgentNames(message.text.substring(0, 16 * CHANNEL_PREVIEW_LIMIT), (id) => names.get(id));
   const summary = markdownPreviewText(source).slice(0, CHANNEL_PREVIEW_LIMIT);
   if (summary) return summary;
   if (message.questionPrompt) return "Asked a question";

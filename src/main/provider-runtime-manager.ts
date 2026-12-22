@@ -672,7 +672,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         return;
       const installRoot = dirname(dirname(executable));
       if (this.#repairedCopies.has(installRoot)) return;
-      const damage = (yield* this.#missesFilesEffect(provider, target, installRoot))
+      const damage = (yield* this.#missesFilesEffect(provider, target, executable))
         ? "missing"
         : (yield* this.#failsStartDamagedEffect(provider, target, version, executable))
           ? "damaged"
@@ -742,13 +742,16 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   #missesFilesEffect(
     provider: ManagedProviderId,
     target: RuntimeTarget,
-    installRoot: string,
+    executable: string,
   ): Effect.Effect<boolean, ProviderRuntimeFailure> {
+    const installRoot = dirname(dirname(executable));
     const requiredFiles = providerRuntimeDescriptor(provider).requiredFiles?.(target) ?? [];
     if (!this.#cliInUse(provider)) return Effect.succeed(false);
-    return Effect.forEach(requiredFiles, (file) => pathExists(join(installRoot, file)), {
-      concurrency: "unbounded",
-    }).pipe(Effect.map((present) => !present.every(Boolean)));
+    return Effect.forEach(
+      [executable, ...requiredFiles.map((file) => join(installRoot, file))],
+      (path) => pathExists(path),
+      { concurrency: "unbounded" },
+    ).pipe(Effect.map((present) => !present.every(Boolean)));
   }
 
   #failsStartDamagedEffect(

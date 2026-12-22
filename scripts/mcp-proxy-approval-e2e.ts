@@ -30,6 +30,16 @@ const LEGACY_REFUSAL = JSON.stringify({
   workspaceConfirmationCard: { title: "Delete event?", body: "You are about to delete an event." },
 });
 
+const GOOGLE_POLICY_REFUSAL = {
+  isError: true,
+  content: [
+    {
+      type: "text",
+      text: "Cannot complete request because one or more calendars are restricted by DLP or grounding policies",
+    },
+  ],
+};
+
 interface Step {
   name: string;
   evidence: string;
@@ -111,9 +121,11 @@ function toolAnswer(message: DynamicRecord): DynamicRecord {
     "limited_event",
     "refused_event",
     "rejected_event",
+    "withheld_event",
   ].includes(String(call.name));
   if (call.name === "bad_values")
     return { result: { isError: true, content: [{ type: "text", text: "Invalid values[0][0]: list_value" }] } };
+  if (call.name === "withheld_list") return { result: GOOGLE_POLICY_REFUSAL };
   if (!needsApproval) return { result: { content: [{ type: "text", text: `listed ${String(args.eventId)}` }] } };
   if (meta(message)[PROTOCOL_META] !== STATELESS)
     return { result: { isError: true, content: [{ type: "text", text: LEGACY_REFUSAL }] } };
@@ -136,6 +148,7 @@ function toolAnswer(message: DynamicRecord): DynamicRecord {
     return { result: inputRequired(`${binding}#2`) };
   if (call.requestState !== `${binding}#1` && call.requestState !== `${binding}#2`)
     return { error: { code: -32602, message: "Invalid requestState." } };
+  if (call.name === "withheld_event") return { result: { resultType: "complete", ...GOOGLE_POLICY_REFUSAL } };
   if (call.name === "rejected_event")
     return {
       result: { resultType: "complete", isError: true, content: [{ type: "text", text: "Event is read-only" }] },
@@ -453,6 +466,26 @@ try {
     assert.equal(asked.length - askedBefore, 2);
     assert.equal(text(answer), "deleted e-1");
     return `${asked.length - askedBefore} cards`;
+  });
+
+  await step("a Google data protection refusal becomes the plain note, also after an approval", async () => {
+    const withheld = sourceText("error.backend.googleCalendarWithheld");
+    const askedBefore = asked.length;
+    for (const agentId of ["agent-codex", "agent-claude", "agent-antigravity"]) {
+      for (const stream of [false, true]) {
+        const answer = (await exchange(agentId, legacyCall(65, "withheld_list", { stream }))).at(-1);
+        assert.equal(result(answer).isError, true, agentId);
+        assert.equal(text(answer), withheld, `${agentId}, stream ${stream}`);
+      }
+    }
+    assert.equal(asked.length, askedBefore, "a refusal that needs no approval shows no card");
+    const approved = (await exchange("agent-codex", legacyCall(66, "withheld_event"))).at(-1);
+    const stateless = (await exchange("agent-claude", statelessCall(67, "withheld_event"))).at(-1);
+    assert.equal(asked.length - askedBefore, 2, "the approval card still shows");
+    assert.equal(text(approved), withheld);
+    assert.equal(text(stateless), withheld);
+    assert.equal(result(stateless).resultType, "complete");
+    return withheld;
   });
 
   await step("a call that needs no approval is not changed", async () => {
