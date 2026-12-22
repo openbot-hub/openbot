@@ -47,7 +47,7 @@ import {
   copyBranchMessages,
   type ThreadListPosition,
 } from "../agent-threads/agent-thread-store";
-import type { MailboxStore, TaskWork } from "../mailbox-store";
+import { type MailboxStore, SKIPPABLE_TASK_REPORT_KEY_PREFIX, type TaskWork } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import { storedSync } from "../stored-state-effects";
 
@@ -83,6 +83,7 @@ const DIRECT_REPORTS_KEPT = 200;
 const BRIEF_TURNS_KEPT = 200;
 
 const SHOWN_TASK_REPORT_PREFIX = "task-report:";
+const TASK_REPORT_KEY_PREFIX = "task-report:";
 
 const OPEN_THREADS_IN_TURN_NOTE = 12;
 
@@ -1281,7 +1282,7 @@ export class AgentTasks implements TaskLanes {
         text,
         replyToMessageId: null,
         expectsReply: false,
-        idempotencyKey: `task-report:${event.turnId}`,
+        idempotencyKey: `${this.#skippableReport(task, event) ? SKIPPABLE_TASK_REPORT_KEY_PREFIX : TASK_REPORT_KEY_PREFIX}${event.turnId}`,
       })
       .pipe(
         Effect.tap((receipt) => Effect.sync(() => this.#rememberReportResults(task, receipt.messageId, resultsShown))),
@@ -1295,6 +1296,13 @@ export class AgentTasks implements TaskLanes {
       );
     if (queued) this.#hooks.queued(task.agentId);
   });
+
+  #skippableReport(task: AgentThreadRecord, event: AgentTurnCompletedEvent): boolean {
+    return (
+      event.status === "completed" &&
+      runResults(this.#conversation.ensureSnapshot(task.agentId, task.threadId).messages).results.length === 0
+    );
+  }
 
   #decideDirectReport(task: AgentThreadRecord, event: AgentTurnCompletedEvent): boolean {
     if (event.status !== "completed" || !this.#hooks.agent(task.agentId)?.threadId) return false;

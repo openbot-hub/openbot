@@ -828,6 +828,7 @@ export class BootRecovery {
         const run = requestId ? this.#mailbox.routineDeliveryOfRequest(agentId, requestId) : null;
         return run !== null && this.#hooks.quietRunDelivery(run.delivery.id);
       },
+      skippableTaskReport: (deliveryId) => this.#mailbox.isSkippableTaskReport(deliveryId),
       requestAnswered: (deliveryId) =>
         this.#mailbox.hasOwnReplyFrom(deliveryId) || this.#mailbox.hasSentResultFor(deliveryId),
       requestReplied: (deliveryId) => this.#mailbox.hasOwnReplyFrom(deliveryId),

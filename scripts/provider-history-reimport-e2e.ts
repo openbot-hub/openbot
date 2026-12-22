@@ -97,6 +97,20 @@ const fillerRequestDelivery = (id: string, turnId: string): DeliveryContext => (
 const fillerRepliedDelivery = fillerRequestDelivery(FILLER_REPLIED_DELIVERY_ID, "claude-filler-replied-turn");
 const fillerResultDelivery = fillerRequestDelivery(FILLER_RESULT_DELIVERY_ID, "claude-filler-result-turn");
 
+const TASK_REPORT_DELIVERY_ID = "task-report-delivery";
+const taskReportDelivery: DeliveryContext = {
+  ...quietRoutineDelivery,
+  delivery: {
+    ...quietRoutineDelivery.delivery,
+    id: TASK_REPORT_DELIVERY_ID,
+    messageId: "task-report-message",
+    sender: { kind: "agent", agentId: "provider-history-reimport-agent" },
+    text: "Still waiting for my subagents.",
+    turnId: "claude-task-report-turn",
+  },
+  senderTaskId: "task-report-task",
+};
+
 interface Report {
   schemaVersion: 1;
   generatedAt: string;
@@ -151,11 +165,14 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
                       ? fillerRepliedDelivery
                       : deliveryId === FILLER_RESULT_DELIVERY_ID
                         ? fillerResultDelivery
-                        : null,
+                        : deliveryId === TASK_REPORT_DELIVERY_ID
+                          ? taskReportDelivery
+                          : null,
           findMessageDelivery: () => null,
           redactModelText: redactPostText,
           quietRoutineDelivery: (deliveryId) => deliveryId === QUIET_DELIVERY_ID || deliveryId === FAILED_DELIVERY_ID,
           quietTeammateThread: true,
+          skippableTaskReport: (deliveryId) => deliveryId === TASK_REPORT_DELIVERY_ID,
           requestAnswered: (deliveryId) =>
             deliveryId === REQUEST_DELIVERY_ID ||
             deliveryId === QUESTION_DELIVERY_ID ||
@@ -417,6 +434,18 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
       .readConversation(agentId, threadId)
       .messages.filter((message) => message.turnId === failedTurnId && message.author === "assistant");
 
+    const importTaskReport = async (reportTurnId: string, answer: string) => {
+      const result = await runImport(`${reportTurnId}-session`, "claude", [
+        quietRoutineTurn(reportTurnId, 11, TASK_REPORT_DELIVERY_ID, answer),
+      ]);
+      const answers = database
+        .readConversation(agentId, threadId)
+        .messages.filter((message) => message.turnId === reportTurnId && message.author === "assistant");
+      return { result, answers };
+    };
+    const skippedReport = await importTaskReport("claude-task-report-turn", "[[no-update]]");
+    const answeredReport = await importTaskReport("claude-task-report-text-turn", "One task found a problem.");
+
     const requestTurnId = "claude-request-turn";
     const claudeRequest = await runImport("claude-request-session", "claude", [
       quietRoutineTurn(requestTurnId, 11, REQUEST_DELIVERY_ID, REQUEST_ANSWER),
@@ -553,6 +582,11 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
           failedAnswers.length === 1 &&
           failedAnswers[0]?.text === FAILED_ANSWER &&
           failedAnswers[0]?.itemType !== ROUTINE_QUIET_ANSWER_ITEM_TYPE,
+        claudeSkippedTaskReportAddsNoAnswer: skippedReport.result.turns === 1 && skippedReport.answers.length === 0,
+        claudeTaskReportWithTextIsShown:
+          answeredReport.result.turns === 1 &&
+          answeredReport.answers.length === 1 &&
+          answeredReport.answers[0]?.itemType !== ROUTINE_QUIET_ANSWER_ITEM_TYPE,
         claudeAnsweredRequestIsQuiet:
           claudeRequest.turns === 1 &&
           requestAnswers.length === 1 &&

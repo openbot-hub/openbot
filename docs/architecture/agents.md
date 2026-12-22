@@ -1792,6 +1792,17 @@ empty turn for a background completion. This applies to the empty completion and
 error from the provider. A report that teammates wait for (its message has held requests or
 requesters) keeps the error, so `endedTaskReportNote` still tells them.
 
+The agent can also end such a report with `routine_no_update` when it has nothing new for the user,
+for example when a task only says that it still waits (#23910). `AgentTasks` queues the report of a
+completed task that attached no files with the key `skippable-task-report:<turnId>`, and
+`MailboxStore.isSkippableTaskReport` finds it by that key, so the rule uses the outcome of that report
+and also works after a restart. The turn ends quietly only when each of its deliveries is such a
+report and the agent writes no answer text. It then starts no plan continuation, and the history
+import adds no answer. For the report of a failed or stopped task, or of a task with files, the tool
+answers `shown`. It refuses a report with held requests or requesters. Only a turn that can end this
+way gets the hint in its prompt. This does not change the short answer of a single task, which shows
+in the main chat with no agent turn.
+
 Codex can also write its last words as narration (a `msg_` commentary item) and then send an empty
 answer (#8837). Codex takes that narration as the turn's result, so `TurnLifecycle` makes the
 narration after the turn's last tool step the answer, and removes the empty rows. Outside a channel,

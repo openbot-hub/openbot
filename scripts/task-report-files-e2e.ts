@@ -200,6 +200,11 @@ function mainChatFiles(agentId: string, mainThread: string, label: string): stri
 function noteFor(taskId: string, turnId: string): boolean | undefined {
   const delivery = mailbox.deliveryForKey(`task-report:${turnId}`);
   assert.ok(delivery, "The report is queued for the agent.");
+  assert.equal(
+    mailbox.isSkippableTaskReport(delivery.delivery.id),
+    false,
+    "The agent cannot skip a report of a task with files.",
+  );
   return tasks.taskReport(taskId, delivery.delivery.messageId)?.resultsShown;
 }
 
