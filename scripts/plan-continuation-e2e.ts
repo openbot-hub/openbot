@@ -1778,6 +1778,67 @@ try {
     return { notices: 0 };
   });
 
+  await check("a silent teammate-result turn shows no notice while another teammate's reply waits", async () => {
+    const lead = await createAgent("Collector");
+    const alpha = await createAgent("Alpha");
+    const beta = await createAgent("Beta");
+    const releaseAlphaTurn = join(root, "alpha-result-turn");
+    const releaseBeta = join(root, "beta-answer");
+    const ask = (recipientId: string, text: string) => ({
+      tool: "send_message",
+      arguments: { recipientAgentIds: [recipientId], text },
+    });
+    const id = await send(
+      lead.id,
+      `Collect both test reports. ${verdicts({ verdict: "continue", missing: "Give the user both reports." })} ${plan({
+        steps: [],
+        answer: "I asked Alpha and Beta for their reports.",
+        calls: [
+          ask(
+            alpha.id,
+            plan({
+              steps: [],
+              answer: `Alpha report: all checks pass. ${plan({ ...silentStep, holdUntil: releaseAlphaTurn })}`,
+            }),
+          ),
+          ask(
+            beta.id,
+            plan({
+              steps: [],
+              answer: `Beta report: all checks pass. ${plan({ steps: [], answer: "Both reports pass." })}`,
+              holdUntil: releaseBeta,
+            }),
+          ),
+        ],
+      })}`,
+    );
+    assert.equal(await settled(id), "completed");
+    await waitFor("the lead's turn for Alpha's result", () =>
+      loggedTurns().some(
+        (turn) =>
+          !turn.note && turn.text.split("--- current message ---").at(-1)?.includes("Alpha report: all checks pass."),
+      ),
+    );
+    await writeFile(releaseBeta, "");
+    await waitFor("Beta's reply to wait in the lead's queue", () =>
+      current.service
+        .listQueue(lead.id)
+        .deliveries.some(
+          (delivery) =>
+            delivery.status === "queued" && delivery.sender.kind === "agent" && delivery.sender.agentId === beta.id,
+        ),
+    );
+    await writeFile(releaseAlphaTurn, "");
+    await waitFor(
+      "the lead's answer after Beta's reply",
+      () => chatMessages(lead.id).some((message) => message.text === "Both reports pass."),
+      30_000,
+    );
+    assert.equal(noticesOf(lead.id).length, 0, "No no-answer notice shows while another reply waits.");
+    await deleteWhenIdle(lead, alpha, beta);
+    return { notices: 0 };
+  });
+
   await check("a request with no plan and no tool step continues at most 2 times for a next step", async () => {
     const agent = await createAgent("Repeater");
     const mark = loggedTurns().length;

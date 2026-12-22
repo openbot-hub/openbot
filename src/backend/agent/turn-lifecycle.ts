@@ -1813,7 +1813,7 @@ export class TurnLifecycle {
             (delivery.sender.kind === "user" ||
               (inTask && delivery.sender.kind === "agent" && delivery.sender.agentId === agentId)),
         ) ||
-        (!inTask && this.#userRequestOfReplies(agentId, deliveries) !== null)
+        (!inTask && this.#lastReplyToUserRequest(agentId, threadId, deliveries))
       ) ||
       messages.some((message) => message.turnId === turnId && showsOutput(message)) ||
       (!workedBesidesReaction &&
@@ -1831,6 +1831,13 @@ export class TurnLifecycle {
       provider: source.provider,
       model: this.#hooks.turnModel(agentId, turnId),
     });
+  }
+
+  #lastReplyToUserRequest(agentId: string, threadId: string, deliveries: readonly DeliveryContext[]): boolean {
+    return (
+      this.#userRequestOfReplies(agentId, deliveries) !== null &&
+      this.#mailbox.laneQueuedIds(agentId, this.#taskForThread(agentId, threadId)).length === 0
+    );
   }
 
   #noteSelfStartedNoAnswer(
