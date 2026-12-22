@@ -1,10 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-  type AgentProviderId,
-  agentProviderName,
-  isKeyOnlyProvider,
-  KEY_ONLY_PROVIDERS,
-} from "@openbot/contracts/agent-providers";
+import { type AgentProviderId, agentProviderName, KEY_ONLY_PROVIDERS } from "@openbot/contracts/agent-providers";
 import { isNarrationItemId } from "@openbot/contracts/conversation-narration";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -2935,11 +2930,8 @@ export class TurnLifecycle {
         }
         if (isRecord(params) && params.willRetry === true) {
           const retriedTurnId = getString(params, "turnId");
-          if (agentId && threadId && retriedTurnId && this.#runningTurns.has(retriedTurnId)) {
-            if (source.provider === "codex") this.#noteRetriedAnswers(agentId, threadId, retriedTurnId);
-            else if (source.provider === "pi" || isKeyOnlyProvider(source.provider))
-              this.#retriedAnswers.set(retriedTurnId, new Set(getArray(params, "retriedAnswerIds").filter(isString)));
-          }
+          if (agentId && threadId && retriedTurnId && source.provider === "codex")
+            this.#noteRetriedAnswers(agentId, threadId, retriedTurnId);
           if (
             agentId &&
             threadId &&
@@ -3304,6 +3296,7 @@ export class TurnLifecycle {
   }
 
   #noteRetriedAnswers(agentId: string, threadId: string, turnId: string): void {
+    if (!this.#runningTurns.has(turnId)) return;
     const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
     const lastItemId = this.#lastTurnItems.get(turnId);
     const answer = this.#turnAnswers(snapshot, turnId).find(
@@ -5429,12 +5422,9 @@ export class TurnLifecycle {
     message.status = completed ? "completed" : "streaming";
     this.#itemTurns.set(item.id, turnId);
     const held = this.#holdsQuietAnswer(agentId, threadId, threadId, turnId, snapshot, message, fresh);
-    if (
-      completed &&
-      isReplyAnswer(message) &&
-      (running?.client.provider === "codex" || item.replacesRetriedAnswers === true)
-    )
-      this.#dropRetriedAnswers(agentId, snapshot, turnId, item.id);
+    const replacedAnswerIds = getArray(item, "replacedAnswerIds").filter(isString);
+    if (replacedAnswerIds.length > 0) this.#retriedAnswers.set(turnId, new Set(replacedAnswerIds));
+    if (completed && isReplyAnswer(message)) this.#dropRetriedAnswers(agentId, snapshot, turnId, item.id);
     if (held) return;
     this.#conversation.emitConversation(snapshot);
   });

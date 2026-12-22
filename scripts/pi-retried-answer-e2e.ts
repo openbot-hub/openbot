@@ -89,8 +89,10 @@ function startService() {
 let scenario = "first";
 let attempt = 0;
 let finishRetry: (() => void) | null = null;
-const server = createServer((req, res) => {
-  req.resume();
+let lastRequest = "";
+const server = createServer(async (req, res) => {
+  const chunks: Buffer[] = [];
+  for await (const part of req) chunks.push(part);
   if (req.method === "GET") {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const agentId = url.pathname.split("/")[3] ?? "";
@@ -131,6 +133,7 @@ const server = createServer((req, res) => {
     return;
   }
   attempt++;
+  lastRequest = Buffer.concat(chunks).toString();
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   const chunk = (
     delta: Partial<{
@@ -151,6 +154,20 @@ const server = createServer((req, res) => {
     res.end();
     return;
   }
+  const callTool = () => {
+    chunk({
+      tool_calls: [
+        {
+          index: 0,
+          id: `read-${scenario}`,
+          type: "function",
+          function: { name: "read", arguments: JSON.stringify({ path: "example.txt" }) },
+        },
+      ],
+    });
+    chunk({}, "tool_calls");
+    res.end("data: [DONE]\n\n");
+  };
   if (scenario === "steer" && attempt === 2) {
     chunk({ content: "Answer steer." });
     finishRetry = () => {
@@ -159,8 +176,20 @@ const server = createServer((req, res) => {
     };
     return;
   }
+  if (scenario === "steered tool" && attempt === 2) {
+    chunk({ content: "Checking a file." });
+    finishRetry = callTool;
+    return;
+  }
+  if (scenario === "steered failure" && (attempt === 2 || attempt === 3)) {
+    chunk({ content: "Answer steered failure." });
+    if (attempt === 2) res.end();
+    else finishRetry = () => res.end();
+    return;
+  }
   if (scenario === "tool" && attempt === 2) chunk({ content: "Checking a file." });
-  else if (scenario === "steer" && attempt === 3) chunk({ content: "Answer steered." });
+  else if (attempt > 1 && lastRequest.includes("Test follow-up.") && scenario.startsWith("steer"))
+    chunk({ content: `Answer ${scenario} follow-up.` });
   else chunk({ content: scenario === "changed" && attempt === 1 ? "Partial." : `Answer ${scenario}.` });
   const cuts = scenario === "twice" ? 2 : scenario === "first" || scenario === "normal" ? 0 : 1;
   if (attempt <= cuts) {
@@ -168,18 +197,10 @@ const server = createServer((req, res) => {
     return;
   }
   if (scenario === "tool" && attempt === 2) {
-    chunk({
-      tool_calls: [
-        {
-          index: 0,
-          id: "read-test",
-          type: "function",
-          function: { name: "read", arguments: JSON.stringify({ path: "example.txt" }) },
-        },
-      ],
-    });
-    chunk({}, "tool_calls");
-  } else chunk({}, "stop");
+    callTool();
+    return;
+  }
+  chunk({}, "stop");
   res.end("data: [DONE]\n\n");
 });
 
@@ -197,7 +218,7 @@ try {
   );
   await writeFile(
     join(piDirectory, "settings.json"),
-    JSON.stringify({ retry: { enabled: true, maxRetries: 2, baseDelayMs: 25 } }),
+    JSON.stringify({ retry: { enabled: true, maxRetries: 2, baseDelayMs: 700 } }),
   );
   await runCauseEffect(service.agents.initialize());
   const agent = await runCauseEffect(
@@ -233,6 +254,9 @@ try {
     ["twice", 3],
     ["tool", 3],
     ["steer", 3],
+    ["steered wait", 2],
+    ["steered tool", 3],
+    ["steered failure", 4],
     ["cancel", 2],
     ["fail", 3],
   ] as const) {
@@ -247,21 +271,31 @@ try {
       assert.ok(activeTurnId);
       await runCauseEffect(service.agents.interrupt(agent.id, activeTurnId));
     }
-    if (name === "steer") {
-      const finish = await waitFor("the streaming retry", () => finishRetry);
-      const steer = await runCauseEffect(service.agents.sendMessage({ agentId: agent.id, text: "Test steered." }));
+    if (name.startsWith("steer")) {
+      const waits = name === "steered wait";
+      const finish = await waitFor("the retry", () =>
+        waits ? live.includes(`Answer ${name}.`) && (() => {}) : finishRetry,
+      );
+      const steer = await runCauseEffect(service.agents.sendMessage({ agentId: agent.id, text: "Test follow-up." }));
       const steerId = steer.deliveries[0]?.id;
       assert.ok(steerId);
-      await waitFor("the steer", () => service.mailbox.getDelivery(steerId)?.delivery.status === "running");
+      await waitFor("the follow-up", () => service.mailbox.getDelivery(steerId)?.delivery.status === "running");
+      assert.equal(attempt, waits ? 1 : name === "steered failure" ? 3 : 2, name);
       finish();
+      finishRetry = null;
     }
     const status = await waitFor(name, () => idle() && service.mailbox.getDelivery(id)?.delivery.status);
     const stored = answers(service.database.readConversationPage(agent.id, thread, { type: "latest" }, 200).messages);
     cases[name] = { attempt, status, answers: stored };
     assert.equal(attempt, requests, name);
     assert.equal(status, name === "fail" ? "failed" : name === "cancel" ? "interrupted" : "completed", name);
-    expected.push(`Answer ${name}.`);
-    if (name === "steer") expected.push("Answer steered.");
+    const answersBoth = name.startsWith("steered ");
+    if (!answersBoth) expected.push(`Answer ${name}.`);
+    if (name.startsWith("steer")) {
+      expected.push(`Answer ${name} follow-up.`);
+      assert.ok(lastRequest.includes(`Test ${name}.`), name);
+      assert.equal(lastRequest.includes(`Answer ${name}.`), !answersBoth, name);
+    }
     assert.deepEqual(stored, expected, name);
     assert.deepEqual(live, expected, name);
   }
@@ -277,7 +311,7 @@ try {
     );
   const history = items.filter((item) => item.phase === "final_answer").map((item) => item.text);
   assert.deepEqual(history.sort(), [...expected].sort());
-  assert.ok(items.some((item) => item.type === "dynamicToolCall" && item.id === "read-test"));
+  assert.ok(items.some((item) => item.type === "dynamicToolCall" && item.id === "read-tool"));
   await runCauseEffect(service.agents.stop());
   service.database.close();
   service = startService();
@@ -285,7 +319,9 @@ try {
   await waitFor("Pi history import", () => service.database.providerHistoryImport(session.id)?.state === "complete");
   const reopened = answers((await runCauseEffect(service.agents.readConversation(agent.id))).messages);
   assert.deepEqual(reopened, expected);
-  const response = await fetch(`http://127.0.0.1:${address.port}${TEAM_API_ROUTES.agent.conversationPage(agent.id)}`);
+  const response = await fetch(
+    `http://127.0.0.1:${address.port}${TEAM_API_ROUTES.agent.conversationPage(agent.id)}?limit=100`,
+  );
   assert.equal(response.status, 200);
   const joined = answers(decodeConversationPageFromHost(await response.json()).messages);
   assert.deepEqual(joined, expected);
