@@ -126,7 +126,7 @@ const finish = (turn) => {
     write({ method: "item/completed", params: { threadId, turnId, item } });
   }
   if (turn.fail) {
-    const error = { message: "The upstream service refused the call." };
+    const error = turn.usageLimit ? { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" } : { message: "The upstream service refused the call." };
     write({ method: "error", params: { threadId, turnId, willRetry: false, error } });
     return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error } } });
   }
@@ -173,6 +173,7 @@ const decide = (text, model) => {
   if (wake) {
     const mode = wake[1];
     const closeWait = () => [{ tool: "close_wait", arguments: { waitId: readFileSync(RELEASE + "-wait-" + mode, "utf8") } }];
+    if (mode === "self-close-backup" && text.includes("continues a wait that you opened in this chat")) return model === PRIMARY ? { kind: "wake", mode, calls: closeWait(), empty: false, fail: true, usageLimit: true, reply: "" } : { kind: "wake", mode, calls: [], empty: true, reply: "" };
     if (text.includes("continues a wait that you opened in this chat")) return { kind: "wake", mode, calls: mode === "self-close-error" ? closeWait() : [], empty: mode === "closed" || mode === "open", emptyError: mode.endsWith("-error") ? ${JSON.stringify(NO_ANSWER)} : null, fail: mode === "closed-fail", reply: "One more thing." };
     if (text.includes("Perform the task below now")) return { kind: "chat", calls: mode.startsWith("closed") ? closeWait() : [], empty: false, reply: "The check passed." };
     if (text.includes("KEEP-BUSY")) return { kind: "chat", calls: [], empty: false, hold: RELEASE + "-busy-" + mode, reply: "Here are your files." };
@@ -727,12 +728,19 @@ async function taskReportTurn(leadId: string, mode: string, start: () => Promise
   };
 }
 
-async function wakeBehindBusyTurn(mode: string) {
+async function wakeBehindBusyTurn(mode: string, withBackup = false) {
   const agent = await createAgent(`Wait ${mode}`);
   const agentId = agent.id;
   const idle = () => agents.listQueue(agentId).deliveries.every((delivery) => ended(delivery.status));
   const readChat = () => runCauseEffect(agents.readConversation(agentId));
-  await runCauseEffect(agents.updateAgent({ agentId, allowAutomation: true }));
+  const order = [PRIMARY, BACKUP].map((model) => ({ provider: "codex" as const, model }));
+  await runCauseEffect(
+    agents.updateAgent({
+      agentId,
+      allowAutomation: true,
+      ...(withBackup ? { backupModels: { automatic: true, order } } : {}),
+    }),
+  );
   const routine = agents.createRoutine({
     agentId,
     name: `Check ${mode}`,
@@ -754,7 +762,7 @@ async function wakeBehindBusyTurn(mode: string) {
   const waitsBeforeWake = agents.listWaits(agentId).waits.length;
   writeFileSync(`${releaseFile}-busy-${mode}`, "");
   const wake = await waitFor(`the ${mode} wake turn`, () =>
-    fakeTurns().find((turn) => turn.kind === "wake" && turn.mode === mode),
+    fakeTurns().find((turn) => turn.kind === "wake" && turn.mode === mode && (!withBackup || turn.model === BACKUP)),
   );
   const completed = await waitFor(`the ${mode} wake turn to end`, () =>
     events
@@ -1901,6 +1909,14 @@ try {
       const outcome = await wakeBehindBusyTurn("closed-text");
       assert.equal(outcome.answers, 1, JSON.stringify(outcome));
       assert.equal(outcome.quiet, false, JSON.stringify(outcome));
+      return outcome;
+    }),
+    check("a wake that closed its wait before a usage limit still shows an empty resumed turn", async () => {
+      const outcome = await wakeBehindBusyTurn("self-close-backup", true);
+      assert.equal(outcome.turns, 2, JSON.stringify(outcome));
+      assert.equal(outcome.status, "failed", JSON.stringify(outcome));
+      assert.equal(outcome.delivery, "failed", JSON.stringify(outcome));
+      assert.ok(outcome.errors.includes(NO_ANSWER), JSON.stringify(outcome));
       return outcome;
     }),
     ...["closed-fail", "self-close-error"].map((mode) =>

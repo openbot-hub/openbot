@@ -1890,7 +1890,13 @@ export class TurnLifecycle {
   }
 
   #continuesOnlyClosedWaits(deliveries: readonly DeliveryContext[]): boolean {
-    return deliveries.length > 0 && deliveries.every(({ delivery }) => this.#hooks.continuesClosedWait(delivery.id));
+    return (
+      deliveries.length > 0 &&
+      deliveries.every(
+        ({ delivery, resumeAfterUsageLimit }) =>
+          resumeAfterUsageLimit === undefined && this.#hooks.continuesClosedWait(delivery.id),
+      )
+    );
   }
 
   #silentTurn(turnId: string): boolean {
