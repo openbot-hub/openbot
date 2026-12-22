@@ -116,6 +116,7 @@ export const messages = {
   "mcp.panel.signInWaitingOn": {
     other: "Membuka halaman masuk di {host}. OpenBot berhenti menunggu setelah {count} menit.",
   },
+  "mcp.panel.addSignInApp": "Tambahkan aplikasi untuk masuk",
   "mcp.panel.appTitle": "Aplikasi untuk masuk",
   "mcp.panel.appDescription":
     "Gunakan aplikasi OAuth yang Anda daftarkan ke penyedia server. OpenBot menggunakannya jika server tidak dapat mendaftarkan OpenBot secara otomatis. Kosongkan agar OpenBot dapat mendaftar sendiri.",

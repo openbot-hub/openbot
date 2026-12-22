@@ -18,6 +18,8 @@ import { useUpdates } from "./features/updates/updates-context";
 import { WhatsNewOverlay } from "./features/updates/WhatsNewOverlay";
 import { QuitShortcutHint } from "./features/window/QuitShortcutHint";
 import { startsAfterRestart } from "./features/window/restarted-start";
+import { startupWindow } from "./features/window/startup-window";
+import { forgetSavedWindow } from "./features/window/startup-window-store";
 import { useI18n } from "./i18n-context";
 import { AccountLogin, InitialSetup, LanguageStep, WorkspaceFirstRun } from "./lazy-views";
 import { usePlatform } from "./platform";
@@ -87,6 +89,12 @@ export function AppAccessGate() {
     () => auth.centralAuth().status === "signed_in" && !languageStep.done(),
     (complete) => {
       if (complete) languageStep.complete();
+    },
+  );
+  createEffect(
+    () => auth.centralAuth().status === "signed_out",
+    (signedOut) => {
+      if (signedOut) forgetSavedWindow();
     },
   );
   createEffect(started, (ready) => {
@@ -160,6 +168,7 @@ export function AppAccessGate() {
                     <WorkspaceShell
                       account={account}
                       behindSplash={splashMoving}
+                      splashShown={splashShown}
                       onStartupReady={() => setWorkspaceReady(true)}
                     />
                   }
@@ -215,6 +224,7 @@ export function AppAccessGate() {
               <WorkspaceShell
                 account={account}
                 behindSplash={splashMoving}
+                splashShown={splashShown}
                 onStartupReady={() => setWorkspaceReady(true)}
               />
             </Show>
@@ -258,7 +268,8 @@ export function AppAccessGate() {
         <AppLoadingScreen
           label={t("app.loading")}
           title={t("app.loading")}
-          scene={startupLoadingScene()}
+          scene={platform.secondaryWindow ? "quiet" : startupLoadingScene()}
+          appWindow={startupWindow()}
           ready={splashReady()}
           exit={splashExit()}
           onMountViews={() => setSplashOpen(true)}

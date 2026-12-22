@@ -51,7 +51,7 @@ export const messages = {
   "settings.iconAnimations.title": "ภาพเคลื่อนไหวของไอคอน",
   "settings.iconAnimations.description": "ไอคอนจะเด้งเมื่อคุณเลื่อนตัวชี้ไปเหนือส่วนควบคุม",
   "settings.startupAnimation.title": "แอนิเมชันตอนเริ่มต้น",
-  "settings.startupAnimation.description": "แสดงแอนิเมชันเอเจนต์ระหว่างที่ OpenBot กำลังเปิด",
+  "settings.startupAnimation.description": "แสดงแอนิเมชันระหว่างที่ OpenBot กำลังเปิด",
   "settings.logoColor.title": "สีโลโก้",
   "settings.logoColor.description": "แสดงใน Dock, แถบงาน และ Dynamic Island",
   "settings.logoColor.buildNote": "บิลด์นี้ใช้สีโลโก้ของตัวเอง ตัวเลือกนี้มีผลกับแอปรุ่นเผยแพร่",

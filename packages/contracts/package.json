@@ -406,6 +406,8 @@
     "./team-protocol/host-signal-home-v1": "./src/team-protocol/host-signal-home-v1.ts",
     "./team-protocol/host-timezone-v1": "./src/team-protocol/host-timezone-v1.ts",
     "./team-protocol/ui-block-location-v1": "./src/team-protocol/ui-block-location-v1.ts",
+    "./team-protocol/ui-block-admin-actions-v1": "./src/team-protocol/ui-block-admin-actions-v1.ts",
+    "./team-protocol/reply-steps-v1": "./src/team-protocol/reply-steps-v1.ts",
     "./team-protocol/ui-block-health-v1": "./src/team-protocol/ui-block-health-v1.ts",
     "./team-protocol/member-message-stats-v1": "./src/team-protocol/member-message-stats-v1.ts",
     "./team-protocol/t3-code-v1": "./src/team-protocol/t3-code-v1.ts",

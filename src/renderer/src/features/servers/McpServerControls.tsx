@@ -28,6 +28,7 @@ import {
   useMcpRuns,
 } from "./mcp-server-tools";
 import {
+  hasMcpCredentialHeader,
   listsNoTools,
   type McpServerConfig,
   type McpTestState,
@@ -45,6 +46,7 @@ interface ControlsState {
   test: { test: McpTestState; config: McpServerConfig; noSignIn?: boolean } | null;
   signInAppShown: boolean;
   signInAppSaved: boolean;
+  signInAppOpened: boolean;
   alreadySignedIn: boolean;
 }
 
@@ -57,6 +59,7 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
     test: null,
     signInAppShown: false,
     signInAppSaved: false,
+    signInAppOpened: false,
     alreadySignedIn: false,
   });
   let run = 0;
@@ -93,6 +96,26 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
     );
   };
   const needsSignInApp = () => signInApp() !== undefined && !state.signInAppSaved && asksForSignInApp(test());
+  const offersSignInApp = () => {
+    const row = config();
+    const current = test();
+    return (
+      Boolean(signInApp()) &&
+      !state.signInAppShown &&
+      row !== undefined &&
+      !signedIn() &&
+      !hasMcpCredentialHeader(row) &&
+      !noSignInNeeded() &&
+      current?.status !== "passed" &&
+      current?.status !== "signing-in" &&
+      !takesKeyOnly(current)
+    );
+  };
+  const openSignInApp = () =>
+    setState((current) => {
+      current.signInAppShown = true;
+      current.signInAppOpened = true;
+    });
   const otherAddress = () => {
     const current = test();
     const row = config();
@@ -280,6 +303,19 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
                     </div>
                   )}
                 </Show>
+                <Show when={offersSignInApp()}>
+                  <div class="server-mcp-row-next">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={state.busy !== null}
+                      onClick={openSignInApp}
+                    >
+                      {t("mcp.panel.addSignInApp")}
+                    </Button>
+                  </div>
+                </Show>
                 <Show when={waiting()}>
                   {(pending) => (
                     <div class="server-mcp-row-next">
@@ -408,6 +444,7 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
             bindSaveDraft={(save) => {
               saveSignInAppDraft = save;
             }}
+            focusOnLoad={state.signInAppOpened}
           />
         )}
       </Show>

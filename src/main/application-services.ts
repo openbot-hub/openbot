@@ -2801,6 +2801,7 @@ export async function createApplicationServices({
       browser,
       models: meetModels,
       transcribe: (pcm, modelId) => transcribeMeet(voice, voiceServer, pcm, modelId),
+      hasSpeech: (pcm) => voice.hasSpeech(pcm),
     },
     store,
     mailbox,
@@ -5281,6 +5282,7 @@ export async function createApplicationServices({
       dialog,
       shell,
       captureScreen: () => screenCapturer.capture({ target: "screen" }),
+      locale: () => language.locale,
       translate: () => language.translate,
       attention: () => {
         if (process.platform === "darwin") app.dock?.bounce("informational");

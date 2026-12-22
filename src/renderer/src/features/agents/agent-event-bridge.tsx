@@ -484,6 +484,7 @@ export function AgentEventBridge() {
           agentName: agent.name,
           model: event.model,
           reason: event.reason,
+          returnsInMinutes: event.returnsInMinutes,
         });
         return;
       }

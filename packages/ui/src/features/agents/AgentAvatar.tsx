@@ -295,9 +295,9 @@ function GeneratedAvatar(props: {
   };
   const animated = () =>
     !props.paused &&
-    ((props.followPointer && documentFocused() && onScreen()) ||
+    ((props.followPointer && documentFocused() && ambientMotion() && onScreen()) ||
       (plushMood().busy && ambientMotion()) ||
-      (!STATIC_MOTIONS.has(props.motion) && documentFocused()) ||
+      (!STATIC_MOTIONS.has(props.motion) && documentFocused() && ambientMotion()) ||
       interacting());
   const frameRate = () =>
     interacting() || props.followPointer || !STATIC_MOTIONS.has(props.motion) ? AVATAR_FPS : BACKGROUND_AVATAR_FPS;
@@ -360,24 +360,32 @@ function GeneratedAvatar(props: {
     };
   });
 
+  const [dotsHost, setDotsHost] = createSignal<HTMLElement>();
+  const hasThought = createMemo((before?: boolean) => before === true || appearance().state === "thinking");
   const avatar = () => (
-    <PlushBot
-      size={100}
-      shape={appearance().shape}
-      color={appearance().color}
-      expression={plushExpression(appearance().expression)}
-      state={appearance().state}
-      transition={props.transition}
-      paused={!animated()}
-      fps={frameRate()}
-      autoPause
-      initialPhase={props.animationOffset ?? avatarAnimationPhase(props.seed)}
-      follow={props.followPointer}
-      eyeScale={props.eyeScale ?? 1}
-      ariaLabel=""
-      class="bloub-avatar-svg"
-      style={PLUSH_BODY_STYLE}
-    />
+    <>
+      <PlushBot
+        size={100}
+        shape={appearance().shape}
+        color={appearance().color}
+        expression={plushExpression(appearance().expression)}
+        state={appearance().state}
+        transition={props.transition}
+        paused={!animated()}
+        fps={frameRate()}
+        autoPause
+        initialPhase={props.animationOffset ?? avatarAnimationPhase(props.seed)}
+        follow={props.followPointer}
+        eyeScale={props.eyeScale ?? 1}
+        ariaLabel=""
+        class="bloub-avatar-svg"
+        style={PLUSH_BODY_STYLE}
+        dotsHost={dotsHost()}
+      />
+      <Show when={hasThought()}>
+        <span ref={setDotsHost} class="agent-avatar-dots" style={PLUSH_BODY_STYLE} />
+      </Show>
+    </>
   );
 
   const flatAvatar = () => (

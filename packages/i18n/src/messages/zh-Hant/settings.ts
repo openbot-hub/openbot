@@ -52,7 +52,7 @@ export const messages = {
   "settings.iconAnimations.title": "圖示動畫",
   "settings.iconAnimations.description": "將指標移到控制元件上時，圖示會彈跳。",
   "settings.startupAnimation.title": "啟動動畫",
-  "settings.startupAnimation.description": "在 OpenBot 開啟時顯示智慧體動畫。",
+  "settings.startupAnimation.description": "在 OpenBot 開啟時顯示動畫。",
   "settings.logoColor.title": "徽標顏色",
   "settings.logoColor.description": "會用在 Dock、工作列和靈動島裡。",
   "settings.logoColor.buildNote": "此建置使用自己的徽標顏色。你的選擇適用於正式版應用。",
