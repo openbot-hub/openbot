@@ -495,6 +495,10 @@ export const messages = {
     "De Anthropic-API-sleutel heeft geen API-tegoed. Een Claude-abonnement betaalt geen verzoeken met een API-sleutel. Voeg tegoed toe in de Anthropic Console, of log bij Instellingen in bij Claude en kies het Claude-account in het modelmenu van de agent.",
   "error.provider.claudeAccountNoCredit":
     "Het tegoed van je Claude-account is te laag. Sommige verzoeken, zoals de snelle modus, gebruiken gebruikstegoed, ook als je Claude-abonnement nog gebruik over heeft. Voeg gebruikstegoed toe in je Claude-account, of kies een ander model in het modelmenu van de agent.",
+  "error.provider.claudeEnvTokenRefused":
+    "Claude heeft het aanmeldtoken in CLAUDE_CODE_OAUTH_TOKEN geweigerd. Opnieuw aanmelden vervangt het niet. Verwijder of vervang de variabele in de omgeving of de Claude Code-instellingen van de computer waarop OpenBot draait, en start OpenBot opnieuw.",
+  "error.provider.claudeEnvTokenRefusedSetting":
+    "Claude heeft het aanmeldtoken in CLAUDE_CODE_OAUTH_TOKEN, in de sectie Omgeving van de Claude-instellingen, geweigerd. Opnieuw aanmelden vervangt het niet. Verwijder of vervang de variabele daar en stuur je bericht opnieuw.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code gebruikt een Anthropic API-sleutel die niet geldig is in plaats van je Claude-abonnement. Verwijder de sleutel uit de Claude Code-instellingen of de omgevingsvariabelen en start OpenBot daarna opnieuw.",
   "error.provider.claudeCustomEndpointBilling":

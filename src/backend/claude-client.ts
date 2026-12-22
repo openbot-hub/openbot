@@ -1962,6 +1962,20 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
   }
 
+  #credentialRefusal(error: string): string | null {
+    const provider = agentProviderName("claude");
+    if (this.#onApiKey) return sourceText("error.provider.accountKeySignedOut", { provider });
+    if (this.#usesApiKey()) return sourceText("error.provider.claudeExternalApiKeyRefused");
+    const setting = this.#environment(false);
+    const inherited = claudeEnvironment(this.#cli);
+    if (setting.ANTHROPIC_AUTH_TOKEN || inherited.ANTHROPIC_AUTH_TOKEN) return null;
+    if (setting.CLAUDE_CODE_OAUTH_TOKEN) return sourceText("error.provider.claudeEnvTokenRefusedSetting");
+    if (inherited.CLAUDE_CODE_OAUTH_TOKEN) return sourceText("error.provider.claudeEnvTokenRefused");
+    return this.#onClaudeAccount() || CLAUDE_NOT_LOGGED_IN.test(error)
+      ? sourceText("error.provider.signInExpired", { provider })
+      : null;
+  }
+
   #onClaudeAccount(): boolean {
     const last = lastAuthStatuses.get(this.#environment(false).CLAUDE_CONFIG_DIR ?? "");
     return last?.loggedIn === true && last.authMethod === "claude.ai";
@@ -4355,6 +4369,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               Boolean(this.#environment(this.#onApiKey).ANTHROPIC_API_KEY),
               turn.authenticationFailed && !turn.accessDenied,
             );
+      const credentialRefusal =
+        signInFailed && !turn.accessDenied && !CLAUDE_ACCESS_DENIED.test(String(error)) && runtime.firstPartyApi
+          ? this.#credentialRefusal(String(error))
+          : null;
       const crashed = message === String(error) && claudeProcessExited(error) && classifyFailure(message) === "unknown";
       this.emit("notification", {
         method: "error",
@@ -4375,6 +4393,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
                     : crashed
                       ? { causeCode: "provider_exited" }
                       : {}),
+          ...(credentialRefusal ? { credentialRefusal } : {}),
           ...(turn.refusedPrompt ? { contentBlocked: true } : {}),
           ...(turn.retrying && turn.retryAttempts > 0 ? { retryAttempts: turn.retryAttempts } : {}),
         },

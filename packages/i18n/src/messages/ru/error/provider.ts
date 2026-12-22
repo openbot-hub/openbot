@@ -489,6 +489,10 @@ export const messages = {
     "На API-ключе Anthropic нет кредитов API. Тариф Claude не оплачивает запросы с API-ключом. Пополните кредиты в Anthropic Console или войдите в Claude в настройках и выберите аккаунт Claude в меню моделей агента.",
   "error.provider.claudeAccountNoCredit":
     "На аккаунте Claude слишком мало кредитов. Некоторые запросы, например в быстром режиме, расходуют кредиты использования, даже когда в тарифе Claude ещё есть лимит. Пополните кредиты использования в аккаунте Claude или выберите другую модель в меню моделей агента.",
+  "error.provider.claudeEnvTokenRefused":
+    "Claude отклонил токен входа в CLAUDE_CODE_OAUTH_TOKEN. Повторный вход его не заменяет. Удалите или замените переменную в окружении или настройках Claude Code на компьютере, где работает OpenBot, и перезапустите OpenBot.",
+  "error.provider.claudeEnvTokenRefusedSetting":
+    "Claude отклонил токен входа в CLAUDE_CODE_OAUTH_TOKEN в разделе «Окружение» настроек Claude. Повторный вход его не заменяет. Удалите или замените там переменную и отправьте сообщение ещё раз.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code использует недействительный ключ API Anthropic вместо вашего плана Claude. Удалите ключ из настроек Claude Code или из переменных среды, затем перезапустите OpenBot.",
   "error.provider.claudeCustomEndpointBilling":
