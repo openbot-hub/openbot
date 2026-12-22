@@ -67,8 +67,11 @@ export const messages = {
     "Het venster {name} vastleggen en de afbeelding naar het model van de agent sturen.",
   "status.agent.screenCaptureRegion":
     "Het schermgebied op {x}, {y}, {width} × {height} punten vastleggen en de afbeelding naar het model van de agent sturen.",
-  "status.agent.vaultCardFill":
-    "De opgeslagen kaart {card} invullen op {site}. Na je goedkeuring kunnen agents deze kaart op deze site invullen zonder goedkeuring. Verwijder de site in Serverinstellingen > Kluis.",
+  "status.agent.vaultCardPayment":
+    "{amount} betalen aan {site} met de opgeslagen kaart {card}: {item}. Na je goedkeuring kunnen agents deze kaart op deze site gebruiken binnen de limieten van de kaart. Verwijder de site in Serverinstellingen > Kluis.",
+  "status.agent.vaultCardFillNoAmount":
+    "De opgeslagen kaart {card} invullen op {site}. De pagina toont geen bedrag. Na je goedkeuring kunnen agents deze kaart op deze site gebruiken binnen de limieten van de kaart. Verwijder de site in Serverinstellingen > Kluis.",
+  "status.agent.vaultCardUsed": "Kaart {card} ingevuld op {site} voor {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Laat deze agent de beveiligingscontroles (CAPTCHA's) van {site} oplossen. Na je goedkeuring doet hij dit ook in latere taken en routines. Verwijder de herinnering voor {site} in de instellingen van de agent om dit te stoppen. Weiger om deze controle zelf op te lossen.",
   "status.agent.reportProblem":

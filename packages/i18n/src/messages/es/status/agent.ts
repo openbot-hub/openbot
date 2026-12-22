@@ -64,6 +64,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "Capturar la ventana {name} y enviar la imagen al modelo del agente.",
   "status.agent.screenCaptureRegion":
     "Capturar el área de la pantalla en {x}, {y}, de {width} × {height} puntos, y enviar la imagen al modelo del agente.",
+  "status.agent.vaultCardPayment":
+    "Pagar {amount} a {site} con la tarjeta guardada {card}: {item}. Después de tu aprobación, los agentes pueden usar esta tarjeta en este sitio dentro de los límites de la tarjeta. Quita el sitio en Ajustes del servidor > Vault.",
+  "status.agent.vaultCardFillNoAmount":
+    "Rellenar la tarjeta guardada {card} en {site}. La página no muestra ninguna cantidad. Después de tu aprobación, los agentes pueden usar esta tarjeta en este sitio dentro de los límites de la tarjeta. Quita el sitio en Ajustes del servidor > Vault.",
+  "status.agent.vaultCardUsed": "Se ha rellenado la tarjeta {card} en {site} por {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Permitir que este agente resuelva las comprobaciones de seguridad (CAPTCHA) de {site}. Si lo apruebas, también lo hará en tareas y rutinas posteriores. Para impedirlo, elimina el recuerdo de {site} en los ajustes del agente. Rechaza para resolver esta comprobación tú mismo.",
   "status.agent.reportProblem":

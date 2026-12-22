@@ -815,6 +815,15 @@ export const messages = {
     "“Automatisch” gebruikt de proxy-instellingen van de computer waarop de server draait. Een wijziging sluit de open tabbladen van het profiel.",
   "mobile.server.browserProxies.shareHint": "Deel je computer in de OpenBot-desktop-app om hem te gebruiken.",
   "mobile.server.vault.importFailedTitle": "Kan wachtwoorden niet importeren",
+  "mobile.server.vault.payWithoutAsking": "Betalen zonder vragen",
+  "mobile.server.vault.cardLimitPayment": "Limiet per betaling (USD)",
+  "mobile.server.vault.cardLimitDay": "Limiet per dag (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Voer een bedrag hoger dan 0 in, zoals 50 of 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "Dit is meer dan de daglimiet.",
+  "mobile.server.vault.cardSpent": "{spent} van {limit} vandaag",
+  "mobile.server.vault.cardAsks": "Agents vragen het vóór elke betaling",
+  "mobile.server.vault.fillSitesFooter":
+    "Agents vragen het de eigenaar voordat ze deze kaart op een andere site gebruiken.",
   "mobile.server.route.connectors": "Connectors",
   "mobile.server.connectors.unavailable":
     "Maak verbinding met deze server als eigenaar of beheerder om de connectors te beheren.",

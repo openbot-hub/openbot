@@ -189,11 +189,13 @@ import {
   skipActionResult,
 } from "./browser-tab-operations";
 import {
+  type BrowserCardFill,
   type BrowserCardVault,
   type BrowserDynamicToolHooks,
   type BrowserInputCall,
   browserInputAction,
   browserToolTimeout,
+  cardFillKey,
 } from "./browser-tool-actions";
 import { repairBrowserToolInput } from "./browser-tool-input";
 import {
@@ -3306,7 +3308,7 @@ export class BrowserHost {
           return yield* browserFailure(new Error("No saved card has this id. Call list_vault_items."));
         const first = yield* this.#fillCard(args, card, vault, this.#snapshotReader(params));
         if (first.status === "filled") return first.result;
-        if (!(yield* vault.approve(args.cardId, first.page, first.frames)))
+        if (!(yield* vault.approve(first.fill)))
           return yield* browserFailure(
             new Error("The owner did not approve this card fill. Ask the user, or use request_takeover."),
           );
@@ -3696,7 +3698,10 @@ export class BrowserHost {
     const tab = yield* this.#requireTab(args.tabId);
     if (tab.secret) return yield* browserFailure(new Error(sourceText("error.backend.authActive")));
     let result: BrowserCardFillResult = { filled: [], unconfirmed: [] };
-    const outcome: { approval: { page: string; frames: string[] } | null } = { approval: null };
+    const outcome: { approval: BrowserCardFill | null; charged: BrowserCardFill | null } = {
+      approval: null,
+      charged: null,
+    };
     yield* this.#stopElementPicking(args.tabId);
     const snapshot = yield* this.#runAction(
       args.tabId,
@@ -3724,10 +3729,21 @@ export class BrowserHost {
                 Effect.gen({ self: this }, function* () {
                   if (yield* this.#agentCodeCanRead(current, [...frames], servedByWorker))
                     return yield* browserFailure(new Error(AGENT_CODE_CARD_FILL));
-                  if (!vault.approved(args.cardId, topOrigin, [...frames])) {
-                    outcome.approval = { page: topOrigin, frames: [...frames] };
+                  const fill: BrowserCardFill = {
+                    cardId: args.cardId,
+                    page: topOrigin,
+                    frames: [...frames],
+                    amountCents: args.payment ? Math.ceil(args.payment.amountUsd * 100 - 1e-6) : null,
+                    item: args.payment?.item.trim() ?? "",
+                  };
+                  const key = cardFillKey(fill);
+                  const alreadyCharged = current.chargedCardFill === key;
+                  if (!(yield* vault.allow(fill, alreadyCharged))) {
+                    outcome.approval = fill;
                     return false;
                   }
+                  current.chargedCardFill = key;
+                  if (!alreadyCharged) outcome.charged = fill;
                   yield* this.#recorder.discard(args.tabId, "requested");
                   return true;
                 }),
@@ -3745,7 +3761,8 @@ export class BrowserHost {
       readActionSnapshot,
       browserToolTimeout(args.timeoutMs),
     ).pipe(Effect.catch((error) => (outcome.approval ? Effect.succeed(null) : Effect.fail(error))));
-    if (outcome.approval) return { status: "approval" as const, ...outcome.approval };
+    if (outcome.approval) return { status: "approval" as const, fill: outcome.approval };
+    if (outcome.charged) vault.filled?.(outcome.charged);
     return {
       status: "filled" as const,
       result: snapshotTextResult(deliver, {
@@ -4921,6 +4938,7 @@ export class BrowserHost {
         tab.keptSecrets = undefined;
         contents.navigationHistory.clear();
       }
+      tab.chargedCardFill = undefined;
       if (tab.filledCard) {
         tab.filledCard = false;
         contents.navigationHistory.clear();

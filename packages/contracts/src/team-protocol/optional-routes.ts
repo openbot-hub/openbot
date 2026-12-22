@@ -220,6 +220,7 @@ import { VAULT_CODECS } from "./vault-v1";
 import { VAULT_V2_CODECS } from "./vault-v2";
 import { VAULT_V3_CODECS } from "./vault-v3";
 import { VAULT_V4_CODECS } from "./vault-v4";
+import { VAULT_V5_CODECS } from "./vault-v5";
 import { VOICE_AGENT_PREPARE_CODEC, VOICE_AGENT_PREPARE_ROUTE } from "./voice-agent-prepare-v1";
 import { VOICE_MESSAGE_AUDIO_CODECS } from "./voice-message-audio-v1";
 import { VOICE_TRANSCRIPTION_CODECS } from "./voice-transcription-v1";
@@ -496,6 +497,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...VAULT_V2_CODECS,
   ...VAULT_V3_CODECS,
   ...VAULT_V4_CODECS,
+  ...VAULT_V5_CODECS,
   ...NEAR_WALLET_CODECS,
   ...INSTANCE_TRANSFER_CHUNKS_CODECS,
   ...INSTANCE_TRANSFER_FULL_COPY_CODECS,

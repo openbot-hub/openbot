@@ -4,6 +4,8 @@ import {
   isNearRecipient,
   isNearRuleDomain,
   NEAR_WALLET_LIMITS,
+  VAULT_CARD_LIMIT_MAX_CENTS,
+  VAULT_CARD_PAYMENT_ITEM_LIMIT,
   VAULT_PASSWORD_LIMIT,
   VAULT_TEXT_LIMIT,
   type VaultContactFields,
@@ -343,7 +345,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   browserTool({
     name: "list_vault_items",
     description:
-      "List what the user saved in the OpenBot Vault, not a password manager. A login shows id, website, username and hasTwoStepKey; its secrets and notes are never returned, so sign in with list_logins and submit_secret. A card shows id, label, nameOnCard, brand, last4, expiry and hasSecurityCode; its number and security code are never returned, so fill card fields with fill_card. A contact shows every field: type them with fill_fields, type, or select_option. addedBy, when present, names the agent that added the item.",
+      "List what the user saved in the OpenBot Vault, not a password manager. A login shows id, website, username and hasTwoStepKey; its secrets and notes are never returned, so sign in with list_logins and submit_secret. A card shows id, label, nameOnCard, brand, last4, expiry, hasSecurityCode and limitUsd, which is what agents can pay without the owner's approval: perPayment, perDay and leftToday, or null when each payment needs approval; its number and security code are never returned, so fill card fields with fill_card. A contact shows every field: type them with fill_fields, type, or select_option. addedBy, when present, names the agent that added the item.",
     shape: {},
   }),
   browserTool({
@@ -401,7 +403,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   browserTool({
     name: "fill_card",
     description:
-      "Type a saved card from list_vault_items into card fields from one fresh snapshot: the number, and any of the security code, a single expiry field or month and year fields (inputs or native selects), and the name on the card. Fields can be on the HTTPS page or in an HTTPS payment frame. You never see the number or the security code: snapshots hide them. Does not submit. The first fill of a card on a site waits for the server owner's approval. Returns the filled field names and a fresh snapshot. Screenshots, evaluate and recording are unavailable until the page navigates.",
+      "Type a saved card from list_vault_items into card fields from one fresh snapshot: the number, and any of the security code, a single expiry field or month and year fields (inputs or native selects), and the name on the card. Fields can be on the HTTPS page or in an HTTPS payment frame. You never see the number or the security code: snapshots hide them. Does not submit. Call it when the page shows the final total, and pass payment. A payment within the owner's limits for the card, on a site that the owner approved before, goes in at once; every other fill waits for the server owner's approval in the chat, so do not ask for the same payment yourself. Returns the filled field names and a fresh snapshot. Screenshots, evaluate and recording are unavailable until the page navigates.",
     shape: {
       tabId,
       cardId: identifier,
@@ -417,6 +419,23 @@ export const BROWSER_TOOL_DEFINITIONS = [
         .refine((targets) => !(targets.expiry && (targets.expMonth || targets.expYear)), {
           message: "Use expiry, or expMonth and expYear, not both.",
         }),
+      payment: z
+        .strictObject({
+          amountUsd: z
+            .number()
+            .min(0.01)
+            .max(VAULT_CARD_LIMIT_MAX_CENTS / 100)
+            .describe(
+              "The exact final total in US dollars, with tax, shipping and fees. Convert another currency at the current rate and round up.",
+            ),
+          item: requiredString(VAULT_CARD_PAYMENT_ITEM_LIMIT).describe(
+            "What the user buys, in the user's language, such as Printer paper, 5 packs.",
+          ),
+        })
+        .optional()
+        .describe(
+          "The payment that this card is for. Never split a purchase or give a lower amount. Send the same payment again to correct a field on the same page: it does not count twice. Omit it only when the page shows no total; the owner then approves the fill.",
+        ),
       timeoutMs: timeout,
     },
   }),

@@ -1135,3 +1135,30 @@ that the user approved, and to a message that names the same merchant and amount
 newest code once. Any other case, or a refused code, goes to takeover, or in a routine run to the report.
 `bun run bench:browser-tools --variants=S --tasks=checkout-3ds-inbox-tab,checkout-3ds,checkout-3ds-mismatch`
 checks these cases on a loopback shop, bank frame and inbox.
+
+## Card payments
+
+`openbot_browser.fill_card` fills a saved card. The agent gives the amount in US dollars (converted
+from another currency) and what the payment is for, or says that the page shows no amount. The host
+keeps two limits on a card, in cents: one for each payment and one for each local calendar day
+(`VaultCardLimit`). `checkVaultCardLimit` (`packages/contracts/src/ipc-vault.ts`) decides.
+
+The host fills with no approval only when the site and the card frames are approved, the card has
+limits, the agent gave an amount, and the amount is in both limits. Each other fill asks the owner in
+the chat. A card with no limits asks for each payment, also on an approved site.
+
+- **The amount is what the agent says.** OpenBot does not compare it with the page or with the bank
+  record. The limits stop an agent that follows its instructions; they are not a bank control. A
+  limit at the bank is the only hard limit.
+- The host counts an amount when it allows the fill, also when the shop then does not charge it. An
+  approved payment over the limits also counts to the day.
+- A form can need more than one fill. The tab remembers the payment that it counted, so the same fill
+  on the same page counts one time. After a navigation, a new fill counts again.
+- The limits and the amount of the day are in the encrypted Vault file. A `save_vault_item` call of an
+  agent cannot change the limits. A client that saves a card with no `limit` field keeps them.
+
+The approval on the wire is a plain `permissions` approval with a reason text, so each released client
+can answer it. `VaultState.cardPayments` (`vault-v5`) gives the amount, the site and the card of each
+open approval, and the desktop app and the web client then show the payment card in the chat. "Always
+allow" there saves the limits on the card and then accepts the approval, which approves the site. The
+phone shows the plain approval, and sets the limits in the Vault item form.

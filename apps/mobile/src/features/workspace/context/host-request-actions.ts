@@ -313,6 +313,7 @@ import { VAULT_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v1";
 import { VAULT_V2_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v2";
 import { VAULT_V3_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v3";
 import { VAULT_V4_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v4";
+import { VAULT_V5_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_AGENT_PREPARE_CAPABILITY } from "@openbot/contracts/team-protocol/voice-agent-prepare-v1";
 import { WHATSAPP_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-connector-v1";
 import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-every-message-v1";
@@ -1273,13 +1274,15 @@ export function createHostRequestActions({
     capabilityApi(serverId, PASSWORD_MANAGERS_CAPABILITY, "mobile.server.connectors.unsupported");
   const vaultAdmin = (serverId: string) => capabilityApi(serverId, VAULT_CAPABILITY, "mobile.server.vault.unsupported");
   const vaultVersion = (serverId: string) =>
-    has(serverId, VAULT_V4_CAPABILITY)
-      ? 4
-      : has(serverId, VAULT_V3_CAPABILITY)
-        ? 3
-        : has(serverId, VAULT_V2_CAPABILITY)
-          ? 2
-          : 1;
+    has(serverId, VAULT_V5_CAPABILITY)
+      ? 5
+      : has(serverId, VAULT_V4_CAPABILITY)
+        ? 4
+        : has(serverId, VAULT_V3_CAPABILITY)
+          ? 3
+          : has(serverId, VAULT_V2_CAPABILITY)
+            ? 2
+            : 1;
   const vaultImportAdmin = (serverId: string) =>
     capabilityApi(serverId, VAULT_IMPORT_CAPABILITY, "mobile.server.vault.unsupported");
   const agentImportApi = (serverId: string, onUploadProgress?: (fraction: number) => void) =>

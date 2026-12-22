@@ -275,6 +275,7 @@ import {
   VAULT_V2_CAPABILITY,
   VAULT_V3_CAPABILITY,
   VAULT_V4_CAPABILITY,
+  VAULT_V5_CAPABILITY,
   WEBHOOK_AGENT_SECRET_CAPABILITY,
   WEBHOOK_DOMAIN_CAPABILITY,
   WEBHOOK_SENDER_FORMATS_CAPABILITY,
@@ -4101,6 +4102,7 @@ export class TeamApiServer {
         if (capability === VAULT_V2_CAPABILITY) return this.#options.vault !== undefined;
         if (capability === VAULT_V3_CAPABILITY) return this.#options.vault !== undefined;
         if (capability === VAULT_V4_CAPABILITY) return this.#options.vault !== undefined;
+        if (capability === VAULT_V5_CAPABILITY) return this.#options.vault !== undefined;
         if (capability === NEAR_WALLET_CAPABILITY) return this.#options.nearWallet !== undefined;
         if (capability === VAULT_MEMBER_SAVE_CAPABILITY) return this.#options.vault !== undefined;
         if (capability === PROVIDER_HOST_SIGN_IN_CAPABILITY) return this.#options.providerHostSignIns !== undefined;

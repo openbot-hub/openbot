@@ -812,6 +812,14 @@ export const messages = {
   "mobile.server.browserProxies.shareHint":
     "あなたのコンピュータを使用するには、OpenBot デスクトップアプリで共有してください。",
   "mobile.server.vault.importFailedTitle": "パスワードをインポートできませんでした",
+  "mobile.server.vault.payWithoutAsking": "確認なしで支払う",
+  "mobile.server.vault.cardLimitPayment": "1 回の支払いの上限 (USD)",
+  "mobile.server.vault.cardLimitDay": "1 日の上限 (USD)",
+  "mobile.server.vault.cardLimitInvalid": "0 より大きい金額を入力してください (例: 50、12.50)。",
+  "mobile.server.vault.cardLimitOverDay": "1 日の上限を超えています。",
+  "mobile.server.vault.cardSpent": "今日 {spent} / {limit}",
+  "mobile.server.vault.cardAsks": "エージェントは支払いのたびに確認します",
+  "mobile.server.vault.fillSitesFooter": "ほかのサイトでこのカードを使う前に、エージェントは所有者に確認します。",
   "mobile.server.route.connectors": "コネクター",
   "mobile.server.connectors.unavailable":
     "コネクターを管理するには、オーナーまたは管理者としてこのサーバーに接続してください。",

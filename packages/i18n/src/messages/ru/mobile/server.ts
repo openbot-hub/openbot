@@ -908,6 +908,15 @@ export const messages = {
   "mobile.server.browserProxies.shareHint":
     "Чтобы использовать свой компьютер, откройте к нему доступ в настольном приложении OpenBot.",
   "mobile.server.vault.importFailedTitle": "Не удалось импортировать пароли",
+  "mobile.server.vault.payWithoutAsking": "Платить без вопросов",
+  "mobile.server.vault.cardLimitPayment": "Лимит на платёж (USD)",
+  "mobile.server.vault.cardLimitDay": "Лимит на день (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Введите сумму больше 0, например 50 или 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "Это больше дневного лимита.",
+  "mobile.server.vault.cardSpent": "{spent} из {limit} сегодня",
+  "mobile.server.vault.cardAsks": "Агенты спрашивают перед каждым платежом",
+  "mobile.server.vault.fillSitesFooter":
+    "Агенты спрашивают владельца, прежде чем использовать эту карту на другом сайте.",
   "mobile.server.route.connectors": "Коннекторы",
   "mobile.server.connectors.unavailable":
     "Подключитесь к этому серверу как владелец или администратор, чтобы управлять его коннекторами.",

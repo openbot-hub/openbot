@@ -822,6 +822,7 @@ import { SPOKEN_MESSAGE_CAPABILITY, SPOKEN_MESSAGE_ROUTES } from "@openbot/contr
 import { VAULT_V2_CAPABILITY, VAULT_V2_ROUTES } from "@openbot/contracts/team-protocol/vault-v2";
 import { VAULT_V3_CAPABILITY, VAULT_V3_ROUTES } from "@openbot/contracts/team-protocol/vault-v3";
 import { VAULT_V4_CAPABILITY, VAULT_V4_ROUTES } from "@openbot/contracts/team-protocol/vault-v4";
+import { VAULT_V5_CAPABILITY, VAULT_V5_ROUTES } from "@openbot/contracts/team-protocol/vault-v5";
 import {
   VOICE_AGENT_PREPARE_CAPABILITY,
   VOICE_AGENT_PREPARE_ROUTE,
@@ -20158,6 +20159,89 @@ try {
     check(
       "an admin deletes the key through vault-v4",
       isDeepStrictEqual(deleted.body, { status: "ready", items: [] }) && vault.state().items.length === 0,
+      summary(deleted),
+    );
+  }
+
+  {
+    const v4Call = (token: string, path: string, json: unknown = {}) =>
+      call("POST", path, { token, json, capabilities: [VAULT_V4_CAPABILITY] });
+    const v5Call = (token: string, path: string, json: unknown = {}) =>
+      call("POST", path, { token, json, capabilities: [VAULT_V5_CAPABILITY] });
+    const card = {
+      kind: "card",
+      id: null,
+      label: "Limited",
+      nameOnCard: "Ada Lovelace",
+      expMonth: 12,
+      expYear: new Date().getFullYear() + 3,
+      billingContactId: null,
+      number: "4242424242424242",
+      securityCode: "123",
+    };
+    const limit = { paymentCents: 5_000, dayCents: 10_000 };
+    const unsupported = await v4Call(adaToken, VAULT_V5_ROUTES.list);
+    const memberSave = await v5Call(bobToken, VAULT_V5_ROUTES.save, { ...card, limit });
+    const overDay = await v5Call(adaToken, VAULT_V5_ROUTES.save, {
+      ...card,
+      limit: { paymentCents: 10_001, dayCents: 10_000 },
+    });
+    const zero = await v5Call(adaToken, VAULT_V5_ROUTES.save, { ...card, limit: { paymentCents: 0, dayCents: 0 } });
+    check(
+      "the vault-v5 routes need vault-v5 and an owner or admin, and an invalid card limit is refused",
+      errorIs(unsupported, 400, sourceText("error.team.vaultUnsupported")) &&
+        errorIs(memberSave, 403, sourceText("error.team.adminRequired")) &&
+        overDay.status === 400 &&
+        zero.status === 400 &&
+        vault.state().items.length === 0,
+      [summary(unsupported), summary(memberSave), summary(overDay), summary(zero)],
+    );
+    const saved = await v5Call(adaToken, VAULT_V5_ROUTES.save, { ...card, limit });
+    const cardId = field(saved.body, "items", 0, "id");
+    check(
+      "an admin saves a card with a limit; the list carries the limit, no spend and no number",
+      saved.status === 200 &&
+        isDeepStrictEqual(field(saved.body, "items", 0, "limit"), limit) &&
+        (field(saved.body, "items", 0, "spentTodayCents") ?? 0) === 0 &&
+        isDeepStrictEqual(field(saved.body, "cardPayments"), []) &&
+        typeof cardId === "string" &&
+        !saved.text.includes(card.number),
+      summary(saved),
+    );
+    assert.ok(typeof cardId === "string", "the vault-v5 save did not answer an item id.");
+    const edit = { ...card, id: cardId, number: null, securityCode: null };
+    const v4List = await v4Call(adaToken, VAULT_V4_ROUTES.list);
+    const v4Save = await v4Call(adaToken, VAULT_V4_ROUTES.save, { ...edit, label: "Changed from vault-v4" });
+    const v5List = await v5Call(adaToken, VAULT_V5_ROUTES.list);
+    check(
+      "vault-v4 on the same host lists the card without the limit, and its save keeps the limit",
+      v4List.status === 200 &&
+        field(v4List.body, "items", 0, "id") === cardId &&
+        field(v4List.body, "items", 0, "limit") === undefined &&
+        field(v4List.body, "cardPayments") === undefined &&
+        v4Save.status === 200 &&
+        field(v5List.body, "items", 0, "label") === "Changed from vault-v4" &&
+        isDeepStrictEqual(field(v5List.body, "items", 0, "limit"), limit),
+      [summary(v4List), summary(v4Save), summary(v5List)],
+    );
+    const kept = await v5Call(adaToken, VAULT_V5_ROUTES.save, edit);
+    const changed = await v5Call(adaToken, VAULT_V5_ROUTES.save, {
+      ...edit,
+      limit: { paymentCents: 2_550, dayCents: 2_550 },
+    });
+    const off = await v5Call(adaToken, VAULT_V5_ROUTES.save, { ...edit, limit: null });
+    check(
+      "a vault-v5 save without a limit keeps it, a new limit replaces it, and null turns it off",
+      isDeepStrictEqual(field(kept.body, "items", 0, "limit"), limit) &&
+        isDeepStrictEqual(field(changed.body, "items", 0, "limit"), { paymentCents: 2_550, dayCents: 2_550 }) &&
+        off.status === 200 &&
+        field(off.body, "items", 0, "limit") === undefined,
+      [summary(kept), summary(changed), summary(off)],
+    );
+    const deleted = await v5Call(adaToken, VAULT_V5_ROUTES.delete, { id: cardId });
+    check(
+      "an admin deletes the card through vault-v5",
+      isDeepStrictEqual(field(deleted.body, "items"), []) && vault.state().items.length === 0,
       summary(deleted),
     );
   }

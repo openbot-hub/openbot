@@ -24,6 +24,7 @@ import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
+import { useCardPaymentApproval } from "./card-payment-approval";
 import { chatSearchOpensMessage } from "./chat-search";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
@@ -94,6 +95,10 @@ export function ConversationThread() {
     taskId === undefined ? undefined : props.backgroundWorkSince?.(taskId);
   const { t, errorMessage } = useText();
   const { card: nearPaymentCard } = useNearPaymentApproval(() => nearWalletApi(props.server, props.runtime));
+  const { card: cardPaymentCard } = useCardPaymentApproval(
+    () => props.server,
+    () => props.runtime,
+  );
   const readingPlaces = createMemo(() => threadReadingPlaces(props.server?.id ?? LOCAL_SERVER_ID));
   const [picker, setPicker] = createSignal<HTMLInputElement>();
   const failureToast = (fallback: AppTextKey) => ({
@@ -364,13 +369,13 @@ export function ConversationThread() {
             onRespondApproval={(decision) =>
               current().threads.onRespondApproval(decision, failureToast("prompt.approval.answerFailed"))
             }
-            approvalCard={(approval) =>
-              nearPaymentCard(
-                approval,
-                () => current().threads.onRespondApproval("accept", failureToast("prompt.approval.answerFailed")),
-                () => current().threads.onRespondApproval("decline", failureToast("prompt.approval.answerFailed")),
-              )
-            }
+            approvalCard={(approval) => {
+              const accept = () =>
+                current().threads.onRespondApproval("accept", failureToast("prompt.approval.answerFailed"));
+              const decline = () =>
+                current().threads.onRespondApproval("decline", failureToast("prompt.approval.answerFailed"));
+              return nearPaymentCard(approval, accept, decline) ?? cardPaymentCard(approval, accept, decline);
+            }}
             context={contextUsageView(current().threads.contextState)}
             onCompactContext={current().threads.onCompactContext}
             waitsForAnswer={props.prompt !== undefined || props.browserTakeover !== undefined}

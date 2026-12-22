@@ -842,6 +842,15 @@ export const messages = {
     "„Automatisch“ verwendet die Proxy-Einstellungen des Computers, auf dem der Server läuft. Eine Änderung schließt die offenen Tabs des Profils.",
   "mobile.server.browserProxies.shareHint": "Teile deinen Computer in der OpenBot-Desktop-App, um ihn zu verwenden.",
   "mobile.server.vault.importFailedTitle": "Die Passwörter konnten nicht importiert werden",
+  "mobile.server.vault.payWithoutAsking": "Ohne Nachfrage zahlen",
+  "mobile.server.vault.cardLimitPayment": "Limit pro Zahlung (USD)",
+  "mobile.server.vault.cardLimitDay": "Limit pro Tag (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Gib einen Betrag über 0 ein, z. B. 50 oder 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "Das ist mehr als das Tageslimit.",
+  "mobile.server.vault.cardSpent": "{spent} von {limit} heute",
+  "mobile.server.vault.cardAsks": "Agenten fragen vor jeder Zahlung",
+  "mobile.server.vault.fillSitesFooter":
+    "Agenten fragen den Eigentümer, bevor sie diese Karte auf einer anderen Website verwenden.",
   "mobile.server.route.connectors": "Konnektoren",
   "mobile.server.connectors.unavailable":
     "Verbinde dich als Eigentümer oder Administrator mit diesem Server, um seine Konnektoren zu verwalten.",

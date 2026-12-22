@@ -814,6 +814,14 @@ export const messages = {
   "mobile.server.browserProxies.shareHint":
     "Bilgisayarınızı kullanmak için onu OpenBot masaüstü uygulamasında paylaşın.",
   "mobile.server.vault.importFailedTitle": "Parolalar içe aktarılamadı",
+  "mobile.server.vault.payWithoutAsking": "Sormadan öde",
+  "mobile.server.vault.cardLimitPayment": "Ödeme başına limit (USD)",
+  "mobile.server.vault.cardLimitDay": "Günlük limit (USD)",
+  "mobile.server.vault.cardLimitInvalid": "0'dan büyük bir tutar girin, örneğin 50 veya 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "Bu, günlük limitten fazla.",
+  "mobile.server.vault.cardSpent": "Bugün {spent} / {limit}",
+  "mobile.server.vault.cardAsks": "Ajanlar her ödemeden önce sorar",
+  "mobile.server.vault.fillSitesFooter": "Aracılar bu kartı başka bir sitede kullanmadan önce sahibine sorar.",
   "mobile.server.route.connectors": "Bağlayıcılar",
   "mobile.server.connectors.unavailable":
     "Bağlayıcılarını yönetmek için bu sunucuya sahip veya yönetici olarak bağlanın.",

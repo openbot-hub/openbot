@@ -61,6 +61,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "{name} penceresini yakala ve görüntüyü ajanın modeline gönder.",
   "status.agent.screenCaptureRegion":
     "{x}, {y} konumundaki {width} × {height} noktalık ekran alanını yakala ve görüntüyü ajanın modeline gönder.",
+  "status.agent.vaultCardPayment":
+    "Kayıtlı {card} kartıyla {site} sitesine {amount} öde: {item}. Onayınızdan sonra ajanlar bu kartı bu sitede kart limitleri içinde kullanabilir. Siteyi Sunucunun ayarları > Vault bölümünden kaldırın.",
+  "status.agent.vaultCardFillNoAmount":
+    "Kayıtlı {card} kartını {site} sitesinde doldur. Sayfa tutar göstermiyor. Onayınızdan sonra ajanlar bu kartı bu sitede kart limitleri içinde kullanabilir. Siteyi Sunucunun ayarları > Vault bölümünden kaldırın.",
+  "status.agent.vaultCardUsed": "{card} kartı {site} sitesinde {amount} için dolduruldu: {item}",
   "status.agent.solveSecurityCheck":
     "Bu ajanın {site} güvenlik kontrollerini (CAPTCHA) çözmesine izin ver. Onayladıktan sonra bunu sonraki görevlerde ve rutinlerde de yapar. Durdurmak için ajanın ayarlarından {site} belleğini sil. Bu kontrolü kendin çözmek için reddet.",
   "status.agent.reportProblem":

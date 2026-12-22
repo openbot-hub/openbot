@@ -913,6 +913,14 @@ export const messages = {
   "mobile.server.browserProxies.shareHint":
     "Aby użyć swojego komputera, udostępnij go w aplikacji OpenBot na komputer.",
   "mobile.server.vault.importFailedTitle": "Nie udało się zaimportować haseł",
+  "mobile.server.vault.payWithoutAsking": "Płać bez pytania",
+  "mobile.server.vault.cardLimitPayment": "Limit na płatność (USD)",
+  "mobile.server.vault.cardLimitDay": "Limit na dzień (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Wpisz kwotę większą niż 0, np. 50 lub 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "To więcej niż limit dzienny.",
+  "mobile.server.vault.cardSpent": "{spent} z {limit} dziś",
+  "mobile.server.vault.cardAsks": "Agenci pytają przed każdą płatnością",
+  "mobile.server.vault.fillSitesFooter": "Agenci pytają właściciela, zanim użyją tej karty w innej witrynie.",
   "mobile.server.route.connectors": "Konektory",
   "mobile.server.connectors.unavailable":
     "Połącz się z tym serwerem jako właściciel lub administrator, aby zarządzać jego konektorami.",

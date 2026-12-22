@@ -64,7 +64,7 @@ import type { AgentApiKeys, SavedApiKey } from "../agent-api-keys";
 import type { AgentClient, AgentProvider } from "../agent-client";
 import { type BrowserOperationError, browserFailure, secureInputFailure } from "../browser-effects";
 import type { AgentScriptTab, PreparedBrowserSecret } from "../browser-host";
-import type { BrowserCardVault } from "../browser-tool-actions";
+import { type BrowserCardVault, cardFillKey } from "../browser-tool-actions";
 import { repairBrowserToolInput } from "../browser-tool-input";
 import { type BrowserToolArguments, parseBrowserToolCall } from "../browser-tools";
 import { causeHelpers } from "../effect-boundary";
@@ -541,6 +541,14 @@ const LINK_UNAVAILABLE =
 
 const NEAR_UNAVAILABLE =
   "The NEAR Intents wallet is not ready. Ask the user to set it up or unfreeze it in Server settings > Vault > Crypto.";
+
+function cardName({ label, last4 }: { label: string; last4: string }): string {
+  return label || `•••• ${last4}`;
+}
+
+function usdText(cents: number): string {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
+}
 
 function httpsHost(address: string): string | null {
   try {
@@ -2494,20 +2502,64 @@ export class AttentionRegistry {
     const vault = this.#vaultItems;
     const agentId = params.ownerAgentId;
     if (!vault || !agentId) return undefined;
+    let approvedPayment: string | null = null;
+    const cardFor = (cardId: string) => vault.listForAgent(agentId).cards.find(({ id }) => id === cardId);
     return {
       secret: (cardId) => vault.cardSecret(cardId, agentId),
-      approved: (cardId, page, frames) => vault.cardFillApproved(cardId, page, frames),
-      approve: (cardId, page, frames) =>
+      allow: ({ cardId, page, frames, amountCents, item }, alreadyCharged) =>
+        vault
+          .chargeCard({
+            cardId,
+            agentId,
+            page,
+            frames,
+            amountCents,
+            ownerApproved:
+              approvedPayment !== null && approvedPayment === cardFillKey({ cardId, page, frames, amountCents, item }),
+            alreadyCharged,
+          })
+          .pipe(Effect.mapError(browserFailure)),
+      filled: ({ cardId, page, amountCents, item }) => {
+        const card = cardFor(cardId);
+        if (!card || amountCents === null) return;
+        this.#noteVaultChange(
+          agentId,
+          params.threadId,
+          params.turnId,
+          sourceText("status.agent.vaultCardUsed", {
+            card: cardName(card),
+            site: httpsHost(page) ?? page,
+            amount: usdText(amountCents),
+            item,
+          }),
+        );
+      },
+      approve: ({ cardId, page, frames, amountCents, item }) =>
         Effect.gen({ self: this }, function* () {
-          const card = vault.listForAgent(agentId).cards.find(({ id }) => id === cardId);
+          const card = cardFor(cardId);
           if (!card) return false;
           const others = frames.filter((frame) => frame !== page);
           const reason = [
-            sourceText("status.agent.vaultCardFill", { card: card.label || `•••• ${card.last4}`, site: page }),
+            amountCents === null
+              ? sourceText("status.agent.vaultCardFillNoAmount", { card: cardName(card), site: page })
+              : sourceText("status.agent.vaultCardPayment", {
+                  amount: usdText(amountCents),
+                  site: page,
+                  card: cardName(card),
+                  item,
+                }),
             ...(others.length > 0
               ? [sourceText("status.agent.vaultCardFillFrames", { origins: others.join(", ") })]
               : []),
           ].join(" ");
+          const release = vault.holdCardPayment({
+            requestId: String(request.id),
+            cardId,
+            amountCents,
+            site: page,
+            frames: others,
+            item,
+          });
           const decision = yield* this.awaitToolApproval(
             client,
             request,
@@ -2524,9 +2576,10 @@ export class AttentionRegistry {
               permissions: null,
             },
             { ownerOnly: true },
-          );
+          ).pipe(Effect.ensuring(Effect.sync(release)));
           if (decision !== "accept") return false;
           yield* vault.approveCardFill(cardId, page, frames).pipe(Effect.mapError(browserFailure));
+          approvedPayment = cardFillKey({ cardId, page, frames, amountCents, item });
           return true;
         }),
     };
@@ -2664,10 +2717,13 @@ export class AttentionRegistry {
     const approvedFrames = new Map<string, Set<string>>();
     return {
       secret: (id) => (id === cardId ? card.secret : null),
-      approved: (id, page, frames) =>
-        id === cardId &&
-        [page, ...frames].every((frame) => onMerchant(frame) || approvedFrames.get(page)?.has(frame) === true),
-      approve: (id, page, frames) =>
+      allow: ({ cardId: id, page, frames }) =>
+        Effect.sync(
+          () =>
+            id === cardId &&
+            [page, ...frames].every((frame) => onMerchant(frame) || approvedFrames.get(page)?.has(frame) === true),
+        ),
+      approve: ({ cardId: id, page, frames }) =>
         Effect.gen({ self: this }, function* () {
           if (id !== cardId) return false;
           const others = frames.filter((frame) => frame !== page && !onMerchant(frame));

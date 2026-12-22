@@ -115,7 +115,8 @@ again after the purge (#8017). A normal reload, a reload from `evaluate`, or ope
 can go through the worker and refuse the fill again. Cookies, localStorage and
 IndexedDB stay, because clearing them signs the user out and deletes offline data. So a site whose
 own code runs a stored value as code is not protected, as from any other script that the site
-loads. The same rules apply to `fill_card`. A login matches by 1Password's autofill rule, on the registrable domain
+loads. The same rules apply to `fill_card`, and
+[card payments](browser.md#card-payments) describes its approval and limits. A login matches by 1Password's autofill rule, on the registrable domain
 with private suffixes such as `github.io` counted. Agents and providers never receive the token, a
 password or a code.
 

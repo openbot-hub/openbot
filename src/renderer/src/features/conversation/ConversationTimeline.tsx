@@ -97,9 +97,11 @@ import { ChatVisualReply, shownVisualReply } from "./ChatVisualReply";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
+import { useCardPaymentApproval } from "./card-payment-approval";
 import { chatSearchCanOpen, chatSearchOpensMessage } from "./chat-search";
 import {
   ApprovalCard,
+  CardPaymentCard,
   NearPaymentCard,
   preloadConversationCards,
   QuestionPromptBubble,
@@ -448,6 +450,10 @@ export function ConversationTimeline() {
   const { payment: nearPayment, wallet: nearWallet } = useNearPaymentApproval(() =>
     nearWalletApi(props.server, props.runtime),
   );
+  const { pending: cardPayment, saveLimit: saveCardLimit } = useCardPaymentApproval(
+    () => props.server,
+    () => props.runtime,
+  );
   const withdrawFeedback = createMemo(() => {
     const agentId = props.agent?.id;
     const server = props.server;
@@ -496,10 +502,10 @@ export function ConversationTimeline() {
       setAnsweredApproval(null);
     },
   );
-  const heldNearPayment = (approval: AgentApproval) => {
-    let last: ReturnType<typeof nearPayment>;
+  const heldPayment = <T,>(approval: AgentApproval, find: (approval: AgentApproval) => T | undefined) => {
+    let last: T | undefined;
     return () => {
-      const found = nearPayment(approval);
+      const found = find(approval);
       if (found) last = found;
       return found ?? (answeredApproval() === approval ? last : undefined);
     };
@@ -2061,10 +2067,25 @@ export function ConversationTimeline() {
             </Show>
             <Show keyed when={props.approval ?? heldFeedback() ?? answeredApproval()}>
               {(approval) => {
-                const payment = heldNearPayment(approval);
+                const payment = heldPayment(approval, nearPayment);
+                const paidByCard = heldPayment(approval, cardPayment);
+                const cardOrApproval = () => (
+                  <Show when={paidByCard()} fallback={approvalCard(approval)}>
+                    {(pending) => (
+                      <CardPaymentCard
+                        payment={pending().payment}
+                        card={pending().card}
+                        onSaveLimit={(limit) => saveCardLimit(pending().card, limit)}
+                        onApprove={() => approve(approval)}
+                        onReject={() => props.onRespondToApproval("decline")}
+                        onHold={holdAnswered(approval)}
+                      />
+                    )}
+                  </Show>
+                );
                 return (
                   <Loading>
-                    <Show when={payment()} fallback={approvalCard(approval)}>
+                    <Show when={payment()} fallback={cardOrApproval()}>
                       {(pending) => (
                         <NearPaymentCard
                           payment={pending()}

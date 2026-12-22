@@ -63,6 +63,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "ウィンドウ {name} をキャプチャし、その画像をエージェントのモデルに送信します。",
   "status.agent.screenCaptureRegion":
     "画面の {x}, {y}, {width} × {height} ポイントの領域をキャプチャし、その画像をエージェントのモデルに送信します。",
+  "status.agent.vaultCardPayment":
+    "保存済みカード {card} で {site} に {amount} を支払います: {item}。承認すると、エージェントはカードの上限内でこのサイトでこのカードを使用できます。サイトは「サーバーの設定 > Vault」で削除できます。",
+  "status.agent.vaultCardFillNoAmount":
+    "保存済みカード {card} を {site} に入力します。ページに金額が表示されていません。承認すると、エージェントはカードの上限内でこのサイトでこのカードを使用できます。サイトは「サーバーの設定 > Vault」で削除できます。",
+  "status.agent.vaultCardUsed": "カード {card} を {site} に入力しました ({amount}): {item}",
   "status.agent.solveSecurityCheck":
     "このエージェントに {site} のセキュリティチェック（CAPTCHA）を解くことを許可します。承認すると、以降のタスクやルーティンでも同じように解きます。やめるには、エージェントの設定で {site} のメモリを削除してください。自分で解く場合は拒否してください。",
   "status.agent.reportProblem":

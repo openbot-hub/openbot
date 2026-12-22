@@ -62,6 +62,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "창 {name}을(를) 캡처해서 이미지를 에이전트의 모델에 보내요.",
   "status.agent.screenCaptureRegion":
     "화면의 {x}, {y} 위치에서 {width} × {height} 포인트 영역을 캡처해서 이미지를 에이전트의 모델에 보내요.",
+  "status.agent.vaultCardPayment":
+    "저장된 카드 {card}(으)로 {site}에 {amount} 결제: {item}. 승인하면 에이전트가 카드 한도 안에서 이 사이트에 이 카드를 사용할 수 있어요. 사이트는 서버 설정 > Vault에서 삭제하세요.",
+  "status.agent.vaultCardFillNoAmount":
+    "{site}에 저장된 카드 {card} 입력. 페이지에 금액이 표시되지 않아요. 승인하면 에이전트가 카드 한도 안에서 이 사이트에 이 카드를 사용할 수 있어요. 사이트는 서버 설정 > Vault에서 삭제하세요.",
+  "status.agent.vaultCardUsed": "{site}에 카드 {card} 입력함, {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "이 에이전트가 {site}의 보안 확인(CAPTCHA)을 풀도록 허용해요. 승인하면 이후 작업과 루틴에서도 풀어요. 중지하려면 에이전트 설정에서 {site} 메모리를 삭제하세요. 직접 풀려면 거부하세요.",
   "status.agent.reportProblem": "앱 버전과 시스템 정보가 포함된 공개 GitHub 이슈가 돼요. 이름은 표시되지 않아요.",

@@ -14,10 +14,23 @@ export interface BrowserDynamicToolHooks {
   cardVault?: BrowserCardVault | undefined;
 }
 
+export interface BrowserCardFill {
+  cardId: string;
+  page: string;
+  frames: readonly string[];
+  amountCents: number | null;
+  item: string;
+}
+
 export interface BrowserCardVault {
   secret(cardId: string): VaultCardSecret | null;
-  approved(cardId: string, page: string, frames: readonly string[]): boolean;
-  approve(cardId: string, page: string, frames: readonly string[]): Effect.Effect<boolean, BrowserOperationError>;
+  allow(fill: BrowserCardFill, alreadyCharged: boolean): Effect.Effect<boolean, BrowserOperationError>;
+  approve(fill: BrowserCardFill): Effect.Effect<boolean, BrowserOperationError>;
+  filled?(fill: BrowserCardFill): void;
+}
+
+export function cardFillKey({ cardId, page, amountCents, item }: BrowserCardFill): string {
+  return JSON.stringify([cardId, page, amountCents, item]);
 }
 
 export type BrowserInputCall = Extract<

@@ -827,6 +827,15 @@ export const messages = {
   "mobile.server.browserProxies.shareHint":
     "Para usar seu computador, compartilhe-o no app do OpenBot para computador.",
   "mobile.server.vault.importFailedTitle": "Não foi possível importar as senhas",
+  "mobile.server.vault.payWithoutAsking": "Pagar sem perguntar",
+  "mobile.server.vault.cardLimitPayment": "Limite por pagamento (USD)",
+  "mobile.server.vault.cardLimitDay": "Limite por dia (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Digite um valor maior que 0, como 50 ou 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "É mais que o limite diário.",
+  "mobile.server.vault.cardSpent": "{spent} de {limit} hoje",
+  "mobile.server.vault.cardAsks": "Os agentes perguntam antes de cada pagamento",
+  "mobile.server.vault.fillSitesFooter":
+    "Os agentes perguntam ao proprietário antes de usar este cartão em outro site.",
   "mobile.server.route.connectors": "Conectores",
   "mobile.server.connectors.unavailable":
     "Conecte-se a este servidor como proprietário ou administrador para gerenciar os conectores dele.",
