@@ -27,6 +27,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
+import { userErrorMessage } from "@openbot/user-errors";
 import { Deferred, Effect, Result, Schema } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
 import { isMissingFileError } from "../backend/file-errors";
@@ -642,9 +643,7 @@ function uploadSignature(input: PublishHostedSiteInput, siteId: string | null, p
 }
 
 function uploadFailureReason(failure: HostedSiteFailure): string {
-  return failure.cause instanceof Error && failure.cause.message
-    ? failure.cause.message
-    : sourceText("error.auth.serviceError");
+  return userErrorMessage(failure.cause, sourceText("error.auth.serviceError"));
 }
 
 function uploadExpiry(pending: PendingUpload): number {

@@ -236,7 +236,14 @@ class Account {
               headers: { ...Object.fromEntries(new Headers(init.headers)), Authorization: `Bearer ${this.token}` },
             });
           const answer = broken === "not-sent" ? null : yield* Effect.promise(send);
-          const response = broken === null && answer ? answer : new Response("", { status: 503 });
+          if (broken === "connection-lost") throw new TypeError("fetch failed");
+          const response =
+            broken === null && answer
+              ? answer
+              : Response.json(
+                  { error: { code: "site_storage_unavailable", message: STORAGE_MESSAGE } },
+                  { status: 503 },
+                );
           if (!response.ok) return yield* Effect.fail(yield* AuthApiError.fromResponseEffect(response));
           return decoder(yield* Effect.promise(() => response.json()));
         }).pipe(
@@ -331,7 +338,7 @@ class Account {
 
 interface Fault {
   step: "create" | "activate" | "all";
-  kind: "answer-lost" | "not-sent" | "offline";
+  kind: "answer-lost" | "connection-lost" | "not-sent" | "offline";
 }
 
 function requestStep(path: string, init: RequestInit): "create" | "activate" | "other" {
@@ -340,6 +347,8 @@ function requestStep(path: string, init: RequestInit): "create" | "activate" | "
 }
 
 const HIDDEN_FALLBACK = "Try again.";
+const STORAGE_MESSAGE =
+  "Site storage did not answer for a short time. A site that is online stays online. Try again in about 1 minute.";
 
 function expectUploadInProgress(scenario: Scenario, step: string, result: Publish) {
   record(
@@ -728,8 +737,13 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       const unsent = await publish("Unsent", { step: "create", kind: "not-sent" });
       check("a create that took no slot gives no hint", !asksToRetry(unsent.shown), unsent.shown);
 
-      const lostActivation = await publish("Third", { step: "activate", kind: "answer-lost" });
-      check("a lost activation answer says to check the list", asksToRetry(lostActivation.shown), lostActivation.shown);
+      const lostActivation = await publish("Third", { step: "activate", kind: "connection-lost" });
+      check("a lost connection says to check the list", asksToRetry(lostActivation.shown), lostActivation.shown);
+      check(
+        "a lost connection gives a readable reason",
+        !/fetch failed/iu.test(lostActivation.shown),
+        lostActivation.shown,
+      );
       await expectList("desktop-recovery", "the site is live", account, server, { ...list, used: 1, sites: 1 });
       await expectLimitOnly("a live site with a lost answer gives only the limit", "Second");
       const replayed = await publish("Third");
@@ -753,7 +767,24 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         sourceText("error.site.unlinkedLimit", { count: 1000 }),
         sourceText("error.site.accountLimit", { count: 1000 }),
       ];
+      const reasons = [
+        STORAGE_MESSAGE,
+        sourceText("error.auth.serviceError"),
+        sourceText("error.kind.network"),
+        sourceText("error.kind.timeout"),
+      ];
       for (const locale of TRANSLATED_LOCALES) {
+        const hiddenReasons = reasons.filter((reason) => {
+          const cause = new Error(sourceText("error.site.uploadUnconfirmed", { minutes: 15, reason }));
+          const shown = userErrorMessage(cause, HIDDEN_FALLBACK, locale);
+          const own = sourceTranslateFor(locale)("error.site.uploadUnconfirmed", { minutes: 15, reason: "" }).trim();
+          return !shown.startsWith(own);
+        });
+        check(
+          `the app shows the recovery text with each reason (${locale})`,
+          hiddenReasons.length === 0,
+          `${hiddenReasons.length} hidden`,
+        );
         const hidden = limits.filter((reason) => {
           const cause = new Error(sourceText("error.site.hiddenUploadLimit", { minutes: 15, reason }));
           const shown = userErrorMessage(cause, HIDDEN_FALLBACK, locale);

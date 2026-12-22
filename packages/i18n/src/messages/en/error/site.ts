@@ -28,7 +28,7 @@ export const messages = defineMessages("error.site", {
   "error.site.uploadReleased":
     "OpenBot freed the site slot. When you publish again, the upload will start over. {reason}",
   "error.site.uploadUnconfirmed":
-    "Check the site list. If the site is missing, keep OpenBot running and retry on the same computer or server with the same files and settings. This can resume the upload. An unfinished upload can hold a slot for up to {minutes} min without appearing in the list. Another site may use the slot sooner. {reason}",
+    "Check the site list. If the site is missing, keep OpenBot running and retry on the same computer or server with the same files and settings. An unfinished upload can hold a slot for up to {minutes} min without appearing in the list. {reason}",
   "error.site.hiddenUploadLimit":
     "An unfinished upload holds a slot for up to {minutes} min and is not in the site list. To finish it, publish the same files again. {reason}",
   "error.site.serverLimit": {
