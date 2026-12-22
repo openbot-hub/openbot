@@ -268,6 +268,12 @@ export const queryKeys = {
   ],
   mcpServers: (scope: QueryScope, serverId: string) => ["mcp-servers", ...scope, serverId],
   mcpSignIns: (scope: QueryScope, serverId: string) => ["mcp-sign-ins", ...scope, serverId],
+  mcpSignInApp: (scope: QueryScope, serverId: string, mcpServerId: string) => [
+    "mcp-sign-in-app",
+    ...scope,
+    serverId,
+    mcpServerId,
+  ],
   mcpAccess: (scope: QueryScope, serverId: string) => ["mcp-access", ...scope, serverId],
   serverLogo: (scope: QueryScope, serverId: string, ...logo: [] | [logoKey: string | null]) => [
     "server-logo",

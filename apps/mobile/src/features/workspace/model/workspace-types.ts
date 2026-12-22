@@ -126,6 +126,7 @@ import type {
   MarkAgentTaskReadInput,
   McpAccessSnapshot,
   McpServerConfig,
+  McpSignInAppState,
   McpSignInState,
   McpTestResult,
   MediaApprovalCreditsSetting,
@@ -164,6 +165,7 @@ import type {
   RoutineResultRoutineInput,
   SaveAgentInstructionsInput,
   SaveBrowserProxyInput,
+  SaveMcpSignInAppInput,
   SaveSkillSuggestionInput,
   SaveSkillSuggestionResult,
   SaveWorkflowGraphInput,
@@ -709,6 +711,7 @@ export interface MobileWorkspaceContextValue {
   setMcpServerEnabled: (mcpServerId: string, enabled: boolean, serverId: string) => Promise<McpServerConfig[]>;
   testMcpServer: (config: McpServerConfig, serverId: string) => Promise<McpTestResult>;
   canRelayMcpSignIn: (serverId: string) => boolean;
+  canSetMcpSignInApp: (serverId: string) => boolean;
   canReturnMcpSignInToApp: (serverId: string) => boolean;
   macAppsUnavailable: (serverId: string) => boolean;
   hostLoadsPluginCatalog: (serverId: string) => boolean;
@@ -717,6 +720,9 @@ export interface MobileWorkspaceContextValue {
   mcpSignInRelay: (serverId: string) => McpSignInRelay;
   listMcpSignIns: (serverId: string) => Promise<McpSignInState[]>;
   signOutMcpServer: (mcpServerId: string, serverId: string) => Promise<McpSignInState[]>;
+  loadMcpSignInApp: (mcpServerId: string, serverId: string) => Promise<McpSignInAppState>;
+  saveMcpSignInApp: (input: SaveMcpSignInAppInput, serverId: string) => Promise<McpSignInAppState>;
+  removeMcpSignInApp: (mcpServerId: string, serverId: string) => Promise<McpSignInAppState>;
   canManageMcpAccess: (serverId: string) => boolean;
   loadMcpAccess: (serverId: string) => Promise<McpAccessSnapshot>;
   setMcpAccess: (input: SetMcpAccessInput, serverId: string) => Promise<McpAccessSnapshot>;
@@ -1207,6 +1213,7 @@ type ServerCheckKey =
   | "canManageOpenBotMcp"
   | "canManageMcpServers"
   | "canRelayMcpSignIn"
+  | "canSetMcpSignInApp"
   | "canReturnMcpSignInToApp"
   | "macAppsUnavailable"
   | "hostLoadsPluginCatalog"
