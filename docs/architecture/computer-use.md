@@ -431,6 +431,17 @@ click or key also times out after 150 s (#35846). Since trycua/cua#9434 the clic
 0.81.1 `scripts/cua-driver-foreground-input-e2e.ts` cannot type into an Electron window on Linux X11
 (`foreground_unavailable`). Run both scripts before you pin a newer driver.
 
+On Windows, Chromium stops drawing a page while other windows cover its window. A tab that is selected
+in that state was never drawn, so `get_window_state` returns a picture with the toolbar and a blank page,
+and no error (#36294): drivers 0.52.9 to 0.84.1 try another capture only when almost the whole picture is
+black. `launch_app` turns this Chromium behavior off, but not in a browser that the user started. The page
+picture of `get_browser_state` is correct also while the window is covered. After `bring_to_front`, the
+window picture stays blank until Chromium draws again, which took up to 1 s on Windows Server 2025. So the
+Windows agent instructions, and the turn note for a shared Windows computer, tell the agent to look at the
+picture first, to use these two ways, to try the last one twice, and never to send a blank picture. From
+0.84.0 the driver marks the accessibility tree of such a window as possibly stale, but not the picture.
+When a pinned driver also reports it for the picture, the rule can go.
+
 On macOS, drivers 0.52.9 to 0.78.0 keep no screenshot frame after a read that ends in
 `ax_window_unresolved`: the window exists, but no accessibility window claims it, as with Premiere
 Pro. Every pixel action on that window is then refused as `window_never_read`, also in the
