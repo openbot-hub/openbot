@@ -75,6 +75,17 @@ const REFUSALS: readonly { name: string; answer: EndpointAnswer; reason: string 
   },
   { name: "text that reads as a sign-in error", answer: jsonRefusal(403, "Upstream said HTTP 401"), reason: null },
 ];
+const PAYMENT_PATH = "/payment/";
+const paymentRefusals = [
+  {
+    id: "free-plan",
+    message: "This request needs 41200 input tokens, but the free plan allows 32000. Upgrade, or add your own API key.",
+    asksForKey: false,
+  },
+  { id: "input-limit", message: "Prompt tokens limit exceeded: 41200 > 32000.", asksForKey: false },
+  { id: "sign-in", message: "Authentication required", asksForKey: true },
+  { id: "no-key", message: "No API key provided", asksForKey: true },
+] as const;
 const modelLimits = [
   { config: { id: "capped-model", name: "Capped model", contextWindow: 131_072, maxOutput: 16_384 }, expected: 16_384 },
   { config: { id: "wide-model", name: "Wide model", contextWindow: 131_072 }, expected: 16_384 },
@@ -120,6 +131,7 @@ interface Report {
   turns: { reply: string; error: string | null; status: string | null }[];
   refusals: { name: string; status: number; error: string | null }[];
   longestRefusal?: Record<string, number>;
+  paymentRefusals?: { endpoint: string; error: string | null; cause: string | null }[];
   error?: string;
 }
 
@@ -202,6 +214,12 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
             : { capabilities: model === PLAIN_MODEL ? ["completion", "tools"] : ["completion", "tools", "thinking"] },
         ),
       );
+      return;
+    }
+    const refusal = paymentRefusals.find(({ id }) => path.startsWith(`${PAYMENT_PATH}${id}`));
+    if (refusal) {
+      response.writeHead(402, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: { message: refusal.message, code: 402 } }));
       return;
     }
     if (!path.startsWith(KEYED_PATH)) report.requests.push({ path, ...read });
@@ -557,6 +575,52 @@ try {
     assert.ok(length > 0 && length <= CHAT_ERROR_LIMIT, `The chat cuts the longest refusal in ${locale}: ${length}.`);
   const missing = await keyedTurn(keyedClient(null));
   assert.equal(missing.error, sourceText("error.provider.customEndpointKeyMissing", { provider: "Vault" }));
+
+  const paid = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () =>
+      paymentRefusals.flatMap(({ id }) =>
+        [null, KEY].map((apiKey) => ({
+          ...endpoint,
+          id: apiKey ? `${id}-keyed` : id,
+          name: id,
+          baseUrl: `${origin}${PAYMENT_PATH}${id}/v1`,
+          apiKey,
+        })),
+      ),
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(paid);
+  const causes = new Map<string, string | null>();
+  paid.on("notification", ({ method, params }) => {
+    const threadId = getString(params, "threadId");
+    if (method === "error" && threadId) causes.set(threadId, getString(params, "causeCode"));
+  });
+  paid.start();
+  const paymentTurn = async (id: string) => {
+    const paidThread = await startThread(paid, { cwd: workspace, model: `${id}/${AGENT_MODEL}` });
+    const { error } = await runTurn(paid, paidThread, { text: "Say one word.", timeoutMs: 60_000 });
+    return { endpoint: id, error, cause: causes.get(paidThread) ?? null };
+  };
+  report.paymentRefusals = await Promise.all(
+    paymentRefusals.flatMap(({ id }) => [paymentTurn(id), paymentTurn(`${id}-keyed`)]),
+  );
+  assert.deepEqual(
+    report.paymentRefusals,
+    paymentRefusals.flatMap(({ id, message, asksForKey }) => {
+      const limit = { error: message, cause: "usage_limit" };
+      const keyMissing = {
+        error: sourceText("error.provider.customEndpointKeyMissing", { provider: id }),
+        cause: "authentication",
+      };
+      return [
+        { endpoint: id, ...(asksForKey ? keyMissing : limit) },
+        { endpoint: `${id}-keyed`, ...limit },
+      ];
+    }),
+    "A 402 asks for a key only when the endpoint has none and its message asks for one.",
+  );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -186,11 +186,15 @@ function isOpenCodeServerLost(error: unknown): boolean {
   );
 }
 
+const SIGN_IN_REQUIRED =
+  /\b(?:authentication|authorization|(?<!\bno )api[ _-]?key)(?: is)? required\b|\brequires an api[ _-]?key\b|\bmissing (?:api[ _-]?key|authentication|authorization)\b|\bno api[ _-]?key (?:found|passed|provided|supplied)\b|\bunauth(?:ori[sz]ed|enticated)\b/iu;
+
 function isKeylessEndpointRefusal(error: unknown, endpoint: AcpCustomEndpoint | null): boolean {
   if (!endpoint || endpoint.hasCredentials) return false;
   if (!(error instanceof RequestError) || error.code !== -32603 || !isRecord(error.data)) return false;
   const { errorName, status } = error.data;
-  return errorName === "provider.auth" || (errorName === "provider.quota" && status === 402);
+  if (errorName === "provider.auth") return true;
+  return errorName === "provider.quota" && status === 402 && SIGN_IN_REQUIRED.test(error.message);
 }
 
 const ENDPOINT_REFUSAL_ROOM = 125;
@@ -354,7 +358,7 @@ function openCodeRequestFailure(
       : errorName === "provider.no-route"
         ? "error.provider.opencodeModelUnavailable"
         : undefined);
-  if (!key) return detail;
+  if (!key) return errorName === "provider.quota" ? redact(reason) : detail;
   return sourceText(key, { detail: shownFailureDetail(redact(reason)) });
 }
 
