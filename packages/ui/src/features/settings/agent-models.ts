@@ -49,7 +49,7 @@ export interface AgentModelGroup {
 }
 
 export type AgentModelChange = Pick<UpdateAgentInput, "agentId" | "reasoningEffort" | "providerAccountId"> &
-  (Pick<AgentModelTarget, "provider" | "model"> | { provider?: undefined; model?: undefined });
+  (Pick<AgentModelTarget, "provider" | "model"> | { provider?: never; model?: never });
 
 export function nextAgentRuntime(agent: AgentModelsAgent) {
   return agent.pendingRuntime ?? agent;
