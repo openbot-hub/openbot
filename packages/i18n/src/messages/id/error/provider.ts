@@ -6,6 +6,10 @@ export const messages = {
     "OpenBot gagal mendaftarkan server MCP di konfigurasi Codex. Pastikan config.toml Codex valid dan dapat ditulisi, lalu mulai ulang OpenBot.",
   "error.provider.computerUseConfig":
     "OpenBot gagal mendaftarkan Kendali Komputer di konfigurasi Codex. Pastikan config.toml Codex valid dan dapat ditulisi, lalu mulai ulang OpenBot. Anda dapat menonaktifkan Kendali Komputer di pengaturan rekan tim untuk melanjutkan tanpa fitur ini.",
+  "error.provider.codexSettingsRefused":
+    "Codex tidak menerima pengaturannya. Perbaiki masalah di bawah, lalu kirim ulang pesan Anda.\n{detail}",
+  "error.provider.codexComputerUseSettingsRefused":
+    "Codex tidak menerima pengaturannya. Perbaiki masalah di bawah, lalu kirim ulang pesan Anda. Anda dapat menonaktifkan Kendali Komputer di pengaturan rekan tim untuk melanjutkan tanpa fitur ini.\n{detail}",
   "error.provider.codexUnresponsive": "Codex berhenti merespons sehingga OpenBot mengakhiri prosesnya.",
   "error.provider.acpUnresponsive": "{provider} tidak merespons tepat waktu sehingga OpenBot mengakhiri prosesnya.",
   "error.provider.acpSignInLost":
