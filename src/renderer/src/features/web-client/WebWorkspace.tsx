@@ -5143,6 +5143,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   }}
                   agentWaits={agentWaits()}
                   agentTakeoverTabIds={agentTakeoverTabs()}
+                  takeoverTabIds={workspace.state.takeovers.map((request) => request.tabId)}
                   onUpdateAgent={async (agentId, updates) => {
                     await updateRemoteAgent(remoteAgentAdmin, { agentId, ...updates }, workspace.runtime.updateAgent);
                     await workspace.refresh();

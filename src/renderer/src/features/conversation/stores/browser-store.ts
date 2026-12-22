@@ -275,7 +275,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       return (
         tabId !== null &&
         deps.props.browserTakeover?.tabId !== tabId &&
-        !Object.values(deps.props.agentTakeoverTabIds ?? {}).includes(tabId)
+        !(deps.props.takeoverTabIds ?? []).includes(tabId)
       );
     },
     (takeoverEnded) => {
@@ -335,9 +335,9 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     },
   );
 
-  function openBrowserTakeoverTab(tab = browserTakeoverTab(), focusPage = true) {
+  function openBrowserTakeoverTab(tab = browserTakeoverTab(), focusPage = true, requestedTakeover = false) {
     if (!tab) return;
-    const takeover = focusPage && deps.props.browserTakeover?.tabId === tab.id;
+    const takeover = focusPage && (requestedTakeover || deps.props.browserTakeover?.tabId === tab.id);
     if (browserTabs().some((entry) => entry.id === tab.id)) {
       if (deps.props.activeBrowserTabId !== tab.id) activateBrowserTab(tab.id);
       if (takeover) setTakeoverPageFocusTabId(tab.id);
@@ -415,7 +415,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       if (!target) return;
       deps.setTakeoverPageRequest(null);
       if (!target.signInFromCard) {
-        untrack(() => openBrowserTakeoverTab(target.tab));
+        untrack(() => openBrowserTakeoverTab(target.tab, true, true));
         return;
       }
       if (untrack(deps.panels.activeRightPanel) === "browser-expanded") deps.panels.setActiveRightPanel("browser");
