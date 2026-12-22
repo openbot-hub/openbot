@@ -4521,30 +4521,30 @@ export class TurnLifecycle {
       const signInExpired =
         provider !== undefined &&
         failure === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) });
-      const userTurnFailed =
-        ownLane &&
+      const needsFailureNotice =
         outcome === "failed" &&
+        (ownLane || (taskTurn && !this.#hooks.isRoutineThread(publicThreadId))) &&
         !this.#hooks.inMessagingLane(agentId, publicThreadId) &&
-        !transientRoutine &&
+        !routineRun &&
         !continuation &&
         !limited &&
         !answerText?.trim() &&
         deliveries.length > 0 &&
-        deliveries.every(({ delivery }) => delivery.sender.kind === "user");
+        (deliveries.every(({ delivery }) => delivery.sender.kind === "user") ||
+          this.#briefedThread(agentId, laneTaskId, deliveries));
       const failedReminder =
-        userTurnFailed && deliveries.length === 1 && deliveries[0]
+        needsFailureNotice && deliveries.length === 1 && deliveries[0]
           ? this.#mailbox.reminderReference(deliveries[0].delivery.id)
           : undefined;
       if (failedReminder) this.#hooks.reminderFailed(failedReminder);
       const failedProvider = provider ?? this.#store.get(agentId)?.provider;
-      if (userTurnFailed && !failedReminder && !signInExpired && failedProvider !== undefined)
-        snapshot.messages.push(
-          turnFailureNotice(
-            turnId,
-            this.#hooks.redactMcp(failover?.message ?? compactionFailure?.message ?? failure ?? ""),
-            failedProvider,
-          ),
-        );
+      if (needsFailureNotice && !failedReminder && !signInExpired && failedProvider !== undefined) {
+        const reason =
+          taskTurn && failureCause === "network"
+            ? sourceText("error.kind.network")
+            : this.#hooks.redactMcp(failover?.message ?? compactionFailure?.message ?? failure ?? "");
+        snapshot.messages.push(turnFailureNotice(turnId, reason, failedProvider));
+      }
       if (ownLane && outcome === "failed" && !this.#hooks.inMessagingLane(agentId, publicThreadId) && signInExpired)
         snapshot.messages.push({
           id: `${turnId}:sign-in-failure`,

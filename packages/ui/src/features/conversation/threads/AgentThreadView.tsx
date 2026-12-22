@@ -9,6 +9,7 @@ import type {
   QueueDelivery,
   ResponseStyle,
 } from "@openbot/contracts/ipc";
+import { TURN_FAILURE_NOTICE_ITEM_TYPE } from "@openbot/contracts/ipc";
 import { type AppTextKey, sourceTextValues } from "@openbot/i18n";
 import { isAgentTaskActive } from "@openbot/team-client/agent-tasks";
 import { Button, CopyButton, toast } from "@openbot/ui";
@@ -334,7 +335,7 @@ export interface AgentThreadSelectionActions {
 }
 
 export function AgentThreadView(props: AgentThreadViewProps) {
-  const { t, format, errorMessage } = useText();
+  const { t, format, errorMessage, sourceText } = useText();
   const canSend = () => canSendToThread(props.task, props.readOnly);
   const attention = children(() => !props.readOnly && props.attention);
   const [sending, setSending] = createSignal(false);
@@ -839,7 +840,18 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   }
   const shownRow = (message: AgentMessage) =>
     shownInThread(message) || (message.kind === "thinking" && props.stepsAbove?.(message.id) !== undefined);
-  const shownRows = createMemo(() => groupRoutineCards(props.messages.filter(shownRow)));
+  const failed = () => (props.task?.state === "idle" && props.task.outcome === "failed" ? props.task : undefined);
+  const composerFailure = createMemo(() => {
+    if (!failed() || !canSend()) return undefined;
+    const last = props.messages.at(-1);
+    if (last?.itemType !== TURN_FAILURE_NOTICE_ITEM_TYPE || last.actionMarker?.kind !== "no-answer") return undefined;
+    const text = last.actionMarker.text;
+    return sourceText(props.failureText?.(text) ?? text);
+  });
+  const shownRows = createMemo(() => {
+    const messages = composerFailure() ? props.messages.slice(0, -1) : props.messages;
+    return groupRoutineCards(messages.filter(shownRow));
+  });
   const runDock = createChatRunDock({
     rows: shownRows,
     routineTasks: () => props.routineTasks,
@@ -912,7 +924,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   function branchDividerAfter(messageId: string): AgentThreadBranchSource | undefined {
     return branchDividerId() === messageId ? props.branchSource : undefined;
   }
-  const failed = () => (props.task?.state === "idle" && props.task.outcome === "failed" ? props.task : undefined);
   const failure = (error: string | null) => {
     const reason = error?.trim() ?? "";
     if (!reason) return { body: t("conversation.threads.view.failedBody"), details: null };
@@ -1303,7 +1314,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                 <ComposerNotice
                   tone="danger"
                   title={t("conversation.threads.view.failed")}
-                  body={shown().body}
+                  body={composerFailure() ?? shown().body}
                   action={
                     <Show when={shown().details}>
                       {(details) => (
