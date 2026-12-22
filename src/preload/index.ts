@@ -846,6 +846,7 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   reorderQueue: decodeVoid,
   interrupt: decodeVoid,
   retryTurn: decodeVoid,
+  stopBackgroundWork: decodeVoid,
   clearContext: decodeVoid,
   deleteHistory: decodeVoid,
   compactContext: decodeVoid,
@@ -1084,6 +1085,7 @@ const openbotApi: OpenBotDesktopApi = {
     startPermissionAppDrag: decodeVoid,
     revealPermissionApp: decodeVoid,
     highlightPlacement: decodeComputerUseHighlightPlacements,
+    stateChanged: decodeComputerUseState,
   }),
   macAutomation: bridgeGroup(IPC_ENDPOINTS.macAutomation, {
     request: decodeMacAutomationResults,
@@ -1706,6 +1708,7 @@ const openbotApi: OpenBotDesktopApi = {
     discard: decodeVoid,
     copy: decodeInstanceTransferResult,
     uploadProgress: decodeInstanceTransferUploadProgress,
+    downloadProgress: decodeInstanceTransferUploadProgress,
   }),
   marketplaceAgents: bridgeGroup(IPC_ENDPOINTS.marketplaceAgents, {
     list: decodeMarketplaceAgentPage,
