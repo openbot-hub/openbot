@@ -737,6 +737,8 @@ try {
   await check(
     "a hand-off to the user in English or Chinese does not continue, and an offer or a promise does",
     async () => {
+      const requestTurnsSince = (mark: number) =>
+        turnsSince(mark).filter((turn) => !turn.text.includes("You keep the long-term memory of the agent"));
       const agent = await createAgent("Handoff");
       const handoffs = [
         "我已经完成准备工作。请在本机上确认后告诉我，我再继续。",
@@ -746,6 +748,10 @@ try {
         "Let me know when you have signed in.",
         "Once you've restarted the app, let me know.",
         "Let me know when you have edited config.json.",
+        "Approve the prompt on your Mac, and once you have done that, I'll continue.",
+        "Sign in on your Mac — let me know when you're done.",
+        "准备工作已完成，等您确认。",
+        "等你确认。",
       ];
       for (const [index, answer] of handoffs.entries()) {
         const mark = loggedTurns().length;
@@ -760,7 +766,7 @@ try {
           })}`,
         );
         assert.equal(await settled(id), "completed");
-        assert.equal(turnsSince(mark).length, 1, `No continuation turn runs after: ${answer}`);
+        assert.equal(requestTurnsSince(mark).length, 1, `No continuation turn runs after: ${answer}`);
       }
       const checks = loggedChecks().length;
       const worked = loggedTurns().length;
@@ -777,7 +783,7 @@ try {
       );
       assert.equal(await settled(workedId), "completed");
       assert.equal(
-        turnsSince(worked).length,
+        requestTurnsSince(worked).length,
         1,
         "No continuation turn runs after a hand-off that follows a tool step.",
       );
@@ -817,7 +823,7 @@ try {
           )}`,
         );
         assert.equal(await settled(offerId), "completed");
-        assert.equal(turnsSince(offered).length, 2, `Open steps still continue after: ${answer}`);
+        assert.equal(requestTurnsSince(offered).length, 2, `Open steps still continue after: ${answer}`);
       }
       await runCauseEffect(current.service.deleteAgent(agent.id));
       return { handoffs: handoffs.length + 1, continuing: continuing.length };
