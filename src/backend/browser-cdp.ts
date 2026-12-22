@@ -162,6 +162,18 @@ const waitForFrame = Effect.fn("Browser.waitForFrame")(function* (
 
 type ActionDispatch = () => void;
 
+interface FocusLink {
+  backendNodeId: number;
+  sessionId: string | undefined;
+  contextId: number;
+}
+
+interface FocusedField {
+  backendNodeId: number;
+  sessionId: string | undefined;
+  chain: readonly FocusLink[];
+}
+
 export interface SnapshotReadResult {
   snapshot: BrowserSnapshot;
   recommendImage: boolean;
@@ -325,6 +337,27 @@ const HOLDS_FOCUS_FUNCTION = `function() {
     if (scope.activeElement !== host) return false;
   }
   return true;
+}`;
+
+const FOCUSED_TEXT_FIELD_SCRIPT = `(() => {${FOCUSED_SELECTION}
+  if (active?.isContentEditable) return active;
+  if (!isField || active.readOnly || active.disabled) return null;
+  const types = ["text", "search", "tel", "url", "email", "password", "number"];
+  return active.tagName === "TEXTAREA" || types.includes(active.type) ? active : null;
+})()`;
+
+const MIN_VISIBLE_FIELD_SIZE = 8;
+const IN_VIEW_OF_USER_FUNCTION = `function() {
+  const box = this.getBoundingClientRect();
+  if (box.width < ${MIN_VISIBLE_FIELD_SIZE} || box.height < ${MIN_VISIBLE_FIELD_SIZE}) return false;
+  if (!this.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+  let { right, bottom } = box;
+  const parentOf = (node) => node.parentElement ?? node.getRootNode().host;
+  for (let node = parentOf(this); node; node = parentOf(node)) {
+    right += node.scrollLeft;
+    bottom += node.scrollTop;
+  }
+  return right > 0 && bottom > 0;
 }`;
 
 const SELECTION_TEXT_SCRIPT = `(max) => {${FOCUSED_SELECTION}
@@ -1525,10 +1558,14 @@ export class BrowserCdpEngine {
     deadline?: number,
     onDispatch?: ActionDispatch,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    const characters = [...text.replace(/\r\n?/g, "\n")];
+    const typed = text.replace(/\r\n?/g, "\n");
+    const characters = [...typed];
     yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
         yield* browserSync(() => assertBeforeDeadline(deadline));
+        const field =
+          typed.includes("\n") && !typed.includes("\t") ? yield* this.#visibleFocusedField(send) : undefined;
+        if (field) return yield* this.#insertAtFocus(send, field, typed, submit, deadline, onDispatch);
         onDispatch?.();
         let sent = 0;
         for (const character of characters) {
@@ -1544,6 +1581,63 @@ export class BrowserCdpEngine {
         }
       }),
     );
+  });
+
+  readonly #visibleFocusedField = Effect.fn("BrowserCdp.visibleFocusedField")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+  ) {
+    const { contextId, sessionId } = yield* this.#focusedWorld(send);
+    const probe = yield* send(
+      "Runtime.evaluate",
+      { expression: FOCUSED_TEXT_FIELD_SCRIPT, contextId, returnByValue: false },
+      sessionId,
+    );
+    const objectId = stringValue(recordValue(probe.result)?.objectId);
+    if (!objectId) return undefined;
+    const described = yield* send("DOM.describeNode", { objectId }, sessionId).pipe(
+      Effect.ensuring(send("Runtime.releaseObject", { objectId }, sessionId).pipe(Effect.ignore)),
+    );
+    const backendNodeId = numberValue(recordValue(described.node)?.backendNodeId);
+    if (!backendNodeId) return yield* browserFailure(new Error(sourceText("error.backend.browserTypingFocusMoved")));
+    const chain = yield* this.#focusChain(send, backendNodeId, sessionId);
+    for (const link of chain) {
+      const inView = yield* this.#callOnNode(
+        send,
+        link.backendNodeId,
+        IN_VIEW_OF_USER_FUNCTION,
+        [],
+        link.sessionId,
+        link.contextId,
+      );
+      if (inView !== true) return undefined;
+    }
+    return { backendNodeId, sessionId, chain };
+  });
+
+  readonly #insertAtFocus = Effect.fn("BrowserCdp.insertAtFocus")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    { backendNodeId, sessionId, chain }: FocusedField,
+    text: string,
+    submit: boolean,
+    deadline?: number,
+    onDispatch?: ActionDispatch,
+  ) {
+    yield* this.#requireFocus(send, chain, sourceText("error.backend.browserTypingFocusMoved"));
+    yield* browserSync(() => assertBeforeDeadline(deadline));
+    onDispatch?.();
+    const pasted = yield* this.#callOnNode(send, backendNodeId, PASTE_TEXT_FUNCTION, [text], sessionId);
+    if (pasted !== true) {
+      yield* this.#requireFocus(send, chain, sourceText("error.backend.browserTypingFocusMoved"));
+      yield* browserSync(() => assertBeforeDeadline(deadline));
+      yield* dispatchText(send, text, sessionId);
+    }
+    if (!submit) return;
+    yield* this.#requireFocus(send, chain, sourceText("error.backend.browserTypingSubmitSkipped"));
+    const total = [...text].length;
+    yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, total, total));
+    yield* dispatchShortcut(send, "Enter", sessionId);
   });
 
   readonly press = Effect.fn("BrowserCdp.press")(function* (

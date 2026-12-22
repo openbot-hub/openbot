@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, open, readFile, rm, utimes, writeFile } from "node:fs/p
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { BrowserBounds } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
@@ -373,6 +374,11 @@ const server = createServer((request, response) => {
       </script>`);
     return;
   }
+  if (url.pathname === "/typing-at-focus") {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(typingAtFocusPage(url.searchParams.has("framed")));
+    return;
+  }
   if (url.pathname === "/keys") {
     response.setHeader("content-type", "text/html; charset=utf-8");
     response.end(`<!doctype html>
@@ -545,6 +551,7 @@ const SCENARIOS = [
   "focus",
   "controls",
   "typing-focus",
+  "typing-at-focus",
   "tool-boundary",
   "evaluation",
   "wait-deadlines",
@@ -656,6 +663,8 @@ async function main(): Promise<void> {
           await runStalledOpenScenario(browser, origin);
         } else if (scenario === "typing-focus") {
           await runTypingFocusScenario(browser, origin);
+        } else if (scenario === "typing-at-focus") {
+          await runTypingAtFocusScenario(browser, origin);
         } else if (scenario === "takeover-stuck-page") {
           await runStuckPageTakeoverScenario(browser, origin);
         } else if (scenario === "slow-script-page") {
@@ -691,6 +700,7 @@ async function main(): Promise<void> {
     }
     await trackStep("the cookie banner scenario", () => runCookieBannerScenario(browser, origin));
     await runTypingFocusScenario(browser, origin);
+    await runTypingAtFocusScenario(browser, origin);
     await runStuckPageTakeoverScenario(browser, origin);
     const documentChangedTabs: string[] = [];
     const retainedDocumentChanges: Array<{ tabId: string; documentIds: ReadonlySet<string> }> = [];
@@ -2593,6 +2603,130 @@ const receiverObservation = z.object({
   keys: z.array(z.string()),
   events: z.array(z.boolean()),
 });
+
+function typingAtFocusPage(framed: boolean): string {
+  if (framed) return `<!doctype html><iframe id="frame" src="/typing-at-focus" width="700" height="500"></iframe>`;
+  return `<!doctype html><style>
+      [contenteditable], textarea, input { display: block; width: 300px; min-height: 30px; white-space: pre-wrap }
+      .offscreen { position: absolute; top: -10000px; width: 0 }
+      .helper { position: absolute; left: -9999em; width: 0; height: 0; opacity: 0 }
+      #scroller { height: 60px; overflow: auto } #spacer { height: 900px }
+    </style>
+    <textarea id="textarea"></textarea>
+    <div id="editable" contenteditable></div>
+    <div id="editor" contenteditable></div>
+    <div id="host"></div>
+    <input id="input" />
+    <div id="scroller"><textarea id="scrolled"></textarea><div id="spacer"></div></div>
+    <div id="sheet" class="offscreen" contenteditable></div>
+    <textarea id="terminal" class="helper"></textarea>
+    <script>
+      document.querySelector('#host').attachShadow({ mode: 'open' }).innerHTML = '<textarea id="shadow"></textarea>';
+      const find = (id) => document.getElementById(id) ?? document.querySelector('#host').shadowRoot.getElementById(id);
+      const read = (field) => 'value' in field ? field.value : field.innerText;
+      let sent = [];
+      let field;
+      window.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || !field) return;
+        event.preventDefault();
+        sent.push(read(field));
+        if ('value' in field) field.value = ''; else field.textContent = '';
+      }, true);
+      document.querySelector('#editor').addEventListener('paste', (event) => {
+        event.preventDefault();
+        for (const line of event.clipboardData.getData('text/plain').split('\\n')) {
+          const paragraph = document.createElement('div');
+          paragraph.textContent = line;
+          event.currentTarget.append(paragraph);
+        }
+      });
+      window.prepare = (id, text, caret) => {
+        sent = [];
+        field = find(id);
+        if ('value' in field) field.value = text; else field.textContent = text;
+        field.focus();
+        if ('value' in field) field.setSelectionRange(caret, caret);
+        if (id === 'scrolled') document.querySelector('#scroller').scrollTop = 400;
+        return true;
+      };
+      window.observe = () => ({ sent, text: read(field) });
+    </script>`;
+}
+
+const typingAtFocusObservation = z.object({ sent: z.array(z.string()), text: z.string() });
+
+const typingAtFocusTrials: ReadonlyArray<{
+  name: string;
+  field: string;
+  framed?: boolean;
+  before?: string;
+  caret?: number;
+  text: string;
+  submit?: boolean;
+  sent: string[];
+  left: string;
+}> = [
+  { name: "textarea", field: "textarea", text: "one\n\ntwo", sent: [], left: "one\n\ntwo" },
+  { name: "carriage returns", field: "textarea", text: "one\r\ntwo\rthree", sent: [], left: "one\ntwo\nthree" },
+  {
+    name: "long text",
+    field: "textarea",
+    text: `${"a".repeat(3000)}\n${"b".repeat(3000)}`,
+    sent: [],
+    left: `${"a".repeat(3000)}\n${"b".repeat(3000)}`,
+  },
+  { name: "caret kept", field: "textarea", before: "startend", caret: 5, text: "1\n2", sent: [], left: "start1\n2end" },
+  { name: "submit", field: "textarea", text: "one\ntwo", submit: true, sent: ["one\ntwo"], left: "" },
+  { name: "plain editable", field: "editable", text: "one\ntwo", sent: [], left: "one\ntwo" },
+  { name: "editor with a paste handler", field: "editor", text: "one\ntwo", sent: [], left: "one\ntwo" },
+  { name: "shadow root", field: "shadow", text: "one\ntwo", sent: [], left: "one\ntwo" },
+  { name: "frame", field: "textarea", framed: true, text: "one\ntwo", sent: [], left: "one\ntwo" },
+  { name: "scrolled out of view", field: "scrolled", text: "one\ntwo", sent: [], left: "one\ntwo" },
+  { name: "single-line input", field: "input", text: "one\n", sent: [], left: "one" },
+  { name: "single line keeps keys", field: "textarea", text: "one", submit: true, sent: ["one"], left: "" },
+  { name: "sheet cell editor", field: "sheet", text: "one\ntwo\n", sent: ["one", "two"], left: "" },
+  { name: "terminal input", field: "terminal", text: "one\ntwo\n", sent: ["one", "two"], left: "" },
+];
+
+async function runTypingAtFocusScenario(browser: BrowserHost, origin: string): Promise<void> {
+  const cases = [];
+  for (const framed of [false, true]) {
+    const { tab, contents } = await openTabWithContents(
+      browser,
+      new URL(`/typing-at-focus${framed ? "?framed" : ""}`, origin).href,
+      "smoke-thread",
+      "smoke-bot",
+    );
+    const page = framed ? "document.querySelector('#frame').contentWindow" : "window";
+    try {
+      await waitForKeyInput(browser, tab.id, contents);
+      for (const trial of typingAtFocusTrials.filter((candidate) => (candidate.framed === true) === framed)) {
+        const prepared = [trial.field, trial.before ?? "", trial.caret ?? 0].map((value) => JSON.stringify(value));
+        await contents.executeJavaScript(`${page}.prepare(${prepared.join(",")})`, true);
+        const result = await callBrowserTool(browser, "type", {
+          tabId: tab.id,
+          text: trial.text,
+          submit: trial.submit ?? false,
+        });
+        const observed = typingAtFocusObservation.parse(await contents.executeJavaScript(`${page}.observe()`, true));
+        cases.push({
+          name: trial.name,
+          safe: result.success && isDeepStrictEqual(observed, { sent: trial.sent, text: trial.left }),
+          observed,
+          error: result.success ? "" : toolError(result),
+        });
+      }
+    } finally {
+      await runCauseEffect(browser.close(tab.id));
+    }
+  }
+  const failures = cases.filter(({ safe }) => !safe);
+  const report = { status: failures.length ? "issues_found" : "passed", versions: process.versions, cases };
+  await mkdir(".openbot-build", { recursive: true });
+  await writeFile(join(".openbot-build", "browser-typing-at-focus.json"), JSON.stringify(report, null, 2));
+  assert.equal(cases.length, typingAtFocusTrials.length);
+  assert.deepEqual(failures, []);
+}
 
 async function runTypingFocusScenario(browser: BrowserHost, origin: string): Promise<void> {
   const { tab, contents } = await openTabWithContents(
