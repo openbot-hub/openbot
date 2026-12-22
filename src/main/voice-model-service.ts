@@ -202,7 +202,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   }
 
   readonly getStatus = Effect.fn("VoiceModel.getStatus")(function* (this: VoiceModelService<Id>) {
-    if (this.#status.phase === "downloading" || this.#removal) return this.#copyStatus();
+    if (this.#status.phase === "downloading" || this.#removal || this.#preparation) return this.#copyStatus();
     if (this.#status.phase === "error" && !(yield* this.#isComplete())) return this.#copyStatus();
     return yield* this.#readStatus();
   }).bind(this);

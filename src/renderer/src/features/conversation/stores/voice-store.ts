@@ -23,7 +23,7 @@ import { playVoiceLimitStop, playVoiceLimitWarning } from "../../../voice-limit-
 import { forgetDictatedMessage, noteDictatedMessage, stopSpokenReply } from "../../speech/speech-replies";
 import { EMPTY_DRAFT } from "../composer-draft";
 import { composerDraftKey } from "../conversation-keys";
-import { conversationRuntime } from "../conversation-runtime";
+import { type ConversationRuntime, conversationRuntime } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget, VoiceLiveTranscript } from "../conversation-types";
 import { type VoiceStopNotice, voiceCaptureError, voiceTranscriptionError } from "../voice-status";
 import { conversationOwnerId } from "./composer-store";
@@ -159,12 +159,6 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     let cloud: VoiceCloudStream | undefined;
     try {
       const voice = conversationRuntime(deps.props).voice;
-      void voice
-        .getModelStatus()
-        .then((status) => {
-          if (downloadEventGeneration !== generation) showDownloadProgress(status, generation);
-        })
-        .catch(() => {});
       let livePreview = true;
       let streamed = false;
       const [, modelStatus] = await Promise.all([
@@ -175,6 +169,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
           livePreview = !own && (model?.livePreview ?? true);
           usesDefaultParakeet = !own && !settings.saved && settings.modelId === DEFAULT_VOICE_MODEL_ID;
           streamed = !own && model?.kind === "cloud" && model.provider === "elevenlabs";
+          if (!own && model?.kind === "local") showRunningDownload(voice, generation);
         }),
         voice.prepareModel(),
       ]);
@@ -251,6 +246,15 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       deps.setVoicePhase("idle");
       fail(voiceCaptureError(error));
     }
+  }
+
+  function showRunningDownload(voice: ConversationRuntime["voice"], generation: number): void {
+    void voice
+      .getModelStatus()
+      .then((status) => {
+        if (downloadEventGeneration !== generation) showDownloadProgress(status, generation);
+      })
+      .catch(() => {});
   }
 
   function showDownloadProgress(status: VoiceModelStatus, generation: number): void {
