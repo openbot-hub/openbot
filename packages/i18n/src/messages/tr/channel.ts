@@ -35,10 +35,7 @@ export const messages = {
   "channel.stoppedTask.label": "{name} adına durdurulan görev",
   "channel.stoppedTask.reassignLabel": "{name} adlı kişinin durdurulan görevini yeniden ata",
   "channel.stoppedTask.cancel": "Görevi iptal et",
-  "channel.stoppedTask.assignmentLoop":
-    "{names} bu görevi birbirine çok fazla kez aktardı. Döngüyü önlemek için durduruldu.",
-  "channel.stoppedTask.assignmentLoopMembers":
-    "Üyeler bu görevi birbirine çok fazla kez aktardı. Döngüyü önlemek için durduruldu.",
+  "channel.stoppedTask.assignmentLimit": "Ajanlar bu görevde iş dağıtmak için otomatik sınıra ulaştı.",
   "channel.conversation.noMembers": "İşe başlamak için kanal ayarlarından ajan ekleyin.",
   "channel.conversation.waitFull": "Bekliyor - {name}, devam eden bir görev bitince başlayacak",
   "channel.conversation.waitPlace": "Bekliyor - {name}, yer açılınca başlayacak. Şu an çalışanlar: {working}",

@@ -36,10 +36,8 @@ export const messages = {
   "mobile.channel.task.resume": "Fortsetzen",
   "mobile.channel.task.reassign": "Neu zuweisen",
   "mobile.channel.task.cancel": "Aufgabe abbrechen",
-  "mobile.channel.task.assignmentLoop":
-    "{names} haben diese Aufgabe zu oft untereinander weitergegeben. Sie wurde gestoppt, um eine Schleife zu verhindern.",
-  "mobile.channel.task.assignmentLoopMembers":
-    "Die Mitglieder haben diese Aufgabe zu oft untereinander weitergegeben. Sie wurde gestoppt, um eine Schleife zu verhindern.",
+  "mobile.channel.task.assignmentLimit":
+    "Die Agenten haben das automatische Limit für das Verteilen von Arbeit an dieser Aufgabe erreicht.",
   "mobile.channel.actions.historyStale":
     "Die Aufgabe wurde geändert, aber der Chatverlauf konnte nicht aktualisiert werden.",
   "mobile.channel.actions.refreshFailed": "Der Aufgabenverlauf konnte nicht aktualisiert werden. Versuche es erneut.",

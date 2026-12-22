@@ -34,9 +34,7 @@ export const messages = {
   "channel.stoppedTask.label": "משימה שנעצרה עבור {name}",
   "channel.stoppedTask.reassignLabel": "הקצאה מחדש של המשימה שנעצרה של {name}",
   "channel.stoppedTask.cancel": "ביטול המשימה",
-  "channel.stoppedTask.assignmentLoop": "{names} העבירו את המשימה ביניהם יותר מדי פעמים. היא נעצרה כדי למנוע לולאה.",
-  "channel.stoppedTask.assignmentLoopMembers":
-    "החברים העבירו את המשימה ביניהם יותר מדי פעמים. היא נעצרה כדי למנוע לולאה.",
+  "channel.stoppedTask.assignmentLimit": "הסוכנים הגיעו למגבלה האוטומטית של חלוקת עבודה במשימה הזו.",
   "channel.conversation.noMembers": "יש להוסיף סוכנים בהגדרות הערוץ כדי להתחיל לעבוד.",
   "channel.conversation.waitFull": "ממתין - {name} יתחיל כשמשימה פעילה תסתיים",
   "channel.conversation.waitPlace": "ממתין - {name} יתחיל כשיתפנה מקום. עובדים עכשיו: {working}",

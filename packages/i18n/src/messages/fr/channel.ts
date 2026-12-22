@@ -34,10 +34,8 @@ export const messages = {
   "channel.stoppedTask.label": "Tâche arrêtée de {name}",
   "channel.stoppedTask.reassignLabel": "Réattribuer la tâche arrêtée de {name}",
   "channel.stoppedTask.cancel": "Annuler la tâche",
-  "channel.stoppedTask.assignmentLoop":
-    "{names} se sont passé cette tâche trop de fois. Elle a été arrêtée pour éviter une boucle.",
-  "channel.stoppedTask.assignmentLoopMembers":
-    "Les membres se sont passé cette tâche trop de fois. Elle a été arrêtée pour éviter une boucle.",
+  "channel.stoppedTask.assignmentLimit":
+    "Les agents ont atteint la limite automatique de répartition du travail pour cette tâche.",
   "channel.conversation.noMembers": "Ajoutez des agents dans les réglages du canal pour commencer le travail.",
   "channel.conversation.waitFull": "En attente – {name} commence quand une tâche en cours se termine",
   "channel.conversation.waitPlace": "En attente – {name} commence quand une place se libère. En cours : {working}",

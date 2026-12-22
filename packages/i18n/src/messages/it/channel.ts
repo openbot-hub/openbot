@@ -34,10 +34,8 @@ export const messages = {
   "channel.stoppedTask.label": "Attività fermata per {name}",
   "channel.stoppedTask.reassignLabel": "Riassegna l’attività interrotta di {name}",
   "channel.stoppedTask.cancel": "Annulla attività",
-  "channel.stoppedTask.assignmentLoop":
-    "{names} si sono passati questa attività troppe volte. È stata interrotta per evitare un ciclo.",
-  "channel.stoppedTask.assignmentLoopMembers":
-    "I membri si sono passati questa attività troppe volte. È stata interrotta per evitare un ciclo.",
+  "channel.stoppedTask.assignmentLimit":
+    "Gli agenti hanno raggiunto il limite automatico per distribuire il lavoro di questa attività.",
   "channel.conversation.noMembers": "Per cominciare, aggiungi degli agenti dalle impostazioni del canale.",
   "channel.conversation.waitFull": "In attesa - {name} inizia quando termina un'attività in corso",
   "channel.conversation.waitPlace": "In attesa - {name} inizia quando si libera un posto. Al lavoro ora: {working}",

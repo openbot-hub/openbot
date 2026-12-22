@@ -11,7 +11,6 @@ import type { ChannelTaskCommandType } from "./use-channel-task-command";
 import { useStoppedTaskReason } from "./use-stopped-task-reason";
 
 type TaskCommand = (taskId: string, type: ChannelTaskCommandType, recipientAgentId?: string | null) => void;
-type StoppedRun = ChannelTask & { runAgentIds: readonly string[] };
 
 export function ChannelStoppedTaskCards({
   tasks,
@@ -24,7 +23,7 @@ export function ChannelStoppedTaskCards({
   onCommand,
   onRefreshHistory,
 }: {
-  tasks: readonly StoppedRun[];
+  tasks: readonly ChannelTask[];
   agents: readonly MobileAgent[];
   members: readonly MobileAgent[];
   memberAgentIds: readonly string[];
@@ -78,7 +77,7 @@ function StoppedTaskCard({
   canCancel,
   onCommand,
 }: {
-  task: StoppedRun;
+  task: ChannelTask;
   agents: readonly MobileAgent[];
   members: readonly MobileAgent[];
   memberAgentIds: readonly string[];
@@ -92,10 +91,7 @@ function StoppedTaskCard({
   const agent = agents.find((candidate) => candidate.id === task.ownerAgentId);
   const name = agent?.name ?? t("mobile.channel.task.task");
   const subject = task.instruction ? markdownPreviewText(task.instruction) : "";
-  const reason = reasonOf(
-    task,
-    task.runAgentIds.flatMap((agentId) => agents.find((candidate) => candidate.id === agentId)?.name ?? []),
-  );
+  const reason = reasonOf(task);
   const others = members.filter((member) => member.id !== task.ownerAgentId);
   const resumable = !task.ownerAgentId || memberAgentIds.includes(task.ownerAgentId);
   return (

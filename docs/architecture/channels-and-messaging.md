@@ -776,7 +776,7 @@ the capability only when its channel service is connected. When a host does not 
 client, a `channels-changed` event of the open channel reads the list and the page; an event of
 another channel reads only the list. The six channels the reader left last keep their page, so a
 visit shows it at once while the read brings it up to date; a change in such a channel drops its page.
-A stopped-task card names the owner and the start of the request, so several cards differ (#5413). For a run that the assignment limit stopped, the card compares the reason with `CHANNEL_ASSIGNMENT_LIMIT_ERROR` and names the members that passed the work between them. Saved tasks and every host version keep that exact English. The mobile app still shows the English reason. The account API and Signal service add no channel storage or routing.
+A stopped-task card names the owner and the start of the request, so several cards differ (#5413). For a run that the assignment limit stopped, the desktop, web and mobile cards compare the reason with `CHANNEL_ASSIGNMENT_LIMIT_ERROR` and say that the agents reached the automatic limit. The text does not say that the members passed the task between them, because the limit counts each subtask (`channel_assign`) and each transfer (`channel_transfer`) with one counter (#23631). Saved tasks and every host version keep that exact English. The account API and Signal service add no channel storage or routing.
 
 Mobile shows channels only on a host that advertises `channel-chats-v1`, and Delete and Restore only
 with `channel-delete-v1`, and Cancel task only with `channel-task-cancel-v1`. It uses the same host channel IDs and commands. The host database stores

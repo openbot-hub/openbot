@@ -14,7 +14,6 @@ import type { ChannelTaskCommandType } from "./use-channel-task-command";
 import { useStoppedTaskReason } from "./use-stopped-task-reason";
 
 type TaskCommand = (ids: string[], type: ChannelTaskCommandType, recipientAgentId?: string | null) => void;
-type ActionTask = ChannelTask & { runAgentIds: readonly string[] };
 
 export function ChannelTaskActions({
   tasks,
@@ -25,7 +24,7 @@ export function ChannelTaskActions({
   canCancel,
   onCommand,
 }: {
-  tasks: ActionTask[];
+  tasks: ChannelTask[];
   members: MobileAgent[];
   online: boolean;
   pending: boolean;
@@ -77,7 +76,7 @@ function TaskActionCard({
   canCancel,
   onCommand,
 }: {
-  task: ActionTask;
+  task: ChannelTask;
   members: MobileAgent[];
   disabled: boolean;
   canCancel: boolean;
@@ -85,10 +84,7 @@ function TaskActionCard({
 }) {
   const { t, format } = useText();
   const reasonOf = useStoppedTaskReason();
-  const reason = reasonOf(
-    task,
-    task.runAgentIds.flatMap((agentId) => members.find((member) => member.id === agentId)?.name ?? []),
-  );
+  const reason = reasonOf(task);
   const at = task.state === "waiting" ? task.retry?.at : null;
   const [now, setNow] = useState(Date.now);
   useEffect(() => {

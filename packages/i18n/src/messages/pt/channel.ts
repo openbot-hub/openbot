@@ -34,10 +34,8 @@ export const messages = {
   "channel.stoppedTask.label": "Tarefa interrompida de {name}",
   "channel.stoppedTask.reassignLabel": "Atribuir de novo a tarefa interrompida de {name}",
   "channel.stoppedTask.cancel": "Cancelar tarefa",
-  "channel.stoppedTask.assignmentLoop":
-    "{names} passaram esta tarefa entre si vezes demais. Ela parou para evitar um loop.",
-  "channel.stoppedTask.assignmentLoopMembers":
-    "Os membros passaram esta tarefa entre si vezes demais. Ela parou para evitar um loop.",
+  "channel.stoppedTask.assignmentLimit":
+    "Os agentes atingiram o limite automático para distribuir trabalho nesta tarefa.",
   "channel.conversation.noMembers": "Para começar o trabalho, adicione agentes nas configurações do canal.",
   "channel.conversation.waitFull": "Aguardando - {name} começa quando uma tarefa em andamento terminar",
   "channel.conversation.waitPlace":

@@ -20,7 +20,6 @@ import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 
 type Task = Pick<ChannelTask, "id" | "ownerAgentId" | "error" | "instruction" | "revision" | "retry"> & {
-  runAgentIds?: readonly string[];
   state?: ChannelTask["state"];
 };
 type RetryAction = "retry-now" | "pause-retry";
@@ -177,11 +176,8 @@ export function ChannelStoppedTasks(props: ChannelStoppedTasksProps) {
   };
   const subject = (task: Task) => markdownPreviewText(task.instruction) || props.name(task.ownerAgentId);
   const reason = (task: Task) => {
-    if (task.error !== CHANNEL_ASSIGNMENT_LIMIT_ERROR) return task.error ? sourceText(task.error) : null;
-    const names = (task.runAgentIds ?? []).map((agentId) => props.name(agentId));
-    return names.length > 1
-      ? t("channel.stoppedTask.assignmentLoop", { names: format.list(names) })
-      : t("channel.stoppedTask.assignmentLoopMembers");
+    if (task.error === CHANNEL_ASSIGNMENT_LIMIT_ERROR) return t("channel.stoppedTask.assignmentLimit");
+    return task.error ? sourceText(task.error) : null;
   };
   function announce(done: Task[], action: "resume" | "cancel" | RetryAction, agentId: string | null) {
     const [first] = done;

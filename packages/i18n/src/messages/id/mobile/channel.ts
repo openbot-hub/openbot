@@ -36,10 +36,8 @@ export const messages = {
   "mobile.channel.task.resume": "Lanjutkan",
   "mobile.channel.task.reassign": "Alihkan tugas",
   "mobile.channel.task.cancel": "Batalkan tugas",
-  "mobile.channel.task.assignmentLoop":
-    "{names} terlalu sering saling mengalihkan tugas ini. Tugas dihentikan untuk mencegah pengulangan tanpa akhir.",
-  "mobile.channel.task.assignmentLoopMembers":
-    "Anggota terlalu sering saling mengalihkan tugas ini. Tugas dihentikan untuk mencegah pengulangan tanpa akhir.",
+  "mobile.channel.task.assignmentLimit":
+    "Agen telah mencapai batas otomatis untuk membagikan pekerjaan dalam tugas ini.",
   "mobile.channel.actions.historyStale": "Tugas diubah, tetapi riwayat obrolan gagal disegarkan.",
   "mobile.channel.actions.refreshFailed": "Gagal menyegarkan riwayat tugas. Coba lagi.",
   "mobile.channel.actions.changeFailed": "Gagal mengubah tugas ini. Coba lagi.",

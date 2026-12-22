@@ -11,21 +11,13 @@ export function channelTasksNeedingAction(tasks: readonly ChannelTask[], canRetr
   );
 }
 
-export function channelRunAgentIds(tasks: readonly ChannelTask[], rootTaskId: string) {
-  return [
-    ...new Set(
-      tasks.flatMap((task) => (task.rootTaskId === rootTaskId && task.ownerAgentId ? [task.ownerAgentId] : [])),
-    ),
-  ];
-}
-
 export function channelStoppedRuns(tasks: readonly ChannelTask[]) {
   const roots = new Map<string, ChannelTask>();
   for (const task of tasks) {
     if (!((task.state === "paused" || task.state === "failed") && task.error)) continue;
     if (!roots.has(task.rootTaskId) || task.id === task.rootTaskId) roots.set(task.rootTaskId, task);
   }
-  return [...roots.values()].map((task) => ({ ...task, runAgentIds: channelRunAgentIds(tasks, task.rootTaskId) }));
+  return [...roots.values()];
 }
 
 export function channelTaskActive(task: ChannelTask | undefined): task is ChannelTask {

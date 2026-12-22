@@ -36,10 +36,8 @@ export const messages = {
   "mobile.channel.task.resume": "Reprendre",
   "mobile.channel.task.reassign": "Réattribuer",
   "mobile.channel.task.cancel": "Annuler la tâche",
-  "mobile.channel.task.assignmentLoop":
-    "{names} se sont passé cette tâche trop de fois. Elle a été arrêtée pour éviter une boucle.",
-  "mobile.channel.task.assignmentLoopMembers":
-    "Les membres se sont passé cette tâche trop de fois. Elle a été arrêtée pour éviter une boucle.",
+  "mobile.channel.task.assignmentLimit":
+    "Les agents ont atteint la limite automatique de répartition du travail pour cette tâche.",
   "mobile.channel.actions.historyStale":
     "La tâche a été modifiée, mais l’historique de la discussion n’a pas pu être actualisé.",
   "mobile.channel.actions.refreshFailed": "Impossible d’actualiser l’historique de la tâche. Réessayez.",

@@ -34,10 +34,8 @@ export const messages = {
   "channel.stoppedTask.label": "Tugas yang dihentikan untuk {name}",
   "channel.stoppedTask.reassignLabel": "Alihkan tugas {name} yang dihentikan",
   "channel.stoppedTask.cancel": "Batalkan tugas",
-  "channel.stoppedTask.assignmentLoop":
-    "{names} terlalu sering saling mengalihkan tugas ini. Tugas dihentikan untuk mencegah pengulangan tanpa akhir.",
-  "channel.stoppedTask.assignmentLoopMembers":
-    "Anggota terlalu sering saling mengalihkan tugas ini. Tugas dihentikan untuk mencegah pengulangan tanpa akhir.",
+  "channel.stoppedTask.assignmentLimit":
+    "Agen telah mencapai batas otomatis untuk membagikan pekerjaan dalam tugas ini.",
   "channel.conversation.noMembers": "Tambahkan agen di pengaturan saluran untuk memulai pekerjaan.",
   "channel.conversation.waitFull": "Menunggu - {name} mulai saat ada tugas yang selesai",
   "channel.conversation.waitPlace": "Menunggu - {name} mulai saat ada tempat kosong. Sedang bekerja: {working}",
