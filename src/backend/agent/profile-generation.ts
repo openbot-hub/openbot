@@ -287,6 +287,7 @@ export const toollessTurn = Effect.fnUntraced(function* (
             ephemeral: true,
             persistSession: false,
             profileGeneration: true,
+            promptCache: mode !== "text" || structured,
             sandbox: "read-only",
             approvalPolicy: "never",
             dynamicTools: [],

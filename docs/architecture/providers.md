@@ -182,7 +182,10 @@ environment, collaboration and skill texts (about 2,060 tokens in each request),
 threads set `agents.enabled = false`: the model catalog turns on the multi-agent tools for each GPT-6
 model, and only this key turns them off (about 1,560 tokens). The other side requests with no tools, such
 as the finish check and the memory review, also turn off the permissions, collaboration, skill and plan
-texts, and keep the environment text for its date (`TEXT_PROMPT_CONFIG`). `bun run bench:codex-web-search` (writes
+texts, and keep the environment text for its date (`TEXT_PROMPT_CONFIG`). On Claude, a side request that makes one
+text call also sets `DISABLE_PROMPT_CACHING` (`promptCache: false`), because nothing reads its cache and a
+cache write costs 1.25 to 2 times the input price. Meetings, web searches and structured answers keep the
+cache. `bun run test:claude-side-request-cache` checks it. `bun run bench:codex-web-search` (writes
 `.openbot-build/codex-web-search-bench/report.json`) compares both on a Codex agent, in a chat of seven
 turns with three searches: `openbot.web_search` used 7% fewer input tokens but 8% more uncached tokens,
 because the first request of each side thread misses the prompt cache, and each search turn took 9.5 to
