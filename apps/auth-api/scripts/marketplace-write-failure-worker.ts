@@ -131,6 +131,8 @@ async function probe(label: string, database: D1Database, files: R2Bucket): Prom
       if (row.file_key !== null && !(await files.head(row.file_key))) missing.push(`${row.status} ${row.id}`);
     return missing;
   };
+  const storedFiles = async (catalog: Catalog) =>
+    (await files.list({ prefix: `${catalog}s/` })).objects.map((object) => object.key);
   const rowsWithoutListing = async (catalog: Catalog) => {
     const table = TABLES[catalog];
     const result = await database
@@ -180,6 +182,7 @@ async function probe(label: string, database: D1Database, files: R2Bucket): Prom
     const table = TABLES[catalog];
     const user = await writer(`${catalog}-writer`);
     const lastSubmitWrite = `UPDATE OF updated_at ON ${table.listings}`;
+    const versionInsert = `INSERT ON ${table.versions}`;
     const goLive = `UPDATE OF approved_version_id ON ${table.listings}`;
 
     const failedNew = await whileFailing([lastSubmitWrite], () => submit(catalog, user, `Failed ${catalog}`));
@@ -188,8 +191,16 @@ async function probe(label: string, database: D1Database, files: R2Bucket): Prom
     check(`${catalog}: a failed first submission leaves no listing`, listingsAfterFailure.length === 0);
     const orphans = await rowsWithoutListing(catalog);
     check(`${catalog}: a failed first submission leaves no version without a listing`, orphans.length === 0, orphans);
-    const leftFiles = (await files.list({ prefix: `${catalog}s/` })).objects.map((object) => object.key);
+    const leftFiles = await storedFiles(catalog);
     check(`${catalog}: a failed first submission leaves no file`, leftFiles.length === 0, leftFiles);
+
+    const refusedNew = await whileFailing([versionInsert], () => submit(catalog, user, `Failed ${catalog}`));
+    const filesAfterRefusal = await storedFiles(catalog);
+    check(
+      `${catalog}: a first submission whose version is not stored leaves no listing and no file`,
+      refusedNew !== "ok" && (await listings(catalog, user.id)).length === 0 && filesAfterRefusal.length === 0,
+      { refusedNew, filesAfterRefusal },
+    );
 
     const first = await submit(catalog, user, `Live ${catalog}`);
     const listing = (await listings(catalog, user.id))[0];
@@ -212,6 +223,17 @@ async function probe(label: string, database: D1Database, files: R2Bucket): Prom
     });
     const repeated = await review(catalog, firstVersion.id, true);
     check(`${catalog}: a repeated approval is refused`, repeated.includes("already_reviewed"), repeated);
+
+    const filesBeforeUpdate = await storedFiles(catalog);
+    const refusedUpdate = await whileFailing([versionInsert], () =>
+      submit(catalog, user, `Live ${catalog}`, listing.id),
+    );
+    const filesAfterUpdate = await storedFiles(catalog);
+    check(
+      `${catalog}: an update whose version is not stored leaves only the files of the live version`,
+      refusedUpdate !== "ok" && filesAfterUpdate.join() === filesBeforeUpdate.join(),
+      { refusedUpdate, filesBeforeUpdate, filesAfterUpdate },
+    );
 
     const failedUpdate = await whileFailing([lastSubmitWrite], () =>
       submit(catalog, user, `Live ${catalog}`, listing.id),

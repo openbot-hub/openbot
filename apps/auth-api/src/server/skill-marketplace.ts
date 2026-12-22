@@ -509,11 +509,12 @@ export class SkillMarketplace {
         }).pipe(Effect.result);
         if (Result.isFailure(operationResult)) {
           const error = operationResult.failure;
-          const removed = yield* marketplaceCall(() =>
+          const cleanup = yield* marketplaceCall(() =>
             bindings.DB.batch<{ id: string }>([
-              bindings.DB.prepare(
-                "DELETE FROM marketplace_skill_versions WHERE id = ? AND status = 'pending' RETURNING id",
-              ).bind(versionId),
+              bindings.DB.prepare("DELETE FROM marketplace_skill_versions WHERE id = ? AND status = 'pending'").bind(
+                versionId,
+              ),
+              bindings.DB.prepare("SELECT id FROM marketplace_skill_versions WHERE id = ?").bind(versionId),
               ...(input.skillId
                 ? []
                 : [
@@ -523,7 +524,7 @@ export class SkillMarketplace {
                   ]),
             ]),
           ).pipe(Effect.result);
-          if (Result.isSuccess(removed) && removed.success[0]?.results?.[0]) {
+          if (Result.isSuccess(cleanup) && cleanup.success[1]?.results?.length === 0) {
             yield* marketplaceCall(() =>
               Promise.allSettled([
                 bindings.SKILLS.delete(bundleKey),
