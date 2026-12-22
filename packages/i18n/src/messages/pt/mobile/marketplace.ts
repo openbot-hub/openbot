@@ -47,6 +47,8 @@ export const messages = {
   "mobile.marketplace.installed": "Instalado",
   "mobile.marketplace.row.installed": "{name}, instalado",
   "mobile.marketplace.empty": "Nada encontrado. Limpe o filtro ou mude a busca.",
+  "mobile.marketplace.emptySearch": "Nada encontrado. Mude a busca.",
+  "mobile.marketplace.library.title": "Habilidades neste servidor",
   "mobile.marketplace.loadFailed": "Não foi possível carregar a loja.",
   "mobile.marketplace.loadMore": "Carregar mais",
   "mobile.marketplace.installFailed": "A instalação não foi concluída.",

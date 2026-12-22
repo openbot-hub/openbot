@@ -19,6 +19,7 @@ import {
   CONNECTOR_TAGLINES,
   connectorListing,
   customListing,
+  librarySkillListing,
   type MarketplaceFilter,
   type MarketplaceListing,
   matchesQuery,
@@ -27,6 +28,7 @@ import {
 import type { MobilePlugin } from "./plugin-catalog.generated";
 import { claimedByPlugin, pluginInstalled } from "./plugin-connect";
 import { useMobilePlugins } from "./use-mobile-plugins";
+import { useSkillLibrary } from "./use-skill-library";
 
 const CATALOG_FRESH_MS = 5 * 60_000;
 const SEARCH_DEBOUNCE_MS = 220;
@@ -70,6 +72,7 @@ export function useMarketplaceCatalog({
   const { session } = useMobileSession();
   const plugins = useMobilePlugins(serverId);
   const { apps: serverApps, mcpServers } = useServerApps(serverId, plugins);
+  const library = useSkillLibrary(serverId);
   const apiUrl = session?.apiUrl ?? null;
   const search = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS);
   const category = filter.category;
@@ -107,19 +110,33 @@ export function useMarketplaceCatalog({
       ...(skills.data?.pages ?? []).flatMap((page) => page.skills.map((skill) => skillListing(apiUrl, skill))),
     ];
   }, [apiUrl, agents.data, skills.data, search, serverApps, plugins]);
+  const librarySkills = useMemo(
+    () => library.skills.map(librarySkillListing).filter((skill) => matchesQuery(skill, search)),
+    [library.skills, search],
+  );
   const pending =
-    (agents.isPending && agents.fetchStatus !== "idle") || (skills.isPending && skills.fetchStatus !== "idle");
+    library.loading ||
+    (agents.isPending && agents.fetchStatus !== "idle") ||
+    (skills.isPending && skills.fetchStatus !== "idle");
   const { fetchNextPage: moreAgents } = agents;
   const { fetchNextPage: moreSkills } = skills;
   const agentsMore = showAgents && agents.hasNextPage;
   const skillsMore = showSkills && skills.hasNextPage;
   return {
     listings,
+    librarySkills,
     search,
     pending,
-    failed: (agents.isError && !agents.data) || (skills.isError && !skills.data) || mcpServers.isError,
-    retrying: agents.isFetching || skills.isFetching || mcpServers.isFetching,
-    refetch: () => Promise.all([agents.refetch(), skills.refetch(), mcpServers.isError ? mcpServers.refetch() : null]),
+    failed:
+      (agents.isError && !agents.data) || (skills.isError && !skills.data) || mcpServers.isError || library.failed,
+    retrying: agents.isFetching || skills.isFetching || mcpServers.isFetching || library.retrying,
+    refetch: () =>
+      Promise.all([
+        agents.refetch(),
+        skills.refetch(),
+        mcpServers.isError ? mcpServers.refetch() : null,
+        library.failed ? library.refetch() : null,
+      ]),
     hasMore: agentsMore || skillsMore,
     loadingMore: agents.isFetchingNextPage || skills.isFetchingNextPage,
     loadMoreFailed: (showAgents && agents.isFetchNextPageError) || (showSkills && skills.isFetchNextPageError),

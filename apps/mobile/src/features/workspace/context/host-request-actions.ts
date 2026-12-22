@@ -295,6 +295,7 @@ import {
 import { SIGN_IN_RELAY_RETURN_CAPABILITY } from "@openbot/contracts/team-protocol/sign-in-relay-return-v1";
 import { SIGN_IN_RELAY_CAPABILITY } from "@openbot/contracts/team-protocol/sign-in-relay-v1";
 import { SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
+import { SKILL_LIBRARY_CAPABILITY } from "@openbot/contracts/team-protocol/skill-library-v1";
 import { SKILLS_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/skills-admin-v1";
 import { STORAGE_DISK_CAPABILITY, STORAGE_DISK_ROUTES } from "@openbot/contracts/team-protocol/storage-disk-v1";
 import {
@@ -420,6 +421,7 @@ import {
   listHostedSites,
   listHostVault,
   listHostVaultCodes,
+  listLibrarySkills,
   listMcpServers,
   listMcpSignIns,
   listPasswordManagers,
@@ -681,6 +683,7 @@ type HostRequestActions = Pick<
   | "askSideQuestion"
   | "respondToTaskPrompt"
   | "loadAgentSkills"
+  | "loadSkillLibrary"
   | "installAgentSkill"
   | "setAgentSkillEnabled"
   | "uninstallAgentSkill"
@@ -2082,6 +2085,10 @@ export function createHostRequestActions({
         ? request("GET", TEAM_API_ROUTES.agent.skills(agentId), decodeInstalledSkills, undefined, serverId)
         : null;
     },
+    loadSkillLibrary: async (serverId) =>
+      runTeamRequest(
+        listLibrarySkills(capabilityApi(serverId, SKILL_LIBRARY_CAPABILITY, "mobile.agent.skill.manageUnsupported")),
+      ),
     installAgentSkill: async (input, serverId) => runTeamRequest(installAgentSkill(skillsAdmin(serverId), input)),
     setAgentSkillEnabled: async (input, serverId) => runTeamRequest(setAgentSkillEnabled(skillsAdmin(serverId), input)),
     uninstallAgentSkill: async (input, serverId) => runTeamRequest(uninstallAgentSkill(skillsAdmin(serverId), input)),

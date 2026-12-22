@@ -47,6 +47,8 @@ export const messages = {
   "mobile.marketplace.installed": "ติดตั้งแล้ว",
   "mobile.marketplace.row.installed": "{name} ติดตั้งแล้ว",
   "mobile.marketplace.empty": "ไม่มีรายการที่ตรงกัน ล้างตัวกรองหรือเปลี่ยนคำค้นหา",
+  "mobile.marketplace.emptySearch": "ไม่มีรายการที่ตรงกัน เปลี่ยนคำค้นหา",
+  "mobile.marketplace.library.title": "สกิลบนเซิร์ฟเวอร์นี้",
   "mobile.marketplace.loadFailed": "โหลดมาร์เก็ตเพลสไม่สำเร็จ",
   "mobile.marketplace.loadMore": "โหลดเพิ่ม",
   "mobile.marketplace.installFailed": "การติดตั้งไม่เสร็จสมบูรณ์",

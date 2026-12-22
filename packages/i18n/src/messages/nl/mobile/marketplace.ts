@@ -47,6 +47,8 @@ export const messages = {
   "mobile.marketplace.installed": "Geïnstalleerd",
   "mobile.marketplace.row.installed": "{name}, geïnstalleerd",
   "mobile.marketplace.empty": "Niets gevonden. Wis het filter of wijzig de zoekopdracht.",
+  "mobile.marketplace.emptySearch": "Niets gevonden. Wijzig de zoekopdracht.",
+  "mobile.marketplace.library.title": "Vaardigheden op deze server",
   "mobile.marketplace.loadFailed": "De marktplaats is niet geladen.",
   "mobile.marketplace.loadMore": "Meer laden",
   "mobile.marketplace.installFailed": "De installatie is niet voltooid.",
