@@ -122,6 +122,14 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "Agents kunnen weer uit deze wallet betalen, binnen je regels.",
   "status.agent.screenCaptureProgress": "Vraagt om het scherm vast te leggen…",
   "status.agent.screenCaptureReviewing": "Bekijkt de schermopname…",
+  "status.agent.meetSearchNotConnected":
+    "Ik kon niet op het web zoeken. Zoeken op het web tijdens gesprekken heeft ChatGPT nodig. Verbind het of zet het aan in Serverinstellingen → Aanbieders.",
+  "status.agent.meetSearchUsageLimit":
+    "Ik kon niet op het web zoeken. Het ChatGPT-account heeft de gebruikslimiet bereikt. Vraag het me opnieuw als de limiet is hersteld.",
+  "status.agent.meetSearchBusy":
+    "Ik kon niet op het web zoeken. Er lopen te veel zoekopdrachten. Vraag het me over een minuut opnieuw.",
+  "status.agent.meetSearchFailed":
+    "De webzoekopdracht is niet voltooid. Vraag het me opnieuw. Lukt het weer niet, controleer dan ChatGPT in Serverinstellingen → Aanbieders.",
   "status.agent.browserOpening": "Opent een webpagina…",
   "status.agent.browserReading": "Leest de webpagina…",
   "status.agent.browserClicking": "Klikt op de webpagina…",

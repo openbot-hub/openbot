@@ -110,6 +110,13 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "הסוכנים יכולים שוב לשלם מהארנק הזה, במסגרת הכללים שלך.",
   "status.agent.screenCaptureProgress": "מבקש לצלם את המסך…",
   "status.agent.screenCaptureReviewing": "בודק את צילום המסך…",
+  "status.agent.meetSearchNotConnected":
+    "לא הצלחתי לחפש באינטרנט. חיפוש באינטרנט בשיחות דורש את ChatGPT. יש לחבר או להפעיל אותו בהגדרות השרת ← ספקים.",
+  "status.agent.meetSearchUsageLimit":
+    "לא הצלחתי לחפש באינטרנט. חשבון ChatGPT הגיע למגבלת השימוש שלו. בקשו ממני שוב אחרי שהמגבלה תתאפס.",
+  "status.agent.meetSearchBusy": "לא הצלחתי לחפש באינטרנט. פועלים יותר מדי חיפושים. בקשו ממני שוב בעוד דקה.",
+  "status.agent.meetSearchFailed":
+    "החיפוש באינטרנט לא הסתיים. בקשו ממני שוב. אם הוא ייכשל שוב, בדקו את ChatGPT בהגדרות השרת ← ספקים.",
   "status.agent.browserOpening": "פותח דף אינטרנט…",
   "status.agent.browserReading": "קורא את דף האינטרנט…",
   "status.agent.browserClicking": "לוחץ בדף האינטרנט…",

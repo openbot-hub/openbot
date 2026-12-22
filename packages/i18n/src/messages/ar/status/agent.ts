@@ -116,6 +116,13 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "يمكن للوكلاء الدفع من هذه المحفظة مرة أخرى، ضمن قواعدك.",
   "status.agent.screenCaptureProgress": "جارٍ طلب التقاط الشاشة…",
   "status.agent.screenCaptureReviewing": "جارٍ مراجعة لقطة الشاشة…",
+  "status.agent.meetSearchNotConnected":
+    "تعذّر عليّ البحث في الويب. يحتاج البحث في الويب أثناء المكالمات إلى ChatGPT. اربطه أو شغّله في إعدادات الخادم ← المزوّدون.",
+  "status.agent.meetSearchUsageLimit":
+    "تعذّر عليّ البحث في الويب. بلغ حساب ChatGPT حد الاستخدام. اسألني مرة أخرى بعد إعادة ضبط الحد.",
+  "status.agent.meetSearchBusy": "تعذّر عليّ البحث في الويب. تعمل عمليات بحث كثيرة جدًا. اسألني مرة أخرى بعد دقيقة.",
+  "status.agent.meetSearchFailed":
+    "لم يكتمل البحث في الويب. اسألني مرة أخرى. إذا فشل مجددًا، فتحقّق من ChatGPT في إعدادات الخادم ← المزوّدون.",
   "status.agent.browserOpening": "جارٍ فتح صفحة ويب…",
   "status.agent.browserReading": "جارٍ قراءة صفحة الويب…",
   "status.agent.browserClicking": "جارٍ النقر على صفحة الويب…",

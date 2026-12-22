@@ -124,6 +124,12 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "เอเจนต์ชำระเงินจากกระเป๋าเงินนี้ได้อีกครั้ง ภายใต้กฎของคุณ",
   "status.agent.screenCaptureProgress": "กำลังขอจับภาพหน้าจอ…",
   "status.agent.screenCaptureReviewing": "กำลังตรวจสอบภาพหน้าจอ…",
+  "status.agent.meetSearchNotConnected":
+    "ค้นหาเว็บไม่ได้ การค้นหาเว็บระหว่างการโทรต้องใช้ ChatGPT เชื่อมต่อหรือเปิดใช้ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ",
+  "status.agent.meetSearchUsageLimit": "ค้นหาเว็บไม่ได้ บัญชี ChatGPT ถึงขีดจำกัดการใช้งานแล้ว ขออีกครั้งหลังจากขีดจำกัดรีเซ็ต",
+  "status.agent.meetSearchBusy": "ค้นหาเว็บไม่ได้ มีการค้นหาทำงานอยู่มากเกินไป ขออีกครั้งในอีกหนึ่งนาที",
+  "status.agent.meetSearchFailed":
+    "การค้นหาเว็บไม่เสร็จสิ้น ขออีกครั้ง หากยังไม่สำเร็จ ให้ตรวจสอบ ChatGPT ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ",
   "status.agent.browserOpening": "กำลังเปิดหน้าเว็บ…",
   "status.agent.browserReading": "กำลังอ่านหน้าเว็บ…",
   "status.agent.browserClicking": "กำลังคลิกบนหน้าเว็บ…",

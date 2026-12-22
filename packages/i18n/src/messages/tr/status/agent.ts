@@ -115,6 +115,14 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "Ajanlar kurallarınız dahilinde bu cüzdandan yeniden ödeme yapabilir.",
   "status.agent.screenCaptureProgress": "Ekranı yakalamak için izin isteniyor…",
   "status.agent.screenCaptureReviewing": "Ekran görüntüsü inceleniyor…",
+  "status.agent.meetSearchNotConnected":
+    "Web'de arama yapamadım. Görüşmelerde web araması için ChatGPT gerekir. Sunucunun ayarları → Model sağlayıcıları bölümünden bağlayın veya açın.",
+  "status.agent.meetSearchUsageLimit":
+    "Web'de arama yapamadım. ChatGPT hesabı kullanım sınırına ulaştı. Sınır sıfırlandıktan sonra yeniden isteyin.",
+  "status.agent.meetSearchBusy":
+    "Web'de arama yapamadım. Çalışan çok fazla arama var. Bir dakika sonra yeniden isteyin.",
+  "status.agent.meetSearchFailed":
+    "Web araması tamamlanmadı. Yeniden isteyin. Yine başarısız olursa Sunucunun ayarları → Model sağlayıcıları bölümünde ChatGPT'yi kontrol edin.",
   "status.agent.browserOpening": "Web sayfası açılıyor…",
   "status.agent.browserReading": "Web sayfası okunuyor…",
   "status.agent.browserClicking": "Web sayfasında tıklanıyor…",

@@ -173,7 +173,13 @@ export const messages = defineMessages("status.agent", {
   "status.agent.meetMakingSheet": "I’m making the spreadsheet…",
   "status.agent.meetWritingDocument": "I’m writing the document…",
   "status.agent.meetSearchClarify": "Please say the public search terms in your request.",
-  "status.agent.meetSearchFailed": "I could not search the web. Check the search provider in OpenBot.",
+  "status.agent.meetSearchNotConnected":
+    "I could not search the web. Web search in calls needs ChatGPT. Connect it or turn it on in Server settings → Providers.",
+  "status.agent.meetSearchUsageLimit":
+    "I could not search the web. The ChatGPT account reached its usage limit. Ask me again after the limit resets.",
+  "status.agent.meetSearchBusy": "I could not search the web. Too many searches are running. Ask me again in a minute.",
+  "status.agent.meetSearchFailed":
+    "The web search did not finish. Ask me again. If it fails again, check ChatGPT in Server settings → Providers.",
   "status.agent.meetSources": "Public research for “{query}”\n{text}",
   "status.agent.meetFile": "Google Meet file {id} ({mode}) — {name}",
   "status.agent.meetFileSaved": "I saved {name} in the OpenBot meeting thread.",

@@ -107,6 +107,12 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "助手可以再次按你的规则从此钱包付款。",
   "status.agent.screenCaptureProgress": "正在请求截取屏幕…",
   "status.agent.screenCaptureReviewing": "正在查看屏幕截图…",
+  "status.agent.meetSearchNotConnected":
+    "我无法搜索网页。通话中的网页搜索需要 ChatGPT。请在“服务器选项 > 提供商”中连接或开启它。",
+  "status.agent.meetSearchUsageLimit": "我无法搜索网页。ChatGPT 账户已达到使用上限。请在上限重置后再让我搜索。",
+  "status.agent.meetSearchBusy": "我无法搜索网页。正在运行的搜索过多。请一分钟后再让我搜索。",
+  "status.agent.meetSearchFailed":
+    "网页搜索未完成。请再让我搜索一次。如果仍然失败，请在“服务器选项 > 提供商”中检查 ChatGPT。",
   "status.agent.browserOpening": "正在打开网页…",
   "status.agent.browserReading": "正在读取网页…",
   "status.agent.browserClicking": "正在点击网页…",

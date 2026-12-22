@@ -183,7 +183,14 @@ export const messages = {
   "status.agent.meetMakingSheet": "Saya sedang membuat spreadsheet…",
   "status.agent.meetWritingDocument": "Saya sedang menulis dokumen…",
   "status.agent.meetSearchClarify": "Sebutkan kata kunci pencarian publik dalam permintaan Anda.",
-  "status.agent.meetSearchFailed": "Saya gagal mencari di web. Periksa penyedia pencarian di OpenBot.",
+  "status.agent.meetSearchNotConnected":
+    "Saya gagal mencari di web. Pencarian web dalam panggilan memerlukan ChatGPT. Hubungkan atau aktifkan di Pengaturan server → Penyedia.",
+  "status.agent.meetSearchUsageLimit":
+    "Saya gagal mencari di web. Akun ChatGPT mencapai batas penggunaannya. Minta saya lagi setelah batasnya direset.",
+  "status.agent.meetSearchBusy":
+    "Saya gagal mencari di web. Terlalu banyak pencarian yang berjalan. Minta saya lagi dalam satu menit.",
+  "status.agent.meetSearchFailed":
+    "Pencarian web tidak selesai. Minta saya lagi. Jika gagal lagi, periksa ChatGPT di Pengaturan server → Penyedia.",
   "status.agent.meetSources": "Riset publik untuk “{query}”\n{text}",
   "status.agent.meetFile": "File Google Meet {id} ({mode}) — {name}",
   "status.agent.meetFileSaved": "Saya menyimpan {name} di utas rapat OpenBot.",

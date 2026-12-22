@@ -119,6 +119,14 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "Los agentes pueden volver a pagar desde esta cartera, dentro de tus reglas.",
   "status.agent.screenCaptureProgress": "Pidiendo permiso para capturar la pantalla…",
   "status.agent.screenCaptureReviewing": "Revisando la captura de pantalla…",
+  "status.agent.meetSearchNotConnected":
+    "No pude buscar en la web. La búsqueda web en llamadas necesita ChatGPT. Conéctalo o actívalo en Ajustes del servidor → Proveedores.",
+  "status.agent.meetSearchUsageLimit":
+    "No pude buscar en la web. La cuenta de ChatGPT alcanzó su límite de uso. Pregúntame de nuevo cuando se restablezca el límite.",
+  "status.agent.meetSearchBusy":
+    "No pude buscar en la web. Hay demasiadas búsquedas en curso. Pregúntame de nuevo en un minuto.",
+  "status.agent.meetSearchFailed":
+    "La búsqueda web no terminó. Pregúntame de nuevo. Si vuelve a fallar, revisa ChatGPT en Ajustes del servidor → Proveedores.",
   "status.agent.browserOpening": "Abriendo una página web…",
   "status.agent.browserReading": "Leyendo la página web…",
   "status.agent.browserClicking": "Haciendo clic en la página web…",

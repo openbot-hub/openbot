@@ -133,6 +133,14 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "Agenci znów mogą płacić z tego portfela, zgodnie z twoimi regułami.",
   "status.agent.screenCaptureProgress": "Prośba o przechwycenie ekranu…",
   "status.agent.screenCaptureReviewing": "Sprawdzanie przechwyconego ekranu…",
+  "status.agent.meetSearchNotConnected":
+    "Nie udało mi się przeszukać sieci. Wyszukiwanie w sieci podczas rozmów wymaga ChatGPT. Połącz go lub włącz w Ustawienia serwera → Dostawcy.",
+  "status.agent.meetSearchUsageLimit":
+    "Nie udało mi się przeszukać sieci. Konto ChatGPT osiągnęło limit użycia. Poproś mnie ponownie, gdy limit się odnowi.",
+  "status.agent.meetSearchBusy":
+    "Nie udało mi się przeszukać sieci. Działa zbyt wiele wyszukiwań. Poproś mnie ponownie za minutę.",
+  "status.agent.meetSearchFailed":
+    "Wyszukiwanie w sieci nie zostało ukończone. Poproś mnie ponownie. Jeśli znów się nie uda, sprawdź ChatGPT w Ustawienia serwera → Dostawcy.",
   "status.agent.browserOpening": "Otwieranie strony internetowej…",
   "status.agent.browserReading": "Czytanie strony internetowej…",
   "status.agent.browserClicking": "Klikanie na stronie internetowej…",

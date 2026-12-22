@@ -120,6 +120,14 @@ export const messages = {
     "エージェントは、あなたのルールの範囲内で再びこのウォレットから支払えるようになります。",
   "status.agent.screenCaptureProgress": "画面のキャプチャを要求しています…",
   "status.agent.screenCaptureReviewing": "画面のキャプチャを確認しています…",
+  "status.agent.meetSearchNotConnected":
+    "Web を検索できませんでした。通話中の Web 検索には ChatGPT が必要です。サーバーの設定 → プロバイダーで接続するか、オンにしてください。",
+  "status.agent.meetSearchUsageLimit":
+    "Web を検索できませんでした。ChatGPT アカウントが使用量の上限に達しました。上限がリセットされたら、もう一度頼んでください。",
+  "status.agent.meetSearchBusy":
+    "Web を検索できませんでした。実行中の検索が多すぎます。1 分後にもう一度頼んでください。",
+  "status.agent.meetSearchFailed":
+    "Web 検索が完了しませんでした。もう一度頼んでください。また失敗する場合は、サーバーの設定 → プロバイダーで ChatGPT を確認してください。",
   "status.agent.browserOpening": "Web ページを開いています…",
   "status.agent.browserReading": "Web ページを読み取っています…",
   "status.agent.browserClicking": "Web ページをクリックしています…",

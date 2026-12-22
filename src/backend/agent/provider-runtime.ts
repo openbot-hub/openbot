@@ -1000,6 +1000,16 @@ export class ProviderRuntime implements ProviderPort {
     );
   }
 
+  needsConnection(provider: AgentProvider): boolean {
+    return (
+      this.#off.has(provider) ||
+      (this.#status.providers?.some(
+        ({ id, state }) => id === provider && (state === "sign-in-required" || state === "not-installed"),
+      ) ??
+        false)
+    );
+  }
+
   wakesAfterIdleStop(provider: AgentProvider): boolean {
     return (
       this.#status.phase === "ready" &&

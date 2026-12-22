@@ -118,6 +118,14 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "Агенты снова смогут платить из этого кошелька в рамках ваших правил.",
   "status.agent.screenCaptureProgress": "Запрос снимка экрана…",
   "status.agent.screenCaptureReviewing": "Просмотр снимка экрана…",
+  "status.agent.meetSearchNotConnected":
+    "Не удалось выполнить поиск в интернете. Для веб-поиска во время звонков нужен ChatGPT. Подключите или включите его в разделе «Параметры сервера → Провайдеры».",
+  "status.agent.meetSearchUsageLimit":
+    "Не удалось выполнить поиск в интернете. Учётная запись ChatGPT достигла лимита использования. Попросите меня снова, когда лимит обновится.",
+  "status.agent.meetSearchBusy":
+    "Не удалось выполнить поиск в интернете. Выполняется слишком много поисков. Попросите меня снова через минуту.",
+  "status.agent.meetSearchFailed":
+    "Веб-поиск не завершился. Попросите меня снова. Если он опять не удастся, проверьте ChatGPT в разделе «Параметры сервера → Провайдеры».",
   "status.agent.browserOpening": "Открытие веб-страницы…",
   "status.agent.browserReading": "Чтение веб-страницы…",
   "status.agent.browserClicking": "Нажатие на веб-странице…",

@@ -114,6 +114,13 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "에이전트가 내 규칙 범위 안에서 다시 이 지갑으로 결제할 수 있습니다.",
   "status.agent.screenCaptureProgress": "화면 캡처를 요청하는 중…",
   "status.agent.screenCaptureReviewing": "화면 캡처를 확인하는 중…",
+  "status.agent.meetSearchNotConnected":
+    "웹을 검색하지 못했어요. 통화 중 웹 검색에는 ChatGPT가 필요해요. 서버 설정 → 제공자에서 연결하거나 켜세요.",
+  "status.agent.meetSearchUsageLimit":
+    "웹을 검색하지 못했어요. ChatGPT 계정이 사용 한도에 도달했어요. 한도가 초기화되면 다시 요청하세요.",
+  "status.agent.meetSearchBusy": "웹을 검색하지 못했어요. 실행 중인 검색이 너무 많아요. 1분 후에 다시 요청하세요.",
+  "status.agent.meetSearchFailed":
+    "웹 검색이 완료되지 않았어요. 다시 요청하세요. 또 실패하면 서버 설정 → 제공자에서 ChatGPT를 확인하세요.",
   "status.agent.browserOpening": "웹 페이지를 여는 중…",
   "status.agent.browserReading": "웹 페이지를 읽는 중…",
   "status.agent.browserClicking": "웹 페이지를 클릭하는 중…",
