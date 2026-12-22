@@ -166,6 +166,7 @@ import {
 } from "./linux-wayland-output";
 import { openLocalServerControl, takeLocalServerChildEnvironment } from "./local-server-child";
 import { hideMacDockWithoutWindow, setDockIcon } from "./mac-dock";
+import { configureMacGpu } from "./mac-gpu-recovery";
 import { MacHapticFeedback } from "./mac-haptic-feedback";
 import {
   BlockedWindowError,
@@ -472,6 +473,7 @@ configureLinuxGpu({
   ownsInstance: hasSingleInstanceLock,
   server: hostedServer !== null || serverMode !== null,
 });
+configureMacGpu({ ownsInstance: hasSingleInstanceLock });
 const windowsGpu = configureWindowsGpu({
   ownsInstance: hasSingleInstanceLock,
   userDataPath: app.getPath("userData"),

@@ -20,6 +20,7 @@ import type { GameEngine } from "./game-engine";
 import { GAME_ENGINE_ORIGIN, GAME_ENGINE_SCHEME, gameEngineResponse } from "./game-engine-protocol";
 import { gamePageSource } from "./game-page";
 import { usesX11Windows } from "./linux-wayland-output";
+import { webGraphicsReturnSoon } from "./mac-gpu-recovery";
 import { isThreeGamePage, THREE_GAME_FILE } from "./three-game-builder";
 
 const POLICY = [
@@ -64,6 +65,9 @@ const decodeObservation = Schema.decodeUnknownOption(
     canvases: Schema.Array(Schema.String),
   }),
 );
+
+const GRAPHICS_RETURN_SOON =
+  "The 3D graphics of this computer stopped a moment ago. The game did not cause this. They return by themselves about 2 minutes after the last stop. Wait 2 minutes, then run this test again. Do not change the game for this, and do not ask the person to restart OpenBot.";
 
 const GAME_PART = /^[\w./ -]{1,200}\.js$/u;
 
@@ -155,8 +159,10 @@ const startEngine = Effect.fn("GameStudio.startEngine")(function* (contents: Web
     try: () => contents.executeJavaScriptInIsolatedWorld(1018, [{ code: ENGINE_STATE }]),
     catch: () => failure("The game engine did not start."),
   });
-  if (state !== "running")
-    return yield* failure(`The game engine did not start the game. ${issues.join("\n")}`.trim().slice(0, 2000));
+  if (state !== "running") {
+    const reasons = webGraphicsReturnSoon() ? [GRAPHICS_RETURN_SOON, ...issues] : issues;
+    return yield* failure(`The game engine did not start the game. ${reasons.join("\n")}`.trim().slice(0, 2000));
+  }
   yield* Effect.sleep(500);
 });
 
@@ -233,7 +239,8 @@ const testWindow = Effect.fn("GameStudio.testWindow")(function* (
     observations.push(yield* observe(contents, output));
   }
   if (test.steps.length) frames.push(yield* screenshot(contents, test));
-  return { frames, observations, issues: [...issues] };
+  const graphicsStopped = webGraphicsReturnSoon() && issues.some((issue) => issue.includes("WebGL"));
+  return { frames, observations, issues: graphicsStopped ? [GRAPHICS_RETURN_SOON, ...issues] : [...issues] };
 });
 
 export class GameWebTest {
