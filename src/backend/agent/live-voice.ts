@@ -75,9 +75,7 @@ const RELAY_INSTRUCTIONS =
   "OpenBot sends each request to the agent and reads the agent's answer aloud later. " +
   "Do not act on the request, use a tool or answer it. Reply only with: Sent to the agent.";
 const VOICE_NAME_LIMIT = 80;
-const QUEUED_NOTICE =
-  "Your request is in the queue. The agent is still working on an earlier request. " +
-  "You hear the answer when the agent finishes.";
+const QUEUED_NOTICE = "Your request is in the queue.";
 const LONG_ANSWER_FALLBACK = "The agent gave a long answer. It is in the chat.";
 const summaryPrompt = (answer: string) =>
   `A voice says your reply aloud. ${SUMMARY_RULES} Reply with the summary only.\n\nAnswer:\n${answer}`;
@@ -98,6 +96,16 @@ function shortAnswer(text: string): string | null {
   const speech = speechTextFromMarkdown(text);
   if (!speech) return short ? text : null;
   return speech === `${text}.` ? text : speech;
+}
+
+const UNSPOKEN_MARKDOWN = /```|~~~|^\s*\||!\[[^\]]*\]\(|<[^>\n]+>/mu;
+
+function wholeSpeech(text: string): string | null {
+  const short = shortAnswer(text);
+  if (short !== null) return short;
+  if (UNSPOKEN_MARKDOWN.test(text)) return null;
+  const speech = speechTextFromMarkdown(text);
+  return Buffer.byteLength(speech) <= SPEECH_LIMIT_BYTES ? speech : null;
 }
 
 const HEARD_LINE_LIMIT = 20;
@@ -169,6 +177,8 @@ export interface LiveVoiceHooks {
   reply(agentId: string, deliveryId: string): LiveVoiceReply | null;
   turn(deliveryId: string): string | null;
   questions(agentId: string, turnId: string, requestId: string | number): readonly AgentPromptQuestion[] | null;
+  queued(deliveryId: string): boolean;
+  readonly queueNoticeDelay: Effect.Effect<void>;
   busy(agentId: string): boolean;
   answer(agentId: string, threadId: string, turnId: string): string | null;
   summarize(agentId: string, prompt: string): Effect.Effect<string, { readonly cause: unknown }>;
@@ -207,7 +217,8 @@ function spokenCard(questions: readonly AgentPromptQuestion[]): string {
 interface DeliveryUpdates {
   readonly since: number;
   readonly texts: Set<string>;
-  readonly speech: Set<Fiber.Fiber<void>>;
+  readonly said: Set<string>;
+  readonly speech: Map<Fiber.Fiber<void>, { started: boolean }>;
 }
 
 interface LiveSession {
@@ -234,6 +245,7 @@ interface LiveSession {
   readonly answeredTurns: Set<string>;
   readonly tasks: Set<Fiber.Fiber<void>>;
   readonly updates: Map<string, DeliveryUpdates>;
+  queueNotice: { deliveryId: string; fiber: Fiber.Fiber<void> } | "spoken" | null;
   readonly readUpdates: Set<string>;
   readonly askedCards: Set<string>;
 }
@@ -301,6 +313,7 @@ export class LiveVoice {
       answeredTurns: new Set(),
       tasks: new Set(),
       updates: new Map(),
+      queueNotice: null,
       readUpdates: new Set(),
       askedCards: new Set(),
     };
@@ -484,8 +497,8 @@ export class LiveVoice {
     const repeated = last?.words.has(words) ? last : null;
     if (repeated && !said && this.#hooks.reply(session.agentId, repeated.deliveryId)?.success !== false) return;
     session.heard.splice(0, entries.length);
+    if (session.queueNotice) this.#updateQueueNotice(session);
     const since = Date.now();
-    const waits = this.#hooks.busy(session.agentId);
     const updated = matched && transcriptKey(said) !== expected;
     const extended = words && requestWords(said).startsWith(`${words} `);
     const request = !text || (said && (repeated || updated || extended)) ? said : text;
@@ -509,10 +522,8 @@ export class LiveVoice {
         onSuccess: (deliveryId) => {
           if (!session.threadId) return;
           session.lastAsk = { words: new Set([words, requestWords(request)]), awaitingTranscript: !said, deliveryId };
-          session.updates.set(deliveryId, { since, texts: new Set(), speech: new Set() });
+          session.updates.set(deliveryId, { since, texts: new Set(), said: new Set(), speech: new Map() });
           this.#answerSettled(session);
-          if (waits && session.updates.has(deliveryId))
-            this.#say(session, Effect.succeed({ text: QUEUED_NOTICE }), false);
         },
       }),
     );
@@ -523,16 +534,68 @@ export class LiveVoice {
     for (const deliveryId of session.updates.keys()) {
       const reply = this.#hooks.reply(session.agentId, deliveryId);
       if (!reply) continue;
-      this.#dropUpdates(session, deliveryId);
       this.#sayAnswer(session, reply);
+      this.#dropUpdates(session, deliveryId);
     }
+    this.#updateQueueNotice(session);
+  }
+
+  #waitingDelivery(session: LiveSession): string | null {
+    for (const [id, updates] of session.updates) {
+      if (updates.texts.size === 0 && this.#hooks.queued(id)) return id;
+    }
+    return null;
+  }
+
+  #updateQueueNotice(session: LiveSession): void {
+    const deliveryId = this.#waitingDelivery(session);
+    const notice = session.queueNotice;
+    if (notice === "spoken" && deliveryId) return;
+    if (notice && notice !== "spoken") {
+      if (notice.deliveryId === deliveryId) return;
+      Effect.runFork(Fiber.interrupt(notice.fiber));
+    }
+    session.queueNotice = null;
+    if (!deliveryId || !this.#hooks.busy(session.agentId)) return;
+    const updates = session.updates.get(deliveryId);
+    if (!updates) return;
+    const request = { started: false };
+    const speech = this.#hooks.queueNoticeDelay.pipe(
+      Effect.map(() => {
+        if (!session.threadId || this.#waitingDelivery(session) !== deliveryId || !this.#hooks.busy(session.agentId))
+          return { text: "" };
+        session.queueNotice = "spoken";
+        request.started = true;
+        return { text: QUEUED_NOTICE };
+      }),
+    );
+    const fiber = this.#say(session, speech, false);
+    const pending = { deliveryId, fiber };
+    session.queueNotice = pending;
+    updates.speech.set(fiber, request);
+    fiber.addObserver(() => {
+      updates.speech.delete(fiber);
+      if (session.queueNotice === pending) session.queueNotice = null;
+    });
   }
 
   #sayAnswer(session: LiveSession, reply: LiveVoiceReply): void {
     const { turnId } = reply;
     if (turnId && session.answeredTurns.has(turnId)) return;
     if (turnId) session.answeredTurns.add(turnId);
-    this.#say(session, this.#speech(session.agentId, reply));
+    const speech = this.#speech(session.agentId, reply);
+    const updates = turnId ? this.#turnUpdates(session, turnId) : [];
+    const key = reply.success ? transcriptKey(wholeSpeech(this.#hooks.redact(reply.text)) ?? "") : "";
+    this.#say(
+      session,
+      Effect.suspend(() => (updates.some(({ said }) => said.has(key)) ? Effect.succeed({ text: "" }) : speech)),
+    );
+  }
+
+  #turnUpdates(session: LiveSession, turnId: string): DeliveryUpdates[] {
+    return [...session.updates]
+      .filter(([deliveryId]) => this.#hooks.turn(deliveryId) === turnId)
+      .map(([, updates]) => updates);
   }
 
   #sayUpdates(snapshot: ConversationSnapshot): void {
@@ -554,8 +617,20 @@ export class LiveVoice {
           session.readUpdates.add(message.id);
           if (Date.parse(message.createdAt) < updates.since || !showsNarration(message.text, updates.texts)) continue;
           const text = speechTextFromMarkdown(this.#hooks.redact(message.text));
-          const fiber = this.#say(session, Effect.succeed({ text }));
-          updates.speech.add(fiber);
+          if (session.queueNotice && session.queueNotice !== "spoken") this.#updateQueueNotice(session);
+          const key = transcriptKey(text);
+          const request = { started: false };
+          const fiber = this.#say(
+            session,
+            Effect.sync(() => {
+              request.started = true;
+              if (key) updates.said.add(key);
+              return { text };
+            }),
+            true,
+            () => updates.said.delete(key),
+          );
+          updates.speech.set(fiber, request);
           fiber.addObserver(() => updates.speech.delete(fiber));
         }
       }
@@ -582,7 +657,7 @@ export class LiveVoice {
     const updates = session.updates.get(deliveryId);
     if (!updates) return;
     session.updates.delete(deliveryId);
-    for (const fiber of updates.speech) Effect.runFork(Fiber.interrupt(fiber));
+    for (const [fiber, { started }] of updates.speech) if (!started) Effect.runFork(Fiber.interrupt(fiber));
   }
 
   #speech(agentId: string, reply: LiveVoiceReply): Effect.Effect<SpokenLine> {
@@ -607,7 +682,12 @@ export class LiveVoice {
     );
   }
 
-  #say(session: LiveSession, speech: Effect.Effect<SpokenLine>, ordered = true): Fiber.Fiber<void> {
+  #say(
+    session: LiveSession,
+    speech: Effect.Effect<SpokenLine>,
+    ordered = true,
+    onRefused?: () => void,
+  ): Fiber.Fiber<void> {
     const say = speech.pipe(
       Effect.flatMap((line) => {
         const threadId = session.threadId;
@@ -623,7 +703,10 @@ export class LiveVoice {
                 session.agentSpeech.push(requestWords(text));
                 if (session.agentSpeech.length > HEARD_LINE_LIMIT) session.agentSpeech.shift();
               },
-              onFailure: (failure) => logger.warn("Live voice could not say an answer.", { error: failure }),
+              onFailure: (failure) => {
+                onRefused?.();
+                logger.warn("Live voice could not say an answer.", { error: failure });
+              },
             }),
           );
       }),

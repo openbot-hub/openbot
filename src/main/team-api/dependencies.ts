@@ -202,6 +202,7 @@ type TeamApiAgentMethods = Pick<
   | "resolveWorkspaceFile"
   | "resolveLocalWorkspaceFile"
   | "listWorkspaceDirectory"
+  | "findWorkspacePath"
   | "sendMessage"
   | "listQueue"
   | "queuedDeliveryPositions"
@@ -220,6 +221,7 @@ type TeamApiAgentMethods = Pick<
   | "reorderQueue"
   | "interrupt"
   | "retryTurn"
+  | "stopBackgroundWork"
   | "clearAgentContext"
   | "deleteAgentHistory"
   | "clearChannelContext"
@@ -255,7 +257,7 @@ export type TeamApiAgents = TeamApiAgentMethods & {
 };
 
 export interface TeamApiOpenBotMcp {
-  manage(input: McpManagementInput): Effect.Effect<McpManagementState, unknown>;
+  manage(input: McpManagementInput, includeLinkIssues?: boolean): Effect.Effect<McpManagementState, unknown>;
 }
 
 export type TeamApiMcpServers = Pick<
@@ -790,7 +792,14 @@ export interface TeamApiVoiceTranscription {
 
 export type TeamApiClientBrowser = Pick<
   ClientBrowserHub,
-  "setPresence" | "resolve" | "sessionEnded" | "connectionLost" | "connectionBack" | "subscribe" | "shares"
+  | "setPresence"
+  | "resolve"
+  | "sessionEnded"
+  | "connectionLost"
+  | "connectionBack"
+  | "subscribe"
+  | "shares"
+  | "sentFromChrome"
 >;
 
 export type TeamApiClientComputer = Pick<
