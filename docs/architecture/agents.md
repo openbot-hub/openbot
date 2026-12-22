@@ -1801,6 +1801,12 @@ for the new chat and then send the task. A queued message from another sender en
 (`turnStopped`), so a teammate's request does not change a backup model move or a run again of the
 target's current turn.
 
+Without an `agentId`, the tool starts a new chat for the caller. It accepts the call from the agent's
+main chat and from a run of the agent's own routine in its routine thread, and refuses it from other
+threads, tasks and channels. A request from a routine run waits until that run is closed, so its report
+is in the main chat before the new chat starts. It then follows the same rules as a teammate's request:
+it does not stop a turn in the main chat, and a queued message that runs first ends it (#36173).
+
 An answer to a request that went to two or more teammates waits in the requester's queue while
 another teammate's copy of that request is queued, starting or running (`MailboxStore.nextQueued`).
 When the last copy ends, the waiting answers start in one turn, and the prompt names each teammate

@@ -12,9 +12,11 @@ export const startNewChatToolSchema = z.object({
 
 export type NewChatStart = "started" | "waiting" | "failed";
 
+export type NewChatCaller = "own-chat" | "own-routine-run" | "elsewhere";
+
 export interface StartNewChatToolOptions {
   senderAgentId: string;
-  inOwnChat: boolean;
+  caller: NewChatCaller;
   reachableAgents: readonly AgentSummary[];
   allowed(agent: AgentSummary): boolean;
   requestOwn(): void;
@@ -36,9 +38,16 @@ export const handleStartNewChatTool = Effect.fn("StartNewChatTool.handle")(funct
     return openBotToolFailure(
       "The user has not allowed you to start a new chat. Ask the user to allow it in your settings, or to start a new chat there.",
     );
-  if (!options.inOwnChat)
-    return openBotToolFailure("You can start a new chat only from your own chat, not from a task or a channel.");
+  if (options.caller === "elsewhere")
+    return openBotToolFailure(
+      "You can start a new chat only from your own chat or a run of your own routine, not from another thread, a task or a channel.",
+    );
   options.requestOwn();
+  if (options.caller === "own-routine-run")
+    return openBotToolResult({
+      status: "requested",
+      note: "The new chat starts in your own chat after this routine run ends, when that chat has no turn, background work or queued message. A queued message that runs there first ends the request. This routine keeps its thread. Finish your answer now.",
+    });
   return openBotToolResult({
     status: "requested",
     note: "The new chat starts when this turn ends, your background subagents and commands finish, and your queue is empty. A queued message that runs first ends the request. When only routine runs wait and no background work runs, the new chat starts before them; otherwise a routine run also ends the request. Finish your answer now.",

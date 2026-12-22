@@ -3,7 +3,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type BusyMessageMode } from "@openbot/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  type BusyMessageMode,
+  isContextResetMarker,
+  routineReportMessageId,
+} from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { getRecord, getString, isRecord } from "../src/backend/protocol";
@@ -202,6 +207,13 @@ interface WaitCase extends SentDelivery {
   name: string;
 }
 
+interface NewChatCase {
+  name: string;
+  toolResult: string;
+  personTurnKept: boolean | null;
+  order: string[];
+}
+
 interface TeammateMessage {
   text: string;
   replyToMessageId?: string;
@@ -213,12 +225,14 @@ const OWN_TURN_REQUEST = "One more request.";
 const report: {
   cases: CaseReport[];
   waits: WaitCase[];
+  newChats: NewChatCase[];
   requestResults?: { asker: string[]; colleague: string[] };
   passed: boolean;
   error?: string;
 } = {
   cases: [],
   waits: [],
+  newChats: [],
   passed: false,
 };
 
@@ -561,6 +575,71 @@ try {
     }
   }
   await releaseAll();
+
+  busyMessageMode = "steer";
+  const chat = async () => (await runCauseEffect(agents.readConversation(recipient.id))).messages;
+  const resets = async () => (await chat()).filter(isContextResetMarker).length;
+  const askForOwnNewChat = async <T>(start: () => Promise<T>) => {
+    const before = toolResults().length;
+    await setControl({ mode: "teammate", newChatFor: recipient.id });
+    const started = await start();
+    return { started, toolResult: await waitFor("the start_new_chat result", () => toolResults()[before]) };
+  };
+  const routine = agents.createRoutine({
+    agentId: recipient.id,
+    name: "Daily new chat",
+    instruction: "ASK-TEAMMATE now.",
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "03:00" },
+    runIn: "chat",
+  });
+  for (const personWorks of [false, true]) {
+    const name = personWorks ? "routine during a person's turn" : "routine while the chat is idle";
+    const personText = `${personWorks ? "HOLD-TURN" : "Work"} before the ${name}`;
+    await setControl({ mode: "teammate" });
+    await runCauseEffect(agents.sendMessage({ agentId: recipient.id, text: personText }));
+    const personTurn = personWorks ? await running(recipient.id) : null;
+    if (!personWorks) await idle(recipient.id);
+    const before = await resets();
+    const { started: run, toolResult } = await askForOwnNewChat(() =>
+      runCauseEffect(agents.testRoutine({ agentId: recipient.id, routineId: routine.id })),
+    );
+    assert(run.deliveryId, `${name}: the run has no delivery`);
+    assert.notEqual(mailbox.taskIdForDelivery(run.deliveryId), null, `${name}: the run is not in its own thread`);
+    const order = async () =>
+      (await chat()).flatMap((message) => {
+        if (isContextResetMarker(message)) return ["new chat"];
+        if (message.id === routineReportMessageId(run.id)) return ["report"];
+        return message.author === "user" && message.text.includes(personText) ? ["person"] : [];
+      });
+    const found: NewChatCase = { name, toolResult, personTurnKept: null, order: [] };
+    report.newChats.push(found);
+    assert.match(toolResult, /"status":"requested"/, `${name}: OpenBot refused the new chat`);
+    if (personWorks) {
+      await waitFor(`${name}: the report`, async () => (await order()).includes("report"));
+      await waitFor(`${name}: the closed run`, () =>
+        agents
+          .listRoutineRuns({ agentId: recipient.id, routineId: routine.id })
+          .some(({ id, status }) => id === run.id && status === "succeeded"),
+      );
+      const { activeTurnId } = await runCauseEffect(agents.readConversation(recipient.id));
+      found.personTurnKept = activeTurnId === personTurn && (await resets()) === before;
+      assert.ok(found.personTurnKept, `${name}: the new chat did not wait for the person's turn`);
+      await setControl({ mode: "teammate", release: true });
+    }
+    await waitFor(`${name}: the new chat`, async () => (await resets()) === before + 1);
+    found.order = (await order()).slice(-3);
+    assert.deepEqual(found.order, ["person", "report", "new chat"], `${name}: wrong order`);
+  }
+  const resetsBeforeTask = await resets();
+  const { toolResult } = await askForOwnNewChat(() =>
+    runCauseEffect(agents.startTask({ agentId: recipient.id, text: "ASK-TEAMMATE now." })),
+  );
+  await releaseAll();
+  report.newChats.push({ name: "task", toolResult, personTurnKept: null, order: [] });
+  assert.match(toolResult, /only from your own chat or a run of your own routine/, "task: no refusal");
+  assert.equal(await resets(), resetsBeforeTask, "task: a new chat started");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
