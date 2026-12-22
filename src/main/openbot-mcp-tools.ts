@@ -24,12 +24,13 @@ const actionError = z.enum([
   "write_failed",
 ]);
 const id = z.string().min(1).max(INPUT_LIMITS.identifier);
+const fileNamePattern = String.raw`^[^/\\\x00-\x1f\x7f-\x9f]+$`;
 const file = z.strictObject({
   name: z
     .string()
     .min(1)
     .max(INPUT_LIMITS.attachmentName)
-    .regex(/^[^/\\\p{Cc}]+$/u)
+    .regex(new RegExp(fileNamePattern))
     .refine((name) => name !== "." && name !== ".."),
   mimeType: z.enum(["text/plain", "text/csv", "application/pdf", "image/png", "image/jpeg", "image/webp"]),
   data: z.base64().min(4),

@@ -1418,6 +1418,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "{name} の接続を解除しますか？",
   "mobile.server.providers.disconnectBody":
     "OpenBot はサーバー上で {provider} からサインアウトします。エージェントは {provider} を再接続するまで待機します。",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot はサーバー上で {provider} からサインアウトします。その後、エージェントは保存された API キーを使い、Anthropic はキーの API クレジットに課金します。",
   "mobile.server.providers.resetUsage": "使用量をリセット",
   "mobile.server.providers.resettingUsage": "リセット中…",
   "mobile.server.providers.resetUsageTitle": "{name} の使用量をリセットしますか？",
@@ -1442,7 +1444,7 @@ export const messages = {
   "mobile.server.providers.geminiKeyInUse":
     "Gemini は Google AI のプランではなく、このキーを使います。プランの使用量は表示されません。",
   "mobile.server.providers.claudeKeyInUse":
-    "Anthropic は Claude のプランではなく、キーの API クレジットに課金します。エージェントのモデルメニューで API キーのアカウントを選択してください。Claude にサインインしていない場合、すべてのエージェントがこのキーを使います。",
+    "Anthropic は Claude のプランではなく、キーの API クレジットに課金します。エージェントのモデルメニューで API キーのアカウントを選択してください。Claude に一度もサインインしていない場合や、Claude を切断した場合は、すべてのエージェントがこのキーを使います。Claude のサインインの有効期限が切れると、そのアカウントのエージェントは、もう一度サインインするまで停止します。",
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT は ChatGPT のプランではなく、このキーを使います。OpenAI は各リクエストをキーに課金します。プランの使用量は表示されません。",
   "mobile.server.providers.codexKeyAlternative":

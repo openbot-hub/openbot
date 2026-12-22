@@ -299,8 +299,7 @@ History shows completed and dismissed items. The client sends each change to the
 host. Opening the source selects that host and locates the message.
 
 One switch controls Proactivity for this user on all supported servers.
-Open Settings > Proactivity on desktop, web or mobile. On desktop and web, the Topics
-tab opens first. It shows the four topic switches with examples. The main switch stays
+Open Settings > Proactivity on desktop, web or mobile. The Topics tab opens first. It shows the four topic switches with examples. The main switch stays
 above the tabs. Deadlines, Replies and Next steps are on by default. Ideas is off by
 default. An idea appears only in the list.
 The main switch pauses or resumes the selected topics. Turning off the last topic pauses
@@ -316,11 +315,12 @@ The list shows one priority per topic. The client uses the order
 in Today first, then the order in All open.
 It skips snoozed reminders and excluded servers. All open keeps these reminders available.
 Select a reminder to see its source and available actions. Select More to edit, pin or
-stop following the reminder. A draft opens only on request.
+stop following the reminder. On desktop and web, a draft opens only on request. On the phone, it
+opens with the reminder.
 An alert opens Today for the server that sent it. If that server is unavailable,
 the user can select All your servers to see other servers.
 
-Open Servers below the topic switches on desktop and web to select which servers can check in. Each supported
+Open Servers below the topic switches to select which servers can check in. Each supported
 server starts selected. The count shows the selected, available servers out of all servers.
 The list explains why you cannot select a server. The client sends no request to a server
 that does not support follow-ups. You can change the selection while Proactivity is paused. You can
@@ -684,7 +684,7 @@ Other tabs stay silent. Background alerts still use the system notification. Bot
 the same server mute and notification rules. The desktop notice event carries only the server ID.
 On desktop and web, opening Follow-ups clears the private notice. Opening Primary agent
 or Sources leaves it visible. Select More on a suggestion to snooze it or give feedback.
-The phone shows the private list on the Primary agent screen and in Proactivity data.
+The phone shows the private list in the Follow-ups tab and on the Primary agent screen.
 Edits to a draft stay in the open form. They do not change the stored suggestion.
 
 When the remaining allowance is unknown, a positive reserve pauses model requests. The form
@@ -2043,7 +2043,19 @@ and Bash commands to the background with `backgroundTasks(toolUseId)`. It waits 
 reach Claude in order. A task keeps running after its tool call returns. Claude can answer the
 message at its next step and gets the task result later. For Bash, a separate `<openbot_steer>` block
 asks Claude to wait for the completion notice after it replies. This helps prevent a second run
-when the command has no output yet. Slash commands keep their original first text block.
+when the command has no output yet. Slash commands get no such block.
+
+Claude Code runs a typed command only when the last text block of the message starts with `/`. For
+`/compact`, a skill or a command file, `deliveryPromptInput` therefore puts the sender line and the
+other notes in their own block before the command (`separatesCommand`), and `userMessagesToStartWith`
+starts the command in its own turn. `ClaudeAgentClient.runsTypedCommand` asks the session for its
+commands. Claude Code answers its own commands, such as `/help`, without the model and drops the notes.
+A command that it marks as `builtin`, except `/compact`, thus stays in one text with the notes, and so
+does text such as `/status page is slow`. Claude Code also drops the notes when it runs `/compact`. The
+shown thread reports, the closed questions and the turn context blocks thus wait for the next
+message, and a pending history handoff keeps `/compact` as plain text. Other providers get one
+joined text. `scripts/claude-slash-command-e2e.ts` checks this with the real Claude Code program and
+a local fake API.
 
 Claude can start a Bash command several seconds before it registers the task. If the steer comes
 first, the client sends the message and marks that tool call with `moveOnStart`. When Claude sends
@@ -2077,7 +2089,8 @@ While Claude still writes a file change, the client sends only its progress labe
 (`#showFileChangeBeingWritten`). The call is not open yet, so a steer can still stop it. The label is
 marked as running, so a workflow does not count the step as done and the chat does not say that it
 waits for Claude. When a steer or a new model step ends the write before the call opens, the client
-sends a label that is not running (`#endUnfinishedFileChange`).
+sends a label that is not running (`#endUnfinishedFileChange`). The Pi client does the same for its
+`write` and `edit` tools; `scripts/pi-file-write-progress-e2e.ts` checks it.
 `scripts/question-steer-order-e2e.ts` checks the order during a question.
 `scripts/steer-framing-bench.ts` measures the real CLIs.
 

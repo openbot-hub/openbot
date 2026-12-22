@@ -618,4 +618,14 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Ditampilkan tanpa skrip dan konten jarak jauh karena konten jarak jauh dinonaktifkan di server ini.",
   "chat.remoteContent.runPage": "Jalankan halaman",
+  "chat.teammateReply.status": "Status",
+  "chat.teammateReply.result": "Hasil",
+  "chat.teammateReply.evidence": "Bukti",
+  "chat.teammateReply.unblock": "Untuk membuka blokir",
+  "chat.teammateReply.next": "Langkah berikutnya",
+  "chat.teammateReply.done": "selesai",
+  "chat.teammateReply.partial": "sebagian",
+  "chat.teammateReply.blocked": "terhambat",
+  "chat.teammateReply.paused": "dijeda",
+  "chat.teammateReply.noReply": "tidak ada balasan",
 } as const satisfies PartialTranslation<typeof source>;

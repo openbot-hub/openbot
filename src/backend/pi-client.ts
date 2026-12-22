@@ -15,6 +15,7 @@ import { withoutTurnContext } from "./agent/developer-instructions";
 import { secretElicitationField } from "./agent/prompts";
 import { isContextTooSmallFailure, isPiCompactionNoOp } from "./agent/provider-diagnostics";
 import { waitForSuccessfulProcess } from "./agent/provider-status";
+import { toolActivity, toolProgressText } from "./agent/thread-items";
 import { TurnContext } from "./agent/turn-context";
 import {
   type AgentClient,
@@ -248,6 +249,7 @@ interface PiTurn {
   failure: string | null;
   failureCause: CauseCode | null;
   finishing: boolean;
+  writesFileChange: boolean;
   lastActivityAt: number;
   openTools: Set<string>;
   waitingOnUser: number;
@@ -1190,6 +1192,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       failure: null,
       failureCause: null,
       finishing: false,
+      writesFileChange: false,
       lastActivityAt: Date.now(),
       openTools: new Set(),
       waitingOnUser: 0,
@@ -1300,6 +1303,15 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     });
   }
 
+  #showFileChangeBeingWritten(thread: PiThread, turn: PiTurn, tool: string | null): void {
+    if (tool !== "write" && tool !== "edit") return;
+    const item = { type: "dynamicToolCall", tool };
+    const detail = toolProgressText(item, false);
+    if (!detail) return;
+    turn.writesFileChange = true;
+    this.#notify("openbot/turn-progress", thread, { detail, activity: toolActivity(item, false), running: true });
+  }
+
   #completeUnendedText(thread: PiThread, turn: PiTurn): void {
     const unended = `${turn.id}:message:${turn.messageIndex}:`;
     for (const [id, item] of turn.items) {
@@ -1389,6 +1401,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     } else if (record.type === "message_update") {
       const update = getRecord(record, "assistantMessageEvent");
       const kind = getString(update, "type");
+      if (kind === "toolcall_start") {
+        this.#showFileChangeBeingWritten(thread, turn, getString(update, "toolName"));
+        return;
+      }
       if (kind !== "text_delta" && kind !== "thinking_delta") return;
       const delta = getString(update, "delta") ?? "";
       const index = isRecord(update) && typeof update.contentIndex === "number" ? update.contentIndex : 0;
@@ -1414,6 +1430,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       for (const key of turn.items.keys()) if (key.startsWith(`${id}:`)) turn.items.delete(key);
       const stop = getString(message, "stopReason");
       const toolsWillRun = stop !== "error" && stop !== "aborted";
+      if (turn.writesFileChange && !toolsWillRun)
+        this.#notify("openbot/turn-progress", thread, { detail: sourceText("status.messaging.working") });
+      turn.writesFileChange = false;
       for (const item of piMessageItems(message, id)) {
         if (item.id) turn.items.set(item.id, item);
         if (toolsWillRun && item.type === "dynamicToolCall") continue;

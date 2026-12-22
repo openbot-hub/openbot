@@ -1344,6 +1344,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "斷開 {name}？",
   "mobile.server.providers.disconnectBody":
     "OpenBot 會在伺服器上登出 {provider}。其智慧體會等待，直到你重新連線 {provider}。",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot 會在伺服器上登出 {provider}。之後其助手會使用已儲存的 API 金鑰，Anthropic 從該金鑰的 API 額度計費。",
   "mobile.server.providers.resetUsage": "重置用量",
   "mobile.server.providers.resettingUsage": "正在重置…",
   "mobile.server.providers.resetUsageTitle": "重置 {name} 的用量？",
@@ -1367,7 +1369,7 @@ export const messages = {
   "mobile.server.providers.keyOptional": "可選。新增金鑰後可使用付費模型。",
   "mobile.server.providers.geminiKeyInUse": "Gemini 使用該金鑰，而不是你的 Google AI 方案。不顯示該方案的用量。",
   "mobile.server.providers.claudeKeyInUse":
-    "Anthropic 從該金鑰的 API 額度計費，而不是你的 Claude 方案。在助手的模型選單中選擇 API 金鑰帳戶。Claude 未登入時，所有助手都使用該金鑰。",
+    "Anthropic 從該金鑰的 API 額度計費，而不是你的 Claude 方案。在助手的模型選單中選擇 API 金鑰帳戶。如果你從未登入 Claude，或斷開了它的連線，所有助手都使用該金鑰。如果你的 Claude 登入過期，該帳戶上的助手會停止，直到你再次登入。",
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT 使用該金鑰，而不是你的 ChatGPT 方案。OpenAI 按每個請求向該金鑰計費。不顯示方案用量。",
   "mobile.server.providers.codexKeyAlternative": "或使用 OpenAI API 金鑰登入。OpenAI 按每個請求向該金鑰計費。",

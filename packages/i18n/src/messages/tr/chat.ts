@@ -612,4 +612,14 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Bu sunucuda uzak içerik kapalı olduğu için betikler ve uzak içerik olmadan gösteriliyor.",
   "chat.remoteContent.runPage": "Sayfayı çalıştır",
+  "chat.teammateReply.status": "Durum",
+  "chat.teammateReply.result": "Sonuç",
+  "chat.teammateReply.evidence": "Kanıt",
+  "chat.teammateReply.unblock": "Engeli kaldırmak için",
+  "chat.teammateReply.next": "Sonraki adım",
+  "chat.teammateReply.done": "tamamlandı",
+  "chat.teammateReply.partial": "kısmen",
+  "chat.teammateReply.blocked": "engellendi",
+  "chat.teammateReply.paused": "duraklatıldı",
+  "chat.teammateReply.noReply": "yanıt yok",
 } as const satisfies PartialTranslation<typeof source>;

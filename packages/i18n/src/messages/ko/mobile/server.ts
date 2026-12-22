@@ -1388,6 +1388,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "{name} 연결을 해제할까요?",
   "mobile.server.providers.disconnectBody":
     "OpenBot이 서버에서 {provider} 로그아웃을 합니다. 에이전트는 {provider}에 다시 연결할 때까지 기다립니다.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot이 서버에서 {provider} 로그아웃을 해요. 그러면 에이전트는 저장된 API 키를 사용하고, Anthropic은 키의 API 크레딧으로 청구해요.",
   "mobile.server.providers.resetUsage": "사용량 재설정",
   "mobile.server.providers.resettingUsage": "재설정 중…",
   "mobile.server.providers.resetUsageTitle": "{name}의 사용량을 재설정할까요?",
@@ -1412,7 +1414,7 @@ export const messages = {
   "mobile.server.providers.geminiKeyInUse":
     "Gemini가 Google AI 요금제가 아닌 이 키를 사용해요. 요금제의 사용량은 표시되지 않아요.",
   "mobile.server.providers.claudeKeyInUse":
-    "Anthropic은 Claude 플랜이 아닌 키의 API 크레딧으로 청구해요. 에이전트의 모델 메뉴에서 'API 키' 계정을 선택하세요. Claude에 로그인하지 않은 경우 모든 에이전트가 키를 사용해요.",
+    "Anthropic은 Claude 플랜이 아닌 키의 API 크레딧으로 청구해요. 에이전트의 모델 메뉴에서 'API 키' 계정을 선택하세요. Claude에 로그인한 적이 없거나 Claude 연결을 해제하면 모든 에이전트가 키를 사용해요. Claude 로그인이 만료되면 해당 계정의 에이전트는 다시 로그인할 때까지 멈춰요.",
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT는 ChatGPT 요금제가 아니라 이 키를 사용해요. OpenAI는 요청마다 키에 요금을 청구해요. 요금제 사용량은 표시되지 않아요.",
   "mobile.server.providers.codexKeyAlternative":

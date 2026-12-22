@@ -1460,6 +1460,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "Déconnecter {name} ?",
   "mobile.server.providers.disconnectBody":
     "OpenBot déconnecte {provider} sur le serveur. Ses agents attendent que vous reconnectiez {provider}.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot déconnecte {provider} sur le serveur. Ses agents utilisent ensuite la clé API enregistrée, et Anthropic facture le crédit API de la clé.",
   "mobile.server.providers.resetUsage": "Réinitialiser l'usage",
   "mobile.server.providers.resettingUsage": "Réinitialisation…",
   "mobile.server.providers.resetUsageTitle": "Réinitialiser l'usage de {name} ?",
@@ -1486,7 +1488,7 @@ export const messages = {
   "mobile.server.providers.geminiKeyInUse":
     "Gemini utilise cette clé, pas votre forfait Google AI. L’usage du forfait n’est pas affiché.",
   "mobile.server.providers.claudeKeyInUse":
-    "Anthropic facture le crédit API de la clé, pas votre forfait Claude. Sélectionnez le compte de la clé API dans le menu des modèles d’un agent. Si Claude n’est pas connecté, tous les agents utilisent la clé.",
+    "Anthropic facture le crédit API de la clé, pas votre forfait Claude. Sélectionnez le compte de la clé API dans le menu des modèles d’un agent. Si vous ne vous êtes jamais connecté à Claude, ou si vous le déconnectez, tous les agents utilisent la clé. Si votre connexion à Claude expire, les agents de ce compte s’arrêtent jusqu’à ce que vous vous reconnectiez.",
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT utilise cette clé, pas votre forfait ChatGPT. OpenAI facture chaque requête sur la clé. L’usage du forfait n’est pas affiché.",
   "mobile.server.providers.codexKeyAlternative":
