@@ -43,12 +43,14 @@ interface Case {
   first: FakeTool[];
   tested: FakeTool[];
   testDuringTurn?: true;
+  startsLate?: true;
   repairs: boolean;
 }
 const CASES: Case[] = [
   { name: "empty", first: [], tested: MAIL, repairs: true },
   { name: "old", first: [tool("list_servers")], tested: MAIL, repairs: true },
   { name: "during", first: [], tested: MAIL, testDuringTurn: true, repairs: true },
+  { name: "starting", first: [], tested: MAIL, startsLate: true, repairs: false },
   { name: "equal", first: MAIL, tested: MAIL, repairs: false },
   { name: "many", first: MANY, tested: MANY, repairs: false },
 ];
@@ -89,12 +91,14 @@ async function listen(handler: RequestListener): Promise<number> {
 }
 
 const served = new Map<string, FakeTool[]>();
+const starts = new Map<string, Promise<void>>();
 const mcpPort = await listen(async (request, response) => {
   const raw = await bodyOf(request);
   if (request.method !== "POST") return void response.writeHead(request.method === "DELETE" ? 200 : 405).end();
   const message = JSON.parse(raw);
   if (!isRecord(message) || message.id === undefined) return void response.writeHead(202).end();
   const method = getString(message, "method");
+  if (request.headers["user-agent"]?.startsWith("codex")) await starts.get((request.url ?? "").slice(1));
   const result =
     method === "initialize"
       ? {
@@ -324,16 +328,30 @@ async function runCase(entry: Case): Promise<void> {
     );
     await test();
     served.set(entry.name, entry.first);
+    let finishStart = () => {};
+    if (entry.startsLate)
+      starts.set(
+        entry.name,
+        new Promise((done) => {
+          finishStart = done;
+        }),
+      );
     const first = await message("Message 1");
-    assert.equal(first.hasSearch, !entry.repairs, `${entry.name}: the chat starts with the first list`);
+    assert.equal(
+      first.hasSearch,
+      !entry.repairs && !entry.startsLate,
+      `${entry.name}: the chat starts with the first list`,
+    );
     served.set(entry.name, entry.tested);
     let before = first;
     if (entry.testDuringTurn) before = await message("Message 2", test);
     else await test();
+    finishStart();
     const after = await message("After the test");
     const settled = await message("One more message");
     assert.equal(settled.hasSearch, true, `${entry.name}: the chat has the tools`);
-    if (entry.name !== "old") assert.equal(after.hasSearch, true, `${entry.name}: the next message has the tools`);
+    if (entry.name !== "old" && entry.name !== "starting")
+      assert.equal(after.hasSearch, true, `${entry.name}: the next message has the tools`);
     const refreshes = entry.repairs || !readsChatTools;
     assert.equal(after.session !== before.session, refreshes, `${entry.name}: the session starts again only if needed`);
     await test();

@@ -469,7 +469,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       logger.warn("Codex did not give the MCP tools of a chat.", {
         message: cause instanceof Error ? cause.message : String(cause),
       });
-      return "unreadable";
+      return "pending";
     }
     const server = listed.success.data.find((row) => row.name === serverKey);
     if (!server) return [];
