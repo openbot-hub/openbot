@@ -116,6 +116,7 @@ import {
   claudeWakeTurnId,
   isClaudeNoResponsePlaceholder,
 } from "./claude-history";
+import { claudeLoopbackBypass } from "./claude-loopback-bypass";
 import {
   appendClaudeCompaction,
   CLAUDE_COMPACTION_TITLE,
@@ -268,6 +269,7 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
   sources: NonNullable<Options["settingSources"]>,
   processEnvironment: NodeJS.ProcessEnv,
   excludedInstructionFiles: readonly string[],
+  usesLoopbackMcpRoute: boolean,
 ) {
   const projectFiles = [
     ...(sources.includes("project") ? [join(cwd, ".claude", "settings.json")] : []),
@@ -299,14 +301,18 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
         ...claudeWorkspaceInstructionExcludes(cwd, excludedInstructionFiles),
       ]
     : [];
+  const env = {
+    ...(firstPartyApi && isClaudeAutoToolSearch(environmentValue("ENABLE_TOOL_SEARCH"))
+      ? { ENABLE_TOOL_SEARCH: "true" }
+      : {}),
+    ...(usesLoopbackMcpRoute ? claudeLoopbackBypass(environmentValue) : {}),
+  };
   const settings: Settings = {
     ...(ownAttribution ? {} : { attribution: { commit: "", pr: "" } }),
     disableRemoteControl: true,
     switchModelsOnFlag: false,
     skillOverrides: Object.fromEntries(overrides.filter(([skill]) => !ownSkills.has(skill) && !ownOverride(skill))),
-    ...(firstPartyApi && isClaudeAutoToolSearch(environmentValue("ENABLE_TOOL_SEARCH"))
-      ? { env: { ENABLE_TOOL_SEARCH: "true" } }
-      : {}),
+    ...(Object.keys(env).length > 0 ? { env } : {}),
     ...(memoryExcludes.length > 0 ? { claudeMdExcludes: memoryExcludes } : {}),
   };
   return { settings, firstPartyApi, customApiHost: customClaudeApiHost(environmentValue("ANTHROPIC_BASE_URL")) };
@@ -2264,6 +2270,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           settingSources,
           cliEnvironment,
           config.excludedInstructionFiles,
+          usable?.some((server) => server.proxied) === true,
         );
     const flagSettings: Settings = {
       ...openBotSettings,

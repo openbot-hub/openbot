@@ -54,6 +54,8 @@ import {
   usableMcpServer,
 } from "./mcp-provider-shapes";
 import { redactMcpSecrets, redactMcpValues } from "./mcp-redaction";
+import { redirectStaysOnServer } from "./mcp-redirects";
+import { repairToolList } from "./mcp-tool-schemas";
 import { withMicrosoftGraphMcpFetch } from "./microsoft-graph-mcp";
 import { UNTRUSTED_CERTIFICATE_CODES } from "./tls-certificate-errors";
 
@@ -77,6 +79,8 @@ const MCP_PROBE_TOOL_NAMES = 50;
 export interface McpProbeOutcome extends McpProbeResult {
   tools: string[];
   needs: McpProbeNeed | null;
+  repairedTools?: string[];
+  droppedTools?: string[];
   scopeRefused?: true;
 }
 
@@ -473,6 +477,8 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
     error: null,
     tools: listed.names,
     needs: null,
+    repairedTools: listed.repaired,
+    droppedTools: listed.dropped,
   });
   const afterSignIn = Effect.fnUntraced(function* (active: McpSignIn) {
     const retry = yield* Effect.result(
@@ -640,7 +646,7 @@ const connectAndCountEffect = Effect.fnUntraced(function* (
 });
 
 const LISTED_TOOLS_PAGE = z.object({
-  tools: z.array(z.object({ name: z.string(), inputSchema: z.unknown().optional() })),
+  tools: z.array(z.looseObject({ name: z.string(), inputSchema: z.unknown().optional() })),
   nextCursor: z.string().optional(),
 });
 
@@ -767,6 +773,8 @@ interface ListedTools {
   count: number;
   names: string[];
   unsupported: UnsupportedMcpTool | null;
+  repaired: string[];
+  dropped: string[];
 }
 
 export const findUnsupportedMcpTool = Effect.fn("McpProbe.findUnsupportedTool")(function* (
@@ -778,9 +786,17 @@ export const findUnsupportedMcpTool = Effect.fn("McpProbe.findUnsupportedTool")(
   return Result.isSuccess(listed) ? listed.success.unsupported : undefined;
 });
 
+export const listsToolsClaudeRefuses = Effect.fnUntraced(function* (server: ResolvedMcpServer, timeoutMs: number) {
+  const listed = yield* Effect.result(connectAndCountEffect(server, timeoutMs, null, () => {}));
+  if (Result.isFailure(listed)) return undefined;
+  return listed.success.repaired.length > 0 || listed.success.dropped.length > 0;
+});
+
 const countToolsEffect = Effect.fnUntraced(function* (client: ProbeClient, checkTool?: McpToolRule) {
   const seen = new Set<string>();
   const names: string[] = [];
+  const repaired: string[] = [];
+  const dropped: string[] = [];
   let count = 0;
   let cursor: string | undefined;
   for (;;) {
@@ -791,13 +807,23 @@ const countToolsEffect = Effect.fnUntraced(function* (client: ProbeClient, check
       if (names.length < MCP_PROBE_TOOL_NAMES) names.push(tool.name.slice(0, 128));
       const reason = checkTool?.(tool.name, tool.inputSchema);
       if (reason)
-        return { count, names, unsupported: { reason, detail: tool.name.slice(0, 128) } } satisfies ListedTools;
+        return {
+          count,
+          names,
+          unsupported: { reason, detail: tool.name.slice(0, 128) },
+          repaired,
+          dropped,
+        } satisfies ListedTools;
     }
+    const repair = repairToolList(page.tools);
+    repaired.push(...repair.repaired.slice(0, MCP_PROBE_TOOL_NAMES - repaired.length));
+    dropped.push(...repair.dropped.slice(0, MCP_PROBE_TOOL_NAMES - dropped.length));
     count += page.tools.length;
     if (count >= INPUT_LIMITS.mcpToolCount)
-      return { count: INPUT_LIMITS.mcpToolCount, names, unsupported: null } satisfies ListedTools;
+      return { count: INPUT_LIMITS.mcpToolCount, names, unsupported: null, repaired, dropped } satisfies ListedTools;
     cursor = page.nextCursor;
-    if (cursor === undefined || seen.has(cursor)) return { count, names, unsupported: null } satisfies ListedTools;
+    if (cursor === undefined || seen.has(cursor))
+      return { count, names, unsupported: null, repaired, dropped } satisfies ListedTools;
     seen.add(cursor);
   }
 });
@@ -849,7 +875,11 @@ function handoffUrl(server: ResolvedMcpServer): string {
 
 function challengeRecordingFetch(onChallenge: (challenge: McpChallenge) => void, resource: string): FetchLike {
   const run = withMicrosoftGraphMcpFetch(fetchAgainWhenNotConnected, resource);
+  let first: URL | undefined;
   return async (input, init) => {
+    const requested = new URL(input);
+    first ??= requested;
+    if (!redirectStaysOnServer(first, requested)) throw new Error("The MCP server redirected to another address.");
     const response = await refuseBotProtection(await run(input, init), input);
     if (response.status === 401 || response.status === 403) {
       const challenge = response.headers.get("www-authenticate") ?? "";

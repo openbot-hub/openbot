@@ -135,6 +135,8 @@ export interface AgentMcpServers {
   redact(text: string): string;
   forAgent(agentId: string): McpServerConfig[];
   allowsAgent(mcpServerId: string, agentId: string): boolean;
+  repairsToolLists(agentId: string): boolean;
+  repairsToolListOf(agentId: string, config: McpServerConfig): boolean;
   callTool(
     config: McpServerConfig,
     name: string,
@@ -229,6 +231,8 @@ export function mcpServersFromGateway(
     redact: (text) => gateway.redact(text),
     forAgent,
     allowsAgent,
+    repairsToolLists: (agentId) => gateway.repairsToolLists(agentId),
+    repairsToolListOf: (agentId, config) => gateway.repairsToolListOf(agentId, config),
     callTool: (config, name, args, agentId, owner) =>
       prepared(config).pipe(Effect.andThen(gateway.callTool(config, name, args, agentId, owner).pipe(toToolFailure))),
   };
@@ -348,7 +352,7 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
           toolCount: outcome.toolCount,
           tools: outcome.tools,
           error: sourceText("error.backend.mcpSignInAppNeeded"),
-          next: SIGN_IN_APP_NEXT,
+          ...toolRepairs(servers, call.agentId, config, outcome, SIGN_IN_APP_NEXT),
         });
       if (offer === "offered") {
         if (yield* awaitsSignIn(servers, config)) {
@@ -367,7 +371,13 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
           server: describeServer(config, servers.signIns()),
           toolCount: outcome.toolCount,
           tools: outcome.tools,
-          next: `The server offers a sign-in, which some tools can need. When the user's request needs such a tool: ${signInNext(call)}`,
+          ...toolRepairs(
+            servers,
+            call.agentId,
+            config,
+            outcome,
+            `The server offers a sign-in, which some tools can need. When the user's request needs such a tool: ${signInNext(call)}`,
+          ),
         });
       }
       return yield* report(servers, call, config, outcome, false);
@@ -568,9 +578,39 @@ export const searchSignIns = Effect.fn("McpServerTools.searchSignIns")(function*
   return found.filter((entry) => entry !== null);
 });
 
+const LEFT_OUT_TOOLS_NEXT =
+  "The server describes the input of the tools in leftOutTools in a form that Claude Code refuses, so OpenBot leaves them out and the other tools work. Tell the user that these tools stay unavailable until the maker of the server fixes them.";
+
+const REFUSED_TOOLS_NEXT =
+  "Claude Code does not load the tools in refusedTools. Some Claude Code versions and setups then load no tool of this server. Tell the user that the maker of the server must fix these tools.";
+
+function toolRepairs(
+  servers: AgentMcpServers,
+  agentId: string | undefined,
+  config: McpServerConfig,
+  outcome: McpProbeOutcome,
+  signInOrEmptyNext: string | null,
+) {
+  const withNext = (repairNext: string | null) => {
+    const next = [repairNext, signInOrEmptyNext].filter((text) => text !== null).join(" ");
+    return next ? { next } : {};
+  };
+  if (agentId === undefined || !servers.repairsToolLists(agentId)) return withNext(null);
+  const { repairedTools = [], droppedTools = [] } = outcome;
+  if (!servers.repairsToolListOf(agentId, config)) {
+    const refusedTools = [...repairedTools, ...droppedTools];
+    return refusedTools.length ? { refusedTools, ...withNext(REFUSED_TOOLS_NEXT) } : withNext(null);
+  }
+  return {
+    ...(repairedTools.length ? { repairedTools } : {}),
+    ...(droppedTools.length ? { leftOutTools: droppedTools } : {}),
+    ...withNext(droppedTools.length ? LEFT_OUT_TOOLS_NEXT : null),
+  };
+}
+
 const report = Effect.fnUntraced(function* (
   servers: AgentMcpServers,
-  call: SignInRequest,
+  call: SignInRequest & { agentId?: string },
   config: McpServerConfig,
   outcome: McpProbeOutcome,
   justSaved: boolean,
@@ -584,7 +624,7 @@ const report = Effect.fnUntraced(function* (
       toolCount: outcome.toolCount,
       tools: outcome.tools,
       ...(justSaved ? { appliesFrom: "the next turn of each agent" } : {}),
-      ...(outcome.toolCount === 0 ? { next: NO_TOOLS_NEXT } : {}),
+      ...toolRepairs(servers, call.agentId, saved, outcome, outcome.toolCount === 0 ? NO_TOOLS_NEXT : null),
     });
   if (outcome.error === null || outcome.needs === "sign_in") {
     const appNeeded = yield* signInAppNeeded(servers, saved, outcome);
