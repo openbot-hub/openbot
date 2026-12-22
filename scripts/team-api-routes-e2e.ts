@@ -26399,11 +26399,17 @@ try {
     const keptAfterLateList = lateHub.tabs(bobId) !== null;
     lateHub.setPresence(bobId, "late", { sharing: false, tabs: [] });
     const offIsNoDrop = lateHub.tabs(bobId) === null && !lateHub.dropped(bobId) && !lateHub.sentFromChrome("late");
+    lateHub.setPresence(bobId, "late", { sharing: true, tabs: [tab] });
+    lateHub.connectionLost("late");
+    lateHub.setPresence(bobId, "second", { sharing: true, tabs: [tab] });
+    await Bun.sleep(400);
+    lateHub.setPresence(bobId, "second", { sharing: true, tabs: [tab] });
+    const dropKeptPerChrome = !lateHub.shares("late") && lateHub.sentFromChrome("late") && lateHub.shares("second");
     lateHub.dispose();
     check(
-      "a tab list that comes back just before the wait ends keeps the tabs, and sharing off during the wait is not a drop",
-      keptAfterLateList && offIsNoDrop,
-      { keptAfterLateList, offIsNoDrop },
+      "a tab list that comes back just before the wait ends keeps the tabs, sharing off during the wait is not a drop, and another Chrome of the member does not clear a drop",
+      keptAfterLateList && offIsNoDrop && dropKeptPerChrome,
+      { keptAfterLateList, offIsNoDrop, dropKeptPerChrome },
     );
     bobAgain.socket.close();
     adaSocket.socket.close();

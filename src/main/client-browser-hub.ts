@@ -75,7 +75,7 @@ export class ClientBrowserHub implements ClientBrowser {
   setPresence(memberId: string, sessionId: string, presence: ClientBrowserPresence): void {
     const current = this.#presence.get(sessionId);
     if (!presence.sharing || (current && current.memberId !== memberId)) this.sessionEnded(sessionId);
-    this.#forgetDrops(memberId);
+    this.#drops.delete(sessionId);
     if (!presence.sharing) return;
     const kept = this.#presence.get(sessionId);
     if (kept) clearTimeout(kept.expiry);
@@ -115,9 +115,8 @@ export class ClientBrowserHub implements ClientBrowser {
     if (presence) {
       clearTimeout(presence.expiry);
       if (presence.reconnecting) clearTimeout(presence.reconnecting);
-      this.#forgetDrops(presence.memberId);
-      if (end === "dropped")
-        this.#drops.set(sessionId, { memberId: presence.memberId, until: Date.now() + this.#timing.presenceMs });
+      this.#drops.delete(sessionId);
+      if (end === "dropped") this.#noteDrop(presence.memberId, sessionId);
     }
     this.#presence.delete(sessionId);
     for (const [id, pending] of this.#pending)
@@ -239,10 +238,10 @@ export class ClientBrowserHub implements ClientBrowser {
     this.#deliver.clear();
   }
 
-  #forgetDrops(memberId: string): void {
+  #noteDrop(memberId: string, sessionId: string): void {
     const now = Date.now();
-    for (const [sessionId, drop] of this.#drops)
-      if (drop.memberId === memberId || drop.until <= now) this.#drops.delete(sessionId);
+    for (const [other, drop] of this.#drops) if (drop.until <= now) this.#drops.delete(other);
+    this.#drops.set(sessionId, { memberId, until: now + this.#timing.presenceMs });
   }
 
   #flush(memberId: string, sessionId: string): void {
