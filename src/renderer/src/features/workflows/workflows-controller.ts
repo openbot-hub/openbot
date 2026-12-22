@@ -151,6 +151,20 @@ const sameQueued = (left: WorkflowQueuedEvent, right: WorkflowQueuedEvent | unde
   left.item === right.item &&
   left.receivedAt === right.receivedAt;
 
+const sameGitHubCatalog = (left: WorkflowGitHubCatalog | undefined, right: WorkflowGitHubCatalog | undefined) =>
+  left?.connected === right?.connected &&
+  left?.repositories.length === right?.repositories.length &&
+  (left?.repositories ?? []).every((repository, index) => {
+    const other = right?.repositories[index];
+    return (
+      repository.fullName === other?.fullName &&
+      repository.private === other.private &&
+      repository.canWrite === other.canWrite &&
+      repository.events === other.events &&
+      repository.receiving === other.receiving
+    );
+  });
+
 const sameRunPage = (left: RunPageLike, right: RunPageLike): boolean =>
   left.nextBefore === right.nextBefore &&
   left.queuedTotal === right.queuedTotal &&
@@ -391,7 +405,9 @@ export function createWorkflowsController(
     () => (host.githubManageSupported() ? host.githubConnector : unavailableGitHub),
     () => host.hostName(),
   );
-  const [githubCatalog, setGitHubCatalog] = createSignal<WorkflowGitHubCatalog>();
+  const [githubCatalog, setGitHubCatalog] = createSignal<WorkflowGitHubCatalog | undefined>(undefined, {
+    equals: sameGitHubCatalog,
+  });
   const [githubOptions, setGitHubOptions] = createSignal<ReadonlyMap<string, WorkflowGitHubRepositoryOptions>>(
     new Map(),
   );

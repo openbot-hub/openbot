@@ -10,6 +10,7 @@ import {
   type WorkflowGitHubEvent,
   type WorkflowGitHubFilter,
   type WorkflowGitHubItem,
+  type WorkflowGitHubRepository,
   type WorkflowGitHubSkipReason,
   workflowGitHubEventItemKind,
   workflowGitHubTriggerRepositories,
@@ -250,16 +251,39 @@ function Connected(props: { children: JSX.Element }) {
   );
 }
 
+const sameRepository = (repository: WorkflowGitHubRepository, fullName: string) =>
+  repository.fullName.toLowerCase() === fullName.toLowerCase();
+
+const sameShownRepositories = (
+  before: readonly WorkflowGitHubRepository[],
+  after: readonly WorkflowGitHubRepository[],
+) =>
+  before.length === after.length &&
+  before.every((repository, index) => {
+    const other = after[index];
+    return (
+      repository.fullName === other?.fullName &&
+      repository.private === other.private &&
+      repository.events === other.events
+    );
+  });
+
+const createShownRepositories = (github: () => WorkflowGitHubCanvas | undefined) =>
+  createMemo((): readonly WorkflowGitHubRepository[] => github()?.catalog()?.repositories ?? [], {
+    equals: sameShownRepositories,
+  });
+
 function useRepositoryChoices() {
   const board = useBoard();
+  const shown = createShownRepositories(() => board.github());
   return (current: string): Choice<string>[] => {
-    const repositories = board.github()?.catalog()?.repositories ?? [];
+    const repositories = shown();
     const choices = repositories.map((repository) => ({
       value: repository.fullName,
       label: repository.fullName,
       icon: () => (repository.private ? <Lock aria-hidden="true" /> : <GitHubIcon />),
     }));
-    const known = repositories.some((repository) => repository.fullName.toLowerCase() === current.toLowerCase());
+    const known = repositories.some((repository) => sameRepository(repository, current));
     return current && current !== "trigger" && !known
       ? [{ value: current, label: current, icon: () => <GitHubIcon /> }, ...choices]
       : choices;
@@ -304,7 +328,8 @@ function RepositoriesRow(props: {
 }) {
   const { t } = useText();
   const name = () => (props.values.length > 1 ? t("workflow.github.repositories") : t("workflow.github.repository"));
-  const entry = (fullName: string) => githubRepository(props.github, fullName);
+  const repositories = createShownRepositories(() => props.github);
+  const entry = (fullName: string) => repositories().find((repository) => sameRepository(repository, fullName));
   const noEvents = (fullName: string) => entry(fullName)?.events === false;
   const icon = (fullName: string) => (entry(fullName)?.private ? <Lock aria-hidden="true" /> : <GitHubIcon />);
   const values = () => props.values.map((fullName) => entry(fullName)?.fullName ?? fullName);
@@ -316,7 +341,7 @@ function RepositoriesRow(props: {
   ];
   const unknown = createMemo(() => props.values.filter((fullName) => !entry(fullName)), { equals: sameNames });
   const groups = createMemo((): PickerGroup<string>[] => {
-    const known = props.github?.catalog()?.repositories.map((repository) => repository.fullName) ?? [];
+    const known = repositories().map((repository) => repository.fullName);
     const names = [...unknown(), ...known];
     return [...new Set(names.map(repositoryOwner))].map((owner) => ({
       label: owner,
