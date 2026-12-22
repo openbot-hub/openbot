@@ -280,6 +280,7 @@
     "test:agent-folders-tool": "bun scripts/agent-folders-tool-e2e.ts",
     "test:agent-delete-tool": "bun scripts/agent-delete-tool-e2e.ts",
     "test:agent-commit-co-author-tool": "bun scripts/agent-commit-co-author-tool-e2e.ts",
+    "test:setting-names-agent-tool": "bun scripts/setting-names-agent-tool-e2e.ts",
     "test:browser:google-live": "bun scripts/browser-smoke.ts --google-live",
     "test:browser:whatsapp-live": "bun scripts/browser-smoke.ts --whatsapp-live",
     "test:browser:canva-live": "bun scripts/browser-smoke.ts --canva-live",
