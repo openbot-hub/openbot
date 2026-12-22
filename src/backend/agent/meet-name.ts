@@ -22,7 +22,7 @@ function soundOf(value: string) {
     .replace(/ch(?=[rl])|ck|c(?![eiyh])|q/gu, "k")
     .replace(/(?<=[aeiouy])h(?![aeiouy])/gu, "")
     .replace(/y|(?<=[aeiou])j(?=.)|j(?=a$)/gu, "i")
-    .replace(/([a-z])\1+/gu, "$1")
+    .replace(/([b-df-hj-np-tv-z])\1+|^(a)a/gu, "$1$2")
     .replace(/[ae]i(?=[^aeiou][aeiou])/gu, "a")
     .replace(/(?<=..)(?:ie|ei)$/u, "i");
 }

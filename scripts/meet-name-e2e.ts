@@ -28,6 +28,7 @@ const answered: readonly [agent: string, speech: string, participants?: string[]
   ["Niko", `Hey Nico, ${question}`],
   ["Izabel", `Hey Isabel, ${question}`],
   ["Aleksander", `Hey Alexander, ${question}`],
+  ["Aron", `Hey Aaron, ${question}`],
   ["Tomas", `Hey Thomas, ${question}`],
   ["Kristina", `Hey Christina, ${question}`],
   ["Łukasz", `Hey Lukasz, ${question}`],
@@ -55,6 +56,8 @@ const ignored: readonly [agent: string, speech: string, participants?: string[]]
   ["Erik", `Hey Erika, ${question}`],
   ["Lukas", `Hey Luke, ${question}`],
   ["Will", `Well, ${question}`],
+  ["Ben", "Hey, been thinking about the budget."],
+  ["Kaan", "Hey, can you share your screen?"],
   ["Al", `All, ${question}`],
   ["राम", `Hey रमा, ${question}`],
 ];
