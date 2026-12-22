@@ -41,6 +41,7 @@ import {
 import { insufficientScopeChallenge, notConnected } from "./mcp-oauth-proxy";
 import {
   clearMcpCommandCache,
+  isPaperDesktopServer,
   type McpShapeFailed,
   type McpToolRuntimes,
   mcpHandoffHeaders,
@@ -214,6 +215,8 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
   signInPlace: McpSignInPlace | null,
 ): Effect.fn.Return<McpProbeOutcome> {
   const { config } = server;
+  if (server.reason === "command_not_found" && isPaperDesktopServer(config))
+    return { toolCount: 0, error: sourceText("error.backend.mcpPaperDesktopMissing"), tools: [], needs: null };
   if (server.error !== undefined) return { toolCount: 0, error: boundedError(server.error), tools: [], needs: null };
   const seen: { challenge: McpChallenge | null } = { challenge: null };
   const record = (next: McpChallenge) => {
@@ -272,7 +275,7 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
       };
   }
   const remainingMs = timeoutMs - (Date.now() - startedAt);
-  if (!signIn && config.transport === "http" && httpStatus(first.failure.cause) === 400 && remainingMs > 0) {
+  if (!signIn && config.transport === "http" && refusesOlderHandshake(first.failure.cause) && remainingMs > 0) {
     const modern = yield* Effect.result(connectAndCountModernEffect(server, remainingMs));
     if (Result.isSuccess(modern)) return found(modern.success);
   }
@@ -886,6 +889,12 @@ function describeConnectionFailure(error: unknown, url: string): string | null {
     if (isProtocolMismatch(current, code)) return sourceText("error.backend.mcpServerIncompatible");
   }
   return null;
+}
+
+function refusesOlderHandshake(error: unknown): boolean {
+  return (
+    httpStatus(error) === 400 || causeChain(error).some((current) => isProtocolMismatch(current, systemCode(current)))
+  );
 }
 
 function isProtocolMismatch(error: Error, code: string | null): boolean {
