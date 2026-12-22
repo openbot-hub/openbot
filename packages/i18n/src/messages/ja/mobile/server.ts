@@ -379,7 +379,7 @@ export const messages = {
   "mobile.server.settings.leave": "サーバーから退出",
   "mobile.server.settings.removeTitle": "{name} を削除しますか？",
   "mobile.server.settings.removeBody":
-    "すべてのメンバーについてサーバーをアカウントサービスから削除します。そのコンピューター上のファイルとチャットは残ります。再び使うには、そのコンピューターから登録してください。",
+    "サーバーがあなたのアカウントから削除され、すべてのデバイスとすべてのメンバーで使えなくなります。そのコンピューター上のファイルとチャットは残ります。再び使うには、そのコンピューターの OpenBot アプリの「サーバーの設定」>「メンバー」で「このサーバーを公開」をオンにしてください。そのコンピューターに OpenBot のウィンドウがない場合は、そこで openbot mobile-connect を実行してください。ほかのメンバーには新しい招待が必要です。",
   "mobile.server.settings.remove": "サーバーを削除",
   "mobile.server.settings.hide": "サーバーを非表示",
   "mobile.server.settings.show": "サーバーを表示",
@@ -1444,6 +1444,9 @@ export const messages = {
     "ChatGPT は ChatGPT のプランではなく、このキーを使います。OpenAI は各リクエストをキーに課金します。プランの使用量は表示されません。",
   "mobile.server.providers.codexKeyAlternative":
     "または OpenAI の API キーでログインします。OpenAI は各リクエストをキーに課金します。",
+  "mobile.server.providers.claudeKeyAlternative":
+    "または Anthropic API キーを使います。Claude プランがなくても使えます。各リクエストはキーに請求されます。",
+  "mobile.server.providers.claudePlanHint": "Claude へのサインインには、Claude Code を含む Claude プランが必要です。",
   "mobile.server.providers.museKeyInUse":
     "Muse はサインインではなく、このキーを使います。サインインを使うには、キーを削除してください。",
   "mobile.server.providers.sectionUse": "使用",
@@ -1468,6 +1471,8 @@ export const messages = {
   "mobile.server.mcp.gone": "この MCP サーバーはもうこのサーバーにありません。",
   "mobile.server.mcp.addTitle": "MCP サーバーを追加",
   "mobile.server.mcp.addConfirm": "追加",
+  "mobile.server.mcp.fromLink":
+    "これらの値は外部リンクから来ています。サーバーを追加する前に名前とアドレスを確認してください。",
   "mobile.server.mcp.name": "名前",
   "mobile.server.mcp.namePlaceholder": "MCP サーバー名",
   "mobile.server.mcp.nameReserved": "名前 {name} は OpenBot がすでに使っています。",
@@ -1873,7 +1878,7 @@ export const messages = {
   "mobile.server.transfer.loading": "エージェントを読み込んでいます…",
   "mobile.server.transfer.loadFailed": "このサーバーのエージェントを読み込めませんでした。",
   "mobile.server.transfer.contains": "ファイルの内容",
-  "mobile.server.transfer.filesSize": "{size} のファイル",
+  "mobile.server.transfer.filesSize": "ワークスペースのファイル {size}",
   "mobile.server.transfer.noFiles": "ファイルなし",
   "mobile.server.transfer.settings": "サーバー設定",
   "mobile.server.transfer.noSettings": "サーバー設定なし",
@@ -1998,6 +2003,11 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "自動で更新されます",
   "mobile.server.dashboard.autoUpdateFailed": "前回の自動更新に失敗しました",
   "mobile.server.dashboard.source": "{agent} · 「{request}」",
+  "mobile.server.dashboard.updatedNow": "たった今更新",
+  "mobile.server.dashboard.updatedMinutes": { other: "{count} 分前に更新" },
+  "mobile.server.dashboard.updatedHours": { other: "{count} 時間前に更新" },
+  "mobile.server.dashboard.updatedDays": { other: "{count} 日前に更新" },
+  "mobile.server.dashboard.updatedOn": "{date}に更新",
   "mobile.server.dashboard.askUpdatePrompt":
     "ダッシュボードのカード「{title}」(ID {id})を最新のデータで更新してください。",
   "mobile.server.dashboard.changeFailed": "ダッシュボードの変更は保存されませんでした。",

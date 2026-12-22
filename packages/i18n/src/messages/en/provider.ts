@@ -225,6 +225,11 @@ export const messages = defineMessages("provider", {
   "provider.cursorKey.descriptionHost":
     "Each Cursor account after the first uses an API key. Make a key in the Cursor dashboard, under Integrations, and paste it here. The key is saved on the host.",
   "provider.cursorKey.label": "Cursor API key",
+  "provider.openCodeAccountKey.title": "Add an OpenCode Go account",
+  "provider.openCodeAccountKey.description":
+    "Each OpenCode account after the first uses an OpenCode Go key. Make a key in the OpenCode console and paste it here. The key is saved on this computer.",
+  "provider.openCodeAccountKey.descriptionHost":
+    "Each OpenCode account after the first uses an OpenCode Go key. Make a key in the OpenCode console and paste it here. The key is saved on the host.",
   "provider.inceptionKey.title": "Inception API key",
   "provider.inceptionKey.description":
     "Save an Inception API key on this computer to use the Mercury models. OpenBot runs them in the Pi CLI that it downloads.",
@@ -355,6 +360,9 @@ export const messages = defineMessages("provider", {
   "provider.settings.codexKeyInUse":
     "ChatGPT uses this key, not your ChatGPT plan. OpenAI bills each request to the key. The plan's usage is not shown.",
   "provider.settings.codexKeyAlternative": "Or log in with an OpenAI API key. OpenAI bills each request to the key.",
+  "provider.settings.claudeKeyAlternative":
+    "Or use an Anthropic API key. It works without a Claude plan. Anthropic bills each request to the key.",
+  "provider.settings.claudePlanHint": "A Claude sign-in needs a Claude plan that includes Claude Code.",
   "provider.settings.museKeyInUse": "Muse uses this key, not your sign-in. To use your sign-in, remove the key.",
   "provider.settings.addKey": "Add key",
   "provider.settings.changeKey": "Change key",

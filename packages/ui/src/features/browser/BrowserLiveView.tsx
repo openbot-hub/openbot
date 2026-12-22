@@ -31,6 +31,8 @@ interface BrowserLiveViewProps {
   tabId: string;
   active: boolean;
   clipboard: boolean;
+  focus?: boolean;
+  onFocused?: (() => void) | undefined;
   site?: string | undefined;
   onFrameSize?: (size: { width: number; height: number }) => void;
 }
@@ -53,6 +55,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
     reference: null,
   });
   const [canvas, setCanvas] = createSignal<HTMLCanvasElement>();
+  const [liveTabId, setLiveTabId] = createSignal<string>();
   const [frame, setFrame] = createSignal<{ sequence: number; width: number; height: number }>();
   const [dialog, setDialog] = createSignal<BrowserLiveViewDialog | null>(null);
   let pendingFrame: Promise<void> | undefined;
@@ -128,6 +131,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
       return;
     }
     if (!state.live) setState(() => ({ live: true, message: "", reference: null }));
+    if (liveTabId() !== event.tabId) setLiveTabId(event.tabId);
     if (pendingFrame) {
       queuedFrame = event;
       return;
@@ -141,9 +145,10 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
   document.addEventListener("visibilitychange", updatePageVisible);
   onCleanup(() => document.removeEventListener("visibilitychange", updatePageVisible));
   let pausedTabId: string | undefined;
+  const [startAttempt, setStartAttempt] = createSignal(0);
 
   createEffect(
-    () => ({ tabId: props.tabId, open: props.active, visible: pageVisible() }),
+    () => ({ tabId: props.tabId, open: props.active, visible: pageVisible(), attempt: startAttempt() }),
     ({ tabId, open, visible }) => {
       if (!open) pausedTabId = undefined;
       if (!open || !visible) return;
@@ -279,6 +284,18 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
   };
 
   createEffect(
+    () =>
+      props.focus === true && state.live && liveTabId() === props.tabId
+        ? { element: canvas(), onFocused: props.onFocused }
+        : undefined,
+    (request) => {
+      if (!request?.element) return;
+      request.element.focus({ preventScroll: true });
+      request.onFocused?.();
+    },
+  );
+
+  createEffect(
     () => canvas(),
     (element) => {
       if (!element) return;
@@ -334,6 +351,11 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
             {state.message ?? (dialog() ? t("browser.liveView.dialog.waiting") : t("browser.liveView.connecting"))}
           </span>
           <ErrorReference reference={state.reference} />
+          <Show when={state.message !== null}>
+            <Button variant="secondary" size="sm" onClick={() => setStartAttempt((attempt) => attempt + 1)}>
+              {t("common.tryAgain")}
+            </Button>
+          </Show>
         </div>
       </Show>
       <AlertDialog.Root

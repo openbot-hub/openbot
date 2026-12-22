@@ -641,9 +641,11 @@ export const messages = defineMessages("server", {
     "Remove this server from the account service for all members. Use this when its computer is no longer available.",
   "server.settings.removeConfirmTitle": "Remove {name}?",
   "server.settings.removeConfirmDescription":
-    "This removes the server from the account service for all members and ends remote access. Files and chats on its computer stay intact. To use it again, register it from that computer.",
+    "This removes the server from your account on all your devices and for all members, and ends remote access. Files and chats on its computer stay intact. To use it again, turn on Publish this server in Server settings > Members in the OpenBot app on that computer. If that computer has no OpenBot window, run openbot mobile-connect there. Other members need a new invitation.",
   "server.settings.removing": "Removing…",
   "server.settings.removedTitle": "Removed {name}",
+  "server.settings.removedDescription":
+    "To use it again, turn on Publish this server in Server settings > Members in the OpenBot app on its computer. If that computer has no OpenBot window, run openbot mobile-connect there.",
   "server.settings.leaveTitle": "Leave server",
   "server.settings.leaveDescription":
     "Remove this server from your server list. The server and its other members stay.",
