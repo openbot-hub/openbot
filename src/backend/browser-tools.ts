@@ -89,19 +89,19 @@ const browserTargetSchema = z.discriminatedUnion("kind", [
 const vaultText = z.string().max(VAULT_TEXT_LIMIT).optional();
 
 const vaultContactShape = {
-  fullName: vaultText.describe("Contact: the full name."),
-  address: vaultText.describe("Contact: the street address."),
-  address2: vaultText.describe("Contact: the apartment, suite or floor."),
-  city: vaultText.describe("Contact: the city."),
-  region: vaultText.describe("Contact: the state, province or region."),
-  postalCode: vaultText.describe("Contact: the postal code."),
+  fullName: vaultText.describe("Contact."),
+  address: vaultText.describe("Contact: the street."),
+  address2: vaultText.describe("Contact: apartment, suite or floor."),
+  city: vaultText.describe("Contact."),
+  region: vaultText.describe("Contact: state or province."),
+  postalCode: vaultText.describe("Contact."),
   country: z
     .string()
     .regex(/^[A-Za-z]{2}$|^$/u)
     .optional()
-    .describe("Contact: the ISO 3166-1 alpha-2 country code, such as US or DE."),
-  phone: vaultText.describe("Contact: the phone number."),
-  email: vaultText.describe("Contact: the email address."),
+    .describe("Contact: ISO alpha-2 code, such as US."),
+  phone: vaultText.describe("Contact."),
+  email: vaultText.describe("Contact."),
 } satisfies { [Key in Exclude<keyof VaultContactFields, "label">]: z.ZodType };
 
 function browserTool<const Name extends string, Shape extends z.ZodRawShape>(definition: {
@@ -345,7 +345,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   browserTool({
     name: "list_vault_items",
     description:
-      "List what the user saved in the OpenBot Vault, not a password manager. A login shows id, website, username and hasTwoStepKey; its secrets and notes are never returned, so sign in with list_logins and submit_secret. A card shows id, label, nameOnCard, brand, last4, expiry, hasSecurityCode and limitUsd, which is what agents can pay without the owner's approval: perPayment, perDay and leftToday, or null when each payment needs approval; its number and security code are never returned, so fill card fields with fill_card. A contact shows every field: type them with fill_fields, type, or select_option. addedBy, when present, names the agent that added the item.",
+      "List what the user saved in the OpenBot Vault, not a password manager. A login shows id, website, username and hasTwoStepKey, never its secrets or notes: sign in with list_logins and submit_secret. A card shows id, label, nameOnCard, brand, last4, expiry, hasSecurityCode and limitUsd (what agents can pay without approval, or null), never its number or security code: use fill_card. A contact shows every field: type them with fill_fields, type, or select_option. addedBy, when present, names the agent that added the item.",
     shape: {},
   }),
   browserTool({
@@ -355,25 +355,22 @@ export const BROWSER_TOOL_DEFINITIONS = [
     shape: {
       kind: z.enum(["contact", "login", "card"]),
       id: identifier.optional().describe("The item to change. Omit it to add a contact or a login."),
-      label: vaultText.describe("Contact or card: a short name, such as Home or Work card."),
+      label: vaultText.describe("Contact or card: a name, such as Home."),
       ...vaultContactShape,
       website: vaultText.describe("New login: the website URL."),
-      username: vaultText.describe("Login: the username or email."),
-      password: z.string().max(VAULT_PASSWORD_LIMIT).optional().describe("Login: the password."),
+      username: vaultText.describe("Login: username or email."),
+      password: z.string().max(VAULT_PASSWORD_LIMIT).optional().describe("Login."),
       twoStepKey: z
         .string()
         .max(TWO_STEP_KEY_LIMIT)
         .optional()
         .describe(
-          "Login: the authenticator setup key or otpauth:// link that a site shows with its 2FA QR code. Empty removes it.",
+          "Login: the authenticator setup key or otpauth:// link from the site's 2FA QR code. Empty removes it.",
         ),
-      nameOnCard: vaultText.describe("Card: the name on the card."),
-      expMonth: z.number().int().min(1).max(12).optional().describe("Card: the expiry month."),
-      expYear: z.number().int().min(2000).max(2099).optional().describe("Card: the four-digit expiry year."),
-      billingContactId: identifier
-        .nullable()
-        .optional()
-        .describe("Card: the id of the contact for the billing address, or null for none."),
+      nameOnCard: vaultText.describe("Card."),
+      expMonth: z.number().int().min(1).max(12).optional().describe("Card."),
+      expYear: z.number().int().min(2000).max(2099).optional().describe("Card: four digits."),
+      billingContactId: identifier.nullable().optional().describe("Card: a contact id for billing, or null."),
     },
   }),
   browserTool({
@@ -385,13 +382,13 @@ export const BROWSER_TOOL_DEFINITIONS = [
       title: requiredString(UI_BLOCK_LIMITS.title).describe(
         "What the item is for, in the user's language, such as Card for the flight to Lisbon.",
       ),
-      label: vaultText.describe("Contact or card: a short name, such as Home or Work card."),
+      label: vaultText.describe("Contact or card: a name, such as Home."),
       ...vaultContactShape,
       website: vaultText.describe("Login: the website URL."),
-      username: vaultText.describe("Login: the username or email."),
-      nameOnCard: vaultText.describe("Card: the name on the card."),
-      expMonth: z.number().int().min(1).max(12).optional().describe("Card: the expiry month."),
-      expYear: z.number().int().min(2000).max(2099).optional().describe("Card: the four-digit expiry year."),
+      username: vaultText.describe("Login: username or email."),
+      nameOnCard: vaultText.describe("Card."),
+      expMonth: z.number().int().min(1).max(12).optional().describe("Card."),
+      expYear: z.number().int().min(2000).max(2099).optional().describe("Card: four digits."),
     },
   }),
   browserTool({
@@ -403,7 +400,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   browserTool({
     name: "fill_card",
     description:
-      "Type a saved card from list_vault_items into card fields from one fresh snapshot: the number, and any of the security code, a single expiry field or month and year fields (inputs or native selects), and the name on the card. Fields can be on the HTTPS page or in an HTTPS payment frame. You never see the number or the security code: snapshots hide them. Does not submit. Call it when the page shows the final total, and pass payment. A payment within the owner's limits for the card, on a site that the owner approved before, goes in at once; every other fill waits for the server owner's approval in the chat, so do not ask for the same payment yourself. Returns the filled field names and a fresh snapshot. Screenshots, evaluate and recording are unavailable until the page navigates.",
+      "Type a saved card from list_vault_items into card fields (inputs or native selects) from a fresh snapshot, on the HTTPS page or in an HTTPS payment frame. Snapshots hide the number and security code. Does not submit. Call it when the page shows the final total. A payment within the card's limits, on a site that the owner approved before, goes in at once; any other waits for the server owner's approval in the chat: do not ask yourself. Returns the filled field names and a fresh snapshot. Screenshots, evaluate and recording are unavailable until the page navigates.",
     shape: {
       tabId,
       cardId: identifier,
@@ -425,16 +422,12 @@ export const BROWSER_TOOL_DEFINITIONS = [
             .number()
             .min(0.01)
             .max(VAULT_CARD_LIMIT_MAX_CENTS / 100)
-            .describe(
-              "The exact final total in US dollars, with tax, shipping and fees. Convert another currency at the current rate and round up.",
-            ),
-          item: requiredString(VAULT_CARD_PAYMENT_ITEM_LIMIT).describe(
-            "What the user buys, in the user's language, such as Printer paper, 5 packs.",
-          ),
+            .describe("Final total with tax, shipping and fees. Convert another currency and round up."),
+          item: requiredString(VAULT_CARD_PAYMENT_ITEM_LIMIT).describe("What the user buys, in the user's language."),
         })
         .optional()
         .describe(
-          "The payment that this card is for. Never split a purchase or give a lower amount. Send the same payment again to correct a field on the same page: it does not count twice. Omit it only when the page shows no total; the owner then approves the fill.",
+          "Never split or lower it. To correct a field on the same page, send it again: it counts once. Omit only when the page shows no total.",
         ),
       timeoutMs: timeout,
     },

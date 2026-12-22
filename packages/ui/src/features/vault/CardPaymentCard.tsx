@@ -6,25 +6,18 @@ import {
   type VaultCardSummary,
 } from "@openbot/contracts/ipc";
 import { vaultCardLimitDraft, vaultCardLimitOf } from "@openbot/contracts/vault-card-limit";
-import { classifyFailure } from "@openbot/telemetry";
-import { Button, Text, toast } from "@openbot/ui";
+import { Button, Text } from "@openbot/ui";
 import { createSignal, Show, untrack } from "solid-js";
 import { useText } from "../../text";
-import { createAnswerHold, type HoldAnswer } from "../conversation/answer-hold";
-import { ResultWave } from "../conversation/ResultWave";
-import { type AnswerStep, answerTransition } from "../conversation/result-waves";
-import { UiBlockCard } from "../conversation/ui-blocks/UiBlockCard";
 import { CardLimitFields } from "./card-limit-fields";
 import { NearFailure, NearWalletDialog, SiteIcon } from "./near-wallet-parts";
+import { createPaymentAnswer, PaymentAnswerCard, type PaymentVotes } from "./payment-answer";
 import { VAULT_BRAND_NAME } from "./VaultPanel";
 
-export interface CardPaymentCardProps {
+export interface CardPaymentCardProps extends PaymentVotes {
   payment: VaultCardPayment;
   card: VaultCardSummary;
   onSaveLimit?: ((limit: VaultCardLimit) => Promise<void>) | undefined;
-  onApprove: () => Promise<boolean>;
-  onReject: () => Promise<boolean>;
-  onHold?: HoldAnswer;
 }
 
 const hostOf = (site: string) => (URL.canParse(site) ? new URL(site).host : site);
@@ -84,10 +77,9 @@ function AlwaysAllowDialog(props: {
 }
 
 export function CardPaymentCard(props: CardPaymentCardProps) {
-  const { t, format, errorMessage } = useText();
-  const [submitting, setSubmitting] = createSignal(false);
+  const { t, format } = useText();
   const [allowing, setAllowing] = createSignal(false);
-  const hold = createAnswerHold(() => props.onHold);
+  const answer = createPaymentAnswer(props);
   const site = () => hostOf(props.payment.site);
   const maskedCard = () =>
     t("vault.maskedCard", {
@@ -100,27 +92,9 @@ export function CardPaymentCard(props: CardPaymentCardProps) {
     return checkVaultCardLimit(props.card, amountCents) === "allowed" ? undefined : amountCents;
   };
 
-  async function answer(vote: () => Promise<boolean>, step: Exclude<AnswerStep, "pending">) {
-    if (submitting()) return;
-    setSubmitting(true);
-    hold.begin();
-    try {
-      if (await vote()) {
-        hold.answered(step);
-        return;
-      }
-    } catch (error) {
-      toast.error(errorMessage(error, t("prompt.approval.answerFailed")), {
-        report: { operation: "turn", source: "system", cause_code: classifyFailure(error) },
-      });
-    }
-    setSubmitting(false);
-    hold.release();
-  }
-
   async function allow(limit: VaultCardLimit) {
     await props.onSaveLimit?.(limit);
-    void answer(props.onApprove, "accepted");
+    answer.approve();
   }
 
   const title = () => {
@@ -129,69 +103,23 @@ export function CardPaymentCard(props: CardPaymentCardProps) {
     return t("vault.cardPayment.title", { amount: format.currencyUsd(amountCents / 100), site: site() });
   };
   const subtitle = () => [props.payment.item, maskedCard()].filter(Boolean).join(" · ");
-  const icon = () => <SiteIcon domain={site()} class="ui-block-icon" />;
-  const frames = () => (
-    <Show when={props.payment.frames.length > 0}>
-      <Text as="p" variant="body-sm">
-        {t("status.agent.vaultCardFillFrames", { origins: props.payment.frames.join(", ") })}
-      </Text>
-    </Show>
-  );
-  const buttons = () => (
-    <>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        disabled={submitting()}
-        onClick={() => void answer(props.onReject, "declined")}
-      >
-        {t("vault.near.reject")}
-      </Button>
-      <Show when={allowableAmount() !== undefined}>
-        <Button type="button" variant="secondary" size="sm" disabled={submitting()} onClick={() => setAllowing(true)}>
-          {t("prompt.approval.alwaysAllow")}
-        </Button>
-      </Show>
-      <Button type="button" size="sm" disabled={submitting()} onClick={() => void answer(props.onApprove, "accepted")}>
-        {t("vault.near.approve")}
-      </Button>
-    </>
-  );
-  const pendingCard = () => (
-    <UiBlockCard
-      class="near-chat-card"
-      status="pending"
-      icon={icon()}
-      title={title()}
-      subtitle={subtitle()}
-      busy={submitting()}
-      inlineActions
-      actions={buttons()}
-    >
-      {frames()}
-    </UiBlockCard>
-  );
-  const answeredCard = (accepted: boolean) => (
-    <UiBlockCard
-      class="near-chat-card"
-      status={accepted ? "answered" : "closed"}
-      outcome={t(accepted ? "vault.near.approved" : "vault.near.rejected")}
-      outcomeBadge
-      icon={icon()}
-      title={title()}
-      subtitle={subtitle()}
-    />
-  );
-  const card = (step: () => AnswerStep) => (
-    <Show when={step() === "pending"} fallback={answeredCard(step() === "accepted")}>
-      {pendingCard()}
-    </Show>
-  );
 
   return (
     <>
-      <ResultWave step={hold.step()} transition={answerTransition} render={card} onSettle={hold.settle} />
+      <PaymentAnswerCard
+        answer={answer}
+        domain={site()}
+        title={title()}
+        subtitle={subtitle()}
+        allowable={allowableAmount() !== undefined}
+        onAllow={() => setAllowing(true)}
+      >
+        <Show when={props.payment.frames.length > 0}>
+          <Text as="p" variant="body-sm">
+            {t("status.agent.vaultCardFillFrames", { origins: props.payment.frames.join(", ") })}
+          </Text>
+        </Show>
+      </PaymentAnswerCard>
       <Show when={allowing()}>
         <AlwaysAllowDialog
           payment={props.payment}
