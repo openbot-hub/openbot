@@ -27,6 +27,11 @@ import { sidePanelCoversChat } from "@openbot/ui/components/SettingsPanel";
 import type { AgentMessage } from "@openbot/ui/data";
 import { awaitingReplyEnded } from "@openbot/ui/features/conversation/AwaitingReplies";
 import type { QuoteRequest } from "@openbot/ui/features/conversation/ComposerEditor";
+import {
+  CHAT_ROOM_RELEASE_DELAY_MS,
+  type ChatLengthHold,
+  createChatLengthHold,
+} from "@openbot/ui/features/conversation/chat-length-hold";
 import type { AgentThreadVoice } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import { canSendToThread, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
@@ -47,7 +52,7 @@ import {
   useContext,
 } from "solid-js";
 import { actionToast } from "../../action-toast";
-import { createShortcut, insideOverlay } from "../../keyboard-shortcut-preference";
+import { createShortcut, insideOverlay, popupOpenIn } from "../../keyboard-shortcut-preference";
 import { holdNativeBrowserPage, reserveNativeBrowserPageInset } from "../../native-browser-page";
 import { createScopeGuard } from "../../scope-lifetime";
 import { openEmailLink } from "../email/email-link-requests";
@@ -462,6 +467,7 @@ export function createConversationViewScope(props: ConversationProps) {
     editingPendingSave,
     pastePreviews,
     seenMessageIds: resources.seenMessageIds,
+    keepsConversationError: (target) => voice.keepsErrorFor(target, conversationErrors()[composerDraftKey(target)]),
   });
   const {
     currentTarget,
@@ -729,6 +735,7 @@ export function createConversationViewScope(props: ConversationProps) {
     navigateBrowserTab,
     takeBrowserControl,
     releaseBrowserControl,
+    browserPressHold,
     changeBrowserElementNotes,
     takeBrowserElementNotes,
     startedBrowserElementPickers,
@@ -981,6 +988,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const pendingSendsHeldByFailed = createMemo(
     () => currentPendingSends().find(pendingSendHoldsQueue)?.state === "failed",
   );
+  const pendingSendWaits = () => currentPendingSends().some((send) => send.state !== "failed");
   const pendingSendFor = (messageId: string | undefined) =>
     messageId?.startsWith(PENDING_SEND_ID_PREFIX)
       ? currentPendingSends().find((send) => `${PENDING_SEND_ID_PREFIX}${send.clientMessageId}` === messageId)
@@ -1363,7 +1371,16 @@ export function createConversationViewScope(props: ConversationProps) {
         } else await threadComposer.send(destination, threadComposer.draft(key).text.trim(), key);
         requestDraftFocus(key);
       },
-      reportError: (message) => actionToast.error(message),
+      reportError: (message, retry) =>
+        actionToast.error(
+          message,
+          retry
+            ? {
+                action: { label: currentText().t("common.tryAgain"), onClick: retry },
+                duration: Number.POSITIVE_INFINITY,
+              }
+            : undefined,
+        ),
       reportStop: (notice) => toast.warning(voiceStopNoticeText(notice)),
     },
   });
@@ -1560,6 +1577,17 @@ export function createConversationViewScope(props: ConversationProps) {
   const typedPromptAnswersOfOpenPrompt = () => {
     const key = typedPromptAnswersKey();
     return key === null ? undefined : typedPromptAnswers.get(key);
+  };
+  const confirmingActions = new Map<string, { key: string; actionId: string }>();
+  const keepConfirmingAction = (actionId: string | undefined) => {
+    const key = openPromptKey();
+    if (key === null) return;
+    if (actionId === undefined) confirmingActions.delete(openChatKey());
+    else confirmingActions.set(openChatKey(), { key, actionId });
+  };
+  const confirmingActionOfOpenPrompt = () => {
+    const kept = confirmingActions.get(openChatKey());
+    return kept !== undefined && kept.key === openPromptKey() ? kept.actionId : undefined;
   };
   const keepUnsentPromptAnswer = (text: string | undefined) => {
     const key = openPromptKey();
@@ -1820,6 +1848,8 @@ export function createConversationViewScope(props: ConversationProps) {
   let browserBoundsFrame: number | undefined;
   let browserVisibilityGeneration = 0;
   let stickToLatest = true;
+  let lengthHold: ChatLengthHold | undefined;
+  let turnRuns = false;
   let lastConversationIdentity: string | undefined;
   let lastLoaded: boolean | undefined;
   let chatGlideFrame: number | undefined;
@@ -1847,10 +1877,12 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   function followConversationBottom(element: HTMLDivElement): void {
     element.scrollTop = latestScrollTop(element);
+    lengthHold?.noteScroll(stickToLatest);
     messageVirtualizer.noteOpeningScrollWrite();
   }
   function glideConversationBottom(element: HTMLDivElement): void {
     if (answerStartFrame !== undefined) return;
+    keepChatLength();
     if (performance.now() < sentMessagePinUntil) {
       stopChatGlides();
       followConversationBottom(element);
@@ -1877,6 +1909,7 @@ export function createConversationViewScope(props: ConversationProps) {
       }
       const glide = left * (1 - Math.exp(-elapsed / CHAT_GLIDE_TIME_CONSTANT_MS));
       element.scrollTop = current + Math.max(glide, Math.min(left, 1));
+      lengthHold?.noteScroll(stickToLatest);
       if (element.scrollTop === current) {
         followConversationBottom(element);
         chatGlideFrame = undefined;
@@ -2038,7 +2071,7 @@ export function createConversationViewScope(props: ConversationProps) {
   });
 
   function closeOnEscape(event: KeyboardEvent) {
-    if (event.defaultPrevented || insideOverlay(event.target)) return;
+    if (event.defaultPrevented || insideOverlay(event.target) || popupOpenIn(keyboardDocument() ?? document)) return;
     if (browserExpandedOpen()) {
       event.preventDefault();
       setActiveRightPanel("browser");
@@ -2195,6 +2228,7 @@ export function createConversationViewScope(props: ConversationProps) {
     readerInput?.addEventListener("touchend", readerTouchEnd);
     readerInput?.addEventListener("touchcancel", readerTouchEnd);
     readerInput?.addEventListener("pointerdown", readerPointerDown);
+    readerInput?.addEventListener("click", readerClick, true);
     readerInput?.addEventListener("focusin", readerFocusIn);
     for (const type of MEDIA_LAYOUT_EVENTS) readerInput?.addEventListener(type, mediaLoaded, true);
     keyboardTarget.addEventListener("keydown", readerKeyDown);
@@ -2203,6 +2237,7 @@ export function createConversationViewScope(props: ConversationProps) {
     let viewportHeight = scrollElement?.clientHeight ?? 0;
     scrollResizeObserver = new ResizeObserver(() => {
       updateVirtualScrollMargin();
+      keepChatLength();
       const viewportGrowth = scrollElement ? scrollElement.clientHeight - viewportHeight : 0;
       viewportHeight = scrollElement?.clientHeight ?? 0;
       if (scrollElement && stickToLatest && viewportGrowth < 0) scrollElement.scrollTop -= viewportGrowth;
@@ -2243,6 +2278,7 @@ export function createConversationViewScope(props: ConversationProps) {
       readerInput?.removeEventListener("touchend", readerTouchEnd);
       readerInput?.removeEventListener("touchcancel", readerTouchEnd);
       readerInput?.removeEventListener("pointerdown", readerPointerDown);
+      readerInput?.removeEventListener("click", readerClick, true);
       readerInput?.removeEventListener("focusin", readerFocusIn);
       for (const type of MEDIA_LAYOUT_EVENTS) readerInput?.removeEventListener(type, mediaLoaded, true);
       keyboardTarget.removeEventListener("keydown", readerKeyDown);
@@ -2500,6 +2536,7 @@ export function createConversationViewScope(props: ConversationProps) {
       if (conversationIdentity !== lastConversationIdentity) {
         if (lastConversationIdentity !== undefined) closeChatSearch(false);
         lastConversationIdentity = conversationIdentity;
+        lengthHold?.reset();
         setStickToLatest(true);
         holdChatGlides();
       }
@@ -2556,6 +2593,7 @@ export function createConversationViewScope(props: ConversationProps) {
     const place = (settle: boolean) => {
       if (answerStartFrame !== undefined) cancelAnimationFrame(answerStartFrame);
       answerStartFrame = requestAnimationFrame(() => {
+        keepChatLength();
         answerStartFrame = undefined;
         const element = scrollElement;
         if (!element) return;
@@ -2563,7 +2601,7 @@ export function createConversationViewScope(props: ConversationProps) {
         const start = readerMoved() || cardWaits ? undefined : answerStartOffset(element, messageId);
         if (settle) {
           if (!stickToLatest && start !== undefined) readingPlace.showAnswerStart(element, start);
-        } else if (start !== undefined && !readerLeftLatest && start < element.scrollHeight - element.clientHeight) {
+        } else if (start !== undefined && !readerLeftLatest && start < contentHeight(element) - element.clientHeight) {
           leaveLatest();
           readingPlace.showAnswerStart(element, start);
           place(true);
@@ -2720,8 +2758,10 @@ export function createConversationViewScope(props: ConversationProps) {
       } else if (panel === "none" || isSidePanelMode(panel)) setSidePanelShown(isSidePanelMode(panel));
       if (!request || !settingsRequested) return;
       handledSettingsRequests.add(request);
-      if (request.routine) openRoutineSettings(request.routine);
-      else setActiveRightPanel("settings", agentId);
+      untrack(() => {
+        if (request.routine) openRoutineSettings(request.routine);
+        else setActiveRightPanel("settings", agentId);
+      });
     },
   );
 
@@ -2803,8 +2843,13 @@ export function createConversationViewScope(props: ConversationProps) {
       sidePanelPage: !browserExpandedOpen() && nativeBrowserPage(),
       focusPage:
         nativeBrowserPage() && takeoverPageFocusRequested() && takeoverPageFocusTabId() === props.activeBrowserTabId,
+      offersUserControl:
+        browserExpandedOpen() &&
+        nativeBrowserPage() &&
+        props.agent !== undefined &&
+        activeBrowserTab()?.id === props.activeBrowserTabId,
     }),
-    ({ agentId, browserEnabled, visible, surface, sidePanelPage, focusPage }) => {
+    ({ agentId, browserEnabled, visible, surface, sidePanelPage, focusPage, offersUserControl }) => {
       const generation = ++browserVisibilityGeneration;
       if (browserVisibilityFrame !== undefined) cancelAnimationFrame(browserVisibilityFrame);
       browserResizeObserver?.disconnect();
@@ -2815,7 +2860,7 @@ export function createConversationViewScope(props: ConversationProps) {
       browserBoundsFrame = undefined;
       if (!browserEnabled) return;
       if (!visible) {
-        void conversationRuntime(props).browser.setVisible({ visible: false, target: "main" });
+        void conversationRuntime(props).browser.setVisible({ visible: false, target: "main", offersUserControl });
         return;
       }
       const pageInset = sidePanelPage ? reserveNativeBrowserPageInset() : undefined;
@@ -2851,6 +2896,7 @@ export function createConversationViewScope(props: ConversationProps) {
               height: bounds.height,
             },
             ...(focusOnShow ? { focus: true } : {}),
+            offersUserControl,
           });
           focusOnShow = false;
         };
@@ -2949,6 +2995,10 @@ export function createConversationViewScope(props: ConversationProps) {
     }
   });
 
+  const serverBrowserOnThisComputer = () =>
+    props.server?.kind !== "remote" ||
+    (props.server.thisComputer === true && serverSupportsCapability(props.server, "browser-view"));
+
   async function openExternalMessageUrl(url: string, options: { ownBrowser?: boolean; fromThread?: boolean } = {}) {
     const emailLink = parseWebAppEmailUrl(url);
     if (emailLink && openEmailLink(emailLink)) return;
@@ -2958,7 +3008,7 @@ export function createConversationViewScope(props: ConversationProps) {
       if (
         !options.ownBrowser &&
         props.openLinksInBrowser &&
-        props.server?.kind !== "remote" &&
+        serverBrowserOnThisComputer() &&
         props.browserEnabled !== false &&
         builtInBrowserPage(url) &&
         (await openBrowserAddress(url, true))
@@ -3001,6 +3051,7 @@ export function createConversationViewScope(props: ConversationProps) {
   function dismissCurrentChatErrors(): void {
     const target = currentTarget();
     if (!target) return;
+    if (currentChatError() === voice.keptRecordingFor(target)?.message) voice.forgetKeptRecording(target);
     clearChatErrors(target);
   }
 
@@ -3008,6 +3059,13 @@ export function createConversationViewScope(props: ConversationProps) {
     const target = currentTarget();
     return target ? composerDraftKey(target) : null;
   });
+
+  const currentVoiceRetry = () => {
+    const target = currentTarget();
+    const kept = target ? voice.keptRecordingFor(target) : null;
+    if (!kept || kept.message !== currentChatError()) return null;
+    return () => voice.retryKeptRecording(kept);
+  };
 
   const setConversationPanelElement = (element: HTMLElement) => {
     conversationPanel = element;
@@ -3056,6 +3114,49 @@ export function createConversationViewScope(props: ConversationProps) {
       updateScrollFade(scrollElement);
     } else unreadOpening.holding = false;
   }
+  function currentLengthHold(): ChatLengthHold | undefined {
+    if (!scrollElement || !agentActivitySlot) return undefined;
+    if (lengthHold?.tail !== agentActivitySlot) lengthHold = createChatLengthHold(scrollElement, agentActivitySlot);
+    return lengthHold;
+  }
+  function keepChatLength(): void {
+    const following = stickToLatest || answerStartFrame !== undefined;
+    currentLengthHold()?.keep(turnRuns && following && !readerMovesUp() && !followAtOnce());
+  }
+  function readerMovesUp(): boolean {
+    const intent = readerIntent;
+    return readerDragging || (intent?.up === true && performance.now() - intent.at < READER_INPUT_WINDOW_MS);
+  }
+  function contentHeight(element: HTMLDivElement): number {
+    return element.scrollHeight - (lengthHold?.heldRoom() ?? 0);
+  }
+  const loadedPage = createMemo(() => `${Boolean(props.discontinuous)}:${props.messages[0]?.id ?? ""}`);
+  createEffect(loadedPage, () => {
+    lengthHold?.notePageChange();
+  });
+  createEffect(
+    () => messageVirtualizer.getTotalSize(),
+    () => {
+      keepChatLength();
+    },
+  );
+  function readerClick() {
+    lengthHold?.noteReaderAction();
+  }
+  createEffect(
+    () => Boolean(props.activeTurnId) || (channel?.workers().length ?? 0) > 0,
+    (running) => {
+      if (running) {
+        turnRuns = true;
+        return;
+      }
+      const timer = window.setTimeout(() => {
+        turnRuns = false;
+        lengthHold?.release();
+      }, CHAT_ROOM_RELEASE_DELAY_MS);
+      return () => window.clearTimeout(timer);
+    },
+  );
   function readerAboveShrinkingContent(element: HTMLDivElement): boolean {
     const maxScrollTop = element.scrollHeight - element.clientHeight;
     const previousMaxScrollTop = lastMaxScrollTop;
@@ -3093,6 +3194,7 @@ export function createConversationViewScope(props: ConversationProps) {
     }
     const nearBottom = lastMaxScrollTop - lastScrollTop <= READER_BOTTOM_MARGIN;
     if (nearBottom && !readerLeftLatest) stickToLatest = true;
+    lengthHold?.noteScroll(stickToLatest);
     readingPlace.remember(element);
   };
   function noteReaderIntent(up: boolean) {
@@ -3312,6 +3414,7 @@ export function createConversationViewScope(props: ConversationProps) {
     closeBrowserTab,
     takeBrowserControl,
     releaseBrowserControl,
+    browserPressHold,
     changeBrowserElementNotes,
     takeBrowserElementNotes,
     startedBrowserElementPickers,
@@ -3339,6 +3442,7 @@ export function createConversationViewScope(props: ConversationProps) {
     retryCurrentTurn,
     dismissRetriedTurn,
     currentChatConversationKey,
+    currentVoiceRetry,
     dismissCurrentChatErrors,
     dismissAwaitingReplies,
     stopAwaitingReply,
@@ -3444,6 +3548,7 @@ export function createConversationViewScope(props: ConversationProps) {
     channel,
     pendingSendFor,
     pendingSendsHeldByFailed,
+    pendingSendWaits,
     retryPendingSend,
     editPendingSend,
     dismissPendingSend,
@@ -3527,6 +3632,8 @@ export function createConversationViewScope(props: ConversationProps) {
     keepUnsentPromptAnswer,
     keepTypedPromptAnswers,
     typedPromptAnswersOfOpenPrompt,
+    keepConfirmingAction,
+    confirmingActionOfOpenPrompt,
     keepUnsavedKey,
     handleRoutineSettingsRequest,
     setShowComposerActions,

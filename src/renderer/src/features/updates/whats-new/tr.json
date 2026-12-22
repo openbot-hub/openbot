@@ -1,10 +1,49 @@
 [
   {
-    "version": "0.94.1",
+    "version": "0.95.0",
     "date": "2026-12-22",
     "notices": [
-      "Yeni sunucu özelliklerini ve düzeltmelerini kullanmak için katıldığınız sunucuyu 0.94.1 sürümüne güncelleyin."
+      "Yeni sunucu özelliklerini ve düzeltmelerini kullanmak için katıldığınız sunucuyu 0.95.0 sürümüne güncelleyin.",
+      "Claude oturumunuzun süresi dolduysa ve Claude ajanlarınız kayıtlı API anahtarınızı kullandıysa, bu güncellemeden sonra durabilirler. Devam etmek için Sunucunun ayarları › Model sağlayıcıları › Claude bölümünü açın ve “Tekrar oturum aç” seçeneğini seçin."
     ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Tüm ajanların modelini ve çabasını tek bir sayfada ayarlayın. Sunucunun ayarları › Ajan varsayılanları › Model ve çaba bölümünü açın. “Geri al”, eski modelleri geri yükler.",
+          "OpenBot’u yeni bir bilgisayarda kısa bir sohbette kurun. AI planınızı veya ücretsiz bir modeli kullanın, görevlerinizi seçin ve onlara uygun üç ajan alın.",
+          "Bir ajanın bir sitedeki CAPTCHA’ları kendisinin çözmesine izin verin. OpenBot önce size sorar ve bunu ajanın ayarlarından kapatabilirsiniz.",
+          "Sunucunuzun diskinin ne kadar dolu olduğunu sayfa çubuğunda görün. Diske tıklayarak Sunucunun ayarları › Depolama alanı bölümünü açın.",
+          "Pazar yeri’nden Paper Cloud’u bağlayın. Tarayıcıyla oturum açarsınız ve Paper Desktop’a ihtiyacınız olmaz."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Yeni Claude ajanları Claude Sonnet 5.6 kullanır. Sahip olduğunuz ajanlar modellerini korur.",
+          "Claude Opus 5.6 ve Claude Sonnet 5.6, “Orta düzey” çabayla başlar. Çabası zaten ayarlanmış bir ajan bu ayarı korur.",
+          "OpenBot, kullanmadığınızda daha az CPU kullanır ve yaklaşık 70 MB daha az bellek kullanır."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Codex veya Claude sohbetinde çok büyük bir tur olduğunda OpenBot artık her açılıştan kısa süre sonra kapanmaz.",
+          "Uygulama kanaldaki bir mesajı okuyamasa bile kanal yeniden açılır. Önceden, böyle tek bir mesaj yeniden başlatmadan sonra tüm ajanları da durdurabiliyordu.",
+          "Claude oturumunuzun süresi dolduğunda ajanlar artık Anthropic API anahtarınızı uyarı vermeden kullanmaz.",
+          "Sohbetteki bir video veya ses dosyası, ajan çalışırken oynatılmaya devam eder.",
+          "Duraklatılmış bir rutin, kuyrukta bekleyen çalıştırmaları artık başlatmaz.",
+          "/compact ve beceri komutlarınız Claude Code sohbetlerinde yeniden çalışır.",
+          "Metne çevirme başarısız olduğunda dikte artık kaydı kaybetmez. Aynı kaydı kullanmak için “Tekrar deneyin” seçeneğine tıklayın.",
+          "Bir ajan onayınızı istediğinde Chrome eklentisi kartı gösterir. Kartı yan panelden onaylayabilir veya reddedebilirsiniz."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.94.1",
+    "date": "2026-12-22",
+    "notices": [],
     "groups": [
       {
         "type": "added",

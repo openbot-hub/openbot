@@ -42,7 +42,9 @@ import { AGENT_PLAN_CARD_CAPABILITY } from "./agent-plan-card-v1";
 import { AGENT_PLAN_STEPS_CAPABILITY } from "./agent-plan-steps-v1";
 import { AGENT_PUBLISH_CAPABILITY } from "./agent-publish-v1";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "./agent-queue-task-v1";
+import { AGENT_QUIET_START_CAPABILITY } from "./agent-quiet-start-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "./agent-session-settings-v1";
+import { AGENT_SETUP_GUIDE_CAPABILITY } from "./agent-setup-guide-v1";
 import { AGENT_SPEED_CAPABILITY } from "./agent-speed-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "./agent-task-limit-v1";
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "./agent-task-ui-blocks-v1";
@@ -285,6 +287,7 @@ import { QUIET_TURN_CAPABILITY } from "./quiet-turn-v1";
 import { TEAM_REASONING_EFFORTS_CAPABILITY } from "./reasoning-efforts-v1";
 import { TEAM_PERSISTENT_REASONING_CAPABILITY } from "./reasoning-efforts-v2";
 import { REMOTE_CHAT_CONTENT_CAPABILITY } from "./remote-chat-content-v1";
+import { TEAM_REPLY_STEPS_CAPABILITY } from "./reply-steps-v1";
 import { teamRoutePathname } from "./route-pathname";
 import { ROUTINE_CALENDAR_PAGES_CAPABILITY } from "./routine-calendar-pages-v1";
 import { ROUTINE_CALENDAR_CAPABILITY } from "./routine-calendar-v1";
@@ -332,6 +335,7 @@ import { SYNC_CAPABILITY } from "./sync-v1";
 import { T3_CODE_CAPABILITY } from "./t3-code-v1";
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "./thread-message-search-v1";
 import { TEAM_TURN_STARTED_AT_CAPABILITY } from "./turn-started-at-v1";
+import { TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY } from "./ui-block-admin-actions-v1";
 import { TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY } from "./ui-block-auto-answer-v1";
 import { TEAM_UI_BLOCK_HEALTH_CAPABILITY } from "./ui-block-health-v1";
 import { TEAM_UI_BLOCK_LOCATION_CAPABILITY } from "./ui-block-location-v1";
@@ -474,7 +478,9 @@ export {
   AGENT_PLAN_STEPS_CAPABILITY,
   AGENT_PUBLISH_CAPABILITY,
   AGENT_QUEUE_TASK_CAPABILITY,
+  AGENT_QUIET_START_CAPABILITY,
   AGENT_SESSION_SETTINGS_CAPABILITY,
+  AGENT_SETUP_GUIDE_CAPABILITY,
   AGENT_SPEED_CAPABILITY,
   AGENT_TASK_LIMIT_CAPABILITY,
   AGENT_TASK_UI_BLOCKS_CAPABILITY,
@@ -1197,6 +1203,10 @@ const TEAM_CAPABILITY_REGISTRY = [
   [WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY, V10],
   [CHANNEL_TASK_WAITS_V3_CAPABILITY, V10],
   [CHANNEL_APP_SUGGESTIONS_CAPABILITY, V10],
+  [AGENT_SETUP_GUIDE_CAPABILITY, V10],
+  [AGENT_QUIET_START_CAPABILITY, V10],
+  [TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY, V10],
+  [TEAM_REPLY_STEPS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

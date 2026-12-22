@@ -216,8 +216,11 @@ export function usageLimitCause(cause: CauseCode, message: string): CauseCode {
 
 export const GOOGLE_TIMED_QUOTA = /\b(?:individual|third-party) quota reached\b[\s\S]{0,200}?\bresets? in \d/iu;
 
+const CLAUDE_SPEND_CAP_AT_PLAN_LIMIT =
+  /\bhit your (?:[\w'’-]+ ){0,2}spend limit\b[^\n]{0,400}?· your (?:[\w-]+ ){0,3}limit resets\b/iu;
+
 export function isPlanLimitDiagnostic(message: string): boolean {
-  if (GOOGLE_TIMED_QUOTA.test(message)) return true;
+  if (GOOGLE_TIMED_QUOTA.test(message) || CLAUDE_SPEND_CAP_AT_PLAN_LIMIT.test(message)) return true;
   if (isBalanceDiagnostic(message) && !/\b(?:try again at|limit · resets)\b/iu.test(message)) return false;
   return (
     /\bhit your (?:(?:session|daily|weekly|usage|plan|opus|sonnet|fable|\d+-hour) )*limit\b/iu.test(message) ||
@@ -301,9 +304,11 @@ export function isImageTooLargeDiagnostic(message: string): boolean {
 }
 
 export function isImageUnreadableDiagnostic(message: string): boolean {
-  return /\bUnable to process input(?: image\b|: the file or media data is empty, corrupted, or malformed)/iu.test(
-    message,
-  );
+  return /\bUnable to process input image\b/iu.test(message);
+}
+
+export function isMediaUnreadableDiagnostic(message: string): boolean {
+  return /\bUnable to process input: the file or media data is empty, corrupted, or malformed\b/iu.test(message);
 }
 
 export const GEMINI_INVALID_ARGUMENT = /\bRequest contains an invalid argument\b/iu;

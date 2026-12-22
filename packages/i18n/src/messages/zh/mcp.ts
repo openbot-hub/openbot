@@ -107,6 +107,7 @@ export const messages = {
   "mcp.panel.signInWaitingOn": {
     other: "正在{host}上打开登录页面。{count} 分钟后 OpenBot 将停止等待。",
   },
+  "mcp.panel.addSignInApp": "添加登录应用",
   "mcp.panel.appTitle": "登录用应用",
   "mcp.panel.appDescription":
     "使用你在服务器提供方处注册的 OAuth 应用。当服务器无法自行注册 OpenBot 时，OpenBot 会使用它。留空则由 OpenBot 自行注册。",

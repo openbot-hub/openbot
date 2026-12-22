@@ -215,4 +215,6 @@ export const messages = {
   "status.agent.gmailSend.sendAlways": "Gönder, bir daha sorma",
   "status.agent.gmailSend.automaticTitle": "Bu e-posta gönderiliyor",
   "status.agent.questionLateSkipped": "Bu soruyu geçtim.",
+  "status.agent.channelAssignedTo": "{name} adlı ajana atandı.",
+  "status.agent.channelContinuedWith": "{name} mevcut işe devam ediyor.",
 } as const satisfies PartialTranslation<typeof source>;

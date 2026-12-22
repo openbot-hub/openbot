@@ -294,6 +294,8 @@ export const messages = {
     "Der Durchgang dieses Agenten bearbeitet deine Nachricht und auch eine Nachricht des Benutzers oder eines anderen Agenten. Nur der Benutzer kann ihn stoppen, mit Agenten stoppen im Chat dieses Agenten.",
   "error.backend.interruptStarting":
     "Dieser Agent startet noch einen Durchlauf. Versuche es erneut, sobald der Durchlauf beginnt.",
+  "error.backend.interruptStartingCancelled":
+    "Deine Anfragen in der Warteschlange wurden abgebrochen. Der Durchlauf startet noch. Versuche nach dem Start erneut, ihn zu stoppen.",
   "error.backend.interruptNoSession":
     "OpenBot kann diesen Agenten nicht unterbrechen, da seine Anbietersitzung nicht verfügbar ist.",
   "error.backend.memoryTextRequired": "Ein Erinnerungstext ist erforderlich.",
@@ -614,6 +616,8 @@ export const messages = {
   "error.backend.browserPreviewPageChanged":
     "Die Browserseite wurde während der Vorschau geändert. Versuche es erneut.",
   "error.backend.browserInputProtected": "Die Browsereingabe ist während der Authentifizierung geschützt.",
+  "error.backend.browserScreenshotViewportCut":
+    "Der Screenshot konnte den emulierten Viewport nicht vollständig zeigen, weil sich die Größe der Browseransicht während der Aufnahme geändert hat. Erstelle den Screenshot erneut.",
   "error.backend.mcpServerHttpCredentials":
     "Der Server hat mit {status} geantwortet. Prüfe den API-Schlüssel oder andere Zugangsdaten.",
   "error.backend.mcpServerHttpUrl":

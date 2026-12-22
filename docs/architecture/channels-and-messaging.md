@@ -399,6 +399,9 @@ per channel (`CHANNEL_PARALLEL_LIMIT`). A person who can chat with every member 
 channel in Channel settings > Agents at once (command `set-parallel-limit`, stored as
 `parallelLimit`). A higher limit starts queued work at once; a lower limit lets running work finish.
 A joined server has the setting with the optional `channel-parallel-limit-v1` capability.
+A follow-up from a person that continues a task sets the count of its root
+task to 0, as **Continue** does, so the agents get eight new assignments for the changed request (#27349).
+A handoff or a routine request does not change the count.
 
 An agent can also give work to a channel from another conversation, such as its direct chat with
 the user. `list_channels` lists the open channels with their lead and members.
@@ -695,8 +698,9 @@ the person asks for another member or for help, or when a part clearly needs ano
 - A change to `supersededAt` only does not reset the summary or the contexts. A text edit resets them
   (#3761).
 - The summary uses the lead's provider. `backgroundModel` (`src/backend/agent/background-model.ts`)
-  selects the provider's default model when its price is lower than the lead's model, as a memory
-  review does. When the lead's provider or model is not available, the summary uses the model of
+  selects the provider's light model (Haiku 5.5 for Claude), or its default model when no light model is
+  listed, when that price is lower than the price of the lead's model, as a memory review does. When the
+  lead's provider or model is not available, the summary uses the model of
   another visible member (#3957).
 - An isolated channel (`Channel.isolated`, off by default, in `channel_json`, so no migration) keeps
   what its members learn there (#4332). `OpenBotToolRouter` saves `openbot.remember` of a channel turn
@@ -987,9 +991,10 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   it, so each one is its own conversation. `MessagingThreads.event` takes that thread's conversation
   and turn events, so the public chat, the renderer and Team peers never see them. Approvals still
   reach the host.
-- **Workflows.** Before a channel mention that is not in a linked thread goes to the orchestrator,
-  `MessagingService` gives it to `Workflows.receiveSlack`. A matched Slack trigger takes the mention,
-  and no agent conversation starts. A Slack output replies, posts or reacts through
+- **Workflows.** `MessagingService` checks channel mentions with `Workflows.receiveSlack`.
+  In a linked thread, only a trigger with a matching, nonempty text filter can take an explicit
+  mention. If no workflow starts or queues a run, the linked agent gets the mention.
+  A Slack output replies, posts or reacts through
   `MessagingThreads.slackSend`. See [Workflow Slack triggers](events.md#workflow-slack-triggers).
 - **Deliveries.** An external message is a mailbox message from `user` with a `messaging` origin
   (link, author, platform message). No new sender kind, so the frozen Team protocol codecs are

@@ -254,4 +254,6 @@ export const messages = {
   "status.agent.gmailSend.sendAlways": "Versturen, niet meer vragen",
   "status.agent.gmailSend.automaticTitle": "Deze e-mail wordt verstuurd",
   "status.agent.questionLateSkipped": "Ik heb deze vraag overgeslagen.",
+  "status.agent.channelAssignedTo": "Toegewezen aan {name}.",
+  "status.agent.channelContinuedWith": "{name} gaat verder met het bestaande werk.",
 } as const satisfies PartialTranslation<typeof source>;

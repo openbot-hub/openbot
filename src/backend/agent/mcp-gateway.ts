@@ -13,7 +13,12 @@ import type {
   SignOutMcpServerInput,
   TestMcpServerInput,
 } from "@openbot/contracts/ipc";
-import { GITHUB_CONNECTOR_MCP_SERVER_ID, mcpConfigErrors, normalizeMcpConfig } from "@openbot/contracts/ipc";
+import {
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
+  hasMcpCredentialHeader,
+  mcpConfigErrors,
+  normalizeMcpConfig,
+} from "@openbot/contracts/ipc";
 import { mcpAccountFragment, mcpAccountUrl, withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
 import { matchingSourceKeys, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { type Logger, redactSecrets, redactTextKeepingUnscanned, toLogValue } from "@openbot/logging";
@@ -42,11 +47,11 @@ import {
 } from "../mcp-oauth-proxy";
 import {
   callMcpServerTool,
-  hasCredentialHeader,
   inspectMcpServer,
   type McpProbeOutcome,
   type McpSignInPlace,
   type McpToolArguments,
+  McpToolSessions,
 } from "../mcp-probe";
 import {
   type McpEndpoint,
@@ -94,6 +99,10 @@ export interface McpGatewayHooks {
   mcpApproval?(agentId: string, prompt: McpApprovalPrompt, signal: AbortSignal): Effect.Effect<McpFormAnswer | null>;
   refreshAllAgentRuntimes(timing: RuntimeRefreshTiming): Effect.Effect<void, McpGatewayFailed>;
   reloadMcpServers?(): Effect.Effect<void>;
+  refreshChatsWithOtherTools?(
+    config: McpServerConfig,
+    tested: Pick<McpProbeOutcome, "toolCount" | "tools">,
+  ): Effect.Effect<void, McpGatewayFailed>;
 }
 
 export interface GitHubConnectorSource {
@@ -132,6 +141,7 @@ export class McpGateway {
   readonly #logger: Logger;
   readonly #hooks: McpGatewayHooks;
   readonly #scope = Scope.makeUnsafe();
+  readonly #toolSessions = new McpToolSessions();
 
   constructor(options: McpGatewayOptions) {
     const { credentials } = options;
@@ -246,6 +256,7 @@ export class McpGateway {
   }
 
   readonly close = Effect.fnUntraced(function* (this: McpGateway) {
+    yield* this.#toolSessions.close();
     yield* Scope.close(this.#scope, Exit.void);
     yield* this.#proxy.close();
   });
@@ -452,12 +463,18 @@ export class McpGateway {
     oauth: Pick<McpOAuthAuthority, "accessToken" | "signIn"> | undefined,
     signInPlace: McpSignInPlace | null,
   ) {
-    const probe = inspectMcpServer(config, undefined, this.#toolRuntimes(), oauth, signInPlace).pipe(
-      toMcpGatewayFailed,
-    );
-    const outcome = yield* probe;
     const stored = this.#oauth;
-    if (outcome.needs !== "sign_in" || !oauth || !stored || config.transport !== "http") return outcome;
+    const probe = inspectMcpServer(
+      config,
+      undefined,
+      this.#toolRuntimes(),
+      oauth,
+      signInPlace,
+      stored?.recordScopeRefusal,
+    ).pipe(toMcpGatewayFailed);
+    const outcome = yield* probe;
+    if (outcome.needs !== "sign_in" || outcome.scopeRefused || !oauth || !stored || config.transport !== "http")
+      return outcome;
     const rejected = yield* stored.accessToken(config.url).pipe(toMcpGatewayFailed);
     if (rejected === null) return outcome;
     const renewed = yield* stored.refreshAccessToken(config.url, rejected).pipe(toMcpGatewayFailed);
@@ -465,7 +482,7 @@ export class McpGateway {
       return { ...outcome, needs: null, error: sourceText("error.backend.mcpSignInRenewalUnreached") };
     if (renewed === null) return outcome;
     const retried = yield* probe;
-    if (retried.needs !== "sign_in") return retried;
+    if (retried.needs !== "sign_in" || retried.scopeRefused) return retried;
     if (yield* stored.endRefusedSignIn(config.url, renewed).pipe(toMcpGatewayFailed))
       yield* this.#hooks.refreshAllAgentRuntimes("now");
     return retried;
@@ -484,7 +501,11 @@ export class McpGateway {
     const route = saved !== undefined && this.#proxied(saved) ? mcpOAuthProxyRoute(saved.id, saved.url) : null;
     const failedStart = (route !== null && this.#proxy.failedStart(route)) || this.#providerFailedStarts.has(config.id);
     if (this.#hooks.reloadMcpServers) yield* this.#hooks.reloadMcpServers();
-    if (this.#testedTools.get(key) === tools && !failedStart) return;
+    if (this.#testedTools.get(key) === tools && !failedStart) {
+      if (saved && this.#hooks.refreshChatsWithOtherTools)
+        yield* this.#hooks.refreshChatsWithOtherTools(saved, outcome);
+      return;
+    }
     this.#reconnect(config.id);
     yield* this.#hooks.refreshAllAgentRuntimes("after-background-work");
     if (failedStart) {
@@ -514,6 +535,7 @@ export class McpGateway {
     name: string,
     args: McpToolArguments,
     agentId?: string,
+    owner?: string,
   ) {
     const meter = this.#googleMeter(config);
     const overLimit = meter ? yield* meter.take([name]) : null;
@@ -544,6 +566,7 @@ export class McpGateway {
                 ),
             }
           : undefined,
+      owner === undefined ? undefined : { sessions: this.#toolSessions, owner },
     ).pipe(
       Effect.tapError(() => (meter ? meter.give([name]) : Effect.void)),
       toMcpGatewayFailed,
@@ -563,6 +586,10 @@ export class McpGateway {
           : sourceText("error.backend.mcpOAuthScopeNeeded"),
     };
   });
+
+  releaseToolSessions(owner: string): Effect.Effect<void> {
+    return this.#toolSessions.release(owner);
+  }
 
   readonly signIn = Effect.fnUntraced(function* (
     this: McpGateway,
@@ -598,6 +625,10 @@ export class McpGateway {
   signInFailure(url: string): string | null {
     const resource = mcpOAuthAccountKey(url);
     return (resource !== null && this.#signInFailures.get(resource)) || null;
+  }
+
+  additionalScopes(config: McpServerConfig): string[] | undefined {
+    return this.#proxied(config) ? this.#oauth?.additionalScopes(config.url) : undefined;
   }
 
   cancelSignIn(url: string): void {
@@ -724,7 +755,7 @@ export class McpGateway {
 
   signInOffer(config: McpServerConfig): Effect.Effect<McpSignInOffer> {
     const oauth = this.#oauth;
-    if (!oauth || config.transport !== "http" || hasCredentialHeader(config)) return Effect.succeed("none");
+    if (!oauth || config.transport !== "http" || hasMcpCredentialHeader(config)) return Effect.succeed("none");
     return oauth.signInOffer(config.url);
   }
 

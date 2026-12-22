@@ -161,6 +161,7 @@ export interface DeliveryPromptSources {
   taskReport?: TaskReportState | null;
   taskReportWaiting?: readonly string[];
   skippableTaskReport?: boolean;
+  shownTaskReport?: boolean;
   openThreads?: readonly OpenThreadNote[];
   shownReports?: readonly ShownReport[];
   pastedTexts?: PastedTexts;
@@ -308,6 +309,9 @@ const TEAMMATE_HEADER = "Message from OpenBot teammate";
 const NO_ANSWER_LINE = "The sender does not want an answer. This message passes information to you.";
 const CHANNEL_RETURN_QUIET_LINE = `When the user already has this channel result and nothing in it is new for them or needs their action, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`;
 const TASK_REPORT_QUIET_LINE = `When the reports of this turn have nothing new for the user, such as a task that only still waits, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer. A finished part, a problem, or a result that you did not give the user yet is new: tell the user.`;
+const SHOWN_TASK_REPORT_LINE =
+  "OpenBot already showed this answer to the user in your main chat, so do not repeat or summarize it. If work of yours is not finished, also work that did not wait for this answer, continue it now.";
+const SHOWN_TASK_REPORT_QUIET_LINE = `If no work is left, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`;
 const COLLABORATOR_SEPARATOR = "--- collaborator message ---";
 const ROUTINE_TASK_START = "--- routine task ---";
 const ROUTINE_TASK_END = "--- end of routine task ---";
@@ -575,6 +579,7 @@ function taskReportFraming(
   report: TaskReportState | null,
   waiting: readonly string[],
   skippable: boolean,
+  shown: boolean,
 ): string[] {
   const name = report ? `"${report.title}" (taskId ${taskId})` : `taskId ${taskId}`;
   const status =
@@ -603,8 +608,13 @@ function taskReportFraming(
       : []),
     ...running,
     ...queued,
-    "While other tasks still run or wait, tell the user in one line what is done, and give all results together after the last report. To continue a task, call openbot.message_task with {taskId, text}. To stop one, call openbot.close_task with {taskId}.",
-    ...(skippable ? [TASK_REPORT_QUIET_LINE] : []),
+    ...(shown
+      ? [SHOWN_TASK_REPORT_LINE]
+      : [
+          "While other tasks still run or wait, tell the user in one line what is done, and give all results together after the last report.",
+        ]),
+    "To continue a task, call openbot.message_task with {taskId, text}. To stop one, call openbot.close_task with {taskId}.",
+    ...(skippable ? [shown ? SHOWN_TASK_REPORT_QUIET_LINE : TASK_REPORT_QUIET_LINE] : []),
     ...(waiting.length === 0
       ? []
       : [
@@ -671,6 +681,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
         sources.taskReport ?? null,
         (sources.taskReportWaiting ?? []).map((agentId) => agentNames.get(agentId) ?? agentId),
         sources.skippableTaskReport === true,
+        sources.shownTaskReport === true,
       ),
       COLLABORATOR_SEPARATOR,
       displayText,
@@ -1093,16 +1104,20 @@ export function nextStepContinuationPrompt(position: ContinuationPosition, brief
 const SHOWN_ANSWER_LINE =
   "The user already sees your last answer. Do not write it again, also not in different words. At the end, write only what this work found or changed. The user does not see this note or the check: do not mention them, and do not say that a check or a verification is right or wrong. If this work confirms your last answer, or the request is already done, tell the user in one short line that you checked again and your last answer stays correct, and end your turn.";
 
+const NO_ANSWER_SHOWN_LINE =
+  "Your last turn gave the user no answer, so the user has not seen what it did. At the end, give the user the result of the request. Do not write an earlier answer again. The user does not see this note or the check: do not mention them, and do not say that a check or a verification is right or wrong.";
+
 export function finishCheckContinuationPrompt(
   gap: string,
   position: ContinuationPosition,
   briefedThread: boolean,
+  answerShown: boolean,
 ): string {
   return [
     "OpenBot note, not a message from the user. A check of your last turn found that the request is not finished yet:",
     gap,
     "Do this work now, and continue until the request is done. Do not repeat finished work. Do not ask whether to continue. Before you say that the request is done, check the result. This note does not approve a risky action.",
-    briefedThread ? BRIEFED_THREAD_ANSWER_LINE : SHOWN_ANSWER_LINE,
+    briefedThread ? BRIEFED_THREAD_ANSWER_LINE : answerShown ? SHOWN_ANSWER_LINE : NO_ANSWER_SHOWN_LINE,
     CONTINUATION_STOP_RULE,
     USER_LANGUAGE_LINE,
     ...continuationCountLines(position),
@@ -1155,10 +1170,10 @@ export function combinedPromptInput(
 export function requestPreview(
   text: string,
   attachments: Array<{ id: string; name: string }>,
-  agents: AgentSummary[],
+  agentNames: ReadonlyMap<string, string>,
 ): string {
   return (
-    displayMessageReferences(text, attachments, agentNamesById(agents), { fileHeadings: false }) ||
+    displayMessageReferences(text, attachments, agentNames, { fileHeadings: false }) ||
     attachments.map((item) => item.name).join(", ")
   );
 }

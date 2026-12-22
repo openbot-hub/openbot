@@ -16,8 +16,9 @@ import {
   ProviderSessionBusyError,
   ProviderStoppedError,
   RequestTimeoutError,
+  type ThreadMcpTools,
 } from "./agent-client";
-import { cliSpawnTarget } from "./cli";
+import { cliSpawnTarget, codexReportsThreadMcpTools } from "./cli";
 import { CodexCommandWaits } from "./codex-command-waits";
 import { sessionWaitTargets } from "./codex-session-waits";
 import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
@@ -77,12 +78,25 @@ const decodeBackgroundTerminalPage = Schema.decodeUnknownSync(
     nextCursor: Schema.optional(Schema.NullOr(Schema.String)),
   }),
 );
+const decodeThreadMcpServers = Schema.decodeUnknownSync(
+  Schema.Struct({
+    data: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        runtimeStatus: Schema.optional(Schema.NullOr(Schema.String)),
+        tools: Schema.Record(Schema.String, Schema.Struct({ name: Schema.String })),
+        toolsError: Schema.optional(Schema.NullOr(Schema.String)),
+      }),
+    ),
+  }),
+);
 const decodeTerminateResponse = Schema.decodeUnknownSync(Schema.Struct({ terminated: Schema.Boolean }));
 const SUBAGENT_OWNER_TOOLS: ReadonlySet<unknown> = new Set(["spawnAgent", "resumeAgent", "sendInput"]);
 const CODEX_STOP_GRACE_MS = 10_000;
 const CODEX_STEER_GRACE_MS = 1_000;
 const CODEX_THREAD_CLOSE_WAIT_MS = 10_000;
 const CODEX_MCP_RELOAD_TIMEOUT_MS = 5_000;
+const CODEX_MCP_STATUS_TIMEOUT_MS = 5_000;
 const CODEX_MCP_RETRY_MS = { first: 60_000, max: 30 * 60_000 } as const;
 const ABANDONED_PROCESS_BACKGROUND_HOLD_MS = 10 * 60_000;
 const CODEX_TURN_STALL_MS = 15 * 60_000;
@@ -434,6 +448,34 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       ),
     );
   });
+
+  readonly threadMcpTools = Effect.fn("CodexAppServer.threadMcpTools")(function* (
+    this: CodexAppServerClient,
+    threadId: string,
+    serverKey: string,
+  ): Effect.fn.Return<ThreadMcpTools> {
+    if (!this.running) return "pending";
+    if (this.cliVersion !== undefined && !codexReportsThreadMcpTools(this.cliVersion)) return "unreadable";
+    const listed = yield* Effect.result(
+      this.#send(
+        "mcpServerStatus/list",
+        { threadId, serverName: serverKey, detail: "toolsAndAuthOnly" },
+        decodeThreadMcpServers,
+        CODEX_MCP_STATUS_TIMEOUT_MS,
+      ),
+    );
+    if (Result.isFailure(listed)) {
+      const { cause } = listed.failure;
+      logger.warn("Codex did not give the MCP tools of a chat.", {
+        message: cause instanceof Error ? cause.message : String(cause),
+      });
+      return "pending";
+    }
+    const server = listed.success.data.find((row) => row.name === serverKey);
+    if (!server) return [];
+    if (server.toolsError || (server.runtimeStatus && server.runtimeStatus !== "connected")) return "pending";
+    return Object.values(server.tools).map((tool) => tool.name);
+  }).bind(this);
 
   #observeMcpStartupStatus(method: string, params: unknown): void {
     if (method !== "mcpServer/startupStatus/updated" || !isRecord(params)) return;

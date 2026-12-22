@@ -266,6 +266,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "Bu ajanın turu mesajınız ve ayrıca kullanıcıdan ya da başka bir ajandan gelen bir mesaj üzerinde çalışıyor. Onu yalnızca kullanıcı, o ajanın sohbetindeki Ajanı durdur ile durdurabilir.",
   "error.backend.interruptStarting": "Bu ajan bir tura başlamak üzere. Tur başladıktan sonra yeniden deneyin.",
+  "error.backend.interruptStartingCancelled":
+    "Sıradaki istekleriniz iptal edildi. Tur hâlâ başlatılıyor. Durdurmak için tur başladıktan sonra tekrar deneyin.",
   "error.backend.interruptNoSession": "OpenBot, sağlayıcı oturumu kullanılamadığı için bu ajanı kesemiyor.",
   "error.backend.memoryTextRequired": "Anı metni gerekli.",
   "error.backend.memoryTextTooLong": "Anı metni çok uzun.",
@@ -564,6 +566,8 @@ export const messages = {
   "error.backend.browserViewProtected": "Kimlik doğrulama sürerken tarayıcı görünümü korumada.",
   "error.backend.browserPreviewPageChanged": "Tarayıcı sayfası önizleme sırasında değişti. Tekrar deneyin.",
   "error.backend.browserInputProtected": "Kimlik doğrulama sürerken tarayıcı girdisi korumada.",
+  "error.backend.browserScreenshotViewportCut":
+    "Yakalama sırasında tarayıcı görünümünün boyutu değiştiği için ekran görüntüsü öykünülen görünüm alanının tamamını gösteremedi. Ekran görüntüsünü yeniden al.",
   "error.backend.mcpServerHttpCredentials":
     "Sunucu {status} yanıtı verdi. API anahtarını veya diğer kimlik bilgilerini kontrol edin.",
   "error.backend.mcpServerHttpUrl":

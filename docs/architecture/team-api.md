@@ -14,6 +14,10 @@ Native JavaScript runtime (`native-team-transport.ts`): the shared Team client
 events, sync, file transfers, browser views and Remote Desktop streams. A server makes no peer
 connection while it is not active, so the active server connects first. The wire protocol is the
 same as on the web view path, so hosts need no change.
+`react-native-webrtc` stores the bytes that the native channel just sent as `bufferedAmount`, not the
+bytes that wait. `countQueuedBytes` (`apps/mobile/src/features/workspace/model/channel-send-queue.ts`)
+counts the waiting bytes instead, so an upload pauses at 4 MB. Without it, WebRTC closes the channel
+when more than 16 MB waits. Check it when you update `react-native-webrtc`.
 The web view path stays as the fallback: an Expo DOM component owns the browser `RTCPeerConnection`
 inside a hidden WebView and passes only serializable, validated commands and events to the native
 React UI. The app uses it in Expo Go (no native WebRTC module), when the account service turns on the
@@ -971,6 +975,17 @@ the list again; the desktop main process adds the list to the snapshot that it f
 `src/main/team-api/route-agent-usage-limit.ts` owns them. Without the capability a client does not show
 the usage-limit card for that host. Only an owner or admin sees "Next time, switch without asking" on
 the card, because the backup models use `agent-backup-models-v1`.
+
+The optional `agent-setup-guide-v1` capability adds the read-only field `setupGuide: true`
+to the OpenBot agent from desktop setup. Protocol 10 clients get it on the agent list,
+individual agent and avatar responses, and roster changes. The host rejects a request
+to delete this agent even when the client lacks the capability. An administrator gets
+HTTP 409. The usual permission checks still apply to all other roles.
+
+The optional `agent-quiet-start-v1` capability (protocol 10) adds `quietStart: true` to
+`POST /v1/agents`. The host then creates the agent without its first turn. Another value gets HTTP 400.
+`initialMessage` stays required. A client sends the field only when the host has the capability;
+without it, the new agent says hello as before. `scripts/agent-create-retry-e2e.ts` checks the route.
 
 The optional `agent-pending-runtime-v1` capability (protocol 9 only) adds
 `POST /v1/agent-pending-runtime/update` (`agentId`, and one or more of `provider`, `model`,

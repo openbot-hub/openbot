@@ -307,6 +307,7 @@ export interface AgentMessage {
 
 export interface AgentProfile {
   id: string;
+  setupGuide?: true;
   name: string;
   title: string;
   description: string;
