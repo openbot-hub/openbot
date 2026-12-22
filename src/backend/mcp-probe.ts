@@ -72,6 +72,7 @@ interface McpProbeResult {
 type McpProbeNeed = "sign_in" | "key";
 
 const MCP_PROBE_TOOL_NAMES = 50;
+export const MCP_PROBE_TOOL_NAME_LENGTH = 128;
 
 export interface McpProbeOutcome extends McpProbeResult {
   tools: string[];
@@ -770,10 +771,14 @@ const countToolsEffect = Effect.fnUntraced(function* (client: ProbeClient, check
       client.listTools(cursor === undefined ? undefined : { cursor }, { signal }),
     );
     for (const tool of page.tools) {
-      if (names.length < MCP_PROBE_TOOL_NAMES) names.push(tool.name.slice(0, 128));
+      if (names.length < MCP_PROBE_TOOL_NAMES) names.push(tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH));
       const reason = checkTool?.(tool.name, tool.inputSchema);
       if (reason)
-        return { count, names, unsupported: { reason, detail: tool.name.slice(0, 128) } } satisfies ListedTools;
+        return {
+          count,
+          names,
+          unsupported: { reason, detail: tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH) },
+        } satisfies ListedTools;
     }
     count += page.tools.length;
     if (count >= INPUT_LIMITS.mcpToolCount)

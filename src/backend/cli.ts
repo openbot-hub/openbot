@@ -801,6 +801,10 @@ export function codexTakesDynamicSubagentTools(version: string): boolean {
   return isMinimumVersion(version, [0, 162, 0]);
 }
 
+export function codexReportsThreadMcpTools(version: string): boolean {
+  return isMinimumVersion(version, [0, 159, 0]);
+}
+
 export function codexTakesMcpToolListChanged(version: string): boolean {
   return isMinimumVersion(version, [0, 164, 0]);
 }
