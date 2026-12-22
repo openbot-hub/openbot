@@ -3,12 +3,11 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defaultProviderModel } from "@openbot/contracts/ipc";
 import { translateFor } from "@openbot/i18n";
-import { ChannelClient, connectChannelE2e, waitFor, writeReport } from "./channel-e2e-support";
+import { ChannelClient, connectChannelE2e, SHORT_PROMPT, waitFor, writeReport } from "./channel-e2e-support";
 
 const NAME = "channel-routine-status-e2e";
 const ROUTINE = "One-time status check";
 const CHANNEL = "Routine status check";
-const PROMPT = "Reply with the single word ready. Do not use tools.";
 const MIN_LEAD_MS = 10_000;
 const MODEL = defaultProviderModel("codex");
 const OUT = resolve(import.meta.dirname, "../.openbot-build", NAME);
@@ -37,7 +36,7 @@ const turnStart = (message) => {
   const text = (params.input || []).map((item) => item.text || "").join("\\n");
   write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
   write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
-  if (text.includes(${JSON.stringify(PROMPT)}) && existsSync(${JSON.stringify(FAIL_FILE)})) {
+  if (text.includes(${JSON.stringify(SHORT_PROMPT)}) && existsSync(${JSON.stringify(FAIL_FILE)})) {
     const error = { message: "The upstream service refused the call." };
     write({ method: "error", params: { threadId, turnId, willRetry: false, error } });
     return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error } } });
@@ -125,7 +124,7 @@ try {
   const routine = await page.evaluate((input) => window.openbot.agent.createChannelRoutine(input), {
     channelId: channel.id,
     name: ROUTINE,
-    instruction: PROMPT,
+    instruction: SHORT_PROMPT,
     active: true,
     timezone: "UTC",
     schedule: nextMinute(),
