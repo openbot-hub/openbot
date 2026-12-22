@@ -214,9 +214,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 const arg = (flag) => args[args.indexOf(flag) + 1];
 const settings = JSON.parse(readFileSync(arg("--settings"), "utf8"));
-assert.equal(arg("--model"), "claude-opus-5-5");
+assert.equal(arg("--model"), "claude-opus-5-6");
 assert.equal(arg("--tools"), "Read,Grep,Glob,Bash");
 assert.equal(arg("--permission-mode"), "dontAsk");
+assert.equal(arg("--permission-prompts"), "none");
 assert.equal(arg("--setting-sources"), "");
 assert.equal(arg("--output-format"), "stream-json");
 for (const flag of ["--print", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]) {
@@ -233,6 +234,10 @@ assert.equal(settings.sandbox.allowUnsandboxedCommands, false);
 assert.deepEqual(settings.sandbox.filesystem.denyRead, ["~/"]);
 assert.equal("Read(/" + settings.sandbox.filesystem.allowRead[0] + "/**)", settings.permissions.allow[0]);
 assert.equal(process.env.GIT_CONFIG_GLOBAL, "/dev/null");
+assert.equal(process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, "1");
+assert.equal(process.env.ANTHROPIC_AUTH_TOKEN, "test-gateway-token");
+assert.equal(process.env.ANTHROPIC_BASE_URL, "http://127.0.0.1:9");
+assert.equal(process.env.NORBIAI_UNRELATED_SETTING, undefined);
 
 const stateFile = ${JSON.stringify(stateFile)};
 const state = JSON.parse(readFileSync(stateFile, "utf8"));
@@ -409,7 +414,7 @@ function runRunner(repoDir: string, binDir: string, stepPath: string, envOverrid
       GITHUB_RUN_ID: "555",
       GH_TOKEN: "test-token",
       PR_NUMBER: "42",
-      MODEL: "claude-opus-5-5",
+      MODEL: "claude-opus-5-6",
       TRIGGER_COMMENT_ID: "",
       FULL_REVIEW: "false",
       REVIEW_TIMEOUT_MS: "10000",
@@ -498,6 +503,19 @@ function main(): void {
   const results: ScenarioResult[] = [];
 
   try {
+    const claudeConfigDir = join(sandbox, "claude-config");
+    mkdirSync(claudeConfigDir);
+    writeFileSync(
+      join(claudeConfigDir, "settings.json"),
+      JSON.stringify({
+        env: {
+          ANTHROPIC_BASE_URL: "http://127.0.0.1:9",
+          ANTHROPIC_AUTH_TOKEN: "test-gateway-token",
+          NORBIAI_UNRELATED_SETTING: "1",
+        },
+      }),
+    );
+    process.env.CLAUDE_CONFIG_DIR = claudeConfigDir;
     const { repoDir, baseSha, advancedBaseSha, commit1Sha, commit2Sha } = setupRepo(sandbox);
     const run = reviewFixture(sandbox, repoDir, baseSha);
     writeClaudeStub(join(sandbox, "bin"), join(sandbox, "state.json"));

@@ -157,6 +157,7 @@ export function AgentEventBridge() {
     submittedPromptRequests,
     setSubmittedPromptRequests,
     setApprovals,
+    setApprovalsComplete,
     forgetApproval,
     completedTurnByAgent,
     queueSnapshotRequests,
@@ -679,6 +680,7 @@ export function AgentEventBridge() {
     );
     setPendingPrompts((current) => reconcileAttentionPrompts(current, snapshot, submittedPromptRequests()));
     if (!snapshot.attentionComplete) readListedPrompts();
+    setApprovalsComplete(snapshot.attentionComplete);
     setApprovals((current) => {
       const next = reconcileAttentionApprovals(current, snapshot);
       return next.some(approvalIsCut) ? next : keepEqualList(current, next);
