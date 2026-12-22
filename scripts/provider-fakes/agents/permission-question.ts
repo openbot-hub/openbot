@@ -18,11 +18,23 @@ let sessions = 0;
 let checks = 0;
 
 function promptText(request: AcpRequest): string {
-  return (request.params.prompt ?? [])
-    .map((block) => block.text ?? "")
-    .join("")
-    .replace(/^[\s\S]*<\/openbot-developer-instructions>/u, "")
-    .trim();
+  return (
+    (request.params.prompt ?? [])
+      .map((block) => block.text ?? "")
+      .join("")
+      .replace(/^[\s\S]*<\/openbot-developer-instructions>/u, "")
+      .trim()
+      .split("\n")
+      .at(-1)
+      ?.trim() ?? ""
+  );
+}
+
+function resultText(outcome: string): string {
+  if (outcome === "option_0") return "Plan approved — exited plan mode, now in auto-accept mode.";
+  if (outcome === "allow_once") return "Permission granted.";
+  if (outcome === "reject_once") return "Permission refused.";
+  return "Plan not approved — staying in plan mode.";
 }
 
 async function waitForFlag(name: string): Promise<void> {
@@ -97,7 +109,7 @@ serveFakeAcpAgent({
     }
     const outcome = outcomeOf(await answer);
     logEntry({ event: "outcome", text: mode, outcome });
-    peer.say(sessionId, `${mode}: ${outcome}`);
+    peer.say(sessionId, resultText(outcome));
     peer.reply(request, { stopReason: "end_turn" });
   },
 });
