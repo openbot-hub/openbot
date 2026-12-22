@@ -4701,6 +4701,7 @@ export class ProviderRuntime implements ProviderPort {
 
   #startStoppedMessage(provider: AgentProvider, reason?: string | null): string {
     if (this.#startWaitsForUser.has(provider) && userMustFixStart(reason)) return reason;
+    if (reason === sourceText("error.provider.opencodeLocalServiceBlocked")) return reason;
     return sourceText("error.provider.startPaused", { provider: providerLabel(provider) });
   }
 
