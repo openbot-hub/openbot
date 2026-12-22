@@ -407,6 +407,22 @@ try {
       ],
       `${name}: the backup continues the started work.`,
     );
+    const moved = store.list().find((candidate) => candidate.name === name);
+    assert.ok(moved, `${name}: the agent exists`);
+    const backupName =
+      agents.listModels().find((option) => option.provider === "antigravity" && option.id === BACKUP)?.name ?? BACKUP;
+    const notes = (await runCauseEffect(agents.readConversation(moved.id))).messages
+      .filter((message) => message.itemType === MODEL_SWITCH_ITEM_TYPES["usage-limit"])
+      .map((message) => message.text);
+    assert.deepEqual(
+      notes,
+      [
+        sourceText(automatic ? "status.agent.modelSwitchedForLimit" : "status.agent.modelSwitchedForLimitStartedWork", {
+          model: backupName,
+        }),
+      ],
+      `${name}: the note says why the agent switched.`,
+    );
     after.passed = true;
   }
 

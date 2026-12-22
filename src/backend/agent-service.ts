@@ -5516,7 +5516,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ? {
           input: { ...move(next, backupEffort(agent, next)), leaveUsageLimit: true },
           move: failed ? "provider-error" : null,
-          continuesStartedWork: !failed && agent.backupModels?.automatic === false,
+          continuesStartedWork: agent.backupModels?.automatic === false,
         }
       : null;
   }
