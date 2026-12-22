@@ -599,7 +599,10 @@ import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@openbot/contr
 import { MESSAGE_PINS_CAPABILITY, MESSAGE_PINS_ROUTES } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/mistral-code-sign-in-v1";
 import { MODEL_STEERING_CAPABILITY, MODEL_STEERING_ROUTES } from "@openbot/contracts/team-protocol/model-steering-v1";
-import { MODEL_SWITCH_ERROR_CAPABILITY } from "@openbot/contracts/team-protocol/model-switch-error-v1";
+import {
+  MODEL_SWITCH_ERROR_CAPABILITY,
+  modelSwitchErrorEvent,
+} from "@openbot/contracts/team-protocol/model-switch-error-v1";
 import {
   MODEL_VISIBILITY_KEPT_CAPABILITY,
   MODEL_VISIBILITY_KEPT_ROUTES,
@@ -24211,16 +24214,21 @@ try {
       model: "Claude Opus 4.6 (Thinking)",
       reason: "Gemini cannot use this model now. Choose another model, then try again.",
     };
+    const timedSwitchError = { ...switchError, returnsInMinutes: 10 };
     const isSwitchError = (event: DynamicRecord) => event.type === "model-switch-error";
+    const isTimedSwitchError = (event: DynamicRecord) => isSwitchError(event) && event.returnsInMinutes !== undefined;
     const emitSwitchError = () => {
-      for (const listener of agentEventListeners) listener(switchError);
+      for (const listener of agentEventListeners) {
+        listener(switchError);
+        listener(timedSwitchError);
+      }
     };
     const withCapability = await openEventSocket([MODEL_SWITCH_ERROR_CAPABILITY]);
     const withoutCapability = await openEventSocket(null);
     let switchArrived = false;
     for (let attempt = 0; attempt < 20 && !switchArrived; attempt += 1) {
       emitSwitchError();
-      switchArrived = await withCapability.arrived(isSwitchError, 250);
+      switchArrived = await withCapability.arrived(isTimedSwitchError, 250);
     }
     emitSwitchError();
     for (const listener of agentEventListeners)
@@ -24234,13 +24242,22 @@ try {
     check(
       "a backup model switch with a provider error reaches a client with model-switch-error-v1 with the model and the error, and no client without it",
       switchArrived &&
-        withCapability.events.filter(isSwitchError).every((event) => isDeepStrictEqual(event, switchError)) &&
+        withCapability.events
+          .filter(isSwitchError)
+          .every((event) => isDeepStrictEqual(event, isTimedSwitchError(event) ? timedSwitchError : switchError)) &&
+        withCapability.events.some((event) => isDeepStrictEqual(event, switchError)) &&
         barrier &&
         !withoutCapability.events.some(isSwitchError),
       {
         with: withCapability.events.filter(isSwitchError),
         without: withoutCapability.events.map((event) => event.type),
       },
+    );
+    check(
+      "a client reads a backup model switch with a return time, and the switch of a host that sends no return time",
+      isDeepStrictEqual(modelSwitchErrorEvent(timedSwitchError), timedSwitchError) &&
+        isDeepStrictEqual(modelSwitchErrorEvent(switchError), switchError),
+      { timed: modelSwitchErrorEvent(timedSwitchError), untimed: modelSwitchErrorEvent(switchError) },
     );
   }
 

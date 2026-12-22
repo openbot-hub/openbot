@@ -1832,6 +1832,8 @@ export const messages = {
   "mobile.server.import.importAgents": "{agents} 가져오기",
   "mobile.server.import.importBoth": "{agents}와 {channels} 가져오기",
   "mobile.server.import.importing": "가져오는 중…",
+  "mobile.server.import.waitForResult":
+    "파일, 스킬, 메모리, 채널 가져오기가 끝나기 전에 에이전트가 표시될 수 있습니다. 가져오기를 다시 시작하지 말고 결과가 나올 때까지 기다리세요.",
   "mobile.server.import.applyFailed": "가져오기를 끝내지 못했어요.",
   "mobile.server.import.duplicatesTitle": "중복된 에이전트를 가져올까요?",
   "mobile.server.import.duplicatesBody":

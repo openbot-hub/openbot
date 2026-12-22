@@ -87,6 +87,7 @@ import { SidebarPinStore } from "../src/main/sidebar-pin-store";
 import type { TeamApiAgentAccess, TeamApiBrowser, TeamApiOptions } from "../src/main/team-api/dependencies";
 import { TeamApiServer } from "../src/main/team-api-server";
 import { TeamStore } from "../src/main/team-store";
+import { syncConvergenceCase } from "./sync-convergence-case";
 import { syncHubCases } from "./sync-hub-cases";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/sync");
@@ -641,6 +642,9 @@ const syncMessagesAfter = (socket: SyncSocket, from: number) =>
 
 try {
   for (const hubCase of syncHubCases) await step(hubCase.name, () => hubCase.run());
+  await step("hub convergence: after random changes, drops and slow clients, each client has the host data", () =>
+    syncConvergenceCase(1_000),
+  );
   await runCauseEffect(sidebar.initialize());
   await runCauseEffect(agentStore.initialize());
   await runCauseEffect(mailbox.initialize());

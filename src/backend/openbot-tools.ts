@@ -643,7 +643,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "start_new_chat",
     description:
-      "Start a new chat for yourself, or with agentId from list_agents for another agent that allows it, such as before a new task. For yourself: when this chat is long and its earlier messages no longer matter, or when a routine asks for it. First keep what you need with remember or notes in a workspace file. The user still sees the earlier messages; you find them with history_search. It starts when this turn ends and your queue is empty or holds only routine runs; a queued message that runs first ends the request. Only from your own chat, when the user allows it in your settings.",
+      "Start a new chat for yourself, or with agentId from list_agents for another agent that allows it, such as before a new task. For yourself: when this chat is long and its earlier messages no longer matter, or when a routine asks for it. First keep what you need with remember or notes in a workspace file. The user still sees the earlier messages; you find them with history_search. It starts when this turn ends and your queue is empty or holds only routine runs; a queued message that runs first ends the request. Only from your own chat or routine, if your settings allow it.",
     shape: startNewChatToolSchema.shape,
   },
   {

@@ -141,6 +141,10 @@ function isCodexUnstoredItem(provider: AgentProvider, message: string): boolean 
   return provider === "codex" && /\bItems are not persisted when `?store`? is set to false\b/i.test(message);
 }
 
+function isCodexUnmatchedToolOutput(provider: AgentProvider, message: string): boolean {
+  return provider === "codex" && /\bNo tool call found for (?:custom tool|function) call output\b/i.test(message);
+}
+
 function isCodexBareBadRequest(provider: AgentProvider, message: string): boolean {
   return (
     provider === "codex" &&
@@ -298,6 +302,7 @@ export function refusedSessionFailure(
   if (isDuplicateToolResult(message))
     return sourceText("error.provider.duplicateToolResult", { provider: providerLabel(provider) });
   if (isCodexUnstoredItem(provider, message)) return sourceText("error.provider.codexHistoryItemMissing");
+  if (isCodexUnmatchedToolOutput(provider, message)) return sourceText("error.provider.codexHistoryStepIncomplete");
   if (isCodexBareBadRequest(provider, message))
     return sourceText("error.provider.codexRequestRefused", { provider: providerLabel(provider) });
   if (isCodexRefusedAudio(provider, message)) return sourceText("error.provider.codexAudioRefused");

@@ -2213,6 +2213,8 @@ export const messages = {
   "mobile.server.import.importAgents": "ייבוא {agents}",
   "mobile.server.import.importBoth": "ייבוא {agents} ו-{channels}",
   "mobile.server.import.importing": "מייבא…",
+  "mobile.server.import.waitForResult":
+    "הסוכנים עשויים להופיע לפני ש־OpenBot יסיים לייבא את הקבצים, המיומנויות, הזיכרונות והערוצים. יש להמתין לתוצאה ולא להתחיל את הייבוא שוב.",
   "mobile.server.import.applyFailed": "הייבוא לא הסתיים.",
   "mobile.server.import.duplicatesTitle": "לייבא סוכנים כפולים?",
   "mobile.server.import.duplicatesBody":
