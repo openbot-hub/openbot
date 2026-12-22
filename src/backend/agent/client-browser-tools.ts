@@ -94,7 +94,8 @@ function notSharedText(browser: ClientBrowser | null, requesters: readonly strin
   return browser?.tabs(requester) ? FAILURES["not-found"] : SHARING_STOPPED;
 }
 
-function stoppedText(browser: ClientBrowser, memberId: string, chrome: string): string {
+function chromeFailureText(browser: ClientBrowser, memberId: string, chrome: string, error: ClientBrowserFailed) {
+  if (error.code !== "not-shared") return failureText(error);
   const otherChrome = browser.tabs(memberId)?.some((shared) => shared.chrome !== chrome);
   return otherChrome ? FAILURES["not-found"] : SHARING_STOPPED;
 }
@@ -200,21 +201,24 @@ const SCRIPT_UNSUPPORTED =
 
 type ChromeCall = (command: ClientBrowserCommand) => Effect.Effect<ClientBrowserResult, ClientBrowserFailed>;
 
-function readAfter(call: ChromeCall, tabId: string, memberId: string, chrome: string) {
+type ExplainFailure = (error: ClientBrowserFailed) => string;
+
+function readAfter(call: ChromeCall, tabId: string, memberId: string, chrome: string, explain: ExplainFailure) {
   return call({ kind: "snapshot", tabId }).pipe(
     Effect.map((result) => toolResult(memberId, chrome, result)),
     Effect.catchTag("ClientBrowserFailed", (error) =>
-      Effect.succeed([{ type: "inputText" as const, text: JSON.stringify({ snapshotError: failureText(error) }) }]),
+      Effect.succeed([{ type: "inputText" as const, text: JSON.stringify({ snapshotError: explain(error) }) }]),
     ),
   );
 }
 
-function stepOutcome(error: ClientBrowserFailed): BrowserStepOutcome {
-  return error.code === "not-found" ? { status: "tab_closed" } : { status: "error", error: failureText(error) };
+function stepOutcome(error: ClientBrowserFailed, explain: ExplainFailure): BrowserStepOutcome {
+  return error.code === "not-found" ? { status: "tab_closed" } : { status: "error", error: explain(error) };
 }
 
 const runChromeScript = Effect.fn("runChromeScript")(function* (
   call: ChromeCall,
+  explain: ExplainFailure,
   args: BrowserToolArguments<"run_script">,
   tabId: string,
   memberId: string,
@@ -247,7 +251,7 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
           if (action === "snapshot") latest.read = result;
           return action === "snapshot" ? { status: "ok", value: result.text } : { status: "ok" };
         }),
-        Effect.catchTag("ClientBrowserFailed", (error) => Effect.succeed(stepOutcome(error))),
+        Effect.catchTag("ClientBrowserFailed", (error) => Effect.succeed(stepOutcome(error, explain))),
       );
     },
   });
@@ -268,7 +272,7 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
       ? []
       : latest.read
         ? toolResult(memberId, chrome, valueIsRead ? { ...latest.read, text: "" } : latest.read)
-        : yield* readAfter(call, tabId, memberId, chrome);
+        : yield* readAfter(call, tabId, memberId, chrome, explain);
   const items: DynamicToolResult["contentItems"] = [{ type: "inputText", text: JSON.stringify(summary) }, ...final];
   return { success: run.status === "completed", contentItems: items };
 });
@@ -296,6 +300,7 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
   if (!browser || !memberId) return failure(notSharedText(browser, requesters));
   const member = memberId;
   const call: ChromeCall = (next) => browser.call(member, chrome, agent, next);
+  const explain: ExplainFailure = (error) => chromeFailureText(browser, member, chrome, error);
   if (tool === "run_script") {
     let parsed: ReturnType<typeof parseBrowserToolCall>;
     try {
@@ -309,7 +314,7 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
       .tabs(member)
       ?.find((shared) => shared.chrome === chrome)
       ?.tabs.find((tab) => tab.id === tabId)?.url;
-    return yield* runChromeScript(call, script, tabId, member, chrome, firstUrl);
+    return yield* runChromeScript(call, explain, script, tabId, member, chrome, firstUrl);
   }
   const command = clientCommand(tool, args, tabId);
   if (isString(command)) return failure(command);
@@ -321,7 +326,7 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
       const items = toolResult(member, chrome, result);
       const readTab = command.kind === "open" ? result.tab?.id : tabId;
       return reads && readTab
-        ? readAfter(call, readTab, member, chrome).pipe(Effect.map((more) => [...items, ...more]))
+        ? readAfter(call, readTab, member, chrome, explain).pipe(Effect.map((more) => [...items, ...more]))
         : Effect.succeed(items);
     }),
     Effect.map(
@@ -330,8 +335,6 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
         contentItems: contentItems.length ? contentItems : [{ type: "inputText", text: "Done." }],
       }),
     ),
-    Effect.catchTag("ClientBrowserFailed", (error) =>
-      Effect.succeed(failure(error.code === "not-shared" ? stoppedText(browser, member, chrome) : failureText(error))),
-    ),
+    Effect.catchTag("ClientBrowserFailed", (error) => Effect.succeed(failure(explain(error)))),
   );
 });
