@@ -704,6 +704,8 @@ export const messages = {
   "error.provider.piSessionIdentity": "Pi zwrócił inną sesję. Zapisana sesja nie została zastąpiona.",
   "error.provider.piExtensionFailed":
     "Pi zatrzymał się, ponieważ nie mógł wczytać rozszerzenia. Usuń lub zaktualizuj to rozszerzenie, a następnie spróbuj ponownie. {detail}",
+  "error.provider.piWorkspaceOnlyBlocked":
+    "Pi zatrzymał się, bo tryb „Tylko obszar roboczy” blokuje plik, którego używa. Wybierz „Pełny dostęp”.",
   "error.provider.piThreadStopped":
     "Pi nieoczekiwanie zatrzymał się przed zakończeniem tej tury. Wyślij wiadomość, aby kontynuować.",
   "error.provider.piModelInvalid": "Wybierz model Pi, który zawiera nazwę dostawcy.",

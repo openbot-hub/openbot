@@ -690,6 +690,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.piSessionIdentity": "Pi returned a different session. The saved session was not replaced.",
   "error.provider.piExtensionFailed":
     "Pi stopped because it could not load an extension. Remove or update this extension, then try again. {detail}",
+  "error.provider.piWorkspaceOnlyBlocked":
+    "Pi stopped because Workspace only blocks a file that it uses. Try Full access.",
   "error.provider.piThreadStopped": "Pi stopped unexpectedly before it finished this turn. Send a message to continue.",
   "error.provider.piModelInvalid": "Select a Pi model that includes its provider.",
   "error.provider.piToolInvalid": "The tool returned an invalid result.",

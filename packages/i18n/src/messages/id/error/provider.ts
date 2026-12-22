@@ -711,6 +711,8 @@ export const messages = {
   "error.provider.piSessionIdentity": "Pi mengembalikan sesi yang berbeda. Sesi yang tersimpan tidak diganti.",
   "error.provider.piExtensionFailed":
     "Pi berhenti karena gagal memuat ekstensi. Hapus atau perbarui ekstensi ini, lalu coba lagi. {detail}",
+  "error.provider.piWorkspaceOnlyBlocked":
+    "Pi berhenti karena izin Hanya ruang kerja memblokir file yang digunakannya. Coba Akses penuh.",
   "error.provider.piThreadStopped":
     "Pi berhenti tiba-tiba sebelum menyelesaikan giliran ini. Kirim pesan untuk melanjutkan.",
   "error.provider.piModelInvalid": "Pilih model Pi yang mencantumkan penyedianya.",
