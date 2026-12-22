@@ -12,7 +12,7 @@ import { actionToast } from "../../action-toast";
 
 const WRITES_AT_ONCE = 4;
 
-export interface AgentModelWriteResult {
+interface AgentModelWriteResult {
   changed: string[];
   errors: unknown[];
 }
@@ -62,10 +62,10 @@ export function showAgentModelFailures(errors: readonly unknown[]): void {
   });
 }
 
-export function showAgentModelsChanged(count: number, model: string, onUndo: () => void): void {
+export function showAgentModelsChanged(count: number, model: string, onUndo?: () => void): void {
   const { t } = currentText();
   actionToast.success(t("settings.agentModels.changed", { count, model }), {
     duration: TOAST_DURATION,
-    action: { label: t("agent.hideUndo.action"), onClick: onUndo },
+    ...(onUndo ? { action: { label: t("agent.hideUndo.action"), onClick: onUndo } } : {}),
   });
 }

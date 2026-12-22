@@ -8,6 +8,7 @@ import {
   type ClientAgentModelOption,
   type ClientAgentSummary,
   type CustomProviderSummary,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
   type UpdateAgentInput,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
@@ -57,6 +58,11 @@ export function nextAgentRuntime(agent: AgentModelsAgent) {
 export function agentModelKey(agent: AgentModelsAgent): string {
   const { provider, model } = nextAgentRuntime(agent);
   return `${provider}:${model}`;
+}
+
+export function agentRuntimeKey(agent: AgentModelsAgent): string {
+  const { reasoningEffort, providerAccountId } = nextAgentRuntime(agent);
+  return [agentModelKey(agent), reasoningEffort, providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID].join(":");
 }
 
 function agentTarget(agent: AgentModelsAgent): AgentModelTarget | null {

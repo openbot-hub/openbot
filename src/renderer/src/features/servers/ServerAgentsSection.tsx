@@ -22,6 +22,7 @@ import {
   type AgentModelsAgent,
   type AgentModelsCatalog,
   type AgentModelTarget,
+  agentRuntimeKey,
   restoreAgentModel,
   usesTarget,
   withAgentModelChange,
@@ -37,7 +38,6 @@ import { createEffect, createMemo, createSignal, createStore, onSettled, Show, u
 import { actionToast } from "../../action-toast";
 import { MeetModelSetting } from "../settings/MeetModelSetting";
 import {
-  type AgentModelWriteResult,
   agentModelTargetName,
   sendAgentModelChanges,
   showAgentModelFailure,
@@ -63,7 +63,7 @@ export type AgentModelCalls = Pick<OpenBotDesktopApi["agent"], "getStatus" | "li
   updateAgent: (input: AgentModelChange, serverId: string) => Promise<unknown>;
 };
 
-export interface ServerAgentModelsOptions {
+interface ServerAgentModelsOptions {
   calls: AgentModelCalls;
   agentStatus?: AgentStatus | undefined;
   customProviders?: readonly CustomProviderSummary[] | undefined;
@@ -371,70 +371,81 @@ export function createServerAgentsSection(
       .finally(finishWrite);
   }
 
-  function writeModels(
-    serverId: string,
-    changes: readonly AgentModelChange[],
-    onDone: (result: AgentModelWriteResult) => void,
-  ): void {
-    const updateAgent = props.agentDefaults?.models?.calls.updateAgent;
-    if (!updateAgent || changes.length === 0) return;
+  function showModelChanges(serverId: string, changes: readonly AgentModelChange[]): void {
+    if (serverId !== props.server.id) return;
+    setState((draft) => {
+      for (const change of changes) {
+        const index = draft.profiles.findIndex((item) => item.id === change.agentId);
+        const profile = draft.profiles[index];
+        if (profile) draft.profiles[index] = withAgentModelChange(profile, change);
+      }
+    });
+  }
+
+  function queueModelWrites(work: (calls: AgentModelCalls) => Promise<void>): void {
+    const modelCalls = props.agentDefaults?.models?.calls;
+    if (!modelCalls) return;
     writes++;
-    if (serverId === props.server.id)
-      setState((draft) => {
-        for (const change of changes) {
-          const index = draft.profiles.findIndex((item) => item.id === change.agentId);
-          const profile = draft.profiles[index];
-          if (profile) draft.profiles[index] = withAgentModelChange(profile, change);
-        }
-      });
-    const sent = modelWrites.then(() => sendAgentModelChanges(changes, (change) => updateAgent(change, serverId)));
-    modelWrites = sent.then(() => undefined);
-    void sent.then(onDone).finally(() => {
+    const done = modelWrites.then(() => work(modelCalls));
+    modelWrites = done.catch(() => undefined);
+    void done.finally(() => {
       reloadAfterWrites = true;
       finishWrite();
     });
   }
 
-  function undoAgentModels(serverId: string, before: readonly AgentModelChange[], target: AgentModelTarget): void {
-    const listAgents = props.agentDefaults?.models?.calls.listAgents;
-    if (!listAgents) return;
-    modelWrites
-      .then(() => listAgents(serverId))
-      .then(
-        (current) => {
-          const onTarget = new Set(current.filter((agent) => usesTarget(agent, target)).map((agent) => agent.id));
-          writeModels(
-            serverId,
-            before.filter((change) => onTarget.has(change.agentId)),
-            (result) => showAgentModelFailures(result.errors),
-          );
-        },
-        (error: unknown) => showAgentModelFailures([error]),
-      );
+  function undoAgentModels(
+    serverId: string,
+    before: readonly AgentModelChange[],
+    written: ReadonlyMap<string, string>,
+  ): void {
+    queueModelWrites(async ({ listAgents, updateAgent }) => {
+      try {
+        const current = new Map((await listAgents(serverId)).map((agent) => [agent.id, agentRuntimeKey(agent)]));
+        const changes = before.filter(({ agentId }) => current.get(agentId) === written.get(agentId));
+        showModelChanges(serverId, changes);
+        const { errors } = await sendAgentModelChanges(changes, (change) => updateAgent(change, serverId));
+        showAgentModelFailures(errors);
+      } catch (error) {
+        showAgentModelFailures([error]);
+      }
+    });
   }
 
   function changeAgentModel(change: AgentModelChange): void {
-    writeModels(props.server.id, [change], ({ errors }) => {
+    const serverId = props.server.id;
+    showModelChanges(serverId, [change]);
+    queueModelWrites(async ({ updateAgent }) => {
+      const { errors } = await sendAgentModelChanges([change], (item) => updateAgent(item, serverId));
       if (errors.length > 0) showAgentModelFailure(change, errors[0]);
     });
   }
 
   function changeAgentModels(agents: readonly AgentModelsAgent[], target: AgentModelTarget): void {
     const read = catalog();
-    if (!read) return;
+    if (!read || agents.length === 0) return;
     const serverId = props.server.id;
     const model = agentModelTargetName(target, read);
     const before = agents.flatMap((agent) => restoreAgentModel(agent) ?? []);
-    writeModels(
-      serverId,
-      agents.map((agent) => ({ agentId: agent.id, ...target })),
-      ({ changed, errors }) => {
-        const undo = before.filter((change) => changed.includes(change.agentId));
-        if (changed.length > 0)
-          showAgentModelsChanged(changed.length, model, () => undoAgentModels(serverId, undo, target));
-        showAgentModelFailures(errors);
-      },
-    );
+    const changes = agents.map((agent) => ({ agentId: agent.id, ...target }));
+    showModelChanges(serverId, changes);
+    queueModelWrites(async ({ listAgents, updateAgent }) => {
+      const { changed, errors } = await sendAgentModelChanges(changes, (change) => updateAgent(change, serverId));
+      showAgentModelFailures(errors);
+      if (changed.length === 0) return;
+      const saved = await listAgents(serverId).catch(() => null);
+      const written = new Map(
+        saved
+          ?.filter((agent) => changed.includes(agent.id) && usesTarget(agent, target))
+          .map((agent) => [agent.id, agentRuntimeKey(agent)]),
+      );
+      const undo = before.filter((change) => written.has(change.agentId));
+      showAgentModelsChanged(
+        changed.length,
+        model,
+        undo.length > 0 ? () => undoAgentModels(serverId, undo, written) : undefined,
+      );
+    });
   }
 
   const scope = () => (local() ? "computer" : "server");
