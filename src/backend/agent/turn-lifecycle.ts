@@ -542,7 +542,7 @@ interface RunningTurn {
   narrationOpenTools: ReadonlySet<string>;
   openTools: Set<string>;
   openMcpTools: Map<string, string>;
-  preparingTool: string | null;
+  preparingTool: { id: string; shown: boolean } | null;
   failureReports: Set<string>;
   lastEventAt: number;
   ownFailureAt: number | null;
@@ -2143,8 +2143,7 @@ export class TurnLifecycle {
       this.#compaction.isCompactionTurn(threadId, turnId)
     )
       return;
-    const running = this.#runningTurns.get(turnId);
-    if (running) running.preparingTool = null;
+    this.#dropPreparingTool(agentId, threadId, turnId);
     this.#capacityNotices.delete(turnId);
     this.#retryNotices.delete(turnId);
     this.#itemTurns.set(itemId, turnId);
@@ -2440,7 +2439,7 @@ export class TurnLifecycle {
         if (itemId) this.#itemTurns.set(itemId, turnId);
         if (itemId && item.failureReport === true) this.#runningTurns.get(turnId)?.failureReports.add(itemId);
         const running = this.#runningTurns.get(turnId);
-        if (running && running.preparingTool === itemId) running.preparingTool = null;
+        if (running && running.preparingTool?.id === itemId) running.preparingTool = null;
         if (running && item.type === "userMessage" && carriesHandoff(item)) running.carriedHistory = true;
         if (item.type !== "userMessage" && (notification.method !== "item/completed" || !isEmptyAnswer(item))) {
           const acted = isRepeatedWork(item);
@@ -2743,8 +2742,11 @@ export class TurnLifecycle {
         const turnId = getString(params, "turnId");
         const item = getRecord(params, "item");
         const threadItem = item && toThreadItem(item);
-        if (!threadId || !agentId || !turnId || !threadItem) return;
-        if (this.#compaction.isCompactionTurn(threadId, turnId)) return;
+        if (!threadId || !agentId || !turnId || this.#compaction.isCompactionTurn(threadId, turnId)) return;
+        if (!threadItem) {
+          this.#dropPreparingTool(agentId, threadId, turnId);
+          return;
+        }
         yield* this.#showPreparingTool(agentId, threadId, turnId, threadItem).pipe(
           Effect.forkIn(this.#scope, { startImmediately: true }),
         );
@@ -5132,9 +5134,11 @@ export class TurnLifecycle {
     const running = this.#runningTurns.get(turnId);
     const detail = toolProgressText(item, false);
     if (!running || !detail || !isString(item.id)) return;
-    running.preparingTool = item.id;
+    const preparing = { id: item.id, shown: false };
+    running.preparingTool = preparing;
     yield* Effect.sleep(PREPARING_TOOL_VISIBLE_AFTER_MS);
-    if (this.#runningTurns.get(turnId) !== running || running.preparingTool !== item.id) return;
+    if (this.#runningTurns.get(turnId) !== running || running.preparingTool !== preparing) return;
+    preparing.shown = true;
     this.#emitTurnProgress(
       agentId,
       this.#conversation.publicThreadId(agentId, threadId),
@@ -5143,6 +5147,20 @@ export class TurnLifecycle {
       toolActivity(item, false),
     );
   });
+
+  #dropPreparingTool(agentId: string, threadId: string, turnId: string): void {
+    const running = this.#runningTurns.get(turnId);
+    const preparing = running?.preparingTool;
+    if (!running || !preparing) return;
+    running.preparingTool = null;
+    if (!preparing.shown) return;
+    this.#emitTurnProgress(
+      agentId,
+      this.#conversation.publicThreadId(agentId, threadId),
+      turnId,
+      sourceText("status.agent.toolStepWorking"),
+    );
+  }
 
   readonly #applyItem = Effect.fn("TurnLifecycle.applyItem")(function* (
     this: TurnLifecycle,

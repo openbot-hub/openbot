@@ -48,14 +48,21 @@ async function tool(
   write({ type: "tool_execution_end", toolCallId: id, toolName, args, isError: false, result });
 }
 
-async function released(): Promise<void> {
-  while (!existsSync(process.env.FAKE_RELEASE ?? "")) await new Promise((done) => setTimeout(done, 25));
+async function released(suffix = ""): Promise<void> {
+  while (!existsSync(`${process.env.FAKE_RELEASE}${suffix}`)) await new Promise((done) => setTimeout(done, 25));
 }
 
 async function turn(text: string): Promise<void> {
   if (text.includes("LONG-WRITE")) {
     await tool("call_quick", "bash", { command: "true" });
     await tool("call_long", "write", { path: "story.txt", content: "Story" }, released);
+  }
+  if (text.includes("DROPPED-WRITE")) {
+    const start = { type: "toolcall_start", contentIndex: 0, id: "call_dropped", toolName: "write" };
+    write({ type: "message_update", assistantMessageEvent: start });
+    await released("-drop");
+    assistant([], "error");
+    await released("-dropped");
   }
   answerWith("Done.");
   write({ type: "agent_settled" });

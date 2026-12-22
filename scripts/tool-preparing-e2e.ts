@@ -162,10 +162,11 @@ type Progress = Extract<AgentEvent, { type: "turn-progress" }>;
 
 const report: {
   cases: Record<string, { whileWriting: Progress | null; details: string[]; status: string | null }>;
+  dropped: Record<string, { afterDrop: Progress | null; status: string | null }>;
   passed: boolean;
   failures: string[];
   error?: string;
-} = { cases: {}, passed: false, failures: [] };
+} = { cases: {}, dropped: {}, passed: false, failures: [] };
 
 const database = new OpenBotDatabase(join(root, "user-data"));
 const store = new AgentStore(join(root, "user-data"), home, database);
@@ -242,6 +243,31 @@ try {
         report.failures.push(`${provider}: a quick command shows an extra line without its name.`);
       if (delivery.status !== "completed")
         report.failures.push(`${provider}: the message ended as ${delivery.status}.`);
+
+      const before = progress.length;
+      const dropping = () => progress.slice(before).filter((event) => event.agentId === agent.id);
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "DROPPED-WRITE" }));
+      await waitFor(`${provider} to show the write that it drops`, () =>
+        dropping().some((event) => event.detail === writing && event.running === true),
+      );
+      if (provider === "claude")
+        await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Do something else." }));
+      else writeFileSync(`${releasePath(provider)}-drop`, "");
+      const afterDrop = await waitFor(
+        `${provider} to stop showing the dropped write`,
+        () => dropping().find((event) => event.detail !== writing),
+        5_000,
+      ).catch(() => null);
+      writeFileSync(`${releasePath(provider)}-dropped`, "");
+      const dropped = await waitFor(`the ${provider} dropped write to settle`, () =>
+        settled(agent.id, "DROPPED-WRITE"),
+      );
+      report.dropped[provider] = { afterDrop, status: dropped.status };
+      if (!afterDrop) report.failures.push(`${provider}: a dropped file write still shows.`);
+      if (afterDrop?.running === true)
+        report.failures.push(`${provider}: a dropped file write still counts as running.`);
+      if (dropped.status !== "completed")
+        report.failures.push(`${provider}: the message with the dropped write ended as ${dropped.status}.`);
     }),
   );
   report.passed = report.failures.length === 0;

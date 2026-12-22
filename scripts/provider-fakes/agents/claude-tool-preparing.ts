@@ -76,12 +76,26 @@ async function tool(
   write({ type: "user", uuid, message });
 }
 
-async function released(): Promise<void> {
-  while (!existsSync(releasePath)) await new Promise((done) => setTimeout(done, 25));
+async function released(suffix = ""): Promise<void> {
+  while (!existsSync(`${releasePath}${suffix}`)) await new Promise((done) => setTimeout(done, 25));
 }
+
+let droppedWrite: DynamicRecord | null = null;
 
 async function turn(prompt: DynamicRecord): Promise<void> {
   save("user", prompt.uuid, prompt.message);
+  if (droppedWrite) {
+    const dropped = droppedWrite;
+    droppedWrite = null;
+    endTurn(dropped, "", "aborted_streaming");
+    await released("-dropped");
+  } else if (JSON.stringify(prompt.message).includes("DROPPED-WRITE")) {
+    droppedWrite = prompt;
+    startMessage();
+    const block = { type: "tool_use", id: "call_dropped", name: "Write", input: {} };
+    stream({ type: "content_block_start", index: 0, content_block: block });
+    return;
+  }
   if (JSON.stringify(prompt.message).includes("LONG-WRITE")) {
     await tool(prompt, { id: "call_quick", name: "Bash", input: { command: "true" } });
     await tool(
@@ -91,15 +105,19 @@ async function turn(prompt: DynamicRecord): Promise<void> {
     );
   }
   reply(prompt, startMessage(), [{ type: "text", text: "Done." }], "end_turn");
+  endTurn(prompt, "Done.", "completed");
+}
+
+function endTurn(prompt: DynamicRecord, result: string, reason: string): void {
   write({
     type: "result",
     subtype: "success",
     is_error: false,
-    result: "Done.",
+    result,
     uuid: randomUUID(),
     user_message_uuid: prompt.uuid,
     user_message_uuids: [prompt.uuid],
-    terminal_reason: "completed",
+    terminal_reason: reason,
     duration_ms: 1,
     duration_api_ms: 1,
     num_turns: 1,

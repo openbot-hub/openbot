@@ -3524,6 +3524,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       if (event.type === "message_start") {
         this.#closeBlockedReply(runtime);
         runtime.streamMessage = { id: getString(event.message, "id"), thinkingBlocks: new Map<number, string>() };
+        this.#emitNoToolPreparing(runtime);
         this.#startModelStep(runtime, "working");
       } else if (event.type === "message_delta") {
         const request = runtime.streamMessage.id
@@ -3778,6 +3779,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       turn.toolCalls.clear();
       for (const hostToolCall of turn.hostToolCalls) hostToolCall.abort();
       turn.hostToolCalls.clear();
+      this.#emitNoToolPreparing(runtime);
       this.#flushNarration(runtime);
       queryLogger.info("Claude stopped a model step to take a steered message.", { threadId: runtime.id });
       return;
@@ -3929,6 +3931,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.emit("notification", {
       method: "openbot/tool-preparing",
       params: { threadId: runtime.id, turnId: turn.id, item: { id, type: "toolCall", name } },
+    });
+  }
+
+  #emitNoToolPreparing(runtime: ThreadRuntime): void {
+    const turn = runtime.activeTurn;
+    if (!turn) return;
+    this.emit("notification", {
+      method: "openbot/tool-preparing",
+      params: { threadId: runtime.id, turnId: turn.id },
     });
   }
 
