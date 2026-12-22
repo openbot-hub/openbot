@@ -149,7 +149,12 @@ export interface KeptVoiceRecording {
 
 export function createVoiceStore(deps: VoiceStoreDeps) {
   const { resources } = deps;
-  const [keptRecording, setKeptRecording] = createSignal<KeptVoiceRecording | null>(null);
+  const [keptRecording, setKeptRecordingSignal] = createSignal<KeptVoiceRecording | null>(null);
+  let currentKeptRecording: KeptVoiceRecording | null = null;
+  const setKeptRecording = (recording: KeptVoiceRecording | null) => {
+    currentKeptRecording = recording;
+    setKeptRecordingSignal(recording);
+  };
   let preparingModelId: VoiceModelId | null = null;
   let stopNotice: VoiceStopNotice | null = null;
   let usesDefaultParakeet = false;
@@ -175,9 +180,9 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         (threadKey !== undefined && deps.thread?.besideDraftKey?.() === threadKey));
     if (threadKey === undefined) {
       deps.setVoiceStopNotice?.(target, null);
+      forgetKeptRecording(target);
       deps.clearConversationError(target);
       deps.setComposerError(null);
-      forgetKeptRecording(target);
     }
     resources.voiceSubmitRequest = undefined;
     const generation = ++resources.voiceRequestGeneration;
@@ -615,8 +620,12 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   }
 
   function keepsRecordingFor(target: ConversationTarget): boolean {
-    const kept = keptRecording();
+    const kept = currentKeptRecording;
     return kept !== null && composerDraftKey(kept.target) === composerDraftKey(target);
+  }
+
+  function keepsErrorFor(target: ConversationTarget, shownError: string | undefined): boolean {
+    return keepsRecordingFor(target) && currentKeptRecording?.message === shownError;
   }
 
   function forgetKeptRecording(target: ConversationTarget): void {
@@ -630,7 +639,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       if (kept.threadKey !== undefined) deps.thread?.reportError(kept.message, () => void retryKeptRecording(kept));
       return;
     }
-    if (keptRecording() === kept) setKeptRecording(null);
+    if (currentKeptRecording === kept) setKeptRecording(null);
     const { target, threadKey } = kept;
     if (threadKey === undefined) deps.clearConversationError(target);
     deps.setVoiceThreadKey(threadKey);
@@ -692,7 +701,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
 
   return {
     keptRecording,
-    keepsRecordingFor,
+    keepsErrorFor,
     retryKeptRecording,
     forgetKeptRecording,
     startVoiceRecording,

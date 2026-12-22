@@ -462,9 +462,7 @@ export function createConversationViewScope(props: ConversationProps) {
     editingPendingSave,
     pastePreviews,
     seenMessageIds: resources.seenMessageIds,
-    keepsErrorOnEdit: (target) =>
-      voice.keepsRecordingFor(target) &&
-      conversationErrors()[composerDraftKey(target)] === voice.keptRecording()?.message,
+    keepsConversationError: (target) => voice.keepsErrorFor(target, conversationErrors()[composerDraftKey(target)]),
   });
   const {
     currentTarget,
@@ -3014,8 +3012,8 @@ export function createConversationViewScope(props: ConversationProps) {
   function dismissCurrentChatErrors(): void {
     const target = currentTarget();
     if (!target) return;
-    clearChatErrors(target);
     voice.forgetKeptRecording(target);
+    clearChatErrors(target);
   }
 
   const currentChatConversationKey = createMemo(() => {

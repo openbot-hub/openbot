@@ -8,7 +8,7 @@ import type { PastePreview } from "./composer-actions";
 
 export interface ComposerStoreDeps {
   props: ConversationProps;
-  keepsErrorOnEdit?: (target: ConversationTarget) => boolean;
+  keepsConversationError?: (target: ConversationTarget) => boolean;
   drafts: () => Record<string, ComposerDraft>;
   setDrafts: (update: (current: Record<string, ComposerDraft>) => Record<string, ComposerDraft>) => void;
   conversationErrors: () => Record<string, string>;
@@ -84,6 +84,7 @@ export function createComposerStore(deps: ComposerStoreDeps) {
   };
 
   function clearConversationError(target: ConversationTarget): void {
+    if (deps.keepsConversationError?.(target)) return;
     const key = composerDraftKey(target);
     deps.setConversationErrors((current) => {
       if (!(key in current)) return current;
@@ -130,7 +131,7 @@ export function createComposerStore(deps: ComposerStoreDeps) {
       deps.editingDeliveryId()
     )
       return;
-    if (!deps.keepsErrorOnEdit?.(target)) clearConversationError(target);
+    clearConversationError(target);
     const key = composerDraftKey(target);
     deps.setDrafts((current) => ({
       ...current,
