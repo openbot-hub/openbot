@@ -505,6 +505,7 @@
     "test:usage-read-pacing": "bun scripts/usage-read-pacing-e2e.ts",
     "test:usage-limit-idle-recheck": "bun scripts/usage-limit-idle-recheck-e2e.ts",
     "test:routine-fresh-session": "bun scripts/routine-fresh-session-e2e.ts",
+    "test:busy-database-routine": "bun scripts/busy-database-routine-e2e.ts",
     "test:routine-report-failure": "bun scripts/routine-report-failure-e2e.ts",
     "test:routine-check-script": "bun scripts/routine-check-script-e2e.ts",
     "test:routine-end-time": "bun scripts/routine-end-time-e2e.ts",

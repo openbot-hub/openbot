@@ -55,6 +55,16 @@ trigger changed or if the due time moved. Otherwise, it uses the latest instruct
 The scheduler commits the run record before it advances or completes the trigger. After a
 restart, recovery can reuse the same run and mailbox delivery.
 
+### A busy database
+
+A write waits up to 5 seconds for `openbot.db`. When another connection holds the file for longer, the
+write fails with "database is locked". The agent and channel schedulers then keep the routine due, and
+the routine timer tries again after about 2 seconds (`src/backend/database/busy-database.ts`). A run
+that is saved but not yet in a queue stays pending and starts later as the same run, with the same
+idempotency key and the first result of its check script. A routine at its end date also waits, so its
+end notice is not lost. Each failed try is in the log. The chat gets one message (`error.kind.databaseBusy`)
+when the database stays busy for about 1 minute. A Test run and all other errors show at once.
+
 ## How a routine can finish without a message
 
 A scheduled, script or webhook run of an agent routine can end without news, in two ways. No person

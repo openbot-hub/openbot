@@ -25817,6 +25817,24 @@ try {
   }
 
   {
+    const sendMessage = fakeAgents.sendMessage;
+    const cause = Object.assign(new Error("database is locked"), { code: "ERR_SQLITE_ERROR", errcode: 5 });
+    Object.assign(fakeAgents, {
+      sendMessage: () => Effect.fail(new AgentLifecycleFailed({ operation: "sendMessage", cause })),
+    });
+    const busy = await call("POST", TEAM_API_ROUTES.agent.messages("agent-ada"), {
+      token: bobToken,
+      json: { text: "Send while the database is busy." },
+    });
+    Object.assign(fakeAgents, { sendMessage });
+    check(
+      "a send that fails because the database is busy gets 500 with the plain text",
+      errorIs(busy, 500, sourceText("error.kind.databaseBusy")),
+      summary(busy),
+    );
+  }
+
+  {
     const loggedBefore = logged.length;
     const status = await call("GET", TEAM_API_ROUTES.agents.status, { token: bobToken });
     const newLines = logged.slice(loggedBefore);
