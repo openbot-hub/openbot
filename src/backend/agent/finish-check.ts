@@ -162,9 +162,20 @@ function startAndEnd(text: string, limit: number, marker: string): string {
 
 const answerPart = (text: string, limit: number) => startAndEnd(text, limit, MIDDLE_LEFT_OUT);
 
-function requestParts(messages: readonly string[]): string[] {
-  const limit = Math.max(REQUEST_MESSAGE_MIN_CHARACTERS, Math.floor(REQUEST_CHARACTERS / Math.max(messages.length, 1)));
-  return messages.map((text) => startAndEnd(text.trim(), limit, REQUEST_MIDDLE_LEFT_OUT));
+function requestMessageLimit(lengths: readonly number[]): number {
+  let room = REQUEST_CHARACTERS;
+  for (const [index, length] of lengths.toSorted((a, b) => a - b).entries()) {
+    const share = Math.floor(room / (lengths.length - index));
+    if (length > share) return Math.max(REQUEST_MESSAGE_MIN_CHARACTERS, share);
+    room -= length;
+  }
+  return REQUEST_CHARACTERS;
+}
+
+function requestParts(request: readonly string[]): string[] {
+  const messages = request.map((text) => text.trim());
+  const limit = requestMessageLimit(messages.map((text) => text.length));
+  return messages.map((text) => startAndEnd(text, limit, REQUEST_MIDDLE_LEFT_OUT));
 }
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
