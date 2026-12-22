@@ -2447,8 +2447,9 @@ released `usage-tertiary-v1`, `usage-groups-v1`, `usage-read-failed-v1` and `usa
 apply only to the agent usage routes. The protocol 10 capability `provider-account-usage-v1`
 ([`provider-account-usage-v1.ts`](../../packages/contracts/src/team-protocol/provider-account-usage-v1.ts))
 adds `tertiary`, `groups`, `readFailed` and `readFailedReason` to each limit of the accounts route,
-in the order of the agent usage route. A limit gets them only when its `id` and `accountId` match
-the host's limit at the same index. The host sends a value only when it is valid, and
+in the order of the agent usage route. The frozen codec keeps the order of the limits and their
+`accountId`, so each limit gets the fields of the host's limit at the same index. The host sends a
+value only when it is valid, and
 `readFailedReason` only with `readFailed`. The client refuses a malformed value, and a
 `readFailedReason` without `readFailed`. It drops a reason that it does not know and keeps the
 read failure, as the agent usage route does. A peer without the capability gets the frozen shape. The

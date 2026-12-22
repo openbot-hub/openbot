@@ -1,5 +1,6 @@
 import { isDynamicRecord } from "../runtime-values";
 import { PROVIDER_ACCOUNTS_ROUTES } from "./provider-accounts-v1";
+import { teamRoutePathname } from "./route-pathname";
 import { withUsageGroups } from "./usage-groups-v1";
 import { withUsageReadFailedReason } from "./usage-read-failed-reason-v1";
 import { withUsageReadFailed } from "./usage-read-failed-v1";
@@ -15,24 +16,7 @@ export function providerAccountUsageSendMode(peerHasCapability: boolean): Provid
 }
 
 export function isProviderAccountUsageRoute(path: string): boolean {
-  return new URL(path, "http://openbot.invalid").pathname === PROVIDER_ACCOUNTS_ROUTES.usage;
-}
-
-interface AccountUsageSource {
-  limits: unknown[];
-}
-
-function sameAccountLimits(projected: TeamProtocolV8BaseJsonValue, source: unknown): AccountUsageSource | null {
-  if (!isDynamicRecord(projected) || !Array.isArray(projected.limits)) return null;
-  if (!isDynamicRecord(source) || !Array.isArray(source.limits)) return null;
-  const projectedLimits: unknown[] = projected.limits;
-  const sourceLimits: unknown[] = source.limits;
-  return {
-    limits: sourceLimits.map((from, index) => {
-      const limit = projectedLimits[index];
-      return isDynamicRecord(from) && isDynamicRecord(limit) && from.accountId === limit.accountId ? from : null;
-    }),
-  };
+  return teamRoutePathname(path) === PROVIDER_ACCOUNTS_ROUTES.usage;
 }
 
 function requireReadFailedReasons(decoded: TeamProtocolV8BaseJsonValue, source: unknown): void {
@@ -54,12 +38,11 @@ export function withProviderAccountUsage(
 ): TeamProtocolV8BaseJsonValue {
   if (mode === "off") return projected;
   const sending = mode === "send";
-  const matched = sameAccountLimits(projected, source);
   const usage = withUsageReadFailed(
-    withUsageGroups(withUsageTertiary(projected, matched, sending), matched, sending),
-    matched,
+    withUsageGroups(withUsageTertiary(projected, source, sending), source, sending),
+    source,
     sending,
   );
-  if (!sending) requireReadFailedReasons(usage, matched);
-  return withUsageReadFailedReason(usage, matched);
+  if (!sending) requireReadFailedReasons(usage, source);
+  return withUsageReadFailedReason(usage, source);
 }
