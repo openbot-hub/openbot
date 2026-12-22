@@ -1104,6 +1104,13 @@ export class AttentionRegistry {
     );
   }
 
+  #holdsTurn(pending: PendingPrompt): boolean {
+    if (pending.detached) return false;
+    if (!pending.subagent) return true;
+    const { activeTurnId } = this.#conversation.ensureSnapshot(pending.agentId, pending.publicThreadId);
+    return activeTurnId === pending.turnId;
+  }
+
   localAttention(agentId: string) {
     return {
       prompts: [...this.#prompts.values()]
@@ -1112,7 +1119,7 @@ export class AttentionRegistry {
           requestId: this.#localHandle(pending),
           questions: structuredClone(pending.questions),
           requiresOpenBot: pending.questions.some(localQuestionNeedsOpenBot),
-          ...(pending.detached ? { detached: true as const } : {}),
+          ...(this.#holdsTurn(pending) ? {} : { detached: true as const }),
         })),
       approvals: [...this.#approvals.values()]
         .filter((pending) => pending.approval.agentId === agentId)

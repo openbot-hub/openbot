@@ -193,9 +193,10 @@ the running turn, also when the agent adds chat messages to a running turn. Mess
 can start one turn, and then each of their deliveries gives the answer of that turn.
 
 The message does not close a question that waits for the person. While the question holds the turn,
-the message waits for the answer. After about 10 minutes the agent goes on without the answer: the
-question stays open, and the message can start its turn. To send the person's own answer from a
-bridge, read the question with [`pending`](#get-v1agentsagentidpending) and use
+the message waits for the answer. For most questions, the agent goes on without the answer after about
+10 minutes: the question stays open, and the message can start its turn. A secret question and some
+forms have no time limit: the message waits until the person answers. To send the person's own answer
+from a bridge, read the question with [`pending`](#get-v1agentsagentidpending) and use
 [`prompts/:requestId/answer`](#post-v1agentsagentidpromptsrequestidanswer). The response is
 `202 { "messageId": string, "deliveries": [{ "id": string, "recipientAgentId": string,
 "status": string, "position": number | null }] }`.
@@ -358,8 +359,9 @@ folder that holds all changed files. It is `null` when OpenBot does not know the
 description: accepting the approval allows the same change with or without it. A browser takeover has only `requestId` and `requiresOpenBot: true`.
 A question can also have `detail`, more text to show under the question, and `multiSelect: true`
 when the person can pick more than one option. Without `multiSelect`, the person picks one option.
-A question has `detached: true` when it no longer holds the agent's turn. It stays open, and a late
-answer reaches the agent as a new message. Without `detached`, the turn waits for the answer.
+A question has `detached: true` when it does not hold the agent's turn: the agent went on without the
+answer, or a background subagent asked it and that turn ended. The person can still answer it. Without
+`detached`, the turn waits for the answer.
 A secret question, or a question whose IDs or choice labels need redaction, has
 `requiresOpenBot: true` and an empty `questions` array.
 Direct the person to the agent in OpenBot for these requests.
