@@ -200,7 +200,10 @@ export class ProviderStoppedError extends Error {
 }
 
 export class ProviderExitedBeforeStartError extends ProviderStoppedError {
-  constructor(providerName: string) {
+  constructor(
+    providerName: string,
+    readonly exitError: AgentProcessExitError | null,
+  ) {
     super(providerName, sourceText("error.provider.stoppedBeforeStart", { provider: providerName }));
   }
 }

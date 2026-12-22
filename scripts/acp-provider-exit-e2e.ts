@@ -5,7 +5,8 @@ import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type QueueDeliveryStatus } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { installFakeAgent, readJsonl } from "./provider-fakes/host";
+import type { AgentClient } from "../src/backend/agent-client";
+import { installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
 
 const out = resolve(import.meta.dirname, "../.openbot-build/acp-provider-exit-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-provider-exit-"));
@@ -14,10 +15,14 @@ const executable = join(root, "opencode");
 process.env.OPENBOT_OPENCODE_PATH = executable;
 
 const { AgentService } = await import("../src/backend/agent-service");
+const { AgentProcessExitError, ProviderExitedBeforeStartError } = await import("../src/backend/agent-client");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { CustomAcpAgentsClient } = await import("../src/backend/custom-acp-agents-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { WORKSPACE_ONLY_HINT } = await import("../src/backend/process-confinement");
+const { requireProviderDriver } = await import("../src/backend/provider-drivers");
 
 const unused = () => Effect.die(new Error("Not used by this check."));
 const browser: AgentBrowserHost = {
@@ -120,8 +125,51 @@ async function run(scenario: "once" | "always" | "sent" | "resume") {
   }
 }
 
+async function openFailure(scenario: "always" | "denied", workspaceOnly: boolean): Promise<Error[]> {
+  const home = join(root, `${scenario}-client`);
+  await mkdir(home);
+  await installFakeAgent(executable, "acp-provider-exit", {
+    FAKE_LOG: join(home, "requests.jsonl"),
+    FAKE_AGENTS_ROOT: home,
+    FAKE_SCENARIO: scenario,
+  });
+  const driver = requireProviderDriver("opencode");
+  const cli = await runCauseEffect(driver.resolveCli());
+  const provider = () =>
+    driver.createClient(cli, 20_000, { apiKey: () => null, customProviders: () => [], mcpServers: () => [] });
+  const custom = { id: "gamma", name: "Gamma", command: executable, args: [], env: [], usagePrompt: null };
+  const client: AgentClient = workspaceOnly
+    ? new CustomAcpAgentsClient(() => [custom], provider, undefined, undefined, true)
+    : provider();
+  const failures: Error[] = [];
+  try {
+    client.start();
+    await runCauseEffect(client.request("initialize", {}, (value) => value));
+    const model = workspaceOnly ? "gamma/default" : "opencode/big-pickle";
+    for (let attempt = 0; attempt < (workspaceOnly ? 1 : 2); attempt += 1) {
+      const failure = await startThread(client, { model, cwd: home }).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      assert.ok(failure instanceof Error);
+      failures.push(failure);
+    }
+    return failures;
+  } finally {
+    await stopClients([client]);
+  }
+}
+
 type Result = Awaited<ReturnType<typeof run>>;
-const report: { passed: boolean; once?: Result; always?: Result; sent?: Result; resume?: Result } = { passed: false };
+const report: {
+  passed: boolean;
+  once?: Result;
+  always?: Result;
+  sent?: Result;
+  resume?: Result;
+  afterExit?: string[];
+  workspaceOnly?: string;
+} = { passed: false };
 try {
   report.once = await run("once");
   assert.deepEqual(report.once, {
@@ -149,6 +197,14 @@ try {
     errors: [],
     replies: 2,
   });
+  const afterExit = await openFailure("always", false);
+  report.afterExit = afterExit.map((failure) => failure.message);
+  assert.equal(afterExit.length, 2);
+  assert.ok(afterExit.every((failure) => failure instanceof ProviderExitedBeforeStartError));
+  const [denied] = await openFailure("denied", true);
+  report.workspaceOnly = denied?.message;
+  assert.ok(denied instanceof AgentProcessExitError);
+  assert.ok(denied.message.includes(WORKSPACE_ONLY_HINT.trim()), denied.message);
   report.passed = true;
 } finally {
   await mkdir(out, { recursive: true });

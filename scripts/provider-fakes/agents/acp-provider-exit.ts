@@ -38,6 +38,10 @@ serveFakeAcpAgent({
     if (request.params.cwd?.startsWith(process.env.FAKE_AGENTS_ROOT ?? "")) {
       const first = !existsSync(log);
       logEntry({ event: "open" });
+      if (scenario === "denied") {
+        process.stderr.write("Error: EPERM: operation not permitted, open 'state.json'\n", () => process.exit(1));
+        return;
+      }
       if (scenario === "always" || (scenario === "once" && first)) process.exit(1);
     }
     peer.reply(request, { sessionId: `ses_${process.pid}_${++count}`, models });

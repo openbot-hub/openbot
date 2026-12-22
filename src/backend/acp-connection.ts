@@ -11,12 +11,7 @@ import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { LineTooLongError, limitLineLength, PROVIDER_LINE_LIMIT_BYTES } from "./jsonl";
 import type { SpawnTarget } from "./process-confinement";
 import { type ProcessLaunch, type StreamedProcess, stopUnspawned } from "./process-launch";
-import {
-  type ProviderClientOperationError,
-  providerCall,
-  providerFailure,
-  providerSync,
-} from "./provider-client-effects";
+import { type ProviderClientOperationError, providerFailure, providerSync } from "./provider-client-effects";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } from "./provider-process-group";
 import { registerProviderProcess } from "./provider-processes";
 import { type ProviderTempOptions, spawnWithProviderTemp } from "./provider-temp";
@@ -25,7 +20,6 @@ import { reportsWindowsFileBlock } from "./windows-file-block";
 import { endProcessTree } from "./windows-process-tree";
 
 const EXIT_REPORT_WAIT_MS = 2_000;
-const CONNECTION_CLOSED = "ACP connection closed";
 const CRASH_LINE =
   /^(?:F\d{4} \d\d:\d\d:\d\d|FATAL ERROR:|Fatal Python error:|\*\*\* SIG[A-Z]+ .*received|panic: |fatal error: )/u;
 const logger = createOpenBotLogger("acp-connection");
@@ -275,24 +269,18 @@ export class AcpConnection {
       : yield* Deferred.await(ended).pipe(
           Effect.timeoutOrElse({ duration: EXIT_REPORT_WAIT_MS, orElse: () => Effect.succeed(null) }),
         );
-    if (
-      context === "beforePrompt" &&
-      error instanceof Error &&
-      error.message === CONNECTION_CLOSED &&
-      this.#unexpectedExits.has(ended)
-    )
-      return new ProviderExitedBeforeStartError(this.options.label());
-    if (ending === null) return yield* providerSync(() => error);
-    return yield* providerCall(
-      () =>
-        new AgentProcessExitError(
-          `${this.options.label()} stopped before it answered (${ending.ending}).`,
-          ending.detail,
-          {
-            cause: error,
-          },
-        ),
-    );
+    return yield* providerSync(() => {
+      const exit = ending
+        ? new AgentProcessExitError(
+            `${this.options.label()} stopped before it answered (${ending.ending}).`,
+            ending.detail,
+            { cause: error },
+          )
+        : null;
+      if (context === "beforePrompt" && this.#unexpectedExits.has(ended))
+        return new ProviderExitedBeforeStartError(this.options.label(), exit);
+      return exit ?? error;
+    });
   });
 
   explainClose(error: unknown): unknown {
@@ -319,7 +307,7 @@ export class AcpConnection {
 
 function isClosedConnection(error: unknown): boolean {
   const message = error instanceof Error ? error.message : "";
-  return message === CONNECTION_CLOSED || message === "ACP client is not running.";
+  return message === "ACP connection closed" || message === "ACP client is not running.";
 }
 
 const endProcess = Effect.fn("AcpAgentClient.endProcess")(function* (child: StreamedProcess) {
