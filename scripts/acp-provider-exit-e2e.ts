@@ -155,3 +155,4 @@ try {
   await writeFile(join(out, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });
 }
+process.exit(0);
