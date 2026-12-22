@@ -435,7 +435,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   createEffect(
     () => props.leaveLatestRequest,
     (request) => {
-      if (request !== undefined && request !== shownLeaveRequest) leaveRequestAt = performance.now();
+      if (request === undefined || request === shownLeaveRequest) return;
+      leaveRequestAt = performance.now();
+      atEnd = false;
     },
   );
   let shownTaskId: string | undefined = untrack(() => props.task?.id);
