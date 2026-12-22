@@ -10,6 +10,7 @@ const logger = createOpenBotLogger("linux-hyprland-overlay");
 const REQUEST_TIMEOUT = "2 seconds";
 const OPEN_WINDOW_EVENT = "openwindow>>";
 const HYPRLAND_ADDRESS = /^0x[0-9a-f]+$/;
+const TEXT_DIRECTION_MARKS = /\p{Bidi_Control}/gu;
 const CLASSIC_CONFIG_ANSWER = "Invalid dispatcher";
 const RESERVED_AREA_EVENTS = ["openlayer>>", "closelayer>>", "monitoradded", "monitorremoved", "configreloaded>>"];
 const ASPECT_RATIO_TOLERANCE = 0.02;
@@ -80,6 +81,10 @@ function request(directory: string, command: string): Effect.Effect<string, Hypr
   );
 }
 
+function sameTitle(first: string, second: string): boolean {
+  return first.replace(TEXT_DIRECTION_MARKS, "") === second.replace(TEXT_DIRECTION_MARKS, "");
+}
+
 function luaPropCommand(target: string, prop: string): string {
   return `dispatch hl.dsp.window.set_prop({ prop = "${prop}", value = "1", window = "${target}" })`;
 }
@@ -107,7 +112,7 @@ const keepOverlayClient = Effect.fn("keepOverlayClient")(function* (
     (candidate) => candidate.address === address && candidate.pid === process.pid && candidate.xwayland,
   );
   if (!client || !HYPRLAND_ADDRESS.test(client.address)) return;
-  if (client.title !== window.getTitle()) {
+  if (!sameTitle(client.title, window.getTitle())) {
     logger.debug("Skipped an OpenBot window with a different title on Hyprland.");
     return;
   }

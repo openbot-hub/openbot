@@ -17,6 +17,7 @@ import {
   createScreenAskWindow,
   createSelectionSpeechWindow,
 } from "../src/main/main-window";
+import { readX11Titles } from "./linux-x11-title-reader";
 
 const reportFile = process.env.OPENBOT_E2E_REPORT ?? "";
 
@@ -66,15 +67,17 @@ async function showOverlay(): Promise<void> {
     createAgentDockWindow(bounds, translate),
     createScreenAskWindow(bounds, translate),
     createSelectionSpeechWindow(bounds, translate),
+    createAgentDockWindow(bounds, translateFor("ar")),
+    createAgentDockWindow(bounds, translateFor("he")),
   ] as const;
-  const titles = windows.map((window) => window.getTitle());
-  assert.equal(new Set(titles).size, windows.length);
+  assert.equal(new Set(windows.map((window) => window.getTitle())).size, windows.length);
   for (const window of windows) {
     const title = window.getTitle();
     await window.loadURL("data:text/html,<title>OpenBot</title>");
     window.showInactive();
     assert.equal(window.getTitle(), title);
   }
+  const titles = readX11Titles(windows.map((window) => window.getNativeWindowHandle().readUInt32LE(0)));
   const { width, height } = windows[0].getBounds();
   windows[0].setSize(width + 80, height + 40);
   process.stdout.write(`@@shown ${JSON.stringify({ pid: process.pid, width, height, titles })}\n`);

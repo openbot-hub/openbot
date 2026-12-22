@@ -25,7 +25,7 @@ const decodeShown = Schema.decodeUnknownSync(
       pid: Schema.Number,
       width: Schema.Number,
       height: Schema.Number,
-      titles: Schema.Tuple([Schema.String, Schema.String, Schema.String, Schema.String]),
+      titles: Schema.Tuple([Schema.String, Schema.String, Schema.String, Schema.String, Schema.String, Schema.String]),
     }),
   ),
 );
@@ -265,6 +265,9 @@ async function main(): Promise<void> {
     });
     const shown = decodeShown(await until(() => shownLine, "the overlay window to show"));
     const count = shown.titles.length;
+    for (const title of shown.titles.slice(-2)) {
+      assert.match(title, /\p{Bidi_Control}/u, "Electron adds direction marks to the X11 title in Arabic and Hebrew");
+    }
     await until(() => fake?.events.length === count, "all overlay event connections");
     const connections = [...fake.events];
     const open = (address: string) => {
