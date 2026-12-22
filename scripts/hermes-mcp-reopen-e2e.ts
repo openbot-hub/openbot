@@ -88,7 +88,7 @@ async function discoverThroughTunnel(servers, slowNames) {
 }
 const waits = new Map();
 function endsWait(method, sessionId, servers) {
-  if (!mode.startsWith("wait-ends") || servers.length === 0) return false;
+  if (!mode.startsWith("wait-ends") || mode === "wait-ends-after-history" || servers.length === 0) return false;
   if (method === "session/new") return mode !== "wait-ends-saved";
   const key = JSON.stringify([sessionId, servers]);
   waits.set(key, (waits.get(key) ?? 0) + 1);
@@ -166,6 +166,11 @@ async function handle(message) {
     for (const entry of readHistories()[sessionId] ?? []) {
       update(sessionId, "user_message_chunk", entry.prompt);
       update(sessionId, "agent_message_chunk", entry.answer);
+    }
+    if (mode === "wait-ends-after-history" && message.method === "session/load" && loads.get(sessionId) === 1) {
+      log({ event: "wait-ended", method: message.method, sessionId });
+      return send({ jsonrpc: "2.0", id: message.id,
+        error: { code: -32603, message: "Internal error", data: { details: "" } } });
     }
     sessions.set(sessionId, await discover(servers, message.method, sessionId));
     log({ event: "open", method: message.method, sessionId, tools: sessions.get(sessionId).length });
@@ -393,6 +398,16 @@ const cases = [
     restarts: true,
   },
   {
+    agent: "wait-ends-after-history",
+    mode: "wait-ends-after-history",
+    resumes: "load",
+    opens: ["session/new", "session/load wait ended"],
+    calls: true,
+    warned: false,
+    historyTurns: 2,
+    historyFails: true,
+  },
+  {
     agent: "wait-ends-always",
     mode: "wait-ends-always",
     resumes: "resume",
@@ -457,11 +472,12 @@ try {
   client = createClient();
   const agentClient = client;
   const warnings = new Map<string, string[]>();
-  agentClient.on("notification", (event: AppServerNotification) => {
+  const recordWarning = (event: AppServerNotification) => {
     if (event.method !== "warning") return;
     const threadId = getString(event.params, "threadId") ?? "";
     warnings.set(threadId, [...(warnings.get(threadId) ?? []), getString(event.params, "message") ?? ""]);
-  });
+  };
+  agentClient.on("notification", recordWarning);
   agentClient.on("request", (request: AppServerRequest) => {
     if (request.method !== "item/tool/call") return;
     agentClient.respond(request.id, {
@@ -511,6 +527,7 @@ try {
 
   const turnAfterRestart = async (threadId: string, model: string) => {
     const restarted = createClient();
+    restarted.on("notification", recordWarning);
     restarted.on("request", (request: AppServerRequest) => {
       if (request.method !== "item/tool/call") return;
       restarted.respond(request.id, {
@@ -551,6 +568,7 @@ try {
     let historyTurns: number | null = null;
     if (item.historyTurns !== undefined) {
       const turnIds = new Set<string>();
+      let failed = false;
       const reader = createClient();
       reader.start();
       try {
@@ -561,7 +579,11 @@ try {
               return true;
             }),
           ) ?? Effect.void,
-        );
+        ).catch((error: unknown) => {
+          if (!item.historyFails) throw error;
+          failed = true;
+        });
+        assert.equal(failed, item.historyFails === true, `${item.agent}: the history read ends as expected.`);
       } finally {
         await runCauseEffect(reader.stop());
       }

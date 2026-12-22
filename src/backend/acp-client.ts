@@ -2801,7 +2801,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         yield* Effect.result(
           providerSync(connection).pipe(
             Effect.flatMap(restore),
-            Effect.retry({ times: ACP_OPEN_WAIT_REPEATS, while: (failed) => this.#openWaitEnded(failed.cause) }),
+            Effect.retry({
+              times: ACP_OPEN_WAIT_REPEATS,
+              while: (failed) => this.#openWaitEnded(failed.cause) && !this.#sentHistory(request.sessionId),
+            }),
           ),
         ),
       );
@@ -5368,7 +5371,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const opened = request.pipe(
       Effect.catchIf(
         (failure) => this.#openWaitEnded(failure.cause),
-        () => providerFailure(this.#sessionOpenTimeout(method)),
+        () => {
+          logger.warn("An ACP agent stopped waiting for a session each time. Only this message fails.", {
+            provider: this.provider,
+            method,
+          });
+          return providerFailure(this.#sessionOpenTimeout(method));
+        },
       ),
     );
     if (!sessionTransport) return this.#whileProcessWrites(opened, method);
@@ -5409,6 +5418,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #sessionOpenTimeout(method: string): Error {
     const message = sourceText("error.provider.acpSessionOpenTimedOut", { provider: this.#label });
     return method === "session/new" ? new ProviderSessionOpenTimedOutError(message) : new Error(message);
+  }
+
+  #sentHistory(sessionId: string): boolean {
+    return (
+      this.#historyReplays.get(sessionId)?.hasUpdates === true ||
+      (this.#backgroundReplays.get(sessionId)?.length ?? 0) > 0
+    );
   }
 
   #openWaitEnded(error: unknown): boolean {
