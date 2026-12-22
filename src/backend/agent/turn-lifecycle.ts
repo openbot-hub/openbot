@@ -116,7 +116,7 @@ import {
 } from "./plan-continuation";
 import { PLAN_UPDATED_METHOD, planFromNotification } from "./plan-updates";
 import { PromptSuggestions } from "./prompt-suggestions";
-import { codexAppNeedsAutoReview, codexToolViewShown, toolViewNote } from "./prompts";
+import { codexAppNeedsAutoReview, codexToolViewShown, TOOL_VIEW_NOTE_ID_PREFIX, toolViewNote } from "./prompts";
 import {
   GEMINI_INVALID_CREDENTIALS,
   isBalanceDiagnostic,
@@ -1500,7 +1500,8 @@ export class TurnLifecycle {
     const steer = {
       threadId,
       expectedTurnId: turnId,
-      clientUserMessageId: `tool-view-${randomUUID()}`,
+      clientUserMessageId: `${TOOL_VIEW_NOTE_ID_PREFIX}${randomUUID()}`,
+      hostNote: true,
       input: [{ type: "text", text: toolViewNote(getString(item, "server"), getString(item, "tool")) }],
     };
     Effect.runFork(

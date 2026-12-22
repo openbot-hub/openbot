@@ -353,6 +353,7 @@ export function declinedMcpElicitationText(params: unknown): string {
 }
 
 export const TOOL_VIEW_NOTE_TAG = "<openbot_tool_view_note>";
+export const TOOL_VIEW_NOTE_ID_PREFIX = "tool-view-";
 
 export function codexToolViewShown(item: unknown): boolean {
   return (
