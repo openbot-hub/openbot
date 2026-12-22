@@ -2239,8 +2239,10 @@ export async function createApplicationServices({
     downloadRoot: providerDownloads,
     hermesInstaller,
     ...(processLauncher ? { launchProcess: processLauncher.launch } : {}),
-    providerFails: (runtime) =>
-      service.getStatus().providers?.find((provider) => provider.id === runtime)?.state === "error",
+    providerFails: (runtime) => {
+      const state = service.getStatus().providers?.find((provider) => provider.id === runtime)?.state;
+      return state === "error" || state === "outdated" || state === "not-installed";
+    },
     updateRuntime: (runtime, install, signal, onWait, keepsWorkingCopy) => {
       if (isManagedToolRuntime(runtime)) return install().pipe(Effect.asVoid);
       return service
