@@ -26,3 +26,4 @@
 - Each game keeps its messages, model and files. You can change the model, thinking and speed in the input box. Your selected chat in Agents stays open.
 - Drag the divider to resize the chat and the game. Double-click it to restore the default size. Select the panel icon (**Hide game**) to stop the game and get more room to write.
 - Lists, chats and long ideas fade at the edge when there is more to see. In a narrow window, select the arrow to see more ideas.
+- OpenBot no longer crashes and reloads when you resize the window on another page while your open chat has a video.

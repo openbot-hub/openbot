@@ -244,7 +244,7 @@ On desktop and web, a Dashboard card or report draws a chart when it first comes
 It keeps the chart and its selected range when the user scrolls away. Charts in cards and
 Markdown reports have a Data table button. A chart with more than 50 rows shows 50 at a time and omits the duplicate
 hidden table. The host still sends the full chart. Table and range changes stay on the client.
-When a full-window page covers a chat with chart previews, the renderer hides the chat but
+When a full-window page covers a chat with chart previews or video players, the renderer hides the chat but
 keeps its layout. This preserves the scroll position. Skipping layout with `content-visibility`
 could stop the Electron renderer during a resize. The [chat chart check](../../scripts/chat-chart-e2e.ts)
 opens the Dashboard from a chart, returns to chat and repeats the switch at a narrow width.

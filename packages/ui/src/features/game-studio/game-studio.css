@@ -285,11 +285,6 @@
   content: none;
 }
 
-.studio-page .studio-model .provider-model-trigger-fast svg {
-  margin: 0;
-  color: var(--openbot-onboarding-free);
-}
-
 .studio-page .studio-model .provider-model-trigger.provider-model-trigger {
   max-width: min(280px, 100%);
   border-color: transparent;
@@ -491,6 +486,11 @@
   fill: currentColor;
   width: var(--openbot-icon-sm);
   height: var(--openbot-icon-sm);
+}
+
+.studio-page .studio-model .provider-model-trigger-fast svg {
+  margin: 0;
+  color: var(--openbot-onboarding-free);
 }
 
 .studio-page .studio-prompt .composer-stop-button svg {
