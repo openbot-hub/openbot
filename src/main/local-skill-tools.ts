@@ -5,6 +5,7 @@ import { registerPublicValues } from "@openbot/logging";
 import { Effect } from "effect";
 import type { LocalSkillTools } from "../backend/agent/skill-tools";
 import { ToolOperationFailed, toToolOperationFailed } from "../backend/agent/tool-operation";
+import { MANAGED_SKILL_SLUGS } from "./managed-skill-service";
 import type { SkillMarketplaceService } from "./skill-marketplace-service";
 
 export const keepSkillIdsReadable = (installed: readonly InstalledSkill[]) =>
@@ -19,6 +20,7 @@ export const keepSkillIdsReadable = (installed: readonly InstalledSkill[]) =>
 export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTools {
   const library = skills.requireLocalLibrary();
   return {
+    managedSkillSlugs: MANAGED_SKILL_SLUGS,
     list: () => library.listWithUnreadable().pipe(toToolOperationFailed),
     get: (input) =>
       Effect.gen(function* () {

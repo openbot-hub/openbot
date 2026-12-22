@@ -47,6 +47,8 @@ export const messages = {
   "error.skill.ownSkillExists":
     "לסוכן הזה כבר יש מיומנות משלו בשם {slug}. יש לבקש מהסוכן לשנות את שם המיומנות הזו או למחוק אותה, ואז להוסיף את המיומנות הזו שוב.",
   "error.skill.managedSlug": "OpenBot נותן לכל סוכן מיומנות {slug} משלו. יש לתת למיומנות הזו שם אחר.",
+  "error.skill.managedReadOnly":
+    "המיומנות המובנית {slug} היא לקריאה בלבד. כדי להוסיף כללים אישיים, יש לפתוח את ״הנחיות״ בהגדרות הסוכן.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md גדול מ-64 KB. יש לקצר אותו לפני הפרסום.",
   "error.skill.localNoRevisions": "למיומנות מקומית אין גרסאות שפורסמו.",
   "error.skill.localNotFound": "המיומנות המקומית הזו לא קיימת. יש לבדוק את המזהה שלה ברשימת המיומנויות המקומיות.",

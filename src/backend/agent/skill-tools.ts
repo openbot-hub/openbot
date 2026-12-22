@@ -10,6 +10,7 @@ import type {
   UninstallSkillInput,
 } from "@openbot/contracts/ipc";
 import { GITHUB_SKILL_ID_MAX_LENGTH } from "@openbot/contracts/ipc";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -46,6 +47,7 @@ export interface LocalSkillListing {
 }
 
 export interface LocalSkillTools {
+  readonly managedSkillSlugs: ReadonlySet<string>;
   create(input: CreateLocalSkillInput): Effect.Effect<MarketplaceSkillDetail, ToolOperationFailed>;
   revise(input: ReviseLocalSkillInput): Effect.Effect<MarketplaceSkillDetail, ToolOperationFailed>;
   list(): Effect.Effect<LocalSkillListing, ToolOperationFailed>;
@@ -70,7 +72,7 @@ export const LOCAL_SKILL_TOOL_DEFINITIONS = [
   {
     name: "revise_skill",
     description:
-      "Publish a local skill revision from a workspace folder when asked. expectedRevision is the version you read. Installs for you only. Never edit installed copies: it blocks updates.",
+      "Revise a local skill from a workspace folder when requested. Set expectedRevision to the version read. Installs for you only. Never edit installed copies. Built-ins are read-only.",
     shape: reviseSkillSchema.shape,
   },
   {
@@ -131,6 +133,16 @@ export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
   targetAgent: (agentId: string | undefined) => string,
   onChanged?: (event: SkillConversationEvent) => void,
 ) {
+  if (
+    (tool === "read_local_skill" || tool === "revise_skill") &&
+    isDynamicRecord(args) &&
+    typeof args.skillId === "string" &&
+    api.managedSkillSlugs.has(args.skillId)
+  ) {
+    return yield* new ToolOperationFailed({
+      cause: new Error(sourceText("error.skill.managedReadOnly", { slug: args.skillId })),
+    });
+  }
   switch (tool) {
     case "create_skill": {
       const input = yield* toolStep(() => createSkillSchema.parse(args));

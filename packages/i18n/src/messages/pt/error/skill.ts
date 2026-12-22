@@ -50,6 +50,8 @@ export const messages = {
     "Este agente já tem uma habilidade própria chamada {slug}. Peça ao agente para renomear ou excluir essa habilidade e depois adicione esta habilidade de novo.",
   "error.skill.managedSlug":
     "O OpenBot dá a cada agente sua própria habilidade {slug}. Dê outro nome a esta habilidade.",
+  "error.skill.managedReadOnly":
+    "A habilidade integrada {slug} é somente leitura. Para adicionar regras pessoais, abra Instruções nas configurações do agente.",
   "error.skill.templateMarkdownTooLarge": "{name}: o SKILL.md é maior que 64 KB. Encurte-o antes de publicar.",
   "error.skill.localNoRevisions": "A habilidade local ainda não tem revisões publicadas.",
   "error.skill.localNotFound": "Esta habilidade local não existe. Confira o ID dela na lista de habilidades locais.",

@@ -54,6 +54,8 @@ export const messages = {
     "Cet agent a déjà sa propre compétence nommée {slug}. Demandez à l’agent de renommer ou de supprimer cette compétence, puis ajoutez de nouveau cette compétence.",
   "error.skill.managedSlug":
     "OpenBot donne à chaque agent sa propre compétence {slug}. Donnez un autre nom à cette compétence.",
+  "error.skill.managedReadOnly":
+    "La compétence intégrée {slug} est en lecture seule. Pour ajouter des règles personnelles, ouvrez Instructions dans les paramètres de l’agent.",
   "error.skill.templateMarkdownTooLarge": "{name} : SKILL.md dépasse 64 Ko. Raccourcissez-le avant la publication.",
   "error.skill.localNoRevisions": "La compétence locale n’a aucune révision publiée.",
   "error.skill.localNotFound":

@@ -50,6 +50,8 @@ export const messages = {
     "Agen ini sudah memiliki keahlian sendiri bernama {slug}. Minta agen mengganti nama atau menghapus keahlian itu, lalu tambahkan keahlian ini lagi.",
   "error.skill.managedSlug":
     "OpenBot memberi setiap agen keahlian {slug} sendiri. Gunakan nama lain untuk keahlian ini.",
+  "error.skill.managedReadOnly":
+    "Keahlian bawaan {slug} hanya dapat dibaca. Untuk menambahkan aturan pribadi, buka Instruksi di pengaturan agen.",
   "error.skill.templateMarkdownTooLarge":
     "{name}: ukuran SKILL.md melebihi 64 KB. Persingkat isinya sebelum memublikasikan.",
   "error.skill.localNoRevisions": "Keahlian lokal belum memiliki revisi yang dipublikasikan.",

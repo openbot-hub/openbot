@@ -48,6 +48,8 @@ export const messages = defineMessages("error.skill", {
   "error.skill.ownSkillExists":
     "This agent already has its own skill named {slug}. Ask the agent to rename or delete that skill, then add this skill again.",
   "error.skill.managedSlug": "OpenBot gives every agent its own {slug} skill. Give this skill a different name.",
+  "error.skill.managedReadOnly":
+    "The built-in skill {slug} is read-only. To add personal rules, open Instructions in the agent settings.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md is larger than 64 KB. Shorten it before publishing.",
   "error.skill.localNoRevisions": "Local skill has no published revisions.",
   "error.skill.localNotFound": "This local skill does not exist. Check its ID in the list of local skills.",

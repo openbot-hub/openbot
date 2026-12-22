@@ -53,6 +53,8 @@ export const messages = {
     "Dieser Agent hat bereits eine eigene Fähigkeit namens {slug}. Bitte den Agenten, diese Fähigkeit umzubenennen oder zu löschen, und füge diese Fähigkeit dann erneut hinzu.",
   "error.skill.managedSlug":
     "OpenBot gibt jedem Agenten eine eigene Fähigkeit {slug}. Gib dieser Fähigkeit einen anderen Namen.",
+  "error.skill.managedReadOnly":
+    "Die integrierte Fähigkeit {slug} ist schreibgeschützt. Öffne in den Agenteneinstellungen „Anweisungen“, um persönliche Regeln hinzuzufügen.",
   "error.skill.templateMarkdownTooLarge":
     "{name}: SKILL.md ist größer als 64 KB. Kürze die Datei vor dem Veröffentlichen.",
   "error.skill.localNoRevisions": "Die lokale Fähigkeit hat keine veröffentlichten Überarbeitungen.",

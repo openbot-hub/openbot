@@ -44,6 +44,7 @@ export const messages = {
   "error.skill.tooManySkills": "เอเจนต์มีสกิลได้สูงสุด {limit} รายการ",
   "error.skill.ownSkillExists": "เอเจนต์นี้มีสกิลของตัวเองชื่อ {slug} อยู่แล้ว ขอให้เอเจนต์เปลี่ยนชื่อหรือลบสกิลนั้น แล้วเพิ่มสกิลนี้อีกครั้ง",
   "error.skill.managedSlug": "OpenBot ให้สกิล {slug} ของตัวเองแก่ทุกเอเจนต์ ตั้งชื่ออื่นให้สกิลนี้",
+  "error.skill.managedReadOnly": "สกิลในตัว {slug} เป็นแบบอ่านอย่างเดียว หากต้องการเพิ่มกฎส่วนตัว ให้เปิดคำสั่งในการตั้งค่าเอเจนต์",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md มีขนาดใหญ่กว่า 64 KB ทำให้สั้นลงก่อนเผยแพร่",
   "error.skill.localNoRevisions": "สกิลในเครื่องไม่มีฉบับแก้ไขที่เผยแพร่",
   "error.skill.localNotFound": "ไม่มีสกิลในเครื่องนี้ ตรวจสอบ ID ในรายการสกิลในเครื่อง",

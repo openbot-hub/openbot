@@ -49,6 +49,8 @@ export const messages = {
   "error.skill.ownSkillExists":
     "Questo agente ha già una propria skill chiamata {slug}. Chiedi all'agente di rinominare o eliminare quella skill, poi aggiungi di nuovo questa skill.",
   "error.skill.managedSlug": "OpenBot dà a ogni agente la propria skill {slug}. Dai un altro nome a questa skill.",
+  "error.skill.managedReadOnly":
+    "La skill integrata {slug} è di sola lettura. Per aggiungere regole personali, apri Istruzioni nelle impostazioni dell’agente.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md supera 64 KB. Accorcialo prima di pubblicare.",
   "error.skill.localNoRevisions": "La skill locale non ha alcuna revisione pubblicata.",
   "error.skill.localNotFound": "Questa skill locale non esiste. Controlla il suo ID nell’elenco delle skill locali.",

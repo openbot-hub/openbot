@@ -46,6 +46,8 @@ export const messages = {
   "error.skill.ownSkillExists":
     "لدى هذا الوكيل بالفعل مهارة خاصة به باسم {slug}. اطلب من الوكيل إعادة تسمية تلك المهارة أو حذفها، ثم أضف هذه المهارة مرة أخرى.",
   "error.skill.managedSlug": "يمنح OpenBot كل وكيل مهارة {slug} خاصة به. أعطِ هذه المهارة اسمًا مختلفًا.",
+  "error.skill.managedReadOnly":
+    "المهارة المضمّنة {slug} للقراءة فقط. لإضافة قواعد شخصية، افتح «التعليمات» في إعدادات الوكيل.",
   "error.skill.templateMarkdownTooLarge": "{name}: حجم SKILL.md أكبر من 64 KB. اختصره قبل النشر.",
   "error.skill.localNoRevisions": "لا توجد مراجعات منشورة للمهارة المحلية.",
   "error.skill.localNotFound": "هذه المهارة المحلية غير موجودة. تحقّق من معرّفها في قائمة المهارات المحلية.",

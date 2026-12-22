@@ -225,6 +225,7 @@ const report: {
 
 const unused = () => Effect.die(new Error("Not used by this check."));
 const LOCAL_SKILL_TOOLS: LocalSkillTools = {
+  managedSkillSlugs: new Set(),
   create: unused,
   revise: () =>
     Effect.succeed({
