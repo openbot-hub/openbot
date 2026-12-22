@@ -13,35 +13,17 @@ const goalsSchema = z.array(z.enum(GOAL_IDS));
 const phoneSchema = z.enum(["ios", "android"]);
 
 const draftSchema: z.ZodType<FirstRunDraft> = z.object({
-  step: z.enum([
-    "plan",
-    "connect",
-    "work",
-    "name",
-    "experience",
-    "computer",
-    "tools",
-    "topic",
-    "notify",
-    "phone",
-    "agents",
-    "done",
-  ]),
-  detail: z.enum(["permission", "install"]).optional(),
+  step: z.enum(["plan", "connect", "work", "name", "topic", "phone", "agents"]),
+  detail: z.literal("install").optional(),
   goals: goalsSchema,
   task: z.string(),
   picks: z.object({
     plan: pickSchema.optional(),
-    experience: pickSchema.optional(),
-    computer: pickSchema.optional(),
     topic: pickSchema.optional(),
-    notify: pickSchema.optional(),
     phone: pickSchema.optional(),
   }),
-  pages: z.array(pageSchema),
   name: z.string(),
   connectedPhone: z.string(),
-  applied: z.boolean(),
 });
 
 const targetShape = {
@@ -64,10 +46,8 @@ const firstChatSchema: z.ZodType<FirstChat> = z.discriminatedUnion("action", [
     action: z.literal("start"),
     answers: z.object({
       name: z.string(),
-      experience: z.enum(["new", "familiar", "expert"]).optional(),
       goals: goalsSchema,
       task: z.string(),
-      offer: z.enum(["email", "dictation"]).optional(),
       specialists: z.array(
         z.object({
           name: z.string(),
@@ -78,7 +58,7 @@ const firstChatSchema: z.ZodType<FirstChat> = z.discriminatedUnion("action", [
           instruction: z.string().optional(),
         }),
       ),
-      pages: z.partialRecord(pageSchema, z.boolean()),
+      pages: z.array(pageSchema),
       phone: phoneSchema.optional(),
       weekly: z
         .object({ name: z.string(), instruction: z.string(), focus: z.enum(ONBOARDING_FOCUSES).optional() })
@@ -86,6 +66,7 @@ const firstChatSchema: z.ZodType<FirstChat> = z.discriminatedUnion("action", [
     }),
     specialistIds: z.array(z.string()),
     reviewOnly: z.boolean().optional(),
+    askNotify: z.boolean().optional(),
     after: z.string().optional(),
   }),
 ]);

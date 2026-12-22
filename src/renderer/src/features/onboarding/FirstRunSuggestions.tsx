@@ -3,7 +3,6 @@ import {
   type AgentProviderId,
   SETUP_HISTORY_PROVIDERS,
   type SetupHistoryProvider,
-  type SetupHistoryRole,
   type SetupHistorySummary,
 } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
@@ -11,14 +10,14 @@ import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createStore, onCleanup } from "solid-js";
 import { firstRunQuestion, type OnboardingFocus } from "./first-run-profile";
-import { suggestedSpecialists } from "./first-run-specialists";
+import { type SpecialistRole, suggestedSpecialists } from "./first-run-specialists";
 import { onboardingPort } from "./onboarding-port";
 
 const sourceNames = { claude: "Claude Code", codex: "Codex", antigravity: "Gemini" } as const;
 
 interface SuggestionState {
   summary: SetupHistorySummary | null | undefined;
-  choices: SetupHistoryRole[];
+  choices: SpecialistRole[];
 }
 
 export function createFirstRunSuggestions(
@@ -46,6 +45,7 @@ export function createFirstRunSuggestions(
   const detail = () => {
     if (state.summary === undefined) return t("onboarding.history.goal");
     if (state.summary === null) return t("onboarding.history.failed");
+    if (!state.summary.requests) return t("onboarding.history.goal");
     const shown = candidates();
     if (!shown.some((item) => item.count)) return t("onboarding.history.empty", { provider: source() });
     if (shown.some((item) => !item.count)) return t("onboarding.history.mixed", { provider: source() });

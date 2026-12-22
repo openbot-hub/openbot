@@ -15,13 +15,12 @@ import { serverHasEmail } from "../email/email-access";
 import { serverCanAdminister, serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useServerSelection } from "../servers/server-selection";
 import { useServers } from "../servers/servers-context";
-import { useSettings } from "../settings/settings-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { useUsage } from "../usage/usage-context";
 import { FirstRunChat } from "./FirstRunChat";
 import { FirstRunFlow, type FirstRunFlowProps } from "./FirstRunFlow";
 import { createFirstRunAgents } from "./first-run-agents";
-import { type FirstRunAnswers, type FirstRunDraft, isSetupStarted } from "./first-run-profile";
+import { type FirstRunAnswers, type FirstRunDraft, goalFocuses, isSetupStarted } from "./first-run-profile";
 import { clearSetupDraft, readSetupDraft, saveFirstChat, saveSetupDraft } from "./first-run-storage";
 import { type FirstChat, useSetup } from "./onboarding-context";
 
@@ -34,7 +33,6 @@ interface WorkspaceFirstRunProps
     | "routinesAvailable"
     | "saveStatus"
     | "onStartNew"
-    | "onNotifications"
     | "mobileConnect"
     | "startedHere"
     | "draft"
@@ -53,7 +51,6 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
   const navigation = useNavigation();
   const layout = useLayout();
   const usage = useUsage();
-  const settings = useSettings();
   const { activeServer, activeServerId, currentServerSelection } = useServers();
   const { selectServer } = useServerSelection();
   const serverId = untrack(activeServerId);
@@ -73,19 +70,10 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
     resumeId: resume?.agentId,
     instructionsAllowed: () => serverCanAdminister(activeServer(), AGENT_INSTRUCTIONS_CAPABILITY),
   });
-  const computerUse = () => props.platform === "darwin" && serverId === LOCAL_SERVER_ID;
   const initialName = () => props.initialName?.trim().slice(0, INPUT_LIMITS.agentName) ?? "";
   const startedHere = untrack(
     () => isSetupStarted(draft) || (serverId === LOCAL_SERVER_ID && setup.startingLocalFor() === props.accountId),
   );
-
-  let testNotificationSent = false;
-  function chooseNotifications(allowed: boolean) {
-    settings.updateGeneralSettings({ ...settings.generalSettings(), desktopNotifications: allowed });
-    if (!allowed || testNotificationSent) return;
-    testNotificationSent = true;
-    void Promise.resolve(settings.sendTestNotification()).catch(() => undefined);
-  }
 
   async function startNew() {
     if (serverId === LOCAL_SERVER_ID) return;
@@ -113,9 +101,9 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
     const openChat = () => {
       if (!scopeIsCurrent() || !selected()) return;
       setSaveStatus(t("onboarding.opening"));
-      const pinEmail = answers?.offer === "email" && emailAvailable();
-      const pages: Partial<Record<PageRailPinnablePage, boolean>> = { ...answers?.pages };
-      if (pinEmail) pages.email = true;
+      const pages: Partial<Record<PageRailPinnablePage, boolean>> = {};
+      for (const page of answers?.pages ?? []) pages[page] = true;
+      if (answers && goalFocuses(answers.goals, answers.task).includes("email") && emailAvailable()) pages.email = true;
       if (result.newWorkspace && !resume) layout.setFirstRunPins(pages);
       else
         for (const page of PAGE_RAIL_PINNABLE_PAGES) {
@@ -132,7 +120,7 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
         setup.setFirstChat({
           ...target,
           action: "start",
-          answers: { ...answers, offer: answers.offer === "email" && !pinEmail ? undefined : answers.offer },
+          answers,
           specialistIds: result.specialistIds,
           ...(resume?.reviewOnly ? { after: new Date().toISOString() } : {}),
         });
@@ -171,7 +159,6 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
         draft={draft}
         onDraft={keepDraft}
         historyProvider={resume.historyProvider}
-        computer={computerUse()}
         emailAvailable={emailAvailable()}
         crmAvailable={crmAvailable()}
         routinesAvailable={routinesAvailable()}
@@ -180,7 +167,6 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
         error={message()}
         reference={reference()}
         onClearError={() => setError(undefined)}
-        onNotifications={chooseNotifications}
         mobileConnect={mobileConnect}
         onBack={close}
         onFinish={(answers) => void apply(answers)}
@@ -201,9 +187,7 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
       routinesAvailable={routinesAvailable()}
       saveStatus={saveStatus()}
       startedHere={startedHere}
-      computerUse={computerUse()}
       onStartNew={startNew}
-      onNotifications={chooseNotifications}
       mobileConnect={mobileConnect}
       onSave={finish}
     />

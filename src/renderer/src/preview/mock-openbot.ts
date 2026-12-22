@@ -912,6 +912,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   );
   const models = clone(options.models ?? STORY_MODELS);
   const snapshots = clone(options.snapshots ?? STORY_SNAPSHOTS);
+  let notificationPreference = { desktopNotifications: true, messagePreview: true };
   let updateStatus = clone(options.updateStatus ?? STORY_UPDATE_STATUS);
   let updatePreference: UpdatePreference = {
     autoDownload: true,
@@ -4436,8 +4437,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       onPreference: () => () => undefined,
     },
     notifications: {
-      getPreference: async () => ({ desktopNotifications: true, messagePreview: true }),
-      setPreference: async (input) => ({ ...input }),
+      getPreference: async () => ({ ...notificationPreference }),
+      setPreference: async (input) => {
+        notificationPreference = { ...input };
+        return { ...notificationPreference };
+      },
       test: async () => undefined,
       openSettings: async () => undefined,
       onOpened: () => () => undefined,

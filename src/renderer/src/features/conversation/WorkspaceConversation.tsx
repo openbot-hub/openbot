@@ -455,10 +455,10 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     (answered) => {
       if (!answered) return;
       const target = untrack(welcome);
-      const unfinished = target?.action === "start" ? target.answers.weekly : isSetupStarted(target?.draft);
-      if (target && unfinished) {
-        if (!target.reviewOnly) setup.setFirstChat({ ...target, reviewOnly: true });
-      } else setup.setFirstChat(undefined);
+      if (target?.reviewOnly) return;
+      if (target?.action === "start") setup.setFirstChat({ ...target, reviewOnly: true, askNotify: true });
+      else if (target && isSetupStarted(target.draft)) setup.setFirstChat({ ...target, reviewOnly: true });
+      else setup.setFirstChat(undefined);
     },
   );
   const firstChat = createMemo(() => {

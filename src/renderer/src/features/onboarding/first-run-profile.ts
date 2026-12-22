@@ -3,9 +3,9 @@ import type { AgentPromptQuestion, AgentProviderId } from "@openbot/contracts/ip
 import type { AppTranslate } from "@openbot/i18n";
 import type { FirstRunSpecialist } from "./first-run-specialists";
 import { typedGoalFocus } from "./first-run-typed-goal";
-import { weeklyFollowUp, weeklyTopics } from "./first-run-weekly";
+import { weeklyFollowUp } from "./first-run-weekly";
 
-export const setupQuestions = ["plan", "work", "name", "experience"] as const;
+export const setupQuestions = ["plan", "work", "name"] as const;
 export type FirstRunPlan = AgentProviderId | "other" | "free";
 const PLAN_PROVIDERS = ["codex", "claude", "antigravity"] as const satisfies readonly AgentProviderId[];
 const TYPED_PROVIDERS = AGENT_PROVIDERS.filter((provider) => provider !== "opencode" && provider !== "acp");
@@ -16,37 +16,35 @@ const TYPED_NAMES: Partial<Record<AgentProviderId, readonly string[]>> = {
   grok: ["xai"],
   copilot: [],
 };
-export const ONBOARDING_FOCUSES = ["daily", "email", "research", "writing", "coding"] as const;
+export const ONBOARDING_FOCUSES = [
+  "shop",
+  "email",
+  "social",
+  "sales",
+  "daily",
+  "research",
+  "writing",
+  "coding",
+] as const;
 export type OnboardingFocus = (typeof ONBOARDING_FOCUSES)[number];
-export const GOAL_IDS = ["week", "inbox", "shopping", "letter"] as const;
+export const GOAL_IDS = ["shop", "customers", "social", "report"] as const;
 export type GoalId = (typeof GOAL_IDS)[number];
-export type SetupOffer = "email" | "dictation";
-export type Experience = "new" | "familiar" | "expert";
 export type FirstRunPage = "schedule" | "crm" | "library";
 export type PhonePlatform = "ios" | "android";
-export type SetupQuestion =
-  | (typeof setupQuestions)[number]
-  | "computer"
-  | "tools"
-  | "topic"
-  | "notify"
-  | "phone"
-  | "agents";
-export type FirstRunChatStep = SetupQuestion | "connect" | "done";
+export type SetupQuestion = (typeof setupQuestions)[number] | "topic" | "phone" | "agents";
+export type FirstRunChatStep = SetupQuestion | "connect";
 export type FirstRunPick = { index: number } | { text: string };
 
-export type PickStep = Exclude<SetupQuestion, "work" | "name" | "tools" | "agents">;
+export type PickStep = Exclude<SetupQuestion, "work" | "name" | "agents">;
 
 export interface FirstRunDraft {
   step: FirstRunChatStep;
-  detail?: "permission" | "install" | undefined;
+  detail?: "install" | undefined;
   goals: GoalId[];
   task: string;
   picks: Partial<Record<PickStep, FirstRunPick | undefined>>;
-  pages: FirstRunPage[];
   name: string;
   connectedPhone: string;
-  applied: boolean;
 }
 
 export function isSetupStarted(draft: FirstRunDraft | undefined): draft is FirstRunDraft {
@@ -60,21 +58,19 @@ export function pickLabel(options: readonly { label: string }[], pick: FirstRunP
 
 export interface FirstRunAnswers {
   name: string;
-  experience?: Experience | undefined;
   goals: GoalId[];
   task: string;
-  offer?: SetupOffer | undefined;
   specialists: FirstRunSpecialist[];
-  pages: Partial<Record<FirstRunPage, boolean>>;
+  pages: FirstRunPage[];
   phone?: PhonePlatform | undefined;
   weekly?: { name: string; instruction: string; focus?: OnboardingFocus | undefined } | undefined;
 }
 
 const goalFocus = {
-  week: "daily",
-  inbox: "email",
-  shopping: "research",
-  letter: "writing",
+  shop: "shop",
+  customers: "email",
+  social: "social",
+  report: "sales",
 } as const satisfies Record<GoalId, OnboardingFocus>;
 
 export function goalFocuses(goals: readonly GoalId[], task: string): OnboardingFocus[] {
@@ -82,33 +78,42 @@ export function goalFocuses(goals: readonly GoalId[], task: string): OnboardingF
   return Array.from(new Set([...goals.map((goal) => goalFocus[goal]), ...(typed ? [typed] : [])]));
 }
 
+export function firstRunPages(focuses: readonly OnboardingFocus[], weekly: boolean, crm: boolean): FirstRunPage[] {
+  const has = (...wanted: OnboardingFocus[]) => wanted.some((focus) => focuses.includes(focus));
+  return [
+    ...(weekly ? (["schedule"] as const) : []),
+    ...(crm && has("email", "social") ? (["crm"] as const) : []),
+    ...(has("sales", "writing") ? (["library"] as const) : []),
+  ];
+}
+
 export function firstRunGoals(t: AppTranslate) {
   const texts = {
-    week: {
-      label: t("onboarding.chat.goals.week.label"),
-      start: t("onboarding.chat.goals.week.start"),
-      starter: t("onboarding.chat.goals.week.starter"),
-      example: t("onboarding.chat.goals.week.example"),
+    shop: {
+      label: t("onboarding.chat.goals.shop.label"),
+      detail: t("onboarding.chat.goals.shop.detail"),
+      first: t("onboarding.chat.goals.shop.first"),
+      starter: t("onboarding.chat.goals.shop.starter"),
     },
-    inbox: {
-      label: t("onboarding.chat.goals.inbox.label"),
-      start: t("onboarding.chat.goals.inbox.start"),
-      starter: t("onboarding.chat.goals.inbox.starter"),
-      example: t("onboarding.chat.goals.inbox.example"),
+    customers: {
+      label: t("onboarding.chat.goals.customers.label"),
+      detail: t("onboarding.chat.goals.customers.detail"),
+      first: t("onboarding.chat.goals.customers.first"),
+      starter: t("onboarding.chat.goals.customers.starter"),
     },
-    shopping: {
-      label: t("onboarding.chat.goals.shopping.label"),
-      start: t("onboarding.chat.goals.shopping.start"),
-      starter: t("onboarding.chat.goals.shopping.starter"),
-      example: t("onboarding.chat.goals.shopping.example"),
+    social: {
+      label: t("onboarding.chat.goals.social.label"),
+      detail: t("onboarding.chat.goals.social.detail"),
+      first: t("onboarding.chat.goals.social.first"),
+      starter: t("onboarding.chat.goals.social.starter"),
     },
-    letter: {
-      label: t("onboarding.chat.goals.letter.label"),
-      start: t("onboarding.chat.goals.letter.start"),
-      starter: t("onboarding.chat.goals.letter.starter"),
-      example: t("onboarding.chat.goals.letter.example"),
+    report: {
+      label: t("onboarding.chat.goals.report.label"),
+      detail: t("onboarding.chat.goals.report.detail"),
+      first: t("onboarding.chat.goals.report.first"),
+      starter: t("onboarding.chat.goals.report.starter"),
     },
-  } as const satisfies Record<GoalId, { label: string; start: string; starter: string; example: string }>;
+  } as const satisfies Record<GoalId, { label: string; detail: string; first: string; starter: string }>;
   return GOAL_IDS.map((id) => ({ id, focus: goalFocus[id], ...texts[id] }));
 }
 
@@ -159,42 +164,11 @@ function firstRunPlans(t: AppTranslate) {
 export function firstRunQuestions(
   t: AppTranslate,
   work: { goals: readonly GoalId[]; task: string },
-  available: { crm: boolean; email: boolean; routines: boolean },
+  available: { email: boolean; routines: boolean },
 ) {
   const plans = firstRunPlans(t);
-  const levels = [
-    { level: "new", label: t("onboarding.chat.levels.new"), guidance: t("onboarding.chat.guidance.new") },
-    {
-      level: "familiar",
-      label: t("onboarding.chat.levels.familiar"),
-      guidance: t("onboarding.chat.guidance.familiar"),
-    },
-    { level: "expert", label: t("onboarding.chat.levels.expert"), guidance: t("onboarding.chat.guidance.expert") },
-  ] as const;
   const focuses = goalFocuses(work.goals, work.task);
-  const weeklyFocuses = focuses.filter((focus) => focus !== "email" || available.email);
-  const weekly = weeklyFollowUp(t, weeklyFocuses, work.task);
-  const mainFocus = weeklyFocuses[0];
-  const computer = [{ label: t("onboarding.chat.computer.yes") }, { label: t("onboarding.chat.computer.no") }] as const;
-  const schedule = {
-    page: "schedule",
-    label: t("app.rail.schedule"),
-    description: available.routines
-      ? mainFocus
-        ? weeklyTopics(t, mainFocus).schedule
-        : t("onboarding.chat.tools.schedule")
-      : t("routine.calendar.upcoming"),
-  } as const;
-  const crm = { page: "crm", label: t("app.rail.crm"), description: t("onboarding.chat.tools.crm") } as const;
-  const library = {
-    page: "library",
-    label: t("app.rail.library"),
-    description: t("onboarding.chat.tools.library"),
-  } as const;
-  const suggested =
-    focuses[0] === "writing" || focuses[0] === "coding" ? [library, schedule, crm] : [schedule, library, crm];
-  const tools = suggested.filter(({ page }) => page !== "crm" || available.crm);
-  const notify = [{ label: t("onboarding.chat.notify.yes") }, { label: t("onboarding.chat.notify.no") }] as const;
+  const weekly = available.routines ? weeklyFollowUp(t, focuses, available.email) : undefined;
   const phones = [
     { platform: "ios", label: t("sidebar.mobileApp.iphone") },
     { platform: "android", label: t("sidebar.mobileApp.android") },
@@ -204,21 +178,10 @@ export function firstRunQuestions(
     plan: firstRunQuestion("plan", t("onboarding.chat.plan"), plans, { detail: t("onboarding.history.privacy") }),
     planChoice: (answer: string): FirstRunPlan =>
       plans.find((item) => item.label === answer)?.plan ?? typedProvider(answer) ?? "other",
-    experience: firstRunQuestion("experience", t("onboarding.chat.experience"), levels),
-    computer: firstRunQuestion("computer", t("onboarding.chat.computer.question"), computer),
-    computerAllowed: (answer: string) => answer === computer[0].label,
-    tools: firstRunQuestion("tools", t("onboarding.chat.tools.question"), tools, {
-      multiSelect: true,
-      detail: t("onboarding.chat.tools.detail"),
-    }),
-    pages: tools,
     weekly,
-    topic: weekly ? firstRunQuestion("topic", weekly.question, weekly.options) : undefined,
-    notify: firstRunQuestion("notify", t("onboarding.chat.notify.question"), notify),
-    notifyAllowed: (answer: string) => answer === notify[0].label,
+    topic: weekly ? firstRunQuestion("topic", t("onboarding.chat.weekly.question"), weekly.options) : undefined,
     phone: firstRunQuestion("phone", t("onboarding.chat.phone.question"), phones),
     phonePlatform: (answer: string) => phones.find((item) => item.label === answer)?.platform,
-    level: (answer: string) => levels.find((item) => item.label === answer),
     focuses,
   };
 }

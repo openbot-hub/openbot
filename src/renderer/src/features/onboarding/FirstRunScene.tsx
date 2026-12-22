@@ -3,7 +3,7 @@ import { createMemo, createUniqueId, For, Show } from "solid-js";
 import type { FirstRunChatStep, OnboardingFocus } from "./first-run-profile";
 
 interface FirstRunSceneProps {
-  step: FirstRunChatStep | "permission";
+  step: FirstRunChatStep;
   name: string;
   focus: OnboardingFocus | undefined;
   companions: boolean;
@@ -11,18 +11,12 @@ interface FirstRunSceneProps {
 
 const route = {
   plan: { stage: 0, x: 42, y: 41, scale: 1 },
-  connect: { stage: 0.5, x: 46, y: 38, scale: 0.98 },
-  work: { stage: 1, x: 50, y: 35, scale: 0.95 },
-  name: { stage: 2, x: 52, y: 36, scale: 1.03 },
-  experience: { stage: 3, x: 54, y: 34, scale: 0.93 },
-  computer: { stage: 4, x: 48, y: 38, scale: 1.02 },
-  permission: { stage: 4.5, x: 44, y: 36, scale: 0.97 },
-  tools: { stage: 5.5, x: 38, y: 34, scale: 0.96 },
-  topic: { stage: 7, x: 46, y: 41, scale: 1.04 },
-  notify: { stage: 8, x: 56, y: 36, scale: 0.92 },
-  phone: { stage: 9, x: 48, y: 40, scale: 1.02 },
-  agents: { stage: 10, x: 43, y: 34, scale: 0.96 },
-  done: { stage: 11, x: 38, y: 39, scale: 1.08 },
+  connect: { stage: 0.7, x: 46, y: 38, scale: 0.98 },
+  work: { stage: 1.5, x: 50, y: 35, scale: 0.95 },
+  name: { stage: 3.5, x: 53, y: 36, scale: 1.03 },
+  topic: { stage: 6.5, x: 46, y: 40, scale: 0.98 },
+  phone: { stage: 8.5, x: 50, y: 38, scale: 1.02 },
+  agents: { stage: 11, x: 40, y: 37, scale: 1.04 },
 } satisfies Record<FirstRunSceneProps["step"], { stage: number; x: number; y: number; scale: number }>;
 
 function svgResource() {
@@ -503,6 +497,9 @@ function Orbit() {
 }
 
 const constellations = {
+  shop: ["34,46 28,106 132,106 126,46 34,46", "58,60 60,30 80,16 100,30 102,60"],
+  social: ["28,50 62,50 118,18 118,98 62,66 28,66 28,50", "44,66 52,100 66,100", "134,40 142,58 134,76"],
+  sales: ["18,16 18,106 144,106", "36,86 66,60 92,72 134,26", "112,26 134,26 134,48"],
   daily: ["22,58 80,14 138,58", "38,46 38,106 122,106 122,46", "68,106 68,76 92,76 92,106"],
   coding: ["56,33 21,59 56,87", "94,17 78,59 63,103", "101,33 138,59 102,87"],
   email: ["12,42 143,7 103,110 78,76 53,94 49,61 12,42", "49,61 143,7 69,65 53,94", "69,65 78,76"],
@@ -707,7 +704,7 @@ export function FirstRunScene(props: FirstRunSceneProps) {
     const { stage } = position();
     return { stage, lift: previous && stage > previous.stage ? stage : 0 };
   });
-  const flagName = () => (position().stage < route.experience.stage ? "" : props.name);
+  const flagName = () => (position().stage <= route.name.stage ? "" : props.name);
   return (
     <div
       class="scene-balloon"

@@ -176,7 +176,6 @@ export function AppAccessGate() {
                             state={
                               setup.setupState() ?? { completed: false, preferredProvider: null, preferredModel: null }
                             }
-                            platform={platform.appInfo()?.platform ?? "darwin"}
                             onAnalyticsChoice={(enabled, chosen) =>
                               settings.updateGeneralSettings(
                                 { ...settings.generalSettings(), productAnalytics: enabled },

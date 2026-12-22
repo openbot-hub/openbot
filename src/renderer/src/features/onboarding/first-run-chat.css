@@ -132,16 +132,15 @@
   text-wrap: balance;
 }
 
-.setup-meet .setup-greeting,
-.setup-meet .setup-progress,
-.setup-meet .setup-computer {
+.setup-meet .setup-greeting {
   display: grid;
   gap: var(--openbot-space-3);
 }
 
-.setup-meet .setup-computer .computer-use-compact {
-  width: 100%;
-  margin-top: 0;
+.setup-meet .setup-saving {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
 }
 
 .setup-meet .setup-phone {
@@ -504,9 +503,7 @@
   height: 20px;
 }
 
-.setup-meet:is([data-step="work"], [data-step="tools"], [data-step="agents"])
-  .question-prompt-options
-  > .question-prompt-option {
+.setup-meet:is([data-step="work"], [data-step="agents"]) .question-prompt-options > .question-prompt-option {
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
@@ -533,21 +530,21 @@
   text-align: right;
 }
 
-.setup-meet:is([data-step="work"], [data-step="tools"], [data-step="agents"]) .question-prompt-option > .ui-checkbox {
+.setup-meet:is([data-step="work"], [data-step="agents"]) .question-prompt-option > .ui-checkbox {
   order: 1;
 }
 
-.setup-meet:is([data-step="work"], [data-step="tools"], [data-step="agents"]) .question-prompt-option-description {
+.setup-meet:is([data-step="work"], [data-step="agents"]) .question-prompt-option-description {
   color: color-mix(in srgb, var(--openbot-text-muted) 75%, var(--openbot-text-secondary));
 }
 
-.setup-meet:is([data-step="work"], [data-step="tools"], [data-step="agents"]) .question-prompt-footer {
+.setup-meet:is([data-step="work"], [data-step="agents"]) .question-prompt-footer {
   padding-inline: 0;
 }
 
 .setup-meet .question-prompt-cancel,
 .setup-meet .question-prompt-actions > .question-prompt-pill:not(:last-child),
-.setup-meet:not([data-step="work"], [data-step="tools"], [data-step="agents"])
+.setup-meet:not([data-step="work"], [data-step="agents"])
   .question-prompt-form:not(:has(.question-prompt-custom[data-checked]))
   .question-prompt-fold {
   display: none;
@@ -742,7 +739,6 @@
     --setup-answer-delay: var(--openbot-duration-fast);
   }
 
-  .setup-content .setup-finale > .ui-bubble,
   .setup-meet .setup-history[role="log"] > .ui-bubble,
   .setup-meet .setup-intro,
   .setup-content > .setup-actions {
@@ -783,7 +779,7 @@
 
   .setup-meet
     .setup-next:not([inert])
-    > :is(.setup-greeting, .setup-provider, .setup-connect-card, .setup-computer, .setup-actions, .setup-phone),
+    > :is(.setup-greeting, .setup-provider, .setup-connect-card, .setup-actions, .setup-phone),
   .setup-meet .setup-next:not([inert]) > .question-prompt-bubble[data-entrance] {
     animation: setup-appear var(--openbot-duration-overlay) var(--openbot-ease-out) calc(2 * var(--setup-stagger)) both;
   }

@@ -28,6 +28,7 @@ export type FirstChat = {
       answers: FirstRunAnswers;
       specialistIds: string[];
       reviewOnly?: boolean | undefined;
+      askNotify?: boolean | undefined;
       after?: string | undefined;
     }
 );

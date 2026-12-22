@@ -10,6 +10,8 @@ const square = { shape: "carre", expression: "curieux", avatarHue: 185 } as cons
 const jellyfish = { shape: "meduse", expression: "excite", avatarHue: 30 } as const;
 const portraits = [octopus, ghost, cloud, square, jellyfish] as const;
 
+export type SpecialistRole = SetupHistoryRole | "shop" | "sales";
+
 const roles = {
   debug: {
     name: "Patch",
@@ -109,19 +111,55 @@ const roles = {
     instruction:
       "Identify the audience and objective. Propose a short campaign with copy and a measurable outcome for each channel. Wait for approval before publishing.",
   },
+  shop: {
+    name: "Cargo",
+    portrait: square,
+    copy: "onboarding.history.shop",
+    instruction:
+      "Check orders, stock and product pages of the online store. List what needs attention first. Ask the user to sign in when the store needs it. Do not change a product, price or order without approval.",
+  },
+  sales: {
+    name: "Penny",
+    portrait: jellyfish,
+    copy: "onboarding.history.sales",
+    instruction:
+      "Compare sales with the previous period and list invoices that are not paid. Show where each number comes from. Say which data is missing. Do not contact a customer without approval.",
+  },
 } as const satisfies Record<
-  SetupHistoryRole,
+  SpecialistRole,
   { name: string; portrait: (typeof portraits)[number]; copy: AppTextKey; instruction: string }
 >;
 
+const jobs = {
+  debug: "onboarding.history.job.debug",
+  build: "onboarding.history.job.build",
+  review: "onboarding.history.job.review",
+  test: "onboarding.history.job.test",
+  design: "onboarding.history.job.design",
+  ship: "onboarding.history.job.ship",
+  data: "onboarding.history.job.data",
+  automate: "onboarding.history.job.automate",
+  research: "onboarding.history.job.research",
+  write: "onboarding.history.job.write",
+  inbox: "onboarding.history.job.inbox",
+  plan: "onboarding.history.job.plan",
+  language: "onboarding.history.job.language",
+  marketing: "onboarding.history.job.marketing",
+  shop: "onboarding.history.job.shop",
+  sales: "onboarding.history.job.sales",
+} as const satisfies Record<SpecialistRole, AppTextKey>;
+
 const startingRoles = {
+  shop: ["shop", "marketing", "sales"],
+  social: ["marketing", "research", "write"],
+  sales: ["sales", "data", "plan"],
   daily: ["plan", "research", "write"],
   coding: ["build", "debug", "review"],
   writing: ["write", "research", "language"],
-  email: ["inbox", "plan", "write"],
+  email: ["inbox", "write", "plan"],
   research: ["research", "data", "write"],
   other: ["plan", "research", "write"],
-} as const satisfies Record<OnboardingFocus | "other", readonly SetupHistoryRole[]>;
+} as const satisfies Record<OnboardingFocus | "other", readonly SpecialistRole[]>;
 
 const followUpRole = {
   debug: "test",
@@ -138,9 +176,13 @@ const followUpRole = {
   plan: "automate",
   language: "write",
   marketing: "write",
-} as const satisfies Record<SetupHistoryRole, SetupHistoryRole>;
+  shop: "marketing",
+  sales: "data",
+} as const satisfies Record<SpecialistRole, SpecialistRole>;
 
 const SUGGESTION_COUNT = 3;
+
+type SpecialistMatch = Omit<SetupHistoryMatch, "role"> & { role: SpecialistRole };
 
 export function suggestedSpecialists(
   summary: SetupHistorySummary | null,
@@ -149,10 +191,10 @@ export function suggestedSpecialists(
   format: AppFormat,
 ) {
   const found = (summary?.matches ?? []).slice(0, SUGGESTION_COUNT);
-  const leads: SetupHistoryRole[] = focuses.map((focus) => startingRoles[focus][0]);
+  const leads: SpecialistRole[] = focuses.map((focus) => startingRoles[focus][0]);
   const goalMissing = leads.length > 0 && !found.some((item) => leads.includes(item.role));
   const history = goalMissing ? found.slice(0, SUGGESTION_COUNT - 1) : found;
-  const matches: SetupHistoryMatch[] = [...history];
+  const matches: SpecialistMatch[] = [...history];
   const goals = focuses.length ? focuses.map((focus) => startingRoles[focus]) : [startingRoles.other];
   const related = history.map((item) => followUpRole[item.role]);
   for (const role of [...goals.map(([lead]) => lead), ...related, ...goals.flat()]) {
@@ -163,15 +205,18 @@ export function suggestedSpecialists(
   }
   const preferred = matches.map(({ role }) => roles[role].portrait);
   const spares = portraits.filter((portrait) => !preferred.includes(portrait));
-  return matches.map(({ role, count, tools }, index) => {
+  const suggestions = matches.map(({ role, count, tools }, index) => {
     const { name, portrait, copy, instruction } = roles[role];
     const face = preferred.indexOf(portrait) === index ? portrait : (spares.shift() ?? portrait);
     const intro = t(copy);
+    const description = tools.length
+      ? t("onboarding.history.label", { name: format.list(tools), detail: intro })
+      : intro;
     const specialist = {
       name,
       avatarHue: face.avatarHue,
       avatarSeed: avatarSeedForFace(`setup-${role}`, face),
-      description: tools.length ? t("onboarding.history.label", { name: format.list(tools), detail: intro }) : intro,
+      description,
       intro,
       instruction: tools.length
         ? `${instruction}\nAdapt examples and checks to ${tools.join(" and ")} when relevant. Do not assume access to these tools.`
@@ -181,10 +226,12 @@ export function suggestedSpecialists(
       role,
       count,
       specialist,
-      label: tools.length ? t("onboarding.history.label", { name, detail: format.list(tools) }) : name,
-      description: intro,
+      label: t("onboarding.history.label", { name: t(jobs[role]), detail: name }),
+      description,
     };
   });
+  const fitsGoal = (role: SpecialistRole) => Number(leads.includes(role));
+  return suggestions.toSorted((first, second) => fitsGoal(second.role) - fitsGoal(first.role));
 }
 
 export interface FirstRunSpecialist {

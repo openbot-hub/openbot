@@ -33,7 +33,7 @@ import { idleRestartTarget } from "../updates/updates-port";
 import { computerUsePort } from "./computer-use-port";
 
 export interface ComputerUseSetupProps {
-  variant: "settings" | "compact" | "chat";
+  variant: "settings" | "compact";
   canChangeBrowserProfileAccess?: boolean;
 }
 
@@ -331,21 +331,16 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
     <Show
       when={props.variant === "settings"}
       fallback={
-        <Show
-          when={props.variant === "compact"}
-          fallback={<div class="computer-use-compact computer-use-chat">{content()}</div>}
-        >
-          <section class="computer-use-compact" aria-labelledby="computer-use-compact-title">
-            <header class="computer-use-compact-header">
-              <div>
-                <h2 id="computer-use-compact-title">{t("computerUse.compact.title")}</h2>
-                <p>{t("computerUse.compact.description")}</p>
-              </div>
-              {recheckButton()}
-            </header>
-            {content()}
-          </section>
-        </Show>
+        <section class="computer-use-compact" aria-labelledby="computer-use-compact-title">
+          <header class="computer-use-compact-header">
+            <div>
+              <h2 id="computer-use-compact-title">{t("computerUse.compact.title")}</h2>
+              <p>{t("computerUse.compact.description")}</p>
+            </div>
+            {recheckButton()}
+          </header>
+          {content()}
+        </section>
       }
     >
       <div class="computer-use-settings">{content()}</div>

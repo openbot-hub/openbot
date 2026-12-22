@@ -4,7 +4,6 @@ import {
   type AgentProviderId,
   type AppSetupState,
   customProviderOfModel,
-  type DesktopPlatform,
   isCustomProviderHarness,
   LOCAL_SERVER_ID,
 } from "@openbot/contracts/ipc";
@@ -36,7 +35,6 @@ import { createSetupNext } from "./setup-next";
 
 export interface FirstRunFlowProps extends SetupProviderProps {
   state: AppSetupState;
-  platform: DesktopPlatform;
   initialName?: string;
   emailAvailable?: boolean;
   crmAvailable: boolean;
@@ -55,9 +53,7 @@ export interface FirstRunFlowProps extends SetupProviderProps {
   startedHere?: boolean;
   onOpenServer?: (serverId: string, provider: AgentProviderId) => Promise<boolean>;
   onStartNew?: () => Promise<void>;
-  onNotifications?: (allowed: boolean) => void;
   mobileConnect: MobileConnectActions;
-  computerUse?: boolean;
   draft?: FirstRunDraft | undefined;
   onDraft?: (draft: FirstRunDraft) => void;
 }
@@ -65,7 +61,15 @@ export interface FirstRunFlowProps extends SetupProviderProps {
 const TEAM_SIZE = 7;
 const TERMS_URL = "https://openbot.run/terms";
 const PRIVACY_URL = "https://openbot.run/privacy";
-const CHAT_ANALYTICS_STEPS = { plan: "choose", connect: "plan" } as const;
+const CHAT_ANALYTICS_STEPS = {
+  plan: "choose",
+  connect: "plan",
+  work: "work",
+  name: "name",
+  topic: "weekly",
+  phone: "phone",
+  agents: "agents",
+} as const satisfies Record<FirstRunChatStep, string>;
 
 type FirstRunPath = "free" | "plan" | null;
 
@@ -210,8 +214,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
   const existingShown = () => !state.startNew && !state.started && (props.existingServers?.length ?? 0) > 0;
   const shownStep = () => {
     if (existingShown()) return "existing";
-    if (state.chatStep === "computer") return "computer";
-    return state.chatStep === "plan" || state.chatStep === "connect" ? CHAT_ANALYTICS_STEPS[state.chatStep] : "meet";
+    return CHAT_ANALYTICS_STEPS[state.chatStep];
   };
 
   function trackStep(
@@ -485,7 +488,6 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
   const emailAvailable = () => props.emailAvailable ?? true;
   const historyProvider = () =>
     state.path === "plan" && !providers.customSelected() ? providers.selectedProvider() : null;
-  const computerShown = () => props.computerUse ?? props.platform === "darwin";
   const freeStatus = () => (state.path === "free" ? option(FREE_PROVIDER)?.runtimeStatus : undefined);
   const logoVariant = () => props.logoVariant ?? "production";
   const freeDownloading = () => freeStatus()?.phase === "downloading";
@@ -596,8 +598,6 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
         <FirstRunChat
           initialName={untrack(() => props.initialName ?? "")}
           historyProvider={historyProvider()}
-          computer={computerShown()}
-          onNotifications={props.onNotifications}
           mobileConnect={props.mobileConnect}
           emailAvailable={emailAvailable()}
           crmAvailable={props.crmAvailable}

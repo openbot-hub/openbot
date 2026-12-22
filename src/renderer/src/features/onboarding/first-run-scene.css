@@ -320,6 +320,15 @@
 .setup-scene [data-focus="writing"] {
   --flight-patch: var(--openbot-felt-plum-top);
 }
+.setup-scene [data-focus="shop"] {
+  --flight-patch: var(--openbot-felt-plum-top);
+}
+.setup-scene [data-focus="social"] {
+  --flight-patch: var(--openbot-felt-raspberry-bottom);
+}
+.setup-scene [data-focus="sales"] {
+  --flight-patch: var(--flight-deep);
+}
 .setup-scene [data-focus="coding"] {
   --flight-patch: color-mix(in srgb, var(--scene-blue), var(--flight-dusk) 36%);
 }

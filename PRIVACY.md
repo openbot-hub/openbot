@@ -2783,14 +2783,15 @@ All three boxes start clear. You can skip the suggestions. When you finish setup
 only the profiles you select on the workspace host. Their descriptions and instructions can
 include the tool names you saw. As with other agents, the provider can receive the instructions.
 
-OpenBot also saves the name, experience level and first goal that you enter during setup. They go
+OpenBot also saves the name and the first tasks that you enter during setup. They go
 in the instructions of your OpenBot agent on the workspace host. The provider of that agent can
 receive them. You can edit or remove them in the agent settings.
 
 Until you finish setup, OpenBot keeps your answers in the local storage of the app on this computer,
-so a restart does not delete them. After setup, it keeps the answers for the first question in your
-chat there until you send a message or select Skip. If setup prepared a weekly routine, it keeps them
-until you save the routine or select Skip.
+so a restart does not delete them. After setup, it keeps the answers for the first questions in your
+chat there. It deletes them when you answer the notification question after your first message, or
+when you select Skip. If setup prepared a weekly routine, it keeps them until you save the routine or
+select Skip.
 
 ## Agent access
 

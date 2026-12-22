@@ -91,20 +91,9 @@ const downloadedRuntimeStatuses = (): Record<ManagedProviderId, ProviderRuntimeS
   grok: { phase: "ready", progress: 100, message: null, version: "1.0.5" },
 });
 
-export function MockedOnboardingApi(props: { permissions?: boolean; children: JSX.Element }) {
+export function MockedOnboardingApi(props: { children: JSX.Element }) {
   const previousApi = window.openbot;
   const mock = createMockOpenBot({ voiceModelsReady: [] });
-  if (props.permissions) {
-    mock.api.computerUse.getState = async () => ({
-      browserProfileAccess: true,
-      status: "permissions-required",
-      permissions: [
-        { id: "screen-recording", granted: false },
-        { id: "accessibility", granted: false },
-      ],
-      message: null,
-    });
-  }
   window.openbot = mock.api;
   onCleanup(() => {
     mock.dispose();

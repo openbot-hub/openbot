@@ -25,7 +25,7 @@ function NewComputerFirstRun(props: {
       failOnce={props.failOnce}
       tickMs={props.tickMs}
       render={(fake) => (
-        <MockedOnboardingApi permissions>
+        <MockedOnboardingApi>
           <FirstRunFlow {...props.args} {...fake} />
         </MockedOnboardingApi>
       )}
@@ -36,12 +36,10 @@ function NewComputerFirstRun(props: {
 const args: FirstRunFlowProps = {
   state: setupState,
   agentStatus: lazyProviderAgentStatus,
-  platform: "darwin",
   crmAvailable: true,
   routinesAvailable: true,
   onSave: fn(async (_provider: AgentProviderId) => undefined),
   onAnalyticsChoice: fn(),
-  onNotifications: fn(),
   mobileConnect,
   onAddCustomProvider: fn(async () => "restarted" as const),
   customProviders: [],
@@ -76,7 +74,6 @@ export const MeetOpenBot: Story = {
       <FirstRunChat
         initialName=""
         mobileConnect={mobileConnect}
-        computer
         emailAvailable
         crmAvailable
         routinesAvailable
@@ -94,12 +91,8 @@ export const SubscriptionQuestionNarrow: Story = {
   globals: { viewport: "onboardingNarrow" },
 };
 
-export const WithoutComputerStep: Story = {
-  args: { platform: "linux" },
-};
-
 export const LimitedAccess: Story = {
-  args: { platform: "linux", crmAvailable: false, routinesAvailable: false },
+  args: { crmAvailable: false, routinesAvailable: false },
 };
 
 export const SubscriptionPath: Story = {

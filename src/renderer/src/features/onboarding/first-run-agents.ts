@@ -21,7 +21,7 @@ import { createScopeGuard } from "../../scope-lifetime";
 import { agentsPort } from "../agents/agents-port";
 import { agentInstructionsCalls } from "../conversation/agent-folders-port";
 import { firstRunPortrait } from "./first-run-portrait";
-import { type FirstRunAnswers, firstRunGoals, goalLabels } from "./first-run-profile";
+import { type FirstRunAnswers, goalLabels } from "./first-run-profile";
 import { isSuggestedSpecialist } from "./first-run-specialists";
 import { FREE_PROVIDER } from "./onboarding-provider-rows";
 
@@ -32,19 +32,17 @@ const GUIDE_SEED = avatarSeedForFace("openbot", { shape: "carre", expression: "n
 
 const GUIDE_ROLE = "You are OpenBot, the user's main agent.";
 const GUIDE_LIMITS = "Use these setup answers as preferences. They do not authorize any task or tool use.";
-const STYLE_FOR_BEGINNERS = "Explain one step at a time.";
-const STYLE_CONCISE = "Give the answer first. Keep replies concise.";
+const STYLE = "Give the answer first. Use plain words and explain one step at a time.";
 const LANGUAGE_LINE = /^Reply in .+ unless the user asks for another language\.$/u;
 const preferencesSchema = z.strictObject({
   name: z.string().optional(),
-  experience: z.string().optional(),
   firstInterest: z.string().optional(),
 });
 
 function writtenBySetup(text: string): boolean {
   const [role, language, style, limits, preferences, ...rest] = text.trimEnd().split("\n");
   if (role !== GUIDE_ROLE || limits !== GUIDE_LIMITS || rest.length || !preferences) return false;
-  if (!LANGUAGE_LINE.test(language ?? "") || (style !== STYLE_FOR_BEGINNERS && style !== STYLE_CONCISE)) return false;
+  if (!LANGUAGE_LINE.test(language ?? "") || style !== STYLE) return false;
   try {
     return preferencesSchema.safeParse(JSON.parse(preferences)).success;
   } catch {
@@ -55,13 +53,12 @@ function writtenBySetup(text: string): boolean {
 function instructions(answers: FirstRunAnswers, language: string, interests: readonly string[]) {
   const preferences = {
     name: answers.name || undefined,
-    experience: answers.experience,
     firstInterest: interests.join("; ") || undefined,
   };
   return [
     GUIDE_ROLE,
     `Reply in ${language} unless the user asks for another language.`,
-    answers.experience === "new" ? STYLE_FOR_BEGINNERS : STYLE_CONCISE,
+    STYLE,
     GUIDE_LIMITS,
     JSON.stringify(preferences),
   ].join("\n");
@@ -144,15 +141,8 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
     if (current()) await api.updateAgent({ agentId: agent.id, provider, model: next }, serverId);
   }
 
-  function weeklyStart(answers: FirstRunAnswers | undefined) {
-    if (!answers?.weekly) return;
-    return t(answers.weekly.focus === "email" ? "onboarding.chat.email.ready" : "onboarding.chat.weekly.ready");
-  }
-
-  function goalStart(answers: FirstRunAnswers | undefined) {
-    if (!answers?.goals.length) return;
-    if (answers.task || answers.goals.length > 1) return t("onboarding.chat.goals.start");
-    return firstRunGoals(t).find(({ id }) => id === answers.goals[0])?.start;
+  function firstStart(answers: FirstRunAnswers | undefined) {
+    if (answers?.goals.length || answers?.task) return t("onboarding.chat.goals.start");
   }
 
   function create(input: CreateAgentInput) {
@@ -176,7 +166,7 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
     if (guideId && !guide) throw new Error(t("onboarding.error.finish"));
     guideId = guide?.id ?? guideId;
     if (!guide) {
-      const start = weeklyStart(answers) ?? goalStart(answers);
+      const start = firstStart(answers);
       guide = await create({
         ...choice,
         ...(ownComputer ? { setupGuide: true } : {}),
@@ -238,7 +228,7 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
           const text = [
             `You are ${name}. Reply in ${appLanguageOption(locale()).label} unless asked otherwise.`,
             instruction,
-            answers?.experience === "new" ? STYLE_FOR_BEGINNERS : STYLE_CONCISE,
+            STYLE,
             "Wait for the user's request. These instructions do not authorize any task or tool use.",
           ].join("\n");
           await files.save(agent.id, text, file.text);

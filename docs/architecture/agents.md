@@ -1269,8 +1269,8 @@ it when the client sends `agent-welcome-v1` (see [Team API](team-api.md)). Agent
 create keep a visible first message.
 
 Desktop setup uses a separate welcome for the main agent. `first-run-agents.ts` asks the
-agent to show the greeting without starting a task. Setup can save the user's name, experience
-and first goal as preferences in the agent instructions. These preferences do not authorize actions.
+agent to show the greeting without starting a task. Setup can save the user's name
+and first tasks as preferences in the agent instructions. These preferences do not authorize actions.
 
 Desktop setup creates one OpenBot agent with `setupGuide: true` and an empty title. The host
 keeps this flag in the agent profile when the user changes its name, picture, title or folder.
@@ -1289,10 +1289,11 @@ plan again if needed and then continues at the same question. The end of setup d
 An answer to the first prompt, or Skip, deletes the prompt. Damaged data and data of another account
 are ignored.
 
-`FirstChatPrompt` uses these setup answers to show the first choices. When a user
-selects Schedule and a topic, the prompt can open the routine editor with a weekly draft.
-The default time is Monday at 09:00 in the user's local time zone. Only Save creates a routine.
-The user can also put the instructions in the chat input, edit them and select Send.
+`FirstChatPrompt` uses these setup answers to show up to four first choices. One click sends the
+selected task. When a user chose a weekly task in setup, the prompt can open the routine editor with a
+weekly draft. The default time is Monday at 09:00 in the user's local time zone. Only Save creates a
+routine. Setup does not ask for access to the Mac, for tools or for notifications. The agent asks for
+access when a task needs it, and the chat asks about notifications after the first task.
 
 ## Suggestions from local history
 
@@ -1309,7 +1310,7 @@ and recency across up to 100 distinct prompts. The preload decoder accepts only 
 roles and known tool names. Prompt text stays in the main process. The check uses no model.
 
 `first-run-specialists.ts` prepares three profiles. The last question, after phone setup,
-shows all three with no boxes selected. The setup goal fills gaps in the history and supplies
+shows all three with no boxes selected. The selected tasks fill gaps in the history and supplies
 all three suggestions if the check is still running. Once the choices are visible, a late result
 cannot replace them. Skip keeps the previous answers and adds no suggested agents.
 
