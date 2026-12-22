@@ -8,54 +8,80 @@ import { piAgentDirectory } from "../process-confinement";
 
 export type SessionHistoryEnvironment = Readonly<Record<string, string | undefined>>;
 
-const CLAUDE_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+export interface SessionHistory {
+  provider: AgentProviderId;
+  externalSessionId: string;
+  environments: readonly SessionHistoryEnvironment[];
+}
+
+export interface SessionHistoryOutcome {
+  provider: AgentProviderId;
+  deleted: boolean;
+  code?: string;
+}
+
+const CLAUDE_SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function sessionHistoryInFiles(provider: AgentProviderId): boolean {
   return provider === "claude" || provider === "pi";
 }
 
-export function deleteSessionHistoryFiles(
-  provider: AgentProviderId,
-  externalSessionId: string,
-  environments: readonly SessionHistoryEnvironment[],
-): Effect.Effect<boolean, Error> {
-  return Effect.tryPromise({
-    try: () =>
-      provider === "claude"
-        ? deleteClaudeTranscript(externalSessionId, environments)
-        : provider === "pi"
-          ? deletePiSession(externalSessionId, environments)
-          : Promise.resolve(false),
-    catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
-  });
+export function deleteSessionHistoryFiles(sessions: readonly SessionHistory[]): Effect.Effect<SessionHistoryOutcome[]> {
+  return Effect.promise(async () => [
+    ...(await deleteClaudeTranscripts(sessions.filter((session) => session.provider === "claude"))),
+    ...(await Promise.all(sessions.filter((session) => session.provider === "pi").map(deletePiSession))),
+  ]);
 }
 
-async function deleteClaudeTranscript(
-  sessionId: string,
-  environments: readonly SessionHistoryEnvironment[],
-): Promise<boolean> {
-  if (!CLAUDE_SESSION_ID.test(sessionId)) return false;
-  const roots = new Set(environments.map((environment) => claudeConfigDirectory(environment)));
+async function deleteClaudeTranscripts(sessions: readonly SessionHistory[]): Promise<SessionHistoryOutcome[]> {
+  const ids = new Set(sessions.map((session) => session.externalSessionId).filter((id) => CLAUDE_SESSION_ID.test(id)));
+  if (ids.size === 0) return sessions.map(() => ({ provider: "claude", deleted: false }));
+  const roots = new Set(sessions.flatMap((session) => session.environments.map(claudeConfigDirectory)));
+  let code: string | undefined;
   for (const root of roots) {
     const projects = join(root, "projects");
-    for (const folder of await foldersIn(projects)) {
-      await rm(join(projects, folder, `${sessionId}.jsonl`), { force: true });
-      await rm(join(projects, folder, sessionId), { recursive: true, force: true });
+    for (const folder of await settled(() => foldersIn(projects), [])) {
+      const path = join(projects, folder);
+      for (const entry of await settled(() => readdir(path, { withFileTypes: true }), [])) {
+        const id = entry.name.endsWith(".jsonl") ? entry.name.slice(0, -".jsonl".length) : entry.name;
+        if (!ids.has(id) || (!entry.isFile() && !entry.isDirectory())) continue;
+        await rm(join(path, entry.name), { recursive: true, force: true }).catch((error: unknown) => {
+          code = errorCode(error) ?? "unknown";
+        });
+      }
     }
   }
-  return true;
+  return sessions.map((session) =>
+    ids.has(session.externalSessionId) && code === undefined
+      ? { provider: "claude", deleted: true }
+      : { provider: "claude", deleted: false, ...(code ? { code } : {}) },
+  );
+
+  async function settled<T>(read: () => Promise<T>, fallback: T): Promise<T> {
+    try {
+      return await read();
+    } catch (error) {
+      code = errorCode(error) ?? "unknown";
+      return fallback;
+    }
+  }
 }
 
-async function deletePiSession(sessionFile: string, environments: readonly SessionHistoryEnvironment[]) {
-  if (!isAbsolute(sessionFile) || !sessionFile.endsWith(".jsonl")) return false;
+async function deletePiSession(session: SessionHistory): Promise<SessionHistoryOutcome> {
+  const sessionFile = session.externalSessionId;
+  if (!isAbsolute(sessionFile) || !sessionFile.endsWith(".jsonl")) return { provider: "pi", deleted: false };
   const target = resolve(sessionFile);
-  const inPiSessions = environments.some((environment) => {
+  const inPiSessions = session.environments.some((environment) => {
     const path = relative(join(piAgentDirectory(environment), "sessions"), target);
     return path !== "" && !path.startsWith("..") && !isAbsolute(path);
   });
-  if (!inPiSessions) return false;
-  await rm(target, { force: true });
-  return true;
+  if (!inPiSessions) return { provider: "pi", deleted: false };
+  try {
+    await rm(target, { force: true });
+    return { provider: "pi", deleted: true };
+  } catch (error) {
+    return { provider: "pi", deleted: false, code: errorCode(error) ?? "unknown" };
+  }
 }
 
 function claudeConfigDirectory(environment: SessionHistoryEnvironment): string {
@@ -67,8 +93,12 @@ async function foldersIn(path: string): Promise<string[]> {
   try {
     entries = await readdir(path, { withFileTypes: true });
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return [];
+    if (errorCode(error) === "ENOENT") return [];
     throw error;
   }
   return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+}
+
+function errorCode(error: unknown): string | undefined {
+  return error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : undefined;
 }

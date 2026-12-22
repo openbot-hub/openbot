@@ -40,6 +40,7 @@ export function sidebarChatOrderSortsSections(order: SidebarChatOrder | undefine
 
 export interface SidebarProps {
   deleteSupported?: boolean | undefined;
+  providerHistoryDeleted?: boolean | undefined;
   marketplaceSupported?: boolean | undefined;
   channels?: ChannelSummary[] | undefined;
   deletedChannels?: ChannelSummary[] | undefined;

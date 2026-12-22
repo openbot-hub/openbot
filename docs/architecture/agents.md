@@ -2182,18 +2182,20 @@ checks these rules.
 An agent delete also deletes the provider history of the agent's chats (#35373). Before it removes
 any record, `AgentRemoval` lists the provider sessions of every thread of the agent (main chat, tasks,
 execution and channel-context threads) and skips a session id that a thread of another agent also
-records (`ProviderSessions.agentOwnedProviderSessions`). It deletes an ACP session (OpenCode and the
-other ACP providers) with `session/delete` through the agent's still running client, after the sessions
-are released and before the provider process stops. It deletes the Claude transcript
-(`<config dir>/projects/<folder>/<id>.jsonl` and its `<id>/` folder) and the Pi session file (only inside
-`<Pi agent dir>/sessions`) after the agent record is gone, with the config dir of the agent's provider
-account and of the shared provider (`agent/provider-session-history.ts`). Codex threads stay archived.
-A session that the provider cannot delete now (no running client, no delete support, a failure, or
-the 15-second step limit) stays, and the log gives the provider and the count, not the id or path; the
-delete does not fail for it. The app dialog and the `delete_agent` card say that Codex only archives its
-chats and that some provider history can stay. A joined desktop of an older release still shows its
-own text, which says that provider history is not deleted. `scripts/agent-delete-provider-history-e2e.ts`
-checks these rules.
+records (`ProviderSessions.agentOwnedProviderSessions`). After the agent record is gone, so that a
+failed delete keeps the agent's provider context, it deletes each session: an ACP session (OpenCode,
+the other ACP providers and custom ACP agents) with `session/delete` through the running provider
+client, the Claude transcript (`<config dir>/projects/<folder>/<id>.jsonl` and its `<id>/` folder,
+only for a UUID id) and the Pi session file (only inside `<Pi agent dir>/sessions`). It looks in the
+config dir of the shared provider and of each provider account (`agent/provider-session-history.ts`),
+and reads each Claude project folder once for all the sessions. Codex threads stay archived. A
+session that the provider cannot delete now (no running client, no connection, no delete support, a
+failure, or the 15-second step limit) stays, and the log gives the provider and the count, not the id
+or path; the delete does not fail for it. The app dialog and the `delete_agent` card say that Codex
+only archives its chats and that some provider history can stay. A client shows this text only when
+the host has `agent-delete-provider-history-v1`; for an older host it keeps the released text, which
+says that provider history is not deleted. An older client on a new host also shows the released
+text. `scripts/agent-delete-provider-history-e2e.ts` checks these rules.
 `openbot.set_commit_co_author` turns off, or on again, the `commitCoAuthor` agent default: the
 OpenBot co-author trailer that the developer instructions tell each agent to add to its git commits.
 It writes through the same `AgentDefaultsSettings.update` as Server settings › Agent defaults and the

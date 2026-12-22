@@ -1,4 +1,5 @@
 import { LOCAL_SERVER_ID, type ServerSummary, type SpreadsheetFileTarget } from "@openbot/contracts/ipc";
+import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import { AGENT_MEMORY_ARCHIVE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-memory-archive-v1";
 import { AGENT_MEMORY_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-memory-limit-v1";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
@@ -1045,6 +1046,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
             onClose={() => closeSidePanelPane("settings")}
           >
             <AgentSettingsPanel
+              providerHistoryDeleted={serverSupportsCapability(props.server, AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY)}
               remoteClient={Boolean(props.runtime)}
               localHost={props.server?.kind === "local"}
               routineCards={serverSupportsCapability(props.server, "routine-cards-v1")}

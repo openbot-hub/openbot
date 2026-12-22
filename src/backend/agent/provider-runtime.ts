@@ -2937,17 +2937,13 @@ export class ProviderRuntime implements ProviderPort {
     return this.#ownProcessFor(agent) ? null : this.clientFor(providerForAgent(agent));
   }
 
-  sessionHistoryEnvironments(agent: AgentSummary | null, provider: AgentProvider): SessionHistoryEnvironment[] {
+  sessionHistoryEnvironments(provider: AgentProvider): SessionHistoryEnvironment[] {
     const shared: SessionHistoryEnvironment = {
       ...process.env,
       ...(isProviderEnvironmentProvider(provider) ? (this.#credentials.providerEnvironment?.(provider) ?? {}) : {}),
     };
-    const account =
-      agent && providerForAgent(agent) === provider
-        ? (this.#providerAccounts?.account(provider, agent.providerAccountId) ?? null)
-        : null;
-    if (!account || !this.#providerAccounts?.supported(provider)) return [shared];
-    return [{ ...shared, ...this.#providerAccounts.environment(account) }, shared];
+    const accounts = this.#providerAccounts?.homeEnvironments(provider) ?? [];
+    return [shared, ...accounts.map((home) => ({ ...shared, ...home }))];
   }
 
   lastCompactionMode(agent: AgentSummary): AgentClient["contextCompaction"] | undefined {

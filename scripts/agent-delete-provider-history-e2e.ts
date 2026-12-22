@@ -3,10 +3,15 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentProviderId } from "@openbot/contracts/ipc";
+import type { AgentProviderId, ServerSummary } from "@openbot/contracts/ipc";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
+import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
+import { TEAM_CURRENT_CAPABILITIES } from "@openbot/contracts/team-protocol/current";
+import { TEAM_PROTOCOL_V9_CAPABILITIES } from "@openbot/contracts/team-protocol/v9";
 import { Effect } from "effect";
+import { messages as sidebarText } from "../packages/i18n/src/messages/en/sidebar";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { serverSupportsCapability } from "../src/renderer/src/features/servers/server-capabilities";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-delete-provider-history-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-delete-history-"));
@@ -103,8 +108,60 @@ const profile = (name: string) =>
     agents.createAgentProfile({ name, description: name, avatarSeed: name.toLowerCase(), avatarHue: null }),
   );
 
+function server(kind: ServerSummary["kind"], capabilities: readonly string[] | null): ServerSummary {
+  return {
+    notificationsMuted: false,
+    notificationsMutedUntil: null,
+    notificationLevel: "all",
+    id: kind,
+    name: kind,
+    kind,
+    state: "online",
+    apiUrl: null,
+    remoteDesktopAvailable: false,
+    logoUrl: null,
+    role: "owner",
+    active: true,
+    compatibility: capabilities && {
+      localAppVersion: "1.0.0",
+      hostAppVersion: "1.0.0",
+      localProtocol: { minimum: 9, maximum: 10 },
+      hostProtocol: { minimum: 9, maximum: 10 },
+      negotiatedProtocol: 10,
+      capabilities: [...capabilities],
+    },
+  };
+}
+
 let lockedFolder: string | null = null;
 try {
+  pass(
+    "the host lists the provider history capability",
+    TEAM_CURRENT_CAPABILITIES.some((capability) => capability === AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY),
+  );
+  pass(
+    "a joined host without the capability keeps the released dialog text",
+    !serverSupportsCapability(
+      server("remote", TEAM_PROTOCOL_V9_CAPABILITIES),
+      AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY,
+    ),
+  );
+  pass(
+    "a joined host with the capability gets the new dialog text",
+    serverSupportsCapability(
+      server("remote", [...TEAM_PROTOCOL_V9_CAPABILITIES, AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY]),
+      AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY,
+    ),
+  );
+  pass(
+    "the local server gets the new dialog text",
+    serverSupportsCapability(server("local", null), AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY),
+  );
+  pass(
+    "the released dialog text still says provider history is not deleted",
+    sidebarText["sidebar.delete.agentDescription"].includes("is not deleted") &&
+      !sidebarText["sidebar.delete.agentDescriptionWithProviderHistory"].includes("is not deleted"),
+  );
   await runCauseEffect(agents.initialize());
   const doomed = await profile("Doomed");
   const keeper = await profile("Keeper");

@@ -25,6 +25,7 @@ const CODE_EXTENSIONS = /\.(?:ts|tsx)$/;
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "build", "out", ".expo"]);
 const RELEASED_SOURCE_KEYS = new Set([
   "status.agent.feedbackSending",
+  "status.agent.deleteAgents",
   "error.update.downloadStalled",
   "error.agent.noStartingModel",
   "error.agent.queueEditRejected",

@@ -17,7 +17,9 @@ import type { DuplicationGate } from "./duplication-gate";
 import type { HostedSiteCoordinator } from "./hosted-site-coordinator";
 import {
   deleteSessionHistoryFiles,
+  type SessionHistory,
   type SessionHistoryEnvironment,
+  type SessionHistoryOutcome,
   sessionHistoryInFiles,
 } from "./provider-session-history";
 import type { RoutineScheduler } from "./routine-scheduler";
@@ -34,8 +36,7 @@ export interface AgentRemovalHooks {
   releaseFolderHolders(agentId: string): Effect.Effect<boolean, AgentRemovalFailed>;
   folderHeld(agentId: string): boolean;
   currentClient(provider: AgentProvider): AgentClient | null;
-  sessionClient(agentId: string, provider: AgentProvider): AgentClient | null;
-  sessionHistoryEnvironments(agentId: string, provider: AgentProvider): SessionHistoryEnvironment[];
+  sessionHistoryEnvironments(provider: AgentProvider): SessionHistoryEnvironment[];
   usageLimitHolds(agentId: string): boolean;
   settleModelMoves(agentId: string): Effect.Effect<void>;
 }
@@ -228,42 +229,30 @@ export class AgentRemoval {
     return this.#store.database
       .agentOwnedProviderSessions(agentId)
       .filter((session) => session.provider !== "codex")
-      .map((session) => ({
-        ...session,
-        environments: this.#hooks.sessionHistoryEnvironments(agentId, session.provider),
-      }));
+      .map((session) => ({ ...session, environments: this.#hooks.sessionHistoryEnvironments(session.provider) }));
   }
 
-  readonly #deleteLiveSessionHistory = Effect.fn("AgentRemoval.deleteLiveSessionHistory")(function* (
+  readonly #deleteSessionHistory = Effect.fn("AgentRemoval.deleteSessionHistory")(function* (
     this: AgentRemoval,
-    agentId: string,
     sessions: readonly SessionHistory[],
   ) {
-    const kept = new KeptSessionHistory();
-    for (const session of sessions) {
-      const client = this.#hooks.sessionClient(agentId, session.provider);
-      if (!client?.deleteSessionHistory) {
-        kept.add(session.provider);
-        continue;
-      }
-      kept.record(session.provider, yield* Effect.result(client.deleteSessionHistory(session.externalSessionId)));
+    const outcomes: SessionHistoryOutcome[] = [];
+    for (const session of sessions.filter((candidate) => !sessionHistoryInFiles(candidate.provider))) {
+      const client = this.#hooks.currentClient(session.provider);
+      const outcome = client?.deleteSessionHistory
+        ? yield* Effect.result(client.deleteSessionHistory(session.externalSessionId))
+        : null;
+      const code = outcome && Result.isFailure(outcome) ? removalErrorCode(outcome.failure).code : undefined;
+      outcomes.push({
+        provider: session.provider,
+        deleted: outcome !== null && Result.isSuccess(outcome) && outcome.success,
+        ...(code ? { code } : {}),
+      });
     }
-    kept.log(this.#logger);
-  });
-
-  readonly #deleteSessionHistoryFiles = Effect.fn("AgentRemoval.deleteSessionHistoryFiles")(function* (
-    this: AgentRemoval,
-    sessions: readonly SessionHistory[],
-  ) {
-    const kept = new KeptSessionHistory();
-    for (const session of sessions)
-      kept.record(
-        session.provider,
-        yield* Effect.result(
-          deleteSessionHistoryFiles(session.provider, session.externalSessionId, session.environments),
-        ),
-      );
-    kept.log(this.#logger);
+    outcomes.push(
+      ...(yield* deleteSessionHistoryFiles(sessions.filter((session) => sessionHistoryInFiles(session.provider)))),
+    );
+    logKeptSessionHistory(this.#logger, outcomes);
   });
 
   #deletable(agentId: string): AgentSummary | undefined {
@@ -345,15 +334,6 @@ export class AgentRemoval {
       yield* this.#hooks.clearChannelContexts(agent.id);
       stage = "api-keys";
       if (this.#apiKeys) yield* this.#apiKeys.removeAgent(agent.id).pipe(toAgentRemovalFailed);
-      yield* this.#providerStep(
-        "provider-history",
-        agent.id,
-        this.#deleteLiveSessionHistory(
-          agent.id,
-          sessionHistory.filter((session) => !sessionHistoryInFiles(session.provider)),
-        ),
-        undefined,
-      );
       const stopped = yield* Effect.result(
         this.#providerStep("provider-process", agent.id, this.#hooks.stopAgentProcess(agent.id), false),
       );
@@ -407,12 +387,7 @@ export class AgentRemoval {
         return new AgentRemovalFailed({ cause: new Error(sourceText("error.agent.deleteIncomplete")) });
       }),
     );
-    yield* this.#providerStep(
-      "provider-history-files",
-      agent.id,
-      this.#deleteSessionHistoryFiles(sessionHistory.filter((session) => sessionHistoryInFiles(session.provider))),
-      undefined,
-    );
+    yield* this.#providerStep("provider-history", agent.id, this.#deleteSessionHistory(sessionHistory), undefined);
     yield* this.closeBrowserTabs(agent);
     yield* this.#providerStep("memory-review", agent.id, this.#hooks.cancelMemoryReview(agent.id), undefined);
     const cleared = yield* Effect.result(this.#browser.clearAgentSession(agent.id));
@@ -455,33 +430,23 @@ export class AgentRemoval {
   });
 }
 
-interface SessionHistory {
-  provider: AgentProvider;
-  externalSessionId: string;
-  environments: SessionHistoryEnvironment[];
-}
-
-class KeptSessionHistory {
-  readonly #kept = new Map<AgentProvider, { sessions: number; code?: string }>();
-
-  add(provider: AgentProvider, code?: string): void {
-    const current = this.#kept.get(provider) ?? { sessions: 0 };
-    this.#kept.set(provider, { ...current, sessions: current.sessions + 1, ...(code ? { code } : {}) });
+function logKeptSessionHistory(logger: Logger, outcomes: readonly SessionHistoryOutcome[]): void {
+  const kept = new Map<AgentProvider, { sessions: number; code?: string }>();
+  for (const outcome of outcomes) {
+    if (outcome.deleted) continue;
+    const current = kept.get(outcome.provider) ?? { sessions: 0 };
+    kept.set(outcome.provider, {
+      ...current,
+      sessions: current.sessions + 1,
+      ...(outcome.code ? { code: outcome.code } : {}),
+    });
   }
-
-  record(provider: AgentProvider, outcome: Result.Result<boolean, unknown>): void {
-    if (Result.isFailure(outcome)) this.add(provider, removalErrorCode(outcome.failure).code);
-    else if (!outcome.success) this.add(provider);
-  }
-
-  log(logger: Logger): void {
-    for (const [provider, { sessions, code }] of this.#kept)
-      logger.warn("Some provider history of a deleted agent stays on this computer.", {
-        provider,
-        sessions,
-        ...(code ? { code } : {}),
-      });
-  }
+  for (const [provider, { sessions, code }] of kept)
+    logger.warn("Some provider history of a deleted agent stays on this computer.", {
+      provider,
+      sessions,
+      ...(code ? { code } : {}),
+    });
 }
 
 export class AgentRemovalFailed extends Schema.TaggedError<AgentRemovalFailed>()("AgentRemovalFailed", {

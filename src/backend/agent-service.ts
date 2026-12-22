@@ -2760,17 +2760,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           }),
         folderHeld: (agentId) => this.#folderHeld(agentId),
         currentClient: (provider) => this.#providers.currentClient(provider),
-        sessionClient: (agentId, provider) => {
-          const agent = this.#store.list().find((candidate) => candidate.id === agentId);
-          return agent && providerForAgent(agent) === provider
-            ? this.#providers.clientForAgent(agent)
-            : this.#providers.currentClient(provider);
-        },
-        sessionHistoryEnvironments: (agentId, provider) =>
-          this.#providers.sessionHistoryEnvironments(
-            this.#store.list().find((candidate) => candidate.id === agentId) ?? null,
-            provider,
-          ),
+        sessionHistoryEnvironments: (provider) => this.#providers.sessionHistoryEnvironments(provider),
         usageLimitHolds: (agentId) => !this.#usageLimits.mayDrain(agentId),
         settleModelMoves: () => this.#endpoints.runExclusive(() => Effect.void),
       },
