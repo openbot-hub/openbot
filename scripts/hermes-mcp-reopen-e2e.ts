@@ -477,14 +477,17 @@ try {
     const threadId = getString(event.params, "threadId") ?? "";
     warnings.set(threadId, [...(warnings.get(threadId) ?? []), getString(event.params, "message") ?? ""]);
   };
-  agentClient.on("notification", recordWarning);
-  agentClient.on("request", (request: AppServerRequest) => {
-    if (request.method !== "item/tool/call") return;
-    agentClient.respond(request.id, {
-      success: true,
-      contentItems: [{ type: "inputText", text: getString(request.params, "threadId") ?? "" }],
+  const answerAndRecord = (target: AgentClient) => {
+    target.on("notification", recordWarning);
+    target.on("request", (request: AppServerRequest) => {
+      if (request.method !== "item/tool/call") return;
+      target.respond(request.id, {
+        success: true,
+        contentItems: [{ type: "inputText", text: getString(request.params, "threadId") ?? "" }],
+      });
     });
-  });
+  };
+  answerAndRecord(agentClient);
   agentClient.start();
 
   const readOpens = (entries: LogEntry[], ownsSession: (sessionId: string) => boolean) =>
@@ -527,14 +530,7 @@ try {
 
   const turnAfterRestart = async (threadId: string, model: string) => {
     const restarted = createClient();
-    restarted.on("notification", recordWarning);
-    restarted.on("request", (request: AppServerRequest) => {
-      if (request.method !== "item/tool/call") return;
-      restarted.respond(request.id, {
-        success: true,
-        contentItems: [{ type: "inputText", text: getString(request.params, "threadId") ?? "" }],
-      });
-    });
+    answerAndRecord(restarted);
     restarted.start();
     try {
       await runCauseEffect(
