@@ -1907,6 +1907,20 @@ try {
     return { status: repeated.decision };
   });
 
+  await step("after a changed report, the first version can show its card again", async () => {
+    const turnId = "turn-feedback-2";
+    const first = feedbackCardCall(turnId, "Old title", DEADLINE_MS);
+    assert.equal((await first.answer).decision, "cancel");
+    registry.releaseForUserMessage(AGENT, THREAD, turnId, true, false, true);
+    const changed = feedbackCardCall(turnId, "New title", 60_000);
+    registry.releaseForUserMessage(AGENT, THREAD, turnId, true, false, true);
+    assert.equal((await changed.answer).decision, "message");
+    const again = feedbackCardCall(turnId, "Old title", 60_000);
+    assert(ownerCardOpen(again.id), "the old message closed the new card of the first version");
+    await answerOwnerCard(again.id, "decline");
+    return { decision: (await again.answer).decision };
+  });
+
   let ownerCardId: RequestId | undefined;
   await step("an owner card stays open after its call gets the deadline answer", async () => {
     const shown = count("approval");

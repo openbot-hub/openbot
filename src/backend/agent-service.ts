@@ -9059,6 +9059,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     lateAnswer = false,
     queueWhenBusy = false,
     privileged = true,
+    reaction = false,
   ) {
     const validateRecipient = yield* lifecycleStep("prepare message delivery", () =>
       this.#mailbox.prepareDelivery([input.agentId]),
@@ -9148,6 +9149,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       !welcome &&
       !agentSetup &&
       !lateAnswer &&
+      !reaction &&
       delivery.delivery.sender.kind === "user" &&
       this.#sentByOwner(this.#mailbox.senderMember(delivery.delivery.messageId)?.id);
     const answersQuestion =
@@ -9599,6 +9601,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       false,
       false,
       privileged,
+      true,
     ).pipe(Effect.tapError(() => saveReaction(previous).pipe(Effect.ignore)));
   }, Effect.uninterruptible).bind(this);
 

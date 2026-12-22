@@ -627,6 +627,20 @@ try {
       `A message from another member keeps the owner's ${name}`,
       agents.pendingApproval(old.requestId) !== undefined && toolLogs().length === index,
     );
+    const answered = database
+      .readConversation(agent.id, original.threadId)
+      .messages.findLast((row) => row.author === "assistant" && row.status === "completed");
+    assert.ok(answered, "The chat has an earlier answer.");
+    await runCauseEffect(
+      agents.setMessageReaction(
+        { agentId: agent.id, messageId: answered.id, emoji: surface === "Phone app" ? "👍" : "❤️" },
+        PERSON,
+      ),
+    );
+    pass(
+      `A reaction from the owner keeps the ${name}`,
+      agents.pendingApproval(old.requestId) !== undefined && toolLogs().length === index,
+    );
     await runCauseEffect(agents.respondToApproval({ requestId: old.requestId, decision: "decline" }));
     await logged(`declined ${name}`, index);
     await idle();

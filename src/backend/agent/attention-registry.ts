@@ -1923,7 +1923,10 @@ export class AttentionRegistry {
           (pending) => pending.ownerCall?.waiting && pending.ownerCall.key === call.key,
         )
       : undefined;
-    if (call && !waiting) this.#closeReplacedOwnerCards(call.scope);
+    if (call && !waiting) {
+      this.#closeReplacedOwnerCards(call.scope);
+      this.#dropMessageAnswers(call.threadId, call.turnId);
+    }
     const pending = waiting
       ? Object.assign(waiting, { client, decide, ownerCall })
       : this.#holdApproval({
@@ -1974,6 +1977,12 @@ export class AttentionRegistry {
       closed = true;
     }
     if (closed) this.#emitRuntimeSnapshot();
+  }
+
+  #dropMessageAnswers(threadId: string, turnId: string): void {
+    for (const [key, held] of this.#heldOwnerAnswers)
+      if (held.answer.decision === "message" && held.threadId === threadId && held.turnId === turnId)
+        this.#heldOwnerAnswers.delete(key);
   }
 
   takeOwnerCardHandOver(requestId: RequestId): boolean {
