@@ -504,6 +504,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   leadingTaggedThoughts: true,
   unsentBackgroundTurns: true,
   backgroundJobTurns: true,
+  backgroundTurnsSentSince: { tasks: "2.4.0", jobs: "2.6.7" },
   contextCompaction: "events",
   reopenKeepsPrompts: true,
   keepsFailedPrompts: true,

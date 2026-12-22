@@ -485,6 +485,8 @@ interface AcpThread {
   backgroundSince: number;
   backgroundUpdatedAt: string | null;
   backgroundSkipUntil: number;
+  backgroundTurnsLive: boolean;
+  stoppedToolCalls: Set<string>;
   promptUnconfirmed: boolean;
   backgroundReplay: Deferred.Deferred<void> | null;
   workHold: { since: number; changedAt: number; commands: Map<string, number> } | null;
@@ -1763,6 +1765,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         const cancel = providerCall(() => this.#sessionConnection(thread).cancel({ sessionId: thread.id }));
         if (turn.unprompted) {
           turn.abandoned = true;
+          for (const id of turn.toolItems.keys()) thread.stoppedToolCalls.add(id);
           yield* cancel.pipe(Effect.ignore);
           yield* this.#completeTurn(thread, turn, "interrupted", null);
         } else if (this.#flavor.cancelLocallyThenResume) {
@@ -2549,6 +2552,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               backgroundSince: 0,
               backgroundUpdatedAt: null,
               backgroundSkipUntil: 0,
+              backgroundTurnsLive: false,
+              stoppedToolCalls: new Set(),
               promptUnconfirmed: false,
               backgroundReplay: null,
               workHold: null,
@@ -4221,7 +4226,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#compacted(thread, compactionId);
       return;
     }
-    const turn = thread.activeTurn ?? this.#catchOwnReply(thread, update);
+    const turn = thread.activeTurn ?? this.#catchOwnReply(thread, update) ?? this.#catchBackgroundTurn(thread, update);
     if (!turn || turn.completing) return;
     if (endsHeldCommand) turn.backgroundEnded = true;
     const step = turn.awaitingCommands ? ownReplyStep(update) : null;
@@ -4649,8 +4654,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         ((update.status === "completed" &&
           startsBackgroundTask(update.rawOutput, this.#flavor.backgroundJobTurns === true)) ||
           this.#flavor.unsentTaskTurns?.startsTask(update.toolCallId, update.rawInput))
-      )
+      ) {
+        const pollsAlready = thread.backgroundUntil > 0 && !thread.backgroundTurnsLive;
+        thread.backgroundTurnsLive = !pollsAlready && this.#sendsBackgroundTurn(update.rawOutput);
         this.#watchBackground(thread);
+      }
       return;
     }
     if (update.sessionUpdate === "plan") this.#showPlan(thread, turn, acpPlanSteps(update.entries));
@@ -5329,6 +5337,27 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
+  #sendsBackgroundTurn(rawOutput: unknown): boolean {
+    const since = this.#flavor.backgroundTurnsSentSince;
+    const version = this.#initialization?.agentInfo?.version;
+    if (!since || typeof version !== "string" || !isVersion(version)) return false;
+    return compareReleases(version, startsBackgroundJob(rawOutput) ? since.jobs : since.tasks) >= 0;
+  }
+
+  #catchBackgroundTurn(thread: AcpThread, update: SessionUpdate): AcpTurn | null {
+    if (!thread.backgroundTurnsLive || thread.needsResume || this.#openingTurns.has(thread.id)) return null;
+    if (update.sessionUpdate === "tool_call_update") return null;
+    const id = shownEntryId(update);
+    if (id === null || thread.shownIds.has(id)) return null;
+    if (Date.now() < thread.backgroundSkipUntil) {
+      thread.shownIds.add(id);
+      if (update.sessionUpdate === "tool_call") thread.stoppedToolCalls.add(id);
+      return null;
+    }
+    this.#watchBackground(thread);
+    return this.#beginTurn(thread, randomUUID(), { unprompted: true, answerOptional: true });
+  }
+
   #watchBackground(thread: AcpThread): void {
     if (!this.#loadsSessions) return;
     const watching = thread.backgroundUntil > 0;
@@ -5354,9 +5383,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (this.#threads.get(thread.id) !== thread) break;
       const active = thread.activeTurn;
       if ((active && !active.unprompted) || this.#openingTurns.has(thread.id)) continue;
-      const updatedAt = this.#backgroundSubagentRuns(thread)
-        ? null
-        : yield* this.#sessionUpdatedAt(thread).pipe(Effect.orElseSucceed(() => null));
+      const updatedAt =
+        thread.backgroundTurnsLive || this.#backgroundSubagentRuns(thread)
+          ? null
+          : yield* this.#sessionUpdatedAt(thread).pipe(Effect.orElseSucceed(() => null));
       if (updatedAt !== null && updatedAt !== thread.backgroundUpdatedAt) {
         const replayed = yield* this.#replayBackground(thread).pipe(
           Effect.catch((error) =>
@@ -6024,6 +6054,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (this.#historyReplays.has(params.sessionId)) return { outcome: { outcome: "cancelled" } };
     const thread = this.#threads.get(params.sessionId);
     if (thread?.needsResume && !thread.activeTurn) return { outcome: { outcome: "cancelled" } };
+    if (thread?.stoppedToolCalls.has(params.toolCall.toolCallId)) return { outcome: { outcome: "cancelled" } };
     const turn = thread?.activeTurn;
     const turnId = turn?.id ?? randomUUID();
     const { toolCallId } = params.toolCall;
@@ -6768,10 +6799,14 @@ function replayedText(updates: readonly SessionUpdate[], messageId: string): str
     .join("");
 }
 
+function startsBackgroundJob(rawOutput: unknown): boolean {
+  const jobId = getRecord(rawOutput, "metadata")?.jobID;
+  return isString(jobId) && jobId.length > 0;
+}
+
 function startsBackgroundTask(rawOutput: unknown, jobsWakeSession: boolean): boolean {
+  if (jobsWakeSession && startsBackgroundJob(rawOutput)) return true;
   const metadata = getRecord(rawOutput, "metadata");
-  const jobId = metadata?.jobID;
-  if (jobsWakeSession && isString(jobId) && jobId.length > 0) return true;
   return metadata?.status === "running" && (isString(metadata.sessionID) || isString(metadata.shellID));
 }
 

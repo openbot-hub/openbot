@@ -1350,6 +1350,23 @@ command that runs in the background does the same when it ends (#7713). The flag
   after any turn that does not complete, a replay marks new entries as shown and does not show
   them, because OpenCode can go on with a stopped turn (#2858).
 
+OpenCode sends these turns itself since 2.4.0 for a background subagent or shell command, and since
+2.6.7 for each other job (`backgroundTurnsSentSince` of `OPENCODE_ACP_FLAVOR`). For these versions
+OpenBot does not read `session/list` or send `session/load` during the watch. A load ends the
+listener in OpenCode that also sends the approval requests of these turns. After a load, the next
+shell or edit call of the turn waited for an approval that never came, and the next message waited
+behind it (#28866). Instead:
+
+- The first live update with a new message or tool call ID opens the turn with `unprompted: true`.
+- The approval requests of the turn come to OpenBot as in a prompted turn.
+- `session/cancel` does not stop a turn that OpenCode started. After a stop, OpenBot refuses the
+  approval of each tool call that was open in the stopped turn, or that comes in the 30 seconds in
+  which new entries are not shown (`stoppedToolCalls`), and OpenCode then ends the turn. A message
+  sent before that joins the turn: OpenCode does not tell which of the two a call belongs to, so its
+  next call shows in the new turn and gets its approval there.
+
+An earlier version, or a job that the version does not send, still uses the poll and the load.
+
 The watch is in memory. A background task that ends while OpenBot is closed, or after OpenBot
 loaded the session again, shows only in OpenCode's own store.
 
