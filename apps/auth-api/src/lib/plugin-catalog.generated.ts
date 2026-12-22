@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "59c6a507427f5a7b22fc220939183cf48c9bcc466125c7ca3a38b7883e3eafbc",
+  catalogSha256: "e98b429e9184bbcabfd37d86bfbd63e022637eb92661e74d976cca284c407b27",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -1279,6 +1279,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "88966e086fdf70df13adb915d27e4d0f4673522e5af61ab93285119019e72bfb",
+    },
+    {
+      slug: "rebots",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "e7e778667715982a14988d74442a3f0de8bf62b78500876cbcbb0597fb8360fa",
     },
     {
       slug: "refero",
@@ -9294,6 +9300,50 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://readwise.io",
     privacyPolicyUrl: "https://readwise.io/privacy-policy",
     termsUrl: "https://readwise.io/terms-of-service",
+    skills: [],
+  },
+  rebots: {
+    slug: "rebots",
+    name: "Re:bots",
+    tagline: "One inbox for everything your agents are waiting on",
+    description:
+      "Re:bots is the inbox where your AI agents file what they need from you. Each question, decision, approval or to-do becomes its own item, so nothing gets lost in a long chat message. Your agent files an ask with the evidence behind it: key numbers, a chart, a table or a short text. You answer in Re:bots with a button, a key or a sentence. The agent then picks your answer up and carries on. One ask per item: a message that bundles several questions is refused, and the agent is told how to split it. Filing the same ask again updates it, and returns your answer if you already gave one. An ask can carry a deadline and a default answer. An agent only sees what was filed under the platform you connect it to. An answer tells the agent what you decided. It does not replace the approval its platform asks for before a payment, a message or a post.",
+    category: "productivity",
+    creatorName: "Re:bots",
+    iconUrl: "https://rebots.app/icon-512.png",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-pr-approvals",
+        text: "Go through my open pull requests and file one approval in Re:bots for each one that is ready to merge.",
+      },
+      {
+        id: "prompt-renewal-decision",
+        text: 'File a decision in Re:bots: should we renew the design tool? Add the price as a number, and make "No" the default on Friday.',
+      },
+      {
+        id: "prompt-waiting",
+        text: "What is still waiting for me in Re:bots? Then pick up the answers I already gave and act on them.",
+      },
+    ],
+    apps: [
+      {
+        id: "app-rebots-mcp",
+        name: "Re:bots",
+        description:
+          "Questions, approvals, decisions and to-dos that agents file for you, over Re:bots' MCP server with browser sign-in.",
+        iconUrl: "https://rebots.app/icon-512.png",
+        server: {
+          name: "rebots",
+          transport: "http",
+          url: "https://rebots.app/mcp",
+          auth: [{ id: "rebots-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://rebots.app",
+    privacyPolicyUrl: "https://rebots.app/privacy",
+    termsUrl: "https://rebots.app/terms",
     skills: [],
   },
   refero: {
