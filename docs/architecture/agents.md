@@ -1859,8 +1859,8 @@ more come after the text, the text ended a response and a wake started a new one
 keeps that text as an answer, and the text after the wake is a separate answer. Text between the last
 two `usage_update` events is a note of the response that calls the tool, so it goes to the steps. A
 thought does not change this. The CLI sends the same order when it retries a failed response. So the text
-counts as an answer only when a background command still ran at its `usage_update`, and not when the
-next response starts with the same text. `scripts/antigravity-reply-before-step-e2e.ts` checks these paths.
+of a response counts as an answer only when a background command ran while it was written, and not when
+the next response starts with the same text. `scripts/antigravity-reply-before-step-e2e.ts` checks these paths.
 
 Antigravity can end its prompt while a command that it moved to the background still runs
 (`AcpFlavor.wakesAfterPromptEnds`), and OpenBot keeps the turn open. When the command ends, a current

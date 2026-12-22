@@ -27,6 +27,8 @@ const WAKE_SHAPES = [
   "TIMER-WAKE-THOUGHT",
   "NOTE-WAKE",
   "COMMAND-WAKE-NOTE",
+  "TIMER-WAKE-RETRIED-NOTE",
+  "MIDREPLY-WAKE",
   "BLANK-WAKE",
 ];
 
@@ -181,7 +183,7 @@ try {
   const replyThenStep = await runCase("REPLY-THEN-STEP");
   const noteThenReply = await runCase("NOTE-THEN-REPLY");
   const retries: { turnId: string; text: string }[] = [];
-  for (const text of ["RETRIED-NOTE", "COMMAND-RETRIED-NOTE"])
+  for (const text of ["RETRIED-NOTE", "COMMAND-RETRIED-NOTE", "COMMAND-TWICE-RETRIED-NOTE"])
     retries.push({ turnId: (await runCase(text)).turnId, text });
   const wakes: { turnId: string; text: string }[] = [];
   for (const text of WAKE_SHAPES) wakes.push({ turnId: (await runCase(text)).turnId, text });
@@ -255,7 +257,7 @@ try {
       fail(`${text} last sent the reply to clients as ${wake.lastShownItemType[REPLY] ?? "missing"}.`);
     if (wake.phoneReplies.join("\n") !== replies.join("\n"))
       fail(`${text}: the phone chat shows ${JSON.stringify(wake.phoneReplies)} as replies.`);
-    if (text.includes("NOTE") && itemTypeOf(wake.reloaded, NOTE) !== "commentary")
+    if (["NOTE-WAKE", "COMMAND-WAKE-NOTE"].includes(text) && itemTypeOf(wake.reloaded, NOTE) !== "commentary")
       fail(`${text} reloaded the note as ${itemTypeOf(wake.reloaded, NOTE)}, not commentary.`);
   }
 

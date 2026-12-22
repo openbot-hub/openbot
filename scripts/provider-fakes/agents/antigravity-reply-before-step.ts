@@ -98,10 +98,17 @@ function playWake(peer: AcpPeer, sessionId: string, shape: string): void {
     endResponse(peer, sessionId);
     step(peer, sessionId, `${shape}-1`);
   }
-  peer.say(sessionId, "The report is ready: 3 files changed.");
+  peer.say(sessionId, "The report is ready: ");
+  if (shape.startsWith("MIDREPLY-WAKE")) endCommand();
+  peer.say(sessionId, "3 files changed.");
   endResponse(peer, sessionId);
-  if (!shape.startsWith("TIMER-WAKE")) endCommand();
+  if (!/^(?:TIMER|MIDREPLY)-WAKE/u.test(shape)) endCommand();
   if (thinks) think(peer, sessionId);
+  if (shape.endsWith("-WAKE-RETRIED-NOTE")) {
+    peer.say(sessionId, "I check the last fi");
+    endResponse(peer, sessionId);
+    peer.say(sessionId, "\n\nI check the last file now.");
+  }
   if (shape.endsWith("-WAKE-NOTE")) peer.say(sessionId, "I check the last file now.");
   endResponse(peer, sessionId);
   step(peer, sessionId, `${shape}-2`);
@@ -125,6 +132,10 @@ function playRetry(peer: AcpPeer, sessionId: string, shape: string): void {
     });
   peer.say(sessionId, "I check the last fi");
   endResponse(peer, sessionId);
+  if (shape.startsWith("COMMAND-TWICE")) {
+    peer.say(sessionId, "\n\nI check the last file n");
+    endResponse(peer, sessionId);
+  }
   peer.say(sessionId, "\n\nI check the last file now.");
   endResponse(peer, sessionId);
   step(peer, sessionId, `${shape}-1`);
@@ -135,12 +146,12 @@ function playRetry(peer: AcpPeer, sessionId: string, shape: string): void {
 }
 
 function playShape(peer: AcpPeer, sessionId: string, shape: string): void {
-  if (shape.endsWith("RETRIED-NOTE")) {
-    playRetry(peer, sessionId, shape);
-    return;
-  }
   if (shape.includes("-WAKE")) {
     playWake(peer, sessionId, shape);
+    return;
+  }
+  if (shape.endsWith("RETRIED-NOTE")) {
+    playRetry(peer, sessionId, shape);
     return;
   }
   peer.update(sessionId, {

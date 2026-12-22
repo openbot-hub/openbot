@@ -409,7 +409,8 @@ interface AcpTurn {
   awaitingCommands: boolean;
   commandReplyPending: boolean;
   answeredTextLength: number;
-  usageTextLength: number;
+  lastResponse: { start: number; end: number; ranCommand: boolean };
+  commandEndedInText: boolean;
   ownReply: "none" | "reported" | "open" | "ended";
   abandoned: boolean;
   stallCancel: "waiting" | "answered" | null;
@@ -587,6 +588,12 @@ function ownReplyStep(update: SessionUpdate): "reported" | "open" | null {
 
 function usageLimitFailure(turn: AcpTurn): string | null {
   return turn.failureCause === "usage_limit" ? turn.providerError : null;
+}
+
+function resetResponses(turn: AcpTurn): void {
+  turn.answeredTextLength = 0;
+  turn.lastResponse = { start: 0, end: 0, ranCommand: false };
+  turn.commandEndedInText = false;
 }
 
 function ownReplyQuiet(turn: AcpTurn): boolean {
@@ -3137,7 +3144,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       awaitingCommands: false,
       commandReplyPending: false,
       answeredTextLength: 0,
-      usageTextLength: 0,
+      lastResponse: { start: 0, end: 0, ranCommand: false },
+      commandEndedInText: false,
       ownReply: "none",
       abandoned: false,
       stallCancel: null,
@@ -3865,6 +3873,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       ),
     );
     turn.text = "";
+    resetResponses(turn);
     turn.sdkFailureAt = null;
     turn.textToolCallAt = null;
     turn.receivedOutput = false;
@@ -4052,10 +4061,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         active.commandReplyPending = false;
         this.#completeMessage(thread, active, "final_answer");
       }
-      if (active) {
-        active.answeredTextLength = Math.max(active.answeredTextLength, active.usageTextLength);
-        active.usageTextLength = this.#backgroundCommandIds(active).length > 0 ? active.text.length : 0;
-      }
+      if (active && this.#flavor.usageUpdatePerResponse) this.#endResponse(active);
       if (thread.contextUsed !== null && update.used < thread.contextUsed * ACP_COMPACTION_CONTEXT_RATIO)
         this.#compacted(thread);
       thread.contextUsed = update.used;
@@ -4488,6 +4494,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           this.#openQuestionToolCalls.get(call)?.abort(PROVIDER_STOPPED_WAITING);
           this.#openPermissionToolCalls.get(call)?.abort(PROVIDER_STOPPED_WAITING);
         }
+        if (toolKind === "execute" && turn.text.length > turn.lastResponse.end) turn.commandEndedInText = true;
         turn.messages.push(shown);
         turn.toolItems.delete(update.toolCallId);
         turn.toolLocations.delete(update.toolCallId);
@@ -4706,14 +4713,25 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#endMessage(turn);
   }
 
+  #endResponse(turn: AcpTurn): void {
+    const { start, end, ranCommand } = turn.lastResponse;
+    const previous = turn.text.slice(start, end).trim();
+    const current = turn.text.slice(end).trim();
+    const retried = current !== "" && (current.startsWith(previous) || previous.startsWith(current));
+    if (ranCommand && !retried) turn.answeredTextLength = end;
+    turn.lastResponse = {
+      start: end,
+      end: turn.text.length,
+      ranCommand: turn.commandEndedInText || this.#backgroundCommandIds(turn).length > 0,
+    };
+    turn.commandEndedInText = false;
+  }
+
   #completeAnswerBeforeWake(thread: AcpThread, turn: AcpTurn): void {
     const answer = turn.text.slice(0, turn.answeredTextLength);
     const note = turn.text.slice(turn.answeredTextLength);
-    const retried = note.trim().startsWith(answer.trim());
     if (
-      !this.#flavor.usageUpdatePerResponse ||
       !answer.trim() ||
-      retried ||
       turn.sdkFailureAt !== null ||
       turn.textToolCallAt !== null ||
       turn.stopped ||
@@ -4727,8 +4745,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #endMessage(turn: AcpTurn): void {
     turn.text = "";
-    turn.answeredTextLength = 0;
-    turn.usageTextLength = 0;
+    resetResponses(turn);
     turn.sdkFailureAt = null;
     turn.textToolCallAt = null;
     turn.answerPaused = false;
