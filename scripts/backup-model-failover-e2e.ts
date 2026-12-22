@@ -57,6 +57,8 @@ const REFUSED_REQUEST =
   'API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"This model requires Responses for tool calls; this account only supports Chat Completions"}}';
 const SPENDING_LIMIT_ERROR = "API error (status 402 Payment Required): personal-team-blocked:spending-limit";
 const defaultClaudeConfig = join(home, ".claude");
+const CODEX_SIGN_IN_REFUSED =
+  "Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again.";
 const MODEL_NOT_OFFERED = `There's an issue with the selected model (${PRIMARY}). It may not exist or you may not have access to it.`;
 
 process.env.HOME = home;
@@ -491,6 +493,7 @@ function receive(request) {
       return reply({ nextCursor: null, data });
     }
     case "turn/start":
+      if (JSON.stringify(params.input).split("--- current message ---").at(-1).includes("sign-in-refused")) return fail(-32603, ${JSON.stringify(CODEX_SIGN_IN_REFUSED)});
       return execute(thread, params, reply);
     case "turn/interrupt":
       reply({});
@@ -2854,6 +2857,40 @@ try {
     } finally {
       writeFileSync(grokControl, "");
     }
+  });
+
+  await check("a sign-in refused before the turn moves the message to a backup and tells the user", async () => {
+    await restart();
+    const agent = await createCodex("Start refuser", automaticBackups);
+    const since = events.length;
+    const before = turns().length;
+    const outcome = await send(agent.id, "sign-in-refused case:start");
+    assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
+    const ran = turns().slice(before);
+    assert.deepEqual(
+      ran.map((turn) => turn.model),
+      [PRIMARY],
+      "The first backup answers the message once.",
+    );
+    assert.ok(ran[0]?.input.includes("sign-in-refused case:start"), "The backup gets the original message.");
+    assert.equal(agentOf(agent.id).provider, "claude", "The agent moved to its backup.");
+    const shown = errorsFor(agent.id, since).map((event) => (event.type === "error" ? event.message : ""));
+    assert.deepEqual(shown, [CODEX_SIGN_IN_REFUSED], "The user sees the sign-in error once.");
+    return { models: ran.map((turn) => turn.model), shown };
+  });
+
+  await check("a sign-in refused before the turn fails the message when no backup is ready", async () => {
+    await restart();
+    const agent = await createCodex("Start refuser alone");
+    const since = events.length;
+    const before = turns().length;
+    const outcome = await send(agent.id, "sign-in-refused case:alone");
+    assert.equal(outcome.status, "failed", "The message fails.");
+    assert.equal(turns().length, before, "No backup runs.");
+    assert.equal(agentOf(agent.id).provider, "codex", "The agent stays on its own model.");
+    const shown = errorsFor(agent.id, since).map((event) => (event.type === "error" ? event.message : ""));
+    assert.deepEqual(shown, [CODEX_SIGN_IN_REFUSED], "The user sees the sign-in error once.");
+    return { shown };
   });
 
   report.passed = true;
