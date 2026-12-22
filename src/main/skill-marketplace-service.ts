@@ -718,6 +718,7 @@ export class SkillMarketplaceService {
             });
         }
         const moved: typeof moves = [];
+        const removing = join(agent.workspacePath, ".openbot", "skills-removing", randomUUID());
         const outcome = yield* Effect.result(
           Effect.gen(function* () {
             for (const move of moves) {
@@ -726,6 +727,14 @@ export class SkillMarketplaceService {
               yield* skillIO(() => rename(move.source, move.stash));
               moved.push(move);
             }
+            for (const folder of folders)
+              for (const target of targetDirectories(agent.workspacePath, folder)) {
+                if (!(yield* pathExists(target))) continue;
+                const aside = join(removing, String(moved.length));
+                yield* skillIO(() => mkdir(removing, { recursive: true, mode: 0o700 }));
+                yield* renameSkillFolder(target, aside);
+                moved.push({ source: target, stash: aside });
+              }
             entry.enabled = false;
             yield* writeLock(agent.workspacePath, lock);
           }),
@@ -736,9 +745,7 @@ export class SkillMarketplaceService {
             yield* skillIO(() => rename(move.stash, move.source)).pipe(Effect.catch(() => Effect.void));
           return yield* outcome.failure;
         }
-        for (const folder of folders)
-          for (const target of targetDirectories(agent.workspacePath, folder))
-            yield* skillIO(() => rm(target, { recursive: true, force: true }));
+        yield* skillIO(() => rm(removing, { recursive: true, force: true })).pipe(Effect.catch(() => Effect.void));
       }
       yield* this.refreshAgentRuntime(input.agentId).pipe(toSkillMarketplaceFailure);
       return toInstalledSkill(
