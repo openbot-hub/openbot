@@ -21,7 +21,7 @@ import { getRecord, getString, isRecord } from "./protocol";
 
 const GEMINI_QUOTA_CHUNK = /^\s*(?:\u26A0 )?Usage Limit Reached\n\n([\s\S]*)$/u;
 const GEMINI_BARE_QUOTA_CHUNK =
-  /^\n\u26A0 (?:Agent execution error: )?((?:Individual|Third-party) quota reached\b[\s\S]*)$/u;
+  /^\n\u26A0 (?:Agent execution error: (?:agent executor error: [^\n]*?RESOURCE_EXHAUSTED \(code 429\): )?)?((?:Individual|Third-party) quota reached\b[\s\S]*)$/u;
 const GEMINI_SDK_FAILURE = /\bAntigravity SDK error processing prompt for session (\S+)/u;
 const GEMINI_EXECUTION_ERROR_ANSWER = /^\s*Agent execution error: /u;
 const GEMINI_CONNECTION_LOST_ANSWER = /^\s*Agent connection was lost and could not be re-established: /u;

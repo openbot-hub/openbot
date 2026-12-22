@@ -44,7 +44,7 @@ if (process.argv[2] === "--version") {
 }
 const log = (entry) => fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify(entry) + NL);
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
-const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-license-long", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-reset", "gemini-locked-a", "gemini-locked-b", "gemini-parallel", "gemini-asker", "gemini-reply-a", "gemini-reply-b", "gemini-reply-c", "gemini-reply-q", "gemini-open-a", "gemini-open-b", "gemini-open-c", "gemini-open-d", "gemini-open-e", "gemini-open-f", "gemini-flash"];
+const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-license-long", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-reset", "gemini-locked-a", "gemini-locked-b", "gemini-parallel", "gemini-asker", "gemini-reply-a", "gemini-reply-b", "gemini-reply-c", "gemini-reply-q", "gemini-open-a", "gemini-open-b", "gemini-open-c", "gemini-open-d", "gemini-open-e", "gemini-open-f", "gemini-open-g", "gemini-open-h", "gemini-flash"];
 const servers = new Map();
 const models = { availableModels: MODELS.map((modelId) => ({ modelId, name: modelId })) };
 const current = new Map();
@@ -107,8 +107,11 @@ function handle(message) {
       if (text.includes("SAY-FIRST"))
         update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "I will check the notes." } });
       const headed = model === "gemini-open-a" || model === "gemini-open-b";
-      const notice = headed ? "\u26A0 Usage Limit Reached" + NL + NL + lock : model === "gemini-open-e" ? "\u26A0 Agent execution error: " + lock : "\u26A0 " + lock;
+      const notice = headed ? "\u26A0 Usage Limit Reached" + NL + NL + lock : model === "gemini-open-e" ? "\u26A0 Agent execution error: " + lock : model === "gemini-open-g" ? "\u26A0 Agent execution error: agent executor error: generating and executing: RESOURCE_EXHAUSTED (code 429): " + lock : "\u26A0 " + lock;
+      if (model === "gemini-open-h")
+        update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: NL + "\u26A0 API error (attempt 1): Error 503, Message: The service is busy., Status: UNAVAILABLE" } });
       update(params.sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: NL + notice } });
+      if (model === "gemini-open-h") return write({ id: message.id, result: { stopReason: "end_turn" } });
       return;
     }
     if (locked) {
@@ -516,6 +519,8 @@ try {
     ["bare quota line with the prompt left open, before work", "gemini-open-d", "OPEN-NOW"],
     ["bare quota line with the prompt left open, after work", "gemini-open-c", "ACT-FIRST OPEN-NOW"],
     ["execution error quota line with the prompt left open, before work", "gemini-open-e", "OPEN-NOW"],
+    ["executor 429 quota line with the prompt left open, before work", "gemini-open-g", "OPEN-NOW"],
+    ["retry notice before the bare quota line, after work", "gemini-open-h", "ACT-FIRST OPEN-NOW"],
   ] as const) {
     const open = await runCase(name, model, true, text);
     const worked = text.includes("ACT-FIRST");
@@ -526,6 +531,12 @@ try {
         [BACKUP, worked, worked],
       ],
       `${name}: the backup takes over without waiting for the open prompt.`,
+    );
+    assert.ok(
+      prompts()
+        .filter((prompt) => prompt.model === BACKUP)
+        .every((prompt) => !prompt.text.includes("API error (attempt")),
+      `${name}: the backup gets no retry notice`,
     );
     open.passed = true;
   }

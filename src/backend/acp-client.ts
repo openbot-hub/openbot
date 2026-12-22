@@ -4303,6 +4303,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       }
       const quota = this.#flavor.sdkHarness?.quota(update.content.text) ?? null;
       if (quota !== null) {
+        if (turn.sdkFailureAt !== null) {
+          turn.text = turn.text.slice(0, turn.sdkFailureAt);
+          turn.sdkFailureAt = null;
+        }
         turn.receivedOutput = true;
         turn.failureCause = "usage_limit";
         turn.providerError = quota;
