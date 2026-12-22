@@ -2181,9 +2181,10 @@ agent as deleted; the next start removes the places of agents that are gone. `sc
 checks these rules.
 An agent delete also deletes the provider history of the agent's chats (#35373). Before it removes
 any record, `AgentRemoval` lists the provider sessions of every thread of the agent (main chat, tasks,
-execution and channel-context threads) and skips a session id that a thread of another agent also
-records (`ProviderSessions.agentOwnedProviderSessions`). After the agent record is gone, so that a
-failed delete keeps the agent's provider context, it deletes each session: an ACP session (OpenCode,
+execution and channel-context threads, `ProviderSessions.agentOwnedProviderSessions`). After the
+agent record is gone, so that a failed delete keeps the agent's provider context, it deletes each
+session. When the delete fails, it deletes only the sessions whose records are already gone (the
+threads that the earlier stages removed), so that a retry, which no longer sees them, leaves nothing: an ACP session (OpenCode,
 the other ACP providers and custom ACP agents) with `session/delete` through the provider client,
 which it starts when it is not running, the Claude transcript (`<config dir>/projects/<folder>/<id>.jsonl` and its `<id>/` folder,
 only for a UUID id) and the Pi session file (only inside `<Pi agent dir>/sessions`). It looks in the

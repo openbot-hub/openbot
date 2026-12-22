@@ -321,77 +321,87 @@ export class AgentRemoval {
     let stage = "provider-files";
     let orchestratorOf: readonly string[] = [];
     let processKeptForWork = false;
-    yield* Effect.gen({ self: this }, function* () {
-      for (const session of providerSessions)
-        yield* this.#threads
-          .deleteProviderSessionFiles(session.externalSessionId, session.id)
+    const removal = yield* Effect.exit(
+      Effect.gen({ self: this }, function* () {
+        for (const session of providerSessions)
+          yield* this.#threads
+            .deleteProviderSessionFiles(session.externalSessionId, session.id)
+            .pipe(toAgentRemovalFailed);
+        stage = "messaging";
+        orchestratorOf = yield* this.#messaging.deleteForAgent(agent.id).pipe(toAgentRemovalFailed);
+        stage = "tasks";
+        yield* this.#hooks.deleteTasks(agent.id);
+        stage = "mailbox";
+        yield* this.#mailbox
+          .deleteAgentData(agent.id, this.#channels.store.allContextThreads())
           .pipe(toAgentRemovalFailed);
-      stage = "messaging";
-      orchestratorOf = yield* this.#messaging.deleteForAgent(agent.id).pipe(toAgentRemovalFailed);
-      stage = "tasks";
-      yield* this.#hooks.deleteTasks(agent.id);
-      stage = "mailbox";
-      yield* this.#mailbox
-        .deleteAgentData(agent.id, this.#channels.store.allContextThreads())
-        .pipe(toAgentRemovalFailed);
-      stage = "channel-contexts";
-      yield* this.#hooks.clearChannelContexts(agent.id);
-      stage = "api-keys";
-      if (this.#apiKeys) yield* this.#apiKeys.removeAgent(agent.id).pipe(toAgentRemovalFailed);
-      const stopped = yield* Effect.result(
-        this.#providerStep("provider-process", agent.id, this.#hooks.stopAgentProcess(agent.id), false),
-      );
-      if (Result.isFailure(stopped))
-        this.#logger.warn("Could not stop a deleted agent's provider process.", removalErrorCode(stopped.failure));
-      else processKeptForWork = stopped.success;
-      stage = "agent-files-and-record";
-      yield* this.#store.deleteAgent(agent.id).pipe(
-        toAgentRemovalFailed,
-        Effect.catch((failure) =>
-          removalErrorCode(failure).code === "EBUSY"
-            ? this.#providerStep("folder-holders", agent.id, this.#hooks.releaseFolderHolders(agent.id), false).pipe(
-                Effect.tap((kept) =>
-                  Effect.sync(() => {
-                    if (kept) processKeptForWork = true;
-                  }),
-                ),
-                Effect.andThen(this.#store.deleteAgent(agent.id).pipe(toAgentRemovalFailed)),
-              )
-            : Effect.fail(failure),
-        ),
-      );
-    }).pipe(
-      Effect.tapError(() =>
-        removalStep(() => {
-          if (this.#store.list().some((candidate) => candidate.id === agent.id))
-            this.#messaging.store.restoreOrchestrator(agent.id, orchestratorOf);
-        }).pipe(
+        stage = "channel-contexts";
+        yield* this.#hooks.clearChannelContexts(agent.id);
+        stage = "api-keys";
+        if (this.#apiKeys) yield* this.#apiKeys.removeAgent(agent.id).pipe(toAgentRemovalFailed);
+        const stopped = yield* Effect.result(
+          this.#providerStep("provider-process", agent.id, this.#hooks.stopAgentProcess(agent.id), false),
+        );
+        if (Result.isFailure(stopped))
+          this.#logger.warn("Could not stop a deleted agent's provider process.", removalErrorCode(stopped.failure));
+        else processKeptForWork = stopped.success;
+        stage = "agent-files-and-record";
+        yield* this.#store.deleteAgent(agent.id).pipe(
+          toAgentRemovalFailed,
           Effect.catch((failure) =>
-            Effect.sync(() =>
-              this.#logger.warn("Could not restore a deleted agent's orchestrator role.", removalErrorCode(failure)),
+            removalErrorCode(failure).code === "EBUSY"
+              ? this.#providerStep("folder-holders", agent.id, this.#hooks.releaseFolderHolders(agent.id), false).pipe(
+                  Effect.tap((kept) =>
+                    Effect.sync(() => {
+                      if (kept) processKeptForWork = true;
+                    }),
+                  ),
+                  Effect.andThen(this.#store.deleteAgent(agent.id).pipe(toAgentRemovalFailed)),
+                )
+              : Effect.fail(failure),
+          ),
+        );
+      }).pipe(
+        Effect.tapError(() =>
+          removalStep(() => {
+            if (this.#store.list().some((candidate) => candidate.id === agent.id))
+              this.#messaging.store.restoreOrchestrator(agent.id, orchestratorOf);
+          }).pipe(
+            Effect.catch((failure) =>
+              Effect.sync(() =>
+                this.#logger.warn("Could not restore a deleted agent's orchestrator role.", removalErrorCode(failure)),
+              ),
             ),
           ),
         ),
-      ),
-      Effect.mapError((failure) => {
-        const code = removalErrorCode(failure);
-        this.#logger.warn("Agent deletion failed.", { stage, ...code });
-        if (stage === "agent-files-and-record" && code.code === "EBUSY") {
-          if (processKeptForWork)
-            return new AgentRemovalFailed({ cause: new AgentFolderInUse(sourceText("error.agent.deleteFolderInUse")) });
-          if (process.platform === "win32")
+        Effect.mapError((failure) => {
+          const code = removalErrorCode(failure);
+          this.#logger.warn("Agent deletion failed.", { stage, ...code });
+          if (stage === "agent-files-and-record" && code.code === "EBUSY") {
+            if (processKeptForWork)
+              return new AgentRemovalFailed({
+                cause: new AgentFolderInUse(sourceText("error.agent.deleteFolderInUse")),
+              });
+            if (process.platform === "win32")
+              return new AgentRemovalFailed({
+                cause: new AgentFolderLocked(sourceText("error.agent.deleteFolderLocked")),
+              });
+          }
+          if (stage === "agent-files-and-record" && process.platform !== "win32" && isPermissionRefusal(code.code))
             return new AgentRemovalFailed({
-              cause: new AgentFolderLocked(sourceText("error.agent.deleteFolderLocked")),
+              cause: new AgentFolderNotPermitted(sourceText("error.agent.deleteFolderNoPermission")),
             });
-        }
-        if (stage === "agent-files-and-record" && process.platform !== "win32" && isPermissionRefusal(code.code))
-          return new AgentRemovalFailed({
-            cause: new AgentFolderNotPermitted(sourceText("error.agent.deleteFolderNoPermission")),
-          });
-        return new AgentRemovalFailed({ cause: new Error(sourceText("error.agent.deleteIncomplete")) });
-      }),
+          return new AgentRemovalFailed({ cause: new Error(sourceText("error.agent.deleteIncomplete")) });
+        }),
+      ),
     );
-    yield* this.#providerStep("provider-history", agent.id, this.#deleteSessionHistory(sessionHistory), undefined);
+    const removedHistory = Exit.isSuccess(removal)
+      ? sessionHistory
+      : sessionHistory.filter(
+          (session) => this.#store.database.listProviderSessionIds(session.externalSessionId).length === 0,
+        );
+    yield* this.#providerStep("provider-history", agent.id, this.#deleteSessionHistory(removedHistory), undefined);
+    if (Exit.isFailure(removal)) return yield* Effect.failCause(removal.cause);
     yield* this.closeBrowserTabs(agent);
     yield* this.#providerStep("memory-review", agent.id, this.#hooks.cancelMemoryReview(agent.id), undefined);
     const cleared = yield* Effect.result(this.#browser.clearAgentSession(agent.id));
