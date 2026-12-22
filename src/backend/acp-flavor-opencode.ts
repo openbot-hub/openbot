@@ -6,6 +6,7 @@ import type { CauseCode } from "@openbot/telemetry";
 import { userErrorMessage } from "@openbot/user-errors";
 import {
   type AcpConnectionFailure,
+  type AcpContextUse,
   type AcpCustomEndpoint,
   type AcpFlavor,
   type AcpProviderRefusal,
@@ -285,12 +286,27 @@ const OPENCODE_REQUEST_FAILURES = [
   ],
 ] as const satisfies readonly (readonly [keyof SourceMessages, RegExp])[];
 
+const FULL_CONTEXT_MIN_ROOM = 512;
+
+const FULL_CONTEXT_ROOM_SHARE = 0.02;
+
+function filledContextWindow(use: AcpContextUse | null): boolean {
+  if (!use) return false;
+  return use.size - use.used < Math.max(FULL_CONTEXT_MIN_ROOM, use.size * FULL_CONTEXT_ROOM_SHARE);
+}
+
+function outputLimitFailure(endpoint: AcpCustomEndpoint | null, contextUse: () => AcpContextUse | null): string {
+  if (filledContextWindow(contextUse())) return sourceText("error.provider.opencodeContextFull");
+  return sourceText(endpoint ? "error.provider.opencodeOutputLimitEndpoint" : "error.provider.opencodeOutputLimit");
+}
+
 function openCodeRequestFailure(
   error: unknown,
   detail: string,
   redact: (text: string) => string,
   log: (text: string) => void,
   endpoint: AcpCustomEndpoint | null,
+  contextUse: () => AcpContextUse | null,
 ): string {
   if (isOpenCodeSafetyRefusal(error)) {
     logger.warn("A model provider's safety rules refused an OpenCode turn.", { detail });
@@ -311,8 +327,7 @@ function openCodeRequestFailure(
   }
   if (isRecord(error.data) && error.data.errorName === "provider.invalid-output")
     return sourceText("error.provider.opencodeIncompleteReply", { detail: shownFailureDetail(redact(reason)) });
-  if (isRecord(error.data) && error.data.errorName === "output-limit")
-    return sourceText(endpoint ? "error.provider.opencodeOutputLimitEndpoint" : "error.provider.opencodeOutputLimit");
+  if (isRecord(error.data) && error.data.errorName === "output-limit") return outputLimitFailure(endpoint, contextUse);
   if (/\breasoning start before end\b/u.test(reason)) {
     log(`OpenCode could not read the model's reasoning stream: ${reason}`);
     return sourceText("error.provider.opencodeReasoningOverlap");
@@ -420,6 +435,8 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
     _label,
     refusal,
     savedKeyShadowed,
+    _answer,
+    contextUse,
   ) => {
     const authRequired = openCodeAuthRequired(
       error,
@@ -447,7 +464,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
       logger.warn("A custom endpoint refused the reasoning effort.", { detail });
       return sourceText("error.provider.customEndpointEffortRefused", { provider: endpoint.name });
     }
-    return openCodeRequestFailure(error, detail, redact, log, endpoint);
+    return openCodeRequestFailure(error, detail, redact, log, endpoint, contextUse);
   },
   failureCause: (error, _answer, endpoint) => openCodeFailureCause(error, endpoint),
   serverLost: isOpenCodeServerLost,

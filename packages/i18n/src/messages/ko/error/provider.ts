@@ -306,6 +306,8 @@ export const messages = {
     "모델의 응답이 출력 한도를 세 번 넘어서 턴이 중지되었습니다. 더 낮은 강도나 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeOutputLimitEndpoint":
     "모델의 응답이 출력 한도를 세 번 넘어서 턴이 중지되었습니다. 설정에서 사용자 지정 제공자를 열고 이 엔드포인트의 편집을 클릭한 다음 이 모델의 최대 출력을 더 크게 설정하세요. 또는 더 낮은 강도나 다른 모델을 선택하세요.",
+  "error.provider.opencodeContextFull":
+    "이 채팅이 모델의 컨텍스트 창을 가득 채워서 모델이 답할 공간이 없었어요. 컨텍스트를 압축하거나 새 채팅을 시작한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode가 이 강도에서 이 모델의 추론을 읽지 못했습니다. 더 낮은 강도나 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeModelNotServed":

@@ -309,6 +309,8 @@ export const messages = {
     "Balasan model tiga kali melebihi batas keluaran sehingga giliran terhenti. Pilih tingkat upaya lebih rendah atau model lain, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Balasan model tiga kali melebihi batas keluaran sehingga giliran terhenti. Di Pengaturan, buka Penyedia khusus, klik Edit pada endpoint ini, lalu naikkan Output maksimum model ini. Anda juga dapat memilih tingkat upaya lebih rendah atau model lain.",
+  "error.provider.opencodeContextFull":
+    "Obrolan ini memenuhi jendela konteks model, sehingga model tidak punya ruang untuk menjawab. Padatkan konteks atau mulai obrolan baru, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode gagal membaca penalaran model ini pada tingkat upaya ini. Pilih tingkat upaya lebih rendah atau model lain, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeModelNotServed":

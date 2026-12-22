@@ -303,6 +303,8 @@ export const messages = {
     "Odpowiedź modelu trzy razy przekroczyła jego limit wyjścia, więc tura została zatrzymana. Wybierz mniejszy wysiłek lub inny model, a potem wyślij wiadomość ponownie.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Odpowiedź modelu trzy razy przekroczyła jego limit wyjścia, więc tura została zatrzymana. W Ustawieniach otwórz Własny dostawca, kliknij Edytuj przy tym punkcie końcowym i ustaw większe Maks. wyjście dla tego modelu. Możesz też wybrać mniejszy wysiłek lub inny model.",
+  "error.provider.opencodeContextFull":
+    "Ten czat wypełnił okno kontekstu modelu, więc model nie miał już miejsca na odpowiedź. Skompaktuj kontekst lub rozpocznij nowy czat, a potem wyślij wiadomość ponownie.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode nie mógł odczytać rozumowania tego modelu przy tym poziomie wysiłku. Wybierz niższy wysiłek lub inny model, a potem wyślij wiadomość ponownie.",
   "error.provider.opencodeModelNotServed":

@@ -66,6 +66,11 @@ export interface AcpProviderRefusal {
   readonly reason: string | null;
 }
 
+export interface AcpContextUse {
+  readonly used: number;
+  readonly size: number;
+}
+
 export interface AcpMcpServerFailure {
   readonly sessionId: string;
   readonly name: string;
@@ -104,6 +109,7 @@ export interface AcpFlavor {
     refusal: () => AcpProviderRefusal | null,
     savedKeyShadowed: () => boolean,
     answer: string,
+    contextUse: () => AcpContextUse | null,
   ): string;
   failureCause?(error: unknown, answer: string, endpoint: AcpCustomEndpoint | null): CauseCode | null;
   failureReport?: RegExp;

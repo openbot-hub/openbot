@@ -1263,6 +1263,17 @@ text stays under the 300 characters of the chat in every language. No message, a
 or a message that `@openbot/user-errors` replaces with its own text keeps
 `error.provider.customEndpointAccessRefused`.
 
+OpenCode 2.4.5 fails a turn with `errorName: "output-limit"` after three replies end with
+`finish: "length"` (#35035). A local server such as vLLM also ends a reply with `length` when the
+prompt fills the whole context window, and OpenCode sends no `usage_update` for a failed turn. The
+client's `truncatedReplyTokens` option reads the newest `assistant` row of the session read-only
+(`readOpenCodeTruncatedReplyTokens` in `opencode-usage.ts`). When that row has `finish: "length"`, its
+tokens are the context use of the failed request. The window is the `size` of the last
+`usage_update`, or the endpoint's context window. When fewer than 512 tokens, or 2% of the window,
+are left, the chat shows `error.provider.opencodeContextFull`, which says to compact the context or
+start a new chat. No row, no window, or more room keeps the output-limit text, which for a custom
+endpoint asks for a larger Max output.
+
 A `credential` row for `opencode-go` wins over OpenBot's saved key, and OpenBot cannot override it
 (OpenCode issue anomalyco/opencode#58394). With a saved key, the client's `savedKeyShadowed` option
 reads the newest active row read-only (`readOpenCodeStoredKey` in `opencode-usage.ts`). When that key

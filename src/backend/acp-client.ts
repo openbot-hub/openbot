@@ -50,6 +50,7 @@ import { AcpConnection, type AcpConnectionOptions } from "./acp-connection";
 import {
   type AcpCompactionNotice,
   type AcpConnectionFailure,
+  type AcpContextUse,
   type AcpCustomEndpoint,
   type AcpFlavor,
   type AcpMcpServerFailure,
@@ -445,6 +446,7 @@ interface AcpThread {
   developerInstructions: string;
   instructionsSent: string | null;
   contextUsed: number | null;
+  contextSize: number | null;
   promptsSinceInstructions: number;
   configOptions: SessionConfigOption[];
   currentModelId: string | null;
@@ -651,6 +653,7 @@ export interface AcpProviderOptions {
   savedKey?: (modelId: string | null) => boolean;
   providerKeyStored?: (provider: string) => boolean;
   providerRefusal?: (sessionId: string) => AcpProviderRefusal | null;
+  truncatedReplyTokens?: (sessionId: string) => number | null;
   savedKeyShadowed?: () => boolean;
   redactValues?: () => readonly string[];
   profileGeneration?: boolean;
@@ -2471,6 +2474,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               developerInstructions: getString(params, "developerInstructions") ?? "",
               instructionsSent: kept?.instructionsSent ?? null,
               contextUsed: kept?.contextUsed ?? null,
+              contextSize: null,
               promptsSinceInstructions: kept?.promptsSinceInstructions ?? 0,
               configOptions,
               currentModelId,
@@ -4093,6 +4097,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (thread.contextUsed !== null && update.used < thread.contextUsed * ACP_COMPACTION_CONTEXT_RATIO)
         this.#compacted(thread);
       thread.contextUsed = update.used;
+      if (Number.isFinite(update.size) && update.size > 0) thread.contextSize = update.size;
       const cost = update.cost;
       if (thread.activeTurn && cost?.currency === "USD" && Number.isFinite(cost.amount) && cost.amount >= 0)
         thread.activeTurn.reportedCost = cost.amount;
@@ -4992,6 +4997,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return agentLimit * (this.#flavor.modelStallFactor?.(thread.currentModelId) ?? 1);
   }
 
+  #truncatedContextUse(thread: AcpThread, endpoint: AcpCustomEndpoint | null): AcpContextUse | null {
+    const size = thread.contextSize ?? endpoint?.contextWindow ?? null;
+    if (size === null) return null;
+    const used = this.options.truncatedReplyTokens?.(thread.id) ?? null;
+    return used === null ? null : { used, size };
+  }
+
   #stallFailure(thread: AcpThread, turn: AcpTurn): string {
     const openStep = [...turn.toolItems.values()].at(-1);
     const step = openStep ? toolProgressText(openStep, false) : null;
@@ -5607,6 +5619,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           () => this.options.providerRefusal?.(thread.id) ?? null,
           () => this.options.savedKeyShadowed?.() ?? false,
           answer,
+          () => this.#truncatedContextUse(thread, endpoint),
         ) ??
         detail;
       const causeCode = turn.failureCause ?? acpFailureCause(error, this.#flavor, message, answer, endpoint);
