@@ -247,7 +247,10 @@ async function main(): Promise<void> {
       arguments: { output_dir: join(directory, "recording"), include_accessibility_tree: false },
     });
     if (startedRecording.isError === true) throw new Error("Agent A did not start a recording.");
-    const recordingBeforeStop = await recordingState();
+    const recordingBeforeStop = await until(
+      async () => ((await recordingState()) === true ? "recording" : null),
+      "Agent A's recording is on before the stop",
+    );
     const stopItem = computerUseTrayItems(traySessions(), TRAY_LABELS, (agentId) =>
       Effect.runFork(runtime.stopAgentComputerUse(agentId)),
     ).find((item) => item.type !== "separator" && item.agentId === agentA.id && item.click !== undefined);

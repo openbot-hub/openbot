@@ -36,6 +36,10 @@ const COMPUTER_USE_SESSION_IDLE_MS = 60_000;
 
 const RECORDING_STOP_TIMEOUT_MS = 2_000;
 
+const STOP_RECORDING_TOOL = "stop_recording";
+
+const RECORDING_TOOLS: ReadonlySet<string> = new Set(["start_recording", STOP_RECORDING_TOOL]);
+
 const TYPING_WAIT_MAX_MS = 30_000;
 
 const MAX_ELEMENT_SNAPSHOTS = 64;
@@ -88,7 +92,7 @@ interface AgentTap {
   pointer: ObservedPointer | null;
   lastCallAt: number | null;
   stoppedThreadIds: Set<string>;
-  recording: { sessionId: string | null } | null;
+  recording: boolean;
 }
 
 interface TypingWaiter {
@@ -402,6 +406,7 @@ interface PendingCall {
   input: boolean;
   settle?: (() => void) | undefined;
   onAnswer?: ((answer: DynamicRecord) => void) | undefined;
+  recorded?: ((ok: boolean) => void) | undefined;
 }
 
 type RequestPiece = { kind: "line" | "tail" | "chunk"; text: string };
@@ -538,6 +543,7 @@ class CallAnswerLines extends Transform {
       this.push(withCopy(line, read, this.#compact));
       if (isAccessibilityRefusal(line)) this.#refused();
       if (call?.input) this.#inputAnswered(inputOutcome(line));
+      call?.recorded?.(!isFailedAnswer(line));
     }
   }
 
@@ -613,33 +619,6 @@ function stoppedAnswer(): Buffer {
   return Buffer.from(
     `${JSON.stringify({ ok: false, error: sourceText("error.computerUse.stoppedByUser") })}\n`,
     "utf8",
-  );
-}
-
-function stopDriverRecording(upstream: string, sessionId: string | null): Effect.Effect<void, CuaDriverFailure> {
-  const owner = sessionId === null ? {} : { session_id: sessionId };
-  return Effect.callback<void, CuaDriverFailure>((resume) => {
-    const socket = connect(upstream);
-    const finish = () => {
-      socket.destroy();
-      resume(Effect.void);
-    };
-    socket.once("error", (cause) => {
-      socket.destroy();
-      resume(Effect.fail(new CuaDriverFailure({ cause })));
-    });
-    socket.once("data", finish);
-    socket.once("close", finish);
-    socket.write(`${JSON.stringify({ method: "call", name: "stop_recording", args: {}, ...owner })}\n`);
-    return Effect.sync(() => socket.destroy());
-  }).pipe(
-    Effect.timeoutOrElse({
-      duration: RECORDING_STOP_TIMEOUT_MS,
-      orElse: () =>
-        Effect.fail(
-          new CuaDriverFailure({ cause: new Error("The Computer Use driver did not stop a recording in time.") }),
-        ),
-    }),
   );
 }
 
@@ -757,20 +736,40 @@ export class CuaDriverActionTap {
     }
     this.#forgetActivity(agent);
     this.#announceSessions();
-    const { recording } = agent;
-    agent.recording = null;
-    const upstream = this.#upstream;
-    if (!recording || !upstream) return;
-    yield* stopDriverRecording(upstream, recording.sessionId).pipe(
-      Effect.catch((failure) =>
-        Effect.sync(() =>
-          this.#logger.info("Computer Use driver did not stop a stopped agent's recording", {
-            error: toLogValue(failure.cause),
-          }),
-        ),
-      ),
-    );
+    if (!agent.recording) return;
+    agent.recording = false;
+    yield* this.#stopRecording();
   });
+
+  #stopRecording(): Effect.Effect<void> {
+    const notStopped = (error: unknown) =>
+      Effect.sync(() =>
+        this.#logger.info("Computer Use driver did not stop a stopped agent's recording", {
+          error: toLogValue(error),
+        }),
+      );
+    return this.#elementReads.call("stop_recording", {}, RECORDING_STOP_TIMEOUT_MS).pipe(
+      Effect.flatMap((answer) => {
+        if (!answer.ok) return notStopped(answer.error);
+        const failed = isDynamicRecord(answer.result) && answer.result.isError === true;
+        return failed ? notStopped(answer.result) : Effect.void;
+      }),
+      Effect.catch((failure) => notStopped(failure.cause)),
+    );
+  }
+
+  #recordingAnswered(agent: AgentTap, tool: string, ok: boolean): void {
+    if (!ok) return;
+    if (tool === STOP_RECORDING_TOOL) {
+      agent.recording = false;
+      return;
+    }
+    if (!isStopped(agent)) {
+      agent.recording = true;
+      return;
+    }
+    Effect.runFork(this.#stopRecording());
+  }
 
   turnStarted(agentId: string, threadId: string): void {
     const running = this.#runningThreadIds.get(agentId) ?? new Set<string>();
@@ -896,7 +895,7 @@ export class CuaDriverActionTap {
       pointer: null,
       lastCallAt: null,
       stoppedThreadIds,
-      recording: null,
+      recording: false,
     };
     server.on("error", (error) =>
       this.#logger.warn("Computer Use tap did not listen for an agent", { error: toLogValue(error) }),
@@ -1002,9 +1001,13 @@ export class CuaDriverActionTap {
       const onAnswer = readScope
         ? (answer: DynamicRecord) => this.#keepSnapshot(sessionId, readScope, answer)
         : undefined;
-      answers.expect(list ? "list" : tool === null ? null : { tool, at, input: request.input, settle, onAnswer });
-      if (agent && tool === "start_recording") agent.recording = { sessionId };
-      if (agent && tool === "stop_recording") agent.recording = null;
+      const recorded =
+        agent && tool !== null && RECORDING_TOOLS.has(tool)
+          ? (ok: boolean) => this.#recordingAnswered(agent, tool, ok)
+          : undefined;
+      answers.expect(
+        list ? "list" : tool === null ? null : { tool, at, input: request.input, settle, onAnswer, recorded },
+      );
       if (action) this.#action = action;
       if (pointer) this.#pointer = pointer === "unplaced" ? null : pointer;
       if (element) this.#placeOnElement(agent, element);
