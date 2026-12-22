@@ -49,7 +49,7 @@ export function AppAccessGate() {
   const detection = useProviderDetection();
   const settings = useSettings();
   const { joinRemoteDuringSetup, openServerDuringSetup } = useServerSelection();
-  const { servers, activeServerId } = useServers();
+  const { servers, activeServerId, holdVersionNotices } = useServers();
   const resume = createMemo(() => {
     const target = setup.firstChat();
     return target?.action === "resuming" &&
@@ -70,6 +70,9 @@ export function AppAccessGate() {
   const splashShownAtMount = !platform.landingPreview && !startsAfterRestart();
   if (!splashShownAtMount) startupSplashPlayed = true;
   const [splashShown, setSplashShown] = createSignal(splashShownAtMount);
+  createEffect(splashShown, (shown) => {
+    holdVersionNotices(shown);
+  });
   const splashExit = () => {
     if (platform.secondaryWindow) return undefined;
     if (startupSplashPlayed) return "fade";
