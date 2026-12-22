@@ -318,6 +318,9 @@ async function checkMobileCharts(check: (name: string, passed: boolean, detail: 
   const formatNumber = (value: number) => new Intl.NumberFormat("en").format(value);
   const codeOf = (markdown: string) =>
     parseChatMarkdownDocument(markdown).find((token): token is Tokens.Code => token.type === "code");
+  const rupees = codeOf(fenced(["type: pie", "unit: INR", "part,Amount", 'Food (home),"₹1,200"', "Rent,₹800"]));
+  const amounts = rupees ? closedChatChart(rupees)?.rows.map((row) => row[1]) : null;
+  check("mobile reads rupee amounts in a pie chart", amounts?.[0] === 1200 && amounts[1] === 800, amounts);
   const closed = codeOf(fenced(SAMPLES.pie));
   const open = codeOf(["```chart", ...SAMPLES.pie].join("\n"));
   const typedFence = codeOf("```gauge\nvalue,max\n73,100\n```");
