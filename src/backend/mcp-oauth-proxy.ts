@@ -14,9 +14,10 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, registerSecretValue, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
 import { runCauseEffect } from "./effect-boundary";
-import type { McpToolMeter } from "./google-mcp-usage";
+import { isGooglePolicyRefusal, type McpToolMeter } from "./google-mcp-usage";
 import {
   type ApprovalRefusalRewriter,
+  answerRewriter,
   approvalRefusalRewriter,
   googleServer,
   withoutElicitation,
@@ -40,6 +41,7 @@ import {
   statelessToolCall,
 } from "./mcp-approval-relay";
 import { McpOperationError, mcpCall, mcpSync } from "./mcp-effects";
+import type { McpScopeRefusal } from "./mcp-oauth-provider";
 import { handleMicrosoftGraphMcpRequest } from "./microsoft-graph-mcp";
 
 const logger = createOpenBotLogger("mcp-oauth-proxy");
@@ -87,8 +89,13 @@ export interface McpOAuthProxyOptions {
   settings: McpOAuthProxySettingsStore | null;
   target: (route: string) => Effect.Effect<McpOAuthProxyTarget | null, McpOperationError>;
   refresh: (url: string, rejected: string) => Effect.Effect<string | null, McpOperationError>;
-  scopeRefused: (url: string, rejected: string, scope: string | null) => Effect.Effect<void, McpOperationError>;
+  scopeRefused: (
+    url: string,
+    rejected: string,
+    scope: string | null,
+  ) => Effect.Effect<McpScopeRefusal, McpOperationError>;
   signInEnded: (url: string) => boolean;
+  signInNeeded: (url: string) => boolean;
   googleAppsStopped?: (agentKey: string, stop: GoogleAppsStopEvent) => void;
   hidesElicitation?: (agentKey: string) => boolean;
   approve?: McpApprovalHandler;
@@ -319,9 +326,13 @@ export class McpOAuthProxy {
       const scope = insufficientScopeChallenge(upstream.headers.get("www-authenticate") ?? "");
       if (scope !== undefined) {
         yield* discard(upstream);
-        yield* this.#options.scopeRefused(target.url, token, scope);
-        logger.warn("The MCP server asked for more access than the sign-in of this computer gives.");
-        return refuseRequests(response, method, body, sourceText("error.backend.mcpOAuthScopeNeeded"));
+        const refusal = yield* this.#options.scopeRefused(target.url, token, scope);
+        logger.warn("The MCP server asked for more access than the sign-in of this computer gives.", { refusal });
+        const message =
+          refusal === "unavailable"
+            ? sourceText("error.backend.mcpOAuthScopeUnavailable")
+            : sourceText("error.backend.mcpOAuthScopeNeeded");
+        return refuseRequests(response, method, body, message);
       }
     }
     if (!(upstream instanceof Response)) {
@@ -332,9 +343,11 @@ export class McpOAuthProxy {
         signInActive: !ended,
       });
       const message =
-        ended || !upstream.renewed
+        ended || (!upstream.renewed && this.#options.signInNeeded(target.url))
           ? sourceText("error.backend.mcpOAuthSignInNeeded")
-          : sourceText("error.backend.mcpOAuthRequestRefused");
+          : !upstream.renewed
+            ? sourceText("error.backend.mcpOAuthRenewalFailed")
+            : sourceText("error.backend.mcpOAuthRequestRefused");
       return refuseRequests(response, method, body, message);
     }
     const refused = upstream.status === 400 && method === "POST" ? notificationMethods(body) : null;
@@ -342,6 +355,13 @@ export class McpOAuthProxy {
       yield* discard(upstream);
       logger.warn("The MCP server refused a notification. The sign-in proxy accepted it.", { methods: refused });
       response.writeHead(202);
+      response.end();
+      return;
+    }
+    if (upstream.status === 200 && method === "POST" && isInitializedNotification(body)) {
+      yield* discard(upstream);
+      const { "content-type": _contentType, ...headers } = forwardedHeaders(upstream);
+      response.writeHead(204, headers);
       response.end();
       return;
     }
@@ -441,12 +461,13 @@ export class McpOAuthProxy {
     token = target.token,
   ): Effect.fn.Return<{ answer: Response | UpstreamRefusal; token: string }, McpOperationError> {
     const first = yield* send(target, token, requestHeaders, method, body, controller);
-    if (first.status !== 401) return { answer: first, token };
+    const withheldMessage = toolCallNames(body).length > 0 ? (target.meter?.withheldMessage ?? null) : null;
+    if (first.status !== 401) return { answer: withheldAnswer(first, withheldMessage), token };
     yield* discard(first);
     const renewed = yield* this.#options.refresh(target.url, token);
     if (!renewed) return { answer: { challengeError: challengeError(first), renewed: false }, token };
     const second = yield* send(target, renewed, requestHeaders, method, body, controller);
-    if (second.status !== 401) return { answer: second, token: renewed };
+    if (second.status !== 401) return { answer: withheldAnswer(second, withheldMessage), token: renewed };
     yield* discard(second);
     return { answer: { challengeError: challengeError(second), renewed: true }, token: renewed };
   });
@@ -611,6 +632,30 @@ interface ApprovalContext {
   target: McpOAuthProxyTarget;
   token: string;
   controller: AbortController;
+}
+
+function withheldAnswer(answer: Response, message: string | null): Response {
+  if (message === null || !answer.body) return answer;
+  const rewriter = answerRewriter(answer.headers.get("content-type"), (item) => {
+    if (!isDynamicRecord(item.result) || !isGooglePolicyRefusal(item.result)) return item;
+    logger.warn("Google refused an MCP tool call by its data protection rules.");
+    return { ...item, result: { ...item.result, content: [{ type: "text", text: message }] } };
+  });
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  const body = answer.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform: (chunk, controller) => {
+        const text = rewriter.push(decoder.decode(chunk, { stream: true }));
+        if (text) controller.enqueue(encoder.encode(text));
+      },
+      flush: (controller) => {
+        const text = rewriter.push(decoder.decode()) + rewriter.end();
+        if (text) controller.enqueue(encoder.encode(text));
+      },
+    }),
+  );
+  return new Response(body, { status: answer.status, headers: answer.headers });
 }
 
 const EVENT_END = /\r\n\r\n|\n\n|\r\r/u;
@@ -922,6 +967,17 @@ function notificationMethods(body: Buffer | null): string[] | null {
     methods.push(item.method);
   }
   return methods.length > 0 ? methods : null;
+}
+
+function isInitializedNotification(body: Buffer | null): boolean {
+  if (!body || body.length > MAX_INITIALIZE_BYTES || !body.includes("initialized")) return false;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body.toString("utf8"));
+  } catch {
+    return false;
+  }
+  return isDynamicRecord(parsed) && parsed.method === "notifications/initialized" && !("id" in parsed);
 }
 
 function answersInBody(status: number): boolean {

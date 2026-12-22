@@ -396,6 +396,9 @@ export const messages = {
   "workflow.telegram.event.mention": "Упоминание OpenBot",
   "workflow.telegram.text": "Текст содержит",
   "workflow.telegram.anyText": "Любой текст",
+  "workflow.telegram.directChat": "Личный чат",
+  "workflow.telegram.directChatText": "Сообщение с этим текстом запускает его",
+  "workflow.telegram.directChatNoText": "Добавьте текст, чтобы запускать его в личном чате",
   "workflow.telegram.on": "Где",
   "workflow.telegram.sameMessage": "То же сообщение",
   "workflow.telegram.action": "Действие",
@@ -454,6 +457,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot не видит {repository} на GitHub.",
   "workflow.github.alert.readOnly": "OpenBot не может изменять задачи и пул-реквесты в {repository}.",
   "workflow.github.alert.eventsOff": "GitHub пока не присылает события из {repository}.",
+  "workflow.github.alert.notReceiving":
+    "OpenBot сейчас не получает события из {repository}. Новые события не запустят выполнение, пока соединение не восстановится.",
   "workflow.github.alert.noEvent": "Триггер не является событием GitHub. Выберите репозиторий и берите номер из входа.",
   "workflow.github.alert.pullRequestOnly":
     "«{action}» работает только с пул-реквестами. Триггер запускается на задачах.",
