@@ -337,6 +337,8 @@ export const messages = {
     "Penyedia ini memerlukan IPv6, tetapi IPv6 nonaktif di komputer ini. Aktifkan IPv6, lalu coba lagi. Di WSL, hapus ipv6.disable=1 dari .wslconfig dan jalankan wsl --shutdown.",
   "error.provider.windowsBlocked":
     "Pengaturan keamanan Windows seperti Smart App Control mencegah penyedia ini dimulai. Gunakan penyedia lain.",
+  "error.provider.windowsBlockedUpdate":
+    "Windows atau program keamanan di komputer ini, seperti Smart App Control atau program antivirus, memblokir sebuah file dari versi baru {provider}. OpenBot tetap menggunakan versi saat ini.",
   "error.provider.opencodeDatabaseNewer":
     "OpenCode gagal membuka database karena telah diubah oleh versi OpenCode yang lebih baru. Perbarui OpenCode ke versi 2 atau yang lebih baru, lalu coba lagi.",
   "error.provider.grokDefaultModelNotAllowed":
@@ -630,6 +632,8 @@ export const messages = {
   "error.provider.customAgentWindowsScript":
     "Argumen perintah .cmd atau .bat hanya boleh berisi huruf, angka, dan - _ . , : = @ + / \\.",
   "error.provider.customAgentNotFound": "OpenBot tidak dapat menemukan {command}. Masukkan jalur lengkap perintah.",
+  "error.provider.customAgentProgramMissing":
+    "OpenBot tidak dapat menemukan program {agent}. Di Pengaturan server → Penyedia, instal lagi dari Registri ACP, atau ubah perintahnya di Agen khusus.",
   "error.provider.customAgentCheckTimedOut": "Agen tidak menjawab dalam 20 detik.",
   "error.provider.customAgentCheckStopped": "Agen berhenti sebelum menjawab.",
   "error.provider.customAgentProtocolVersion": "Agen menggunakan ACP versi {version}. OpenBot menggunakan versi 1.",
@@ -709,6 +713,8 @@ export const messages = {
   "error.provider.piSessionIdentity": "Pi mengembalikan sesi yang berbeda. Sesi yang tersimpan tidak diganti.",
   "error.provider.piExtensionFailed":
     "Pi berhenti karena gagal memuat ekstensi. Hapus atau perbarui ekstensi ini, lalu coba lagi. {detail}",
+  "error.provider.piWorkspaceOnlyBlocked":
+    "Pi berhenti karena izin Hanya ruang kerja memblokir file yang digunakannya. Coba Akses penuh.",
   "error.provider.piThreadStopped":
     "Pi berhenti tiba-tiba sebelum menyelesaikan giliran ini. Kirim pesan untuk melanjutkan.",
   "error.provider.piModelInvalid": "Pilih model Pi yang mencantumkan penyedianya.",

@@ -1701,7 +1701,7 @@ async function phaseObject(start: (stage: Stage, keepCache?: boolean) => Promise
   const linking = await start("object", true);
   const dropped = await dropCachedAnswer(linking, `token:${d4Hash}`);
   const linked = await measure(linking, "object mode: session-token read from the session copy", [d.userId], () =>
-    request(linking, "/v1/me", { token: d4.token }),
+    request(linking, "/v1/me/deletion", { token: d4.token }),
   );
   const afterLink = await flushedCounters(linking);
   const linkCount = (kind: string) => (afterLink[kind] ?? 0) - (beforeLink[kind] ?? 0);
