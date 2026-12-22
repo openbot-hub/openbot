@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -10,6 +11,7 @@ import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PiAgentClient } from "../src/backend/pi-client";
 import { getArray, getRecord, getString } from "../src/backend/protocol";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
@@ -17,6 +19,29 @@ import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 const out = resolve(import.meta.dirname, "../.openbot-build/pi-model-refresh");
 const root = await mkdtemp(join(tmpdir(), "openbot-pi-models-"));
 const directory = join(root, "agent");
+const failureSwitch = join(root, "fail-listing");
+const failureCount = join(root, "failure-count");
+const realPi = process.env.OPENBOT_PI_PATH ?? "pi";
+const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+const piExecutable = join(root, "pi-wrapper");
+await writeFile(
+  piExecutable,
+  `#!/bin/sh
+case " $* " in
+  *" --no-session "*)
+    if [ ! -f ${shellQuote(failureSwitch)} ]; then exec ${shellQuote(realPi)} "$@"; fi
+  count=0
+  if [ -f ${shellQuote(failureCount)} ]; then count=$(cat ${shellQuote(failureCount)}); fi
+  count=$((count + 1))
+  printf '%s' "$count" > ${shellQuote(failureCount)}
+  if [ "$count" -le 3 ]; then exit 1; fi
+    ;;
+esac
+exec ${shellQuote(realPi)} "$@"
+`,
+);
+await chmod(piExecutable, 0o700);
+process.env.OPENBOT_PI_PATH = piExecutable;
 const turns: string[] = [];
 const updates: string[][] = [];
 const history: number[] = [];
@@ -178,6 +203,21 @@ try {
   assert.equal(updates.length, 2);
   assert.ok(providers.wakesAfterIdleStop("pi"));
 
+  await writeFile(failureSwitch, "1");
+  await configure(["original", "second", "third", "failed"]);
+  await waitFor("failed listing retries", () => {
+    try {
+      return Number(readFileSync(failureCount, "utf8")) >= 3;
+    } catch {
+      return false;
+    }
+  });
+  assert.deepEqual(models(), ["fixture/original", "fixture/second", "fixture/third", "saved/allowed"]);
+  await rm(failureSwitch, { force: true });
+  await configure(["original", "second", "third", "recovered"]);
+  await waitFor("listing after failed retries", () => models().includes("fixture/recovered"));
+  assert.equal(Number(readFileSync(failureCount, "utf8")), 3);
+
   idleRelease.afterMs = 60_000;
   await runCauseEffect(providers.ensureProvider("pi"));
   const resumed = providers.currentClient("pi");
@@ -190,8 +230,43 @@ try {
     (await runTurn(resumed, thread, { model: "fixture/third", text: "Third", timeoutMs: 15_000 })).reply,
     /pong/u,
   );
-  assert.deepEqual(turns, ["original", "second", "third"]);
-  assert.deepEqual(history, [0, 1, 2]);
+
+  const confined = new PiAgentClient(
+    { executable: piExecutable, version: "fixture" },
+    {
+      requestTimeoutMs: 10_000,
+      confine: (target) => target,
+      providerStateDirectory: join(root, "confined-state"),
+      extraEnv: () => ({ PI_CODING_AGENT_DIR: directory, PI_OFFLINE: "1" }),
+    },
+  );
+  confined.start();
+  try {
+    const confinedThread = await startThread(confined, { cwd: root, model: "fixture/original" });
+    const beforeConfined = history.length;
+    assert.match(
+      (await runTurn(confined, confinedThread, { text: "Confined first", timeoutMs: 15_000 })).reply,
+      /pong/u,
+    );
+    await configure(["original", "second", "third", "recovered", "confined"]);
+    const listed = await runCauseEffect(confined.request("model/list", {}, (value) => value));
+    assert.equal(JSON.stringify(listed).includes("fixture/confined"), true);
+    assert.match(
+      (
+        await runTurn(confined, confinedThread, {
+          model: "fixture/confined",
+          text: "Confined second",
+          timeoutMs: 15_000,
+        })
+      ).reply,
+      /pong/u,
+    );
+    assert.deepEqual(history.slice(beforeConfined), [0, 1]);
+  } finally {
+    await runCauseEffect(confined.stop());
+  }
+  assert.deepEqual(turns, ["original", "second", "third", "original", "confined"]);
+  assert.deepEqual(history, [0, 1, 2, 0, 1]);
   passed = true;
 } finally {
   await stopClients(await runCauseEffect(providers.dispose()));
