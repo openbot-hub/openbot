@@ -54,10 +54,21 @@ export function usedShare(usage: ContextUsageView): number {
 
 export type ContextMeterLevel = "quiet" | "normal" | "warning" | "danger";
 
+const WARNING_SHARE_OF_COMPACTION = 0.875;
+const WARNING_SHARE_WITHOUT_COMPACTION_POINT = 0.8;
+
+export function compactsAutomatically(usage: ContextUsageView): boolean {
+  return usage.nativeManaged || usage.autoCompactAt !== null;
+}
+
 export function contextMeterLevel(usage: ContextUsageView): ContextMeterLevel {
   const share = usedShare(usage);
-  if (!usage.nativeManaged && usage.autoCompactAt === null && share >= 0.9) return "danger";
-  if (share >= (usage.autoCompactAt ?? 0.9) - 0.1) return "warning";
+  if (!compactsAutomatically(usage) && share >= 0.9) return "danger";
+  const warningAt =
+    usage.autoCompactAt === null
+      ? WARNING_SHARE_WITHOUT_COMPACTION_POINT
+      : usage.autoCompactAt * WARNING_SHARE_OF_COMPACTION;
+  if (share >= warningAt) return "warning";
   return share < 0.5 ? "quiet" : "normal";
 }
 

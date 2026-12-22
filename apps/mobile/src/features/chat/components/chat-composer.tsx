@@ -662,7 +662,10 @@ export const ChatComposer = memo(function ChatComposer({
   const leadingBlocked = attachmentsBlocked;
   const [warningColor, dangerColor] = useCSSVariable(["--openbot-warning", "--openbot-danger"]);
   const contextAlert =
-    contextMeter && !contextMeter.compacting && (contextMeter.level === "warning" || contextMeter.level === "danger")
+    contextMeter &&
+    !contextMeter.compacting &&
+    !contextMeter.compactsAutomatically &&
+    (contextMeter.level === "warning" || contextMeter.level === "danger")
       ? contextMeter
       : undefined;
   const plusGlyphStyle = useAnimatedStyle(() => ({
