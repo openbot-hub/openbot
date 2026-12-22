@@ -1347,8 +1347,10 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   computer. A channel turn reaches no computer either, because all members read the channel: the
   tool tells the agent to ask the person to send the request in its direct chat, as `request_location`
   and `read_health` do. A failure text that the computer sends is redacted before the model sees it.
-- **Approval.** In "Ask each time" mode, the desktop shows one native question at a time (Deny / Allow /
-  "Always allow this agent") with the agent, the server and the full command, target or written text. The question never cuts
+- **Approval.** In "Ask each time" mode, the desktop shows one question at a time (Deny / Allow /
+  "Always allow this agent") in its own window (`src/main/client-computer-approval-window.ts`) with the agent, the server and
+  the full command, target or written text. The text wraps and scrolls, and the three buttons stay in view. Closing the
+  window, Escape or a window that cannot load denies the request. The question never cuts
   the text: a `run` command, an `open` target or a `write_file` text longer than 1,500 characters, or a
   written text with a format character or a control character other than tab and line breaks, or a `cwd` or `path` longer than 1,500 characters or with any control or format character (a line break included), fails with no question, and the agent is told to write in
   parts with `append: true` and to put a long command in a script file. Commands, paths and targets
