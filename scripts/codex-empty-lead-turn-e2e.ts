@@ -1911,14 +1911,6 @@ try {
       assert.equal(outcome.quiet, false, JSON.stringify(outcome));
       return outcome;
     }),
-    check("a wake that closed its wait before a usage limit still shows an empty resumed turn", async () => {
-      const outcome = await wakeBehindBusyTurn("self-close-backup", true);
-      assert.equal(outcome.turns, 2, JSON.stringify(outcome));
-      assert.equal(outcome.status, "failed", JSON.stringify(outcome));
-      assert.equal(outcome.delivery, "failed", JSON.stringify(outcome));
-      assert.ok(outcome.errors.includes(NO_ANSWER), JSON.stringify(outcome));
-      return outcome;
-    }),
     ...["closed-fail", "self-close-error"].map((mode) =>
       check(`a wake that fails for another reason still shows its error (${mode})`, async () => {
         const outcome = await wakeBehindBusyTurn(mode);
@@ -1935,6 +1927,15 @@ try {
     assert.equal(outcome.completed.quiet, true, JSON.stringify(outcome));
     assert.equal(outcome.turns.length, 1, `The agent runs once: ${JSON.stringify(outcome)}`);
     assert.notEqual(outcome.completed.continues, true, `No plan continuation starts: ${JSON.stringify(outcome)}`);
+    return outcome;
+  });
+
+  await check("a wake that closed its wait before a usage limit still shows an empty resumed turn", async () => {
+    const outcome = await wakeBehindBusyTurn("self-close-backup", true);
+    assert.equal(outcome.turns, 2, JSON.stringify(outcome));
+    assert.equal(outcome.status, "failed", JSON.stringify(outcome));
+    assert.equal(outcome.delivery, "failed", JSON.stringify(outcome));
+    assert.ok(outcome.errors.includes(NO_ANSWER), JSON.stringify(outcome));
     return outcome;
   });
 
