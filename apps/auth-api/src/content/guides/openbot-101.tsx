@@ -188,9 +188,10 @@ export function OpenBot101() {
 
       <h2>Routines: the work that repeats</h2>
       <p>
-        A routine repeats an instruction on a schedule. It can run in the agent's main chat or in a separate thread.
-        Each routine keeps its own session across runs, so it remembers previous results and your replies in its thread.
-        Its result and run history remain available for you to check.
+        A routine repeats an instruction on a schedule. It runs in the background in its own thread, and its reports
+        return to the conversation that started it. Select <strong>Keep reports in the routine thread</strong> to leave
+        them there. Each routine keeps its own session across runs, so it remembers previous results and your replies in
+        its thread. Its result and run history remain available for you to check.
       </p>
       <p>
         Make “nothing to report” an acceptable result when there is no new information. The computer or server running
@@ -202,7 +203,7 @@ export function OpenBot101() {
         width={2312}
         height={824}
         mountOn="How to Use OpenBot: Set Up Your First AI Agent"
-        caption="The thread marks which turns a routine started, so a scheduled answer never reads as one you asked for."
+        caption="The chat marks which reports came from a routine, so a scheduled answer never reads as one you asked for."
       />
 
       <h2>Your team, on your own computer</h2>

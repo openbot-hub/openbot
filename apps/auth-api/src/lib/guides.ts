@@ -185,7 +185,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       slug: "openbot-marketplace",
       title: "How to Use the OpenBot Marketplace: Agents, Skills, and Apps",
       description:
-        "Browse the OpenBot Marketplace, install agents, skills, and apps, and submit your own agent for review.",
+        "Browse the OpenBot Marketplace, install agents, skills, and apps, and share your own agent with a link.",
       publishedAt: "2026-09-29",
       updatedAt: "2026-12-22",
       author: NEWS_AUTHOR,

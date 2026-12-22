@@ -2,7 +2,6 @@ import { ArticleImage } from "../../components/content/ArticleMedia";
 import agentDetail from "./media/openbot-marketplace/agent-detail.png";
 import githubPlugin from "./media/openbot-marketplace/github-plugin.png";
 import marketplace from "./media/openbot-marketplace/marketplace.png";
-import marketplaceMenu from "./media/openbot-marketplace/marketplace-menu.png";
 
 const GUIDE_TITLE = "How to Use the OpenBot Marketplace: Agents, Skills, and Apps";
 
@@ -11,8 +10,8 @@ export function OpenBotMarketplace() {
     <>
       <p>
         A useful agent takes more than a name. It needs instructions for the work it does, and it may have skills or
-        routines too. The OpenBot Marketplace lets you add an agent someone else has shared, find apps and skills for
-        your own agents, or submit an agent you have built.
+        routines too. The OpenBot Marketplace lets you add an agent someone else has shared, and find apps and skills
+        for your own agents. You can also share an agent you have built with a link.
       </p>
 
       <h2>Browse the Marketplace</h2>
@@ -45,10 +44,10 @@ export function OpenBotMarketplace() {
         caption="Read the agent’s instructions and check its included skills and routines before installing."
       />
       <p>
-        If the setup fits, select <strong>Install agent</strong>. OpenBot adds a copy of the agent setup, not the
-        creator’s conversations, memories, model settings, or workspace files. Choose the provider you want to use and
-        adjust the instructions for your project. Check its routines too: ones marked active in the shared setup stay
-        active when installed.
+        If the setup fits, select <strong>Add agent</strong>. OpenBot adds a copy of the agent setup, not the creator’s
+        conversations, memories, model settings, or workspace files. Choose the provider you want to use and adjust the
+        instructions for your project. Check its routines too: ones marked active in the shared setup stay active when
+        installed.
       </p>
 
       <h2>Add an App or Skill to an Agent</h2>
@@ -68,8 +67,8 @@ export function OpenBotMarketplace() {
       />
       <p>
         A skill is a set of instructions for a particular kind of task. In the <strong>Skills</strong> tab, open a
-        listing, choose an agent, and select <strong>Install skill</strong>. A skill guides how the agent works; an app
-        gives it a connection to another service.
+        listing and select <strong>Add to agents</strong>. Then choose one or more agents and confirm. A skill guides
+        how the agent works; an app gives it a connection to another service.
       </p>
       <p>
         Check what access an app needs before connecting it. GitHub, for example, needs no personal access token. You
@@ -77,29 +76,22 @@ export function OpenBotMarketplace() {
         access you are comfortable sharing.
       </p>
 
-      <h2>Submit Your Agent to the Marketplace</h2>
+      <h2>Share Your Agent with a Link</h2>
       <p>
-        To share an agent, open the three-dot menu in the Marketplace and select <strong>Add agent</strong>. Before
-        submitting, check the agent’s full instructions, skills, and routines in its settings. Remove any credentials or
-        private details from that setup, and make sure its routines are suitable for someone else to run.
-      </p>
-      <ArticleImage
-        src={marketplaceMenu}
-        alt="The Marketplace menu with Discover, My submissions, Add agent, and Refresh options."
-        width={2322}
-        height={1408}
-        mountOn={GUIDE_TITLE}
-        caption="Use Add agent in the Marketplace menu to start a submission."
-      />
-      <p>
-        Choose the local agent you want to share, review its name and description, and pick a category. The submission
-        preview shows a summary and counts of included skills and routines; it does not show their full contents. Select{" "}
-        <strong>Submit for review</strong> when you are ready. Conversations, memories, model settings, and workspace
-        files are not part of the submitted template.
+        To share an agent, right-click it in the agent list, open <strong>More</strong>, and select{" "}
+        <strong>Publish agent</strong>. Before publishing, check the agent’s full instructions, skills, and routines in
+        its settings. Remove any credentials or private details from that setup, and make sure its routines are suitable
+        for someone else to run.
       </p>
       <p>
-        You can follow the review in <strong>My submissions</strong>. Once an agent is approved, other people can find
-        and install it from the Marketplace. If you need to revise a submission, you can send a new version.
+        Select <strong>Publish</strong> when you are ready. OpenBot creates a page for the agent and copies its link.
+        Anyone with the link can see the agent’s instructions, skills, and routines, with your account name as the
+        creator, and add a copy to their own OpenBot. Files and memories are not published. The agent does not appear in
+        the Marketplace.
+      </p>
+      <p>
+        To share a newer version, open <strong>Publish agent</strong> again and select <strong>Update</strong>. To stop
+        sharing, select <strong>Unpublish</strong>. The link then no longer works.
       </p>
     </>
   );

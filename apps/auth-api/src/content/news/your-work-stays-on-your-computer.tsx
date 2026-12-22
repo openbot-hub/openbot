@@ -13,8 +13,13 @@ export function YourWorkStaysOnYourComputer() {
 
       <h2>What that rules out</h2>
       <p>
-        We cannot read your chats. We cannot hand them to anyone who asks us, because we do not hold them. If you delete
-        the database, the conversation is gone rather than merely hidden.
+        When you run OpenBot on your own computer, we cannot read your chats. We cannot hand them to anyone who asks us,
+        because we do not hold them. If you delete the database, the conversation is gone rather than merely hidden.
+      </p>
+      <p>
+        On a hosted server, your chats are on a machine that we rent for you, so this promise does not apply in the same
+        way. Our account service does not receive them. But we manage the machine: an operator can copy its disk to move
+        the server, and we keep the key to the encrypted archive that follows the end of a plan.
       </p>
       <p>
         It also changes who is responsible for backups. On your own computer, nothing is uploaded, so nothing is
