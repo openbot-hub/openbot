@@ -120,6 +120,7 @@ const PROVIDER_RESTART_POLL_MS = 100;
 interface SessionRetry {
   refusals: number;
   waiting: boolean;
+  startFailureReported: boolean;
   resumeTimeouts: Map<string, number>;
 }
 
@@ -655,6 +656,7 @@ export class DrainScheduler {
       return;
     }
     entry.refusals = 0;
+    entry.startFailureReported = false;
     entry.resumeTimeouts.clear();
   }
 
@@ -670,11 +672,22 @@ export class DrainScheduler {
       return Effect.void;
     return this.#holdUntilRetry(lane).pipe(
       Effect.andThen(
-        reportOriginalFailure(cause, (failure) =>
-          this.#hooks.emitError("delivery_start_failed", failure, lane.agentId),
-        ),
+        reportOriginalFailure(cause, (failure) => {
+          logger.warn("A message did not start. The message stays in the queue.", {
+            agentId: lane.agentId,
+            reason: this.#hooks.redactMcp(failure instanceof Error ? failure.message : String(failure)),
+          });
+          this.#reportHeldStart(lane.agentId, failure);
+        }),
       ),
     );
+  }
+
+  #reportHeldStart(agentId: string, failure: unknown): void {
+    const entry = this.#busyRetryEntry(agentId);
+    if (entry.startFailureReported) return;
+    entry.startFailureReported = true;
+    this.#hooks.emitError("delivery_start_failed", failure, agentId);
   }
 
   #recheckStoppedTurn(agentId: string): void {
@@ -702,7 +715,12 @@ export class DrainScheduler {
   }
 
   #busyRetryEntry(agentId: string): SessionRetry {
-    const entry = this.#busyRetries.get(agentId) ?? { refusals: 0, waiting: false, resumeTimeouts: new Map() };
+    const entry = this.#busyRetries.get(agentId) ?? {
+      refusals: 0,
+      waiting: false,
+      startFailureReported: false,
+      resumeTimeouts: new Map(),
+    };
     this.#busyRetries.set(agentId, entry);
     return entry;
   }
@@ -1518,7 +1536,7 @@ export class DrainScheduler {
               agentId: delivery.recipientAgentId,
               reason: this.#hooks.redactMcp(error instanceof Error ? error.message : String(error)),
             });
-            if (!ref) this.#hooks.emitError("delivery_start_failed", error, delivery.recipientAgentId);
+            if (!ref) this.#reportHeldStart(delivery.recipientAgentId, error);
             return;
           }
           const recipient = this.#store.get(delivery.recipientAgentId);

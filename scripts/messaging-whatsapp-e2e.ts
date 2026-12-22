@@ -4064,6 +4064,7 @@ async function checkConnectFailures(): Promise<void> {
 try {
   await checkConnectFailures();
   await run();
+  assert.deepEqual(unhandled, []);
   report.passed = true;
 } finally {
   mkdirSync(OUT, { recursive: true });

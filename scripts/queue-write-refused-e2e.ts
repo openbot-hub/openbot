@@ -6,12 +6,18 @@ import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { FailureSignal } from "../src/backend/agent/failure-signal";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { installFakeAgent, readJsonl, waitForProvider, writeProviderReport } from "./provider-fakes/host";
+import {
+  idleAgentBrowser as browser,
+  installFakeAgent,
+  readJsonl,
+  waitForProvider,
+  writeProviderReport,
+} from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/queue-write-refused-e2e");
 const LOOP_LIMIT = 500;
-const REPORT_LIMIT = 3;
+const NOTIFYING_CODE = "delivery_start_failed";
+const SILENT_REPORT_LIMIT = 3;
 const RETRY_WAIT_MS = 40_000;
 const root = await mkdtemp(join(tmpdir(), "openbot-queue-write-refused-"));
 const home = join(root, "home");
@@ -46,28 +52,6 @@ interface CaseResult {
 }
 
 const report: { passed: boolean; cases: Record<string, CaseResult>; error?: string } = { passed: false, cases: {} };
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 const log = join(root, "agent.jsonl");
 const opencode = join(root, "opencode", "bin", "opencode");
@@ -173,6 +157,10 @@ async function check(name: string, code: string, refuse: () => void, accept: () 
   await waitForProvider("the first start attempt", () => attempts > 0);
   await timer;
   const attemptsBeforeTimer = await new Promise<number>((done) => setTimeout(() => done(attempts), 0));
+  const attemptsBeforeSecond = attempts;
+  await runCauseEffect(agents.sendMessage({ agentId, text: `second message for ${name}` }));
+  await waitForProvider("the second start attempt", () => attempts > attemptsBeforeSecond);
+  await new Promise((done) => setTimeout(done, 0));
   const statusWhileRefused = statusOf(deliveryId);
   const reports = failures.filter((failure) => failure.code === code).length;
   accept();
@@ -193,7 +181,8 @@ async function check(name: string, code: string, refuse: () => void, accept: () 
     problems: [],
   };
   if (loopStoppedByLimit) result.problems.push(`The queue tried ${attemptsBeforeTimer} times with no pause.`);
-  if (reports < 1 || reports > REPORT_LIMIT) result.problems.push(`The failure was reported ${reports} times.`);
+  const reportLimit = code === NOTIFYING_CODE ? 1 : SILENT_REPORT_LIMIT;
+  if (reports < 1 || reports > reportLimit) result.problems.push(`The failure was reported ${reports} times.`);
   if (statusWhileRefused !== "queued") result.problems.push("The message did not stay in the queue.");
   if (result.statusAtEnd !== "completed") result.problems.push("The message did not complete.");
   if (result.prompts !== 1) result.problems.push(`The message ran ${result.prompts} times.`);
@@ -204,7 +193,7 @@ try {
   await runCauseEffect(agents.initialize());
   await check(
     "refused start write",
-    "delivery_start_failed",
+    NOTIFYING_CODE,
     () => {
       refused = true;
       refuseStartWrites();
@@ -216,7 +205,7 @@ try {
   );
   await check(
     "failed step before the start",
-    "delivery_start_failed",
+    NOTIFYING_CODE,
     () => {
       batchReadFails = true;
     },

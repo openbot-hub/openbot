@@ -248,10 +248,6 @@ export class WorkflowRunStore {
     return this.readOpenRuns(workflowId).readable;
   }
 
-  unreadableOpenRunIds(): Set<string> {
-    return this.readOpenRuns().unreadableIds;
-  }
-
   readOpenRuns(workflowId?: string): { readable: StoredWorkflowRun[]; unreadableIds: Set<string> } {
     const { connection } = this.#database;
     const rows = databaseRows(
