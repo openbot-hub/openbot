@@ -123,6 +123,7 @@ export function toAgentMessage(message: ConversationMessage, ownerAgentId?: stri
   return {
     id: message.id,
     ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
+    ...(message.turnStartedAt === undefined ? {} : { turnStartedAt: message.turnStartedAt }),
     author: message.author === "user" ? "you" : "agent",
     body: meetingRequest?.speaker ? meetingRequest.text : body,
     ...(meetingRequest?.speaker ? { meetSpeaker: currentText().sourceText(meetingRequest.speaker) } : {}),
@@ -329,6 +330,7 @@ export function agentMessagesEqual(left: AgentMessage, right: AgentMessage): boo
   return (
     left.id === right.id &&
     left.turnId === right.turnId &&
+    left.turnStartedAt === right.turnStartedAt &&
     left.author === right.author &&
     left.body === right.body &&
     left.time === right.time &&

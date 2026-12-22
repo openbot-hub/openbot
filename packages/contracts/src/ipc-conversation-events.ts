@@ -372,17 +372,16 @@ export function isTurnFailureNotice(message: ConversationMessage): boolean {
   );
 }
 
-export function turnFailureNoticeId(turnId: string): string {
-  return `${turnId}:turn-failure`;
-}
-
 export function latestTurnFailureNotice<
-  Message extends { id: string; turnId?: string | undefined; itemType?: string | undefined },
+  Message extends { createdAt?: string; turnStartedAt?: string | undefined; itemType?: string | undefined },
 >(messages: readonly Message[]): Message | undefined {
   const last = messages.at(-1);
   if (last?.itemType !== TURN_FAILURE_NOTICE_ITEM_TYPE) return undefined;
-  const latestTurnId = messages.findLast((message) => message.turnId)?.turnId;
-  return latestTurnId !== undefined && last.id === turnFailureNoticeId(latestTurnId) ? last : undefined;
+  const noticeAt = Date.parse(last.createdAt ?? "");
+  const laterActivity = messages.some(
+    (message) => Date.parse(message.createdAt ?? "") > noticeAt || Date.parse(message.turnStartedAt ?? "") > noticeAt,
+  );
+  return laterActivity ? undefined : last;
 }
 
 export const SIGN_IN_FAILURE_ITEM_TYPE_PREFIX = "sign-in-failure:";
