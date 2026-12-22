@@ -1,8 +1,7 @@
 ### Added
 
-- Usage now estimates the cost of Claude Opus 5.6 and Claude Sonnet 5.6 also when Claude Code does not
-  give a cost, such as for the first reply after a restart, and for skills. The built-in Claude model
-  list has both models.
+- Usage now estimates the cost of Claude Opus 5.6 and Claude Sonnet 5.6 when Claude Code does not give
+  a cost, and the cost of the skills that they load. The built-in Claude model list has both models.
 
 ### Changed
 
