@@ -52,6 +52,7 @@ import {
   compareReleases,
   configuredCliPath,
   isVersion,
+  managedStartFailure,
   olderVersion,
   resolveOpencodeCli,
   resolvePiCli,
@@ -135,6 +136,7 @@ interface ProviderRuntimeManagerEvents {
 
 export interface ProviderRuntimeManagerOptions {
   isProviderOn?: (provider: AgentProviderId) => boolean;
+  prefersInstalledCli?: (provider: ManagedProviderId) => boolean;
   root: string;
   downloadRoot?: string;
   platform?: NodeJS.Platform;
@@ -162,6 +164,7 @@ export function providerRuntimeRoot(input: { appData: string; userDataOverride: 
 
 export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerEvents> {
   readonly #isProviderOn: (provider: AgentProviderId) => boolean;
+  readonly #prefersInstalledCli: (provider: ManagedProviderId) => boolean;
   readonly #root: string;
   readonly #downloads: string;
   readonly #target: RuntimeTarget | null;
@@ -181,6 +184,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   readonly #incompleteSystemClis = new Set<ManagedProviderId>();
   readonly #rejected = new Set<ManagedRuntimeId>();
   readonly #repairedCopies = new Set<string>();
+  readonly #checkedStartFailures = new Map<string, symbol>();
   #checkingCopies = false;
   readonly #latest = new Map<ManagedProviderId, RuntimeSpec>();
   readonly #remotePinned = new Map<LockManagedProviderId, RuntimeSpec>();
@@ -209,6 +213,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   constructor(options: ProviderRuntimeManagerOptions) {
     super();
     this.#isProviderOn = options.isProviderOn ?? (() => true);
+    this.#prefersInstalledCli = options.prefersInstalledCli ?? (() => false);
     this.#root = options.root;
     this.#downloads = options.downloadRoot ?? join(options.root, ".downloads");
     this.#updateRuntime = options.updateRuntime ?? ((_runtime, install) => install().pipe(Effect.asVoid));
@@ -663,38 +668,73 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     target: RuntimeTarget,
   ): Effect.Effect<void, ProviderRuntimeFailure> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<void, ProviderRuntimeFailure> {
-      const requiredFiles = providerRuntimeDescriptor(provider).requiredFiles?.(target) ?? [];
       const executable = this.executablePath(provider);
-      if (
-        requiredFiles.length === 0 ||
-        !executable ||
-        this.#statuses[provider].phase !== "ready" ||
-        this.#tasks.has(provider) ||
-        !this.#cliInUse(provider) ||
-        configuredCliPath(provider)
-      )
+      const { phase, version } = this.#statuses[provider];
+      if (!executable || !version || phase !== "ready" || this.#tasks.has(provider) || configuredCliPath(provider))
         return;
       const installRoot = dirname(dirname(executable));
       if (this.#repairedCopies.has(installRoot)) return;
-      const present = yield* Effect.forEach(requiredFiles, (file) => pathExists(join(installRoot, file)), {
-        concurrency: "unbounded",
-      });
-      if (present.every(Boolean)) return;
+      const damage = (yield* this.#missesFilesEffect(provider, target, installRoot))
+        ? "missing"
+        : (yield* this.#failsStartDamagedEffect(provider, target, version, executable))
+          ? "damaged"
+          : null;
+      if (!damage) return;
       this.#repairedCopies.add(installRoot);
-      const version = this.#statuses[provider].version;
-      const downgrades = () => version !== null && olderVersion(this.#targetSpec(provider, target).version, version);
+      const repairSpec = () => {
+        const automatic = this.#automaticTargetSpec(provider, target);
+        return olderVersion(automatic.version, version) ? this.#targetSpec(provider, target) : automatic;
+      };
+      const downgrades = () => olderVersion(repairSpec().version, version);
       if (downgrades()) yield* this.#findLatestRelease(provider, target);
       if (downgrades()) {
-        logger.warn("Provider runtime files are missing. No release to repair them was found.", {
+        logger.warn(`Provider runtime files are ${damage}. No release to repair them was found.`, {
           runtime: provider,
           version,
         });
         return;
       }
       if (this.#stopping) return;
-      logger.warn("Provider runtime files are missing. Repairing the runtime.", { runtime: provider, version });
-      yield* this.#startDownload(provider, target, true);
+      logger.warn(`Provider runtime files are ${damage}. Repairing the runtime.`, { runtime: provider, version });
+      yield* this.#startDownload(provider, target, true, repairSpec());
     });
+  }
+
+  #missesFilesEffect(
+    provider: ManagedProviderId,
+    target: RuntimeTarget,
+    installRoot: string,
+  ): Effect.Effect<boolean, ProviderRuntimeFailure> {
+    const requiredFiles = providerRuntimeDescriptor(provider).requiredFiles?.(target) ?? [];
+    if (!this.#cliInUse(provider)) return Effect.succeed(false);
+    return Effect.forEach(requiredFiles, (file) => pathExists(join(installRoot, file)), {
+      concurrency: "unbounded",
+    }).pipe(Effect.map((present) => !present.every(Boolean)));
+  }
+
+  #failsStartDamagedEffect(
+    provider: ManagedProviderId,
+    target: RuntimeTarget,
+    version: string,
+    executable: string,
+  ): Effect.Effect<boolean> {
+    return Effect.gen({ self: this }, function* () {
+      const failure = managedStartFailure(executable);
+      if (!failure || this.#checkedStartFailures.get(executable) === failure || !this.#runsHere(provider)) return false;
+      this.#checkedStartFailures.set(executable, failure);
+      const spec = installedSpec(runtimeSpec(provider, target, this.#lock), version, this.#lock);
+      const intact = yield* verifyInstalledFiles(dirname(dirname(executable)), spec, this.#lock).pipe(
+        Effect.as(true),
+        Effect.catch(() => Effect.succeed(false)),
+      );
+      return !intact && !this.#installedCliReplaces(provider, version);
+    });
+  }
+
+  #installedCliReplaces(provider: ManagedProviderId, version: string): boolean {
+    const system = this.#systemVersions.get(provider);
+    if (this.#prefersInstalledCli(provider)) return true;
+    return system !== undefined && !this.#incompleteSystemClis.has(provider) && !olderVersion(system, version);
   }
 
   bundledExecutables(): BundledProviderExecutables {
@@ -781,7 +821,14 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         isLockManagedProvider(runtime) && this.#statuses[runtime].version === null && !this.#systemVersions.has(runtime)
           ? this.#automaticTargetSpec(runtime, this.#target)
           : this.#targetSpec(runtime, this.#target);
-      return yield* this.#startDownload(runtime, this.#target, false, spec);
+      const executable = this.executablePath(runtime);
+      const { version } = this.#statuses[runtime];
+      const reinstalls =
+        executable !== null &&
+        version !== null &&
+        managedStartFailure(executable) !== null &&
+        !olderVersion(spec.version, version);
+      return yield* this.#startDownload(runtime, this.#target, reinstalls, spec);
     });
   }
 
@@ -797,6 +844,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       if (this.#tasks.has(runtime)) return this.getStatus();
       const spec = targetSpec ?? this.#targetSpec(runtime, target);
       const executable = this.executablePath(runtime);
+      if (repair && executable)
+        yield* runtimeIO(() => rm(verificationRecordPath(dirname(dirname(executable))), { force: true }));
       if (this.#statuses[runtime].phase === "ready" && executable && !(yield* pathExists(executable)))
         this.#setStatus(runtime, yield* this.#inspectEffect(runtime));
       const current = this.#statuses[runtime];
@@ -1756,6 +1805,16 @@ function managedBunCommand(
   };
 }
 
+const verifyInstalledFiles = Effect.fn("ProviderRuntime.verifyInstalledFiles")(function* (
+  root: string,
+  spec: RuntimeSpec,
+  lock: AgentRuntimeLock,
+): Effect.fn.Return<void, ProviderRuntimeFailure> {
+  yield* runtimeIO(() => access(join(root, "bin", spec.executableName)));
+  if (spec.source === "lock") yield* providerRuntimeDescriptor(spec.runtime).verify(root, spec, lock);
+  else yield* verifyInstallRecord(root, spec);
+});
+
 const verifyInstalledRuntime = Effect.fn("ProviderRuntime.verifyInstalledRuntime")(function* (
   root: string,
   spec: RuntimeSpec,
@@ -1765,9 +1824,7 @@ const verifyInstalledRuntime = Effect.fn("ProviderRuntime.verifyInstalledRuntime
 ): Effect.fn.Return<void, ProviderRuntimeFailure> {
   const descriptor = providerRuntimeDescriptor(spec.runtime);
   const executable = join(root, "bin", spec.executableName);
-  yield* runtimeIO(() => access(executable));
-  if (spec.source === "lock") yield* descriptor.verify(root, spec, lock);
-  else yield* verifyInstallRecord(root, spec);
+  yield* verifyInstalledFiles(root, spec, lock);
   if (!isManagedToolRuntime(spec.runtime) && !isProviderOn(spec.runtime)) return;
   const versionFile = descriptor.versionFile;
   const output = versionFile

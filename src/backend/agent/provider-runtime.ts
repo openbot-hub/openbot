@@ -64,6 +64,7 @@ import {
   forgetWindowsLookups,
   isVersion,
   loginShellUnread,
+  noteManagedStartFailure,
   recoverLoginPath,
 } from "./../cli";
 import { readCursorUsage } from "./../cursor-usage";
@@ -4270,6 +4271,8 @@ export class ProviderRuntime implements ProviderPort {
                 timeout: isProviderTimeout(error),
                 message: shortenDiagnostic(this.#redactMcp(error instanceof Error ? error.message : String(error))),
               });
+              if (stage === "initialize" && cli?.source === "managed" && !isProviderTimeout(error))
+                noteManagedStartFailure(cli.executable);
               if (isProviderTimeout(error)) {
                 this.#recordProviderError(provider, error);
                 if (stage === "initialize") this.#countSlowStart(provider, startTimeoutMs);

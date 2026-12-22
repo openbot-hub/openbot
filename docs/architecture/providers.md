@@ -791,6 +791,18 @@ the download failed, and the next start checks it again. `bun run test:provider-
 (`test:provider-update-busy` also runs it) checks the repair, the folder that stays, the restart and
 the limit.
 
+A start reads the hashes only when the file fingerprint in `.<version>.verified.json` changed, so
+damage that keeps the fingerprint, or that occurs after the start, passes it. When OpenBot's own copy
+fails `--version` or the initialize step (not a timeout), `noteManagedStartFailure` records it, and the next
+`repairDamagedCopies` compares the files with their hashes, one time for each failure. When they
+differ, it deletes the fingerprint record and downloads the copy again, with the same limits as for a missing file.
+This also applies while an older installed CLI runs in its place. It does not apply when the user chose the
+installed CLI, or when the installed CLI is not older. An intact copy that fails to start is not
+downloaded. After a failed start, Download in the app runs the full check, with `--version`, and installs
+the copy again when the check fails. The pinned Codex has no hash for each file, so only Download
+repairs it while the fingerprint stays the same.
+`bun run test:provider-runtime-damaged` checks these cases.
+
 Installed runtimes live in one store per computer, `appData/OpenBot/provider-runtimes`, which is the
 path the packaged app always used: its `userData` is `appData/OpenBot`. Development profiles differ
 per renderer port and per worktree, so a store inside `userData` started empty in each

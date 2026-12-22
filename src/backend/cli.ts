@@ -22,6 +22,7 @@ export { compareReleases, isVersion, olderVersion } from "@openbot/contracts/cli
 const execFileAsync = promisify(execFile);
 const logger = createOpenBotLogger("provider-runtime");
 const loggedStartFailures = new Set<string>();
+const managedStartFailures = new Map<string, symbol>();
 const MINIMUM_CODEX_VERSION = [0, 156, 0] as const;
 const MINIMUM_CLAUDE_VERSION = [2, 1, 232] as const;
 const MINIMUM_GROK_VERSION = [1, 0, 5] as const;
@@ -1754,6 +1755,14 @@ function versionOutput(
     : execFileVersionOutput(target, { ...options, env });
 }
 
+export function noteManagedStartFailure(executable: string): void {
+  managedStartFailures.set(executable, Symbol(executable));
+}
+
+export function managedStartFailure(executable: string): symbol | null {
+  return managedStartFailures.get(executable) ?? null;
+}
+
 const readCliVersion = Effect.fn("Cli.readVersion")(function* (
   { executable: candidate, source }: { executable: string; source: "system" | "managed" },
   provider: AgentProviderId,
@@ -1777,7 +1786,10 @@ const readCliVersion = Effect.fn("Cli.readVersion")(function* (
     launchProcess,
   ).pipe(
     Effect.mapError((failure) => {
-      if (!(isDynamicRecord(failure.cause) && failure.cause.killed === true)) return failure;
+      if (!(isDynamicRecord(failure.cause) && failure.cause.killed === true)) {
+        if (source === "managed") noteManagedStartFailure(candidate);
+        return failure;
+      }
       if (slow) slowVersionReads.delete(candidate);
       else slowVersionReads.add(candidate);
       return providerFailure(
@@ -1788,6 +1800,7 @@ const readCliVersion = Effect.fn("Cli.readVersion")(function* (
       );
     }),
   );
+  if (source === "managed") managedStartFailures.delete(candidate);
   if (keptKey !== null) keepVersionRead(keptKey, output.stdout);
   return { stdout: output.stdout, launch };
 });
