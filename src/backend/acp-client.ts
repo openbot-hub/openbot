@@ -446,7 +446,7 @@ interface AcpThread {
   developerInstructions: string;
   instructionsSent: string | null;
   contextUsed: number | null;
-  contextSize: number | null;
+  reportedWindow: { readonly model: string | null; readonly size: number } | null;
   promptsSinceInstructions: number;
   configOptions: SessionConfigOption[];
   currentModelId: string | null;
@@ -2474,7 +2474,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               developerInstructions: getString(params, "developerInstructions") ?? "",
               instructionsSent: kept?.instructionsSent ?? null,
               contextUsed: kept?.contextUsed ?? null,
-              contextSize: null,
+              reportedWindow: null,
               promptsSinceInstructions: kept?.promptsSinceInstructions ?? 0,
               configOptions,
               currentModelId,
@@ -4097,7 +4097,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (thread.contextUsed !== null && update.used < thread.contextUsed * ACP_COMPACTION_CONTEXT_RATIO)
         this.#compacted(thread);
       thread.contextUsed = update.used;
-      if (Number.isFinite(update.size) && update.size > 0) thread.contextSize = update.size;
+      if (Number.isFinite(update.size) && update.size > 0)
+        thread.reportedWindow = { model: thread.currentModelId, size: update.size };
       const cost = update.cost;
       if (thread.activeTurn && cost?.currency === "USD" && Number.isFinite(cost.amount) && cost.amount >= 0)
         thread.activeTurn.reportedCost = cost.amount;
@@ -4998,7 +4999,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #truncatedContextUse(thread: AcpThread, endpoint: AcpCustomEndpoint | null): AcpContextUse | null {
-    const size = thread.contextSize ?? endpoint?.contextWindow ?? null;
+    const reported = thread.reportedWindow?.model === thread.currentModelId ? thread.reportedWindow.size : null;
+    const size = endpoint?.contextWindow ?? reported;
     if (size === null) return null;
     const used = this.options.truncatedReplyTokens?.(thread.id) ?? null;
     return used === null ? null : { used, size };

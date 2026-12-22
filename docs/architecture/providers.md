@@ -1268,8 +1268,8 @@ OpenCode 2.4.5 fails a turn with `errorName: "output-limit"` after three replies
 prompt fills the whole context window, and OpenCode sends no `usage_update` for a failed turn. The
 client's `truncatedReplyTokens` option reads the newest `assistant` row of the session read-only
 (`readOpenCodeTruncatedReplyTokens` in `opencode-usage.ts`). When that row has `finish: "length"`, its
-tokens are the context use of the failed request. The window is the `size` of the last
-`usage_update`, or the endpoint's context window. When fewer than 512 tokens, or 2% of the window,
+tokens are the context use of the failed request. The window is the endpoint's context window, or
+the `size` of the last `usage_update` while the model is the same. When fewer than 512 tokens, or 2% of the window,
 are left, the chat shows `error.provider.opencodeContextFull`, which says to compact the context or
 start a new chat. No row, no window, or more room keeps the output-limit text, which for a custom
 endpoint asks for a larger Max output.
