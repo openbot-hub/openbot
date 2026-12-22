@@ -789,6 +789,11 @@ try {
         "I'll run the tests, then reply with the results.",
         "I'll reply once the build passes.",
         "修复已完成。期待您的反馈。",
+        "已更新 a.ts、b.ts 等你提到的文件，接下来我会运行测试。",
+        "无需等待您确认，我继续执行下一步。",
+        "不等你回复，我现在继续。",
+        "The dialog now closes when you press Escape, I'll continue with step 3.",
+        "I'll start the build now; the monitor will ping me once it finishes.",
       ];
       for (const answer of continuing) {
         const offered = loggedTurns().length;
