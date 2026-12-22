@@ -383,7 +383,7 @@ export interface TurnHooks {
   poolHasOtherAccount(agentId: string): boolean;
   poolMovesOffAccount(agentId: string): boolean;
   mayContinueOnBackup(agentId: string): boolean;
-  requeueChannelDelivery(deliveryId: string, continueWork?: boolean): Effect.Effect<boolean>;
+  requeueChannelDelivery(deliveryId: string, continueWork?: boolean, backupWait?: boolean): Effect.Effect<boolean>;
   keepChannelDelivery(
     deliveryId: string,
     costUsd: number | null,
@@ -1940,10 +1940,10 @@ export class TurnLifecycle {
     );
   }
 
-  #channelsKeepDeliveries(deliveries: readonly DeliveryContext[]): Effect.Effect<boolean> {
+  #channelsKeepDeliveries(deliveries: readonly DeliveryContext[], backupWait = false): Effect.Effect<boolean> {
     return Effect.gen({ self: this }, function* () {
       for (const { delivery, channelId } of deliveries)
-        if (channelId && !(yield* this.#hooks.requeueChannelDelivery(delivery.id, true))) return false;
+        if (channelId && !(yield* this.#hooks.requeueChannelDelivery(delivery.id, true, backupWait))) return false;
       return true;
     });
   }
@@ -3720,7 +3720,7 @@ export class TurnLifecycle {
         carriesWork &&
         deliveries.length > 0 &&
         (waitsHere || this.#hooks.mayContinueOnBackup(agentId)) &&
-        (yield* this.#channelsKeepDeliveries(deliveries));
+        (yield* this.#channelsKeepDeliveries(deliveries, backupWait));
       if (continuesAfterRefusal) continuesAfterRefusal = yield* this.#channelsKeepDeliveries(deliveries);
       const repeatable = limited && deliveries.length > 0 && running !== undefined && (continuing || !running.acted);
       const answeredAtLimit = repeatable

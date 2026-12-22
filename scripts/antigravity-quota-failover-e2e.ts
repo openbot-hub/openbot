@@ -44,7 +44,7 @@ if (process.argv[2] === "--version") {
 }
 const log = (entry) => fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify(entry) + NL);
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
-const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-license-long", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-reset", "gemini-locked-a", "gemini-locked-b", "gemini-parallel", "gemini-asker", "gemini-reply-a", "gemini-reply-b", "gemini-reply-c", "gemini-reply-q", "gemini-open-a", "gemini-open-b", "gemini-open-c", "gemini-open-d", "gemini-open-e", "gemini-open-f", "gemini-open-g", "gemini-open-h", "gemini-flash", "gemini-quota-held", "gemini-rate-held"];
+const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-license-long", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-reset", "gemini-locked-a", "gemini-locked-b", "gemini-parallel", "gemini-asker", "gemini-reply-a", "gemini-reply-b", "gemini-reply-c", "gemini-reply-q", "gemini-open-a", "gemini-open-b", "gemini-open-c", "gemini-open-d", "gemini-open-e", "gemini-open-f", "gemini-open-g", "gemini-open-h", "gemini-flash", "gemini-quota-held", "gemini-rate-held", "gemini-rate-act"];
 const servers = new Map();
 const models = { availableModels: MODELS.map((modelId) => ({ modelId, name: modelId })) };
 const current = new Map();
@@ -747,6 +747,82 @@ try {
     assert.notEqual(run.status, "cancelled", `${name}: a routine that skips at a usage limit still runs`);
     assert.equal(result.errors, 0, `${name}: no usage limit notice shows for a rate limit`);
     await runCauseEffect(agents.cancelQueuedMessage(agent.id, deliveryId));
+    result.passed = true;
+  }
+
+  {
+    const name = "channel routine turn that acts before a rate limit while the backup model is held";
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name: "Channel lead",
+        description: "Checks a channel routine at a rate limit while the backup is held.",
+        avatarSeed: "gemini-rate-act",
+        avatarHue: null,
+        provider: "antigravity",
+        model: "gemini-rate-act",
+        initialMessage: "Hello.",
+      }),
+    );
+    await waitFor(`${name}: the first turn`, () => idle(agent.id));
+    await runCauseEffect(
+      agents.updateAgent({
+        agentId: agent.id,
+        backupModels: { automatic: true, order: [{ provider: "antigravity", model: "gemini-quota-held" }] },
+      }),
+    );
+    const channelId = randomUUID();
+    await runCauseEffect(
+      agents.channels.command(
+        {
+          type: "save",
+          operationId: randomUUID(),
+          channelId,
+          draft: {
+            name: "rate limit room",
+            title: "",
+            instructions: "",
+            members: [{ agentId: agent.id }],
+            leadAgentId: agent.id,
+          },
+        },
+        { id: "local", name: "Alex" },
+      ),
+    );
+    const routine = agents.createChannelRoutine({
+      channelId,
+      name: "Daily check",
+      instruction: "ACT-FIRST RATE-NOW",
+      active: false,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "09:00" },
+      limitPolicy: "skip",
+    });
+    const before = prompts().length;
+    await runCauseEffect(agents.testChannelRoutine({ channelId, routineId: routine.id }));
+    await waitFor(
+      `${name}: the turn to wait for the backup`,
+      () =>
+        prompts()
+          .slice(before)
+          .some((prompt) => prompt.rate) &&
+        agents.getRuntimeSnapshot().usageLimits?.some((entry) => entry.agentId === agent.id),
+    );
+    const task = agents.channels.store
+      .tasks(channelId)
+      .find((item) => item.ownerAgentId === agent.id || item.ownerAgentId === null);
+    const result: CaseReport = {
+      name,
+      status: task?.state ?? "missing",
+      model: store.list().find((candidate) => candidate.id === agent.id)?.model,
+      prompts: [],
+      errors: 0,
+      passed: false,
+    };
+    report.cases.push(result);
+    assert.ok(
+      task && (task.state === "queued" || task.state === "running"),
+      `${name}: the channel task waits for the backup and is not skipped (state ${task?.state ?? "missing"})`,
+    );
     result.passed = true;
   }
 
