@@ -15,6 +15,7 @@ import {
   stopClients,
   type TurnResult,
   waitForProvider,
+  writeProviderReport,
 } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/grok-idle-close-start-e2e");
@@ -171,9 +172,7 @@ try {
   const cases = await Promise.all(SCENARIOS.map(run));
   const report = { passed: cases.every((entry) => entry.passed), cases };
   if (!report.passed) process.exitCode = 1;
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(await writeProviderReport(OUT, report));
 } finally {
   await stopClients(clients);
   await rm(root, { recursive: true, force: true });
