@@ -12,7 +12,11 @@ import { feedbackApproval } from "@openbot/team-client/feedback-approval";
 import { Button } from "@openbot/ui";
 import type { AgentMessage, ChatActionMarkerModel, MessageKind } from "@openbot/ui/data";
 import { ChannelActivityIndicator, type ChannelWorker } from "@openbot/ui/features/channels/ChannelActivityIndicator";
-import { AgentActivityIndicator, nextAgentActivityLabel } from "@openbot/ui/features/conversation/AgentActivity";
+import {
+  AgentActivityArrival,
+  AgentActivityIndicator,
+  nextAgentActivityLabel,
+} from "@openbot/ui/features/conversation/AgentActivity";
 import { AgentChatEmptyState } from "@openbot/ui/features/conversation/AgentChatEmptyState";
 import {
   type AgentStep,
@@ -106,6 +110,7 @@ import { isIncomingAgentMessage } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import { ConversationDashboardPageCard, dashboardPageMarker } from "./DashboardPageChatCard";
+import { createFirstTaskArrival } from "./first-task-arrival";
 import { GoogleAppsStopChatCard } from "./GoogleAppsStopChatCard";
 import { MarketplaceSuggestionChatCard, marketplaceSuggestionKnown } from "./MarketplaceSuggestionChatCard";
 import { McpSignInChatCard } from "./McpSignInChatCard";
@@ -934,6 +939,14 @@ export function ConversationTimeline() {
       ? props.agent
       : undefined,
   );
+  const firstTaskArrival = createFirstTaskArrival({
+    agentId: () => props.agent?.id,
+    working: () => Boolean(renderedAgentActivity()),
+    finished: () => {
+      const latest = timelineMessages().at(-1);
+      return Boolean(latest && (latest.author !== "you" || pendingSendFor(latest.id)?.state === "failed"));
+    },
+  });
   onSettled(preloadConversationCards);
   const sampleRoutinePrompt = () =>
     props.routines?.find((routine) => routine.active && routine.instruction.trim())?.instruction ??
@@ -1049,7 +1062,9 @@ export function ConversationTimeline() {
                   sampleSkillName={sampleSkillName()}
                   greeting={props.firstTasks && t("onboarding.chat.agent.hello", { name: agent().name })}
                 >
-                  <Show when={props.firstTasks}>{(tasks) => <AgentFirstTasks tasks={tasks()} />}</Show>
+                  <Show when={props.firstTasks}>
+                    {(tasks) => <AgentFirstTasks tasks={tasks()} onSent={firstTaskArrival.begin} />}
+                  </Show>
                 </AgentChatEmptyState>
               )}
             </Show>
@@ -2071,7 +2086,14 @@ export function ConversationTimeline() {
                 <Show
                   when={renderedAgentActivity()}
                   fallback={
-                    <Show when={backgroundWorkSince()}>
+                    <Show
+                      when={backgroundWorkSince()}
+                      fallback={
+                        <Show when={firstTaskArrival.phase()}>
+                          {(phase) => <AgentActivityArrival agent={props.agent} phase={phase()} />}
+                        </Show>
+                      }
+                    >
                       {(since) => (
                         <AgentActivityIndicator
                           agent={props.agent}
@@ -2090,6 +2112,7 @@ export function ConversationTimeline() {
                       detail={activity().detail}
                       label={activity().label}
                       phase={activity().phase}
+                      arrived={firstTaskArrival.arrived()}
                       since={activity().since}
                       steps={turnSteps.activeSteps()}
                       stepsOpenByDefault={showAgentSteps()}

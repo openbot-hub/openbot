@@ -1,6 +1,6 @@
 import { flush } from "solid-js";
 
-export type FirstRunMotion = "step" | "open" | "answer";
+export type FirstRunMotion = "step" | "open" | "answer" | "task";
 type TransitionScope = (Document | HTMLElement) & { startViewTransition?: Document["startViewTransition"] };
 
 export async function firstRunTransition(

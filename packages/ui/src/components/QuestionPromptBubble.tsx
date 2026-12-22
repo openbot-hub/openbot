@@ -44,6 +44,7 @@ export interface QuestionPromptBubbleProps {
   sendShortcut?: SendShortcut | undefined;
   onSubmit: (answers: Record<string, string[]>) => Promise<boolean>;
   resetOnSubmit?: boolean;
+  quietSubmit?: boolean;
   onResolutionPresented?: () => void;
   onOpenLink: (url: string) => void;
   registerComposerAnswer?: ((answer: QuestionPromptComposerAnswer) => () => void) | undefined;
@@ -153,6 +154,8 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   const resolved = () => resolution() !== null;
   const index = () => Math.min(state.step, Math.max(0, total() - 1));
   const busy = () => Boolean(props.readOnly || props.pending || state.submitting || resolved());
+  const sending = () => Boolean(props.pending || (state.submitting && !props.quietSubmit));
+  const locked = () => Boolean(props.readOnly || sending() || resolved());
   const position = (page: number): PagePosition => {
     const step = resolved() ? total() : state.step;
     return page < step ? "prev" : page === step ? "current" : "next";
@@ -515,7 +518,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
                 showCheckbox={Boolean(props.optionIcon)}
                 data-avatar-hover={props.optionIcon ? "" : undefined}
                 checked={isPicked(question(), option.label)}
-                disabled={busy()}
+                disabled={locked()}
                 onChange={(value) => choose(question(), pageProps.page, value)}
               >
                 <Show
@@ -570,7 +573,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
                 aria-label={t("prompt.question.customAnswerFor", { question: questionLabel(question().question) })}
                 aria-keyshortcuts={sendShortcutAriaKey(props.sendShortcut ?? "enter")}
                 maxlength={answerLimit()}
-                disabled={busy()}
+                disabled={locked()}
                 onValueChange={(value) => type(question(), value)}
                 onKeyDown={(event) => handleCustomKey(event, question(), pageProps.page)}
               />
@@ -699,7 +702,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
       ref={card}
       variant="muted"
       class="question-prompt-bubble"
-      data-state={resolved() ? "done" : busy() ? "pending" : "idle"}
+      data-state={resolved() ? "done" : locked() ? "pending" : "idle"}
       data-entrance={animateEntrance ? "" : undefined}
     >
       <BubbleContent>
@@ -716,7 +719,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
             class="question-prompt-form"
             current={index() + 1}
             total={total()}
-            disabled={busy()}
+            disabled={locked()}
             aria-label={t("prompt.question.label")}
             onPrevious={() => goTo(index() - 1)}
             onSkip={() => skip(index())}
@@ -776,11 +779,11 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
                       type="button"
                       size="sm"
                       class="question-prompt-pill"
-                      disabled={busy() || !canGoOn()}
+                      disabled={locked() || !canGoOn()}
                       onClick={() => goOn(index())}
                     >
                       <Show
-                        when={state.submitting || props.pending}
+                        when={sending()}
                         fallback={
                           <>
                             {index() === total() - 1

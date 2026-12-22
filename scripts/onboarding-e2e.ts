@@ -107,10 +107,21 @@ const report: { passed: boolean; steps: string[]; failures: { label: string; err
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
 
-async function run(label: string, story: string, test: (page: Page) => Promise<void>, width = 1280) {
+async function run(
+  label: string,
+  story: string,
+  test: (page: Page) => Promise<void>,
+  width = 1280,
+  recording?: string,
+) {
   if (only && !new RegExp(only, "u").test(label)) return;
   if (scenario++ % shards !== shard - 1) return;
-  const page = await browser.newPage({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
+  const viewport = { width, height: 800 };
+  const page = await browser.newPage({
+    viewport,
+    reducedMotion: "reduce",
+    ...(recording && { recordVideo: { dir: resolve(out, "recording"), size: viewport } }),
+  });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -149,6 +160,7 @@ async function run(label: string, story: string, test: (page: Page) => Promise<v
     await page.screenshot({ path: resolve(out, `failure${suffix}-${number}.png`) });
   } finally {
     await page.close();
+    if (recording) await page.video()?.saveAs(resolve(out, recording));
   }
 }
 
@@ -398,6 +410,69 @@ try {
       await specialistQuestion(page).waitFor({ state: "detached" });
       assert.deepEqual(await messages(page, sales.id), []);
     },
+  );
+
+  await run(
+    "Move the picked first task into the chat and close the skipped one",
+    "new-workspace",
+    async (page) => {
+      await subscription(page);
+      await interview(page, t("onboarding.chat.goals.report.label"));
+      const ideas = await uncheckedSuggestions(page);
+      await ideas.getByRole("checkbox", { name: /Pixel/ }).check();
+      await ideas.getByRole("checkbox", { name: /Penny/ }).check();
+      await open(page);
+      await openSpecialist(page, "Pixel");
+      const pixel = (await roster(page)).find((item) => item.name === "Pixel");
+      assert.ok(pixel);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      const moved = await page.evaluateHandle(() => {
+        const motions: string[] = [];
+        const scope: HTMLElement & { startViewTransition?: Document["startViewTransition"] } = HTMLElement.prototype;
+        const start = scope.startViewTransition;
+        if (!start) return motions;
+        scope.startViewTransition = function (options) {
+          const transition = start.call(this, options);
+          transition.ready.then(
+            () => motions.push("ready"),
+            (error: unknown) => motions.push(String(error)),
+          );
+          return transition;
+        };
+        return motions;
+      });
+      await page.evaluate(() => {
+        const later = window.setTimeout.bind(window);
+        const mockReplyDelay = 80;
+        Object.assign(window, {
+          setTimeout: (done: () => void, delay?: number) => later(done, delay === mockReplyDelay ? 2_500 : delay),
+        });
+      });
+      const task = t("onboarding.chat.design.website");
+      const text = t("onboarding.chat.own.starter", { task });
+      await choice(page, task).click();
+      await waitForSent(page, pixel.id, text);
+      await specialistQuestion(page).waitFor({ state: "detached" });
+      await page
+        .getByRole("heading", { name: t("onboarding.chat.agent.hello", { name: "Pixel" }), exact: true })
+        .waitFor({ state: "detached" });
+      await page.getByRole("main").getByText(task, { exact: true }).waitFor();
+      await page.getByRole("region", { name: t("chat.activity.current") }).waitFor();
+      assert.equal((await messages(page, pixel.id)).filter((item) => item.author === "user").length, 1);
+      await page
+        .getByRole("button", { name: /^Penny\b/ })
+        .first()
+        .click();
+      await specialistQuestion(page).waitFor();
+      await button(page, t("prompt.question.skip")).click();
+      await specialistQuestion(page).waitFor({ state: "detached" });
+      await page.getByRole("heading", { name: t("onboarding.chat.agent.hello", { name: "Penny" }) }).waitFor();
+      const draft = page.getByRole("textbox", { name: t("composer.placeholder.message", { name: "Penny" }) });
+      await draft.press("H");
+      assert.deepEqual(await moved.jsonValue(), ["ready", "ready"]);
+    },
+    1280,
+    "first-task.webm",
   );
 
   await run("Use a background result that arrives during the phone step", "new-workspace", async (page) => {
