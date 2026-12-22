@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { useAmbientMotion } from "../../ambient-motion";
 import type { AgentMessage, AgentProfile } from "../../data";
 import { documentFocused } from "../../document-focus";
 import { useText } from "../../text";
@@ -61,6 +62,7 @@ interface TurnFrame {
 
 function SampleTurnLoop(props: { agent: AgentProfile; prompt: string; skillName: string | undefined; still: boolean }) {
   const { t } = useText();
+  const ambientMotion = useAmbientMotion();
   const steps = createMemo((): Extract<AgentStep, { kind: "progress" }>[] => [
     ...(props.skillName
       ? [{ id: "skill", kind: "progress" as const, text: t("status.agent.skillUsing", { name: props.skillName }) }]
@@ -71,7 +73,7 @@ function SampleTurnLoop(props: { agent: AgentProfile; prompt: string; skillName:
   const turnLength = () => 2 + steps().length + HOLD_STEPS + 1;
   const [step, setStep] = createSignal(0);
   createEffect(
-    () => !props.still && (documentFocused() || step() % turnLength() !== 0),
+    () => !props.still && ((documentFocused() && ambientMotion()) || step() % turnLength() !== 0),
     (playing) => {
       if (!playing) return;
       const timer = window.setInterval(() => setStep((value) => value + 1), STEP_MS);

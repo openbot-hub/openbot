@@ -295,7 +295,7 @@ function GeneratedAvatar(props: {
   };
   const animated = () =>
     !props.paused &&
-    ((props.followPointer && documentFocused() && onScreen()) ||
+    ((props.followPointer && documentFocused() && ambientMotion() && onScreen()) ||
       (plushMood().busy && ambientMotion()) ||
       (!STATIC_MOTIONS.has(props.motion) && documentFocused()) ||
       interacting());
