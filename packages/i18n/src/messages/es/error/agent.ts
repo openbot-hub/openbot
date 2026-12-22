@@ -94,6 +94,8 @@ export const messages = {
     "El modelo «{model}» no admite el nivel de razonamiento «{effort}». Niveles admitidos: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "El modelo «{model}» no tiene ajuste de nivel de razonamiento, así que no puedes cambiarlo.",
+  "error.agent.providerSignInRequired":
+    "{provider} necesita que inicies sesión. Hazlo en Ajustes del servidor → Proveedores.",
   "error.agent.noStartingModelInSettings":
     "{provider} no tiene ningún modelo disponible, y ningún otro proveedor conectado tiene uno. Inicia sesión en un proveedor o cambia el proveedor predeterminado en Ajustes del servidor → Proveedores.",
   "error.agent.noStartingModel":

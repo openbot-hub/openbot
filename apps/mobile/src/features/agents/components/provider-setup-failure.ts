@@ -15,6 +15,7 @@ const PROVIDER_SETUP_KEYS: ReadonlySet<string> = new Set([
   "error.provider.hermesMissing",
   "error.provider.nativeMissing",
   "error.provider.off",
+  "error.agent.providerSignInRequired",
   "error.agent.noStartingModelInSettings",
   "error.agent.noStartingModel",
 ]);

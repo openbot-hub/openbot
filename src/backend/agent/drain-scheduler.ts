@@ -71,6 +71,7 @@ import type { MailboxSync } from "./mailbox-sync";
 import { isMcpTaskSender, permitsMcpTasks, readMcpTaskGrant } from "./mcp-task-access";
 import { savedMeetingContext } from "./meet-notes";
 import type { MemoryHold } from "./memory-hold";
+import { PROVIDER_MISSING_KEYS } from "./new-agent-refusal";
 import { isLanguageSample, userLanguageSample } from "./openbot-personality";
 import type { PlanContinuation } from "./plan-continuation";
 import type { ProfileSave } from "./profile-save";
@@ -97,18 +98,6 @@ export const REMOVED_ENDPOINT_MESSAGE = sourceText("error.agent.endpointRemoved"
 
 const logger = createOpenBotLogger("drain-scheduler");
 const CHANNEL_START_FAILED = "The provider could not start this assignment. Resume to try again.";
-const PROVIDER_MISSING_KEYS: ReadonlySet<string> = new Set([
-  "error.provider.codexMissing",
-  "error.provider.claudeMissing",
-  "error.provider.grokMissing",
-  "error.provider.opencodeMissing",
-  "error.provider.antigravityMissing",
-  "error.provider.cursorMissing",
-  "error.provider.clineMissing",
-  "error.provider.kimiMissing",
-  "error.provider.hermesMissing",
-  "error.provider.nativeMissing",
-]);
 const TURN_START_GRACE_MS = 5 * 60_000;
 export const OTHER_WORK_HOLDS: ReadonlySet<string> = new Set([
   "active-turn",
