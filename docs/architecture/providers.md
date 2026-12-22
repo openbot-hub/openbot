@@ -1469,8 +1469,10 @@ the first start that finds no sign-in, also at launch, runs the 5, 10 and 20 s r
 providers get only after an idle wake. A recheck that fires while a Gemini start still runs, such as the
 shared launch start of all providers, waits for the same delay again and does not count. A start that works,
 or a sign-out from OpenBot, resets this, so
-a user who is really signed out gets one series and no more. `scripts/antigravity-launch-sign-in-recheck-e2e.ts`
-proves the recovery and the end of the series.
+a user who is really signed out gets one series and no more. A sign-in that the user starts and that
+fails ends the series too, so a recheck does not replace the reason of the failure (#36017); a
+cancelled sign-in keeps it. `scripts/antigravity-launch-sign-in-recheck-e2e.ts` proves the recovery, the
+end of the series and the reason that stays.
 On Ubuntu 24.04, install a desktop browser and `xdg-utils` before sign-in. The Google
 callback uses `127.0.0.1` on the host, so complete sign-in in a desktop session on that same
 VM. A browser on another computer cannot complete this loopback callback. A server with no

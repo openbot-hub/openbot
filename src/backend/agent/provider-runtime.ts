@@ -602,7 +602,10 @@ export class ProviderRuntime implements ProviderPort {
         this.#activateProviderClient(provider, client, cli, account, activateOptions).pipe(toCliLoginFailed),
       setConnecting: (provider) => this.#setProviderConnectionState(provider, "connecting", true),
       clearConnectionState: (provider) => this.#clearProviderConnectionState(provider),
-      setFailure: (provider, error, version) => this.#setProviderConnectionFailure(provider, error, version),
+      setFailure: (provider, error, version) => {
+        this.#endSignInRecheck(provider);
+        this.#setProviderConnectionFailure(provider, error, version);
+      },
     });
     this.#providerAccounts = options.accounts
       ? new ProviderAccounts(options.accounts, {
