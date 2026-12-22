@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, rename, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -221,6 +221,28 @@ describe("agent database schema version", () => {
     );
     expect(second.ok ? "saved" : second.message).toContain("no such table: notes");
     expect(existsSync(path)).toBe(true);
+  });
+
+  it("reads a file that replaced the shared tables file while it was open, with none of the old file's log", async () => {
+    const { sharedRoot, path } = await releasedFile("replaced", AGENT_DATABASE_SCHEMA_VERSION);
+    const agentTables = tables(sharedRoot);
+    const written = await Effect.runPromise(
+      agentTables.execute("agent-b", "INSERT INTO notes (body) VALUES (?)", ["third"]),
+    );
+    expect(written.ok).toBe(true);
+    expect(existsSync(`${path}-wal`)).toBe(true);
+
+    const restored = await releasedFile("restored-copy", AGENT_DATABASE_SCHEMA_VERSION);
+    const copy = new DatabaseSync(restored.path);
+    copy.exec("INSERT INTO notes (body) VALUES ('restored')");
+    copy.close();
+    await rename(restored.path, path);
+
+    const read = await Effect.runPromise(agentTables.query("SELECT body FROM notes ORDER BY id", []));
+    expect(read.ok && read.value.rows).toEqual([["first"], ["second"], ["restored"]]);
+    await stopHosts();
+    expect(await askHost({ kind: "integrity-check", id: 1, databasePath: path })).toEqual([["ok"]]);
+    expect(inspect(path).notes).toEqual(["first", "second", "restored"]);
   });
 
   it("refuses every read and write of a file from a newer release and leaves it unchanged", async () => {

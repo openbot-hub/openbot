@@ -8,6 +8,7 @@ import {
   openSync,
   readSync,
   statSync,
+  unlinkSync,
 } from "node:fs";
 import { freemem } from "node:os";
 import { basename, dirname } from "node:path";
@@ -57,11 +58,19 @@ interface FileIdentity {
   inode: bigint;
 }
 
+interface CompanionFile {
+  path: string;
+  file: FileIdentity;
+}
+
 interface OpenDatabase {
   database: DatabaseSync;
   lastUsedAt: number;
   file: FileIdentity | null;
+  companions: CompanionFile[];
 }
+
+const COMPANION_SUFFIXES = ["-wal", "-shm"] as const;
 
 const open = new Map<string, OpenDatabase>();
 
@@ -122,14 +131,15 @@ function tableOwnedByAnother(table: string | null): number {
 }
 
 function openDatabase(request: AgentDatabaseStatement): DatabaseSync {
+  const current = fileIdentity(request.databasePath);
+  if (openConnections(request.databasePath).some((connection) => !sameFile(connection.file, current))) {
+    closeMovedDatabase(request.databasePath);
+  }
   const key = `${request.mode}:${request.databasePath}`;
   const cached = open.get(key);
   if (cached) {
-    if (sameFile(cached.file, fileIdentity(request.databasePath))) {
-      cached.lastUsedAt = Date.now();
-      return cached.database;
-    }
-    closePath(request.databasePath);
+    cached.lastUsedAt = Date.now();
+    return cached.database;
   }
   if (!request.provision && !existsSync(request.databasePath)) {
     throw new HostFailure(
@@ -160,8 +170,39 @@ function openDatabase(request: AgentDatabaseStatement): DatabaseSync {
   }
 
   evictOldest();
-  open.set(key, { database, lastUsedAt: Date.now(), file: fileIdentity(request.databasePath) });
+  open.set(key, {
+    database,
+    lastUsedAt: Date.now(),
+    file: fileIdentity(request.databasePath),
+    companions: companionFiles(request.databasePath),
+  });
   return database;
+}
+
+function companionFiles(databasePath: string): CompanionFile[] {
+  return COMPANION_SUFFIXES.flatMap((suffix) => {
+    const path = `${databasePath}${suffix}`;
+    const file = fileIdentity(path);
+    return file ? [{ path, file }] : [];
+  });
+}
+
+function openConnections(databasePath: string): OpenDatabase[] {
+  return (["read", "write"] satisfies AgentDatabaseMode[]).flatMap((mode) => {
+    const connection = open.get(`${mode}:${databasePath}`);
+    return connection ? [connection] : [];
+  });
+}
+
+function closeMovedDatabase(databasePath: string): void {
+  const companions = openConnections(databasePath).flatMap((connection) => connection.companions);
+  closePath(databasePath);
+  for (const companion of companions) {
+    if (!sameFile(companion.file, fileIdentity(companion.path))) continue;
+    try {
+      unlinkSync(companion.path);
+    } catch {}
+  }
 }
 
 function fileIdentity(path: string): FileIdentity | null {
