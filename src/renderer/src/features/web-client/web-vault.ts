@@ -35,7 +35,7 @@ const CODE_ROUTES = {
 
 export function webVaultCalls(
   request: () => TeamApiRequest,
-  onHostEvent: WebWorkspace["onHostEvent"],
+  workspace: Pick<WebWorkspace, "onHostEvent" | "onHostResync">,
   version: HostVaultVersion,
   importable = false,
 ): VaultCalls {
@@ -75,10 +75,16 @@ export function webVaultCalls(
           : { codes: [] },
       ...(importable ? { importCsv } : {}),
     },
-    (read) =>
-      onHostEvent((event) => {
+    (read) => {
+      const stopEvents = workspace.onHostEvent((event) => {
         if (event.type === "vault-changed") read();
-      }),
+      });
+      const stopResync = workspace.onHostResync(read);
+      return () => {
+        stopEvents();
+        stopResync();
+      };
+    },
   );
 }
 

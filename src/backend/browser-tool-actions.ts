@@ -26,7 +26,7 @@ export interface BrowserCardVault {
   secret(cardId: string): VaultCardSecret | null;
   allow(fill: BrowserCardFill, alreadyCharged: boolean): Effect.Effect<boolean, BrowserOperationError>;
   approve(fill: BrowserCardFill): Effect.Effect<boolean, BrowserOperationError>;
-  filled?(fill: BrowserCardFill): void;
+  charged?(fill: BrowserCardFill): void;
 }
 
 export function cardFillKey({ cardId, page, amountCents, item }: BrowserCardFill): string {

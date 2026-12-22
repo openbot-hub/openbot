@@ -287,6 +287,7 @@ export function createWebConversationRuntime(
   storageCalls?: () => FilesPort,
   skillCatalog?: () => SkillCatalogCalls,
   imageCopiesSupported?: () => boolean | undefined,
+  onHostResync?: (listener: () => void) => () => void,
 ): ConversationRuntime & { attachmentMedia: WebAttachmentMedia } {
   const routineRequest = adminRequest ? sharedRoutineReads(adminRequest, onHostEvent) : undefined;
   const routinesOnceEnabled = () => hasCapability?.(ROUTINES_ONCE_CAPABILITY) === true;
@@ -616,8 +617,8 @@ export function createWebConversationRuntime(
       return nearWallet;
     },
     get vaultCalls() {
-      if (!adminRequest || !onHostEvent || !administers(VAULT_V5_CAPABILITY)) return undefined;
-      vaultCalls ??= webVaultCalls(adminRequest, onHostEvent, 5);
+      if (!adminRequest || !onHostEvent || !onHostResync || !administers(VAULT_V5_CAPABILITY)) return undefined;
+      vaultCalls ??= webVaultCalls(adminRequest, { onHostEvent, onHostResync }, 5);
       return vaultCalls;
     },
     get retryTurn() {

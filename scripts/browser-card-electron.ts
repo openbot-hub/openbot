@@ -159,7 +159,7 @@ async function main(): Promise<void> {
           charges.push({ amountCents: fill.amountCents, item: fill.item });
           return true;
         }),
-      filled: ({ item }) => notices.push(item),
+      charged: ({ item }) => notices.push(item),
       approve: (fill) =>
         Effect.sync(() => {
           const { page, frames } = fill;
@@ -415,7 +415,26 @@ async function main(): Promise<void> {
     });
     assert(noAmount.success, `The fill with no amount failed: ${redactText(text(noAmount))}`);
     assert.equal(approvals.length, askedBefore + 2, "A fill with no amount did not ask the owner.");
+    await paid.contents.mainFrame.executeJavaScript(
+      "document.getElementById('number').addEventListener('input', () => document.getElementById('code')?.remove(), { once: true })",
+    );
+    charges.length = 0;
+    notices.length = 0;
+    const stopped = await snapshot(paid.tabId);
+    const interrupted = await call("fill_card", {
+      tabId: paid.tabId,
+      cardId: CARD_ID,
+      targets: { number: ref(stopped, "Card number"), securityCode: ref(stopped, "Security code") },
+      payment: { amountUsd: 10, item: "Envelopes" },
+    });
+    assert(failure(interrupted).includes("Card fill stopped"), "A fill with a removed field did not stop.");
+    assert.equal(charges.length, 1, "The stopped fill was not charged.");
+    assert.deepEqual(notices, ["Envelopes"], "The charge of a stopped fill was not told.");
+    await pay(10, "Envelopes");
+    assert.equal(charges.length, 1, "The retry of a stopped fill was charged again.");
+    assert.deepEqual(notices, ["Envelopes"], "The retry of a stopped fill was told again.");
     recordCases(
+      "stopped-fill-told",
       "limit-no-ask",
       "same-payment-charged-once",
       "new-form-charged-again",

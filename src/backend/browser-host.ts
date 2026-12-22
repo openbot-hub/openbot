@@ -3700,10 +3700,7 @@ export class BrowserHost {
     const tab = yield* this.#requireTab(args.tabId);
     if (tab.secret) return yield* browserFailure(new Error(sourceText("error.backend.authActive")));
     let result: BrowserCardFillResult = { filled: [], unconfirmed: [] };
-    const outcome: { approval: BrowserCardFill | null; charged: BrowserCardFill | null } = {
-      approval: null,
-      charged: null,
-    };
+    const outcome: { approval: BrowserCardFill | null } = { approval: null };
     yield* this.#stopElementPicking(args.tabId);
     const snapshot = yield* this.#runAction(
       args.tabId,
@@ -3748,7 +3745,7 @@ export class BrowserHost {
                     return false;
                   }
                   current.chargedCardFill = charge;
-                  if (!alreadyCharged) outcome.charged = fill;
+                  if (!alreadyCharged) vault.charged?.(fill);
                   yield* this.#recorder.discard(args.tabId, "requested");
                   return true;
                 }),
@@ -3767,7 +3764,6 @@ export class BrowserHost {
       browserToolTimeout(args.timeoutMs),
     ).pipe(Effect.catch((error) => (outcome.approval ? Effect.succeed(null) : Effect.fail(error))));
     if (outcome.approval) return { status: "approval" as const, fill: outcome.approval };
-    if (outcome.charged) vault.filled?.(outcome.charged);
     return {
       status: "filled" as const,
       result: snapshotTextResult(deliver, {

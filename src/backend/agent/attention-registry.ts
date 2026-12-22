@@ -2519,7 +2519,7 @@ export class AttentionRegistry {
             alreadyCharged,
           })
           .pipe(Effect.mapError(browserFailure)),
-      filled: ({ cardId, page, amountCents, item }) => {
+      charged: ({ cardId, page, amountCents, item }) => {
         const card = cardFor(cardId);
         if (!card || amountCents === null) return;
         this.#noteVaultChange(

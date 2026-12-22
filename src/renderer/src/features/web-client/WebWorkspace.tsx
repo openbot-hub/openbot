@@ -1337,6 +1337,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     () => storageCalls,
     () => marketplaceCalls.skills,
     () => (workspace.state.synced ? workspace.state.capabilities.includes(ATTACHMENT_PREVIEW_CAPABILITY) : undefined),
+    workspace.onHostResync,
   );
   const sidebarPublishAgent = createPublishAgent(
     (url) => void runtime.openUrl(url),
@@ -2891,7 +2892,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     if (vaultHostId() === undefined) return undefined;
     const version = vaultVersion();
     return {
-      store: createVaultStore(webVaultCalls(() => hostRequest(), workspace.onHostEvent, version, vaultImport())),
+      store: createVaultStore(webVaultCalls(() => hostRequest(), workspace, version, vaultImport())),
       near: vaultNear() ? createNearWalletStore(webNearWalletStoreApi()) : undefined,
       apiKeys: version > 1,
       twoStep: version >= 3,

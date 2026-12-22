@@ -1151,7 +1151,8 @@ the chat. A card with no limits asks for each payment, also on an approved site.
   record. The limits stop an agent that follows its instructions; they are not a bank control. A
   limit at the bank is the only hard limit.
 - The host counts an amount when it allows the fill, also when the shop then does not charge it. An
-  approved payment over the limits also counts to the day.
+  approved payment over the limits also counts to the day. The chat note of the payment comes at the
+  same time, so a fill that stops later also has its note.
 - A form can need more than one fill. The tab remembers the payment that it counted and the card number
   field, so the same payment in the same field counts one time. A new fill counts again after a
   navigation, after an address change in the page, and when the shop makes a new form. A fill with no
