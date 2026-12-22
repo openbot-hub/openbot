@@ -114,6 +114,7 @@ const PROVIDER_SESSION_BUSY_RETRY_MS = 15_000;
 const PROVIDER_SESSION_BUSY_RETRY_MAX_MS = 2 * 60_000;
 const STOPPED_TURN_RECHECK_MS = 5_000;
 const SESSION_RESUME_TIMEOUT_RETRIES = 3;
+const PROVIDER_RESTART_POLL_MS = 100;
 
 interface SessionRetry {
   refusals: number;
@@ -1506,7 +1507,9 @@ export class DrainScheduler {
           const recipient = this.#store.get(delivery.recipientAgentId);
           const providerStopped = error instanceof ProviderStoppedError;
           const settingsConflict = error instanceof ProviderSettingsConflictError;
+          const providerGone = error instanceof ProviderExitedBeforeStartError && !(yield* this.#providerReturns());
           const resumeTimedOut =
+            !providerGone &&
             (providerStopped || settingsConflict || isRequestTimeout(error, "thread/resume")) &&
             this.#mayRetryResume(
               delivery.recipientAgentId,
@@ -1929,6 +1932,11 @@ export class DrainScheduler {
     },
     Effect.catch((failure) => Effect.sync(() => this.#hooks.emitError("delivery_start_unconfirmed", failure.cause))),
   );
+
+  readonly #providerReturns = Effect.fn("DrainScheduler.providerReturns")(function* (this: DrainScheduler) {
+    while (this.#providers.isRestarting() && !this.#hooks.isStopping()) yield* Effect.sleep(PROVIDER_RESTART_POLL_MS);
+    return this.#hooks.isStopping() || !this.#providers.isBlocked();
+  });
 
   startInProgress(deliveryId: string): boolean {
     const attempt = this.#startAttempts.get(deliveryId);

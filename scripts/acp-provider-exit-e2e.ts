@@ -48,7 +48,19 @@ const browser: AgentBrowserHost = {
   agentTab: () => null,
 };
 
-async function run(scenario: "once" | "always" | "sent" | "resume" | "held-errors" | "held-output" | "own-process") {
+async function run(
+  scenario:
+    | "once"
+    | "always"
+    | "sent"
+    | "resume"
+    | "held-errors"
+    | "held-output"
+    | "own-process"
+    | "limit"
+    | "broken"
+    | "broken-second",
+) {
   const home = join(root, scenario);
   const userData = join(home, "user-data");
   const log = join(home, "requests.jsonl");
@@ -63,7 +75,8 @@ async function run(scenario: "once" | "always" | "sent" | "resume" | "held-error
     FAKE_ACCOUNTS_ROOT: accountsRoot,
     FAKE_SCENARIO: scenario,
   });
-  if (scenario === "once") {
+  const second = scenario === "once" || scenario === "broken-second";
+  if (second) {
     const grok = join(home, "grok");
     process.env.OPENBOT_GROK_PATH = grok;
     await installFakeAgent(grok, "acp-provider-exit", { FAKE_LOG: log, FAKE_SCENARIO: "catalog" });
@@ -80,7 +93,7 @@ async function run(scenario: "once" | "always" | "sent" | "resume" | "held-error
     browser,
     providerAccounts,
     preferredProvider: provider,
-    offProviders: AGENT_PROVIDERS.filter((id) => id !== provider && !(scenario === "once" && id === "grok")),
+    offProviders: AGENT_PROVIDERS.filter((id) => id !== provider && !(second && id === "grok")),
   });
   const errors: string[] = [];
   agents.on("event", (event) => {
@@ -119,6 +132,11 @@ async function run(scenario: "once" | "always" | "sent" | "resume" | "held-error
       if (account) await runCauseEffect(agents.updateAgent({ agentId: agent.id, providerAccountId: account.id }));
       else await runCauseEffect(agents.restartProvider("opencode"));
       await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Continue." }));
+      status = await waitForDelivery(1);
+    }
+    if (scenario === "limit") {
+      assert.equal(status, "failed");
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Again." }));
       status = await waitForDelivery(1);
     }
     const records = await readJsonl<{ event: string; session?: string }>(log);
@@ -179,6 +197,9 @@ const report: {
   heldErrors?: Result;
   heldOutput?: Result;
   ownProcess?: Result;
+  limit?: Result;
+  broken?: Result;
+  brokenSecond?: Result;
   afterExit?: string[];
   workspaceOnly?: string;
 } = { passed: false };
@@ -221,6 +242,17 @@ try {
     errors: ["grok_exited"],
     replies: 2,
   });
+  const stopped = { status: "failed", events: ["open"], errors: ["delivery_start_failed"], replies: 0 };
+  report.limit = await run("limit");
+  assert.deepEqual(report.limit, {
+    ...stopped,
+    events: ["open", "open", "open"],
+    errors: ["delivery_start_failed", "delivery_start_failed"],
+  });
+  report.broken = await run("broken");
+  assert.deepEqual(report.broken, stopped);
+  report.brokenSecond = await run("broken-second");
+  assert.deepEqual(report.brokenSecond, stopped);
   const afterExit = await openFailure("always", false);
   report.afterExit = afterExit.map((failure) => failure.message);
   assert.equal(afterExit.length, 2);

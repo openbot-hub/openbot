@@ -2,19 +2,22 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { logEntry, serveFakeAcpAgent } from "../acp-agent";
 
+const scenario = process.env.FAKE_SCENARIO;
+const log = process.env.FAKE_LOG ?? "";
+const opens = () => (existsSync(log) ? readFileSync(log, "utf8").split('"open"').length - 1 : 0);
+if (scenario?.startsWith("broken") && opens() > 0) process.exit(1);
+
 if (process.argv.includes("--version")) {
   process.stdout.write("2.4.5\n");
   process.exit(0);
 }
 
-const scenario = process.env.FAKE_SCENARIO;
 const grok = scenario === "catalog" || scenario === "own-process";
 const model = grok ? "grok-4.6" : "opencode/big-pickle";
 const models = {
   currentModelId: model,
   availableModels: [{ modelId: model, name: grok ? "Grok 4.6" : "Big Pickle" }],
 };
-const log = process.env.FAKE_LOG ?? "";
 const ownProcess = process.env.GROK_HOME?.startsWith(process.env.FAKE_ACCOUNTS_ROOT ?? "-") === true;
 let count = 0;
 
@@ -51,6 +54,7 @@ serveFakeAcpAgent({
         spawn("sleep", ["4"], { stdio: ["ignore", stdout, "inherit"], detached: true }).unref();
         process.exit(1);
       }
+      if (scenario?.startsWith("broken") || (scenario === "limit" && opens() <= 3)) process.exit(1);
       if (scenario === "denied") {
         process.stderr.write("Error: EPERM: operation not permitted, open 'state.json'\n", () => process.exit(1));
         return;

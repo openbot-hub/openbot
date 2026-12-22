@@ -958,6 +958,14 @@ export class ProviderRuntime implements ProviderPort {
     return this.#status.phase === "ready";
   }
 
+  isRestarting(): boolean {
+    return this.#status.phase === "starting" || this.#status.phase === "restarting";
+  }
+
+  isBlocked(): boolean {
+    return this.#status.phase === "blocked";
+  }
+
   signInRequired(provider: AgentProvider): boolean {
     return (
       this.#status.providers?.some((status) => status.id === provider && status.state === "sign-in-required") ?? false
