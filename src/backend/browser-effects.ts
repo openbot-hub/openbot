@@ -16,11 +16,13 @@ export const browserCall = <A>(operation: (signal: AbortSignal) => Promise<A>) =
   Effect.tryPromise({ try: operation, catch: browserFailure });
 export const browserSync = <A>(operation: () => A) => Effect.try({ try: operation, catch: browserFailure });
 
+export const SECURE_INPUT_VALUE_CHANGED = "Authentication field did not keep the value.";
+
 const SECURE_INPUT_FAILURES = [
   "Authentication page changed.",
   "Authentication target changed.",
   "Authentication submit button is not ready.",
-  "Authentication field did not keep the value.",
+  SECURE_INPUT_VALUE_CHANGED,
   "Authentication submission timed out.",
   "Authentication page reload timed out.",
 ] as const;

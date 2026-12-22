@@ -1657,6 +1657,7 @@ export class AttentionRegistry {
       this.#resolveBrowserTakeover(input.requestId, pending, "cancel");
       return;
     }
+    let pageReleased = false;
     if (input.decision === "takeover") {
       secret.cancel();
     } else {
@@ -1667,6 +1668,7 @@ export class AttentionRegistry {
             const reason = secureInputFailure(error) ?? "";
             logger.warn("Unable to complete the secure browser input", { reason: reason || "unknown" });
             pending.secureInputFailed = reason;
+            pageReleased = secret.pageReleased?.() ?? false;
             return "takeover" as const;
           }),
         ),
@@ -1712,7 +1714,7 @@ export class AttentionRegistry {
     delete pending.request.vaultSkip;
     if (input.decision === "submit" && input.saveToVault && secret.request.method === "password")
       pending.vaultNotSaved = true;
-    if (input.decision === "submit" && pending.request.secret)
+    if (input.decision === "submit" && pending.request.secret && !pageReleased)
       pending.request.secret = { ...pending.request.secret, requiresReload: true };
     else delete pending.request.secret;
     if (!(yield* this.#beginTakeover(input.requestId, pending))) return;

@@ -1121,7 +1121,16 @@ shadow root. The `secret-handoff` scenario of `bun run test:browser` covers it a
 The user's live view and takeover stay. The tab refuses a navigation, redirect or popup whose address
 holds the password (as a whole address value when the password is shorter than 8 characters), adds a
 load diagnostic for it, and does not save such an address. Otherwise it loads the current
-URL with GET to replace the document without replaying a form POST. Failure retains protection and falls back to takeover. A new document releases it and
+URL with GET to replace the document without replaying a form POST. A failed entry falls back to
+takeover. When OpenBot typed nothing, because the page drew the field or the button again before the
+entry, the host releases the tab at once. When it typed a part or all of the value, the host waits up to
+five seconds for a new page, then empties the fields and runs the same scan, also for the typed part
+and for a code that is split over fields or has separators.
+When it finds nothing, it keeps the document with the limits of a completed submit. In both cases the
+takeover card is an ordinary one, and the page does not load again when the person is done. A value that
+stays in the page, a value that the page changed, a timeout or a blocked navigation retains protection, and the page loads again with
+GET when the live view of the takeover starts or the takeover ends. The `secret-handoff` scenario writes
+`.openbot-build/browser-secret-failed-fill-page.json`. A new document releases the protection and
 clears navigation history; manual takeover
 completion alone cannot release it. Secrets are not retried. Authentication inside unsupported frames,
 unclear OAuth account selection, a CAPTCHA that the agent could not solve,

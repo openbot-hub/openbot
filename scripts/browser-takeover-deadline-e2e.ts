@@ -90,6 +90,7 @@ const takenTabs = new Set<string>();
 let takeoverStart: Promise<boolean> | undefined;
 const submitted: string[] = [];
 let fillFailure: Error | undefined;
+let failedFillReleasesPage = false;
 let submitOutcome: BrowserSecretOutcome = "submitted";
 let pageRecovery: Deferred.Deferred<boolean> | undefined;
 const recoveryLateAnswers: string[] = [];
@@ -109,6 +110,7 @@ function preparedSecret(): PreparedBrowserSecret {
             submitted.push(secret);
             return submitOutcome;
           }),
+    pageReleased: () => failedFillReleasesPage,
     cancel: () => {
       browserLog.push("secret-cancelled");
     },
@@ -1277,7 +1279,9 @@ try {
     );
     fillFailure = undefined;
     assert.equal(count("browser-takeover-requested"), shown + 2, "the page did not go to the user");
-    assert.equal(openCards()[0]?.secret?.requiresReload, true, "the card does not say that the fill stopped");
+    if (failedFillReleasesPage)
+      assert.equal(openCards()[0]?.secret, undefined, "the card of a kept page asks for a reload");
+    else assert.equal(openCards()[0]?.secret?.requiresReload, true, "the card does not say that the fill stopped");
     await runCauseEffect(registry.respondToBrowserTakeover({ requestId, decision: "complete" }));
     const answer = answerOf(await pending);
     assert.equal(answer.status, "completed");
@@ -1297,6 +1301,25 @@ try {
       "OpenBot could not finish entering the value. Authentication submit button is not ready. The page went to the user.",
     );
     return answer;
+  });
+
+  await step("a failed fill that keeps the page opens an ordinary takeover card", async () => {
+    failedFillReleasesPage = true;
+    try {
+      const answer = await failedFill(
+        "turn-9-kept",
+        new Error(
+          "Secure authentication could not be completed. Authentication target changed. Take over to check the page.",
+        ),
+      );
+      assert.equal(
+        answer.secureInput,
+        "OpenBot could not finish entering the value. Authentication target changed. The page went to the user.",
+      );
+      return answer;
+    } finally {
+      failedFillReleasesPage = false;
+    }
   });
 
   await step("a failed fill with another error tells the agent no page text", async () => {

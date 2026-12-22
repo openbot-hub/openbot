@@ -137,7 +137,7 @@ async function failedFillEndsView(browser: BrowserHost, liveViewContents: WebCon
           },
         }),
       );
-      await contents.executeJavaScript("document.querySelector('#password').id = 'rendered-again'", true);
+      await showValueAndEmptyField(contents);
       await runCauseEffect(handoff.submit("fixture-password-337120", false)).catch(() => undefined);
       return await viewEnded;
     } finally {
@@ -265,6 +265,262 @@ async function runStuckSubmitScenario(browser: BrowserHost): Promise<void> {
   await writeFile(".openbot-build/browser-secret-stuck-submit.json", JSON.stringify(report, null, 2));
   if (report.status !== "passed")
     throw new Error(`A tab stayed stuck after its sign-in page stopped answering: ${JSON.stringify(report)}`);
+}
+
+const SHOWN_VALUE_LENGTH = "fixture-password-118204".length;
+
+async function showValueAndEmptyField(contents: WebContents): Promise<void> {
+  await contents.executeJavaScript(
+    `(() => {
+      const field = document.querySelector('#password');
+      const copy = document.body.appendChild(document.createElement('p'));
+      field.addEventListener('input', () => {
+        copy.textContent = field.value;
+        if (field.value.length === ${SHOWN_VALUE_LENGTH}) field.value = '';
+      });
+    })()`,
+    true,
+  );
+}
+
+function onePageSignIn(): string {
+  return `<!doctype html><title>One page sign in</title><body><main></main><script>
+    const main = document.querySelector('main');
+    const step = (kind) => {
+      if (kind === 'digits') {
+        splitStep(['', '', '', '', '', '']);
+        main.insertAdjacentHTML('beforeend', '<button id="continue">Continue</button>');
+        return main;
+      }
+      main.innerHTML = '<h1>Second step</h1><label>Value<input id="value" ' + (kind === 'password' ? 'type="password"' : 'type="text" inputmode="numeric" autocomplete="one-time-code"') + '></label><button id="continue">Continue</button><input id="other" aria-label="Other">';
+      return document.querySelector('#value');
+    };
+    const boxes = (values) => values.map((_, index) => '<input id="digit-' + index + '" aria-label="Digit ' + (index + 1) + '" inputmode="numeric">').join('');
+    const digits = () => [...document.querySelectorAll('[id^=digit-]')].map((input) => input.value);
+    const splitStep = (values) => {
+      main.innerHTML = '<h1>Second step</h1>' + boxes(values);
+      values.forEach((value, index) => { document.querySelector('#digit-' + index).value = value; });
+    };
+    const accept = () => { main.innerHTML = '<h1>Signed in</h1><p>Shown once: fixture-shown-once</p>'; };
+    main.innerHTML = '<h1>First step</h1>';
+  </script></body>`;
+}
+
+const FAILED_FILL_CASES = [
+  {
+    name: "redrawn-code",
+    kind: "code",
+    setup: "",
+    beforeSubmit: "step('code')",
+    failure: "Authentication target changed.",
+    shows: "Second step",
+    reloads: false,
+  },
+  {
+    name: "redrawn-password",
+    kind: "password",
+    setup: "",
+    beforeSubmit: "step('password')",
+    failure: "Authentication target changed.",
+    shows: "Second step",
+    reloads: false,
+  },
+  {
+    name: "code-sent-at-last-digit",
+    kind: "code",
+    setup: "field.oninput = () => { if (field.value.length === 6) accept(); };",
+    beforeSubmit: "",
+    failure: "Authentication target changed.",
+    shows: "fixture-shown-once",
+    reloads: false,
+  },
+  {
+    name: "button-redrawn",
+    kind: "code",
+    setup:
+      "field.oninput = () => { if (field.value.length === 6) document.querySelector('#continue').outerHTML = '<button id=\"continue\">Next</button>'; };",
+    beforeSubmit: "",
+    failure: "Authentication target changed.",
+    shows: "Second step",
+    reloads: false,
+  },
+  {
+    name: "focus-moved-while-typing",
+    kind: "password",
+    setup: "field.oninput = () => { if (field.value.length === 9) document.querySelector('#other').focus(); };",
+    beforeSubmit: "",
+    failure: "Authentication target changed.",
+    shows: "Second step",
+    reloads: false,
+  },
+  {
+    name: "value-shortened-by-page",
+    kind: "password",
+    setup:
+      "field.maxLength = 12; field.oninput = () => { document.querySelector('h1').textContent = 'Second step ' + field.value; };",
+    beforeSubmit: "",
+    failure: "Authentication field did not keep the value.",
+    shows: "First step",
+    reloads: true,
+  },
+  {
+    name: "digits-sent-at-last-digit",
+    kind: "digits",
+    setup: "field.oninput = () => { if (digits().every(Boolean)) accept(); };",
+    beforeSubmit: "",
+    failure: "Authentication target changed.",
+    shows: "fixture-shown-once",
+    reloads: false,
+  },
+  {
+    name: "digits-redrawn-with-values",
+    kind: "digits",
+    setup: "field.oninput = () => { if (digits().every(Boolean)) splitStep(digits()); };",
+    beforeSubmit: "",
+    failure: "Authentication target changed.",
+    shows: "First step",
+    reloads: true,
+  },
+  {
+    name: "code-redrawn-in-groups",
+    kind: "code",
+    setup:
+      "field.oninput = () => { if (field.value.length === 6) { const value = field.value; main.innerHTML = '<h1>Second step</h1><input>'; main.querySelector('input').value = value.slice(0, 3) + ' ' + value.slice(3); } };",
+    beforeSubmit: "",
+    failure: "Authentication target changed.",
+    shows: "First step",
+    reloads: true,
+  },
+  {
+    name: "value-shown-in-page",
+    kind: "code",
+    setup:
+      "field.oninput = () => { if (field.value.length === 6) main.innerHTML = '<h1>Second step</h1><p>' + field.value + '</p>'; };",
+    beforeSubmit: "",
+    failure: "Authentication target changed.",
+    shows: "First step",
+    reloads: true,
+  },
+] as const;
+
+async function runFailedFillPageScenario(browser: BrowserHost, loads: () => number): Promise<void> {
+  const results: Record<string, { passed: boolean; [detail: string]: boolean | number | string }> = {};
+  for (const item of FAILED_FILL_CASES) {
+    const existingIds = new Set(webContents.getAllWebContents().map((contents) => contents.id));
+    const tab = await runCauseEffect(
+      browser.open("https://authentication.openbot.test/one-page", "secret-thread", "secret-agent"),
+    );
+    try {
+      const contents = webContents
+        .getAllWebContents()
+        .find((candidate) => !existingIds.has(candidate.id) && candidate.getURL() === tab.url);
+      if (!contents) throw new Error("Missing one-page sign-in fixture.");
+      await waitForPresentedFrame(contents);
+      const secret = item.kind === "password" ? "Zq7-fixture-118204" : "482913";
+      await contents.executeJavaScript(`{ const field = step('${item.kind}'); ${item.setup} } null`, true);
+      const handoff = await runCauseEffect(
+        browser.prepareSecret({
+          namespace: "openbot_browser",
+          tool: "submit_secret",
+          threadId: "secret-thread",
+          ownerAgentId: "secret-agent",
+          turnId: "secret-turn",
+          callId: `failed-fill-${item.name}`,
+          arguments: {
+            tabId: tab.id,
+            method: item.kind === "password" ? "password" : "otp",
+            ...(item.kind === "password" ? {} : { digits: 6 }),
+            targets:
+              item.kind === "digits"
+                ? Array.from({ length: 6 }, (_, index) => ({ kind: "css", selector: `#digit-${index}` }))
+                : [{ kind: "css", selector: "#value" }],
+            submission: "click",
+            submitTarget: { kind: "css", selector: "#continue" },
+          },
+        }),
+      );
+      let frames = 0;
+      let viewEnded = false;
+      const stopFirstView = await runCauseEffect(
+        browser.startView(
+          tab.id,
+          () => {
+            frames += 1;
+          },
+          () => {
+            viewEnded = true;
+          },
+        ),
+      );
+      if (item.beforeSubmit) await contents.executeJavaScript(`void ${item.beforeSubmit}`, true);
+      const loadsBefore = loads();
+      const failure = await runCauseEffect(handoff.submit(secret, false)).then(
+        () => "",
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+      );
+      const released = handoff.pageReleased?.() === true;
+      const framesAfterFill = frames;
+      const viewDeadline = Date.now() + 10_000;
+      while (!viewEnded && frames === framesAfterFill && Date.now() < viewDeadline)
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      const viewResumed = !viewEnded && frames > framesAfterFill;
+      await runCauseEffect(stopFirstView());
+      await runCauseEffect(browser.beginTakeover(tab.id));
+      const stopView = await runCauseEffect(browser.startView(tab.id, () => {}));
+      await runCauseEffect(stopView());
+      browser.endTakeover(tab.id, true);
+      const recovered = browser.takeoverRecovery(tab.id);
+      if (recovered) await runCauseEffect(recovered);
+      const snapshot = JSON.stringify(await runCauseEffect(browser.snapshot(tab.id)));
+      const imageShown = await runCauseEffect(
+        browser.handleDynamicTool({
+          namespace: "openbot_browser",
+          tool: "screenshot",
+          threadId: "secret-thread",
+          ownerAgentId: "secret-agent",
+          turnId: "secret-turn",
+          callId: `failed-fill-image-${item.name}`,
+          arguments: { tabId: tab.id },
+        }),
+      ).then(
+        (result) => result.success,
+        () => false,
+      );
+      const page: string = await contents.executeJavaScript(
+        "JSON.stringify([document.body.innerText, ...[...document.querySelectorAll('input')].map((input) => input.value)])",
+        true,
+      );
+      const reloads = loads() - loadsBefore;
+      results[item.name] = {
+        passed:
+          failure.includes(item.failure) &&
+          (item.name !== "focus-moved-while-typing" || imageShown) &&
+          released === !item.reloads &&
+          viewResumed === !item.reloads &&
+          reloads === (item.reloads ? 1 : 0) &&
+          page.includes(item.shows) &&
+          !page.includes(secret.slice(0, 6)) &&
+          !snapshot.includes(secret.slice(0, 6)),
+        failure,
+        released,
+        viewResumed,
+        imageShown,
+        reloads,
+        page,
+        secretInSnapshot: snapshot.includes(secret.slice(0, 6)),
+      };
+    } finally {
+      await runCauseEffect(browser.close(tab.id));
+    }
+  }
+  const report = {
+    status: Object.values(results).every((result) => result.passed) ? "passed" : "issues_found",
+    ...results,
+  };
+  await mkdir(".openbot-build", { recursive: true });
+  await writeFile(".openbot-build/browser-secret-failed-fill-page.json", JSON.stringify(report, null, 2));
+  if (report.status !== "passed")
+    throw new Error(`A failed secure fill did not leave the page in the right state: ${JSON.stringify(report)}`);
 }
 
 async function runLiveViewScenario(browser: BrowserHost): Promise<void> {
@@ -564,6 +820,7 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
   let modalPageLoads = 0;
   let stuckPageLoads = 0;
   let lostPageLoads = 0;
+  let onePageLoads = 0;
   let lostPageOffline = false;
   await protocol.handle("https", (request) => {
     const url = new URL(request.url);
@@ -610,6 +867,10 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       return new Response(`<!doctype html><body><label>Password<input id="password" type="password"></label></body>`, {
         headers: { "Content-Type": "text/html" },
       });
+    }
+    if (url.pathname === "/one-page") {
+      onePageLoads += 1;
+      return new Response(onePageSignIn(), { headers: { "Content-Type": "text/html" } });
     }
     if (url.pathname === "/long-form")
       return new Response(
@@ -1461,7 +1722,7 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
             },
           }),
         );
-        await lostContents.executeJavaScript("document.querySelector('#password').id = 'rendered-again'", true);
+        await showValueAndEmptyField(lostContents);
         const loadsBefore = lostPageLoads;
         const title = () => browser.listTabs().find((tab) => tab.id === lostTab.id)?.title;
         let protectedAfterFill = false;
@@ -1577,7 +1838,7 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       const protectedError = (result: unknown) =>
         typeof result === "string" && result.includes("protected during authentication");
       const closeWithCardRefused = protectedError(await tool("close_tab", { tabId: heldTab.id }));
-      await heldContents.executeJavaScript("document.querySelector('#password').id = 'rendered-again'", true);
+      await showValueAndEmptyField(heldContents);
       await runCauseEffect(handoff.submit("fixture-password-118204", true)).catch(() => undefined);
       const held = browser.listTabs().find((tab) => tab.id === heldTab.id)?.title === "Secure authentication";
       const snapshotRefused = protectedError(await tool("snapshot", { tabId: heldTab.id }));
@@ -1608,6 +1869,7 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
     await writeFile(".openbot-build/browser-secret-ended-fill.json", JSON.stringify(lostReport, null, 2));
     if (lostReport.status !== "passed")
       throw new Error(`A tab stayed locked after its saved login ended: ${JSON.stringify(lostReport)}`);
+    await runFailedFillPageScenario(browser, () => onePageLoads);
     await runLiveViewScenario(browser);
     await runFrameScenario(browser);
     await runStuckSubmitScenario(browser);
