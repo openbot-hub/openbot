@@ -51,7 +51,7 @@ export const messages = defineMessages("settings", {
   "settings.iconAnimations.title": "Icon animations",
   "settings.iconAnimations.description": "Icons bounce when you point to a control.",
   "settings.startupAnimation.title": "Startup animation",
-  "settings.startupAnimation.description": "Show the agent animation while OpenBot opens.",
+  "settings.startupAnimation.description": "Show an animation while OpenBot opens.",
   "settings.logoColor.title": "Logo color",
   "settings.logoColor.description": "Shown in the Dock, the taskbar and the Dynamic Island.",
   "settings.logoColor.buildNote": "This build keeps its own logo color. The choice applies to the release app.",

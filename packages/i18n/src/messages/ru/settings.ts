@@ -52,7 +52,7 @@ export const messages = {
   "settings.iconAnimations.title": "Анимация значков",
   "settings.iconAnimations.description": "Значки подпрыгивают при наведении указателя на элемент управления.",
   "settings.startupAnimation.title": "Анимация запуска",
-  "settings.startupAnimation.description": "Показывать анимацию агентов, пока OpenBot открывается.",
+  "settings.startupAnimation.description": "Показывать анимацию, пока OpenBot открывается.",
   "settings.logoColor.title": "Цвет лого",
   "settings.logoColor.description": "Отображается в Dock, на панели задач и в Dynamic Island.",
   "settings.logoColor.buildNote":

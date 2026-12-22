@@ -52,7 +52,7 @@ export const messages = {
   "settings.iconAnimations.title": "הנפשת סמלים",
   "settings.iconAnimations.description": "הסמלים קופצים כשמצביעים על פקד.",
   "settings.startupAnimation.title": "אנימציית פתיחה",
-  "settings.startupAnimation.description": "הצגת אנימציית הסוכנים בזמן ש־OpenBot נפתח.",
+  "settings.startupAnimation.description": "הצגת אנימציה בזמן ש־OpenBot נפתח.",
   "settings.logoColor.title": "צבע הלוגו",
   "settings.logoColor.description": "מוצג ב-Dock, בשורת המשימות וב-Dynamic Island.",
   "settings.logoColor.buildNote": "הגרסה הזו שומרת על צבע לוגו משלה. הבחירה חלה על אפליקציית ההפצה.",

@@ -54,7 +54,7 @@ export const messages = {
   "settings.iconAnimations.title": "Animazioni delle icone",
   "settings.iconAnimations.description": "Le icone rimbalzano quando passi il puntatore su un controllo.",
   "settings.startupAnimation.title": "Animazione di avvio",
-  "settings.startupAnimation.description": "Mostra l’animazione degli agenti mentre OpenBot si apre.",
+  "settings.startupAnimation.description": "Mostra un’animazione mentre OpenBot si apre.",
   "settings.logoColor.title": "Colore del logo OpenBot",
   "settings.logoColor.description": "Appare nel Dock, nella barra delle applicazioni e nella Dynamic Island.",
   "settings.logoColor.buildNote":

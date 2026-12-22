@@ -54,7 +54,7 @@ export const messages = {
   "settings.iconAnimations.title": "Animacje ikon",
   "settings.iconAnimations.description": "Ikony podskakują po najechaniu kursorem na element sterujący.",
   "settings.startupAnimation.title": "Animacja startowa",
-  "settings.startupAnimation.description": "Pokazuj animację agentów podczas otwierania OpenBot.",
+  "settings.startupAnimation.description": "Pokazuj animację podczas otwierania OpenBot.",
   "settings.logoColor.title": "Kolor logo",
   "settings.logoColor.description": "Widoczny w Docku, na pasku zadań i w Dynamic Island.",
   "settings.logoColor.buildNote": "Ta kompilacja ma własny kolor logo. Wybór dotyczy wersji wydanej.",

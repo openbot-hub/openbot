@@ -54,7 +54,7 @@ export const messages = {
   "settings.iconAnimations.title": "Animasi ikon",
   "settings.iconAnimations.description": "Ikon memantul saat Anda mengarahkan kursor ke kontrol.",
   "settings.startupAnimation.title": "Animasi awal",
-  "settings.startupAnimation.description": "Tampilkan animasi agen saat OpenBot dibuka.",
+  "settings.startupAnimation.description": "Tampilkan animasi saat OpenBot dibuka.",
   "settings.logoColor.title": "Warna logo",
   "settings.logoColor.description": "Ditampilkan di Dock, bilah tugas, dan Dynamic Island.",
   "settings.logoColor.buildNote":

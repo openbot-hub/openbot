@@ -874,6 +874,13 @@ folder; the web client keeps the agent pictures in the Cache storage of openbot.
 The copies stay on that computer or in that browser. They are deleted when you sign out, when
 another account signs in, when the server leaves your list, and when the server ends your access.
 
+The desktop app and the web client also keep one drawing of your last OpenBot window for the start
+animation (`openbot:startup-window` in the local storage of the app or of openbot.run in your browser).
+The drawing has the positions and sizes of the panels, text lines and icons, the ID of the open server,
+and small copies of the agent and server pictures. It has no text of your chats and no names. It stays
+on that computer or in that browser. A new drawing replaces it when you use OpenBot. It is deleted when
+you sign out, when its server leaves your list, and, in the web client, when that server ends your access.
+
 Account avatar URLs are public, long-lived resources. A person who has the complete URL can request
 the avatar without an account session.
 

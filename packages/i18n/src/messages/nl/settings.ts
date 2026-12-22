@@ -55,7 +55,7 @@ export const messages = {
   "settings.iconAnimations.description":
     "Pictogrammen springen op als je de aanwijzer over een bedieningselement beweegt.",
   "settings.startupAnimation.title": "Startanimatie",
-  "settings.startupAnimation.description": "Toon de agentanimatie terwijl OpenBot opent.",
+  "settings.startupAnimation.description": "Toon een animatie terwijl OpenBot opent.",
   "settings.logoColor.title": "Logokleur",
   "settings.logoColor.description": "Te zien in het Dock, de taakbalk en het Dynamic Island.",
   "settings.logoColor.buildNote": "Deze build houdt een eigen logokleur. De keuze geldt voor de release-app.",

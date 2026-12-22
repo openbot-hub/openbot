@@ -51,7 +51,7 @@ export const messages = {
   "settings.iconAnimations.title": "图标动画",
   "settings.iconAnimations.description": "将指针移到控件上时，图标会弹跳。",
   "settings.startupAnimation.title": "启动动画",
-  "settings.startupAnimation.description": "在 OpenBot 打开时显示智能体动画。",
+  "settings.startupAnimation.description": "在 OpenBot 打开时显示动画。",
   "settings.logoColor.title": "徽标颜色",
   "settings.logoColor.description": "会用在 Dock、任务栏和灵动岛里。",
   "settings.logoColor.buildNote": "此构建使用自己的徽标颜色。你的选择适用于正式版应用。",

@@ -53,7 +53,7 @@ export const messages = {
   "settings.iconAnimations.title": "아이콘 애니메이션",
   "settings.iconAnimations.description": "버튼 등에 포인터를 올리면 아이콘이 통통 튑니다.",
   "settings.startupAnimation.title": "시작 애니메이션",
-  "settings.startupAnimation.description": "OpenBot이 열리는 동안 에이전트 애니메이션을 보여 줘요.",
+  "settings.startupAnimation.description": "OpenBot이 열리는 동안 애니메이션을 보여 줘요.",
   "settings.logoColor.title": "로고 색상",
   "settings.logoColor.description": "Dock, 작업 표시줄, Dynamic Island에 표시돼요.",
   "settings.logoColor.buildNote": "이 빌드는 자체 로고 색상을 유지해요. 선택한 색상은 릴리스 앱에 적용돼요.",

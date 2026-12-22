@@ -127,6 +127,7 @@ import { createSidebarPreferences } from "../sidebar/sidebar-preferences";
 import { defaultSidebarLayout } from "../sidebar/sidebar-sections";
 import { createHostRestartToasts, type HostRestartView } from "../updates/host-restart-toast";
 import { forgetUsageReports, keepUsageReports } from "../usage/usage-report-cache";
+import { forgetSavedWindow, keepSavedWindow } from "../window/startup-window-store";
 import { deleteCachedWorkflows, keepCachedWorkflows } from "../workflows/workflow-cache";
 import type { WebAccountLive, WebAccountLiveFactory } from "./web-account-live";
 import {
@@ -1213,6 +1214,7 @@ export function createWebWorkspace(
           props.accountId,
           hosts.map((host) => host.hostId),
         );
+        keepSavedWindow(hosts.map((host) => host.hostId));
         keepCachedWorkflows(
           props.accountId,
           hosts.map((host) => host.hostId),
@@ -1396,6 +1398,7 @@ export function createWebWorkspace(
       deleteRemoteWorkspaceFrame(props.accountId, hostId);
       void deleteSavedServerPictures(props.accountId, hostId);
       deleteCachedWorkflows(hostId);
+      forgetSavedWindow(hostId);
       forgetLoadedSchedules(hostId);
       forgetUsageReports(hostId);
     }
