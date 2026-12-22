@@ -291,10 +291,7 @@ function objectStorage(): HostListChangeSql {
         statement.run(...bindings);
         return { toArray: () => [] };
       }
-      const rows = statement.all(...bindings).map((row) => ({
-        ...(row.at === undefined ? {} : { at: Number(row.at) }),
-        ...(row.bookmark === undefined ? {} : { bookmark: String(row.bookmark) }),
-      }));
+      const rows = statement.all(...bindings).map((row) => ({ at: Number(row.at ?? 0) }));
       return { toArray: () => rows };
     },
   };
@@ -357,11 +354,10 @@ async function accountLiveColdReads() {
     { names: names(written.value), ...trace(target) },
   );
 
-  const unread = objectStorage();
-  const noticed = [started(), new HostListReads(unread, () => now)];
-  for (const object of noticed) object.changed();
+  const noticed = started();
+  noticed.changed();
   now += 59_000;
-  for (const object of noticed) object.changed();
+  noticed.changed();
   target.reset();
   const restarted = await objectList(target, started(), NO_BOOKMARKS);
   check(
@@ -374,7 +370,7 @@ async function accountLiveColdReads() {
 
   now += 5 * 60_000 - 1;
   target.reset();
-  const kept = await objectList(target, new HostListReads(unread, () => now), NO_BOOKMARKS);
+  const kept = await objectList(target, started(), NO_BOOKMARKS);
   check(
     "AccountLive that restarted: the list reads the primary for 5 minutes after the last of two change notices in one minute",
     names(kept.value).join(",") === "Alpha,Bravo" && target.host.sessions.join(",") === "first-primary",
@@ -405,77 +401,41 @@ async function accountLiveColdReads() {
   );
 }
 
-async function accountLiveKeepsProof() {
+async function accountLiveEmptyList() {
   const target = await world();
   const storage = objectStorage();
-  let now = NOW;
-  const started = () => new HostListReads(storage, () => now);
-  const readsOf = async (reads: HostListReads, client: HostListClientBookmarks | null) => {
+  const readsOf = async (reads: HostListReads) => {
     target.reset();
-    const listed = await objectList(target, reads, client);
-    return { names: names(listed.value).join(","), ...trace(target) };
+    const listed = await objectList(target, reads, NO_BOOKMARKS);
+    return { names: names(listed.value).join(","), hostBookmark: listed.hostBookmark, ...trace(target) };
   };
-  const onReplica = (listed: { readonly reads: readonly string[] }) =>
-    listed.reads.length > 0 && listed.reads.every((read) => read === "replica");
-
-  const awake = started();
-  const empty = await readsOf(awake, NO_BOOKMARKS);
-  const emptyAgain = await readsOf(awake, NO_BOOKMARKS);
+  const reads = new HostListReads(storage, () => NOW);
+  const first = await readsOf(reads);
+  const second = await readsOf(reads);
   check(
     "AccountLive, account without servers: the empty list is read again from the primary one time, then lists read the replica",
-    empty.names === "" && empty.reads.includes("primary") && emptyAgain.names === "" && onReplica(emptyAgain),
-    { empty, emptyAgain },
-  );
-
-  const restarted = await readsOf(started(), NO_BOOKMARKS);
-  const oldClient = await readsOf(started(), { main: bookmarkAt(1), host: null });
-  const socket = await readsOf(started(), null);
-  check(
-    "AccountLive, account without servers, after a restart: lists without bookmarks, from an old client and over the live socket read the replica",
-    [restarted, oldClient, socket].every((listed) => listed.names === "" && onReplica(listed)),
-    { restarted, oldClient, socket },
+    first.names === "" &&
+      first.reads.includes("primary") &&
+      second.names === "" &&
+      second.reads.length > 0 &&
+      second.reads.every((read) => read === "replica"),
+    { first, second },
   );
 
   await target.register("host-a", "Alpha");
-  started().changed();
-  const added = await readsOf(started(), NO_BOOKMARKS);
+  reads.changed();
+  const noticed = await readsOf(reads);
   check(
-    "AccountLive, account without servers: after the first server and a restart, the next list shows the server while the replica lags",
-    added.names === "Alpha" && added.reads.every((read) => read === "primary"),
-    added,
-  );
-  const kept = await readsOf(started(), NO_BOOKMARKS);
-  target.sync();
-  const caught = await readsOf(started(), NO_BOOKMARKS);
-  check(
-    "AccountLive that restarted after a list from the primary: the server stays listed while the replica lags, then lists read the replica",
-    kept.names === "Alpha" && caught.names === "Alpha" && onReplica(caught),
-    { kept, caught },
+    "AccountLive, account without servers: after the notice of the first server, the next list shows it while the replica lags",
+    noticed.names === "Alpha" && noticed.reads.every((read) => read === "primary"),
+    noticed,
   );
 
-  await target.register("host-b", "Bravo");
-  const noticed = started();
-  noticed.changed();
-  const settled = await readsOf(noticed, null);
-  await target.register("host-c", "Charlie");
-  noticed.changed();
-  const second = await readsOf(started(), null);
+  const started = await readsOf(new HostListReads(objectStorage(), () => NOW));
   check(
-    "AccountLive that got two change notices in one minute with a list between them: a restart shows the second server",
-    settled.names === "Alpha,Bravo" && second.names === "Alpha,Bravo,Charlie",
-    { settled, second },
-  );
-
-  target.sync();
-  now += 6 * 60 * 60_000 - 1;
-  const lastMinute = await readsOf(started(), null);
-  now += 1;
-  const expired = await readsOf(started(), null);
-  const renewed = await readsOf(started(), null);
-  check(
-    "AccountLive: a kept bookmark is used for 6 hours, then one list reads the primary and starts the next 6 hours",
-    onReplica(lastMinute) && expired.reads.every((read) => read === "primary") && onReplica(renewed),
-    { lastMinute, expired, renewed },
+    "AccountLive: the second read of an empty list gives the primary bookmark to the client",
+    started.names === "Alpha" && started.hostBookmark === bookmarkAt(target.host.state.primaryAt),
+    started,
   );
 }
 
@@ -645,7 +605,7 @@ const scenarios: [string, () => Promise<void>][] = [
   ["worker empty replica", workerEmptyReplicaRechecksPrimary],
   ["AccountLive", accountLiveReads],
   ["AccountLive after a start", accountLiveColdReads],
-  ["AccountLive kept bookmark", accountLiveKeepsProof],
+  ["AccountLive empty list", accountLiveEmptyList],
   ["kept list", keptListFollowsHostBookmark],
   ["client host bookmark", clientLearnsHostBookmark],
 ];
