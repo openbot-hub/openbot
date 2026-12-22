@@ -325,7 +325,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.googleAppsLimitReached":
     "{service} stopped: this server used its monthly credit limit for Google apps. An owner or admin can change the limit in Server Settings > Google apps.",
   "error.backend.googleAppsNoCredits":
-    "{service} stopped: this server does not have sufficient credits for more Google app calls. An owner or admin can buy credits in Server Settings > Google apps.",
+    "{service} stopped: this server used its free Google app calls for this month and does not have sufficient credits for more. New free calls start next month. An owner or admin can buy credits in Server Settings > Google apps.",
   "error.backend.googleAppsCreditsUnavailable": "OpenBot cannot get credits for {service} calls now. Try again later.",
   "error.backend.googleAppsMonthlyLimit":
     "This server has no paid Google app calls left this month. Add credits, then try again.",

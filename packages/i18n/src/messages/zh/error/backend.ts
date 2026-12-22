@@ -286,7 +286,7 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} 已停止：此服务器已用完本月 Google 应用的积分上限。所有者或管理员可以在“服务器设置 > Google 应用”中更改上限。",
   "error.backend.googleAppsNoCredits":
-    "{service} 已停止：此服务器的积分不足，无法继续调用 Google 应用。所有者或管理员可以在“服务器设置 > Google 应用”中购买积分。",
+    "{service} 已停止：此服务器已用完本月 Google 应用的免费调用，且积分不足，无法继续调用。新的免费调用将于下个月开始。所有者或管理员可以在“服务器设置 > Google 应用”中购买积分。",
   "error.backend.googleAppsCreditsUnavailable": "OpenBot 现在无法获取 {service} 调用所需的积分。请稍后重试。",
   "error.backend.googleAppsMonthlyLimit": "此服务器本月已没有付费的 Google 应用调用。请添加积分，然后重试。",
   "error.backend.mcpSignInAppRefused":

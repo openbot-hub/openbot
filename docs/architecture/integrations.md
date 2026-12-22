@@ -574,8 +574,9 @@ keep the daily limit. `bun run test:team-api-routes` and `bun run test:mcp-googl
 it. The host charges and stops calls now. Google starts to bill the Scaled Tier in the month
 `GOOGLE_APPS_TIER_CHANGE_MONTH` (`2027-04`), so the free calls and the prices can change then.
 Before that month (`googleAppsTierChanged`), Server Settings > Google apps shows a notice about it on
-desktop, web and mobile, and Signal answers neither `monthly_limit` nor `daily_limit`: hosts on
-v0.88.0 do not buy credits before that month, so Signal must not stop them.
+desktop, web and mobile, and Signal answers neither `monthly_limit` nor `daily_limit`. The reason is
+hosts on v0.88.0 only: they do not buy credits before that month, so Signal must not stop them. Hosts
+on v0.89.0 or later buy credits and stop calls now, also before that month.
 
 When the meter refuses an agent's call with `limit` or `credits`, the host also posts one system
 message in the agent's main chat for each turn (`OpenBotToolRouter.postGoogleAppsStop`). Its
