@@ -671,6 +671,21 @@ try {
   );
   await run(thirdRelay.stop());
 
+  const hour = 3_600_000;
+  const longGapFrom = Date.now() - hour;
+  const longGapTo = Date.now() + hour;
+  await run(workflows.githubOffline(new Date(longGapFrom), new Date(longGapTo)));
+  const longGaps = (await history(madeAfterQuit.summary.id)).deliveries.filter((row) => row.reason === "offline");
+  const longGapStart = Date.parse(longGaps[0]?.id.replace("offline:", "") ?? "");
+  check(
+    "a workflow made in a long gap shows the rest of the gap from when it was made",
+    longGaps.length === 1 &&
+      longGapStart > longGapFrom &&
+      longGapStart < Date.now() &&
+      longGaps[0]?.receivedAt === new Date(longGapTo).toISOString(),
+    longGaps,
+  );
+
   report.history = await history(queue.summary.id);
   report.passed = true;
 } catch (error) {
