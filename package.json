@@ -815,6 +815,7 @@
     "check:assets": "bun scripts/check-image-assets.ts",
     "check:doc-links": "bun scripts/check-doc-links.ts",
     "check:ci-shards": "bun scripts/check-ci-shards.ts",
+    "check:ci-lanes": "bun scripts/check-ci-lanes.ts",
     "check:app-minimum-version": "bun scripts/check-app-minimum-version.ts",
     "check:agent-context": "bun scripts/agent-context-budget.ts",
     "check:migrations": "bun scripts/check-frozen-migrations.ts",

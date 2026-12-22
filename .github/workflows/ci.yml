@@ -48,6 +48,7 @@ jobs:
       docs: ${{ steps.lanes.outputs.docs }}
       desktop: ${{ steps.lanes.outputs.desktop }}
       browser: ${{ steps.lanes.outputs.browser }}
+      provider: ${{ steps.lanes.outputs.provider }}
       api: ${{ steps.lanes.outputs.api }}
       remote: ${{ steps.lanes.outputs.remote }}
       storybook: ${{ steps.lanes.outputs.storybook }}
@@ -82,6 +83,7 @@ jobs:
           all="$changed"
           changed="$(grep -Ev "$docs" <<<"$changed" || true)"
           shared='^(package\.json|bun\.lock|bunfig\.toml|\.nvmrc|biome(\.full)?\.json|tsconfig[^/]*\.json|\.github/|packages/|patches/|tools/|vendor/)'
+          common='^(bun\.lock$|patches/|\.nvmrc$|bunfig\.toml$|\.github/(workflows/ci\.yml$|actions/setup-bun/))'
           key_commit=HEAD
           if [[ "$EVENT_NAME" == "pull_request" ]]; then key_commit=HEAD^2; fi
           entries="$(git ls-tree -r --full-tree "$key_commit" | awk -F'\t' -v OFS='\t' '{ split($1, a, " "); print $2, a[3] }' | DOCS="$docs" awk -F'\t' '$1 !~ ENVIRON["DOCS"]')"
@@ -96,7 +98,8 @@ jobs:
             fi
           }
           lane_only() {
-            if [[ "$EVENT_NAME" != "pull_request" ]] || grep -Eq "$2" <<<"$changed"; then
+            lane_key "$1" "$common" "$2" match
+            if [[ "$EVENT_NAME" != "pull_request" ]] || grep -Eq "$common|$2" <<<"$changed"; then
               echo "$1=true" >> "$GITHUB_OUTPUT"
             else
               echo "$1=false" >> "$GITHUB_OUTPUT"
@@ -120,11 +123,12 @@ jobs:
             echo "docs=false" >> "$GITHUB_OUTPUT"
           fi
           lane_unless desktop '^(apps/(auth-api|landing|web|browser-extension|obsidian-plugin|mobile|mobile-updates|site-router|status)|docker|remote)/'
-          lane_only browser '^(bun\.lock$|patches/|\.github/(workflows/ci\.yml$|actions/setup-bun/)|src/backend/(browser[^/]*(/|$)|agent/browser[^/]*(/|$)|password-vault|(attachment-effects|effect-boundary|model-text-limit|pinch-zoom|protocol|user-browsing-log|versioned-json-store|atomic-json-file|with-timeout)\.ts$)|src/main/(browser|bitwarden)|packages/contracts/src/(ipc-)?browser|scripts/(browser-(smoke|secret-smoke|snapshot-text)|bitwarden-browser-smoke|electron-spawn-env))'
+          lane_only browser '^(src/backend/(browser[^/]*(/|$)|agent/browser[^/]*(/|$)|agent/(advertised-json-schema|prompts)\.ts$|password-vault|process-launch|(atomic-json-file|attachment-effects|cli|disk-restore|effect-boundary|file-errors|model-text-limit|pinch-zoom|protocol|provider-client-effects|provider-process-group|user-browsing-log|versioned-json-store|windows-process-tree|with-timeout)\.ts$)|src/main/(browser|bitwarden)|packages/(contracts|logging)/|packages/i18n/src/[^/]+$|scripts/(browser-(smoke|secret-smoke|snapshot-text)|bitwarden-browser-smoke|electron-spawn-env))'
           lane api '^(apps/(auth-api|landing|web|site-router)|src/renderer|resources|marketplace)/|^scripts/(cloudflare-|auth-api-objects-worker\.ts$|deploy-auth-api\.ts$)|^(apps/mobile/)?CHANGELOG\.md$'
-          lane remote '^(remote|scripts)/|^src/main/(team-webrtc-host-gateway|host-live-connection)\.ts$'
+          lane_only provider '^(src/backend/|src/main/custom-agent-store\.ts$|packages/(brand|contracts|logging|team-client|telemetry|user-errors)/|packages/i18n/src/([^/]+$|messages/en/)|resources/plugin-catalog/|scripts/(provider-|complete-lines\.ts$))'
+          lane_only remote '^(remote/|packages/(contracts|logging|team-client|user-errors)/|packages/i18n/src/[^/]+$|scripts/(signal-security-e2e|team-relay-desktop-e2e)\.ts$)'
           lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/'
-          lane_only schema '^(src/backend/(migrations/|released-schemas/|openbot-database-schema)|scripts/released-schema-fixtures\.ts$|\.github/workflows/ci\.yml$)'
+          lane_only schema '^(src/backend/(migrations/|released-schemas/|openbot-database-schema)|scripts/released-schema-fixtures\.ts$)'
           lane surfaces '^(apps/(browser-extension|obsidian-plugin|mobile|mobile-updates|site-router|status)|remote|scripts)/'
           cat "$GITHUB_OUTPUT"
 
@@ -173,9 +177,9 @@ jobs:
           REF: ${{ github.ref }}
           LANES: ${{ toJSON(steps.lanes.outputs) }}
         run: |
-          flags="$(jq -r '[.code, .docs, .desktop, .browser, .api, .remote, .storybook, .schema, .surfaces] | join(",")' <<<"$LANES")"
+          flags="$(jq -r '[.code, .docs, .desktop, .browser, .provider, .api, .remote, .storybook, .schema, .surfaces] | join(",")' <<<"$LANES")"
           tree="$(git rev-parse 'HEAD^2^{tree}')"
-          declare -A lane=([check]=tree [released-schemas]=code [browser]=code [tests-desktop]=code [signal-e2e]=code [team-api-routes-e2e]=code [reverse-actions-e2e]=code [provider-fakes-e2e]=code [surfaces]=code [mobile-runtime]=code [api]=code [storybook]=code)
+          declare -A lane=([check]=tree [released-schemas]=schema [browser]=browser [tests-desktop]=code [signal-e2e]=remote [team-api-routes-e2e]=code [reverse-actions-e2e]=code [provider-fakes-e2e]=provider [surfaces]=code [mobile-runtime]=code [api]=code [storybook]=code)
           declare -A shards=([check]=1 [released-schemas]=1 [browser]=1 [tests-desktop]=1 [signal-e2e]=1 [team-api-routes-e2e]=1 [reverse-actions-e2e]=1 [provider-fakes-e2e]=1 [surfaces]=1 [mobile-runtime]=1 [api]=1 [storybook]=1)
           keys='{}'
           passed='[]'
@@ -256,6 +260,10 @@ jobs:
       - name: Check the CI shards
         if: env.CODE == 'true'
         run: bun run check:ci-shards
+
+      - name: Check the inputs of the CI lanes
+        if: env.CODE == 'true'
+        run: bun run check:ci-lanes
 
       - name: Check desktop application
         if: env.CODE == 'true'
@@ -368,6 +376,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
 
       - name: Set up Bun
         uses: ./.github/actions/setup-bun
@@ -375,7 +385,16 @@ jobs:
           install: ignore-scripts
 
       - name: Run desktop tests
-        run: bun run test:desktop
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" != pull_request ]; then
+            bun run test:desktop
+            exit
+          fi
+          git merge-base HEAD^1 HEAD
+          bun run test:desktop --changed HEAD^1 --passWithNoTests
+          bun run test:desktop scripts/anti-slop-rules.test.ts scripts/ui-foundation-check.test.ts src/main/ipc-channel-coverage.test.ts src/backend/agent-data/agent-database-version.test.ts
 
       - name: Remember that this job passed
         if: success() && github.event_name == 'pull_request' && needs.detect.outputs.pass_keys != ''
@@ -530,7 +549,7 @@ jobs:
   provider-fakes-e2e:
     name: Provider fakes E2E
     needs: detect
-    if: ${{ (needs.detect.outputs.desktop == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'provider-fakes-e2e') }}
+    if: ${{ (needs.detect.outputs.provider == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'provider-fakes-e2e') }}
     runs-on: ${{ needs.detect.outputs.ci_runner || 'ubuntu-latest' }}
     timeout-minutes: 10
     strategy:
