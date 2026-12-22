@@ -57,6 +57,7 @@ import {
   type XSendResult,
   type XStatusAnswer,
 } from "./x-messages";
+import { panelReply } from "./x-panel-route";
 
 const EMAIL_START_KEY_LIFE_MS = 10 * 60_000;
 const SLOW_STEP_MS = 400;
@@ -227,10 +228,12 @@ interface ServerState {
   offline: boolean;
 }
 
-async function reportPanelWindow(port: chrome.runtime.Port): Promise<void> {
+async function reportPanelWindow(port: chrome.runtime.Port): Promise<number | null> {
   const { id, type } = await chrome.windows.getCurrent();
-  if (type !== "popup" && (await chrome.tabs.getCurrent())) return;
-  if (id !== undefined) port.postMessage(`${PANEL_WINDOW_MESSAGE}${id}`);
+  if (type !== "popup" && (await chrome.tabs.getCurrent())) return null;
+  if (id === undefined) return null;
+  port.postMessage(`${PANEL_WINDOW_MESSAGE}${id}`);
+  return id;
 }
 
 function ServerView(props: { session: ExtensionSession; onSignOut: () => void; onSessionEnded: () => void }) {
@@ -451,10 +454,16 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
     void start();
     let closed = false;
     let port: chrome.runtime.Port | null = null;
+    let windowId: number | null = null;
     const holdPort = () => {
       if (closed) return;
       port = chrome.runtime.connect({ name: PANEL_PORT });
-      void reportPanelWindow(port).catch(() => undefined);
+      void reportPanelWindow(port).then(
+        (id) => {
+          windowId = id;
+        },
+        () => undefined,
+      );
       port.onMessage.addListener((message: unknown) => {
         if (message === OPEN_X_CHAT_MESSAGE && view.status === "ready") void openChatFromX();
       });
@@ -469,19 +478,23 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
       const request = decodeXRequest(message, X_PANEL_MESSAGE);
       if (!request || sender.tab || request.action === "rules") return undefined;
       const target = xTarget();
+      const reply = panelReply(message, { online: target !== null && !view.offline, windowId });
+      if (reply === "silent") return undefined;
+      const wake = (hostId: string, minimumWaitMs: number) =>
+        reply === "wake" ? reconnects.retryNow(hostId, minimumWaitMs) : Promise.resolve();
       const work: Promise<XStatusAnswer | XSendResult> =
         request.action === "status"
           ? target
-            ? reconnects.retryNow(target.hostId, OFFSCREEN_TARGET_RETRY_MS).then(() => xStatus(target))
+            ? wake(target.hostId, OFFSCREEN_TARGET_RETRY_MS).then(() => xStatus(target))
             : Promise.resolve(
                 view.status === "failed" || view.status === "empty"
                   ? xServerFailed(null)
                   : { ready: false, reason: "panel-connecting" },
               )
           : target
-            ? reconnects
-                .retryNow(target.hostId)
-                .then(() => xSend(target, request.payload, request.clientMessageId ?? crypto.randomUUID()))
+            ? wake(target.hostId, 0).then(() =>
+                xSend(target, request.payload, request.clientMessageId ?? crypto.randomUUID()),
+              )
             : Promise.resolve({
                 ok: false,
                 error: t("extension.connection.connecting", { server: host()?.name ?? "" }),

@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { HostConnectionError } from "../apps/browser-extension/src/host-connection-error";
 import { createReconnectLoop, type ReconnectTimers } from "../apps/browser-extension/src/reconnect-loop";
+import { askPanels, panelReply } from "../apps/browser-extension/src/x-panel-route";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "browser-extension-reconnect-backoff-e2e");
@@ -294,6 +295,56 @@ async function run() {
   check("the focused window keeps the session", focusShare > 0.95 && focusConnects <= 30, {
     focusShare,
     focusConnects,
+  });
+
+  const polled = createSharedSession(3);
+  for (const client of [0, 1, 2]) polled.takeSession(client);
+  await polled.run(HOUR_MS);
+  const answered: number[] = [];
+  const woken: number[] = [];
+  const windowIds = [10, 11, 12];
+  const askX = (preferred?: number) =>
+    askPanels(Boolean, windowIds, preferred, async (panel) => {
+      const replies = windowIds.map(async (windowId, client) => {
+        const reply = panelReply({ panel }, { online: polled.owner() === client, windowId });
+        if (reply === "silent") return;
+        if (reply === "wake") {
+          woken.push(client);
+          await polled.loops[client]?.retryNow("host");
+        }
+        answered.push(client);
+      });
+      await polled.run(panel === "online" ? 0 : CONNECT_MS);
+      await Promise.all(replies);
+      return answered.length ? { client: answered.at(-1) ?? null } : undefined;
+    });
+  await polled.run(60_000);
+  const online = polled.owner();
+  const beforePolls = polled.connects();
+  await askX(online === 0 ? 11 : 10);
+  check(
+    "an X request goes to the online panel and wakes no other panel",
+    woken.length === 0 && answered.length === 1 && answered[0] === online && polled.connects() === beforePolls,
+    { answered, online, connects: polled.connects() - beforePolls },
+  );
+  if (online !== null) polled.drop(online);
+  answered.length = 0;
+  const preferredClient = online === 0 ? 1 : 0;
+  await askX(windowIds[preferredClient]);
+  check(
+    "an X request with no online panel wakes only the panel of its window",
+    woken.join() === String(preferredClient) &&
+      answered.join() === String(preferredClient) &&
+      polled.owner() === preferredClient,
+    { woken, answered, preferredClient },
+  );
+  answered.length = 0;
+  woken.length = 0;
+  polled.drop(preferredClient);
+  await askX();
+  check("an X request with no window wakes one panel", woken.join() === "2" && answered.join() === "2", {
+    woken,
+    answered,
   });
 
   const twoFocused = createSharedSession(1);
