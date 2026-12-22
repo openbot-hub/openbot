@@ -869,7 +869,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #clientComputer: ClientComputer | null;
   readonly #personRole: ((personId: string) => TeamRole | null) | undefined;
   readonly #sentFromThisApp: (sender: ConversationMessageSender) => boolean;
-  readonly #typedHere = new Set<string>();
+  readonly #sentHere = new Set<string>();
   readonly #closedQuestionNotes = new Map<string, { threadId: string; titles: readonly string[] }>();
   readonly #queue: QueueControls;
   readonly #attachments: AttachmentGateway;
@@ -2901,7 +2901,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.clientBrowser === undefined ? {} : { clientBrowser: options.clientBrowser }),
       ...(options.clientComputer === undefined ? {} : { clientComputer: options.clientComputer }),
       fromChrome: (deliveryId) => this.#fromChrome.has(deliveryId),
-      typedHere: (deliveryId) => this.#typedHere.has(deliveryId),
+      sentHere: (deliveryId) => this.#sentHere.has(deliveryId),
       ...(options.crm === undefined ? {} : { crm: options.crm }),
       ...(options.email === undefined ? {} : { email: options.email }),
       ...(options.emailLinks === undefined ? {} : { emailLinks: options.emailLinks }),
@@ -8974,11 +8974,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: QueueEditRequest,
     sender?: ConversationMessageSender,
   ): Effect.Effect<QueueSnapshot, AgentLifecycleFailed> {
-    return this.#queue.edit(agentId, input, sender).pipe(
-      Effect.tap(() =>
-        Effect.sync(() => {
-          if (input.action === "save") this.#markSender(input.deliveryId, sender);
-        }),
+    return lifecycleStep("editQueuedMessage", () =>
+      this.#mailbox.finishedQueueEditAction(agentId, input.deliveryId, input.editId),
+    ).pipe(
+      Effect.flatMap((finished) =>
+        this.#queue.edit(agentId, input, sender).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              if (input.action === "save" && !finished) this.#markSender(input.deliveryId, sender);
+            }),
+          ),
+        ),
       ),
       Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "editQueuedMessage", cause: failure.cause })),
     );
@@ -9076,8 +9082,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #markSender(deliveryId: string, sender: ConversationMessageSender | undefined): void {
-    if (sender && this.#sentFromThisApp(sender)) markDeliveries(this.#typedHere, [deliveryId]);
-    else this.#typedHere.delete(deliveryId);
+    if (sender && this.#sentFromThisApp(sender)) markDeliveries(this.#sentHere, [deliveryId]);
+    else this.#sentHere.delete(deliveryId);
   }
 
   readonly #sendMessageOnce = Effect.fn("AgentService.sendMessageOnce")(function* (
@@ -9189,7 +9195,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         operation: "send message",
         cause: new Error(sourceText("error.agent.queuedMessageCreateFailed")),
       });
-    if (!sender || !("agentId" in sender)) this.#markSender(delivery.delivery.id, sender);
+    const spokenHere = relayed !== undefined && sender === undefined;
+    if (spokenHere) markDeliveries(this.#sentHere, [delivery.delivery.id]);
+    else if (!sender || !("agentId" in sender)) this.#markSender(delivery.delivery.id, sender);
     if (relayed) {
       this.#liveVoiceRelayed.set(delivery.delivery.id, relayed);
       for (const deliveryId of this.#liveVoiceRelayed.keys()) {

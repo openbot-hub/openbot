@@ -691,17 +691,14 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     about: "Each server has its own agents, chats and settings. The desktop app shows one server at a time.",
     words: "switch change select pick list menu rail layout other",
   },
-  {
-    title: "Share this computer with agents",
-    section: GENERAL_SECTION,
-    place: `In the OpenBot desktop app on the computer to share: open the server that runs the agent, then ${SERVER_SETTINGS} > General > Your computer > Share this computer with agents. The desktop app and that server must be version 0.90.0 or later. The web app at openbot.run/app and the phone app do not have it.`,
-    about:
-      "Each member, for their own computer. On: the agents of that server can use this computer for the member who turned it on (run commands, read and write files, open links, take screenshots, and Computer Use when it is ready), with Approval set to Ask each time or Full access. The server of this computer does not show it: its agents already run on this computer.",
-    words: "share sharing shared own user_computer let agents use control access files commands remote connected",
-    matchesQuery: (query) =>
-      query.some((term) => hits(term, ["computer", "laptop", "machine", "pc", "mac", "macbook", "imac"])),
-  },
 ];
+
+const COMPUTER_SHARING_PLACE: ServerPlace = {
+  title: "Share this computer with agents",
+  place: `In the OpenBot desktop app on the computer to share: open the server that runs the agent, then ${SERVER_SETTINGS} > General > Your computer > Share this computer with agents. The desktop app and that server must be version 0.90.0 or later. The web app at openbot.run/app and the phone app do not have it.`,
+  about:
+    "Each member, for their own computer. On: the agents of that server can use this computer for the member who turned it on (run commands, read and write files, open links, take screenshots, and Computer Use when it is ready), with Approval set to Ask each time or Full access. The server of this computer does not show it: its agents already run on this computer.",
+};
 
 const CHAT_PLACES: readonly SettingLinkEntry[] = [
   {
@@ -792,8 +789,19 @@ export function searchChatPlaces(query: string, limit = 1): ServerPlace[] {
 
 const SERVER_TERMS = ["server", "computer", "machine", "device", "laptop", "macbook", "imac", "mac", "pc", "vps"];
 
+const COMPUTER_TERMS = ["computer", "machine", "laptop", "macbook", "imac", "mac", "pc"];
+const COMPUTER_SHARING_TERMS = ["share", "sharing", "let", "allow", "access", "control", "remote", "connect", "user"];
+
 export function searchServerPlaces(query: string, limit = 2): ServerPlace[] {
   const queryTerms = terms(query);
+  const asks = (words: readonly string[]) => queryTerms.some((term) => hits(term, words));
+  const places = rankedServerPlaces(queryTerms, limit);
+  if (!asks(COMPUTER_TERMS) || !asks(COMPUTER_SHARING_TERMS)) return places;
+  const asksForAgents = asks(["agent"]) && asks(["share", "sharing", "let", "allow"]);
+  return asksForAgents ? [COMPUTER_SHARING_PLACE, ...places] : [...places, COMPUTER_SHARING_PLACE];
+}
+
+function rankedServerPlaces(queryTerms: readonly string[], limit: number): ServerPlace[] {
   const asksAboutProviderAccount =
     queryTerms.some((term) => hits(term, ACCOUNT_WORDS)) && queryTerms.some((term) => PROVIDER_WORDS.includes(term));
   const mentionsServer = queryTerms.some((term) => hits(term, SERVER_TERMS));
@@ -826,6 +834,7 @@ function namesByLanguage(name: (locale: TranslatedLocale) => string, usual: (loc
 export function serverPlaceNames(places: readonly ServerPlace[]): ServerPlaceNames | null {
   const titles = new Set(places.map(({ title }) => title));
   const sections = SERVER_PLACES.flatMap(({ title, section }) => (section && titles.has(title) ? [section] : []));
+  if (titles.has(COMPUTER_SHARING_PLACE.title)) sections.push(GENERAL_SECTION);
   if (sections.length === 0) return null;
   const names: ServerPlaceNames = { computer: {}, phone: {} };
   for (const { computer, phone } of new Set([SERVER_SETTINGS_NAME, ...sections])) {
