@@ -550,6 +550,7 @@ const PROVIDER_WORDS: readonly string[] = [
 ];
 const PROVIDER_NAMES = PICKER_PROVIDERS.map(agentProviderName).join(", ");
 const ACCOUNT_WORDS = ["account", "subscription"];
+const SERVER_TERMS = ["server", "computer", "machine", "device", "laptop", "macbook", "imac", "mac", "pc", "vps"];
 const REMOTE_DESKTOP_TOOLS = ["sunshine", "moonlight", "vnc", "rdp"];
 const REMOTE_DESKTOP_ACTIONS = ["control", "screen"];
 
@@ -587,18 +588,6 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     words:
       "publish published unpublished reachable reach online offline remote access share sharing other devices device phone mobile extension web another second",
     foundWithoutServerWord: ["publish", "published", "reachable"],
-  },
-  {
-    title: "Remote desktop",
-    section: REMOTE_DESKTOP_SECTION,
-    place: `To control a joined server's computer: in the desktop app, open a chat on that server, then the monitor button in the chat header (Open remote control). On the phone app: open the server menu (Open servers), then Control computer. To choose who can control a computer: on that computer, ${SERVER_SETTINGS} > Remote desktop > Who can control this computer. Not in the browser at openbot.run/app.`,
-    about:
-      "Shows the screen of the computer that runs a server, and the user controls it from another computer or the phone. OpenBot uses Sunshine for it, with no separate password. On the computer that runs the server, its owner chooses Who can control this computer (Only the owner, Owner and admins, or All members), can turn on Ask on this computer, and can Stop all remote control. The Remote desktop page shows for the server of this computer, and for a joined server only in the desktop app on a Mac, where it shows whether that computer is ready.",
-    words: ["remote desktop control screen sharing mouse keyboard", ...REMOTE_DESKTOP_TOOLS].join(" "),
-    matchesQuery: (query) =>
-      query.some((term) => REMOTE_DESKTOP_TOOLS.includes(term)) ||
-      query.join(" ").includes("remote desktop") ||
-      (query.some((term) => hits(term, ["remote"])) && query.some((term) => REMOTE_DESKTOP_ACTIONS.includes(term))),
   },
   {
     title: "Transfer",
@@ -709,6 +698,19 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     about: "Each server has its own agents, chats and settings. The desktop app shows one server at a time.",
     words: "switch change select pick list menu rail layout other",
   },
+  {
+    title: "Remote desktop",
+    section: REMOTE_DESKTOP_SECTION,
+    place: `To control a joined server's computer: in the desktop app, open a chat on that server, then the monitor button in the chat header (Open remote control). On the phone app: open the server menu (Open servers), then Control computer. To choose who can control a computer: on that computer, ${SERVER_SETTINGS} > Remote desktop > Who can control this computer. Not in the browser at openbot.run/app.`,
+    about:
+      "Shows the screen of the computer that runs a server, and the user controls it from another computer or the phone. OpenBot uses Sunshine for it, with no separate password. On the computer that runs the server, its owner chooses Who can control this computer (Only the owner, Owner and admins, or All members), can turn on Ask on this computer, and can Stop all remote control. The Remote desktop page shows for the server of this computer, and for a joined server only in the desktop app on a Mac, where it shows whether that computer is ready.",
+    words: ["remote desktop control screen sharing mouse keyboard phone", ...REMOTE_DESKTOP_TOOLS].join(" "),
+    matchesQuery: (query) =>
+      query.some((term) => REMOTE_DESKTOP_TOOLS.includes(term)) ||
+      query.join(" ").includes("remote desktop") ||
+      (query.some((term) => hits(term, ["remote", ...SERVER_TERMS])) &&
+        query.some((term) => REMOTE_DESKTOP_ACTIONS.includes(term))),
+  },
 ];
 
 const CHAT_PLACES: readonly SettingLinkEntry[] = [
@@ -797,8 +799,6 @@ export function searchPhonePlaces(query: string, limit = 2): ServerPlace[] {
 export function searchChatPlaces(query: string, limit = 1): ServerPlace[] {
   return rankPlaces(CHAT_PLACES, terms(query), limit);
 }
-
-const SERVER_TERMS = ["server", "computer", "machine", "device", "laptop", "macbook", "imac", "mac", "pc", "vps"];
 
 export function searchServerPlaces(query: string, limit = 2): ServerPlace[] {
   const queryTerms = terms(query);
