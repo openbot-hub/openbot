@@ -1446,6 +1446,9 @@ export const messages = {
     "ChatGPT は ChatGPT のプランではなく、このキーを使います。OpenAI は各リクエストをキーに課金します。プランの使用量は表示されません。",
   "mobile.server.providers.codexKeyAlternative":
     "または OpenAI の API キーでログインします。OpenAI は各リクエストをキーに課金します。",
+  "mobile.server.providers.claudeKeyAlternative":
+    "または Anthropic API キーを使います。Claude プランがなくても使えます。各リクエストはキーに請求されます。",
+  "mobile.server.providers.claudePlanHint": "Claude へのサインインには、Claude Code を含む Claude プランが必要です。",
   "mobile.server.providers.museKeyInUse":
     "Muse はサインインではなく、このキーを使います。サインインを使うには、キーを削除してください。",
   "mobile.server.providers.sectionUse": "使用",
@@ -1877,7 +1880,7 @@ export const messages = {
   "mobile.server.transfer.loading": "エージェントを読み込んでいます…",
   "mobile.server.transfer.loadFailed": "このサーバーのエージェントを読み込めませんでした。",
   "mobile.server.transfer.contains": "ファイルの内容",
-  "mobile.server.transfer.filesSize": "{size} のファイル",
+  "mobile.server.transfer.filesSize": "ワークスペースのファイル {size}",
   "mobile.server.transfer.noFiles": "ファイルなし",
   "mobile.server.transfer.settings": "サーバー設定",
   "mobile.server.transfer.noSettings": "サーバー設定なし",

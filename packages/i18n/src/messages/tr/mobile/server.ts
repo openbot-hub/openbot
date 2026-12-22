@@ -1461,6 +1461,9 @@ export const messages = {
     "ChatGPT, ChatGPT planınızı değil bu anahtarı kullanır. OpenAI her isteği anahtara faturalandırır. Planın kullanımı gösterilmez.",
   "mobile.server.providers.codexKeyAlternative":
     "Ya da bir OpenAI API anahtarıyla oturum açın. OpenAI her isteği anahtara faturalandırır.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Ya da bir Anthropic API anahtarı kullanın. Claude planı olmadan çalışır. Anthropic her isteği anahtara faturalandırır.",
+  "mobile.server.providers.claudePlanHint": "Claude girişi için Claude Code içeren bir Claude planı gerekir.",
   "mobile.server.providers.museKeyInUse":
     "Muse oturum açmanızı değil, bu anahtarı kullanır. Oturum açmanızı kullanmak için anahtarı kaldırın.",
   "mobile.server.providers.sectionUse": "Kullanım",
@@ -1883,7 +1886,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Ajanlar okunuyor…",
   "mobile.server.transfer.loadFailed": "Bu sunucunun ajanları okunamadı.",
   "mobile.server.transfer.contains": "Dosyanın içeriği",
-  "mobile.server.transfer.filesSize": "Dosyalar: {size}",
+  "mobile.server.transfer.filesSize": "Çalışma alanı dosyaları: {size}",
   "mobile.server.transfer.noFiles": "Dosya yok",
   "mobile.server.transfer.settings": "Sunucu ayarları",
   "mobile.server.transfer.noSettings": "Sunucu ayarı yok",

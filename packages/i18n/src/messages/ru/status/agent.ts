@@ -5,11 +5,19 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "Исправить проверки {pull}",
   "status.agent.followUpsFailedReason": "Проверка GitHub для последнего коммита завершилась ошибкой.",
   "status.agent.mcpToolApproval": "Использовать приложение {app}: {tool}",
+  "status.agent.mcpConsentAllowOnce": "Разрешить один раз",
+  "status.agent.mcpConsentAllowOnceDetail": "Разрешить этот запрос {name}.",
+  "status.agent.mcpConsentAllowAlways": "Всегда разрешать",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Запомнить этот доступ для будущих запросов {name}.",
+  "status.agent.mcpConsentDecline": "Не разрешать",
+  "status.agent.mcpConsentDeclineDetail": "Доступ останется заблокированным.",
   "status.agent.claudeWriteOutside":
     "Запись в {path}: это вне рабочего пространства агента, общей папки и временных папок.",
   "status.agent.contextCleared": "Контекст сброшен. С этого места начинается новый чат.",
   "status.agent.instructionsChanged": "Обновил свои инструкции",
   "status.agent.modelSwitchedForLimit": "Лимит использования исчерпан. Переключено на {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Лимит использования исчерпан после начала работы. Работа продолжена на {model} — первой доступной модели в порядке резервных моделей.",
   "status.agent.modelReturnedAfterLimit": "Лимит использования обновился. Снова используется {model}.",
   "status.agent.modelTriedAfterLimit":
     "Снова используется {model}, чтобы попробовать ещё раз. Провайдер не показал, обновился ли лимит использования.",

@@ -251,6 +251,8 @@ export const messages = {
     "Het endpoint “{provider}” heeft zijn API-sleutel of headers geweigerd. Voer ze opnieuw in bij Serverinstellingen → Aanbieders en probeer het daarna opnieuw.",
   "error.provider.customEndpointAccessRefused":
     "Het endpoint “{provider}” heeft het verzoek geweigerd. Zijn API-sleutel of headers kunnen onjuist zijn, of zijn account mag dit model niet gebruiken. Controleer ze bij Serverinstellingen → Aanbieders of kies een ander model. Probeer het daarna opnieuw.",
+  "error.provider.customEndpointRefusalReason":
+    "Het endpoint “{provider}” heeft het verzoek geweigerd. Probeer het later opnieuw, controleer het bij Serverinstellingen → Aanbieders of kies een ander model. Reden:\n{detail}",
   "error.provider.customEndpointKeyMissing":
     "Het endpoint “{provider}” heeft een API-sleutel nodig. Voeg de sleutel toe bij Serverinstellingen → Aanbieders en probeer het daarna opnieuw.",
   "error.provider.customEndpointEffortRefused":
@@ -278,6 +280,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "OpenCode is gestopt, omdat een agent een bestand opende dat te groot is voor OpenCode. Daardoor stopte het werk van alle OpenCode-agents tegelijk. Stuur je bericht opnieuw. Vraag je agents om geen bestanden groter dan ongeveer 7 MB te openen.",
   "error.provider.opencodeStillStarting": "OpenCode is niet op tijd klaar met laden. OpenBot probeert het opnieuw.",
+  "error.provider.opencodeLocalServiceBlocked":
+    "OpenCode kan zijn eigen lokale service niet bereiken op de computer waarop het draait. Een firewall, een beveiligingsapp of een proxy- of VPN-app kan dit blokkeren. Sta OpenCode toe in die app en probeer het daarna opnieuw.",
   "error.provider.opencodeRateLimited":
     "De modelaanbieder heeft het verzoek geweigerd vanwege de limiet op het aantal verzoeken. Wacht een paar minuten of kies een ander model, en probeer het opnieuw.\n{detail}",
   "error.provider.opencodeBilling":
@@ -304,6 +308,8 @@ export const messages = {
     "Het antwoord van het model was drie keer langer dan de outputlimiet, dus de beurt is gestopt. Kies een lager denkniveau of een ander model en stuur je bericht opnieuw.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Het antwoord van het model was drie keer langer dan de outputlimiet, dus de beurt is gestopt. Open in Instellingen Eigen aanbieder, klik bij dit endpoint op Bewerken en stel een grotere Max. output in voor dit model. Of kies een lager denkniveau of een ander model.",
+  "error.provider.opencodeContextFull":
+    "Deze chat heeft het contextvenster van het model gevuld, dus het model had geen ruimte meer om te antwoorden. Comprimeer de context of start een nieuwe chat en stuur je bericht opnieuw.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode kon de redenering van dit model bij dit denkniveau niet lezen. Kies een lager denkniveau of een ander model en stuur je bericht dan opnieuw.",
   "error.provider.opencodeModelNotServed":
@@ -390,10 +396,9 @@ export const messages = {
     "Gemini kan het invoerformaat van een tool uit een van je apps niet lezen, dus deze agent heeft niet geantwoord. Zet in Marktplaats, Apps steeds één app uit en stuur je bericht opnieuw, of kies een model van een andere aanbieder.",
   "error.provider.antigravityRequestRejected":
     "Gemini heeft dit verzoek geweigerd. Kies een ander model en stuur je bericht opnieuw. Mislukt het weer, start dan een nieuwe chat.\n{detail}",
-  "error.provider.antigravityNetwork":
-    "Gemini heeft de verbinding met Google verloren. Stuur je bericht opnieuw. ({cause})",
+  "error.provider.antigravityNetwork": "Gemini heeft de verbinding verloren. Stuur je bericht opnieuw. ({cause})",
   "error.provider.antigravitySessionRejected":
-    "Gemini heeft dit verzoek geweigerd zonder de oorzaak te geven. Een item in de chatgeschiedenis kan de oorzaak zijn, zoals een afbeelding die de agent heeft geopend. OpenBot heeft een nieuwe Gemini-sessie gestart met de chatgeschiedenis. Probeer het opnieuw. Blijft de fout, kies dan een ander model.",
+    "Gemini heeft dit verzoek geweigerd zonder de oorzaak te geven. OpenBot heeft een nieuwe Gemini-sessie gestart met de chatgeschiedenis. Probeer het opnieuw. Blijft de fout, kies dan een ander model.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini kon de opgeslagen geschiedenis van deze chat niet lezen. OpenBot heeft een nieuwe Gemini-sessie met de chatgeschiedenis gestart. Stuur je bericht opnieuw.",
   "error.provider.acpTurnStuck":
@@ -507,6 +512,12 @@ export const messages = {
     "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels: {reason} De agent ziet dit bericht nu niet meer, dus het houdt je volgende berichten niet tegen. Stuur je verzoek opnieuw met andere woorden.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels: {reason} Als {provider} ook je volgende berichten blokkeert, start dan een nieuwe chat.",
+  "error.provider.codexChatStopped":
+    "{provider} heeft deze chat uit voorzorg gestopt: {reason} Andere woorden of een ander model helpen mogelijk niet. Start een nieuwe chat om met dezelfde agent verder te gaan.",
+  "error.provider.codexConversationStopped":
+    "{provider} heeft dit gesprek uit voorzorg gestopt: {reason} Andere woorden of een ander model helpen mogelijk niet. Gebruik een nieuwe zijthread om verder te gaan, of start een nieuw gesprek in de kanaalinstellingen.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} heeft deze gekoppelde chat uit voorzorg gestopt: {reason} Andere woorden of een ander model helpen mogelijk niet. Kies een andere aanbieder voor de agent om hier verder te gaan.",
   "error.provider.claudeSafetyBlocked":
     "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels. De agent ziet dit bericht nu niet meer, dus het houdt je volgende berichten niet tegen. Stuur je verzoek opnieuw met andere woorden.",
   "error.provider.claudeSafetyBlockedKept":
@@ -581,6 +592,14 @@ export const messages = {
     "Gemini kan zijn instellingenbestand op deze computer niet openen en kan dus niet inloggen. Sluit de andere apps die Gemini gebruiken en sluit en open OpenBot daarna opnieuw.",
   "error.provider.geminiVerificationRequired":
     "Google moet je account verifiëren voordat Gemini kan antwoorden. Verifieer je Google-account in een browser en stuur je bericht daarna opnieuw.",
+  "error.provider.geminiSignInVerifyAccount":
+    "Google moet dit Google-account verifiëren voordat Gemini het kan gebruiken. Klik in het eerste Antigravity-tabblad in je browser op “Verify” en rond de stappen van Google af. Probeer het daarna opnieuw.",
+  "error.provider.geminiSignInAccountRefused":
+    "Google laat dit Google-account Gemini niet gebruiken. Het eerste Antigravity-tabblad in je browser toont de reden. Los het probleem op die pagina op of gebruik een ander Google-account. Probeer het daarna opnieuw.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google heeft het inloggen geaccepteerd, maar daarna kon Gemini Google niet bereiken. Controleer de netwerkverbinding van de computer waarop OpenBot draait, en de proxy als die er een gebruikt. Probeer het daarna opnieuw.",
+  "error.provider.geminiSignInSetupFailed":
+    "Google heeft het inloggen geaccepteerd, maar kon Gemini niet instellen voor dit account. Probeer het later opnieuw.",
   "error.provider.keyProviderRefused":
     "{provider} heeft de opgeslagen API-sleutel geweigerd. Vervang of verwijder de sleutel in Instellingen en probeer het opnieuw.",
   "error.provider.keyProviderNoBalance":

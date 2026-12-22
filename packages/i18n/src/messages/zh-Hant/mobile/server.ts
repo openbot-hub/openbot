@@ -1370,6 +1370,9 @@ export const messages = {
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT 使用該金鑰，而不是你的 ChatGPT 方案。OpenAI 按每個請求向該金鑰計費。不顯示方案用量。",
   "mobile.server.providers.codexKeyAlternative": "或使用 OpenAI API 金鑰登入。OpenAI 按每個請求向該金鑰計費。",
+  "mobile.server.providers.claudeKeyAlternative":
+    "或使用 Anthropic API 金鑰。沒有 Claude 方案也能用，Anthropic 按金鑰對每個請求計費。",
+  "mobile.server.providers.claudePlanHint": "登入 Claude 需要包含 Claude Code 的 Claude 方案。",
   "mobile.server.providers.museKeyInUse": "Muse 使用此金鑰，而不是你的登入。要使用你的登入，請移除該金鑰。",
   "mobile.server.providers.sectionUse": "使用",
   "mobile.server.providers.useProvider": "使用 {name}",
@@ -1779,7 +1782,7 @@ export const messages = {
   "mobile.server.transfer.loading": "正在讀取助手…",
   "mobile.server.transfer.loadFailed": "無法讀取該伺服器的助手。",
   "mobile.server.transfer.contains": "檔案內容",
-  "mobile.server.transfer.filesSize": "{size} 的檔案",
+  "mobile.server.transfer.filesSize": "{size} 的工作區檔案",
   "mobile.server.transfer.noFiles": "無檔案",
   "mobile.server.transfer.settings": "伺服器設定",
   "mobile.server.transfer.noSettings": "無伺服器設定",

@@ -5,10 +5,18 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "إصلاح الفحوص في {pull}",
   "status.agent.followUpsFailedReason": "فشل فحص في GitHub على آخر عملية إيداع.",
   "status.agent.mcpToolApproval": "استخدام تطبيق {app}: {tool}",
+  "status.agent.mcpConsentAllowOnce": "السماح مرة واحدة",
+  "status.agent.mcpConsentAllowOnceDetail": "السماح بهذا الطلب من {name}.",
+  "status.agent.mcpConsentAllowAlways": "السماح دائمًا",
+  "status.agent.mcpConsentAllowAlwaysDetail": "تذكّر هذا الوصول لطلبات {name} القادمة.",
+  "status.agent.mcpConsentDecline": "عدم السماح",
+  "status.agent.mcpConsentDeclineDetail": "يبقى الوصول محظورًا.",
   "status.agent.claudeWriteOutside": "الكتابة إلى {path}، خارج مساحة عمل الوكيل والمجلد المشترك والمجلدات المؤقتة.",
   "status.agent.contextCleared": "تم مسح السياق. تبدأ دردشة جديدة هنا.",
   "status.agent.instructionsChanged": "حدّث تعليماته",
   "status.agent.modelSwitchedForLimit": "تم بلوغ حد الاستخدام. تم التبديل إلى {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "تم بلوغ حد الاستخدام بعد بدء العمل، لذلك استمر العمل على {model}، أول نموذج متاح في ترتيب النماذج الاحتياطية.",
   "status.agent.modelReturnedAfterLimit": "انتهى حد الاستخدام. تمت العودة إلى {model}.",
   "status.agent.modelTriedAfterLimit":
     "تمت العودة إلى {model} لتجربته مرة أخرى. لم يُظهر المزوّد ما إذا كان حد الاستخدام قد انتهى.",

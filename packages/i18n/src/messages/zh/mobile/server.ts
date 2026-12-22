@@ -1368,6 +1368,9 @@ export const messages = {
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT 使用该密钥，而不是你的 ChatGPT 套餐。OpenAI 按每个请求向该密钥计费。不显示套餐用量。",
   "mobile.server.providers.codexKeyAlternative": "或使用 OpenAI API 密钥登录。OpenAI 按每个请求向该密钥计费。",
+  "mobile.server.providers.claudeKeyAlternative":
+    "或使用 Anthropic API 密钥。没有 Claude 套餐也能用，Anthropic 按密钥对每个请求计费。",
+  "mobile.server.providers.claudePlanHint": "登录 Claude 需要包含 Claude Code 的 Claude 套餐。",
   "mobile.server.providers.museKeyInUse": "Muse 使用此密钥，而不是你的登录。要使用你的登录，请移除该密钥。",
   "mobile.server.providers.sectionUse": "使用",
   "mobile.server.providers.useProvider": "使用 {name}",
@@ -1777,7 +1780,7 @@ export const messages = {
   "mobile.server.transfer.loading": "正在读取助手…",
   "mobile.server.transfer.loadFailed": "无法读取该服务器的助手。",
   "mobile.server.transfer.contains": "文件内容",
-  "mobile.server.transfer.filesSize": "{size} 的文件",
+  "mobile.server.transfer.filesSize": "{size} 的工作区文件",
   "mobile.server.transfer.noFiles": "无文件",
   "mobile.server.transfer.settings": "服务器设置",
   "mobile.server.transfer.noSettings": "无服务器设置",

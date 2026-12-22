@@ -1496,6 +1496,9 @@ export const messages = {
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT ใช้คีย์นี้ ไม่ใช่แพ็กเกจ ChatGPT ของคุณ OpenAI เรียกเก็บแต่ละคำขอจากคีย์ ระบบจะไม่แสดงการใช้งานของแพ็กเกจ",
   "mobile.server.providers.codexKeyAlternative": "หรือเข้าสู่ระบบด้วยคีย์ API ของ OpenAI โดย OpenAI จะเรียกเก็บแต่ละคำขอจากคีย์",
+  "mobile.server.providers.claudeKeyAlternative":
+    "หรือใช้คีย์ API ของ Anthropic ซึ่งใช้ได้โดยไม่ต้องมีแพ็กเกจ Claude และ Anthropic เรียกเก็บเงินแต่ละคำขอกับคีย์",
+  "mobile.server.providers.claudePlanHint": "การลงชื่อเข้าใช้ Claude ต้องมีแพ็กเกจ Claude ที่รวม Claude Code",
   "mobile.server.providers.museKeyInUse": "Muse ใช้คีย์นี้ ไม่ใช่การลงชื่อเข้าใช้ของคุณ หากต้องการใช้การลงชื่อเข้าใช้ ให้นำคีย์ออก",
   "mobile.server.providers.sectionUse": "การใช้งาน",
   "mobile.server.providers.useProvider": "ใช้ {name}",
@@ -2046,7 +2049,7 @@ export const messages = {
   "mobile.server.transfer.loading": "กำลังอ่านเอเจนต์…",
   "mobile.server.transfer.loadFailed": "ไม่สามารถอ่านเอเจนต์ของเซิร์ฟเวอร์นี้ได้",
   "mobile.server.transfer.contains": "สิ่งที่อยู่ในไฟล์",
-  "mobile.server.transfer.filesSize": "ไฟล์ {size}",
+  "mobile.server.transfer.filesSize": "ไฟล์เวิร์กสเปซ {size}",
   "mobile.server.transfer.noFiles": "ไม่มีไฟล์",
   "mobile.server.transfer.settings": "การตั้งค่าเซิร์ฟเวอร์",
   "mobile.server.transfer.noSettings": "ไม่มีการตั้งค่าเซิร์ฟเวอร์",
