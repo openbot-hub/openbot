@@ -16,7 +16,8 @@ const HISTORY_DEFAULT = 30;
 const HISTORY_LIMIT = 100;
 const HISTORY_MESSAGE_CHARACTERS = 16_000;
 const HISTORY_HEAD_SHARE = 0.75;
-const HISTORY_CHARACTERS = 48_000;
+const HISTORY_BYTES = 32_000;
+const HISTORY_SHORTEST_CUT = 100;
 const HISTORY_QUERY_CHARACTERS = 200;
 const POST_CHARACTERS = 8_000;
 
@@ -296,18 +297,27 @@ export interface BoundedHistory {
 
 export function boundedHistory(messages: readonly ContextEntry[]): BoundedHistory {
   const kept: HistoryMessage[] = [];
-  let characters = 0;
+  let bytes = 0;
   for (const group of sameTimeGroups(messages)) {
     let shown = group.map((message) => historyMessage(message, HISTORY_MESSAGE_CHARACTERS));
-    if (characters + historySize(shown) > HISTORY_CHARACTERS) {
+    if (bytes + historyBytes(shown) > HISTORY_BYTES) {
       if (kept.length) return { messages: kept, olderBefore: kept[0]?.sentAt ?? null };
-      const shared = Math.min(HISTORY_MESSAGE_CHARACTERS, Math.floor(HISTORY_CHARACTERS / group.length));
-      shown = group.map((message) => historyMessage(message, shared));
+      shown = groupThatFits(group);
     }
     kept.unshift(...shown);
-    characters += historySize(shown);
+    bytes += historyBytes(shown);
   }
   return { messages: kept, olderBefore: null };
+}
+
+function groupThatFits(group: readonly ContextEntry[]): HistoryMessage[] {
+  let cut = Math.min(HISTORY_MESSAGE_CHARACTERS, Math.floor(HISTORY_BYTES / group.length));
+  let shown = group.map((message) => historyMessage(message, cut));
+  while (historyBytes(shown) > HISTORY_BYTES && cut > HISTORY_SHORTEST_CUT) {
+    cut = Math.max(HISTORY_SHORTEST_CUT, Math.floor(cut / 2));
+    shown = group.map((message) => historyMessage(message, cut));
+  }
+  return shown;
 }
 
 function sameTimeGroups(messages: readonly ContextEntry[]): ContextEntry[][] {
@@ -342,16 +352,8 @@ function historyText(text: string, maxCharacters: number): string {
   return `${text.slice(0, head)}\n[${tail - head} characters left out. This tool cannot show them.]\n${text.slice(tail)}`;
 }
 
-function historySize(messages: readonly HistoryMessage[]): number {
-  return messages.reduce(
-    (total, message) =>
-      total +
-      message.id.length +
-      message.text.length +
-      message.author.length +
-      JSON.stringify(message.files ?? []).length,
-    0,
-  );
+function historyBytes(messages: readonly HistoryMessage[]): number {
+  return Buffer.byteLength(JSON.stringify(messages));
 }
 
 function invalid(error: z.ZodError, unknownKeys = "the tool works only on this conversation."): { error: string } {

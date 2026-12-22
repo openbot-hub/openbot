@@ -39,6 +39,7 @@ const GUILD = "100000000000000001";
 const CHANNEL = "110000000000000001";
 const HIDDEN = "110000000000000002";
 const NOTES = "110000000000000003";
+const RUSSIAN = "110000000000000004";
 
 interface Step {
   name: string;
@@ -100,8 +101,11 @@ const snowflakeAt = (ms: number, index: number) =>
   (((BigInt(ms) - DISCORD_EPOCH_MS) << 22n) + BigInt(index)).toString();
 const snowflake = (agoMs: number, index: number) => snowflakeAt(Date.now() - agoMs, index);
 const LONG_TEXT = `Start of the plan. ${"The team checks each step. ".repeat(800)}End of the plan.`;
-const GROUP_TEXT = (index: number) => `Part ${index}.${" Every line of this part counts.".repeat(480)}`;
+const GROUP_TEXT = (index: number) => `Part ${index}.${" Every line of this part counts.".repeat(280)}`;
 const GROUP_MS = Date.now() - 90_000;
+const RUSSIAN_MESSAGES = 40;
+const RUSSIAN_TEXT = (index: number) => `Заметка ${index}.${" Команда проверяет каждый шаг плана.".repeat(42)}`;
+const RESULT_BYTES = 40_000;
 const message = (id: string, username: string, content: string) => ({
   id,
   content,
@@ -123,6 +127,9 @@ const MESSAGES: Record<string, unknown[]> = {
     message(snowflakeAt(GROUP_MS, 7), "anna", GROUP_TEXT(2)),
     message(snowflakeAt(GROUP_MS, 8), "anna", GROUP_TEXT(3)),
   ],
+  [RUSSIAN]: Array.from({ length: RUSSIAN_MESSAGES }, (_, index) =>
+    message(snowflake(1_200_000 - index * 1_000, 10 + index), "olga", RUSSIAN_TEXT(index + 1)),
+  ),
 };
 
 const rest = {
@@ -141,6 +148,7 @@ const rest = {
             permission_overwrites: [{ id: GUILD, type: 0, allow: "0", deny: VIEW_CHANNEL.toString() }],
           },
           { id: NOTES, type: 0, name: "notes" },
+          { id: RUSSIAN, type: 0, name: "zametki" },
         ]);
       if (input.route === `/guilds/${GUILD}/threads/active`) return Effect.succeed({ threads: [] });
       const channel = /^\/channels\/([0-9]+)\/messages$/u.exec(input.route)?.[1];
@@ -175,6 +183,7 @@ signal.handle(
       { id: CHANNEL, type: 0, name: "general" },
       { id: HIDDEN, type: 0, name: "board" },
       { id: NOTES, type: 0, name: "notes" },
+      { id: RUSSIAN, type: 0, name: "zametki" },
     ],
   }),
 );
@@ -308,6 +317,7 @@ try {
       assert.deepEqual(listed.result.places, [
         { id: CHANNEL, name: "#general", kind: "channel" },
         { id: NOTES, name: "#notes", kind: "channel" },
+        { id: RUSSIAN, name: "#zametki", kind: "channel" },
       ]);
       return listed.result;
     });
@@ -368,6 +378,33 @@ try {
       );
       assert.doesNotMatch(String(older.result.note), /did not fit/u);
       return { firstPage: messages.length, note: read.result.note, olderPage: olderMessages.length, leftOut };
+    });
+
+    await step("pages of a non-English chat stay small and lose no message", async () => {
+      const seen: string[] = [];
+      const pages: { messages: number; bytes: number }[] = [];
+      let before: string | undefined;
+      do {
+        const read = await call(threads, "messaging_history", {
+          connection,
+          place: RUSSIAN,
+          limit: 100,
+          ...(before ? { before } : {}),
+        });
+        assert.ok(read.success, JSON.stringify(read.result));
+        const bytes = Buffer.byteLength(JSON.stringify(read.result));
+        assert.ok(bytes <= RESULT_BYTES, `A page has ${bytes} bytes.`);
+        const messages = Array.isArray(read.result.messages) ? read.result.messages.map(record) : [];
+        assert.ok(messages.length > 0, "A page is empty.");
+        seen.unshift(...messages.map((entry) => String(entry.text)));
+        pages.push({ messages: messages.length, bytes });
+        before = /call again with the same arguments and before "([^"]+)"/u.exec(String(read.result.note))?.[1];
+      } while (before && pages.length <= RUSSIAN_MESSAGES);
+      assert.deepEqual(
+        seen,
+        Array.from({ length: RUSSIAN_MESSAGES }, (_, index) => RUSSIAN_TEXT(index + 1)),
+      );
+      return { pages };
     });
 
     await step("a place that the list does not show is refused, and Discord gets no read", async () => {
