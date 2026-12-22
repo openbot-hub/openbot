@@ -214,6 +214,10 @@ Codex cuts the middle out of a tool result of more than about 48,000 bytes befor
 before it splits the page. A `read` without `offset` always returns the full page in `html` or
 `markdown`, so `html` never holds only a part. On a long page, its `next` text tells the agent to use
 `offset`. A `write` with `offset` is refused, because a write replaces the full content.
+A model does not send a long page again for a small change. A `write` with `replace` holds the exact old
+text there and the new text in `html` or `markdown`, and the host changes only that text. It refuses an
+old text that is not in the page or is there more than once, and a change that touches masked text. The
+store refuses the change if the content is no longer the content that the replacement was made in.
 
 The `dashboard_page` tool also has `show`, `publish` and `unpublish`. `show` posts a
 `dashboard-page:shown:<pageId>` card in the agent's own chat for a visible page. The tool uses

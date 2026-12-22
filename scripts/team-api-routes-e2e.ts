@@ -28580,6 +28580,64 @@ try {
     const insidePicture = await tool("agent-ada", { action: "read", pageId: "page-1", offset: pictureAt + 1 });
     const pastEnd = await tool("agent-ada", { action: "read", pageId: "page-1", offset: longHtml.length });
     const partWrite = await tool("agent-ada", { action: "write", pageId: "page-1", html: "<p>Part</p>", offset: 9 });
+    const rowInMiddle = '<p class="row">Only one $& row.</p>';
+    const middleAt = longRow.length * 1_000;
+    const htmlWithMarker = `${longHtml.slice(0, middleAt)}${rowInMiddle}${longHtml.slice(middleAt)}`;
+    await tool("agent-ada", { action: "write", pageId: "page-1", html: htmlWithMarker });
+    const replaceIn = (replace: string, text: Partial<Parameters<typeof runDashboardPageTool>[2]>, agent = "agent-ada") =>
+      tool(agent, { action: "write", pageId: "page-1", replace, ...text });
+    const storedHtml = () => dashboardPagesStore.getSnapshot().pages.find((page) => page.id === "page-1")?.html;
+    const refusedReplacements = [
+      await replaceIn("Only one row.", { html: "Gone" }),
+      await replaceIn(longRow, { html: "Gone" }),
+      await replaceIn("", { html: "Gone" }),
+      await replaceIn(rowInMiddle, { markdown: "Gone" }),
+      await replaceIn(rowInMiddle, {}),
+      await replaceIn(rowInMiddle, { html: "Gone", offset: 5 }),
+      await replaceIn(rowInMiddle, { html: "Gone" }, "agent-oc"),
+      await tool("agent-ada", { action: "write", title: "New", replace: rowInMiddle, html: "Gone" }),
+    ];
+    const afterRefusedReplacements = storedHtml();
+    const oneReplaced = await replaceIn("Only one $& row", { html: "Changed $& $1 row" });
+    const afterReplacement = storedHtml();
+    const [sameTimeFirst, sameTimeSecond] = await Promise.all([
+      replaceIn("Changed $& $1 row", { html: "First row" }),
+      replaceIn("Changed $& $1 row", { html: "Second row" }),
+    ]);
+    const afterSameTime = storedHtml();
+    const hiddenPage = `<p>Room harbor-lantern-58213 is open.</p><p>Status: Open</p>`;
+    await tool("agent-ada", { action: "write", pageId: "page-1", html: hiddenPage });
+    replaceSecretValueGroup("dashboard-page-e2e", [{ values: [savedValue] }]);
+    const besideHidden = await replaceIn("Status: Open", { html: "Status: Done" });
+    const insideHidden = await replaceIn("lantern", { html: "lamp" });
+    const joinedHidden = await replaceIn("Status: Done", { html: savedValue });
+    replaceSecretValueGroup("dashboard-page-e2e", []);
+    const afterHidden = storedHtml();
+    check(
+      "an agent replaces one exact text of a long page and the rest stays, a text that is missing, repeated, empty, of the other kind or of another agent is refused, a late replacement does not remove a newer change, and a replacement keeps a hidden secret in the saved page",
+      refusedReplacements.every((reply) => !reply.success) &&
+        afterRefusedReplacements === htmlWithMarker &&
+        oneReplaced.success &&
+        afterReplacement === htmlWithMarker.replace("Only one $& row", () => "Changed $& $1 row") &&
+        sameTimeFirst.success &&
+        sameTimeSecond.result.error === sourceText("error.backend.dashboardPageChanged") &&
+        afterSameTime?.includes("First row") === true &&
+        besideHidden.success &&
+        !insideHidden.success &&
+        !joinedHidden.success &&
+        afterHidden === hiddenPage.replace("Status: Open", "Status: Done"),
+      [
+        refusedReplacements.map((reply) => reply.result.error),
+        oneReplaced,
+        sameTimeFirst,
+        sameTimeSecond,
+        besideHidden,
+        insideHidden,
+        joinedHidden,
+        afterHidden,
+      ],
+    );
+    await tool("agent-ada", { action: "write", pageId: "page-1", html: longHtml });
     const cutAt = Number(field(longParts[0], "nextOffset")) - 8;
     const htmlWithValue = `${longHtml.slice(0, cutAt)} ${savedValue} ${longHtml.slice(cutAt)}`;
     const wroteValue = await tool("agent-ada", { action: "write", pageId: "page-1", html: htmlWithValue });
