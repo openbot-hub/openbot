@@ -57,6 +57,7 @@ import {
 import { captureBrowser, signInPageByOpenBot } from "./browser-capture";
 import { type CliCodeLogin, type CliCodePrompt, pasteCodeLoginSupported, startCliCodeLogin } from "./cli-code-login";
 import { signInCodexAccountWithAppServer } from "./codex-account-login";
+import { lightModelId } from "./model-choice";
 import type { ProviderAccountStore, StoredProviderAccount, StoredProviderAccountPool } from "./provider-account-store";
 import { ProviderProcessFailed, waitForSignInProcess, waitForSuccessfulProcess } from "./provider-status";
 import { providerLabel } from "./thread-items";
@@ -1472,7 +1473,7 @@ function signInCause(error: unknown): ProviderSignInError | null {
 export function defaultUsageModel(provider: AgentProviderId): string | undefined {
   return provider === "codex" || provider === "antigravity"
     ? undefined
-    : agentProviderDescriptor(provider).defaultModel || undefined;
+    : (lightModelId(provider) ?? (agentProviderDescriptor(provider).defaultModel || undefined));
 }
 
 function removalKey(provider: AgentProviderId, accountId: string): string {
