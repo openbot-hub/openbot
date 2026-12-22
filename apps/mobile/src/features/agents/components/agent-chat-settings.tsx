@@ -2,6 +2,7 @@ import { agentNotificationLevelMap } from "@openbot/contracts/ipc";
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import { type ReactNode, useState } from "react";
+import { confirmAgentNewChat, startAgentNewChat } from "@/features/agents/model/agent-new-chat";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { NOTIFICATION_LEVEL_KEYS } from "@/features/push-notifications/components/server-notification-settings";
 import { SettingsGroupRow, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
@@ -76,20 +77,7 @@ export function AgentNewChatSection({
 
   function start(): void {
     setStarting(true);
-    startNewChat(agent.id, agent.serverId)
-      .then(() => {
-        void haptics.notification("success");
-      })
-      .catch((cause: unknown) => {
-        const text = currentText();
-        showFailureAlert(
-          cause,
-          "agent",
-          text.t("mobile.agent.newChat.failed"),
-          text.errorMessage(cause, text.t("mobile.agent.newChat.failedBody")),
-        );
-      })
-      .finally(() => setStarting(false));
+    startAgentNewChat(agent, startNewChat, () => setStarting(false));
   }
 
   return (
@@ -100,16 +88,7 @@ export function AgentNewChatSection({
           disabled={!available || starting}
           disclosure={false}
           leading={<RowIcon icon={SquarePen} tone="accent" />}
-          onPress={() =>
-            showConfirmSheet(
-              t("mobile.agent.newChat.confirmTitle", { name: agent.name }),
-              t("mobile.agent.newChat.confirmBody"),
-              [
-                { text: t("common.cancel"), style: "cancel" },
-                { text: t("mobile.agent.newChat.confirm"), onPress: start },
-              ],
-            )
-          }
+          onPress={() => confirmAgentNewChat(agent, start)}
         >
           <Typography.Paragraph className="text-accent">
             {t(starting ? "mobile.agent.newChat.starting" : "mobile.agent.newChat.title")}

@@ -2,6 +2,7 @@ import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
 import type { RespondToPromptInput } from "@openbot/contracts/ipc";
 import { router, useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { confirmAgentNewChat, startAgentNewChat } from "@/features/agents/model/agent-new-chat";
 import { useAgentSteers } from "@/features/agents/model/use-agent-steers";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
@@ -24,6 +25,7 @@ import {
 } from "@/features/workspace/components/use-live-workspace";
 import {
   type MobileAgent,
+  useMobileWorkspaceActions,
   useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
@@ -74,6 +76,8 @@ export function MobileChatView({
 }) {
   const { t } = useText();
   const workspace = useMobileWorkspaceReader();
+  const { startNewChat } = useMobileWorkspaceActions();
+  const canStartNewChat = useMobileWorkspaceSelector((current) => current.canStartNewChat(agent.serverId));
   const agents = useMobileWorkspaceSelector((current) => current.agents, sameAgentsApartFromMessage);
   const conversationStore = useMobileWorkspaceSelector((current) => current.conversationStore);
   const server = useMobileWorkspaceSelector((current) => current.servers.find((item) => item.id === agent.serverId));
@@ -456,6 +460,10 @@ export function MobileChatView({
       (message) => message.id === promptSelection?.promptId && promptSelection.newestId === newestPrompt?.id,
     ) ?? newestPrompt;
   const viewOnly = useAgentViewOnly(agent.serverId, agent.id);
+  const startNewChatFromComposer = useCallback(
+    () => confirmAgentNewChat(agent, () => startAgentNewChat(agent, startNewChat)),
+    [agent, startNewChat],
+  );
   const messageDelete = useMessageDelete(agent.serverId, { kind: "agent", agentId: agent.id });
   const channelKey = useMemo(
     () =>
@@ -598,6 +606,11 @@ export function MobileChatView({
       showLatestMessages={showLatestMessages}
       loadPrompt={loadPrompt}
       onLeave={onLeave}
+      onStartNewChat={
+        canStartNewChat && showsOnline(server) && !viewOnly && !contextMeter?.compacting
+          ? startNewChatFromComposer
+          : undefined
+      }
       onSwipeForward={swipeForward}
       onPullPastEnd={pullOn ? openInfo : null}
     />
