@@ -1152,8 +1152,10 @@ The extension is a remote client, so no new data channel is necessary:
   command that was sent is never sent again. After the wait, the tabs end and the agent learns that
   the connection dropped. For the presence time after that, a message from the same session still
   counts as from Chrome, so its turn gets the tabs when the extension shares them again. A WebRTC drop
-  keeps only the shared tabs, not a shared computer. Sharing off, a sign-out, a revoked session and a
-  changed role end the tabs at once.
+  keeps only the shared tabs, not a shared computer. Sharing off, a session that the host revokes and a
+  changed role end the tabs at once. The extension turns sharing off on the host before it signs out or
+  changes the server. An extension without this step, and a session that only the account service ends,
+  look like a drop: the tab list stays for 15 s, only for turns of that person, and no command can run.
 - **Tools** (`src/backend/agent/client-browser-tools.ts`). A shared tab has the id
   `chrome:<member key>:<Chrome key>:<tab id>`; the member key is a short hash of the member id, and the
   Chrome key a short hash of the session that shares the tab, so a command reaches only the Chrome that

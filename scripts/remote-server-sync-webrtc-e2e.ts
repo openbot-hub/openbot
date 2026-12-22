@@ -20,7 +20,7 @@ import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { CAPABILITIES_REQUIRED_CODE } from "@openbot/contracts/team-protocol/capability-session-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
-import { CLIENT_BROWSER_ROUTES } from "@openbot/contracts/team-protocol/client-browser-v1";
+import { CLIENT_BROWSER_CAPABILITY, CLIENT_BROWSER_ROUTES } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { CLIENT_COMPUTER_ROUTES } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { INLINE_FILE_BODY_MAX_BYTES } from "@openbot/contracts/team-protocol/inline-file-bodies-v1";
 import { CHANNELS_SYNC_COLLECTION } from "@openbot/contracts/team-protocol/sync-collections";
@@ -669,6 +669,21 @@ const agentStore = new AgentStore(userData, join(root, "home"), database);
 const mailbox = new MailboxStore(userData, agentStore.sharedRoot, agentStore.database);
 const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
 const team = new TeamStore(join(userData, "openbot-team-server-v2.json"));
+interface ExtensionLinkModule {
+  createClientBrowserLink(options: {
+    capabilities: readonly string[];
+    request: <T>(
+      method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+      path: string,
+      decode: (value: unknown) => T,
+      body?: unknown,
+    ) => Promise<T>;
+  }): { stop(): Promise<void> };
+}
+const EXTENSION_LINK_MODULE: string = resolve(
+  import.meta.dirname,
+  "../apps/browser-extension/src/client-browser-link.ts",
+);
 class ObservedChromeHub extends ClientBrowserHub {
   lost = 0;
   readonly ends: string[] = [];
@@ -1518,6 +1533,37 @@ try {
           computerHub.computers(ownerId).length,
           0,
           "A WebRTC drop kept the shared computer; only shared Chrome tabs wait for a reconnect.",
+        );
+        loopback.restore();
+        await runCauseEffect(client.wake());
+        await share();
+
+        const listeners = new Set<unknown>();
+        const presenceStored = Promise.withResolvers<void>();
+        Reflect.set(globalThis, "chrome", {
+          runtime: {
+            sendMessage: async () => ({ sharing: true, tabs: [tab] }),
+            onMessage: {
+              addListener: (listener: unknown) => listeners.add(listener),
+              removeListener: (listener: unknown) => listeners.delete(listener),
+            },
+          },
+          storage: { local: { set: async () => presenceStored.resolve() } },
+        });
+        const { createClientBrowserLink }: ExtensionLinkModule = await import(EXTENSION_LINK_MODULE);
+        const extension = createClientBrowserLink({
+          capabilities: [CLIENT_BROWSER_CAPABILITY],
+          request: async (method, path, decode, body) =>
+            decode((await runCauseEffect(transport.requestResponse(serverId, path, { method, body }))).body),
+        });
+        await presenceStored.promise;
+        await extension.stop();
+        const endedBySignOut = chromeHub.tabs(ownerId) === null && chromeHub.ends.at(-1) === "ended";
+        loopback.cut();
+        const afterSignOut = await runTool("snapshot", { tabId });
+        assert.ok(
+          endedBySignOut && listeners.size === 0 && textOf(afterSignOut).includes("Share browser tabs"),
+          `A sign-out in the extension kept the shared tabs: ${textOf(afterSignOut)}`,
         );
         loopback.restore();
         await runCauseEffect(client.wake());
