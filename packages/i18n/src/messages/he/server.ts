@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.relayHint": "הבקשות והתשובות עוברות דרך OpenBot. OpenBot לא שומר אותן.",
   "server.connection.planEnded": "התוכנית של {name} הסתיימה",
   "server.connection.wakeFailed": "לא ניתן להפעיל את {name}",
   "server.connection.startTimeout": "{name} לא עלה בזמן",

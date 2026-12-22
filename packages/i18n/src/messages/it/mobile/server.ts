@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "Le richieste e le risposte passano da OpenBot. OpenBot non le memorizza.",
   "mobile.server.drawer.local": "In locale",
   "mobile.server.remoteDesktop.title": "Controlla computer",
   "mobile.server.remoteDesktop.unlockPrompt": "Sblocca per controllare il computer",

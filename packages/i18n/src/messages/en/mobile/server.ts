@@ -66,6 +66,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.incomingMcp.resourceIdsHint": "Separate the IDs with commas.",
   "mobile.server.incomingMcp.address": "Address",
   "mobile.server.incomingMcp.publicKey": "Use the public HTTPS address for this key",
+  "mobile.server.incomingMcp.relayHint": "Requests and replies pass through OpenBot. OpenBot does not store them.",
   "mobile.server.incomingMcp.redirect": "OAuth redirect URI",
   "mobile.server.incomingMcp.redirectPlaceholder": "https://app.example.com/oauth/callback",
   "mobile.server.incomingMcp.create": "Create connection",

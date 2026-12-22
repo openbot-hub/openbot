@@ -45,6 +45,7 @@ export const messages = defineMessages("server", {
   "server.mcp.copyConfig": "Copy stdio configuration",
   "server.mcp.keyHint": "Copy the key now. Use it as the bearer token for this URL. You cannot see it again.",
   "server.mcp.remoteKey": "Use the public HTTPS address for this key",
+  "server.mcp.relayHint": "Requests and replies pass through OpenBot. OpenBot does not store them.",
   "server.mcp.config": "App configuration",
   "server.mcp.link": "One-time invitation",
   "server.mcp.private": "Copy this now. Keep it private and share it only with the intended recipient.",

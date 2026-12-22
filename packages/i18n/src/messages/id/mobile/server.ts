@@ -68,6 +68,7 @@ export const messages = {
   "mobile.server.incomingMcp.resourceIdsHint": "Pisahkan ID dengan koma.",
   "mobile.server.incomingMcp.address": "Alamat",
   "mobile.server.incomingMcp.publicKey": "Gunakan alamat HTTPS publik untuk kunci ini",
+  "mobile.server.incomingMcp.relayHint": "Permintaan dan balasan melewati OpenBot. OpenBot tidak menyimpannya.",
   "mobile.server.incomingMcp.redirect": "URI pengalihan OAuth",
   "mobile.server.incomingMcp.redirectPlaceholder": "https://app.example.com/oauth/callback",
   "mobile.server.incomingMcp.create": "Buat koneksi",

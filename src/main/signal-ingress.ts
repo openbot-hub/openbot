@@ -23,6 +23,11 @@ import {
   type IngressResumeRouteKind,
 } from "@openbot/contracts/signal-protocol/ingress-resume";
 import {
+  MCP_RELAY_CAPABILITY,
+  MCP_RELAY_CHUNK_BYTES_LIMIT,
+  type McpRelayHostStatus,
+} from "@openbot/contracts/signal-protocol/mcp-relay";
+import {
   INGRESS_ROUTES_CAPABILITY,
   SIGNAL_PROTOCOL_VERSION,
   type SignalClientMessage,
@@ -341,6 +346,19 @@ export interface WatchIngressAnswer {
 
 export type WatchIngressHandler = (delivery: WatchIngressDelivery) => Effect.Effect<WatchIngressAnswer>;
 
+export interface McpIngressDelivery {
+  routeId: string;
+  token: string;
+  body: string;
+}
+
+export interface McpIngressAnswer {
+  status: McpRelayHostStatus;
+  body: string;
+}
+
+export type McpIngressHandler = (delivery: McpIngressDelivery) => Effect.Effect<McpIngressAnswer, unknown>;
+
 function ticketAuthEpoch(ticket: string): number | null {
   const epoch = Result.getOrNull(Result.try(() => decodeJwt(ticket).authEpoch));
   return isNumber(epoch) && Number.isSafeInteger(epoch) ? epoch : null;
@@ -382,6 +400,7 @@ export class SignalIngress implements MessagingIngress {
   #routeRequest: RouteRequest | null = null;
   #watchHolders = 0;
   #watchHandler: WatchIngressHandler | null = null;
+  #mcpHandler: McpIngressHandler | null = null;
   #authEpoch: number | null = null;
   #directNext = false;
   #signalUrl: string | null = null;
@@ -473,6 +492,21 @@ export class SignalIngress implements MessagingIngress {
 
   handleWatch(handler: WatchIngressHandler | null): void {
     this.#watchHandler = handler;
+  }
+
+  acquireMcpRoute(): () => void {
+    const held = this.#webhookHolders > 0;
+    const release = this.acquireWebhooks();
+    if (held) this.reconnect();
+    return release;
+  }
+
+  handleMcp(handler: McpIngressHandler | null): void {
+    this.#mcpHandler = handler;
+  }
+
+  mcpReady(): boolean {
+    return this.#webhookReady && this.#capabilities.has(MCP_RELAY_CAPABILITY);
   }
 
   authEpoch(): number | null {
@@ -661,6 +695,7 @@ export class SignalIngress implements MessagingIngress {
     this.#githubHolders = 0;
     this.#watchHandler = null;
     this.#watchHolders = 0;
+    this.#mcpHandler = null;
     yield* Scope.close(this.#scope, Exit.void);
     yield* this.#runtime.disposeEffect;
   }, Effect.uninterruptible);
@@ -726,6 +761,7 @@ export class SignalIngress implements MessagingIngress {
         ...(queueKey ? { queueKey: queueKey.publicKey } : {}),
         webhookFormats: [...WEBHOOK_SIGNATURE_FORMATS],
         ...(watchRelay ? { watchRelay: true } : {}),
+        mcpRelay: true,
         ingressResume: true,
         largeSlackBodies: true,
         largeWebhookBodies: true,
@@ -1027,6 +1063,10 @@ export class SignalIngress implements MessagingIngress {
       socket.send(JSON.stringify(result));
       return;
     }
+    if (message.type === "mcp-delivery") {
+      yield* this.#answerMcp(socket, message).pipe(Effect.interruptible, Effect.forkIn(this.#scope));
+      return;
+    }
     if (message.type === "error") {
       logger.warn("Signal refused the ingress socket.", { code: message.code });
       if (socket === this.#socket && this.#state !== "online") this.#failure = "refused";
@@ -1115,6 +1155,37 @@ export class SignalIngress implements MessagingIngress {
       ...body,
     };
     socket.send(JSON.stringify(result));
+  });
+
+  readonly #answerMcp = Effect.fn("SignalIngress.answerMcp")(function* (
+    this: SignalIngress,
+    socket: WebSocket,
+    message: Extract<SignalServerMessage, { type: "mcp-delivery" }>,
+  ) {
+    const handler = this.#mcpHandler;
+    const answer: McpIngressAnswer = handler
+      ? yield* handler({
+          routeId: message.routeId,
+          token: message.token,
+          body: Buffer.from(message.bodyBase64, "base64").toString("utf8"),
+        }).pipe(Effect.catchCause(() => Effect.succeed<McpIngressAnswer>({ status: 500, body: "" })))
+      : { status: 503, body: "" };
+    const body = Buffer.from(answer.body, "utf8");
+    let offset = 0;
+    do {
+      if (socket.readyState !== WebSocket.OPEN) return;
+      const chunk = body.subarray(offset, offset + MCP_RELAY_CHUNK_BYTES_LIMIT);
+      offset += MCP_RELAY_CHUNK_BYTES_LIMIT;
+      const result: SignalClientMessage = {
+        type: "mcp-delivery-result",
+        version: SIGNAL_PROTOCOL_VERSION,
+        requestId: message.requestId,
+        status: answer.status,
+        ...(chunk.byteLength > 0 ? { bodyBase64: chunk.toString("base64") } : {}),
+        ...(offset < body.byteLength ? { more: true } : {}),
+      };
+      socket.send(JSON.stringify(result));
+    } while (offset < body.byteLength);
   });
 
   #run(operation: Effect.Effect<void, never, SignalIngressAccount>): void {
