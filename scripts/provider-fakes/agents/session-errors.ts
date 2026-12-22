@@ -53,6 +53,10 @@ const LOAD_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpErr
   "model-refused-disk": () => internalError("Could not restore model model-a: No space left on device"),
   "model-refused-mcp": () => internalError("Could not restore model model-a: MCP server files failed to start"),
   "session-refused-locked": () => internalError("Failed to load session: database is locked"),
+  "model-refused-disk-full": () => internalError("Could not restore model model-a: database or disk is full"),
+  "model-refused-mcp-connect": () =>
+    internalError("Could not restore model model-a: failed to connect to MCP server files"),
+  "model-refused-long-name": () => internalError("Could not restore model Claude Sonnet 4."),
 };
 
 function invalidSessionIdentifier(sessionId: string): string {

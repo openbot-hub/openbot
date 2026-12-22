@@ -2717,7 +2717,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         });
         return yield* providerFailure(new MissingAcpSessionError(`ACP session not found: ${request.sessionId}`, error));
       }
-      if (!recovery && this.#restoreRefusalReplaces(error, request.sessionId)) recovery = "replace-if-refused-again";
+      if (!recovery && this.#restoreRefusalReplaces(error)) recovery = "replace-if-refused-again";
       if (!recovery) return yield* providerFailure(error);
       failure = error;
     }
@@ -2746,7 +2746,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             new MissingAcpSessionError(`ACP session not found: ${request.sessionId}`, error),
           );
         if (this.#flavor.sessionBusy?.(error)) return yield* providerFailure(new ProviderSessionBusyError(this.#label));
-        if (!this.#restoreRefusalReplaces(error, request.sessionId)) return yield* providerFailure(error);
+        if (!this.#restoreRefusalReplaces(error)) return yield* providerFailure(error);
         logger.warn("A custom agent refused to restore a session twice.", {
           provider: this.provider,
           reason: redactMcpValues(this.#redact(failureText(error)), mcpSecretValues(this.options.mcpServers?.() ?? [])),
@@ -2779,20 +2779,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
   });
 
-  #restoreRefusalReplaces(error: unknown, sessionId: string): boolean {
+  #restoreRefusalReplaces(error: unknown): boolean {
     return (
       this.#flavor.restoreRefusalReplaces === true &&
       error instanceof RequestError &&
       error.code === -32603 &&
-      MODEL_RESTORE_REFUSAL_TEXT.test(failureText(error)) &&
-      !SESSION_UNRELATED_TEXT.test(failureText(error)) &&
-      !namesOtherSession(error, sessionId) &&
-      !isAuthenticationError(error) &&
-      !SESSION_UNRELATED_CAUSES.has(classifyFailure(failureText(error))) &&
-      !this.#flavor.lostTurns?.refusal.test(failureText(error)) &&
-      !this.#flavor.refusesUntilRestart?.(error) &&
-      !this.#flavor.lostServerUntilRestart?.(error) &&
-      !this.#flavor.serverLost?.(error)
+      MODEL_RESTORE_REFUSAL.test((failureDetail(error) ?? error.message).trim())
     );
   }
 
@@ -6726,32 +6718,8 @@ const DAMAGED_SESSION_STORE =
 
 const UNREADABLE_SESSION_STORE = /^Invalid Unified session store:/u;
 
-const MODEL_RESTORE_REFUSAL_TEXT =
-  /\b(?:could not|couldn't|cannot|can't|unable to|failed to)\s+(?:restore|resume|load|reload|find|use)\s+(?:the\s+|this\s+|saved\s+)*model\b/iu;
-
-const SESSION_UNRELATED_TEXT =
-  /\b(?:locked|busy|no space left|ENOSPC|EACCES|EPERM|permission denied|failed to start|timed out|timeout|unavailable|try again|temporar(?:y|ily)|overloaded|rate limit|usage limit|quota|not (?:logged|signed) in|(?:log|sign) ?in (?:again|required))\b|\/login\b/iu;
-
-const SESSION_UNRELATED_CAUSES: ReadonlySet<CauseCode> = new Set([
-  "authentication",
-  "permission",
-  "rate_limit",
-  "usage_limit",
-  "billing",
-  "network",
-  "timeout",
-  "storage",
-  "provider_unavailable",
-]);
-
-const OTHER_SESSION_DETAIL =
-  /^(?:Unsupported ACP session: |ACP session not found: |Invalid session identifier ")([^"\n]+)/u;
-
-function namesOtherSession(error: RequestError, sessionId: string): boolean {
-  const details = isRecord(error.data) ? error.data.details : undefined;
-  const named = typeof details === "string" ? OTHER_SESSION_DETAIL.exec(details)?.[1] : undefined;
-  return named !== undefined && named !== sessionId;
-}
+const MODEL_RESTORE_REFUSAL =
+  /^(?:could not|couldn't|cannot|can't|unable to|failed to)\s+(?:restore|load|find|use)\s+(?:the\s+|saved\s+)?model\s+[^:;\n]+?\.?$/iu;
 
 function isUnloadableSession(error: unknown, method: "load" | "resume"): boolean {
   if (!(error instanceof RequestError)) return false;
