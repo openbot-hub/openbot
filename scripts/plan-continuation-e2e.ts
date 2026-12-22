@@ -2689,7 +2689,12 @@ try {
         { verdict: "continue", missing: "Fix the lint errors in c.ts, then run the lint again." },
         { verdict: "done" },
       )} ${plan(
-        { steps: [], commands: ["biome check a.ts b.ts"], answer: "I fixed a.ts and b.ts." },
+        {
+          steps: [],
+          commands: ["biome check a.ts b.ts"],
+          acpTools: ["mcp__tracker__create_ticket"],
+          answer: "I fixed a.ts and b.ts.",
+        },
         { steps: [], commands: ["biome check c.ts"], answer: "I fixed c.ts. The lint passes." },
       )}`,
     );
@@ -2713,6 +2718,11 @@ try {
     assert.ok(!ran[0]?.text.includes("<earlier-steps>"), "The first check has no earlier steps.");
     const earlierSteps = earlierStepsOf(ran[1]?.text ?? "");
     assert.ok(earlierSteps.includes("biome check a.ts b.ts"), "The second check reads the steps of the earlier turn.");
+    assert.match(
+      earlierSteps,
+      /^- tracker\.create_ticket: \S/m,
+      "The second check reads the tool name and the text of an app call of the earlier turn.",
+    );
     assert.ok(!earlierSteps.includes("biome check c.ts"), "The steps of its own turn are not earlier steps.");
     assert.ok(
       ran[1]?.text.includes("<earlier-answers>\n--- answer 1 ---\nI fixed a.ts and b.ts.\n</earlier-answers>"),
