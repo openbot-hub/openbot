@@ -1,3 +1,3 @@
 ### Fixed
 
-- Add server: when this computer has no server, the pricing page with no server and no license now shows "New server on this computer" and opens the dialog that makes one. Before, the "Keep using this computer" button only closed the page.
+- Add a server: with "Your computer" and "No license" selected, the button now says "New server on this computer" and opens the dialog that makes one. Before, "Keep using this computer" only closed the page, also when this computer had no server. When you open the plans from a prompt or from Billing settings and this computer has a server, the button still says "Keep using this computer".

@@ -48,7 +48,7 @@ export interface HostedPricingPageProps {
   licenseTrialEnd?: number | undefined;
   offerLicense: boolean;
   thisComputer: boolean;
-  localServerMissing?: boolean | undefined;
+  offerCreateLocal?: boolean | undefined;
   serverLimit?: number | null | undefined;
   overlay?: boolean | undefined;
   headerFrame?: PageHeaderFrame | undefined;
@@ -100,7 +100,7 @@ export function HostedPricingPage(props: HostedPricingPageProps) {
       busy={props.busy}
       serverBlocked={props.serverLimit != null}
       thisComputer={props.thisComputer}
-      onCreateLocal={props.thisComputer && props.localServerMissing ? props.onCreateLocal : undefined}
+      onCreateLocal={props.thisComputer && props.offerCreateLocal ? props.onCreateLocal : undefined}
       billingDetails={props.billingDetails}
       onBillingDetailsChange={props.onBillingDetailsChange}
       onSubmit={props.onSubmit}

@@ -623,7 +623,7 @@ function AddServerSession(
                   licenseTrialEnd={state.licenseOffer?.trialEnd}
                   offerLicense={offerLicense()}
                   thisComputer={props.thisComputer === true}
-                  localServerMissing={!props.servers.some(onThisComputer)}
+                  offerCreateLocal={entryPoint === "server_rail" || !props.servers.some(onThisComputer)}
                   serverLimit={serverLimit()}
                   busy={state.ordering}
                   error={state.orderError}
