@@ -111,7 +111,8 @@ export class HostListCopy {
       kept &&
       sameAccount(kept, user) &&
       now - kept.readAt < HOST_LIST_COPY_MAX_AGE_MS &&
-      covers(kept.bookmark, client.main)
+      covers(kept.bookmark, client.main) &&
+      covers(kept.hostBookmark, client.host)
     )
       return Promise.resolve({ kind: "list", text: kept.text, hostBookmark: kept.hostBookmark });
     const reading = this.#reading;
@@ -146,7 +147,7 @@ export class HostListCopy {
           email: user.email,
           text,
           bookmark: newerAccountBookmark(client.main, listed.bookmark),
-          hostBookmark: listed.hostBookmark,
+          hostBookmark: newerAccountBookmark(client.host, listed.hostBookmark),
           readAt,
         };
       return { kind: "list", text, hostBookmark: listed.hostBookmark };

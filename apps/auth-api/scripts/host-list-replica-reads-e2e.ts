@@ -478,6 +478,45 @@ async function accountLiveReads() {
   );
 }
 
+function listCopy(target: World, reads: HostListReads): HostListCopy {
+  return new HostListCopy({
+    read: (_user, client) =>
+      objectList(target, reads, client).then(({ value, ...bookmarks }) => ({ body: value, ...bookmarks })),
+  });
+}
+
+async function keptListFollowsHostBookmark() {
+  const target = await world();
+  await target.register("host-a", "Alpha");
+  target.sync();
+  const object = listCopy(target, new HostListReads(objectStorage(), () => NOW));
+  const list = async (client: HostListClientBookmarks) => {
+    target.reset();
+    const reply = await object.list(OWNER, client, NOW);
+    if (reply.kind !== "list") throw new Error("The host list did not run.");
+    return { text: reply.text, hostBookmark: reply.hostBookmark ?? null, reads: [...target.host.reads] };
+  };
+  await target.register("host-b", "Bravo");
+  const written = bookmarkAt(target.host.state.primaryAt);
+  const other = await list(NO_BOOKMARKS);
+  const writer = await list({ main: null, host: written });
+  const again = await list({ main: null, host: written });
+  check(
+    "a kept list from a lagging replica is not given to the client that wrote the newer server row",
+    !other.text.includes("Bravo") &&
+      other.reads.length > 0 &&
+      other.reads.every((read) => read === "replica") &&
+      writer.text.includes("Bravo") &&
+      writer.hostBookmark === written,
+    { other, writer },
+  );
+  check(
+    "a kept list that has the client's host bookmark is given again without a HOST_DB read",
+    again.text === writer.text && again.reads.length === 0,
+    again,
+  );
+}
+
 async function clientLearnsHostBookmark() {
   const target = await world();
   await target.register("host-a", "Alpha");
@@ -485,11 +524,7 @@ async function clientLearnsHostBookmark() {
   const storage = objectStorage();
   const url = "https://account.test/v2/remote/hosts/";
   const send = async () => {
-    const reads = new HostListReads(storage, () => NOW);
-    const object = new HostListCopy({
-      read: (_user, client) =>
-        objectList(target, reads, client).then(({ value, ...bookmarks }) => ({ body: value, ...bookmarks })),
-    });
+    const object = listCopy(target, new HostListReads(storage, () => NOW));
     const request = new Request(url, {
       headers: { Authorization: "Bearer session", ...accountBookmarkHeaders(url) },
     });
@@ -532,6 +567,7 @@ const scenarios: [string, () => Promise<void>][] = [
   ["worker empty replica", workerEmptyReplicaRechecksPrimary],
   ["AccountLive", accountLiveReads],
   ["AccountLive after a start", accountLiveColdReads],
+  ["kept list", keptListFollowsHostBookmark],
   ["client host bookmark", clientLearnsHostBookmark],
 ];
 

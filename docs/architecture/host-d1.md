@@ -572,6 +572,10 @@ The object keeps the time of a change in SQLite (`host_list_change`, 1 row), so 
 change and the next list does not lose it. It writes the time at most once each minute, and uses it for
 6 minutes, so each change has at least 5 minutes. Most lists come to a new or evicted object. Before
 this rule, each of them read the primary.
+
+The object gives its kept list only to a client whose two bookmarks are not newer than the bookmarks of
+that list. Thus a client that wrote a host row does not get a list from a replica that lags.
+
 `apps/auth-api/scripts/host-list-replica-reads-e2e.ts` checks the rules.
 
 ### Host state copy
