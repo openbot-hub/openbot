@@ -372,7 +372,7 @@
     "test:claude-background-compaction": "bun scripts/claude-background-compaction-e2e.ts",
     "test:kimi-code-carry-over": "bun scripts/kimi-code-carry-over-e2e.ts",
     "test:mcp-catalog": "bun scripts/mcp-catalog-smoke.ts",
-    "test:plugin-catalog": "bun scripts/plugin-catalog-e2e.ts",
+    "test:plugin-catalog": "bun --preload ./scripts/team-api-routes-e2e-electron.mjs scripts/plugin-catalog-e2e.ts",
     "test:mobile-chart-view": "bun scripts/mobile-chart-view-e2e.ts",
     "test:mobile-email-reader": "bun scripts/mobile-email-reader-e2e.ts",
     "test:mcp-oauth": "bun scripts/mcp-oauth-e2e.ts",

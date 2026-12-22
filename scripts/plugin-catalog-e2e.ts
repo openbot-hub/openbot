@@ -20,6 +20,7 @@ import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { createPluginCatalogResponder, pluginCatalogResponse } from "../apps/auth-api/src/lib/plugin-catalog-response";
 import { catalogPluginSlug, loadCatalogPluginServers } from "../src/main/analytics-plugin-catalog";
+import { prepareToolRuntimeForTest } from "../src/main/ipc/mcp-server-handlers";
 import { PluginCatalogService } from "../src/main/plugin-catalog-service";
 import { buildPluginCatalog, defaultPluginCatalogPaths } from "./build-plugin-catalog";
 
@@ -323,6 +324,28 @@ async function main(): Promise<void> {
       } finally {
         account.stop(true);
       }
+    });
+
+    await check("a host prepares the tool runtime for an unknown app that a client tests before the save", async () => {
+      const host = new PluginCatalogService({ bundled: bundledServers, resolveApiUrl: (path) => `${base}${path}` });
+      let prepared = 0;
+      await Effect.runPromise(
+        prepareToolRuntimeForTest(stdioConfig(), {
+          startToolRuntimes: () => undefined,
+          ensureToolRuntimesReady: () =>
+            Effect.sync(() => {
+              prepared += 1;
+            }),
+          toolRuntimes: () => ({
+            binDirectories: [],
+            commandAliases: {},
+            catalogCommand: (config) =>
+              catalogPluginSlug(config, host.servers(), tmpdir()) === STDIO_SLUG ? "pending" : null,
+          }),
+          loadCatalogApp: (config) => host.loadForServer(config, tmpdir()),
+        }),
+      );
+      assert.equal(prepared, 1);
     });
 
     await check(
