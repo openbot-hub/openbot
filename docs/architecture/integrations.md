@@ -63,6 +63,14 @@ registration and revocation endpoints) must also resolve only to public addresse
 fails with `error.backend.mcpOAuthPrivateEndpoint` before it connects. A failed lookup also stops
 the request. A LAN or localhost MCP URL has no such check. The check does not pin the address, so
 DNS can change between the check and the connection; this residual risk is accepted.
+
+Node tries the addresses of a host one after the other and drops each address, except the last, that
+does not connect in 250 ms. On a slow network, such as a phone hotspot, this dropped the working
+addresses, and the connection failed when the last address had no route. `allowSlowConnectionAttempts`
+(`src/main/connection-attempt-timeout.ts`) sets 1 second at the start of the main process, and keeps a
+larger value. The limit applies to each `fetch` of Node in the main process, not to `net.fetch`. A
+longer limit makes each new connection wait longer when IPv6 comes first and does not answer.
+
 Run `bun run test:mcp-oauth` to check the sign-in paths against a local authorization server.
 
 ### More than one account of one MCP server
@@ -471,6 +479,19 @@ webhooks. A host with no OpenBot account gets the "sign in to your OpenBot accou
 Google page; it can still save its own sign-in app. To add a
 Google server, add its URL and scopes to `GOOGLE_MCP_SCOPES` and its scopes to the OAuth consent
 screen of the OpenBot Google Cloud project. `bun run test:mcp-google-broker` checks the sign-in.
+
+Google verified the OpenBot app only for the scopes in `GOOGLE_MCP_SCOPES`, and it blocks a sign-in
+page of that app that asks for another scope. So when a Google server refuses a tool call with
+`403 insufficient_scope` and the account uses the OpenBot app, OpenBot keeps only the named scopes
+that are in that list. When none is, for example `gmail.settings.basic` for Gmail's `create_filter`,
+or when the refusal also names a scope outside the list and the sign-in already holds each named
+scope of the list, a new sign-in cannot help. Then OpenBot keeps the sign-in, does not ask for a new
+one, and gives the agent the
+`error.backend.mcpOAuthScopeUnavailable` text: the user can do the action in the app itself, or save
+their own sign-in app. A needed scope that an older version stored goes through the same rule when
+the record is read, so a scope outside the list, and an app scope that the sign-in already holds,
+do not ask for a sign-in. An account with its own sign-in app keeps the usual new sign-in.
+`bun scripts/mcp-google-scope-refusal-e2e.ts` checks both refusal paths.
 
 All accounts that use the OpenBot app share the daily quota of that project, and Google bills each
 call of the Scaled Tier. So [`google-mcp-usage.ts`](../../src/backend/google-mcp-usage.ts) gives each

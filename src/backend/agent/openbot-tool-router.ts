@@ -136,7 +136,9 @@ import {
   type GmailAccountToken,
   type GmailApi,
   GmailDraftFailed,
+  gmailRedirectNote,
   gmailSendCardSpec,
+  gmailSentOutput,
   sendGmailDraft,
 } from "../gmail-drafts";
 import type { MailboxStore, TeammateRequestSender } from "../mailbox-store";
@@ -177,6 +179,7 @@ import {
   sendOutlookDraft,
 } from "../outlook-drafts";
 import { PASSWORD_MANAGER_BRANDS } from "../password-vault";
+import { workspaceOnlyUnavailable } from "../process-confinement";
 import {
   type AppServerRequest,
   type DynamicToolCallParams,
@@ -252,7 +255,7 @@ import {
   runDashboardPageTool,
 } from "./dashboard-page-tools";
 import { type AgentDashboard, dashboardToolSchema, runDashboardTool } from "./dashboard-tools";
-import { handleDataTool } from "./data-tools";
+import { dataToolErrorMessage, handleDataTool, isDataTool } from "./data-tools";
 import { handleDeleteAgentTool } from "./delete-agent-tool";
 import {
   backdropMessageId,
@@ -357,6 +360,7 @@ import {
   searchPhonePlaces,
   searchServerPlaces,
   searchSettingLinks,
+  serverPlaceNames,
   settingLinkSummary,
 } from "./setting-links";
 import { type AgentSidebar, handleSidebarTool, SIDEBAR_TOOL_NAMES } from "./sidebar-tools";
@@ -485,7 +489,10 @@ export type FeedbackWithdrawResult =
   | { readonly status: "moved" }
   | { readonly status: "limited"; readonly retryAfterSeconds: number | null };
 
+export type OwnTurnReason = "reply-expects-answer" | "group-answer" | "person-turn" | "new-chat" | "own-turn";
+
 export type AgentMessageSteer =
+  | OwnTurnReason
   | "steered"
   | "recipient-queues"
   | "provider-unsupported"
@@ -579,6 +586,15 @@ function agentReactionEmoji(value: unknown): string | undefined {
 
 function isIssueNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
+}
+
+function mcpSignInCard(config: McpServerConfig) {
+  return {
+    itemType: mcpSignInItemType({ mcpServerId: config.id }),
+    text: sourceText("status.agent.mcpSignInRequested", { name: config.name }),
+    eventType: "mcp.sign_in_requested",
+    detail: { mcpServerId: config.id },
+  };
 }
 
 function listedDescription(description: string): string {
@@ -825,6 +841,7 @@ export class OpenBotToolRouter {
   readonly #feedbackChecks = new Map<number, number>();
   readonly #feedbackSearched = new Set<string>();
   readonly #routineRunTurns = new Map<string, RoutineRunTurn>();
+  readonly #taskSignInCards = new Set<string>();
   readonly #serverClaims: AgentServerClaims | null;
   readonly #browserProfiles: () => AgentBrowserProfiles | null;
   readonly #agentFolders: () => AgentFolderGrants | null;
@@ -989,11 +1006,20 @@ export class OpenBotToolRouter {
             const delegated =
               call && this.#mcpServers && !fromSubagent
                 ? yield* delegateMcpTask(this.#store, this.#mailbox, this.#mcpServers, caller, mcpSender, call).pipe(
-                    Effect.orElseSucceed(() => null),
+                    Effect.orElseSucceed(() => openBotToolFailure(sourceText("error.agent.toolRequestInvalid"))),
                   )
                 : null;
             if (!request.signal?.aborted && client.running)
-              client.respond(request.id, delegated ?? openBotToolFailure(sourceText("error.agent.toolRequestInvalid")));
+              client.respond(
+                request.id,
+                delegated ??
+                  openBotToolFailure(
+                    call
+                      ? sourceText("error.agent.mcpTaskToolsOff")
+                      : (deferredCallArgumentsError(params, client.provider) ??
+                          sourceText("error.agent.toolRequestInvalid")),
+                  ),
+              );
             return;
           }
           if (params.namespace === "openbot") {
@@ -1389,6 +1415,7 @@ export class OpenBotToolRouter {
               PROFILE_TOOL_NAMES.has(tool) ||
               CHANNEL_AGENT_TOOL_NAMES.has(tool) ||
               SIDEBAR_TOOL_NAMES.has(tool) ||
+              isDataTool(tool) ||
               tool.startsWith("channel_") ||
               tool === "list_channels" ||
               tool === "attach_files_to_response" ||
@@ -1402,6 +1429,8 @@ export class OpenBotToolRouter {
               tool === "messaging_post" ||
               tool === "web_search" ||
               tool === "list_sites" ||
+              tool === "show_setting" ||
+              tool === "suggest_marketplace_app" ||
               tool === "create_server_install_command";
             const correctable = (cause: unknown) =>
               correctableTool ||
@@ -1522,7 +1551,11 @@ export class OpenBotToolRouter {
   });
 
   #describeFailure(tool: string, error: unknown) {
-    const explain = CHANNEL_AGENT_TOOL_NAMES.has(tool) ? channelAgentToolErrorMessage : profileAgentToolErrorMessage;
+    const explain = CHANNEL_AGENT_TOOL_NAMES.has(tool)
+      ? channelAgentToolErrorMessage
+      : isDataTool(tool)
+        ? dataToolErrorMessage
+        : profileAgentToolErrorMessage;
     const message = this.#hooks.redactMcp(explain(tool, error));
     if (error instanceof z.ZodError) return openBotToolFailure(message);
     logger.warn("An OpenBot tool failed.", { tool, error: message });
@@ -1622,8 +1655,18 @@ export class OpenBotToolRouter {
       const { name } = parsed.data;
       return yield* apiKeys.remove(agentId, name).pipe(
         Effect.map((removed) => {
-          if (removed) return openBotToolResult({ status: "removed", name });
-          if (this.#vaultItems?.apiKeys(agentId).some((key) => key.name === name))
+          const inVault = this.#vaultItems?.apiKeys(agentId).some((key) => key.name === name) === true;
+          if (removed)
+            return openBotToolResult({
+              status: "removed",
+              name,
+              ...(inVault
+                ? {
+                    next: `Your own ${name} is deleted, but the Vault has another ${name}, which other agents can use. You use that key now, and list_api_keys shows it. Tell the user that only they can delete it, in Server settings > Vault.`,
+                  }
+                : {}),
+            });
+          if (inVault)
             return openBotToolFailure(
               `${name} is in the Vault, and other agents can use it. Only the user can delete it, in Server settings > Vault.`,
             );
@@ -1738,14 +1781,16 @@ export class OpenBotToolRouter {
     const spec = gmailSendCardSpec(draft);
     if (!spec) return openBotToolFailure("OpenBot could not show this draft.");
     const api = this.#gmailApi;
+    const note = gmailRedirectNote(draft);
     this.#attention.surfaceUiBlock(client, request, {
       blockId: randomUUID(),
       spec,
+      ...(note ? { note } : {}),
       confirmed: {
         actionId: GMAIL_SEND_ACTION_ID,
         run: () =>
           sendGmailDraft(draft, readAccounts ? readAccounts() : Effect.succeed([]), api).pipe(
-            Effect.map((sent) => ({ status: "sent", messageId: sent.messageId, threadId: sent.threadId })),
+            Effect.map((sent) => gmailSentOutput(draft, sent)),
             Effect.mapError((failure) => ({ cause: new Error(failure.message) })),
           ),
       },
@@ -2178,14 +2223,12 @@ export class OpenBotToolRouter {
       grantRoot: null,
       permissions: null,
     };
-    const answer = phoneReport
-      ? yield* this.#attention.awaitPhoneFeedbackApproval(client, request, approval)
-      : {
-          decision: yield* this.#attention.awaitToolApproval(client, request, approval, {
-            ownerOnly: true,
-            callAgain: true,
-          }),
-        };
+    const answer = yield* this.#attention.awaitFeedbackApproval(client, request, approval, phoneReport);
+    if (answer.decision === "message")
+      return openBotToolResult({
+        status: "not_sent",
+        next: "The user wrote a new message in this chat instead of answering the card, so the card closed and nothing was sent. Follow that message. When it asks for changes to the report, call send_feedback again with the changed text: a new card asks the user. If the message is not in your input, end your turn: it starts next.",
+      });
     if (answer.decision === "cancel")
       return openBotToolResult({
         status: "cancelled",
@@ -2198,7 +2241,7 @@ export class OpenBotToolRouter {
         status: "declined",
         next: phoneReport
           ? "The user selected Not now. Do not send it another way, and do not offer it again unasked. When the user later asks to send it, call send_feedback again. When the phone app cannot connect to this server, tell the user in one sentence that they can report it in the phone app, in Settings > Support > Report a problem on GitHub. Continue to help the user."
-          : "The user selected Not now. Confirm in one sentence that the report was not sent. Do not speculate about their choice or offer another attempt. Never send it another way. Continue to help the user.",
+          : "The user selected Not now. Confirm in one sentence that the report was not sent. Do not speculate about their choice or offer another attempt. When the user later asks to send it, call send_feedback again. Never send it another way. Continue to help the user.",
       });
     const phone = "phone" in answer && answer.phone ? redactedPhone(answer.phone) : undefined;
     const report = feedback.kind === "bug" && phone ? withFeedbackPhone(feedback, phone) : feedback;
@@ -2586,11 +2629,15 @@ export class OpenBotToolRouter {
     });
   }
 
+  #permissionLevels(agent: AgentSummary, current: AgentPermissionLevel): readonly AgentPermissionLevel[] {
+    return agentPermissionLevels(agent.provider, current, !workspaceOnlyUnavailable(agent.provider));
+  }
+
   #settingForCaller(summary: SettingLinkSummary, callerId: string): SettingLinkSummary {
     if (summary.id !== "agent.access") return summary;
     const caller = this.#hooks.listAgents().find((candidate) => candidate.id === callerId);
     if (!caller) return summary;
-    return agentAccessSummary(summary, agentPermissionLevels(caller.provider, this.#permissionLevel(caller)));
+    return agentAccessSummary(summary, this.#permissionLevels(caller, this.#permissionLevel(caller)));
   }
 
   #requireAgent(agentId: string, senderAgentId: string = agentId): AgentSummary {
@@ -2661,7 +2708,7 @@ export class OpenBotToolRouter {
       ...agentAccountSetup(agent),
       access,
       permissions,
-      permissionLevels: agentPermissionLevels(agent.provider, permissions),
+      permissionLevels: this.#permissionLevels(agent, permissions),
       computerUse,
       ...(computerUse ? { computerUseReady } : {}),
       ...(computerUseMissing.length > 0 ? { computerUseMissingPermissions: computerUseMissing } : {}),
@@ -3171,7 +3218,7 @@ export class OpenBotToolRouter {
         : this.#hooks.requestNoUpdate(senderAgentId, executionThreadId, params.turnId, channelRun?.part === "owner");
       if (outcome === null)
         return openBotToolFailure(
-          "Use this tool only in a routine run, for a teammate's message (an update that wants no answer, a request after your reply to it, or a result that comes after you answered in this chat), or when your background work wakes you again after your report. Give your answer as usual.",
+          "Use this tool only in a routine run, for a teammate's message (an update that wants no answer, a request after your reply to it, a result that comes after you answered in this chat, or a channel result that has nothing new for the user), or when your background work wakes you again after your report. Give your answer as usual.",
         );
       if (outcome === "unanswered")
         return openBotToolFailure(
@@ -3270,7 +3317,7 @@ export class OpenBotToolRouter {
         return openBotToolFailure("A team member's message cannot use the CRM. Ask the member to use the CRM page.");
       if (this.#crmAgentVisibleToMembers(senderAgentId))
         return openBotToolFailure(
-          "Team members can see this agent, so it cannot use the CRM. Ask an owner or admin to set this agent to No access for Everyone and for each role, in the server's Roles settings.",
+          "Team members can see this agent, so it cannot use the CRM. Ask an owner or admin to open Server settings > Permissions. Under Everyone, set this agent to No access. Then remove this agent from each role that grants access to it. Give these steps using the labels in the user's app language.",
         );
       if (
         this.#messaging.store.linkForThread(executionThreadId) ||
@@ -3544,7 +3591,7 @@ export class OpenBotToolRouter {
         return openBotToolResult({
           status: "ask_requester",
           app: args.app,
-          next: `In this turn you answer a teammate, not the user, so the user does not read your chat and no card shows. Do not say that a card is in the chat. When you can do the task now another way, do it. Otherwise end your answer: tell the teammate that the user must connect the app, and that the teammate calls openbot.suggest_marketplace_app with app ${args.app} in its own chat, where the user sees the card.`,
+          next: `In this turn you answer a teammate, not the user, so no card shows. Do not say that a card is in the chat. When you can do the task now another way, do it. Otherwise end your answer: tell the teammate that the user must connect the app, and that the teammate calls openbot.suggest_marketplace_app with app ${args.app} in its own chat, where the user sees the card.`,
         });
       suggestCard();
       return openBotToolResult({
@@ -3564,6 +3611,7 @@ export class OpenBotToolRouter {
       if (!isSettingLinkId(setting)) {
         const matches = searchSettingLinks(setting).map((match) => this.#settingForCaller(match, senderAgentId));
         const serverPlaces = searchServerPlaces(setting);
+        const appNames = serverPlaceNames(serverPlaces);
         const chatPlaces = searchChatPlaces(setting);
         const phonePlaces = searchPhonePlaces(setting);
         const found = matches.length > 0 || serverPlaces.length > 0 || chatPlaces.length > 0 || phonePlaces.length > 0;
@@ -3573,6 +3621,7 @@ export class OpenBotToolRouter {
           status: found ? "matches" : "not_found",
           matches,
           ...(serverPlaces.length > 0 ? { serverPlaces } : {}),
+          ...(appNames ? { appNames } : {}),
           ...(chatPlaces.length > 0 ? { chatPlaces } : {}),
           ...(phonePlaces.length > 0 ? { phonePlaces } : {}),
           next: found
@@ -3582,6 +3631,9 @@ export class OpenBotToolRouter {
                   : "",
                 serverPlaces.length > 0
                   ? "A server place has no id and no card: when it fits, give the user its steps in words, and say who can do it."
+                  : "",
+                appNames
+                  ? "The app shows these names in its interface language, which can differ from the chat language. appNames has them by language: computer is for the desktop app and openbot.run/app, and phone has only the names that differ in the phone app. Every time you write one of them, write the name in the user's language first, then the English name in parentheses, such as Sejf (Vault). A language that is not there shows the English name."
                   : "",
                 chatPlaces.length > 0
                   ? "A chat place is a feature of the chat itself, with no id and no card: when it fits, tell the user in words where it is and what it does."
@@ -4108,7 +4160,7 @@ export class OpenBotToolRouter {
             toToolOperationFailed,
           ),
       keysFromPerson: (values) => this.#keysFromPerson(agentId, params.turnId, threadId, values),
-      requestSignIn: (config) => toolStep(() => this.#postMcpSignInCard(agentId, threadId, params.turnId, config)),
+      ...this.#mcpSignInRequest(agentId, threadId, params.turnId),
       added: (config) => this.#recordMcpServerAdder(agentId, params.turnId, config),
       removed: (mcpServerId) => this.#keepMcpServerOwners(this.#mcpServerOwners?.removed(mcpServerId)),
     });
@@ -4153,7 +4205,7 @@ export class OpenBotToolRouter {
     return yield* searchSignIns(
       servers,
       configs.filter(({ name }) => names.has(name)),
-      (config) => toolStep(() => this.#postMcpSignInCard(agentId, threadId, params.turnId, config)),
+      this.#mcpSignInRequest(agentId, threadId, params.turnId),
     ).pipe(
       Effect.catch((failure) => {
         logger.warn("A tool search could not test an MCP server.", {
@@ -4184,16 +4236,38 @@ export class OpenBotToolRouter {
     );
   }
 
+  #mcpSignInRequest(agentId: string, threadId: string, turnId: string) {
+    const mainThreadId = this.#runsAgentTask(agentId, threadId, turnId)
+      ? (this.#store.get(agentId)?.threadId ?? undefined)
+      : undefined;
+    return {
+      inAgentTask: mainThreadId !== undefined,
+      requestSignIn: (config: McpServerConfig) =>
+        toolStep(() =>
+          mainThreadId === undefined
+            ? this.#postMcpSignInCard(agentId, threadId, turnId, config)
+            : this.#postTaskMcpSignInCard(agentId, mainThreadId, threadId, config),
+        ),
+    };
+  }
+
+  #postTaskMcpSignInCard(agentId: string, mainThreadId: string, taskThreadId: string, config: McpServerConfig): void {
+    const card = mcpSignInCard(config);
+    const posted = `${taskThreadId}\n${config.id}`;
+    const messages = this.#conversation.ensureSnapshot(agentId, mainThreadId).messages;
+    const lastCard = messages.findLastIndex((message) => message.itemType === card.itemType);
+    const unanswered = lastCard >= 0 && !messages.slice(lastCard + 1).some((message) => message.author === "user");
+    if (unanswered && this.#taskSignInCards.has(posted)) return;
+    this.#taskSignInCards.add(posted);
+    this.#postSystemCard(agentId, mainThreadId, undefined, card);
+    this.#hooks.mcpSignInRequested(agentId, mainThreadId, config.name);
+  }
+
   #postMcpSignInCard(agentId: string, threadId: string, turnId: string, config: McpServerConfig): void {
-    const itemType = mcpSignInItemType({ mcpServerId: config.id });
+    const card = mcpSignInCard(config);
     const messages = this.#conversation.ensureSnapshot(agentId, threadId).messages;
-    if (messages.some((message) => message.turnId === turnId && message.itemType === itemType)) return;
-    this.#postSystemCard(agentId, threadId, turnId, {
-      itemType,
-      text: sourceText("status.agent.mcpSignInRequested", { name: config.name }),
-      eventType: "mcp.sign_in_requested",
-      detail: { mcpServerId: config.id },
-    });
+    if (messages.some((message) => message.turnId === turnId && message.itemType === card.itemType)) return;
+    this.#postSystemCard(agentId, threadId, turnId, card);
     this.#hooks.mcpSignInRequested(agentId, threadId, config.name);
   }
 
@@ -4342,12 +4416,13 @@ export class OpenBotToolRouter {
     return [...ids];
   }
 
-  #computerRequesters(agentId: string, turnId: string): string[] {
+  #computerRequesters(agentId: string, turnId: string): string[] | null {
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
-    if (!deliveries.length || deliveries.some(({ delivery }) => delivery.sender.kind !== "user")) return [];
+    if (deliveries.some(({ delivery }) => delivery.sender.kind !== "user")) return null;
     const members = new Set(deliveries.map(({ delivery }) => this.#mailbox.senderMember(delivery.messageId)?.id));
-    const [memberId, ...others] = [...members];
-    return memberId === undefined || others.length ? [] : [memberId];
+    if (members.size > 1) return null;
+    const [memberId] = [...members];
+    return memberId === undefined ? [] : [memberId];
   }
 
   #chromeRequesters(agentId: string, turnId: string): string[] {
@@ -4655,20 +4730,32 @@ export class OpenBotToolRouter {
       const caller = this.#requireAgent(senderAgentId);
       const listed = this.#hooks.listModels();
       const statuses = this.#hooks.providerStatuses();
-      const named = requestedToolModel(args, listed, statuses);
-      if (named) requireRunnableProvider(named, statuses);
-      const inherited =
-        named === null
-          ? (listed.find((model) => model.provider === caller.provider && model.id === caller.model) ?? null)
+      const sameAsCaller =
+        (args.provider === undefined || args.provider === caller.provider) && args.model === caller.model;
+      const callerModel =
+        sameAsCaller || (args.provider === undefined && args.model === undefined)
+          ? (this.#hooks
+              .agentModels({ provider: caller.provider, providerAccountId: caller.providerAccountId })
+              .find((model) => model.provider === caller.provider && model.id === caller.model) ?? null)
           : null;
+      const named =
+        sameAsCaller && callerModel
+          ? callerModel
+          : requestedToolModel(args, listed, statuses, (provider) => this.#hooks.hiddenModels?.(provider));
+      if (named) requireRunnableProvider(named, statuses);
+      const inherited = named === null ? callerModel : null;
+      const callerAccount = callerModel !== null && (named ?? inherited) === callerModel;
       if (
         named === null &&
         inherited === null &&
-        (caller.provider === "acp" || !listed.some((model) => model.provider === caller.provider))
+        (caller.provider === "acp" ||
+          caller.provider !== this.#hooks.preferredProvider() ||
+          !listed.some((model) => model.provider === caller.provider))
       ) {
         throw new AgentSettingsRefused(sourceText("error.agent.creatorModelNotListed", { model: caller.model }));
       }
-      if (inherited && args.reasoningEffort !== undefined) requireReasoningEffort(inherited, args.reasoningEffort);
+      if (callerModel && callerAccount && args.reasoningEffort !== undefined)
+        requireReasoningEffort(callerModel, args.reasoningEffort);
       const folderPlan =
         args.folders === undefined
           ? null
@@ -4708,7 +4795,7 @@ export class OpenBotToolRouter {
                   provider: requested.provider,
                   model: requested.id,
                   ...(reasoningEffort ? { reasoningEffort } : {}),
-                  ...(inherited && caller.providerAccountId ? { providerAccountId: caller.providerAccountId } : {}),
+                  ...(callerAccount && caller.providerAccountId ? { providerAccountId: caller.providerAccountId } : {}),
                 }
               : {}),
           },
@@ -4725,7 +4812,7 @@ export class OpenBotToolRouter {
                   throw new Error(
                     sourceText("error.agent.modelNotListed", {
                       model: agent.model,
-                      models: modelList(models, agent.provider),
+                      models: modelList(models, agent.provider, (provider) => this.#hooks.hiddenModels?.(provider)),
                     }),
                   );
                 }
@@ -4831,6 +4918,7 @@ export class OpenBotToolRouter {
         runtimeRequest,
         requestModels(target, { provider, model, providerAccountId }, this.#hooks),
         statuses,
+        (ownProvider) => this.#hooks.hiddenModels?.(ownProvider),
       );
       requireRunnableChange(target, runtime, statuses);
       const ownProvider = runtime.provider ?? target.provider;
@@ -4849,7 +4937,10 @@ export class OpenBotToolRouter {
         model: target.model,
         providerAccountId: target.providerAccountId,
       };
-      const own = target.usageLimitReturn && sameAgentModelChoice(after, current) ? target.usageLimitReturn : after;
+      const own =
+        target.usageLimitReturn && runtime.model === undefined && sameAgentModelChoice(after, current)
+          ? target.usageLimitReturn
+          : after;
       const backups =
         backupModels === undefined
           ? undefined
@@ -5207,10 +5298,27 @@ const STATIC_PAGE_NOTE =
 const RECIPIENT_QUEUES_NOTE =
   "The recipient's While working setting is Queue, so the message waits for its next turn. The user can set it to Steer.";
 
+const WAITING_MESSAGE_NOTE =
+  "Your message starts by itself, so do not send it again. If it is urgent, the user can click Steer on it in the recipient's chat.";
+
+const OWN_TURN_NOTES = {
+  "reply-expects-answer": `Your reply expects an answer, so it waits for a turn of its own after the recipient's current turn. The answer of that turn comes back to you. ${WAITING_MESSAGE_NOTE} Next time, send information that needs no answer with expectsReply false: it can join a running turn.`,
+  "group-answer": `Your answer belongs to a request to several agents, so it does not join the recipient's current turn. ${WAITING_MESSAGE_NOTE}`,
+  "person-turn": `The recipient works on a message from a person. Your message waits for a turn of its own after the current turn. ${WAITING_MESSAGE_NOTE}`,
+  "new-chat":
+    "You asked for a new chat for the recipient, so your message waits until its current turn ends. It starts by itself, so do not send it again.",
+  "own-turn": `Your message waits for a turn of its own after the recipient's current turn. ${WAITING_MESSAGE_NOTE}`,
+} as const satisfies Record<OwnTurnReason, string>;
+
+const isOwnTurnReason = (steer: AgentMessageSteer): steer is OwnTurnReason =>
+  steer !== null && Object.hasOwn(OWN_TURN_NOTES, steer);
+
 function sentDelivery(delivery: QueuedMessageReceipt["deliveries"][number], steer: AgentMessageSteer): SentDelivery {
   if (steer === "steered") return { ...delivery, status: "running", position: null, outcome: "steered" };
   if (delivery.status !== "queued") return delivery;
   if (steer === "recipient-queues")
     return { ...delivery, outcome: "queued", queuedBecause: steer, note: RECIPIENT_QUEUES_NOTE };
+  if (isOwnTurnReason(steer))
+    return { ...delivery, outcome: "queued", queuedBecause: steer, note: OWN_TURN_NOTES[steer] };
   return { ...delivery, outcome: "queued", ...(steer ? { queuedBecause: steer } : {}) };
 }

@@ -5,11 +5,19 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "Corriger les vérifications de {pull}",
   "status.agent.followUpsFailedReason": "Une vérification GitHub a échoué sur le dernier commit.",
   "status.agent.mcpToolApproval": "Utiliser l’app {app} : {tool}",
+  "status.agent.mcpConsentAllowOnce": "Autoriser une fois",
+  "status.agent.mcpConsentAllowOnceDetail": "Autoriser cette demande de {name}.",
+  "status.agent.mcpConsentAllowAlways": "Toujours autoriser",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Mémoriser cet accès pour les prochaines demandes de {name}.",
+  "status.agent.mcpConsentDecline": "Ne pas autoriser",
+  "status.agent.mcpConsentDeclineDetail": "L’accès reste bloqué.",
   "status.agent.claudeWriteOutside":
     "Écrire {path}, hors de l’espace de travail de l’agent, du dossier partagé et des dossiers temporaires.",
   "status.agent.contextCleared": "Contexte effacé. Une nouvelle discussion commence ici.",
   "status.agent.instructionsChanged": "A mis à jour ses instructions",
   "status.agent.modelSwitchedForLimit": "Limite d’utilisation atteinte. Passage à {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Limite d’utilisation atteinte après le début du travail. Le travail a continué sur {model}, le premier modèle disponible dans l’ordre des modèles de secours.",
   "status.agent.modelReturnedAfterLimit": "Limite d’utilisation terminée. Retour à {model}.",
   "status.agent.modelTriedAfterLimit":
     "Retour à {model} pour un nouvel essai. Le fournisseur n’indique pas si la limite d’utilisation est terminée.",
@@ -192,10 +200,13 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(sans objet)",
   "status.agent.gmailSend.bodyCut": "L'e-mail est plus long. Ouvre le brouillon dans Gmail pour tout lire.",
   "status.agent.outlookSend.bodyCut": "L'e-mail est plus long. Ouvre le brouillon dans Outlook pour tout lire.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail a remplacé les liens ci-dessous par des liens de redirection Google. Le destinataire reçoit les liens de redirection. Pour envoyer les liens d'origine, n'envoyez pas cet e-mail et corrigez le brouillon dans Gmail.",
   "status.agent.gmailSend.textVersion":
     "Les applications de messagerie qui n'affichent que du texte brut affichent cette version :",
   "status.agent.gmailSend.send": "Envoyer l'e-mail",
   "status.agent.gmailSend.cancel": "Ne pas envoyer",
   "status.agent.gmailSend.sendAlways": "Envoyer, ne plus demander",
   "status.agent.gmailSend.automaticTitle": "Envoi de cet e-mail",
+  "status.agent.questionLateSkipped": "J’ai ignoré cette question.",
 } as const satisfies PartialTranslation<typeof source>;
