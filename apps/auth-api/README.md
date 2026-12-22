@@ -705,7 +705,10 @@ nothing.
 `POST /v2/remote/hosts/:hostId/notification` forwards a sealed iPhone notification in the same way.
 It has its own key in `LIVE_ACTIVITY_RATE_LIMITER`, and it sends nothing for a device session that
 has ended (`RemoteControlPlane.sessionOpen`), because the host does not learn about the end. The
-alert has "OpenBot" as its only text and `mutable-content`; the app opens the sealed bytes.
+alert has "OpenBot" as its title and `mutable-content`; the app opens the sealed bytes. When the host
+sends `fallbackBody` (a string of at most `NOTIFICATION_FALLBACK_BODY_LIMIT` characters) and the
+payload stays within 4,096 bytes, the alert also has it as its body, so a notification that the phone
+cannot open does not show an empty card.
 
 `POST /v2/remote/hosts/:hostId/widget-push` takes `{ machineToken, token, environment }` and sends an
 empty Apple Watch widget push: `{"aps":{"content-changed":true}}`, with `apns-push-type: widgets` and
@@ -729,6 +732,11 @@ account keeps at most 5. `DELETE /v2/remote/watch/sessions/:watchSessionId` revo
 `POST /v2/remote/watch/ticket` takes the watch token and a signed `{ hostId, ts, proof }`, checks the
 membership on the host, and gives an ES256 ticket with `aud: "openbot-watch"` from the remote ticket
 key. `WATCH_TICKET_RATE_LIMITER` limits each watch session to 30 tickets a minute.
+
+`EXTENSION_TICKET_RATE_LIMITER` limits `POST /v2/remote/sessions/:sessionId/ticket` to 10 tickets a
+minute for each remote session, only when the `Origin` is a browser extension. Two browsers with the
+same session replace each other on Signal and each one asks for a new ticket at once. The 429 makes
+one of them wait. A limiter failure does not refuse a ticket.
 
 The relay is off until `APNS_PRIVATE_KEY` (the `.p8` key text) and `APNS_KEY_ID` are set. Create
 the key in Apple Developer > Keys with the Apple Push Notifications service, then add both to the

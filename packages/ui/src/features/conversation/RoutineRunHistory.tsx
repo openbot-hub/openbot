@@ -136,7 +136,9 @@ export function RoutineRunHistory(props: RoutineRunHistoryProps) {
                     <div class="agent-routine-run-row">
                       <span class="agent-routine-run-text">
                         <span>{formatRoutineRunTime(skipped().at, text, skipped().missed.until)}</span>
-                        <span class="agent-routine-run-note">{skippedNote(skipped(), text)}</span>
+                        <span class="agent-routine-run-note agent-routine-skip-note">
+                          {skippedNote(skipped(), text)}
+                        </span>
                       </span>
                       <span class="agent-routine-run-icon agent-routine-run-icon-ignored" aria-hidden="true">
                         <Minus />
