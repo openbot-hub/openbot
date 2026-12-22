@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import type { AgentEvent, BrowserTab, ConversationSnapshot } from "@openbot/contracts/ipc";
 import { type UiBlockSpec, uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
 import { Deferred, Effect, Schema } from "effect";
+import { NO_APPROVAL_AUTOMATION } from "../src/backend/agent/approval-automation";
 import { AttentionRegistry, type AttentionRegistryOptions } from "../src/backend/agent/attention-registry";
 import { ownerCardWaitingResult, vaultRequestFormSpec } from "../src/backend/agent/prompts";
 import { DIRECT_BROWSER_TOOL_DEFINITIONS, discoverTools } from "../src/backend/agent/tool-catalog";
@@ -15,6 +16,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { PasswordVault } from "../src/backend/password-vault";
 import { passwordVaultRouter } from "../src/backend/password-vault-router";
 import { type AppServerRequest, PROVIDER_STOPPED_WAITING, type RequestId } from "../src/backend/protocol";
+import { BitwardenConnectorService } from "../src/main/bitwarden-connector-service";
 import { OnePasswordConnectorService } from "../src/main/onepassword-connector-service";
 import { OnePasswordConnectorStore } from "../src/main/onepassword-connector-store";
 import { EncryptedRecordStore } from "../src/main/password-managers/encrypted-record-store";
@@ -1046,6 +1048,60 @@ try {
     return "closed";
   });
 
+  await step("a message of a script closes a released card and leaves an open question", async () => {
+    await callOn(limited, "request_takeover", "turn-limit-script");
+    limited.clearForTurn(THREAD, "turn-limit-script", true);
+    assert.equal(limitedCards().length, 1);
+    const id = nextRequest++;
+    limited.surfaceDynamicPrompt(client, {
+      id,
+      method: "item/tool/call",
+      params: {
+        threadId: THREAD,
+        turnId: "turn-limit-script-question",
+        callId: `call-${id}`,
+        namespace: "openbot",
+        tool: "ask_user",
+        arguments: { questions: [{ id: "q1", header: "Plan", question: "Which plan?" }] },
+      },
+    });
+    assert.equal(answerOf(await client.answered(id)).status, "waiting");
+    limited.cancelReleasedTakeovers(AGENT, THREAD);
+    assert.equal(limitedCards().length, 0, "the script message did not close the card");
+    assert.equal(limited.runtimeAttention().pendingPrompts.length, 1, "the script message closed the question");
+    limited.closeDetachedForUserMessage(AGENT, THREAD);
+    assert.equal(limited.runtimeAttention().pendingPrompts.length, 0, "the message of the user left the question");
+    return "closed";
+  });
+
+  await step("a question of a background subagent holds only its own turn", async () => {
+    const registry = limitedRegistry(() => null);
+    const id = nextRequest++;
+    const before = snapshot.activeTurnId;
+    snapshot.activeTurnId = "turn-subagent";
+    registry.surfaceDynamicPrompt(client, {
+      id,
+      method: "item/tool/call",
+      subagent: true,
+      params: {
+        threadId: THREAD,
+        turnId: "turn-subagent",
+        callId: `call-${id}`,
+        namespace: "openbot",
+        tool: "ask_user",
+        arguments: { questions: [{ id: "q1", header: "Plan", question: "Which plan?" }] },
+      },
+    });
+    assert.equal(registry.localAttention(AGENT).prompts[0]?.detached, undefined, "the open turn has no mark");
+    registry.clearForTurn(THREAD, "turn-subagent", true);
+    snapshot.activeTurnId = null;
+    assert.equal(registry.localAttention(AGENT).prompts[0]?.detached, true, "the ended turn still holds the wait");
+    registry.clearForTurn(THREAD, "turn-subagent", false);
+    assert.equal(registry.localAttention(AGENT).prompts.length, 0);
+    snapshot.activeTurnId = before;
+    return "marked after the turn";
+  });
+
   await step("a chat with no late answer target closes the card at the limit", async () => {
     const routine = limitedRegistry(() => null);
     const answer = answerOf(await callOn(routine, "request_takeover", "turn-limit-6"));
@@ -2042,6 +2098,247 @@ try {
     await answerOwnerCard(plain.id, "accept");
     assert.equal(await plain.decision, "accept");
     return "accept";
+  });
+
+  await step("a Bitwarden login that OpenBot skips on the page gets its reason in list_logins (#22427)", async () => {
+    const site = "https://accounts.example.test";
+    const username = "skipped-user@example.test";
+    let sequence = 0;
+    const item = (
+      name: string,
+      uri: string,
+      match: number | null,
+      extra: { reprompt?: number; deletedDate?: string; folderId?: string } = {},
+    ) => {
+      sequence += 1;
+      return {
+        id: `00000000-0000-0000-0000-${String(sequence).padStart(12, "0")}`,
+        name,
+        type: 1,
+        folderId: "shared",
+        reprompt: 0,
+        login: { username, password: VAULT_SECRET, uris: [{ uri, match }] },
+        ...extra,
+      };
+    };
+    let items: Array<ReturnType<typeof item>> = [];
+    const connector = new BitwardenConnectorService({
+      findCli: () => Effect.succeed({ executable: "/fixture/bw" }),
+      runCli: async (_executable, args) => {
+        if (args[0] === "sync") return "Sync complete.";
+        if (args[1] === "folders") return JSON.stringify([{ id: "shared", name: "Shared with OpenBot" }]);
+        if (args[1] === "items") return JSON.stringify(items);
+        if (args[1] === "item") return JSON.stringify(items.find((entry) => entry.id === args[2]));
+        throw new Error(`Unexpected bw call: ${args.join(" ")}`);
+      },
+    });
+    const vault = passwordVaultRouter([{ prefix: "bitwarden:", name: "Bitwarden", vault: connector }]);
+    const vaultTabs: BrowserTab[] = [];
+    const vaultRegistry = new AttentionRegistry({
+      conversation: {
+        agentForThread: (threadId) => (threadId === THREAD ? AGENT : undefined),
+        publicThreadId: (_agentId, threadId) => threadId,
+        ensureSnapshot: () => snapshot,
+        emitConversation: () => {},
+      },
+      browser: {
+        listTabs: () => vaultTabs,
+        toolCanUseTab: (params, tabId) =>
+          vaultTabs.some((tab) => tab.id === tabId && tab.ownerAgentId === params.ownerAgentId),
+        prepareSecret: () => Effect.die(new Error("No fill in this step.")),
+        beginTakeover: () => Effect.succeed(false),
+        endTakeover: () => {},
+      },
+      hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
+      routines: {
+        markNeedsAttention: () => {},
+        markRunningForTurn: () => {},
+        runsTurn: (turnId) => turnId === "turn-bitwarden-routine",
+      },
+      emit: () => {},
+      emitError: () => {},
+      emitRuntimeSnapshot: () => {},
+      passwordVault: vault,
+    });
+    const list = async (turnId = "turn-bitwarden") => {
+      const tabId = `bitwarden-tab-${vaultTabs.length + 1}`;
+      vaultTabs.push({
+        id: tabId,
+        title: "Sign in",
+        url: `${site}/login`,
+        loading: false,
+        ownerThreadId: THREAD,
+        ownerAgentId: AGENT,
+      });
+      const result = await runCauseEffect(
+        vaultRegistry.listVaultLogins({
+          threadId: THREAD,
+          turnId,
+          callId: `call-${tabId}`,
+          ownerAgentId: AGENT,
+          namespace: "openbot_browser",
+          tool: "list_logins",
+          arguments: { tabId },
+        }),
+      );
+      const content = result.contentItems[0];
+      const text = content?.type === "inputText" ? content.text : "";
+      const answer: {
+        logins: Array<{ title: string }>;
+        skipped?: Array<{ title: string; reason: string }>;
+        next?: string;
+      } = JSON.parse(text);
+      return {
+        text,
+        next: answer.next,
+        logins: answer.logins.map(({ title }) => title),
+        skipped: answer.skipped?.map(({ title }) => title),
+        reasons: answer.skipped?.map(({ reason }) => reason) ?? [],
+      };
+    };
+    try {
+      await runCauseEffect(connector.connect("fixture-session-key"));
+      items = [item("Usable", `${site}/login`, null)];
+      const usable = await list();
+      assert.deepEqual(usable.logins, ["Usable"]);
+      assert.equal(usable.skipped, undefined, "a usable login came with a skipped field");
+      assert.equal(usable.next, undefined);
+
+      items = [
+        item("Re-prompt", `${site}/login`, null, { reprompt: 1 }),
+        item("Starts with", `${site}/login`, 2),
+        item("Exact", `${site}/login`, 3),
+        item("Expression", `${site}/login`, 4),
+        item("Plain http", "http://accounts.example.test/login", null),
+        item("Never", `${site}/login`, 5),
+        item("Other site", "https://other.test/login", 2),
+        item("Regex text", "^https://accounts\\.example\\.test/.*$", 4),
+        item("Re-prompt exact", `${site}/login`, 3, { reprompt: 1 }),
+        item("Host http elsewhere", "http://admin.example.test/login", 1),
+        item("Deleted", `${site}/login`, 2, { deletedDate: "2026-12-01T00:00:00.000Z" }),
+        item("Other folder", `${site}/login`, 2, { folderId: "elsewhere" }),
+      ];
+      const skipped = await list();
+      assert.deepEqual(skipped.logins, []);
+      assert.deepEqual(skipped.skipped, [
+        "Re-prompt",
+        "Starts with",
+        "Exact",
+        "Expression",
+        "Plain http",
+        "Re-prompt exact",
+      ]);
+      assert.match(skipped.reasons[5] ?? "", /re-prompt/u, "re-prompt was not the first reason");
+      assert.match(skipped.reasons[0] ?? "", /re-prompt/u);
+      assert.match(skipped.reasons[1] ?? "", /Match detection/u);
+      assert.match(skipped.reasons[4] ?? "", /http:\/\//u);
+      assert.match(skipped.next ?? "", /submit_secret without loginId/u);
+      assert.doesNotMatch(skipped.next ?? "", /No saved login is for the site/u);
+      for (const value of [VAULT_SECRET, username, "00000000-0000", "accounts.example.test/login"])
+        assert(!skipped.text.includes(value), `the list_logins answer includes ${value}`);
+      const routine = await list("turn-bitwarden-routine");
+      assert.match(routine.next ?? "", /routine run/u);
+      assert.match(routine.next ?? "", /Do not call submit_secret without loginId/u);
+      assert.deepEqual(routine.skipped, skipped.skipped);
+      for (const entry of items)
+        assert.equal(
+          await runCauseEffect(vault.secretFor(`bitwarden:${entry.id}`, site, "password")),
+          null,
+          `the skipped login ${entry.name} gave its password`,
+        );
+
+      items = [item("Usable", site, 0), item("Exact", `${site}/login`, 3)];
+      const mixed = await list();
+      assert.deepEqual(mixed.logins, ["Usable"]);
+      assert.deepEqual(mixed.skipped, ["Exact"]);
+      assert.equal(mixed.next, undefined, "a usable login came with the skipped-login text");
+
+      const twoWebsites = item("Two websites", site, null);
+      twoWebsites.login.uris = [
+        { uri: `${site}/login`, match: 3 },
+        { uri: site, match: null },
+      ];
+      items = [twoWebsites];
+      const either = await list();
+      assert.deepEqual(either.logins, ["Two websites"]);
+      assert.equal(either.skipped, undefined, "a usable login was also reported as skipped");
+
+      items = [item("Other site", "https://other.test/login", 2)];
+      const elsewhere = await list();
+      assert.equal(elsewhere.skipped, undefined);
+      assert.match(elsewhere.next ?? "", /No saved login is for the site/u);
+      return { usable, skipped, routine, mixed, either, elsewhere };
+    } finally {
+      await runCauseEffect(connector.disconnect());
+    }
+  });
+
+  await step("an untried security check asks for approval before a takeover", async () => {
+    const approved: string[] = [];
+    let checkHost: string | undefined = "shop.example.test";
+    let routineRun = false;
+    const checks = new AttentionRegistry({
+      ...registryOptions,
+      browser: { ...registryOptions.browser, untriedCheckHost: () => checkHost },
+      routines: { ...registryOptions.routines, runsTurn: () => routineRun },
+      approvalAutomation: { ...NO_APPROVAL_AUTOMATION, autoApproves: () => true },
+      securityChecks: {
+        needed: (_agentId, hostname) => !approved.includes(hostname),
+        approve: (_agentId, hostname) => approved.push(hostname),
+      },
+    });
+    const card = async () => {
+      let open = checks.runtimeAttention().pendingApprovals[0];
+      while (!open) {
+        await new Promise((done) => setImmediate(done));
+        open = checks.runtimeAttention().pendingApprovals[0];
+      }
+      return open;
+    };
+    const takeovers = () => checks.runtimeAttention().pendingBrowserTakeovers.length;
+    const decide = (requestId: RequestId, decision: "accept" | "decline") =>
+      runCauseEffect(checks.respondToApproval({ requestId, decision }));
+    const takeoverOpens = async (turnId: string) => {
+      const waiting = callOn(checks, "request_takeover", turnId);
+      while (takeovers() === 0) await new Promise((done) => setImmediate(done));
+      const open = checks.runtimeAttention();
+      assert.equal(open.pendingApprovals.length, 0, "a takeover showed the approval card again");
+      const requestId = open.pendingBrowserTakeovers[0]?.requestId;
+      assert(requestId !== undefined);
+      await runCauseEffect(checks.respondToBrowserTakeover({ requestId, decision: "cancel" }));
+      return answerOf(await waiting);
+    };
+
+    const refused = callOn(checks, "request_takeover", "check-turn-1");
+    const refusedCard = await card();
+    assert.match(refusedCard.reason ?? "", /shop\.example\.test/u);
+    await decide(refusedCard.requestId, "decline");
+    const declined = answerOf(await refused);
+    assert.match(declined.next ?? "", /Do not try it yourself/u);
+    assert.deepEqual(approved, []);
+    await takeoverOpens("check-turn-1");
+
+    const late = answerOf(await callOn(checks, "request_takeover", "check-turn-2", DEADLINE_MS));
+    assert.equal(late.status, "waiting");
+    const lateCard = await card();
+    const again = callOn(checks, "request_takeover", "check-turn-2", USER_ANSWER_LIMIT_MS * 10);
+    await new Promise((done) => setImmediate(done));
+    assert.equal(checks.runtimeAttention().pendingApprovals.length, 1, "the second call showed a second card");
+    await decide(lateCard.requestId, "accept");
+    const allowed = answerOf(await again);
+    assert.match(allowed.next ?? "", /The user allows you/u);
+    assert.deepEqual(approved, ["shop.example.test"]);
+    assert.equal(takeovers(), 0, "an approval started a takeover");
+    await takeoverOpens("check-turn-3");
+
+    checkHost = "other.example.test";
+    routineRun = true;
+    await takeoverOpens("check-turn-4");
+    routineRun = false;
+    checkHost = undefined;
+    await takeoverOpens("check-turn-5");
+    assert.deepEqual(approved, ["shop.example.test"]);
+    return { declined, late, allowed };
   });
 
   await writeFile(

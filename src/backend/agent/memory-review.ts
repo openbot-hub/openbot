@@ -620,6 +620,7 @@ function redactedMessage(message: ConversationMessage, redact: (text: string) =>
             steps: trace.steps.map((step) => ({
               ...step,
               ...(step.text === undefined ? {} : { text: redact(step.text) }),
+              ...(step.toolName === undefined ? {} : { toolName: redact(step.toolName) }),
               ...(step.command === undefined ? {} : { command: redact(step.command) }),
               ...(step.error === undefined ? {} : { error: redact(step.error) }),
             })),

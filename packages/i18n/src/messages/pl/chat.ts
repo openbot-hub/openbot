@@ -15,6 +15,7 @@ export const messages = {
   "chat.activity.status": "{name} pracuje: {label}",
   "chat.activity.waitingFor": "Czekam na {provider}…",
   "chat.activity.backgroundWork": "Czekam na pracę w tle…",
+  "chat.activity.stopBackgroundWork": "Zatrzymaj pracę w tle",
   "chat.activity.waitingStatus": "{name} czeka na {provider}",
   "chat.activity.retryWait": "{provider} jest zajęty. Następna próba za {time}",
   "chat.activity.retryNow": "Ponawiam próbę z {provider}…",
@@ -713,4 +714,14 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Pokazano bez skryptów i treści zdalnych, bo treści zdalne są wyłączone na tym serwerze.",
   "chat.remoteContent.runPage": "Uruchom stronę",
+  "chat.teammateReply.status": "Status",
+  "chat.teammateReply.result": "Wynik",
+  "chat.teammateReply.evidence": "Dowód",
+  "chat.teammateReply.unblock": "Odblokowanie",
+  "chat.teammateReply.next": "Następny krok",
+  "chat.teammateReply.done": "gotowe",
+  "chat.teammateReply.partial": "częściowo",
+  "chat.teammateReply.blocked": "zablokowane",
+  "chat.teammateReply.paused": "wstrzymane",
+  "chat.teammateReply.noReply": "brak odpowiedzi",
 } as const satisfies PartialTranslation<typeof source>;

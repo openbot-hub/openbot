@@ -5,13 +5,28 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "תיקון הבדיקות של {pull}",
   "status.agent.followUpsFailedReason": "בדיקת GitHub נכשלה בקומיט האחרון.",
   "status.agent.mcpToolApproval": "שימוש באפליקציה {app}: {tool}",
+  "status.agent.mcpConsentAllowOnce": "אישור פעם אחת",
+  "status.agent.mcpConsentAllowOnceDetail": "אישור הבקשה הזו של {name}.",
+  "status.agent.mcpConsentAllowAlways": "אישור תמיד",
+  "status.agent.mcpConsentAllowAlwaysDetail": "לזכור את הגישה הזו לבקשות הבאות של {name}.",
+  "status.agent.mcpConsentDecline": "לא לאשר",
+  "status.agent.mcpConsentDeclineDetail": "הגישה תישאר חסומה.",
   "status.agent.claudeWriteOutside": "כתיבה אל {path}, מחוץ לסביבת העבודה של הסוכן, לתיקייה המשותפת ולתיקיות הזמניות.",
   "status.agent.contextCleared": "ההקשר נוקה. צ'אט חדש מתחיל כאן.",
   "status.agent.instructionsChanged": "עדכן את ההוראות שלו",
   "status.agent.modelSwitchedForLimit": "הגעת למכסת השימוש. עבר אל {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "הגעת למכסת השימוש אחרי שהעבודה התחילה, ולכן היא המשיכה ב-{model}, המודל הזמין הראשון בסדר מודלי הגיבוי.",
   "status.agent.modelReturnedAfterLimit": "מכסת השימוש התאפסה. חזר אל {model}.",
   "status.agent.modelTriedAfterLimit": "חזר אל {model} כדי לנסות שוב. הספק לא הראה אם מכסת השימוש התאפסה.",
   "status.agent.routineSkippedRunOpen": "דולגה ריצה: הריצה הקודמת עוד לא הסתיימה",
+  "status.agent.routineSkippedRunQueued": "דולגה ריצה: הריצה הקודמת עדיין ממתינה בתור",
+  "status.agent.routineSkippedRunWaitsOtherWork": "דולגה ריצה: הריצה הקודמת ממתינה לסיום עבודה אחרת של הסוכן",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "דולגה ריצה: הריצה הקודמת ממתינה לסיום מכסת השימוש",
+  "status.agent.routineSkippedRunWaitsSignIn": "דולגה ריצה: הריצה הקודמת ממתינה להתחברות לספק",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "דולגה ריצה: הריצה הקודמת ממתינה למשאבים פנויים במחשב שמריץ את OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "דולגה ריצה: הריצה הקודמת ממתינה להפעלת הספק",
   "status.agent.routineSkippedUsageLimit": "דולגה ריצה: הגעת למכסת השימוש",
   "status.agent.modelSwitchedForError": "שגיאת ספק. עבר אל {model}.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -44,6 +59,8 @@ export const messages = {
     "צילום אזור המסך ב-{x}, {y}, {width} × {height} נקודות ושליחת התמונה אל המודל של הסוכן.",
   "status.agent.vaultCardFill":
     "מילוי הכרטיס השמור {card} ב-{site}. אחרי האישור שלך, סוכנים יוכלו למלא את הכרטיס הזה באתר הזה בלי אישור. אפשר להסיר את האתר בהגדרות שרת > כספת.",
+  "status.agent.solveSecurityCheck":
+    "לאפשר לסוכן הזה לפתור את בדיקות האבטחה (CAPTCHA) של {site}. לאחר האישור, הוא יעשה זאת גם במשימות ובשגרות הבאות. כדי להפסיק, יש למחוק את הזיכרון של {site} בהגדרות הסוכן. אפשר לדחות כדי לפתור את הבדיקה הזו בעצמך.",
   "status.agent.reportProblem": "זה יהפוך לבעיה ציבורית ב-GitHub, עם גרסת האפליקציה והמערכת שלך. השם שלך לא מוצג.",
   "status.agent.reportPhoneProblem":
     "זה יהפוך לבעיה ציבורית ב-GitHub, עם גרסת האפליקציה והמערכת שלך, ועם הגרסה, המערכת ויומן התמיכה של הטלפון שלך. השם שלך לא מוצג.",

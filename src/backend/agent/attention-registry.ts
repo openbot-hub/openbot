@@ -75,7 +75,9 @@ import {
   isWebProtocol,
   type PasswordVault,
   type PasswordVaultError,
+  type SkippedVaultLogin,
   type VaultLogin,
+  vaultLoginReport,
   websiteUrl,
 } from "../password-vault";
 import {
@@ -143,6 +145,8 @@ import {
   mcpElicitationResult,
   mcpToolCallConsent,
   OWNER_DECISION_PROMPT_NOTE,
+  ownerCardWaitingResult,
+  promptOptionsProblem,
   promptQuestions,
   promptQuestionsProblem,
   promptResolution,
@@ -152,6 +156,8 @@ import {
   type TakeoverPageChange,
   uiBlockPromptResult,
   userMessagePromptResult,
+  VAULT_FORM_OPEN_NOTE,
+  VAULT_WEBSITE_INVALID,
   validPromptQuestions,
   vaultLateAnswerText,
   vaultPromptResult,
@@ -190,6 +196,7 @@ interface PendingPrompt {
   detached?: LateAnswerTarget;
   detachedAt?: number;
   heldForOwner?: true;
+  keptAfterMessage?: true;
   subagent?: true;
 }
 
@@ -225,6 +232,10 @@ function closesForOwnerMessage(
 
 function staysOpenForSpeech(pending: PendingPrompt): boolean {
   return pending.uiBlock !== undefined && pending.autoAnswer === undefined;
+}
+
+function staysOpenForMessage(pending: PendingPrompt): boolean {
+  return pending.uiBlock?.vault !== undefined;
 }
 
 function waitsForPrivilegedAnswer(pending: PendingPrompt): boolean {
@@ -497,6 +508,15 @@ const NO_LOGIN_FOR_SITE =
   "No saved login is for the site of this page. A login fits only the site of a website saved in it, with its subdomains, and a sign-in page can be on a different site than the service. When the user says that a login for this account is saved, tell them what to check. In a password manager: add the address of this sign-in page as a website of the login, and keep the login where they share logins with OpenBot; the page of each password manager in Marketplace shows where. In the OpenBot Vault, a login has one website: save a second login for the address of this sign-in page in Server settings > Vault, and let this agent use the login under Agents. Until then, continue as for a site with no saved login.";
 const CONNECT_PASSWORD_MANAGER =
   "When the user keeps this login in 1Password, Bitwarden or Proton Pass, call openbot.suggest_marketplace_app with app onepassword, bitwarden or protonpass, so that the user gets a button to connect it or to fix its connection. Do not read the password with a password manager command or put it in a script.";
+const SKIPPED_LOGIN_REASONS: Record<SkippedVaultLogin["reason"], string> = {
+  reprompt: "Master password re-prompt is on for this login in Bitwarden.",
+  matchRule: "The Match detection of its website in Bitwarden is Starts with, Exact or Regular expression.",
+  httpWebsite: "Its website in Bitwarden starts with http://.",
+};
+const SKIPPED_LOGINS_NEXT =
+  "OpenBot did not use the Bitwarden logins in skipped, for the reason given with each. Tell the user the login and its reason, and that they can type the password now: use submit_secret without loginId. If they want OpenBot to fill it later, they can change that setting of the login in Bitwarden: Match detection Default or Base domain, or https:// in place of http://. Re-prompt is their choice: do not ask them to turn it off.";
+const ROUTINE_SKIPPED_LOGINS_NEXT =
+  "This is a routine run, so nobody can type a password. OpenBot did not use the Bitwarden logins in skipped, for the reason given with each. Stop the sign-in and say in your report which login OpenBot did not use and why, and that the user must sign in. Do not call submit_secret without loginId or request_takeover.";
 const VAULT_LOGIN_ADD_FIELDS =
   "A new login needs website and password. When you do not have the password, call request_vault_item kind=login.";
 const VAULT_PASSWORD_EXTERNAL_REFUSED =
@@ -560,8 +580,7 @@ function vaultChange(args: BrowserToolArguments<"save_vault_item">): VaultAgentS
     }
     if (!args.website?.trim() || !args.password?.trim()) return VAULT_LOGIN_ADD_FIELDS;
     const url = websiteUrl(args.website);
-    if (!url || !isWebProtocol(url) || !url.hostname)
-      return "website must be an HTTP or HTTPS website, such as example.com or http://192.168.1.1.";
+    if (!url || !isWebProtocol(url) || !url.hostname) return VAULT_WEBSITE_INVALID;
     return {
       kind: "newLogin",
       login: { origin: url.origin, username: args.username ?? "", password: args.password },
@@ -742,8 +761,14 @@ export interface AttentionBrowserHost {
   toolCanUseTab(params: DynamicToolCallParams, tabId: string, access?: "use"): boolean;
   beginTakeover(tabId: string): Effect.Effect<boolean, BrowserOperationError>;
   endTakeover(tabId: string, completed?: boolean): void;
+  untriedCheckHost?(tabId: string): string | undefined;
   takeoverSignInArrived?(tabId: string): boolean;
   takeoverRecovery?(tabId: string): Effect.Effect<boolean> | undefined;
+}
+
+export interface SecurityCheckApprovals {
+  needed(agentId: string, hostname: string): boolean;
+  approve(agentId: string, hostname: string): void;
 }
 
 export interface AttentionRegistryOptions {
@@ -770,6 +795,7 @@ export interface AttentionRegistryOptions {
   vaultItems?: VaultItems | null | undefined;
   linkWallet?: LinkWallet | null | undefined;
   nearWallet?: NearWallet | null | undefined;
+  securityChecks?: SecurityCheckApprovals | undefined;
   agentName?(agentId: string): string | undefined;
   noteVaultChange?(agentId: string, threadId: string, turnId: string, text: string): void;
   apiKeys?: AgentApiKeys | null | undefined;
@@ -820,6 +846,7 @@ export class AttentionRegistry {
   readonly #vaultItems: VaultItems | null;
   readonly #linkWallet: LinkWallet | null;
   readonly #nearWallet: NearWallet | null;
+  readonly #securityChecks: SecurityCheckApprovals | null;
   readonly #agentName: (agentId: string) => string | undefined;
   readonly #noteVaultChange: (agentId: string, threadId: string, turnId: string, text: string) => void;
   readonly #apiKeys: AgentApiKeys | null;
@@ -843,6 +870,7 @@ export class AttentionRegistry {
   readonly #handedOverCalls = new Set<RequestId>();
   readonly #loginChecks = new Map<string, { threadId: string; turnId: string; origin: string; pending?: boolean }>();
   readonly #scriptSkippedLogins = new Map<string, string>();
+  readonly #declinedChecks = new Map<string, { turnId: string; hostname: string }>();
 
   constructor(options: AttentionRegistryOptions) {
     this.#conversation = options.conversation;
@@ -863,6 +891,7 @@ export class AttentionRegistry {
     this.#vaultItems = options.vaultItems ?? null;
     this.#linkWallet = options.linkWallet ?? null;
     this.#nearWallet = options.nearWallet ?? null;
+    this.#securityChecks = options.securityChecks ?? null;
     this.#agentName = options.agentName ?? (() => undefined);
     this.#noteVaultChange = options.noteVaultChange ?? (() => undefined);
     this.#apiKeys = options.apiKeys ?? null;
@@ -1028,7 +1057,7 @@ export class AttentionRegistry {
 
   hasAttentionFor(agentId: string): boolean {
     return (
-      [...this.#prompts.values()].some((pending) => pending.agentId === agentId) ||
+      [...this.#prompts.values()].some((pending) => pending.agentId === agentId && !pending.keptAfterMessage) ||
       [...this.#approvals.values()].some((pending) => pending.approval.agentId === agentId) ||
       [...this.#takeovers.values()].some((pending) => pending.request.agentId === agentId)
     );
@@ -1086,6 +1115,13 @@ export class AttentionRegistry {
     );
   }
 
+  #holdsTurn(pending: PendingPrompt): boolean {
+    if (pending.detached) return false;
+    if (!pending.subagent) return true;
+    const { activeTurnId } = this.#conversation.ensureSnapshot(pending.agentId, pending.publicThreadId);
+    return activeTurnId === pending.turnId;
+  }
+
   localAttention(agentId: string) {
     return {
       prompts: [...this.#prompts.values()]
@@ -1094,6 +1130,7 @@ export class AttentionRegistry {
           requestId: this.#localHandle(pending),
           questions: structuredClone(pending.questions),
           requiresOpenBot: pending.questions.some(localQuestionNeedsOpenBot),
+          ...(this.#holdsTurn(pending) ? {} : { detached: true as const }),
         })),
       approvals: [...this.#approvals.values()]
         .filter((pending) => pending.approval.agentId === agentId)
@@ -1906,7 +1943,7 @@ export class AttentionRegistry {
     if (!alwaysAsk && this.#answersForAgent(approval.agentId)) return { decision: "accept" } as const;
     if (!alwaysAsk && !options.needsPhone && !options.media && this.#allowedForRequest(approval, options.appTool))
       return { decision: "accept" } as const;
-    const call = options.ownerOnly && options.callAgain ? ownerCardCall(approval, request) : null;
+    const call = alwaysAsk && options.callAgain ? ownerCardCall(approval, request) : null;
     if (call) {
       const held = this.#heldOwnerAnswers.get(call.key);
       if (held) {
@@ -2097,6 +2134,53 @@ export class AttentionRegistry {
     );
   }).bind(this);
 
+  readonly #askToSolveCheck = Effect.fn("AttentionRegistry.askToSolveCheck")(function* (
+    this: AttentionRegistry,
+    client: AgentClient,
+    request: AppServerRequest,
+    takeover: Pick<BrowserTakeoverRequest, "agentId" | "threadId" | "turnId" | "tabId">,
+    answerBeforeMs: number | undefined,
+  ) {
+    const { agentId, threadId, turnId, tabId } = takeover;
+    const approvals = this.#securityChecks;
+    const hostname = this.#browser.untriedCheckHost?.(tabId);
+    if (!approvals || !hostname || !turnId || this.#routines.runsTurn(turnId)) return null;
+    const declined = this.#declinedChecks.get(tabId);
+    if (declined?.turnId === turnId && declined.hostname === hostname) return null;
+    if (!approvals.needed(agentId, hostname)) return null;
+    const decision = yield* this.awaitToolApproval(
+      client,
+      answerBeforeMs === undefined ? request : { ...request, answerBeforeMs },
+      {
+        requestId: request.id,
+        agentId,
+        threadId,
+        turnId,
+        kind: "permissions",
+        command: null,
+        cwd: null,
+        reason: sourceText("status.agent.solveSecurityCheck", { site: hostname }),
+        grantRoot: null,
+        permissions: null,
+      },
+      { alwaysAsk: true, callAgain: true },
+    );
+    if (this.takeOwnerCardHandOver(request.id)) return ownerCardWaitingResult("request_takeover");
+    if (decision === "accept") {
+      const saved = yield* Effect.result(attentionStep(() => approvals.approve(agentId, hostname)));
+      if (Result.isFailure(saved))
+        logger.warn("Unable to save a security check approval", { error: toLogValue(saved.failure.cause) });
+      return browserTakeoverError(
+        `No takeover started. The user allows you to solve the security checks of ${hostname} yourself. Take a snapshot and follow its challenge steps now. Only when the check stays after 3 tries, or you cannot see its picture, call request_takeover again.`,
+      );
+    }
+    if (decision !== "decline") return browserTakeoverExpiredResult();
+    this.#declinedChecks.set(tabId, { turnId, hostname });
+    return browserTakeoverError(
+      "No takeover started yet. The user wants to solve this security check. Do not try it yourself. Call request_takeover again now with the same arguments.",
+    );
+  }).bind(this);
+
   readonly surfaceBrowserTakeover = Effect.fn("AttentionRegistry.surfaceBrowserTakeover")(function* (
     this: AttentionRegistry,
     client: AgentClient,
@@ -2191,6 +2275,14 @@ export class AttentionRegistry {
       );
       if (answerBeforeMs !== undefined) answerBeforeMs = Math.max(0, answerBeforeMs - (Date.now() - started));
       if (next) return next;
+      if (request.signal?.aborted || !client.running) return browserTakeoverExpiredResult();
+      const asked = yield* this.#askToSolveCheck(
+        client,
+        request,
+        { agentId, threadId: publicThreadId, turnId, tabId },
+        answerBeforeMs,
+      );
+      if (asked) return asked;
       if (request.signal?.aborted || !client.running) return browserTakeoverExpiredResult();
     }
     const takeover: BrowserTakeoverRequest = {
@@ -2776,7 +2868,7 @@ export class AttentionRegistry {
     if (url) this.#loginChecks.set(tabId, check);
     const listed = yield* Effect.result(
       this.#passwordVault
-        ? this.#passwordVault.loginsFor(tab.url, tab.ownerAgentId ?? undefined)
+        ? vaultLoginReport(this.#passwordVault, tab.url, tab.ownerAgentId ?? undefined)
         : Effect.succeed(null),
     ).pipe(
       Effect.ensuring(
@@ -2790,7 +2882,8 @@ export class AttentionRegistry {
       logger.warn("Unable to list the shared logins", { error: toLogValue(listed.failure.cause) });
       return browserTakeoverError("The shared password vault could not be read. Use submit_secret without loginId.");
     }
-    const logins = Result.isFailure(listed) ? (listed.failure.logins ?? []) : listed.success;
+    const logins = Result.isFailure(listed) ? (listed.failure.logins ?? []) : (listed.success?.logins ?? null);
+    const skipped = (Result.isFailure(listed) ? listed.failure.skipped : listed.success?.skipped) ?? [];
     const vaultItems = this.#vaultItems;
     const closedVault = vaultItems && !vaultItems.ready() ? vaultClosedText(vaultItems.status()) : null;
     const answer = unreadable
@@ -2810,13 +2903,23 @@ export class AttentionRegistry {
           ? // A login matches only pages of its own site, and a sign-in can be on another site (#10502).
             { connected: true, logins, next: `${NO_LOGIN_FOR_SITE} ${CONNECT_PASSWORD_MANAGER}` }
           : { connected: true, logins };
+    const explained =
+      skipped.length === 0
+        ? answer
+        : {
+            ...answer,
+            skipped: skipped.map(({ title, reason }) => ({ title, reason: SKIPPED_LOGIN_REASONS[reason] })),
+            ...(logins?.length === 0 && !unreadable
+              ? { next: this.#routines.runsTurn(params.turnId) ? ROUTINE_SKIPPED_LOGINS_NEXT : SKIPPED_LOGINS_NEXT }
+              : {}),
+          };
     const shown =
       closedVault && logins !== null
         ? {
-            ...answer,
-            next: `${closedVault} ${answer.next ?? "The listed logins are from the other password managers: use one when it is the account for the task."}`,
+            ...explained,
+            next: `${closedVault} ${explained.next ?? "The listed logins are from the other password managers: use one when it is the account for the task."}`,
           }
-        : answer;
+        : explained;
     const result: DynamicToolResult = {
       success: true,
       contentItems: [{ type: "inputText", text: JSON.stringify(shown) }],
@@ -2853,7 +2956,7 @@ export class AttentionRegistry {
     const owner = this.#directPromptOwner(request.params);
     const args = getRecord(request.params, "arguments");
     const questions = promptQuestions(args);
-    const problem = promptQuestionsProblem(questions);
+    const problem = promptOptionsProblem(args) ?? promptQuestionsProblem(questions);
     if (!owner || problem) {
       client.respond(request.id, {
         success: false,
@@ -3197,12 +3300,18 @@ export class AttentionRegistry {
         !privileged &&
         waitsForPrivilegedAnswer(pending) &&
         this.#detachForLateAnswer(requestId, pending, OWNER_DECISION_PROMPT_NOTE);
+      const keptForVault =
+        !keptForOwner &&
+        staysOpenForMessage(pending) &&
+        this.#detachForLateAnswer(requestId, pending, VAULT_FORM_OPEN_NOTE);
       const keptForSpeech =
         !keptForOwner &&
+        !keptForVault &&
         spoken &&
         staysOpenForSpeech(pending) &&
         this.#detachForLateAnswer(requestId, pending, SPOKEN_TURN_PROMPT_NOTE);
       if (keptForOwner) pending.heldForOwner = true;
+      else if (keptForVault) pending.keptAfterMessage = true;
       else if (!keptForSpeech) this.#closeForUserMessage(requestId, pending);
       changed = true;
     }
@@ -3211,6 +3320,10 @@ export class AttentionRegistry {
 
   closeDetachedForUserMessage(agentId: string, publicThreadId: string, privileged = true, spoken = false): void {
     this.closeDetachedPrompts(agentId, publicThreadId, privileged, spoken);
+    this.cancelReleasedTakeovers(agentId, publicThreadId);
+  }
+
+  cancelReleasedTakeovers(agentId: string, publicThreadId: string): void {
     for (const [requestId, pending] of this.#takeovers) {
       if (!pending.released || pending.submitting) continue;
       if (pending.request.agentId !== agentId || pending.request.threadId !== publicThreadId) continue;
@@ -3223,6 +3336,10 @@ export class AttentionRegistry {
     for (const [requestId, pending] of this.#prompts) {
       if (!pending.detached || pending.saving) continue;
       if (pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
+      if (staysOpenForMessage(pending)) {
+        pending.keptAfterMessage = true;
+        continue;
+      }
       if (!privileged && waitsForPrivilegedAnswer(pending)) continue;
       if (spoken && staysOpenForSpeech(pending)) continue;
       if (!this.#closeForUserMessage(requestId, pending)) continue;
@@ -3427,7 +3544,11 @@ export class AttentionRegistry {
           pending.id,
           pending.uiBlock?.apiKey
             ? apiKeyWaitingResult(pending.uiBlock.blockId)
-            : detachedPromptResult(pending.responseKind, note, pending.uiBlock?.note),
+            : detachedPromptResult(
+                pending.responseKind,
+                note ?? (staysOpenForMessage(pending) ? VAULT_FORM_OPEN_NOTE : undefined),
+                pending.uiBlock?.note,
+              ),
         );
       } catch (error) {
         logger.warn("Unable to answer a detached prompt", { error: toLogValue(error) });
@@ -3539,6 +3660,9 @@ export class AttentionRegistry {
     }
     for (const tabId of this.#loginChecks.keys()) {
       if (!tabs.some((tab) => tab.id === tabId)) this.#loginChecks.delete(tabId);
+    }
+    for (const tabId of this.#declinedChecks.keys()) {
+      if (!tabs.some((tab) => tab.id === tabId)) this.#declinedChecks.delete(tabId);
     }
     for (const tabId of this.#scriptSkippedLogins.keys()) {
       if (!tabs.some((tab) => tab.id === tabId)) this.#scriptSkippedLogins.delete(tabId);
