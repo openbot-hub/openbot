@@ -52,18 +52,21 @@ export function TriggerNode(props: {
     board.setFields(props.id, { trigger: value, ...defaults });
   };
   const offered = (type: TriggerType) => type === trigger() || triggerOffered(type, board.features()?.triggers);
-  const [edited, setEdited] = createSignal<RoutineScheduleDraft>();
+  const [edited, setEdited] = createSignal<{ draft: RoutineScheduleDraft; saved: string }>();
+  const savedSchedule = () => board.schedule(props.id) ?? newTriggerSchedule();
   const schedule = () => {
-    const saved = board.schedule(props.id) ?? newTriggerSchedule();
+    const saved = savedSchedule();
     const draft = edited();
-    if (draft && routineDraftProblemCode(draft)) return draft;
-    return draft && stableJson(routineScheduleFromDraft(draft)) === stableJson(saved)
-      ? draft
-      : routineScheduleToDraft(saved);
+    return draft && draft.saved === stableJson(saved) ? draft.draft : routineScheduleToDraft(saved);
   };
   const changeSchedule = (draft: RoutineScheduleDraft) => {
-    setEdited(draft);
-    if (!routineDraftProblemCode(draft)) board.setSchedule(props.id, routineScheduleFromDraft(draft));
+    if (routineDraftProblemCode(draft)) {
+      setEdited({ draft, saved: stableJson(untrack(savedSchedule)) });
+      return;
+    }
+    const next = routineScheduleFromDraft(draft);
+    setEdited({ draft, saved: stableJson(next) });
+    board.setSchedule(props.id, next);
   };
   const [secret, setSecret] = createSignal<WorkflowWebhookSecret | null>(null);
   const [creating, setCreating] = createSignal(false);
