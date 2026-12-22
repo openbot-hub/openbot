@@ -679,6 +679,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
       label: launcherFileLabel(file),
     })),
   );
+  const launcherChatKey = () => channel?.id ?? `${props.agent?.id}:${props.threads?.open?.id}`;
   const openLauncherFile = (key: string) => {
     const file = launcherFiles().find((candidate) => candidate.key === key);
     if (!file) return;
@@ -1341,6 +1342,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
             badges={sidePanelBadges()}
             settingsLabel={channel ? t("channel.settings.title") : undefined}
             onOpen={openSidePanelPane}
+            chatKey={launcherChatKey()}
             files={launcherFileItems()}
             onOpenFile={openLauncherFile}
           />

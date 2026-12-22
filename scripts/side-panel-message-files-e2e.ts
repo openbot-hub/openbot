@@ -13,6 +13,7 @@ const english = translateFor("en");
 interface Report {
   directChat: string[];
   buttonBeforeFiles?: string;
+  expanded?: string[];
   opened: string[];
   thread: string[];
   draftHasFiles?: boolean;
@@ -41,6 +42,7 @@ const workspaceName = `e2e-panel-workspace-${id}.md`;
 const sharedName = `e2e-panel-shared-${id}.md`;
 const folderName = `e2e-panel-folder-${id}`;
 const missingName = `e2e-panel-missing-${id}.md`;
+const olderNames = [1, 2, 3].map((number) => `e2e-panel-older-${number}-${id}.md`);
 const codeText = `e2e-panel-code-${id}/9x16`;
 const workspaceText = `Workspace text ${id}`;
 const sharedText = `Shared text ${id}`;
@@ -127,6 +129,7 @@ try {
       "Reply with the single word ready. Do not use tools.",
       `[spec](${workspaceName}) [again](${workspaceName}) [shared](~/OpenBot/Shared/${sharedName})`,
       `[folder](${folderName}/) [gone](${missingName}) \`${codeText}\``,
+      olderNames.map((name) => `[older](${name})`).join(" "),
     ].join("\n"),
   );
   await conversation().getByRole("button", { name: workspaceLabel, exact: true }).first().waitFor();
@@ -143,6 +146,13 @@ try {
   const openFiles = english("conversation.sidePanel.openPane", { name: english("conversation.sidePanel.pane.files") });
   report.buttonBeforeFiles = launcherButtons[launcherButtons.indexOf(workspaceLabel) - 1] ?? "";
   assert.equal(report.buttonBeforeFiles, openFiles, "The list comes directly after the Files button.");
+
+  await files().locator("[aria-expanded=false]").click();
+  report.expanded = await ownLabels(english("chat.file.openWorkspace", { name: olderNames[2] ?? "" }));
+  await shot("expanded");
+  assert.equal(report.expanded.length, report.directChat.length + olderNames.length, "All files show.");
+  await files().locator("[aria-expanded=true]").click();
+  assert.deepEqual(await ownLabels(workspaceLabel), report.directChat);
 
   await openListed(workspaceLabel, workspaceText);
   await showLauncher();
