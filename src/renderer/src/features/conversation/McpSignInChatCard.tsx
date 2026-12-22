@@ -45,7 +45,8 @@ export function McpSignInChatCard(props: McpSignInChatCardProps) {
     if (notNeeded()) return sent() ? "not-needed-sent" : "not-needed";
     if (sent()) return "sent";
     if (!props.onSignIn) return "unavailable";
-    if (checking() || props.signedIn === undefined) return "checking";
+    if (checking()) return "checking";
+    if (props.signedIn === undefined) return "loading";
     return props.signedIn ? "signed-in" : "sign-in";
   };
   const savedRow = async (serverId: string) => {
