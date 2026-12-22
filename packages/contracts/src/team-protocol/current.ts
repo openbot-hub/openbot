@@ -415,6 +415,7 @@ import { WORKFLOWS_PAUSE_CAPABILITY } from "./workflows-pause-v1";
 import { WORKFLOWS_PORTABLE_CAPABILITY } from "./workflows-portable-v1";
 import { WORKFLOWS_STEP_SETTINGS_CAPABILITY } from "./workflows-step-settings-v1";
 import { WORKFLOWS_SUNRA_CAPABILITY } from "./workflows-sunra-v1";
+import { WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY } from "./workflows-telegram-direct-v1";
 import { WORKFLOWS_CAPABILITY } from "./workflows-v1";
 import { WORKSPACE_DIRECTORY_CAPABILITY } from "./workspace-directory-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "./workspace-only-process-limit-v1";
@@ -730,6 +731,7 @@ export {
   WORKFLOWS_PORTABLE_CAPABILITY,
   WORKFLOWS_STEP_SETTINGS_CAPABILITY,
   WORKFLOWS_SUNRA_CAPABILITY,
+  WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY,
   WORKSPACE_DIRECTORY_CAPABILITY,
   WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY,
 };
@@ -1190,6 +1192,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [ROUTINE_CALENDAR_PAGES_CAPABILITY, V10],
   [PROVIDER_ACCOUNT_USAGE_CAPABILITY, V10],
   [AGENT_BACKGROUND_WORK_STOP_CAPABILITY, V10],
+  [WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY, V10],
   [SHARED_DIRECTORY_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 

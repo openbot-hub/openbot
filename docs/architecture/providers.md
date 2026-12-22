@@ -1275,6 +1275,17 @@ text stays under the 300 characters of the chat in every language. No message, a
 or a message that `@openbot/user-errors` replaces with its own text keeps
 `error.provider.customEndpointAccessRefused`.
 
+OpenCode 2.4.5 fails a turn with `errorName: "output-limit"` after three replies end with
+`finish: "length"` (#35035). A local server such as vLLM also ends a reply with `length` when the
+prompt fills the whole context window, and OpenCode sends no `usage_update` for a failed turn. The
+client's `truncatedReplyTokens` option reads the newest `assistant` row of the session read-only
+(`readOpenCodeTruncatedReplyTokens` in `opencode-usage.ts`). When that row has `finish: "length"`, its
+tokens are the context use of the failed request. The window is the endpoint's context window, or
+the `size` of the last `usage_update` while the model is the same. When fewer than 512 tokens, or 2% of the window,
+are left, the chat shows `error.provider.opencodeContextFull`, which says to compact the context or
+start a new chat. No row, no window, or more room keeps the output-limit text, which for a custom
+endpoint asks for a larger Max output.
+
 A `credential` row for `opencode-go` wins over OpenBot's saved key, and OpenBot cannot override it
 (OpenCode issue anomalyco/opencode#58394). With a saved key, the client's `savedKeyShadowed` option
 reads the newest active row read-only (`readOpenCodeStoredKey` in `opencode-usage.ts`). When that key
@@ -1475,8 +1486,10 @@ the first start that finds no sign-in, also at launch, runs the 5, 10 and 20 s r
 providers get only after an idle wake. A recheck that fires while a Gemini start still runs, such as the
 shared launch start of all providers, waits for the same delay again and does not count. A start that works,
 or a sign-out from OpenBot, resets this, so
-a user who is really signed out gets one series and no more. `scripts/antigravity-launch-sign-in-recheck-e2e.ts`
-proves the recovery and the end of the series.
+a user who is really signed out gets one series and no more. A sign-in that the user starts and that
+fails ends the series too, so a recheck does not replace the reason of the failure (#36017); a
+cancelled sign-in keeps it. `scripts/antigravity-launch-sign-in-recheck-e2e.ts` proves the recovery, the
+end of the series and the reason that stays.
 On Ubuntu 24.04, install a desktop browser and `xdg-utils` before sign-in. The Google
 callback uses `127.0.0.1` on the host, so complete sign-in in a desktop session on that same
 VM. A browser on another computer cannot complete this loopback callback. A server with no
@@ -1485,6 +1498,19 @@ CLI 1.5.18 refuses the browser sign-in with "No browser is available here" when 
 has no `DISPLAY` and no `WAYLAND_DISPLAY`, also when a browser is installed (#17940). Thus the local
 desktop on Linux also offers "Log in with code" for Gemini (`localCodeSignIn: "paste"`), and the
 code sign-in for an added account. While a browser sign-in runs, "Paste the address" replaces it.
+
+After the Google login, the CLI checks and sets up the account. CLI 1.6.1 sends the Google tab back to
+its local page without `useWebSocket=false`, so that tab is black, and OpenBot cannot change that
+address. 1.6.2 keeps the parameter, and that tab then shows the welcome page after a failure. A good
+sign-in still completes. When the setup fails, only the first tab shows the reason, and
+the CLI holds the `authenticate` answer for 300 s, then says only "Sign-in timed out" (#36017). So
+during a sign-in OpenBot reads the log files that this sign-in creates (`antigravitySignInRefusal`)
+and acts on the last `[auth-login] attempt=N done` line with `outcome=error`. `failure_kind` gives a
+refused (`ineligible`, `tos_violation`) or unverified account. For another failure, `error_stage` must be a step after the Google
+login (`token_exchange`, `load_code_assist`, `onboard_user` or `validate`); `error_kind=net_error`
+gives the network text. The CLI does not try such a step again. Back in the browser writes
+`outcome=canceled`, and Cancel at Google writes `error_stage=callback`: both keep the sign-in open,
+as does a line that OpenBot does not know. No log text reaches the user.
 
 The local Server settings > Providers screen offers Connect for both a managed runtime and an
 external runtime. Gemini has no device-code flow, so a remote host signs it in on a page in its
