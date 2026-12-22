@@ -1331,6 +1331,7 @@ export function createConversationViewScope(props: ConversationProps) {
     },
   });
   const { startVoiceRecording, stopVoiceRecording, stopVoiceRecordingAndSend, cancelVoiceRecording } = voice;
+  const voiceDownloading = () => voicePhase() === "preparing" && voiceModelProgress() !== null;
   const branchThread = async (sourceTaskId: string | null, messageId: string) => {
     const onBranch = props.threads?.onBranch;
     if (!onBranch || !(await onBranch(sourceTaskId, messageId))) return;
@@ -1593,6 +1594,8 @@ export function createConversationViewScope(props: ConversationProps) {
     submitting,
     setSubmitting,
     voicePhase,
+    voiceDownloading,
+    dropVoiceStart: voice.dropVoiceStart,
     voiceThreadKey,
     setComposerError: setScopedComposerError,
     setComposerFocusRequest,
@@ -3493,6 +3496,7 @@ export function createConversationViewScope(props: ConversationProps) {
     stopVoiceRecording,
     stopVoiceRecordingAndSend,
     cancelVoiceRecording,
+    voiceDownloading,
     submitComposer,
     submitComposerWithContext,
     steerComposer,
