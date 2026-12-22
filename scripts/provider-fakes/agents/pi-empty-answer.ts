@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { isDynamicRecord, type DynamicRecord as RpcRecord } from "@openbot/contracts/runtime-values";
@@ -41,15 +41,31 @@ function refuseUnreadBodyOnce(): boolean {
   return true;
 }
 
-function toolStep(): void {
-  const toolCallId = "call_read";
-  const args = { path: "notes.txt" };
-  write({ type: "tool_execution_start", toolCallId, toolName: "read", args });
-  assistant([{ type: "toolCall", id: toolCallId, name: "read", arguments: args }], "toolUse");
+const reactionSavedMarker = join(process.env.FAKE_DIR ?? process.cwd(), "reaction-saved");
+
+function reactOnly(toolName: string): void {
+  if (!existsSync(reactionSavedMarker)) {
+    setTimeout(() => reactOnly(toolName), 10);
+    return;
+  }
+  rmSync(reactionSavedMarker);
+  const reaction = { emoji: "👍" };
+  toolStep(
+    toolName,
+    toolName.endsWith("__tool_call") ? { name: "openbot.react_to_user_message", arguments: reaction } : reaction,
+  );
+  assistant([]);
+  write({ type: "agent_settled" });
+}
+
+function toolStep(toolName = "read", args: RpcRecord = { path: "notes.txt" }): void {
+  const toolCallId = `call_${toolName}`;
+  write({ type: "tool_execution_start", toolCallId, toolName, args });
+  assistant([{ type: "toolCall", id: toolCallId, name: toolName, arguments: args }], "toolUse");
   write({
     type: "tool_execution_end",
     toolCallId,
-    toolName: "read",
+    toolName,
     args,
     isError: false,
     result: { content: [{ type: "text", text: "Read." }] },
@@ -57,6 +73,8 @@ function toolStep(): void {
 }
 
 function turn(text: string): void {
+  const reactionTool = /REACT-WITH (\S+)/u.exec(text)?.[1];
+  const answeredTool = /ANSWER-AFTER (\S+)/u.exec(text)?.[1];
   if (text.includes("UNREAD-BODY")) {
     if (!refuseUnreadBodyOnce()) done();
   } else if (text.includes("EMPTY-TURN")) assistant([]);
@@ -74,6 +92,12 @@ function turn(text: string): void {
   else if (text.includes("STEP-THEN-EMPTY")) {
     toolStep();
     assistant([]);
+  } else if (reactionTool) {
+    reactOnly(reactionTool);
+    return;
+  } else if (answeredTool) {
+    toolStep(answeredTool, { query: "notes" });
+    done();
   } else done();
   write({ type: "agent_settled" });
 }

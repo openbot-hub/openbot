@@ -12,6 +12,7 @@ import {
   routineQuietStepsItemId,
   isTeammateRequest as teammateRequest,
 } from "@openbot/contracts/ipc";
+import { piOpenBotToolName } from "../pi-mcp-names";
 import { bridgedToolName, getString, type ThreadItem } from "../protocol";
 
 export const ROUTINE_NO_UPDATE_MARKER = "[[no-update]]";
@@ -39,10 +40,9 @@ export const ROUTINE_REPORT_FAILURE_TOOL = "routine_report_failure";
 export function isNoUpdateToolCall(item: ThreadItem): boolean {
   if (bridgedToolName(item) === `openbot.${ROUTINE_NO_UPDATE_TOOL}`) return true;
   if (item.type === "toolCall") return getString(item, "name") === `mcp__openbot__${ROUTINE_NO_UPDATE_TOOL}`;
-  return (
-    (item.type === "dynamicToolCall" || item.type === "mcpToolCall") &&
-    getString(item, "tool") === ROUTINE_NO_UPDATE_TOOL
-  );
+  if (item.type !== "dynamicToolCall" && item.type !== "mcpToolCall") return false;
+  const tool = getString(item, "tool");
+  return (piOpenBotToolName(tool) ?? tool) === ROUTINE_NO_UPDATE_TOOL;
 }
 
 export function quietRoutineRun(run: Pick<RoutineRun, "kind" | "source">): boolean {
