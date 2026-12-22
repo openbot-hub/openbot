@@ -9933,7 +9933,8 @@ try {
       configs: Array<typeof multiBankConfig>,
       source: { app: "hindsight"; mcpServerId: string; bankId?: string },
       tool: string,
-      args: { text?: string; query?: string },
+      args: { text?: string; query?: string; limit?: number },
+      answer = "ok",
     ) =>
       Effect.runPromise(
         handleExternalMemoryTool({
@@ -9953,7 +9954,7 @@ try {
             redact: (value) => value,
             callTool: (_config, calledTool, calledArgs) => {
               externalToolCalls.push({ tool: calledTool, args: calledArgs });
-              return Effect.succeed({ result: { content: [{ type: "text", text: "ok" }] } });
+              return Effect.succeed({ result: { content: [{ type: "text", text: answer }] } });
             },
           },
           redact: (value) => value,
@@ -9991,6 +9992,41 @@ try {
         !isValidMemoryAppUrl("http://localhost:8888/mcp#frag") &&
         isValidMemoryAppUrl("http://localhost:8888/mcp"),
       [localRemember, singleRemember, disabledRecall, externalToolCalls],
+    );
+    const recallAnswer = (count: number, textLength: number) =>
+      JSON.stringify({
+        results: Array.from({ length: count }, (_, index) => ({
+          id: `fact-${index}`,
+          text: "x".repeat(textLength),
+          context_ref: `c${index}`,
+        })),
+        contexts: Object.fromEntries(Array.from({ length: count }, (_, index) => [`c${index}`, `Context ${index}`])),
+      });
+    const recallWith = async (answer: string, limit?: number) => {
+      const response = await runExternalTool(
+        [multiBankConfig],
+        { app: "hindsight", mcpServerId: multiBankConfig.id },
+        "search_memories",
+        { query: "fact", ...(limit === undefined ? {} : { limit }) },
+        answer,
+      );
+      const item = response.contentItems[0];
+      const results = item?.type === "inputText" ? field(JSON.parse(item.text), "results") : null;
+      return typeof results === "string" ? results : "";
+    };
+    const recalledIds = (text: string) => list(field(JSON.parse(text), "results")).map((fact) => field(fact, "id"));
+    const oneRecalled = await recallWith(recallAnswer(25, 20), 1);
+    const defaultRecalled = await recallWith(recallAnswer(25, 20));
+    const longRecalled = await recallWith(recallAnswer(10, 3_000), 10);
+    const plainRecalled = await recallWith("Error: No bank_id configured", 1);
+    check(
+      "a Hindsight search keeps the best results up to the limit with their contexts, and never cuts a result",
+      isDeepStrictEqual(recalledIds(oneRecalled), ["fact-0"]) &&
+        isDeepStrictEqual(field(JSON.parse(oneRecalled), "contexts"), { c0: "Context 0" }) &&
+        recalledIds(defaultRecalled).length === 5 &&
+        isDeepStrictEqual(recalledIds(longRecalled), ["fact-0", "fact-1", "fact-2", "fact-3", "fact-4"]) &&
+        plainRecalled === "Error: No bank_id configured",
+      [oneRecalled, defaultRecalled, longRecalled.length, plainRecalled],
     );
     const adminOff = await call("POST", AGENT_MEMORY_SOURCE_ROUTES.update, {
       token: adaToken,
