@@ -335,6 +335,7 @@ import {
   startingModel,
   workflowProvider,
 } from "./agent/model-choice";
+import { providerCanRun } from "./agent/model-tools";
 import {
   type AgentFeedback,
   type AgentMessageSteer,
@@ -1554,6 +1555,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         isProviderBusyApartFrom: (provider, agentId) => this.#isProviderBusyApartFrom(provider, agentId),
         isAgentBusy: (agentId) => this.#runsTurn(agentId),
         isProviderAssigned: (provider) => this.#store.list().some((agent) => providerForAgent(agent) === provider),
+        isProviderAssignedToListedAgent: (provider) =>
+          withoutWorkflowBuilder(this.#store.list()).some((agent) => providerForAgent(agent) === provider),
         afterIdleCheck: () => this.#deleteReleasedFolders(),
         captureConfigRevision: () => this.#endpoints.committedRevision(),
         endpointsPending: (harness) => this.#endpoints.pending(harness),
@@ -2617,6 +2620,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(options.finishCheck === true
           ? {
               checkFinish: (agentId: string, input: FinishCheckInput) => this.#checkFinish(agentId, input),
+              skipsFinishCheck: (agentId: string) => this.#sideRequestsShareEndpointCache(agentId),
               requestTimezone: (deliveryId: string) => this.#routines.deliveryTimezone(deliveryId),
             }
           : {}),
@@ -3309,7 +3313,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     if (this.#routines.hasActiveRuns(queuedWorkWaits) || this.#channelRoutines.hasActiveRuns())
       reasons.push("routine-run");
-    if (this.channels.hasActiveWork()) reasons.push("channel-work");
+    if (this.channels.hasActiveWork(queuedWorkWaits)) reasons.push("channel-work");
     if (this.#providers.activeProcessCount() > 0) reasons.push("provider-process");
     return reasons;
   }
@@ -4040,7 +4044,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!agent || this.#stopping) return null;
     yield* this.#providers.ensureProvider(agent.provider);
     const model = backgroundModel(agent, this.#agentModels(agent));
-    if (!model) return null;
+    if (!model || this.#sharesAgentEndpointCache(agent, model)) return null;
     yield* Effect.sync(() => this.#stopping || this.#profileClients.hasSpare()).pipe(
       Effect.repeat({ until: (ready) => ready, schedule: Schedule.spaced(FINISH_CHECK_ABORT_POLL) }),
     );
@@ -4060,6 +4064,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const json = yield* Effect.try(() => extractJsonObject(answer));
     return { json, modelId: model.id };
   }).bind(this);
+
+  #sharesAgentEndpointCache(agent: AgentSummary, model: AgentModelOption): boolean {
+    return model.id === agent.model && this.#endpoints.isEndpointModel(model.id, model.provider);
+  }
+
+  #sideRequestsShareEndpointCache(agentId: string): boolean {
+    const agent = this.listAgents().find((candidate) => candidate.id === agentId);
+    const model = agent && backgroundModel(agent, this.#agentModels(agent));
+    return agent !== undefined && !!model && this.#sharesAgentEndpointCache(agent, model);
+  }
 
   readonly saveSkillSuggestion = Effect.fn("AgentService.saveSkillSuggestion")(function* (
     this: AgentService,
@@ -4899,6 +4913,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           null,
           queueWhileBusy,
           null,
+          input.model !== undefined && !input.leaveUsageLimit,
           recoveringRoutine,
         ).pipe(Effect.tap((agent) => Effect.sync(() => this.#modelChosen(before, agent))));
         return recoveringRoutine
@@ -5109,6 +5124,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     move: ModelMove | null = null,
     queueWhileBusy = false,
     returnWhenListed: AgentUsageLimitReturn | null = null,
+    modelChosen = false,
     recoveringRoutine = false,
   ) {
     const returning = move === "return" || move === "trial-return";
@@ -5235,8 +5251,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const queueable = queueWhileBusy && previous !== undefined && !input.leaveUsageLimit;
     const runtimeOnly = Object.keys(input).every((key) => RUNTIME_UPDATE_KEYS.has(key));
     const providerBound = Object.keys(input).some((key) => PROVIDER_BOUND_UPDATE_KEYS.has(key));
-    const pinnedAccountId =
-      poolAccount !== undefined && move === null ? null : this.#accountPin(input, move, initiatingAgentId, nextChoice);
+    const keepsUserChoice =
+      modelChosen &&
+      initiatingAgentId === undefined &&
+      previous &&
+      !previous.pendingRuntime &&
+      nextChoice &&
+      sameAgentModelChoice(agentModelChoice(previous), nextChoice);
+    const pinnedAccountId = keepsUserChoice
+      ? undefined
+      : poolAccount !== undefined && move === null
+        ? null
+        : this.#accountPin(input, move, initiatingAgentId, nextChoice);
     const pin = pinnedAccountId === undefined ? {} : { pinnedAccountId };
     const queue = (pendingRuntime: AgentPendingRuntime, pinUpdate: typeof pin = pin) =>
       this.#store.updateAgent({ agentId: input.agentId, pendingRuntime, ...pinUpdate }, initiatingAgentId).pipe(
@@ -5362,7 +5388,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ? null
         : returnTo !== undefined || moved || input.leaveUsageLimit
           ? returnTo
-          : this.#returnWithChosenSettings(previous, input);
+          : modelChosen && previous?.usageLimitReturn
+            ? null
+            : this.#returnWithChosenSettings(previous, input);
     const agent = yield* this.#store.updateAgent(
       {
         ...input,
@@ -5900,7 +5928,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return Effect.succeed<boolean>(false);
       const { provider, model, reasoningEffort, providerAccountId } = queued;
       const update = { agentId, provider, model, reasoningEffort, providerAccountId: providerAccountId ?? null };
-      return this.#applyAgentUpdate(update, undefined, "next-turn").pipe(Effect.as(true));
+      return this.#applyAgentUpdate(update, undefined, "next-turn", false, null, true).pipe(Effect.as(true));
     });
     const result = yield* Effect.result(change);
     if (Result.isSuccess(result)) return result.success;
@@ -8472,7 +8500,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: OpenWorkflowBuilderInput,
   ): Effect.fn.Return<WorkflowBuilderSession, AgentLifecycleFailed> {
     yield* this.#builderWorkflowTitle(input.workflowId);
-    const agent = yield* this.#workflowBuilder();
+    const agent = yield* this.#runnableWorkflowBuilder();
     return this.#workflowBuilderSession(agent, input.workflowId);
   }).bind(this);
 
@@ -8483,7 +8511,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     timezone?: string,
   ): Effect.fn.Return<AgentTask, AgentLifecycleFailed> {
     const title = yield* this.#builderWorkflowTitle(input.workflowId);
-    const agent = yield* this.#workflowBuilder();
+    const agent = yield* this.#runnableWorkflowBuilder();
     const task = yield* this.#tasks
       .workflowThread(agent.id, input.workflowId, title)
       .pipe(Effect.mapError((cause) => new AgentLifecycleFailed({ operation: "open workflow builder thread", cause })));
@@ -8564,7 +8592,40 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           Effect.sync(() => logger.warn("Could not write the workflow builder instructions.", toLogValue(failure))),
         ),
       );
-    return created;
+    const starting = this.#runnableStartingChoice();
+    if (!starting) return created;
+    return yield* this.#landOnStartingChoice(created, starting).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          logger.warn("Could not set the starting model of the workflow builder.", toLogValue(failure.cause));
+          return created;
+        }),
+      ),
+    );
+  }).bind(this);
+
+  readonly #runnableWorkflowBuilder = Effect.fn("AgentService.runnableWorkflowBuilder")(function* (
+    this: AgentService,
+  ): Effect.fn.Return<AgentSummary, AgentLifecycleFailed> {
+    const builder = yield* this.#workflowBuilder();
+    const providers = this.getStatus().providers ?? [];
+    const providerOff = providers.some((row) => row.id === builder.provider && row.off === true);
+    if (!providerOff || builder.pendingRuntime || this.#runsTurn(builder.id)) return builder;
+    const starting = this.#runnableStartingChoice();
+    if (!starting || !providerCanRun(starting.provider, providers)) return builder;
+    return yield* this.updateAgent({
+      agentId: builder.id,
+      provider: starting.provider,
+      model: starting.model.id,
+      reasoningEffort: starting.model.defaultReasoningEffort,
+    }).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          logger.warn("Could not move the workflow builder to a provider that can run.", toLogValue(failure.cause));
+          return builder;
+        }),
+      ),
+    );
   }).bind(this);
 
   #workflowBuilderSession(agent: AgentSummary, workflowId: string): WorkflowBuilderSession {

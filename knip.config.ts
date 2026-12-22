@@ -126,7 +126,7 @@ const config: KnipConfig = {
         "src/features/email/components/email-reader-page.ts",
         "src/features/share/extension/share-sender.ts",
       ],
-      project: ["src/**/*.{ts,tsx}", "plugins/**/*.{js,ts}"],
+      project: ["src/**/*.{ts,tsx}", "plugins/**/*.{js,ts}", "scripts/*.ts"],
       ignoreDependencies: [
         "openbot-original-react-native",
         "@expo/config-plugins",
