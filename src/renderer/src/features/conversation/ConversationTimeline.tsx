@@ -605,7 +605,7 @@ export function ConversationTimeline() {
         <For each={quietAnswers()}>
           {(answer) => (
             <ChatMessageRow
-              message={answer}
+              message={{ ...answer, body: localizeTeammateReply(answer.body, t) }}
               author={ownAgentAuthor()}
               showAuthor
               showTime
