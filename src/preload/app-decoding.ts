@@ -749,6 +749,7 @@ export function decodeGeminiLiveEvent(value: unknown): GeminiLiveEvent {
   const event = decodeRecord(value, "Gemini live voice event");
   const sessionId = requiredString(event, "sessionId");
   if (event.type === "ended") return { type: "ended", sessionId, error: nullableString(event, "error") };
+  if (event.type === "update") return { type: "update", sessionId, text: requiredString(event, "text") };
   if (event.type !== "answer") throw new Error("Invalid Gemini live voice event.");
   return {
     type: "answer",

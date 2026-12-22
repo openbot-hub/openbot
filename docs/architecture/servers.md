@@ -529,6 +529,15 @@ When the delivery settles, the host sends the redacted answer in the `gemini-liv
 (`WHEN_IDLE`). A long answer starts with `[long answer]`, and the model says a short summary. The same
 request again while the first waits gets the same answer and is not sent again.
 
+`gemini-live-voice-updates-v1` (`team-protocol/gemini-live-voice-updates-v1.ts`) adds the later replies
+of the agent. While a session is open, the host sends the `gemini-live-voice-update` event
+(`{ sessionId, text }`) for each later reply in the agent's main chat that no request waits for: a
+turn that the agent started by itself (origin `unknown`), a teammate's turn that answers the member
+(`answersUser`), and a task report that the main chat shows. The text is redacted and starts with
+`[agent update]`. It goes only to the event connections of that member that declare the capability,
+so a client without it gets nothing new. The client gives the text to the model as `clientContent`
+when the model is quiet, no request waits and the member is not talking, and the model says it.
+
 Each member has at most one session; a new start ends the earlier one. The start needs an open event
 connection of the same logical session, or it answers 409. A missing key, a key that Google refuses,
 a rate limit and an unreachable Google answer 409 with a sentence for the member. The host stops the

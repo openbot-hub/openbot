@@ -178,6 +178,7 @@ export const messages = {
   "conversation.voice.notSent": "لم تُرسَل الرسالة. تحدّث مرة أخرى.",
   "conversation.voice.openSettings": "إعدادات الصوت",
   "conversation.voice.replyFailed": "تعذّر على الوكيل الرد. تعرض الدردشة السبب.",
+  "conversation.voice.fullAnswerInChat": "الإجابة الكاملة في الدردشة.",
   "conversation.voice.offline": "الخادم غير متصل. تستمر المحادثة عند عودة الاتصال.",
   "conversation.speech.label": "{name} يقرأ الرد بصوت عالٍ",
   "conversation.speech.stop": "إيقاف القراءة",

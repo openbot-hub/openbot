@@ -29,6 +29,7 @@ const ANSWER_LIMIT = 100_000;
 const ASK_TOOL = "ask_agent";
 const RELAY_VERBATIM_BYTES = 600;
 const LONG_ANSWER_MARK = "[long answer]";
+const UPDATE_MARK = "[agent update]";
 const EMPTY_REQUEST = "The request is empty.";
 const SUMMARY_RULES =
   "its most important facts in 150 words or fewer, in the language of the answer. " +
@@ -43,7 +44,9 @@ const RELAY_INSTRUCTIONS =
   `If the first line of the result is ${LONG_ANSWER_MARK}, the answer is too long for the voice: say ` +
   SUMMARY_RULES +
   "If the result has no such first line, say the complete result word for word and nothing else: " +
-  "do not shorten it, and do not change its form.";
+  "do not shorten it, and do not change its form. " +
+  `A message whose first line is ${UPDATE_MARK} is a later answer of the agent that no request waits for: ` +
+  "do not call ask_agent for it, and say the rest of it aloud as you say a result.";
 
 const logger = createOpenBotLogger("gemini-live-voice");
 
@@ -77,6 +80,7 @@ export interface GeminiLiveVoiceHooks {
     privileged: boolean,
   ): Effect.Effect<string, { readonly cause: unknown }>;
   reply(agentId: string, deliveryId: string): LiveVoiceReply | null;
+  answer(agentId: string, threadId: string, turnId: string): string | null;
   emit(event: GeminiLiveEvent, memberId: string | null): void;
   redact(text: string): string;
   fetch?: GeminiLiveFetch;
@@ -88,6 +92,7 @@ interface GeminiSession {
   readonly agentId: string;
   readonly owner: LiveVoiceOwner | null;
   readonly calls: Set<string>;
+  readonly spoken: Set<string>;
 }
 
 interface PendingAsk {
@@ -173,7 +178,7 @@ export class GeminiLiveVoice {
     const setup = geminiLiveSetup(name);
     const token = yield* this.#token(key, setup, owner !== null);
     if (start !== this.#starts.get(memberId)) return yield* failure(sourceText("error.voice.live.disconnected"));
-    const session: GeminiSession = { id: randomUUID(), agentId: agent.id, owner, calls: new Set() };
+    const session: GeminiSession = { id: randomUUID(), agentId: agent.id, owner, calls: new Set(), spoken: new Set() };
     this.#sessions.set(session.id, session);
     return { sessionId: session.id, token, setup: JSON.stringify({ setup }) } satisfies GeminiLiveSession;
   });
@@ -233,8 +238,29 @@ export class GeminiLiveVoice {
   }
 
   observe(event: AgentEvent): void {
-    if (this.#asks.size === 0) return;
-    if (event.type === "queue-changed" || event.type === "turn-completed") this.#settle();
+    if (this.#sessions.size === 0) return;
+    if (this.#asks.size > 0 && (event.type === "queue-changed" || event.type === "turn-completed")) this.#settle();
+    if (event.type !== "turn-completed" || event.status !== "completed" || event.quiet || event.continues) return;
+    if (event.origin !== "unknown" && !event.answersUser) return;
+    if (![...this.#sessions.values()].some((session) => session.agentId === event.agentId)) return;
+    const answer = this.#hooks.answer(event.agentId, event.threadId, event.turnId);
+    if (answer) this.#update(event.agentId, event.turnId, answer);
+  }
+
+  sayReport(agentId: string, reportId: string, text: string): void {
+    if (text.trim()) this.#update(agentId, reportId, text);
+  }
+
+  #update(agentId: string, id: string, text: string): void {
+    const spoken = `${UPDATE_MARK}\n${toolText({ success: true, text: this.#hooks.redact(text) })}`.slice(
+      0,
+      ANSWER_LIMIT,
+    );
+    for (const session of this.#sessions.values()) {
+      if (session.agentId !== agentId || session.spoken.has(id)) continue;
+      session.spoken.add(id);
+      this.#hooks.emit({ type: "update", sessionId: session.id, text: spoken }, session.owner?.memberId ?? null);
+    }
   }
 
   dispose(): void {
@@ -253,6 +279,7 @@ export class GeminiLiveVoice {
 
   #answer(session: GeminiSession, callIds: readonly string[], reply: LiveVoiceReply): void {
     if (!this.#sessions.has(session.id)) return;
+    if (reply.turnId) session.spoken.add(reply.turnId);
     const text = toolText({ ...reply, text: this.#hooks.redact(reply.text) }).slice(0, ANSWER_LIMIT);
     for (const callId of callIds)
       this.#hooks.emit(

@@ -177,6 +177,7 @@ export const messages = {
   "conversation.voice.notSent": "Die Nachricht wurde nicht gesendet. Sprich noch einmal.",
   "conversation.voice.openSettings": "Diktateinstellungen",
   "conversation.voice.replyFailed": "Der Agent konnte nicht antworten. Der Chat zeigt den Grund.",
+  "conversation.voice.fullAnswerInChat": "Die vollständige Antwort steht im Chat.",
   "conversation.voice.offline":
     "Der Server ist nicht verbunden. Das Gespräch geht weiter, sobald er wieder verbunden ist.",
   "conversation.speech.label": "{name} liest die Antwort vor",

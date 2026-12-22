@@ -22,6 +22,7 @@ import {
   type ConversationMessage,
   type ConversationSnapshot,
   fitAgentTaskTitle,
+  SHOWN_TASK_REPORT_PREFIX,
 } from "@openbot/contracts/ipc";
 import { agentThreadRequestsOf } from "@openbot/contracts/team-protocol/agent-thread-requests-v1";
 import { sourceText } from "@openbot/i18n/source";
@@ -81,8 +82,6 @@ const NOTED_REPORTS_KEPT = 200;
 const DIRECT_REPORTS_KEPT = 200;
 
 const BRIEF_TURNS_KEPT = 200;
-
-const SHOWN_TASK_REPORT_PREFIX = "task-report:";
 
 const OPEN_THREADS_IN_TURN_NOTE = 12;
 

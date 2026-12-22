@@ -331,6 +331,7 @@ import {
 } from "@openbot/contracts/team-protocol/email-v1";
 import { FOCUS_USE_INTERVAL_MS } from "@openbot/contracts/team-protocol/focus-use-v1";
 import { FOLLOW_UPS_CAPABILITY, type FollowUpsEvent } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import { GEMINI_LIVE_VOICE_UPDATES_CAPABILITY } from "@openbot/contracts/team-protocol/gemini-live-voice-updates-v1";
 import { GEMINI_LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { GITHUB_SKILLS_CAPABILITY } from "@openbot/contracts/team-protocol/github-skills-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
@@ -1425,10 +1426,11 @@ export class TeamApiServer {
 
   #sendGeminiLive(memberId: string, event: GeminiLiveEvent): void {
     const payload = JSON.stringify(geminiLiveVoiceWireEvent(event));
+    const capability = event.type === "update" ? GEMINI_LIVE_VOICE_UPDATES_CAPABILITY : GEMINI_LIVE_VOICE_CAPABILITY;
     for (const [client, connection] of this.#eventClients) {
       if (
         connection.memberId === memberId &&
-        connection.capabilities.has(GEMINI_LIVE_VOICE_CAPABILITY) &&
+        connection.capabilities.has(capability) &&
         client.readyState === webSockets.WebSocket.OPEN
       )
         client.send(payload, UNCOMPRESSED_EVENT_SEND);
@@ -4049,7 +4051,8 @@ export class TeamApiServer {
           return this.#options.agents.meetEnabled === true;
         if (capability === LIVE_VOICE_CAPABILITY || capability === VOICE_AGENT_PREPARE_CAPABILITY)
           return this.#options.liveVoice !== undefined;
-        if (capability === GEMINI_LIVE_VOICE_CAPABILITY) return this.#options.geminiLive !== undefined;
+        if (capability === GEMINI_LIVE_VOICE_CAPABILITY || capability === GEMINI_LIVE_VOICE_UPDATES_CAPABILITY)
+          return this.#options.geminiLive !== undefined;
         if (capability === VOICE_TRANSCRIPTION_CAPABILITY) return this.#options.voiceTranscription !== undefined;
         if (capability === CLIENT_BROWSER_CAPABILITY) return this.#options.clientBrowser !== undefined;
         if (capability === CLIENT_COMPUTER_CAPABILITY || capability === CLIENT_COMPUTER_USE_CAPABILITY)

@@ -174,6 +174,7 @@ export const messages = {
   "conversation.voice.notSent": "メッセージを送信できませんでした。もう一度話してください。",
   "conversation.voice.openSettings": "音声設定",
   "conversation.voice.replyFailed": "エージェントが応答できませんでした。理由はチャットに表示されています。",
+  "conversation.voice.fullAnswerInChat": "回答の全文はチャットにあります。",
   "conversation.voice.offline": "サーバーに接続していません。再接続すると会話を続けます。",
   "conversation.speech.label": "{name} が返信を読み上げています",
   "conversation.speech.stop": "読み上げを停止",

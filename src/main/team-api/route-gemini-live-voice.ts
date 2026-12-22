@@ -5,6 +5,10 @@ import {
   type GeminiLiveSession,
 } from "@openbot/contracts/ipc";
 import {
+  GEMINI_LIVE_VOICE_UPDATE_EVENT,
+  type GeminiLiveVoiceWireEvent,
+} from "@openbot/contracts/team-protocol/gemini-live-voice-updates-v1";
+import {
   decodeGeminiLiveVoiceAsk,
   decodeGeminiLiveVoiceKey,
   decodeGeminiLiveVoiceStart,
@@ -13,7 +17,6 @@ import {
   GEMINI_LIVE_VOICE_EVENT,
   GEMINI_LIVE_VOICE_LIMITS,
   GEMINI_LIVE_VOICE_ROUTES,
-  type GeminiLiveVoiceEvent,
 } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
@@ -37,7 +40,13 @@ export interface TeamApiGeminiLiveVoice {
 
 const ROUTES: ReadonlySet<string> = new Set(Object.values(GEMINI_LIVE_VOICE_ROUTES));
 
-export function geminiLiveVoiceWireEvent(event: GeminiLiveEvent): GeminiLiveVoiceEvent {
+export function geminiLiveVoiceWireEvent(event: GeminiLiveEvent): GeminiLiveVoiceWireEvent {
+  if (event.type === "update")
+    return {
+      type: GEMINI_LIVE_VOICE_UPDATE_EVENT,
+      sessionId: event.sessionId,
+      text: event.text.slice(0, GEMINI_LIVE_VOICE_LIMITS.answer),
+    };
   return event.type === "answer"
     ? {
         type: GEMINI_LIVE_VOICE_EVENT,
@@ -55,7 +64,9 @@ export function geminiLiveVoiceWireEvent(event: GeminiLiveEvent): GeminiLiveVoic
       };
 }
 
-export function geminiLiveEventFromWire(event: GeminiLiveVoiceEvent): GeminiLiveEvent {
+export function geminiLiveEventFromWire(event: GeminiLiveVoiceWireEvent): GeminiLiveEvent {
+  if (event.type === GEMINI_LIVE_VOICE_UPDATE_EVENT)
+    return { type: "update", sessionId: event.sessionId, text: event.text };
   return event.kind === "answer"
     ? { type: "answer", sessionId: event.sessionId, callId: event.callId, success: event.success, text: event.text }
     : { type: "ended", sessionId: event.sessionId, error: event.error };

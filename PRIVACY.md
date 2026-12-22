@@ -2150,7 +2150,9 @@ Network traffic can also occur when:
   the application data folder; **Remove** deletes it. Each request that the voice gives to the agent
   goes to the agent's own provider as a text message, as for a typed message, and shows in the chat,
   with the transcript lines since the previous request. The agent's text answer, with saved secrets
-  masked, then goes to Google to be spoken. The voice transcript is not added to the chat; no recording
+  masked, then goes to Google to be spoken. While the call is open, each later reply of the agent in
+  the main chat (a result of its own background work, a shown task report, or its answer after a
+  teammate reports back) also goes to Google to be spoken, with saved secrets masked. The voice transcript is not added to the chat; no recording
   is kept. Google handles the audio and the text under its own policy and the terms of the user's
   Gemini API key. The setting is saved in `speech-preference.json`. It is off by default;
 - an owner or admin saves a Gemini API key for a server in **Server Settings → Agent defaults**, and a member of
@@ -2158,7 +2160,7 @@ Network traffic can also occur when:
   token from Google as above, with its own key, and gives only the token to the member's device. The
   microphone audio and the spoken reply then go directly between the member's device and Google, not
   through the server. Each request goes into the chat as the member's message, and the agent's answer
-  goes back to the member's device, which gives it to Google to be spoken. The session stops when the
+  and its later replies go back to the member's device, which gives them to Google to be spoken. The session stops when the
   member ends it, closes the app or loses access;
 - you ask for code for a supported public package or the Telegram Bot API and give the version.
   In a direct chat with any provider, the host can retrieve reference text before it sends

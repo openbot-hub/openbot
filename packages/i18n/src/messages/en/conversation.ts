@@ -174,6 +174,7 @@ export const messages = defineMessages("conversation", {
   "conversation.voice.notSent": "The message was not sent. Speak again.",
   "conversation.voice.openSettings": "Voice settings",
   "conversation.voice.replyFailed": "The agent could not answer. The chat shows the reason.",
+  "conversation.voice.fullAnswerInChat": "The full answer is in the chat.",
   "conversation.voice.offline": "The server is not connected. The conversation continues when it connects again.",
   "conversation.speech.label": "{name} reads the reply aloud",
   "conversation.speech.stop": "Stop reading",

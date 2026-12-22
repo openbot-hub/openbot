@@ -127,7 +127,7 @@ import {
 import { TEAM_MEMBER_LEAVE_CAPABILITY, type TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import { EMAIL_ROUTES } from "@openbot/contracts/team-protocol/email-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
-import type { GeminiLiveVoiceEvent } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
+import type { GeminiLiveVoiceWireEvent } from "@openbot/contracts/team-protocol/gemini-live-voice-updates-v1";
 import type { HostAppearanceEvent, ServerAppearance } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import type { HostRestartEvent } from "@openbot/contracts/team-protocol/host-update-v1";
 import { INSTANCE_TRANSFER_CHUNKS_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-chunks-v1";
@@ -262,7 +262,7 @@ interface RemoteServerEvents {
   directTyping: [serverId: string, event: DirectTypingRealtimeEvent];
   machineAlert: [serverId: string, event: MachineAlertEvent];
   liveVoice: [serverId: string, event: LiveVoiceEvent];
-  geminiLive: [serverId: string, event: GeminiLiveVoiceEvent];
+  geminiLive: [serverId: string, event: GeminiLiveVoiceWireEvent];
   clientComputerCommand: [serverId: string, event: ClientComputerEvent];
   syncChanged: [serverId: string, name: string];
   remoteChatContent: [serverId: string, enabled: boolean];
@@ -3307,7 +3307,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     else if (event.type === "remote-chat-content") this.emit("remoteChatContent", serverId, event.enabled);
     else if (event.type === "machine-alert") this.emit("machineAlert", serverId, event);
     else if (event.type === "live-voice") this.emit("liveVoice", serverId, event);
-    else if (event.type === "gemini-live-voice") this.emit("geminiLive", serverId, event);
+    else if (event.type === "gemini-live-voice" || event.type === "gemini-live-voice-update")
+      this.emit("geminiLive", serverId, event);
     else if (event.type === "client-browser-command") return;
     else if (event.type === "client-computer-command") this.emit("clientComputerCommand", serverId, event);
     else this.#background(this.#owned(this.#refresh.forward(serverId, event)));

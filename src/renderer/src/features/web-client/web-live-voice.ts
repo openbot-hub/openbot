@@ -111,6 +111,10 @@ export function webGeminiLivePort(
       runTeamEffect(stopGeminiLiveVoice(request(), input.sessionId).pipe(Effect.mapError((error) => error.cause))),
     onGeminiLiveEvent: (listener) =>
       onHostEvent((event) => {
+        if (event.type === "gemini-live-voice-update") {
+          listener({ type: "update", sessionId: event.sessionId, text: event.text });
+          return;
+        }
         if (event.type !== "gemini-live-voice") return;
         listener(
           event.kind === "answer"

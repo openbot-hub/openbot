@@ -175,6 +175,7 @@ export const messages = {
   "conversation.voice.notSent": "ההודעה לא נשלחה. יש לדבר שוב.",
   "conversation.voice.openSettings": "הגדרות קול",
   "conversation.voice.replyFailed": "הסוכן לא הצליח לענות. הצ׳אט מציג את הסיבה.",
+  "conversation.voice.fullAnswerInChat": "התשובה המלאה נמצאת בצ׳אט.",
   "conversation.voice.offline": "השרת לא מחובר. השיחה תמשיך כשהוא יתחבר שוב.",
   "conversation.speech.label": "{name} מקריא את התשובה",
   "conversation.speech.stop": "הפסקת ההקראה",

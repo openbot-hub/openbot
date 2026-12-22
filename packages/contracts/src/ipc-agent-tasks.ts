@@ -10,6 +10,12 @@ import {
 import { isQueueDelivery, type QueueDelivery } from "./ipc-queue";
 import { isDynamicRecord, isOneOf } from "./runtime-values";
 
+export const SHOWN_TASK_REPORT_PREFIX = "task-report:";
+
+export function isShownTaskReportId(messageId: string): boolean {
+  return messageId.startsWith(SHOWN_TASK_REPORT_PREFIX);
+}
+
 export const AGENT_TASK_LIMIT_MAX = 4;
 export const HOST_AGENT_TASK_LIMIT_MAX = 64;
 export const AGENT_TASK_LIMIT_DEFAULT = 4;

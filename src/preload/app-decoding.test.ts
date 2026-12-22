@@ -34,6 +34,7 @@ import {
   decodeDetectedModelServers,
   decodeDiscoverModelsResult,
   decodeFollowUpsOpenedEvent,
+  decodeGeminiLiveEvent,
   decodeHostedServer,
   decodeHostedServerLatency,
   decodeInstalledFonts,
@@ -1073,5 +1074,24 @@ describe("plan change preview decoding", () => {
     ["a period end that is text", { ...upgrade, periodEnd: "soon" }],
   ])("refuses an upgrade with %s", (_name, value) => {
     expect(() => decodeBillingPlanChangePreview(value)).toThrow("Invalid plan change response.");
+  });
+});
+
+describe("Gemini live voice event decoding", () => {
+  it("keeps a later reply of the agent and drops a field main did not name", () => {
+    expect(decodeGeminiLiveEvent({ type: "update", sessionId: "voice-1", text: "Done.", extra: true })).toEqual({
+      type: "update",
+      sessionId: "voice-1",
+      text: "Done.",
+    });
+  });
+
+  it.each([
+    ["no text", { type: "update", sessionId: "voice-1" }],
+    ["text that is not a string", { type: "update", sessionId: "voice-1", text: 4 }],
+    ["no session", { type: "update", text: "Done." }],
+    ["an unknown type", { type: "later", sessionId: "voice-1", text: "Done." }],
+  ])("refuses an event with %s", (_name, value) => {
+    expect(() => decodeGeminiLiveEvent(value)).toThrow();
   });
 });

@@ -77,6 +77,7 @@ import {
   disconnectedPasswordManager,
   EMAIL_PICTURE_ERROR,
   EMAIL_TEMPLATE_LIMITS,
+  type AgentTurnCompletedEvent,
   type GeminiLiveEvent,
   type HermesImportPreview,
   type HiddenAgentsSnapshot,
@@ -488,6 +489,12 @@ import {
   type GeminiLiveVoiceEvent,
   geminiLiveVoiceEvent,
 } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
+import {
+  GEMINI_LIVE_VOICE_UPDATE_EVENT,
+  GEMINI_LIVE_VOICE_UPDATES_CAPABILITY,
+  type GeminiLiveVoiceUpdateEvent,
+  geminiLiveVoiceUpdateEvent,
+} from "@openbot/contracts/team-protocol/gemini-live-voice-updates-v1";
 import { GITHUB_SKILLS_CAPABILITY, GITHUB_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/github-skills-v1";
 import {
   GOOGLE_APPS_USAGE_CAPABILITY,
@@ -3735,6 +3742,7 @@ let geminiSendGate: Promise<void> | null = null;
 let geminiSendsStarted = 0;
 const geminiSends: { agentId: string; relayed: LiveVoiceRelayed; senderId: string | null; privileged: boolean }[] = [];
 const geminiReplies = new Map<string, LiveVoiceReply>();
+const geminiLaterAnswers = new Map<string, string>();
 const geminiListeners = new Set<(event: GeminiLiveEvent, memberId: string | null) => void>();
 const geminiVoice = new GeminiLiveVoice({
   agent: (agentId) => {
@@ -3756,6 +3764,7 @@ const geminiVoice = new GeminiLiveVoice({
       ),
     ),
   reply: (_agentId, deliveryId) => geminiReplies.get(deliveryId) ?? null,
+  answer: (_agentId, threadId, turnId) => geminiLaterAnswers.get(`${threadId}/${turnId}`) ?? null,
   emit: (event, memberId) => {
     for (const listener of geminiListeners) listener(event, memberId);
   },
@@ -22486,12 +22495,13 @@ try {
       [summary(unsupported), summary(noKey), summary(memberKey)],
     );
 
-    const openGeminiSocket = async (token: string) => {
+    const openGeminiSocket = async (token: string, extraCapabilities: string[] = []) => {
       const socket = new WebSocket(`ws://127.0.0.1:${port}${TEAM_API_ROUTES.events}`, [
         TEAM_PROTOCOL_V1_WEBSOCKET,
         `openbot-token.${token}`,
       ]);
       const events: GeminiLiveVoiceEvent[] = [];
+      const updates: GeminiLiveVoiceUpdateEvent[] = [];
       const waiters = new Set<() => void>();
       let declared = false;
       socket.addEventListener("message", (message) => {
@@ -22499,6 +22509,8 @@ try {
         if (isDynamicRecord(value) && value.type === "chat-colors-changed") declared = true;
         const event = geminiLiveVoiceEvent(value);
         if (event) events.push(event);
+        const update = geminiLiveVoiceUpdateEvent(value);
+        if (update) updates.push(update);
         for (const wake of waiters) wake();
       });
       await new Promise<void>((resolveOpen, reject) => {
@@ -22524,15 +22536,15 @@ try {
         JSON.stringify({
           type: "agent-event-scope",
           includeConversations: false,
-          capabilities: [CHAT_COLORS_CAPABILITY, GEMINI_LIVE_VOICE_CAPABILITY],
+          capabilities: [CHAT_COLORS_CAPABILITY, GEMINI_LIVE_VOICE_CAPABILITY, ...extraCapabilities],
         }),
       );
       const ready = await until(() => declared);
-      return { socket, events, ready, until };
+      return { socket, events, updates, ready, until };
     };
     const start = { agentId: "agent-ada" };
     const noEvents = await call("POST", route.start, { token: bobToken, ...v10, json: start });
-    const bobSocket = await openGeminiSocket(bobToken);
+    const bobSocket = await openGeminiSocket(bobToken, [GEMINI_LIVE_VOICE_UPDATES_CAPABILITY]);
     const keyless = await call("POST", route.start, { token: bobToken, ...v10, json: start });
     check(
       "a start with no event connection gets 409, a server with no Gemini key answers 409 with the next step, and Google gets no request",
@@ -22638,7 +22650,7 @@ try {
       repeated.status === 200 && errorIs(foreign, 409, disconnected) && geminiSends.length === 1,
       [summary(repeated), summary(foreign), geminiSends.length],
     );
-    geminiReplies.set("gemini-delivery-1", { success: true, text: "Milk and secret-in-answer." });
+    geminiReplies.set("gemini-delivery-1", { success: true, text: "Milk and secret-in-answer.", turnId: "ask-turn-1" });
     geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
     const answered = await bobSocket.until(
       () => bobSocket.events.filter((event) => event.kind === "answer").length >= 2,
@@ -22659,7 +22671,47 @@ try {
         ),
       bobSocket.events,
     );
+    const olderSocket = await openGeminiSocket(bobToken);
+    const later = (turnId: string, extra: Partial<AgentTurnCompletedEvent> = {}) =>
+      geminiVoice.observe({
+        type: "turn-completed",
+        agentId: "agent-ada",
+        threadId: "thread-agent-ada",
+        turnId,
+        status: "completed",
+        origin: "unknown",
+        ...extra,
+      });
+    for (const turnId of ["ask-turn-1", "later-1", "typed-1", "quiet-1", "teammate-1", "teammate-2"])
+      geminiLaterAnswers.set(`thread-agent-ada/${turnId}`, `Answer of ${turnId} with secret-in-answer.`);
+    later("ask-turn-1");
+    later("later-1");
+    later("later-1");
+    later("typed-1", { origin: "user" });
+    later("quiet-1", { quiet: true });
+    later("teammate-1", { origin: "agent" });
+    later("teammate-2", { origin: "agent", answersUser: true });
+    geminiVoice.sayReport("agent-ada", "task-report:task-9:turn-9", "The report of task 9.");
+    const updated = await bobSocket.until(() => bobSocket.updates.length >= 3);
+    const updateText = (text: string) => `[agent update]\n${text}`;
+    check(
+      "after the answer, the voice gets each later reply of the agent's own work, a teammate reply that answers the member and a shown task report once, redacted, and nothing for the answered, typed or quiet turns",
+      updated &&
+        isDeepStrictEqual(bobSocket.updates, [
+          { type: GEMINI_LIVE_VOICE_UPDATE_EVENT, sessionId, text: updateText("Answer of later-1 with REDACTED.") },
+          { type: GEMINI_LIVE_VOICE_UPDATE_EVENT, sessionId, text: updateText("Answer of teammate-2 with REDACTED.") },
+          { type: GEMINI_LIVE_VOICE_UPDATE_EVENT, sessionId, text: updateText("The report of task 9.") },
+        ]),
+      bobSocket.updates,
+    );
     const stopped = await call("POST", route.stop, { token: bobToken, ...v10, json: { sessionId } });
+    const olderEnded = await olderSocket.until(() => olderSocket.events.some((event) => event.kind === "ended"));
+    check(
+      "a client without gemini-live-voice-updates-v1 gets no later reply events, only the end of the voice",
+      olderSocket.ready && olderEnded && olderSocket.updates.length === 0,
+      [olderSocket.events, olderSocket.updates],
+    );
+    olderSocket.socket.close();
     const afterStop = await call("POST", route.ask, {
       token: bobToken,
       ...v10,

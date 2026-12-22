@@ -176,6 +176,7 @@ export const messages = {
   "conversation.voice.notSent": "Wiadomość nie została wysłana. Powiedz to jeszcze raz.",
   "conversation.voice.openSettings": "Ustawienia głosu",
   "conversation.voice.replyFailed": "Agent nie mógł odpowiedzieć. Powód jest widoczny na czacie.",
+  "conversation.voice.fullAnswerInChat": "Pełna odpowiedź jest na czacie.",
   "conversation.voice.offline": "Serwer nie jest połączony. Rozmowa będzie kontynuowana po ponownym połączeniu.",
   "conversation.speech.label": "{name} czyta odpowiedź na głos",
   "conversation.speech.stop": "Zatrzymaj czytanie",

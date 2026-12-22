@@ -175,6 +175,7 @@ export const messages = {
   "conversation.voice.notSent": "Pesan tidak terkirim. Silakan bicara lagi.",
   "conversation.voice.openSettings": "Pengaturan suara",
   "conversation.voice.replyFailed": "Agen tidak dapat menjawab. Alasannya ada di obrolan.",
+  "conversation.voice.fullAnswerInChat": "Jawaban lengkapnya ada di obrolan.",
   "conversation.voice.offline": "Server tidak terhubung. Percakapan akan berlanjut saat server terhubung kembali.",
   "conversation.speech.label": "{name} membacakan balasan",
   "conversation.speech.stop": "Hentikan pembacaan",

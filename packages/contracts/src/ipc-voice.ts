@@ -782,6 +782,7 @@ export interface GeminiLiveStop {
 
 export type GeminiLiveEvent =
   | { type: "answer"; sessionId: string; callId: string; success: boolean; text: string }
+  | { type: "update"; sessionId: string; text: string }
   | { type: "ended"; sessionId: string; error: string | null };
 
 export interface SpeechModelStatus extends Omit<VoiceModelStatus, "modelId"> {

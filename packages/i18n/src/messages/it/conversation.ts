@@ -176,6 +176,7 @@ export const messages = {
   "conversation.voice.notSent": "Il messaggio non è stato inviato. Parla di nuovo.",
   "conversation.voice.openSettings": "Impostazioni voce",
   "conversation.voice.replyFailed": "L'agente non è riuscito a rispondere. La chat mostra il motivo.",
+  "conversation.voice.fullAnswerInChat": "La risposta completa è nella chat.",
   "conversation.voice.offline": "Il server non è connesso. La conversazione riprende quando si riconnette.",
   "conversation.speech.label": "{name} legge la risposta ad alta voce",
   "conversation.speech.stop": "Interrompi lettura",

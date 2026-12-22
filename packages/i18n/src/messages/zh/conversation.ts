@@ -171,6 +171,7 @@ export const messages = {
   "conversation.voice.notSent": "消息未发送。请再说一遍。",
   "conversation.voice.openSettings": "语音设置",
   "conversation.voice.replyFailed": "助手无法回答。聊天中显示了原因。",
+  "conversation.voice.fullAnswerInChat": "完整回答在聊天中。",
   "conversation.voice.offline": "服务器未连接。重新连接后，对话将继续。",
   "conversation.speech.label": "{name} 会朗读回复",
   "conversation.speech.stop": "停止朗读",

@@ -173,6 +173,7 @@ export const messages = {
   "conversation.voice.notSent": "ส่งข้อความไม่สำเร็จ พูดอีกครั้ง",
   "conversation.voice.openSettings": "การตั้งค่าเสียง",
   "conversation.voice.replyFailed": "เอเจนต์ตอบไม่ได้ ดูสาเหตุได้ในแชท",
+  "conversation.voice.fullAnswerInChat": "คำตอบฉบับเต็มอยู่ในแชท",
   "conversation.voice.offline": "เซิร์ฟเวอร์ไม่ได้เชื่อมต่อ บทสนทนาจะดำเนินต่อเมื่อเชื่อมต่ออีกครั้ง",
   "conversation.speech.label": "{name} กำลังอ่านคำตอบออกเสียง",
   "conversation.speech.stop": "หยุดอ่าน",

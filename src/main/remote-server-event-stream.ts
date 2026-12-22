@@ -16,7 +16,7 @@ import {
   type TeamCurrentCapability,
   teamCapabilitiesForProtocol,
 } from "@openbot/contracts/team-protocol/current";
-import type { GeminiLiveVoiceEvent } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
+import type { GeminiLiveVoiceWireEvent } from "@openbot/contracts/team-protocol/gemini-live-voice-updates-v1";
 import type { HostAppearanceEvent } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import type { HostRestartEvent } from "@openbot/contracts/team-protocol/host-update-v1";
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
@@ -122,7 +122,7 @@ export interface RemoteEventStreamOptions {
   onRemoteChatContent: (serverId: string, enabled: boolean) => void;
   onMachineAlert: (serverId: string, event: MachineAlertEvent) => void;
   onLiveVoice: (serverId: string, event: LiveVoiceEvent) => void;
-  onGeminiLive: (serverId: string, event: GeminiLiveVoiceEvent) => void;
+  onGeminiLive: (serverId: string, event: GeminiLiveVoiceWireEvent) => void;
   onClientComputerCommand: (serverId: string, event: ClientComputerEvent) => void;
   onOffline: (serverId: string) => void;
   onChanged: () => void;
@@ -747,7 +747,7 @@ export class RemoteEventStream {
               this.#onMachineAlert(serverId, event);
             } else if (event.type === "live-voice") {
               this.#onLiveVoice(serverId, event);
-            } else if (event.type === "gemini-live-voice") {
+            } else if (event.type === "gemini-live-voice" || event.type === "gemini-live-voice-update") {
               this.#onGeminiLive(serverId, event);
             } else if (event.type === "client-browser-command") {
             } else if (event.type === "client-computer-command") {

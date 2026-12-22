@@ -33,6 +33,7 @@ import {
   emailTemplatesEvent,
 } from "./email-v1";
 import { type FollowUpsEvent, followUpsEvent } from "./follow-ups-v1";
+import { type GeminiLiveVoiceUpdateEvent, geminiLiveVoiceUpdateEvent } from "./gemini-live-voice-updates-v1";
 import { type GeminiLiveVoiceEvent, geminiLiveVoiceEvent } from "./gemini-live-voice-v1";
 import { type HostAppearanceEvent, hostAppearanceEvent } from "./host-appearance-v1";
 import { type HostTurnLimitsEvent, hostTurnLimitsEvent } from "./host-turn-limits-events-v1";
@@ -100,6 +101,7 @@ export type OptionalTeamEvent =
   | LibraryFoldersEvent
   | LiveVoiceEvent
   | GeminiLiveVoiceEvent
+  | GeminiLiveVoiceUpdateEvent
   | MachineAlertEvent
   | MessagePinsEvent
   | ModelSwitchErrorEvent
@@ -163,6 +165,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     libraryFoldersEvent(value) ??
     liveVoiceEvent(value) ??
     geminiLiveVoiceEvent(value) ??
+    geminiLiveVoiceUpdateEvent(value) ??
     machineAlertEvent(value) ??
     messagePinsEvent(value) ??
     modelSwitchErrorEvent(value) ??

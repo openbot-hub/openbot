@@ -23,6 +23,7 @@ import {
   noteDictatedMessage,
   onDictatedReplyEnd,
   onDictatedReplyStart,
+  stopFollowingReplies,
 } from "../../speech/speech-replies";
 import { EMPTY_DRAFT } from "../composer-draft";
 import type { ConversationRuntime } from "../conversation-runtime";
@@ -957,6 +958,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     removeDownloadListeners();
     releaseTurn();
     dropReply();
+    stopFollowingReplies(target);
   }
   onCleanup(dispose);
 

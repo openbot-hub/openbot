@@ -134,7 +134,7 @@ export function voiceIpcHandlers({
   };
   const geminiOwners = ownedSessions(stopGemini);
   remoteServers.on("geminiLive", (_serverId, event) => {
-    if (event.kind === "ended") remoteGeminiSessions.delete(event.sessionId);
+    if (event.type === "gemini-live-voice" && event.kind === "ended") remoteGeminiSessions.delete(event.sessionId);
     forwardGeminiLiveEvent(geminiLiveEventFromWire(event));
   });
   const remoteSessions = new Map<string, string>();

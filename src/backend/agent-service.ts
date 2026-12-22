@@ -2529,8 +2529,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       turn: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.turnId ?? null,
       questions: (agentId, turnId, requestId) => this.#attention.speakableQuestions(agentId, turnId, requestId),
       busy: (agentId) => this.#drain.busyWithOtherWork(agentId, null),
-      answer: (agentId, threadId, turnId) =>
-        this.#store.get(agentId)?.threadId === threadId ? this.#turnAnswer(agentId, turnId) : null,
+      answer: (agentId, threadId, turnId) => this.#mainChatAnswer(agentId, threadId, turnId),
       summarize: (agentId, prompt) => this.#liveVoiceSummary(agentId, prompt),
       emit: (event, memberId) => this.emit("liveVoice", event, memberId),
       redact: (text) => this.#mcp.redact(text),
@@ -2550,6 +2549,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       apiKey: () => options.geminiLiveKey?.() ?? null,
       send: (agentId, relayed, sender, privileged) => this.#sendLiveVoiceRequest(agentId, relayed, sender, privileged),
       reply: (agentId, deliveryId) => this.#liveVoiceReply(agentId, deliveryId),
+      answer: (agentId, threadId, turnId) => this.#mainChatAnswer(agentId, threadId, turnId),
       emit: (event, memberId) => this.emit("geminiLive", event, memberId),
       redact: (text) => this.#mcp.redact(text),
       ...(options.geminiLiveFetch ? { fetch: options.geminiLiveFetch } : {}),
@@ -8196,6 +8196,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
   }
 
+  #mainChatAnswer(agentId: string, threadId: string, turnId: string): string | null {
+    return this.#store.get(agentId)?.threadId === threadId ? this.#turnAnswer(agentId, turnId) : null;
+  }
+
   #turnAnswer(agentId: string, turnId: string, threadId?: string): string | null {
     const ofTurn = (messages: readonly ConversationMessage[]) =>
       messages.filter((message) => message.turnId === turnId);
@@ -10025,6 +10029,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #reportShown(report: ShownTaskReport): Effect.Effect<void> {
     const { agentId, messageId, text } = report;
     this.#liveVoice.sayReport(agentId, messageId, text);
+    this.#geminiLive.sayReport(agentId, messageId, text);
     this.emit("taskReportShown", report);
     return this.#updateMessagePreview(agentId, text, "report");
   }
