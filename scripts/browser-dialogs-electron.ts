@@ -56,16 +56,21 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>start</title>
 <button id="prompt-loop" onclick="let name = null; let tries = 0; try { while (!name) { name = prompt('Name?'); tries += 1; } } finally { document.title = 'prompt-loop:' + tries; }">Prompt loop</button>
 <button id="prompt-alert-loop" onclick="let name = null; let tries = 0; try { while (!name) { name = prompt('Name?'); tries += 1; if (!name) { alert('Name is required'); const until = performance.now() + 400; while (performance.now() < until) {} } } } finally { document.title = 'prompt-alert-loop:' + tries; }">Prompt alert loop</button>
 <button id="prompt-fetch-loop" onclick="let tries = 0; (async () => { let ok = false; while (!ok) { prompt('Password?'); tries += 1; ok = (await fetch('/check')).ok; } })().catch(() => { document.title = 'prompt-fetch-loop:' + tries; })">Prompt fetch loop</button>
+<button id="prompt-optional" onclick="const note = prompt('Note (optional)') || ''; fetch('/status?note=' + note, { method: 'POST' }).then(() => { document.title = 'status:contacted'; })">Mark as contacted</button>
 <form action="/done" onsubmit="return confirm('Send the form?')"><button id="submit">Send</button></form>`;
 
 let passwordChecks = 0;
 let gateLoads = 0;
+let statusSaves = 0;
 
 const server = createServer((request, response) => {
   response.setHeader("Content-Type", "text/html; charset=utf-8");
   if (request.url === "/check") {
     passwordChecks += 1;
     response.statusCode = 403;
+    response.end();
+  } else if (request.url === "/status?note=" && request.method === "POST") {
+    statusSaves += 1;
     response.end();
   } else if (request.url === "/framed")
     response.end('<!doctype html><meta charset="utf-8"><title>framed</title><iframe src="/inner"></iframe>');
@@ -244,7 +249,7 @@ async function main(): Promise<void> {
       assert.equal(prompt.success, true, text(prompt));
       assert.equal(JSON.parse(text(prompt)).dialog, undefined, "The agent got a prompt dialog.");
       assert.doesNotMatch(text(prompt), /prompt\(\) is not supported/);
-      assert.match(text(prompt), /cannot show this pop-up.*Tell the user to do this step in their own browser/);
+      assert.match(text(prompt), /page got Cancel and may have continued.*Check the page before you report the result/);
       assert.equal(await title(contents), "prompt:null");
       assert.equal(
         await contents.executeJavaScript("prompt.toString()"),
@@ -333,7 +338,20 @@ async function main(): Promise<void> {
       assert.equal(gateSnapshot.success, true, text(gateSnapshot));
       assert.equal(gateLoads - loadsBefore, 1, "A prompt() while the page loads made it reload again.");
       assert.match(`${text(gate)}\n${text(gateSnapshot)}`, /cannot show this pop-up/);
+      assert.match(`${text(gate)}\n${text(gateSnapshot)}`, /its action did not finish/);
       recordCases("prompt-at-load-reload-gate-stops");
+    }
+
+    {
+      const { tabId, contents } = await open();
+      const savesBefore = statusSaves;
+      const optional = await click(tabId, "#prompt-optional");
+      assert.equal(optional.success, true, text(optional));
+      await waitUntil(async () => (await title(contents)) === "status:contacted");
+      assert.equal(statusSaves - savesBefore, 1);
+      assert.match(text(optional), /may have continued without the text/);
+      assert.doesNotMatch(text(optional), /did not finish/);
+      recordCases("prompt-optional-note-save-not-reported-as-failed");
     }
 
     {
