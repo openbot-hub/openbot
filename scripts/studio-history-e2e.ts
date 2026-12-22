@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, watch } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { link, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { STUDIO_VERSIONS_PAGE, type StudioHistoryInput } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { type AgentSummary, DEFAULT_AGENT_DEFAULTS, OPENBOT_COMMIT_TRAILER } from "@openbot/contracts/ipc";
@@ -278,20 +279,18 @@ try {
   assert.equal(git(legacy, "rev-parse", "HEAD"), before);
   checks.push("Interrupted repository setup recovers without rewriting the existing branch.");
   for (let i = 0; i < 128; i++) await put(legacy, `levels/room-${i}.json`, JSON.stringify({ room: i }));
-  const writing = new Promise<void>((ready, reject) => {
-    const watcher = watch(join(history(legacy), "objects"), { recursive: true }, () => {
-      watcher.close();
-      ready();
-    });
-    watcher.once("error", reject);
-  });
+  const objects = join(history(legacy), "objects");
+  const objectCount = () => readdirSync(objects, { recursive: true }).length;
+  const objectsBefore = objectCount();
+  let ended = false;
   const running = Effect.runFork(store.studioHistory.save(legacy.id, "after"));
-  await Promise.race([
-    writing,
-    Effect.runPromise(Fiber.await(running)).then(() => {
-      throw new Error("No intermediate write detected.");
-    }),
-  ]);
+  void Effect.runPromise(Fiber.await(running)).then(() => {
+    ended = true;
+  });
+  while (objectCount() === objectsBefore) {
+    if (ended) throw new Error("No intermediate write detected.");
+    await setImmediate();
+  }
   await Effect.runPromise(Fiber.interrupt(running));
   assert.equal(git(legacy, "rev-parse", "HEAD"), before);
   await save(legacy);
