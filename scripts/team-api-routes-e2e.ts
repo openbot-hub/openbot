@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { TEAM_USAGE_MONEY_CAPABILITY } from "@openbot/contracts/team-protocol/usage-money-v1";
+import { execFileSync } from "node:child_process";
 import { createDecipheriv, createHash, pbkdf2Sync, randomBytes, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
@@ -17,6 +18,7 @@ import {
 import { open as openFile } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
 import { connect } from "node:net";
+import { createServer as createTlsServer } from "node:tls";
 import { constants, homedir, tmpdir } from "node:os";
 import { join, parse, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -161,6 +163,7 @@ import {
   withWhatsAppWorkingMessages,
   DISCONNECTED_GITHUB_CONNECTOR,
   type GitHubConnectorStatus,
+  EMAIL_IMAP_OFF_REASON,
   type RoutineModelChoice,
   type ThreadModelChoice,
 } from "@openbot/contracts/ipc";
@@ -1063,6 +1066,7 @@ import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, replaceSecretValueGroup, teeLogLines } from "@openbot/logging";
 import { AgentTaskConversations } from "@openbot/team-client/agent-task-conversations";
+import { decodeRemoteEmailAccountResult } from "@openbot/team-client/email-decoding";
 import { planLimitRows } from "@openbot/team-client/plan-limits";
 import { buildRoutineCalendar } from "@openbot/team-client/routine-calendar";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
@@ -1441,6 +1445,49 @@ const DETECTED_SERVER = {
 };
 const DETECTED_AGENT = { id: "gemini", name: "Gemini CLI", command: "/usr/local/bin/gemini", args: ["--acp"] };
 let providerDefault: ProviderDefaultSetting = { provider: "codex", model: null, effort: null };
+
+async function startRefusingImapServer(directory: string, reply: string): Promise<{ port: number; stop: () => void }> {
+  const files = mkdtempSync(join(directory, "imap-"));
+  const key = join(files, "key.pem");
+  const cert = join(files, "cert.pem");
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      key,
+      "-out",
+      cert,
+      "-days",
+      "1",
+      "-subj",
+      "/CN=127.0.0.1",
+    ],
+    { stdio: "ignore" },
+  );
+  const server = createTlsServer({ key: readFileSync(key), cert: readFileSync(cert) }, (socket) => {
+    let buffer = "";
+    socket.on("error", () => undefined);
+    socket.write("* OK [CAPABILITY IMAP4rev1] ready\r\n");
+    socket.on("data", (chunk) => {
+      buffer += chunk.toString("utf8");
+      const lines = buffer.split("\r\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const [tag, command] = line.split(" ");
+        socket.write(`${tag} ${command?.toUpperCase() === "LOGIN" ? reply : "OK done"}\r\n`);
+      }
+    });
+  });
+  await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("The IMAP server has no port.");
+  return { port: address.port, stop: () => server.close() };
+}
 
 function check(name: string, passed: boolean, detail: unknown = null): void {
   checks.push({ name, passed, detail });
@@ -7384,6 +7431,44 @@ try {
       "an admin detects the Gmail settings",
       adminDetect.status === 200 && field(adminDetect.body, "imap", "host") === "imap.gmail.com",
       summary(adminDetect),
+    );
+    const refusedSignIn = async (reply: string) => {
+      const server = await startRefusingImapServer(root, reply);
+      try {
+        const imap = { host: "127.0.0.1", port: server.port, security: "tls" };
+        return await call("POST", EMAIL_ROUTES.addAccount, {
+          token: adaToken,
+          json: {
+            address: "imap-off@example.com",
+            name: "",
+            username: "imap-off@example.com",
+            password: "app-password-e2e",
+            imap,
+            smtp: imap,
+          },
+          ...email,
+        });
+      } finally {
+        server.stop();
+      }
+    };
+    const [imapOff, wrongPassword] = await Promise.all([
+      refusedSignIn(
+        "NO [ALERT] You are yet to enable IMAP for your account. Please contact your administrator (Failure)",
+      ),
+      refusedSignIn("NO [AUTHENTICATIONFAILED] Invalid credentials(Failure)"),
+    ]);
+    check(
+      "a mailbox with IMAP off keeps the released error code and adds only a fixed reason",
+      imapOff.status === 200 &&
+        isDeepStrictEqual(imapOff.body, { ok: false, error: "auth", reason: EMAIL_IMAP_OFF_REASON }) &&
+        isDeepStrictEqual(wrongPassword.body, { ok: false, error: "auth" }),
+      [summary(imapOff), summary(wrongPassword)],
+    );
+    check(
+      "a client accepts a refused mail account with no reason and with a reason that it does not know",
+      decodeRemoteEmailAccountResult({ ok: false, error: "auth" }).ok === false &&
+        decodeRemoteEmailAccountResult({ ok: false, error: "auth", reason: "from-a-newer-host" }).ok === false,
     );
     const invalid = await Promise.all([
       call("POST", EMAIL_ROUTES.detect, { token: adaToken, json: { address: "not an address" }, ...email }),

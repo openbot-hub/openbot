@@ -214,6 +214,10 @@ released clients, so do not change it.
   waits until the cooldown ends. A throttle maps to `server`, so the account does not show a sign-in
   error. The text match does not apply to a failure with the response code `AUTHENTICATIONFAILED`:
   wrong credentials stay a sign-in error.
+- When the server refuses an IMAP sign-in because IMAP is off for the mailbox (`IMAP_OFF_PATTERN` in
+  `email-errors.ts`), the code stays `auth` or `app-password`, and `EmailAccountResult` adds the optional
+  `reason` `imap-off`. The screens then say that IMAP is off. A client ignores a reason that it does not
+  know. A new `EmailErrorCode` is not possible here: released clients refuse a result with an unknown code.
 - Errors map to `EmailErrorCode`. The message is a catalog key. Server text never reaches the user
   or the log.
 - A send (`SmtpPool.send`, `sendFailure` in `email-errors.ts`) maps a 5xx SMTP reply to the part that
