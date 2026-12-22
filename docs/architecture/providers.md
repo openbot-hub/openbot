@@ -776,7 +776,12 @@ does. `bun run test:server-incomplete-codex` (`test:provider-update-busy` also r
 these decisions with the real runtime manager and resolver. It calls the tracker directly, so it
 does not cover the agent-list event or the server kinds.
 
-The start-up check verifies each installed copy, and a copy that fails is downloaded again. A file
+The start-up check verifies each installed copy, and a copy that fails is downloaded again. When an
+older copy passes, OpenBot uses it until the update check, which then downloads the failed version
+again or a newer release, never an older one. This also applies to Gemini, whose CLI replaces its own file when it
+runs outside OpenBot without `AGY_CLI_DISABLE_AUTO_UPDATE=true`. An intact copy that only failed to start, a blocked
+version and a download that the user cancelled do not start this repair. When no such release is known, the
+next update check looks again. `bun run test:provider-runtime-antigravity` checks these cases, but not the cancelled download. A file
 can also go away while OpenBot runs: a cleanup of AppData or an antivirus program can remove
 `codex-code-mode-host` and leave the `codex` program, which Windows keeps while it runs. Codex then
 fails each command, and the resolver does not check OpenBot's own copy for this file. When an
