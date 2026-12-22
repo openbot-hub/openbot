@@ -80,7 +80,7 @@ export function HtmlPageView({
     >
       <WebView
         ref={webView}
-        key={`${scripts ? "scripts" : "static"}-${measured ? "measured" : "fixed"}-${restarts}`}
+        key={`${scripts ? "scripts" : "static"}-${quote ? "quote" : "plain"}-${measured ? "measured" : "fixed"}-${restarts}`}
         source={{ html, baseUrl: PAGE_ADDRESS }}
         originWhitelist={["*"]}
         incognito={!ANDROID}

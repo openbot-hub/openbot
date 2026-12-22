@@ -47,7 +47,8 @@ export function DashboardPublishScreen() {
 function PublishForm({ serverId, page: latest }: { serverId: string; page: DashboardPageView }) {
   const { t, errorMessage } = useText();
   const change = useDashboardPageChange(serverId);
-  const [page] = useState(latest);
+  const [reviewed, setReviewed] = useState<DashboardPageView | null>(latest);
+  const page = reviewed ?? latest;
   const [password, setPassword] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -84,6 +85,7 @@ function PublishForm({ serverId, page: latest }: { serverId: string; page: Dashb
       void haptics.notification("error");
       fail(error, errorMessage(error, t("dashboard.error.change")));
       pending.current = false;
+      setReviewed(null);
       setSaving(false);
     }
   }

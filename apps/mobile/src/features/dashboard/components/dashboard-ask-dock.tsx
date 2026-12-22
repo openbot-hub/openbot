@@ -1,6 +1,6 @@
 import { Button, Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { TextInput, type TextInputInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUniwind } from "uniwind";
@@ -90,7 +90,7 @@ function DockButton({
 
 function CommentEditor({ comment, draft }: { comment: PageComment; draft: DashboardPageDraft }) {
   const { t } = useText();
-  const [text, setText] = useState(comment.text);
+  const text = draft.editingText;
   const label = t("dashboard.doc.comment.label", { part: comment.part.label });
   return (
     <View>
@@ -103,7 +103,7 @@ function CommentEditor({ comment, draft }: { comment: PageComment; draft: Dashbo
           placeholder={t("dashboard.doc.comment.placeholder")}
           label={label}
           autoFocus
-          onChange={setText}
+          onChange={draft.setEditingText}
         />
         {comment.text === "" ? null : (
           <DockButton
@@ -123,7 +123,7 @@ function CommentEditor({ comment, draft }: { comment: PageComment; draft: Dashbo
           disabled={text.trim() === ""}
           onPress={() => {
             void haptics.selection();
-            draft.saveComment(text);
+            draft.saveComment();
           }}
         />
       </View>

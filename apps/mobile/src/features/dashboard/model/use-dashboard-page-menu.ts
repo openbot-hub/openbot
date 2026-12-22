@@ -6,7 +6,7 @@ import type { MenuAction } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
-import { selectDashboardView } from "./dashboard-selection";
+import { leaveDashboardPage } from "./dashboard-selection";
 import { publishAction, showDashboardPageFailure, useDashboardPageChange } from "./use-dashboard-pages";
 
 export function useDashboardPageMenu({
@@ -132,7 +132,7 @@ export function useDashboardPageMenu({
           t("common.delete"),
           () => {
             void run({ type: "remove", pageId }).then((removed) => {
-              if (removed) selectDashboardView(serverId, null);
+              if (removed) leaveDashboardPage(serverId, pageId);
             });
           },
         );

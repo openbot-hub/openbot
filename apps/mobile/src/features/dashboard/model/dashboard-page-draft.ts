@@ -46,6 +46,7 @@ interface PageDraft {
   text: string;
   askOpen: boolean;
   editingId: string | null;
+  editingText: string;
 }
 
 const EMPTY_DRAFT: PageDraft = {
@@ -55,6 +56,7 @@ const EMPTY_DRAFT: PageDraft = {
   text: "",
   askOpen: false,
   editingId: null,
+  editingText: "",
 };
 
 function withoutEmptyComment(draft: PageDraft): PageDraft {
@@ -62,6 +64,20 @@ function withoutEmptyComment(draft: PageDraft): PageDraft {
     ...draft,
     editingId: null,
     comments: draft.comments.filter((comment) => comment.id !== draft.editingId || comment.text !== ""),
+  };
+}
+
+function withSavedComment(draft: PageDraft): PageDraft {
+  const { editingId } = draft;
+  if (editingId === null) return draft;
+  const text = draft.editingText.trim();
+  return {
+    ...draft,
+    editingId: null,
+    comments:
+      text === ""
+        ? draft.comments.filter((comment) => comment.id !== editingId)
+        : draft.comments.map((comment) => (comment.id === editingId ? { ...comment, text } : comment)),
   };
 }
 
@@ -119,10 +135,11 @@ export function useDashboardPageDraft(
     if (updatedAt === undefined) return;
     const id = Crypto.randomUUID();
     update((current) => {
-      const closed = withoutEmptyComment(current);
+      const closed = withSavedComment(current);
       return {
         ...closed,
         editingId: id,
+        editingText: "",
         comments: [
           ...closed.comments.filter((comment) => comment.updatedAt === updatedAt),
           { id, part, text: "", sentIn: null, updatedAt },
@@ -130,21 +147,18 @@ export function useDashboardPageDraft(
       };
     });
   };
-  const editComment = (id: string) => update((current) => ({ ...withoutEmptyComment(current), editingId: id }));
+  const editComment = (id: string) =>
+    update((current) => {
+      const saved = withSavedComment(current);
+      return {
+        ...saved,
+        editingId: id,
+        editingText: saved.comments.find((comment) => comment.id === id)?.text ?? "",
+      };
+    });
+  const setEditingText = (editingText: string) => update((current) => ({ ...current, editingText }));
   const closeComment = () => update(withoutEmptyComment);
-  const saveComment = (text: string) => {
-    const value = text.trim();
-    update((current) => ({
-      ...current,
-      editingId: null,
-      comments:
-        value === ""
-          ? current.comments.filter((comment) => comment.id !== current.editingId)
-          : current.comments.map((comment) =>
-              comment.id === current.editingId ? { ...comment, text: value } : comment,
-            ),
-    }));
-  };
+  const saveComment = () => update(withSavedComment);
   const removeComment = (id: string) =>
     update((current) => ({
       ...current,
@@ -247,6 +261,7 @@ export function useDashboardPageDraft(
     pendingComments,
     pendingChoices,
     editing,
+    editingText: draft.editingText,
     status,
     sending,
     hasNotes,
@@ -255,6 +270,7 @@ export function useDashboardPageDraft(
     canClose: !hasNotes && !busy,
     placeComment,
     editComment,
+    setEditingText,
     closeComment,
     saveComment,
     removeComment,

@@ -1,7 +1,6 @@
 import { DASHBOARD_PAGE_ICONS, type DashboardPageIcon } from "@openbot/contracts/ipc";
 import { router, useLocalSearchParams } from "expo-router";
 import { useThemeColor } from "heroui-native/hooks";
-import { useState } from "react";
 import { View } from "react-native";
 import { ChoiceCell } from "@/features/agents/components/agent-appearance-picker";
 import { CHANNEL_ICONS } from "@/features/channels/model/channel-icons";
@@ -12,7 +11,6 @@ import {
   useDashboardPageList,
 } from "@/features/dashboard/model/use-dashboard-pages";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
-import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 
 const COLUMNS = 5;
@@ -25,25 +23,12 @@ export function DashboardIconScreen() {
   const { query } = useDashboardPageList(serverId);
   const change = useDashboardPageChange(serverId);
   const [foreground] = useThemeColor(["foreground"]);
-  const [saving, setSaving] = useState(false);
   const page = query.data?.pages.find((entry) => entry.id === pageId);
   const current = page?.icon ?? null;
 
-  const choose = async (icon: DashboardPageIcon | null) => {
-    if (saving) return;
-    if (icon === current) {
-      router.back();
-      return;
-    }
-    setSaving(true);
-    try {
-      await change({ type: "set-icon", pageId, icon });
-      void haptics.notification("success");
-      router.back();
-    } catch (error) {
-      showDashboardPageFailure(error);
-      setSaving(false);
-    }
+  const choose = (icon: DashboardPageIcon | null) => {
+    router.back();
+    if (icon !== current) void change({ type: "set-icon", pageId, icon }).catch(showDashboardPageFailure);
   };
 
   return (
@@ -59,8 +44,8 @@ export function DashboardIconScreen() {
             columns={COLUMNS}
             label={icon ? t(CHANNEL_ICONS[icon].label) : t("dashboard.doc.iconDefault")}
             checked={icon === current}
-            disabled={saving || !page}
-            onPress={() => void choose(icon)}
+            disabled={!page}
+            onPress={() => choose(icon)}
           >
             <DashboardPageGlyph icon={icon ?? undefined} color={String(foreground)} size={ICON_SIZE} />
           </ChoiceCell>

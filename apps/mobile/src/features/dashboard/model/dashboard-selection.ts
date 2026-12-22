@@ -32,6 +32,11 @@ export function selectDashboardView(serverId: string, view: string | null): void
   SecureStore.setItemAsync(key, JSON.stringify(views)).catch(() => undefined);
 }
 
+export function leaveDashboardPage(serverId: string, pageId: string): void {
+  const shown = useSelectedViews.getState().views.find(([server]) => server === serverId)?.[1];
+  if (shown === pageId) selectDashboardView(serverId, null);
+}
+
 export function openDashboardPage(serverId: string, pageId: string): void {
   void haptics.selection();
   selectDashboardView(serverId, pageId);

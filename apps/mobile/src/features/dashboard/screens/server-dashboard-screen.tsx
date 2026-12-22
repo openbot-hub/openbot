@@ -128,20 +128,19 @@ function ServerDashboard({ serverId }: { serverId: string }) {
     (agentId: string) => agents.find((agent) => agent.serverId === serverId && agent.id === agentId)?.name,
     [agents, serverId],
   );
-  const canAct = useCallback(
-    (agentId: string) =>
-      online && (!access.limited || agentAccessRank(access.level(agentId) ?? "none") >= agentAccessRank("chat")),
-    [online, access],
+  const mayChat = useCallback(
+    (agentId: string) => !access.limited || agentAccessRank(access.level(agentId) ?? "none") >= agentAccessRank("chat"),
+    [access],
   );
   const actionsFor = useCallback(
     (card: DashboardCard) => ({
       agentName: agentName(card.agentId),
-      canAct: canAct(card.agentId),
+      canAct: online && mayChat(card.agentId),
       onRefresh: canRefresh ? refreshCard : undefined,
       onAskUpdate: askUpdate,
       onRemove: (removed: DashboardCard) => void remove(removed),
     }),
-    [agentName, canAct, askUpdate, remove, canRefresh, refreshCard],
+    [agentName, online, mayChat, askUpdate, remove, canRefresh, refreshCard],
   );
 
   const document = useMemo(() => {
@@ -149,7 +148,7 @@ function ServerDashboard({ serverId }: { serverId: string }) {
     return dashboardPageSections(page.markdown, new Map(), DASHBOARD_PAGE_PARSER);
   }, [page?.markdown]);
   const draft = useDashboardPageDraft(serverId, page, document.sections);
-  const readOnly = page === null || !canAct(page.agentId);
+  const readOnly = page === null || !mayChat(page.agentId);
   const pageAgent = page ? agentName(page.agentId) : undefined;
   const agentLabel = pageAgent ?? t("dashboard.doc.agentFallback");
   const commenting = page !== null && page.html === undefined && commentingPage === page.id && !readOnly;
@@ -307,7 +306,7 @@ function ServerDashboard({ serverId }: { serverId: string }) {
               : {
                   on: commenting,
                   onPress: () => {
-                    if (commenting) draft.closeComment();
+                    if (commenting) draft.saveComment();
                     setCommentingPage(commenting ? null : page.id);
                   },
                 }
