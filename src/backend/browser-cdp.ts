@@ -385,11 +385,18 @@ const PAGE_COPY_SCRIPT = `(() => {
 })()`;
 
 function sameShape(size: { width: number; height: number }, cssSize: { width: number; height: number }): boolean {
-  return Math.abs(size.width * cssSize.height - size.height * cssSize.width) <= Math.max(size.height, cssSize.height);
+  return (
+    Math.abs(size.width * cssSize.height - size.height * cssSize.width) <=
+    Math.max(size.width, size.height, cssSize.width, cssSize.height)
+  );
 }
 
-function fitsInside(size: { width: number; height: number }, cssSize: { width: number; height: number }): boolean {
-  return size.width <= cssSize.width && size.height <= cssSize.height;
+function fitsInside(
+  size: { width: number; height: number },
+  cssSize: { width: number; height: number },
+  roundingSlack = 0,
+): boolean {
+  return size.width <= cssSize.width + roundingSlack && size.height <= cssSize.height + roundingSlack;
 }
 
 function fitWithin(size: { width: number; height: number }, cssSize: { width: number; height: number }) {
@@ -2633,13 +2640,13 @@ export class BrowserCdpEngine {
               width: Math.round(capture.getSize().width / pixelsPerCss),
               height: Math.round(capture.getSize().height / pixelsPerCss),
             });
-            if (!fitsInside(inCss(image), viewport)) {
+            if (!fitsInside(inCss(image), viewport, 1)) {
               yield* this.#applyEnvironmentEffect(send, environment);
               image = yield* browserCall(() => this.#contents.capturePage());
             }
             if (!sameShape(image.getSize(), viewport)) {
               const cut = inCss(image);
-              if (!fitsInside(cut, viewport)) {
+              if (!fitsInside(cut, viewport, 1)) {
                 return yield* browserFailure(new Error(sourceText("error.backend.browserScreenshotViewportCut")));
               }
               return cut.width === image.getSize().width ? image : image.resize({ ...cut, quality: "good" });

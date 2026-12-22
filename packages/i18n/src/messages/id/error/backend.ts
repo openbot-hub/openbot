@@ -600,6 +600,8 @@ export const messages = {
     "Halaman memindahkan fokus dari target sebelum pengetikan dimulai. Tidak ada teks yang diketik. Ambil snapshot baru.",
   "error.backend.browserTypingFocusMovedWhileTyping":
     "Halaman memindahkan fokus sebelum seluruh teks selesai diketik. Hanya bagian awal teks yang masuk ke kolom. Ambil snapshot baru dan periksa kolom sebelum mengetik lagi.",
+  "error.backend.browserScreenshotViewportCut":
+    "Tangkapan layar tidak dapat menampilkan seluruh viewport yang diemulasikan, karena ukuran tampilan browser berubah selama pengambilan. Ambil tangkapan layar lagi.",
   "error.backend.browserTypingSubmitSkipped":
     "Teks sudah ada di kolom, tetapi halaman memindahkan fokus sehingga Enter tidak dikirim. Jangan ketik ulang teks. Ambil snapshot baru.",
   "error.backend.mcpServerHttpCredentials":
