@@ -38,6 +38,7 @@ export function GamePlayPanel(props: {
   screenAction?: GameScreenAction | undefined;
   onTesting?: (testing: boolean) => void;
   onGameFound?: (found: boolean) => void;
+  onPlaying?: (revision: string) => void;
   canSend: boolean;
   onAsk: (request: string) => void;
   onBuild: (() => void) | undefined;
@@ -151,6 +152,11 @@ export function GamePlayPanel(props: {
     if (value !== undefined) props.onGameFound?.(value);
   });
 
+  const playingRevision = createMemo(() => page()?.revision);
+  createEffect(playingRevision, (value) => {
+    if (value !== undefined) props.onPlaying?.(value);
+  });
+
   function stopWeb() {
     previewRequest++;
     ownPage();
@@ -187,7 +193,7 @@ export function GamePlayPanel(props: {
     }
   }
 
-  function playNow() {
+  function playInPage() {
     return source()
       ? trackedStudioAction(
           "play",
@@ -207,6 +213,18 @@ export function GamePlayPanel(props: {
     }
   }
 
+  function playNow() {
+    const { gameWindow } = props;
+    const current = phase();
+    if (gameWindow && current === "window") return openWindow(gameWindow);
+    if (gameWindow && (current === "ready" || current === "windowUpdated"))
+      return trackedStudioAction("play", props.serverKind, async () => {
+        if (current === "windowUpdated") gameWindow.reload(agentId);
+        await openWindow(gameWindow);
+      });
+    return playInPage();
+  }
+
   async function playHere() {
     try {
       await props.gameWindow?.close(agentId);
@@ -214,7 +232,7 @@ export function GamePlayPanel(props: {
       actionToast.error(t("app.error.actionFailed"));
       return;
     }
-    if (mounted()) await play();
+    if (mounted()) await playInPage();
   }
 
   function screenAction(): GameScreenAction | undefined {
@@ -234,8 +252,12 @@ export function GamePlayPanel(props: {
   });
 
   const phase = createMemo<GamePhase>(() => {
-    if (inWindow()) return "window";
     const current = source();
+    if (inWindow()) {
+      const shown = props.gameWindow?.playing(agentId);
+      const updated = !props.working && !!current && shown !== undefined && shown !== current.revision;
+      return updated ? "windowUpdated" : "window";
+    }
     const playing = page();
     if (!playing && props.downloading !== null && hasProject()) return "making";
     if (props.working || (preparing() && !current)) {

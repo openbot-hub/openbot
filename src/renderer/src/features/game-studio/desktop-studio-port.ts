@@ -5,7 +5,29 @@ import { conversationPort } from "../conversation/conversation-port";
 import { localGameStudio } from "./game-studio-port";
 import type { GameWindowPort, StudioEnginePort, StudioProjectPort } from "./studio-project-port";
 
-const RESTORED_CHANNEL = "openbot.game-studio.restored";
+const WINDOW_CHANNEL = "openbot.game-studio.window";
+
+interface PlayingGame {
+  target: ChatWindowTarget;
+  revision: string;
+}
+
+type WindowMessage =
+  | { kind: "reload"; target: ChatWindowTarget }
+  | { kind: "ask" }
+  | ({ kind: "playing" } & PlayingGame);
+
+function tellWindows(message: WindowMessage) {
+  const channel = new BroadcastChannel(WINDOW_CHANNEL);
+  channel.postMessage(message);
+  channel.close();
+}
+
+function hearWindows(listener: (message: WindowMessage) => void): () => void {
+  const channel = new BroadcastChannel(WINDOW_CHANNEL);
+  channel.onmessage = (event: MessageEvent<WindowMessage>) => listener(event.data);
+  return () => channel.close();
+}
 
 export const desktopEngine: StudioEnginePort = {
   read: () => localGameStudio().engine(),
@@ -45,6 +67,7 @@ function sameTarget(left: ChatWindowTarget, right: ChatWindowTarget): boolean {
 
 export function createGameWindowPort(serverId: () => string): GameWindowPort {
   const [targets, setTargets] = createSignal<readonly ChatWindowTarget[]>([]);
+  const [playing, setPlaying] = createSignal<readonly PlayingGame[]>([]);
   const target = (agentId: string): ChatWindowTarget => ({ serverId: serverId(), agentId });
   onSettled(() => {
     let heard = false;
@@ -52,7 +75,14 @@ export function createGameWindowPort(serverId: () => string): GameWindowPort {
     const stop = localGameStudio().onWindowTargets((next) => {
       heard = true;
       setTargets(next);
+      setPlaying((games) => games.filter((game) => next.some((open) => sameTarget(open, game.target))));
     });
+    const stopHearing = hearWindows((message) => {
+      if (message.kind !== "playing") return;
+      const { target, revision } = message;
+      setPlaying((games) => [...games.filter((game) => !sameTarget(game.target, target)), { target, revision }]);
+    });
+    tellWindows({ kind: "ask" });
     void localGameStudio()
       .listWindows()
       .then(
@@ -64,24 +94,32 @@ export function createGameWindowPort(serverId: () => string): GameWindowPort {
     return () => {
       disposed = true;
       stop();
+      stopHearing();
     };
   });
   return {
     isOpen: (agentId) => targets().some((open) => sameTarget(open, target(agentId))),
     open: (agentId) => localGameStudio().openWindow(target(agentId)),
     close: (agentId) => localGameStudio().closeWindow(target(agentId)),
-    showRestored(agentId) {
-      const channel = new BroadcastChannel(RESTORED_CHANNEL);
-      channel.postMessage(target(agentId));
-      channel.close();
-    },
+    reload: (agentId) => tellWindows({ kind: "reload", target: target(agentId) }),
+    playing: (agentId) => playing().find((game) => sameTarget(game.target, target(agentId)))?.revision,
   };
 }
 
-export function onGameRestored(target: ChatWindowTarget, listener: () => void): () => void {
-  const channel = new BroadcastChannel(RESTORED_CHANNEL);
-  channel.onmessage = (event: MessageEvent<ChatWindowTarget>) => {
-    if (sameTarget(event.data, target)) listener();
+export function connectGameWindow(target: ChatWindowTarget, reload: () => void) {
+  let revision: string | undefined;
+  const tell = () => {
+    if (revision !== undefined) tellWindows({ kind: "playing", target, revision });
   };
-  return () => channel.close();
+  const stop = hearWindows((message) => {
+    if (message.kind === "ask") tell();
+    else if (message.kind === "reload" && sameTarget(message.target, target)) reload();
+  });
+  return {
+    stop,
+    playing(next: string) {
+      revision = next;
+      tell();
+    },
+  };
 }

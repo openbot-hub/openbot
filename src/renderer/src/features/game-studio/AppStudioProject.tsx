@@ -110,7 +110,7 @@ export function AppStudioProject(
       if (!mounted()) return result;
       if (result.kind === "restored") {
         setRevision((value) => value + 1);
-        port.gameWindow?.showRestored(id);
+        port.gameWindow?.reload(id);
         closeHistory();
         const title = t("app.gameStudio.restored", { number: target.number });
         if (!undoTo) actionToast.success(title);

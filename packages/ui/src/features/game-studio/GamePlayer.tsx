@@ -18,7 +18,8 @@ export type GamePhase =
   | "offline"
   | "playing"
   | "updated"
-  | "window";
+  | "window"
+  | "windowUpdated";
 
 export interface GamePreview {
   revision: string;
@@ -44,6 +45,7 @@ const COVER_TEXT = {
   failed: "app.gameStudio.webFailed",
   offline: "app.gameStudio.webFailed",
   window: "app.gameStudio.inWindow",
+  windowUpdated: "app.gameStudio.inWindow",
 } as const;
 
 const PROBLEM_TEXT = {
@@ -74,6 +76,8 @@ export function GamePlayer(props: {
   let enterFullscreen: (() => void) | undefined;
   const screenAction = (): GameScreenAction =>
     props.screenAction ?? { kind: "fullScreen", run: () => enterFullscreen?.() };
+  const inWindow = () => props.phase === "window" || props.phase === "windowUpdated";
+  const canPlayHere = () => inWindow() || (props.phase === "ready" && props.screenAction?.kind === "window");
   const running = () => (props.phase === "playing" || props.phase === "updated" ? props.preview : undefined);
   const downloading = () => (props.phase === "making" ? (props.downloading ?? undefined) : undefined);
   const coverText = () => {
@@ -98,7 +102,7 @@ export function GamePlayer(props: {
     </Show>
   );
   const Notice = () => (
-    <Show when={props.phase === "ready" || props.phase === "playing" ? props.problem : undefined}>
+    <Show when={props.phase === "ready" || props.phase === "playing" || inWindow() ? props.problem : undefined}>
       {(problem) => (
         <div class="game-player-notice">
           <p>{t(problem() === "broken" ? "app.gameStudio.changeBroken" : PROBLEM_TEXT[problem()])}</p>
@@ -143,8 +147,13 @@ export function GamePlayer(props: {
                   {t("app.gameStudio.play")}
                 </Button>
               </Show>
-              <Show when={props.phase === "window"}>
-                <Button type="button" variant="secondary" onClick={props.onPlayHere}>
+              <Show when={inWindow()}>
+                <Button type="button" onClick={props.onPlay}>
+                  {t(props.phase === "window" ? "app.gameStudio.showPreview" : "app.gameStudio.playNew")}
+                </Button>
+              </Show>
+              <Show when={canPlayHere()}>
+                <Button type="button" variant="ghost" disabled={props.pending} onClick={props.onPlayHere}>
                   {t("app.gameStudio.playHere")}
                 </Button>
               </Show>

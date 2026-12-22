@@ -43,7 +43,8 @@ export interface GameWindowPort {
   isOpen(id: string): boolean;
   open(id: string): Promise<void>;
   close(id: string): Promise<void>;
-  showRestored(id: string): void;
+  reload(id: string): void;
+  playing(id: string): string | undefined;
 }
 
 export interface StudioProjectPort {

@@ -1,10 +1,10 @@
 import { type ChatWindowTarget, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { GameWindowView } from "@openbot/ui/features/game-studio/GameWindowView";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createSignal, onSettled, untrack } from "solid-js";
+import { createEffect, createSignal, onCleanup, onSettled, untrack } from "solid-js";
 import { agentsPort } from "../agents/agents-port";
 import { conversationPort } from "../conversation/conversation-port";
-import { desktopEngine, desktopStudioConversation, onGameRestored } from "./desktop-studio-port";
+import { connectGameWindow, desktopEngine, desktopStudioConversation } from "./desktop-studio-port";
 import { GamePlayPanel } from "./GamePlayPanel";
 import { createGameEngineStatus } from "./game-engine-status";
 import { localGameStudio } from "./game-studio-port";
@@ -20,6 +20,8 @@ export function GameWindow(props: { target: ChatWindowTarget }) {
   const [macOS, setMacOS] = createSignal(true);
   const title = () => name() ?? t("app.gameStudio.myGame");
   const engine = createGameEngineStatus(desktopEngine);
+  const studio = connectGameWindow(target, () => setRevision((value) => value + 1));
+  onCleanup(studio.stop);
   const messages = createStudioMessages(
     agentId,
     {
@@ -42,7 +44,6 @@ export function GameWindow(props: { target: ChatWindowTarget }) {
       else close();
     };
     const stops = [
-      onGameRestored(target, () => setRevision((value) => value + 1)),
       localGameStudio().onFullScreen(setFullScreen),
       conversationPort().agent.onScopedEvent((scoped) => {
         if (scoped.serverId === serverId && scoped.event.type === "agents-changed") showAgents(scoped.event.agents);
@@ -86,6 +87,7 @@ export function GameWindow(props: { target: ChatWindowTarget }) {
         started={messages.started()}
         canSend={!messages.working() && !!messages.page()}
         screenAction={{ kind: fullScreen() ? "exitFullScreen" : "fullScreen", run: toggleFullScreen }}
+        onPlaying={studio.playing}
         onAsk={(request) => void messages.send(request)}
         onBuild={serverId === LOCAL_SERVER_ID ? build : undefined}
       />
