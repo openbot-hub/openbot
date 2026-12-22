@@ -234,7 +234,7 @@ export class UsageLimitGate {
 
   fixedReturnMinutes(limit: UsageLimitKey): number | null {
     const failure = this.#failures.get(limitKey(limit.provider, limit.accountId, limit.model));
-    if (!failure?.fixedHold || this.isLimited(limit)) return null;
+    if (!failure?.fixedHold || this.isLimited(limit) || this.#refusedAccount(limit) !== undefined) return null;
     const minutes = Math.round((failure.endsAt - Date.now()) / 60_000);
     return minutes === PROVIDER_FAILURE_HOLD_MS / 60_000 ? minutes : null;
   }

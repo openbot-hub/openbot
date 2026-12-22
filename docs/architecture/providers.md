@@ -2410,9 +2410,10 @@ with no backup.
 
 The `model-switch-error` event has the optional field `returnsInMinutes` for the switch toast.
 `UsageLimitGate.fixedReturnMinutes` gives it only for a new hold of the fixed 10 minutes, when the
-agent goes back to the model that it left. A refused sign-in, a model that is not offered, a missing
-license, a spent balance, a usage limit, a reset time from the provider and a hold that already runs
-give no time. A client gets no time from a host without the field, and shows the toast without it.
+agent goes back to the model that it left. A refused sign-in (also of another model on the same
+account), a model that is not offered, a missing license, a spent balance, a usage limit, a reset
+time from the provider and a hold that already runs give no time. A client gets no time from a host
+without the field, and shows the toast without it.
 
 Tasks, channel tasks, a refused `turn/start`, and a provider that fails to start do not fail over. A
 message runs again at most once for each model that failed it, so a move that cannot happen shows
