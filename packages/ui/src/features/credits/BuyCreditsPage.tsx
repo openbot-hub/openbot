@@ -281,7 +281,7 @@ function StopSlider(props: { index: number; currency: BillingCurrency; onChange:
   const layoutWidth = (element: HTMLElement) => Number.parseFloat(getComputedStyle(element).width);
   const measure = () => {
     if (!track || track.clientWidth === 0) return;
-    const widths = [...track.querySelectorAll<HTMLElement>(".credit-stop")].map(layoutWidth);
+    const widths = [...track.querySelectorAll<HTMLElement>(".credit-stop-label")].map(layoutWidth);
     setCrowded(
       crowdedStops(
         layoutWidth(track),
@@ -310,6 +310,7 @@ function StopSlider(props: { index: number; currency: BillingCurrency; onChange:
         "--credit-plus-at": position(CREDIT_TIER_START_INDEX.plus),
         "--credit-max-at": position(CREDIT_TIER_START_INDEX.max),
         "--credit-stop-active-scale": ACTIVE_STOP_SCALE,
+        "--credit-stop-step": position(1),
       }}
     >
       <div class="credit-stops" aria-hidden="true" ref={(element) => (track = element)}>

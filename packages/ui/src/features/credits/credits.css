@@ -321,8 +321,9 @@ svg.credit-target-logo {
   justify-items: center;
   gap: 2px;
   height: auto;
+  width: var(--credit-stop-step);
   min-height: 0;
-  padding: 2px var(--openbot-space-1);
+  padding: 2px 0;
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   font-variant-numeric: tabular-nums;
@@ -364,6 +365,10 @@ svg.credit-target-logo {
 
 .credit-page .credit-stop:not([data-crowded]) {
   z-index: 1;
+}
+
+.credit-page .credit-stop-label {
+  padding-inline: var(--openbot-space-1);
 }
 
 .credit-page .credit-stop[data-crowded] .credit-stop-label {
