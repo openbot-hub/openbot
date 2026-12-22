@@ -492,6 +492,7 @@ export const messages = {
   "error.backend.directMessageSelf": "Anda tidak dapat mengirim pesan langsung kepada diri sendiri.",
   "error.backend.readBoundaryUnavailable": "Batas pesan yang sudah dibaca tidak lagi tersedia.",
   "error.backend.sharedFileOutside": "File bersama harus berada di dalam direktori bersama.",
+  "error.backend.sharedPathMissing": "Tidak ada apa pun di jalur ini dalam folder bersama.",
   "error.backend.sharedPathIsFolder": "Jalur bersama mengarah ke folder, bukan file.",
   "error.backend.pathIsFolder":
     "Tautan ini mengarah ke folder, bukan file. Minta agen memberikan tautan ke file di dalam folder.",
