@@ -16,7 +16,6 @@ import {
   pruneExpiredRateLimits,
   pruneExpiredRemoteSessions,
 } from "./auth-data-retention";
-import { flushBillingCopyCounts } from "./billing-copy";
 import { billingD1 } from "./billing-d1";
 import { tickBillingD1 } from "./billing-d1-copy";
 import { BillingSales } from "./billing-sales";
@@ -52,7 +51,6 @@ import { HostedSiteService } from "./hosted-site-service";
 import { checkMailReputation } from "./mail-reputation-alert";
 import { enforceMarketplaceIngress, MarketplaceRateLimitError } from "./marketplace-request-policy";
 import { mediaGatewayFromBinding } from "./media-gateway";
-import { flushMembershipTruthCounts } from "./membership-truth";
 import { d1OverloadedRecently, observedD1 } from "./observed-d1";
 import { observedObjectBindings, takeObjectCallFailures } from "./observed-objects";
 import {
@@ -77,9 +75,9 @@ import {
 } from "./session-truth";
 import { checkSignalEntry, SIGNAL_ENTRY_CRON, type SignalEntryBindings } from "./signal-entry-failover";
 import { flushSigninD1Counts, pruneSigninD1, type SigninD1Settings } from "./signin-d1";
-import { flushTicketTruthCounts } from "./ticket-truth";
 import { tokenOwnerReadsOn } from "./token-owner-reads";
 import { withStrictTransportSecurity } from "./transport-security";
+import { flushTruthCounts } from "./truth-counters";
 import type { WorkerBindings } from "./types";
 
 type WorkerFetch = (
@@ -375,9 +373,7 @@ export function createWorkerHandler(
           runTruthTask(() =>
             retryPendingHostTruthSyncs(bindings, controller.scheduledTime).pipe(
               Effect.andThen(sweepPendingHostTruth(bindings, controller.scheduledTime)),
-              Effect.andThen(flushTicketTruthCounts(bindings, controller.scheduledTime)),
-              Effect.andThen(flushMembershipTruthCounts(bindings, controller.scheduledTime)),
-              Effect.andThen(flushBillingCopyCounts(bindings, controller.scheduledTime)),
+              Effect.andThen(flushTruthCounts(bindings, bindings.DB, controller.scheduledTime)),
             ),
           ),
         ]);

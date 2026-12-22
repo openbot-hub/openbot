@@ -51,7 +51,7 @@ export interface QueueControlsHooks {
   chatGuidance: ChatGuidance;
   routineRunsTurn(agent: AgentSummary, threadId: string | null, turnId: string): boolean;
   runningSession(agent: AgentSummary, threadId: string | null): string | undefined;
-  asksUserInTurn(agentId: string, threadId: string, turnId: string): boolean;
+  asksUserInTurn(agentId: string, threadId: string, turnId: string, messageId: string): boolean;
 }
 
 export interface QueueControlsOptions {
@@ -323,9 +323,16 @@ export class QueueControls {
         ),
       );
     const pastedTexts = yield* readPastedTexts([context]);
+    const separatesCommand =
+      context.delivery.sender.kind === "user" &&
+      client.runsTypedCommand !== undefined &&
+      (yield* client.runsTypedCommand(session, context.delivery.text));
     const userSteer =
       context.delivery.sender.kind === "user" &&
-      !(publicThreadId !== null && this.#hooks.asksUserInTurn(agent.id, publicThreadId, turnId));
+      !(
+        publicThreadId !== null &&
+        this.#hooks.asksUserInTurn(agent.id, publicThreadId, turnId, context.delivery.messageId)
+      );
     yield* client
       .request(
         "turn/steer",
@@ -346,6 +353,7 @@ export class QueueControls {
                   : undefined,
               agentNames: agentNamesById(this.#store.list()),
               snapshot,
+              referencedMessage: this.#conversation.messageRepliedToByUser(snapshot, context.delivery),
               routineRun: routineRun ?? this.#routines.linkedRunForDelivery(input.deliveryId),
               skippedRoutineRuns: routineRun ? this.#routines.skippedBefore(routineRun) : null,
               workflowRunSource:
@@ -380,6 +388,7 @@ export class QueueControls {
               steerFramedAsUser: provider === "claude",
               steersQuietTurn,
               pastedTexts,
+              separatesCommand,
             }),
           ],
         },

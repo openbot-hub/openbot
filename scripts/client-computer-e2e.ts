@@ -217,6 +217,30 @@ async function main() {
       { ran, asked },
     );
 
+    const channelQuestionsBefore = asked.length;
+    const channelResultsBefore = results();
+    const channelCalls = await Promise.all(
+      [{ action: "list_machines" }, { action: "run", command: "echo channel" }].map((args) =>
+        Effect.runPromise(runUserComputerTool(hub, [MEMBER_ID], AGENT, args, "channel")),
+      ),
+    );
+    const directList = await tool({ action: "list_machines" });
+    check(
+      "a channel turn reaches no computer and sends the agent to the direct chat, not to the sharing switch",
+      channelCalls.every(
+        (call) =>
+          !call.success &&
+          text(call).includes("does not work in a channel") &&
+          text(call).includes("direct chat") &&
+          !text(call).includes("Share this computer"),
+      ) &&
+        asked.length === channelQuestionsBefore &&
+        results() === channelResultsBefore &&
+        directList.success &&
+        text(directList).includes(machine.id),
+      { channelCalls, directList },
+    );
+
     answers.push("deny");
     const denied = await tool({ action: "write_file", path: "~/denied.txt", text: "no" });
     const deniedFileExists = await readFile(join(home, "denied.txt")).then(
@@ -482,7 +506,10 @@ async function main() {
     const shareEnded = sharePid !== null && (await until(() => !alive(sharePid)));
     check(
       "turning sharing off after a failed presence post still stops a running command and its process, and the agent gets not-shared",
-      blipped && !sharingStopped.success && text(sharingStopped).includes("does not share a computer") && shareEnded,
+      blipped &&
+        !sharingStopped.success &&
+        text(sharingStopped).includes("cannot reach a computer of the person") &&
+        shareEnded,
       { sharingStopped, sharePid, shareEnded, blipped },
     );
 
@@ -506,7 +533,7 @@ async function main() {
         dialogClosed &&
         neverRan &&
         !stopped.success &&
-        text(stopped).includes("does not share a computer") &&
+        text(stopped).includes("cannot reach a computer of the person") &&
         shared() === null,
       { stopped, dialogOpen, dialogClosed, neverRan },
     );

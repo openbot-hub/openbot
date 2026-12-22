@@ -56,6 +56,7 @@ export const messages = {
   "agentSettings.folders.inShared": "{folder} موجود في المجلد المشترك، لذا يمكن لـ {agent} تغييره من قبل",
   "agentSettings.folders.inFolder": "{folder} موجود في {parent}، وهو مضاف من قبل",
   "agentSettings.folders.protected": "لا يمكنك إضافة {folder}: فهو يحتوي على بيانات OpenBot أو ملفات وكلاء آخرين",
+  "agentSettings.folders.wholeDrive": "{folder} قرص كامل. أضف مجلدًا بداخله",
   "agentSettings.folders.missing": "{folder} ليس مجلدًا على هذا الحاسوب",
   "agentSettings.folders.limit": {
     zero: "لا يمكنك إضافة أي مجلد",

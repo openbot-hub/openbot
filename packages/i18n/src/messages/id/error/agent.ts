@@ -11,6 +11,8 @@ export const messages = {
     "Argumen riwayat salah: {detail} Perbaiki argumen dan coba lagi. Gunakan openbot.tool_describe untuk melihat skema.",
   "error.agent.toolRequestInvalid":
     "Argumen pencarian alat tidak valid. Gunakan skema yang ditetapkan dan nama lengkap asli alat.",
+  "error.agent.mcpTaskToolsOff":
+    "Alat tidak dijalankan. Alat OpenBot nonaktif dalam tugas yang dikirim oleh server lain atau aplikasi. Hanya delegasi yang berjalan, jika akses pengirim mengizinkannya. Jangan mencoba alat OpenBot lain dalam tugas ini. Berikan jawaban Anda sebagai teks. Jika alat dari server yang mengirim tugas menerima file, Anda dapat mengirim file dengan alat itu.",
   "error.agent.toolCallArgumentsNotObject":
     "Alat tidak dijalankan. Dalam tool_call, nilai arguments harus berupa objek JSON, bukan teks. Kirim ulang panggilan dengan objek sebagai nilai arguments.",
   "error.agent.toolCallDiscoveryTool":
@@ -94,6 +96,7 @@ export const messages = {
     "Model “{model}” tidak mendukung tingkat upaya penalaran “{effort}”. Tingkat yang didukung: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Model “{model}” tidak memiliki pengaturan upaya penalaran sehingga tingkat upayanya tidak dapat diubah.",
+  "error.agent.providerNotConnected": "{provider} belum terhubung. Hubungkan di Pengaturan server → Penyedia.",
   "error.agent.noStartingModelInSettings":
     "Tidak ada model yang tersedia di {provider} maupun di penyedia lain yang sudah Anda masuki. Masuk ke penyedia atau ubah penyedia bawaan di Pengaturan server → Penyedia.",
   "error.agent.noStartingModel":

@@ -44,6 +44,7 @@ export const messages = {
   "agentSettings.folders.inFolder": "{folder} ada di {parent} yang sudah ditambahkan",
   "agentSettings.folders.protected":
     "Anda tidak dapat menambahkan {folder} karena berisi data OpenBot atau file agen lain",
+  "agentSettings.folders.wholeDrive": "{folder} adalah seluruh drive. Tambahkan folder di dalamnya",
   "agentSettings.folders.missing": "{folder} bukan folder di komputer ini",
   "agentSettings.folders.limit": { other: "Anda dapat menambahkan maksimal {count} folder" },
   "agentSettings.folders.browse.places": "Buka",

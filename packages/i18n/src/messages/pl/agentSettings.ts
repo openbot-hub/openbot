@@ -54,6 +54,7 @@ export const messages = {
   "agentSettings.folders.inShared": "Folder {folder} jest w folderze współdzielonym, więc {agent} już może go zmieniać",
   "agentSettings.folders.inFolder": "Folder {folder} jest w folderze {parent}, który jest już dodany",
   "agentSettings.folders.protected": "Nie możesz dodać folderu {folder}: zawiera dane OpenBot lub pliki innych agentów",
+  "agentSettings.folders.wholeDrive": "{folder} to cały dysk. Dodaj folder w nim",
   "agentSettings.folders.missing": "{folder} nie jest folderem na tym komputerze",
   "agentSettings.folders.limit": {
     one: "Możesz dodać maksymalnie {count} folder",

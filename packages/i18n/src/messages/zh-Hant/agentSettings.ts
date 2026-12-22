@@ -44,6 +44,7 @@ export const messages = {
   "agentSettings.folders.inShared": "{folder} 位於共享資料夾中，{agent} 已可更改它",
   "agentSettings.folders.inFolder": "{folder} 位於已新增的 {parent} 中",
   "agentSettings.folders.protected": "無法新增 {folder}：其中包含 OpenBot 資料或其他助手的檔案",
+  "agentSettings.folders.wholeDrive": "{folder} 是整個磁碟。請新增其中的資料夾",
   "agentSettings.folders.missing": "{folder} 不是此電腦上的資料夾",
   "agentSettings.folders.limit": { one: "最多可新增 {count} 個資料夾", other: "最多可新增 {count} 個資料夾" },
   "agentSettings.folders.browse.places": "前往",

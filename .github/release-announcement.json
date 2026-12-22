@@ -1,10 +1,10 @@
 {
-  "version": "0.93.0",
+  "version": "0.94.1",
   "highlights": [
-    "Update your joined server to 0.93.0 to use the new server features.",
-    "Agents can join Google Meet calls, answer spoken questions and save a transcript and a summary.",
-    "Read selected text aloud from any app, and edit Excel cells in the chat side panel.",
-    "Keep chatting while routines run in their own threads, and give a routine an end time.",
-    "Agent memories have an archive, and Outlook Mail and Outlook Calendar are in Marketplace."
+    "Update your joined server to 0.94.1 to use the new server features and fixes.",
+    "Hosted servers no longer restart again and again when agents leave large temporary files.",
+    "The Schedule page no longer stops the app when a server has many routine runs.",
+    "Files in a draft stay when the window reloads or the app starts again.",
+    "Stop the background work of a Claude agent with one click. The agent keeps its chat."
   ]
 }

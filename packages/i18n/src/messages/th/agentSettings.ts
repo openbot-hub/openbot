@@ -42,6 +42,7 @@ export const messages = {
   "agentSettings.folders.inShared": "{folder} อยู่ในโฟลเดอร์ที่แชร์ {agent} จึงเปลี่ยนแปลงได้อยู่แล้ว",
   "agentSettings.folders.inFolder": "{folder} อยู่ใน {parent} ซึ่งเพิ่มไว้แล้ว",
   "agentSettings.folders.protected": "เพิ่ม {folder} ไม่ได้: โฟลเดอร์นี้มีข้อมูล OpenBot หรือไฟล์ของเอเจนต์อื่น",
+  "agentSettings.folders.wholeDrive": "{folder} คือทั้งไดรฟ์ ให้เพิ่มโฟลเดอร์ที่อยู่ข้างใน",
   "agentSettings.folders.missing": "{folder} ไม่ใช่โฟลเดอร์บนคอมพิวเตอร์เครื่องนี้",
   "agentSettings.folders.limit": {
     other: "คุณเพิ่มได้ไม่เกิน {count} โฟลเดอร์",
