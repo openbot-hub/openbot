@@ -1074,3 +1074,10 @@
   width: var(--openbot-control-sm);
   height: var(--openbot-control-sm);
 }
+
+:root:has(.studio-page) .ui-toaster[data-sonner-toaster][data-y-position="top"] {
+  top: calc(var(--openbot-space-8) + var(--openbot-space-4));
+}
+:root:has(:is(.studio-game-menu, .studio-tab-menu)) .ui-toast-layer {
+  visibility: hidden;
+}
