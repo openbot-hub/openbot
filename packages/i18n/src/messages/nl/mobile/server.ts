@@ -1535,7 +1535,7 @@ export const messages = {
   "mobile.server.mcp.signInApp.needed":
     "De inlogserver kan OpenBot niet als app registreren. Dit ligt niet aan je account. Open Inlog-app op deze pagina, voeg je eigen app toe en tik daarna op Inloggen.",
   "mobile.server.mcp.signInApp.neededSaveFirst":
-    "De inlogserver kan OpenBot niet als app registreren. Dit ligt niet aan je account. Sla deze server eerst op en open hem daarna opnieuw om een inlog-app toe te voegen.",
+    "De inlogserver kan OpenBot niet als app registreren. Dit ligt niet aan je account. Sla deze server eerst op. Open hem daarna opnieuw, tik op Verbinding testen en voeg een inlog-app toe.",
   "mobile.server.mcp.signInApp.neededOnComputer":
     "De inlogserver kan OpenBot niet als app registreren. Dit ligt niet aan je account. Open deze server in OpenBot op een computer via Marktplaats, Apps, klik op Verbinding testen en voeg een inlog-app toe. Log daarna hier in.",
   "mobile.server.mcp.signInApp.title": "Inlog-app",

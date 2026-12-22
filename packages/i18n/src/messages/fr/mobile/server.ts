@@ -1583,7 +1583,7 @@ export const messages = {
   "mobile.server.mcp.signInApp.needed":
     "Le serveur de connexion ne peut pas enregistrer OpenBot comme application. Votre compte n’en est pas la cause. Ouvrez App de connexion sur cette page, ajoutez votre propre app, puis touchez Se connecter.",
   "mobile.server.mcp.signInApp.neededSaveFirst":
-    "Le serveur de connexion ne peut pas enregistrer OpenBot comme application. Votre compte n’en est pas la cause. Enregistrez d’abord ce serveur, puis rouvrez-le pour ajouter une app de connexion.",
+    "Le serveur de connexion ne peut pas enregistrer OpenBot comme application. Votre compte n’en est pas la cause. Enregistrez d’abord ce serveur. Rouvrez-le ensuite, touchez Tester la connexion et ajoutez une app de connexion.",
   "mobile.server.mcp.signInApp.neededOnComputer":
     "Le serveur de connexion ne peut pas enregistrer OpenBot comme application. Votre compte n’en est pas la cause. Dans OpenBot sur un ordinateur, ouvrez ce serveur dans Marketplace, Apps, cliquez sur Tester la connexion et ajoutez une app de connexion. Connectez-vous ensuite ici.",
   "mobile.server.mcp.signInApp.title": "App de connexion",

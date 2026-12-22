@@ -1585,7 +1585,7 @@ export const messages = {
   "mobile.server.mcp.signInApp.needed":
     "El servidor de inicio de sesión no puede registrar OpenBot como aplicación. Tu cuenta no es la causa. Abre App de inicio de sesión en esta página, añade tu propia app y toca Iniciar sesión.",
   "mobile.server.mcp.signInApp.neededSaveFirst":
-    "El servidor de inicio de sesión no puede registrar OpenBot como aplicación. Tu cuenta no es la causa. Primero guarda este servidor y vuelve a abrirlo para añadir una app de inicio de sesión.",
+    "El servidor de inicio de sesión no puede registrar OpenBot como aplicación. Tu cuenta no es la causa. Primero guarda este servidor. Después vuelve a abrirlo, toca Probar conexión y añade una app de inicio de sesión.",
   "mobile.server.mcp.signInApp.neededOnComputer":
     "El servidor de inicio de sesión no puede registrar OpenBot como aplicación. Tu cuenta no es la causa. En OpenBot en un ordenador, abre este servidor en Marketplace, Apps, haz clic en Probar conexión y añade una app de inicio de sesión. Después inicia sesión aquí.",
   "mobile.server.mcp.signInApp.title": "App de inicio de sesión",

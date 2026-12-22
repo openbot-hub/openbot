@@ -1699,7 +1699,7 @@ export const messages = {
   "mobile.server.mcp.signInApp.needed":
     "Serwer logowania nie może zarejestrować OpenBot jako aplikacji. Przyczyną nie jest twoje konto. Otwórz Aplikacja logowania na tej stronie, dodaj własną aplikację, a potem stuknij Zaloguj się.",
   "mobile.server.mcp.signInApp.neededSaveFirst":
-    "Serwer logowania nie może zarejestrować OpenBot jako aplikacji. Przyczyną nie jest twoje konto. Najpierw zapisz ten serwer, a potem otwórz go ponownie, aby dodać aplikację logowania.",
+    "Serwer logowania nie może zarejestrować OpenBot jako aplikacji. Przyczyną nie jest twoje konto. Najpierw zapisz ten serwer. Potem otwórz go ponownie, stuknij Testuj połączenie i dodaj aplikację logowania.",
   "mobile.server.mcp.signInApp.neededOnComputer":
     "Serwer logowania nie może zarejestrować OpenBot jako aplikacji. Przyczyną nie jest twoje konto. W OpenBot na komputerze otwórz ten serwer w Marketplace, Aplikacje, kliknij Testuj połączenie i dodaj aplikację logowania. Potem zaloguj się tutaj.",
   "mobile.server.mcp.signInApp.title": "Aplikacja logowania",

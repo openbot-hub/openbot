@@ -1960,7 +1960,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.mcp.signInApp.needed":
     "The sign-in server cannot register OpenBot as an app. Your account is not the cause. Open Sign-in app on this page, add your own app, then tap Sign in.",
   "mobile.server.mcp.signInApp.neededSaveFirst":
-    "The sign-in server cannot register OpenBot as an app. Your account is not the cause. Save this server first, then open it again to add a sign-in app.",
+    "The sign-in server cannot register OpenBot as an app. Your account is not the cause. Save this server first. Then open it again, tap Test connection, and add a sign-in app.",
   "mobile.server.mcp.signInApp.neededOnComputer":
     "The sign-in server cannot register OpenBot as an app. Your account is not the cause. In OpenBot on a computer, open this server in Marketplace, Apps, click Test connection, and add a sign-in app. Then sign in here.",
   "mobile.server.mcp.signInApp.title": "Sign-in app",

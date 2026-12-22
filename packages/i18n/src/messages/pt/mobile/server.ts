@@ -1583,7 +1583,7 @@ export const messages = {
   "mobile.server.mcp.signInApp.needed":
     "O servidor de login não consegue registrar o OpenBot como aplicativo. Sua conta não é a causa. Abra App de login nesta página, adicione seu próprio app e toque em Entrar.",
   "mobile.server.mcp.signInApp.neededSaveFirst":
-    "O servidor de login não consegue registrar o OpenBot como aplicativo. Sua conta não é a causa. Primeiro salve este servidor e depois abra-o de novo para adicionar um app de login.",
+    "O servidor de login não consegue registrar o OpenBot como aplicativo. Sua conta não é a causa. Primeiro salve este servidor. Depois abra-o de novo, toque em Testar conexão e adicione um app de login.",
   "mobile.server.mcp.signInApp.neededOnComputer":
     "O servidor de login não consegue registrar o OpenBot como aplicativo. Sua conta não é a causa. No OpenBot em um computador, abra este servidor na Loja, Apps, clique em Testar conexão e adicione um app de login. Depois, entre por aqui.",
   "mobile.server.mcp.signInApp.title": "App de login",

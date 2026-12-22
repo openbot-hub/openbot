@@ -1457,7 +1457,7 @@ export const messages = {
   "mobile.server.mcp.signInApp.needed":
     "登入伺服器無法將 OpenBot 註冊為應用，這與你的帳號無關。請開啟此頁面上的「登入用應用」，新增你自己的應用，然後點按「登入」。",
   "mobile.server.mcp.signInApp.neededSaveFirst":
-    "登入伺服器無法將 OpenBot 註冊為應用，這與你的帳號無關。請先儲存此伺服器，然後重新開啟它來新增登入用應用。",
+    "登入伺服器無法將 OpenBot 註冊為應用，這與你的帳號無關。請先儲存此伺服器。然後重新開啟它，點按「測試一下連線」，並新增登入用應用。",
   "mobile.server.mcp.signInApp.neededOnComputer":
     "登入伺服器無法將 OpenBot 註冊為應用，這與你的帳號無關。請在電腦上的 OpenBot 中，在 市場、應用 中開啟此伺服器，點選 測試連線，然後新增登入用應用。之後在這裡登入。",
   "mobile.server.mcp.signInApp.title": "登入用應用",

@@ -1606,7 +1606,7 @@ export const messages = {
   "mobile.server.mcp.signInApp.needed":
     "Der Anmeldeserver kann OpenBot nicht als Anwendung registrieren. Dein Konto ist nicht die Ursache. Öffne auf dieser Seite Anmelde-App, füge deine eigene App hinzu und tippe dann auf Anmelden.",
   "mobile.server.mcp.signInApp.neededSaveFirst":
-    "Der Anmeldeserver kann OpenBot nicht als Anwendung registrieren. Dein Konto ist nicht die Ursache. Speichere zuerst diesen Server und öffne ihn dann erneut, um eine Anmelde-App hinzuzufügen.",
+    "Der Anmeldeserver kann OpenBot nicht als Anwendung registrieren. Dein Konto ist nicht die Ursache. Speichere zuerst diesen Server. Öffne ihn dann erneut, tippe auf Verbindung testen und füge eine Anmelde-App hinzu.",
   "mobile.server.mcp.signInApp.neededOnComputer":
     "Der Anmeldeserver kann OpenBot nicht als Anwendung registrieren. Dein Konto ist nicht die Ursache. Öffne diesen Server in OpenBot auf einem Computer unter Marketplace, Apps, klicke auf Verbindung testen und füge eine Anmelde-App hinzu. Melde dich dann hier an.",
   "mobile.server.mcp.signInApp.title": "Anmelde-App",

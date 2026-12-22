@@ -1980,7 +1980,7 @@ export const messages = {
   "mobile.server.mcp.signInApp.needed":
     "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Buka Aplikasi untuk masuk di halaman ini, tambahkan aplikasi Anda sendiri, lalu ketuk Masuk.",
   "mobile.server.mcp.signInApp.neededSaveFirst":
-    "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Simpan server ini terlebih dahulu, lalu buka lagi untuk menambahkan aplikasi untuk masuk.",
+    "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Simpan server ini terlebih dahulu. Lalu buka lagi, ketuk Uji koneksi, dan tambahkan aplikasi untuk masuk.",
   "mobile.server.mcp.signInApp.neededOnComputer":
     "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Di OpenBot pada komputer, buka server ini di Marketplace > Aplikasi, klik Uji koneksi, lalu tambahkan aplikasi untuk masuk. Setelah itu, masuk di sini.",
   "mobile.server.mcp.signInApp.title": "Aplikasi untuk masuk",

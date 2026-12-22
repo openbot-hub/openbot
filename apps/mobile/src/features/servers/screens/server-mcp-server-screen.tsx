@@ -187,7 +187,9 @@ function McpServerForm({
   const dirty = mcpServerDraftChanged(draft, saved);
   const atSavedAddress = saved?.transport === "http" && config.transport === "http" && config.url === saved.url.trim();
   const showSignInApp =
-    signInApp.available && atSavedAddress && (signInAppNeeded || Boolean(signInApp.loaded.data?.app));
+    signInApp.available &&
+    atSavedAddress &&
+    (signInAppNeeded || signInApp.loaded.isError || Boolean(signInApp.loaded.data?.app));
   const signedIn =
     saved?.transport === "http" &&
     Boolean(mcp.signIns.data?.some((state) => state.mcpServerId === saved.id && state.signedIn));

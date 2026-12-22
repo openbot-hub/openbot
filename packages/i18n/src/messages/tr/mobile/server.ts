@@ -1553,7 +1553,7 @@ export const messages = {
   "mobile.server.mcp.signInApp.needed":
     "Oturum açma sunucusu OpenBot'u uygulama olarak kaydedemiyor. Hesabınız bunun nedeni değildir. Bu sayfada Oturum açma uygulaması'nı açın, kendi uygulamanızı ekleyin, ardından Oturum aç'a dokunun.",
   "mobile.server.mcp.signInApp.neededSaveFirst":
-    "Oturum açma sunucusu OpenBot'u uygulama olarak kaydedemiyor. Hesabınız bunun nedeni değildir. Önce bu sunucuyu kaydedin, ardından oturum açma uygulaması eklemek için yeniden açın.",
+    "Oturum açma sunucusu OpenBot'u uygulama olarak kaydedemiyor. Hesabınız bunun nedeni değildir. Önce bu sunucuyu kaydedin. Ardından yeniden açın, Bağlantıyı test et'e dokunun ve bir oturum açma uygulaması ekleyin.",
   "mobile.server.mcp.signInApp.neededOnComputer":
     "Oturum açma sunucusu OpenBot'u uygulama olarak kaydedemiyor. Hesabınız bunun nedeni değildir. Bir bilgisayardaki OpenBot'ta bu sunucuyu Pazaryeri, Uygulamalar bölümünde açın, Bağlantıyı test et'e tıklayın ve bir oturum açma uygulaması ekleyin. Ardından burada oturum açın.",
   "mobile.server.mcp.signInApp.title": "Oturum açma uygulaması",

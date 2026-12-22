@@ -1503,7 +1503,7 @@ export const messages = {
   "mobile.server.mcp.signInApp.needed":
     "로그인 서버가 OpenBot을 앱으로 등록할 수 없어요. 계정 문제가 아니에요. 이 페이지에서 로그인 앱을 열고 내 앱을 추가한 다음 로그인을 탭하세요.",
   "mobile.server.mcp.signInApp.neededSaveFirst":
-    "로그인 서버가 OpenBot을 앱으로 등록할 수 없어요. 계정 문제가 아니에요. 먼저 이 서버를 저장한 다음 다시 열어 로그인 앱을 추가하세요.",
+    "로그인 서버가 OpenBot을 앱으로 등록할 수 없어요. 계정 문제가 아니에요. 먼저 이 서버를 저장하세요. 그런 다음 다시 열고 연결 테스트를 탭한 후 로그인 앱을 추가하세요.",
   "mobile.server.mcp.signInApp.neededOnComputer":
     "로그인 서버가 OpenBot을 앱으로 등록할 수 없어요. 계정 문제가 아니에요. 컴퓨터의 OpenBot에서 마켓플레이스, 앱으로 이동해 이 서버를 열고 연결 테스트를 클릭한 다음 로그인 앱을 추가하세요. 그런 다음 여기에서 로그인하세요.",
   "mobile.server.mcp.signInApp.title": "로그인 앱",

@@ -73,11 +73,13 @@ function SignInAppForm({
   const { saveMcpSignInApp, removeMcpSignInApp } = useMobileWorkspaceActions();
   const { action, perform } = useLockedMutation();
   const { app, redirectUrl } = stored;
-  const [clientId, setClientId] = useState(app?.clientId ?? "");
+  const [clientIdDraft, setClientId] = useState<string | null>(null);
   const [clientSecret, setClientSecret] = useState("");
   const [clearSecret, setClearSecret] = useState(false);
-  const [scope, setScope] = useState(app?.scope ?? "");
+  const [scopeDraft, setScope] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const clientId = clientIdDraft ?? app?.clientId ?? "";
+  const scope = scopeDraft ?? app?.scope ?? "";
   const pending = action.isPending;
   const dirty =
     clientId.trim() !== (app?.clientId ?? "") ||
@@ -94,6 +96,11 @@ function SignInAppForm({
     void perform(async () => onChanged(await operation())).then((done) => {
       if (done) setLeaving(true);
     });
+  }
+
+  function editSecret(value: string) {
+    setClientSecret(value);
+    setClearSecret(false);
   }
 
   const secretHint = clearSecret
@@ -164,10 +171,10 @@ function SignInAppForm({
           autoCorrect={false}
           secureTextEntry
           maxLength={INPUT_LIMITS.mcpClientSecret}
-          editable={!pending && !clearSecret}
-          trailing={<PasteButton disabled={pending || clearSecret} onPaste={setClientSecret} />}
+          editable={!pending}
+          trailing={<PasteButton disabled={pending} onPaste={editSecret} />}
           value={clientSecret}
-          onChangeText={setClientSecret}
+          onChangeText={editSecret}
         />
         {app?.secretSaved && !clearSecret ? (
           <SettingsSection>

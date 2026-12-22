@@ -22,6 +22,7 @@ export function useMcpSignInApp(serverId: string, mcpServerId: string | undefine
     queryKey: key,
     enabled: available && mcpServerId !== undefined,
     retry: false,
+    staleTime: 0,
     queryFn: async (): Promise<LoadedSignInApp> => ({
       ...(await loadMcpSignInApp(mcpServerId ?? "", serverId)),
       changes: changes(),

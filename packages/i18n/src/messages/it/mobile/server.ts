@@ -1580,7 +1580,7 @@ export const messages = {
   "mobile.server.mcp.signInApp.needed":
     "Il server di accesso non può registrare OpenBot come app. La causa non è il tuo account. Apri App per l’accesso in questa pagina, aggiungi la tua app, poi tocca Accedi.",
   "mobile.server.mcp.signInApp.neededSaveFirst":
-    "Il server di accesso non può registrare OpenBot come app. La causa non è il tuo account. Salva prima questo server, poi riaprilo per aggiungere un’app per l’accesso.",
+    "Il server di accesso non può registrare OpenBot come app. La causa non è il tuo account. Salva prima questo server. Poi riaprilo, tocca Prova connessione e aggiungi un’app per l’accesso.",
   "mobile.server.mcp.signInApp.neededOnComputer":
     "Il server di accesso non può registrare OpenBot come app. La causa non è il tuo account. In OpenBot su un computer, apri questo server in Marketplace, App, fai clic su Prova la connessione e aggiungi un’app per l’accesso. Poi accedi qui.",
   "mobile.server.mcp.signInApp.title": "App per l’accesso",
