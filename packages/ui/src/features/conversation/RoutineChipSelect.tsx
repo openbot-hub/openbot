@@ -15,21 +15,40 @@ interface RoutineChipSelectProps {
   onClose?: () => void;
 }
 
+function isTypedCharacter(event: KeyboardEvent): boolean {
+  return event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey;
+}
+
 export function RoutineChipSelect(props: RoutineChipSelectProps) {
   const { t } = useText();
   const selected = () => props.options.find((option) => option.value === props.value) ?? null;
   const [open, setOpen] = createSignal(false);
-  const [openedByStrayKey, setOpenedByStrayKey] = createSignal(false);
-  const changeOpen = (next: boolean) => {
-    setOpen(next);
-    if (!next) {
-      setOpenedByStrayKey(false);
-      props.onClose?.();
-      return;
-    }
+  const [typeahead, setTypeahead] = createSignal(true);
+  let handlingChipKey = false;
+  let strayKeyPressed = false;
+  const trackChipKey = (event: KeyboardEvent) => {
+    handlingChipKey = true;
+    if (isTypedCharacter(event)) strayKeyPressed = true;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") strayKeyPressed = false;
+    queueMicrotask(() => {
+      handlingChipKey = false;
+    });
+  };
+  const openMenu = () => {
+    setTypeahead(!strayKeyPressed);
+    setOpen(true);
     window.requestAnimationFrame(() =>
       document.querySelector(".routine-chip-select-content [data-selected]")?.scrollIntoView({ block: "center" }),
     );
+  };
+  const changeOpen = (next: boolean) => {
+    if (next) {
+      if (!handlingChipKey) strayKeyPressed = false;
+      openMenu();
+      return;
+    }
+    setOpen(false);
+    props.onClose?.();
   };
   return (
     <Select<RoutineSelectOption>
@@ -43,15 +62,13 @@ export function RoutineChipSelect(props: RoutineChipSelectProps) {
       placement="bottom-start"
       gutter={6}
       open={open()}
-      disallowTypeAhead={openedByStrayKey()}
+      disallowTypeAhead={!typeahead()}
       onOpenChange={changeOpen}
       onChange={(option) => {
         if (!option || option.value === props.value) return;
-        if (!open()) {
-          queueMicrotask(() => {
-            setOpenedByStrayKey(true);
-            changeOpen(true);
-          });
+        if (handlingChipKey) {
+          strayKeyPressed = true;
+          queueMicrotask(openMenu);
           return;
         }
         props.onChange(option.value);
@@ -61,6 +78,7 @@ export function RoutineChipSelect(props: RoutineChipSelectProps) {
       <SelectPrimitive.Trigger
         class={["routine-chip", { "routine-chip-flexible": props.flexible === true }]}
         aria-label={props.ariaLabel}
+        onKeyDown={trackChipKey}
       >
         <SelectPrimitive.Value<RoutineSelectOption> class="routine-chip-text">
           {(state) => props.valueLabel ?? state.selectedOption()?.label ?? t("routine.chip.select")}

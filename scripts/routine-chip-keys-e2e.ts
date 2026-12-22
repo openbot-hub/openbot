@@ -46,14 +46,14 @@ interface ClosedChipInput {
   story: string;
   chip: string;
   key: string;
-  typed?: boolean;
+  typeDelayMs?: number;
   menuExpected?: boolean;
 }
 
 async function closedChipKey(page: Page, base: URL, input: ClosedChipInput): Promise<Check> {
   const { story, chip, key } = input;
   const check: Check = {
-    name: `${chip} + ${input.typed ? `typed "${key}"` : key}`,
+    name: `${chip} + ${input.typeDelayMs === undefined ? key : `typed "${key}" (${input.typeDelayMs} ms per key)`}`,
     story,
     chip,
     before: null,
@@ -68,8 +68,8 @@ async function closedChipKey(page: Page, base: URL, input: ClosedChipInput): Pro
     await trigger.waitFor({ state: "visible", timeout: 120_000 });
     check.before = await chipText(page, chip);
     await trigger.focus();
-    if (input.typed) await page.keyboard.type(key, { delay: 60 });
-    else await page.keyboard.press(key);
+    if (input.typeDelayMs === undefined) await page.keyboard.press(key);
+    else await page.keyboard.type(key, { delay: input.typeDelayMs });
     const listbox = page.getByRole("listbox");
     await listbox.waitFor({ state: "visible", timeout: 3_000 }).then(
       () => {
@@ -93,12 +93,14 @@ async function closedChipKey(page: Page, base: URL, input: ClosedChipInput): Pro
   return check;
 }
 
-async function menuChoice(page: Page, base: URL, keyboard: boolean): Promise<Check> {
+type MenuChoiceInput = "mouse" | "arrow keys" | "typeahead after ArrowDown" | "typeahead after Space";
+
+async function menuChoice(page: Page, base: URL, input: MenuChoiceInput): Promise<Check> {
   const story = "routines-schedule-card--created";
   const chip = t("routine.picker.frequency");
-  const expected = t(keyboard ? "routine.kind.monthly" : "routine.kind.weekly");
+  const expected = t(input === "mouse" ? "routine.kind.weekly" : "routine.kind.monthly");
   const check: Check = {
-    name: `${chip} ${keyboard ? "keyboard" : "mouse"} choice in the open menu`,
+    name: `${chip} ${input} choice in the open menu`,
     story,
     chip,
     before: null,
@@ -112,21 +114,26 @@ async function menuChoice(page: Page, base: URL, keyboard: boolean): Promise<Che
     const trigger = page.getByRole("button", { name: chip }).first();
     await trigger.waitFor({ state: "visible", timeout: 120_000 });
     check.before = await chipText(page, chip);
-    if (keyboard) {
-      await trigger.focus();
-      await page.keyboard.press("ArrowDown");
-    } else {
+    if (input === "mouse") {
       await trigger.click();
+    } else {
+      await trigger.focus();
+      await page.keyboard.press(input === "typeahead after Space" ? "Space" : "ArrowDown");
     }
     await page.getByRole("listbox").waitFor({ state: "visible" });
     check.menuOpened = true;
-    if (keyboard) {
-      await page.keyboard.press("ArrowDown");
-      await page.keyboard.press("ArrowDown");
+    if (input === "mouse") {
+      await page.getByRole("option", { name: expected, exact: true }).click();
+    } else {
+      await page.locator('[role="option"]:focus').waitFor({ state: "visible" });
+      if (input === "arrow keys") {
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("ArrowDown");
+      } else {
+        await page.keyboard.press("m");
+      }
       await page.locator('[role="option"][data-highlighted]', { hasText: expected }).waitFor({ state: "visible" });
       await page.keyboard.press("Enter");
-    } else {
-      await page.getByRole("option", { name: expected, exact: true }).click();
     }
     await page.getByRole("listbox").waitFor({ state: "detached" });
     check.after = await chipText(page, chip);
@@ -163,9 +170,19 @@ async function main() {
     report.checks.push(
       await closedChipKey(page, base, { story: card, chip: frequency, key: "d", menuExpected: false }),
     );
-    for (const key of ["my plan", "ok then"]) {
+    const typedTexts: [text: string, typeDelayMs: number][] = [
+      ["my plan", 60],
+      ["ok then", 60],
+      ["yes", 0],
+      ["we", 0],
+      ["monthly", 0],
+      ["what is my plan", 130],
+      ["how do you work", 130],
+      ["what is on my list today", 130],
+    ];
+    for (const [key, typeDelayMs] of typedTexts) {
       report.checks.push(
-        await closedChipKey(page, base, { story: card, chip: frequency, key, typed: true, menuExpected: false }),
+        await closedChipKey(page, base, { story: card, chip: frequency, key, typeDelayMs, menuExpected: false }),
       );
     }
     report.checks.push(
@@ -175,8 +192,9 @@ async function main() {
         key: "d",
       }),
     );
-    report.checks.push(await menuChoice(page, base, false));
-    report.checks.push(await menuChoice(page, base, true));
+    for (const input of ["mouse", "arrow keys", "typeahead after ArrowDown", "typeahead after Space"] as const) {
+      report.checks.push(await menuChoice(page, base, input));
+    }
   } catch (error) {
     report.error = errorText(error);
   } finally {
