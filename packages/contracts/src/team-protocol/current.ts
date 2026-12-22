@@ -424,6 +424,7 @@ import { WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY } from "./workflows-telegram-direc
 import { WORKFLOWS_CAPABILITY } from "./workflows-v1";
 import { WORKSPACE_DIRECTORY_CAPABILITY } from "./workspace-directory-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "./workspace-only-process-limit-v1";
+import { WORKSPACE_PATH_FIND_CAPABILITY } from "./workspace-path-find-v1";
 
 export const TEAM_SEMANTIC_TAGS_CAPABILITY = "installed-skills";
 export const TEAM_AGENT_ACTIVITY_CAPABILITY = "agent-activity";
@@ -742,6 +743,7 @@ export {
   WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY,
   WORKSPACE_DIRECTORY_CAPABILITY,
   WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY,
+  WORKSPACE_PATH_FIND_CAPABILITY,
 };
 
 interface TeamCapabilityPlacement {
@@ -1207,6 +1209,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_QUIET_START_CAPABILITY, V10],
   [TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY, V10],
   [TEAM_REPLY_STEPS_CAPABILITY, V10],
+  [WORKSPACE_PATH_FIND_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

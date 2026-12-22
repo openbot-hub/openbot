@@ -408,6 +408,14 @@ workspace when the agent has no workspace limit, so a phone can open a file that
 message that names the path and the workspace. A client without the capability shows the file preview
 error. The desktop lists a local folder without the containment when the agent has no workspace limit.
 
+`workspace-path-find-v1` adds `POST /v1/workspace-path/find` with `{ agentId, path }`. Any member who can
+see the agent can send it. The host searches the subfolders of the agent workspace for a relative path
+that a chat message names, such as `report.md` or `october/report.md`, and answers `{ path }`: the path
+from the workspace, or null when no file or more than one file matches. A client sends it only after a
+click on a file that was not found, and then opens the answered path. A read, a list and a cell edit
+never search, so an open file cannot change to another file with the same name. An older host does not
+have the capability, and the client keeps the message that the file is missing.
+
 ### Conversation files
 
 `conversation-file-search-v1` adds `POST /v1/conversation-files/search` with `{ query, cursor, limit? }`.
