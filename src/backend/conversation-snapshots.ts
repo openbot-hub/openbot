@@ -441,9 +441,24 @@ function joinedReplyParts(reply: string, parts: readonly ConversationMessage[]):
   for (let start = parts.length - 2; start >= 0; start -= 1) {
     const joined = parts.slice(start);
     const shown = isQuietLine(joined.at(-1)?.text ?? "") ? joined.slice(0, -1) : joined;
-    if (shown.map((part) => part.text).join(CLAUDE_JOINED_REPLY_SEPARATOR) === reply) return joined;
+    const separators = joinedReplySeparators(reply, shown);
+    if (separators !== null && (separators > 0 || shown.length < joined.length)) return joined;
   }
   return [];
+}
+
+function joinedReplySeparators(reply: string, parts: readonly ConversationMessage[]): number | null {
+  let rest = reply;
+  let separators = 0;
+  for (const { text } of parts) {
+    if (!rest.startsWith(text) && rest.startsWith(`${CLAUDE_JOINED_REPLY_SEPARATOR}${text}`)) {
+      rest = rest.slice(CLAUDE_JOINED_REPLY_SEPARATOR.length);
+      separators += 1;
+    }
+    if (!rest.startsWith(text)) return null;
+    rest = rest.slice(text.length);
+  }
+  return rest === "" ? separators : null;
 }
 
 function isClaudeNarration(message: ConversationMessage): boolean {

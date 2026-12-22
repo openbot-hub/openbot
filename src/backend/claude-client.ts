@@ -4390,7 +4390,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const turn = runtime.activeTurn;
     if (!turn?.text) return;
     const text = turn.text;
-    const holdsEndedReply = turn.replyEnded || turn.joinedReply !== null;
+    const holdsEndedReply = (turn.replyEnded || turn.joinedReply !== null) && !isQuietLine(text);
     const id = holdsEndedReply
       ? claudeEndedReplyItemId(turn.id, turn.narrationCount)
       : `${turn.id}:narration:${turn.narrationCount}${idSuffix}`;

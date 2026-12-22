@@ -201,6 +201,8 @@ const CONTINUED = {
   "REPORT-THEN-REDACTED-THINKING-FOLLOW-UP": [[{ type: "text", text: REPORT }], [{ type: "redacted_thinking", data: "hidden" }, { type: "text", text: FOLLOW_UP }]],
   "REPORT-THEN-VISIBLE-THINKING-FOLLOW-UP": [[{ type: "text", text: REPORT }], [{ type: "thinking", thinking: PRIVATE_THINKING, signature: "s" }, { type: "text", text: FOLLOW_UP }]],
   "REPORT-THEN-ONLY-FOLLOW-UP": [[{ type: "text", text: JOINED_REPORT }], [{ type: "text", text: FOLLOW_UP }]],
+  "TWO-BLOCKS-THEN-FOLLOW-UP": [[{ type: "text", text: CITED }, { type: "text", text: " " + JOINED_REPORT }], [{ type: "text", text: FOLLOW_UP }]],
+  "NO-REPLY-THEN-EMPTY-THINKING-FOLLOW-UP": [[{ type: "text", text: "NO_REPLY" }], [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: FOLLOW_UP }]],
   "REPORT-THEN-ONLY-NO-REPLY": [[{ type: "text", text: QUIET_REPORT }], [{ type: "text", text: "NO_REPLY" }]],
 };
 const toolResult = (message, toolUseId) => {
@@ -653,6 +655,18 @@ try {
     await runCase("REPORT-THEN-ONLY-FOLLOW-UP"),
     joinedReply,
     [],
+  );
+  expect(
+    "an ended answer in two text blocks, then a message with only a follow-up",
+    await runCase("TWO-BLOCKS-THEN-FOLLOW-UP"),
+    `${CITED} ${joinedReply}`,
+    [],
+  );
+  expect(
+    "an ended NO_REPLY, then a message with an empty thinking block and a follow-up",
+    await runCase("NO-REPLY-THEN-EMPTY-THINKING-FOLLOW-UP"),
+    FOLLOW_UP,
+    [{ text: "NO_REPLY", progress: false }],
   );
   expect(
     "an ended answer, then a message with only NO_REPLY",
