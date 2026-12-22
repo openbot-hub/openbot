@@ -165,9 +165,8 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
     setConversationErrors: (update) => showError(update({})[key()] ?? null),
     setComposerError: showError,
     setComposerFocusRequest: () => controls.focus(),
-    clearConversationError: (_target, shown) => {
-      if (shown) controls.clearError(shown);
-    },
+    clearConversationError: () => {},
+    replaceConversationError: (_target, shown, next) => controls.replaceError(shown, next),
     setConversationError: (_target, message) => showError(message),
     viewIsMounted: () => mounted,
     hooks: {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { createOpenBotLogger } from "@openbot/logging";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords } from "./dev-automation/instance-registry";
@@ -79,6 +80,21 @@ try {
   }, MICROPHONE);
   await page.getByRole("button", { name: new RegExp(`^${AGENT},`) }).click();
   await page.getByRole("heading", { name: AGENT, level: 1 }).waitFor();
+
+  const otherError = page.getByText(`You can attach at most ${INPUT_LIMITS.attachments} files.`);
+  const failedAt = await recordFrom(false);
+  await page.getByRole("textbox", { name: `Message ${AGENT}`, exact: true }).evaluate((box, count) => {
+    const clipboardData = new DataTransfer();
+    for (let index = 0; index < count; index += 1) clipboardData.items.add(new File(["x"], `file-${index}.txt`));
+    box.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  }, INPUT_LIMITS.attachments + 1);
+  await otherError.waitFor();
+  await page.waitForTimeout(WARNING_MS + 1_500 - (Date.now() - failedAt));
+  const kept = (await otherError.isVisible()) && (await notice.count()) === 0;
+  await page.evaluate(() => window.silentMicrophoneE2E?.setSound(true));
+  await cancel.click();
+  await start.waitFor();
+  check("the warning does not replace or remove another error", kept && (await otherError.isVisible()));
 
   const startedAt = await recordFrom(false);
   await notice.waitFor();

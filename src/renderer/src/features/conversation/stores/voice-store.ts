@@ -110,7 +110,8 @@ export interface VoiceStoreDeps {
   setConversationErrors: (update: (current: Record<string, string>) => Record<string, string>) => void;
   setComposerError: (error: string | null, targetOverride?: ConversationTarget) => void;
   setComposerFocusRequest: (update: (current: number) => number) => void;
-  clearConversationError: (target: ConversationTarget, shown?: string) => void;
+  clearConversationError: (target: ConversationTarget) => void;
+  replaceConversationError: (target: ConversationTarget, shown: string | null, next: string | null) => void;
   setConversationError: (target: ConversationTarget, message: string) => void;
   viewIsMounted: () => boolean;
   setVoiceStopNotice?: (target: ConversationTarget, notice: VoiceStopNotice | null) => void;
@@ -242,7 +243,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         void finishVoiceRecording(recorder);
       });
       recorder.start(cloud ? STREAM_INTERVAL_MS : LIVE_TRANSCRIPT_INTERVAL_MS);
-      startVoiceMeter(stream, target, fail);
+      startVoiceMeter(stream, target, threadKey);
       startVoiceElapsedTimer();
       deps.setVoicePhase("recording");
       resources.voiceRecordingTimer = setTimeout(stopVoiceRecordingAtLimit, VOICE_AUDIO_LIMITS.maximumSeconds * 1_000);
@@ -398,11 +399,13 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     deps.setVoicePhase("idle");
   }
 
-  function startVoiceMeter(stream: MediaStream, target: ConversationTarget, fail: (message: string) => void): void {
+  function startVoiceMeter(stream: MediaStream, target: ConversationTarget, threadKey: string | undefined): void {
     resources.voiceMeterStop?.();
     const notice = silentMicrophoneText(microphoneName(stream));
-    const clearNotice = () => deps.clearConversationError(target, notice);
-    const stop = startLevelMeter(stream, deps.setVoiceLevels, (silent) => (silent ? fail(notice) : clearNotice()));
+    const showNotice = () =>
+      threadKey === undefined ? deps.replaceConversationError(target, null, notice) : deps.thread?.reportError(notice);
+    const clearNotice = () => deps.replaceConversationError(target, notice, null);
+    const stop = startLevelMeter(stream, deps.setVoiceLevels, (silent) => (silent ? showNotice() : clearNotice()));
     if (!stop) return;
     resources.voiceMeterStop = () => {
       stop();

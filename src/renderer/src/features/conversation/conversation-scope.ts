@@ -479,6 +479,7 @@ export function createConversationViewScope(props: ConversationProps) {
     updateCurrentDraft,
     clearSubmittedDraft,
     clearConversationError,
+    replaceConversationError,
     setConversationError,
     clearComposerError,
     setComposerErrorForTarget,
@@ -1321,6 +1322,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setComposerError: setScopedComposerError,
     setComposerFocusRequest,
     clearConversationError,
+    replaceConversationError,
     setConversationError,
     viewIsMounted,
     setVoiceStopNotice: (target, notice) =>
