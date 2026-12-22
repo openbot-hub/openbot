@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "59c6a507427f5a7b22fc220939183cf48c9bcc466125c7ca3a38b7883e3eafbc",
+  catalogSha256: "8fae9282b70309063fb415379c7da9f7db59418be0be65144218d8c2e5f4632f",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -1615,6 +1615,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "165a596c50c0bfcdfb4e79ddbb7a85ae01ab1149e7397c2422384244927c5510",
+    },
+    {
+      slug: "easycoexistence",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "c7094043dd83c683473498430d94b1bfb7c973abd112f13dfc523c3d238b9ef2",
     },
   ],
 };
@@ -11274,6 +11280,41 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.zoominfo.com",
     privacyPolicyUrl: "https://www.zoominfo.com/legal/privacy-policy",
     termsUrl: "https://www.zoominfo.com/legal/terms-of-use",
+    skills: [],
+  },
+  easycoexistence: {
+    slug: "easycoexistence",
+    name: "easyCoexistence",
+    tagline: "Business numbers and social channels",
+    description:
+      "easyCoexistence lets agents work with a business's channels on their official APIs: WhatsApp Business app numbers in Coexistence, Instagram, Facebook Pages, TikTok, YouTube, Google Business Profile, Telegram, Discord and more. Agents check connection health, answer messages, comments and reviews, send approved templates, publish and schedule posts, and set up automations. Each user signs in to their own easyCoexistence account through the browser. Agents get the same permissions as the user. They can message real customers, publish and delete posts and change automations. Needs an easyCoexistence plan, with a 3-day trial.",
+    category: "productivity",
+    creatorName: "easyCoexistence",
+    iconUrl: "https://easycoexistence.com/icon.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-health", text: "Is my business number healthy, and can it send messages right now?" },
+      { id: "prompt-comments", text: "Which comments on my latest Instagram post still need a reply?" },
+      { id: "prompt-channels", text: "Which of my connected channels need attention right now?" },
+    ],
+    apps: [
+      {
+        id: "app-easycoexistence-mcp",
+        name: "easyCoexistence",
+        description:
+          "Business numbers, social channels and automations, over easyCoexistence's MCP server with browser sign-in.",
+        iconUrl: "https://easycoexistence.com/icon.png",
+        server: {
+          name: "easycoexistence",
+          transport: "http",
+          url: "https://easycoexistence.com/api/mcp",
+          auth: [{ id: "easycoexistence-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://easycoexistence.com",
+    privacyPolicyUrl: "https://easycoexistence.com/privacy",
+    termsUrl: "https://easycoexistence.com/terms",
     skills: [],
   },
 };
