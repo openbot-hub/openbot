@@ -38,13 +38,13 @@ export function createStudioMessages(id: string, port: StudioMessagesPort, onlin
         message.author === "agent" && message.kind !== "error" && !!message.turnId && message.turnId !== activeTurn(),
     ),
   );
-  const waiting = createMemo(() =>
-    (page()?.messages ?? []).filter(
-      (message) => message.author === "user" && !message.routine && message.delivery?.status === "queued",
-    ),
+  const requests = createMemo(() =>
+    (page()?.messages ?? []).filter((message) => message.author === "user" && !message.routine),
   );
+  const waiting = createMemo(() => requests().filter((message) => message.delivery?.status === "queued"));
   const queued = () => !activeTurn() && waiting().length > 0;
-  const working = () => sending() || stopping() || !!activeTurn() || queued();
+  const starting = createMemo(() => requests().some((message) => message.delivery?.status === "starting"));
+  const working = () => sending() || stopping() || !!activeTurn() || queued() || starting();
   const thread = () => page()?.threadId ?? null;
   const prompt = createMemo(() => {
     const request = port.prompt(id, thread());
@@ -225,13 +225,13 @@ export function createStudioMessages(id: string, port: StudioMessagesPort, onlin
     }
   }
   const unsaved = createMemo<StudioRequest[]>(() => {
-    const requests = waiting().map((message) => ({ text: message.text, files: message.attachments ?? [] }));
+    const held = waiting().map((message) => ({ text: message.text, files: message.attachments ?? [] }));
     const request = pending();
     const saved = page()?.messages.some(
       (message) =>
         message.author === "user" && !request?.before.has(message.id) && message.text.trim() === request?.text.trim(),
     );
-    return request && !saved ? [...requests, request] : requests;
+    return request && !saved ? [...held, request] : held;
   });
   return {
     page,
