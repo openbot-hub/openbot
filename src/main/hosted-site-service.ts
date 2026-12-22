@@ -32,6 +32,7 @@ import { causeHelpers } from "../backend/effect-boundary";
 import { isMissingFileError } from "../backend/file-errors";
 import { isPathInside } from "../backend/path-containment";
 import type { CentralAuthOperationError } from "./central-auth-effects";
+import { AuthApiError } from "./central-auth-manager";
 
 const PATH_PROBLEM_KEYS = {
   invalid: "error.site.unsafePath",
@@ -234,7 +235,11 @@ export class HostedSiteDesktopService {
     const resumed = entry.session !== null;
     return yield* this.performUpload(input, siteId, prepared, entry).pipe(
       Effect.catch((failure) => {
-        if (!resumed || authErrorCode(failure.cause) !== "upload_expired") return Effect.fail(failure);
+        if (
+          !resumed ||
+          (authErrorCode(failure.cause) !== "upload_expired" && authErrorCode(failure.cause) !== "upload_not_found")
+        )
+          return Effect.fail(failure);
         entry.uploadKey = operationKey(siteId ? "replace" : "publish");
         entry.activationKey = operationKey("activate");
         entry.session = null;
@@ -250,7 +255,7 @@ export class HostedSiteDesktopService {
             cause: new Error(sourceText("error.site.uploadReleased", { reason: uploadFailureReason(failure) })),
           });
         }
-        if (authErrorCode(failure.cause) !== "auth_api_error" && !isTransportFailure(failure.cause)) return failure;
+        if (!isUncertainUploadFailure(failure.cause)) return failure;
         const message = uploadUnconfirmedText(entry.session, uploadFailureReason(failure));
         if (!message) return failure;
         return new HostedSiteFailure({
@@ -355,9 +360,13 @@ export class HostedSiteDesktopService {
         onFailure: () => Effect.fail(credential ? failure : unlinkedFailure),
         onSuccess: (slots) => {
           const limitText = siteLimitText(slots, credential !== null);
-          const reservationText = pendingUpload?.session
-            ? uploadUnconfirmedText(pendingUpload.session, limitText)
+          const reservation = pendingUpload
+            ? [...this.#pendingUploads.values()].find(
+                (candidate) =>
+                  candidate !== pendingUpload && candidate.serverScoped === serverScoped && candidate.session !== null,
+              )
             : null;
+          const reservationText = reservation?.session ? uploadUnconfirmedText(reservation.session, limitText) : null;
           return Effect.fail(new HostedSiteFailure({ cause: new Error(reservationText ?? limitText) }));
         },
       }),
@@ -635,6 +644,10 @@ function isTransportFailure(error: unknown): boolean {
     error instanceof TypeError ||
     (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError"))
   );
+}
+
+function isUncertainUploadFailure(error: unknown): boolean {
+  return isTransportFailure(error) || (error instanceof AuthApiError && error.status >= 500);
 }
 
 function arrayBuffer(bytes: Uint8Array): ArrayBuffer {
