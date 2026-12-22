@@ -1,4 +1,9 @@
-import { LOCAL_SERVER_ID, type ServerSummary, type SpreadsheetFileTarget } from "@openbot/contracts/ipc";
+import {
+  type AttachmentSummary,
+  LOCAL_SERVER_ID,
+  type ServerSummary,
+  type SpreadsheetFileTarget,
+} from "@openbot/contracts/ipc";
 import { AGENT_MEMORY_ARCHIVE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-memory-archive-v1";
 import { AGENT_MEMORY_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-memory-limit-v1";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
@@ -18,6 +23,8 @@ import {
 } from "@openbot/ui/features/browser/browser-page-cover";
 import { BROWSER_NEW_TAB_URL, browserDisplayUrl } from "@openbot/ui/features/browser/browser-suggestions";
 import { AgentSettingsUnavailable } from "@openbot/ui/features/conversation/AgentSettingsUnavailable";
+import type { MessageImages } from "@openbot/ui/features/conversation/FilePreviewPanel";
+import { isLightboxImage } from "@openbot/ui/features/conversation/ImageLightbox";
 import { MeetTranscriptPanel } from "@openbot/ui/features/conversation/MeetTranscript";
 import {
   type PaneTabArea,
@@ -236,7 +243,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     browserCanDetach,
     openBrowserWindow,
     browserTabs,
+    attachmentAction,
     attachmentDownloads,
+    imageCopies,
     closeShownSidePanelFile,
     closeBrowserTab,
     downloadSidebarFile,
@@ -530,15 +539,36 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     ...(terminalAvailable() ? (["terminal"] as const) : []),
     ...(props.agent || channel ? (["settings"] as const) : []),
   ]);
-  const panelSubagent = createMemo(() => {
-    const subagentId = panelSubagentId();
-    if (!subagentId) return undefined;
+  const messageLists = () => {
     const threads = props.threads;
     const sideMessages = (threads?.side.tabs ?? []).map(
       (tab) => threads?.side.thread(tab.id)?.conversation?.messages ?? [],
     );
-    const openThreadMessages = threads?.conversation?.messages ?? [];
-    for (const messages of [props.messages, openThreadMessages, ...sideMessages])
+    return [props.messages, threads?.conversation?.messages ?? [], ...sideMessages];
+  };
+  const imagesBeside = (attachment: AttachmentSummary): MessageImages | undefined => {
+    const holds = (message: { attachments?: AttachmentSummary[] | undefined }) =>
+      message.attachments?.some((entry) => entry.id === attachment.id) === true;
+    for (const messages of messageLists()) {
+      const message = messages.find(holds);
+      if (!message) continue;
+      const copies = imageCopies();
+      const images = (message.attachments ?? [])
+        .map((entry) => ({ ...entry, previewUrl: entry.previewUrl ?? copies?.mediaSource?.url(entry.id) ?? null }))
+        .filter(isLightboxImage);
+      return {
+        images,
+        shownId: attachment.id,
+        copies,
+        onDownload: (image) => attachmentAction(image, "download"),
+      };
+    }
+    return undefined;
+  };
+  const panelSubagent = createMemo(() => {
+    const subagentId = panelSubagentId();
+    if (!subagentId) return undefined;
+    for (const messages of messageLists())
       for (let index = messages.length - 1; index >= 0; index -= 1) {
         const found = messages[index]?.subagents?.find((subagent) => subagent.id === subagentId);
         if (found) return found;
@@ -1406,6 +1436,10 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                 onOpenWorkspaceFolder={openWorkspaceFolder}
                 onBack={sidebarFileBack() === null ? undefined : openSidebarFileBack}
                 sourceUrl={openedAttachmentUrl(attached()?.previewUrl)}
+                messageImages={() => {
+                  const attachment = attached();
+                  return attachment ? imagesBeside(attachment) : undefined;
+                }}
                 pageUrl={htmlAttachmentPageUrl(attached()) ?? file().preview?.pageUrl}
                 pageHtml={props.runtime?.visualPage ? htmlFilePageHtml(attached(), file().preview) : undefined}
                 onOpenPageFile={attached() ? undefined : openPreviewPageFile}

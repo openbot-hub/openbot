@@ -1,5 +1,6 @@
 import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  type AttachmentSummary,
   type FilePreview,
   filePreviewKindForFile,
   type WorkspaceDirectory,
@@ -41,6 +42,7 @@ import { holdFlag } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 
+import { type ImageCopies, ImageLightbox, type ImageLightboxOpening } from "./ImageLightbox";
 import { MediaFilePreview } from "./MediaFilePreview";
 
 const PANEL_MIN = SETTINGS_PANEL_DEFAULT;
@@ -72,6 +74,7 @@ interface FilePreviewPanelProps {
   onOpenWorkspaceFolder?: (path: string) => void;
   onBack?: (() => void) | undefined;
   sourceUrl?: string | null;
+  messageImages?: (() => MessageImages | undefined) | undefined;
   pageUrl?: string | null | undefined;
   pageHtml?: string | null | undefined;
   onOpenPageFile?: ((path: string) => void) | undefined;
@@ -93,12 +96,22 @@ interface FilePreviewPanelProps {
   onClose: () => void;
 }
 
+export interface MessageImages {
+  images: AttachmentSummary[];
+  shownId: string;
+  copies?: ImageCopies | undefined;
+  onDownload?: ((image: AttachmentSummary) => void) | undefined;
+}
+
+interface ImageViewerOpening extends ImageLightboxOpening, Omit<MessageImages, "images"> {}
+
 export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const { t, format } = useText();
   const [panelWidth, setPanelWidth] = createSignal(props.readWidth());
   const [previewUrl, setPreviewUrl] = createSignal<string | null>(null);
   const [revealed, setRevealed] = createSignal(false);
   const [rawSource, setRawSource] = createSignal(false);
+  const [imageViewer, setImageViewer] = createSignal<ImageViewerOpening | null>(null);
   const [wrapLines, setWrapLines] = createSignal(untrack(() => props.readWrapLines()));
   const [busyActions, setBusyActions] = createSignal<ReadonlySet<FileToolbarAction>>(new Set());
   let toolbarRun = 0;
@@ -177,6 +190,35 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const showsSourceText = () =>
     (previewKind() === "text" && (rawSource() || !hasPage())) || (previewKind() === "markdown" && rawSource());
   const title = () => props.directory?.name ?? props.preview?.name ?? "";
+  const openImageViewer = (origin: HTMLElement) => {
+    const preview = file();
+    const url = previewUrl();
+    if (!preview || !url) return;
+    const message = props.messageImages?.();
+    const index = message?.images.findIndex((image) => image.id === message.shownId) ?? -1;
+    if (message && index >= 0) {
+      setImageViewer({ ...message, index, origin });
+      return;
+    }
+    const shownId = "previewed-image";
+    setImageViewer({
+      images: [
+        {
+          id: shownId,
+          name: preview.name,
+          size: preview.size,
+          kind: "image",
+          mimeType: preview.mimeType,
+          previewKind: "image",
+          previewUrl: url,
+        },
+      ],
+      shownId,
+      index: 0,
+      origin,
+      onDownload: props.onDownload && (() => void props.onDownload?.()),
+    });
+  };
   const source = createMemo(() => {
     const preview = file();
     if (!preview?.bytes || (preview.previewKind !== "text" && preview.previewKind !== "markdown")) return "";
@@ -228,6 +270,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const shownFile = createMemo(() => props.fileKey ?? file());
   createEffect(shownFile, () => {
     setRawSource(false);
+    setImageViewer(null);
     toolbarRun += 1;
     setBusyActions(new Set<FileToolbarAction>());
   });
@@ -499,7 +542,33 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
         </Show>
         <Show when={previewKind() === "image" && previewUrl()}>
           <div class="file-preview-image-wrap">
-            <img class="file-preview-image" src={previewUrl() ?? ""} alt={title()} />
+            <Show
+              when={props.messageImages}
+              fallback={<img class="file-preview-image" src={previewUrl() ?? ""} alt={title()} />}
+            >
+              <Button
+                variant="ghost"
+                type="button"
+                class="file-preview-image-button"
+                aria-label={t("chat.image.view")}
+                data-cuelume-tap="open"
+                onClick={(event) => openImageViewer(event.currentTarget)}
+              >
+                <img class="file-preview-image" src={previewUrl() ?? ""} alt={title()} />
+              </Button>
+              <Show when={imageViewer()}>
+                {(viewer) => (
+                  <ImageLightbox
+                    opening={viewer()}
+                    thumbnail={(image) => (image.id === viewer().shownId ? viewer().origin : undefined)}
+                    copies={viewer().copies}
+                    onDownload={viewer().onDownload}
+                    macWindowControls={props.macWindowControls}
+                    onClose={() => setImageViewer(null)}
+                  />
+                )}
+              </Show>
+            </Show>
           </div>
         </Show>
         <Show when={previewKind() === "pdf" && previewUrl()}>

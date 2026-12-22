@@ -49,6 +49,7 @@ const sidebarRow = () =>
     .first();
 const viewer = () => desktop.getByRole("dialog", { name: IMAGE_NAME });
 const image = () => viewer().getByRole("img", { name: IMAGE_NAME });
+const viewButton = () => conversation().getByRole("button", { name: english("chat.image.view"), exact: true });
 const fitLabel = new RegExp(`^${literal(english("chat.preview.zoomFit", { zoom: "\0" })).replace("\0", "(\\d+)%")}$`);
 const fitButton = () => viewer().getByRole("button", { name: fitLabel });
 
@@ -124,8 +125,12 @@ try {
 
   await sidebarRow().click();
   const card = conversation().getByRole("button", { name: english("attachment.preview", { name: IMAGE_NAME }) });
+  const openViewer = async () => {
+    await card.click();
+    await viewButton().click();
+  };
   await card.waitFor({ timeout: UI_WAIT_MS });
-  await card.click();
+  await openViewer();
   await image().waitFor({ timeout: UI_WAIT_MS });
   await waitFor(desktop, "the image has its fitted size", percent, (value) => value < 100, UI_WAIT_MS);
 
@@ -220,7 +225,7 @@ try {
   await viewer().waitFor({ state: "detached", timeout: UI_WAIT_MS });
   report.closedWithEscape = true;
 
-  await card.click();
+  await openViewer();
   await image().waitFor();
   const next = desktop.getByRole("dialog", { name: "second-image.png" });
   await desktop.keyboard.press("ArrowRight");
@@ -231,30 +236,27 @@ try {
   await desktop.keyboard.press("Escape");
   await viewer().waitFor({ state: "detached", timeout: UI_WAIT_MS });
 
-  await card.click();
+  await openViewer();
   await image().waitFor();
   await image().hover();
   for (let i = 0; i < 8; i++) await desktop.mouse.wheel(16, 1);
   await next.waitFor();
   await desktop.keyboard.press("Escape");
   await next.waitFor({ state: "detached" });
-  const selectedCard = conversation().getByRole("button", {
-    name: english("attachment.preview", { name: "second-image.png" }),
-  });
   await waitFor(
     desktop,
-    "focus returns to the selected photo",
-    () => selectedCard.evaluate((button) => button === document.activeElement),
+    "focus returns to the photo in the side panel",
+    () => viewButton().evaluate((button) => button === document.activeElement),
     Boolean,
     UI_WAIT_MS,
   );
 
   await desktop.keyboard.press("Enter");
-  await next.waitFor();
+  await viewer().waitFor();
   await desktop.keyboard.press("Escape");
-  await next.waitFor({ state: "detached" });
+  await viewer().waitFor({ state: "detached" });
 
-  await card.click();
+  await openViewer();
   await image().hover();
   for (let i = 0; i < 12; i++) await desktop.mouse.wheel(0, -14);
   await viewer().waitFor({ state: "detached" });

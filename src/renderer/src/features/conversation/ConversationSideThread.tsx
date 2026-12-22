@@ -301,6 +301,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             onOpenWaitingAgent={openWaitingAgent}
             changeMarkerActions={changeMarkerActions}
             onPreview={(attachment) => fromThread(() => void previewAttachment(attachment))}
+            imagesInSidePanel
             onAttachmentAction={(attachment, action) => fromThread(() => attachmentAction(attachment, action))}
             remoteContent={remoteChatContent.enabled(view.server?.id ?? LOCAL_SERVER_ID)}
             backdropAction={backdropAction}

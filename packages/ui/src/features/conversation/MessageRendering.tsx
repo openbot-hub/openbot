@@ -274,6 +274,7 @@ export function MessageBody(props: {
   onSelectAgent: (agentId: string) => void;
   onOpenLink: (url: string) => void;
   onPreview: (attachment: AttachmentSummary) => void;
+  imagesInSidePanel?: boolean | undefined;
   onAttachmentAction: (attachment: AttachmentSummary, action: "open" | "reveal" | "download") => void;
   onOpenSharedFile?: ((path: string, asWritten?: string, cutPath?: string) => void) | undefined;
   onOpenWorkspaceFile?: ((path: string, asWritten?: string) => void) | undefined;
@@ -561,8 +562,21 @@ export function MessageBody(props: {
     (ImageLightboxOpening & { markdown?: boolean; copies?: boolean }) | null
   >(null);
   const lightboxImages = createMemo(() => shownAttachments().filter(isLightboxImage));
+  const openInSidePanel = (image: AttachmentSummary) => {
+    if (props.imagesInSidePanel !== true) return false;
+    const file = namedImageFile(image);
+    if (file) {
+      const open = file.kind === "shared" ? props.onOpenSharedFile : props.onOpenWorkspaceFile;
+      open?.(file.path);
+      return open !== undefined;
+    }
+    const attached = imageSource() ? props.message.attachments?.find((entry) => entry.id === image.id) : undefined;
+    props.onPreview(attached ?? image);
+    return true;
+  };
   const openAttachment = (attachment: AttachmentSummary, origin?: HTMLElement, fromGallery = false) => {
     if (isLightboxImage(attachment)) {
+      if (openInSidePanel(attachment)) return;
       const named = fileImages().some((image) => image.id === attachment.id);
       const siblings = named ? fileImages() : lightboxImages();
       const images = siblings.some((image) => image.id === attachment.id) ? siblings : [attachment];

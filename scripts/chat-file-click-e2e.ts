@@ -27,7 +27,7 @@ interface Click {
 
 interface Report {
   clicks: Click[];
-  sentPictureInViewer?: boolean;
+  pictureInViewer?: boolean;
   ambiguous?: string;
   pageErrors: string[];
   screenshots: string[];
@@ -44,6 +44,7 @@ const client = new ChannelClient(page);
 mkdirSync(OUT, { recursive: true });
 
 const rootName = `e2e-click-root-${id}.md`;
+const shownImage = `e2e-click-shown-${id}.png`;
 const nestedImage = `e2e-click-storyboard-${id}.png`;
 const nestedText = `e2e-click-nested-${id}.md`;
 const partialPath = `9x16-${id}/e2e-click-frame-${id}.png`;
@@ -103,7 +104,7 @@ async function clickFile(author: Author, name: string, fileName: string): Promis
     click.opened = true;
   } catch (error) {
     const alerts = await page.getByRole("alert").allInnerTexts();
-    click.problem = alerts.filter(Boolean).join(" | ") || String(error).slice(0, 200);
+    click.problem = [String(error).slice(0, 200), ...alerts.filter(Boolean)].join(" | ");
     await page.keyboard.press("Escape");
   }
 }
@@ -116,8 +117,9 @@ try {
     mkdirSync(resolve(path, ".."), { recursive: true });
     writeFileSync(path, content);
   };
-  ownFiles.push(folder, join(agent.workspacePath, rootName));
+  ownFiles.push(folder, join(agent.workspacePath, rootName), join(agent.workspacePath, shownImage));
   write(join(agent.workspacePath, rootName), "# Root\n");
+  write(join(agent.workspacePath, shownImage), PIXEL);
   write(join(folder, "christmas", nestedImage), PIXEL);
   write(join(folder, "notes", nestedText), "# Nested\n");
   write(join(folder, partialPath), PIXEL);
@@ -150,6 +152,7 @@ try {
     `- \`${partialPath}\``,
     `- [${sharedName}](~/OpenBot/Shared/${sharedName})`,
     `- \`${twiceName}\``,
+    `- [${shownImage}](${shownImage})`,
   ].join("\n");
   client.chatted.add(agent.id);
   await page.evaluate((input) => window.openbot.agent.sendMessage(input), {
@@ -171,11 +174,15 @@ try {
     .getByRole("button", { name: workspace(rootName), exact: true })
     .nth(1)
     .waitFor({ timeout: REPLY_WAIT_MS });
-  await button("user", english("attachment.preview", { name: attachedImage })).click();
+  await clickFile("user", english("attachment.preview", { name: attachedImage }), attachedImage);
+  await preview()
+    .getByRole("button", { name: english("chat.image.view"), exact: true })
+    .click();
   await page.getByRole("dialog").filter({ hasText: attachedImage }).waitFor();
-  report.sentPictureInViewer = true;
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await preview().waitFor();
+  report.pictureInViewer = true;
   await clickFile("user", english("attachment.preview", { name: attachedText }), attachedText);
   for (const author of ["user", "agent"] as const) {
     for (const [label, fileName] of linked) {
@@ -183,6 +190,7 @@ try {
       if (fileName === nestedImage) await shot(`${author}-nested-image`);
     }
   }
+  await clickFile("agent", english("attachment.preview", { name: shownImage }), shownImage);
   assert.deepEqual(
     report.clicks.filter((click) => !click.opened),
     [],

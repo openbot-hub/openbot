@@ -625,6 +625,7 @@ export function ConversationTimeline() {
               }
               onOpenLink={(url) => void openExternalMessageUrl(url)}
               onPreview={(attachment) => void previewAttachment(attachment)}
+              imagesInSidePanel
               onAttachmentAction={attachmentAction}
               onOpenSharedFile={(path, _asWritten, cutPath) => openSharedFile(path, "tab", undefined, cutPath)}
               onOpenWorkspaceFile={(path) => openWorkspaceFile(path, undefined, current().exchange?.senderAgentId)}
@@ -646,6 +647,7 @@ export function ConversationTimeline() {
               onSelectAgent={props.onSelectAgent}
               onOpenLink={(url) => void openExternalMessageUrl(url)}
               onPreview={(attachment) => void previewAttachment(attachment)}
+              imagesInSidePanel
               onAttachmentAction={attachmentAction}
               onOpenWorkspaceFile={(path) => openWorkspaceFile(path, undefined, props.agent?.id)}
               onOpenQuote={openQuote}
@@ -1905,6 +1907,7 @@ export function ConversationTimeline() {
                             onSelectAgent={props.onSelectAgent}
                             onOpenLink={(url) => void openExternalMessageUrl(url)}
                             onPreview={(attachment) => void previewAttachment(attachment)}
+                            imagesInSidePanel
                             onAttachmentAction={attachmentAction}
                             onOpenSharedFile={(path, asWritten, cutPath) =>
                               openSharedFile(

@@ -353,6 +353,7 @@ export function ConversationThread() {
             onSelectAgent={props.onSelectAgent}
             changeMarkerActions={changeMarkerActions}
             onPreview={(attachment) => fromThread(() => void previewAttachment(attachment))}
+            imagesInSidePanel
             onAttachmentAction={(attachment, action) => fromThread(() => attachmentAction(attachment, action))}
             mediaSource={props.runtime?.attachmentMedia}
             imageCopies={imageCopies()}
