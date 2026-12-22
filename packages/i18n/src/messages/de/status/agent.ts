@@ -193,9 +193,12 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(kein Betreff)",
   "status.agent.gmailSend.bodyCut": "Die E-Mail ist länger. Öffne den Entwurf in Gmail, um alles zu lesen.",
   "status.agent.outlookSend.bodyCut": "Die E-Mail ist länger. Öffne den Entwurf in Outlook, um alles zu lesen.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail hat die Links unten in Google-Weiterleitungslinks geändert. Der Empfänger bekommt die Weiterleitungslinks. Um die ursprünglichen Links zu senden, sende diese E-Mail nicht und korrigiere den Entwurf in Gmail.",
   "status.agent.gmailSend.textVersion": "Mail-Apps, die nur reinen Text zeigen, zeigen diese Version:",
   "status.agent.gmailSend.send": "E-Mail senden",
   "status.agent.gmailSend.cancel": "Nicht senden",
   "status.agent.gmailSend.sendAlways": "Senden, nicht mehr fragen",
   "status.agent.gmailSend.automaticTitle": "Diese E-Mail wird gesendet",
+  "status.agent.questionLateSkipped": "Ich habe diese Frage übersprungen.",
 } as const satisfies PartialTranslation<typeof source>;

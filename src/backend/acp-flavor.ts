@@ -13,6 +13,7 @@ import { type CauseCode, classifyFailure } from "@openbot/telemetry";
 import { NETWORK_FAILURE_TEXT } from "./acp-sign-in";
 import type { GeneratedMediaKind } from "./agent/image-generation";
 import { PLAN_APPROVE, PLAN_STOP, PLAN_UNANSWERED, planApprovalQuestion } from "./agent/plan-approval";
+import type { PlanUpdateStep } from "./agent/plan-updates";
 import { enableCursorMcpServers, trustCursorFolder } from "./cursor-mcp-disabled";
 import { grokMediaItem, grokMediaKind, grokMediaToolKind } from "./grok-media";
 import { hermesFailureMessage, hermesFailureReport, hermesReplyFailure } from "./hermes-turn-failure";
@@ -111,6 +112,7 @@ export interface AcpFlavor {
   ): string | null;
   emptyAnswerError?: RegExp;
   textToolCallFailure?(answer: string): string | null;
+  answerToolCall?: { mayStart(prefix: string): boolean; whole(answer: string): boolean };
   restoreFailure?(
     error: unknown,
     method: "load" | "resume",
@@ -131,6 +133,7 @@ export interface AcpFlavor {
   setsConfigOnlyOnChange?: true;
   modelSetUnsaved?(error: RequestError): boolean;
   modelNotOffered?(error: RequestError): boolean;
+  loadingRefusalMs?: number;
   listedModelRefused?(error: RequestError): boolean;
   modelConfigId?: string;
   configSetUnsaved?(error: RequestError): boolean;
@@ -183,13 +186,18 @@ export interface AcpFlavor {
   messagePerId?: true;
   resendsAnswer?: true;
   childSessionUpdates?: true;
-  planTool?: string;
+  toolPlan?: (
+    name: string,
+    update: Extract<SessionUpdate, { sessionUpdate: "tool_call" | "tool_call_update" }>,
+    input: unknown,
+  ) => PlanUpdateStep[] | null;
   retryNotice?: (method: string, params: DynamicRecord) => AcpRetryNotice | null;
   compactionNotice?: (method: string, params: DynamicRecord) => AcpCompactionNotice | null;
   clientMeta?: DynamicRecord;
   replyEvent?: (method: string, params: DynamicRecord) => AcpReplyEvent | null;
   retryUpdate?: (update: SessionUpdate) => AcpRetryUpdate | null;
   modelRetryUpdate?: (update: SessionUpdate) => boolean;
+  modelStallFactor?: (modelId: string | null) => number;
   attemptRetry?: (update: SessionUpdate) => boolean;
   finishedCompaction?: (update: SessionUpdate) => string | null;
   turnStallMs?: number;
@@ -208,6 +216,7 @@ export interface AcpFlavor {
   enableMcpServers?(cwd: string, names: readonly string[]): void;
   trustFolder?(cwd: string): void;
   mcpToolCallLimitMs?: number;
+  ignoresMcpProgress?: true;
   mcpToolsFixedAtStart?: true;
   catalogAsMcpTools?: true;
   toolCallRunsHiddenMcpTools?: true;
@@ -553,6 +562,8 @@ const HERMES_EMPTY_REPLY_NOTICE = /^\s*⚠[^\n]*`continue`[^\n]*\/model[^\n]*\s*
 
 const HERMES_MCP_SERVER_LIMIT = 16;
 
+const HERMES_EDITOR_MCP_CALL_LIMIT_MS = 30_000;
+
 const HERMES_SESSION_MCP_SINCE = "0.22.3";
 
 const HERMES_TURN_STALL_MS = 12 * 60_000;
@@ -569,6 +580,7 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   configConflict: hermesRevisionConflict,
   listedModelRefused: hermesModelUnresolved,
   mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
+  mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
   sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,
   setsConfigOnlyOnChange: true,
   resendsAnswer: true,
@@ -657,12 +669,15 @@ export const KIMI_ACP_FLAVOR: AcpFlavor = {
 
 export const KIMI_CLI_ACP_FLAVOR: AcpFlavor = { ...KIMI_ACP_FLAVOR, mcpToolCheck: "kimi-cli", toolNameInTitle: true };
 
+const DEVIN_TURN_STALL_MS = 12 * 60_000;
+
 export const DEVIN_ACP_FLAVOR: AcpFlavor = {
   sessionNotFound: (error) =>
     error.code === -32016 ? isRecord(error.data) && error.data["cognition.ai/errorKind"] === "session_not_found" : null,
   steerByPromptCapability: "cognition.ai/midTurnPrompts",
   mcpToolCallLimitMs: 120_000,
   compactsItself: true,
+  turnStallMs: DEVIN_TURN_STALL_MS,
   emptyAnswerError: /\bThe model ended its turn without a response\b/u,
   promptRun: (response) => {
     const run = isRecord(response._meta) ? response._meta["cognition.ai/userMessageId"] : undefined;
@@ -804,6 +819,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     configConflict: hermesRevisionConflict,
     listedModelRefused: hermesModelUnresolved,
     mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
+    mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
     sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,
     setsConfigOnlyOnChange: true,
     resendsAnswer: true,
@@ -838,7 +854,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     messagePerId: true,
   },
   copilot: { ...CUSTOM_ACP_FLAVOR, openToolStallMs: 30 * 60_000 },
-  devin: { ...CUSTOM_ACP_FLAVOR, compactsItself: true },
+  devin: { ...CUSTOM_ACP_FLAVOR, compactsItself: true, turnStallMs: DEVIN_TURN_STALL_MS },
   "kiro-cli": { ...CUSTOM_ACP_FLAVOR, mcpToolCallLimitMs: 120_000, modelConfigId: "model" },
   opencode: { ...CUSTOM_ACP_FLAVOR, openCodeExecute: true },
 };

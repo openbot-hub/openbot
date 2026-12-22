@@ -72,6 +72,7 @@ export const messages = {
   "composer.token.unavailableMcp": "Ulaşılamayan MCP sunucusu: {name}",
   "composer.voice.stop": "Ses kaydını bitir",
   "composer.voice.cancel": "Ses kaydını iptal et",
+  "composer.voice.cancelStart": "Sesli girişi iptal et",
   "composer.voice.preparing": "Ses modeli indirilmekte",
   "composer.voice.starting": "Ses kaydı başlatılıyor",
   "composer.voice.requesting": "Mikrofon erişimi talep ediliyor",

@@ -319,6 +319,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.gmailSend.noSubject": "(no subject)",
   "status.agent.gmailSend.bodyCut": "The email is longer. Open the draft in Gmail to read all of it.",
   "status.agent.outlookSend.bodyCut": "The email is longer. Open the draft in Outlook to read all of it.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail changed the links below to Google redirect links. The recipient gets the redirect links. To send the original links, do not send this email, and correct the draft in Gmail.",
   "status.agent.gmailSend.textVersion": "Mail apps that show only plain text show this version:",
   "status.agent.gmailSend.send": "Send email",
   "status.agent.gmailSend.cancel": "Don't send",
@@ -329,4 +331,5 @@ export const messages = defineMessages("status.agent", {
     "I finished the browser takeover in tab {tabId}. Take a fresh snapshot and continue.",
   "status.agent.takeoverLateCancelled":
     "I cancelled the browser takeover in tab {tabId}. Do not try it again until I ask.",
+  "status.agent.questionLateSkipped": "I skipped this question.",
 });

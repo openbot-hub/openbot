@@ -188,9 +188,12 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(件名なし)",
   "status.agent.gmailSend.bodyCut": "メールはもっと長いです。全文は Gmail で下書きを開いて確認してください。",
   "status.agent.outlookSend.bodyCut": "メールはもっと長いです。全文は Outlook で下書きを開いて確認してください。",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail が下のリンクを Google のリダイレクト リンクに変更しました。受信者にはリダイレクト リンクが届きます。元のリンクを送るには、このメールを送信せずに、Gmail で下書きを修正してください。",
   "status.agent.gmailSend.textVersion": "プレーンテキストだけを表示するメールアプリでは、この版が表示されます:",
   "status.agent.gmailSend.send": "メールを送信",
   "status.agent.gmailSend.cancel": "送信しない",
   "status.agent.gmailSend.sendAlways": "送信して今後は確認しない",
   "status.agent.gmailSend.automaticTitle": "このメールを送信します",
+  "status.agent.questionLateSkipped": "この質問はスキップしました。",
 } as const satisfies PartialTranslation<typeof source>;
