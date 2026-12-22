@@ -320,11 +320,14 @@ function reconcileClaudeHistoryMessages(
   const storedMessages = new Map(stored.map((message) => [message.id, message]));
   const turns = new Map<string, ConversationMessage[]>();
   const storedNarrationTurns = new Set<string>();
+  const storedNarrationTexts = new Set<string>();
   for (const message of stored) {
     if (!message.turnId) continue;
     const quietNarration =
       message.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE && message.id.startsWith(`${message.turnId}:narration:`);
-    if (isClaudeNarration(message) || quietNarration) storedNarrationTurns.add(message.turnId);
+    if (!isClaudeNarration(message) && !quietNarration) continue;
+    storedNarrationTurns.add(message.turnId);
+    storedNarrationTexts.add(`${message.turnId}\n${message.text.trim()}`);
   }
   const storedReasoning = new Map<string, ConversationMessage>();
   for (const message of stored) {
@@ -333,8 +336,13 @@ function reconcileClaudeHistoryMessages(
   }
   const importedNarration = new Map<string, ConversationMessage[]>();
   const importedReasoning = new Map<string, ConversationMessage[]>();
+  const omitted = new Set<string>();
   for (const message of imported) {
     if (isClaudeReasoning(message) && message.turnId) {
+      if (storedNarrationTexts.has(`${message.turnId}\n${message.text.trim()}`)) {
+        omitted.add(message.id);
+        continue;
+      }
       const parts = importedReasoning.get(message.turnId) ?? [];
       parts.push(message);
       importedReasoning.set(message.turnId, parts);
@@ -352,7 +360,6 @@ function reconcileClaudeHistoryMessages(
     turns.set(message.turnId, parts);
   }
   const replacements = new Map<string, ConversationMessage>();
-  const omitted = new Set<string>();
   const appended: ConversationMessage[] = [];
   const omitNarrationShownLive = (turnId: string, narration: readonly ConversationMessage[]) => {
     if (!storedNarrationTurns.has(turnId)) return;
@@ -439,7 +446,7 @@ function isClaudeAnswer(message: ConversationMessage): boolean {
   );
 }
 
-function isClaudeReasoning(message: ConversationMessage): boolean {
+export function isClaudeReasoning(message: ConversationMessage): boolean {
   return message.author === "assistant" && message.itemType === "commentary" && message.id.endsWith(":reasoning");
 }
 
