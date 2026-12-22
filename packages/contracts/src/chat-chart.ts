@@ -100,7 +100,7 @@ const TYPE_OPTION_VALUE = /^(\s*type\s*:\s*)\S+/iu;
 const DATE_TEXT = /^\d{4}-\d{2}(-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?)?$/u;
 const DATE_TIME_SPACE = /^(\d{4}-\d{2}-\d{2}) (?=\d)/u;
 const NUMBER_SPACING = /[\s_]/gu;
-const CURRENCY_PREFIX = /^([-+]?)[$€£¥]/u;
+const CURRENCY_PREFIX = /^([-+]?)[$€£¥₹]/u;
 const PERCENT_SUFFIX = /%$/u;
 const GROUPED_NUMBER = /^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/u;
 const MISSING_VALUE = /^(-|—|n\/?a|null|none)$/iu;
