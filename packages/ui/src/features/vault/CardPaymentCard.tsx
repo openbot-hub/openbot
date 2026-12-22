@@ -21,7 +21,7 @@ import { VAULT_BRAND_NAME } from "./VaultPanel";
 export interface CardPaymentCardProps {
   payment: VaultCardPayment;
   card: VaultCardSummary;
-  onSaveLimit: (limit: VaultCardLimit) => Promise<void>;
+  onSaveLimit?: ((limit: VaultCardLimit) => Promise<void>) | undefined;
   onApprove: () => Promise<boolean>;
   onReject: () => Promise<boolean>;
   onHold?: HoldAnswer;
@@ -96,7 +96,7 @@ export function CardPaymentCard(props: CardPaymentCardProps) {
     });
   const allowableAmount = () => {
     const { amountCents } = props.payment;
-    if (amountCents === null || amountCents > VAULT_CARD_LIMIT_MAX_CENTS) return undefined;
+    if (!props.onSaveLimit || amountCents === null || amountCents > VAULT_CARD_LIMIT_MAX_CENTS) return undefined;
     return checkVaultCardLimit(props.card, amountCents) === "allowed" ? undefined : amountCents;
   };
 
@@ -119,7 +119,7 @@ export function CardPaymentCard(props: CardPaymentCardProps) {
   }
 
   async function allow(limit: VaultCardLimit) {
-    await props.onSaveLimit(limit);
+    await props.onSaveLimit?.(limit);
     void answer(props.onApprove, "accepted");
   }
 

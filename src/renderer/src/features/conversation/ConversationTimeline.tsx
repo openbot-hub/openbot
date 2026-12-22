@@ -97,7 +97,7 @@ import { ChatVisualReply, shownVisualReply } from "./ChatVisualReply";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
-import { useCardPaymentApproval } from "./card-payment-approval";
+import { answerShownApproval, useCardPaymentApproval } from "./card-payment-approval";
 import { chatSearchCanOpen, chatSearchOpensMessage } from "./chat-search";
 import {
   ApprovalCard,
@@ -451,7 +451,7 @@ export function ConversationTimeline() {
   const { payment: nearPayment, wallet: nearWallet } = useNearPaymentApproval(() =>
     nearWalletApi(props.server, props.runtime),
   );
-  const { pending: cardPayment, saveLimit: saveCardLimit } = useCardPaymentApproval(
+  const { pending: cardPayment, limitSaver: cardLimitSaver } = useCardPaymentApproval(
     () => props.server,
     () => props.runtime,
   );
@@ -2076,8 +2076,8 @@ export function ConversationTimeline() {
                       <CardPaymentCard
                         payment={pending().payment}
                         card={pending().card}
-                        onSaveLimit={(limit) => saveCardLimit(pending().card, limit)}
-                        onApprove={() => approve(approval)}
+                        onSaveLimit={cardLimitSaver(pending().card)}
+                        onApprove={() => answerShownApproval(approval, props.approval, () => approve(approval))}
                         onReject={() => props.onRespondToApproval("decline")}
                         onHold={holdAnswered(approval)}
                       />

@@ -1152,13 +1152,17 @@ the chat. A card with no limits asks for each payment, also on an approved site.
   limit at the bank is the only hard limit.
 - The host counts an amount when it allows the fill, also when the shop then does not charge it. An
   approved payment over the limits also counts to the day.
-- A form can need more than one fill. The tab remembers the payment that it counted, so the same fill
-  on the same page counts one time. After a navigation, a new fill counts again.
+- A form can need more than one fill. The tab remembers the payment that it counted and the card number
+  field, so the same payment in the same field counts one time. A new fill counts again after a
+  navigation, after an address change in the page, and when the shop makes a new form. A fill with no
+  amount always asks.
 - The limits and the amount of the day are in the encrypted Vault file. A `save_vault_item` call of an
   agent cannot change the limits. A client that saves a card with no `limit` field keeps them.
 
 The approval on the wire is a plain `permissions` approval with a reason text, so each released client
 can answer it. `VaultState.cardPayments` (`vault-v5`) gives the amount, the site and the card of each
 open approval, and the desktop app and the web client then show the payment card in the chat. "Always
-allow" there saves the limits on the card and then accepts the approval, which approves the site. The
-phone shows the plain approval, and sets the limits in the Vault item form.
+allow" there saves the limits on the card and then accepts the approval, which approves the site. Only
+the owner can answer the approval, so only the owner sees "Always allow". An admin can set the limits
+in the Vault, where an admin can also show, change and delete the card. The phone shows the plain
+approval, and sets the limits in the Vault item form.

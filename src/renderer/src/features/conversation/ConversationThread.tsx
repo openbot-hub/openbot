@@ -24,7 +24,7 @@ import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
-import { useCardPaymentApproval } from "./card-payment-approval";
+import { answerShownApproval, useCardPaymentApproval } from "./card-payment-approval";
 import { chatSearchOpensMessage } from "./chat-search";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
@@ -371,7 +371,9 @@ export function ConversationThread() {
             }
             approvalCard={(approval) => {
               const accept = () =>
-                current().threads.onRespondApproval("accept", failureToast("prompt.approval.answerFailed"));
+                answerShownApproval(approval, current().threads.approval, () =>
+                  current().threads.onRespondApproval("accept", failureToast("prompt.approval.answerFailed")),
+                );
               const decline = () =>
                 current().threads.onRespondApproval("decline", failureToast("prompt.approval.answerFailed"));
               return nearPaymentCard(approval, accept, decline) ?? cardPaymentCard(approval, accept, decline);

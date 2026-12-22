@@ -911,7 +911,7 @@ export class BrowserCdpEngine {
     card: VaultCardSecret,
     policy: {
       checkOrigin: (origin: string, servedByWorker: boolean) => void;
-      allowFill: () => Effect.Effect<boolean, BrowserOperationError>;
+      allowFill: (numberField: string) => Effect.Effect<boolean, BrowserOperationError>;
       onFill: () => void;
     },
     deadline: number,
@@ -931,6 +931,7 @@ export class BrowserCdpEngine {
           fingerprint: string;
         }> = [];
         const seen = new Set<string>();
+        let numberField = "";
         for (const field of BROWSER_CARD_FIELDS) {
           const target = targets[field];
           if (!target) continue;
@@ -938,6 +939,7 @@ export class BrowserCdpEngine {
           const key = `${node.sessionId ?? "main"}:${node.backendNodeId}`;
           if (seen.has(key)) return yield* browserFailure(new Error("Each card field needs its own target."));
           seen.add(key);
+          if (field === "number") numberField = key;
           const contextId = yield* this.#nodeFrameContextId(send, node.backendNodeId, node.sessionId);
           if (contextId === undefined)
             return yield* unavailable(field, "is unavailable here. Take a fresh snapshot, or use request_takeover.");
@@ -979,7 +981,7 @@ export class BrowserCdpEngine {
           if (!isString(fingerprint)) return yield* unavailable(field, "is unavailable. Take a fresh snapshot.");
           fields.push({ field, ...node, contextId, description, text, fingerprint });
         }
-        if (!(yield* policy.allowFill())) return { filled: [], unconfirmed: [] };
+        if (!(yield* policy.allowFill(numberField))) return { filled: [], unconfirmed: [] };
         yield* browserSync(() => assertBeforeDeadline(deadline));
         if (generation !== this.#navigationGeneration)
           return yield* browserFailure(new Error("The card page changed. Take a fresh snapshot."));

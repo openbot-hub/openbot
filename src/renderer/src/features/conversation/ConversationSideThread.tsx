@@ -22,7 +22,7 @@ import { deviceQuoteShortcut } from "../../send-shortcut-preference";
 import { remoteAgentError } from "../agents/agent-error-text";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
-import { useCardPaymentApproval } from "./card-payment-approval";
+import { answerShownApproval, useCardPaymentApproval } from "./card-payment-approval";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
@@ -316,7 +316,9 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             }
             approvalCard={(approval) => {
               const accept = () =>
-                current().thread.onRespondApproval("accept", failureToast("prompt.approval.answerFailed"));
+                answerShownApproval(approval, current().thread.approval, () =>
+                  current().thread.onRespondApproval("accept", failureToast("prompt.approval.answerFailed")),
+                );
               const decline = () =>
                 current().thread.onRespondApproval("decline", failureToast("prompt.approval.answerFailed"));
               return nearPaymentCard(approval, accept, decline) ?? cardPaymentCard(approval, accept, decline);

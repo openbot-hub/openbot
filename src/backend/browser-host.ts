@@ -3727,7 +3727,7 @@ export class BrowserHost {
                 frames.add(origin);
                 servedByWorker ||= frameServedByWorker;
               },
-              allowFill: () =>
+              allowFill: (numberField) =>
                 Effect.gen({ self: this }, function* () {
                   if (yield* this.#agentCodeCanRead(current, [...frames], servedByWorker))
                     return yield* browserFailure(new Error(AGENT_CODE_CARD_FILL));
@@ -3738,13 +3738,16 @@ export class BrowserHost {
                     amountCents: args.payment ? Math.ceil(args.payment.amountUsd * 100 - 1e-6) : null,
                     item: args.payment?.item.trim() ?? "",
                   };
-                  const key = cardFillKey(fill);
-                  const alreadyCharged = current.chargedCardFill === key;
+                  const charge = { payment: cardFillKey(fill), numberField };
+                  const alreadyCharged =
+                    fill.amountCents !== null &&
+                    current.chargedCardFill?.payment === charge.payment &&
+                    current.chargedCardFill.numberField === numberField;
                   if (!(yield* vault.allow(fill, alreadyCharged))) {
                     outcome.approval = fill;
                     return false;
                   }
-                  current.chargedCardFill = key;
+                  current.chargedCardFill = charge;
                   if (!alreadyCharged) outcome.charged = fill;
                   yield* this.#recorder.discard(args.tabId, "requested");
                   return true;
@@ -4967,6 +4970,7 @@ export class BrowserHost {
       if (isMainFrame && isPersistableBrowserUrl(url) && !keptSecretIn(tab, url))
         tab.requestedUrl = persistentBrowserUrl(url);
       tab.revision += 1;
+      if (isMainFrame) tab.chargedCardFill = undefined;
       if (isMainFrame) this.#elementNotes.pageChanged(tab);
       this.#emitPageChange();
       this.#schedulePersist();

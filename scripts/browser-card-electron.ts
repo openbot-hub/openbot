@@ -369,8 +369,8 @@ async function main(): Promise<void> {
       targets: { number: ref(await snapshot(framed.tabId), "Card number") },
     });
     assert(refill.success, `The approved site was refused: ${redactText(text(refill))}`);
-    assert.equal(approvals.length, asked, "A second fill of the same page asked the owner again.");
-    recordCases("payment-frame-fill", "expiry-placeholder-format", "approval-frames-named", "same-page-refill-no-ask");
+    assert.equal(approvals.length, asked + 1, "A second fill with no amount did not ask the owner.");
+    recordCases("payment-frame-fill", "expiry-placeholder-format", "approval-frames-named", "no-amount-refill-asks");
     await runCauseEffect(host.close(framed.tabId));
 
     phase("card-limit");
@@ -394,6 +394,17 @@ async function main(): Promise<void> {
     await pay(38.9, "Printer paper");
     assert.equal(charges.length, 1, "A second fill of the same payment was charged again.");
     assert.deepEqual(notices, ["Printer paper"], "The payment was not told once.");
+    await paid.contents.mainFrame.executeJavaScript(
+      "(() => { const field = document.getElementById('number'); field.replaceWith(field.cloneNode()); })()",
+    );
+    await pay(38.9, "Printer paper");
+    assert.equal(charges.length, 2, "The same payment in a new form of the page was not charged.");
+    const moved = new Promise<void>((resolve) => paid.contents.once("did-navigate-in-page", () => resolve()));
+    await paid.contents.mainFrame.executeJavaScript("history.pushState(null, '', '/checkout?order=2')");
+    await moved;
+    await pay(38.9, "Printer paper");
+    assert.equal(charges.length, 3, "The same payment after an address change was not charged.");
+    assert.equal(approvals.length, askedBefore, "A new payment within the limit asked the owner.");
     await pay(38.901, "Printer paper, 6 packs");
     assert.equal(approvals.length, askedBefore + 1, "A payment above the limit did not ask the owner.");
     assert.deepEqual(charges.at(-1), { amountCents: 3_891, item: "Printer paper, 6 packs" });
@@ -404,7 +415,14 @@ async function main(): Promise<void> {
     });
     assert(noAmount.success, `The fill with no amount failed: ${redactText(text(noAmount))}`);
     assert.equal(approvals.length, askedBefore + 2, "A fill with no amount did not ask the owner.");
-    recordCases("limit-no-ask", "same-payment-charged-once", "over-limit-asks", "no-amount-asks");
+    recordCases(
+      "limit-no-ask",
+      "same-payment-charged-once",
+      "new-form-charged-again",
+      "new-address-charged-again",
+      "over-limit-asks",
+      "no-amount-asks",
+    );
     await runCauseEffect(host.close(paid.tabId));
 
     phase("refusals");

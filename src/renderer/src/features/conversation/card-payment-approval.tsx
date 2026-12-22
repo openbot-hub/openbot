@@ -15,6 +15,14 @@ import type { ConversationRuntime } from "./conversation-runtime";
 
 type ApprovalAnswer = () => Promise<boolean>;
 
+export async function answerShownApproval(
+  shown: AgentApproval,
+  current: AgentApproval | null | undefined,
+  answer: ApprovalAnswer,
+): Promise<boolean> {
+  return current?.requestId === shown.requestId ? answer() : false;
+}
+
 export interface PendingCardPayment {
   payment: VaultCardPayment;
   card: VaultCardSummary;
@@ -59,6 +67,7 @@ export function useCardPaymentApproval(
       card: { ...card, ...(card.limit ? { limit: { ...card.limit } } : {}) },
     };
   };
+  const ownsServer = () => local() || server()?.role === "owner";
   const saveLimit = async (card: VaultCardSummary, limit: VaultCardLimit) => {
     await store()?.save({
       kind: "card",
@@ -73,6 +82,8 @@ export function useCardPaymentApproval(
       limit,
     });
   };
+  const limitSaver = (card: VaultCardSummary) =>
+    ownsServer() ? (limit: VaultCardLimit) => saveLimit(card, limit) : undefined;
   const card = (approval: AgentApproval, onApprove: ApprovalAnswer, onReject: ApprovalAnswer) => {
     const waits = createMemo(() => pending(approval) !== undefined);
     if (!waits()) return undefined;
@@ -82,7 +93,7 @@ export function useCardPaymentApproval(
           <CardPaymentCard
             payment={current().payment}
             card={current().card}
-            onSaveLimit={(limit) => saveLimit(current().card, limit)}
+            onSaveLimit={limitSaver(current().card)}
             onApprove={onApprove}
             onReject={onReject}
           />
@@ -90,5 +101,5 @@ export function useCardPaymentApproval(
       </Show>
     );
   };
-  return { pending, saveLimit, card };
+  return { pending, limitSaver, card };
 }
