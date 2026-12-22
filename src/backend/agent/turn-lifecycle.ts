@@ -1284,13 +1284,18 @@ export class TurnLifecycle {
     );
   }
 
-  #repliesToWaitedRequest(agentId: string, deliveries: readonly DeliveryContext[]): boolean {
-    const requestIds = deliveries.flatMap(({ delivery }) =>
-      delivery.sender.kind === "agent" && delivery.sender.agentId !== agentId
-        ? this.#mailbox.userRequestsOfReply(agentId, delivery.messageId).map((request) => request.delivery.id)
-        : [],
+  #onlyRepliesToWaitedRequest(agentId: string, deliveries: readonly DeliveryContext[]): boolean {
+    return (
+      deliveries.length > 0 &&
+      deliveries.every(({ delivery }) => {
+        if (delivery.sender.kind !== "agent" || delivery.sender.agentId === agentId) return false;
+        const requests = this.#mailbox.userRequestsOfReply(agentId, delivery.messageId);
+        return this.#hooks.waitServesRequests(
+          agentId,
+          requests.map((request) => request.delivery.id),
+        );
+      })
     );
-    return requestIds.length > 0 && this.#hooks.waitServesRequests(agentId, requestIds);
   }
 
   readonly #showDoneBeforeFinishCheck = Effect.fn("TurnLifecycle.showDoneBeforeFinishCheck")(function* (
@@ -1885,7 +1890,7 @@ export class TurnLifecycle {
       !ownRequest &&
       !inTask &&
       this.#userRequestOfReplies(agentId, deliveries) !== null &&
-      !this.#repliesToWaitedRequest(agentId, deliveries) &&
+      !this.#onlyRepliesToWaitedRequest(agentId, deliveries) &&
       !this.#requestWorkOpen(agentId, threadId);
     if (
       !this.#noAnswerNoticeThread(agentId, threadId) ||
@@ -4187,7 +4192,7 @@ export class TurnLifecycle {
         !this.#mailbox.awaitsTeammate(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.awaitsChannelResult(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.briefedTaskWorks(agentId, laneTaskId, requestTurns) &&
-        !this.#repliesToWaitedRequest(agentId, deliveries)
+        !this.#onlyRepliesToWaitedRequest(agentId, deliveries)
           ? this.#planContinues(agentId, laneTaskId, turnId, deliveries, judgedAnswer)
           : "no";
       const continueMode: FinishCheckMode =

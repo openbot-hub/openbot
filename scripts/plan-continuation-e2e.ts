@@ -65,6 +65,7 @@ interface FakeTurn {
   dropsBeforeOutput?: boolean;
   delayMs?: number;
   holdUntil?: string;
+  takesSteer?: boolean;
   background?: string;
   subagent?: string;
   later?: string;
@@ -154,6 +155,7 @@ const finish = (turn) => {
   write({ method: "turn/completed", params: { threadId: turn.threadId, turn: { id: turn.turnId, status: "completed" } } });
   if (turn.script.background) finishBackground(turn);
 };
+const steerable = new Set();
 const finishBackground = (turn) => {
   const { threadId, script, helper } = turn;
   if (!fs.existsSync(script.background)) return setTimeout(() => finishBackground(turn), 25);
@@ -222,7 +224,15 @@ const answer = (message) => {
       const script = (scripts.get(params.threadId) || []).shift() || { steps: [] };
       log({ method: "turn", threadId: params.threadId, turnId, note, text });
       const turn = { threadId: params.threadId, turnId, script, calls: [...(script.calls || [])] };
+      if (script.takesSteer) steerable.add(turnId);
       return callNext(turn);
+    }
+    case "turn/steer": {
+      if (!steerable.has(params.expectedTurnId)) return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
+      log({ method: "steer", turnId: params.expectedTurnId });
+      write({ id: message.id, result: { turnId: params.expectedTurnId } });
+      const joined = { type: "userMessage", id: "user-" + message.id, clientId: params.clientUserMessageId, content: params.input };
+      return write({ method: "item/completed", params: { threadId: params.threadId, turnId: params.expectedTurnId, item: joined } });
     }
     case "turn/interrupt": {
       clearTimeout(timers.get(params.turnId));
@@ -2646,6 +2656,91 @@ try {
     await deleteWhenIdle(agent);
     return { turns: 2 };
   });
+
+  for (const item of [
+    {
+      name: "a next step for a message that joins a reply turn continues while the reply's request has an open wait",
+      agent: "Joiner",
+      verdict: { verdict: "continue", missing: "Joiner must fix the parser." },
+      steps: [],
+      answer: "I found the bug. Next, I'll fix the parser.",
+      notes: [false, true],
+    },
+    {
+      name: "an open plan step for a message that joins a reply turn continues while the reply's request has an open wait",
+      agent: "Merger",
+      verdict: { verdict: "continue", missing: "Merger must fix the parser." },
+      steps: [["Fix the parser", "pending"]],
+      answer: "I found the bug.",
+      notes: [false, true],
+    },
+    {
+      name: "a status question that joins a reply turn ends on a waiting verdict while the request has an open wait",
+      agent: "Asker",
+      verdict: { verdict: "waiting", missing: "Asker waits." },
+      steps: [],
+      answer: "The job still runs. Next, I'll check the job again.",
+      notes: [false],
+    },
+  ] satisfies {
+    name: string;
+    agent: string;
+    verdict: Verdict;
+    steps: FakeTurn["steps"];
+    answer: string;
+    notes: boolean[];
+  }[])
+    await check(item.name, async () => {
+      const lead = await createAgent(item.agent);
+      const helper = await createAgent(`${item.agent}Aide`);
+      const release = join(root, `joined-${item.agent}`);
+      const mark = loggedTurns().length;
+      const reply = plan({
+        steps: [],
+        answer: `Helper result: 42. ${plan(
+          {
+            steps: item.steps,
+            commands: ["read parser"],
+            answer: item.answer,
+            holdUntil: release,
+            takesSteer: true,
+          },
+          {
+            steps: item.steps.map(([text]) => [text, "completed"]),
+            commands: ["fix parser"],
+            answer: "The parser is fixed.",
+          },
+        )}`,
+      });
+      const id = await send(
+        lead.id,
+        `Run the job. ${await openJobWait(lead.id, [
+          { tool: "send_message", arguments: { recipientAgentIds: [helper.id], text: reply } },
+        ])}`,
+      );
+      assert.equal(await settled(id), "completed");
+      const leadThread = turnsSince(mark).find((turn) => turn.text.includes("Run the job."))?.threadId;
+      const replyTurns = () =>
+        turnsSince(mark).filter((turn) => turn.threadId === leadThread && !turn.text.includes("Run the job."));
+      const replyTurn = await waitFor("the reply turn", () => replyTurns()[0]);
+      const joined = await send(lead.id, `${item.agent}, fix the parser now. ${verdicts(item.verdict)}`);
+      await waitFor(
+        "the message to join the reply turn",
+        () => current.mailbox.getDelivery(joined)?.delivery.turnId === replyTurn.turnId,
+      );
+      await writeFile(release, "");
+      assert.equal(await settled(joined), "completed");
+      await waitFor("the queue to end", () =>
+        current.service.listQueue(lead.id).deliveries.every((delivery) => ended(delivery.status)),
+      );
+      assert.deepEqual(
+        replyTurns().map((turn) => turn.note),
+        item.notes,
+      );
+      assert.equal(current.service.listWaits(lead.id).waits.length, 1, "The wait stays open.");
+      await deleteWhenIdle(lead, helper);
+      return { turns: replyTurns().length };
+    });
 
   for (const item of [
     {
