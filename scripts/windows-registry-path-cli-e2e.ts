@@ -21,6 +21,7 @@ const { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } = await import("../
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/windows-registry-path-cli-e2e");
 const FAKE_CLINE = resolve(import.meta.dirname, "provider-fakes/agents/cline.ts");
+const SIGN_IN_WAIT_MS = 5_000;
 const NOT_STARTED = sourceText("error.provider.clineNotStarted");
 const TOO_OLD = sourceText("error.provider.clineOutdated", { version: "2.18.0" });
 
@@ -39,6 +40,7 @@ interface Outcome {
   readonly name: string;
   readonly rows: readonly Row[];
   readonly launches: readonly Launch[];
+  readonly signIn: readonly Launch[];
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-windows-registry-path-"));
@@ -167,6 +169,9 @@ const scenarios: Scenario[] = [
     check: (outcome) => {
       assert.equal(outcome.rows[0]?.message, NOT_STARTED);
       assert.equal(outcome.rows[1]?.state, "available");
+      const signIn = outcome.signIn.filter(({ program }) => program === "agent");
+      assert.ok(signIn.length > 0, "The sign-in starts Cline.");
+      for (const { pathNames, path } of signIn) assert.deepEqual([pathNames.length, path], [1, complete]);
       const logged = logLines.filter((line) => line.includes("Provider CLI did not start."));
       assert.ok(
         logged.some((line) => line.includes("cline")),
@@ -213,12 +218,20 @@ async function run(scenario: Scenario, index: number): Promise<Outcome> {
   try {
     await runCauseEffect(Effect.result(providers.ensureProvider("cline")));
     const rows = [row()];
+    const signIn: Launch[] = [];
     if (scenario.laterRegistryPath) {
       await writeFile(registry, scenario.laterRegistryPath);
       await runCauseEffect(Effect.result(providers.refreshProvider("cline")));
       rows.push(row());
+      const before = launches.length;
+      await runCauseEffect(
+        providers
+          .connectProvider("cline", async () => undefined)
+          .pipe(Effect.result, Effect.timeoutOption(SIGN_IN_WAIT_MS)),
+      );
+      signIn.push(...launches.slice(before));
     }
-    return { name: scenario.name, rows, launches };
+    return { name: scenario.name, rows, launches, signIn };
   } finally {
     await runCauseEffect(providers.dispose());
   }
@@ -231,7 +244,8 @@ function shorten(outcome: Outcome) {
       .slice(0, 4)
       .map((folder) => basename(folder))
       .join(";");
-  return { ...outcome, launches: outcome.launches.map((launch) => ({ ...launch, path: text(launch.path) })) };
+  const short = (launch: Launch) => ({ ...launch, path: text(launch.path) });
+  return { ...outcome, launches: outcome.launches.map(short), signIn: outcome.signIn.map(short) };
 }
 
 const results: { passed: boolean; error?: string; outcome: ReturnType<typeof shorten> }[] = [];
