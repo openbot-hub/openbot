@@ -533,6 +533,12 @@ export const messages = {
     "{provider} a bloqué ce message à cause de ses règles de sécurité : {reason} L'agent ne voit plus ce message, il ne bloque donc pas vos prochains messages. Renvoyez votre demande avec d'autres mots.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} a bloqué ce message à cause de ses règles de sécurité : {reason} Si {provider} bloque aussi vos prochains messages, démarrez une nouvelle discussion.",
+  "error.provider.codexChatStopped":
+    "{provider} a arrêté cette discussion par précaution : {reason} D’autres mots ou un autre modèle n’aideront peut-être pas. Pour continuer avec le même agent, démarrez une nouvelle discussion.",
+  "error.provider.codexConversationStopped":
+    "{provider} a arrêté cette conversation par précaution : {reason} D’autres mots ou un autre modèle n’aideront peut-être pas. Pour continuer, utilisez un nouveau fil secondaire ou démarrez une nouvelle conversation dans les réglages du canal.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} a arrêté cette discussion liée par précaution : {reason} D’autres mots ou un autre modèle n’aideront peut-être pas. Pour continuer ici, choisissez un autre fournisseur pour l’agent.",
   "error.provider.claudeSafetyBlocked":
     "{provider} a bloqué ce message à cause de ses règles de sécurité. L'agent ne voit plus ce message, il ne bloque donc pas vos prochains messages. Renvoyez votre demande avec d'autres mots.",
   "error.provider.claudeSafetyBlockedKept":
@@ -607,6 +613,14 @@ export const messages = {
     "Gemini ne peut pas ouvrir son fichier de réglages sur cet ordinateur, donc il ne peut pas se connecter. Quittez les autres apps qui utilisent Gemini, puis quittez et rouvrez OpenBot.",
   "error.provider.geminiVerificationRequired":
     "Google doit vérifier votre compte avant que Gemini puisse répondre. Vérifiez votre compte Google dans un navigateur, puis renvoyez votre message.",
+  "error.provider.geminiSignInVerifyAccount":
+    "Google doit vérifier ce compte Google avant que Gemini puisse l’utiliser. Dans le premier onglet Antigravity de votre navigateur, cliquez sur « Verify » et terminez les étapes Google. Puis réessayez.",
+  "error.provider.geminiSignInAccountRefused":
+    "Google ne permet pas à ce compte Google d’utiliser Gemini. Le premier onglet Antigravity de votre navigateur indique la raison. Corrigez le problème sur cette page ou utilisez un autre compte Google. Puis réessayez.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google a accepté la connexion, mais Gemini n’a ensuite pas pu joindre Google. Vérifiez la connexion réseau de l’ordinateur qui exécute OpenBot, et son proxy s’il en utilise un. Puis réessayez.",
+  "error.provider.geminiSignInSetupFailed":
+    "Google a accepté la connexion, mais n’a pas pu configurer Gemini pour ce compte. Réessayez plus tard.",
   "error.provider.keyProviderRefused":
     "{provider} a refusé la clé d’API enregistrée. Remplacez ou supprimez la clé dans les Réglages, puis réessayez.",
   "error.provider.keyProviderNoBalance":

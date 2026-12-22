@@ -33,6 +33,7 @@ import {
 import {
   ANTIGRAVITY_ACP_FLAVOR,
   antigravityGeminiHome,
+  antigravitySignInRefusal,
   GEMINI_DIR_FLAG,
   geminiSavedKeyLimitFailure,
 } from "./acp-flavor-antigravity";
@@ -308,6 +309,7 @@ interface AcpAuthenticateSignIn {
   readonly argv: AcpArgv;
   readonly env?: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
+  readonly refusal?: (argv: readonly string[]) => () => Promise<string | null>;
 }
 
 type ProviderCodeSignIn =
@@ -450,6 +452,7 @@ const ANTIGRAVITY_SIGN_IN: AcpAuthenticateSignIn = {
   argv: antigravityArgv,
   env: ANTIGRAVITY_ENV,
   timeoutMs: CLI_LOGIN_TIMEOUT_MS,
+  refusal: antigravitySignInRefusal,
 };
 
 const ANTIGRAVITY_LINK_ONLY_ENV = { ...ANTIGRAVITY_ENV, SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0" };
@@ -1797,6 +1800,7 @@ function customAgentChild(
     label: config.name,
     allowNoModels: true,
     discoveryCwd: () => folder ?? discoveryFolder(config.id),
+    skipsModelEfforts: folder !== null,
     redactValues: () => values,
     argv: config.args,
     env,

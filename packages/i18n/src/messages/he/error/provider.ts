@@ -484,6 +484,12 @@ export const messages = {
     "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} הסוכן כבר לא רואה את ההודעה הזאת, ולכן היא לא עוצרת את ההודעות הבאות שלך. שלח את הבקשה שוב במילים אחרות.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} אם {provider} חוסם גם את ההודעות הבאות שלך, התחל צ'אט חדש.",
+  "error.provider.codexChatStopped":
+    "{provider} עצר את הצ'אט הזה כאמצעי זהירות: {reason} ייתכן שניסוח אחר או מודל אחר לא יעזרו. כדי להמשיך עם אותו סוכן, יש להתחיל צ'אט חדש.",
+  "error.provider.codexConversationStopped":
+    "{provider} עצר את השיחה הזאת כאמצעי זהירות: {reason} ייתכן שניסוח אחר או מודל אחר לא יעזרו. כדי להמשיך, יש להשתמש בשרשור צדדי חדש או להתחיל שיחה חדשה בהגדרות הערוץ.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} עצר את הצ'אט המקושר הזה כאמצעי זהירות: {reason} ייתכן שניסוח אחר או מודל אחר לא יעזרו. כדי להמשיך כאן, יש לבחור ספק אחר לסוכן.",
   "error.provider.claudeSafetyBlocked":
     "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו. הסוכן כבר לא רואה את ההודעה הזאת, ולכן היא לא עוצרת את ההודעות הבאות שלך. שלח את הבקשה שוב במילים אחרות.",
   "error.provider.claudeSafetyBlockedKept":
@@ -557,6 +563,14 @@ export const messages = {
     "Gemini לא יכול לפתוח את קובץ ההגדרות שלו במחשב הזה, ולכן אינו יכול להתחבר. יש לסגור את האפליקציות האחרות שמשתמשות ב-Gemini, ואז לסגור ולפתוח שוב את OpenBot.",
   "error.provider.geminiVerificationRequired":
     "נדרש אימות של החשבון שלך ב-Google לפני ש-Gemini יוכל לענות. יש לאמת את חשבון Google בדפדפן, ואז לשלוח את ההודעה שוב.",
+  "error.provider.geminiSignInVerifyAccount":
+    'נדרש אימות של חשבון Google הזה ב-Google לפני ש-Gemini יוכל להשתמש בו. בכרטיסייה הראשונה של Antigravity בדפדפן יש ללחוץ על "Verify" ולהשלים את השלבים של Google, ואז לנסות שוב.',
+  "error.provider.geminiSignInAccountRefused":
+    "חברת Google לא מאפשרת לחשבון Google הזה להשתמש ב-Gemini. הכרטיסייה הראשונה של Antigravity בדפדפן מציגה את הסיבה. יש לתקן את הבעיה בדף הזה, או להשתמש בחשבון Google אחר, ואז לנסות שוב.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "חברת Google אישרה את ההתחברות, אבל לאחר מכן Gemini לא הצליח להגיע אל Google. בדקו את חיבור הרשת של המחשב שמריץ את OpenBot, ואת שרת ה-Proxy אם הוא משתמש בו, ואז נסו שוב.",
+  "error.provider.geminiSignInSetupFailed":
+    "חברת Google אישרה את ההתחברות, אבל לא הצליחה להגדיר את Gemini לחשבון הזה. נסו שוב מאוחר יותר.",
   "error.provider.keyProviderRefused":
     "{provider} דחה את מפתח ה-API השמור. יש להחליף או להסיר את המפתח בהגדרות, ואז לנסות שוב.",
   "error.provider.keyProviderNoBalance":

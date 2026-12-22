@@ -454,6 +454,12 @@ export const messages = {
     "{provider} 因其安全規則攔截了此訊息：{reason} 智慧體現在看不到此訊息，因此它不會阻止你後續的訊息。請換一種說法重新發送你的請求。",
   "error.provider.codexSafetyBlockedKept":
     "{provider} 因其安全規則攔截了此訊息：{reason} 如果 {provider} 也攔截你後續的訊息，請開始新對話。",
+  "error.provider.codexChatStopped":
+    "出於預防考慮，{provider} 已停止該對話：{reason} 換一種說法或換用其他模型可能沒有幫助。要繼續使用同一助手，請選擇「新聊天」。",
+  "error.provider.codexConversationStopped":
+    "出於預防考慮，{provider} 已停止該對話：{reason} 換一種說法或換用其他模型可能沒有幫助。要繼續，請使用新的側邊執行緒，或在頻道設定中開始新對話。",
+  "error.provider.codexLinkedChatStopped":
+    "出於預防考慮，{provider} 已停止該關聯聊天：{reason} 換一種說法或換用其他模型可能沒有幫助。要在此處繼續，請為該助手選擇其他供應商。",
   "error.provider.claudeSafetyBlocked":
     "{provider} 因其安全規則攔截了此訊息。智慧體現在看不到此訊息，因此它不會阻止你後續的訊息。請換一種說法重新發送你的請求。",
   "error.provider.claudeSafetyBlockedKept":
@@ -524,6 +530,13 @@ export const messages = {
     "Gemini 無法開啟此電腦上的設定檔案，因此無法登入。請退出其他使用 Gemini 的應用，然後退出並重新開啟 OpenBot。",
   "error.provider.geminiVerificationRequired":
     "Gemini 回答前，Google 需要驗證你的帳號。在瀏覽器中驗證你的 Google 帳號，然後重新發送訊息。",
+  "error.provider.geminiSignInVerifyAccount":
+    "Gemini 使用該 Google 帳號前，Google 需要驗證該帳號。在瀏覽器的第一個 Antigravity 分頁中點選「Verify」，並完成 Google 的步驟。然後重試。",
+  "error.provider.geminiSignInAccountRefused":
+    "Google 不允許該 Google 帳號使用 Gemini。瀏覽器中的第一個 Antigravity 分頁會顯示原因。在該頁面上解決問題，或使用其他 Google 帳號。然後重試。",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google 已接受登入，但之後 Gemini 無法連線到 Google。請檢查執行 OpenBot 的電腦的網路連線；如果使用代理，也請檢查代理。然後重試。",
+  "error.provider.geminiSignInSetupFailed": "Google 已接受登入，但無法為該帳號設定 Gemini。請稍後重試。",
   "error.provider.keyProviderRefused": "{provider} 拒絕了已儲存的 API 金鑰。請在設定中更換或移除該金鑰，然後重試。",
   "error.provider.keyProviderNoBalance": "已儲存 API 金鑰的 {provider} 帳戶沒有餘額。請為帳戶儲值，然後重試。",
   "error.provider.keyProviderLowCredit":
