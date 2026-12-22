@@ -241,7 +241,7 @@ export class ChannelService {
   readonly #preparedFacts = new Map<string, DeliveredChannelText>();
   readonly #resumedDeliveries = new Set<string>();
   readonly #heldStartTasks = new Map<string, Set<string>>();
-  readonly #startNoticeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  readonly #startNoticeTimers = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> }>();
 
   constructor(
     database: OpenBotDatabase,
@@ -610,6 +610,10 @@ export class ChannelService {
         const channel = yield* channelSync(() => this.store.get(channelId));
         const pump = this.#pumps.get(channelId);
         this.#deletedChannels.add(channelId);
+        this.#heldStartTasks.delete(channelId);
+        const notice = this.#startNoticeTimers.get(channelId);
+        if (notice) clearTimeout(notice.timer);
+        this.#startNoticeTimers.delete(channelId);
         const summary = this.#summaries.get(channelId);
         if (summary) yield* Fiber.interrupt(summary);
         yield* Effect.gen({ self: this }, function* () {
@@ -2141,7 +2145,8 @@ export class ChannelService {
         continue;
       }
       const waited = now - Date.parse(delivery.createdAt);
-      if (waited >= QUEUE_START_NOTICE_MS) held.set(task.id, { taskId: task.id, agentId, reason: "queue-held" });
+      if (!Number.isFinite(waited) || waited >= QUEUE_START_NOTICE_MS)
+        held.set(task.id, { taskId: task.id, agentId, reason: "queue-held" });
       else nextNotice = Math.min(nextNotice ?? QUEUE_START_NOTICE_MS, QUEUE_START_NOTICE_MS - waited);
     }
     if (held.size > 0) this.#heldStartTasks.set(channelId, new Set(held.keys()));
@@ -2151,27 +2156,33 @@ export class ChannelService {
   }
 
   #publishAfter(channelId: string, delay: number): void {
-    if (this.#stopped || this.#startNoticeTimers.has(channelId)) return;
+    const at = Date.now() + delay + 1_000;
+    const scheduled = this.#startNoticeTimers.get(channelId);
+    if (this.#stopped || (scheduled && scheduled.at <= at)) return;
+    if (scheduled) clearTimeout(scheduled.timer);
     const timer = setTimeout(() => {
       this.#startNoticeTimers.delete(channelId);
-      if (this.#stopped || this.#deletedChannels.has(channelId) || !this.store.exists(channelId)) return;
-      this.hooks.changed(channelId, this.store.get(channelId).revision);
-    }, delay + 1_000);
+      this.#publishWaits(channelId);
+    }, at - Date.now());
     timer.unref?.();
-    this.#startNoticeTimers.set(channelId, timer);
+    this.#startNoticeTimers.set(channelId, { at, timer });
+  }
+
+  #publishWaits(channelId: string): void {
+    if (this.#stopped || this.#deletedChannels.has(channelId) || !this.store.exists(channelId)) return;
+    this.hooks.changed(channelId, this.store.get(channelId).revision, true);
   }
 
   queueHoldChanged(channelId: string): void {
     if (this.#stopped || this.#deletedChannels.has(channelId) || !this.store.exists(channelId)) return;
     if (this.store.assignmentsInStates(channelId, ["starting"]).length === 0) return;
-    this.hooks.changed(channelId, this.store.get(channelId).revision);
+    this.#publishWaits(channelId);
   }
 
   queueDeliveryStarted(deliveryId: string): void {
     const assignment = this.store.assignmentForDelivery(deliveryId);
     if (!assignment || !this.#heldStartTasks.get(assignment.channelId)?.delete(assignment.taskId)) return;
-    if (this.#stopped || this.#deletedChannels.has(assignment.channelId)) return;
-    this.hooks.changed(assignment.channelId, this.store.get(assignment.channelId).revision);
+    this.#publishWaits(assignment.channelId);
   }
 
   taskWaits(channelId: string, tasks: readonly ChannelTask[]): ChannelTaskWait[] {
@@ -4412,8 +4423,9 @@ export class ChannelService {
     this: ChannelService,
   ): Effect.fn.Return<void, ChannelOperationError> {
     this.#stopped = true;
-    for (const timer of this.#startNoticeTimers.values()) clearTimeout(timer);
+    for (const { timer } of this.#startNoticeTimers.values()) clearTimeout(timer);
     this.#startNoticeTimers.clear();
+    this.#heldStartTasks.clear();
     yield* Fiber.awaitAll([
       ...this.#events,
       ...this.#pumps.values(),

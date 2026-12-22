@@ -1,4 +1,3 @@
-import { CHANNEL_QUEUE_HOLDS } from "../ipc-chat-channels";
 import { isDynamicRecord, isOneOf, isString } from "../runtime-values";
 import { withChannelTaskWaitsV2 } from "./channel-task-waits-v2";
 import { CHANNEL_ROUTES } from "./channels-v1";
@@ -8,6 +7,7 @@ import type { TeamProtocolV2Json } from "./webrtc-framing";
 export const CHANNEL_TASK_WAITS_V3_CAPABILITY = "channel-task-waits-v3";
 
 const IDENTIFIER_LIMIT = 128;
+const QUEUE_HOLDS = ["task-limit", "agent-restarting", "server-busy", "agent-busy", "one-turn"] as const;
 
 function identifier(value: unknown): value is string {
   return isString(value) && value.length > 0 && value.length <= IDENTIFIER_LIMIT;
@@ -43,7 +43,7 @@ export function withChannelTaskWaitsV3(
     const task = tasks.find((item) => item.id === wait.taskId);
     if (task?.state !== "queued" || task.ownerAgentId !== wait.agentId) invalid();
     if (wait.hold === undefined) return { taskId: wait.taskId, agentId: wait.agentId, reason: "queue-held" };
-    if (!isOneOf(CHANNEL_QUEUE_HOLDS, wait.hold)) invalid();
+    if (!isOneOf(QUEUE_HOLDS, wait.hold)) invalid();
     return { taskId: wait.taskId, agentId: wait.agentId, reason: "queue-held", hold: wait.hold };
   });
   return { ...base, waits: [...earlier, ...projectedHeld] };
