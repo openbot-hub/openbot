@@ -583,7 +583,12 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   let text =
     sources.executionText ??
     (voiceMessage ? voiceMessagePrompt(displayText) : displayText || "The user shared attached local files.");
-  if (delivery.sender.kind === "user" && !context.resumeAfterUsageLimit && isSlashCommandText(text))
+  if (
+    delivery.sender.kind === "user" &&
+    !delivery.replyToMessageId &&
+    !context.resumeAfterUsageLimit &&
+    isSlashCommandText(text)
+  )
     return promptItems(withAttachedFiles(text, context, sources), managedAttachments, voiceMessage);
   if (delivery.sender.kind === "user" && delivery.replyToMessageId) {
     const referenced = snapshot.messages.find((message) => message.id === delivery.replyToMessageId);

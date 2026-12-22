@@ -260,6 +260,22 @@ try {
   assert.equal(commandStarts.length, 2, "the queued command and the next message did not start two turns");
   assert.equal(commandStarts[0]?.text, "/compact", "the command did not start its turn alone");
   assert.equal(commandStarts[1]?.text, "Sixth message.", "the message after the command did not start its own turn");
+  const repliedTo = commandQueue[1];
+  assert.ok(repliedTo, "no message to reply to");
+  const reply = await runCauseEffect(
+    agents.sendMessage({ agentId: agent.id, text: "/review this", replyToMessageId: repliedTo }),
+  );
+  const replyDelivery = reply.deliveries[0]?.id;
+  assert.ok(replyDelivery, "no delivery for the command reply");
+  assert.equal(await waitFor("the command reply to end", () => settled(replyDelivery)), "completed");
+  const replyText =
+    turnStarts()
+      .filter((start) => start.threadId === chatThread)
+      .at(-1)?.text ?? "";
+  assert.ok(
+    replyText.includes(`The user is replying to message ${repliedTo}`) && replyText.includes("Sixth message."),
+    "the command reply lost the message it replies to",
+  );
   report.slashCommand.passed = true;
 
   const threads = agents.messaging;

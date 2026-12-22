@@ -1907,8 +1907,9 @@ external chat turn the rule is left out: there the turn's answer is still due. T
 ID, so the history import finds the delivery without `teammatePrompts`. A routine run gets no block. A slash command from the person gets none, as at the
 start of a turn, so the command stays at the start of the input. At the start of a turn,
 `deliveryPromptInput` also adds no sender line or note before such a command, and the person's queued
-messages do not join it in one turn. The shown task reports wait for the next message that is not a
-command. A command that runs again after a usage limit gets the usage-limit recap before it, as any message does. `scripts/pi-steer-e2e.ts` checks the block.
+messages do not join it in one turn. The shown task reports and the notes of closed question cards wait for the next message that is
+not a command. A command that runs again after a usage limit, or that replies to a message, gets the
+usual notes before it, as any message does. `scripts/pi-steer-e2e.ts` checks the block.
 
 Codex accepts `turn/steer` during a command but can wait until the tool returns to read the message.
 In code mode, the instructions tell Codex to wait for a long command in one cell. If

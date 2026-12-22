@@ -515,6 +515,7 @@ import {
 } from "./routine-store";
 import { type RoutineDueSource, RoutineTimer } from "./routine-timer";
 import type { SidebarLayoutStore } from "./sidebar-layout-store";
+import { isSlashCommandText } from "./slash-command";
 import { shortenDiagnostic } from "./stderr-diagnostics";
 import { extractJsonObject } from "./structured-output";
 import type { UserBrowsingLog } from "./user-browsing-log";
@@ -1086,6 +1087,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         messagedTask: (agentId, threadId, deliveryId) => {
           this.#attention.closeDetachedPrompts(agentId, threadId, false, false);
+          if (this.#keepsClosedQuestions(deliveryId)) return;
           this.#noteClosedQuestions(deliveryId, threadId, this.#attention.takeClosedQuestions(agentId, threadId));
         },
         reportShown: (report) => this.#reportShown(report),
@@ -8936,6 +8938,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
   }
 
+  #keepsClosedQuestions(deliveryId: string): boolean {
+    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
+    return delivery !== undefined && !delivery.replyToMessageId && isSlashCommandText(delivery.text);
+  }
+
   #returnClosedQuestions(agentId: string, deliveryId: string): void {
     const note = this.#closedQuestionNotes.get(deliveryId);
     if (!note) return;
@@ -9092,11 +9099,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (targetThreadId) {
       if (!welcome && !agentSetup && !lateAnswer)
         this.#attention.closeDetachedForUserMessage(agent.id, targetThreadId, privileged, spoken);
-      this.#noteClosedQuestions(
-        delivery.delivery.id,
-        targetThreadId,
-        this.#attention.takeClosedQuestions(agent.id, targetThreadId),
-      );
+      if (!this.#keepsClosedQuestions(delivery.delivery.id))
+        this.#noteClosedQuestions(
+          delivery.delivery.id,
+          targetThreadId,
+          this.#attention.takeClosedQuestions(agent.id, targetThreadId),
+        );
     }
     const releaseQuestions = Effect.sync(() => {
       if (!targetThreadId) return;
