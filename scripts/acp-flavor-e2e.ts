@@ -18,7 +18,15 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { type AppServerNotification, getRecord, getString } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
-import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, xorCipher } from "./provider-fakes/host";
+import {
+  installFakeAgent,
+  readJsonl,
+  runTurn,
+  startThread,
+  stopClients,
+  waitForProvider,
+  xorCipher,
+} from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-flavor-e2e");
 
@@ -248,16 +256,6 @@ const noBrowser: AgentBrowserHost = {
   agentTab: () => null,
 };
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 async function runRelayPlanContinuation(root: string): Promise<RelayPlanContinuation> {
   const executable = join(root, "relay", "bin", "relay");
   const log = join(root, "relay.jsonl");
@@ -307,13 +305,16 @@ async function runRelayPlanContinuation(root: string): Promise<RelayPlanContinua
         model: RELAY_MODEL,
       }),
     );
-    await waitFor("the first relay turn to end", () => idle(agent.id) && agents.listQueue(agent.id).deliveries.length);
+    await waitForProvider(
+      "the first relay turn to end",
+      () => idle(agent.id) && agents.listQueue(agent.id).deliveries.length,
+    );
     const threadId = store.list().find((item) => item.id === agent.id)?.threadId;
     if (!threadId) throw new Error("The relay agent has no chat thread.");
     const promptsBefore = (await prompts()).length;
     const errorsBefore = errors.length;
     await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: RELAY_REQUEST }));
-    const delivery = await waitFor("the relay request to settle", () => {
+    const delivery = await waitForProvider("the relay request to settle", () => {
       const found = agents.listQueue(agent.id).deliveries.find((item) => item.text === RELAY_REQUEST);
       return found && SETTLED.includes(found.status) && idle(agent.id) ? found : null;
     });
