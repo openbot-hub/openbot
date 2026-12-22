@@ -497,7 +497,8 @@ export function toolUsage(item: ThreadItem): ToolUsage | null {
 }
 
 const WEB_SEARCH_NAME = /^(?:[a-z]+_)*web[ _-]?search|^search(?:ing|ed)?(?: the)?[ _-]?web\b/iu;
-const APP_SEARCH_NAME = /^(?!.*(?:openbot|tool_?search|search_?tools?))[\w.-]*search[\w.-]*$/iu;
+const APP_SEARCH_NAME =
+  /^(?!.*(?:tool_?[Ss]earch|search_?[Tt]ools?))[\w.-]*(?:(?<![A-Za-z])[Ss]earch|(?<=[a-z])Search)[\w.-]*$/u;
 
 export function isSearchTool(item: ThreadItem): boolean {
   const usage = toolUsage(item);
@@ -516,8 +517,12 @@ function isAcpSearch(item: ThreadItem): boolean {
   if (appTool) return APP_SEARCH_NAME.test(appTool);
   if (kind !== "other" && kind !== "search") return false;
   const title = getString(item, "name") ?? "";
-  const name = ACP_MCP_TITLE.exec(title)?.[1] ?? title.split(":", 1)[0]?.trim() ?? "";
-  return WEB_SEARCH_NAME.test(name) || ((kind === "other" || name.startsWith("mcp__")) && APP_SEARCH_NAME.test(name));
+  const [head = "", rest = ""] = title.split(": ", 2);
+  const name = ACP_MCP_TITLE.exec(title)?.[1] ?? head;
+  if (WEB_SEARCH_NAME.test(name)) return true;
+  if ((kind !== "other" && !name.startsWith("mcp__")) || /openbot/iu.test(name)) return false;
+  const tool = rest && head.endsWith(`-${rest}`) ? rest : name.split(/__|\./u).at(-1);
+  return APP_SEARCH_NAME.test(tool ?? "");
 }
 
 const ACP_MCP_TITLE = /^Run mcp_(.+?)\??$/u;

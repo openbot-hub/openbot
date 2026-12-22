@@ -2403,7 +2403,8 @@ try {
     assert.deepEqual(await acp("flats_search_listings"), [true], "An app search of an ACP agent gets the search rule.");
     for (const title of ["github-search_issues: search_issues", "Run mcp_github_search_issues"])
       assert.deepEqual(await acp(title), [true], `The app search "${title}" gets the search rule.`);
-    assert.deepEqual(await acp("search_tools"), [false], "A search for tools gets no search rule.");
+    for (const title of ["search_tools", "Roam_Research-create_page: create_page"])
+      assert.deepEqual(await acp(title), [false], `The step "${title}" gets no search rule.`);
     return { ends, later, command };
   });
 
