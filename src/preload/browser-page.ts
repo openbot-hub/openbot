@@ -9,6 +9,8 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
   const onLinux = navigator.userAgent.includes("Linux");
   const frameWidth = onWindows ? 16 : 0;
   const toolbarHeight = onWindows ? 87 : 85;
+  const promptRefusalsPerWindow = 3;
+  const promptRefusalWindowMs = 1_000;
 
   const isGlobal = (value: Window | null): value is Window & typeof globalThis => {
     try {
@@ -161,9 +163,25 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     const descriptor = Object.getOwnPropertyDescriptor(target, "prompt");
     if (!descriptor || typeof descriptor.value !== "function") return;
     const warn = target.console.warn.bind(target.console);
-    const prompt = nativeProxy(target, descriptor.value, () => {
-      warn(promptRefusedMarker);
-      return null;
+    const now = target.performance.now.bind(target.performance);
+    let refusalsStartedAt = Number.NEGATIVE_INFINITY;
+    let refusals = 0;
+    const prompt = nativeProxy(target, descriptor.value, (method, self: unknown, args: [string?, string?]) => {
+      if (now() - refusalsStartedAt > promptRefusalWindowMs) {
+        refusalsStartedAt = now();
+        refusals = 0;
+      }
+      refusals += 1;
+      if (refusals <= promptRefusalsPerWindow) {
+        warn(promptRefusedMarker);
+        return null;
+      }
+      try {
+        return method.apply(self, args);
+      } catch (error) {
+        removeTrapFrame(error);
+        throw error;
+      }
     });
     natives.set(prompt, "prompt");
     Object.defineProperty(target, "prompt", { ...descriptor, value: prompt });

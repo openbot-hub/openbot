@@ -53,6 +53,7 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>start</title>
 <button id="secret" onclick="document.title = 'secret:' + confirm('Use password=hunter2 here?')">Secret</button>
 <button id="later" onclick="setTimeout(() => { document.title = 'later:' + confirm('Later?') })">Later</button>
 <button id="prompt" onclick="document.title = 'prompt:' + prompt('Name?')">Prompt</button>
+<button id="prompt-loop" onclick="let name = null; let tries = 0; try { while (!name) { name = prompt('Name?'); tries += 1; } } finally { document.title = 'prompt-loop:' + tries; }">Prompt loop</button>
 <form action="/done" onsubmit="return confirm('Send the form?')"><button id="submit">Send</button></form>`;
 
 const server = createServer((request, response) => {
@@ -244,6 +245,17 @@ async function main(): Promise<void> {
       assert.equal(greeted.success, true, text(greeted));
       assert.equal(await title(contents), "greeted");
       recordCases("dialog-during-navigation-returned");
+    }
+
+    {
+      const { tabId, contents } = await open();
+      const loop = await click(tabId, "#prompt-loop");
+      assert.equal(loop.success, true, text(loop));
+      assert.match(text(loop), /cannot show this pop-up/);
+      assert.equal(await title(contents), "prompt-loop:3");
+      const after = await call("snapshot", { tabId, image: "never" });
+      assert.equal(after.success, true, text(after));
+      recordCases("prompt-retry-loop-ends");
     }
 
     {
