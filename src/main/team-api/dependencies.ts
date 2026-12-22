@@ -202,6 +202,7 @@ type TeamApiAgentMethods = Pick<
   | "resolveWorkspaceFile"
   | "resolveLocalWorkspaceFile"
   | "listWorkspaceDirectory"
+  | "findWorkspacePath"
   | "sendMessage"
   | "listQueue"
   | "queuedDeliveryPositions"
@@ -220,6 +221,7 @@ type TeamApiAgentMethods = Pick<
   | "reorderQueue"
   | "interrupt"
   | "retryTurn"
+  | "stopBackgroundWork"
   | "clearAgentContext"
   | "deleteAgentHistory"
   | "clearChannelContext"
@@ -243,6 +245,7 @@ type TeamApiAgentMethods = Pick<
 >;
 
 export type TeamApiAgents = TeamApiAgentMethods & {
+  routineCalendarRows?: AgentService["routineCalendarRows"];
   followUps?: Pick<
     AgentService["followUps"],
     "status" | "serverStatus" | "list" | "change" | "assistance" | "subscribe" | "reconcile" | "forget"
@@ -789,7 +792,14 @@ export interface TeamApiVoiceTranscription {
 
 export type TeamApiClientBrowser = Pick<
   ClientBrowserHub,
-  "setPresence" | "resolve" | "sessionEnded" | "connectionLost" | "connectionBack" | "subscribe" | "shares"
+  | "setPresence"
+  | "resolve"
+  | "sessionEnded"
+  | "connectionLost"
+  | "connectionBack"
+  | "subscribe"
+  | "shares"
+  | "sentFromChrome"
 >;
 
 export type TeamApiClientComputer = Pick<
