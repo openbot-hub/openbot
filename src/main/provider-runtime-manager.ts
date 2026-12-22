@@ -1287,7 +1287,12 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       if (Result.isFailure(result)) {
         if (installed && !this.#stopping) {
           const installRoot = this.#installRoot(spec);
-          if (signal.aborted || (yield* this.#workingBackupEffect(dirname(installRoot), spec, spec.version)))
+          const blockedUpdate = keepsWorkingCopy && isWindowsBlockedUpdate(spec.runtime, result.failure.cause);
+          if (
+            signal.aborted ||
+            blockedUpdate ||
+            (yield* this.#workingBackupEffect(dirname(installRoot), spec, spec.version))
+          )
             yield* runtimeIO(() => rm(installRoot, { recursive: true, force: true }));
           else yield* this.#removeRuntimePartialsEffect(spec.runtime, spec.target);
         }
@@ -1963,22 +1968,25 @@ function windowsBlockedFailure(runtime: ManagedRuntimeId, failure: ProviderRunti
   return new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.windowsBlocked"), { cause }) });
 }
 
+function windowsBlockedUpdateText(runtime: ManagedProviderId): string {
+  return sourceText("error.provider.windowsBlockedUpdate", { provider: agentProviderName(runtime) });
+}
+
+function isWindowsBlockedUpdate(runtime: ManagedRuntimeId, cause: unknown): boolean {
+  return (
+    !isManagedToolRuntime(runtime) &&
+    cause instanceof Error &&
+    [sourceText("error.provider.windowsBlocked"), windowsBlockedUpdateText(runtime)].includes(cause.message)
+  );
+}
+
 function windowsBlockedUpdateFailure(
   runtime: ManagedRuntimeId,
   failure: ProviderRuntimeFailure,
 ): ProviderRuntimeFailure {
   const { cause } = failure;
-  if (
-    isManagedToolRuntime(runtime) ||
-    !(cause instanceof Error) ||
-    cause.message !== sourceText("error.provider.windowsBlocked")
-  )
-    return failure;
-  return new ProviderRuntimeFailure({
-    cause: new Error(sourceText("error.provider.windowsBlockedUpdate", { provider: agentProviderName(runtime) }), {
-      cause,
-    }),
-  });
+  if (isManagedToolRuntime(runtime) || !isWindowsBlockedUpdate(runtime, cause)) return failure;
+  return new ProviderRuntimeFailure({ cause: new Error(windowsBlockedUpdateText(runtime), { cause }) });
 }
 
 function diskFullFailure(failure: ProviderRuntimeFailure): ProviderRuntimeFailure {

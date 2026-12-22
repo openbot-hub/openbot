@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result } from "effect";
 
@@ -14,6 +14,7 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-update-windows-block-e2e");
+const systemPath = process.env.PATH;
 const OLD = "2026.12.10-bbb5732";
 const NEW = "2026.12.15-99da7c2";
 const POLICY = "An Application Control policy has blocked this file.";
@@ -29,6 +30,7 @@ interface Scenario {
   failsAt: "version" | "start";
   stderr: string;
   olderCopy: boolean;
+  installedCli?: boolean;
   runningBefore?: boolean;
   expected: string;
 }
@@ -80,6 +82,15 @@ const scenarios: Scenario[] = [
     runningBefore: true,
     expected: BLOCKED_UPDATE,
   },
+  ...[false, true].map((runningBefore) => ({
+    name: `start, only the CLI of the user works${runningBefore ? " and runs" : ""}`,
+    failsAt: "start" as const,
+    stderr: `Error: node-loader:\nError: ${POLICY}\r\n${SQLITE}`,
+    olderCopy: false,
+    installedCli: true,
+    runningBefore,
+    expected: BLOCKED_UPDATE,
+  })),
   {
     name: "first install, version check",
     failsAt: "version",
@@ -148,6 +159,12 @@ function serve() {
 
 const root = await mkdtemp(join(tmpdir(), "openbot-provider-update-windows-block-e2e-"));
 const log = join(root, "cursor.log");
+const tools = join(root, "tools");
+await mkdir(tools);
+await writeFile(join(tools, "windows\\System32\\where.exe"), '#!/bin/sh\necho "$FAKE_INSTALLED_CURSOR"\n', {
+  mode: 0o755,
+});
+process.env.SystemRoot = "windows";
 await writeFile(log, "");
 process.env.FAKE_CURSOR_LOG = log;
 process.env.HOME = join(root, "home");
@@ -164,8 +181,14 @@ async function run(scenario: Scenario, index: number): Promise<Outcome> {
   const folder = join(root, `scenario-${index}`);
   const profile = join(folder, "profile");
   const store = new AgentStore(profile, join(folder, "home"), new OpenBotDatabase(profile));
-  const older = scenario.olderCopy ? await writeCopy(folder, OLD, null) : join(folder, OLD, "bin", "cursor-agent");
-  const newer = await writeCopy(folder, NEW, { at: scenario.failsAt, stderr: scenario.stderr });
+  const older = scenario.olderCopy ? await writeCopy(folder, OLD, null) : join(folder, NEW, "bin", "cursor-agent");
+  const installedCli = join(folder, "installed", "cursor-agent.exe");
+  if (scenario.installedCli) {
+    await mkdir(join(folder, "installed"), { recursive: true });
+    await writeFile(installedCli, fakeCursor(OLD, null), { mode: 0o755 });
+  }
+  process.env.FAKE_INSTALLED_CURSOR = scenario.installedCli ? installedCli : "";
+  process.env.PATH = [tools, join(folder, "installed"), systemPath].join(delimiter);
   const startErrors: string[] = [];
   const providers = new ProviderRuntime({
     offProviders: BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter((id) => id !== "cursor"),
@@ -206,10 +229,10 @@ async function run(scenario: Scenario, index: number): Promise<Outcome> {
       Effect.result(
         providers.updateProviderCli(
           "cursor",
-          () => Effect.succeed(newer),
+          () => Effect.promise(() => writeCopy(folder, NEW, { at: scenario.failsAt, stderr: scenario.stderr })),
           new AbortController().signal,
           () => undefined,
-          scenario.olderCopy,
+          scenario.olderCopy || scenario.installedCli === true,
         ),
       ),
     );

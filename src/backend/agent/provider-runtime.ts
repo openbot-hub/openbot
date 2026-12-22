@@ -3060,6 +3060,7 @@ export class ProviderRuntime implements ProviderPort {
               keepsWorkingCopy &&
               cause instanceof Error &&
               cause.message === sourceText("error.provider.windowsBlocked");
+            if (blockedUpdate && firstInstall) this.#installedFallback.add(provider);
             const failure = new Error(
               blockedUpdate
                 ? sourceText("error.provider.windowsBlockedUpdate", { provider: providerLabel(provider) })

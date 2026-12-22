@@ -38,6 +38,7 @@ interface Retry {
 interface BlockedTries {
   keepsWorkingCopy: boolean[];
   messages: (string | null)[];
+  blockedCopyKept: boolean;
 }
 
 interface Report {
@@ -117,7 +118,7 @@ async function writeStore(name: string, olderCopy: "usable" | "damaged" | null) 
 
 async function runBlockedByWindows(name: string, olderCopy: "usable" | "damaged" | null, installedCli = false) {
   const { store, downloads } = await writeStore(name, olderCopy);
-  const tries: BlockedTries = { keepsWorkingCopy: [], messages: [] };
+  const tries: BlockedTries = { keepsWorkingCopy: [], messages: [], blockedCopyKept: false };
   const manager = new ProviderRuntimeManager({
     root: store,
     downloadRoot: downloads,
@@ -143,6 +144,7 @@ async function runBlockedByWindows(name: string, olderCopy: "usable" | "damaged"
       await assert.rejects(runCauseEffect(manager.downloadAndWait("codex")));
       tries.messages.push(manager.getStatus().providers.codex.message);
     }
+    tries.blockedCopyKept = existsSync(join(store, "codex", "linux-x64", VERSION));
     return tries;
   } finally {
     await runCauseEffect(manager.stop()).catch(() => undefined);
@@ -341,8 +343,16 @@ try {
   };
   const blocked = sourceText("error.provider.windowsBlocked");
   const blockedUpdate = sourceText("error.provider.windowsBlockedUpdate", { provider: "ChatGPT" });
-  const kept: BlockedTries = { keepsWorkingCopy: [true, true], messages: [blockedUpdate, blockedUpdate] };
-  const notKept: BlockedTries = { keepsWorkingCopy: [false, false], messages: [blocked, blocked] };
+  const kept: BlockedTries = {
+    keepsWorkingCopy: [true, true],
+    messages: [blockedUpdate, blockedUpdate],
+    blockedCopyKept: false,
+  };
+  const notKept: BlockedTries = {
+    keepsWorkingCopy: [false, false],
+    messages: [blocked, blocked],
+    blockedCopyKept: true,
+  };
   assert.deepEqual(report.blockedByWindows, {
     older: kept,
     damaged: notKept,
