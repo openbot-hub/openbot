@@ -1279,7 +1279,11 @@ and first tasks as preferences in the agent instructions. These preferences do n
 Only OpenBot says hello after desktop setup. `first-run-agents.ts` creates each agent that the user
 selected with `quietStart: true`. The host then creates the agent and its thread, but does not send
 `initialMessage`: no turn runs, no notification or unread badge appears, and no plan usage or credits
-are used. The empty chat shows the agent's job until the user writes the first message. Agents that the
+are used. The empty chat greets with the agent's name and job and asks "What should I start with?" with
+three first tasks for its role (`specialistTasks`, `AgentFirstTasks.tsx`). The renderer draws this from
+the avatar seed of the agent (`specialistRole`), so it also works on a joined server and after a
+restart, and it shows only to a user who can chat with the agent. A click sends the task as the user's
+first message. The sidebar row of an agent without messages shows its description. Agents that the
 user creates later still say hello. The host keeps the `operationId` of a quiet create in memory for
 24 hours, so a retry after a host restart makes a new agent; setup first looks for the agent in the list.
 

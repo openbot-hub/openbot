@@ -54,6 +54,8 @@ import { serverHasDashboardPages } from "../dashboard/dashboard-access";
 import { requestDashboardPage } from "../dashboard/dashboard-pages-store";
 import { dashboardPort } from "../dashboard/dashboard-port";
 import { isSetupStarted } from "../onboarding/first-run-profile";
+import { specialistTasks } from "../onboarding/first-run-specialist-tasks";
+import { specialistRole } from "../onboarding/first-run-specialists";
 import { useSetup } from "../onboarding/onboarding-context";
 import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
 import { useServerActions } from "../servers/server-actions";
@@ -480,6 +482,11 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     if (!target || target.agentId !== agent?.id || target.threadId !== agent.threadId) return;
     return () => <FirstChatPrompt target={target} />;
   });
+  const firstTasks = createMemo(() => {
+    const agent = activeAgent();
+    const role = agent && canChatWithAgent(agent.id) ? specialistRole(agent.avatarSeed) : undefined;
+    return role && specialistTasks(t, role);
+  });
   const agentTasks = useAgentTasks();
   const mainQueue = createMemo(() => {
     const agent = activeAgent();
@@ -566,6 +573,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     <>
       <Conversation
         firstChat={firstChat()}
+        firstTasks={firstTasks()}
         contextState={contextStates()[activeAgent()?.id ?? ""]}
         meetEnabled={platform.appInfo()?.meetEnabled}
         platform={platform.appInfo()?.platform}

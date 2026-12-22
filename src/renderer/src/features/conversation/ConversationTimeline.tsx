@@ -86,6 +86,7 @@ import {
   toggleSpokenReply,
 } from "../speech/speech-replies";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
+import { AgentFirstTasks } from "./AgentFirstTasks";
 import { createApprovalProgress } from "./approval-progress";
 import { ChatVisualReply, shownVisualReply } from "./ChatVisualReply";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
@@ -1046,7 +1047,10 @@ export function ConversationTimeline() {
                   agent={agent()}
                   samplePrompt={sampleRoutinePrompt()}
                   sampleSkillName={sampleSkillName()}
-                />
+                  greeting={props.firstTasks && t("onboarding.chat.agent.hello", { name: agent().name })}
+                >
+                  <Show when={props.firstTasks}>{(tasks) => <AgentFirstTasks tasks={tasks()} />}</Show>
+                </AgentChatEmptyState>
               )}
             </Show>
           )}

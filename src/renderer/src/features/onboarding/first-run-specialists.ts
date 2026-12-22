@@ -243,9 +243,16 @@ export interface FirstRunSpecialist {
   instruction?: string;
 }
 
+const specialistRoles = Object.keys(roles).filter((role): role is SpecialistRole => role in roles);
+
+export function specialistRole(seed: string): SpecialistRole | undefined {
+  return specialistRoles.find((role) => {
+    const id = `setup-${role}`;
+    return seed === id || portraits.some((face) => avatarSeedForFace(id, face) === seed);
+  });
+}
+
 export function isSuggestedSpecialist(name: string, seed: string) {
-  const role = Object.entries(roles).find(([, profile]) => profile.name === name)?.[0];
-  if (!role) return false;
-  const id = `setup-${role}`;
-  return seed === id || (seed.startsWith(`${id}:`) && portraits.some((face) => avatarSeedForFace(id, face) === seed));
+  const role = specialistRole(seed);
+  return role !== undefined && roles[role].name === name;
 }

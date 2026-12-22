@@ -5,7 +5,7 @@ import type { FirstRunAnswers, OnboardingFocus } from "./first-run-profile";
 const DEFAULT_FOCUSES = ["sales", "social", "email"] as const satisfies readonly OnboardingFocus[];
 const TOPIC_COUNT = 3;
 
-function weeklyTopics(t: AppTranslate, focus: OnboardingFocus) {
+export function focusTasks(t: AppTranslate, focus: OnboardingFocus) {
   switch (focus) {
     case "shop":
       return {
@@ -87,7 +87,7 @@ export function weeklyFollowUp(t: AppTranslate, focuses: readonly OnboardingFocu
   const chosen = focuses.filter(usable);
   const areas = (chosen.length ? chosen : DEFAULT_FOCUSES.filter(usable)).map((focus) => ({
     focus,
-    ...weeklyTopics(t, focus),
+    ...focusTasks(t, focus),
   }));
   const topics = Array.from({ length: TOPIC_COUNT }, (_, index) =>
     areas.flatMap(({ focus, topics, instruction }) => {

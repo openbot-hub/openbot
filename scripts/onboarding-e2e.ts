@@ -87,9 +87,13 @@ const composer = (page: Page) =>
 const openInbox = (page: Page) =>
   page.getByRole("radio", { name: t("agent.dock.openPage", { title: t("app.rail.email") }) });
 const chatWith = (page: Page, name: string) => page.getByRole("radio", { name: t("agent.dock.chatWith", { name }) });
+const specialistQuestion = (page: Page) =>
+  page.getByRole("radiogroup", { name: t("onboarding.chat.agent.question"), exact: true });
 async function openSpecialist(page: Page, name: string) {
   await chatWith(page, name).click();
   await page.getByRole("textbox", { name: t("composer.placeholder.message", { name }) }).waitFor();
+  await page.getByRole("heading", { name: t("onboarding.chat.agent.hello", { name }), exact: true }).waitFor();
+  assert.equal(await specialistQuestion(page).getByRole("radio").count(), 3);
   assert.equal(await firstQuestion(page, "Alex").count(), 0);
 }
 const free = (page: Page) => select(page, t("onboarding.chat.plans.free"));
@@ -367,9 +371,32 @@ try {
       assert.equal(quiet.length, 2);
       for (const agent of quiet) assert.deepEqual(await messages(page, agent.id), []);
       await openSpecialist(page, "Pixel");
-      await page.getByRole("heading", { name: t("chat.empty.agent.ready", { name: "Pixel" }) }).waitFor();
       await page.getByRole("main").getByText(design.description, { exact: true }).waitFor();
       await page.screenshot({ path: resolve(out, "quiet-agent.png") });
+      const draft = page.getByRole("textbox", { name: t("composer.placeholder.message", { name: "Pixel" }) });
+      await draft.fill("My own words");
+      await specialistQuestion(page).waitFor();
+      await draft.fill("");
+      assert.deepEqual(await messages(page, design.id), []);
+      const task = t("onboarding.chat.design.website");
+      await specialistQuestion(page).getByRole("radio", { name: task, exact: true }).click();
+      await waitForSent(page, design.id, t("onboarding.chat.own.starter", { task }));
+      await specialistQuestion(page).waitFor({ state: "detached" });
+      const sent = (await messages(page, design.id)).filter((item) => item.author === "user");
+      assert.equal(sent.length, 1);
+      const sales = quiet.find((item) => item.name === "Penny");
+      assert.ok(sales);
+      await page
+        .getByRole("button", { name: /^Penny\b/ })
+        .first()
+        .click();
+      await page.getByRole("heading", { name: t("onboarding.chat.agent.hello", { name: "Penny" }) }).waitFor();
+      await specialistQuestion(page)
+        .getByRole("radio", { name: t("onboarding.chat.sales.invoices") })
+        .waitFor();
+      await button(page, t("prompt.question.skip")).click();
+      await specialistQuestion(page).waitFor({ state: "detached" });
+      assert.deepEqual(await messages(page, sales.id), []);
     },
   );
 
@@ -1089,6 +1116,12 @@ try {
         before.map((agent) => agent.id),
       );
       await openSpecialist(page, "Quill");
+      await page.screenshot({ path: resolve(out, "quiet-agent-narrow.png") });
+      await page.setViewportSize({ width: 380, height: 480 });
+      const hello = page.getByRole("heading", { name: t("onboarding.chat.agent.hello", { name: "Quill" }) });
+      await hello.scrollIntoViewIfNeeded();
+      assert.ok(((await hello.boundingBox())?.y ?? -1) >= 0);
+      await page.screenshot({ path: resolve(out, "quiet-agent-short.png") });
     },
     380,
   );

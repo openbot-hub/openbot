@@ -10,6 +10,17 @@
   container-type: inline-size;
 }
 
+.agent-chat-empty:has(> .agent-first-tasks) {
+  height: auto;
+  min-height: 100%;
+  grid-auto-rows: auto;
+}
+
+.agent-chat-empty > .agent-first-tasks {
+  width: min(100%, 34rem);
+  text-align: start;
+}
+
 .agent-chat-empty-pitch {
   --agent-chat-empty-title-size: var(--openbot-text-display);
   --agent-chat-empty-hand-size: calc(var(--agent-chat-empty-title-size) * 1.2);
