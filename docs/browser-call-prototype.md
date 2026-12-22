@@ -30,7 +30,7 @@ OpenBot uses no physical camera or microphone.
 
 During a call, the agent answers direct spoken requests and messages that start with an @ mention. If you say just the name, start the question within six seconds.
 A different spelling with the same sound also counts, such as “John” for an agent named “Jon”.
-Without a greeting such as “Hey”, that spelling must have a punctuation mark after it. It does not count when a participant in the call has that name.
+Without a greeting such as “Hey”, that spelling must have a punctuation mark after it. It does not count when a person with that name was visible in the call, also after that person left.
 The agent continues to listen while it answers. It handles new questions in order.
 The transcript card and panel show progress. These updates do not add transcript lines.
 For a slower question, the agent can post short progress messages in Meet chat before the answer.
