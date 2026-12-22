@@ -92,6 +92,7 @@ import {
 import { applyMarkdownListEdit, markdownListReturn } from "../model/composer-lists";
 import { largePastedText } from "../model/composer-paste";
 import { createComposerSendGate } from "../model/composer-send";
+import { type MentionSkill, suggestMentionSkills } from "../model/mention-skills";
 import { composerAction } from "../model/voice-dictation";
 import type { VoicePalette } from "../model/voice-palette";
 import { attachmentTypeLabel, shareLocalAttachment, showFileFailure } from "./attachment-preview";
@@ -180,13 +181,6 @@ export interface ChatComposerProps {
 const NO_FILES: ChatAttachments["items"] = [];
 const NO_SKILLS: readonly MentionSkill[] = [];
 const NO_REFERENCES: readonly MentionReference[] = [];
-
-export interface MentionSkill {
-  kind: "skill" | "mcp";
-  id: string;
-  name: string;
-  description: string;
-}
 
 export interface MentionReference {
   kind: "tab" | "thread";
@@ -303,11 +297,7 @@ export const ChatComposer = memo(function ChatComposer({
   useEffect(() => {
     if (!hasQuery) setSkillPickerOpened(false);
   }, [hasQuery]);
-  const skillSuggestions = query
-    ? mentionSkills
-        .filter((skill) => `${skill.name} ${skill.description}`.toLocaleLowerCase().includes(query.query.trim()))
-        .slice(0, 8)
-    : [];
+  const skillSuggestions = query ? suggestMentionSkills(mentionSkills, query.query) : [];
   const suggestions = query && !skillsOnly ? rankAgentMentions(mentionAgents, query.query).slice(0, 8) : [];
   const everyoneSuggested = Boolean(
     mentionEveryone && query && !skillsOnly && matchesEveryone(query.query, t("mobile.chat.composer.everyone")),
