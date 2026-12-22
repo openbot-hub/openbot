@@ -303,6 +303,8 @@ export const messages = {
     "Odpowiedź modelu trzy razy przekroczyła jego limit wyjścia, więc tura została zatrzymana. Wybierz mniejszy wysiłek lub inny model, a potem wyślij wiadomość ponownie.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Odpowiedź modelu trzy razy przekroczyła jego limit wyjścia, więc tura została zatrzymana. W Ustawieniach otwórz Własny dostawca, kliknij Edytuj przy tym punkcie końcowym i ustaw większe Maks. wyjście dla tego modelu. Możesz też wybrać mniejszy wysiłek lub inny model.",
+  "error.provider.opencodeContextFull":
+    "Ten czat wypełnił okno kontekstu modelu, więc model nie miał już miejsca na odpowiedź. Skompaktuj kontekst lub rozpocznij nowy czat, a potem wyślij wiadomość ponownie.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode nie mógł odczytać rozumowania tego modelu przy tym poziomie wysiłku. Wybierz niższy wysiłek lub inny model, a potem wyślij wiadomość ponownie.",
   "error.provider.opencodeModelNotServed":
@@ -504,6 +506,12 @@ export const messages = {
     "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa: {reason} Agent już nie widzi tej wiadomości, więc nie zatrzyma ona twoich kolejnych wiadomości. Wyślij prośbę ponownie innymi słowami.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa: {reason} Jeśli {provider} zablokuje także twoje kolejne wiadomości, rozpocznij nowy czat.",
+  "error.provider.codexChatStopped":
+    "{provider} zatrzymał ten czat z ostrożności: {reason} Inne słowa lub inny model mogą nie pomóc. Aby kontynuować z tym samym agentem, rozpocznij nowy czat.",
+  "error.provider.codexConversationStopped":
+    "{provider} zatrzymał tę rozmowę z ostrożności: {reason} Inne słowa lub inny model mogą nie pomóc. Aby kontynuować, użyj nowego wątku pobocznego lub rozpocznij nową rozmowę w ustawieniach kanału.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} zatrzymał ten połączony czat z ostrożności: {reason} Inne słowa lub inny model mogą nie pomóc. Aby kontynuować tutaj, wybierz innego dostawcę dla agenta.",
   "error.provider.claudeSafetyBlocked":
     "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa. Agent już nie widzi tej wiadomości, więc nie zatrzyma ona twoich kolejnych wiadomości. Wyślij prośbę ponownie innymi słowami.",
   "error.provider.claudeSafetyBlockedKept":
@@ -578,6 +586,14 @@ export const messages = {
     "Gemini nie może otworzyć swojego pliku ustawień na tym komputerze, więc nie może się zalogować. Zamknij inne aplikacje, które używają Gemini, a następnie zamknij i otwórz ponownie OpenBot.",
   "error.provider.geminiVerificationRequired":
     "Google musi zweryfikować twoje konto, zanim Gemini będzie mógł odpowiedzieć. Zweryfikuj konto Google w przeglądarce, a następnie wyślij wiadomość ponownie.",
+  "error.provider.geminiSignInVerifyAccount":
+    "Google musi zweryfikować to konto Google, zanim Gemini będzie mógł z niego korzystać. Na pierwszej karcie Antigravity w przeglądarce kliknij „Verify” i dokończ kroki Google. Potem spróbuj ponownie.",
+  "error.provider.geminiSignInAccountRefused":
+    "Google nie pozwala temu kontu Google korzystać z Gemini. Pierwsza karta Antigravity w przeglądarce pokazuje powód. Napraw problem na tej stronie albo użyj innego konta Google. Potem spróbuj ponownie.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google przyjął logowanie, ale potem Gemini nie mógł połączyć się z Google. Sprawdź połączenie sieciowe komputera, na którym działa OpenBot, oraz jego serwer proxy, jeśli go używa. Potem spróbuj ponownie.",
+  "error.provider.geminiSignInSetupFailed":
+    "Google przyjął logowanie, ale nie mógł skonfigurować Gemini dla tego konta. Spróbuj ponownie później.",
   "error.provider.keyProviderRefused":
     "{provider} odrzucił zapisany klucz API. Zastąp lub usuń klucz w Ustawieniach, a następnie spróbuj ponownie.",
   "error.provider.keyProviderNoBalance":
