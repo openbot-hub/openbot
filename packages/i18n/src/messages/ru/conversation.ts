@@ -65,7 +65,6 @@ export const messages = {
   "conversation.sidePanel.closePane": "Закрыть: {name}",
   "conversation.sidePanel.openPane": "Открыть: {name}",
   "conversation.sidePanel.launcher": "Открыть вкладку",
-  "conversation.sidePanel.messageFiles": "Файлы из этого чата",
   "conversation.sidePanel.resize": "Изменить размер правой панели",
   "conversation.sidePanel.tabActions": "Действия с вкладкой",
   "conversation.sidePanel.more": "Другие действия",

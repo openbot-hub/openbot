@@ -11,7 +11,6 @@ import type { MeetAction } from "@openbot/team-client/meet-transcript";
 import { classifyFailure } from "@openbot/telemetry";
 import { PanelResizer } from "@openbot/ui/components/PanelResizer";
 import { settingsPanelMaxWidth } from "@openbot/ui/components/SettingsPanel";
-import type { AgentMessage } from "@openbot/ui/data";
 import {
   BrowserPageCover,
   type BrowserPageMenu,
@@ -42,7 +41,6 @@ import { VoicePill } from "@openbot/ui/features/conversation/VoicePill";
 import { McpSignInRelayDialog } from "@openbot/ui/features/settings/McpSignInPage";
 import { useText } from "@openbot/ui/text";
 import { actionToast } from "../../action-toast";
-import { toAgentMessages } from "../../app-message-projection";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import {
   createSidePanelWidth,
@@ -119,7 +117,6 @@ import {
   remoteAgentFolderCalls,
 } from "./agent-folders-port";
 import { conversationPort } from "./conversation-port";
-import { type ChatMessageFile, chatMessageFiles, createMessageFileLinks } from "./message-file-links";
 import { conversationOwnerId } from "./stores/composer-store";
 
 function VoiceConversationPane(pill: VoicePillPresence) {
@@ -251,11 +248,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     openExternalMessageUrl,
     openRoutineRunMessage,
     openSharedFile,
-    openWorkspaceFile,
-    openAttachedCopy,
-    openThreadFile,
     openFileFromThread,
-    timelineMessages,
     previewAttachment,
     openSidebarFileExternally,
     openWorkspaceFolder,
@@ -649,62 +642,6 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   );
   const launcherShown = () =>
     activeRightPanel() === "side-panel" || (activeRightPanel() === "thread" && shownPanelThreadId() === null);
-  const listedMessages = (): readonly AgentMessage[] => {
-    const threads = props.threads;
-    if (channel || threads?.open === undefined) return timelineMessages();
-    if (threads.open === null) return [];
-    return toAgentMessages(threads.conversation?.messages ?? [], props.agent?.id);
-  };
-  const messageWorkspaceAgentId = (message: AgentMessage | undefined) => {
-    if (!channel) return props.agent?.id;
-    return message?.author === "agent" ? message.senderAgentId : undefined;
-  };
-  const launcherFiles = createMemo(
-    (): ChatMessageFile[] => (launcherShown() ? chatMessageFiles(listedMessages(), messageWorkspaceAgentId) : []),
-    {
-      equals: (previous, next) =>
-        previous.length === next.length && previous.every((file, index) => file.key === next[index]?.key),
-    },
-  );
-  const launcherFileLabel = ({ name, folder, ...file }: ChatMessageFile) => {
-    if (file.kind === "attachment") return t("chat.file.openAttached", { name });
-    if (file.link.kind === "shared") return t("chat.file.openShared", { name });
-    return folder ? t("chat.file.openWorkspaceFolder", { name }) : t("chat.file.openWorkspace", { name });
-  };
-  const launcherFileItems = createMemo(() =>
-    launcherFiles().map((file) => ({
-      key: file.key,
-      name: file.name,
-      folder: file.folder,
-      label: launcherFileLabel(file),
-    })),
-  );
-  const launcherChatKey = () => channel?.id ?? `${props.agent?.id}:${props.threads?.open?.id}`;
-  const openLauncherFile = (key: string) => {
-    const file = launcherFiles().find((candidate) => candidate.key === key);
-    if (!file) return;
-    const threadId = channel ? undefined : props.threads?.open?.id;
-    if (file.kind === "attachment") {
-      openFileFromThread(threadId, () => openAttachedCopy(file.attachment, "tab"));
-      return;
-    }
-    const { kind, path, asWritten, cutPath } = file.link;
-    if (threadId !== undefined) {
-      openFileFromThread(threadId, () => openThreadFile(kind, file.agentId, path, asWritten, cutPath));
-      return;
-    }
-    const links = createMessageFileLinks(
-      {
-        message: () => file.message,
-        messages: timelineMessages,
-        agentId: () => file.agentId,
-        inChannel: channel !== undefined,
-      },
-      { openSharedFile, openWorkspaceFile, openAttachedCopy },
-    );
-    if (kind === "shared") links.openShared(path, asWritten, cutPath);
-    else links.openWorkspace(path, asWritten);
-  };
   const shownFile = () => (filePreviewOpen() ? sidePanel().file : null);
   const openRoutineThread = async (routineId: string): Promise<boolean> => {
     const opened = (await props.threads?.onOpenRoutineThread(routineId)) ?? false;
@@ -1342,9 +1279,6 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
             badges={sidePanelBadges()}
             settingsLabel={channel ? t("channel.settings.title") : undefined}
             onOpen={openSidePanelPane}
-            chatKey={launcherChatKey()}
-            files={launcherFileItems()}
-            onOpenFile={openLauncherFile}
           />
         </aside>
       </Show>

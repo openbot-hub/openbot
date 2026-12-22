@@ -64,7 +64,6 @@ export const messages = {
   "conversation.sidePanel.closePane": "关闭{name}",
   "conversation.sidePanel.openPane": "打开{name}",
   "conversation.sidePanel.launcher": "打开窗格",
-  "conversation.sidePanel.messageFiles": "此聊天中的文件",
   "conversation.sidePanel.resize": "调整右侧面板宽度",
   "conversation.sidePanel.tabActions": "标签页操作",
   "conversation.sidePanel.more": "更多操作",

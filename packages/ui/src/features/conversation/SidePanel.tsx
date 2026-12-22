@@ -1484,68 +1484,11 @@ function SidePanelTabRow(
   );
 }
 
-export interface SidePanelMessageFile extends SidePanelFileTab {
-  label: string;
-}
-
-const LISTED_WITHOUT_TOGGLE = 5;
-const RECENT_FILES = 4;
-
-function SidePanelMessageFiles(props: {
-  chatKey: string | undefined;
-  files: readonly SidePanelMessageFile[];
-  onOpen: ((key: string) => void) | undefined;
-}) {
-  const { t } = useText();
-  const [expandedChat, setExpandedChat] = createSignal<{ key: string | undefined }>();
-  const expanded = () => {
-    const chat = expandedChat();
-    return chat !== undefined && chat.key === props.chatKey;
-  };
-  const collapsible = () => props.files.length > LISTED_WITHOUT_TOGGLE;
-  const shown = () => (collapsible() && !expanded() ? props.files.slice(0, RECENT_FILES) : props.files);
-  return (
-    <section class="side-panel-message-files" aria-label={t("conversation.sidePanel.messageFiles")}>
-      <For each={shown()}>
-        {(file) => (
-          <Button
-            variant="ghost"
-            class="side-panel-message-file"
-            aria-label={file.label}
-            data-cuelume-tap="open"
-            onClick={() => props.onOpen?.(file.key)}
-          >
-            <span class="side-panel-message-file-icon">
-              <FileTabIcon file={file} />
-            </span>
-            <FileNameText name={file.name} />
-          </Button>
-        )}
-      </For>
-      <Show when={collapsible()}>
-        <Button
-          variant="ghost"
-          class="side-panel-message-file side-panel-message-files-toggle"
-          aria-expanded={expanded() ? "true" : "false"}
-          onClick={() => setExpandedChat(expanded() ? undefined : { key: props.chatKey })}
-        >
-          {expanded()
-            ? t("conversation.tasks.showLess")
-            : t("conversation.tasks.showAll", { count: props.files.length })}
-        </Button>
-      </Show>
-    </section>
-  );
-}
-
 export function SidePanelLauncher(props: {
   available: readonly SidePanelPane[];
   badges?: Partial<Record<SidePanelPane, SidePanelPaneBadge>> | undefined;
   settingsLabel?: string | undefined;
   onOpen: (pane: SidePanelPane) => void;
-  chatKey?: string;
-  files?: readonly SidePanelMessageFile[] | undefined;
-  onOpenFile?: ((key: string) => void) | undefined;
 }) {
   const { t } = useText();
   let launcher: HTMLElement | undefined;
@@ -1553,33 +1496,17 @@ export function SidePanelLauncher(props: {
     if (document.activeElement === null || document.activeElement === document.body)
       launcher?.querySelector<HTMLElement>("button")?.focus();
   });
-  const paneButton = (pane: SidePanelPane) => (
-    <Button variant="secondary" class="side-panel-launch" onClick={() => props.onOpen(pane)}>
-      <PaneIcon pane={pane} />
-      {t("conversation.sidePanel.openPane", { name: paneLabel(t, pane, props.settingsLabel) })}
-      <PaneBadge badge={props.badges?.[pane]} />
-    </Button>
-  );
-  const messageFiles = () => (
-    <Show when={props.files?.length}>
-      <SidePanelMessageFiles chatKey={props.chatKey} files={props.files ?? []} onOpen={props.onOpenFile} />
-    </Show>
-  );
   return (
     <nav ref={launcher} class="side-panel-launcher" aria-label={t("conversation.sidePanel.launcher")}>
       <For each={inPaneOrder(props.available)}>
         {(pane) => (
-          <Show when={pane === "files"} fallback={paneButton(pane)}>
-            <div class="side-panel-launch-group">
-              {paneButton(pane)}
-              {messageFiles()}
-            </div>
-          </Show>
+          <Button variant="secondary" class="side-panel-launch" onClick={() => props.onOpen(pane)}>
+            <PaneIcon pane={pane} />
+            {t("conversation.sidePanel.openPane", { name: paneLabel(t, pane, props.settingsLabel) })}
+            <PaneBadge badge={props.badges?.[pane]} />
+          </Button>
         )}
       </For>
-      <Show when={!props.available.includes("files") && props.files?.length}>
-        <div class="side-panel-launch-group">{messageFiles()}</div>
-      </Show>
     </nav>
   );
 }

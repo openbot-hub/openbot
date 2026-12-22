@@ -65,7 +65,6 @@ export const messages = {
   "conversation.sidePanel.closePane": "{name} 닫기",
   "conversation.sidePanel.openPane": "{name} 열기",
   "conversation.sidePanel.launcher": "패널 열기",
-  "conversation.sidePanel.messageFiles": "이 채팅의 파일",
   "conversation.sidePanel.resize": "오른쪽 패널 크기 조절",
   "conversation.sidePanel.tabActions": "탭 작업",
   "conversation.sidePanel.more": "추가 작업",

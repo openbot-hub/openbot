@@ -27,7 +27,6 @@ import { CodePreview } from "./CodePreview";
 import { ComparisonTable } from "./ComparisonTable";
 import { useCodePreviewKind } from "./chat-chart-view";
 import { DataTable, TableRows } from "./DataTable";
-import { messageFileReferences } from "./FileReference";
 import { MathFormula } from "./MathFormula";
 import { linkTitle, MessageLink, RichMessageText, type RichMessageTextProps, safeBrowserUrl } from "./RichMessageText";
 import {
@@ -901,7 +900,10 @@ function MarkdownInline(props: {
                   )}
                 </MessageLink>
               );
-            const { shared, workspace, asWritten: linkedAsWritten } = tokenFileTargets(token);
+            const written = writtenLinkTarget(token);
+            const linked = withoutLinkFragment(written);
+            const linkedAsWritten = linked === written ? undefined : written;
+            const { shared, workspace } = linkFileTargets(linked);
             const label = markdownInlinePlainText(token.tokens) || token.text;
             const link = () => {
               const openShared = props.content.onOpenSharedFile;
@@ -1380,7 +1382,8 @@ function LocalFileLink(props: {
   onOpen: (path: string) => void;
 }) {
   const { t } = useText();
-  const { name, folder } = fileLabel(props);
+  const folder = props.kind === "workspace" && /[/\\]$/u.test(props.path);
+  const name = fileReferenceName(folder ? props.path.replace(/[/\\]+$/u, "") : props.path);
   const label = () => {
     if (props.kind === "shared") return t("chat.file.openShared", { name });
     return folder ? t("chat.file.openWorkspaceFolder", { name }) : t("chat.file.openWorkspace", { name });
@@ -1625,84 +1628,6 @@ export function messageImageFiles(body: string): MessageImageFile[] {
     });
   }
   return [...files.values()].slice(0, IMAGE_FILE_LIMIT);
-}
-
-export interface MessageFile extends FileDirectoryContext {
-  name: string;
-  folder: boolean;
-  asWritten?: string | undefined;
-  cutPath?: string | undefined;
-}
-
-export function messageFiles(body: string, agentReply: boolean): MessageFile[] {
-  if (!/[`[/\\]/u.test(body)) return [];
-  const tokens = lexBlockTokens(body, agentReply ? replyMarkdown : markdown);
-  const directories = agentReply ? replyFileDirectories(tokens) : undefined;
-  const messageDirectory = agentReply ? null : messageFileDirectory(tokens);
-  const files = new Map<string, MessageFile>();
-  for (const [index, block] of tokens.entries()) {
-    const directory = directories?.get(index) ?? messageDirectory;
-    for (const token of fileTokensInBlocks([block])) {
-      for (const file of tokenFiles(token, directory)) {
-        const key = `${file.kind}:${file.path}`;
-        if (!files.has(key)) files.set(key, file);
-      }
-    }
-  }
-  return [...files.values()];
-}
-
-function* fileTokensInBlocks(blocks: readonly Token[]): Generator<Token> {
-  for (const block of blocks) {
-    if (tokenIs(block, "list")) for (const item of block.items) yield* fileTokensInBlocks(item.tokens);
-    else if (tokenIs(block, "blockquote")) yield* fileTokensInBlocks(block.tokens);
-    else if (tokenIs(block, "table"))
-      for (const cell of [block.header, ...block.rows].flat()) yield* fileTokensInline(cell.tokens);
-    else if (tokenIs(block, "paragraph") || tokenIs(block, "heading") || tokenIs(block, "text"))
-      yield* fileTokensInline(block.tokens ?? [block]);
-  }
-}
-
-function* fileTokensInline(inline: Token[]): Generator<Token> {
-  const tokens = repairEscapedLocalFileLinkTokens(inline);
-  for (const [index, token] of tokens.entries()) {
-    if (tokenIs(token, "strong") || tokenIs(token, "em") || tokenIs(token, "del"))
-      yield* fileTokensInline(token.tokens);
-    else if (tokenIs(token, "text") && token.tokens) yield* fileTokensInline(token.tokens);
-    else if (!textTokenEndsWithTagMarker(tokens[index - 1]) || semanticChatTag(token) === null) yield token;
-  }
-}
-
-function tokenFiles(token: Token, directory: FileDirectoryContext | null): MessageFile[] {
-  if (tokenIs(token, "codespan")) {
-    const file = mentionedFileTarget(token.text, directory);
-    return file ? [{ ...file, ...fileLabel(file) }] : [];
-  }
-  if (tokenIs(token, "link")) {
-    if (safeBrowserUrl(token.href)) return [];
-    const { shared, workspace, asWritten } = tokenFileTargets(token);
-    const path = shared ?? workspace;
-    if (!path) return [];
-    const file: FileDirectoryContext = { path, kind: shared ? "shared" : "workspace" };
-    return [{ ...file, ...fileLabel(file), asWritten }];
-  }
-  if (!tokenIs(token, "text")) return [];
-  return messageFileReferences(token.text).flatMap((reference): MessageFile[] =>
-    reference.kind === "shared"
-      ? [{ kind: "shared", path: reference.path, name: reference.name, folder: false, cutPath: reference.cutPath }]
-      : [],
-  );
-}
-
-function fileLabel(file: FileDirectoryContext): { name: string; folder: boolean } {
-  const folder = file.kind === "workspace" && /[/\\]$/u.test(file.path);
-  return { name: fileReferenceName(folder ? file.path.replace(/[/\\]+$/u, "") : file.path), folder };
-}
-
-function tokenFileTargets(token: Tokens.Link) {
-  const written = writtenLinkTarget(token);
-  const linked = withoutLinkFragment(written);
-  return { ...linkFileTargets(linked), asWritten: linked === written ? undefined : written };
 }
 
 const MARKDOWN_ESCAPABLE = /[!-/:-@[-`{-~]/u;

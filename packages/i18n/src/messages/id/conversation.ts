@@ -66,7 +66,6 @@ export const messages = {
   "conversation.sidePanel.closePane": "Tutup {name}",
   "conversation.sidePanel.openPane": "Buka {name}",
   "conversation.sidePanel.launcher": "Buka panel",
-  "conversation.sidePanel.messageFiles": "File di chat ini",
   "conversation.sidePanel.resize": "Ubah ukuran panel kanan",
   "conversation.sidePanel.tabActions": "Tindakan tab",
   "conversation.sidePanel.more": "Tindakan lainnya",
