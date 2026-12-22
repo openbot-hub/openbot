@@ -507,6 +507,35 @@ async function main() {
     return { token, tokensKept: true, needsSignIn: false, outcomeLogged: "unreached" };
   });
 
+  const timeoutBase = "https://slow-sign-in.example";
+  const fetchBeforeTimeout = globalThis.fetch;
+  const timedOut: string[] = [];
+  globalThis.fetch = Object.assign(
+    async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+      const target = new URL(input instanceof Request ? input.url : input);
+      if (target.origin !== timeoutBase) return fetchBeforeTimeout(input, init);
+      timedOut.push(target.pathname);
+      throw new TypeError("fetch failed", {
+        cause: Object.assign(new Error("Connect Timeout Error"), { code: "UND_ERR_CONNECT_TIMEOUT" }),
+      });
+    },
+    fetchBeforeTimeout,
+  );
+  const connectTimeout = await withOAuth(expiredRecord(timeoutBase), async (oauth, records) => {
+    const token = await runCauseEffect(oauth.refreshAccessToken(mcpUrl, "access-on-file")).finally(() => {
+      globalThis.fetch = fetchBeforeTimeout;
+    });
+    assert.equal(token, null);
+    assert.equal(records.get(mcpUrl)?.renewalFailedAt, undefined);
+    assert.equal(oauth.needsSignIn(mcpUrl), false);
+    assert.equal(
+      timedOut.length,
+      1,
+      `The renewal sent ${timedOut.length} requests to a sign-in server that times out.`,
+    );
+    return { requests: timedOut.length, needsSignIn: false };
+  });
+
   auth.setTokenMode("rotate");
   const signInDuringSlowRenewal = await withOAuth(
     expiredRecord(auth.base),
@@ -590,6 +619,7 @@ async function main() {
     lateRefusal,
     signOutDuringLateRefusal,
     unreached,
+    connectTimeout,
     signInDuringSlowRenewal,
     signInDuringRenewal,
     signOut,

@@ -55,7 +55,7 @@ import {
 } from "./microsoft-mcp-sign-in";
 import {
   type AddressLookup,
-  AddressLookupError,
+  type AddressLookupError,
   hostAddresses,
   isPublicAddress,
   systemAddressLookup,
@@ -383,7 +383,7 @@ export class McpOAuth implements McpOAuthAuthority {
     if (running && running.refreshToken === refreshToken) return yield* this.#awaitRefresh(running.exchange);
     const controller = new AbortController();
     const operation = this.#provider(key, null)
-      .refresh(this.#fetch(key, controller.signal))
+      .refresh(failsFastWhenUnreached(this.#fetch(key, controller.signal)))
       .pipe(
         Effect.timeoutOrElse({ duration: MCP_TOKEN_RENEWAL_TIMEOUT_MS, orElse: () => Effect.succeed(KEPT) }),
         Effect.catch((error) => Effect.succeed(signInServerUnreached(error) ? UNREACHED : KEPT)),
@@ -1685,9 +1685,19 @@ const UNREACHED_CODES = new Set([
   "FailedToOpenSocket",
 ]);
 
+function failsFastWhenUnreached(fetch: FetchLike): FetchLike {
+  return async (input, init) => {
+    try {
+      return await fetch(input, init);
+    } catch (error) {
+      if (error instanceof TypeError && signInServerUnreached(error)) throw new McpOperationError({ cause: error });
+      throw error;
+    }
+  };
+}
+
 function signInServerUnreached(error: unknown): boolean {
   for (let current = error, depth = 0; current instanceof Error && depth < 6; current = current.cause, depth++) {
-    if (current instanceof AddressLookupError) return true;
     const code = "code" in current ? current.code : undefined;
     if (typeof code === "string" && UNREACHED_CODES.has(code)) return true;
   }
