@@ -915,7 +915,7 @@ const PAPER: MarketplacePluginDetail = {
   id: "plugin-paper",
   slug: "paper",
   name: "Paper",
-  tagline: "Design in the file open in Paper Desktop",
+  tagline: "Uses Paper Desktop",
   description:
     "Paper lets agents read and write the design file that is open in Paper Desktop: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Install Paper Desktop, open it once, and open a file before you start. OpenBot starts the Paper CLI that Paper Desktop installs. Paper needs no key. Write tools change the open file, so review each write before you approve it.",
   category: "design",
@@ -951,7 +951,7 @@ const PAPER_CLOUD: MarketplacePluginDetail = {
   id: "plugin-paper-cloud",
   slug: "paper-cloud",
   name: "Paper Cloud",
-  tagline: "Design in Paper without Paper Desktop",
+  tagline: "No Paper Desktop needed",
   description:
     "Paper lets agents read and write your Paper design files: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Sign in with your Paper account. OpenBot connects to the remote Paper MCP server, so you do not need Paper Desktop, also when your agents run on a server. Paper calls this server early access. Write tools change your file, so review each write before you approve it.",
   category: "design",

@@ -315,7 +315,7 @@ export const messages = {
     "チェックアウトのファイルを引き渡してください。画面、コンポーネント、スタイルを一覧にしてください。",
   "marketplace.plugin.figma.prompt.audit": "このファイルで余白と色の使い方に不統一がないか監査してください。",
   "marketplace.plugin.figma.prompt.assets": "アプリバンドル用に、マーケティングアイコンを 2x で書き出してください。",
-  "marketplace.plugin.paper.tagline": "Paper Desktop で開いているファイルでデザイン",
+  "marketplace.plugin.paper.tagline": "Paper Desktop を使用",
   "marketplace.plugin.paper.description":
     "Paper を使うと、エージェントは Paper Desktop で開いているデザインファイルを読み書きできます。アートボード、選択範囲、計算済みのスタイル、JSX、トークンを調べ、フレーム、テキスト、スタイルを作成・変更できます。Paper Desktop をインストールして一度開き、始める前にファイルを開いてください。OpenBot は Paper Desktop がインストールする Paper CLI を起動します。Paper にキーは不要です。書き込みツールは開いているファイルを変更するので、承認する前に各書き込みを確認してください。",
   "marketplace.plugin.paper.app":
@@ -326,7 +326,7 @@ export const messages = {
     "このリポジトリのスタイルを使って、Paper で設定ページをデザインしてください。",
   "marketplace.plugin.paper.prompt.tokens":
     "開いている Paper のファイルにあるデザイントークンを一覧にして、私たちのテーマと比較してください。",
-  "marketplace.plugin.paperCloud.tagline": "Paper Desktop なしで Paper でデザイン",
+  "marketplace.plugin.paperCloud.tagline": "Paper Desktop は不要",
   "marketplace.plugin.paperCloud.description":
     "Paper を使うと、エージェントはあなたの Paper のデザインファイルを読み書きできます。アートボード、選択範囲、計算済みのスタイル、JSX、トークンを調べ、フレーム、テキスト、スタイルを作成・変更できます。Paper のアカウントでサインインしてください。OpenBot は Paper のリモート MCP サーバーに接続するので、エージェントがサーバーで動いていても Paper Desktop は不要です。Paper はこのサーバーを早期アクセスとしています。書き込みツールはファイルを変更するので、承認する前に各書き込みを確認してください。",
   "marketplace.plugin.paperCloud.app":

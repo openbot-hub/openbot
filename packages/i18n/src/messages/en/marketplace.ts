@@ -319,7 +319,7 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.figma.prompt.handoff": "Hand off the checkout file: list screens, components, and styles.",
   "marketplace.plugin.figma.prompt.audit": "Audit this file for inconsistent spacing and color use.",
   "marketplace.plugin.figma.prompt.assets": "Extract the marketing icons at 2x for the app bundle.",
-  "marketplace.plugin.paper.tagline": "Design in the file open in Paper Desktop",
+  "marketplace.plugin.paper.tagline": "Uses Paper Desktop",
   "marketplace.plugin.paper.description":
     "Paper lets agents read and write the design file that is open in Paper Desktop: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Install Paper Desktop, open it once, and open a file before you start. OpenBot starts the Paper CLI that Paper Desktop installs. Paper needs no key. Write tools change the open file, so review each write before you approve it.",
   "marketplace.plugin.paper.app":
@@ -330,7 +330,7 @@ export const messages = defineMessages("marketplace", {
     "Use the styles in this repository and design a settings page in Paper.",
   "marketplace.plugin.paper.prompt.tokens":
     "List the design tokens in the open Paper file and compare them with our theme.",
-  "marketplace.plugin.paperCloud.tagline": "Design in Paper without Paper Desktop",
+  "marketplace.plugin.paperCloud.tagline": "No Paper Desktop needed",
   "marketplace.plugin.paperCloud.description":
     "Paper lets agents read and write your Paper design files: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Sign in with your Paper account. OpenBot connects to the remote Paper MCP server, so you do not need Paper Desktop, also when your agents run on a server. Paper calls this server early access. Write tools change your file, so review each write before you approve it.",
   "marketplace.plugin.paperCloud.app":

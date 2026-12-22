@@ -325,7 +325,7 @@ export const messages = {
   "marketplace.plugin.figma.prompt.audit":
     "Vérifiez ce fichier pour trouver les espacements et les couleurs incohérents.",
   "marketplace.plugin.figma.prompt.assets": "Extrayez les icônes marketing en 2x pour le bundle de l’app.",
-  "marketplace.plugin.paper.tagline": "Design dans le fichier ouvert dans Paper Desktop",
+  "marketplace.plugin.paper.tagline": "Utilise Paper Desktop",
   "marketplace.plugin.paper.description":
     "Paper permet aux agents de lire et d’écrire le fichier de design ouvert dans Paper Desktop : inspecter les plans de travail, les sélections, les styles calculés, le JSX et les tokens, et créer ou modifier des cadres, du texte et des styles. Installez Paper Desktop, ouvrez-le une fois et ouvrez un fichier avant de commencer. OpenBot démarre la CLI Paper que Paper Desktop installe. Paper ne demande aucune clé. Les outils d’écriture modifient le fichier ouvert : vérifiez chaque écriture avant de l’approuver.",
   "marketplace.plugin.paper.app":
@@ -336,7 +336,7 @@ export const messages = {
     "Utilisez les styles de ce dépôt et concevez une page de réglages dans Paper.",
   "marketplace.plugin.paper.prompt.tokens":
     "Listez les tokens de design du fichier Paper ouvert et comparez-les avec notre thème.",
-  "marketplace.plugin.paperCloud.tagline": "Design dans Paper sans Paper Desktop",
+  "marketplace.plugin.paperCloud.tagline": "Sans Paper Desktop",
   "marketplace.plugin.paperCloud.description":
     "Paper permet aux agents de lire et d’écrire vos fichiers de design Paper : inspecter les plans de travail, les sélections, les styles calculés, le JSX et les tokens, et créer ou modifier des cadres, du texte et des styles. Connectez-vous avec votre compte Paper. OpenBot se connecte au serveur MCP distant de Paper : vous n’avez pas besoin de Paper Desktop, même quand vos agents tournent sur un serveur. Paper présente ce serveur comme un accès anticipé. Les outils d’écriture modifient votre fichier : vérifiez chaque écriture avant de l’approuver.",
   "marketplace.plugin.paperCloud.app":

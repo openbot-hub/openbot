@@ -330,7 +330,7 @@ export const messages = {
   "marketplace.plugin.figma.prompt.handoff": "Przekaż plik procesu płatności: wypisz ekrany, komponenty i style.",
   "marketplace.plugin.figma.prompt.audit": "Sprawdź ten plik pod kątem niespójnych odstępów i kolorów.",
   "marketplace.plugin.figma.prompt.assets": "Wyeksportuj ikony marketingowe w 2x do pakietu aplikacji.",
-  "marketplace.plugin.paper.tagline": "Projektowanie w pliku otwartym w Paper Desktop",
+  "marketplace.plugin.paper.tagline": "Używa Paper Desktop",
   "marketplace.plugin.paper.description":
     "Paper pozwala agentom czytać i zapisywać plik projektu otwarty w Paper Desktop: sprawdzać plansze, zaznaczenia, obliczone style, JSX i tokeny oraz tworzyć lub zmieniać ramki, tekst i style. Zainstaluj Paper Desktop, otwórz go raz i otwórz plik przed rozpoczęciem. OpenBot uruchamia Paper CLI instalowane przez Paper Desktop. Paper nie wymaga klucza. Narzędzia zapisu zmieniają otwarty plik, więc sprawdź każdy zapis, zanim go zatwierdzisz.",
   "marketplace.plugin.paper.app":
@@ -341,7 +341,7 @@ export const messages = {
     "Użyj stylów z tego repozytorium i zaprojektuj w Paper stronę ustawień.",
   "marketplace.plugin.paper.prompt.tokens":
     "Wypisz tokeny projektu z otwartego pliku Paper i porównaj je z naszym motywem.",
-  "marketplace.plugin.paperCloud.tagline": "Projektowanie w Paper bez Paper Desktop",
+  "marketplace.plugin.paperCloud.tagline": "Bez Paper Desktop",
   "marketplace.plugin.paperCloud.description":
     "Paper pozwala agentom czytać i zapisywać Twoje pliki projektów Paper: sprawdzać plansze, zaznaczenia, obliczone style, JSX i tokeny oraz tworzyć lub zmieniać ramki, tekst i style. Zaloguj się kontem Paper. OpenBot łączy się ze zdalnym serwerem MCP Paper, więc nie potrzebujesz Paper Desktop, także gdy Twoi agenci działają na serwerze. Paper określa ten serwer jako wczesny dostęp. Narzędzia zapisu zmieniają Twój plik, więc sprawdź każdy zapis, zanim go zatwierdzisz.",
   "marketplace.plugin.paperCloud.app":

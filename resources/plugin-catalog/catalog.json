@@ -126,13 +126,13 @@
       "slug": "paper",
       "version": "1.0.2",
       "featured": false,
-      "detailSha256": "419c7b0db7b5c64c532f028eed7bbbb0ffe437d4c93b3e2a1ea495ca7d080de7"
+      "detailSha256": "8982507cf6fe3b683ef9c049162836c543f2ad6fef35a2f49e4d983fa04b75d7"
     },
     {
       "slug": "paper-cloud",
       "version": "1.0.0",
       "featured": false,
-      "detailSha256": "baad1181c7808fcb096c1ae5135d641bdcfd2a997b091d325f6b76da13f2c3f9"
+      "detailSha256": "1e2a727ba457d640bc1641fd310beb7c3d28d2b12559d40cd0553ed16671156e"
     },
     {
       "slug": "higgsfield",

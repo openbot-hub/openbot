@@ -290,7 +290,7 @@ export const messages = {
   "marketplace.plugin.figma.prompt.handoff": "交付結帳檔案：列出介面、元件和樣式。",
   "marketplace.plugin.figma.prompt.audit": "檢查此檔案中間距和顏色使用不一致的地方。",
   "marketplace.plugin.figma.prompt.assets": "為應用包提取 2 倍尺寸的營銷圖示。",
-  "marketplace.plugin.paper.tagline": "在 Paper Desktop 開啟的檔案中設計",
+  "marketplace.plugin.paper.tagline": "使用 Paper Desktop",
   "marketplace.plugin.paper.description":
     "Paper 讓智慧體讀寫 Paper Desktop 中開啟的設計檔案：檢查畫板、選區、計算樣式、JSX 和設計令牌，並建立或更改畫框、文字和樣式。開始前請安裝 Paper Desktop，開啟一次，並開啟一個檔案。OpenBot 會啟動 Paper Desktop 安裝的 Paper CLI。Paper 不需要金鑰。寫入工具會更改開啟的檔案，請在批准前審查每次寫入。",
   "marketplace.plugin.paper.app":
@@ -298,7 +298,7 @@ export const messages = {
   "marketplace.plugin.paper.prompt.implement": "按我們的程式碼規範，在此程式碼庫中實現所選的 Paper 畫框。",
   "marketplace.plugin.paper.prompt.codeToDesign": "使用此儲存庫中的樣式，在 Paper 中設計一個設定頁面。",
   "marketplace.plugin.paper.prompt.tokens": "列出開啟的 Paper 檔案中的設計令牌，並與我們的主題對比。",
-  "marketplace.plugin.paperCloud.tagline": "無需 Paper Desktop，在 Paper 中設計",
+  "marketplace.plugin.paperCloud.tagline": "無需 Paper Desktop",
   "marketplace.plugin.paperCloud.description":
     "Paper 讓助手讀寫你的 Paper 設計檔案：檢查畫板、選區、計算樣式、JSX 與 token，並建立或修改畫框、文字和樣式。請用你的 Paper 帳號登入。OpenBot 連線 Paper 的遠端 MCP 伺服器，因此不需要 Paper Desktop，助手在伺服器上執行時也一樣。Paper 將這個伺服器列為搶先體驗。寫入類工具會改動你的檔案，因此每次批准前請先核對。",
   "marketplace.plugin.paperCloud.app":

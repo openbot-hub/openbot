@@ -325,7 +325,7 @@ export const messages = {
     "Siapkan file pembayaran untuk pengembang. Buat daftar layar, komponen, dan gaya.",
   "marketplace.plugin.figma.prompt.audit": "Periksa ketidakkonsistenan jarak dan penggunaan warna di file ini.",
   "marketplace.plugin.figma.prompt.assets": "Ekstrak ikon pemasaran dalam ukuran 2x untuk paket aplikasi.",
-  "marketplace.plugin.paper.tagline": "Desain di file yang terbuka di Paper Desktop",
+  "marketplace.plugin.paper.tagline": "Memakai Paper Desktop",
   "marketplace.plugin.paper.description":
     "Paper memungkinkan agen membaca dan menulis file desain yang terbuka di Paper Desktop. Agen dapat memeriksa artboard, pilihan, gaya hasil komputasi, JSX, dan token, serta membuat atau mengubah bingkai, teks, dan gaya. Instal Paper Desktop, jalankan sekali, dan buka file sebelum mulai. OpenBot menjalankan CLI Paper yang diinstal oleh Paper Desktop. Paper tidak memerlukan kunci. Alat tulis mengubah file yang terbuka, jadi tinjau setiap perubahan sebelum menyetujuinya.",
   "marketplace.plugin.paper.app":
@@ -336,7 +336,7 @@ export const messages = {
     "Gunakan gaya dalam repositori ini dan buat desain halaman pengaturan di Paper.",
   "marketplace.plugin.paper.prompt.tokens":
     "Buat daftar token desain di file Paper yang terbuka dan bandingkan dengan tema kita.",
-  "marketplace.plugin.paperCloud.tagline": "Desain di Paper tanpa Paper Desktop",
+  "marketplace.plugin.paperCloud.tagline": "Tanpa Paper Desktop",
   "marketplace.plugin.paperCloud.description":
     "Paper memungkinkan agen membaca dan menulis file desain Paper Anda. Agen dapat memeriksa artboard, pilihan, gaya hasil komputasi, JSX, dan token, serta membuat atau mengubah bingkai, teks, dan gaya. Masuk dengan akun Paper Anda. OpenBot terhubung ke server MCP jarak jauh Paper, jadi Anda tidak memerlukan Paper Desktop, juga saat agen Anda berjalan di server. Paper menyebut server ini akses awal. Alat tulis mengubah file Anda, jadi tinjau setiap perubahan sebelum menyetujuinya.",
   "marketplace.plugin.paperCloud.app":

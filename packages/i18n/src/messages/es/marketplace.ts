@@ -323,7 +323,7 @@ export const messages = {
     "Prepara la entrega del archivo de pago: lista las pantallas, los componentes y los estilos.",
   "marketplace.plugin.figma.prompt.audit": "Revisa este archivo en busca de espaciados y usos de color incoherentes.",
   "marketplace.plugin.figma.prompt.assets": "Extrae los iconos de marketing a 2x para el paquete de la aplicación.",
-  "marketplace.plugin.paper.tagline": "Diseña en el archivo abierto en Paper Desktop",
+  "marketplace.plugin.paper.tagline": "Usa Paper Desktop",
   "marketplace.plugin.paper.description":
     "Paper permite a los agentes leer y escribir el archivo de diseño abierto en Paper Desktop: inspeccionar mesas de trabajo, selecciones, estilos calculados, JSX y tokens, y crear o cambiar marcos, texto y estilos. Instala Paper Desktop, ábrelo una vez y abre un archivo antes de empezar. OpenBot inicia la CLI de Paper que instala Paper Desktop. Paper no necesita clave. Las herramientas de escritura cambian el archivo abierto, así que revisa cada escritura antes de aprobarla.",
   "marketplace.plugin.paper.app":
@@ -334,7 +334,7 @@ export const messages = {
     "Usa los estilos de este repositorio y diseña una página de ajustes en Paper.",
   "marketplace.plugin.paper.prompt.tokens":
     "Lista los tokens de diseño del archivo abierto de Paper y compáralos con nuestro tema.",
-  "marketplace.plugin.paperCloud.tagline": "Diseña en Paper sin Paper Desktop",
+  "marketplace.plugin.paperCloud.tagline": "Sin Paper Desktop",
   "marketplace.plugin.paperCloud.description":
     "Paper permite a los agentes leer y escribir tus archivos de diseño de Paper: inspeccionar mesas de trabajo, selecciones, estilos calculados, JSX y tokens, y crear o cambiar marcos, texto y estilos. Inicia sesión con tu cuenta de Paper. OpenBot se conecta al servidor MCP remoto de Paper, así que no necesitas Paper Desktop, también cuando tus agentes se ejecutan en un servidor. Paper llama a este servidor acceso anticipado. Las herramientas de escritura cambian tu archivo, así que revisa cada escritura antes de aprobarla.",
   "marketplace.plugin.paperCloud.app":
