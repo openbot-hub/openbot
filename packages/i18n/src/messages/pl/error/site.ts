@@ -15,7 +15,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "Astro dist/ musi być prawdziwym katalogiem.",
   "error.site.astroDistOutside": "Astro dist/ musi pozostać w katalogu projektu.",
   "error.site.directoryOutsideRoot": "Katalogi witryny muszą pozostać w katalogu źródłowym.",
-  "error.site.siteTooLarge": "Witryna przekracza limit 2 MB.",
+  "error.site.siteTooLarge": "Witryna przekracza limit 10 MB.",
   "error.site.missingIndex": "Katalog główny witryny musi zawierać index.html.",
   "error.site.symlink": "Dowiązania symboliczne nie są dozwolone: {name}",
   "error.site.unsupportedEntry": "Nieobsługiwany element witryny: {name}",
@@ -25,7 +25,7 @@ export const messages = {
   "error.site.secretFile": "Dane uwierzytelniające, klucze prywatne i kod serwerowy nie są dozwolone: {path}",
   "error.site.fileType": "Ten typ pliku nie jest dozwolony: {path}",
   "error.site.fileOutsideRoot": "Pliki witryny muszą pozostać w katalogu źródłowym: {path}",
-  "error.site.fileTooLarge": "Plik przekracza limit 1 MB: {path}",
+  "error.site.fileTooLarge": "Plik przekracza limit 10 MB: {path}",
   "error.site.serverLimit": {
     one: "Ten serwer osiągnął limit {count} aktywnej witryny. Aby opublikować kolejną witrynę, usuń witrynę lub użyj serwera w chmurze z planem, który ma więcej witryn.",
     few: "Ten serwer osiągnął limit {count} aktywnych witryn. Aby opublikować kolejną witrynę, usuń witrynę lub użyj serwera w chmurze z planem, który ma więcej witryn.",

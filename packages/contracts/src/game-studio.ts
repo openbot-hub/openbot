@@ -1,4 +1,4 @@
-import { CHAT_VISUAL_PAGE_LIMIT } from "./chat-visual";
+import { PAGE_FILE_LIMIT } from "./chat-visual";
 import { integerInRange, isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { isDynamicRecord, isOneOf } from "./runtime-values";
 
@@ -56,6 +56,73 @@ export function isSaveGameAppResult(value: unknown): value is SaveGameAppResult 
 export function parseGameAppInput(value: unknown): { agentId: string } {
   if (isDynamicRecord(value) && isIdentifier(value.agentId)) return { agentId: value.agentId };
   throw new Error("Invalid App Studio app request.");
+}
+
+export const GAME_ENGINE_VERSION = "4.8";
+export const GAME_ENGINE_SCRIPT = `openbot-game-engine://engine/${GAME_ENGINE_VERSION}/boot.js`;
+export const HOSTED_GAME_ENGINE_FOLDER = `/_openbot/game-engine/${GAME_ENGINE_VERSION}/`;
+export const HOSTED_GAME_ENGINE_LICENSE = "LICENSE.txt";
+const PUBLIC_GAME_ENGINE_SCRIPT = `https://play.openbot.site${HOSTED_GAME_ENGINE_FOLDER}boot.js`;
+
+export function browserGamePage(html: string): string {
+  return html.replace(GAME_ENGINE_SCRIPT, PUBLIC_GAME_ENGINE_SCRIPT);
+}
+
+const JAVASCRIPT = "text/javascript; charset=utf-8";
+export const GAME_ENGINE_FILES: ReadonlyMap<string, { name: string; type: string }> = new Map([
+  ["boot.js", { name: "godot.js", type: JAVASCRIPT }],
+  ["index.wasm", { name: "godot.wasm", type: "application/wasm" }],
+  ["index.audio.worklet.js", { name: "godot.audio.worklet.js", type: JAVASCRIPT }],
+  ["index.audio.position.worklet.js", { name: "godot.audio.position.worklet.js", type: JAVASCRIPT }],
+]);
+
+export function hostedGameEngineType(file: string): string | undefined {
+  return file === HOSTED_GAME_ENGINE_LICENSE ? "text/plain; charset=utf-8" : GAME_ENGINE_FILES.get(file)?.type;
+}
+
+export function hostedGameEngineKey(file: string): string {
+  return `engine/${GAME_ENGINE_VERSION}/${file}.gz`;
+}
+
+export const STUDIO_SHARE_KINDS = ["status", "share", "stop"] as const;
+export interface StudioShareInput {
+  kind: (typeof STUDIO_SHARE_KINDS)[number];
+  agentId: string;
+}
+
+export const STUDIO_SHARE_PROBLEMS = ["empty", "busy", "large", "secret", "limit", "signIn", "failed"] as const;
+export type StudioShareProblem = (typeof STUDIO_SHARE_PROBLEMS)[number];
+
+export type StudioShareResult =
+  | { kind: "shared"; url: string; expiresAt: number; current: boolean }
+  | { kind: "private" }
+  | { kind: "refused"; problem: StudioShareProblem }
+  | { kind: "unavailable" };
+
+export const STUDIO_SHARE_URL_LIMIT = 300;
+const LOCAL_SITE_SUFFIX = ".openbot.localhost";
+
+export function parseStudioShareInput(value: unknown): StudioShareInput {
+  if (isDynamicRecord(value) && isIdentifier(value.agentId) && isOneOf(STUDIO_SHARE_KINDS, value.kind))
+    return { kind: value.kind, agentId: value.agentId };
+  throw new Error("Invalid App Studio share request.");
+}
+
+function isShareUrl(value: unknown): value is string {
+  const url = isBoundedString(value, STUDIO_SHARE_URL_LIMIT) ? URL.parse(value) : null;
+  return url?.protocol === "https:" || (url?.protocol === "http:" && url.hostname.endsWith(LOCAL_SITE_SUFFIX));
+}
+
+export function isStudioShareResult(value: unknown): value is StudioShareResult {
+  if (!isDynamicRecord(value)) return false;
+  if (value.kind === "shared")
+    return (
+      isShareUrl(value.url) &&
+      integerInRange(value.expiresAt, 0, 8_640_000_000_000_000) &&
+      typeof value.current === "boolean"
+    );
+  if (value.kind === "refused") return isOneOf(STUDIO_SHARE_PROBLEMS, value.problem);
+  return value.kind === "private" || value.kind === "unavailable";
 }
 
 export const STUDIO_VERSIONS_PAGE = 40;
@@ -122,7 +189,7 @@ export function isStudioHistoryResult(value: unknown): value is StudioHistoryRes
         typeof value.busy === "boolean"
       );
     case "web":
-      return isBoundedString(value.html, CHAT_VISUAL_PAGE_LIMIT);
+      return isBoundedString(value.html, PAGE_FILE_LIMIT);
     case "restored":
       return isStudioVersionId(value.version) && isStudioVersionId(value.previous) && value.version !== value.previous;
     default:

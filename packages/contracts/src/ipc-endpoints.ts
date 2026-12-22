@@ -32,7 +32,14 @@ import type {
   ExtensionSignInRequests,
 } from "./extension-sign-in";
 import type { FollowUpPreferences } from "./follow-up-preferences";
-import type { GameEngineStatus, SaveGameAppResult, StudioHistoryInput, StudioHistoryResult } from "./game-studio";
+import type {
+  GameEngineStatus,
+  SaveGameAppResult,
+  StudioHistoryInput,
+  StudioHistoryResult,
+  StudioShareInput,
+  StudioShareResult,
+} from "./game-studio";
 import type { GoogleAppsLimitUpdate, GoogleAppsUsage } from "./google-apps-usage";
 import type {
   CreateHostedServerInput,
@@ -1136,6 +1143,7 @@ export const IPC_ENDPOINTS = {
   },
   gameStudio: {
     history: scopedRequest<StudioHistoryInput, StudioHistoryResult>()("game-studio:history"),
+    share: scopedRequest<StudioShareInput, StudioShareResult>()("game-studio:share"),
     engine: request<undefined, GameEngineStatus>()("game-studio:engine"),
     build: request<{ agentId: string }, void>()("game-studio:build"),
     saveApp: request<{ agentId: string }, SaveGameAppResult>()("game-studio:save-app"),

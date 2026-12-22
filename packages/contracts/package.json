@@ -470,6 +470,7 @@
     "./team-protocol/agent-create-operation-v1": "./src/team-protocol/agent-create-operation-v1.ts",
     "./team-protocol/agent-first-request-v1": "./src/team-protocol/agent-first-request-v1.ts",
     "./team-protocol/studio-history-v1": "./src/team-protocol/studio-history-v1.ts",
+    "./team-protocol/studio-share-v1": "./src/team-protocol/studio-share-v1.ts",
     "./team-protocol/attachment-preview-v1": "./src/team-protocol/attachment-preview-v1.ts",
     "./team-protocol/attachment-ranges-v1": "./src/team-protocol/attachment-ranges-v1.ts",
     "./team-protocol/inline-file-bodies-v1": "./src/team-protocol/inline-file-bodies-v1.ts",

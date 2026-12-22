@@ -13,7 +13,12 @@ import { sortConversationMessages } from "@openbot/contracts/conversation-order"
 import { CREDIT_MEDIA_PREFERRED_MODELS } from "@openbot/contracts/credit-media";
 import { developmentStartingModel } from "@openbot/contracts/development-defaults";
 import type { FeedbackFacts } from "@openbot/contracts/feedback";
-import { isStudioProject, type StudioHistoryInput } from "@openbot/contracts/game-studio";
+import {
+  isStudioProject,
+  type StudioHistoryInput,
+  type StudioShareInput,
+  type StudioShareResult,
+} from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentAccessLevel,
@@ -398,6 +403,7 @@ import type { AgentSidebar } from "./agent/sidebar-tools";
 import type { SkillLearner } from "./agent/skill-learning";
 import type { LocalSkillTools } from "./agent/skill-tools";
 import type { NewChatStart } from "./agent/start-new-chat-tool";
+import type { StudioShareHost } from "./agent/studio-share";
 import {
   agentProviderAccount,
   isCodexTurnNotRunning,
@@ -652,6 +658,7 @@ export interface AgentServiceOptions {
   dashboard?: AgentDashboard | null;
   dashboardPages?: AgentDashboardPages | null;
   customWidgets?: AgentCustomWidgets | null;
+  studioShare?: StudioShareHost | null;
   credentials?: ProviderClientContext;
   offProviders?: readonly AgentProvider[];
   providerAccounts?: ProviderAccountStore;
@@ -875,6 +882,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #dashboard: AgentDashboard | null;
   readonly #dashboardPages: AgentDashboardPages | null;
   readonly #customWidgets: AgentCustomWidgets | null;
+  readonly #studioShare: StudioShareHost | null;
   readonly #localSkillTools: (() => LocalSkillTools) | undefined;
   readonly #routineFlowTools: (() => RoutineFlowTools) | undefined;
   readonly #workflowTools: (() => WorkflowTools) | undefined;
@@ -975,6 +983,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       dashboard = null,
       dashboardPages = null,
       customWidgets = null,
+      studioShare = null,
       credentials = NO_PROVIDER_CREDENTIALS,
       localSkillTools,
       routineFlowTools,
@@ -1042,6 +1051,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#dashboard = dashboard;
     this.#dashboardPages = dashboardPages;
     this.#customWidgets = customWidgets;
+    this.#studioShare = studioShare;
     this.#profileSave = new ProfileSave(store, {
       create: (input, configure, sender) =>
         this.createAgent(
@@ -5909,6 +5919,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
   }
 
+  studioShare(input: StudioShareInput): Effect.Effect<StudioShareResult, { readonly cause: unknown }> {
+    const agent = this.#store.get(input.agentId);
+    if (!agent || !isStudioProject(agent) || !this.#studioShare) return Effect.succeed({ kind: "unavailable" });
+    if (input.kind === "share" && this.#studioBusy(agent.id))
+      return Effect.succeed({ kind: "refused", problem: "busy" });
+    return this.#studioShare.request(input, agent);
+  }
+
   readonly finishStudioGame = Effect.fn("AgentService.finishStudioGame")(function* (
     this: AgentService,
     agentId: string,
@@ -6852,6 +6870,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#dashboard?.removeAgent(agentId) ?? Effect.void,
           this.#dashboardPages?.removeAgent(agentId) ?? Effect.void,
           this.#customWidgets?.removeAgent(agentId) ?? Effect.void,
+          this.#studioShare?.removeAgent(agentId) ?? Effect.void,
         ]).pipe(
           Effect.catch((failure) =>
             Effect.sync(() =>

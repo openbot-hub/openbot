@@ -1,5 +1,5 @@
-import { CHAT_VISUAL_PAGE_LIMIT, chatVisualReply, isChatVisualMimeType } from "@openbot/contracts/chat-visual";
-import { WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import { chatVisualReply, isChatVisualMimeType, PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
+import { browserGamePage, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
 import type { AttachmentSummary, OpenBotDesktopApi, WorkspaceDirectoryEntry } from "@openbot/contracts/ipc";
 import type { AgentMessage } from "@openbot/ui/data";
 import { chatVisualPageUrl, htmlFilePageHtml } from "../conversation/chat-visual-url";
@@ -47,13 +47,13 @@ export async function previewWebGame(
     const src = chatVisualPageUrl(attachment.previewUrl);
     if (src) return { src, revision: source.revision };
     const html = await runtime.visualPage?.(attachment);
-    return html ? { html, revision: source.revision } : undefined;
+    return html ? { html: browserGamePage(html), revision: source.revision } : undefined;
   }
   const preview = await runtime.agent.previewWorkspaceFile(
-    { agentId, path: WEB_GAME_FILE, exactPath: true, maxBytes: CHAT_VISUAL_PAGE_LIMIT },
+    { agentId, path: WEB_GAME_FILE, exactPath: true, maxBytes: PAGE_FILE_LIMIT },
     serverId,
   );
   if (preview.pageUrl) return { src: preview.pageUrl, owned: preview.pageUrl, revision: source.revision };
   const html = htmlFilePageHtml(undefined, preview);
-  return html ? { html, revision: source.revision } : undefined;
+  return html ? { html: browserGamePage(html), revision: source.revision } : undefined;
 }

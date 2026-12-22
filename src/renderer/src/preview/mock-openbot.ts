@@ -1,7 +1,7 @@
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES, essentialMemoryBytes } from "@openbot/contracts/agent-memory-context";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import { feedbackSentIssue, feedbackWithdrawnItemType } from "@openbot/contracts/feedback";
-import { IDLE_GAME_ENGINE } from "@openbot/contracts/game-studio";
+import { IDLE_GAME_ENGINE, type StudioShareResult } from "@openbot/contracts/game-studio";
 import {
   GOOGLE_APPS_CALLS_PER_CREDIT,
   GOOGLE_APPS_DEFAULT_LIMIT,
@@ -665,6 +665,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   let interfaceSizePreference: AppInterfaceSizePreference = { percent: DEFAULT_APP_INTERFACE_SIZE };
   const interfaceSizeListeners = new Set<(preference: AppInterfaceSizePreference) => void>();
   const approvalAutomationListeners = new Set<(preference: ApprovalAutomationPreference) => void>();
+  const sharedGames = new Map<string, StudioShareResult>();
   let dynamicIslandPreference: DynamicIslandPreference = { ...DEFAULT_DYNAMIC_ISLAND_PREFERENCE };
   let dynamicIslandPresentation: DynamicIslandPresentation = { serverId: "local", mode: "idle" };
   let agentStatus = clone(options.agentStatus ?? STORY_AGENT_STATUS);
@@ -1756,6 +1757,17 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     },
     gameStudio: {
       history: async () => ({ kind: "versions", items: [], canRestore: true, busy: false, older: false }),
+      share: async ({ kind, agentId }) => {
+        if (kind === "share")
+          sharedGames.set(agentId, {
+            kind: "shared",
+            url: "https://star-chaser-4f2a.openbot.site/",
+            expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+            current: true,
+          });
+        if (kind === "stop") sharedGames.delete(agentId);
+        return sharedGames.get(agentId) ?? { kind: "private" };
+      },
       engine: async () => IDLE_GAME_ENGINE,
       build: async () => undefined,
       saveApp: async () => ({ kind: "saved", name: "My game.app" }),

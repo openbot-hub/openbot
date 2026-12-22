@@ -17,8 +17,9 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { promisify, stripVTControlCharacters } from "node:util";
-import { CHAT_VISUAL_PAGE_LIMIT } from "@openbot/contracts/chat-visual";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import {
+  GAME_ENGINE_VERSION,
   type GameProblem,
   GODOT_PROJECT_FILE,
   hasStudioGame,
@@ -41,7 +42,6 @@ import { writeFileAtomically } from "../backend/atomic-json-file";
 import { isMissingFileError } from "../backend/file-errors";
 import { isPathInside } from "../backend/path-containment";
 import { engineProblem, type GameEngine, type GameEngineFailed, isFullDisk } from "./game-engine";
-import { GAME_ENGINE_VERSION } from "./game-engine-files";
 import { gamePage, gamePageSource } from "./game-page";
 
 const logger = createOpenBotLogger("game-build");
@@ -72,7 +72,7 @@ const engineFailure = (cause: GameEngineFailed) => {
   return failure(problem === "space" ? DISK_FULL : ENGINE_MISSING, problem);
 };
 
-async function sources({ workspace, excludedFolders }: GameProject): Promise<Source[]> {
+export async function gameSources({ workspace, excludedFolders }: GameProject): Promise<Source[]> {
   const root = await realpath(workspace);
   const found: Source[] = [];
   let count = 0;
@@ -317,17 +317,17 @@ export class GameBuilder implements GameBuildHost {
         const page = yield* Effect.tryPromise({
           try: async () =>
             gamePage(await readFile(output), source, {
-              loading: this.#translate("common.loading"),
-              failed: this.#translate("app.gameStudio.engineNeeded"),
+              loading: this.#translate("app.gameStudio.gettingReady"),
+              failed: this.#translate("app.gameStudio.notStarted"),
             }),
           catch: () => failure(`The game could not be built. ${issues.join("\n") || "Check project.godot."}`),
         });
         return { page, issues };
       }),
     );
-    if (Buffer.byteLength(page) > CHAT_VISUAL_PAGE_LIMIT)
+    if (Buffer.byteLength(page) > PAGE_FILE_LIMIT)
       return yield* failure(
-        "The game is too large. The pictures, sounds and 3D models together must be under about 6 MB. Use fewer or smaller files.",
+        "The game is too large. The pictures, sounds and 3D models together must be under about 16 MB. Use fewer or smaller files.",
       );
     yield* writeFileAtomically(join(project.workspace, WEB_GAME_FILE), page).pipe(
       Effect.mapError(({ cause }) => fileFailure("OpenBot could not write index.html.")(cause)),
@@ -378,7 +378,7 @@ export class GameBuilder implements GameBuildHost {
 
   readonly #sources = (project: GameProject) =>
     Effect.tryPromise({
-      try: () => sources(project),
+      try: () => gameSources(project),
       catch: () =>
         failure("OpenBot could not read the game files. Wait until all file changes finish, then try again."),
     }).pipe(

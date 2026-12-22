@@ -214,6 +214,7 @@ import { STORAGE_CHANNEL_CODECS } from "./storage-channel-v1";
 import { STORAGE_DISK_CODECS } from "./storage-disk-v1";
 import { STORAGE_USER_FILES_CODECS } from "./storage-user-files-v1";
 import { STUDIO_HISTORY_CODEC, STUDIO_HISTORY_ROUTE } from "./studio-history-v1";
+import { STUDIO_SHARE_CODEC, STUDIO_SHARE_ROUTE } from "./studio-share-v1";
 import { T3_CODE_CODECS } from "./t3-code-v1";
 import { THREAD_MESSAGE_SEARCH_CODECS } from "./thread-message-search-v1";
 import { USAGE_CREDITS_CODECS } from "./usage-credits-v1";
@@ -332,6 +333,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...HOSTED_SITES_CODECS,
   ...WORKSPACE_DIRECTORY_CODECS,
   [STUDIO_HISTORY_ROUTE, STUDIO_HISTORY_CODEC],
+  [STUDIO_SHARE_ROUTE, STUDIO_SHARE_CODEC],
   ...SPREADSHEET_CELLS_CODECS,
   ...AGENT_HOST_SETTINGS_CODECS,
   ...AGENT_BACKUP_MODELS_CODECS,

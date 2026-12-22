@@ -7,8 +7,11 @@ import { isAvatarMimeType } from "@openbot/contracts/avatar-images";
 import { FEEDBACK_CHECK_CAPABILITY, feedbackChatPath } from "@openbot/contracts/feedback";
 import {
   isStudioHistoryResult,
+  isStudioShareResult,
   type StudioHistoryInput,
   type StudioHistoryResult,
+  type StudioShareInput,
+  type StudioShareResult,
 } from "@openbot/contracts/game-studio";
 import type {
   AccountUsage,
@@ -294,6 +297,7 @@ import {
   SPREADSHEET_CELLS_ROUTES,
 } from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
 import { STUDIO_HISTORY_CAPABILITY, STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
+import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
 import {
   decodeThreadMessageSearchResponse,
   THREAD_MESSAGE_SEARCH_CAPABILITY,
@@ -548,6 +552,7 @@ export interface WebWorkspaceRuntime {
   sharedFile(path: string): Promise<WebFile>;
   workspaceFile(agentId: string, path: string, options?: { exactPath?: boolean }): Promise<WebFile>;
   studioHistory(input: StudioHistoryInput): Promise<StudioHistoryResult>;
+  studioShare(input: StudioShareInput): Promise<StudioShareResult>;
   workspaceDirectory(agentId: string, path: string): Promise<WorkspaceDirectory>;
   readSpreadsheetCell(input: SpreadsheetCellInput): Promise<SpreadsheetCellValue>;
   editSpreadsheetCell(input: EditSpreadsheetCellInput): Promise<void>;
@@ -2068,6 +2073,12 @@ export function createWebWorkspaceRuntime(
       if (!capabilities.includes(STUDIO_HISTORY_CAPABILITY)) return { kind: "unavailable" };
       const value = await request("POST", STUDIO_HISTORY_ROUTE, input);
       if (!isStudioHistoryResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
+      return value;
+    },
+    async studioShare(input) {
+      if (!capabilities.includes(STUDIO_SHARE_CAPABILITY)) return { kind: "unavailable" };
+      const value = await request("POST", STUDIO_SHARE_ROUTE, { ...input });
+      if (!isStudioShareResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
       return value;
     },
     async workspaceDirectory(agentId, path) {

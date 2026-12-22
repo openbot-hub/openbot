@@ -141,10 +141,31 @@ export const messages = {
   "app.gameStudio.testing": "ゲームを試しています…",
   "app.gameStudio.patience": "数分かかることがあります。",
   "app.gameStudio.starting": "App Studio を準備しています。数秒後にもう一度お試しください。",
-  "app.gameStudio.engineNeeded":
-    "このゲームには、パソコンの OpenBot アプリが必要です。最初の起動にはインターネット接続も必要です。",
+  "app.gameStudio.notStarted":
+    "ゲームを開始できませんでした。インターネット接続を確認して、もう一度ゲームを開いてください。",
+  "app.gameStudio.gettingReady": "ゲームを準備しています。初回は少し時間がかかります。",
   "app.gameStudio.engineLoading": "ゲームの道具を準備中…",
   "app.gameStudio.engineOnce": "この準備は最初の 1 回だけです。",
+  "app.gameStudio.share": "友だちに共有",
+  "app.gameStudio.shareTitle": "{name}を共有",
+  "app.gameStudio.shareIntro":
+    "リンクが作成されます。リンクを知っている人は誰でも、ブラウザーであなたのゲームを遊べます。",
+  "app.gameStudio.shareMake": "リンクを作成",
+  "app.gameStudio.shareMaking": "リンクを作成しています…",
+  "app.gameStudio.shareLink": "ゲームのリンク",
+  "app.gameStudio.shareUntil": "リンクは{date}まで使えます。",
+  "app.gameStudio.shareOld": "友だちにはまだ前のバージョンのゲームが表示されています。",
+  "app.gameStudio.shareEnding": "リンクは{date}に使えなくなります。更新すると、さらに長く使えます。",
+  "app.gameStudio.shareUpdate": "更新",
+  "app.gameStudio.shareStop": "共有を停止",
+  "app.gameStudio.shareEmpty": "先にゲームを作ってください。その後、共有できます。",
+  "app.gameStudio.shareLarge":
+    "ゲームが大きすぎて共有できません。画像や音を小さくするように頼んでから、もう一度お試しください。",
+  "app.gameStudio.shareSecret":
+    "ゲームの中にパスワードまたは秘密のキーがあります。削除するように頼んでから、もう一度お試しください。",
+  "app.gameStudio.shareLimit": "今はこれ以上共有できません。先に別のゲームかページの共有を停止してください。",
+  "app.gameStudio.shareSignIn": "先にOpenBotにサインインしてください。その後、ゲームを共有できます。",
+  "app.gameStudio.shareFailed": "うまくいきませんでした。インターネット接続を確認して、もう一度お試しください。",
   "app.gameStudio.saveApp": "パソコンに保存",
   "app.gameStudio.savingApp": "ゲームを保存中…",
   "app.gameStudio.savedApp": "ダウンロードに保存しました: {name}",

@@ -15,7 +15,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "dist/ в Astro должен быть настоящей папкой.",
   "error.site.astroDistOutside": "dist/ в Astro должен оставаться внутри папки проекта.",
   "error.site.directoryOutsideRoot": "Каталоги сайта должны находиться внутри корня исходников.",
-  "error.site.siteTooLarge": "Сайт превышает лимит в 2 МБ.",
+  "error.site.siteTooLarge": "Сайт превышает лимит в 10 МБ.",
   "error.site.missingIndex": "В корне сайта должен быть файл index.html.",
   "error.site.symlink": "Символические ссылки не разрешены: {name}",
   "error.site.unsupportedEntry": "Элемент сайта не поддерживается: {name}",
@@ -25,7 +25,7 @@ export const messages = {
   "error.site.secretFile": "Учётные данные, закрытые ключи и исходный код сервера не разрешены: {path}",
   "error.site.fileType": "Этот тип файла не разрешён: {path}",
   "error.site.fileOutsideRoot": "Файлы сайта должны находиться внутри корня исходников: {path}",
-  "error.site.fileTooLarge": "Файл превышает лимит в 1 МБ: {path}",
+  "error.site.fileTooLarge": "Файл превышает лимит в 10 МБ: {path}",
   "error.site.serverLimit": {
     one: "Этот сервер достиг лимита в {count} активный сайт. Чтобы опубликовать ещё один сайт, удалите сайт или используйте облачный сервер с тарифом, в котором больше сайтов.",
     few: "Этот сервер достиг лимита в {count} активных сайта. Чтобы опубликовать ещё один сайт, удалите сайт или используйте облачный сервер с тарифом, в котором больше сайтов.",

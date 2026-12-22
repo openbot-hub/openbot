@@ -143,10 +143,31 @@ export const messages = {
   "app.gameStudio.testing": "Mencoba game…",
   "app.gameStudio.patience": "Ini bisa memakan waktu beberapa menit.",
   "app.gameStudio.starting": "App Studio sedang disiapkan. Coba lagi dalam beberapa detik.",
-  "app.gameStudio.engineNeeded":
-    "Game ini memerlukan aplikasi OpenBot di komputer Anda. Saat pertama dibuka, koneksi internet juga diperlukan.",
+  "app.gameStudio.notStarted": "Game tidak dapat dimulai. Periksa koneksi internet Anda, lalu buka game lagi.",
+  "app.gameStudio.gettingReady": "Game Anda sedang disiapkan. Pertama kali perlu waktu sedikit lebih lama.",
   "app.gameStudio.engineLoading": "Menyiapkan alat game Anda…",
   "app.gameStudio.engineOnce": "Ini hanya terjadi sekali.",
+  "app.gameStudio.share": "Bagikan ke teman",
+  "app.gameStudio.shareTitle": "Bagikan {name}",
+  "app.gameStudio.shareIntro":
+    "Anda mendapat tautan. Siapa pun yang memilikinya bisa memainkan game Anda di browser web.",
+  "app.gameStudio.shareMake": "Buat tautan",
+  "app.gameStudio.shareMaking": "Membuat tautan Anda…",
+  "app.gameStudio.shareLink": "Tautan game",
+  "app.gameStudio.shareUntil": "Tautan berfungsi sampai {date}.",
+  "app.gameStudio.shareOld": "Teman Anda masih melihat versi lama game Anda.",
+  "app.gameStudio.shareEnding": "Tautan berhenti berfungsi pada {date}. Perbarui agar bertahan lebih lama.",
+  "app.gameStudio.shareUpdate": "Perbarui",
+  "app.gameStudio.shareStop": "Berhenti berbagi",
+  "app.gameStudio.shareEmpty": "Buat game dulu. Setelah itu Anda bisa membagikannya.",
+  "app.gameStudio.shareLarge":
+    "Game Anda terlalu besar untuk dibagikan. Minta gambar dan suara yang lebih kecil, lalu coba lagi.",
+  "app.gameStudio.shareSecret":
+    "Ada kata sandi atau kunci rahasia di game Anda. Minta untuk menghapusnya, lalu coba lagi.",
+  "app.gameStudio.shareLimit":
+    "Anda tidak bisa berbagi lebih banyak sekarang. Berhenti membagikan game atau halaman lain dulu.",
+  "app.gameStudio.shareSignIn": "Masuk ke OpenBot dulu. Setelah itu Anda bisa membagikan game Anda.",
+  "app.gameStudio.shareFailed": "Tidak berhasil. Periksa koneksi internet Anda, lalu coba lagi.",
   "app.gameStudio.saveApp": "Simpan ke komputer saya",
   "app.gameStudio.savingApp": "Menyimpan game Anda…",
   "app.gameStudio.savedApp": "Disimpan ke Unduhan: {name}",

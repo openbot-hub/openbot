@@ -1,4 +1,4 @@
-import type { GameProblem, SaveGameAppResult } from "@openbot/contracts/game-studio";
+import type { GameProblem, SaveGameAppResult, StudioShareInput } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentStatus,
@@ -9,6 +9,7 @@ import type {
   ServerSummary,
 } from "@openbot/contracts/ipc";
 import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
+import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-share-v1";
 import { toast } from "@openbot/ui";
 import { findModelOption } from "@openbot/ui/components/provider-accounts";
 import type { CreationPreference, DevelopmentCreation } from "@openbot/ui/features/agents/agent-creation-model";
@@ -23,6 +24,7 @@ import { type ConversationRuntime, conversationRuntime } from "../conversation/c
 import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { AppStudioProject } from "./AppStudioProject";
 import { createGameEngineStatus } from "./game-engine-status";
+import { savedAppProblem, trackedShare, trackedStudioAction } from "./game-studio-analytics";
 import type { GameStudioDraft } from "./game-studio-draft";
 import { GAME_STUDIO_PROMPT } from "./game-studio-prompt";
 import { resolveStudioModel } from "./studio-model";
@@ -74,6 +76,8 @@ export function GameStudioScreen(props: StudioScreenProps) {
   const [historyId, setHistoryId] = createSignal<string | null>(null);
   const supportsHistory = () =>
     props.ready && !!props.server && serverSupportsCapability(props.server, STUDIO_HISTORY_CAPABILITY);
+  const supportsShare = () =>
+    props.ready && !!props.server && serverSupportsCapability(props.server, STUDIO_SHARE_CAPABILITY);
   const projectIds = createMemo(() => new Set(props.projects.map((project) => project.id)));
   createEffect(
     () => {
@@ -105,7 +109,7 @@ export function GameStudioScreen(props: StudioScreenProps) {
   }
   async function remove(id: string) {
     try {
-      await props.port.remove(id);
+      await trackedStudioAction("delete", props.server?.kind, () => props.port.remove(id));
       draft.forgetProject(id);
       draft.files.forget(id, conversationRuntime(props).agent);
       return true;
@@ -120,11 +124,17 @@ export function GameStudioScreen(props: StudioScreenProps) {
     if (!save) return;
     const toastId = `studio-save-${id}`;
     toast.loading(t("app.gameStudio.savingApp"), { id: toastId });
-    const result = await save(id).catch((): SaveGameAppResult => ({ kind: "failed", problem: "broken" }));
+    const result = await trackedStudioAction("save_app", props.server?.kind, () => save(id), savedAppProblem).catch(
+      (): SaveGameAppResult => ({ kind: "failed", problem: "broken" }),
+    );
     if (result.kind === "saved")
       actionToast.success(t("app.gameStudio.savedApp", { name: result.name }), { id: toastId });
     else if (result.kind === "empty") actionToast.warning(t("app.gameStudio.saveAppEmpty"), { id: toastId });
     else actionToast.error(t(SAVE_PROBLEM_TEXT[result.problem]), { id: toastId });
+  }
+  function share(kind: StudioShareInput["kind"], agentId: string) {
+    const input = { kind, agentId };
+    return trackedShare(input, props.server?.kind, () => props.port.share(input));
   }
   const historyOpen = () => selected() !== null && historyId() === selected() && supportsHistory();
   const canDelete = () => props.ready && serverRoleCanAdminister(props.server);
@@ -168,6 +178,7 @@ export function GameStudioScreen(props: StudioScreenProps) {
       onTogglePreview={draft.togglePreview}
       historyOpen={historyOpen()}
       onHistory={supportsHistory() ? () => setHistoryId(selected()) : undefined}
+      onShare={supportsShare() ? share : undefined}
       onSaveApp={props.ready && props.port.saveApp ? (id) => void saveApp(id) : undefined}
       onRename={props.ready ? rename : undefined}
       onDelete={canDelete() ? remove : undefined}
@@ -247,7 +258,7 @@ function NewStudioProject(props: StudioScreenProps) {
     const request = draft.begin(input, starter !== undefined);
     let createdId: string | undefined;
     try {
-      const agent = await props.create(request);
+      const agent = await trackedStudioAction("create", props.server?.kind, () => props.create(request));
       createdId = agent.id;
       if (mounted() && props.ready && props.draft.serverId === draft.serverId) {
         props.onCreated(agent);

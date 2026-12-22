@@ -1,4 +1,4 @@
-import { CHAT_VISUAL_PAGE_LIMIT } from "../chat-visual";
+import { PAGE_FILE_LIMIT } from "../chat-visual";
 import { STUDIO_VERSIONS_PAGE } from "../game-studio";
 import { adminRoute, boolean, count, fields, identifier, list, oneOf, string, variant } from "./admin-wire";
 
@@ -21,7 +21,7 @@ export const STUDIO_HISTORY_CODEC = adminRoute(
       canRestore: boolean,
       busy: boolean,
     }),
-    web: fields({ kind: oneOf("web"), html: string(CHAT_VISUAL_PAGE_LIMIT) }),
+    web: fields({ kind: oneOf("web"), html: string(PAGE_FILE_LIMIT) }),
     empty: fields({ kind: oneOf("empty") }),
     restored: fields({ kind: oneOf("restored"), previous: revision, version: revision }),
     busy: fields({ kind: oneOf("busy") }),

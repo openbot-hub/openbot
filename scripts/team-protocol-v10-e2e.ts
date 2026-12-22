@@ -8,8 +8,11 @@ import { join, resolve } from "node:path";
 import {
   GAME_STUDIO_PROFILE,
   isStudioHistoryResult,
+  isStudioShareResult,
   type StudioHistoryInput,
   type StudioHistoryResult,
+  type StudioShareInput,
+  type StudioShareResult,
 } from "@openbot/contracts/game-studio";
 import {
   type AgentEvent,
@@ -53,6 +56,7 @@ import {
 } from "@openbot/contracts/team-protocol/reasoning-efforts-v1";
 import { STOPPED_NOTICE_TURN_CAPABILITY } from "@openbot/contracts/team-protocol/stopped-notice-turn-v1";
 import { STUDIO_HISTORY_CAPABILITY, STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
+import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
 import {
   decodeTeamProtocolV8BaseCurrentEvent,
   encodeTeamProtocolV8BaseCurrentEvent,
@@ -89,6 +93,12 @@ const STEP_DEADLINE_MS = 30_000;
 const OWNER = { username: "owner-user", password: "owner-password-123" };
 const MEMBER = { username: "member-user", password: "member-password-123" };
 const MAC_APPS_LIMIT = "mac-apps-limit-v1";
+const SHARED_GAME: StudioShareResult = {
+  kind: "shared",
+  url: "https://shared-game.openbot.site/",
+  expiresAt: 1_800_000_000_000,
+  current: true,
+};
 
 plugin({
   name: "team-api-electron-boundary",
@@ -334,7 +344,22 @@ try {
   await runCauseEffect(agentStore.initialize());
   await runCauseEffect(mailbox.initialize());
   await runCauseEffect(team.initialize());
-  agents = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+  const sharedGames = new Set<string>();
+  agents = new AgentService({
+    store: agentStore,
+    mailbox,
+    browser: agentBrowser,
+    sidebarLayout: sidebar,
+    studioShare: {
+      request: ({ kind }, agent) =>
+        Effect.sync((): StudioShareResult => {
+          if (kind === "share") sharedGames.add(agent.id);
+          if (kind === "stop") sharedGames.delete(agent.id);
+          return sharedGames.has(agent.id) ? SHARED_GAME : { kind: "private" };
+        }),
+      removeAgent: (agentId) => Effect.sync(() => void sharedGames.delete(agentId)),
+    },
+  });
   const identity = await runCauseEffect(team.configure("E2E Host", OWNER.username, OWNER.password));
   const source = await runCauseEffect(
     agents.createAgentProfile({ name: "Research", description: "Finds sources.", avatarSeed: "r", avatarHue: null }),
@@ -802,6 +827,61 @@ try {
     assert.ok(isStudioHistoryResult(undo.body) && undo.body.kind === "restored");
     assert.equal(readFileSync(file, "utf8"), "<p>New game</p>");
     return { versions: list.body.items.length, viewOnly: true, hidden: true, restore: "WebRTC", undo: "HTTP" };
+  });
+
+  await step("a game is shared from the web client, and only a member who can change the game can do it", async () => {
+    const full = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
+    assert.ok(protocol10Set.expanded.includes(STUDIO_SHARE_CAPABILITY));
+    assert.ok(!protocol9List.includes(STUDIO_SHARE_CAPABILITY));
+    const profile = { avatarSeed: "studio", avatarHue: null };
+    const game = await runCauseEffect(
+      hostAgents.createAgentProfile({ ...profile, name: "Shared game", description: GAME_STUDIO_PROFILE }),
+    );
+    const helper = await runCauseEffect(
+      hostAgents.createAgentProfile({ ...profile, name: "Not a game", description: "Reads the mail" }),
+    );
+    const level = (value: "view" | "chat" | "none") =>
+      Effect.runPromise(
+        access.set(
+          identity.serverId,
+          {
+            revision: access.get(identity.serverId).revision,
+            everyone: { [game.id]: value, [helper.id]: "chat" },
+            roles: [],
+          },
+          new Set([game.id, helper.id]),
+          new Set(hostAgents.listAgents().map((agent) => agent.id)),
+          null,
+        ),
+      );
+    const post = (body: StudioShareInput) =>
+      http(
+        port,
+        { protocol: TEAM_PROTOCOL_V10, method: "POST", path: STUDIO_SHARE_ROUTE, body, token },
+        teamCapabilityHeaders(TEAM_PROTOCOL_V10, full),
+      );
+    async function fromWeb(input: StudioShareInput): Promise<StudioShareResult> {
+      const frame = await web.call(STUDIO_SHARE_ROUTE, teamCapabilityLists(TEAM_PROTOCOL_V10, full), { ...input });
+      assert.ok("result" in frame, JSON.stringify(frame));
+      const response = record(frame.result, "share reply");
+      assert.equal(response.status, 200, JSON.stringify(response.body));
+      assert.ok(isStudioShareResult(response.body));
+      return response.body;
+    }
+    const agentId = game.id;
+    await level("view");
+    assert.equal((await post({ kind: "share", agentId })).status, 403);
+    await level("none");
+    assert.equal((await post({ kind: "share", agentId })).status, 404);
+    assert.equal(sharedGames.size, 0);
+    await level("chat");
+    assert.deepEqual(await fromWeb({ kind: "status", agentId }), { kind: "private" });
+    assert.deepEqual(await fromWeb({ kind: "share", agentId }), SHARED_GAME);
+    assert.deepEqual((await post({ kind: "status", agentId })).body, SHARED_GAME);
+    assert.deepEqual(await fromWeb({ kind: "share", agentId: helper.id }), { kind: "unavailable" });
+    assert.deepEqual((await post({ kind: "stop", agentId })).body, { kind: "private" });
+    assert.deepEqual(await fromWeb({ kind: "status", agentId }), { kind: "private" });
+    return { share: "WebRTC", stop: "HTTP", viewOnly: 403, hidden: 404 };
   });
 
   await step("A first request starts an agent without a welcome over HTTP and WebRTC", async () => {

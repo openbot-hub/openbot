@@ -1,4 +1,8 @@
-import { DASHBOARD_ARTIFACT_DESCRIPTION, isArtifactLabel } from "@openbot/contracts/artifact-links";
+import {
+  DASHBOARD_ARTIFACT_DESCRIPTION,
+  isArtifactLabel,
+  SHARED_GAME_DESCRIPTION,
+} from "@openbot/contracts/artifact-links";
 import {
   type HostedSiteRouteManifest,
   hostedSiteBlockKey,
@@ -242,7 +246,7 @@ export class HostedSiteService {
       const room = bucketHasRoomSql(bucket, userId, null, now);
       const siteId = crypto.randomUUID();
       const hostname = yield* this.uniqueHostnameEffect(
-        request.description === DASHBOARD_ARTIFACT_DESCRIPTION
+        request.description === DASHBOARD_ARTIFACT_DESCRIPTION || request.description === SHARED_GAME_DESCRIPTION
           ? request.title
           : `${request.title} ${request.description}`,
       );

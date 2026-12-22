@@ -1081,3 +1081,19 @@
 :root:has(:is(.studio-game-menu, .studio-tab-menu)) .ui-toast-layer {
   visibility: hidden;
 }
+.studio-share {
+  display: grid;
+  gap: var(--openbot-space-2);
+}
+.studio-share p {
+  margin: 0;
+}
+.studio-share-link {
+  display: flex;
+  gap: var(--openbot-space-2);
+}
+.studio-share-link .ui-input {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+}

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
+import { CHAT_VISUAL_PAGE_LIMIT, PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import {
   GAME_STUDIO_PROFILE,
   type GameEngineStatus,
@@ -253,6 +255,21 @@ void launchFixture(fixtureRoot, async () => {
     assert.deepEqual(printed(fixed.states), ["stars 0", "stars 1"]);
     assert.notDeepEqual(fixed.frames[0], fixed.frames[1]);
     recordCases("After a fix, a key press changes the printed state and the picture.");
+
+    phase("big game");
+    const pictures = join(workspacePath, "pictures.txt");
+    await writeFile(pictures, randomBytes(10_000_000).toString("base64"));
+    const big = await play({ steps });
+    assert.deepEqual(big.issues, []);
+    assert.deepEqual(printed(big.states), ["stars 0", "stars 1"]);
+    const bigPage = await stat(page);
+    assert.ok(bigPage.size > CHAT_VISUAL_PAGE_LIMIT && bigPage.size < PAGE_FILE_LIMIT, String(bigPage.size));
+    await writeFile(pictures, randomBytes(24_000_000).toString("base64"));
+    assert.equal((await Effect.runPromiseExit(builder.build(project)))._tag, "Failure");
+    assert.equal((await stat(page)).mtimeMs, bigPage.mtimeMs);
+    await rm(pictures);
+    assert.deepEqual(await build(), []);
+    recordCases("A game with 10 MB of files plays. A game that is too large is refused and keeps the older game.");
 
     phase("rebuild");
     const before = await stat(page);

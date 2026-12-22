@@ -13,6 +13,7 @@ import {
   PanelRight,
   Pencil,
   Plus,
+  Share2,
   Tabs,
   Trash2,
 } from "@openbot/ui";
@@ -26,6 +27,7 @@ import { TabShape } from "../conversation/TabShape";
 import { PageHeader } from "../window/PageHeader";
 import controller from "./controller.webp";
 import { GameActionsSlot } from "./game-actions-slot";
+import { type ShareGame, ShareGameDialog } from "./ShareGameDialog";
 import {
   createStudioDrop,
   hasStudioFiles,
@@ -44,6 +46,7 @@ export function StudioFrame(
       onTogglePreview: () => void;
       historyOpen: boolean;
       onHistory?: (() => void) | undefined;
+      onShare?: ShareGame | undefined;
       onSaveApp?: ((id: string) => void) | undefined;
       renderProject: (id: string | null) => JSX.Element;
     },
@@ -58,6 +61,7 @@ export function StudioFrame(
   type Project = StudioTabsProps["projects"][number];
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [gameActions, setGameActions] = createSignal<HTMLElement>();
+  const [sharing, setSharing] = createSignal<Project>();
   const [renaming, setRenaming] = createSignal<Project>();
   const [deleting, setDeleting] = createSignal<Project>();
   const find = (id: string | null) => props.projects.find((project) => project.id === id);
@@ -111,6 +115,12 @@ export function StudioFrame(
                       <span>{t("app.gameStudio.history")}</span>
                     </DropdownMenu.Item>
                   </Show>
+                  <Show when={props.onShare}>
+                    <DropdownMenu.Item onSelectAfterClose={() => setSharing(selectedProject())}>
+                      <Share2 aria-hidden="true" />
+                      <span>{t("app.gameStudio.share")}</span>
+                    </DropdownMenu.Item>
+                  </Show>
                   <Show when={props.onSaveApp}>
                     <DropdownMenu.Item
                       onSelectAfterClose={() => {
@@ -121,7 +131,7 @@ export function StudioFrame(
                       <span>{t("app.gameStudio.saveApp")}</span>
                     </DropdownMenu.Item>
                   </Show>
-                  <Show when={(canOpenHistory() || props.onSaveApp) && (rename() || remove())}>
+                  <Show when={(canOpenHistory() || props.onShare || props.onSaveApp) && (rename() || remove())}>
                     <DropdownMenu.Separator />
                   </Show>
                   <Show when={rename()}>
@@ -175,6 +185,15 @@ export function StudioFrame(
             </Tabs.Content>
           )}
         </For>
+      </Show>
+      <Show when={props.onShare && sharing()} keyed>
+        {(project) => (
+          <ShareGameDialog
+            project={project}
+            onShare={async (kind, id) => (await props.onShare?.(kind, id)) ?? { kind: "unavailable" }}
+            onClose={() => setSharing(undefined)}
+          />
+        )}
       </Show>
       <Show when={props.onRename && renaming()} keyed>
         {(project) => (

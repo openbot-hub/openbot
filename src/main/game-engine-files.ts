@@ -1,4 +1,3 @@
-export const GAME_ENGINE_VERSION = "4.8";
 const RELEASE = "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable";
 export const GAME_TEMPLATES_URL = `${RELEASE}_export_templates.tpz`;
 

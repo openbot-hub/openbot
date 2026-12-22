@@ -581,6 +581,7 @@ import {
 } from "./session-configuration";
 import { sessionFetch } from "./session-fetch";
 import { readSetupState, startupDatabaseState, writeSetupState } from "./setup-store";
+import { SHARED_GAMES_FILE, SharedGamesStore } from "./shared-games-store";
 import { OWNER_PIN_KEY, SidebarPinStore } from "./sidebar-pin-store";
 import { SignInRelayClient } from "./sign-in-relay-client";
 import { agentPrintedLink, SignInRelayHost } from "./sign-in-relay-host";
@@ -592,6 +593,7 @@ import { SpeechPreferenceStore } from "./speech-preference-store";
 import { takeSkippedDatabaseHostCheck } from "./start-attempts";
 import { StartupTiming } from "./startup-timing";
 import { workBlockingStuckSetupRestart } from "./stuck-setup-restart";
+import { SHARED_GAME_FOLDER, StudioGameSharing } from "./studio-game-sharing";
 import { AGENT_CERTIFICATES_FILE, agentCertificateEnvironment } from "./system-certificates";
 import { createSystemCliTracker } from "./system-cli-tracker";
 import { mcpSignInSharedWithOthers } from "./team-api/mcp-member-access";
@@ -810,6 +812,7 @@ const TEARDOWN_ORDER = {
   dashboardRefresh: 103.9,
   customWidgetRefresh: 103.92,
   dashboardPagePublisher: 103.95,
+  gameSharing: 103.96,
   routineFeed: 104,
   mcpOAuthRedirect: 105,
   onePasswordConnector: 106,
@@ -1757,13 +1760,16 @@ export async function createApplicationServices({
   );
   performance.mark("openbot:services.skills");
   const dashboardPages = new DashboardPagesStore(join(workspaceData, DASHBOARD_PAGES_FILE));
+  const sharedGames = new SharedGamesStore(join(workspaceData, SHARED_GAMES_FILE));
+  await runCauseEffect(sharedGames.initialize());
   const hostedSites = new HostedSiteDesktopService(
     centralAuth,
     () => {
       const hostId = teamStore.getIdentity()?.serverId;
       return hostId ? centralAuth.hostSiteCredential(hostId) : null;
     },
-    (siteId) => dashboardPages.clearPublicationForSite(siteId),
+    (siteId) =>
+      Effect.all([dashboardPages.clearPublicationForSite(siteId), sharedGames.forgetSite(siteId)], { discard: true }),
   );
   const billing = new BillingDesktopService(centralAuth, openLink);
   const referral = new ReferralDesktopService(centralAuth, openLink);
@@ -1835,6 +1841,18 @@ export async function createApplicationServices({
     centralAuth.off("changed", dashboardPagePublisher.resumeDeletes);
     dashboardPagePublisher.stop();
     return Effect.runPromise(dashboardPagePublisher.whenIdle());
+  });
+  const gameSharing = new StudioGameSharing({
+    store: sharedGames,
+    sites: hostedSites,
+    folder: join(workspaceData, SHARED_GAME_FOLDER),
+    signedIn: () => centralAuth.hasSession(),
+  });
+  gameSharing.start();
+  centralAuth.on("changed", gameSharing.resumeDeletes);
+  teardown.push(TEARDOWN_ORDER.gameSharing, "the shared games", () => {
+    centralAuth.off("changed", gameSharing.resumeDeletes);
+    return Effect.runPromise(gameSharing.stop());
   });
   const workflowFolders = new WorkflowFoldersStore(join(workspaceData, WORKFLOW_FOLDERS_FILE));
   await runCauseEffect(workflowFolders.initialize());
@@ -2846,6 +2864,7 @@ export async function createApplicationServices({
     visualPreview: new ChatVisualPreviewer(),
     gamePlaytest: gameWebTest.run,
     gameBuild: gameStudio.builder,
+    studioShare: gameSharing,
     remoteChatContent: () => remoteChatContent.get().enabled,
     avatarDecoder: (bytes) => !nativeImage.createFromBuffer(Buffer.from(bytes)).isEmpty(),
     setCommitCoAuthor: (enabled) => agentDefaultsSettings.update({ commitCoAuthor: enabled }),

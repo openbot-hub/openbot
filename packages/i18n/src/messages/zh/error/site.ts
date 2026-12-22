@@ -15,7 +15,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "Astro 的 dist/ 必须是真实的目录。",
   "error.site.astroDistOutside": "Astro 的 dist/ 需要放在项目目录里。",
   "error.site.directoryOutsideRoot": "网站目录必须位于源根目录内。",
-  "error.site.siteTooLarge": "该网站超过 2 MB 的上限。",
+  "error.site.siteTooLarge": "该网站超过 10 MB 的上限。",
   "error.site.missingIndex": "网站根目录必须包含 index.html。",
   "error.site.symlink": "不支持符号链接：{name}",
   "error.site.unsupportedEntry": "不支持的网站条目：{name}",
@@ -25,7 +25,7 @@ export const messages = {
   "error.site.secretFile": "不允许包含凭据、私钥和服务器源码：{path}",
   "error.site.fileType": "不允许使用此文件类型：{path}",
   "error.site.fileOutsideRoot": "网站文件必须位于源根目录内：{path}",
-  "error.site.fileTooLarge": "有文件超过 1 MB 的上限：{path}",
+  "error.site.fileTooLarge": "有文件超过 10 MB 的上限：{path}",
   "error.site.serverLimit": {
     one: "该服务器已达到 {count} 个活跃站点的上限。要发布其他站点，请删除一个站点，或使用站点更多套餐的云服务器。",
     other: "该服务器已达到 {count} 个活跃站点的上限。要发布其他站点，请删除一个站点，或使用站点更多套餐的云服务器。",

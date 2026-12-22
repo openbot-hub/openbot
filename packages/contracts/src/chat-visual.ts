@@ -37,6 +37,7 @@ const LINK_SPACE = /[\t\n\r]/gu;
 export const CHAT_VISUAL_ITEM_TYPE_PREFIX = "visual-reply:";
 export const CHAT_VISUAL_HTML_LIMIT = 512_000;
 export const CHAT_VISUAL_PAGE_LIMIT = 8 * 1_024 * 1_024;
+export const PAGE_FILE_LIMIT = 24 * 1_024 * 1_024;
 export const CHAT_VISUAL_FRAME_SANDBOX = "allow-scripts allow-forms";
 export const CHAT_VISUAL_TITLE_LIMIT = 200;
 

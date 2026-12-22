@@ -366,7 +366,7 @@ addresses, offsets and checksums in `game-engine-files.ts`.
 
 `GameBuilder` (`src/main/game-builder.ts`) copies the project to a temporary folder, runs the engine
 without a window and with a private home folder, and writes the result to `index.html`. The page holds
-the game data (at most 8 MB) and loads the engine from `openbot-game-engine://engine`, a read-only
+the game data (at most 24 MB) and loads the engine from `openbot-game-engine://engine`, a read-only
 scheme that serves only the four engine files. The build runs before each test and after each
 completed turn, before the version is saved. A build with the same source files is skipped. The page
 runs in the same sandbox as a web game. The private test uses the debug engine, so script errors
@@ -380,15 +380,46 @@ request to the agent. App Studio also builds the open project once when it opens
 computer is online after an `offline` problem. `gameStudio.build` is local only, because it uses the
 engine and the files of this computer. A joined desktop host builds its games after each turn.
 
-A joined desktop client plays a Godot game with its own engine download. The web client and the
-phone have no engine, so the page shows a message there. The engine file is 32 MB, more than the
-25 MiB limit for one asset of the web client.
+A joined desktop client plays a Godot game with its own engine download. The web client has no
+engine file, because the file is 32 MB and one asset of the web client can be at most 25 MiB. It
+changes the engine address in the page to `https://play.openbot.site/_openbot/game-engine/4.8/boot.js`
+(`browserGamePage`), so it needs the engine files of the site router. While they are not there, and on
+the phone, the page shows a message.
+
+A game page can be at most 24 MB (`PAGE_FILE_LIMIT`), which is about 16 MB of pictures, sounds and
+3D models. A shared game can be at most 10 MB, about 6 MB of them. Each saved version of a Godot game
+keeps its whole page. On a joined server, the page of an old version crosses the Team API in one
+JSON message, so a WebRTC client cannot preview an old version larger than about 1.5 MB. It can
+restore it, and it can play the current game.
 
 **Save to my computer** writes an app to Downloads on this computer. It is local only, because the
 result is a file and a program for the computer in front of the user. The Mac app has an ad-hoc
 signature, so macOS shows a warning when another person opens a downloaded copy.
 
 Run `bun scripts/browser-godot-game-e2e.ts` to check the download, the build, the test and the saved app.
+
+### Share an App Studio game
+
+**Share with friends** publishes the game with the hosted sites of the account service
+(`StudioGameSharing` in `src/main/studio-game-sharing.ts`). The address has the game name and a random
+part, and search engines are told not to list it. Anyone who has the link can play. The limits, the
+30-day period, the report page and the operator block are those of a hosted site. **Update**
+publishes the game again and starts a new period. **Stop sharing** deletes the site.
+
+Only the finished page is published, never the project folder or the chat. Before that, the host
+checks the page and the text files of the project for a known key format or a saved secret, and
+refuses to share when it finds one. A plain password that is not saved in OpenBot is not found.
+The host keeps the site and the source hash of each shared game in `openbot-shared-games-v1.json`,
+so the dialog can say that friends still see an older version. A server move does not copy this file.
+
+A shared Godot game loads the engine from `/_openbot/game-engine/<version>/` on its own host name.
+The site router reads these files from the site bucket. `bun run sites:engine` uploads them; see
+[the site router](../../apps/site-router/README.md#game-engine-files).
+
+The desktop uses `game-studio:share`. Joined clients use `POST /v1/studio-share` when the host offers
+`studio-share-v1`. All three actions require chat access to the project. Run
+`bun scripts/studio-share-e2e.ts --api=<url> --godot-game=<folder>` against a local account service to
+check them.
 
 ### Signed-in Chrome profiles
 

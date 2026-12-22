@@ -7,7 +7,7 @@ import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as wait } from "node:timers/promises";
 import { createInflateRaw } from "node:zlib";
-import type { GameEngineStatus, GameProblem } from "@openbot/contracts/game-studio";
+import { GAME_ENGINE_VERSION, type GameEngineStatus, type GameProblem } from "@openbot/contracts/game-studio";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Exit, Fiber, Schema, Scope } from "effect";
 import { HELD_TARGET_WAITS_MS, isHeldTargetError } from "../backend/atomic-json-file";
@@ -16,7 +16,6 @@ import { isMissingFileError } from "../backend/file-errors";
 import {
   GAME_APP_TEMPLATES,
   GAME_EDITORS,
-  GAME_ENGINE_VERSION,
   GAME_TEMPLATES_URL,
   GAME_WEB_TEMPLATES,
   type GameEngineTarget,

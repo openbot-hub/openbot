@@ -412,6 +412,7 @@ import {
   decodeGameFullScreen,
   decodeSaveGameApp,
   decodeStudioHistory,
+  decodeStudioShare,
 } from "./game-studio-decoding";
 import { decodeHostReleaseStatusFromMain } from "./host-release-decoding";
 import { decodeMacAutomationResults } from "./mac-automation-decoding";
@@ -1063,6 +1064,7 @@ const openbotApi: OpenBotDesktopApi = {
   }),
   gameStudio: bridgeGroup(IPC_ENDPOINTS.gameStudio, {
     history: decodeStudioHistory,
+    share: decodeStudioShare,
     engine: decodeGameEngineStatus,
     build: decodeVoid,
     saveApp: decodeSaveGameApp,

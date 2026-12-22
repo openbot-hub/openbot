@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { GameEngineStatus } from "@openbot/contracts/game-studio";
+import type { GameEngineStatus, StudioShareInput, StudioShareResult } from "@openbot/contracts/game-studio";
 import type { AgentEvent, ChatWindowTarget, OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import { translateFor } from "@openbot/i18n";
 import { chromium, type Page } from "playwright-core";
@@ -18,6 +18,8 @@ declare global {
     gameWindowCalls: string[];
     sentFiles: { action: "create" | "send"; text: string; files: number }[];
     failNext: "import" | "send" | null;
+    shareCalls: StudioShareInput["kind"][];
+    nextShare: (result: StudioShareResult) => void;
   }
 }
 
@@ -418,6 +420,95 @@ async function checkFiles(page: Page) {
   await prompt.and(page.locator("[data-dropping]")).waitFor({ state: "detached" });
   await studio.locator(".studio-project[data-file-drag]").first().waitFor({ state: "detached" });
   report.checks.push("A folder dropped on the running game adds its files to the next message.");
+}
+
+async function checkShare(page: Page) {
+  const studio = page.locator(".studio-page");
+  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  const button = (name: string) => dialog.getByRole("button", { name, exact: true });
+  const link = dialog.getByRole("textbox", { name: t("app.gameStudio.shareLink"), exact: true });
+  const day = 24 * 60 * 60 * 1_000;
+  const shared = (days: number, current = true): StudioShareResult => ({
+    kind: "shared",
+    url: "https://fox-jump-7k3m.openbot.site/",
+    expiresAt: Date.now() + days * day,
+    current,
+  });
+  const answer = (result: StudioShareResult) => page.evaluate((next) => window.nextShare(next), result);
+  const calls = (count: number) =>
+    page
+      .waitForFunction((total) => window.shareCalls.length === total, count)
+      .then(() => page.evaluate(() => window.shareCalls.at(-1)));
+  const open = async () => {
+    await studio.getByRole("button", { name: t("chat.actions.more"), exact: true }).click();
+    await page.getByRole("menuitem", { name: t("app.gameStudio.share"), exact: true }).click();
+    await dialog.waitFor();
+  };
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(`${storybook}/iframe.html?id=features-app-studio--saved-projects&viewMode=story`);
+  const savedGames = studio.getByRole("list", { name: t("app.gameStudio.projects"), exact: true });
+  await savedGames.waitFor({ timeout: 40_000 });
+  await page.evaluate(() => {
+    const waiting: ((result: StudioShareResult) => void)[] = [];
+    window.shareCalls = [];
+    window.nextShare = (result) => waiting.shift()?.(result);
+    window.openbot.gameStudio.share = ({ kind }) =>
+      new Promise((done) => {
+        waiting.push(done);
+        window.shareCalls.push(kind);
+      });
+  });
+  await savedGames.getByRole("button", { name: fox, exact: true }).click();
+  await open();
+  assert.equal(await calls(1), "status");
+  await answer({ kind: "private" });
+  await dialog.getByText(t("app.gameStudio.shareIntro"), { exact: true }).waitFor();
+  await button(t("app.gameStudio.shareMake")).click();
+  assert.equal(await calls(2), "share");
+  await dialog.getByText(t("app.gameStudio.shareMaking"), { exact: true }).waitFor();
+  await page.screenshot({ path: resolve(out, "share-making.png") });
+  await answer({ kind: "refused", problem: "limit" });
+  await dialog.getByText(t("app.gameStudio.shareLimit"), { exact: true }).waitFor();
+  await page.screenshot({ path: resolve(out, "share-limit.png") });
+  await button(t("app.gameStudio.shareMake")).click();
+  assert.equal(await calls(3), "share");
+  await dialog.getByText(t("app.gameStudio.shareLimit"), { exact: true }).waitFor({ state: "detached" });
+  await answer(shared(30));
+  await link.waitFor();
+  assert.equal(await link.inputValue(), "https://fox-jump-7k3m.openbot.site/");
+  await button(t("billing.referral.link.copy")).click();
+  await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes("fox-jump-7k3m"));
+  await button(t("common.done")).click();
+  await dialog.waitFor({ state: "detached" });
+  report.checks.push(
+    "A game gets a link that can be copied. A refused link says why in plain words and can be retried.",
+  );
+
+  await open();
+  assert.equal(await calls(4), "status");
+  await answer(shared(20, false));
+  await dialog.getByText(t("app.gameStudio.shareOld"), { exact: true }).waitFor();
+  await page.setViewportSize({ width: 380, height: 620 });
+  assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await page.screenshot({ path: resolve(out, "share-old-narrow.png") });
+  await page.setViewportSize({ width: 1140, height: 760 });
+  await button(t("app.gameStudio.shareUpdate")).click();
+  assert.equal(await calls(5), "share");
+  await answer(shared(3));
+  await button(t("app.gameStudio.shareUpdate")).waitFor();
+  assert.equal(await dialog.getByText(t("app.gameStudio.shareOld"), { exact: true }).count(), 0);
+  await page.screenshot({ path: resolve(out, "share-ending.png") });
+  await button(t("app.gameStudio.shareUpdate")).click();
+  assert.equal(await calls(6), "share");
+  await answer(shared(30));
+  await button(t("app.gameStudio.shareStop")).click();
+  assert.equal(await calls(7), "stop");
+  await answer({ kind: "private" });
+  await button(t("app.gameStudio.shareMake")).waitFor();
+  assert.equal(await link.count(), 0);
+  await button(t("common.cancel")).click();
+  await dialog.waitFor({ state: "detached" });
+  report.checks.push("A changed game, and a link that ends soon, offer Update. Stop sharing removes the link.");
 }
 
 async function checkStudio(page: Page, story: (typeof stories)[number]) {
@@ -1177,7 +1268,7 @@ const browser = await chromium.launch({
   ...(browserExecutable ? { executablePath: resolve(browserExecutable) } : { channel: "chrome" }),
   args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
 });
-async function check(story: (typeof stories)[number] | "problems" | "files") {
+async function check(story: (typeof stories)[number] | "problems" | "files" | "share") {
   const page = await browser.newPage({ viewport: { width: 1140, height: 760 }, reducedMotion: "reduce" });
   page.setDefaultTimeout(10_000);
   page.setDefaultNavigationTimeout(40_000);
@@ -1187,6 +1278,7 @@ async function check(story: (typeof stories)[number] | "problems" | "files") {
   try {
     if (story === "problems") await checkProblems(page);
     else if (story === "files") await checkFiles(page);
+    else if (story === "share") await checkShare(page);
     else await checkStudio(page, story);
     assert.deepEqual(errors, []);
   } catch (error) {
@@ -1211,7 +1303,9 @@ async function check(story: (typeof stories)[number] | "problems" | "files") {
 }
 try {
   const results = await Promise.allSettled(
-    [...stories, "problems" as const, "files" as const].filter((part) => !only || part === only).map(check),
+    [...stories, "problems" as const, "files" as const, "share" as const]
+      .filter((part) => !only || part === only)
+      .map(check),
   );
   const failures = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
   if (failures.length) throw new AggregateError(failures, "App Studio failed.");

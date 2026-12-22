@@ -5,6 +5,7 @@ import {
   TEAM_AGENT_CREATE_MODEL_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
 import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
+import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-share-v1";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { WORKSPACE_DIRECTORY_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-directory-v1";
 import pixelGames from "@openbot/ui/features/game-studio/pixel-games.webp?inline";
@@ -159,7 +160,7 @@ function savedProjects(): MockOpenBotOptions {
     },
     servers: [
       STORY_SERVERS[0],
-      joined(team, [...withoutStudio, STUDIO_HISTORY_CAPABILITY]),
+      joined(team, [...withoutStudio, STUDIO_HISTORY_CAPABILITY, STUDIO_SHARE_CAPABILITY]),
       joined({ ...team, id: "team-without-studio", name: "Research server" }, withoutStudio),
     ],
   };

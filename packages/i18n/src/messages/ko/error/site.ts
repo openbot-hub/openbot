@@ -15,7 +15,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "Astro dist/는 실제 디렉터리여야 해요.",
   "error.site.astroDistOutside": "Astro dist/는 프로젝트 디렉터리 안에 있어야 해요.",
   "error.site.directoryOutsideRoot": "사이트 디렉터리는 소스 루트 안에 있어야 해요.",
-  "error.site.siteTooLarge": "사이트가 2 MB 제한을 초과했어요.",
+  "error.site.siteTooLarge": "사이트가 10 MB 제한을 초과했어요.",
   "error.site.missingIndex": "사이트 루트에 index.html이 있어야 해요.",
   "error.site.symlink": "심볼릭 링크는 사용할 수 없어요: {name}",
   "error.site.unsupportedEntry": "지원하지 않는 사이트 항목이에요: {name}",
@@ -25,7 +25,7 @@ export const messages = {
   "error.site.secretFile": "자격 증명, 개인 키, 서버 소스는 사용할 수 없어요: {path}",
   "error.site.fileType": "허용되지 않는 파일 형식이에요: {path}",
   "error.site.fileOutsideRoot": "사이트 파일은 소스 루트 안에 있어야 해요: {path}",
-  "error.site.fileTooLarge": "파일이 1 MB 제한을 초과했어요: {path}",
+  "error.site.fileTooLarge": "파일이 10 MB 제한을 초과했어요: {path}",
   "error.site.serverLimit": {
     other:
       "이 서버는 활성 사이트 한도({count}개)에 도달했어요. 다른 사이트를 게시하려면 사이트를 삭제하거나 사이트가 더 많은 요금제의 클라우드 서버를 사용하세요.",

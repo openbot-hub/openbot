@@ -114,6 +114,7 @@
     "status:build": "bun run --cwd apps/status build",
     "status:smoke": "bun scripts/status-page-smoke.ts",
     "sites:deploy": "bun run --cwd apps/site-router deploy",
+    "sites:engine": "bun scripts/publish-game-engine.ts",
     "sites:bucket:create": "bunx wrangler r2 bucket create openbot-sites --storage-class Standard",
     "updates:deploy": "bun run --cwd apps/mobile-updates deploy",
     "updates:bucket:create": "bunx wrangler r2 bucket create openbot-mobile-updates --storage-class Standard",

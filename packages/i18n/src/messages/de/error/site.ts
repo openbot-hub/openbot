@@ -16,7 +16,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "Astro dist/ muss ein echtes Verzeichnis sein.",
   "error.site.astroDistOutside": "Astro dist/ muss innerhalb des Projektverzeichnisses bleiben.",
   "error.site.directoryOutsideRoot": "Website-Verzeichnisse müssen innerhalb des Quellverzeichnisses bleiben.",
-  "error.site.siteTooLarge": "Die Website überschreitet die Grenze von 2 MB.",
+  "error.site.siteTooLarge": "Die Website überschreitet die Grenze von 10 MB.",
   "error.site.missingIndex": "Das Stammverzeichnis der Website muss index.html enthalten.",
   "error.site.symlink": "Symbolische Links sind nicht erlaubt: {name}",
   "error.site.unsupportedEntry": "Nicht unterstützter Website-Eintrag: {name}",
@@ -26,7 +26,7 @@ export const messages = {
   "error.site.secretFile": "Zugangsdaten, private Schlüssel und Serverquellcode sind nicht erlaubt: {path}",
   "error.site.fileType": "Dieser Dateityp ist nicht erlaubt: {path}",
   "error.site.fileOutsideRoot": "Website-Dateien müssen innerhalb des Quellverzeichnisses bleiben: {path}",
-  "error.site.fileTooLarge": "Eine Datei überschreitet die Grenze von 1 MB: {path}",
+  "error.site.fileTooLarge": "Eine Datei überschreitet die Grenze von 10 MB: {path}",
   "error.site.serverLimit": {
     one: "Dieser Server hat sein Limit von {count} aktiven Website erreicht. Um eine weitere Website zu veröffentlichen, lösche eine Website oder nutze einen Cloud-Server mit einem Tarif mit mehr Websites.",
     other:

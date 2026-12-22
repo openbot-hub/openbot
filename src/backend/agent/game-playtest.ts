@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { CHAT_VISUAL_PAGE_LIMIT } from "@openbot/contracts/chat-visual";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import { isGameStudioProfile, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { redactText } from "@openbot/logging";
@@ -78,7 +78,7 @@ const readGame = (workspace: string) =>
         (await realpath(path)) !== join(await realpath(workspace), WEB_GAME_FILE)
       )
         return null;
-      if (info.size < 1 || info.size > CHAT_VISUAL_PAGE_LIMIT) return null;
+      if (info.size < 1 || info.size > PAGE_FILE_LIMIT) return null;
       const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       try {
         const current = await file.stat();

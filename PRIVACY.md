@@ -1553,6 +1553,9 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   When you ask the assistant about an earlier version, it can read a temporary copy in the
   project. As with other project files, the model provider can receive the content it reads.
   Closing a tab keeps the versions. Permanent deletion of the project removes them.
+- App Studio keeps a list of the games that you share by link in `openbot-shared-games-v1.json`
+  in the OpenBot data folder. It has the project ID, the site ID, the link, the end date and a
+  hash of the game files.
 - `~/OpenBot/Shared` contains managed transfers shared between agents, and
   `~/OpenBot/Shared/Data/agent-data.db` holds the records the agents keep for themselves between tasks.
   Every agent on this computer can read and write every table in that file, and the user can delete any
@@ -2328,6 +2331,15 @@ Network traffic can also occur when:
   **Save to my computer** downloads one more part. The requests contain no account, agent, game or
   conversation data. The engine stays in `game-engine` in the OpenBot data folder. OpenBot builds the
   game on the computer and does not send it to Godot or GitHub;
+- a user selects **Share with friends** and **Make a link** or **Update** for a game in App Studio. OpenBot sends
+  the finished game page to the account service, which publishes it as a hosted site on
+  `openbot.site`. Anyone who has the link can open the game and read what is in it. The project
+  folder, the chat and earlier versions are not sent. OpenBot does not share a game when it finds
+  a known key format or a saved secret in it. The link stops after 30 days, or when the user selects
+  **Stop sharing**. A person who plays the game loads it, and for a Godot game also the
+  engine, from `openbot.site`;
+- a user plays a Godot game in the web client. The game page loads the engine from
+  `play.openbot.site`. The request does not contain the game or an account;
 - App Studio tests a game. OpenBot runs a separate copy of the game on the
   computer that hosts the project. The test window blocks external requests. The model provider
   receives images of the game, visible text, canvas labels and filtered errors and warnings.

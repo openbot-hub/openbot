@@ -15,7 +15,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "dist/ ของ Astro ต้องเป็นไดเรกทอรีจริง",
   "error.site.astroDistOutside": "dist/ ของ Astro ต้องอยู่ในไดเรกทอรีของโปรเจกต์",
   "error.site.directoryOutsideRoot": "ไดเรกทอรีของไซต์ต้องอยู่ในรูทของแหล่งที่มา",
-  "error.site.siteTooLarge": "ไซต์มีขนาดเกินขีดจำกัด 2 MB",
+  "error.site.siteTooLarge": "ไซต์มีขนาดเกินขีดจำกัด 10 MB",
   "error.site.missingIndex": "รูทของไซต์ต้องมี index.html",
   "error.site.symlink": "ไม่อนุญาตให้ใช้ลิงก์สัญลักษณ์: {name}",
   "error.site.unsupportedEntry": "รายการในไซต์ที่ไม่รองรับ: {name}",
@@ -25,7 +25,7 @@ export const messages = {
   "error.site.secretFile": "ไม่อนุญาตให้ใช้ข้อมูลรับรอง คีย์ส่วนตัว และซอร์สฝั่งเซิร์ฟเวอร์: {path}",
   "error.site.fileType": "ไม่อนุญาตให้ใช้ไฟล์ประเภทนี้: {path}",
   "error.site.fileOutsideRoot": "ไฟล์ของไซต์ต้องอยู่ในรูทของแหล่งที่มา: {path}",
-  "error.site.fileTooLarge": "ไฟล์มีขนาดเกินขีดจำกัด 1 MB: {path}",
+  "error.site.fileTooLarge": "ไฟล์มีขนาดเกินขีดจำกัด 10 MB: {path}",
   "error.site.serverLimit": {
     other:
       "เซิร์ฟเวอร์นี้มีไซต์ที่ใช้งานอยู่ครบขีดจำกัด {count} ไซต์แล้ว หากต้องการเผยแพร่ไซต์อื่น ให้ลบไซต์หนึ่ง หรือใช้เซิร์ฟเวอร์คลาวด์ที่มีแพ็กเกจที่รองรับไซต์มากกว่า",

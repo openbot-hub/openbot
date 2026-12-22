@@ -15,7 +15,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "يجب أن يكون dist/ في Astro مجلدًا حقيقيًا.",
   "error.site.astroDistOutside": "يجب أن يبقى dist/ في Astro داخل مجلد المشروع.",
   "error.site.directoryOutsideRoot": "يجب أن تبقى مجلدات الموقع داخل جذر المصدر.",
-  "error.site.siteTooLarge": "يتجاوز الموقع حد 2 MB.",
+  "error.site.siteTooLarge": "يتجاوز الموقع حد 10 MB.",
   "error.site.missingIndex": "يجب أن يحتوي جذر الموقع على index.html.",
   "error.site.symlink": "الروابط الرمزية غير مسموح بها: {name}",
   "error.site.unsupportedEntry": "عنصر موقع غير مدعوم: {name}",
@@ -25,7 +25,7 @@ export const messages = {
   "error.site.secretFile": "بيانات الاعتماد والمفاتيح الخاصة ومصدر الخادم غير مسموح بها: {path}",
   "error.site.fileType": "نوع الملف هذا غير مسموح به: {path}",
   "error.site.fileOutsideRoot": "يجب أن تبقى ملفات الموقع داخل جذر المصدر: {path}",
-  "error.site.fileTooLarge": "يتجاوز ملف حد 1 MB: {path}",
+  "error.site.fileTooLarge": "يتجاوز ملف حد 10 MB: {path}",
   "error.site.serverLimit": {
     zero: "بلغ هذا الخادم حده من المواقع النشطة. لنشر موقع آخر، احذف موقعًا أو استخدم خادمًا سحابيًا بخطة تتضمن مواقع أكثر.",
     one: "بلغ هذا الخادم حده البالغ موقعًا نشطًا واحدًا. لنشر موقع آخر، احذف موقعًا أو استخدم خادمًا سحابيًا بخطة تتضمن مواقع أكثر.",

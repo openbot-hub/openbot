@@ -1,7 +1,7 @@
 import { lstat, mkdir, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parentPort, workerData } from "node:worker_threads";
-import { CHAT_VISUAL_PAGE_LIMIT } from "@openbot/contracts/chat-visual";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import {
   hasStudioGame,
   STUDIO_VERSIONS_PAGE,
@@ -76,7 +76,7 @@ async function preview(request: StudioHistoryRequest, entry: ReadCommitResult): 
   if (!index) return { kind: "empty" };
   await checkVersionPath(request, WEB_GAME_FILE);
   const { blob } = await git.readBlob({ ...storage, oid: index.oid });
-  if (!blob.length || blob.length > CHAT_VISUAL_PAGE_LIMIT) return { kind: "unavailable" };
+  if (!blob.length || blob.length > PAGE_FILE_LIMIT) return { kind: "unavailable" };
   return { kind: "web", html: Buffer.from(blob).toString("utf8") };
 }
 

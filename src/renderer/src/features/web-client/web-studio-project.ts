@@ -1,6 +1,8 @@
+import { browserGamePage } from "@openbot/contracts/game-studio";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import type { PromptSuggestion } from "../conversation/prompt-suggestions";
 import type { StudioProjectPort } from "../game-studio/studio-project-port";
+import { withoutPreviewUrls } from "./web-agent-threads";
 import type { WebWorkspace } from "./web-client-context";
 
 export function webStudioProjectPort(
@@ -11,8 +13,12 @@ export function webStudioProjectPort(
 ): StudioProjectPort {
   const { runtime } = workspace;
   return {
-    history: (input) => runtime.studioHistory(input),
-    read: (id, before) => runtime.conversation(id, before, true),
+    async history(input) {
+      const result = await runtime.studioHistory(input);
+      return result.kind === "web" ? { kind: "web", html: browserGamePage(result.html) } : result;
+    },
+    share: (input) => runtime.studioShare(input),
+    read: async (id, before) => withoutPreviewUrls(await runtime.conversation(id, before, true)),
     async markRead(id, through) {
       await runtime.markRead(id, through);
     },
@@ -22,7 +28,9 @@ export function webStudioProjectPort(
     rename: (agentId, name) => runtime.updateAgent({ agentId, name }),
     remove: (id) => workspace.deleteAgent(id),
     subscribe: (listener, refresh) => {
-      const stop = workspace.onHostEvent(listener);
+      const stop = workspace.onHostEvent((event) =>
+        listener(event.type === "conversation-page" ? { ...event, page: withoutPreviewUrls(event.page) } : event),
+      );
       const stopResync = workspace.onHostResync(refresh);
       return () => {
         stop();

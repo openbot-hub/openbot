@@ -3,6 +3,8 @@ import type {
   SaveGameAppResult,
   StudioHistoryInput,
   StudioHistoryResult,
+  StudioShareInput,
+  StudioShareResult,
 } from "@openbot/contracts/game-studio";
 import type {
   AgentApproval,
@@ -50,6 +52,7 @@ export interface StudioProjectPort {
   saveApp?: ((id: string) => Promise<SaveGameAppResult>) | undefined;
   build?: ((id: string) => Promise<void>) | undefined;
   limit(id: string): StudioLimit | undefined;
+  share(input: StudioShareInput): Promise<StudioShareResult>;
   history(input: StudioHistoryInput): Promise<StudioHistoryResult>;
   read(id: string, before?: string): Promise<ConversationPage>;
   markRead(id: string, through: string): Promise<void>;

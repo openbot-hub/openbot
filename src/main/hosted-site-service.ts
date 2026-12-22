@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open, readdir, readFile, realpath } from "node:fs/promises";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
-import { DASHBOARD_ARTIFACT_DESCRIPTION } from "@openbot/contracts/artifact-links";
+import { DASHBOARD_ARTIFACT_DESCRIPTION, SHARED_GAME_DESCRIPTION } from "@openbot/contracts/artifact-links";
 import {
   checkHostedSitePath,
   HOSTED_SITE_ACCOUNT_LIMIT,
@@ -82,6 +82,12 @@ export interface HostedSiteServerCredential {
 }
 
 const UNLINKED_SCOPE = "?scope=unlinked";
+const OWNED_SITE_DESCRIPTIONS = new Set([DASHBOARD_ARTIFACT_DESCRIPTION, SHARED_GAME_DESCRIPTION]);
+const FILE_UPLOAD_TIMEOUT_MS = 80_000;
+
+class HostedSiteLimitReached extends Error {
+  readonly code = "site_limit";
+}
 
 export class HostedSiteDesktopService {
   readonly #pendingUploads = new Map<string, PendingUpload>();
@@ -127,7 +133,7 @@ export class HostedSiteDesktopService {
     allowedRoots?: readonly string[],
   ): Effect.Effect<HostedSiteSummary, HostedSiteFailure> {
     const upload = this.upload(input, input.siteId, allowedRoots);
-    if (input.description === DASHBOARD_ARTIFACT_DESCRIPTION) return upload;
+    if (OWNED_SITE_DESCRIPTIONS.has(input.description)) return upload;
     return upload.pipe(Effect.tap(() => this.onSiteDetached(input.siteId).pipe(toHostedSiteFailure)));
   }
 
@@ -299,7 +305,7 @@ export class HostedSiteDesktopService {
               body: arrayBuffer(file.bytes),
             },
             decodeUploadResult,
-            30_000,
+            FILE_UPLOAD_TIMEOUT_MS,
           ),
         );
         pending.uploadedPaths.add(file.path);
@@ -326,13 +332,15 @@ export class HostedSiteDesktopService {
         )
       : this.auth.requestAuthorized(`/v1/sites/${UNLINKED_SCOPE}`, { method: "GET" }, decodeSiteSlots);
     const unlinkedFailure = new HostedSiteFailure({
-      cause: new Error(sourceText("error.site.unlinkedLimit", { count: HOSTED_SITE_UNLINKED_LIMIT })),
+      cause: new HostedSiteLimitReached(sourceText("error.site.unlinkedLimit", { count: HOSTED_SITE_UNLINKED_LIMIT })),
     });
     return list.pipe(
       Effect.matchEffect({
         onFailure: () => Effect.fail(credential ? failure : unlinkedFailure),
         onSuccess: (slots) =>
-          Effect.fail(new HostedSiteFailure({ cause: new Error(siteLimitText(slots, credential !== null)) })),
+          Effect.fail(
+            new HostedSiteFailure({ cause: new HostedSiteLimitReached(siteLimitText(slots, credential !== null)) }),
+          ),
       }),
     );
   }

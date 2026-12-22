@@ -1,5 +1,5 @@
 import { type GameProblem, GODOT_PROJECT_FILE } from "@openbot/contracts/game-studio";
-import type { WorkspaceDirectoryEntry } from "@openbot/contracts/ipc";
+import type { ServerSummary, WorkspaceDirectoryEntry } from "@openbot/contracts/ipc";
 import type { AgentMessage } from "@openbot/ui/data";
 import {
   type GamePhase,
@@ -14,6 +14,7 @@ import { createScopeGuard } from "../../scope-lifetime";
 import { isChatVisualAppShortcut } from "../conversation/chat-visual-shortcuts";
 import { previewPageOwner, releaseFilePreviewPage } from "../conversation/conversation-port";
 import { type ConversationRuntime, conversationRuntime } from "../conversation/conversation-runtime";
+import { trackedStudioAction } from "./game-studio-analytics";
 import { gameSource, previewWebGame } from "./game-studio-port";
 import type { GameWindowPort } from "./studio-project-port";
 
@@ -27,6 +28,7 @@ export function GamePlayPanel(props: {
   active: boolean;
   name: string;
   serverId: string;
+  serverKind: ServerSummary["kind"];
   runtime?: ConversationRuntime | undefined;
   messages: readonly AgentMessage[];
   loaded: boolean;
@@ -157,8 +159,11 @@ export function GamePlayPanel(props: {
     setOpening(false);
   }
 
-  async function play(current = source()) {
-    if (!current) return refresh();
+  async function play(current = source()): Promise<"broken" | "offline" | undefined> {
+    if (!current) {
+      refresh();
+      return;
+    }
     const request = ++previewRequest;
     setOpening(true);
     setFailure(undefined);
@@ -170,15 +175,27 @@ export function GamePlayPanel(props: {
       }
       if (!preview) {
         setFailure("failed");
-        return;
+        return "broken";
       }
       ownPage(preview.owned);
       setPage(preview);
     } catch {
       if (mounted() && request === previewRequest) setFailure("offline");
+      return "offline";
     } finally {
       if (mounted() && request === previewRequest) setOpening(false);
     }
+  }
+
+  function playNow() {
+    return source()
+      ? trackedStudioAction(
+          "play",
+          props.serverKind,
+          () => play(),
+          (problem) => problem,
+        )
+      : play();
   }
 
   async function openWindow(gameWindow: GameWindowPort) {
@@ -252,7 +269,7 @@ export function GamePlayPanel(props: {
       onKeepGoing={ask}
       onRetryBuild={() => props.onBuild?.()}
       screenAction={screenAction()}
-      onPlay={() => void play()}
+      onPlay={() => void playNow()}
       onPlayHere={() => void playHere()}
       onOpenLink={(url) => void runtime.openUrl(url).catch(() => actionToast.error(t("app.error.actionFailed")))}
       isAppShortcut={isChatVisualAppShortcut}

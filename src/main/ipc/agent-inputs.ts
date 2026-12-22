@@ -1,4 +1,4 @@
-import { CHAT_VISUAL_PAGE_LIMIT } from "@openbot/contracts/chat-visual";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AcknowledgeFailedTurnInput,
@@ -154,7 +154,7 @@ export function parseAttachmentId(value: unknown): string {
 }
 
 export function parsePreviewPageHtml(value: unknown): string {
-  if (typeof value !== "string" || value.length > CHAT_VISUAL_PAGE_LIMIT) throw new Error("Invalid preview page.");
+  if (typeof value !== "string" || value.length > PAGE_FILE_LIMIT) throw new Error("Invalid preview page.");
   return value;
 }
 

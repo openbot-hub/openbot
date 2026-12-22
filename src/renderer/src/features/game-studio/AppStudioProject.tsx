@@ -15,6 +15,7 @@ import { conversationRuntime } from "../conversation/conversation-runtime";
 import { trackUsageLimitShown } from "../conversation/usage-limit-ask";
 import { GamePlayPanel } from "./GamePlayPanel";
 import type { StudioScreenProps } from "./GameStudioScreen";
+import { restoreProblem, trackedStudioAction } from "./game-studio-analytics";
 import { desktopVersionPreview } from "./game-studio-port";
 import { createStudioMessages } from "./studio-messages";
 import type { StudioProject } from "./studio-project-port";
@@ -100,9 +101,12 @@ export function AppStudioProject(
     }
     setRestoring(true);
     try {
-      const result = await port
-        .history({ kind: "restore", agentId: id, version: target.id, current })
-        .catch(() => ({ kind: "unavailable" as const }));
+      const result = await trackedStudioAction(
+        "restore_version",
+        props.server?.kind,
+        () => port.history({ kind: "restore", agentId: id, version: target.id, current }),
+        restoreProblem,
+      ).catch(() => ({ kind: "unavailable" as const }));
       if (!mounted()) return result;
       if (result.kind === "restored") {
         setRevision((value) => value + 1);
@@ -180,6 +184,7 @@ export function AppStudioProject(
       onChange: (model, provider) => void changeModel({ provider, model }),
     };
   });
+  const buildAction = () => (props.ready && port.build ? build : undefined);
   const openLink = (url: string) => {
     void runtime.openUrl(url).catch(() => actionToast.error(t("app.error.actionFailed")));
   };
@@ -263,6 +268,7 @@ export function AppStudioProject(
               active={props.active}
               name={title()}
               serverId={server().id}
+              serverKind={server().kind}
               gameWindow={port.gameWindow}
               runtime={props.runtime}
               messages={messages.messages()}
@@ -273,7 +279,7 @@ export function AppStudioProject(
               onGameFound={setHasGame}
               canSend={canSend()}
               onAsk={(request) => void ask(request)}
-              onBuild={props.ready && port.build ? build : undefined}
+              onBuild={buildAction()}
             />
           )}
         </Show>

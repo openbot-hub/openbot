@@ -145,10 +145,32 @@ export const messages = {
   "app.gameStudio.testing": "Essai du jeu…",
   "app.gameStudio.patience": "Cela peut prendre quelques minutes.",
   "app.gameStudio.starting": "App Studio se prépare. Réessaie dans quelques secondes.",
-  "app.gameStudio.engineNeeded":
-    "Ce jeu a besoin de l’app OpenBot sur ton ordinateur. Le premier démarrage a aussi besoin d’une connexion internet.",
+  "app.gameStudio.notStarted": "Le jeu n’a pas démarré. Vérifie ta connexion internet, puis ouvre à nouveau le jeu.",
+  "app.gameStudio.gettingReady": "Ton jeu se prépare. La première fois prend un peu plus de temps.",
   "app.gameStudio.engineLoading": "Préparation des outils de ton jeu…",
   "app.gameStudio.engineOnce": "Cela n’arrive qu’une seule fois.",
+  "app.gameStudio.share": "Partager avec des amis",
+  "app.gameStudio.shareTitle": "Partager {name}",
+  "app.gameStudio.shareIntro":
+    "Vous obtenez un lien. Toute personne qui l’a peut jouer à votre jeu dans un navigateur web.",
+  "app.gameStudio.shareMake": "Créer un lien",
+  "app.gameStudio.shareMaking": "Création de votre lien…",
+  "app.gameStudio.shareLink": "Lien du jeu",
+  "app.gameStudio.shareUntil": "Le lien fonctionne jusqu’au {date}.",
+  "app.gameStudio.shareOld": "Vos amis voient encore une ancienne version de votre jeu.",
+  "app.gameStudio.shareEnding":
+    "Le lien cesse de fonctionner le {date}. Mettez-le à jour pour le garder plus longtemps.",
+  "app.gameStudio.shareUpdate": "Mettre à jour",
+  "app.gameStudio.shareStop": "Arrêter le partage",
+  "app.gameStudio.shareEmpty": "Créez d’abord un jeu. Vous pourrez ensuite le partager.",
+  "app.gameStudio.shareLarge":
+    "Votre jeu est trop volumineux pour être partagé. Demandez des images et des sons plus petits, puis réessayez.",
+  "app.gameStudio.shareSecret":
+    "Il y a un mot de passe ou une clé secrète dans votre jeu. Demandez de le retirer, puis réessayez.",
+  "app.gameStudio.shareLimit":
+    "Vous ne pouvez pas partager plus pour le moment. Arrêtez d’abord le partage d’un autre jeu ou d’une autre page.",
+  "app.gameStudio.shareSignIn": "Connectez-vous d’abord à OpenBot. Vous pourrez ensuite partager votre jeu.",
+  "app.gameStudio.shareFailed": "Cela n’a pas fonctionné. Vérifiez votre connexion internet et réessayez.",
   "app.gameStudio.saveApp": "Enregistrer sur mon ordinateur",
   "app.gameStudio.savingApp": "Enregistrement de ton jeu…",
   "app.gameStudio.savedApp": "Enregistré dans Téléchargements : {name}",

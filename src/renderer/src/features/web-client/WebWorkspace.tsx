@@ -1737,6 +1737,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     calls: () => hostAppStudioCalls,
   });
   const gameStudioAllowed = () => appStudio.on() && supportsGameStudio(workspace.state.capabilities);
+  const gameStudioReady = (serverId: string) => createSupported() && gameStudioAllowed() && server()?.id === serverId;
+  const connectGameStudioProvider = () => (providerSettings() ? () => openProviderSettings(null) : undefined);
   createEffect(
     () => page() === "game-studio" && workspace.state.status === "online" && !gameStudioAllowed(),
     (unsupported) => {
@@ -4218,7 +4220,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             <Loading>
                               <GameStudioScreen
                                 draft={gameStudioDraft()}
-                                ready={createSupported() && gameStudioAllowed() && server()?.id === serverId}
+                                ready={gameStudioReady(serverId)}
                                 models={models()}
                                 status={providerAdmin.status()}
                                 preference={serverSetupChoice()}
@@ -4236,7 +4238,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                       usageLimitAskFor(workspace.state.studioProjects.find((agent) => agent.id === id)),
                                     ),
                                 )}
-                                onConnect={providerSettings() ? () => openProviderSettings(null) : undefined}
+                                onConnect={connectGameStudioProvider()}
                                 server={server()}
                                 onCreated={workspace.rememberStudioProject}
                               />

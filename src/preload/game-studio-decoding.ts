@@ -3,12 +3,19 @@ import {
   isGameEngineStatus,
   isSaveGameAppResult,
   isStudioHistoryResult,
+  isStudioShareResult,
   type SaveGameAppResult,
   type StudioHistoryResult,
+  type StudioShareResult,
 } from "@openbot/contracts/game-studio";
 
 export function decodeStudioHistory(value: unknown): StudioHistoryResult {
   if (!isStudioHistoryResult(value)) throw new Error("Invalid App Studio history response.");
+  return value;
+}
+
+export function decodeStudioShare(value: unknown): StudioShareResult {
+  if (!isStudioShareResult(value)) throw new Error("Invalid App Studio share response.");
   return value;
 }
 

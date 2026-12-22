@@ -72,6 +72,7 @@ export function GameWindow(props: { target: ChatWindowTarget }) {
       <GamePlayPanel
         projectId={agentId}
         serverId={serverId}
+        serverKind={serverId === LOCAL_SERVER_ID ? "local" : "remote"}
         revision={revision()}
         previewOpen
         downloading={engine().downloading}
