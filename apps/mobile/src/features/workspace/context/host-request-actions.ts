@@ -225,6 +225,7 @@ import {
   MACHINE_RESOURCES_ROUTES,
 } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { MCP_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-access-v1";
+import { MCP_SIGN_IN_APP_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-sign-in-app-v1";
 import { MCP_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-sign-in-v1";
 import {
   MEDIA_APPROVAL_CHOICE_CAPABILITY,
@@ -427,6 +428,7 @@ import {
   listRoutineResultOptions,
   listSharedTables,
   manageOpenBotMcp,
+  mcpSignInApp,
   meetModelSettings,
   messagingConnectorAddOrchestrator,
   messagingConnectorComplete,
@@ -449,6 +451,7 @@ import {
   removeChannelFolder,
   removeNotificationException as removeHostNotificationException,
   removeMcpServer,
+  removeMcpSignInApp,
   requestHostRestart,
   resetAgentSessionSetting,
   rotateEventRoutineSecret,
@@ -457,6 +460,7 @@ import {
   saveSkillSuggestion as saveHostSkillSuggestion,
   saveHostVaultItem,
   saveMcpServer,
+  saveMcpSignInApp,
   setAgentHidden,
   setAgentNotificationLevel,
   setAgentProviderAccount,
@@ -875,6 +879,9 @@ type HostRequestActions = Pick<
   | "testMcpServer"
   | "listMcpSignIns"
   | "signOutMcpServer"
+  | "loadMcpSignInApp"
+  | "saveMcpSignInApp"
+  | "removeMcpSignInApp"
   | "loadMcpAccess"
   | "setMcpAccess"
   | "setAgentSessionSetting"
@@ -1295,6 +1302,8 @@ export function createHostRequestActions({
   const sitesApi = (serverId: string) =>
     capabilityApi(serverId, HOSTED_SITES_CAPABILITY, "mobile.server.sites.unsupported");
   const emailApi = (serverId: string) => capabilityApi(serverId, EMAIL_CAPABILITY, "mobile.email.unsupported");
+  const mcpSignInAppApi = (serverId: string) =>
+    capabilityApi(serverId, MCP_SIGN_IN_APP_CAPABILITY, "mobile.server.mcp.unsupported");
   const mcpAdmin = (serverId: string) =>
     capabilityApi(serverId, MCP_SERVERS_CAPABILITY, "mobile.server.mcp.unsupported");
   function memoryRequest(serverId: string): AgentMemoriesRequest<TeamRequestError> {
@@ -1663,6 +1672,11 @@ export function createHostRequestActions({
           mcpServerId,
         }),
       ),
+    loadMcpSignInApp: async (mcpServerId, serverId) =>
+      runTeamRequest(mcpSignInApp(mcpSignInAppApi(serverId), { mcpServerId })),
+    saveMcpSignInApp: async (input, serverId) => runTeamRequest(saveMcpSignInApp(mcpSignInAppApi(serverId), input)),
+    removeMcpSignInApp: async (mcpServerId, serverId) =>
+      runTeamRequest(removeMcpSignInApp(mcpSignInAppApi(serverId), { mcpServerId })),
     loadMcpAccess: async (serverId) => runTeamRequest(getHostMcpAccess(mcpAccessAdmin(serverId))),
     setMcpAccess: async (input, serverId) => runTeamRequest(setHostMcpAccess(mcpAccessAdmin(serverId), input)),
     loadAgentSessionSettings: async (agentId, serverId) =>
