@@ -85,6 +85,8 @@ try {
     { name: "github-create_issue: create_issue", toolKind: "other" },
     { name: "Run mcp_github_search_issues", toolKind: "other" },
     { name: "GitHub MCP call", toolKind: "other", arguments: { ServerName: "github", ToolName: "list_repos" } },
+    { name: "github__create_issue", toolKind: "other" },
+    { name: "mcp_github.create_issue", toolKind: "other" },
   ]);
   const profile = reply("profile", agent.updatedAt, "Done.", [
     claudeBridgedToolName("mcp__openbot__tool_call", {
@@ -127,13 +129,18 @@ try {
   assert.deepEqual((await search("image youart completed")).messages, [workflow]);
   const avatar = (await search("update_profile")).messages[0];
   assert.deepEqual(avatar?.matchedTools, ["openbot.update_profile (completed)"]);
-  assert.deepEqual((await search("github.create_issue")).messages[0]?.matchedTools, [
-    "github.create_issue (completed)",
-  ]);
-  assert.deepEqual((await search("github.search_issues")).messages[0]?.matchedTools, [
-    "github.search_issues (completed)",
+  const githubNames = (await search("github.create_issue")).messages[0]?.matchedTools;
+  assert.ok(Array.isArray(githubNames) && githubNames.includes("github.create_issue (completed)"));
+  assert.deepEqual((await search("github_search_issues")).messages[0]?.matchedTools, [
+    "github_search_issues (completed)",
   ]);
   assert.deepEqual((await search("github.list_repos")).messages[0]?.matchedTools, ["github.list_repos (completed)"]);
+  assert.deepEqual((await search("github__create_issue")).messages[0]?.matchedTools, [
+    "github__create_issue (completed)",
+  ]);
+  assert.deepEqual((await search("mcp_github.create_issue")).messages[0]?.matchedTools, [
+    "mcp_github.create_issue (completed)",
+  ]);
   const both = (await search("youart")).messages[0]?.matchedTools;
   assert.deepEqual(both, [
     "youart.run_project_workflow (completed)",

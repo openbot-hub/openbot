@@ -556,7 +556,7 @@ function acpMcpToolName(item: ThreadItem): string | null {
   if (argsServer && argsTool) return `${argsServer}.${argsTool}`;
   const title = getString(item, "name")?.trim() ?? "";
   const run = ACP_MCP_TITLE.exec(title)?.[1];
-  if (run) return splitAcpMcpToolName(run);
+  if (run) return run;
   const mcp = /^mcp__(.+?)__(.+)$/u.exec(title);
   if (mcp?.[1] && mcp[2]) return `${mcp[1]}.${mcp[2]}`;
   const separator = title.lastIndexOf(": ");
@@ -568,16 +568,10 @@ function acpMcpToolName(item: ThreadItem): string | null {
   return titleServer ? `${titleServer}.${titleTool}` : null;
 }
 
-function splitAcpMcpToolName(name: string): string | null {
-  const separator = name.indexOf("_");
-  if (separator <= 0 || separator === name.length - 1) return null;
-  return `${name.slice(0, separator)}.${name.slice(separator + 1)}`;
-}
-
 function toolTraceName(item: ThreadItem): string | null {
   if (item.type !== "toolCall" || getString(item, "toolKind") === null) return toolCallName(item);
   const usage = toolUsage(item);
-  return usage?.server && usage.tool ? `${usage.server}.${usage.tool}` : acpMcpToolName(item);
+  return usage?.server && usage.tool ? `${usage.server}.${usage.tool}` : (acpMcpToolName(item) ?? toolCallName(item));
 }
 
 function bridgedTool(item: ThreadItem) {
