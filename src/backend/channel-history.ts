@@ -347,6 +347,7 @@ export function isTaskAnswer(message: ChannelMessage, taskId: string): boolean {
     message.author.kind === "agent" &&
     message.taskId === taskId &&
     message.message.text.trim() !== "" &&
+    marketplaceSuggestionEvent(message.message) === null &&
     (message.id.startsWith("channel-result-") ||
       (message.message.status === "completed" && message.message.itemType !== "commentary"))
   );
