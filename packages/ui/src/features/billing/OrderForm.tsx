@@ -396,7 +396,7 @@ export function OrderForm(props: OrderFormProps) {
   const id = createUniqueId();
   const serverTitleId = `order-form-servers-${id}`;
   const licenseTitleId = `order-form-license-${id}`;
-  const [interval, setInterval] = createSignal<BillingInterval>(untrack(() => props.initialInterval) ?? "year");
+  const [interval, setInterval] = createSignal<BillingInterval>(untrack(() => props.initialInterval) ?? "month");
   const [chosenCurrency, setCurrency] = createSignal<BillingCurrency>(untrack(() => props.currency) ?? "eur");
   const plans = () => props.plans;
   const currencies = createMemo(() => catalogCurrencies(plans()));

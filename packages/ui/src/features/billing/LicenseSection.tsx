@@ -62,8 +62,9 @@ import {
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, Match, onSettled, Show, Switch, untrack } from "solid-js";
 import { useText } from "../../text";
-import { guessHostedCurrency, HOSTED_BILLING_CURRENCY, HostedBillingSwitch } from "../servers/HostedServerPricing";
+import { HostedBillingSwitch } from "../servers/HostedServerPricing";
 import { type BillingDetailsCalls, BillingDetailsFields, createBillingDetailsForm } from "./BillingDetailsFields";
+import { licenseCurrency } from "./license-currency";
 import type { LicenseStore } from "./license-store";
 import { formatMinorMoney } from "./money";
 
@@ -560,15 +561,14 @@ export function BuyLicenseDialog(props: {
   const start = untrack(() => props.order);
   const minimum = untrack(() => Math.min(SLIDER_MAX, licenseOrderFor(Math.max(1, props.state.used)).users));
   const [people, setPeople] = createSignal(Math.max(minimum, start?.license?.users ?? minimum));
-  const [interval, setInterval] = createSignal<BillingInterval>(start?.interval ?? "year");
-  const currency = untrack(
-    () => props.state.currency ?? start?.currency ?? HOSTED_BILLING_CURRENCY[guessHostedCurrency()],
-  );
+  const [interval, setInterval] = createSignal<BillingInterval>(start?.interval ?? "month");
+  const currency = untrack(() => licenseCurrency(props.state, start?.currency));
   const contact = () => people() > LICENSE_MAX_USERS;
   const order = () => licenseOrderFor(people());
   const plan = (): LicensePlan => ({ tier: order().tier, interval: interval(), bundle: props.state.bundle ?? false });
   const list = () => licenseListMonthly(order().tier, order().users, currency);
   const monthly = () => licenseOrderMonthly(plan(), order().users, currency);
+  const dueToday = () => licensePeriodAmount(plan(), order().users, currency);
   const money = (amount: number) => formatMinorMoney(format, amount, currency);
   const trialEnd = () => props.state.trialEnd;
   const details = createBillingDetailsForm(() => props.billingDetails);
@@ -619,13 +619,6 @@ export function BuyLicenseDialog(props: {
       }}
     >
       <div class="billing-license-change">
-        <Show when={props.billingDetails && !contact()}>
-          <BillingDetailsFields
-            value={details.draft()}
-            disabled={props.store.state.pending !== null || details.saving()}
-            onChange={details.edit}
-          />
-        </Show>
         <HostedBillingSwitch
           billing={interval() === "year" ? "yearly" : "monthly"}
           discountPercent={LICENSE_YEAR_DISCOUNT_PERCENT}
@@ -685,8 +678,23 @@ export function BuyLicenseDialog(props: {
                 {interval() === "year" ? t("billing.order.unit.monthBilledYearly") : t("billing.order.unit.month")}
               </Text>
             </p>
+            <Show when={!trialEnd()}>
+              <dl class="billing-license-lines">
+                <div>
+                  <dt>{t("billing.license.dueToday")}</dt>
+                  <dd>{money(dueToday())}</dd>
+                </div>
+              </dl>
+            </Show>
           </Show>
         </div>
+        <Show when={props.billingDetails && !contact()}>
+          <BillingDetailsFields
+            value={details.draft()}
+            disabled={props.store.state.pending !== null || details.saving()}
+            onChange={details.edit}
+          />
+        </Show>
       </div>
     </ConfirmDialog>
   );

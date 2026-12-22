@@ -135,6 +135,7 @@ export function LicenseReminderFlow(props: LicenseActions & { state: LicenseStat
       when={buying()}
       fallback={
         <LicenseReminderDialog
+          state={props.state}
           onDismiss={(method) => {
             track({ action: "reminder_dismissed", dismiss_method: method });
             props.onClose();

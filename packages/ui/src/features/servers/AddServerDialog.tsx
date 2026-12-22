@@ -150,7 +150,7 @@ export function AddServerDialog(props: AddServerDialogProps) {
   const { t, errorDetails, format } = useText();
   const [step, setStep] = createSignal<Step>(untrack(() => props.resume) ? "progress" : "pricing");
   const order = untrack(() => props.order);
-  const [billing, setBilling] = createSignal<HostedServerBilling>(order?.billing ?? "yearly");
+  const [billing, setBilling] = createSignal<HostedServerBilling>(order?.billing ?? "monthly");
   const currencies = createMemo(() => hostedCurrencies(props.plans));
   const [chosenCurrency, setCurrency] = createSignal<HostedCurrency | undefined>(
     untrack(() => (props.currencyLocked ? props.currency : (order?.currency ?? props.currency))),
