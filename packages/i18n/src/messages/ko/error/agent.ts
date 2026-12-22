@@ -183,6 +183,8 @@ export const messages = {
     "지금은 대신 이어받을 백업 모델이 없어요. 각 백업 모델이 사용 한도에 도달했거나 조금 전에 실패했어요. 한 계정의 모델들은 한도를 함께 쓸 수 있어요. 지금 계속하려면 다른 제공업체나 다른 계정의 백업 모델을 추가하거나, 한도가 초기화될 때까지 기다리세요.",
   "error.agent.backupModelsWorkspaceOnly":
     "지금은 대신 이어받을 백업 모델이 없어요. Windows와 Linux에서는 이 에이전트의 백업 모델이 '워크스페이스만'에서 작동하지 않아요. 지금 계속하려면 에이전트 설정에서 권한을 '전체 접근'으로 바꾸거나, Claude 또는 ChatGPT 백업 모델을 추가하거나, 한도가 초기화될 때까지 기다리세요.",
+  "error.agent.creditsWaitForBackup":
+    "ChatGPT 워크스페이스의 크레딧이 모두 소진됐어요. 이 요청은 기다렸다가 백업 모델이 준비되면 계속돼요. 더 빨리 계속하려면 크레딧을 추가하거나 워크스페이스 소유자에게 요청한 다음 메시지를 보내세요.",
   "error.agent.taskLimitLocalOnly": "작업 한도는 에이전트를 실행하는 컴퓨터에서만 설정할 수 있어요.",
   "error.agent.localScriptsOff": "이 에이전트는 로컬 스크립트를 허용하지 않아요.",
   "error.agent.localScriptsRateLimited":

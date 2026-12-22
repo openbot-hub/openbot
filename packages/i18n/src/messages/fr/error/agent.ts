@@ -202,6 +202,8 @@ export const messages = {
     "Aucun modèle de secours ne peut prendre le relais : chacun a atteint sa limite d’utilisation ou a échoué il y a peu. Les modèles d’un même compte peuvent partager une limite. Pour continuer, ajoutez un modèle de secours d’un autre fournisseur ou d’un autre compte, ou attendez la réinitialisation.",
   "error.agent.backupModelsWorkspaceOnly":
     "Aucun modèle de secours ne peut prendre le relais : sous Windows et Linux, ceux de cet agent ne fonctionnent pas avec Espace de travail seul. Passez Accès à Accès complet dans les réglages de l’agent, ajoutez un secours de Claude ou ChatGPT, ou attendez la réinitialisation.",
+  "error.agent.creditsWaitForBackup":
+    "Votre espace de travail ChatGPT n’a plus de crédits. Cette demande attend et continuera dès qu’un modèle de secours sera prêt. Pour continuer plus tôt, ajoutez des crédits ou demandez au propriétaire de l’espace de travail, puis envoyez un message.",
   "error.agent.taskLimitLocalOnly": "La limite de tâches se règle uniquement sur l’ordinateur qui exécute l’agent.",
   "error.agent.localScriptsOff": "Cet agent n’autorise pas les scripts locaux.",
   "error.agent.localScriptsRateLimited":

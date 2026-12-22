@@ -2368,6 +2368,22 @@ the try only when no other member is ready. A try that works ends the hold throu
 the agent goes on down the backup order. A spent balance, a refused sign-in, a model that the
 provider does not offer, a missing license and a usage reading of a full window get no try.
 
+When Codex says that the ChatGPT workspace has no credits and no backup can take over, the request waits
+for a backup that can recover by itself (`AgentService.#backupMayRecover`): one at a usage limit or on a
+short failure hold, not one with a spent balance, a refused sign-in, no license, or a model that is not
+offered. Only that agent waits (`UsageLimitGate.startBackupWait`), and only in its own chats and tasks, not
+in channel tasks. The model keeps the normal spent-balance hold, so other agents still get the error, and
+the agent saves no return to the empty model. When the usage reading also shows a full window, the plan
+limit hold applies until the reset instead, as when a ready backup takes over: it holds each agent on that
+account and model, and the agent goes back after the reset. The chat shows
+`error.agent.creditsWaitForBackup` once for the wait, and again when a new user message must also wait. The
+queue is read again when a hold ends and when the backup list or an account changes. A held backup gets no
+try during the wait: a failed try would leave the agent on the limited backup, and a message after the user
+adds credits would not reach ChatGPT. A new message from the user, or a model that the user selects, tries
+ChatGPT at once. A routine that skips its run at a limit skips it here too, and the agent can
+move to another provider or be deleted, as at a plan limit. The wait does not stop a restart; it stays in memory, so after a restart the request runs
+again.
+
 A turn that wrote text or ran a tool fails with its error, as with no backup. Tasks, channel tasks,
 a refused `turn/start`, and a provider that fails to start do not fail over. A message runs again at
 most once for each model that failed it, so a move that cannot happen shows the error on the next

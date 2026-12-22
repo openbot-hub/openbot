@@ -148,6 +148,7 @@ export interface DrainHooks {
   reminderFailed(ref: ReminderReference): void;
   requeueChannelDelivery(deliveryId: string, continueWork?: boolean): Effect.Effect<boolean>;
   mayFailOver(agentId: string): boolean;
+  waitsForBackup(agentId: string): boolean;
   followUsageLimit(agentId: string, returnOnly?: boolean): boolean;
   pendingRuntimeWaits(agentId: string): boolean;
   settleStaleTaskTurns(agentId: string): void;
@@ -509,6 +510,7 @@ export class DrainScheduler {
     if (!this.#usageLimits.mayDrain(agentId) && !this.#usageLimits.mayTry(agentId)) return "usage-limit";
     if (this.#usageLimits.passesOver(agentId) && this.#hooks.mayFailOver(agentId))
       return this.#usageLimits.failedWithoutLimit(agentId) ? "provider-failover" : "usage-limit";
+    if (channelId === null && this.#hooks.waitsForBackup(agentId)) return "usage-limit";
     if (this.#hooks.pendingRuntimeWaits(agentId)) return "pending-runtime";
     if (taskId === null && this.#nextRunsOnMainThread(agentId) && this.#hooks.waitsForStoppedTurn(agentId))
       return "stopped-turn";
@@ -761,6 +763,7 @@ export class DrainScheduler {
     for (const key of [...this.#reportedHolds.keys()]) if (ofAgent(key)) this.#reportedHolds.delete(key);
     for (const key of [...this.#turnModels.keys()]) if (ofAgent(key)) this.#turnModels.delete(key);
     this.#requeuedAtLimit.delete(agentId);
+    this.#usageLimits.endBackupWait(agentId);
     this.#drainCalls.delete(agentId);
     this.#startRetry.forgetAgent(agentId);
     this.#busyRetries.delete(agentId);

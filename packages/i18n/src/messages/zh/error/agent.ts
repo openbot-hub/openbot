@@ -162,6 +162,8 @@ export const messages = {
     "现在没有备用模型可以接手：每个备用模型都已达到使用上限，或刚刚失败。同一账号的模型可能共用一个上限。要现在继续，请添加来自其他服务商或其他账号的备用模型，或等待上限重置。",
   "error.agent.backupModelsWorkspaceOnly":
     "现在没有备用模型可以接手：在 Windows 和 Linux 上，此智能体的备用模型不支持“仅工作区”。要现在继续，请在智能体设置中将权限改为“完全访问”，添加来自 Claude 或 ChatGPT 的备用模型，或等待上限重置。",
+  "error.agent.creditsWaitForBackup":
+    "你的 ChatGPT 工作区额度已用完。此请求会等待，并在备用模型可用时继续。要更早继续，请添加额度或联系工作区所有者，然后发送一条消息。",
   "error.agent.taskLimitLocalOnly": "任务上限只能在运行该助手的电脑上设置。",
   "error.agent.localScriptsOff": "该助手不允许本地脚本。",
   "error.agent.localScriptsRateLimited":

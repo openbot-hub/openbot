@@ -39,6 +39,7 @@ const usageReadLog = join(root, "usage-reads.jsonl");
 const usageReadModeFile = join(root, "usage-read-mode");
 const clockOffsetFile = join(root, "clock-offset");
 const heldTurnFile = join(root, "held-turn-release");
+const creditsAddedFile = join(root, "credits-added");
 const claudeExecutable = join(root, "claude");
 const codexExecutable = join(root, "codex");
 const codexLog = join(root, "codex-turns.jsonl");
@@ -51,6 +52,7 @@ const BACKUP: AgentModelId = PRIMARY === "claude-sonnet-5-5" ? "claude-opus-5-5"
 const PROVIDER_ERROR =
   'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"},"request_id":"req_e2e"}';
 const CONNECTION_ERROR = "API Error: Connection error.";
+const NO_CREDITS_ERROR = "Your workspace is out of credits. Add credits to continue.";
 const REFUSED_MODEL_SWITCH =
   "API error: 429 This request would exceed your account's rate limit. Please try again later \u00b7 model not changed";
 const REFUSED_REQUEST =
@@ -362,8 +364,9 @@ function execute(thread, params, reply) {
   const start = input.lastIndexOf(separator);
   const current = start < 0 ? input : input.slice(start + separator.length);
   const titleRequest = input.includes(${JSON.stringify(THREAD_TITLE_MARKER)});
-  const limited = !titleRequest && !reset && current.includes("usage-");
-  if (limited) balanceOnly = current.includes("usage-spent");
+  const noCredits = current.includes("usage-credits");
+  const limited = !titleRequest && !reset && current.includes("usage-") && !(noCredits && fs.existsSync(${JSON.stringify(creditsAddedFile)}));
+  if (limited) balanceOnly = noCredits || current.includes("usage-spent");
   const caseId = current.match(/case:([a-z-]+)/)?.at(1) || "no-case";
   const threadId = thread.id;
   const turnId = randomUUID();
@@ -391,7 +394,7 @@ function execute(thread, params, reply) {
       item({ type: "agentMessage", id: randomUUID(), phase: "final_answer", text: '{"title":"Finish the task"}' });
       return finish("completed");
     }
-    if (limited && !current.includes("usage-empty")) {
+    if (limited && !current.includes("usage-empty") && !input.includes("Continue the unfinished task")) {
       log(${JSON.stringify(workLog)}, { step: "checkpoint", caseId });
       item({
         command: "save-checkpoint " + caseId, exitCode: 0, cwd: params.cwd,
@@ -418,7 +421,9 @@ function execute(thread, params, reply) {
       if (current.includes("capacity-wait")) return;
     }
     if (limited) {
-      const error = current.includes("usage-spent")
+      const error = noCredits
+        ? { message: ${JSON.stringify(NO_CREDITS_ERROR)}, codexErrorInfo: "usageLimitExceeded" }
+        : current.includes("usage-spent")
         ? { message: "Your credit balance is too low to continue.", codexErrorInfo: "usageLimitExceeded" }
         : current.includes("usage-window-balance")
           ? { message: "API error (status 402 Payment Required): Grok Build usage balance exhausted" }
@@ -1873,6 +1878,351 @@ try {
     const shown = errorsFor(agent.id, since).map((event) => (event.type === "error" ? event.message : ""));
     assert.deepEqual(shown, ["Your credit balance is too low to continue."], "The chat shows the reason once.");
     return { shown };
+  });
+
+  const heldClaudeModel: AgentBackupModels = { automatic: true, order: [{ provider: "claude", model: PRIMARY }] };
+  const waitText = sourceText("error.agent.creditsWaitForBackup");
+  const shownErrors = (agentId: string, since: number) =>
+    errorsFor(agentId, since).map((event) => (event.type === "error" ? event.message : ""));
+  const holdClaudeModel = async (trigger: string, backupModels?: AgentBackupModels) => {
+    const holder = await create(`Holder-${randomUUID().slice(0, 8)}`);
+    await waitFor("the holder's first turn", () =>
+      service.listQueue(holder.id).deliveries.every((delivery) => delivery.status === "completed"),
+    );
+    if (backupModels) await runCauseEffect(service.updateAgent({ agentId: holder.id, backupModels }));
+    if (trigger === "provider-fails") failing([PRIMARY]);
+    await submit(holder.id, trigger);
+    await waitFor("the hold of the Claude model", () => {
+      const { usageLimitedModels = [], failedModels = [] } = service.getRuntimeSnapshot();
+      return [...usageLimitedModels, ...failedModels].some((held) => held.model === PRIMARY);
+    });
+    const open = () => service.listQueue(holder.id).deliveries.filter(({ status }) => status !== "completed");
+    await waitFor("the holder's request to stop", () => open().every(({ status }) => status === "queued"));
+    for (const { id } of open()) await runCauseEffect(service.cancelQueuedMessage(holder.id, id));
+    failing([]);
+  };
+  const waitsInQueue = (deliveryId: string) =>
+    waitFor("the request to wait in the queue", () => mailbox.getDelivery(deliveryId)?.delivery.status === "queued");
+
+  for (const [mode, hold] of [
+    ["partial", "limit"],
+    ["empty", "limit"],
+    ["partial", "failure"],
+  ]) {
+    await check(`with no credits, ${mode} work waits for a backup on a ${hold} hold and continues on it`, async () => {
+      await restart();
+      const alone = await createCodex("No credits alone");
+      const agent = await createCodex("No credits held", heldClaudeModel);
+      startClockControl();
+      try {
+        if (hold === "limit") await holdClaudeModel("usage-exhausted hold");
+        else
+          await holdClaudeModel("provider-fails", { automatic: true, order: [{ provider: "claude", model: BACKUP }] });
+        const trace = observeAttempts();
+        const deliveryId = await submit(agent.id, `usage-${mode} usage-credits case:credits-${mode}`);
+        await waitFor("the text about the wait", () => shownErrors(agent.id, trace.since).length > 0);
+        await waitsInQueue(deliveryId);
+        await settle();
+        assert.deepEqual(
+          shownErrors(agent.id, trace.since),
+          [waitText],
+          "The chat names the credits and the wait once.",
+        );
+        assert.equal(trace.codex().length, 1, "ChatGPT does not get the request again during the wait.");
+        assert.deepEqual(service.workBeforeRestart(), [], "The wait does not stop a restart or an update.");
+        const refused = await send(alone.id, "usage-empty usage-credits case:credits-alone");
+        assert.equal(refused.status, "failed", "An agent with no backup fails at once, as before.");
+        assert.deepEqual(shownErrors(alone.id, trace.since), [NO_CREDITS_ERROR]);
+        await advanceClockUntil(
+          "the backup to finish the request",
+          () => mailbox.getDelivery(deliveryId)?.delivery.status === "completed",
+          30 * 60_000,
+        );
+        assert.deepEqual(trace.models(), [PRIMARY], "The backup runs the request once.");
+        if (mode === "partial") trace.expectFinished("credits-partial");
+        assert.deepEqual(shownErrors(agent.id, trace.since), [waitText], "No other error shows.");
+        const moved = agentOf(agent.id);
+        assert.equal(moved.provider, "claude");
+        assert.equal(moved.usageLimitReturn ?? null, null, "The agent does not go back to a model with no credits.");
+        return { attempts: trace.models(), codexTurns: trace.codex().length };
+      } finally {
+        stopClockControl();
+      }
+    });
+  }
+
+  await check("with no credits and a full usage window, a request still moves to the held backup", async () => {
+    await restart();
+    const agent = await createCodex("No credits full window", heldClaudeModel);
+    startClockControl();
+    try {
+      await holdClaudeModel("usage-exhausted hold");
+      writeFileSync(usageWindowFile, String(Math.floor(Date.now() / 1000) + 24 * 3_600));
+      const trace = observeAttempts();
+      const deliveryId = await submit(agent.id, "usage-partial usage-credits case:credits-window");
+      await waitFor("the text about the wait", () => shownErrors(agent.id, trace.since).length > 0);
+      await waitsInQueue(deliveryId);
+      await advanceClockUntil(
+        "the backup to finish the request",
+        () => mailbox.getDelivery(deliveryId)?.delivery.status === "completed",
+        30 * 60_000,
+      );
+      assert.deepEqual(shownErrors(agent.id, trace.since), [waitText], "The chat shows the wait once.");
+      assert.equal(trace.codex().length, 1, "ChatGPT does not get the request again before the reset.");
+      trace.expectFinished("credits-window");
+      const { model, provider, usageLimitReturn } = agentOf(agent.id);
+      assert.deepEqual([provider, model], ["claude", PRIMARY]);
+      assert.equal(usageLimitReturn?.model, CODEX_MODEL, "The agent goes back after the reset of the window.");
+      return { attempts: trace.models(), usageLimitReturn };
+    } finally {
+      stopClockControl();
+      writeFileSync(usageWindowFile, "");
+    }
+  });
+
+  await check("with no credits, a routine that skips its run at a limit does not wait", async () => {
+    await restart();
+    const agent = await createCodex("Credits routine", heldClaudeModel);
+    await holdClaudeModel("usage-exhausted hold");
+    const runEnds = async (limitPolicy: "skip" | "wait") => {
+      const since = events.length;
+      const { id: routineId } = service.createRoutine({
+        agentId: agent.id,
+        name: `Credits ${limitPolicy}`,
+        instruction: `usage-tool-only usage-credits case:credits-${limitPolicy}`,
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+        runIn: "thread",
+        limitPolicy,
+      });
+      const before = readLog<CodexTurn>(codexLog).length;
+      await runCauseEffect(service.testRoutine({ agentId: agent.id, routineId }));
+      await waitFor("the run to reach ChatGPT", () => readLog<CodexTurn>(codexLog).length > before);
+      const status = await waitFor("the run to stop", () => {
+        const run = service.listRoutineRuns({ agentId: agent.id, routineId })[0]?.status;
+        return run && run !== "running" && (limitPolicy === "wait" || run !== "queued") ? run : null;
+      });
+      return { status, shown: shownErrors(agent.id, since), codexTurns: readLog<CodexTurn>(codexLog).length - before };
+    };
+    const skipped = await runEnds("skip");
+    assert.deepEqual(
+      skipped,
+      { status: "cancelled", shown: [], codexTurns: 1 },
+      "The run is skipped, and no text says that it waits.",
+    );
+    await runCauseEffect(service.updateAgent({ agentId: agent.id, model: CODEX_MODEL, provider: "codex" }));
+    const waiting = await runEnds("wait");
+    assert.deepEqual(
+      waiting,
+      { status: "queued", shown: [waitText], codexTurns: 1 },
+      "A run that waits at a limit stays queued.",
+    );
+    return { skipped, waiting };
+  });
+
+  await check("with no credits, a queued message says that it waits after a skipped routine run", async () => {
+    await restart();
+    await rm(heldTurnFile, { force: true });
+    const agent = await createCodex("Credits behind", heldClaudeModel);
+    await runCauseEffect(service.updateAgent({ agentId: agent.id, busyMessageMode: "queue" }));
+    await holdClaudeModel("usage-exhausted hold");
+    const since = events.length;
+    const first = await submit(agent.id, "held-turn case:credits-first");
+    await waitFor("the first turn to run", () => mailbox.getDelivery(first)?.delivery.status === "running");
+    const next = await submit(agent.id, "Next step case:credits-next");
+    const { id: routineId } = service.createRoutine({
+      agentId: agent.id,
+      name: "Credits beside",
+      instruction: "usage-tool-only usage-credits case:credits-beside",
+      active: false,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "09:00" },
+      runIn: "thread",
+      limitPolicy: "skip",
+    });
+    await runCauseEffect(service.testRoutine({ agentId: agent.id, routineId }));
+    await waitFor(
+      "the run to be skipped",
+      () => service.listRoutineRuns({ agentId: agent.id, routineId })[0]?.status === "cancelled",
+    );
+    writeFileSync(heldTurnFile, "");
+    try {
+      await waitFor("the first turn to end", () => mailbox.getDelivery(first)?.delivery.status === "completed");
+      await settle();
+      assert.equal(mailbox.getDelivery(next)?.delivery.status, "queued", "The message waits for a backup.");
+      assert.deepEqual(shownErrors(agent.id, since), [waitText], "The chat says that the message waits.");
+      return { shown: shownErrors(agent.id, since) };
+    } finally {
+      await rm(heldTurnFile, { force: true });
+    }
+  });
+
+  await check("with no credits, the user can change the provider or delete the agent during the wait", async () => {
+    await restart();
+    const mover = await createCodex("Credits mover", heldClaudeModel);
+    const removed = await createCodex("Credits removed", heldClaudeModel);
+    await holdClaudeModel("usage-exhausted hold");
+    const trace = observeAttempts();
+    const deliveryId = await submit(mover.id, "usage-partial usage-credits case:credits-mover");
+    await submit(removed.id, "usage-partial usage-credits case:credits-removed");
+    for (const { id } of [mover, removed])
+      await waitFor("the text about the wait", () => shownErrors(id, trace.since).includes(waitText));
+    await waitsInQueue(deliveryId);
+    await waitFor("the other request to wait", () =>
+      service.listQueue(removed.id).deliveries.every(({ status }) => status === "queued" || status === "completed"),
+    );
+    await runCauseEffect(service.deleteAgent(removed.id));
+    assert.ok(!store.list().some(({ id }) => id === removed.id), "The waiting agent is deleted.");
+    await runCauseEffect(service.updateAgent({ agentId: mover.id, provider: "claude", model: BACKUP }));
+    await waitFor(
+      "the chosen provider to finish the request",
+      () => mailbox.getDelivery(deliveryId)?.delivery.status === "completed",
+    );
+    assert.deepEqual([agentOf(mover.id).provider, agentOf(mover.id).model], ["claude", BACKUP]);
+    return { attempts: trace.models() };
+  });
+
+  await check("with no credits, a new message during the wait tries ChatGPT at once", async () => {
+    await restart();
+    const agent = await createCodex("Credits added", heldClaudeModel);
+    await holdClaudeModel("usage-exhausted hold");
+    const trace = observeAttempts();
+    const deliveryId = await submit(agent.id, "usage-partial usage-credits case:credits-added");
+    await waitFor("the text about the wait", () => shownErrors(agent.id, trace.since).length > 0);
+    await waitsInQueue(deliveryId);
+    writeFileSync(creditsAddedFile, "");
+    try {
+      const next = await send(agent.id, "I added credits.");
+      assert.equal(next.status, "completed", `The new message completes: ${next.error}`);
+      assert.equal(mailbox.getDelivery(deliveryId)?.delivery.status, "completed", "The waiting request completes.");
+      trace.expectFinished("credits-added");
+      assert.equal(agentOf(agent.id).provider, "codex", "The agent stays on ChatGPT.");
+      assert.deepEqual(trace.models(), [], "No backup runs.");
+      return { codexTurns: trace.codex().length };
+    } finally {
+      await rm(creditsAddedFile, { force: true });
+    }
+  });
+
+  await check("with no credits, a second message without new credits says again that it waits", async () => {
+    await restart();
+    const agent = await createCodex("Credits second", heldClaudeModel);
+    await holdClaudeModel("usage-exhausted hold");
+    const trace = observeAttempts();
+    const first = await submit(agent.id, "usage-partial usage-credits case:credits-second");
+    await waitFor("the text about the wait", () => shownErrors(agent.id, trace.since).length > 0);
+    await waitsInQueue(first);
+    const second = await submit(agent.id, "Did it work?");
+    await waitFor("ChatGPT to refuse the request again", () => trace.codex().length === 2);
+    await waitFor("the text to show again", () => shownErrors(agent.id, trace.since).length > 1);
+    assert.deepEqual(shownErrors(agent.id, trace.since), [waitText, waitText]);
+    for (const id of [first, second]) await waitsInQueue(id);
+    return { codexTurns: trace.codex().length };
+  });
+
+  await check("with no credits, credits that the user adds later still continue on ChatGPT", async () => {
+    await restart();
+    const agent = await createCodex("Credits later", heldClaudeModel);
+    startClockControl();
+    try {
+      await holdClaudeModel("usage-exhausted hold");
+      const trace = observeAttempts();
+      const deliveryId = await submit(agent.id, "usage-exhausted usage-credits case:credits-later");
+      await waitFor("the text about the wait", () => shownErrors(agent.id, trace.since).length > 0);
+      await waitsInQueue(deliveryId);
+      const waitedUntil = Date.now() + 8 * 60_000;
+      await advanceClockUntil("8 minutes of the wait", () => Date.now() >= waitedUntil, 10 * 60_000);
+      assert.deepEqual(trace.models(), [], "The agent does not try a backup that is still on hold.");
+      assert.equal(agentOf(agent.id).provider, "codex", "The agent stays on ChatGPT during the wait.");
+      writeFileSync(creditsAddedFile, "");
+      const next = await send(agent.id, "I added credits.");
+      assert.equal(next.status, "completed", `The new message completes: ${next.error}`);
+      assert.equal(mailbox.getDelivery(deliveryId)?.delivery.status, "completed", "The waiting request completes.");
+      assert.deepEqual(trace.models(), [], "No backup runs.");
+      return { codexTurns: trace.codex().length };
+    } finally {
+      stopClockControl();
+      await rm(creditsAddedFile, { force: true });
+    }
+  });
+
+  await check("after a cancelled wait, a plan limit gives the held backup its try", async () => {
+    await restart();
+    const agent = await createCodex("Credits cancelled", heldClaudeModel);
+    startClockControl();
+    try {
+      await holdClaudeModel("usage-exhausted hold");
+      const trace = observeAttempts();
+      const deliveryId = await submit(agent.id, "usage-partial usage-credits case:credits-cancelled");
+      await waitFor("the text about the wait", () => shownErrors(agent.id, trace.since).length > 0);
+      await waitsInQueue(deliveryId);
+      await runCauseEffect(service.cancelQueuedMessage(agent.id, deliveryId));
+      const waitedUntil = Date.now() + 6 * 60_000;
+      await advanceClockUntil("6 minutes", () => Date.now() >= waitedUntil, 10 * 60_000);
+      const next = await send(agent.id, "usage-empty case:credits-plan-limit");
+      assert.equal(next.status, "completed", `The backup answers: ${next.error}`);
+      assert.deepEqual(trace.models(), [PRIMARY], "The held backup gets its try.");
+      return { attempts: trace.models() };
+    } finally {
+      stopClockControl();
+    }
+  });
+
+  await check("with no credits, a waiting task continues after a restart", async () => {
+    await restart();
+    const agent = await createCodex("Credits task", heldClaudeModel);
+    await holdClaudeModel("usage-exhausted hold");
+    const trace = observeAttempts();
+    const task = await runCauseEffect(
+      service.startTask({ agentId: agent.id, text: "usage-tool-only usage-credits case:credits-task" }),
+    );
+    await waitFor("the text about the wait", () => shownErrors(agent.id, trace.since).includes(waitText));
+    await waitFor("the task to wait", () =>
+      service.listTasks(agent.id).tasks.find(({ id, state }) => id === task.id && state === "queued"),
+    );
+    await restart();
+    await waitFor("the task's final reply", () =>
+      service.readTask(agent.id, task.id).messages.find(({ text }) => text === "Done."),
+    );
+    const steps = trace.actions().map(({ step }) => step);
+    assert.equal(steps.at(-1), "final", "The backup finishes the task.");
+    assert.ok(!steps.includes("repeated-checkpoint"), "The backup does not repeat the finished work.");
+    return { attempts: trace.models(), steps };
+  });
+
+  await check("with no credits, a backup model that the user adds during the wait takes the request", async () => {
+    await restart();
+    const agent = await createCodex("Credits new backup", heldClaudeModel);
+    await holdClaudeModel("usage-exhausted hold");
+    const trace = observeAttempts();
+    const deliveryId = await submit(agent.id, "usage-partial usage-credits case:credits-new-backup");
+    await waitFor("the text about the wait", () => shownErrors(agent.id, trace.since).length > 0);
+    await waitsInQueue(deliveryId);
+    const order = [PRIMARY, BACKUP].map((model) => ({ provider: "claude" as const, model }));
+    await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels: { automatic: true, order } }));
+    await waitFor(
+      "the new backup to finish the request",
+      () => mailbox.getDelivery(deliveryId)?.delivery.status === "completed",
+    );
+    assert.deepEqual(trace.models(), [BACKUP]);
+    trace.expectFinished("credits-new-backup");
+    return { attempts: trace.models() };
+  });
+
+  await check("with no credits, a backup that cannot recover by itself causes no wait", async () => {
+    await restart();
+    const agent = await createCodex("No credits blocked", heldClaudeModel);
+    await holdClaudeModel("model-not-offered", {
+      automatic: true,
+      order: [{ provider: "claude", model: BACKUP }],
+    });
+    const trace = observeAttempts();
+    const outcome = await send(agent.id, "usage-partial usage-credits case:credits-blocked");
+    assert.equal(outcome.status, "failed", "The request fails at once.");
+    assert.deepEqual(shownErrors(agent.id, trace.since), [NO_CREDITS_ERROR], "The chat shows the provider's text.");
+    assert.equal(trace.codex().length, 1);
+    return outcome;
   });
 
   await check("without a backup, partial work waits and continues when the limit ends", async () => {

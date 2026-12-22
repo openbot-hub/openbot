@@ -336,6 +336,7 @@ interface HeldProviderError {
   quiet?: boolean;
   link?: string;
   movesToBackup?: true;
+  waitsForBackup?: true;
 }
 
 interface ImageLimitChat {
@@ -399,6 +400,9 @@ export interface TurnHooks {
   turnAccount(agentId: string, turnId: string): RunAccount | undefined;
   mayFailOver(agentId: string): boolean;
   backupReadyAt(agentId: string): number | null;
+  backupMayRecover(agentId: string): boolean;
+  startBackupWait(agentId: string, failedKey: string, deliveryIds: readonly string[]): boolean;
+  backupWaitStarted(agentId: string): void;
   blockedBackups(agentId: string): BlockedBackups | null;
   poolHasOtherAccount(agentId: string): boolean;
   poolMovesOffAccount(agentId: string): boolean;
@@ -2903,12 +2907,14 @@ export class TurnLifecycle {
             severity: notification.method === "warning" ? ("warning" as const) : ("error" as const),
           };
           yield* this.#providers.refreshUsageAfterLimit(source);
-          if (
+          const noWorkspaceCredits =
             notification.method === "error" &&
             source.provider === "codex" &&
             error?.codexErrorInfo === "usageLimitExceeded" &&
             !planLimit &&
-            isWorkspaceCreditsDiagnostic(message) &&
+            isWorkspaceCreditsDiagnostic(message);
+          if (
+            noWorkspaceCredits &&
             agentId &&
             errorTurnId !== null &&
             this.#runningTurns.has(errorTurnId) &&
@@ -2927,12 +2933,20 @@ export class TurnLifecycle {
             agentId &&
             errorTurnId !== null &&
             this.#runningTurns.has(errorTurnId) &&
-            !this.#limitedTurns.has(errorTurnId) &&
-            this.#mayHoldError(agentId, errorTurnId, causeCode)
+            !this.#limitedTurns.has(errorTurnId)
           ) {
-            const link = accountLink(params);
-            this.#failoverTurns.set(errorTurnId, { message, context, quiet: true, ...(link ? { link } : {}) });
-            return;
+            const movesNow = this.#mayHoldError(agentId, errorTurnId, causeCode);
+            if (movesNow || (noWorkspaceCredits && this.#hooks.backupMayRecover(agentId))) {
+              const link = accountLink(params);
+              this.#failoverTurns.set(errorTurnId, {
+                message,
+                context,
+                quiet: true,
+                ...(link ? { link } : {}),
+                ...(movesNow ? {} : { waitsForBackup: true }),
+              });
+              return;
+            }
           }
           const held = planLimit || (errorTurnId !== null && this.#limitedTurns.has(errorTurnId));
           const taskId =
@@ -3612,6 +3626,7 @@ export class TurnLifecycle {
       const limited = status === "failed" && this.#limitedTurns.has(turnId);
       const resetsAt = this.#limitedTurns.get(turnId) ?? null;
       this.#limitedTurns.delete(turnId);
+      if (limited) this.#usageLimits.endBackupWait(agentId);
       const failover = this.#failoverTurns.get(turnId);
       this.#failoverTurns.delete(turnId);
       const compactionFailure = this.#compactionFailures.get(turnId);
@@ -3761,13 +3776,16 @@ export class TurnLifecycle {
       const backupTakes = () =>
         ((mayRunAgain || failedAfterWork) && this.#hooks.mayFailOver(agentId)) ||
         (spentAfterWork && this.#hooks.mayContinueOnBackup(agentId));
+      const waitsForBackup =
+        failover?.waitsForBackup === true && !backupTakes() && this.#hooks.backupMayRecover(agentId);
       const movesToBackup =
         (mayRunAgain || mayContinue) &&
         failedKey !== null &&
         deliveries.length > 0 &&
         !channelTask &&
-        deliveries.every(({ delivery }) => !this.#failoverRetries.get(delivery.id)?.has(failedKey)) &&
-        backupTakes();
+        (waitsForBackup ||
+          (deliveries.every(({ delivery }) => !this.#failoverRetries.get(delivery.id)?.has(failedKey)) &&
+            backupTakes()));
       const answeredDeliveries = movesToBackup
         ? deliveries.filter(({ delivery }) => this.#answeredInTurn(agentId, turnId, delivery))
         : [];
@@ -3896,9 +3914,16 @@ export class TurnLifecycle {
           this.#hooks.emitError("agent_error", failover.message, agentId, failover.context, failover.link);
         else this.#hooks.emitFailure?.({ code: "agent_error", agentId, ...failover.context });
         const runAgain = failedOver ? openDeliveries : deliveries;
+        const tellsWait =
+          waitsForBackup &&
+          this.#hooks.startBackupWait(
+            agentId,
+            failedKey,
+            runAgain.map(({ delivery }) => delivery.id),
+          );
         for (const { delivery } of runAgain) {
           const failed = this.#failoverRetries.get(delivery.id) ?? new Set<string>();
-          this.#failoverRetries.set(delivery.id, failed.add(failedKey));
+          if (!waitsForBackup) this.#failoverRetries.set(delivery.id, failed.add(failedKey));
           if (failover.context.causeCode === "empty_answer" && !channelTask && teammateReply(delivery))
             this.#emptyAnswerRetries.add(delivery.id);
           else this.#emptyAnswerRetries.delete(delivery.id);
@@ -3918,6 +3943,12 @@ export class TurnLifecycle {
           running?.failureReports,
         );
         if (marksFailure) yield* this.#markFailed(agentId, model, run, failover, windowReset, running);
+        if (waitsForBackup) this.#hooks.backupWaitStarted(agentId);
+        if (tellsWait)
+          this.#hooks.emitError("agent_warning", sourceText("error.agent.creditsWaitForBackup"), agentId, {
+            ...failover.context,
+            severity: "warning",
+          });
         if (failingSession) yield* this.#dropFailingSession(agentId, threadId, running.client.provider);
         if (failingSession && freshAfterLoop) this.#markLoopRestart(agentId, publicThreadId);
         this.#hooks.scheduleDrain(agentId);

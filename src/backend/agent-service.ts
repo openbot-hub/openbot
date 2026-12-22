@@ -1327,7 +1327,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         listAgents: () => this.listAgents(),
         excludedAgents: () => new Set([...this.#duplication.pendingAgents(), ...this.#removal.deleting()]),
         isRunning: () => this.#initialized && !this.#stopping,
-        usageLimited: (agentId) => !this.#usageLimits.mayDrain(agentId) && this.#waitsForLimit(agentId),
+        usageLimited: (agentId) =>
+          (!this.#usageLimits.mayDrain(agentId) && this.#waitsForLimit(agentId)) || this.#waitsForBackup(agentId),
         awaitsRecovery: (deliveryId) => this.#boot.awaitsRecovery(deliveryId),
         routineThread: (agentId, routineId, routineName) => this.#tasks.routineThread(agentId, routineId, routineName),
         archiveFinishedRoutine: (agentId, taskId) => this.#tasks.archiveFinishedRoutine(agentId, taskId),
@@ -2445,6 +2446,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         servesModel: (model, provider, configRevision) => this.#endpoints.servesClient(model, provider, configRevision),
         requeueChannelDelivery: (deliveryId, continueWork) => this.channels.requeueForLimit(deliveryId, continueWork),
         mayFailOver: (agentId) => this.#mayFailOver(agentId),
+        waitsForBackup: (agentId) => this.#waitsForBackup(agentId),
         turnEndState: (turnId) =>
           this.#turn.isCompleting(turnId) ? "completing" : this.#turn.hasEnded(turnId) ? "ended" : null,
         turnRunning: (turnId) => this.#turn.turnStartedAt(turnId) !== null,
@@ -2644,6 +2646,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnAccount: (agentId, turnId) => this.#drain.accountForTurn(agentId, turnId),
         mayFailOver: (agentId) => this.#mayFailOver(agentId),
         backupReadyAt: (agentId) => this.#backupReadyAt(agentId),
+        backupMayRecover: (agentId) => this.#backupMayRecover(agentId),
+        startBackupWait: (agentId, failedKey, deliveryIds) => this.#startBackupWait(agentId, failedKey, deliveryIds),
+        backupWaitStarted: (agentId) => {
+          Effect.runFork(
+            this.#cancelSkippedRoutineRuns(agentId).pipe(
+              Effect.catch((failure) =>
+                Effect.sync(() => this.#emitError("usage_limit_hold_failed", failure.cause, agentId)),
+              ),
+              Effect.forkIn(this.#scope, { startImmediately: true }),
+            ),
+          );
+        },
         blockedBackups: (agentId) => this.#blockedBackups(agentId),
         poolHasOtherAccount: (agentId) => this.#poolHasOtherAccount(agentId),
         poolMovesOffAccount: (agentId) => this.#poolMovesOffAccount(agentId),
@@ -2762,7 +2776,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           }),
         folderHeld: (agentId) => this.#folderHeld(agentId),
         currentClient: (provider) => this.#providers.currentClient(provider),
-        usageLimitHolds: (agentId) => !this.#usageLimits.mayDrain(agentId),
+        usageLimitHolds: (agentId) => !this.#usageLimits.mayDrain(agentId) || this.#waitsForBackup(agentId),
         settleModelMoves: () => this.#endpoints.runExclusive(() => Effect.void),
       },
     });
@@ -3282,7 +3296,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #queueWaitsForLimitReset(agentId: string): boolean {
-    return !this.#usageLimits.mayDrain(agentId) && !this.#usageLimits.mayTry(agentId) && this.#waitsForLimit(agentId);
+    return (
+      (!this.#usageLimits.mayDrain(agentId) && !this.#usageLimits.mayTry(agentId) && this.#waitsForLimit(agentId)) ||
+      this.#waitsForBackup(agentId)
+    );
   }
 
   #queueWaitsForSignIn(agentId: string): boolean {
@@ -4916,7 +4933,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           queueWhileBusy,
           null,
           input.model !== undefined && !input.leaveUsageLimit,
-        ).pipe(Effect.tap((agent) => Effect.sync(() => this.#modelChosen(before, agent))));
+        ).pipe(
+          Effect.tap((agent) =>
+            Effect.sync(() => {
+              this.#modelChosen(before, agent);
+              if (!this.#usageLimits.isBackupWaiter(agent.id)) return;
+              if (input.model !== undefined) this.#usageLimits.retry(agent.id);
+              this.#drain.scheduleDrain(agent.id);
+            }),
+          ),
+        );
       })
       .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "updateAgent", cause: failure.cause })));
   }
@@ -5423,6 +5449,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     }
     if (previous?.pendingRuntime && !agent.pendingRuntime) this.#drain.scheduleDrain(agent.id);
+    if (moved && this.#usageLimits.endBackupWait(agent.id)) this.#drain.scheduleDrain(agent.id);
     if (profileChanged) this.#conversation.unloadAgentThreads(agent.id);
     if (previous && agentComputerUseEnabled(previous) && !agentComputerUseEnabled(agent))
       yield* this.#stopComputerUse(agent.id).pipe(Effect.forkIn(this.#scope));
@@ -5609,18 +5636,58 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #backupReadyAt(agentId: string): number | null {
     const agent = this.#store.get(agentId);
     if (!agent?.backupModels?.automatic || this.#mayFailOver(agentId)) return null;
+    return this.#usageLimits.backupWaitEnd(this.#usableBackups(agent).map(usageLimitOf));
+  }
+
+  #usableBackups(agent: AgentSummary): AgentModelChoice[] {
     const current = agentModelChoice(agent);
-    const returnTo = agent.usageLimitReturn;
-    return this.#usageLimits.backupWaitEnd(
-      (returnTo ? [...agent.backupModels.order, returnTo] : agent.backupModels.order)
-        .filter(
-          (choice) =>
-            !sameAgentModelChoice(choice, current) &&
-            this.#modelChoiceReady(choice) &&
-            !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
-        )
-        .map(usageLimitOf),
+    return [...(agent.backupModels?.order ?? []), ...(agent.usageLimitReturn ? [agent.usageLimitReturn] : [])].filter(
+      (choice) =>
+        !sameAgentModelChoice(choice, current) &&
+        this.#modelChoiceReady(choice) &&
+        !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
     );
+  }
+
+  #backupMayRecover(agentId: string): boolean {
+    const agent = this.#store.get(agentId);
+    if (!agent?.backupModels?.automatic || this.#mayFailOver(agentId)) return false;
+    if (agent.usageLimitReturn && this.#usageLimitReady(this.#returnTarget(agent.usageLimitReturn))) return true;
+    return this.#usableBackups(agent).some((choice) => this.#usageLimits.mayRecover(usageLimitOf(choice)));
+  }
+
+  #waitsForBackup(agentId: string): boolean {
+    return (
+      this.#usageLimits.inBackupWait(agentId) &&
+      this.#backupWaitOpen(agentId, this.#usageLimits.failureKey(agentId)) &&
+      this.#backupMayRecover(agentId)
+    );
+  }
+
+  #backupWaitOpen(agentId: string, failedKey: string | null): boolean {
+    return (
+      failedKey !== null &&
+      this.#usageLimits
+        .backupWaitDeliveries(agentId, failedKey)
+        .some((id) => ["queued", "starting", "running"].includes(this.#mailbox.getDelivery(id)?.delivery.status ?? ""))
+    );
+  }
+
+  #startBackupWait(agentId: string, failedKey: string, deliveryIds: readonly string[]): boolean {
+    const told = this.#usageLimits.backupWaitDeliveries(agentId, failedKey);
+    const alreadyTold = this.#backupWaitOpen(agentId, failedKey);
+    const skipped = this.#routinesSkippedAtLimit(agentId);
+    const waiting = [...new Set([...deliveryIds, ...this.#mailbox.queuedDeliveryIds(agentId)])].filter((id) => {
+      const sender = this.#mailbox.getDelivery(id)?.delivery.sender;
+      return (
+        !this.channels.store.assignmentForDelivery(id) && (sender?.kind !== "routine" || !skipped.has(sender.routineId))
+      );
+    });
+    const newMessage = waiting.some(
+      (id) => !told.includes(id) && this.#mailbox.getDelivery(id)?.delivery.sender.kind === "user",
+    );
+    this.#usageLimits.startBackupWait(agentId, failedKey, waiting);
+    return waiting.length > 0 && (!alreadyTold || newMessage);
   }
 
   #blockedBackups(agentId: string): BlockedBackups | null {
@@ -5787,7 +5854,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #usageLimitBackup(agentId: string, startedWork = false): AgentBackupModelChoice | undefined {
     const agent = this.#store.get(agentId);
     if (!agent?.backupModels || (!agent.backupModels.automatic && !startedWork)) return undefined;
-    return this.#readyBackup(agent, true);
+    return this.#readyBackup(agent, !this.#backupWaitOpen(agentId, this.#usageLimits.failureKey(agentId)));
   }
 
   #readyBackup(agent: AgentSummary, heldTrial = false): AgentBackupModelChoice | undefined {
@@ -5847,7 +5914,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #retryHeldMoves(): void {
     for (const agent of this.#store.list())
-      if (!this.#usageLimits.mayDrain(agent.id) && this.#hasWaitingWork(agent.id) && !this.#waitsAtLimit(agent.id))
+      if (
+        this.#hasWaitingWork(agent.id) &&
+        (this.#usageLimits.isBackupWaiter(agent.id) ||
+          (!this.#usageLimits.mayDrain(agent.id) && !this.#waitsAtLimit(agent.id)))
+      )
         this.#drain.scheduleDrain(agent.id);
     this.#refreshHeldAgents();
   }
@@ -7222,7 +7293,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #deliveryBlocksProviderChange(agentId: string, move: ModelMove | null): boolean {
-    if (move !== null || !this.#usageLimits.mayDrain(agentId)) return this.#mailbox.hasStartedDelivery(agentId);
+    if (move !== null || !this.#usageLimits.mayDrain(agentId) || this.#waitsForBackup(agentId))
+      return this.#mailbox.hasStartedDelivery(agentId);
     return this.#mailbox.hasUnfinishedDelivery(agentId);
   }
 
@@ -8906,18 +8978,35 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         yield* this.#mailbox.cancel(agentId, deliveryId).pipe(Effect.mapError(failed));
         this.#mailboxSync.emitQueue(agentId);
       }
-      const skipped = new Set(
-        this.#routines
-          .listRecordsFor(agentId)
-          .filter((routine) => routine.limitPolicy === "skip")
-          .map((routine) => routine.id),
-      );
-      if (skipped.size === 0) continue;
-      for (const delivery of [...this.listQueue(agentId).deliveries, ...this.#mailbox.taskRoutineDeliveries(agentId)]) {
-        if (delivery.status !== "queued" || delivery.sender.kind !== "routine") continue;
-        if (skipped.has(delivery.sender.routineId))
-          yield* this.#queue.cancel(agentId, delivery.id).pipe(Effect.mapError(failed));
-      }
+      yield* this.#cancelSkippedRoutineRuns(agentId);
+    }
+  });
+
+  #routinesSkippedAtLimit(agentId: string): Set<string> {
+    return new Set(
+      this.#routines
+        .listRecordsFor(agentId)
+        .filter((routine) => routine.limitPolicy === "skip")
+        .map((routine) => routine.id),
+    );
+  }
+
+  readonly #cancelSkippedRoutineRuns = Effect.fn("AgentService.cancelSkippedRoutineRuns")(function* (
+    this: AgentService,
+    agentId: string,
+  ) {
+    const skipped = this.#routinesSkippedAtLimit(agentId);
+    if (skipped.size === 0) return;
+    for (const delivery of [...this.listQueue(agentId).deliveries, ...this.#mailbox.taskRoutineDeliveries(agentId)]) {
+      if (delivery.status !== "queued" || delivery.sender.kind !== "routine") continue;
+      if (skipped.has(delivery.sender.routineId))
+        yield* this.#queue
+          .cancel(agentId, delivery.id)
+          .pipe(
+            Effect.mapError(
+              (failure) => new AgentLifecycleFailed({ operation: "settleHeldQueues", cause: failure.cause }),
+            ),
+          );
     }
   });
 
