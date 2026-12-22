@@ -354,6 +354,7 @@ interface AcpTurn {
   showedPlanOrCompaction: boolean;
   compactionRequested?: true;
   contextCompacted?: true;
+  compactionTokens?: number;
   interruptedAnswer: string | null;
   providerError: string | null;
   signInLost: boolean;
@@ -3346,8 +3347,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         yield* Deferred.await(answered);
         if (thread.activeTurn !== turn || turn.completing) return;
       }
-      if (turn.compactionRequested && !turn.contextCompacted && !turn.stopped) {
-        yield* this.#completeTurn(thread, turn, "failed", null);
+      if (awaitsCompaction(turn) && !turn.stopped) {
+        const compacted = compactedWithoutMarker(turn, response, thread.contextUsed);
+        if (compacted) {
+          thread.contextUsed = null;
+          this.#compacted(thread);
+        }
+        yield* this.#completeTurn(thread, turn, compacted ? "completed" : "failed", null);
         return;
       }
       const emptyAnswerFailure =
@@ -4094,14 +4100,18 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         active.commandReplyPending = false;
         this.#completeMessage(thread, active, "final_answer");
       }
-      if (thread.contextUsed !== null && update.used < thread.contextUsed * ACP_COMPACTION_CONTEXT_RATIO)
-        this.#compacted(thread);
+      const cost = update.cost;
+      if (active && cost?.currency === "USD" && Number.isFinite(cost.amount) && cost.amount >= 0)
+        active.reportedCost = cost.amount;
+      const dropped = thread.contextUsed !== null && update.used < thread.contextUsed * ACP_COMPACTION_CONTEXT_RATIO;
+      if (active && awaitsCompaction(active) && (!dropped || update.used === 0)) {
+        active.compactionTokens = update.used;
+        return;
+      }
+      if (dropped) this.#compacted(thread);
       thread.contextUsed = update.used;
       if (Number.isFinite(update.size) && update.size > 0)
         thread.reportedWindow = { model: thread.currentModelId, size: update.size };
-      const cost = update.cost;
-      if (thread.activeTurn && cost?.currency === "USD" && Number.isFinite(cost.amount) && cost.amount >= 0)
-        thread.activeTurn.reportedCost = cost.amount;
       if (Number.isFinite(update.used) && update.used >= 0 && Number.isFinite(update.size) && update.size > 0)
         this.emit("notification", {
           method: "thread/tokenUsage/updated",
@@ -6585,6 +6595,15 @@ function thoughtPartText(before: string, opensPart: boolean, text: string): stri
   if (!opensPart || !text || !before.trim()) return text;
   const lineBreaks = (/\n*$/u.exec(before)?.[0].length ?? 0) + (/^\n*/u.exec(text)?.[0].length ?? 0);
   return `${"\n".repeat(Math.max(0, 2 - lineBreaks))}${text}`;
+}
+
+function awaitsCompaction(turn: AcpTurn): boolean {
+  return turn.compactionRequested === true && !turn.contextCompacted;
+}
+
+function compactedWithoutMarker(turn: AcpTurn, response: PromptResponse, tokensBefore: number | null): boolean {
+  const summaryFailed = turn.compactionTokens === 0 && tokensBefore !== null && tokensBefore > 0;
+  return response.stopReason === "end_turn" && turn.text.trim() !== "" && !summaryFailed;
 }
 
 function compactText(text: string): string {

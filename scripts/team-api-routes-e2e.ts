@@ -26066,6 +26066,45 @@ try {
       [scriptResult, scriptCommands],
     );
 
+    const chromeRef = { kind: "ref", ref: "e2", revision: 1 };
+    const refFrom = bobSocket.events.length;
+    const answersRef = async (index: number, running: ReturnType<typeof runTool>) => {
+      const refused = running.then((result) => (result.success ? null : result));
+      const early = await Promise.race([bobSocket.until(() => bobSocket.events.length > index), refused]);
+      return early === true ? { command: await answerCommand(index, page("Done.")), result: await running } : null;
+    };
+    const refClick = await answersRef(refFrom, runTool([bobId], "click", { tabId: chromeTabId, target: chromeRef }));
+    const refType = await answersRef(
+      refFrom + 1,
+      runTool([bobId], "type", { tabId: chromeTabId, target: chromeRef, text: "eggs" }),
+    );
+    const refScript = await answersRef(
+      refFrom + 2,
+      runTool([bobId], "run_script", {
+        tabId: chromeTabId,
+        script: `await click(${JSON.stringify(chromeRef)});`,
+        finalSnapshot: false,
+      }),
+    );
+    const partialRef = await runTool([bobId], "click", { tabId: chromeTabId, target: { ...chromeRef, ref: "2" } });
+    check(
+      "click, type and run_script send a ref of the Chrome snapshot to Chrome, and a partial ref sends nothing",
+      [refClick, refType, refScript].every((sent) => sent?.result.success === true) &&
+        isDeepStrictEqual(refClick?.command, { kind: "click", tabId: "41", target: { ref: "e2" } }) &&
+        isDeepStrictEqual(refType?.command, {
+          kind: "type",
+          tabId: "41",
+          target: { ref: "e2" },
+          text: "eggs",
+          submit: false,
+        }) &&
+        isDeepStrictEqual(refScript?.command, { kind: "click", tabId: "41", target: { ref: "e2" } }) &&
+        !partialRef.success &&
+        text(partialRef).includes("full ref") &&
+        bobSocket.events.length === refFrom + 3,
+      [refClick, refType, refScript, partialRef],
+    );
+
     const sleepFrom = bobSocket.events.length;
     const sleptScript = runTool([bobId], "run_script", {
       tabId: chromeTabId,
