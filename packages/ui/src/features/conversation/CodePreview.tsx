@@ -409,9 +409,9 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
     if (!root || !view) return;
     const scrollbar = Math.max(0, view.innerHeight - root.clientHeight);
     const page = Math.ceil(root.getBoundingClientRect().height + scrollbar);
-    if (pageBeforeFrameGrew !== undefined && page > pageBeforeFrameGrew + 1) setViewportSized(true);
+    if (pageBeforeFrameGrew !== undefined && page > pageBeforeFrameGrew) setViewportSized(true);
     const next = Math.min(page, CHAT_VISUAL_MAX_HEIGHT);
-    pageBeforeFrameGrew = next > view.innerHeight + 1 ? page : undefined;
+    pageBeforeFrameGrew = next > view.innerHeight ? page : undefined;
     setHeight(next);
   };
   const applyChatText = () => {
