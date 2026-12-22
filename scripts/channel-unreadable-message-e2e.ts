@@ -16,7 +16,9 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-unreadable-m
 const PERSON = { id: "member-e2e", name: "Owner" };
 const MESSAGE_COUNT = 12;
 const UNREADABLE = new Set([4, 9, MESSAGE_COUNT]);
+const LONG_ID = 9;
 const REPAIRABLE = 6;
+const TURN_ID = "turn-e2e";
 
 interface Checks {
   allMessages?: number[];
@@ -27,8 +29,10 @@ interface Checks {
   messagesById?: number[];
   unreadableMessage?: ChannelMessage | null;
   messagesAfter?: number[];
+  messagesOfTurns?: number[];
   rewrittenSequence?: number | null;
   listedLastMessage?: string | null;
+  shownAfterHistoryDelete?: number[];
 }
 
 interface Report {
@@ -56,14 +60,18 @@ const lead: AgentSummary = {
   avatarUrl: null,
 };
 
-const messageId = (sequence: number) => `message-${sequence}`;
+const messageId = (sequence: number) => `message-${sequence}`.padEnd(sequence === LONG_ID ? 420 : 0, "A");
 
 function storedMessageJson(channelId: string, sequence: number): string {
   return JSON.stringify({
     id: messageId(sequence),
     channelId,
     sequence,
-    author: { kind: UNREADABLE.has(sequence) ? "robot" : "agent", id: lead.id, name: lead.name },
+    author: {
+      kind: UNREADABLE.has(sequence) && sequence !== LONG_ID ? "robot" : "agent",
+      id: lead.id,
+      name: lead.name,
+    },
     taskId: null,
     superseded: false,
     message: {
@@ -71,6 +79,7 @@ function storedMessageJson(channelId: string, sequence: number): string {
       author: "assistant",
       text: `Message ${sequence}`,
       status: "completed",
+      turnId: TURN_ID,
       createdAt: `2026-12-09T00:00:${String(sequence).padStart(2, "0")}.000Z`,
       ...(sequence === REPAIRABLE ? { trace: { startedAt: 7, steps: "not a list" } } : {}),
     },
@@ -141,13 +150,13 @@ try {
     olderCursor: page.olderCursor,
     throughSequence: page.throughSequence,
   };
-  assert.deepEqual(sequences(page.messages), [10, 11], "The first page has the wrong messages.");
-  assert.equal(page.olderCursor, 9, "An unreadable row at the page edge hid older history.");
+  assert.deepEqual(sequences(page.messages), [7, 8, 10, 11], "The first page did not fill past unreadable rows.");
+  assert.equal(page.olderCursor, 7, "The first page lost its cursor.");
   assert.equal(page.throughSequence, MESSAGE_COUNT, "The newest unreadable row changed the latest sequence.");
   const older = store.page(channelId, page.olderCursor ?? 0, 4);
   report.checks.olderPage = { messages: sequences(older.messages), olderCursor: older.olderCursor };
-  assert.deepEqual(sequences(older.messages), [5, 6, 7, 8], "The older page has the wrong messages.");
-  assert.equal(older.olderCursor, 5, "The older page lost its cursor.");
+  assert.deepEqual(sequences(older.messages), [2, 3, 5, 6], "An unreadable row at the page edge hid older history.");
+  assert.equal(older.olderCursor, 2, "The older page lost its cursor.");
 
   const byId = store.messagesById(channelId, [messageId(3), messageId(4), messageId(5)]);
   const byIdSequences = sequences(byId).sort((left, right) => left - right);
@@ -159,6 +168,10 @@ try {
   const after = sequences(store.messagesAfter(channelId, 7));
   report.checks.messagesAfter = after;
   assert.deepEqual(after, [8, 10, 11], "Reading newer messages failed on an unreadable row.");
+
+  const ofTurns = sequences(store.messagesOfTurns(channelId, 7, [TURN_ID]));
+  report.checks.messagesOfTurns = ofTurns;
+  assert.deepEqual(ofTurns, [8, 10, 11], "Reading the messages of a turn failed on an unreadable row.");
 
   const healed: ChannelMessage = {
     id: messageId(4),
@@ -183,6 +196,11 @@ try {
   const summary = store.list(PERSON.id).find((item) => item.id === channelId);
   report.checks.listedLastMessage = summary?.lastMessage?.text ?? null;
   assert.ok(summary, "The channel is missing from the list.");
+
+  store.deleteHistory(store.get(channelId));
+  const remaining = sequences(store.messages(channelId));
+  report.checks.shownAfterHistoryDelete = remaining;
+  assert.deepEqual(remaining, [], "A repaired message still shows after the history was deleted.");
   report.passed = true;
 } catch (error) {
   report.failure = error instanceof Error ? error.message : String(error);
