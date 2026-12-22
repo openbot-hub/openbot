@@ -98,7 +98,7 @@ export function AlertHours({ state }: { state: PersonalFollowUps }) {
   );
 }
 
-export function primaryAgentName({ assistance, snapshot }: FollowUpGroup) {
+function primaryAgentName({ assistance, snapshot }: FollowUpGroup) {
   const agentId = assistance?.settings.agentId;
   if (!agentId) return null;
   const agent = snapshot?.agents.find((entry) => entry.id === agentId);
