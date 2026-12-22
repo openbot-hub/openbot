@@ -11229,6 +11229,47 @@ const ZOOMINFO: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/zoominfo",
 };
 
+const STALKCHAIN: MarketplacePluginDetail = {
+  id: "plugin-stalkchain",
+  slug: "stalkchain",
+  name: "StalkChain",
+  tagline: "Crypto wallet and smart-money research",
+  description:
+    "StalkChain lets agents research Solana and EVM wallets, tokens and smart-money traders: wallet PnL, holdings and trades, token holders and early buyers, who is accumulating or selling a token, and leaderboards of tracked traders. The server never trades, moves funds or signs transactions; the only thing it can change is the user's own StalkChain price alerts. Each user signs in to their own StalkChain account through the browser, and lookups use the credits of that account.",
+  category: "data-analytics",
+  creatorName: "StalkChain",
+  iconUrl: "https://stalkchain.com/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-wallet-pnl", text: "What did this Solana wallet make or lose in the last 30 days?" },
+    { id: "prompt-token-holders", text: "Which smart-money traders hold this token, and how many sold today?" },
+    { id: "prompt-accumulators", text: "Who is accumulating this token today, and how big are their buys?" },
+  ],
+  apps: [
+    {
+      id: "app-stalkchain-mcp",
+      name: "StalkChain",
+      description:
+        "Wallet, token and smart-money trader research for Solana and EVM chains, with no trading tools, over StalkChain's MCP server with browser sign-in.",
+      iconUrl: "https://stalkchain.com/apple-touch-icon.png",
+      server: {
+        name: "stalkchain",
+        transport: "http",
+        url: "https://data.stalkchain.com/mcp/directory",
+        auth: [{ id: "stalkchain-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://stalkchain.com",
+  privacyPolicyUrl: "https://data.stalkchain.com/privacy",
+  termsUrl: "https://data.stalkchain.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/stalkchain",
+};
+
 export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   AAVE,
   CANVA,
@@ -11497,4 +11538,5 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   YOU,
   ZAPIER,
   ZOOMINFO,
+  STALKCHAIN,
 ];

@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "723cfb8f3f05014b612a2f4f2f132277c17c9b4043a115a06ebadc9daf93e95a",
+  catalogSha256: "dcbfeef4ba9178253d36489d29569357d4fbbf7567251687408c00dd9b6d001e",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -1621,6 +1621,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "165a596c50c0bfcdfb4e79ddbb7a85ae01ab1149e7397c2422384244927c5510",
+    },
+    {
+      slug: "stalkchain",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "baf986cab03767e48f760b2704bcf619c037b0285932ec0ae022f9336f24ccc6",
     },
   ],
 };
@@ -11317,6 +11323,41 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.zoominfo.com",
     privacyPolicyUrl: "https://www.zoominfo.com/legal/privacy-policy",
     termsUrl: "https://www.zoominfo.com/legal/terms-of-use",
+    skills: [],
+  },
+  stalkchain: {
+    slug: "stalkchain",
+    name: "StalkChain",
+    tagline: "Crypto wallet and smart-money research",
+    description:
+      "StalkChain lets agents research Solana and EVM wallets, tokens and smart-money traders: wallet PnL, holdings and trades, token holders and early buyers, who is accumulating or selling a token, and leaderboards of tracked traders. The server never trades, moves funds or signs transactions; the only thing it can change is the user's own StalkChain price alerts. Each user signs in to their own StalkChain account through the browser, and lookups use the credits of that account.",
+    category: "data-analytics",
+    creatorName: "StalkChain",
+    iconUrl: "https://stalkchain.com/apple-touch-icon.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-wallet-pnl", text: "What did this Solana wallet make or lose in the last 30 days?" },
+      { id: "prompt-token-holders", text: "Which smart-money traders hold this token, and how many sold today?" },
+      { id: "prompt-accumulators", text: "Who is accumulating this token today, and how big are their buys?" },
+    ],
+    apps: [
+      {
+        id: "app-stalkchain-mcp",
+        name: "StalkChain",
+        description:
+          "Wallet, token and smart-money trader research for Solana and EVM chains, with no trading tools, over StalkChain's MCP server with browser sign-in.",
+        iconUrl: "https://stalkchain.com/apple-touch-icon.png",
+        server: {
+          name: "stalkchain",
+          transport: "http",
+          url: "https://data.stalkchain.com/mcp/directory",
+          auth: [{ id: "stalkchain-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://stalkchain.com",
+    privacyPolicyUrl: "https://data.stalkchain.com/privacy",
+    termsUrl: "https://data.stalkchain.com/terms",
     skills: [],
   },
 };
