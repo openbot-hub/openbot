@@ -2672,10 +2672,8 @@ export class BrowserHost {
       const restoreRendererFocus = !input.visible && this.#attachedView?.webContents.isFocused();
       this.#visible = input.visible;
       if (input.bounds) this.#bounds = validateBounds(input.bounds);
-      if (input.target) {
-        this.#target = input.target;
-        this.#offersUserControl = input.target === "main" && input.offersUserControl === true;
-      }
+      if (input.target) this.#target = input.target;
+      this.#offersUserControl = input.target === "main" && input.offersUserControl === true;
       this.#syncAttachedView();
       if (restoreRendererFocus) this.#window.webContents.focus();
       const shown = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;

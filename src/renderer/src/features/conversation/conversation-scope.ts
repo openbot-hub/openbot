@@ -2814,7 +2814,11 @@ export function createConversationViewScope(props: ConversationProps) {
       sidePanelPage: !browserExpandedOpen() && nativeBrowserPage(),
       focusPage:
         nativeBrowserPage() && takeoverPageFocusRequested() && takeoverPageFocusTabId() === props.activeBrowserTabId,
-      offersUserControl: browserExpandedOpen() && nativeBrowserPage() && props.agent !== undefined,
+      offersUserControl:
+        browserExpandedOpen() &&
+        nativeBrowserPage() &&
+        props.agent !== undefined &&
+        activeBrowserTab()?.id === props.activeBrowserTabId,
     }),
     ({ agentId, browserEnabled, visible, surface, sidePanelPage, focusPage, offersUserControl }) => {
       const generation = ++browserVisibilityGeneration;

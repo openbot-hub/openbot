@@ -776,11 +776,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     toolTurn: (tab) => browserControlForTab(tab)?.turnId,
     activeTurnId: () => deps.props.activeTurnId,
     asksForPage: (tab) => deps.props.browserTakeover?.tabId === tab.id,
-    take: async (tabId) => {
-      await conversationRuntime(deps.props).browser.takeControl(tabId);
-      takenBrowserTabIds.add(tabId);
-    },
-    release: (tabId) => void releaseBrowserControl(tabId),
+    runtime: () => conversationRuntime(deps.props).browser,
   });
 
   let fullViewWasOpen = false;
@@ -892,6 +888,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     setTeach({ phase: "ready", pending: true, threadId, agentId });
     try {
       await conversationRuntime(deps.props).browser.startTeach(tab.id);
+      browserPressHold.keep(tab.id);
       takenBrowserTabIds.add(tab.id);
       setTeach({
         phase: "recording",

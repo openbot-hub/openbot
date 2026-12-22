@@ -903,7 +903,9 @@ the control. A "Take over" that the person clicked does not end when they open a
   call starts the control and waits.
 - The press that starts the control is not a step of the user browsing log.
 - On a joined server, the client (`browser-press-hold.ts`) calls the released take route, so the
-  Team API does not change. The first agent action can run before that request arrives.
+  Team API does not change. The first agent action can run before that request arrives. The client
+  releases the tab when it no longer shows it: another tab, an agent with no tab, a channel, a
+  covering page, another server, or when the chat closes during the request.
 
 `scripts/browser-user-control-e2e.ts` covers the host and writes
 `.openbot-build/browser-user-control-e2e/report.json`. CI does not run it.
