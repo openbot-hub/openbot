@@ -277,7 +277,6 @@ const ACP_BACKGROUND_WATCH_MS = 30 * 60_000;
 const ACP_OWN_REPLY_WAIT_MS = 30_000;
 
 const ACP_OWN_REPLY_SETTLE_MS = 3_000;
-const ACP_HOOK_WAIT_MS = 1_000;
 
 const ACP_OWN_REPLY_QUIET_MS = 2 * 60_000;
 
@@ -4823,8 +4822,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (isString(item.name) && this.#flavor.selfWakeTools?.test(item.name)) return true;
     const startedAt = turn.toolStartedAt.get(id);
     if (item.toolKind !== "execute" || startedAt === undefined) return false;
-    const wait = isRecord(item.arguments) ? item.arguments.WaitMsBeforeAsync : undefined;
-    return Date.now() - startedAt >= Math.min(typeof wait === "number" ? wait : ACP_HOOK_WAIT_MS, ACP_HOOK_WAIT_MS);
+    const wait = this.#flavor.commandBackgroundWaitMs?.(this.options.argv, item.arguments) ?? null;
+    return wait !== null && Date.now() - startedAt >= wait;
   }
 
   #endResponse(turn: AcpTurn): void {

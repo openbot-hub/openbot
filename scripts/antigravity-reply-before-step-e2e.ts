@@ -191,7 +191,13 @@ try {
   const replyThenStep = await runCase("REPLY-THEN-STEP");
   const noteThenReply = await runCase("NOTE-THEN-REPLY");
   const retries: { turnId: string; text: string }[] = [];
-  for (const text of ["RETRIED-NOTE", "INLINE-RETRIED-NOTE", "COMMAND-RETRIED-NOTE", "COMMAND-TWICE-RETRIED-NOTE"])
+  for (const text of [
+    "RETRIED-NOTE",
+    "INLINE-RETRIED-NOTE",
+    "SLOW-INLINE-RETRIED-NOTE",
+    "COMMAND-RETRIED-NOTE",
+    "COMMAND-TWICE-RETRIED-NOTE",
+  ])
     retries.push({ turnId: (await runCase(text)).turnId, text });
   const wakes: { turnId: string; text: string }[] = [];
   for (const text of WAKE_SHAPES) wakes.push({ turnId: (await runCase(text)).turnId, text });

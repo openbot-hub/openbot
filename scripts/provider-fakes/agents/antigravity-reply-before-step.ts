@@ -149,7 +149,7 @@ function playRetry(peer: AcpPeer, sessionId: string, shape: string): void {
   endResponse(peer, sessionId);
 }
 
-function playInlineRetry(peer: AcpPeer, sessionId: string, shape: string): void {
+async function playInlineRetry(peer: AcpPeer, sessionId: string, shape: string): Promise<void> {
   const command = { toolCallId: `${shape}-command`, title: "ls", kind: "execute" } as const;
   endResponse(peer, sessionId);
   peer.update(sessionId, {
@@ -158,6 +158,7 @@ function playInlineRetry(peer: AcpPeer, sessionId: string, shape: string): void 
     status: "in_progress",
     rawInput: { CommandLine: "ls", WaitMsBeforeAsync: 5_000 },
   });
+  if (shape.startsWith("SLOW-")) await new Promise((done) => setTimeout(done, 1_200));
   peer.update(sessionId, { sessionUpdate: "tool_call_update", ...command, status: "completed" });
   peer.say(sessionId, "I check the last file now.");
   endResponse(peer, sessionId);
@@ -196,8 +197,8 @@ async function playShape(peer: AcpPeer, sessionId: string, shape: string): Promi
     await playWaitText(peer, sessionId, shape);
     return;
   }
-  if (shape === "INLINE-RETRIED-NOTE") {
-    playInlineRetry(peer, sessionId, shape);
+  if (shape.endsWith("INLINE-RETRIED-NOTE")) {
+    await playInlineRetry(peer, sessionId, shape);
     return;
   }
   if (shape.includes("-WAKE")) {
