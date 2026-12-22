@@ -9,6 +9,7 @@ import type { ProviderRuntimeSnapshot } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import lockValue from "../native-runtime.lock.json";
+import { noteManagedStartFailure } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { ProviderRuntimeFailure } from "../src/main/provider-runtime-effects";
 import { ProviderRuntimeManager, type ProviderRuntimeManagerOptions } from "../src/main/provider-runtime-manager";
@@ -47,7 +48,10 @@ interface Report {
   damagedOlderCopy?: { failedTry: FailedTry; retry: Retry };
   onlyCopy?: { failedTry: FailedTry; retry: Retry };
   cancelledWait?: { phase: string; version: string | null; installKept: boolean };
-  blockedByWindows?: Record<"older" | "damaged" | "none" | "installedCli" | "failingInstalledCli", BlockedTries>;
+  blockedByWindows?: Record<
+    "older" | "olderStoppedOnce" | "damaged" | "none" | "installedCli" | "failingInstalledCli",
+    BlockedTries
+  >;
   movedPin?: { fallback: string | null; afterDownloadFailure: string | null; afterChange: string | null };
   error?: string;
 }
@@ -120,6 +124,7 @@ async function runBlockedByWindows(
   name: string,
   olderCopy: "usable" | "damaged" | null,
   installedCli: "works" | "fails" | null = null,
+  stoppedOnce = false,
 ) {
   const { store, downloads } = await writeStore(name, olderCopy);
   const tries: BlockedTries = { keepsWorkingCopy: [], messages: [], blockedCopyKept: false };
@@ -145,6 +150,8 @@ async function runBlockedByWindows(
   try {
     await runCauseEffect(manager.initialize());
     if (installedCli) manager.setSystemVersion("codex", "0.2.0");
+    const older = manager.executablePath("codex");
+    if (stoppedOnce && older) noteManagedStartFailure(older);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       await assert.rejects(runCauseEffect(manager.downloadAndWait("codex")));
       tries.messages.push(manager.getStatus().providers.codex.message);
@@ -342,6 +349,7 @@ try {
   report.movedPin = await runMovedPin();
   report.blockedByWindows = {
     older: await runBlockedByWindows("blocked-older-copy", "usable"),
+    olderStoppedOnce: await runBlockedByWindows("blocked-older-copy-stopped-once", "usable", null, true),
     damaged: await runBlockedByWindows("blocked-damaged-copy", "damaged"),
     none: await runBlockedByWindows("blocked-first-install", null),
     installedCli: await runBlockedByWindows("blocked-installed-cli", null, "works"),
@@ -361,6 +369,7 @@ try {
   };
   assert.deepEqual(report.blockedByWindows, {
     older: kept,
+    olderStoppedOnce: kept,
     damaged: notKept,
     none: notKept,
     installedCli: kept,

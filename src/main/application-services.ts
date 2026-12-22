@@ -2240,8 +2240,9 @@ export async function createApplicationServices({
     hermesInstaller,
     ...(processLauncher ? { launchProcess: processLauncher.launch } : {}),
     providerFails: (runtime) => {
-      const state = service.getStatus().providers?.find((provider) => provider.id === runtime)?.state;
-      return state === "error" || state === "outdated" || state === "not-installed";
+      const row = service.getStatus().providers?.find((provider) => provider.id === runtime);
+      if (!row || row.connectionState === "connecting") return false;
+      return row.state === "error" || row.state === "outdated" || row.state === "not-installed";
     },
     updateRuntime: (runtime, install, signal, onWait, keepsWorkingCopy) => {
       if (isManagedToolRuntime(runtime)) return install().pipe(Effect.asVoid);

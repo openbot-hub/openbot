@@ -1175,13 +1175,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     if (this.#systemVersions.has(runtime) && !this.#incompleteSystemClis.has(runtime)) return Effect.succeed(true);
     const { version } = this.#statuses[runtime];
     const executable = this.executablePath(runtime);
-    if (
-      version === null ||
-      version === spec.version ||
-      executable === null ||
-      this.#isBlocked(runtime, version) ||
-      managedStartFailure(executable) !== null
-    )
+    if (version === null || version === spec.version || executable === null || this.#isBlocked(runtime, version))
       return Effect.succeed(false);
     return pathExists(executable);
   }

@@ -32,6 +32,7 @@ interface Scenario {
   olderCopy: boolean;
   installedCli?: boolean;
   earlierIsBlocked?: boolean;
+  earlierIsSlow?: boolean;
   runningBefore?: boolean;
   expected: string;
 }
@@ -92,6 +93,14 @@ const scenarios: Scenario[] = [
     runningBefore,
     expected: BLOCKED_UPDATE,
   })),
+  {
+    name: "start, the older copy is slow and OpenBot tries it again",
+    failsAt: "start",
+    stderr: `Error: node-loader:\nError: ${POLICY}\r\n${SQLITE}`,
+    olderCopy: true,
+    earlierIsSlow: true,
+    expected: BLOCKED_UPDATE,
+  },
   ...[false, true].map((installedCli) => ({
     name: `start, the ${installedCli ? "CLI of the user" : "older copy"} is blocked too`,
     failsAt: "start" as const,
@@ -126,13 +135,16 @@ const scenarios: Scenario[] = [
 
 const fakeCursor = (
   version: string,
-  failure: { at: "version" | "start"; stderr: string } | null,
+  failure: { at: "version" | "start"; stderr: string | null } | null,
 ) => `#!/usr/bin/env node
 const fs = require("node:fs");
 const NL = String.fromCharCode(10);
 const failure = ${JSON.stringify(failure)};
 const versionCheck = process.argv[2] === "--version";
-if (failure && failure.at === (versionCheck ? "version" : "start")) {
+if (failure && failure.stderr === null && !versionCheck) {
+  fs.appendFileSync(process.env.FAKE_CURSOR_LOG, process.pid + NL);
+  setInterval(() => {}, 1000);
+} else if (failure && failure.stderr !== null && failure.at === (versionCheck ? "version" : "start")) {
   process.stderr.write(failure.stderr + NL);
   process.exitCode = 1;
 } else if (versionCheck) process.stdout.write("${version}" + NL);
@@ -192,7 +204,8 @@ async function run(scenario: Scenario, index: number): Promise<Outcome> {
   const profile = join(folder, "profile");
   const store = new AgentStore(profile, join(folder, "home"), new OpenBotDatabase(profile));
   const blocked = { at: scenario.failsAt, stderr: scenario.stderr };
-  const earlierFailure = scenario.earlierIsBlocked ? blocked : null;
+  const slow = scenario.earlierIsSlow ? { at: "start" as const, stderr: null } : null;
+  const earlierFailure = scenario.earlierIsBlocked ? blocked : slow;
   const older = scenario.olderCopy
     ? await writeCopy(folder, OLD, earlierFailure)
     : join(folder, NEW, "bin", "cursor-agent");
@@ -269,7 +282,9 @@ async function run(scenario: Scenario, index: number): Promise<Outcome> {
     }
     const keepsOlder =
       scenario.expected !== BLOCKED_UPDATE ||
-      (row?.state === "available" && row.version === OLD && startErrors.length === 0);
+      (row?.version === OLD &&
+        startErrors.length === 0 &&
+        (scenario.earlierIsSlow ? row.connectionState === "connecting" : row.state === "available"));
     return {
       name: scenario.name,
       message,
