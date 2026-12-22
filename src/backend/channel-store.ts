@@ -425,9 +425,10 @@ export class ChannelStore {
   archivedIds(): ReadonlySet<string> {
     return new Set(
       databaseRows(
-        this.database.connection
-          .prepare("SELECT channel_id FROM projection_channels WHERE json_extract(channel_json, '$.archived') = 1")
-          .all(),
+        cachedStatement(
+          this.database.connection,
+          "SELECT channel_id FROM projection_channels WHERE json_extract(channel_json, '$.archived') = 1",
+        ).all(),
       ).map((row) => requiredStringColumn(row, "channel_id")),
     );
   }
