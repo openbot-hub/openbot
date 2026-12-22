@@ -92,6 +92,7 @@
     "./release-version": "./src/release-version.ts",
     "./runtime-values": "./src/runtime-values.ts",
     "./masked-text": "./src/masked-text.ts",
+    "./local-network-host": "./src/local-network-host.ts",
     "./server-setup": "./src/server-setup.ts",
     "./ipc-decoding": "./src/ipc-decoding.ts",
     "./ipc-bounded-values": "./src/ipc-bounded-values.ts",

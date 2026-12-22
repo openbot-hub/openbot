@@ -195,6 +195,8 @@ export const messages = {
   "browser.signIn.failed": "OpenBot tidak dapat mengirim sesi masuk.",
   "browser.httpSignIn.title": "Masuk ke {site}",
   "browser.httpSignIn.description": "Situs ini meminta nama pengguna dan kata sandi khusus untuk situs tersebut.",
+  "browser.httpSignIn.notSecure":
+    "Situs ini meminta nama pengguna dan kata sandi khusus untuk situs tersebut melalui koneksi yang tidak aman. Masuk hanya ke perangkat di jaringan Anda sendiri.",
   "browser.httpSignIn.refused": "Situs tidak menerima nama pengguna atau kata sandi ini.",
   "browser.httpSignIn.username": "Nama pengguna",
   "browser.httpSignIn.password": "Kata sandi",

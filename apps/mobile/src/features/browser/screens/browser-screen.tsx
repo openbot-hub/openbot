@@ -800,6 +800,7 @@ function BrowserView({
               <BrowserHttpSignInCard
                 key={`${tab.id}\n${httpSignIn.origin}`}
                 site={urlHost(httpSignIn.origin) || httpSignIn.origin}
+                insecure={httpSignIn.origin.startsWith("http:")}
                 refused={httpSignIn.refused}
                 initialUsername={signInUsername.key === `${tab.id}\n${httpSignIn.origin}` ? signInUsername.value : ""}
                 onUsernameChange={(value) => setSignInUsername({ key: `${tab.id}\n${httpSignIn.origin}`, value })}
@@ -809,7 +810,7 @@ function BrowserView({
                   try {
                     await answerBrowserHttpSignIn(
                       agent.serverId,
-                      value ? { tabId: tab.id, ...value } : { tabId: tab.id, cancel: true },
+                      value ? { tabId: tab.id, ...value, origin: httpSignIn.origin } : { tabId: tab.id, cancel: true },
                     );
                   } finally {
                     if (value) setAnswering((current) => (current === prompt ? null : current));

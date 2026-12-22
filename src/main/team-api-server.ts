@@ -654,7 +654,13 @@ import { routeAttentionQueue } from "./team-api/route-attention-queue";
 import { routeBackgroundCompaction } from "./team-api/route-background-compaction";
 import { routeBackgroundProcesses } from "./team-api/route-background-processes";
 import { routeBitwardenConnector } from "./team-api/route-bitwarden-connector";
-import { hiddenTabTest, routeBrowser, teamBrowserTabs, visibleControlState } from "./team-api/route-browser";
+import {
+  hiddenTabTest,
+  routeBrowser,
+  teamBrowserTabs,
+  teamHttpSignInPrompts,
+  visibleControlState,
+} from "./team-api/route-browser";
 import { routeBrowserProfiles } from "./team-api/route-browser-profiles";
 import { routeBrowserProxies } from "./team-api/route-browser-proxies";
 import { routeBrowsingMemory } from "./team-api/route-browsing-memory";
@@ -3026,7 +3032,10 @@ export class TeamApiServer {
   }
 
   #sendBrowserHttpSignIn(client: Ws.WebSocket, connection: EventClientState): void {
-    const tabs = browserHttpSignInPrompts(this.#options.browser.listTabs());
+    const tabs = teamHttpSignInPrompts(
+      browserHttpSignInPrompts(this.#options.browser.listTabs()),
+      connection.capabilities,
+    );
     if (client.readyState !== webSockets.WebSocket.OPEN) return;
     client.send(
       JSON.stringify(this.#eventFor(connection, { type: "browser-http-sign-in-changed", tabs })),
@@ -3090,13 +3099,15 @@ export class TeamApiServer {
       return { ...event, tabs: event.tabs.filter((tab) => !hidden(tab.tabId)) };
     }
     if (event.type === "browser-http-sign-in-changed") {
+      const visible = teamHttpSignInPrompts(event.tabs, connection.capabilities);
+      const shown = visible.length === event.tabs.length ? event : { ...event, tabs: visible };
       const hidden = this.#hiddenTab(
         connection,
-        event.tabs.map((tab) => tab.tabId),
+        shown.tabs.map((tab) => tab.tabId),
         access,
       );
-      if (!hidden) return event;
-      return { ...event, tabs: event.tabs.filter((tab) => !hidden(tab.tabId)) };
+      if (!hidden) return shown;
+      return { ...shown, tabs: shown.tabs.filter((tab) => !hidden(tab.tabId)) };
     }
     if (event.type === "browser-control-changed") {
       const tabIds = event.state.sessions.flatMap((session) => (session.tabId === null ? [] : [session.tabId]));
