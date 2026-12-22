@@ -4194,6 +4194,33 @@ try {
     return { checks: ran.length, laterChecks: later.length };
   });
 
+  await check("the finish check sees the options at the end of a long question after a short reply", async () => {
+    const agent = await createAgent("Editor");
+    const options = "D2. Which wording? (a) Keep the current wording. (b) Rewrite the title.";
+    const secret = "sk-e2e-editor-key-8fb123";
+    const question = await send(
+      agent.id,
+      `Review the draft. ${plan({
+        steps: [],
+        commands: ["read draft"],
+        answer: `${"Draft review. ".repeat(160)}\n${secret}\n${options}`,
+      })}`,
+    );
+    assert.equal(await settled(question), "completed");
+    const checks = loggedChecks().length;
+    const mark = loggedTurns().length;
+    assert.equal(await settled(await send(agent.id, "D2 a")), "completed");
+    const prompts = loggedChecks().slice(checks);
+    assert.equal(prompts.length, 1);
+    const prompt = prompts[0]?.text ?? "";
+    assert.ok(prompt.includes("<request>\nD2 a\n</request>"));
+    assert.ok(prompt.includes(options));
+    assert.ok(!prompt.includes(secret));
+    assert.equal(turnsSince(mark).length, 1);
+    assert.equal(stopLines(agent.id).length, 0);
+    return { checks: prompts.length, turns: turnsSince(mark).length };
+  });
+
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

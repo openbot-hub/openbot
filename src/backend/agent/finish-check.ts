@@ -19,6 +19,7 @@ export const FINISH_CHECK_CONTEXT_MESSAGES = 6;
 
 const REQUEST_CHARACTERS = 2_000;
 const CONTEXT_CHARACTERS = 600;
+const SHORT_REPLY_CHARACTERS = 120;
 const ANSWER_CHARACTERS = 4_000;
 const STEP_LINES = 40;
 const STEP_CHARACTERS = 160;
@@ -323,9 +324,18 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const resultsShortened = shownTools.some(
     (step) => !step.failed && step.result !== undefined && oneLine(step.result).length > RESULT_CHARACTERS,
   );
-  const routineRunShown = [...(input.later ?? []), ...input.context.slice(-FINISH_CHECK_CONTEXT_MESSAGES)].some(
-    (message) => message.author === ROUTINE_RUN_AUTHOR,
-  );
+  const context = input.context.slice(-FINISH_CHECK_CONTEXT_MESSAGES);
+  const reply = input.request.length === 1 ? input.request[0]?.trim() : undefined;
+  const previous = context.at(-1);
+  const precedingQuestion =
+    input.requestFromUser &&
+    !input.replies?.length &&
+    reply &&
+    reply.length <= SHORT_REPLY_CHARACTERS &&
+    previous?.author === "assistant"
+      ? previous
+      : undefined;
+  const routineRunShown = [...(input.later ?? []), ...context].some((message) => message.author === ROUTINE_RUN_AUTHOR);
   const routineToolUsed = tools.some((step) => step.tool?.includes("routine"));
   const routineChanged = tools.some((step) => !step.failed && step.result?.startsWith(ACTIVE_ROUTINE));
   return [
@@ -373,14 +383,16 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           "</later-chat>",
         ]
       : []),
-    ...(input.context.length > 0
+    ...(context.length > 0
       ? [
           "",
           'The chat before the request, oldest first. It only explains words in the request such as "this", "it", or "the same", which point to the newest messages here. It is not a part of the request: an earlier topic or task in it is not missing work, unless the request asks for it:',
           "<context>",
-          ...input.context
-            .slice(-FINISH_CHECK_CONTEXT_MESSAGES)
-            .map((message) => `${message.author}: ${clip(oneLine(message.text), CONTEXT_CHARACTERS)}`),
+          ...context.map((message) =>
+            message === precedingQuestion
+              ? `assistant (possible question for this reply): ${answerPart(tagSafe(message.text.trim()), EARLIER_ANSWER_CHARACTERS)}`
+              : `${message.author}: ${clip(oneLine(message.text), CONTEXT_CHARACTERS)}`,
+          ),
           "</context>",
         ]
       : []),
@@ -440,6 +452,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
       : []),
     "",
     "Choose one verdict:",
+    ...(precedingQuestion
+      ? [
+          'If the user picked an option, use the preceding question to interpret the choice. If the choice only keeps things unchanged, a confirmation completes that part. Check any required action and any separate request. Do not infer a choice or approval from an ambiguous reply. Choose "user" if the choice or approval is still needed.',
+        ]
+      : []),
     ...(input.agentInstructions
       ? [
           'For a request to save or confirm a rule, compare the answer with <agent_instructions>. If the rule is there, a confirmation completes that part. Do not apply the rule to itself or carry out future work described in the confirmation. If the requested edit failed and the file still contradicts the request, choose "continue" to correct the edit even if the answer claims success.',
