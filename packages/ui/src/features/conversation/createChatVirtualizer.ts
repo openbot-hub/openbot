@@ -22,6 +22,8 @@ interface ChatVirtualizerOptions<TScrollElement extends Element, TItemElement ex
   onChange?: (virtualizer: Virtualizer<TScrollElement, TItemElement>) => void;
   drawLatestFirst?: () => boolean;
   onRowsDrawn?: (element: TScrollElement) => void;
+  onRowsPlaced?: () => void;
+  onListScroll?: (delta: number) => void;
 }
 
 export interface ChatVirtualizer<TItemElement extends Element> {
@@ -36,6 +38,8 @@ export interface ChatVirtualizer<TItemElement extends Element> {
   firstDrawnIndex: () => number;
   drawAllRows: () => void;
   noteOpeningScrollWrite: () => void;
+  showRowAt: (index: number, offset: number) => void;
+  moveBy: (delta: number) => void;
 }
 
 const STATIC_CHAT_LIMIT = 100;
@@ -80,7 +84,9 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     const element = instance.scrollElement;
     const scrollTopBefore = element?.scrollTop;
     elementScroll(offset, scroll, instance);
-    if (element && element.scrollTop !== scrollTopBefore) virtualizerWriteUnread = true;
+    if (!element || scrollTopBefore === undefined || element.scrollTop === scrollTopBefore) return;
+    virtualizerWriteUnread = true;
+    options.onListScroll?.(element.scrollTop - scrollTopBefore);
   };
   const virtualizer = new Virtualizer<TScrollElement, TItemElement>({
     count: 0,
@@ -97,7 +103,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     },
     measureElement: (element, entry, instance) => {
       syncScrollEndThreshold(instance);
-      if (!entry) {
+      if (!entry || (options.onRowsPlaced && instance.scrollElement?.clientHeight === 0)) {
         const index = instance.indexFromElement(element);
         return (
           instance.itemSizeCache.get(instance.options.getItemKey(index)) ??
@@ -109,6 +115,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     },
     scrollToFn: (offset, scroll, instance) => {
       const element = instance.scrollElement;
+      if (scroll.adjustments !== undefined && options.onRowsPlaced && !untrack(virtualized)) return;
       if (scroll.adjustments === undefined || !element || !options.stickToLatest?.()) {
         writeScroll(offset, scroll, instance);
         return;
@@ -139,6 +146,14 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
 
   const reportLiveScrollOffset = (element: TScrollElement): void => {
     if (!virtualizerWriteUnread) reportScrollOffset?.(element.scrollTop, virtualizer.isScrolling);
+  };
+
+  const scrollRowsTo = (offset: number): void => {
+    const element = options.getScrollElement();
+    if (!element) return;
+    element.scrollTop = offset;
+    reportScrollOffset?.(element.scrollTop, false);
+    flush(refresh);
   };
 
   const unmeasuredRows = new Set<TItemElement>();
@@ -254,6 +269,9 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     queueMicrotask(() => {
       refreshQueued = false;
       refresh();
+      if (!options.onRowsPlaced) return;
+      flush();
+      untrack(options.onRowsPlaced);
     });
   };
 
@@ -394,6 +412,11 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     scrollToOffset: (offset) => virtualizer.scrollToOffset(offset, { align: "start", behavior: "auto" }),
     firstDrawnIndex: () => drawFrom,
     drawAllRows: () => drawAllRows(),
+    showRowAt: (index, offset) => {
+      const start = virtualizer.measurementsCache[index]?.start;
+      if (start !== undefined) scrollRowsTo(start - offset);
+    },
+    moveBy: (delta) => scrollRowsTo((options.getScrollElement()?.scrollTop ?? 0) + delta),
     noteOpeningScrollWrite: () => {
       const element = options.getScrollElement();
       if (element && drawFrom > 0) reportLiveScrollOffset(element);

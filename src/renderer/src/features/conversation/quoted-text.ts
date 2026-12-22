@@ -16,11 +16,14 @@ export function highlightQuotedText(blocks: HTMLElement[], text: string): Range 
   clearQuotedTextHighlight();
   const row = blocks[0]?.closest<HTMLElement>("[data-chat-search-message]");
   if (!row?.parentElement) return null;
-  const range =
-    findChatSearchMatches(row.parentElement, text).find(
-      (match) => match.message === row && blocks.some((block) => block.contains(match.range.startContainer)),
-    )?.range ?? null;
-  if (range) markQuotedRange(range, row.ownerDocument);
+  const found = findChatSearchMatches(row.parentElement, text).find(
+    (match) => match.message === row && blocks.some((block) => block.contains(match.range.startContainer)),
+  )?.range;
+  if (!found) return null;
+  const range = row.ownerDocument.createRange();
+  range.setStart(found.startContainer, found.startOffset);
+  range.setEnd(found.endContainer, found.endOffset);
+  markQuotedRange(range, row.ownerDocument);
   return range;
 }
 

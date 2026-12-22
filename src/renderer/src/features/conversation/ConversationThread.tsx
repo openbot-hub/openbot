@@ -24,7 +24,7 @@ import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
-import { chatSearchOpensMessage } from "./chat-search";
+import { chatSearchMayMatch, chatSearchOpensMessage } from "./chat-search";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
@@ -77,6 +77,7 @@ export function ConversationThread() {
     setThreadSearchQuery,
     setThreadScrollElement,
     threadSearchReveal,
+    countThreadSearchDraw,
     copyMessage,
     copiedMessageId,
     branchThread,
@@ -303,10 +304,12 @@ export function ConversationThread() {
             scrollRef={setThreadScrollElement}
             readingPlaces={readingPlaces()}
             leaveLatestRequest={threadSearchReveal()}
+            onSearchedRowsDrawn={countThreadSearchDraw}
             failureText={props.server && props.server.kind !== "local" ? remoteAgentError : undefined}
             showFullMessage={(message) =>
               threadSearchOpen() && chatSearchOpensMessage(message.body, threadSearchQuery())
             }
+            searchedText={threadSearchOpen() ? (text) => chatSearchMayMatch(text, threadSearchQuery()) : undefined}
             task={current().threads.open ?? null}
             limit={current().threads.limit}
             agent={current().agent}
@@ -375,8 +378,8 @@ export function ConversationThread() {
             onCompactContext={current().threads.onCompactContext}
             waitsForAnswer={props.prompt !== undefined || props.browserTakeover !== undefined}
             attention={attention()}
-            messageCard={(message, quote) =>
-              visualReplyCard(message, quote) ??
+            messageCard={(message, quote, keepDrawn) =>
+              visualReplyCard(message, quote, keepDrawn) ??
               mcpSignInCard(message) ??
               marketplaceCard(message) ??
               settingLinkCard(message) ??

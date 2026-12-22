@@ -92,7 +92,11 @@ export function useThreadVisualReplyCard(
     const text = next(threadComposer.draft(key).text);
     if (text !== undefined) threadComposer.setText(key, text);
   };
-  return (message: AgentMessage, quote: (messageId: string, text: string) => void) => {
+  return (
+    message: AgentMessage,
+    quote: (messageId: string, text: string) => void,
+    keepDrawn?: (messageId: string) => void,
+  ) => {
     const visual = shownVisualReply(
       message,
       untrack(() => conversationRuntime(view).visualPage),
@@ -108,6 +112,7 @@ export function useThreadVisualReplyCard(
             focusDraft?.();
           }}
           onContext={(text) => setDraft((draft) => draftWithPageContext(draft, message.id, text))}
+          onUse={() => keepDrawn?.(message.id)}
           onQuote={quote}
           threadId={threadId?.()}
         />

@@ -73,7 +73,7 @@ import { type MediaStep, mediaTransition } from "./result-waves";
 import { nextStreamingReveal, type StreamingRevealChunk, StreamingRevealContext } from "./streamingReveal";
 import { VideoGeneration } from "./VideoGeneration";
 
-const LONG_MESSAGE_CHARACTERS = 20_000;
+export const LONG_MESSAGE_CHARACTERS = 20_000;
 const MEDIA_ARRIVAL_MS = 4000;
 const MESSAGE_PREVIEW_CHARACTERS = 3_000;
 const expandedLongMessages = new Set<string>();

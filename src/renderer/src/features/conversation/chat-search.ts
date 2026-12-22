@@ -2,7 +2,7 @@ const RESULTS_HIGHLIGHT = "openbot-chat-search-results";
 const CURRENT_HIGHLIGHT = "openbot-chat-search-current";
 
 export interface ChatSearchMatch {
-  range: Range;
+  range: AbstractRange;
   message: HTMLElement;
 }
 
@@ -134,6 +134,21 @@ export function chatSearchOpensMessage(text: string, query: string): boolean {
   return terms.every((term) => lower.includes(term));
 }
 
+const MARKDOWN_TARGET = /\]\([^)\n]*\)/gu;
+const NOT_LETTER = /[^\p{L}\p{N}]+/gu;
+
+export function chatSearchMayMatch(text: string, query: string): boolean {
+  const terms = query.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
+  if (terms.length === 0) return false;
+  const lower = text.toLocaleLowerCase();
+  const letters = [lower, lower.replace(MARKDOWN_TARGET, "")].map((source) => source.replace(NOT_LETTER, ""));
+  const symbols = [lower, lower.replaceAll("\\", "")];
+  return terms.every((term) => {
+    const wanted = term.replace(NOT_LETTER, "");
+    return wanted ? letters.some((source) => source.includes(wanted)) : symbols.some((source) => source.includes(term));
+  });
+}
+
 export function findChatSearchMatches(root: HTMLElement, query: string): ChatSearchMatch[] {
   const pattern = searchPattern(query);
   if (!pattern) return [];
@@ -183,9 +198,12 @@ export function findChatSearchMatches(root: HTMLElement, query: string): ChatSea
       const startSegment = segments[index];
       const endSegment = segments[endIndex];
       if (!startSegment || !endSegment) break;
-      const range = document.createRange();
-      range.setStart(startSegment.node, matchStart - startSegment.start);
-      range.setEnd(endSegment.node, matchEnd - endSegment.start);
+      const range = new StaticRange({
+        startContainer: startSegment.node,
+        startOffset: matchStart - startSegment.start,
+        endContainer: endSegment.node,
+        endOffset: matchEnd - endSegment.start,
+      });
       matches.push({ range, message });
     }
   }
