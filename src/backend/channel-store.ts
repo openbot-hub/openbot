@@ -640,6 +640,16 @@ export class ChannelStore {
     return row ? (readableChannelMessage(this.#reportedUnreadable, channelId, row) ?? null) : null;
   }
 
+  alreadyStored(channelId: string, message: ChannelMessage): boolean {
+    const row = databaseRow(
+      cachedStatement(
+        this.database.connection,
+        "SELECT sequence, message_json FROM projection_channel_messages WHERE channel_id = ? AND message_id = ?",
+      ).get(channelId, message.id),
+    );
+    return row?.message_json === JSON.stringify({ ...message, sequence: row?.sequence });
+  }
+
   messagesById(channelId: string, messageIds: readonly string[]): ChannelMessage[] {
     if (!messageIds.length) return [];
     return this.#readableMessages(

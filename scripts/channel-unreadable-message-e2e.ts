@@ -4,10 +4,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentSummary, ChannelMessage } from "@openbot/contracts/ipc";
+import type { AgentSummary, ChannelMessage, ChannelTask, ConversationSnapshot } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { ChannelImages } from "../src/backend/channel-images";
 import { ChannelService } from "../src/backend/channel-service";
+import type { ChannelAssignment } from "../src/backend/channel-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -32,6 +33,7 @@ interface Checks {
   messagesOfTurns?: number[];
   rewrittenSequence?: number | null;
   listedLastMessage?: string | null;
+  repeatedCapture?: { storedRows: number; newRevisions: number; newEvents: number };
   shownAfterHistoryDelete?: number[];
 }
 
@@ -196,6 +198,81 @@ try {
   const summary = store.list(PERSON.id).find((item) => item.id === channelId);
   report.checks.listedLastMessage = summary?.lastMessage?.text ?? null;
   assert.ok(summary, "The channel is missing from the list.");
+
+  const task: ChannelTask = {
+    id: "task-live",
+    channelId,
+    parentTaskId: null,
+    rootTaskId: "task-live",
+    ownerAgentId: lead.id,
+    requestMessageId: messageId(1),
+    instruction: "Answer.",
+    attachmentDraftIds: [],
+    expectedResult: "",
+    sourceMessageIds: [],
+    dependencies: [],
+    resources: [],
+    state: "running",
+    revision: 0,
+    assignmentCount: 1,
+    error: null,
+  };
+  const assignment: ChannelAssignment = {
+    id: "assignment-live",
+    channelId,
+    taskId: task.id,
+    agentId: lead.id,
+    taskRevision: 0,
+    requestMessageId: task.requestMessageId,
+    resources: [],
+    deliveryId: null,
+    turnId: "turn-live",
+    state: "running",
+    throughSequence: 0,
+    summaryVersion: 0,
+    awaitedTaskIds: [],
+    pendingRevision: null,
+    pendingOutcome: null,
+  };
+  store.update(store.get(channelId), { tasks: [task], assignments: [assignment] });
+  const longIds = ["B", "C"].map((letter) => letter.repeat(420));
+  const snapshot: ConversationSnapshot = {
+    agentId: lead.id,
+    threadId: store.context(channelId, lead.id).threadId,
+    activeTurnId: assignment.turnId,
+    revision: 1,
+    messages: longIds.map((id, index) => ({
+      id,
+      turnId: "turn-live",
+      author: "assistant",
+      text: `Live answer ${index}`,
+      status: "completed",
+      itemType: "agentMessage",
+      createdAt: "2026-12-22T00:00:00.000Z",
+    })),
+  };
+  const count = (sql: string, ...values: string[]) =>
+    Number(database.connection.prepare(`SELECT COUNT(*) AS count FROM ${sql}`).get(...values)?.count);
+  const events = () => count("orchestration_events WHERE aggregate_id = ?", channelId);
+  assert.equal(service.event({ type: "conversation", snapshot }), true, "The channel did not take the event.");
+  const storedRows = count(
+    "projection_channel_messages WHERE channel_id = ? AND message_id IN (SELECT value FROM json_each(?))",
+    channelId,
+    JSON.stringify(longIds),
+  );
+  const [revision, eventCount] = [store.get(channelId).revision, events()];
+  for (let run = 0; run < 3; run += 1) service.event({ type: "conversation", snapshot });
+  const repeatedCapture = {
+    storedRows,
+    newRevisions: store.get(channelId).revision - revision,
+    newEvents: events() - eventCount,
+  };
+  report.checks.repeatedCapture = repeatedCapture;
+  assert.deepEqual(
+    repeatedCapture,
+    { storedRows: 2, newRevisions: 0, newEvents: 0 },
+    "The same unreadable messages were written again on each event.",
+  );
 
   store.deleteHistory(store.get(channelId));
   const remaining = sequences(store.messages(channelId));
