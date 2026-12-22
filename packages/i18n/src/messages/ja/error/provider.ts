@@ -404,8 +404,7 @@ export const messages = {
     "Gemini がいずれかのアプリのツールの入力形式を読み取れないため、このエージェントは回答しませんでした。マーケットプレイスの［アプリ］でアプリを 1 つずつオフにしてメッセージをもう一度送信するか、別のプロバイダーのモデルを選んでください。",
   "error.provider.antigravityRequestRejected":
     "Gemini がこのリクエストを拒否しました。別のモデルを選んでから、メッセージをもう一度送信してください。再び失敗する場合は、新しいチャットを始めてください。\n{detail}",
-  "error.provider.antigravityNetwork":
-    "Gemini と Google の接続が切れました。メッセージをもう一度送信してください。({cause})",
+  "error.provider.antigravityNetwork": "Gemini の接続が切れました。メッセージをもう一度送信してください。({cause})",
   "error.provider.antigravitySessionRejected":
     "Gemini がこのリクエストを拒否しましたが、原因は示されていません。OpenBot はチャット履歴を引き継いだ新しい Gemini セッションを開始しました。もう一度お試しください。エラーが続く場合は、別のモデルを選んでください。",
   "error.provider.antigravityHistoryUnreadable":

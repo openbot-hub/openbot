@@ -351,7 +351,7 @@ export const messages = {
     "Gemini อ่านรูปแบบอินพุตของเครื่องมือจากแอปหนึ่งของคุณไม่ได้ เอเจนต์นี้จึงไม่ได้ตอบ ใน มาร์เก็ตเพลส → แอป ให้ปิดทีละแอปแล้วส่งข้อความอีกครั้ง หรือเลือกโมเดลจากผู้ให้บริการอื่น",
   "error.provider.antigravityRequestRejected":
     "Gemini ปฏิเสธคำขอนี้ เลือกโมเดลอื่น แล้วส่งข้อความอีกครั้ง หากยังไม่สำเร็จ ให้เริ่มแชทใหม่\n{detail}",
-  "error.provider.antigravityNetwork": "Gemini ขาดการเชื่อมต่อกับ Google ส่งข้อความอีกครั้ง ({cause})",
+  "error.provider.antigravityNetwork": "Gemini ขาดการเชื่อมต่อ ส่งข้อความอีกครั้ง ({cause})",
   "error.provider.antigravitySessionRejected":
     "Gemini ปฏิเสธคำขอนี้โดยไม่บอกสาเหตุ OpenBot เริ่มเซสชัน Gemini ใหม่พร้อมประวัติแชท ลองอีกครั้ง หากข้อผิดพลาดยังเกิดอยู่ ให้เลือกโมเดลอื่น",
   "error.provider.antigravityHistoryUnreadable":

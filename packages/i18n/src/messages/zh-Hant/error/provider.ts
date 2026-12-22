@@ -346,7 +346,7 @@ export const messages = {
     "Gemini 無法讀取你某個應用中一個工具的輸入格式，因此此智慧體沒有回答。請在「市場」的「應用」中一次關閉一個應用並重新發送訊息，或選擇其他供應商的模型。",
   "error.provider.antigravityRequestRejected":
     "Gemini 拒絕了此請求。請改用其他模型，然後重新發送訊息。如果仍然失敗，請開始新對話。\n{detail}",
-  "error.provider.antigravityNetwork": "Gemini 與 Google 的連線已斷開。請重新發送訊息。({cause})",
+  "error.provider.antigravityNetwork": "Gemini 的連線已斷開。請重新發送訊息。({cause})",
   "error.provider.antigravitySessionRejected":
     "Gemini 拒絕了此請求，但沒有給出原因。OpenBot 已帶著聊天記錄開啟新的 Gemini 會話，請重試。如果仍然報錯，請換一個模型。",
   "error.provider.antigravityHistoryUnreadable":

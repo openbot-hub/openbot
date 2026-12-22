@@ -387,7 +387,7 @@ export const messages = {
     "Gemini не может прочитать формат входных данных инструмента из одного из ваших приложений, поэтому этот агент не ответил. В разделе «Маркетплейс», «Приложения» отключайте по одному приложению и отправляйте сообщение снова или выберите модель другого провайдера.",
   "error.provider.antigravityRequestRejected":
     "Gemini отклонил этот запрос. Выберите другую модель и отправьте сообщение снова. Если ошибка повторится, начните новый чат.\n{detail}",
-  "error.provider.antigravityNetwork": "Gemini потерял соединение с Google. Отправьте сообщение ещё раз. ({cause})",
+  "error.provider.antigravityNetwork": "Gemini потерял соединение. Отправьте сообщение ещё раз. ({cause})",
   "error.provider.antigravitySessionRejected":
     "Gemini отклонил этот запрос и не указал причину. OpenBot начал новый сеанс Gemini с историей чата. Повторите попытку. Если ошибка не исчезнет, выберите другую модель.",
   "error.provider.antigravityHistoryUnreadable":

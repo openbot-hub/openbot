@@ -382,7 +382,7 @@ export const messages = defineMessages("error.provider", {
     "Gemini cannot read the input format of a tool from one of your apps, so this agent did not answer. In Marketplace, Apps, turn off one app at a time and send your message again, or choose a model from another provider.",
   "error.provider.antigravityRequestRejected":
     "Gemini refused this request. Choose another model, then send your message again. If it fails again, start a new chat.\n{detail}",
-  "error.provider.antigravityNetwork": "Gemini lost its connection to Google. Send your message again. ({cause})",
+  "error.provider.antigravityNetwork": "Gemini lost its connection. Send your message again. ({cause})",
   "error.provider.antigravitySessionRejected":
     "Gemini refused this request and did not give the cause. OpenBot started a new Gemini session with the chat history. Try again. If the error continues, choose another model.",
   "error.provider.antigravityHistoryUnreadable":

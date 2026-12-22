@@ -394,7 +394,7 @@ export const messages = {
     "Gemini tidak dapat membaca format masukan alat dari salah satu aplikasi Anda sehingga agen ini tidak menjawab. Di Marketplace > Aplikasi, nonaktifkan aplikasi satu per satu dan kirim ulang pesan Anda, atau pilih model dari penyedia lain.",
   "error.provider.antigravityRequestRejected":
     "Gemini menolak permintaan ini. Pilih model lain, lalu kirim ulang pesan Anda. Jika gagal lagi, mulai obrolan baru.\n{detail}",
-  "error.provider.antigravityNetwork": "Koneksi Gemini ke Google terputus. Kirim ulang pesan Anda. ({cause})",
+  "error.provider.antigravityNetwork": "Koneksi Gemini terputus. Kirim ulang pesan Anda. ({cause})",
   "error.provider.antigravitySessionRejected":
     "Gemini menolak permintaan ini tanpa memberikan alasan. OpenBot memulai sesi Gemini baru dengan riwayat obrolan. Coba lagi. Jika kesalahan berlanjut, pilih model lain.",
   "error.provider.antigravityHistoryUnreadable":
