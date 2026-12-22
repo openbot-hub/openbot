@@ -72,7 +72,8 @@ export const messages = {
   "mobile.channel.chat.waitWork": "Ожидание — {name} начнёт, когда закончит текущую работу",
   "mobile.channel.chat.waitStart": "Ожидание — {name}: работа ещё не началась",
   "mobile.channel.chat.waitRestart": "Ожидание — {name} начнёт после перезапуска",
-  "mobile.channel.chat.waitServerBusy": "Ожидание — {name} начнёт, когда на компьютере освободится память",
+  "mobile.channel.chat.waitServerBusy":
+    "Ожидание — {name} начнёт, когда этот компьютер сможет запустить ещё одну ветку",
   "mobile.channel.chat.waitOneTurn": "Ожидание — провайдер агента {name} выполняет один ход за раз",
   "mobile.channel.chat.waitHere": "Ожидание — {name} сначала завершит другую задачу",
   "mobile.channel.chat.waitReasonHere": "Сначала завершит другую задачу",
@@ -84,7 +85,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonWork": "Начнёт, когда закончит текущую работу",
   "mobile.channel.chat.waitReasonStart": "Работа ещё не началась",
   "mobile.channel.chat.waitReasonRestart": "Начнёт после перезапуска",
-  "mobile.channel.chat.waitReasonServerBusy": "Начнёт, когда освободится память",
+  "mobile.channel.chat.waitReasonServerBusy": "Начнёт, когда компьютер сможет запустить ещё одну ветку",
   "mobile.channel.chat.waitReasonOneTurn": "Провайдер выполняет один ход за раз",
   "mobile.channel.chat.waitReasonLimit": "Достиг лимита использования",
   "mobile.channel.chat.waitReasonLimitReset": "Достиг лимита использования до {reset}",

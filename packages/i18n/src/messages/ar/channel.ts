@@ -50,7 +50,7 @@ export const messages = {
   "channel.conversation.waitWork": "في الانتظار - يبدأ {name} عند انتهاء عمله الحالي",
   "channel.conversation.waitStart": "في الانتظار - لم يبدأ {name} بعد",
   "channel.conversation.waitRestart": "في الانتظار - يبدأ {name} بعد إعادة تشغيله",
-  "channel.conversation.waitServerBusy": "في الانتظار - يبدأ {name} عندما تتوفر ذاكرة في الحاسوب",
+  "channel.conversation.waitServerBusy": "في الانتظار - يبدأ {name} عندما يستطيع هذا الحاسوب تشغيل سلسلة أخرى",
   "channel.conversation.waitOneTurn": "في الانتظار - يشغّل مزوّد {name} دورًا واحدًا في كل مرة",
   "channel.conversation.waitingCount": {
     zero: "لا أحد في الانتظار",
@@ -69,7 +69,7 @@ export const messages = {
   "channel.conversation.waitReasonWork": "يبدأ عند انتهاء عمله الحالي",
   "channel.conversation.waitReasonStart": "لم يبدأ بعد",
   "channel.conversation.waitReasonRestart": "يبدأ بعد إعادة تشغيله",
-  "channel.conversation.waitReasonServerBusy": "يبدأ عندما تتوفر ذاكرة في الحاسوب",
+  "channel.conversation.waitReasonServerBusy": "يبدأ عندما يستطيع هذا الحاسوب تشغيل سلسلة أخرى",
   "channel.conversation.waitReasonOneTurn": "يشغّل مزوّده دورًا واحدًا في كل مرة",
   "channel.conversation.waitReasonLimit": "وصل إلى حد الاستخدام",
   "channel.conversation.waitReasonLimitReset": "وصل إلى حد الاستخدام حتى {reset}",

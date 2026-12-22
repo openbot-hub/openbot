@@ -50,7 +50,8 @@ export const messages = {
   "channel.conversation.waitWork": "Ожидание — {name} начнёт, когда закончит текущую работу",
   "channel.conversation.waitStart": "Ожидание — {name}: работа ещё не началась",
   "channel.conversation.waitRestart": "Ожидание — {name} начнёт после перезапуска",
-  "channel.conversation.waitServerBusy": "Ожидание — {name} начнёт, когда на компьютере освободится память",
+  "channel.conversation.waitServerBusy":
+    "Ожидание — {name} начнёт, когда этот компьютер сможет запустить ещё одну ветку",
   "channel.conversation.waitOneTurn": "Ожидание — провайдер агента {name} выполняет один ход за раз",
   "channel.conversation.waitingCount": {
     one: "{count} ждёт",
@@ -67,7 +68,7 @@ export const messages = {
   "channel.conversation.waitReasonWork": "Начнёт, когда закончит текущую работу",
   "channel.conversation.waitReasonStart": "Работа ещё не началась",
   "channel.conversation.waitReasonRestart": "Начнёт после перезапуска",
-  "channel.conversation.waitReasonServerBusy": "Начнёт, когда освободится память",
+  "channel.conversation.waitReasonServerBusy": "Начнёт, когда компьютер сможет запустить ещё одну ветку",
   "channel.conversation.waitReasonOneTurn": "Провайдер выполняет один ход за раз",
   "channel.conversation.waitReasonLimit": "Достиг лимита использования",
   "channel.conversation.waitReasonLimitReset": "Достиг лимита использования до {reset}",

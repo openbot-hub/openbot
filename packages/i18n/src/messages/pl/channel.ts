@@ -50,7 +50,8 @@ export const messages = {
   "channel.conversation.waitWork": "Oczekiwanie – {name} zacznie, gdy skończy bieżącą pracę",
   "channel.conversation.waitStart": "Oczekiwanie – {name} jeszcze nie zaczyna pracy",
   "channel.conversation.waitRestart": "Oczekiwanie – {name} zacznie po ponownym uruchomieniu",
-  "channel.conversation.waitServerBusy": "Oczekiwanie – {name} zacznie, gdy komputer będzie mieć wolną pamięć",
+  "channel.conversation.waitServerBusy":
+    "Oczekiwanie – {name} zacznie, gdy ten komputer będzie mógł uruchomić kolejny wątek",
   "channel.conversation.waitOneTurn": "Oczekiwanie – dostawca agenta {name} wykonuje jedną turę naraz",
   "channel.conversation.waitingCount": {
     one: "{count} czeka",
@@ -67,7 +68,7 @@ export const messages = {
   "channel.conversation.waitReasonWork": "Zacznie, gdy skończy bieżącą pracę",
   "channel.conversation.waitReasonStart": "Jeszcze nie zaczyna pracy",
   "channel.conversation.waitReasonRestart": "Zacznie po ponownym uruchomieniu",
-  "channel.conversation.waitReasonServerBusy": "Zacznie, gdy komputer będzie mieć wolną pamięć",
+  "channel.conversation.waitReasonServerBusy": "Zacznie, gdy ten komputer będzie mógł uruchomić kolejny wątek",
   "channel.conversation.waitReasonOneTurn": "Jego dostawca wykonuje jedną turę naraz",
   "channel.conversation.waitReasonLimit": "Osiągnął limit użycia",
   "channel.conversation.waitReasonLimitReset": "Osiągnął limit użycia do {reset}",

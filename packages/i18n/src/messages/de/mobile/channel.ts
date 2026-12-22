@@ -68,7 +68,8 @@ export const messages = {
   "mobile.channel.chat.waitWork": "Wartet – {name} beginnt, wenn die aktuelle Arbeit endet",
   "mobile.channel.chat.waitStart": "Wartet – {name} hat noch nicht begonnen",
   "mobile.channel.chat.waitRestart": "Wartet – {name} beginnt nach dem Neustart",
-  "mobile.channel.chat.waitServerBusy": "Wartet – {name} beginnt, wenn der Computer freien Speicher hat",
+  "mobile.channel.chat.waitServerBusy":
+    "Wartet – {name} beginnt, wenn dieser Computer einen weiteren Thread ausführen kann",
   "mobile.channel.chat.waitOneTurn": "Wartet – der Anbieter von {name} führt immer nur einen Durchlauf aus",
   "mobile.channel.chat.waitHere": "Wartet – {name} beendet zuerst eine andere Aufgabe",
   "mobile.channel.chat.waitReasonHere": "Beendet zuerst eine andere Aufgabe",
@@ -80,7 +81,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonWork": "Beginnt, wenn die aktuelle Arbeit endet",
   "mobile.channel.chat.waitReasonStart": "Hat noch nicht begonnen",
   "mobile.channel.chat.waitReasonRestart": "Beginnt nach dem Neustart",
-  "mobile.channel.chat.waitReasonServerBusy": "Beginnt, wenn der Computer freien Speicher hat",
+  "mobile.channel.chat.waitReasonServerBusy": "Beginnt, wenn dieser Computer einen weiteren Thread ausführen kann",
   "mobile.channel.chat.waitReasonOneTurn": "Der Anbieter führt immer nur einen Durchlauf aus",
   "mobile.channel.chat.waitReasonLimit": "Hat das Nutzungslimit erreicht",
   "mobile.channel.chat.waitReasonLimitReset": "Hat das Nutzungslimit bis {reset} erreicht",

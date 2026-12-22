@@ -50,7 +50,8 @@ export const messages = {
   "channel.conversation.waitWork": "Wartet – {name} beginnt, wenn die aktuelle Arbeit endet",
   "channel.conversation.waitStart": "Wartet – {name} hat noch nicht begonnen",
   "channel.conversation.waitRestart": "Wartet – {name} beginnt nach dem Neustart",
-  "channel.conversation.waitServerBusy": "Wartet – {name} beginnt, wenn der Computer freien Speicher hat",
+  "channel.conversation.waitServerBusy":
+    "Wartet – {name} beginnt, wenn dieser Computer einen weiteren Thread ausführen kann",
   "channel.conversation.waitOneTurn": "Wartet – der Anbieter von {name} führt immer nur einen Durchlauf aus",
   "channel.conversation.waitingCount": { one: "{count} wartet", other: "{count} warten" },
   "channel.conversation.waitReasonHere": "Beendet zuerst eine andere Aufgabe",
@@ -62,7 +63,7 @@ export const messages = {
   "channel.conversation.waitReasonWork": "Beginnt, wenn die aktuelle Arbeit endet",
   "channel.conversation.waitReasonStart": "Hat noch nicht begonnen",
   "channel.conversation.waitReasonRestart": "Beginnt nach dem Neustart",
-  "channel.conversation.waitReasonServerBusy": "Beginnt, wenn der Computer freien Speicher hat",
+  "channel.conversation.waitReasonServerBusy": "Beginnt, wenn dieser Computer einen weiteren Thread ausführen kann",
   "channel.conversation.waitReasonOneTurn": "Der Anbieter führt immer nur einen Durchlauf aus",
   "channel.conversation.waitReasonLimit": "Hat das Nutzungslimit erreicht",
   "channel.conversation.waitReasonLimitReset": "Hat das Nutzungslimit bis {reset} erreicht",
