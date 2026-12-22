@@ -152,7 +152,7 @@ export interface DashboardPageDraft extends DashboardPageContent {
 
 export type DashboardPageChange =
   | DashboardPageStoreAction
-  | { type: "write"; page: DashboardPageDraft; edit?: { title: boolean; content: boolean } }
+  | { type: "write"; page: DashboardPageDraft; edit?: { title: boolean; content: boolean; replacedIn?: string } }
   | { type: "set-publication"; pageId: string; publication: DashboardPagePublication | null };
 
 export function isDashboardPageStoreAction(action: DashboardPageAction): action is DashboardPageStoreAction {
@@ -338,6 +338,8 @@ export function applyDashboardPageChange(
       if (existing && existing.agentId !== change.page.agentId) refuse("unknown-page");
       const draft = { ...change.page };
       if (change.edit && existing) {
+        const { replacedIn } = change.edit;
+        if (replacedIn !== undefined && replacedIn !== (existing.html ?? existing.markdown)) refuse("changed");
         if (!change.edit.title) draft.title = existing.title;
         if (!change.edit.content) {
           delete draft.html;

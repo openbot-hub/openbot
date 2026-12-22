@@ -273,6 +273,13 @@ export const messages = defineMessages("billing", {
   "billing.license.invite.title": "Add a user to the license?",
   "billing.license.invite.description": "This invite adds 1 user to your license: {price} more a month.",
   "billing.license.invite.confirm": "Add user and invite",
+  "billing.license.invite.linkDescription":
+    "To let a new person join with this link, add 1 user to your license: {price} more a month.",
+  "billing.license.invite.linkOneUser":
+    "Your license is for 1 user. To let a new person join with this link, change it to Team for {users} users: {price} more a month.",
+  "billing.license.invite.linkNote":
+    "People who already use your servers can join with the link at no extra cost. While your license is full, a new person cannot join with it.",
+  "billing.license.invite.linkOnly": "Create link only",
   "billing.license.invite.oneUser":
     "Your license is for 1 user. This invite changes it to Team for {users} users: {price} more a month.",
   "billing.license.invite.confirmTeam": "Change to Team and invite",

@@ -886,8 +886,14 @@ export const messages = {
   "mobile.server.vault.billingContact": "כתובת לחיוב",
   "mobile.server.vault.billingNone": "ללא",
   "mobile.server.vault.fillSites": "אתרים מאושרים",
-  "mobile.server.vault.fillSitesFooter":
-    "סוכנים ממלאים את הכרטיס הזה באתרים האלה ללא אישור. יש להסיר אתר כדי שהבעלים יישאל שוב.",
+  "mobile.server.vault.payWithoutAsking": "תשלום בלי לשאול",
+  "mobile.server.vault.cardLimitPayment": "מגבלה לתשלום (בדולר)",
+  "mobile.server.vault.cardLimitDay": "מגבלה ליום (בדולר)",
+  "mobile.server.vault.cardLimitInvalid": "הזן סכום גדול מ-0, למשל 50 או 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "זה יותר מהמגבלה היומית.",
+  "mobile.server.vault.cardSpent": "{spent} מתוך {limit} היום",
+  "mobile.server.vault.cardAsks": "הסוכנים שואלים לפני כל תשלום",
+  "mobile.server.vault.fillSitesFooter": "סוכנים שואלים את הבעלים לפני שהם משתמשים בכרטיס הזה באתר אחר.",
   "mobile.server.vault.remove": "הסרה",
   "mobile.server.vault.removeSite": "הסרת {site}",
   "mobile.server.vault.fullName": "שם מלא",
@@ -2213,6 +2219,8 @@ export const messages = {
   "mobile.server.import.importAgents": "ייבוא {agents}",
   "mobile.server.import.importBoth": "ייבוא {agents} ו-{channels}",
   "mobile.server.import.importing": "מייבא…",
+  "mobile.server.import.waitForResult":
+    "הסוכנים עשויים להופיע לפני ש־OpenBot יסיים לייבא את הקבצים, המיומנויות, הזיכרונות והערוצים. יש להמתין לתוצאה ולא להתחיל את הייבוא שוב.",
   "mobile.server.import.applyFailed": "הייבוא לא הסתיים.",
   "mobile.server.import.duplicatesTitle": "לייבא סוכנים כפולים?",
   "mobile.server.import.duplicatesBody":

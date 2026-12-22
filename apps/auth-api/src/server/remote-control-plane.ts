@@ -190,6 +190,7 @@ import {
 import { CheckingLiveCredential, noteLiveCheck } from "./live-credential";
 import { type MembershipTruth, membershipTruth } from "./membership-truth";
 import {
+  bookmarkedPrimaryD1,
   clientReplicaD1,
   d1Wrote,
   observedD1Session,
@@ -661,9 +662,10 @@ function listedHostDatabases(
   dependencies: EntitlementDatabases & { readonly hostTruthDatabase: D1Database | null },
   reads: "replica" | "primary",
 ): EntitlementDatabases {
+  const hosts = dependencies.hostTruthDatabase ?? dependencies.hosts;
   return {
     database: readsFrom(dependencies.database, reads),
-    hosts: readsFrom(dependencies.hostTruthDatabase ?? dependencies.hosts, reads),
+    hosts: reads === "primary" ? bookmarkedPrimaryD1(hosts) : readsFrom(hosts, reads),
   };
 }
 

@@ -450,6 +450,16 @@ field (#36330). `scripts/mcp-sign-in-hosted-return-e2e.ts` checks these cases. A
 offers registration keeps it. ElevenLabs accepts only the document. When port 28417 is in use, the
 loopback address has another port, and a server that compares ports refuses it.
 
+The exception to "a server that offers registration keeps it" is `HOSTED_RETURN_DOCUMENT_MCP_SERVERS`
+in [`mcp-oauth-provider.ts`](../../src/backend/mcp-oauth-provider.ts), matched by resource and issuer.
+HeyGen (#36137) answers each registration with 201 and the same shared client, but its sign-in page
+refuses each address of that client that is not loopback. OpenBot does not see that refusal. HeyGen
+accepts the hosted addresses of the document, so a sign-in from the phone app or the web client uses
+the document there, and replaces a client that an earlier try saved. A desktop sign-in still
+registers. If the document cannot be read or does not list the hosted address, the registration stays.
+Do not use the document first for all servers: Canva and others list support for it and refuse the
+hosted address. `scripts/mcp-sign-in-client-refused-e2e.ts` checks these cases.
+
 A server that registers only the clients it approved, and that approved OpenBot's own app, gets a
 **built-in client** (`BUILT_IN_MCP_CLIENTS` in
 [`mcp-oauth-provider.ts`](../../src/backend/mcp-oauth-provider.ts)), chosen by the MCP server
@@ -574,8 +584,9 @@ keep the daily limit. `bun run test:team-api-routes` and `bun run test:mcp-googl
 it. The host charges and stops calls now. Google starts to bill the Scaled Tier in the month
 `GOOGLE_APPS_TIER_CHANGE_MONTH` (`2027-04`), so the free calls and the prices can change then.
 Before that month (`googleAppsTierChanged`), Server Settings > Google apps shows a notice about it on
-desktop, web and mobile, and Signal answers neither `monthly_limit` nor `daily_limit`: hosts on
-v0.88.0 do not buy credits before that month, so Signal must not stop them.
+desktop, web and mobile, and Signal answers neither `monthly_limit` nor `daily_limit`. The reason is
+hosts on v0.88.0 only: they do not buy credits before that month, so Signal must not stop them. Hosts
+on v0.89.0 or later buy credits and stop calls now, also before that month.
 
 When the meter refuses an agent's call with `limit` or `credits`, the host also posts one system
 message in the agent's main chat for each turn (`OpenBotToolRouter.postGoogleAppsStop`). Its

@@ -113,17 +113,24 @@ function builtInMcpClient(resource: string, issuer: string | undefined): BuiltIn
   return builtInMcpClients(resource).find((client) => issuersMatch(client.issuer, issuer));
 }
 
-const CALLBACK_PATH_MCP_SERVERS: readonly { resource: string; issuer: string }[] = [
+interface McpSignInServer {
+  resource: string;
+  issuer: string;
+}
+
+const CALLBACK_PATH_MCP_SERVERS: readonly McpSignInServer[] = [
   { resource: "https://mcp.newrelic.com/mcp", issuer: "https://oauth2.service.newrelic.com" },
   { resource: "https://mcp.eu.newrelic.com/mcp", issuer: "https://oauth2.service.newrelic.com" },
 ];
 
-function needsCallbackPath(resource: string, issuer: string | undefined): boolean {
+const HOSTED_RETURN_DOCUMENT_MCP_SERVERS: readonly McpSignInServer[] = [
+  { resource: "https://mcp.heygen.com/mcp/v1", issuer: "https://api2.heygen.com" },
+];
+
+function listsSignInServer(servers: readonly McpSignInServer[], resource: string, issuer: string | undefined): boolean {
   if (!issuer) return false;
   const key = builtInResourceKey(resource);
-  return CALLBACK_PATH_MCP_SERVERS.some(
-    (server) => builtInResourceKey(server.resource) === key && issuersMatch(server.issuer, issuer),
-  );
+  return servers.some((server) => builtInResourceKey(server.resource) === key && issuersMatch(server.issuer, issuer));
 }
 
 function signInAppRedirectUrl(resource: string, own: string): string {
@@ -208,7 +215,7 @@ export type McpSignInOffer = "none" | "offered" | "refused";
 
 export interface McpSignIn {
   readonly provider: OAuthClientProvider;
-  begin: (lookup?: AuthorizationServerLookup) => Effect.Effect<boolean, McpOperationError>;
+  begin: (lookup?: AuthorizationServerLookup, refusedToken?: string) => Effect.Effect<boolean, McpOperationError>;
   complete: () => Effect.Effect<void, McpOperationError>;
   abandon: () => void;
   secrets: () => string[];
@@ -541,13 +548,16 @@ export class McpOAuth implements McpOAuthAuthority {
     attempts.add(attempt);
     return {
       provider,
-      begin: (lookup) =>
+      begin: (lookup, refusedToken) =>
         Effect.gen({ self: this }, function* () {
           const stored = this.#options.storage.read(key);
-          if (cancelled || abandoned || (stored?.tokens && !needsNewGrant(stored))) return false;
+          if (cancelled || abandoned) return false;
+          const refusedAccount = refusedToken !== undefined && stored?.tokens?.access_token === refusedToken;
+          if (stored?.tokens && !needsNewGrant(stored) && !refusedAccount) return false;
+          if (provider.openedRedirectUrl) return true;
           const controller = new AbortController();
           const fetchFn = provider.watchRegistration(this.#fetch(key, controller.signal));
-          const serverLookup = stored?.neededScope === undefined ? lookup : "this-server-or-origin";
+          const serverLookup = stored?.neededScope === undefined && !refusedAccount ? lookup : "this-server-or-origin";
           return yield* withTimeout(
             Effect.gen(function* () {
               if (!(yield* namesAuthorizationServer(resource, fetchFn, serverLookup))) return false;
@@ -971,6 +981,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   readonly #secrets = new Set<string>();
   #exchangingCode = false;
   #appRefused = false;
+  #clientRefused = false;
   #registeredClient: OAuthClientInformationFull | undefined;
   #activeIssuer: string | undefined;
   #discoveryState: OAuthDiscoveryState | undefined;
@@ -996,6 +1007,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   readonly #localhostRedirectUrl: string | null;
   readonly #offeredRedirectUrl: string | null;
   #documentRedirectUrl: string | null = null;
+  #documentReplacesRegistration = false;
   #openedRedirectUrl: string | null = null;
   #openedUrl: string | null = null;
   #authorizedClient: OAuthClientInformationFull | undefined;
@@ -1003,7 +1015,11 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   #needsCallbackPath = false;
 
   get #callbackPathOnly(): boolean {
-    this.#needsCallbackPath ||= needsCallbackPath(this.#options.resource, this.#activeIssuer);
+    this.#needsCallbackPath ||= listsSignInServer(
+      CALLBACK_PATH_MCP_SERVERS,
+      this.#options.resource,
+      this.#activeIssuer,
+    );
     return this.#needsCallbackPath;
   }
 
@@ -1118,7 +1134,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const authorized = this.#exchangingCode ? this.#authorizedClient : undefined;
     const client = this.#registeredClient ?? authorized ?? this.#credential(record.client);
     this.recordSecret(record.client?.client_secret);
-    if (!client) {
+    if (!client || this.#clientRefused) {
       if (this.#exchangingCode) throw new Error(sourceText("error.backend.mcpSignInClientRefused"));
       return this.#register();
     }
@@ -1126,6 +1142,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const discovery = this.#discoveryState;
     if (client.client_id === MCP_CLIENT_METADATA_URL && discovery?.authorizationServerMetadata?.registration_endpoint)
       return this.#register();
+    if (this.#documentReplacesRegistration && client.client_id !== MCP_CLIENT_METADATA_URL) return this.#register();
     const retry = this.#retryRedirectUrl;
     if (retry && client.client_id !== MCP_CLIENT_METADATA_URL && !registersAddress(client.redirect_uris, retry))
       return this.#register();
@@ -1300,7 +1317,10 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   }
 
   #documentReplacesRefusal(status: number): boolean {
-    if (status !== 401 && status !== 403) return false;
+    return (status === 401 || status === 403) && this.#acceptsPublicClientDocument();
+  }
+
+  #acceptsPublicClientDocument(): boolean {
     const metadata = this.#discoveryState?.authorizationServerMetadata;
     return (
       metadata?.client_id_metadata_document_supported === true &&
@@ -1550,6 +1570,17 @@ class McpOAuthClientProvider implements OAuthClientProvider {
           if (metadata.client_id_metadata_document_supported === true) yield* this.#findDocumentRedirect();
         }
         if (
+          metadata?.registration_endpoint &&
+          this.#acceptsPublicClientDocument() &&
+          listsSignInServer(HOSTED_RETURN_DOCUMENT_MCP_SERVERS, this.#options.resource, this.#activeIssuer)
+        ) {
+          yield* this.#findDocumentRedirect();
+          if (this.#documentRedirectUrl) {
+            this.clientMetadataUrl = MCP_CLIENT_METADATA_URL;
+            this.#documentReplacesRegistration = true;
+          }
+        }
+        if (
           this.#options.hasUnboundCredentials &&
           (!this.#options.legacyIssuer || !issuersMatch(this.#options.legacyIssuer, discovery.authorizationServerUrl))
         )
@@ -1611,11 +1642,19 @@ class McpOAuthClientProvider implements OAuthClientProvider {
           return;
         }
         const record = yield* mcpSync(() => this.#record());
+        const keepsPreviousSignIn = Boolean(this.#options.state) && record.tokens !== undefined;
+        const usedClientId = (this.#registeredClient ?? this.#authorizedClient ?? record.client)?.client_id;
         if (scope !== "tokens") {
           this.#registeredClient = undefined;
           this.#authorizedClient = undefined;
         }
         if (scope !== "tokens" && this.#exchangingCode && record.app) this.#appRefused = true;
+        if (keepsPreviousSignIn) {
+          if (scope === "tokens" || !this.#exchangingCode) return;
+          this.#clientRefused = true;
+          if (record.client && record.client.client_id === usedClientId) yield* this.#save({ client: undefined });
+          return;
+        }
         if (scope === "all") {
           this.#codeVerifier = null;
           if (record.app) yield* this.#options.storage.write(this.#options.key, { app: record.app });

@@ -6,6 +6,10 @@ export const messages = {
     "OpenBot не удалось зарегистрировать серверы MCP в конфигурации Codex. Проверьте, что файл config.toml Codex корректен и доступен для записи, затем перезапустите OpenBot.",
   "error.provider.computerUseConfig":
     "OpenBot не удалось зарегистрировать Computer Use в конфигурации Codex. Проверьте, что ваш config.toml для Codex корректен и доступен для записи, затем перезапустите OpenBot. Чтобы продолжить без Computer Use, отключите его в настройках агента.",
+  "error.provider.codexSettingsRefused":
+    "Codex не принял свои настройки. Исправьте проблему ниже и отправьте сообщение снова.\n{detail}",
+  "error.provider.codexComputerUseSettingsRefused":
+    "Codex не принял свои настройки. Исправьте проблему ниже и отправьте сообщение снова.\n{detail}\nЧтобы продолжить без Computer Use, отключите его в настройках агента.",
   "error.provider.codexUnresponsive": "Codex перестал отвечать, поэтому OpenBot завершил его процесс.",
   "error.provider.acpUnresponsive": "{provider} не ответил вовремя, поэтому OpenBot завершил его процесс.",
   "error.provider.acpSignInLost":
@@ -508,6 +512,8 @@ export const messages = {
     "Модель не приняла этот чат, потому что в его сохранённой истории есть два результата одного вызова инструмента. OpenBot начал новую сессию {provider} с историей чата. Повторите попытку.",
   "error.provider.codexHistoryItemMissing":
     "Codex не смог продолжить этот чат, потому что в его сохранённой истории не хватает элемента. OpenBot начал новую сессию Codex с историей чата. Повторите попытку.",
+  "error.provider.codexHistoryStepIncomplete":
+    "Codex не смог продолжить этот чат, потому что шаг в его сохранённой истории не завершён. Ваше следующее сообщение уйдёт в новую сессию Codex с историей чата. Повторите попытку.",
   "error.provider.codexRequestRefused":
     "{provider} отклонил запрос этого чата и не указал причину. Это может произойти в длинном чате с большим количеством изображений. OpenBot начал новый сеанс {provider} с историей чата. Попробуйте снова.",
   "error.provider.codexSafetyBlocked":

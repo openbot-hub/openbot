@@ -244,6 +244,7 @@ import type {
   DraftAttachment,
   EditSpreadsheetCellInput,
   FilePreview,
+  FoundWorkspacePath,
   ImportAttachmentsInput,
   OpenAttachmentInput,
   OpenSharedFileInput,
@@ -2189,6 +2190,7 @@ export const IPC_ENDPOINTS = {
     listWorkspaceDirectory: scopedRequest<OpenWorkspaceFileInput, WorkspaceDirectory>()(
       "agent:list-workspace-directory",
     ),
+    findWorkspacePath: scopedRequest<OpenWorkspaceFileInput, FoundWorkspacePath>()("agent:find-workspace-path"),
     readSpreadsheetCell: scopedRequest<SpreadsheetCellInput, SpreadsheetCellValue>()("agent:read-spreadsheet-cell"),
     editSpreadsheetCell: scopedRequest<EditSpreadsheetCellInput, void>()("agent:edit-spreadsheet-cell"),
     openSpreadsheetPreview: request<Uint8Array, SpreadsheetPreviewSession>()("agent:open-spreadsheet-preview"),

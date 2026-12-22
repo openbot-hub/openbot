@@ -892,7 +892,7 @@ export const messages = {
   "settings.voice.language.automatic": "Otomatis",
   "settings.voice.pause.title": "Jeda sebelum mengirim",
   "settings.voice.pause.description":
-    "Dalam percakapan suara, OpenBot mengirim ucapan Anda setelah Anda berhenti berbicara selama jeda ini. Pilih jeda lebih lama jika Anda berbicara perlahan atau berhenti untuk berpikir. Suara langsung Codex mendeteksi akhir ucapan secara otomatis.",
+    "Dalam percakapan suara, OpenBot mengirim ucapan Anda setelah Anda berhenti berbicara selama jeda ini. Pilih jeda lebih lama jika Anda berbicara perlahan atau berhenti untuk berpikir. Suara langsung Codex dan Gemini mendeteksi akhir ucapan secara otomatis.",
   "settings.voice.pause.seconds": "{seconds} dtk",
   "settings.voice.pause.custom": "Khusus",
   "settings.voice.pause.range": "Masukkan {min} hingga {max} detik.",

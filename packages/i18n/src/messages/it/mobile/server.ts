@@ -828,6 +828,15 @@ export const messages = {
     "«Automatico» usa le impostazioni proxy del computer su cui gira il server. Una modifica chiude le schede aperte del profilo.",
   "mobile.server.browserProxies.shareHint": "Per usare il tuo computer, condividilo nell'app desktop di OpenBot.",
   "mobile.server.vault.importFailedTitle": "Impossibile importare le password",
+  "mobile.server.vault.payWithoutAsking": "Paga senza chiedere",
+  "mobile.server.vault.cardLimitPayment": "Limite per pagamento (USD)",
+  "mobile.server.vault.cardLimitDay": "Limite al giorno (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Inserisci un importo maggiore di 0, ad esempio 50 o 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "È più del limite giornaliero.",
+  "mobile.server.vault.cardSpent": "{spent} di {limit} oggi",
+  "mobile.server.vault.cardAsks": "Gli agenti chiedono prima di ogni pagamento",
+  "mobile.server.vault.fillSitesFooter":
+    "Gli agenti chiedono al proprietario prima di usare questa carta su un altro sito.",
   "mobile.server.route.connectors": "Connettori",
   "mobile.server.connectors.unavailable":
     "Connettiti a questo server come proprietario o amministratore per gestirne i connettori.",
@@ -1912,6 +1921,8 @@ export const messages = {
   "mobile.server.import.importAgents": "Importa {agents}",
   "mobile.server.import.importBoth": "Importa {agents} e {channels}",
   "mobile.server.import.importing": "Importazione…",
+  "mobile.server.import.waitForResult":
+    "Gli agenti possono comparire prima che OpenBot finisca di importare file, skill, memorie e canali. Attendi il risultato. Non riavviare l’importazione.",
   "mobile.server.import.applyFailed": "L'importazione non è stata completata.",
   "mobile.server.import.duplicatesTitle": "Importare gli agenti duplicati?",
   "mobile.server.import.duplicatesBody":

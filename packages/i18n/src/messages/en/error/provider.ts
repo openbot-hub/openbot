@@ -5,6 +5,10 @@ export const messages = defineMessages("error.provider", {
     "OpenBot could not register MCP servers in the Codex configuration. Check that your Codex config.toml is valid and writable, then restart OpenBot.",
   "error.provider.computerUseConfig":
     "OpenBot could not register Computer Use in the Codex configuration. Check that your Codex config.toml is valid and writable, then restart OpenBot. You can turn off Computer Use in the teammate settings to continue without it.",
+  "error.provider.codexSettingsRefused":
+    "Codex did not accept its settings. Correct the problem below, then send the message again.\n{detail}",
+  "error.provider.codexComputerUseSettingsRefused":
+    "Codex did not accept its settings. Correct this problem, then send the message again.\n{detail}\nYou can turn off Computer Use in the teammate settings to continue without it.",
   "error.provider.codexUnresponsive": "Codex stopped answering, so OpenBot ended its process.",
   "error.provider.acpUnresponsive": "{provider} did not answer in time, so OpenBot ended its process.",
   "error.provider.acpSignInLost": "{provider} lost its sign-in, so OpenBot ended its process. Send your message again.",
@@ -501,6 +505,8 @@ export const messages = defineMessages("error.provider", {
     "The model did not accept this chat, because its saved history has two results for one tool call. OpenBot started a new {provider} session with the chat history. Try again.",
   "error.provider.codexHistoryItemMissing":
     "Codex could not continue this chat, because an item in its saved history is missing. OpenBot started a new Codex session with the chat history. Try again.",
+  "error.provider.codexHistoryStepIncomplete":
+    "Codex could not continue this chat, because a step in its saved history is not complete. Your next message goes to a new Codex session with the chat history. Try again.",
   "error.provider.codexRequestRefused":
     "{provider} refused the request for this chat and did not give the cause. This can occur in a long chat with many images. OpenBot started a new {provider} session with the chat history. Try again.",
   "error.provider.codexSafetyBlocked":

@@ -127,6 +127,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "To żądanie przekracza limit kontekstu kierowania. Wybierz członka lub wyślij krótsze żądanie.",
   "error.backend.channelTaskMemberRequired": "Wybierz członka do tego zadania.",
+  "error.backend.channelPromptBlocked":
+    "Codex zablokował prośbę przed rozpoczęciem zadania. Zmień prośbę lub przydziel zadanie ponownie.",
   "error.backend.channelTaskStopped": "Zatrzymano. Kontynuuj lub przydziel ponownie to zadanie.",
   "error.backend.channelSteerUnconfirmed":
     "Agent nie potwierdził, że otrzymał Twoją nową wiadomość. Sprawdź jego ostatnią odpowiedź, a potem kontynuuj lub przydziel to zadanie ponownie.",
@@ -320,6 +322,8 @@ export const messages = {
     "Serwer nie zaakceptował logowania. Zaloguj się ponownie. Jeśli problem nie ustąpi, sprawdź, czy Twoje konto jest w tej samej witrynie lub regionie co ta aplikacja.",
   "error.backend.mcpSignInAccountRefused":
     "Serwer odrzucił konto, na które się zalogowano. Sprawdź, czy to konto może korzystać z usługi. Aby użyć innego konta, wyloguj się, a potem zaloguj ponownie.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "Serwer odrzucił to konto. Sprawdź, czy konto ma dostęp, lub zmień konto w przeglądarce i spróbuj ponownie.",
   "error.backend.mcpSignInClientRefused":
     "Serwer logowania nie zaakceptował OpenBot przy kończeniu logowania. Zaloguj się ponownie: OpenBot zarejestruje się ponownie na serwerze.",
   "error.backend.googleSignInNeedsAccount":
@@ -331,11 +335,13 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} zatrzymano: ten serwer wykorzystał miesięczny limit kredytów na aplikacje Google. Właściciel lub administrator może zmienić limit w Ustawieniach serwera > Aplikacje Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} zatrzymano: ten serwer nie ma wystarczającej liczby kredytów na kolejne wywołania aplikacji Google. Właściciel lub administrator może kupić kredyty w Ustawieniach serwera > Aplikacje Google.",
+    "{service} zatrzymano: ten serwer wykorzystał bezpłatne wywołania aplikacji Google na ten miesiąc i nie ma wystarczającej liczby kredytów na kolejne. Nowe bezpłatne wywołania będą dostępne w następnym miesiącu. Właściciel lub administrator może kupić kredyty w Ustawieniach serwera > Aplikacje Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot nie może teraz uzyskać kredytów na wywołania {service}. Spróbuj ponownie później.",
   "error.backend.googleAppsMonthlyLimit":
     "Ten serwer nie ma już w tym miesiącu opłaconych wywołań aplikacji Google. Dodaj kredyty i spróbuj ponownie.",
+  "error.backend.googleCalendarWithheld":
+    "Google odrzucił to żądanie: reguła ochrony danych Google chroni co najmniej jeden kalendarz lub wydarzenie w nim. OpenBot nie może zmienić tej reguły. Aby odczytać wydarzenia, spróbuj ponownie tylko z kalendarzem głównym lub z krótszym zakresem czasu.",
   "error.backend.mcpSignInAppRefused":
     "Serwer logowania nie zaakceptował aplikacji logowania tego serwera. Sprawdź identyfikator klienta i sekret klienta aplikacji logowania, a potem zaloguj się ponownie.",
   "error.backend.mcpSignInAppSecretMissing":

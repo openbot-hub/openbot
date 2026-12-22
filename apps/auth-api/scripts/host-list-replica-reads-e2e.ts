@@ -401,6 +401,44 @@ async function accountLiveColdReads() {
   );
 }
 
+async function accountLiveEmptyList() {
+  const target = await world();
+  const storage = objectStorage();
+  const readsOf = async (reads: HostListReads) => {
+    target.reset();
+    const listed = await objectList(target, reads, NO_BOOKMARKS);
+    return { names: names(listed.value).join(","), hostBookmark: listed.hostBookmark, ...trace(target) };
+  };
+  const reads = new HostListReads(storage, () => NOW);
+  const first = await readsOf(reads);
+  const second = await readsOf(reads);
+  check(
+    "AccountLive, account without servers: the empty list is read again from the primary one time, then lists read the replica",
+    first.names === "" &&
+      first.reads.includes("primary") &&
+      second.names === "" &&
+      second.reads.length > 0 &&
+      second.reads.every((read) => read === "replica"),
+    { first, second },
+  );
+
+  await target.register("host-a", "Alpha");
+  reads.changed();
+  const noticed = await readsOf(reads);
+  check(
+    "AccountLive, account without servers: after the notice of the first server, the next list shows it while the replica lags",
+    noticed.names === "Alpha" && noticed.reads.every((read) => read === "primary"),
+    noticed,
+  );
+
+  const started = await readsOf(new HostListReads(objectStorage(), () => NOW));
+  check(
+    "AccountLive: the second read of an empty list gives the primary bookmark to the client",
+    started.names === "Alpha" && started.hostBookmark === bookmarkAt(target.host.state.primaryAt),
+    started,
+  );
+}
+
 async function accountLiveReads() {
   const target = await world();
   await target.register("host-a", "Alpha");
@@ -567,6 +605,7 @@ const scenarios: [string, () => Promise<void>][] = [
   ["worker empty replica", workerEmptyReplicaRechecksPrimary],
   ["AccountLive", accountLiveReads],
   ["AccountLive after a start", accountLiveColdReads],
+  ["AccountLive empty list", accountLiveEmptyList],
   ["kept list", keptListFollowsHostBookmark],
   ["client host bookmark", clientLearnsHostBookmark],
 ];

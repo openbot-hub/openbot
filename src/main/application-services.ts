@@ -247,6 +247,7 @@ import {
 } from "./cache-expiry-compaction-preference-store";
 import { CentralAuthOperationError } from "./central-auth-effects";
 import {
+  authApiErrorCode,
   authApiRateLimit,
   type CentralAuthManager,
   isFinalClientError,
@@ -1764,6 +1765,11 @@ export async function createApplicationServices({
       return hostId ? centralAuth.hostSiteCredential(hostId) : null;
     },
     (siteId) => dashboardPages.clearPublicationForSite(siteId),
+    {
+      hostId: () => teamStore.getIdentity()?.serverId ?? null,
+      register: () => host.register(),
+      warn: (message, cause) => logger.warn(message, toLogValue(cause)),
+    },
   );
   const billing = new BillingDesktopService(centralAuth, openLink);
   const referral = new ReferralDesktopService(centralAuth, openLink);
@@ -3227,6 +3233,14 @@ export async function createApplicationServices({
     removeServer: (input) => service.removeMcpServer(input),
     listServers: () => service.listMcpServers(),
     hostId: linkHostId,
+    checkLink: (own, peer) =>
+      centralAuth.linkHostKey(own, peer).pipe(
+        Effect.match({
+          onSuccess: (key) => (key ? null : ("unverified" as const)),
+          onFailure: ({ cause }) =>
+            authApiErrorCode(cause) === "host_not_found" ? ("ineligible" as const) : ("unverified" as const),
+        }),
+      ),
     linkRequest: (hostId, body) =>
       pinLinkHostKey(hostId).pipe(
         Effect.andThen(
@@ -3349,7 +3363,10 @@ export async function createApplicationServices({
     tokens: (repository) => githubConnector.repositoryTokens(repository),
     download: (url, maxBytes) => downloadDiscordAttachment(url, maxBytes),
   });
-  const workflowGitHub = workflowGitHubDirectory(() => githubConnector.workflowCatalog(), githubRest);
+  const workflowGitHub = workflowGitHubDirectory(
+    () => githubConnector.workflowCatalog().pipe(Effect.map((catalog) => githubRelay.withReceiving(catalog))),
+    githubRest,
+  );
   const workflowNotices = new EventEmitter<{ notice: [WorkflowNotice] }>();
   const workflowRuntime = await Effect.runPromise(
     createWorkflows({

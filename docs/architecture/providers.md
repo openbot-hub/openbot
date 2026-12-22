@@ -103,6 +103,17 @@ same. For this reason OpenBot does not request thinking summaries. The history i
 the chat already shows as a progress message. `scripts/claude-thinking-boundary-e2e.ts` tests this with a stand-in
 CLI, and `scripts/claude-progress-bubbles-smoke.ts` runs real models.
 
+Claude can write one more message in the same turn after a reply that ended with `stop_reason: "end_turn"`, for
+example when a Stop hook returns `additionalContext`. Claude Code sends no message for that hook. When thinking or a
+tool call comes before the new text, `claude-client.ts` closes the ended reply as a progress message with the id
+`<turn>:narration:reply:narration:<n>`, and the Natural and Classic styles show it. The id keeps the start that the
+history import reads and the end that released clients show. When only text follows, both texts stay one reply with an
+empty line between them, so chat apps, teammates, workflows and routines get the full text, and the history import
+finds that reply by the same separator. A follow-up that is only `NO_REPLY` is left out of that reply, because this
+token on the last line would keep a chat app from posting the answer. An ended reply that is only a silent marker
+(`NO_REPLY`, `[SILENT]` or `[[no-update]]`) stays in the steps, with the id `<turn>:narration:<n>:silent`. A blocking
+Stop hook (`Stop hook feedback:`) still makes a normal progress message, because Claude writes the reply again.
+
 "Use my Claude Code setup" (`settingSources` in `claude-client.ts`) is off by default, also after an
 upgrade. The user's agents, skills and plugins make each request of each agent larger, and a user
 with many agents pays for that on each turn. Do not turn the default on again.
@@ -128,7 +139,14 @@ section, which gives the paths of Pi's own documentation, from the copy of the m
 request gets (`context_with_system`). It also adds a note to each result of Pi's own `tool_search`
 (`tool_result`): the note sends the agent to OpenBot's `tool_search` for OpenBot and browser tools. On
 an empty result, the note also says that the tools that an earlier search loaded stay loaded and are
-called by name, because Pi's search does not show them again. A prompt returned from
+called by name, because Pi's search does not show them again. OpenBot's own `tool_search`,
+`tool_describe` and `tool_call` do not have the tools of the user's MCP servers. When an agent asks one of
+them for such a tool, the extension loads the tool in Pi (at most 8 for each call) and tells the agent to call
+it directly. `tool_call` does not run the tool itself: a direct call uses the connection that Pi has, so a
+local server keeps its state and the server can still ask the user to confirm. While the
+server connects, the extension waits for it for at most 5 seconds (Pi 1.10 and later). A tool with a parameter
+name that model providers refuse is not loaded, because it would make each later request fail.
+`scripts/pi-mcp-tool-call-e2e.ts` tests this. A prompt returned from
 `before_agent_start` would also drop the `<mcp_servers>` section that names the user's deferred
 servers. The OpenBot bridge hides
 `request_api_key` and `suggest_marketplace_app` from Pi (`PI_SEARCH_ONLY_OPENBOT_TOOLS`). The agent
@@ -594,6 +612,12 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   up to `mcp_optional_startup_grace_ms` (10 s) for each slow server. So `ProviderRuntime` stops an
   idle Codex app server 30 minutes after its last use, not after the 10 minutes of the other
   provider CLIs (#16388). A Workspace only Codex process still stops after 10 minutes.
+- Codex shortens the input schema of an MCP tool that is larger than 5,000 bytes, and its nested fields
+  become `unknown` for the model. OpenBot raises this limit to 65,536 bytes
+  (`tool_input_schema_max_bytes`) when Codex uses OpenAI models, because they load the tools only when
+  they need them. A custom endpoint and Computer Use keep the Codex default: they can get each tool in
+  each request. Codex before 0.158.0 ignores the setting (#36206). `bun run test:codex-tool-schema-limit`
+  checks this.
 - Each provider that is on starts at launch, to read its sign-in state and models. `ProviderRuntime`
   stops a provider that no agent uses 60 s after its start, and does not wait for the next idle check.
   Its state and models stay in the app. While no agent has a provider, such as in the first setup, the
@@ -812,7 +836,7 @@ can also go away while OpenBot runs: a cleanup of AppData or an antivirus progra
 `codex-code-mode-host` and leave the `codex` program, which Windows keeps while it runs. Codex then
 fails each command, and the resolver does not check OpenBot's own copy for this file. When an
 agent starts a turn (`turn-started`), and at each provider status event,
-`repairDamagedCopies` checks the files that a descriptor lists in
+`repairDamagedCopies` checks the program file and the files that a descriptor lists in
 `requiredFiles` (Codex: the code-mode host and `rg`), for a ready copy that is in use and has no
 `OPENBOT_*_PATH`. When one is missing, it downloads the same release again, or the newer release
 that the release check knows. It runs the release lookup first when the known release is older,
@@ -2129,6 +2153,14 @@ and the user's own older Hermes then cannot read them. `resolveHermesCli` looks 
 On Windows, `where.exe` for each provider CLI also searches the User and Machine `PATH` that the registry
 holds now, after the `PATH` that OpenBot got at start, so a check finds a CLI that was installed or
 repaired while OpenBot was open.
+The version probe, the agent processes and the sign-in of the CLI get the same `PATH` as
+`launchPath` (`cliLaunchPath`), so an npm `.cmd` launcher also finds a Node.js that was installed while
+OpenBot was open. The variable keeps the name that the process has (`Path`), because two names that
+differ only in case break some Windows tools. `cmd.exe` cannot find a program with a `PATH` of more
+than 8,191 characters, so a longer result is not used and the start-time `PATH` stays. Custom agents
+and OpenBot's own lookup of MCP server commands (`agentLaunchPath`) keep the start-time `PATH`. A refresh
+by the user and a new start of one provider for a waiting routine read the registry again.
+`bun run test:windows-registry-path-cli` checks this with a simulated Windows; CI does not run it.
 
 A missing CLI is `not-installed`. On macOS and Linux, with no `OPENBOT_HERMES_PATH`, its row has a
 Download: `HermesInstaller` (`src/main/hermes-installer.ts`) runs the official installer as the
@@ -2415,10 +2447,20 @@ the try only when no other member is ready. A try that works ends the hold throu
 the agent goes on down the backup order. A spent balance, a refused sign-in, a model that the
 provider does not offer, a missing license and a usage reading of a full window get no try.
 
-A turn that wrote text or ran a tool fails with its error, as with no backup. Tasks, channel tasks,
-a refused `turn/start`, and a provider that fails to start do not fail over. A message runs again at
-most once for each model that failed it, so a move that cannot happen shows the error on the next
-failure; the check for a ready backup runs again when the turn ends.
+A turn that wrote text or ran a tool continues on the backup after a usage limit or a
+`CONTINUE_CAUSES` error (`turn-lifecycle.ts`). After another provider error, it fails with its error, as
+with no backup.
+
+The `model-switch-error` event has the optional field `returnsInMinutes` for the switch toast.
+`UsageLimitGate.fixedReturnMinutes` gives it only for a new hold of the fixed 10 minutes, when the
+agent goes back to the model that it left. A refused sign-in (also of another model on the same
+account), a model that is not offered, a missing license, a spent balance, a usage limit, a reset
+time from the provider and a hold that already runs give no time. A client gets no time from a host
+without the field, and shows the toast without it.
+
+Tasks, channel tasks, a refused `turn/start`, and a provider that fails to start do not fail over. A
+message runs again at most once for each model that failed it, so a move that cannot happen shows
+the error on the next failure; the check for a ready backup runs again when the turn ends.
 
 On Windows and Linux a Workspace only agent skips each backup on a `confined-process` provider,
 because the host cannot confine it (see `canConfineProcesses`). The Backup models page on desktop,

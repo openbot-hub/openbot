@@ -68,7 +68,18 @@ import { localizeTeammateAnswer, teammateTurnIds } from "@openbot/ui/features/co
 import { ComposerVoiceControls } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@openbot/ui/text";
 import { usesTouchLayout } from "@openbot/ui/utils";
-import { createEffect, createMemo, createSignal, createStore, For, Loading, lazy, Show, snapshot } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  For,
+  Loading,
+  lazy,
+  Show,
+  snapshot,
+  untrack,
+} from "solid-js";
 import { reportErrorBanner, reportNotification } from "../../error-reports";
 import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "../../send-shortcut-preference";
 import { readableAgentError } from "../agents/agent-error-text";
@@ -955,19 +966,24 @@ export function ConversationComposer() {
               />
             )}
           </ComposerStackCard>
-          <Show when={compaction()?.id} keyed>
-            {(id) => (
-              <ComposerCompactionNotice
-                startedAt={compaction()?.startedAt ?? 0}
-                expectedMs={compaction()?.expectedMs}
-                status={compaction()?.status}
-                reason={compaction()?.reason}
-                onDone={() =>
-                  setDismissedCompactions((current) => ({ ...current, [currentChatConversationKey() ?? ""]: id }))
-                }
-              />
+          <ComposerStackCard when={compaction()}>
+            {(shown) => (
+              <Show when={shown().id} keyed>
+                {(id) => {
+                  const chat = untrack(currentChatConversationKey) ?? "";
+                  return (
+                    <ComposerCompactionNotice
+                      startedAt={shown().startedAt}
+                      expectedMs={shown().expectedMs}
+                      status={shown().status}
+                      reason={shown().reason}
+                      onDone={() => setDismissedCompactions((current) => ({ ...current, [chat]: id }))}
+                    />
+                  );
+                }}
+              </Show>
             )}
-          </Show>
+          </ComposerStackCard>
           <ComposerStackCard
             when={
               currentChatError() &&

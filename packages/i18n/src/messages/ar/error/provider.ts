@@ -6,6 +6,10 @@ export const messages = {
     "تعذّر على OpenBot تسجيل خوادم MCP في إعدادات Codex. تأكد من أن ملف config.toml الخاص بـ Codex صالح وقابل للكتابة، ثم أعد تشغيل OpenBot.",
   "error.provider.computerUseConfig":
     "تعذّر على OpenBot تسجيل التحكم في الحاسوب في إعدادات Codex. تأكد من أن ملف config.toml الخاص بـ Codex صالح وقابل للكتابة، ثم أعد تشغيل OpenBot. يمكنك إيقاف التحكم في الحاسوب في إعدادات الزميل للمتابعة بدونه.",
+  "error.provider.codexSettingsRefused":
+    "لم يقبل Codex إعداداته. صحّح المشكلة أدناه، ثم أرسل الرسالة مرة أخرى.\n{detail}",
+  "error.provider.codexComputerUseSettingsRefused":
+    "لم يقبل Codex إعداداته. صحّح المشكلة أدناه، ثم أرسل الرسالة مرة أخرى.\n{detail}\nيمكنك إيقاف التحكم في الحاسوب في إعدادات الزميل للمتابعة بدونه.",
   "error.provider.codexUnresponsive": "توقف Codex عن الاستجابة، لذا أنهى OpenBot عمليته.",
   "error.provider.acpUnresponsive": "لم يستجب {provider} في الوقت المحدد، لذا أنهى OpenBot عمليته.",
   "error.provider.acpSignInLost": "فقد {provider} تسجيل دخوله، لذا أنهى OpenBot عمليته. أرسل رسالتك مرة أخرى.",
@@ -484,6 +488,8 @@ export const messages = {
     "لم يقبل النموذج هذه الدردشة، لأن سجلها المحفوظ يحتوي على نتيجتين لاستدعاء أداة واحد. بدأ OpenBot جلسة {provider} جديدة بسجل الدردشة. أعد المحاولة.",
   "error.provider.codexHistoryItemMissing":
     "لم يتمكن Codex من متابعة هذه الدردشة، لأن عنصرًا في سجله المحفوظ مفقود. بدأ OpenBot جلسة Codex جديدة بسجل الدردشة. أعد المحاولة.",
+  "error.provider.codexHistoryStepIncomplete":
+    "لم يتمكن Codex من متابعة هذه الدردشة، لأن خطوة في سجله المحفوظ غير مكتملة. ستذهب رسالتك التالية إلى جلسة Codex جديدة بسجل الدردشة. أعد المحاولة.",
   "error.provider.codexRequestRefused":
     "رفض {provider} طلب هذه الدردشة ولم يذكر السبب. قد يحدث هذا في دردشة طويلة تحتوي على صور كثيرة. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة. حاول مرة أخرى.",
   "error.provider.codexSafetyBlocked":

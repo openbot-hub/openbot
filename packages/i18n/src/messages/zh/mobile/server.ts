@@ -771,6 +771,14 @@ export const messages = {
   "mobile.server.browserProxies.choiceHint": "“自动”使用运行服务器的电脑的代理设置。更改会关闭该配置文件打开的标签页。",
   "mobile.server.browserProxies.shareHint": "要使用你的电脑，请在 OpenBot 桌面应用中共享它。",
   "mobile.server.vault.importFailedTitle": "无法导入密码",
+  "mobile.server.vault.payWithoutAsking": "无需询问即付款",
+  "mobile.server.vault.cardLimitPayment": "单笔付款限额（美元）",
+  "mobile.server.vault.cardLimitDay": "每日限额（美元）",
+  "mobile.server.vault.cardLimitInvalid": "请输入大于 0 的金额，例如 50 或 12.50。",
+  "mobile.server.vault.cardLimitOverDay": "超过了每日限额。",
+  "mobile.server.vault.cardSpent": "今日 {spent} / {limit}",
+  "mobile.server.vault.cardAsks": "助手每次付款前都会询问",
+  "mobile.server.vault.fillSitesFooter": "智能体在其他网站使用此卡之前会先询问所有者。",
   "mobile.server.route.connectors": "连接器",
   "mobile.server.connectors.unavailable": "以所有者或管理员身份连接到此服务器，才能管理其连接器。",
   "mobile.server.connectors.unsupported": "请更新此服务器上的 OpenBot，才能在这里管理其连接器。",
@@ -1778,6 +1786,8 @@ export const messages = {
   "mobile.server.import.importAgents": "导入{agents}",
   "mobile.server.import.importBoth": "导入{agents}和{channels}",
   "mobile.server.import.importing": "正在导入…",
+  "mobile.server.import.waitForResult":
+    "OpenBot 还未导入完文件、技能、记忆和频道时，智能体就可能出现在列表中。请等待导入结果，不要重复导入。",
   "mobile.server.import.applyFailed": "导入未完成。",
   "mobile.server.import.duplicatesTitle": "导入重复的助手？",
   "mobile.server.import.duplicatesBody":

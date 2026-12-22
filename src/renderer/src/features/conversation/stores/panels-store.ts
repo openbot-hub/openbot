@@ -699,12 +699,31 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
               if (request.belongsToView()) openFileFromThread(threadId, () => openAttachedCopy(earlierCopy, place));
               return;
             }
-            showFileError(
-              lookup.missingText && linkTargetMissing(error) ? lookup.missingText : filePreviewError(error, path),
-              target,
-              threadId,
+            const showError = () => {
+              showFileError(
+                lookup.missingText && linkTargetMissing(error) ? lookup.missingText : filePreviewError(error, path),
+                target,
+                threadId,
+              );
+              fileTabReadFailed(place);
+            };
+            if (place !== "tab" || lookup.exactPath || !linkTargetMissing(error)) {
+              showError();
+              return;
+            }
+            void agent.findWorkspacePath({ agentId, path }).then(
+              ({ path: found }) => {
+                if (!request.active()) return;
+                if (found === null) showError();
+                else if (request.belongsToView())
+                  openFileFromThread(threadId, () =>
+                    openWorkspaceFile(found, folder, agentId, place, undefined, undefined, { exactPath: true }),
+                  );
+              },
+              () => {
+                if (request.active()) showError();
+              },
             );
-            fileTabReadFailed(place);
           },
         ),
     );

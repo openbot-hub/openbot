@@ -6,6 +6,10 @@ export const messages = {
     "OpenBot이 Codex 구성에 MCP 서버를 등록할 수 없었어요. Codex config.toml이 올바르고 쓰기 가능한지 확인한 후 OpenBot을 다시 시작하세요.",
   "error.provider.computerUseConfig":
     "OpenBot이 Codex 구성에 컴퓨터 제어를 등록할 수 없었어요. Codex config.toml이 올바르고 쓰기 가능한지 확인한 후 OpenBot을 다시 시작하세요. 에이전트 설정에서 컴퓨터 제어를 끄면 그 기능 없이 계속할 수 있어요.",
+  "error.provider.codexSettingsRefused":
+    "Codex가 설정을 받아들이지 않았어요. 아래 문제를 고친 후 메시지를 다시 보내세요.\n{detail}",
+  "error.provider.codexComputerUseSettingsRefused":
+    "Codex가 설정을 받아들이지 않았어요. 아래 문제를 고친 후 메시지를 다시 보내세요.\n{detail}\n에이전트 설정에서 컴퓨터 제어를 끄면 그 기능 없이 계속할 수 있어요.",
   "error.provider.codexUnresponsive": "Codex가 응답하지 않아 OpenBot이 프로세스를 종료했습니다.",
   "error.provider.acpUnresponsive": "{provider}가 제시간에 응답하지 않아 OpenBot이 프로세스를 종료했습니다.",
   "error.provider.acpSignInLost":
@@ -511,6 +515,8 @@ export const messages = {
     "저장된 기록에 한 도구 호출의 결과가 두 개 있어서 모델이 이 채팅을 수락하지 않았어요. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했어요. 다시 시도해 주세요.",
   "error.provider.codexHistoryItemMissing":
     "저장된 기록의 항목이 없어서 Codex가 이 채팅을 계속할 수 없었어요. OpenBot이 채팅 기록으로 새 Codex 세션을 시작했어요. 다시 시도해 주세요.",
+  "error.provider.codexHistoryStepIncomplete":
+    "저장된 기록의 한 단계가 완료되지 않아서 Codex가 이 채팅을 계속할 수 없었어요. 다음 메시지는 채팅 기록과 함께 새 Codex 세션으로 전달돼요. 다시 시도해 주세요.",
   "error.provider.codexRequestRefused":
     "{provider}이(가) 원인을 알리지 않고 이 채팅의 요청을 거부했습니다. 이미지가 많은 긴 채팅에서 발생할 수 있습니다. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했습니다. 다시 시도하세요.",
   "error.provider.codexSafetyBlocked":

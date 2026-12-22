@@ -6,6 +6,9 @@ export const messages = {
     "OpenBot ไม่สามารถลงทะเบียนเซิร์ฟเวอร์ MCP ในการกำหนดค่า Codex ได้ ตรวจสอบว่า config.toml ของ Codex ถูกต้องและเขียนได้ แล้วรีสตาร์ต OpenBot",
   "error.provider.computerUseConfig":
     "OpenBot ไม่สามารถลงทะเบียนควบคุมคอมพิวเตอร์ในการกำหนดค่า Codex ได้ ตรวจสอบว่า config.toml ของ Codex ถูกต้องและเขียนได้ แล้วรีสตาร์ต OpenBot หากต้องการทำงานต่อโดยไม่ใช้ควบคุมคอมพิวเตอร์ ให้ปิดในการตั้งค่าเพื่อนร่วมทีม",
+  "error.provider.codexSettingsRefused": "Codex ไม่ยอมรับการตั้งค่าของตัวเอง แก้ไขปัญหาด้านล่าง แล้วส่งข้อความอีกครั้ง\n{detail}",
+  "error.provider.codexComputerUseSettingsRefused":
+    "Codex ไม่ยอมรับการตั้งค่าของตัวเอง แก้ไขปัญหาด้านล่าง แล้วส่งข้อความอีกครั้ง\n{detail}\nหากต้องการทำงานต่อโดยไม่ใช้ควบคุมคอมพิวเตอร์ ให้ปิดในการตั้งค่าเพื่อนร่วมทีม",
   "error.provider.codexUnresponsive": "Codex หยุดตอบสนอง OpenBot จึงปิดโปรเซสของ Codex",
   "error.provider.acpUnresponsive": "{provider} ไม่ตอบกลับภายในเวลาที่กำหนด OpenBot จึงปิดโปรเซสของ {provider}",
   "error.provider.acpSignInLost": "{provider} สูญเสียการลงชื่อเข้าใช้ OpenBot จึงปิดโปรเซส ส่งข้อความอีกครั้ง",
@@ -459,6 +462,8 @@ export const messages = {
     "โมเดลไม่ยอมรับแชทนี้ เพราะประวัติที่บันทึกไว้มีผลลัพธ์สองรายการสำหรับการเรียกเครื่องมือครั้งเดียว OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.codexHistoryItemMissing":
     "Codex ทำแชทนี้ต่อไม่ได้ เพราะรายการหนึ่งในประวัติที่บันทึกไว้หายไป OpenBot เริ่มเซสชัน Codex ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
+  "error.provider.codexHistoryStepIncomplete":
+    "Codex ทำแชทนี้ต่อไม่ได้ เพราะขั้นตอนหนึ่งในประวัติที่บันทึกไว้ไม่สมบูรณ์ ข้อความถัดไปของคุณจะไปที่เซสชัน Codex ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.codexRequestRefused":
     "{provider} ปฏิเสธคำขอสำหรับแชทนี้โดยไม่บอกสาเหตุ อาจเกิดขึ้นในแชทยาวที่มีรูปภาพจำนวนมาก OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.codexSafetyBlocked":

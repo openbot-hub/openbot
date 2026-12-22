@@ -128,6 +128,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "この依頼はルーティングのコンテキスト上限を超えています。メンバーを選択するか、短い依頼を送信してください。",
   "error.backend.channelTaskMemberRequired": "このタスクのメンバーを選択してください。",
+  "error.backend.channelPromptBlocked":
+    "タスクの開始前に Codex がリクエストをブロックしました。リクエストを変更するか、タスクを再割り当てしてください。",
   "error.backend.channelTaskStopped": "停止しました。このタスクを続行するか、再割り当てしてください。",
   "error.backend.channelSteerUnconfirmed":
     "エージェントは新しいメッセージを受け取ったことを確認していません。最後の返信を確認してから、このタスクを続行するか再割り当てしてください。",
@@ -334,6 +336,8 @@ export const messages = {
     "サーバーがサインインを受け付けませんでした。もう一度サインインしてください。問題が続く場合は、アカウントがこのアプリと同じサイトまたはリージョンにあることを確認してください。",
   "error.backend.mcpSignInAccountRefused":
     "サーバーは、サインインに使ったアカウントを拒否しました。このアカウントがサービスを使えるか確認してください。別のアカウントを使うには、サインアウトしてからもう一度サインインしてください。",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "サーバーがこのアカウントを拒否しました。アクセス権を確認するか、ブラウザーでアカウントを切り替えてから、もう一度お試しください。",
   "error.backend.mcpSignInClientRefused":
     "サインインの完了時に、サインインサーバーが OpenBot を受け付けませんでした。もう一度サインインしてください。OpenBot はサーバーに再登録します。",
   "error.backend.googleSignInNeedsAccount":
@@ -346,11 +350,13 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} を停止しました: このサーバーは Google アプリの月間クレジット上限に達しました。オーナーまたは管理者が「サーバー設定 > Google アプリ」で上限を変更できます。",
   "error.backend.googleAppsNoCredits":
-    "{service} を停止しました: このサーバーには Google アプリをさらに呼び出すためのクレジットが足りません。オーナーまたは管理者が「サーバー設定 > Google アプリ」でクレジットを購入できます。",
+    "{service} を停止しました: このサーバーは今月の Google アプリの無料呼び出しを使い切り、さらに呼び出すためのクレジットが足りません。新しい無料呼び出しは来月から使えます。オーナーまたは管理者が「サーバー設定 > Google アプリ」でクレジットを購入できます。",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot は現在 {service} の呼び出しに使うクレジットを取得できません。後でもう一度お試しください。",
   "error.backend.googleAppsMonthlyLimit":
     "このサーバーには今月の有料の Google アプリ呼び出しが残っていません。クレジットを追加してから、もう一度お試しください。",
+  "error.backend.googleCalendarWithheld":
+    "Google がこのリクエストを拒否しました。Google のデータ保護ルールが、含まれるカレンダーまたは予定の一部を保護しています。OpenBot はこのルールを変更できません。予定を読むには、メインのカレンダーだけ、または短い期間でもう一度お試しください。",
   "error.backend.mcpSignInAppRefused":
     "サインインサーバーがこのサーバーのサインインアプリを受け付けませんでした。サインインアプリのクライアント ID とクライアントシークレットを確認してから、もう一度サインインしてください。",
   "error.backend.mcpSignInAppSecretMissing":

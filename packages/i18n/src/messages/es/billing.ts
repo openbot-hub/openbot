@@ -276,6 +276,13 @@ export const messages = {
   "billing.license.invite.title": "¿Añadir un usuario a la licencia?",
   "billing.license.invite.description": "Esta invitación añade 1 usuario a tu licencia: {price} más al mes.",
   "billing.license.invite.confirm": "Añadir e invitar",
+  "billing.license.invite.linkDescription":
+    "Para que una persona nueva se una con este enlace, añade 1 usuario a tu licencia: {price} más al mes.",
+  "billing.license.invite.linkOneUser":
+    "Tu licencia es para 1 usuario. Para que una persona nueva se una con este enlace, cámbiala a Team para {users} usuarios: {price} más al mes.",
+  "billing.license.invite.linkNote":
+    "Las personas que ya usan tus servidores pueden unirse con el enlace sin coste extra. Mientras tu licencia esté llena, una persona nueva no puede unirse con él.",
+  "billing.license.invite.linkOnly": "Solo crear enlace",
   "billing.license.invite.oneUser":
     "Tu licencia es para 1 usuario. Esta invitación la cambia a Team para {users} usuarios: {price} más al mes.",
   "billing.license.invite.confirmTeam": "Cambiar a Team e invitar",

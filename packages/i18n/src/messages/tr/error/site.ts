@@ -32,6 +32,8 @@ export const messages = {
     "Site listesini kontrol edin. Site yoksa OpenBot’u yeniden başlatmadan aynı yayınlama işlemine başladığınız yerde devam etmeyi deneyin. Tamamlanmamış bir yükleme en fazla {minutes} dk. boyunca bir yer tutabilir. Başka bir yayın bu yeri daha erken kullanabilir. {reason}",
   "error.site.hiddenUploadLimit":
     "Tamamlanmamış bir yükleme en fazla {minutes} dk. boyunca bir yer tutar ve site listesinde görünmez. Tamamlamak için aynı dosyaları yeniden yayınlayın. {reason}",
+  "error.site.notListedHere":
+    "Bu sunucu bu siteyi bulamıyor. Site başka bir sunucuya veya başka bir OpenBot hesabına ait olabilir, süresi dolmuş ya da silinmiş olabilir. Siteyi yayımlayan sunucudaki bir ajandan isteyin veya yeni bir adreste yeni bir site yayımlayın.",
   "error.site.serverLimit": {
     one: "Bu sunucu {count} etkin site sınırına ulaştı. Başka bir site yayımlamak için bir siteyi silin veya daha fazla site içeren bir plana sahip bulut sunucusu kullanın.",
     other:

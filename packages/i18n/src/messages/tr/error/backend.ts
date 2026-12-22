@@ -124,6 +124,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "Bu istek yönlendirme bağlamı sınırını aşıyor. Bir üye seçin ya da daha kısa bir istek iletin.",
   "error.backend.channelTaskMemberRequired": "Bu göreve bir üye seçin.",
+  "error.backend.channelPromptBlocked":
+    "Codex, görev başlamadan önce isteği engelledi. İsteği değiştirin veya görevi yeniden atayın.",
   "error.backend.channelTaskStopped": "Durduruldu. Bu göreve devam edin veya yeniden atayın.",
   "error.backend.channelSteerUnconfirmed":
     "Ajan yeni mesajını aldığını onaylamadı. Son yanıtını kontrol et, sonra bu göreve devam et veya görevi yeniden ata.",
@@ -313,6 +315,8 @@ export const messages = {
     "Sunucu oturum açmayı kabul etmedi. Yeniden oturum açın. Sorun devam ederse hesabınızın bu uygulamayla aynı sitede veya bölgede olduğundan emin olun.",
   "error.backend.mcpSignInAccountRefused":
     "Sunucu, oturum açtığınız hesabı reddetti. Bu hesabın hizmeti kullanabildiğini kontrol edin. Başka bir hesap kullanmak için oturumu kapatıp yeniden açın.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "Sunucu bu hesabı reddetti. Hesabın erişim izni olduğunu kontrol edin veya tarayıcınızda hesap değiştirip tekrar deneyin.",
   "error.backend.mcpSignInClientRefused":
     "Oturum açma sunucusu, oturum açma tamamlanırken OpenBot'u kabul etmedi. Yeniden oturum açın: OpenBot sunucuya yeniden kaydolur.",
   "error.backend.googleSignInNeedsAccount":
@@ -324,11 +328,13 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} durdu: bu sunucu Google uygulamaları için aylık kredi sınırını kullandı. Bir sahip veya yönetici sınırı Sunucu Ayarları > Google uygulamaları bölümünden değiştirebilir.",
   "error.backend.googleAppsNoCredits":
-    "{service} durdu: bu sunucunun daha fazla Google uygulaması çağrısı için yeterli kredisi yok. Bir sahip veya yönetici Sunucu Ayarları > Google uygulamaları bölümünden kredi satın alabilir.",
+    "{service} durdu: bu sunucu bu ayki ücretsiz Google uygulaması çağrılarını kullandı ve daha fazlası için yeterli kredisi yok. Yeni ücretsiz çağrılar gelecek ay başlar. Bir sahip veya yönetici Sunucu Ayarları > Google uygulamaları bölümünden kredi satın alabilir.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot şu anda {service} çağrıları için kredi alamıyor. Daha sonra tekrar deneyin.",
   "error.backend.googleAppsMonthlyLimit":
     "Bu sunucunun bu ay ücretli Google uygulama çağrısı kalmadı. Kredi ekleyin, sonra tekrar deneyin.",
+  "error.backend.googleCalendarWithheld":
+    "Google bu isteği reddetti: Google'ın bir veri koruma kuralı, içindeki takvimlerden veya etkinliklerden birini ya da birkaçını koruyor. OpenBot bu kuralı değiştiremez. Etkinlikleri okumak için yalnızca ana takvimle veya daha kısa bir zaman aralığıyla yeniden deneyin.",
   "error.backend.mcpSignInAppRefused":
     "Oturum açma sunucusu bu sunucunun oturum açma uygulamasını kabul etmedi. Oturum açma uygulamasının istemci kimliğini ve istemci gizli anahtarını kontrol edip yeniden oturum açın.",
   "error.backend.mcpSignInAppSecretMissing":

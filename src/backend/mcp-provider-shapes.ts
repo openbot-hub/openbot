@@ -478,13 +478,15 @@ export type CodexMcpServer =
       cwd?: string;
       enabled?: boolean;
       startup_timeout_sec?: number;
+      tool_input_schema_max_bytes?: number;
       tools?: DynamicRecord;
     }
-  | { url: string; http_headers: Record<string, string> };
+  | { url: string; http_headers: Record<string, string>; tool_input_schema_max_bytes?: number };
 
 export const CODEX_PLACEHOLDER_COMMAND = "openbot-mcp";
 export const CODEX_PLACEHOLDER_URL = "http://127.0.0.1:1";
 const CODEX_STDIO_STARTUP_TIMEOUT_SEC = 60;
+const CODEX_TOOL_INPUT_SCHEMA_MAX_BYTES = 65_536;
 
 export type CodexOwnTransports = Readonly<Record<string, McpTransport>>;
 
@@ -553,10 +555,18 @@ function codexMcpServerKeyTaken(
 export function codexThreadMcpServers(
   disabled: Readonly<Record<string, CodexDisabledMcpServer>>,
   servers: Readonly<Record<string, CodexMcpServer>>,
+  loadsToolsOnDemand: boolean,
 ): Record<string, CodexMcpServer | CodexDisabledMcpServer> {
   const record: Record<string, CodexMcpServer | CodexDisabledMcpServer> = { ...disabled, ...servers };
   for (const [name, server] of Object.entries(servers)) {
-    record[name] = { ...disabled[name], ...server, enabled: true };
+    record[name] = {
+      ...disabled[name],
+      ...server,
+      ...(loadsToolsOnDemand && name !== COMPUTER_USE_MCP_SERVER_NAME
+        ? { tool_input_schema_max_bytes: CODEX_TOOL_INPUT_SCHEMA_MAX_BYTES }
+        : {}),
+      enabled: true,
+    };
   }
   return record;
 }

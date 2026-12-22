@@ -80,8 +80,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "Ambil tangkapan jendela {name} dan kirim gambarnya ke model agen.",
   "status.agent.screenCaptureRegion":
     "Ambil tangkapan area layar di {x}, {y} berukuran {width} × {height} poin dan kirim gambarnya ke model agen.",
-  "status.agent.vaultCardFill":
-    "Isi data kartu tersimpan {card} di {site}. Setelah Anda menyetujui, agen dapat mengisi data kartu ini di situs ini tanpa meminta persetujuan lagi. Hapus situs di Pengaturan server > Brankas.",
+  "status.agent.vaultCardPayment":
+    "Bayar {amount} ke {site} dengan kartu tersimpan {card}: {item}. Setelah Anda menyetujui, agen dapat memakai kartu ini di situs ini dalam batas kartu. Hapus situs di Pengaturan server > Brankas.",
+  "status.agent.vaultCardFillNoAmount":
+    "Isi data kartu tersimpan {card} di {site}. Halaman tidak menampilkan jumlah. Setelah Anda menyetujui, agen dapat memakai kartu ini di situs ini dalam batas kartu. Hapus situs di Pengaturan server > Brankas.",
+  "status.agent.vaultCardUsed": "Data kartu {card} diisi di {site} untuk {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Izinkan agen ini menyelesaikan pemeriksaan keamanan (CAPTCHA) di {site}. Setelah Anda setujui, agen juga melakukannya dalam tugas dan rutinitas berikutnya. Untuk menghentikannya, hapus memori untuk {site} di pengaturan agen. Tolak untuk menyelesaikan pemeriksaan ini sendiri.",
   "status.agent.reportProblem":
@@ -103,6 +106,10 @@ export const messages = {
     "Tim dukungan OpenBot menanyakan isu #{issue}. Apa yang Anda lakukan tepat sebelum masalah terjadi? Balas di sini untuk menambahkan detail.",
   "status.agent.feedbackSurface":
     "Tim dukungan OpenBot menanyakan isu #{issue}. Apakah ini terjadi di aplikasi desktop, di web, atau di ponsel Anda? Balas di sini untuk menambahkan detail.",
+  "status.agent.feedbackKnown": "Dikirim ke tim OpenBot: {title}\nSudah dilaporkan",
+  "status.agent.feedbackKnownIssue": "Dikirim ke tim OpenBot: {title}\nSudah dilacak di isu #{issue}",
+  "status.agent.feedbackDone": "Dikirim ke tim OpenBot: {title}\nSelesai",
+  "status.agent.feedbackDoneVersion": "Dikirim ke tim OpenBot: {title}\nSelesai di OpenBot {version}",
   "status.agent.feedbackSent": "Dikirim ke tim OpenBot: {title}",
   "status.agent.feedbackWithdrawn": "Dihapus dari GitHub: {title}",
   "status.agent.feedbackWithdrawCommand": "Hapus laporan #{issue} dari GitHub",
@@ -183,7 +190,14 @@ export const messages = {
   "status.agent.meetMakingSheet": "Saya sedang membuat spreadsheet…",
   "status.agent.meetWritingDocument": "Saya sedang menulis dokumen…",
   "status.agent.meetSearchClarify": "Sebutkan kata kunci pencarian publik dalam permintaan Anda.",
-  "status.agent.meetSearchFailed": "Saya gagal mencari di web. Periksa penyedia pencarian di OpenBot.",
+  "status.agent.meetSearchNotConnected":
+    "Saya gagal mencari di web. Pencarian web dalam panggilan memerlukan ChatGPT. Hubungkan atau aktifkan di Pengaturan server → Penyedia.",
+  "status.agent.meetSearchUsageLimit":
+    "Saya gagal mencari di web. Akun ChatGPT mencapai batas penggunaannya. Minta saya lagi setelah batasnya direset.",
+  "status.agent.meetSearchBusy":
+    "Saya gagal mencari di web. Terlalu banyak pencarian yang berjalan. Minta saya lagi dalam satu menit.",
+  "status.agent.meetSearchFailed":
+    "Pencarian web tidak selesai. Minta saya lagi. Jika gagal lagi, periksa ChatGPT di Pengaturan server → Penyedia.",
   "status.agent.meetSources": "Riset publik untuk “{query}”\n{text}",
   "status.agent.meetFile": "File Google Meet {id} ({mode}) — {name}",
   "status.agent.meetFileSaved": "Saya menyimpan {name} di utas rapat OpenBot.",

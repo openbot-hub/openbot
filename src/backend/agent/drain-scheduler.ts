@@ -942,7 +942,11 @@ export class DrainScheduler {
         }
       }
       this.#usageLimits.tryStarted(agentId);
-      yield* this.startDelivery(context, planNote ?? undefined);
+      yield* this.startDelivery(
+        context,
+        planNote ?? undefined,
+        planNote !== null && this.#planContinuation.mayEndEmpty(agentId, taskId),
+      );
     }).pipe(
       Effect.ensuring(
         Effect.sync(() => {
@@ -988,6 +992,7 @@ export class DrainScheduler {
     this: DrainScheduler,
     context: DeliveryContext,
     planNote?: string,
+    continuationMayEndEmpty = false,
   ) {
     const { delivery } = context;
     const reminder = this.#mailbox.isReminderDelivery(delivery.id);
@@ -1392,9 +1397,10 @@ export class DrainScheduler {
               ? { clientTurnId: randomUUID() }
               : {}),
             answerOptional:
-              delivery.sender.kind === "agent" &&
-              delivery.expectsReply === false &&
-              (!delivery.replyToMessageId || this.#mailbox.followsUpOwnAnswer(delivery)),
+              (continuationMayEndEmpty && client.provider === "acp") ||
+              (delivery.sender.kind === "agent" &&
+                delivery.expectsReply === false &&
+                (!delivery.replyToMessageId || this.#mailbox.followsUpOwnAnswer(delivery))),
             wakeAfterCommands: inOwnChat(providerThreadId),
             promptSuggestions: inOwnChat(providerThreadId),
             ...this.#threads.writeAreasParam(agent, client),

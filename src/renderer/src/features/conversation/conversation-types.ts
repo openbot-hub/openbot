@@ -148,7 +148,7 @@ export interface ConversationProps {
   onOpenMcpSignIn?: ((mcpServerId: string, trigger: HTMLElement | null) => void) | undefined;
   onOpenGoogleAppsSettings?: (() => void) | undefined;
   googleAppsUsageCalls?: HostGoogleAppsUsageCalls | undefined;
-  mcpSignedIn?: ((mcpServerId: string) => boolean) | undefined;
+  mcpSignedIn?: ((mcpServerId: string) => boolean | undefined) | undefined;
   refreshMcpSignIns?: (() => void) | undefined;
   serverInstall?: ServerInstallWatch | undefined;
   meetEnabled?: boolean | undefined;

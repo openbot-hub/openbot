@@ -608,6 +608,7 @@ export const resolveClineCli: CliResolver<ClineCliInfo> = Effect.fn("Cli.resolve
       const error = attempt.failure.cause;
 
       if (isCliTimeout(error)) throw error;
+      if (!(error instanceof CodexCliError)) logStartFailure("cline", candidate, error);
       failures.push(
         error instanceof CodexCliError
           ? error
@@ -869,12 +870,7 @@ const resolveNativeCli = Effect.fn("Cli.resolveNativeCli")(function* (
     else {
       failedSource ??= candidate.source;
       windowsBlocked ||= isWindowsFileBlock(cause);
-      const failure = startFailure(cause);
-      const logged = `${candidate.executable}\0${failure.code}\0${failure.signal ?? ""}`;
-      if (!loggedStartFailures.has(logged)) {
-        loggedStartFailures.add(logged);
-        logger.warn("Provider CLI did not start.", { provider, source: candidate.source, ...failure });
-      }
+      logStartFailure(provider, candidate, cause);
     }
   }
   if (outdated) return yield* Effect.fail(providerFailure(outdated));
@@ -891,6 +887,18 @@ const resolveNativeCli = Effect.fn("Cli.resolveNativeCli")(function* (
     ),
   );
 });
+
+function logStartFailure(
+  provider: AgentProviderId,
+  candidate: { readonly executable: string; readonly source: "system" | "managed" },
+  cause: unknown,
+): void {
+  const failure = startFailure(cause);
+  const logged = `${candidate.executable}\0${failure.code}\0${failure.signal ?? ""}`;
+  if (loggedStartFailures.has(logged)) return;
+  loggedStartFailures.add(logged);
+  logger.warn("Provider CLI did not start.", { provider, source: candidate.source, ...failure });
+}
 
 function startFailure(cause: unknown): { code: string | number | null; signal?: string } {
   if (cause instanceof CodexCliError) return { code: cause.code };
@@ -1282,6 +1290,10 @@ function windowsPathKey(folder: string): string {
   return folder.trim().replace(/\\+$/u, "").toLowerCase();
 }
 
+function windowsPathName(environment: NodeJS.ProcessEnv): string {
+  return Object.keys(environment).find((key) => key.toUpperCase() === "PATH") ?? "Path";
+}
+
 function windowsPathValue(environment: NodeJS.ProcessEnv): string {
   return Object.entries(environment).find(([key]) => key.toUpperCase() === "PATH")?.[1] ?? "";
 }
@@ -1568,12 +1580,19 @@ export const agentLaunchPath = Effect.fn("Cli.agentLaunchPath")(function* (
   return folders.length > 0 ? folders.join(delimiter) : null;
 });
 
+const CMD_PATH_MAX_LENGTH = 8191;
+
+const windowsLaunchPath = Effect.fn("Cli.windowsLaunchPath")(function* () {
+  const path = windowsPathWithRegistry(process.env, yield* windowsRegistryPathFolders());
+  return path !== null && path.length <= CMD_PATH_MAX_LENGTH ? path : null;
+});
+
 export const cliLaunchPath = Effect.fn("Cli.launchPath")(function* (
   executable: string,
   source: "system" | "managed" | undefined,
   platform: NodeJS.Platform = process.platform,
 ) {
-  if (platform === "win32") return null;
+  if (platform === "win32") return yield* windowsLaunchPath();
   const folders = (yield* agentLaunchPath(platform))?.split(delimiter) ?? [];
   const own = dirname(executable);
   if (source === "system" && !folders.includes(own)) folders.push(own);
@@ -1581,7 +1600,8 @@ export const cliLaunchPath = Effect.fn("Cli.launchPath")(function* (
 });
 
 export function cliPathEnvironment(cli: { readonly launchPath?: string }): Record<string, string> {
-  return cli.launchPath ? { PATH: cli.launchPath } : {};
+  if (!cli.launchPath) return {};
+  return { [process.platform === "win32" ? windowsPathName(process.env) : "PATH"]: cli.launchPath };
 }
 
 function posixFallbackPaths(
@@ -1735,13 +1755,13 @@ function versionOutput(
   options: VersionReadOptions,
   launchProcess: ProcessLaunch | undefined,
 ): Effect.Effect<{ stdout: string }, ProviderClientOperationError> {
+  const env = { ...options.env, ...cliPathEnvironment(launchPath) };
   if (isWindowsLauncherScript(candidate)) {
     const target = windowsLauncherScriptTarget(candidate, args);
     return launchProcess
-      ? launchedVersionOutput(launchProcess, target, options)
-      : execFileVersionOutput(target, options);
+      ? launchedVersionOutput(launchProcess, target, { ...options, env })
+      : execFileVersionOutput(target, { ...options, env });
   }
-  const env = { ...options.env, ...cliPathEnvironment(launchPath) };
   if (PROVIDER_PROCESS_GROUP) {
     return Effect.tryPromise({
       try: (signal) =>

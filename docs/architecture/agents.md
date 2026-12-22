@@ -834,7 +834,9 @@ opened can call `await_event` too, but not `start_task`. A thread that the agent
 finds the side thread from the mailbox message of the wait's request. `RoutineScheduler` sends a run
 that names the wait to that side thread. It gives each other conversation with woken waits a
 separate continuation message (`#wakeInRequestChat`). That message continues the wait and does not run the routine task
-again. A failure there keeps the wait in the run's place and does not fail the run. `AgentTasks.waitThread` opens an archived side thread again.
+again. When the wait closed before that message started, the message tells the agent to do nothing more, so a
+turn with no step and no text ends quietly, with no error and no notification (#36107).
+A failure there keeps the wait in the run's place and does not fail the run. `AgentTasks.waitThread` opens an archived side thread again.
 
 `ThreadLifecycle.ensureThread` saves one provider session for each routine thread. Runs and
 user replies in that thread share the session. Archiving the thread keeps the session binding.
@@ -1800,6 +1802,13 @@ for the new chat and then send the task. A queued message from another sender en
 `AgentService` records who asked: only the agent's own request counts as a stop of its running turn
 (`turnStopped`), so a teammate's request does not change a backup model move or a run again of the
 target's current turn.
+
+Without an `agentId`, the tool starts a new chat for the caller. It accepts the call from the agent's
+main chat and from a run of the agent's own routine in its routine thread, and refuses it from other
+threads, tasks and channels. A request from a routine run waits until that run is closed, so its report
+is in the main chat before the new chat starts. It then follows the same rules as a teammate's request:
+it does not stop a turn in the main chat, and a queued message that runs first ends it (#36173). When
+the user stops the run, the request ends. A teammate's request replaces it.
 
 An answer to a request that went to two or more teammates waits in the requester's queue while
 another teammate's copy of that request is queued, starting or running (`MailboxStore.nextQueued`).

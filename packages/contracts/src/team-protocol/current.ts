@@ -8,6 +8,7 @@ import {
 } from "../ipc-chat-channels";
 import { MCP_SERVERS_CAPABILITY } from "../ipc-mcp-servers";
 import { STORAGE_CAPABILITY } from "../ipc-storage";
+import { MCP_LINK_CHECK_CAPABILITY } from "../openbot-mcp";
 import { ACP_REGISTRY_CAPABILITY } from "./acp-registry-v1";
 import { AGENT_ACCESS_CAPABILITY } from "./agent-access-v1";
 import { AGENT_ACTIVE_QUEUES_CAPABILITY } from "./agent-active-queues-v1";
@@ -377,6 +378,7 @@ import { VAULT_CAPABILITY } from "./vault-v1";
 import { VAULT_V2_CAPABILITY } from "./vault-v2";
 import { VAULT_V3_CAPABILITY } from "./vault-v3";
 import { VAULT_V4_CAPABILITY } from "./vault-v4";
+import { VAULT_V5_CAPABILITY } from "./vault-v5";
 import { TEAM_VIDEO_GENERATION_CAPABILITY } from "./video-generation-v1";
 import { VOICE_AGENT_PREPARE_CAPABILITY } from "./voice-agent-prepare-v1";
 import { VOICE_MESSAGE_AUDIO_CAPABILITY } from "./voice-message-audio-v1";
@@ -424,6 +426,7 @@ import { WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY } from "./workflows-telegram-direc
 import { WORKFLOWS_CAPABILITY } from "./workflows-v1";
 import { WORKSPACE_DIRECTORY_CAPABILITY } from "./workspace-directory-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "./workspace-only-process-limit-v1";
+import { WORKSPACE_PATH_FIND_CAPABILITY } from "./workspace-path-find-v1";
 
 export const TEAM_SEMANTIC_TAGS_CAPABILITY = "installed-skills";
 export const TEAM_AGENT_ACTIVITY_CAPABILITY = "agent-activity";
@@ -706,6 +709,7 @@ export {
   VAULT_V2_CAPABILITY,
   VAULT_V3_CAPABILITY,
   VAULT_V4_CAPABILITY,
+  VAULT_V5_CAPABILITY,
   WATCH_RELAY_TEAM_CAPABILITY,
   WEBHOOK_AGENT_SECRET_CAPABILITY,
   WEBHOOK_DOMAIN_CAPABILITY,
@@ -742,6 +746,7 @@ export {
   WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY,
   WORKSPACE_DIRECTORY_CAPABILITY,
   WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY,
+  WORKSPACE_PATH_FIND_CAPABILITY,
 };
 
 interface TeamCapabilityPlacement {
@@ -1164,6 +1169,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [T3_CODE_CAPABILITY, V10],
   [CHANNEL_TASK_RETRY_CAPABILITY, V10],
   [OPENBOT_MCP_CAPABILITY, V10],
+  [MCP_LINK_CHECK_CAPABILITY, V10],
   [AGENT_EMAIL_SEND_CAPABILITY, V10],
   [SPOKEN_MESSAGE_CAPABILITY, V10],
   [STOPPED_NOTICE_TURN_CAPABILITY, V10],
@@ -1207,6 +1213,8 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_QUIET_START_CAPABILITY, V10],
   [TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY, V10],
   [TEAM_REPLY_STEPS_CAPABILITY, V10],
+  [WORKSPACE_PATH_FIND_CAPABILITY, V10],
+  [VAULT_V5_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
