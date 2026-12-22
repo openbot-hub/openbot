@@ -494,7 +494,14 @@ export class BrowserViewGateway {
         ? (menu: BrowserViewContextMenu) => this.#send(session, client, { type: "context-menu", ...menu })
         : undefined;
     yield* browser
-      .input(session.tabId, dispatched, onContextMenu, session.reportDialog, viewControlHolder(session), session.id)
+      .input(
+        session.tabId,
+        dispatched,
+        onContextMenu,
+        session.reportDialog,
+        client ? viewControlHolder(session) : undefined,
+        session.id,
+      )
       .pipe(Effect.catch(() => Effect.void));
   });
 
