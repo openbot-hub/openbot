@@ -26,6 +26,8 @@ export const messages = {
   "error.billing.googleAppsBlockReleased": "이 Google 앱 호출 구매가 중지되었습니다. 새 요청 ID로 다시 보내세요.",
   "error.billing.mediaContentRefused":
     "모델의 안전 검사에서 프롬프트 또는 이미지를 거부했습니다. 실제 인물, 유명 캐릭터, 브랜드, 폭력, 성인 콘텐츠는 자주 거부됩니다. 내용을 바꾼 뒤 다시 시도하세요. 크레딧은 사용되지 않았습니다.",
+  "error.billing.mediaServerReconnect":
+    "OpenBot에서 이 서버를 확인할 수 없습니다. 크레딧을 사용하려면 서버 소유자가 서버를 다시 연결해야 합니다.",
   "error.billing.licenseOneUser": "이 라이선스는 사용자 1명용이에요. 사용자를 추가하려면 Team으로 변경해 주세요.",
   "error.billing.licensePlanChange":
     "이 라이선스는 해당 요금제로 변경할 수 없어요. 라이선스를 취소한 후 새 요금제를 구매해 주세요.",

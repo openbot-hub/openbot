@@ -30,6 +30,8 @@ export const messages = {
     "Esta compra de chamadas de apps do Google foi interrompida. Envie de novo com um novo ID de solicitação.",
   "error.billing.mediaContentRefused":
     "A verificação de segurança do modelo recusou o prompt ou as imagens. Ela costuma recusar pessoas reais, personagens famosos, marcas, violência e conteúdo adulto. Altere-os e tente de novo. Nenhum crédito foi usado.",
+  "error.billing.mediaServerReconnect":
+    "O OpenBot não conseguiu verificar este servidor. O proprietário do servidor precisa reconectá-lo para usar créditos.",
   "error.billing.licenseOneUser": "Esta licença é para 1 usuário. Mude para Team para adicionar usuários.",
   "error.billing.licensePlanChange": "Esta licença não pode mudar para esse plano. Cancele-a e compre o novo plano.",
   "error.billing.noLicense": "Esta conta não tem licença.",

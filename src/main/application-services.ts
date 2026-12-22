@@ -2872,6 +2872,27 @@ export async function createApplicationServices({
       auth: centralAuth,
       hostId: () => teamStore.getIdentity()?.serverId ?? null,
       serverWallet: Boolean(hostedServer || serverModeEnvironment || localServerChild),
+      registerHost: (id) => {
+        const account = centralAuth.getState();
+        if (
+          account.status !== "signed_in" ||
+          !teamStore.configured ||
+          teamStore.getIdentity()?.serverId !== id ||
+          defaultServer?.deleted ||
+          defaultServer?.shouldRegister(account.user.id, id)
+        )
+          return Effect.succeed("unavailable" as const);
+        return host.register().pipe(
+          Effect.as("registered" as const),
+          Effect.catch((failure) => {
+            if (isHostRemovedRefusal(failure.cause)) return Effect.succeed("removed" as const);
+            return Effect.sync(() => {
+              logger.warn("The host could not be registered for media.", toLogValue(failure.cause));
+              return "unavailable" as const;
+            });
+          }),
+        );
+      },
     }),
     serverClaims: {
       signedIn: () => centralAuth.getState().status === "signed_in",

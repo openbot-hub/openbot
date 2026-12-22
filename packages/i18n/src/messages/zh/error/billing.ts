@@ -25,6 +25,7 @@ export const messages = {
   "error.billing.googleAppsBlockReleased": "此次 Google 应用调用次数的购买已停止。请使用新的请求 ID 重新发送。",
   "error.billing.mediaContentRefused":
     "模型的安全检查拒绝了提示词或图片。它常常拒绝真实人物、知名角色、品牌、暴力和成人内容。请修改后重试。未使用任何积分。",
+  "error.billing.mediaServerReconnect": "OpenBot 无法验证此服务器。服务器所有者需要重新连接服务器才能使用积分。",
   "error.billing.licenseOneUser": "该许可证只包含 1 位用户。如需添加用户，请改为团队版。",
   "error.billing.licensePlanChange": "该许可证无法改为该套餐。请取消它，然后购买新套餐。",
   "error.billing.noLicense": "该账户没有许可证。",

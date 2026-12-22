@@ -25,6 +25,8 @@ export const messages = {
   "error.billing.googleAppsBlockReleased": "توقف شراء استدعاءات تطبيقات Google هذا. أرسله مرة أخرى بمعرّف طلب جديد.",
   "error.billing.mediaContentRefused":
     "رفض فحص الأمان في النموذج الطلب أو الصور. غالبًا ما يرفض الأشخاص الحقيقيين والشخصيات المشهورة والعلامات التجارية والعنف ومحتوى البالغين. غيّرها وحاول مرة أخرى. لم تُستخدم أي أرصدة.",
+  "error.billing.mediaServerReconnect":
+    "تعذّر على OpenBot التحقق من هذا الخادم. يجب على مالك الخادم إعادة توصيله لاستخدام الرصيد.",
   "error.billing.licenseOneUser": "هذا الترخيص لمستخدم واحد. غيّره إلى Team لإضافة مستخدمين.",
   "error.billing.licensePlanChange": "لا يمكن تغيير هذا الترخيص إلى تلك الخطة. ألغِه واشترِ الخطة الجديدة.",
   "error.billing.noLicense": "لا ترخيص لهذا الحساب.",

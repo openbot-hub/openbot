@@ -32,6 +32,8 @@ export const messages = {
     "Cet achat d'appels aux applis Google a été arrêté. Envoyez-le de nouveau avec un nouvel ID de demande.",
   "error.billing.mediaContentRefused":
     "Le contrôle de sécurité du modèle a refusé le prompt ou les images. Il refuse souvent les personnes réelles, les personnages célèbres, les marques, la violence et le contenu pour adultes. Modifie-les et réessaie. Aucun crédit n'a été utilisé.",
+  "error.billing.mediaServerReconnect":
+    "OpenBot n’a pas pu vérifier ce serveur. Son propriétaire doit le reconnecter pour utiliser des crédits.",
   "error.billing.licenseOneUser":
     "Cette licence est prévue pour 1 utilisateur. Passez à Team pour ajouter des utilisateurs.",
   "error.billing.licensePlanChange":

@@ -29,6 +29,8 @@ export const messages = {
     "Bu Google uygulama çağrıları satın alımı durduruldu. Yeni bir istek kimliğiyle tekrar gönderin.",
   "error.billing.mediaContentRefused":
     "Modelin güvenlik denetimi istemi veya görselleri reddetti. Gerçek kişileri, ünlü karakterleri, markaları, şiddeti ve yetişkin içeriğini sık sık reddeder. Bunları değiştirip yeniden deneyin. Hiç kredi kullanılmadı.",
+  "error.billing.mediaServerReconnect":
+    "OpenBot bu sunucuyu doğrulayamadı. Kredi kullanmak için sunucu sahibinin sunucuyu yeniden bağlaması gerekir.",
   "error.billing.licenseOneUser": "Bu lisans 1 kullanıcı içindir. Kullanıcı eklemek için Team'e geçin.",
   "error.billing.licensePlanChange": "Bu lisans o plana geçemez. Lisansı iptal edip yeni planı satın alın.",
   "error.billing.noLicense": "Bu hesabın lisansı yok.",

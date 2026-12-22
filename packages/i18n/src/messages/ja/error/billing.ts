@@ -30,6 +30,8 @@ export const messages = {
     "この Google アプリの呼び出しの購入は停止されました。新しいリクエスト ID でもう一度送信してください。",
   "error.billing.mediaContentRefused":
     "モデルの安全チェックがプロンプトまたは画像を拒否しました。実在の人物、有名なキャラクター、ブランド、暴力、成人向けの内容はよく拒否されます。内容を変更して、もう一度お試しください。クレジットは使用されていません。",
+  "error.billing.mediaServerReconnect":
+    "OpenBot はこのサーバーを確認できませんでした。クレジットを使うには、サーバーの所有者が再接続する必要があります。",
   "error.billing.licenseOneUser": "このライセンスは 1 ユーザー分です。ユーザーを追加するには Team に変更してください。",
   "error.billing.licensePlanChange":
     "このライセンスはそのプランに変更できません。解約してから新しいプランを購入してください。",
