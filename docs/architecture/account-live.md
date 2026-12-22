@@ -382,6 +382,13 @@ Revoke rule: a removed member must lose the host in 130 s or less. A removal sen
 next list does not show the host. When the notice does not arrive, the copy is too old after 120 s
 and the next list reads D1.
 
+Kept bookmark: when a new or evicted object reads the list from the host D1 primary, it keeps the
+bookmark of that read in its own SQLite table (`host_list_proof` in `src/server/host-list-reads.ts`).
+A list that is empty on the replica is read again from the primary, and also gives this bookmark. For
+6 hours, the lists after each restart start at this bookmark and read a replica. Each `changed` call
+with the topic `servers` or `profile` deletes the bookmark, so the next list does not use it. A
+bookmark that comes only from a replica read is not kept. E2E: `bun run test:host-list-replica-reads`.
+
 Failures: when the call to the object fails (for example, the binding is not there), the route reads
 D1 as before. When the D1 read in the object fails, the route returns the same error and does not
 read D1 again, so an overload does not double the reads. A `RemoteControlPlaneError` keeps its
