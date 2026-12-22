@@ -14,6 +14,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { hostedSiteConversationEventItemType, hostedSiteConversationEventText } from "@openbot/contracts/ipc";
 import { isBoolean } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema } from "effect";
 import type { AgentClient } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -34,6 +35,7 @@ import { checkAgentFolders, workspaceWritableRoots } from "./workspace-sandbox";
 
 export interface AgentHostedSites {
   list(): Effect.Effect<HostedSiteList, HostedSiteOperationFailed>;
+  recoverOwnSite(siteId: string): Effect.Effect<HostedSiteSummary | null>;
   publish(
     input: PublishHostedSiteInput,
     allowedRoots: readonly string[],
@@ -282,7 +284,9 @@ export class HostedSiteCoordinator {
     const host = yield* siteStep(() => this.#requireHostedSites());
     const { sites } = yield* host.list();
     for (const site of sites) if (site.id === siteId) return site;
-    return yield* new HostedSiteOperationFailed({ cause: new Error("The hosted site was not found.") });
+    const recovered = yield* host.recoverOwnSite(siteId);
+    if (recovered) return recovered;
+    return yield* new HostedSiteOperationFailed({ cause: new Error(sourceText("error.site.notListedHere")) });
   });
 
   readonly #executeMutationEffect = Effect.fn("HostedSiteCoordinator.executeMutation")(function* (

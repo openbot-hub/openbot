@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -17,6 +18,15 @@ import { sourceText, sourceTranslateFor } from "@openbot/i18n/source";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import { z } from "zod";
+import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
+import { HostedSiteCoordinator, toHostedSiteOperationFailed } from "../src/backend/agent/hosted-site-coordinator";
+import type { HostedSiteMutationTool } from "../src/backend/agent/hosted-site-events";
+import type { AgentClient } from "../src/backend/agent-client";
+import { AgentStore } from "../src/backend/agent-store";
+import { runCauseEffect } from "../src/backend/effect-boundary";
+import { OpenBotDatabase } from "../src/backend/openbot-database";
+import type { AppServerNotification, AppServerRequest, RequestId } from "../src/backend/protocol";
+import { ProviderClientOperationError } from "../src/backend/provider-client-effects";
 import { CentralAuthOperationError } from "../src/main/central-auth-effects";
 import { AuthApiError } from "../src/main/central-auth-manager";
 import { type HostedSiteAuthClient, HostedSiteDesktopService } from "../src/main/hosted-site-service";
@@ -41,6 +51,7 @@ const SCENARIOS = [
   "failed-new-upload",
   "leaked-claim",
   "desktop-recovery",
+  "own-site-recovery",
 ] as const;
 type Scenario = (typeof SCENARIOS)[number];
 
@@ -52,6 +63,7 @@ const listSchema = z.object({
   limitReason: z.enum(["shared", "account"]).optional(),
 });
 const uploadSchema = z.object({ uploadId: z.string(), site: z.object({ id: z.string() }) });
+const registrationSchema = z.object({ machineToken: z.string() });
 const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
 function d1<T>(sql: string, schema: z.ZodType<T>): T[] {
@@ -135,6 +147,7 @@ class Account {
         `DELETE FROM server_site_limits WHERE owner_user_id = ${id}`,
         `DELETE FROM billing_subscriptions WHERE user_id = ${id}`,
         `DELETE FROM licenses WHERE user_id = ${id}`,
+        `DELETE FROM remote_memberships WHERE user_id = ${id}`,
         `DELETE FROM remote_hosts WHERE owner_user_id = ${id}`,
         `DELETE FROM auth_sessions WHERE user_id = ${id}`,
         `DELETE FROM users WHERE id = ${id}`,
@@ -229,6 +242,13 @@ class Account {
   }
 
   desktop(server: Server, fault: () => Fault | null) {
+    return new HostedSiteDesktopService(this.client(fault), () => ({
+      hostId: server.id,
+      machineToken: server.token,
+    }));
+  }
+
+  client(fault: () => Fault | null): HostedSiteAuthClient {
     const client: HostedSiteAuthClient = {
       requestAuthorized: (path, init, decoder) =>
         Effect.gen({ self: this }, function* () {
@@ -257,7 +277,45 @@ class Account {
           Effect.mapError((cause) => new CentralAuthOperationError({ cause })),
         ),
     };
-    return new HostedSiteDesktopService(client, () => ({ hostId: server.id, machineToken: server.token }));
+    return client;
+  }
+
+  async registerHost(hostId: string): Promise<string> {
+    const response = await this.post("/v2/remote/hosts/register", {
+      hostId,
+      name: "Own site recovery",
+      ownerMembershipId: `${hostId}-owner`,
+      devicePublicKey: null,
+      rotateCredential: true,
+      automatic: true,
+    });
+    if (!response.ok) throw await Effect.runPromise(AuthApiError.fromResponseEffect(response));
+    return registrationSchema.parse(await response.json()).machineToken;
+  }
+
+  async revokeHost(server: Server) {
+    const response = await this.post(`/v2/remote/hosts/${server.id}/revoke-credential`, { machineToken: server.token });
+    if (!response.ok) throw new Error(`The credential was not revoked: ${response.status} ${await response.text()}`);
+  }
+
+  removeHostMembership(hostId: string) {
+    d1(`DELETE FROM remote_memberships WHERE host_id = ${quote(hostId)}`, z.unknown());
+  }
+
+  moveSite(siteId: string, hostId: string) {
+    d1(`UPDATE hosted_sites SET server_id = ${quote(hostId)} WHERE id = ${quote(siteId)}`, z.unknown());
+  }
+
+  expireSite(siteId: string) {
+    d1(`UPDATE hosted_sites SET expires_at = ${Date.now() - DAY} WHERE id = ${quote(siteId)}`, z.unknown());
+  }
+
+  private post(path: string, body: Record<string, string | boolean | null>) {
+    return fetch(`${this.api}${path}`, {
+      method: "POST",
+      headers: this.headers(null, { "Content-Type": "application/json" }),
+      body: JSON.stringify(body),
+    });
   }
 
   private headers(server: Server | null, extra: Record<string, string> = {}): Record<string, string> {
@@ -401,6 +459,7 @@ async function expectList(
 }
 
 const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
+  "own-site-recovery": recoverOwnSite,
   async "free-pool"(account) {
     const first = account.addServer("first");
     const second = account.addServer("second");
@@ -826,6 +885,181 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     }
   },
 };
+
+interface ClientEvents {
+  notification: [AppServerNotification];
+  request: [AppServerRequest];
+  diagnostic: [string];
+  exit: [Error | null];
+}
+
+class ToolCaller extends EventEmitter<ClientEvents> implements AgentClient {
+  readonly provider = "codex" as const;
+  readonly running = true;
+  answer: string | null = null;
+
+  start(): void {}
+
+  stop() {
+    return Effect.void;
+  }
+
+  request<T>(): Effect.Effect<T, ProviderClientOperationError> {
+    return Effect.fail(new ProviderClientOperationError({ cause: new Error("This client makes no requests.") }));
+  }
+
+  notify(): void {}
+
+  respond(_id: RequestId, result: unknown): void {
+    this.answer = JSON.stringify(result);
+  }
+
+  respondError(_id: RequestId, error: { code: number; message: string }): void {
+    this.answer = error.message;
+  }
+}
+
+async function recoverOwnSite(account: Account) {
+  const root = mkdtempSync(join(tmpdir(), "openbot-site-recovery-"));
+  const hostId = `${account.id}-own`;
+  const otherId = account.addServer("other").id;
+  let token: string | null = await account.registerHost(hostId);
+  let fault: Fault | null = null;
+  let registrations = 0;
+  const warnings: string[] = [];
+  const service = new HostedSiteDesktopService(
+    account.client(() => fault),
+    () => (token ? { hostId, machineToken: token } : null),
+    undefined,
+    {
+      hostId: () => hostId,
+      register: () =>
+        Effect.tryPromise({
+          try: async () => {
+            registrations += 1;
+            token = await account.registerHost(hostId);
+          },
+          catch: (cause) => new CentralAuthOperationError({ cause }),
+        }),
+      warn: (_message, cause) => warnings.push(cause instanceof Error ? cause.message : String(cause)),
+    },
+  );
+  const database = new OpenBotDatabase(join(root, "state"));
+  const store = new AgentStore(join(root, "state"), join(root, "home"), database);
+  const conversation = new ConversationRuntime(
+    store,
+    () => {},
+    () => store.list(),
+  );
+  const check = (step: string, passed: boolean, detail: string) => record("own-site-recovery", step, passed, detail);
+  try {
+    await runCauseEffect(store.initialize());
+    const agent = await runCauseEffect(
+      store.createAgent({ name: "Sites", description: "Publishes sites", avatarSeed: "sites", avatarHue: null }),
+    );
+    const threadId = store.ensureThreadIdNow(agent.id);
+    conversation.bindThread(threadId, agent.id, threadId);
+    const sourcePath = join(agent.workspacePath, "site");
+    mkdirSync(sourcePath, { recursive: true });
+    const coordinator = new HostedSiteCoordinator({
+      store,
+      conversation,
+      hostedSites: {
+        list: () => service.list().pipe(toHostedSiteOperationFailed),
+        recoverOwnSite: (siteId) => service.recoverOwnSite(siteId),
+        publish: (input, roots) => service.publish(input, roots).pipe(toHostedSiteOperationFailed),
+        replace: (input, roots) => service.replace(input, roots).pipe(toHostedSiteOperationFailed),
+        delete: (siteId) => service.delete(siteId).pipe(toHostedSiteOperationFailed),
+      },
+      emitError: () => {},
+      reportFailure: () => {},
+      isStopping: () => false,
+      redact: (text) => text,
+    });
+    const call = async (tool: HostedSiteMutationTool, siteId: string | null, title: string) => {
+      writeFileSync(join(sourcePath, "index.html"), `<!doctype html><title>${title}</title>`);
+      const client = new ToolCaller();
+      const id = crypto.randomUUID();
+      const args = { sourcePath, title, description: "A site that checks the recovery", ...(siteId ? { siteId } : {}) };
+      const params = { threadId, turnId: `turn-${id}`, callId: id, namespace: null, tool, arguments: args };
+      const request = { method: "item/tool/call", id, params };
+      const prepared = await Effect.runPromise(coordinator.prepareApproval(client, request, params, tool));
+      if (prepared) {
+        await Effect.runPromise(
+          coordinator.resolveApproval(prepared.mutation, { client, id, agentId: agent.id }, "accept"),
+        );
+      }
+      return { asked: prepared !== null, answer: client.answer ?? "" };
+    };
+    const signOut = async () => {
+      if (token) await account.revokeHost({ id: hostId, token });
+      token = null;
+      registrations = 0;
+    };
+    const refusal = sourceText("error.site.notListedHere");
+    const refused = (result: { asked: boolean; answer: string }) => !result.asked && result.answer.includes(refusal);
+
+    await call("publish_site", null, "First");
+    const [site] = (await Effect.runPromise(service.list())).sites;
+    if (!site) throw new Error("The site was not published.");
+    check("the site belongs to this server", site.serverId === hostId, String(site.serverId));
+
+    await signOut();
+    const hidden = await Effect.runPromise(service.list());
+    check("the site is not listed with no credential", hidden.sites.length === 0, `used ${hidden.used}`);
+    const replaced = await call("replace_site", site.id, "Second");
+    const [after] = (await Effect.runPromise(service.list())).sites;
+    check(
+      "replace_site keeps the address with no credential",
+      replaced.asked && after?.id === site.id && after.url === site.url && after.title === "Second",
+      `${after?.title} at ${after?.url}`,
+    );
+    check("the host registers once", registrations === 1, String(registrations));
+
+    await call("publish_site", null, "Extra");
+    const extra = (await Effect.runPromise(service.list())).sites.find((entry) => entry.title === "Extra");
+    if (!extra) throw new Error("The extra site was not published.");
+    await signOut();
+    const deleted = await call("delete_site", extra.id, "Extra");
+    const left = (await Effect.runPromise(service.list())).sites.map((entry) => entry.id);
+    check(
+      "delete_site removes the site with no credential",
+      deleted.asked && left.length === 1 && left[0] === site.id,
+      deleted.answer,
+    );
+
+    await signOut();
+    account.moveSite(site.id, otherId);
+    const other = await call("replace_site", site.id, "Third");
+    check("a site of another server is refused", refused(other), other.answer);
+    check("the refusal does not name the other server", !other.answer.includes(otherId), other.answer);
+    check("a site of another server does not register the host", registrations === 0, String(registrations));
+
+    account.moveSite(site.id, hostId);
+    fault = { step: "all", kind: "not-sent" };
+    const failedLookup = await Effect.runPromise(service.recoverOwnSite(site.id));
+    fault = null;
+    check("a failed lookup recovers nothing", failedLookup === null && registrations === 0, warnings.join("; "));
+
+    account.removeHostMembership(hostId);
+    const removed = await call("replace_site", site.id, "Fourth");
+    check("a removed server stays removed", refused(removed) && token === null, warnings.at(-1) ?? "no warning");
+
+    account.expireSite(site.id);
+    registrations = 0;
+    const expired = await call("replace_site", site.id, "Fifth");
+    check("an expired site is refused", refused(expired) && registrations === 0, expired.answer);
+  } finally {
+    database.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+
+  for (const locale of TRANSLATED_LOCALES) {
+    const shown = userErrorMessage(new Error(sourceText("error.site.notListedHere")), HIDDEN_FALLBACK, locale);
+    const own = sourceTranslateFor(locale)("error.site.notListedHere");
+    check(`the app shows the refusal (${locale})`, shown === own && own.length <= 300, `${own.length} characters`);
+  }
+}
 
 async function main(args: string[]) {
   requireAppsD1TruthOnMain(

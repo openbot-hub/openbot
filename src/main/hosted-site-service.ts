@@ -86,6 +86,12 @@ export interface HostedSiteServerCredential {
   machineToken: string;
 }
 
+export interface HostedSiteOwnServer {
+  hostId(): string | null;
+  register(): Effect.Effect<void, { readonly cause: unknown }>;
+  warn(message: string, cause: unknown): void;
+}
+
 const UNLINKED_SCOPE = "?scope=unlinked";
 
 export class HostedSiteDesktopService {
@@ -96,6 +102,7 @@ export class HostedSiteDesktopService {
     private readonly serverCredential: () => HostedSiteServerCredential | null = () => null,
     private readonly onSiteDetached: (siteId: string) => Effect.Effect<void, { readonly cause: unknown }> = () =>
       Effect.void,
+    private readonly ownServer: HostedSiteOwnServer | null = null,
   ) {}
 
   list(): Effect.Effect<HostedSiteList, HostedSiteFailure> {
@@ -118,6 +125,29 @@ export class HostedSiteDesktopService {
       const unlinkedSites = account.sites.filter((site) => !shown.has(site.id));
       return { sites: [...server.sites, ...unlinkedSites], limit: server.limit, used: server.used };
     });
+  }
+
+  recoverOwnSite(siteId: string): Effect.Effect<HostedSiteSummary | null> {
+    return Effect.gen({ self: this }, function* () {
+      const own = this.ownServer;
+      const hostId = own?.hostId()?.toLowerCase();
+      if (!own || !hostId || this.serverCredential()) return null;
+      const account = yield* this.auth
+        .requestAuthorized("/v1/sites/", { method: "GET" }, decodeSiteList)
+        .pipe(toHostedSiteFailure);
+      if (!account.sites.some((site) => site.id === siteId && site.serverId?.toLowerCase() === hostId)) return null;
+      yield* own.register().pipe(toHostedSiteFailure);
+      if (!this.serverCredential()) return null;
+      const { sites } = yield* this.list();
+      return sites.find((site) => site.id === siteId) ?? null;
+    }).pipe(
+      Effect.catch(({ cause }) =>
+        Effect.sync(() => {
+          this.ownServer?.warn("A hosted site of this server could not be recovered.", cause);
+          return null;
+        }),
+      ),
+    );
   }
 
   publish(
