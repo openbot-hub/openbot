@@ -396,24 +396,27 @@ export class D1AuthRepository implements AuthRepository {
     const value = "tokenHash" in locator ? locator.tokenHash : locator.sessionId;
     const sql = sessionUserSql(locator);
     const cache = reads === "strict" ? null : this.#sessionCache;
-    const lookup = cache ? yield* cache.lookup(sessionCacheKey(locator), now) : null;
-    if (lookup?.cached) return lookup.cached;
-    const mark = lookup?.mark ?? null;
     const truth = this.#sessionTruth;
+    const fresh = reads === "fresh" && truth?.source === "object";
+    const lookup = cache ? yield* cache.lookup(sessionCacheKey(locator), now) : null;
+    if (lookup?.cached && !fresh) return lookup.cached;
+    const mark = lookup?.mark ?? null;
     if (truth?.source === "object") {
       const path =
         reads === "strict"
           ? "strict"
-          : !cache
-            ? "uncached"
-            : mark === null
-              ? "unready"
-              : sessionMissPath(locator, lookup?.miss);
+          : fresh
+            ? "fresh"
+            : !cache
+              ? "uncached"
+              : mark === null
+                ? "unready"
+                : sessionMissPath(locator, lookup?.miss);
       if ("tokenHash" in locator) {
         const owner = yield* this.#tokenOwner(database, locator.tokenHash, cache, now);
         if (!owner) return null;
         const linked =
-          cache && mark !== null
+          cache && mark !== null && !fresh
             ? yield* cache.linked(
                 { tokenHash: locator.tokenHash, sessionId: owner.sessionId, userId: owner.userId },
                 now,
@@ -430,7 +433,7 @@ export class D1AuthRepository implements AuthRepository {
         return yield* this.#objectSession(truth, locator, owner, cache, mark, now, path);
       }
     }
-    const firstReads = reads === "strict" || (reads === "primary" && mark === null) ? "primary" : "replica";
+    const firstReads = reads === "strict" || (reads !== "replica" && mark === null) ? "primary" : "replica";
     const select = Effect.gen(function* () {
       const first = yield* selectSessionRow<SessionUserRow>(database, sql, value, now, firstReads);
       if (
@@ -541,7 +544,7 @@ export class D1AuthRepository implements AuthRepository {
         now,
         createdAt: owner.createdAt,
         changedSince: cache && mark !== null ? (at) => cache.changedAfter(sessionId, userId, at) : () => false,
-        shared: cache !== null && mark !== null,
+        shared: cache !== null && mark !== null && path !== "fresh",
       }),
     );
     const live = yield* CheckingLiveCredential;
