@@ -1443,6 +1443,7 @@ try {
       const prompt = writers().at(-1) ?? "";
       assert.ok(prompt.includes("prompt_tokens = [redacted]"), "The writer reads the filtered chat.");
       assert.ok(!prompt.includes("prompt_tokens = None"), "The writer does not read the code.");
+      writer({ ...copied, instructions: "Write release notes as a short list.\nDeploy with REGION=•••." });
       const reviser = await learn("update", update);
       await waitFor("the question for the revision", () => suggestionLines(reviser)[0]);
       assert.equal(learned.length, saves, "Nothing was saved.");
