@@ -29,6 +29,11 @@ import {
 } from "@openbot/contracts/team-protocol/routine-calendar-workflows-v1";
 import { ROUTINE_CARDS_CAPABILITY, ROUTINE_CARDS_ROUTES } from "@openbot/contracts/team-protocol/routine-cards-v1";
 import {
+  decodeRoutineCheckIn,
+  ROUTINE_CHECK_IN_CAPABILITY,
+  ROUTINE_CHECK_IN_ROUTES,
+} from "@openbot/contracts/team-protocol/routine-check-in-v1";
+import {
   decodeRemovedRoutineCheckScript,
   decodeRoutineCheckScripts,
   ROUTINE_CHECK_SCRIPTS_CAPABILITY,
@@ -109,6 +114,7 @@ import {
   parseLocalCreateRoutine,
   parseLocalUpdateRoutine,
   parseRoutineCalendar,
+  parseSetAgentCheckIn,
   parseStopRoutineRun,
   parseTestRoutine,
 } from "./agent-inputs";
@@ -177,6 +183,30 @@ export function routineIpcHandlers({
               },
             ),
           ),
+      }),
+      agentCheckIn: scopedHandler(parseAgentId, {
+        local: (agentId) => service.agentCheckIn(agentId),
+        remote: (agentId, serverId) => {
+          requireRemoteCheckIn(remoteServers, serverId);
+          return runCauseEffect(
+            remoteServers.request(serverId, ROUTINE_CHECK_IN_ROUTES.read, decodeRoutineCheckIn, {
+              method: "POST",
+              body: { agentId },
+            }),
+          );
+        },
+      }),
+      setAgentCheckIn: scopedHandler(parseSetAgentCheckIn, {
+        local: (parsed) => runCauseEffect(service.setAgentCheckIn(parsed)),
+        remote: (parsed, serverId) => {
+          requireRemoteCheckIn(remoteServers, serverId);
+          return runCauseEffect(
+            remoteServers.request(serverId, ROUTINE_CHECK_IN_ROUTES.set, decodeRoutineCheckIn, {
+              method: "POST",
+              body: { ...parsed },
+            }),
+          );
+        },
       }),
       stopRoutineRun: scopedHandler(parseStopRoutineRun, {
         local: (parsed) => runCauseEffect(service.stopRoutineRun(parsed)),
@@ -351,6 +381,11 @@ function createReleasedRemoteRoutine(
       })
       .pipe(Effect.flatMap((routine) => withRemoteRunPlace(remoteServers, serverId, routine, runIn, true))),
   );
+}
+
+function requireRemoteCheckIn(remoteServers: RemoteServerManager, serverId: string) {
+  if (!remoteServers.supportsCapability(serverId, ROUTINE_CHECK_IN_CAPABILITY))
+    throw new Error(sourceText("error.team.routineCheckInUnsupported"));
 }
 
 function requireRemoteEndTimes(

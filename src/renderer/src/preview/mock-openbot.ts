@@ -253,6 +253,7 @@ import {
   defaultAssistanceSettings,
 } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { sourceText } from "@openbot/i18n/source";
+import { AGENT_CHECK_IN_INSTRUCTION, AGENT_CHECK_IN_SCHEDULE } from "@openbot/team-client/follow-ups";
 import {
   AGENT_IMPORT_PREVIEW,
   AGENT_IMPORT_SKILL,
@@ -3675,6 +3676,48 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         });
         emitAgentEvent({ type: "routines-changed", agentId: input.agentId });
         return clone(run);
+      },
+      agentCheckIn: async (agentId) =>
+        (routines.get(agentId) ?? []).some((routine) => routine.active && routine.checkIn),
+      setAgentCheckIn: async ({ agentId, on, name, timezone }) => {
+        const saved = routines.get(agentId) ?? [];
+        const checkIns = saved.filter((routine) => routine.checkIn);
+        const now = new Date().toISOString();
+        if (!on) {
+          routines.set(
+            agentId,
+            saved.filter((routine) => !routine.checkIn),
+          );
+        } else if (checkIns[0]) {
+          if (!checkIns.some((routine) => routine.active)) checkIns[0].active = true;
+        } else {
+          const id = crypto.randomUUID();
+          const trigger: Routine["trigger"] = {
+            id: crypto.randomUUID(),
+            routineId: id,
+            schedule: AGENT_CHECK_IN_SCHEDULE,
+            nextRunAt: new Date(Date.now() + 3_600_000).toISOString(),
+            createdAt: now,
+            updatedAt: now,
+          };
+          routines.set(agentId, [
+            {
+              id,
+              agentId,
+              name,
+              instruction: AGENT_CHECK_IN_INSTRUCTION,
+              active: true,
+              timezone,
+              trigger,
+              checkIn: true,
+              createdAt: now,
+              updatedAt: now,
+            },
+            ...saved,
+          ]);
+        }
+        emitAgentEvent({ type: "routines-changed", agentId });
+        return on;
       },
       stopRoutineRun: async ({ agentId, routineId, runId }) => {
         const run = routineRuns.get(routineId)?.find((item) => item.id === runId && item.agentId === agentId);

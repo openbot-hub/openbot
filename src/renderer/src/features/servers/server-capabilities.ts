@@ -167,6 +167,7 @@ export function serverSupportsCapability(
       capability === "routine-cards-v1" ||
       capability === "routine-check-scripts-v1" ||
       capability === "routine-end-times-v1" ||
+      capability === "routine-check-in-v1" ||
       capability === "webhook-tests-v1" ||
       capability === "webhook-sender-secret-v1" ||
       capability === "agent-import-v1" ||

@@ -281,6 +281,25 @@ route into their routine lists. A member reads the end times of a visible agent;
 access. A client of an older host does not show the field. Instance transfer keeps a future end time and
 imports a routine whose end time has passed as paused, with no end time.
 
+## Check-in switch
+
+"Check in on its own" in the agent settings turns one routine on and off. The host finds that routine by
+the `check_in` column of `projection_agent_routines` (migration 88), not by its text, so an edited
+check-in stays connected to the switch.
+
+- The store marks each routine that it saves with the default check-in instruction. A later edit, by a
+  person or an agent, keeps the mark. Migration 88 marks the routines that had the default text. A
+  check-in that was edited before migration 88 has no mark.
+- On keeps an active check-in, else resumes a paused one, else creates one. This is one synchronous step
+  on the host, so two clients cannot create two. A resumed check-in loses an end time that has passed,
+  and a one-time schedule that has passed becomes the default schedule. Off removes each check-in.
+- A copy of an agent and an instance transfer keep the mark. Agent publish and import do not carry it:
+  the store marks an imported routine again only when it has the default text.
+- On a joined host the clients use the optional `routine-check-in-v1` capability
+  (`packages/contracts/src/team-protocol/routine-check-in-v1.ts`, host route `routeRoutineCheckIn`). For
+  an older host they find the check-in by its default text, as before.
+- `bun run test:routine-check-in` covers the switch, two clients, a restart and an older host.
+
 ## Personal follow-ups
 
 A follow-up belongs to a person. The list includes all connected servers that support
@@ -592,7 +611,8 @@ for other tasks. Enter an amount in US dollars or clear the field for no limit. 
 to see the exact costs, reserved amounts and reset time.
 
 Check-in routines are independent. People who can manage the agent can see active routines
-that match the check-in instruction or schedule, and can pause them in Routines.
+that are marked as a check-in or use its schedule, and can pause them in Routines. See
+[Check-in switch](#check-in-switch).
 
 Migration 86 adds `proactive_assistance` for member state and `proactive_assistance_accounts`
 for shared provider costs and limits. Both stay on the host. The released follow-up queue and

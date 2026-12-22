@@ -127,6 +127,7 @@ interface AgentSettingsPanelProps
   routinesOnce?: boolean | undefined;
   routineCheckScripts?: boolean | undefined;
   routineEndTimes?: boolean | undefined;
+  routineCheckIn?: boolean | undefined;
   routineRunCommand?: ((input: TestRoutineInput) => Promise<string>) | undefined;
   routineResultsServerId?: string | RoutineResultsCalls | undefined;
   memoriesApi?: AgentMemoriesApi | undefined;
@@ -291,6 +292,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       onceSchedule: props.routinesOnce,
       checkScripts: props.routineCheckScripts,
       endTimes: props.routineEndTimes,
+      checkIn: props.routineCheckIn,
       routineCards: props.routineCards,
     }),
   );
@@ -432,11 +434,12 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     void port
       .list()
       .catch(() => [])
-      .then((items) => {
+      .then(async (items) => ({ count: items.length, checkIn: await agentCheckInOn(port, items).catch(() => false) }))
+      .then(({ count, checkIn }) => {
         if (load !== routinesLoad || agentId !== currentAgentId()) return;
         setDraft((state) => {
-          state.routines.count = items.length;
-          state.routines.checkIn = agentCheckInOn(items);
+          state.routines.count = count;
+          state.routines.checkIn = checkIn;
         });
       });
   }

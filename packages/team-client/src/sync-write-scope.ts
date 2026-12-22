@@ -127,6 +127,7 @@ import { PUSH_NOTIFICATIONS_ROUTES } from "@openbot/contracts/team-protocol/push
 import { ROUTINE_CALENDAR_PAGE_ROUTE } from "@openbot/contracts/team-protocol/routine-calendar-pages-v1";
 import { ROUTINE_CALENDAR_ROUTES } from "@openbot/contracts/team-protocol/routine-calendar-v1";
 import { ROUTINE_CALENDAR_WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/routine-calendar-workflows-v1";
+import { ROUTINE_CHECK_IN_ROUTES } from "@openbot/contracts/team-protocol/routine-check-in-v1";
 import { ROUTINE_CHECK_SCRIPTS_ROUTES } from "@openbot/contracts/team-protocol/routine-check-scripts-v1";
 import { ROUTINE_END_TIMES_ROUTES } from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import { ROUTINE_FLOW_STOP_ROUTES } from "@openbot/contracts/team-protocol/routine-flow-stop-v1";
@@ -196,6 +197,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   ROUTINE_RUN_PLACE_ROUTES.list,
   ROUTINE_PAUSE_REASONS_ROUTES.list,
   ROUTINE_CHECK_SCRIPTS_ROUTES.list,
+  ROUTINE_CHECK_IN_ROUTES.read,
   ROUTINE_END_TIMES_ROUTES.list,
   AGENT_ACTIVE_QUEUES_ROUTES.list,
   ROUTINES_ONCE_ROUTES.list,

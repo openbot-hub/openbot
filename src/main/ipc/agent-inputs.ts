@@ -83,6 +83,7 @@ import {
   type SearchConversationMessagesInput,
   type SendMessageInput,
   type SetAgentAvatarInput,
+  type SetAgentCheckInInput,
   type SetAgentMemoryInclusionInput,
   type SetChannelImageInput,
   type SetMessagePinnedInput,
@@ -433,6 +434,17 @@ export function parseStopRoutineRun(value: unknown): StopRoutineRunInput {
 
 export function parseTestRoutine(value: unknown): TestRoutineInput {
   return parseDeleteRoutine(value);
+}
+
+export function parseSetAgentCheckIn(value: unknown): SetAgentCheckInInput {
+  if (!isObject(value)) throw new Error("Invalid check-in request.");
+  if (!isBoolean(value.on)) throw new Error("on must be a boolean.");
+  return {
+    agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
+    on: value.on,
+    name: requireString(value.name, "name", INPUT_LIMITS.routineName),
+    timezone: requireString(value.timezone, "timezone", 128),
+  };
 }
 
 export function parseRoutineCalendar(value: unknown): RoutineCalendarInput {

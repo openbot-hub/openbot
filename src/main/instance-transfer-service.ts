@@ -1854,6 +1854,7 @@ export class InstanceTransferService {
                   ...(routine.runIn ? { runIn: routine.runIn } : {}),
                   ...(routine.checkScript ? { checkScript: routine.checkScript } : {}),
                   ...(routine.endsAt && endOpen ? { endsAt: routine.endsAt } : {}),
+                  ...(routine.checkIn ? { checkIn: true } : {}),
                 },
                 { recordConversationEvent: false },
               ),
@@ -2180,6 +2181,7 @@ function transferRoutine(routine: Routine | ChannelRoutine): TransferAgent["rout
     ...("runIn" in routine && routine.runIn ? { runIn: routine.runIn } : {}),
     ...("checkScript" in routine && routine.checkScript ? { checkScript: routine.checkScript } : {}),
     ...("endsAt" in routine && routine.endsAt ? { endsAt: routine.endsAt } : {}),
+    ...("checkIn" in routine && routine.checkIn ? { checkIn: true } : {}),
   };
 }
 

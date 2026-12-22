@@ -17,6 +17,7 @@ import type {
   RoutineMissedRuns,
   RoutineRun,
   RoutineRunConversationEventStatus,
+  SetAgentCheckInInput,
   TestRoutineInput,
   UpdateRoutineInput,
   WorkflowRunSource,
@@ -32,7 +33,8 @@ import { type DynamicRecord, isBoolean } from "@openbot/contracts/runtime-values
 import { translateFor } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
-import { RoutineInputError } from "@openbot/team-client/routine-schedule";
+import { AGENT_CHECK_IN_INSTRUCTION, AGENT_CHECK_IN_SCHEDULE } from "@openbot/team-client/follow-ups";
+import { RoutineInputError, routineOnceInstant } from "@openbot/team-client/routine-schedule";
 import { Effect, Schema } from "effect";
 import { AgentRoutineStore } from "../agent-routine-store";
 import type { AgentStore } from "../agent-store";
@@ -469,6 +471,42 @@ export class RoutineScheduler implements RoutineDueSource {
     this.stateChanged(input.agentId);
     this.arm();
     return routine;
+  }
+
+  checkInOn(agentId: string): boolean {
+    return this.listRecords(agentId).some((routine) => routine.active && routine.checkIn);
+  }
+
+  readonly setCheckIn = Effect.fn("RoutineScheduler.setCheckIn")(function* (
+    this: RoutineScheduler,
+    { agentId, on, name, timezone }: SetAgentCheckInInput,
+  ) {
+    if (on) {
+      yield* routineStep(() => this.#turnOnCheckIn(agentId, name, timezone));
+      return true;
+    }
+    for (const { id, checkIn } of yield* routineStep(() => this.listRecords(agentId))) {
+      if (!checkIn || !(yield* routineStep(() => this.#routines.getRecord(agentId, id)))) continue;
+      yield* this.delete({ agentId, routineId: id }, { webhook: true });
+    }
+    return yield* routineStep(() => this.checkInOn(agentId));
+  });
+
+  #turnOnCheckIn(agentId: string, name: string, timezone: string): void {
+    if (this.checkInOn(agentId)) return;
+    const paused = this.listRecords(agentId).find((routine) => routine.checkIn);
+    if (paused) {
+      this.saveRecord(agentId, paused.id, resumedCheckIn(paused));
+      return;
+    }
+    this.create({
+      agentId,
+      name,
+      instruction: AGENT_CHECK_IN_INSTRUCTION,
+      active: true,
+      timezone,
+      schedule: AGENT_CHECK_IN_SCHEDULE,
+    });
   }
 
   notePausedByRun(agentId: string, routineId: string, scheduledFor: string): void {
@@ -1939,6 +1977,24 @@ export class RoutineOperationFailed extends Schema.TaggedError<RoutineOperationF
 }) {}
 
 const { sync: routineStep, rewrap: toRoutineOperationFailed } = causeHelpers(RoutineOperationFailed);
+
+function resumedCheckIn(paused: OwnedRoutineRecord, now = Date.now()): RoutineRecordInput {
+  const { name, instruction, timezone, trigger, endsAt } = paused;
+  const resumed = {
+    name,
+    instruction,
+    active: true,
+    timezone,
+    ...(endsAt !== undefined && Date.parse(endsAt) <= now ? { endsAt: null } : {}),
+  };
+  if (trigger.kind === "webhook") {
+    const { eventType, filters } = trigger;
+    return { ...resumed, trigger: { kind: "webhook", eventType, filters, secretCiphertext: null } };
+  }
+  const { schedule } = trigger;
+  const passed = schedule.kind === "once" && routineOnceInstant(schedule, timezone).getTime() <= now;
+  return { ...resumed, trigger: { kind: "schedule", schedule: passed ? AGENT_CHECK_IN_SCHEDULE : schedule } };
+}
 
 function routineEndReached(routine: OwnedRoutineRecord, now = Date.now()): boolean {
   return routine.ended !== undefined || (routine.endsAt !== undefined && Date.parse(routine.endsAt) <= now);

@@ -60,7 +60,7 @@ import {
   VOICE_MODEL_IDS,
 } from "@openbot/contracts/ipc";
 import { decodeRecord, guardedDecoder, guardedListDecoder } from "@openbot/contracts/ipc-decoding";
-import { isDynamicRecord, isHttpsUrl, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { isBoolean, isDynamicRecord, isHttpsUrl, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import {
   type FollowUpServerStatus,
   type FollowUpSnapshot,
@@ -80,6 +80,7 @@ export const decodeRoutines = guardedListDecoder(isRoutine, "routine list respon
 export const decodeRoutineRun = guardedDecoder(isRoutineRun, "routine run response");
 export const decodeRoutineRuns = guardedListDecoder(isRoutineRun, "routine history response");
 export const decodePendingPrompts = guardedListDecoder(isRuntimePrompt, "pending prompts response");
+export const decodeAgentCheckIn = guardedDecoder(isBoolean, "check-in response");
 export const decodeAutomationRunCommand = guardedDecoder(isString, "run command response");
 export const decodeSideQuestionAnswer = guardedDecoder(isString, "side question answer");
 export const decodeRoutineCalendar = guardedDecoder(isRoutineCalendar, "routine calendar response");

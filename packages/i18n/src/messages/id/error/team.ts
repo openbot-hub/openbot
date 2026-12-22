@@ -68,6 +68,7 @@ export const messages = {
   "error.team.channelPictureUnsupported": "Koneksi ini tidak mendukung gambar saluran.",
   "error.team.channelDeleteUnsupported": "Koneksi ini tidak mendukung penghapusan saluran.",
   "error.team.routineCheckScriptsUnsupported": "Koneksi ini tidak mendukung skrip pemeriksaan rutinitas.",
+  "error.team.routineCheckInUnsupported": "Koneksi ini tidak dapat mengubah pemeriksaan.",
   "error.team.routineEndTimesUnsupported": "Koneksi ini tidak mendukung waktu selesai rutinitas.",
   "error.team.historyDeleteUnsupported": "Koneksi ini tidak mendukung penghapusan riwayat.",
   "error.team.channelTaskCancelUnsupported": "Koneksi ini tidak mendukung pembatalan tugas saluran.",

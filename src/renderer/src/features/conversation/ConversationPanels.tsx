@@ -1060,6 +1060,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               routineEndTimes={
                 props.server?.kind === "remote" && serverSupportsCapability(props.server, "routine-end-times-v1")
               }
+              routineCheckIn={
+                props.server?.kind === "remote" && serverSupportsCapability(props.server, "routine-check-in-v1")
+              }
               routineResultsServerId={routineResultsServerId()}
               routineRunCommand={routineRunCommand()}
               folders={folderCalls()}

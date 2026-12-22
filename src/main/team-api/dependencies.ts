@@ -246,6 +246,8 @@ type TeamApiAgentMethods = Pick<
 
 export type TeamApiAgents = TeamApiAgentMethods & {
   routineCalendarRows?: AgentService["routineCalendarRows"];
+  agentCheckIn?: AgentService["agentCheckIn"];
+  setAgentCheckIn?: AgentService["setAgentCheckIn"];
   followUps?: Pick<
     AgentService["followUps"],
     "status" | "serverStatus" | "list" | "change" | "assistance" | "subscribe" | "reconcile" | "forget"

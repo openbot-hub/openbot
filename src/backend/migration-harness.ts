@@ -4,6 +4,7 @@ import { DatabaseSync, type SQLInputValue, type SQLOutputValue } from "node:sqli
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { Schema } from "effect";
+import { V88_CHECK_IN_INSTRUCTION } from "./migrations/0088-agent-routine-check-in";
 import { migrateOpenBotDatabase } from "./openbot-database-schema";
 
 export const HARNESS_APPLIED_AT = "2026-11-01T09:00:00.000Z";
@@ -121,6 +122,10 @@ const ROW_VALUES: Record<string, { readonly count: number; readonly values: (row
   projection_thread_activities: {
     count: 2,
     values: (row) => (row === 0 ? { activity_type: "conversation.mailbox-reconciled", last_event_sequence: 1 } : {}),
+  },
+  projection_agent_routines: {
+    count: 2,
+    values: (row) => (row === 0 ? { instruction: V88_CHECK_IN_INSTRUCTION } : {}),
   },
   projection_provider_sessions: { count: 2, values: (row) => (row === 0 ? { state: "active" } : {}) },
   projection_mcp_servers: { count: 2, values: (row) => (row === 0 ? { name: "Computer_Use" } : {}) },
@@ -596,6 +601,17 @@ const ROW_CHANGES: Record<number, RowChange> = {
     });
     const { idempotency: _removed, ...rest } = parsed;
     mailboxRow.metadata_json = JSON.stringify(rest);
+  },
+  88: (tables) => {
+    const routines = tables.get("projection_agent_routines");
+    if (!routines) return;
+    tables.set("projection_agent_routines", {
+      columns: [...routines.columns.filter((column) => column !== "check_in"), "check_in"],
+      rows: routines.rows.map((row) => ({
+        ...row,
+        check_in: row.instruction === V88_CHECK_IN_INSTRUCTION ? 1 : (row.check_in ?? null),
+      })),
+    });
   },
 };
 

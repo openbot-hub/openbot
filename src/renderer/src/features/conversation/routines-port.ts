@@ -11,6 +11,7 @@ import {
   type RoutineRunFields,
   type RoutineRunPlace,
   type RoutineSchedule,
+  type SetAgentCheckInInput,
   type SetRoutineResultDestinationInput,
   type TestRoutineInput,
 } from "@openbot/contracts/ipc";
@@ -52,6 +53,11 @@ interface RoutineResultsPort {
   resend?: (runId: string) => Promise<void>;
 }
 
+interface CheckInPort {
+  read: () => Promise<boolean>;
+  set: (input: Omit<SetAgentCheckInInput, "agentId">) => Promise<boolean>;
+}
+
 export interface RoutinesPort {
   ownerId: string;
   ownerNoun: "agent" | "channel";
@@ -71,6 +77,7 @@ export interface RoutinesPort {
   removeCheckScript?: (routineId: string) => Promise<void>;
   setEndTime?: (routineId: string, endsAt: string | null) => Promise<void>;
   runCommand?: (routineId: string) => Promise<string>;
+  checkIn?: CheckInPort;
   subscribe: (reload: () => void) => () => void;
   events?: { owner: EventRoutineOwner; api: RoutineWebhooksApi };
   results?: RoutineResultsPort;
@@ -108,7 +115,7 @@ export type AgentRoutinesApi = Pick<
   OpenBotDesktopApi["agent"],
   "listRoutines" | "listRoutineRuns" | "createRoutine" | "updateRoutine" | "deleteRoutine" | "testRoutine" | "onEvent"
 > &
-  Partial<Pick<OpenBotDesktopApi["agent"], "onSyncChanged">>;
+  Partial<Pick<OpenBotDesktopApi["agent"], "onSyncChanged" | "agentCheckIn" | "setAgentCheckIn">>;
 
 interface AgentRoutinesOptions {
   runCommand?: ((input: TestRoutineInput) => Promise<string>) | undefined;
@@ -119,6 +126,7 @@ interface AgentRoutinesOptions {
   onceSchedule?: boolean | undefined;
   checkScripts?: boolean | undefined;
   endTimes?: boolean | undefined;
+  checkIn?: boolean | undefined;
   routineCards?: boolean | undefined;
 }
 
@@ -127,6 +135,7 @@ export function agentRoutinesPort(agentId: string, options: AgentRoutinesOptions
   const runPlace = localHost || options.runPlace === true;
   const checkScripts = localHost || options.checkScripts === true;
   const endTimes = localHost || options.endTimes === true;
+  const { agentCheckIn, setAgentCheckIn } = localHost || options.checkIn === true ? api : {};
   const results = localHost || resultsServerId ? agentRoutineResults(agentId, resultsServerId) : undefined;
   return {
     ownerId: agentId,
@@ -190,6 +199,9 @@ export function agentRoutinesPort(agentId: string, options: AgentRoutinesOptions
         }
       : {}),
     ...(runCommand ? { runCommand: (routineId: string) => runCommand({ agentId, routineId }) } : {}),
+    ...(agentCheckIn && setAgentCheckIn
+      ? { checkIn: { read: () => agentCheckIn(agentId), set: (input) => setAgentCheckIn({ ...input, agentId }) } }
+      : {}),
     ...(results ? { results } : {}),
     subscribe: (reload) => {
       const stopEvents = api.onEvent((event) => {
@@ -273,10 +285,11 @@ export function eventRoutinesPort(
     | "removeCheckScript"
     | "setEndTime"
     | "endTimeInSave"
+    | "checkIn"
     | "results"
   >,
 ): RoutinesPort {
-  const { runCommand, results } = legacy;
+  const { runCommand, checkIn, results } = legacy;
   const removeCheckScript = legacy.checkScripts && owner.kind === "agent" ? legacy.removeCheckScript : undefined;
   const checkScripts = removeCheckScript !== undefined;
   const setEndTime = owner.kind === "agent" ? legacy.setEndTime : undefined;
@@ -338,6 +351,7 @@ export function eventRoutinesPort(
     remove: (routineId) => api.deleteRoutine({ id: routineId, owner }),
     test: (routineId) => api.testRoutine({ id: routineId, owner }),
     ...(runCommand ? { runCommand } : {}),
+    ...(checkIn ? { checkIn } : {}),
     ...(removeCheckScript ? { removeCheckScript } : {}),
     ...(setEndTime ? { setEndTime } : {}),
     ...(results ? { results } : {}),

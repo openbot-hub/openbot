@@ -294,6 +294,7 @@ import { ROUTINE_CALENDAR_PAGES_CAPABILITY } from "./routine-calendar-pages-v1";
 import { ROUTINE_CALENDAR_CAPABILITY } from "./routine-calendar-v1";
 import { ROUTINE_CALENDAR_WORKFLOWS_CAPABILITY } from "./routine-calendar-workflows-v1";
 import { ROUTINE_CARDS_CAPABILITY } from "./routine-cards-v1";
+import { ROUTINE_CHECK_IN_CAPABILITY } from "./routine-check-in-v1";
 import { ROUTINE_CHECK_SCRIPTS_CAPABILITY } from "./routine-check-scripts-v1";
 import { ROUTINE_END_TIMES_CAPABILITY } from "./routine-end-times-v1";
 import { ROUTINE_FLOW_STOP_CAPABILITY } from "./routine-flow-stop-v1";
@@ -634,6 +635,7 @@ export {
   ROUTINE_CALENDAR_PAGES_CAPABILITY,
   ROUTINE_CALENDAR_WORKFLOWS_CAPABILITY,
   ROUTINE_CARDS_CAPABILITY,
+  ROUTINE_CHECK_IN_CAPABILITY,
   ROUTINE_CHECK_SCRIPTS_CAPABILITY,
   ROUTINE_END_TIMES_CAPABILITY,
   ROUTINE_FLOW_STOP_CAPABILITY,
@@ -1215,6 +1217,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [TEAM_REPLY_STEPS_CAPABILITY, V10],
   [WORKSPACE_PATH_FIND_CAPABILITY, V10],
   [VAULT_V5_CAPABILITY, V10],
+  [ROUTINE_CHECK_IN_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

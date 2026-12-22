@@ -108,7 +108,14 @@ function withAddedColumns(before: Record<string, TableRow[]>): Record<string, Ta
               ...row,
               missed_policy: "skip",
               ...(table === "projection_agent_routines"
-                ? { run_in: "chat", check_script: null, ends_at: null, ended_at: null, end_reason: null }
+                ? {
+                    run_in: "chat",
+                    check_script: null,
+                    ends_at: null,
+                    ended_at: null,
+                    end_reason: null,
+                    check_in: null,
+                  }
                 : {}),
             }
           : table.endsWith("_runs")

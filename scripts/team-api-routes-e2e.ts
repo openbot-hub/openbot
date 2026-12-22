@@ -740,6 +740,10 @@ import {
   ROUTINE_CHECK_SCRIPTS_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-check-scripts-v1";
 import {
+  ROUTINE_CHECK_IN_CAPABILITY,
+  ROUTINE_CHECK_IN_ROUTES,
+} from "@openbot/contracts/team-protocol/routine-check-in-v1";
+import {
   ROUTINE_END_TIMES_CAPABILITY,
   ROUTINE_END_TIMES_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
@@ -1801,6 +1805,7 @@ dashboardPages.bindRoutines(dashboardPageRoutines);
 
 const routineRecordTimes = { createdAt: "2026-11-01T08:00:00.000Z", updatedAt: "2026-11-01T08:00:00.000Z" };
 const mainChatRoutines = new Set(["routine-ada", "routine-hook", "routine-once"]);
+let checkInOn = false;
 let routineRecords: OwnedRoutineRecord[] = [
   {
     id: "routine-ada",
@@ -2401,6 +2406,13 @@ const fakeAgents: TeamApiAgents = {
     return agentRoutineOf(saved);
   },
   deleteRoutine: unused("deleteRoutine"),
+  agentCheckIn: () => checkInOn,
+  setAgentCheckIn: (input) =>
+    Effect.sync(() => {
+      record("setAgentCheckIn", input);
+      checkInOn = input.on;
+      return checkInOn;
+    }),
   testRoutine: unused("testRoutine"),
   listRoutineRuns: (input) => {
     record("listRoutineRuns", input);
@@ -21634,6 +21646,62 @@ try {
       [summary(gone), summary(missing)],
     );
     routineRecords = unchanged;
+  }
+
+  {
+    const capabilities = [AGENT_HIDDEN_CAPABILITY, ROUTINE_CHECK_IN_CAPABILITY];
+    const input = { agentId: "agent-ada", on: true, name: "Check-in", timezone: "Europe/Warsaw" };
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    const olderPeer = await call("POST", ROUTINE_CHECK_IN_ROUTES.set, { token: adaToken, json: input });
+    check(
+      "the host advertises routine-check-in-v1 to a protocol 10 peer only, and a peer without it gets 400 and changes nothing",
+      list(field(compatibility.body, "capabilities")).includes(ROUTINE_CHECK_IN_CAPABILITY) &&
+        !list(field(older.body, "capabilities")).includes(ROUTINE_CHECK_IN_CAPABILITY) &&
+        errorIs(olderPeer, 400, sourceText("error.team.routineCheckInUnsupported")) &&
+        callsOf("setAgentCheckIn").length === 0,
+      [summary(compatibility), summary(older), summary(olderPeer)],
+    );
+    const setOn = await call("POST", ROUTINE_CHECK_IN_ROUTES.set, { token: adaToken, json: input, capabilities });
+    accessLevels = { revision: 303, everyone: { "agent-ada": "view" }, roles: [] };
+    const viewerSet = await call("POST", ROUTINE_CHECK_IN_ROUTES.set, {
+      token: bobToken,
+      json: { ...input, on: false },
+      capabilities,
+    });
+    const viewerRead = await call("POST", ROUTINE_CHECK_IN_ROUTES.read, {
+      token: bobToken,
+      json: { agentId: "agent-ada" },
+      capabilities,
+    });
+    accessLevels = { revision: 304, everyone: {}, roles: [] };
+    check(
+      "an admin turns the check-in on, and a member who can only view the agent reads it and gets 403 on set",
+      setOn.status === 200 &&
+        isDeepStrictEqual(setOn.body, { on: true }) &&
+        viewerSet.status === 403 &&
+        isDeepStrictEqual(viewerRead.body, { on: true }) &&
+        isDeepStrictEqual(callsOf("setAgentCheckIn"), [[input]]),
+      [summary(setOn), summary(viewerSet), summary(viewerRead)],
+    );
+    const invalid = await call("POST", ROUTINE_CHECK_IN_ROUTES.set, {
+      token: adaToken,
+      json: { ...input, on: "yes" },
+      capabilities,
+    });
+    const missing = await call("POST", ROUTINE_CHECK_IN_ROUTES.read, {
+      token: adaToken,
+      json: { agentId: "agent-none" },
+      capabilities,
+    });
+    check(
+      "a check-in state that is not a boolean gets 400, an unknown agent gets 404, and neither changes the check-in",
+      invalid.status === 400 &&
+        errorIs(missing, 404, sourceText("error.team.agentNotFound")) &&
+        callsOf("setAgentCheckIn").length === 1,
+      [summary(invalid), summary(missing)],
+    );
+    checkInOn = false;
   }
 
   {

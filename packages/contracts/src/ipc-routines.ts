@@ -184,6 +184,7 @@ export interface RoutineFields {
   pausedByRun?: RoutinePausedByRun;
   endsAt?: string;
   ended?: RoutineEnded;
+  checkIn?: true;
   createdAt: string;
   updatedAt: string;
 }
@@ -208,6 +209,7 @@ export function isRoutineFields(value: unknown): value is RoutineFields {
     (value.pausedByRun === undefined || isRoutinePausedByRun(value.pausedByRun)) &&
     (value.endsAt === undefined || isRoutineEndTime(value.endsAt)) &&
     (value.ended === undefined || isRoutineEnded(value.ended)) &&
+    (value.checkIn === undefined || value.checkIn === true) &&
     isString(value.createdAt) &&
     isString(value.updatedAt)
   );
@@ -309,6 +311,14 @@ export interface CreateRoutineInput {
   runIn?: RoutineRunPlace;
   checkScript?: string;
   endsAt?: string;
+  checkIn?: true;
+}
+
+export interface SetAgentCheckInInput {
+  agentId: string;
+  on: boolean;
+  name: string;
+  timezone: string;
 }
 
 export interface UpdateRoutineInput {

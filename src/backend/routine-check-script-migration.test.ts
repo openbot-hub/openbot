@@ -78,6 +78,7 @@ function withNoCheckScript(before: Contents): Contents {
       ends_at: null,
       ended_at: null,
       end_reason: null,
+      check_in: null,
     })),
   };
 }

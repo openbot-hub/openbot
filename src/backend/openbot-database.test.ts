@@ -208,6 +208,7 @@ describe("OpenBotDatabase", () => {
       { version: 85 },
       { version: 86 },
       { version: 87 },
+      { version: 88 },
     ]);
     database.close();
   });
@@ -1570,6 +1571,7 @@ describe("OpenBotDatabase", () => {
       { version: 85 },
       { version: 86 },
       { version: 87 },
+      { version: 88 },
     ]);
     expect(migrated.connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     migrated.close();
@@ -2030,6 +2032,7 @@ describe("OpenBotDatabase", () => {
       { version: 85 },
       { version: 86 },
       { version: 87 },
+      { version: 88 },
     ]);
     migrated.close();
   });
@@ -2175,6 +2178,7 @@ describe("OpenBotDatabase", () => {
       { version: 85 },
       { version: 86 },
       { version: 87 },
+      { version: 88 },
     ]);
     retried.close();
   });

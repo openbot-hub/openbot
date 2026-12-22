@@ -567,6 +567,16 @@ try {
   source.agents.createMemory({ agentId: writer.id, text: "The user writes in British English." });
   const archivedMemory = source.agents.createMemory({ agentId: writer.id, text: "The 2025 style guide is retired." });
   source.agents.archiveMemory({ agentId: writer.id, memoryId: archivedMemory.id });
+  await runCauseEffect(
+    source.agents.setAgentCheckIn({ agentId: writer.id, on: true, name: "Check-in", timezone: "Europe/Warsaw" }),
+  );
+  const checkIn = source.agents.listRoutines(writer.id).find((item) => item.checkIn);
+  assert.ok(checkIn, "The source has no check-in.");
+  source.agents.updateRoutine({
+    agentId: writer.id,
+    routineId: checkIn.id,
+    instruction: "Only check the Acme project.",
+  });
   const routine = source.agents.createRoutine({
     agentId: writer.id,
     name: "Morning notes",
@@ -1207,6 +1217,13 @@ try {
   pass(
     "the user is told about the new webhook address",
     result.warnings.some((warning) => warning.includes("Breaking news") && warning.includes("webhook")),
+  );
+  pass(
+    "an edited check-in moves and stays connected to its switch",
+    target.agents.agentCheckIn(newWriter.id) &&
+      target.agents
+        .listRoutines(newWriter.id)
+        .some((item) => item.checkIn && item.instruction === "Only check the Acme project."),
   );
   const newRoutineId = target.agents.listRoutines(newWriter.id).find((item) => item.name === routine.name)?.id;
   pass(

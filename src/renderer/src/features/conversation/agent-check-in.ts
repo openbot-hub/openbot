@@ -2,16 +2,22 @@ import { AGENT_CHECK_IN_INSTRUCTION, AGENT_CHECK_IN_SCHEDULE } from "@openbot/te
 import { localTimeZone, routineActiveSaveInput } from "./routine-summary";
 import type { RoutineEditorRecord, RoutinesPort } from "./routines-port";
 
-function isAgentCheckIn(routine: Pick<RoutineEditorRecord, "instruction">): boolean {
+function hasCheckInInstruction(routine: Pick<RoutineEditorRecord, "instruction">): boolean {
   return routine.instruction.trim() === AGENT_CHECK_IN_INSTRUCTION;
 }
 
-export function agentCheckInOn(routines: readonly RoutineEditorRecord[]): boolean {
-  return routines.some((routine) => routine.active && isAgentCheckIn(routine));
+export async function agentCheckInOn(port: RoutinesPort, routines: readonly RoutineEditorRecord[]): Promise<boolean> {
+  if (port.checkIn) return port.checkIn.read();
+  return routines.some((routine) => routine.active && hasCheckInInstruction(routine));
 }
 
 export async function setAgentCheckIn(port: RoutinesPort, on: boolean, name: string): Promise<void> {
-  const checkIns = (await port.list()).filter(isAgentCheckIn);
+  if (port.checkIn) await port.checkIn.set({ on, name, timezone: localTimeZone() });
+  else await setCheckInByInstruction(port, on, name);
+}
+
+async function setCheckInByInstruction(port: RoutinesPort, on: boolean, name: string): Promise<void> {
+  const checkIns = (await port.list()).filter(hasCheckInInstruction);
   if (!on) {
     for (const routine of checkIns) await port.remove(routine.id);
     return;

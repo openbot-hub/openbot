@@ -161,6 +161,7 @@ import {
 } from "@openbot/contracts/team-protocol/pending-approval-v1";
 import { PHONE_FEEDBACK_ROUTES } from "@openbot/contracts/team-protocol/phone-feedback-v1";
 import { ROUTINE_CARDS_ROUTES } from "@openbot/contracts/team-protocol/routine-cards-v1";
+import { decodeRoutineCheckIn, ROUTINE_CHECK_IN_ROUTES } from "@openbot/contracts/team-protocol/routine-check-in-v1";
 import {
   decodeRemovedRoutineCheckScript,
   decodeRoutineCheckScripts,
@@ -1107,7 +1108,14 @@ const decodeRoutineRuns = guardedListDecoder(isRoutineRun, "routine run list");
 
 export type TeamAgentRoutinesApi = Pick<
   OpenBotDesktopApi["agent"],
-  "listRoutines" | "createRoutine" | "updateRoutine" | "deleteRoutine" | "testRoutine" | "listRoutineRuns"
+  | "listRoutines"
+  | "createRoutine"
+  | "updateRoutine"
+  | "deleteRoutine"
+  | "testRoutine"
+  | "listRoutineRuns"
+  | "agentCheckIn"
+  | "setAgentCheckIn"
 >;
 
 export function withRoutineRunPlaces<R extends { id: string; runIn?: RoutineRunPlace }>(
@@ -1331,6 +1339,9 @@ export function teamAgentRoutinesApi(
       request("POST", TEAM_API_ROUTES.agent.routineTest(agentId, routineId), decodeRoutineRun),
     listRoutineRuns: ({ agentId, routineId, limit }) =>
       request("GET", `${TEAM_API_ROUTES.agent.routineRuns(agentId, routineId)}?limit=${limit}`, decodeRoutineRuns),
+    agentCheckIn: (agentId) => request("POST", ROUTINE_CHECK_IN_ROUTES.read, decodeRoutineCheckIn, { agentId }),
+    setAgentCheckIn: ({ agentId, on, name, timezone }) =>
+      request("POST", ROUTINE_CHECK_IN_ROUTES.set, decodeRoutineCheckIn, { agentId, on, name, timezone }),
   };
 }
 

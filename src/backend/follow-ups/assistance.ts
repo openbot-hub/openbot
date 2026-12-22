@@ -5,7 +5,7 @@ import {
   isAssistanceChange,
   reserveBlocksReview,
 } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
-import { AGENT_CHECK_IN_INSTRUCTION, AGENT_CHECK_IN_SCHEDULE } from "@openbot/team-client/follow-ups";
+import { AGENT_CHECK_IN_SCHEDULE } from "@openbot/team-client/follow-ups";
 import { Deferred, Effect, Result } from "effect";
 import { eventStatement } from "./assistance-events";
 import { chatEvidence, mailVersion, pendingChange } from "./assistance-evidence";
@@ -281,11 +281,7 @@ export class Assistance {
         if (!routine.active || !Number.isFinite(Date.parse(routine.trigger.nextRunAt))) return [];
         const { schedule } = routine.trigger;
         const expression = schedule.kind === "custom" ? schedule.expression.trim() : null;
-        if (
-          expression !== AGENT_CHECK_IN_SCHEDULE.expression &&
-          routine.instruction.trim() !== AGENT_CHECK_IN_INSTRUCTION
-        )
-          return [];
+        if (expression !== AGENT_CHECK_IN_SCHEDULE.expression && !routine.checkIn) return [];
         return [
           {
             id: routine.id,

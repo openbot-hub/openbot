@@ -51,6 +51,7 @@ const Routine = Schema.Struct({
   runIn: Schema.optionalKey(Schema.Literals(ROUTINE_RUN_PLACES)),
   checkScript: Schema.optionalKey(guarded(isRoutineCheckScriptName)),
   endsAt: Schema.optionalKey(guarded(isRoutineEndTime)),
+  checkIn: Schema.optionalKey(Schema.Literal(true)),
   runs: Schema.optionalKey(Schema.Array(Schema.Unknown).check(Schema.isMaxLength(INPUT_LIMITS.routineRunsPage))),
 });
 

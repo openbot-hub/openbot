@@ -110,9 +110,7 @@ export interface FollowUpsOptions {
   sources?: FollowUpSources | undefined;
   review: Reviewer;
   assistance?: AssistanceModel;
-  routines?(
-    agentId: string,
-  ): readonly Pick<Routine, "id" | "active" | "name" | "instruction" | "trigger" | "timezone">[];
+  routines?(agentId: string): readonly Pick<Routine, "id" | "active" | "name" | "checkIn" | "trigger" | "timezone">[];
   compose?: Composer | undefined;
   post?(agentId: string, message: ConversationMessage): string | null;
   turn?(agentId: string, ref: ReminderReference, current: () => boolean): Effect.Effect<boolean, unknown>;

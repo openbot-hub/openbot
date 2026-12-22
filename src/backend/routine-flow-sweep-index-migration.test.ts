@@ -72,6 +72,7 @@ function withLaterRoutineColumns(rows: ReturnType<typeof contents>): ReturnType<
           ends_at: null,
           ended_at: null,
           end_reason: null,
+          check_in: null,
         })),
       }
     : rows;

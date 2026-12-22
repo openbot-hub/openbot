@@ -68,6 +68,7 @@ export const messages = {
   "error.team.channelPictureUnsupported": "To połączenie nie obsługuje obrazów kanałów.",
   "error.team.channelDeleteUnsupported": "To połączenie nie obsługuje usuwania kanałów.",
   "error.team.routineCheckScriptsUnsupported": "To połączenie nie obsługuje skryptów sprawdzających rutyn.",
+  "error.team.routineCheckInUnsupported": "To połączenie nie może zmienić sprawdzania.",
   "error.team.routineEndTimesUnsupported": "To połączenie nie obsługuje czasu zakończenia rutyn.",
   "error.team.historyDeleteUnsupported": "To połączenie nie obsługuje usuwania historii.",
   "error.team.channelTaskCancelUnsupported": "To połączenie nie obsługuje anulowania zadań kanałów.",

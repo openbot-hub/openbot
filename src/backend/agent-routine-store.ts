@@ -107,6 +107,7 @@ export class AgentRoutineStore extends RoutineStore {
             ...(routine.runIn ? { runIn: routine.runIn } : {}),
             ...(routine.checkScript ? { checkScript: routine.checkScript } : {}),
             ...(routine.endsAt && endOpen ? { endsAt: routine.endsAt } : {}),
+            ...(routine.checkIn ? { checkIn: true } : {}),
           },
           now,
         ),

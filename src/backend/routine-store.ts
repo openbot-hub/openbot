@@ -29,6 +29,7 @@ import {
 import type { EventFilter, EventJsonValue, EventRoutineOwner } from "@openbot/contracts/ipc-events";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { AGENT_CHECK_IN_INSTRUCTION } from "@openbot/team-client/follow-ups";
 import type { CalendarRange, CalendarRow } from "@openbot/team-client/routine-calendar";
 import {
   collapseMissedOccurrences,
@@ -77,6 +78,7 @@ export interface RoutineTables {
   runInColumn: boolean;
   checkScriptColumn: boolean;
   endTimeColumns: boolean;
+  checkInColumn: boolean;
 }
 
 export interface OwnedRoutine extends RoutineFields {
@@ -121,6 +123,7 @@ export interface RoutineInputFields {
   runIn?: RoutineRunPlace;
   checkScript?: string;
   endsAt?: string;
+  checkIn?: true;
 }
 
 export interface RoutineUpdateFields {
@@ -217,7 +220,7 @@ export class RoutineStore {
   protected get routineColumns(): string {
     const { routineTable, eventPrefix, ownerColumn, runInColumn, checkScriptColumn } = this.tables;
     return `routine_id, ${ownerColumn}, name, instruction, active, timezone, limit_policy, missed_policy,
-            ${runInColumn ? "run_in, " : ""}${checkScriptColumn ? "check_script, " : ""}${this.#endTimeSelect("")}
+            ${runInColumn ? "run_in, " : ""}${checkScriptColumn ? "check_script, " : ""}${this.#endTimeSelect("")}${this.#checkInSelect("")}
             created_at, updated_at,
             (SELECT payload_json FROM orchestration_events
              WHERE sequence = ${routineTable}.last_event_sequence AND event_type = '${eventPrefix}.paused-by-run')
@@ -334,6 +337,7 @@ export class RoutineStore {
         this.#writeRunIn(db, routineId, input.runIn ?? "chat");
         if (input.checkScript) this.#writeCheckScript(db, routineId, input.checkScript);
         if (endsAt) this.#writeEndTime(db, routineId, endsAt, false);
+        this.#markCheckIn(db, routineId, input.instruction, input.checkIn);
         this.#insertTrigger(db, routineId, input.timezone, schedule, createdAt, sequence, now);
         return this.#require(routineId, ownerId);
       },
@@ -389,6 +393,7 @@ export class RoutineStore {
         if (input.runIn) this.#writeRunIn(db, input.routineId, input.runIn);
         if (input.checkScript !== undefined) this.#writeCheckScript(db, input.routineId, input.checkScript);
         this.#writeEndTime(db, input.routineId, endsAt, reactivating);
+        this.#markCheckIn(db, input.routineId, instruction);
         if (input.schedule) {
           db.prepare(`DELETE FROM ${triggerTable} WHERE routine_id = ?`).run(input.routineId);
           this.#insertTrigger(db, input.routineId, current.timezone, schedule, updatedAt, sequence, now);
@@ -501,6 +506,7 @@ export class RoutineStore {
         );
         if (runIn) this.#writeRunIn(db, id, runIn);
         this.#writeEndTime(db, id, endsAt, reopening);
+        this.#markCheckIn(db, id, input.instruction);
         if (schedule) {
           if (current?.trigger.kind === "webhook") {
             revokeRoutineWebhooks(db, this.tables.ownerKind, [id], { forget: false }, now);
@@ -755,6 +761,7 @@ export class RoutineStore {
                   routine.${ownerColumn}, routine.name, routine.instruction, routine.active, routine.timezone,
                   routine.limit_policy, routine.missed_policy, ${this.tables.runInColumn ? "routine.run_in, " : ""}
                   ${this.tables.checkScriptColumn ? "routine.check_script, " : ""}${this.#endTimeSelect("routine.")}
+                  ${this.#checkInSelect("routine.")}
                   routine.created_at, routine.updated_at
            FROM ${triggerTable} trigger
            JOIN ${routineTable} routine ON routine.routine_id = trigger.routine_id
@@ -1384,6 +1391,7 @@ export class RoutineStore {
       ...this.#runIn(row),
       ...this.#checkScript(row),
       ...this.#endTime(row, active),
+      ...(this.tables.checkInColumn && row.check_in === 1 ? { checkIn: true } : {}),
       ...(active ? {} : pausedByRunColumn(row)),
       createdAt: requiredStringColumn(row, "created_at"),
       updatedAt: requiredStringColumn(row, "updated_at"),
@@ -1421,6 +1429,15 @@ export class RoutineStore {
       checkScript,
       routineId,
     );
+  }
+
+  #checkInSelect(prefix: string): string {
+    return this.tables.checkInColumn ? `${prefix}check_in, ` : "";
+  }
+
+  #markCheckIn(db: OpenBotDatabase["connection"], routineId: string, instruction: string, copied?: true): void {
+    if (!this.tables.checkInColumn || (!copied && instruction.trim() !== AGENT_CHECK_IN_INSTRUCTION)) return;
+    db.prepare(`UPDATE ${this.tables.routineTable} SET check_in = 1 WHERE routine_id = ?`).run(routineId);
   }
 
   #endTimeSelect(prefix: string): string {
