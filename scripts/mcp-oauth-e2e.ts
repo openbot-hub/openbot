@@ -59,6 +59,7 @@ async function startAuthorizationServer() {
   const waiters: Array<{ done: () => boolean; resolve: () => void }> = [];
   let tokenMode: TokenMode = "rotate";
   let revokeStatus = 200;
+  let dropMetadata = 0;
   let beforeToken: () => void = () => undefined;
   let tokenGate: Promise<void> = Promise.resolve();
   const server = createServer(async (request, response) => {
@@ -68,6 +69,11 @@ async function startAuthorizationServer() {
     for (const waiter of waiters.splice(0))
       if (waiter.done()) waiter.resolve();
       else waiters.push(waiter);
+    if (url.pathname === "/.well-known/oauth-authorization-server" && dropMetadata > 0) {
+      dropMetadata -= 1;
+      request.socket.destroy();
+      return;
+    }
     if (url.pathname === "/token") await tokenGate;
     answer(url.pathname, request, response);
   });
@@ -122,6 +128,9 @@ async function startAuthorizationServer() {
     hits,
     setTokenMode: (mode: TokenMode) => {
       tokenMode = mode;
+    },
+    dropNextMetadata: (count: number) => {
+      dropMetadata = count;
     },
     setRevokeStatus: (status: number) => {
       revokeStatus = status;
@@ -507,6 +516,16 @@ async function main() {
     return { token, tokensKept: true, needsSignIn: false, outcomeLogged: "unreached" };
   });
 
+  auth.setTokenMode("rotate");
+  const discoveryReset = await withOAuth(expiredRecord(auth.base), async (oauth, records) => {
+    auth.dropNextMetadata(4);
+    const token = await runCauseEffect(oauth.refreshAccessToken(mcpUrl, "access-on-file"));
+    assert.equal(token, "access-rotated", "A reset discovery request ended the renewal.");
+    assert.equal(records.get(mcpUrl)?.tokens?.refresh_token, "refresh-rotated");
+    assert.equal(oauth.needsSignIn(mcpUrl), false);
+    return { renewedAfterReset: true };
+  });
+
   const timeoutBase = "https://slow-sign-in.example";
   const fetchBeforeTimeout = globalThis.fetch;
   const timedOut: string[] = [];
@@ -620,6 +639,7 @@ async function main() {
     signOutDuringLateRefusal,
     unreached,
     connectTimeout,
+    discoveryReset,
     signInDuringSlowRenewal,
     signInDuringRenewal,
     signOut,

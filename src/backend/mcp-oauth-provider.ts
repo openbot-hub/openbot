@@ -1671,38 +1671,42 @@ function refreshCanPass(cause: unknown): boolean {
   );
 }
 
-const UNREACHED_CODES = new Set([
+const CONNECT_FAILURE_CODES = new Set([
   "ENOTFOUND",
   "EAI_AGAIN",
   "ECONNREFUSED",
-  "ECONNRESET",
-  "EPIPE",
   "ETIMEDOUT",
   "ENETUNREACH",
   "ENETDOWN",
   "EHOSTUNREACH",
   "EHOSTDOWN",
   "UND_ERR_CONNECT_TIMEOUT",
-  "UND_ERR_SOCKET",
   "ConnectionRefused",
   "FailedToOpenSocket",
 ]);
+
+const CLOSED_BEFORE_ANSWER_CODES = new Set(["ECONNRESET", "EPIPE", "UND_ERR_SOCKET"]);
 
 function failsFastWhenUnreached(fetch: FetchLike): FetchLike {
   return async (input, init) => {
     try {
       return await fetch(input, init);
     } catch (error) {
-      if (error instanceof TypeError && signInServerUnreached(error)) throw new McpOperationError({ cause: error });
+      if (error instanceof TypeError && hasErrorCode(error, CONNECT_FAILURE_CODES))
+        throw new McpOperationError({ cause: error });
       throw error;
     }
   };
 }
 
 function signInServerUnreached(error: unknown): boolean {
+  return hasErrorCode(error, CONNECT_FAILURE_CODES) || hasErrorCode(error, CLOSED_BEFORE_ANSWER_CODES);
+}
+
+function hasErrorCode(error: unknown, codes: ReadonlySet<string>): boolean {
   for (let current = error, depth = 0; current instanceof Error && depth < 6; current = current.cause, depth++) {
     const code = "code" in current ? current.code : undefined;
-    if (typeof code === "string" && UNREACHED_CODES.has(code)) return true;
+    if (typeof code === "string" && codes.has(code)) return true;
   }
   return false;
 }
