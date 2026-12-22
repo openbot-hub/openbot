@@ -17,7 +17,7 @@ export const messages = defineMessages("server", {
   "server.links.notLinked": "Not linked",
   "server.links.switchPair": "Link {first} and {second}",
   "server.links.switchServer": "Link with {name}",
-  "server.links.failed": "{name} could not be changed. Try again when it is online.",
+  "server.links.failed": "{name} could not be changed. Try again.",
   "server.mcp.tasks": "Send tasks and read replies",
   "server.mcp.control": "Stop, close and reopen tasks",
   "server.mcp.files": "Task files",

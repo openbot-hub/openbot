@@ -18,7 +18,7 @@ export const messages = {
   "server.links.notLinked": "Belum tertaut",
   "server.links.switchPair": "Tautkan {first} dan {second}",
   "server.links.switchServer": "Tautkan dengan {name}",
-  "server.links.failed": "Gagal mengubah {name}. Coba lagi saat server online.",
+  "server.links.failed": "Gagal mengubah {name}. Coba lagi.",
   "server.mcp.tasks": "Kirim tugas dan baca balasan",
   "server.mcp.control": "Hentikan, tutup, dan buka kembali tugas",
   "server.mcp.files": "File tugas",

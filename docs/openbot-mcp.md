@@ -92,6 +92,8 @@ When one account owns two or more servers, the owner or an admin of those server
   agents with **Full access** or **Computer Use**. Delegation to a third server is off.
 - No API key, invitation or public address is necessary. The servers connect through Signal, as the
   apps do. Both servers must have this update, and the server must be published to the account.
+- Servers can have the same name. If an MCP server on the host already uses the name, the new link gets a
+  number, such as "Sam's server 2". The number does not change when you rename a server.
 - A sleeping hosted server links when it is online again. Open the panel again to finish the link.
 - Turn off the switch to unlink. Calls stop at once on each server that is online.
 

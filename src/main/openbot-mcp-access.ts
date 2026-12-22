@@ -3,6 +3,8 @@ import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { createServer as createNetServer } from "node:net";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import type { McpServerConfig } from "@openbot/contracts/ipc";
 import type { McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
 import { redactText, registerSecretValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
@@ -17,6 +19,7 @@ import {
 } from "../backend/agent/mcp-task-access";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { mcpCall, mcpFailure, mcpSync, toMcpOperationError } from "../backend/mcp-effects";
+import { comparableMcpServerName } from "../backend/mcp-provider-shapes";
 import { OpenBotMcpRemote, redeemOpenBotMcpInvite } from "./openbot-mcp-remote";
 import type { OpenBotMcpOptions } from "./openbot-mcp-tools";
 
@@ -44,9 +47,16 @@ const linkActions = mcpActions.filter((action) => action !== "delegate");
 
 const mcpLinkGrantName = (hostId: string) => `link-${digest(hostId).slice(0, 24)}`;
 
-function linkServerName(name: string): string {
-  const trimmed = name.trim().slice(0, 80);
-  return trimmed.toLowerCase() === "openbot" || !trimmed ? "OpenBot server" : trimmed;
+function linkServerName(name: string, servers: readonly McpServerConfig[]): string {
+  const trimmed = name.trim().slice(0, INPUT_LIMITS.mcpServerName);
+  const base = trimmed.toLowerCase() === "openbot" || !trimmed ? "OpenBot server" : trimmed;
+  const used = new Set(servers.map((server) => comparableMcpServerName(server.name)));
+  let candidate = base;
+  for (let number = 2; used.has(comparableMcpServerName(candidate)); number++) {
+    const suffix = ` ${number}`;
+    candidate = `${base.slice(0, INPUT_LIMITS.mcpServerName - suffix.length).trimEnd()}${suffix}`;
+  }
+  return candidate;
 }
 const privateFile = { mode: 0o600, flag: "wx" };
 const invalid = () => mcpFailure(new Error("MCP access denied"));
@@ -191,43 +201,63 @@ export class McpAccess {
     yield* this.#prepare();
     const port = yield* start();
     if (!port) return yield* invalid();
-    if (!incoming)
-      yield* this.#writeGrant(
-        grantSchema.parse({
-          name,
-          agentIds: [],
-          allAgents: true,
-          actions: linkActions,
-          resourceIds: [],
-          runsPerHour: 1000,
-          expiresAt: null,
-          peerHostId: input.peerHostId,
-        }),
+    const written = incoming
+      ? null
+      : yield* this.#writeGrant(
+          grantSchema.parse({
+            name,
+            agentIds: [],
+            allAgents: true,
+            actions: linkActions,
+            resourceIds: [],
+            runsPerHour: 1000,
+            expiresAt: null,
+            peerHostId: input.peerHostId,
+          }),
+        );
+    if (!outgoing)
+      yield* this.#saveLink(input, path, port, savePeer, listServers()).pipe(
+        Effect.onError(() =>
+          written
+            ? mcpCall(async () => {
+                await unlink(written.file);
+                await unlink(written.client);
+              }).pipe(Effect.ignore)
+            : Effect.void,
+        ),
       );
-    if (!outgoing) {
-      const token = randomBytes(32).toString("base64url");
-      registerSecretValue(token);
-      yield* mcpCall(() => mkdir(join(this.root, "links"), { recursive: true, mode: 0o700 }));
-      yield* mcpCall(() =>
-        writeFile(path, JSON.stringify({ hostId: input.peerHostId, name: input.peerName, token }), privateFile),
-      );
-      yield* savePeer({
-        config: {
-          id: "",
-          name: linkServerName(input.peerName),
-          transport: "http",
-          enabled: true,
-          command: "",
-          args: [],
-          env: [],
-          envPassthrough: [],
-          workingDirectory: "",
-          url: `http://127.0.0.1:${port}/link/${input.peerHostId}/mcp`,
-          headers: [{ key: "Authorization", value: `Bearer ${token}` }],
-        },
-      }).pipe(Effect.onError(() => mcpCall(() => unlink(path)).pipe(Effect.ignore)));
-    }
     return yield* this.#record(input.peerName, "link", "ok");
+  }).bind(this);
+
+  readonly #saveLink = Effect.fn("McpAccess.saveLink")(function* (
+    this: McpAccess,
+    input: Extract<McpManagementInput, { action: "link" }>,
+    path: string,
+    port: number,
+    savePeer: NonNullable<OpenBotMcpOptions["savePeer"]>,
+    servers: readonly McpServerConfig[],
+  ) {
+    const token = randomBytes(32).toString("base64url");
+    registerSecretValue(token);
+    yield* mcpCall(() => mkdir(join(this.root, "links"), { recursive: true, mode: 0o700 }));
+    yield* mcpCall(() =>
+      writeFile(path, JSON.stringify({ hostId: input.peerHostId, name: input.peerName, token }), privateFile),
+    );
+    yield* savePeer({
+      config: {
+        id: "",
+        name: linkServerName(input.peerName, servers),
+        transport: "http",
+        enabled: true,
+        command: "",
+        args: [],
+        env: [],
+        envPassthrough: [],
+        workingDirectory: "",
+        url: `http://127.0.0.1:${port}/link/${input.peerHostId}/mcp`,
+        headers: [{ key: "Authorization", value: `Bearer ${token}` }],
+      },
+    }).pipe(Effect.onError(() => mcpCall(() => unlink(path)).pipe(Effect.ignore)));
   }).bind(this);
 
   readonly #existing = Effect.fn("McpAccess.existing")(function* (this: McpAccess, name: string) {
