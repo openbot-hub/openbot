@@ -1918,7 +1918,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Lendo os agentes…",
   "mobile.server.transfer.loadFailed": "Não foi possível ler os agentes deste servidor.",
   "mobile.server.transfer.contains": "O que o arquivo contém",
-  "mobile.server.transfer.filesSize": "{size} de arquivos",
+  "mobile.server.transfer.filesSize": "{size} de arquivos do espaço de trabalho",
   "mobile.server.transfer.noFiles": "Nenhum arquivo",
   "mobile.server.transfer.settings": "Configurações do servidor",
   "mobile.server.transfer.noSettings": "Sem configurações do servidor",

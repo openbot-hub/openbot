@@ -1884,7 +1884,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Ajanlar okunuyor…",
   "mobile.server.transfer.loadFailed": "Bu sunucunun ajanları okunamadı.",
   "mobile.server.transfer.contains": "Dosyanın içeriği",
-  "mobile.server.transfer.filesSize": "Dosyalar: {size}",
+  "mobile.server.transfer.filesSize": "Çalışma alanı dosyaları: {size}",
   "mobile.server.transfer.noFiles": "Dosya yok",
   "mobile.server.transfer.settings": "Sunucu ayarları",
   "mobile.server.transfer.noSettings": "Sunucu ayarı yok",

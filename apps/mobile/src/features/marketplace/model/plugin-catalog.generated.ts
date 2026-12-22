@@ -4224,36 +4224,6 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
-    slug: "excalidraw",
-    name: "Excalidraw",
-    tagline: "Hand-drawn diagrams",
-    description:
-      "Excalidraw lets agents draw hand-drawn style diagrams in the chat and export them to excalidraw.com as a shareable link. It needs no account and no key.",
-    category: "design",
-    creatorName: "Excalidraw",
-    version: "1.0.0",
-    prompts: [
-      {
-        id: "prompt-architecture",
-        text: "Draw a diagram of a web app with a load balancer, two API servers, and a database.",
-      },
-      { id: "prompt-flow", text: "Sketch the sign-up flow from landing page to first login." },
-      { id: "prompt-export", text: "Export this diagram to Excalidraw and give me the link." },
-    ],
-    websiteUrl: "https://excalidraw.com",
-    privacyPolicyUrl: "https://plus.excalidraw.com/privacy-policy",
-    termsUrl: "https://plus.excalidraw.com/terms-of-service",
-    featured: false,
-    apps: [
-      {
-        id: "app-excalidraw-mcp",
-        name: "Excalidraw",
-        description: "Diagram drawing and export, over the Excalidraw MCP server with no sign-in.",
-        server: { name: "excalidraw", transport: "http", url: "https://mcp.excalidraw.com/mcp" },
-      },
-    ],
-  },
-  {
     slug: "extend",
     name: "Extend",
     tagline: "Virtual cards and spend",
@@ -5056,41 +5026,6 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
           transport: "http",
           url: "https://app.hex.tech/mcp",
           auth: [{ id: "hex-oauth", kind: "link", label: "Sign in" }],
-        },
-      },
-    ],
-  },
-  {
-    slug: "heyreach",
-    name: "HeyReach",
-    tagline: "LinkedIn outreach campaigns",
-    description:
-      "HeyReach lets agents read LinkedIn outreach campaigns, lead lists, and conversations in the signed-in HeyReach workspace. Each user signs in to their own HeyReach account through the browser.",
-    category: "automation",
-    creatorName: "HeyReach",
-    version: "1.0.0",
-    prompts: [
-      { id: "prompt-campaign-stats", text: "How are my active campaigns doing on acceptance and reply rates?" },
-      { id: "prompt-replies", text: "List the leads who replied this week and what they said." },
-      {
-        id: "prompt-draft-message",
-        text: "Draft a short LinkedIn follow-up for a lead who accepted but did not reply.",
-      },
-    ],
-    websiteUrl: "https://www.heyreach.io",
-    privacyPolicyUrl: "https://www.heyreach.io/privacy-policy",
-    termsUrl: "https://www.heyreach.io/terms-of-service",
-    featured: false,
-    apps: [
-      {
-        id: "app-heyreach-mcp",
-        name: "HeyReach",
-        description: "Campaign, lead list, and conversation access, over HeyReach's MCP server with browser sign-in.",
-        server: {
-          name: "heyreach",
-          transport: "http",
-          url: "https://mcp.heyreach.io/mcp",
-          auth: [{ id: "heyreach-oauth", kind: "link", label: "Sign in" }],
         },
       },
     ],

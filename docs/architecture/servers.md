@@ -622,6 +622,15 @@ part at a time, checks each part it gets, and sends or reads a part again up to 
 connection fails; it does not send a part again when the host refuses it. A download appears only
 when it is complete.
 
+When the WebRTC connection is replaced, the host keeps each upload that it has only in part
+(`src/main/team-webrtc-held-uploads.ts`). The next connection of the same session gets it back when it
+opens the same transfer id with the same size and SHA-256: the first `file-ack` gives the bytes that the
+host has, and the client sends the rest. The host removes the file after 10 minutes, when the session is
+revoked and when the server stops. It keeps at most one file set (`TEAM_PROTOCOL_V2_MAX_FILE_SET_BYTES`)
+for each session. Held files do not block an update or a restart. This applies to every upload from the
+desktop app. The wire protocol is the same: a host without it answers 0, and the client sends the part
+again from the start.
+
 `instance-transfer-large-v1` raises the limit of a file that crosses the connection from 2 GB and
 50,000 files (`INSTANCE_TRANSFER_CHUNKS_V1_LIMITS`) to 64 GB and 500,000 files
 (`INSTANCE_TRANSFER_LIMITS`, 8,192 parts). The routes of `instance-transfer-chunks-v1` keep their

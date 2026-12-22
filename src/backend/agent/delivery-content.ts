@@ -130,6 +130,7 @@ export type DeliveryInputItem =
 export interface DeliveryPromptSources {
   agentNames: ReadonlyMap<string, string>;
   snapshot: ConversationSnapshot;
+  referencedMessage?: ConversationMessage | undefined;
   routineRun: Pick<RoutineRun, "kind" | "source" | "agentId"> | null;
   skippedRoutineRuns?: SkippedRoutineRuns | null;
   workflowRunSource?: WorkflowRunSource | null;
@@ -153,6 +154,7 @@ export interface DeliveryPromptSources {
   steersQuietTurn?: boolean;
   followsUpOwnAnswer?: boolean;
   repeatsHandledResult?: boolean;
+  channelReturn?: boolean;
   externalChat?: boolean;
   meetingContext?: string | undefined;
   taskReport?: TaskReportState | null;
@@ -301,6 +303,7 @@ function taggedReference(
 
 const TEAMMATE_HEADER = "Message from OpenBot teammate";
 const NO_ANSWER_LINE = "The sender does not want an answer. This message passes information to you.";
+const CHANNEL_RETURN_QUIET_LINE = `When the user already has this channel result and nothing in it is new for them or needs their action, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`;
 const COLLABORATOR_SEPARATOR = "--- collaborator message ---";
 const ROUTINE_TASK_START = "--- routine task ---";
 const ROUTINE_TASK_END = "--- end of routine task ---";
@@ -596,7 +599,7 @@ const MEET_LINK_NOTE =
 
 export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryPromptSources): DeliveryInputItem[] {
   const { delivery, managedAttachments } = context;
-  const { agentNames, snapshot } = sources;
+  const { agentNames, snapshot, referencedMessage } = sources;
   const voiceMessage = sources.sendsVoiceAudio ? context.voiceMessage : undefined;
   const fromTeammate = delivery.sender.kind === "agent" && delivery.sender.agentId !== delivery.recipientAgentId;
   const answersRequest = Boolean(delivery.replyToMessageId) && sources.followsUpOwnAnswer !== true;
@@ -609,12 +612,11 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     sources.executionText ??
     (voiceMessage ? voiceMessagePrompt(displayText) : displayText || "The user shared attached local files.");
   if (delivery.sender.kind === "user" && delivery.replyToMessageId) {
-    const referenced = snapshot.messages.find((message) => message.id === delivery.replyToMessageId);
     text = [
       `The user is replying to message ${delivery.replyToMessageId}.`,
       "--- referenced message ---",
-      referenced
-        ? referencedMessageText(referenced, agentNames, sources.tags)
+      referencedMessage
+        ? referencedMessageText(referencedMessage, agentNames, sources.tags)
         : "(The referenced message is unavailable.)",
       "--- user reply ---",
       displayText || "(The reply contains attachments only.)",
@@ -692,6 +694,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
             : repeatsResult && !externalChatResult
               ? `This replies to a message you sent, but ${senderName} already sent you a result for it, and you already handled that result. Compare the two. When this one has new information, give the user only what is new, in a few words, starting with the teammate's name. When it has nothing new, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer: the user already has this result.`
               : `This replies to a message you sent. ${externalChatResult ?? "Give the result to the user naturally, starting with the teammate's name."}`,
+          ...(sources.channelReturn && !externalChatResult ? [CHANNEL_RETURN_QUIET_LINE] : []),
           ...(repeatsResult && !externalChatResult ? [] : [TEAMMATE_RESULT_FORMAT_LINE]),
           "For partial or blocked work, you still own the request: finish the rest yourself, with a follow-up, or with a better teammate; do not repeat a failed call unchanged. Give the user the blocker and its Unblock action only when the user must act. When OpenBot has a plugin for the service and it is not in your tools, call openbot.suggest_marketplace_app and end your answer with the next field of its result.",
           `Reply to the teammate only for another requested action or new information that unblocks its work, with replyToMessageId "${delivery.messageId}", never with the same request or an acknowledgement.`,
@@ -714,7 +717,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
             "Never acknowledge without a Status line.",
             sources.externalChat
               ? EXTERNAL_CHAT_ANSWER
-              : "The user does not see your written answer to this request. When only the user can give what you need, call openbot.ask_user (Claude: AskUserQuestion) and wait; never ask the user in a written answer.",
+              : "The user can read your written answer in this chat. When the request asks you to tell the user something, write it as your final answer, after you send the result; otherwise end with at most one short line. When only the user can give what you need, call openbot.ask_user (Claude: AskUserQuestion) and wait; never ask the user in a written answer.",
             TEAMMATE_REQUEST_LANGUAGE_LINE,
           ];
     text = [
