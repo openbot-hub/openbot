@@ -60,6 +60,7 @@ interface UploadSession {
 }
 
 interface PendingUpload {
+  siteId: string | null;
   uploadKey: string;
   activationKey: string;
   session: UploadSession | null;
@@ -218,6 +219,7 @@ export class HostedSiteDesktopService {
     let pending = this.#pendingUploads.get(signature);
     if (!pending) {
       pending = {
+        siteId,
         uploadKey: operationKey(siteId ? "replace" : "publish"),
         activationKey: operationKey("activate"),
         session: null,
@@ -255,6 +257,7 @@ export class HostedSiteDesktopService {
             cause: new Error(sourceText("error.site.uploadReleased", { reason: uploadFailureReason(failure) })),
           });
         }
+        if (authErrorCode(failure.cause) === "site_limit") this.#pendingUploads.delete(signature);
         if (!isUncertainUploadFailure(failure.cause)) return failure;
         const message = uploadUnconfirmedText(entry.session, uploadFailureReason(failure));
         if (!message) return failure;
@@ -363,7 +366,10 @@ export class HostedSiteDesktopService {
           const reservation = pendingUpload
             ? [...this.#pendingUploads.values()].find(
                 (candidate) =>
-                  candidate !== pendingUpload && candidate.serverScoped === serverScoped && candidate.session !== null,
+                  candidate !== pendingUpload &&
+                  candidate.siteId === null &&
+                  candidate.serverScoped === serverScoped &&
+                  candidate.session !== null,
               )
             : null;
           const reservationText = reservation?.session ? uploadUnconfirmedText(reservation.session, limitText) : null;
