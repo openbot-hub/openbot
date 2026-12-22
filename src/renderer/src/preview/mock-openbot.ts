@@ -4247,6 +4247,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           turnId: `${input.turnId}-retry`,
         });
       },
+      stopBackgroundWork: async () => {},
       clearContext: async (agentId: string) => {
         updateSnapshot(agentId, (snapshot) => {
           snapshot.messages.push({
