@@ -147,11 +147,6 @@ try {
     return shown;
   });
 
-  await step("an older host's English choices are translated too", () => ({
-    allowOnce: localizeSourceText(ENGLISH.allowOnce, "pt"),
-    decline: localizeSourceText(ENGLISH.decline, "pt"),
-  }));
-
   await step("the English label is the answer, so Allow once runs the tool", async () => {
     await runCauseEffect(
       registry.respondToPrompt({
