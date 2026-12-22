@@ -82,6 +82,8 @@ export const messages = {
     "Ambil tangkapan area layar di {x}, {y} berukuran {width} × {height} poin dan kirim gambarnya ke model agen.",
   "status.agent.vaultCardFill":
     "Isi data kartu tersimpan {card} di {site}. Setelah Anda menyetujui, agen dapat mengisi data kartu ini di situs ini tanpa meminta persetujuan lagi. Hapus situs di Pengaturan server > Brankas.",
+  "status.agent.solveSecurityCheck":
+    "Izinkan agen ini menyelesaikan pemeriksaan keamanan (CAPTCHA) di {site}. Setelah Anda setujui, agen juga melakukannya dalam tugas dan rutinitas berikutnya. Untuk menghentikannya, hapus memori untuk {site} di pengaturan agen. Tolak untuk menyelesaikan pemeriksaan ini sendiri.",
   "status.agent.reportProblem":
     "Laporan ini akan menjadi isu publik di GitHub yang menyertakan versi aplikasi dan sistem Anda. Nama Anda tidak ditampilkan.",
   "status.agent.reportPhoneProblem":

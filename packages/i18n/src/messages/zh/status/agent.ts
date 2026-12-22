@@ -58,6 +58,8 @@ export const messages = {
     "截取位于 {x}, {y}、大小为 {width} × {height} 点的屏幕区域，并把图片发送给该助手的模型。",
   "status.agent.vaultCardFill":
     "在 {site} 上填写已保存的银行卡 {card}。你批准后，助手可以在此网站上填写此卡而无需再次批准。可在“服务器设置 > 保险库”中移除该网站。",
+  "status.agent.solveSecurityCheck":
+    "允许此助手完成 {site} 的安全验证（CAPTCHA）。批准后，它在以后的任务和自动化任务中也会这样做。要停止，请在助手的设置中删除 {site} 的记忆。如果想自己完成此验证，请拒绝。",
   "status.agent.reportProblem": "这会成为一个公开的 GitHub issue，附带应用版本和你的系统信息。不会显示你的名字。",
   "status.agent.reportPhoneProblem":
     "这会成为一个公开的 GitHub issue，附带应用版本、你的系统信息，以及手机的版本、系统信息和支持日志。不会显示你的名字。",

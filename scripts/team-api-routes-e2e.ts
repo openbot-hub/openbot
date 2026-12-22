@@ -84,6 +84,7 @@ import {
   INSTANCE_TRANSFER_LIMITS,
   isAccountUsage,
   isConnectWhatsAppAgentResult,
+  isConversationMessage,
   isLocalVoiceModelId,
   isQueueSnapshot,
   isWhatsAppEveryMessageList,
@@ -2462,6 +2463,20 @@ const fakeAgents: TeamApiAgents = {
           id: "run-answer",
           author: "assistant",
           text: "Reply",
+          trace: {
+            startedAt: "2026-11-05T07:59:00.000Z",
+            endedAt: "2026-11-05T08:00:00.000Z",
+            steps: [
+              {
+                id: "call",
+                kind: "tool",
+                toolName: "youart.run_project_workflow",
+                text: "Making changes",
+                startedAt: "2026-11-05T07:59:00.000Z",
+                endedAt: "2026-11-05T07:59:59.000Z",
+              },
+            ],
+          },
           createdAt: "2026-11-05T08:00:00.000Z",
           status: "completed",
         },
@@ -11587,6 +11602,12 @@ try {
       capabilities: [ROUTINE_QUIET_ANSWERS_CAPABILITY],
     });
     const withoutQuiet = await call("GET", conversationPath, { token: bobToken, protocol: TEAM_PROTOCOL_V10 });
+    const reply = list(field(withoutQuiet.body, "messages"))[0];
+    check(
+      "the conversation route keeps the reply and omits the host's tool trace",
+      isConversationMessage(reply) && reply.text === "Reply" && !("trace" in reply),
+      summary(withoutQuiet),
+    );
     const through = (response: Awaited<ReturnType<typeof call>>) =>
       field(field(response.body, "readState"), "throughMessageId");
     check(
