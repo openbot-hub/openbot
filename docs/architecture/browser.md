@@ -719,7 +719,7 @@ settings > Browser profiles and in Agent info > Advanced > Browser profile.
 The address bar offers "Switch to tab" only for tabs in the profile of the current tab
 (`browserTabsInProfile`). A page that is open only in another profile shows as a normal page, and opens
 in the current tab. "Only this agent" tabs all have the same empty name, so they must also have the same
-owner agent. With no current tab, the address bar offers open tabs only when all of them use Shared. The
+owner agent. With no current tab, the profile is not known, so the address bar offers no open tabs. The
 tab bar still shows the tabs of all profiles. `bun scripts/browser-address-profiles-e2e.ts` checks this
 in Chromium; `--browser-executable=<path>` selects the browser.
 

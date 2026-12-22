@@ -107,7 +107,13 @@ const cases: Case[] = [
   },
   { name: "shared profile only", current: otherAgent, profiles: [], switchRows: 1, enter: switchToTeams },
   { name: "host without profiles", current: otherAgent, profiles: null, switchRows: 1, enter: switchToTeams },
-  { name: "no current tab, shared profile only", current: null, profiles: [], switchRows: 1, enter: switchToTeams },
+  {
+    name: "no current tab, shared profile only",
+    current: null,
+    profiles: [],
+    switchRows: 0,
+    enter: { type: "open", url: TEAMS, tabId: undefined },
+  },
 ];
 
 async function bundlePage(directory: string): Promise<string> {

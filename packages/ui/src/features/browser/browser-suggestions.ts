@@ -110,7 +110,7 @@ export function browserTabsInProfile(
   profileForTab: ((tab: BrowserTab) => BrowserTabLabel | undefined) | undefined,
 ): readonly BrowserTab[] {
   if (!profileForTab) return tabs;
-  if (!activeTab) return tabs.some((tab) => profileForTab(tab)) ? [] : tabs;
+  if (!activeTab) return [];
   const activeProfile = profileForTab(activeTab);
   return tabs.filter((tab) => {
     const profile = profileForTab(tab);
