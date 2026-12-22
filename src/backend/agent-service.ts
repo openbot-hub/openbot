@@ -1548,19 +1548,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                   ? [delivery.sender.agentId]
                   : [],
               );
-            yield* this.#boot.reconcileUnresolvedDeliveries().pipe(
-              Effect.catch((failure) =>
-                Effect.sync(() => this.#emitError("delivery_reconcile_failed", failure.cause, agentId)),
-              ),
-              Effect.andThen(
-                this.channels
-                  .settleAgentDeliveries(agentId)
-                  .pipe(
-                    Effect.catch((failure) =>
-                      Effect.sync(() => this.#emitError("delivery_reconcile_failed", failure.cause, agentId)),
-                    ),
-                  ),
-              ),
+            yield* this.#settleLostDeliveries(agentId).pipe(
               Effect.ensuring(
                 Effect.sync(() => {
                   this.#drain.scheduleDrain(agentId);
@@ -2052,6 +2040,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         recoverRoutineReport: (deliveryId) => this.#recoverRoutineReport(deliveryId),
         deliverySettled: (deliveryId, terminal) => this.messaging.deliverySettled(deliveryId, terminal),
         taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
+        startInProgress: (deliveryId) => this.#drain.startInProgress(deliveryId),
         questionsClosed: (agentId, threadId, titles) => this.#attention.noteClosedQuestions(agentId, threadId, titles),
       },
     });
@@ -2497,6 +2486,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             : this.#unsavedTurnEndRecovery(agentId),
         waitsForPersonInTurn: (agentId, turnId) => this.#attention.waitsForPersonInTurn(agentId, turnId),
         forgetRequeuedProviderExit: (deliveryId) => this.#boot.forgetRequeuedProviderExit(deliveryId),
+        startEnded: (agentId, deliveryIds) => {
+          if (this.#boot.startEnded(deliveryIds, (turnId) => this.#turn.turnStartedAt(turnId) !== null))
+            Effect.runFork(
+              this.#settleLostDeliveries(agentId).pipe(
+                Effect.ensuring(Effect.sync(() => this.#drain.scheduleDrain(agentId))),
+                Effect.forkIn(this.#scope),
+              ),
+            );
+        },
         turnRestarting: (turnId) => this.#turn.forgetEnded(turnId),
         stopNote: (threadId) => this.#turn.stopNote(threadId),
         runsAgainAfterEmptyAnswer: (deliveryId) => this.#turn.runsAgainAfterEmptyAnswer(deliveryId),
@@ -5125,6 +5123,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     return agent !== undefined && this.#providers.clientFor(providerForAgent(agent)) !== null;
   }
+
+  readonly #settleLostDeliveries = Effect.fn("AgentService.settleLostDeliveries")(function* (
+    this: AgentService,
+    agentId: string,
+  ) {
+    const reportFailure = (failure: { readonly cause: unknown }) =>
+      Effect.sync(() => this.#emitError("delivery_reconcile_failed", failure.cause, agentId));
+    yield* this.#boot.reconcileUnresolvedDeliveries().pipe(Effect.catch(reportFailure));
+    yield* this.channels.settleAgentDeliveries(agentId).pipe(Effect.catch(reportFailure));
+  });
 
   readonly #recoverOrphanedDeliveries = Effect.fn("AgentService.recoverOrphanedDeliveries")(function* (
     this: AgentService,

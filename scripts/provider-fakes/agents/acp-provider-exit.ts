@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { logEntry, serveFakeAcpAgent } from "../acp-agent";
 
@@ -7,12 +8,14 @@ if (process.argv.includes("--version")) {
 }
 
 const scenario = process.env.FAKE_SCENARIO;
-const model = scenario === "catalog" ? "grok-4.6" : "opencode/big-pickle";
+const grok = scenario === "catalog" || scenario === "own-process";
+const model = grok ? "grok-4.6" : "opencode/big-pickle";
 const models = {
   currentModelId: model,
-  availableModels: [{ modelId: model, name: scenario === "catalog" ? "Grok 4.6" : "Big Pickle" }],
+  availableModels: [{ modelId: model, name: grok ? "Grok 4.6" : "Big Pickle" }],
 };
 const log = process.env.FAKE_LOG ?? "";
+const ownProcess = process.env.GROK_HOME?.startsWith(process.env.FAKE_ACCOUNTS_ROOT ?? "-") === true;
 let count = 0;
 
 serveFakeAcpAgent({
@@ -38,6 +41,16 @@ serveFakeAcpAgent({
     if (request.params.cwd?.startsWith(process.env.FAKE_AGENTS_ROOT ?? "")) {
       const first = !existsSync(log);
       logEntry({ event: "open" });
+      if (scenario === "own-process" && ownProcess && !readFileSync(log, "utf8").includes('"own-open"')) {
+        logEntry({ event: "own-open" });
+        spawn("sleep", ["4"], { stdio: ["ignore", "ignore", "inherit"] });
+        process.exit(1);
+      }
+      if (scenario?.startsWith("held-") && first) {
+        const stdout = scenario === "held-output" ? "inherit" : "ignore";
+        spawn("sleep", ["4"], { stdio: ["ignore", stdout, "inherit"], detached: true }).unref();
+        process.exit(1);
+      }
       if (scenario === "denied") {
         process.stderr.write("Error: EPERM: operation not permitted, open 'state.json'\n", () => process.exit(1));
         return;

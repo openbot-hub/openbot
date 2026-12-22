@@ -154,6 +154,7 @@ export interface DrainHooks {
   ): Effect.Effect<void> | null;
   orphanedDeliveryRecovery(agentId: string): Effect.Effect<void> | null;
   forgetRequeuedProviderExit(deliveryId: string): void;
+  startEnded(agentId: string, deliveryIds: readonly string[]): void;
   turnRestarting(turnId: string): void;
   stopNote(threadId: string): StopNote | undefined;
   runsAgainAfterEmptyAnswer(deliveryId: string): boolean;
@@ -187,6 +188,7 @@ interface Lane {
 
 interface StartAttempt {
   readonly startedAt: number;
+  ended: boolean;
 }
 
 function laneTaskId(lane: Lane): string | null {
@@ -966,7 +968,7 @@ export class DrainScheduler {
     let requestedModel: string | null = null;
     let requestedRun: RunAccount | undefined;
     const pickedAt = Date.now();
-    const attempt: StartAttempt = { startedAt: pickedAt };
+    const attempt: StartAttempt = { startedAt: pickedAt, ended: false };
     yield* Effect.gen({ self: this }, function* () {
       for (const item of batch) {
         yield* this.#mailbox.markStarting(item.delivery.id).pipe(toDeliveryStartFailed);
@@ -1753,6 +1755,8 @@ export class DrainScheduler {
             ids.filter((id) => !unstarted.includes(id)),
             attempt,
           );
+          attempt.ended = true;
+          this.#hooks.startEnded(delivery.recipientAgentId, ids);
           if (unstarted.length > 0)
             yield* Effect.forkDetach(
               this.#settleStalledStart(
@@ -1925,6 +1929,11 @@ export class DrainScheduler {
     },
     Effect.catch((failure) => Effect.sync(() => this.#hooks.emitError("delivery_start_unconfirmed", failure.cause))),
   );
+
+  startInProgress(deliveryId: string): boolean {
+    const attempt = this.#startAttempts.get(deliveryId);
+    return attempt !== undefined && !attempt.ended && this.#stillUnstarted(deliveryId, attempt);
+  }
 
   #stillUnstarted(deliveryId: string, attempt: StartAttempt): boolean {
     const current = this.#mailbox.getDelivery(deliveryId)?.delivery;

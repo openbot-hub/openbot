@@ -17,6 +17,7 @@ process.env.OPENBOT_OPENCODE_PATH = executable;
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentProcessExitError, ProviderExitedBeforeStartError } = await import("../src/backend/agent-client");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
 const { CustomAcpAgentsClient } = await import("../src/backend/custom-acp-agents-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
@@ -47,14 +48,19 @@ const browser: AgentBrowserHost = {
   agentTab: () => null,
 };
 
-async function run(scenario: "once" | "always" | "sent" | "resume") {
+async function run(scenario: "once" | "always" | "sent" | "resume" | "held-errors" | "held-output" | "own-process") {
   const home = join(root, scenario);
   const userData = join(home, "user-data");
   const log = join(home, "requests.jsonl");
+  const accountsRoot = join(home, "accounts");
+  const provider = scenario === "own-process" ? "grok" : "opencode";
+  const program = provider === "grok" ? join(home, "grok") : executable;
   await mkdir(home);
-  await installFakeAgent(executable, "acp-provider-exit", {
+  if (provider === "grok") process.env.OPENBOT_GROK_PATH = program;
+  await installFakeAgent(program, "acp-provider-exit", {
     FAKE_LOG: log,
     FAKE_AGENTS_ROOT: join(home, "OpenBot", "Agents"),
+    FAKE_ACCOUNTS_ROOT: accountsRoot,
     FAKE_SCENARIO: scenario,
   });
   if (scenario === "once") {
@@ -65,14 +71,16 @@ async function run(scenario: "once" | "always" | "sent" | "resume") {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const providerAccounts = new ProviderAccountStore(join(userData, "accounts.json"), accountsRoot);
+  await runCauseEffect(providerAccounts.load());
+  const account = provider === "grok" ? await runCauseEffect(providerAccounts.create(provider)) : null;
   const agents = new AgentService({
     store,
     mailbox,
     browser,
-    preferredProvider: "opencode",
-    offProviders: AGENT_PROVIDERS.filter(
-      (provider) => provider !== "opencode" && !(scenario === "once" && provider === "grok"),
-    ),
+    providerAccounts,
+    preferredProvider: provider,
+    offProviders: AGENT_PROVIDERS.filter((id) => id !== provider && !(scenario === "once" && id === "grok")),
   });
   const errors: string[] = [];
   agents.on("event", (event) => {
@@ -106,9 +114,10 @@ async function run(scenario: "once" | "always" | "sent" | "resume") {
       }
     }
     let status = await waitForDelivery(0);
-    if (scenario === "resume") {
+    if (scenario === "resume" || account) {
       assert.equal(status, "completed");
-      await runCauseEffect(agents.restartProvider("opencode"));
+      if (account) await runCauseEffect(agents.updateAgent({ agentId: agent.id, providerAccountId: account.id }));
+      else await runCauseEffect(agents.restartProvider("opencode"));
       await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Continue." }));
       status = await waitForDelivery(1);
     }
@@ -167,6 +176,9 @@ const report: {
   always?: Result;
   sent?: Result;
   resume?: Result;
+  heldErrors?: Result;
+  heldOutput?: Result;
+  ownProcess?: Result;
   afterExit?: string[];
   workspaceOnly?: string;
 } = { passed: false };
@@ -195,6 +207,18 @@ try {
     status: "completed",
     events: ["open", "prompt", "resume", "resume", "prompt"],
     errors: [],
+    replies: 2,
+  });
+  const retried = { status: "completed", events: ["open", "open", "prompt"], errors: [], replies: 1 };
+  report.heldErrors = await run("held-errors");
+  assert.deepEqual(report.heldErrors, retried);
+  report.heldOutput = await run("held-output");
+  assert.deepEqual(report.heldOutput, retried);
+  report.ownProcess = await run("own-process");
+  assert.deepEqual(report.ownProcess, {
+    ...retried,
+    events: ["open", "prompt", "open", "own-open", "open", "prompt"],
+    errors: ["grok_exited"],
     replies: 2,
   });
   const afterExit = await openFailure("always", false);
