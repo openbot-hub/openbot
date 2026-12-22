@@ -803,7 +803,9 @@ export function ConversationTimeline() {
   const showAgentSteps = useShowAgentSteps();
   const historyLine = createMemo<{ chat: string; kept: boolean }>((previous) => {
     const chat = `${props.server?.id ?? "local"}:${props.agent?.id ?? ""}:${props.agent?.threadId ?? ""}`;
-    const kept = Boolean(props.hasOlder || props.olderError) || (previous?.chat === chat && previous.kept);
+    const kept =
+      Boolean(props.hasOlder || props.olderError) ||
+      (previous?.chat === chat && previous.kept && props.messages.length > 0);
     return { chat, kept };
   });
   const compactActions = useCompactMessageActions();
