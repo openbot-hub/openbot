@@ -246,7 +246,7 @@ try {
   };
   await waitFor("the first message", () => requests.length > 0);
   await idle();
-  await runCauseEffect(agents.refreshAgentRuntime(agent.id));
+  await runCauseEffect(agents.skillsChanged(agent.id, "manual"));
 
   const [plain] = await check("normal message", async () => void (await settled(await send("Say hello."))));
   assert.ok(plain?.text.includes(`${SENDER}\nSay hello.`), "A normal message keeps the sender line in one text.");
