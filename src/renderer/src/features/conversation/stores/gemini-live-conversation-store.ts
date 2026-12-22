@@ -263,7 +263,7 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     const sendAt = Math.min(quietFrom + TRANSCRIPT_QUIET_MS, pending.calledAt + TRANSCRIPT_WAIT_MS);
     const wait = sendAt - performance.now();
     if (wait <= 0) {
-      sendSettled();
+      void sendSettled();
       return;
     }
     pending.timer = setTimeout(sendSettled, wait);
@@ -278,7 +278,7 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
   }
 
   function hold(callId: string, request: string): void {
-    sendSettled();
+    void sendSettled();
     asking.add(callId);
     if (step !== "speaking") setStep("thinking");
     settling = { callId, request, calledAt: performance.now(), timer: undefined };
@@ -350,7 +350,7 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
 
   function onContent(content: GeminiServerContent): void {
     if (content.interrupted === true) {
-      sendSettled();
+      void sendSettled();
       stopPlayback();
       silenced = false;
       if (step === "speaking") setStep(settledStep());
@@ -372,7 +372,7 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
       }
     }
     if (content.turnComplete === true) {
-      sendSettled();
+      void sendSettled();
       flushLines();
       silenced = false;
       turnDone = true;
