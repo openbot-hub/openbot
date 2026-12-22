@@ -5,11 +5,19 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "{pull} のチェックを修正",
   "status.agent.followUpsFailedReason": "最新のコミットで GitHub のチェックが失敗しました。",
   "status.agent.mcpToolApproval": "{app} アプリを使用: {tool}",
+  "status.agent.mcpConsentAllowOnce": "今回のみ許可",
+  "status.agent.mcpConsentAllowOnceDetail": "{name} のこのリクエストを許可します。",
+  "status.agent.mcpConsentAllowAlways": "常に許可",
+  "status.agent.mcpConsentAllowAlwaysDetail": "今後の {name} のリクエストでもこのアクセスを記憶します。",
+  "status.agent.mcpConsentDecline": "許可しない",
+  "status.agent.mcpConsentDeclineDetail": "アクセスはブロックされたままです。",
   "status.agent.claudeWriteOutside":
     "{path} に書き込みます。これはエージェントのワークスペース、共有フォルダー、一時フォルダーの外です。",
   "status.agent.contextCleared": "コンテキストを消去しました。ここから新しいチャットが始まります。",
   "status.agent.instructionsChanged": "指示を更新しました",
   "status.agent.modelSwitchedForLimit": "使用量の上限に達しました。{model} に切り替えました。",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "作業の開始後に使用量の上限に達したため、バックアップモデルの順番で最初に使える {model} で作業を続けました。",
   "status.agent.modelReturnedAfterLimit": "使用量の上限が解除されました。{model} に戻しました。",
   "status.agent.modelTriedAfterLimit":
     "{model} に戻して再試行します。使用量の上限が解除されたかどうかは、プロバイダーが示していません。",

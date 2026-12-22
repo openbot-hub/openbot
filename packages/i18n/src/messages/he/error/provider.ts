@@ -232,6 +232,8 @@ export const messages = {
     "נקודת הקצה ״{provider}״ דחתה את מפתח ה-API או את הכותרות שלה. יש להזין אותם שוב בהגדרות שרת ← ספקים, ואז לנסות שוב.",
   "error.provider.customEndpointAccessRefused":
     "נקודת הקצה ״{provider}״ דחתה את הבקשה. ייתכן שמפתח ה-API או הכותרות שלה שגויים, או שהחשבון שלה לא יכול להשתמש במודל הזה. יש לבדוק אותם בהגדרות שרת ← ספקים, או לבחור מודל אחר. ואז לנסות שוב.",
+  "error.provider.customEndpointRefusalReason":
+    "נקודת הקצה ״{provider}״ דחתה את הבקשה. יש לנסות שוב מאוחר יותר, לבדוק אותה בהגדרות שרת ← ספקים, או לבחור מודל אחר. הסיבה:\n{detail}",
   "error.provider.customEndpointKeyMissing":
     "נקודת הקצה ״{provider}״ דורשת מפתח API. יש להוסיף את המפתח בהגדרות שרת ← ספקים, ואז לנסות שוב.",
   "error.provider.customEndpointEffortRefused":
@@ -286,6 +288,8 @@ export const messages = {
     "התשובה של המודל ארוכה ממגבלת הפלט שלו שלוש פעמים, ולכן התור נעצר. בחרו מאמץ נמוך יותר או מודל אחר, ואז שלחו את ההודעה שוב.",
   "error.provider.opencodeOutputLimitEndpoint":
     "התשובה של המודל ארוכה ממגבלת הפלט שלו שלוש פעמים, ולכן התור נעצר. בהגדרות, פתחו את ספק מותאם אישית, לחצו על עריכה בנקודת הקצה הזו והגדירו פלט מרבי גדול יותר למודל הזה. או בחרו מאמץ נמוך יותר או מודל אחר.",
+  "error.provider.opencodeContextFull":
+    "הצ׳אט הזה מילא את חלון ההקשר של המודל, ולכן לא נשאר למודל מקום לענות. יש לכווץ את ההקשר או להתחיל צ׳אט חדש, ואז לשלוח את ההודעה שוב.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode לא הצליח לקרוא את החשיבה של המודל הזה ברמת המאמץ הזו. יש לבחור רמת מאמץ נמוכה יותר או מודל אחר, ואז לשלוח את ההודעה שוב.",
   "error.provider.opencodeModelNotServed":
@@ -367,7 +371,7 @@ export const messages = {
     "Gemini לא יכול לקרוא את פורמט הקלט של כלי מאחת האפליקציות שלך, ולכן הסוכן הזה לא ענה. בחנות, אפליקציות, יש לכבות אפליקציה אחת בכל פעם ולשלוח את ההודעה שוב, או לבחור מודל מספק אחר.",
   "error.provider.antigravityRequestRejected":
     "Gemini דחה את הבקשה הזו. יש לבחור מודל אחר ולשלוח את ההודעה שוב. אם זה נכשל שוב, יש להתחיל צ'אט חדש.\n{detail}",
-  "error.provider.antigravityNetwork": "Gemini איבד את החיבור ל-Google. יש לשלוח שוב את ההודעה. ({cause})",
+  "error.provider.antigravityNetwork": "Gemini איבד את החיבור שלו. יש לשלוח שוב את ההודעה. ({cause})",
   "error.provider.antigravitySessionRejected":
     "Gemini דחה את הבקשה הזו ולא מסר את הסיבה. OpenBot התחיל סשן חדש של Gemini עם היסטוריית הצ'אט. יש לנסות שוב. אם השגיאה נמשכת, יש לבחור מודל אחר.",
   "error.provider.antigravityHistoryUnreadable":
@@ -480,6 +484,12 @@ export const messages = {
     "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} הסוכן כבר לא רואה את ההודעה הזאת, ולכן היא לא עוצרת את ההודעות הבאות שלך. שלח את הבקשה שוב במילים אחרות.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} אם {provider} חוסם גם את ההודעות הבאות שלך, התחל צ'אט חדש.",
+  "error.provider.codexChatStopped":
+    "{provider} עצר את הצ'אט הזה כאמצעי זהירות: {reason} ייתכן שניסוח אחר או מודל אחר לא יעזרו. כדי להמשיך עם אותו סוכן, יש להתחיל צ'אט חדש.",
+  "error.provider.codexConversationStopped":
+    "{provider} עצר את השיחה הזאת כאמצעי זהירות: {reason} ייתכן שניסוח אחר או מודל אחר לא יעזרו. כדי להמשיך, יש להשתמש בשרשור צדדי חדש או להתחיל שיחה חדשה בהגדרות הערוץ.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} עצר את הצ'אט המקושר הזה כאמצעי זהירות: {reason} ייתכן שניסוח אחר או מודל אחר לא יעזרו. כדי להמשיך כאן, יש לבחור ספק אחר לסוכן.",
   "error.provider.claudeSafetyBlocked":
     "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו. הסוכן כבר לא רואה את ההודעה הזאת, ולכן היא לא עוצרת את ההודעות הבאות שלך. שלח את הבקשה שוב במילים אחרות.",
   "error.provider.claudeSafetyBlockedKept":
@@ -553,6 +563,14 @@ export const messages = {
     "Gemini לא יכול לפתוח את קובץ ההגדרות שלו במחשב הזה, ולכן אינו יכול להתחבר. יש לסגור את האפליקציות האחרות שמשתמשות ב-Gemini, ואז לסגור ולפתוח שוב את OpenBot.",
   "error.provider.geminiVerificationRequired":
     "נדרש אימות של החשבון שלך ב-Google לפני ש-Gemini יוכל לענות. יש לאמת את חשבון Google בדפדפן, ואז לשלוח את ההודעה שוב.",
+  "error.provider.geminiSignInVerifyAccount":
+    'נדרש אימות של חשבון Google הזה ב-Google לפני ש-Gemini יוכל להשתמש בו. בכרטיסייה הראשונה של Antigravity בדפדפן יש ללחוץ על "Verify" ולהשלים את השלבים של Google, ואז לנסות שוב.',
+  "error.provider.geminiSignInAccountRefused":
+    "חברת Google לא מאפשרת לחשבון Google הזה להשתמש ב-Gemini. הכרטיסייה הראשונה של Antigravity בדפדפן מציגה את הסיבה. יש לתקן את הבעיה בדף הזה, או להשתמש בחשבון Google אחר, ואז לנסות שוב.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "חברת Google אישרה את ההתחברות, אבל לאחר מכן Gemini לא הצליח להגיע אל Google. בדקו את חיבור הרשת של המחשב שמריץ את OpenBot, ואת שרת ה-Proxy אם הוא משתמש בו, ואז נסו שוב.",
+  "error.provider.geminiSignInSetupFailed":
+    "חברת Google אישרה את ההתחברות, אבל לא הצליחה להגדיר את Gemini לחשבון הזה. נסו שוב מאוחר יותר.",
   "error.provider.keyProviderRefused":
     "{provider} דחה את מפתח ה-API השמור. יש להחליף או להסיר את המפתח בהגדרות, ואז לנסות שוב.",
   "error.provider.keyProviderNoBalance":

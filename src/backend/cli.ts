@@ -22,6 +22,7 @@ export { compareReleases, isVersion, olderVersion } from "@openbot/contracts/cli
 const execFileAsync = promisify(execFile);
 const logger = createOpenBotLogger("provider-runtime");
 const loggedStartFailures = new Set<string>();
+const managedStartFailures = new Map<string, symbol>();
 const MINIMUM_CODEX_VERSION = [0, 156, 0] as const;
 const MINIMUM_CLAUDE_VERSION = [2, 1, 232] as const;
 const MINIMUM_GROK_VERSION = [1, 0, 5] as const;
@@ -483,19 +484,23 @@ export const resolveCursorCli: CliResolver<CursorCliInfo> = Effect.fn("Cli.resol
       input.bundledExecutable ?? null,
       input.launchProcess,
     );
+    const chosenPath = input.systemCandidates === undefined && configuredCliPath("cursor") !== null;
     let found = false;
     for (const candidate of candidates) {
       if (!(yield* isExecutable(candidate.executable))) continue;
       const attempt = yield* Effect.result(
-        Effect.gen(function* () {
-          const { stdout, launch } = yield* readCliVersion(candidate, "cursor", input.launchProcess);
-          const version = parseCursorVersion(stdout);
-          return { executable: candidate.executable, version, source: candidate.source, ...launch };
-        }).pipe(Effect.catchDefect((cause) => Effect.fail(providerFailure(cause)))),
+        readCliVersion(candidate, "cursor", input.launchProcess).pipe(
+          Effect.catchDefect((cause) => Effect.fail(providerFailure(cause))),
+        ),
       );
       if (Result.isSuccess(attempt)) {
-        if (olderVersion(attempt.success.version, OLDEST_CURSOR_ACP_BUILD)) continue;
-        return attempt.success;
+        const version = cursorBuildVersion(attempt.success.stdout);
+        if (version === null) {
+          if (candidate.source === "managed" || chosenPath) found = true;
+          continue;
+        }
+        if (olderVersion(version, OLDEST_CURSOR_ACP_BUILD)) continue;
+        return { executable: candidate.executable, version, source: candidate.source, ...attempt.success.launch };
       }
       found = true;
       const error = attempt.failure.cause;
@@ -551,9 +556,14 @@ function parseHermesVersion(output: string): string {
   return version;
 }
 
-function parseCursorVersion(output: string): string {
+function cursorBuildVersion(output: string): string | null {
   const version = output.trim();
-  if (!/^\d{4}\.\d{2}\.\d{2}(?:-\d{2}-\d{2}-\d{2})?-[0-9a-f]{7,40}$/u.test(version)) {
+  return /^\d{4}\.\d{2}\.\d{2}(?:-\d{2}-\d{2}-\d{2})?-[0-9a-f]{7,40}$/u.test(version) ? version : null;
+}
+
+function parseCursorVersion(output: string): string {
+  const version = cursorBuildVersion(output);
+  if (version === null) {
     throw new CodexCliError(sourceText("error.provider.cursorVersionUnreadable"), "invalid");
   }
   return version;
@@ -1754,6 +1764,14 @@ function versionOutput(
     : execFileVersionOutput(target, { ...options, env });
 }
 
+export function noteManagedStartFailure(executable: string): void {
+  managedStartFailures.set(executable, Symbol(executable));
+}
+
+export function managedStartFailure(executable: string): symbol | null {
+  return managedStartFailures.get(executable) ?? null;
+}
+
 const readCliVersion = Effect.fn("Cli.readVersion")(function* (
   { executable: candidate, source }: { executable: string; source: "system" | "managed" },
   provider: AgentProviderId,
@@ -1777,7 +1795,10 @@ const readCliVersion = Effect.fn("Cli.readVersion")(function* (
     launchProcess,
   ).pipe(
     Effect.mapError((failure) => {
-      if (!(isDynamicRecord(failure.cause) && failure.cause.killed === true)) return failure;
+      if (!(isDynamicRecord(failure.cause) && failure.cause.killed === true)) {
+        if (source === "managed") noteManagedStartFailure(candidate);
+        return failure;
+      }
       if (slow) slowVersionReads.delete(candidate);
       else slowVersionReads.add(candidate);
       return providerFailure(
@@ -1788,6 +1809,10 @@ const readCliVersion = Effect.fn("Cli.readVersion")(function* (
       );
     }),
   );
+  if (source === "managed") {
+    if (/\d+\.\d+/u.test(output.stdout)) managedStartFailures.delete(candidate);
+    else noteManagedStartFailure(candidate);
+  }
   if (keptKey !== null) keepVersionRead(keptKey, output.stdout);
   return { stdout: output.stdout, launch };
 });

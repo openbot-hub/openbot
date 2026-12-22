@@ -46,6 +46,7 @@ export const messages = {
   "chat.activity.status": "{name} sedang bekerja: {label}",
   "chat.activity.waitingFor": "Menunggu {provider}…",
   "chat.activity.backgroundWork": "Menunggu pekerjaan latar belakang…",
+  "chat.activity.stopBackgroundWork": "Hentikan pekerjaan latar belakang",
   "chat.activity.waitingStatus": "{name} sedang menunggu {provider}",
   "chat.activity.retryWait": "{provider} sibuk. Coba lagi dalam {time}",
   "chat.activity.retryNow": "Mencoba {provider} lagi…",
