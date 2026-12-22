@@ -68,6 +68,7 @@ interface ProviderFailure extends UsageLimitKey {
   unlicensed: boolean;
   reason: { agentId: string; text: string } | null;
   usageLimit: boolean;
+  fixedHold: boolean;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -231,6 +232,13 @@ export class UsageLimitGate {
     return reason?.agentId === agentId ? reason.text : null;
   }
 
+  fixedReturnMinutes(limit: UsageLimitKey): number | null {
+    const failure = this.#failures.get(limitKey(limit.provider, limit.accountId, limit.model));
+    if (!failure?.fixedHold || this.isLimited(limit)) return null;
+    const minutes = Math.round((failure.endsAt - Date.now()) / 60_000);
+    return minutes === PROVIDER_FAILURE_HOLD_MS / 60_000 ? minutes : null;
+  }
+
   isSpent(limit: UsageLimitKey): boolean {
     return this.#failures.get(limitKey(limit.provider, limit.accountId, limit.model))?.spent === true;
   }
@@ -324,6 +332,14 @@ export class UsageLimitGate {
       unlicensed: unlicensed || previous?.unlicensed === true,
       reason: reason ? { agentId, text: reason } : null,
       usageLimit,
+      fixedHold:
+        previous === undefined &&
+        resetDelayMs === null &&
+        !spent &&
+        !refused &&
+        !notOffered &&
+        !unlicensed &&
+        !usageLimit,
       timer: this.#armFailure(key, endsAt),
     });
     this.#hooks.emitRuntimeSnapshot();

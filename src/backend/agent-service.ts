@@ -6264,12 +6264,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       } catch (error) {
         this.#emitError("model_switch_marker_failed", error, agent.id);
       }
+    const returnsToLeft =
+      left !== undefined &&
+      agent.usageLimitReturn?.cause === "provider-error" &&
+      sameAgentModelChoice(agent.usageLimitReturn, left);
+    const returnsInMinutes = returnsToLeft ? this.#usageLimits.fixedReturnMinutes(usageLimitOf(left)) : null;
     if (failureReason)
       this.#emit({
         type: "model-switch-error",
         agentId: agent.id,
         model: name(joined, false).slice(0, MODEL_SWITCH_ERROR_MODEL_LIMIT),
         reason: failureReason.slice(0, MODEL_SWITCH_ERROR_REASON_LIMIT),
+        ...(returnsInMinutes === null ? {} : { returnsInMinutes }),
       });
   }
 
