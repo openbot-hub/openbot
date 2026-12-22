@@ -23,7 +23,7 @@ import {
 } from "../protocol";
 import { extractJsonObject, StructuredOutputError } from "../structured-output";
 import { isBalanceDiagnostic, isPlanLimitDiagnostic } from "./provider-diagnostics";
-import { USAGE_LIMIT_METHOD } from "./usage-limit-gate";
+import { readUsageLimitReset, USAGE_LIMIT_METHOD, type UsageLimitReset } from "./usage-limit-gate";
 
 const logger = createOpenBotLogger("profile-generation");
 
@@ -34,7 +34,7 @@ const CANCELLED_MESSAGE = sourceText("error.agent.profileEndpointsChanged");
 
 export class GenerationUsageLimitError extends Schema.TaggedError<GenerationUsageLimitError>()(
   "GenerationUsageLimitError",
-  { resetsAt: Schema.NullOr(Schema.Number), cause: Schema.Defect() },
+  { resetsAt: Schema.NullOr(Schema.Number), spendLimit: Schema.optionalKey(Schema.Boolean), cause: Schema.Defect() },
 ) {}
 
 export class ProfileGenerationFailed extends Schema.TaggedError<ProfileGenerationFailed>()("ProfileGenerationFailed", {
@@ -350,7 +350,7 @@ const profileCompletion = Effect.fnUntraced(function* (
     const answers = new Map<string, string>();
     const commentary = new Set<string>();
     const answer = () => [...answers.values()].join("");
-    let limit: { resetsAt: number | null } | null = null;
+    let limit: UsageLimitReset | null = null;
     const finish = (effect: Effect.Effect<string, ProfileGenerationFailed | GenerationUsageLimitError>) => {
       cleanup();
       resume(effect);
@@ -365,9 +365,7 @@ const profileCompletion = Effect.fnUntraced(function* (
     const notification = (notification: AppServerNotification) => {
       observe?.(notification);
       const params = notification.params;
-      if (notification.method === USAGE_LIMIT_METHOD) {
-        limit = { resetsAt: isRecord(params) && typeof params.resetsAt === "number" ? params.resetsAt : null };
-      }
+      if (notification.method === USAGE_LIMIT_METHOD) limit = readUsageLimitReset(params);
       if (notification.method === "error") {
         const message = getString(params, "message") ?? getString(getRecord(params, "error"), "message");
         if (message) provider.last = message;
@@ -410,7 +408,7 @@ const profileCompletion = Effect.fnUntraced(function* (
           finish(
             Effect.fail(
               new GenerationUsageLimitError({
-                resetsAt: limit.resetsAt,
+                ...limit,
                 cause: providerFailure(sourceText("error.agent.profileFailed"), provider),
               }),
             ),

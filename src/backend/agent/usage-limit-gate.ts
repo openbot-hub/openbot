@@ -4,11 +4,22 @@ import { Effect, Exit, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import { causeHelpers } from "../effect-boundary";
+import { isRecord } from "../protocol";
 import type { ModelAccountUsage } from "./account-usage";
 import { ModelRecovery, type ReturnCheck, spentWindowReset } from "./model-recovery";
 import { agentProviderAccount as accountOf, providerForAgent } from "./thread-items";
 
 export const USAGE_LIMIT_METHOD = "openbot/usageLimit";
+
+export interface UsageLimitReset {
+  resetsAt: number | null;
+  spendLimit?: boolean;
+}
+
+export function readUsageLimitReset(params: unknown): UsageLimitReset {
+  if (!isRecord(params) || typeof params.resetsAt !== "number") return { resetsAt: null };
+  return { resetsAt: params.resetsAt, spendLimit: params.spendLimit === true };
+}
 
 const USAGE_LIMIT_RECHECK_MS = 15 * 60_000;
 
@@ -83,6 +94,7 @@ interface NotOfferedStreak {
 
 interface UsageLimit extends UsageLimitKey {
   resetsAt: number | null;
+  spendLimit: boolean;
   resetFromUsage: boolean;
   readBlind: boolean;
   unannounced: boolean;
@@ -121,6 +133,14 @@ export class UsageLimitGate {
   mayDrain(agentId: string): boolean {
     const agent = this.#agent(agentId);
     return !agent || !this.#limits.has(limitKey(providerForAgent(agent), accountOf(agent), agent.model));
+  }
+
+  waitsForSpendReset(agentId: string): boolean {
+    const agent = this.#agent(agentId);
+    return (
+      agent !== undefined &&
+      this.#limits.get(limitKey(providerForAgent(agent), accountOf(agent), agent.model))?.spendLimit === true
+    );
   }
 
   waitsForBackup(agentId: string): boolean {
@@ -181,7 +201,8 @@ export class UsageLimitGate {
   mayTrial(limit: UsageLimitKey): boolean {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
     const failure = this.#failures.get(key);
-    if (failure === undefined && !this.#limits.has(key)) return false;
+    const held = this.#limits.get(key);
+    if (held?.spendLimit || held?.resetFromUsage || (!failure && !held)) return false;
     if (
       failure !== undefined &&
       (!failure.usageLimit || failure.spent || failure.refused || failure.notOffered || failure.unlicensed)
@@ -189,7 +210,6 @@ export class UsageLimitGate {
       return false;
     return (
       !this.#recovery.holds(key) &&
-      this.#limits.get(key)?.resetFromUsage !== true &&
       this.#refusedAccount(limit) === undefined &&
       Date.now() - (this.#lastAttempts.get(key) ?? 0) >= HELD_BACKUP_TRIAL_MS
     );
@@ -407,13 +427,14 @@ export class UsageLimitGate {
     model: string | null = null,
     run?: RunAccount,
     backupWait = false,
+    spendLimit = false,
   ) {
     const agent = this.#agent(agentId);
     if (!agent) return;
     const { provider, accountId } = run ?? runAccountOf(agent);
     const turnModel = model ?? agent.model;
     const key = limitKey(provider, accountId, turnModel);
-    const trialFailed = this.#trials.get(key) === agentId && this.#limits.has(key);
+    const trialFailed = !spendLimit && this.#trials.get(key) === agentId && this.#limits.has(key);
     this.#trials.delete(key);
     this.#lastAttempts.set(key, Date.now());
     const held = this.#limits.get(key);
@@ -422,6 +443,7 @@ export class UsageLimitGate {
       accountId,
       model: turnModel,
       resetsAt: null,
+      spendLimit: false,
       resetFromUsage: false,
       readBlind: false,
       unannounced: false,
@@ -430,8 +452,10 @@ export class UsageLimitGate {
     };
     limit.backupWait = backupWait && (held?.backupWait ?? true);
     const future = (value: number | null) => (value !== null && value * 1_000 > Date.now() ? value : null);
-    const named = trialFailed ? null : future(resetsAt);
-    limit.resetsAt = named ?? future(limit.resetsAt);
+    const previous = future(limit.resetsAt);
+    const named = trialFailed || (limit.spendLimit && previous !== null && !spendLimit) ? null : future(resetsAt);
+    limit.resetsAt = named ?? previous;
+    if (named !== null || previous === null) limit.spendLimit = spendLimit && named !== null;
     if (named !== null) limit.resetFromUsage = false;
     if (!trialFailed)
       this.#recovery.blocked(
@@ -533,6 +557,9 @@ export class UsageLimitGate {
   ) {
     const account = limitKey(provider, accountId, "");
     for (const limit of this.#recovery.forgetAccount(account)) yield* this.#hooks.released(limit);
+    for (const [key, limit] of [...this.#limits])
+      if (limit.spendLimit && limit.provider === provider && limit.accountId === accountId)
+        yield* this.#release(key, true);
     for (const key of [...this.#refusals.keys()]) if (key.startsWith(account)) this.#refusals.delete(key);
     for (const key of [...this.#notOfferedStreaks.keys()])
       if (key.startsWith(account)) this.#notOfferedStreaks.delete(key);
@@ -606,7 +633,9 @@ export class UsageLimitGate {
     if (limit.timer) clearTimeout(limit.timer);
     const untilReset =
       limit.resetsAt === null ? USAGE_LIMIT_RECHECK_MS : limit.resetsAt * 1_000 - Date.now() + RESET_GRACE_MS;
-    const delay = Math.min(untilReset, limit.readBlind ? this.#blindRecheckMs(key) : USAGE_LIMIT_RECHECK_MS);
+    const delay = limit.spendLimit
+      ? untilReset
+      : Math.min(untilReset, limit.readBlind ? this.#blindRecheckMs(key) : USAGE_LIMIT_RECHECK_MS);
     limit.timer = setTimeout(
       () => Effect.runFork(this.#fire(key, limit).pipe(Effect.forkIn(this.#scope))),
       Math.max(0, Math.min(delay, MAX_TIMER_MS)),
@@ -622,6 +651,10 @@ export class UsageLimitGate {
     limit.timer = null;
     if (limit.resetsAt !== null && limit.resetsAt * 1_000 + RESET_GRACE_MS <= Date.now()) {
       yield* this.#release(key, true);
+      return;
+    }
+    if (limit.spendLimit) {
+      this.#arm(key, limit);
       return;
     }
     const known = limit.resetsAt;

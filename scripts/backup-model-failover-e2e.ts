@@ -38,6 +38,7 @@ const usageWindowFile = join(root, "usage-window-end");
 const usageReadLog = join(root, "usage-reads.jsonl");
 const usageReadModeFile = join(root, "usage-read-mode");
 const clockOffsetFile = join(root, "clock-offset");
+const spendResetFile = join(root, "spend-reset");
 const heldTurnFile = join(root, "held-turn-release");
 const claudeExecutable = join(root, "claude");
 const codexExecutable = join(root, "codex");
@@ -149,6 +150,20 @@ const turn = (message) => {
   const drops = input.includes("drop-then-fail");
   const acts = drops || input.includes("act-then-fail");
   fs.appendFileSync(${JSON.stringify(turnLog)}, JSON.stringify({ model, failed: fails, input, pid: process.pid, config: process.env.CLAUDE_CONFIG_DIR }) + "\\n");
+  if (input.includes("monthly-api-limit") && model === ${JSON.stringify(PRIMARY)} && process.env.ANTHROPIC_API_KEY === "test-limit-key") {
+    const reset = fs.readFileSync(${JSON.stringify(spendResetFile)}, "utf8");
+    if (input.includes("monthly-api-limit-after-work")) assistant("Partial answer.");
+    result({ is_error: true, api_error_status: 400, result: "API Error: 400 You have reached your specified API usage limits. You will regain access on " + reset + "." });
+    return;
+  }
+  if (input.includes("held-claude-turn")) {
+    const release = () => {
+      if (!fs.existsSync(${JSON.stringify(heldTurnFile)})) return setTimeout(release, 25);
+      assistant("Done.");
+      result({ is_error: false, result: "Done." });
+    };
+    return release();
+  }
   if (input.includes("usage-command") && model === ${JSON.stringify(PRIMARY)} && process.env.CLAUDE_CONFIG_DIR === ${JSON.stringify(defaultClaudeConfig)}) {
     const commands = ["build", "lint"].map((name) => {
       const callId = "toolu_" + randomUUID().replaceAll("-", "");
@@ -823,7 +838,12 @@ function startService(providerAccounts?: InstanceType<typeof ProviderAccountStor
       if (provider === "codex") return new CodexAppServerClient(cli.executable, 30000);
       if (provider === "grok")
         return requireProviderDriver("grok").createClient(cli, GROK_REQUEST_TIMEOUT_MS, NO_PROVIDER_CREDENTIALS);
-      const client = new ClaudeStandIn(cli, accountEnvironment);
+      const client = new ClaudeStandIn(
+        cli,
+        accountEnvironment && useTestKey
+          ? { ...accountEnvironment, ANTHROPIC_API_KEY: "test-limit-key" }
+          : accountEnvironment,
+      );
       clients.push(client);
       return client;
     },
@@ -832,6 +852,7 @@ function startService(providerAccounts?: InstanceType<typeof ProviderAccountStor
   return { store, mailbox, service };
 }
 
+let useTestKey = false;
 let { store, mailbox, service } = startService();
 
 function agentOf(agentId: string) {
@@ -971,19 +992,23 @@ async function failoverScenario(name: string) {
   return { agent, trace: observeAttempts() };
 }
 
-async function assignChannelWork(agentId: string, name: string, text: string) {
+async function assignChannelWork(agentId: string, name: string, text: string, routedMember?: string) {
   const author = { id: "local", name: "Alex" };
   const draft = {
     name,
     title: "",
     instructions: "Complete the requested steps.",
     leadAgentId: agentId,
-    members: [{ agentId }],
+    members: [{ agentId }, ...(routedMember ? [{ agentId: routedMember }] : [])],
   };
   const channelId = randomUUID();
   const operation = () => ({ channelId, operationId: randomUUID() });
   await runCauseEffect(service.channels.command({ ...operation(), type: "save", draft }, author));
-  const recipient = { recipientAgentId: agentId, replyToMessageId: null, attachmentDraftIds: [] };
+  const recipient = {
+    recipientAgentId: routedMember ? null : agentId,
+    replyToMessageId: null,
+    attachmentDraftIds: [],
+  };
   await runCauseEffect(service.channels.command({ ...operation(), type: "send", text, ...recipient }, author));
   return channelId;
 }
@@ -1075,6 +1100,262 @@ try {
         model: PRIMARY,
       }),
     );
+  async function withLimitedKey(name: string, automatic: boolean) {
+    const accounts = new ProviderAccountStore(
+      join(userData, "openbot-provider-accounts-v1.json"),
+      join(root, "provider-accounts"),
+    );
+    await runCauseEffect(accounts.load());
+    const key = await runCauseEffect(accounts.create("claude"));
+    assert.ok(key);
+    useTestKey = true;
+    await restart(accounts);
+    await waitFor("the API account to connect", () =>
+      service
+        .getStatus()
+        .providers?.find((row) => row.id === "claude")
+        ?.accounts?.some((candidate) => candidate.id === key.id && candidate.state === "connected"),
+    );
+    const agent = await create(name);
+    await waitFor("the initial turn to end", () =>
+      service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+    );
+    await runCauseEffect(
+      service.updateAgent({
+        agentId: agent.id,
+        providerAccountId: key.id,
+        backupModels: {
+          automatic,
+          order: [{ provider: "claude", model: PRIMARY, providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID }],
+        },
+      }),
+    );
+    const reset = Math.floor(Date.now() / 60_000) * 60_000 + 25 * 60_000;
+    const utc = new Date(reset).toISOString();
+    writeFileSync(spendResetFile, `${utc.slice(0, 10)} at ${utc.slice(11, 16)} UTC`);
+    return { agent, key, reset };
+  }
+
+  async function leaveLimitedKey() {
+    useTestKey = false;
+    await restart();
+  }
+
+  async function sendWhatsApp(agentId: string, chat: string, text: string) {
+    const platformChannelId = `${chat}@g.us`;
+    const ends: { status: string; answer: string | null }[] = [];
+    const stopListening = service.messaging.onActivity((activity) => {
+      if (activity.type === "finished" && activity.link.platformChannelId === platformChannelId)
+        ends.push({ status: activity.status, answer: activity.answer });
+    });
+    try {
+      const connection = service.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
+      service.messaging.store.updateConnection(connection.connectionId, { enabled: true });
+      const received = await runCauseEffect(
+        service.messaging.receive({
+          connectionId: connection.connectionId,
+          agentId,
+          platformChannelId,
+          threadKey: chat,
+          isDirect: false,
+          title: "Group",
+          text,
+          sourcePaths: [],
+          origin: { authorId: "48200000000", authorName: "Client", platformMessageId: `${chat}-message` },
+          idempotencyKey: `whatsapp:${chat}`,
+        }),
+      );
+      assert.equal(received.status, "queued");
+      const linkId = received.status === "queued" ? received.link.linkId : "";
+      await waitFor("the conversation's request to end", () => ends.length > 0);
+      await waitFor(
+        "the conversation's requests to settle",
+        () => mailbox.unresolvedMessagingDeliveries(linkId).length === 0,
+      );
+    } finally {
+      stopListening();
+    }
+    return ends;
+  }
+
+  await check("a Claude API spend limit holds only that model and account until its UTC reset", async () => {
+    const { agent, key, reset } = await withLimitedKey("Monthly", true);
+    startClockControl();
+    try {
+      const before = turns().length;
+      const outcome = await send(agent.id, "monthly-api-limit");
+      assert.equal(outcome.status, "completed", outcome.error ?? "");
+      assert.deepEqual(
+        turns()
+          .slice(before)
+          .map((turn) => turn.config === defaultClaudeConfig),
+        [false, true],
+      );
+      const moved = agentOf(agent.id);
+      assert.equal(moved.usageLimitReturn?.providerAccountId, key.id);
+      assert.equal(moved.usageLimitReturn?.cause, undefined);
+      assert.equal((await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"])).length, 1);
+      await advanceClockUntil("the last minute before reset", () => Date.now() >= reset - 60_000, 25 * 60_000);
+      assert.equal(agentOf(agent.id).usageLimitReturn?.providerAccountId, key.id);
+      const other = await create("Sibling");
+      await waitFor("the other agent to finish its first turn", () =>
+        service.listQueue(other.id).deliveries.every((delivery) => delivery.status === "completed"),
+      );
+      await runCauseEffect(
+        service.updateAgent({
+          agentId: other.id,
+          model: BACKUP,
+          providerAccountId: key.id,
+          backupModels: {
+            automatic: true,
+            order: [
+              { provider: "claude", model: PRIMARY, providerAccountId: key.id },
+              { provider: "claude", model: PRIMARY, providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID },
+            ],
+          },
+        }),
+      );
+      const otherStart = turns().length;
+      failing([BACKUP]);
+      assert.equal((await send(other.id, "Check the backup order")).status, "completed");
+      failing([]);
+      assert.deepEqual(
+        turns()
+          .slice(otherStart)
+          .map((turn) => [turn.model, turn.config === defaultClaudeConfig]),
+        [
+          [BACKUP, false],
+          [PRIMARY, true],
+        ],
+        "A different model on the key runs, then the backup skips the held model.",
+      );
+      const next = turns().length;
+      assert.equal((await send(agent.id, "monthly-api-limit again")).status, "completed");
+      assert.deepEqual(
+        turns()
+          .slice(next)
+          .map((turn) => turn.config),
+        [defaultClaudeConfig],
+      );
+      const returned = await advanceClockUntil(
+        "the API model to return",
+        () => agentOf(agent.id).providerAccountId === key.id && Date.now(),
+        3 * 60_000,
+      );
+      assert.ok(returned >= reset);
+      assert.equal(agentOf(agent.id).usageLimitReturn, undefined);
+      assert.equal((await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit-ended"])).length, 1);
+      return { reset, returned };
+    } finally {
+      stopClockControl();
+      failing([]);
+      await leaveLimitedKey();
+    }
+  });
+  await check("a WhatsApp message at a Claude API spend limit moves to the backup and holds the key", async () => {
+    const { agent, key, reset } = await withLimitedKey("SpendReplier", true);
+    try {
+      const since = events.length;
+      const before = turns().length;
+      const ends = await sendWhatsApp(agent.id, "spend-backup", "monthly-api-limit");
+      const ran = turns()
+        .slice(before)
+        .map((turn) => turn.config === defaultClaudeConfig);
+      assert.deepEqual(ran, [false, true], "The message ran on the key, then on the backup.");
+      assert.deepEqual(ends, [{ status: "completed", answer: "Done." }], "The conversation gets the backup's answer.");
+      assert.deepEqual(errorsFor(agent.id, since), [], "No error shows for the moved turn.");
+      const { usageLimitReturn } = agentOf(agent.id);
+      assert.equal(usageLimitReturn?.providerAccountId, key.id);
+      assert.equal(usageLimitReturn?.cause, undefined, "The agent waits for the reset, not for a provider error.");
+      return { ran, ends, reset };
+    } finally {
+      await leaveLimitedKey();
+    }
+  });
+
+  for (const runIn of ["chat", "thread"] as const)
+    await check(`a routine run in a ${runIn} at a Claude API spend limit finishes on the backup`, async () => {
+      const { agent } = await withLimitedKey(`SpendRoutine-${runIn}`, true);
+      try {
+        const before = turns().length;
+        const routine = service.createRoutine({
+          agentId: agent.id,
+          name: "Spend limit check",
+          instruction: "monthly-api-limit: check the build and report.",
+          active: false,
+          timezone: "UTC",
+          schedule: { kind: "daily", time: "09:00" },
+          runIn,
+        });
+        await runCauseEffect(service.testRoutine({ agentId: agent.id, routineId: routine.id }));
+        const status = await waitFor("the routine run to end", () => {
+          const run = service.listRoutineRuns({ agentId: agent.id, routineId: routine.id })[0]?.status;
+          return run && run !== "running" && run !== "queued" ? run : null;
+        });
+        assert.equal(status, "succeeded", "The routine run succeeds on the backup.");
+        const ran = turns()
+          .slice(before)
+          .map((turn) => turn.config === defaultClaudeConfig);
+        assert.deepEqual(ran, [false, true], "The run started on the key and finished on the backup.");
+        return { status, ran };
+      } finally {
+        await leaveLimitedKey();
+      }
+    });
+
+  await check("a WhatsApp message at a Claude API spend limit with no backup fails with the error", async () => {
+    const { agent } = await withLimitedKey("SpendAloneReplier", false);
+    try {
+      const failsWithError = async (chat: string) => {
+        const since = events.length;
+        const [end] = await sendWhatsApp(agent.id, chat, "monthly-api-limit");
+        assert.equal(end?.status, "failed", "The conversation learns that the request failed.");
+        const errors = errorsFor(agent.id, since);
+        assert.equal(errors.length, 1, "The host shows the reason once.");
+        assert.match(JSON.stringify(errors), /regain access on/u, "The error names the reset date.");
+      };
+      await failsWithError("spend-alone");
+      const waiting = await submit(agent.id, "monthly-api-limit in the own chat");
+      await waitFor("the own chat to wait for the reset", () => usageLimitNotices(agent.id, 0).length > 0);
+      assert.equal(mailbox.getDelivery(waiting)?.delivery.status, "queued", "The own chat keeps its message.");
+      await failsWithError("spend-alone-held");
+      assert.equal(mailbox.getDelivery(waiting)?.delivery.status, "queued", "The own chat still waits.");
+      return { waiting };
+    } finally {
+      await leaveLimitedKey();
+    }
+  });
+
+  await check("stopped WhatsApp work at a Claude API spend limit waits for the move to the backup", async () => {
+    const { agent } = await withLimitedKey("SpendContinuer", false);
+    try {
+      await rm(heldTurnFile, { force: true });
+      const before = turns().length;
+      await runCauseEffect(service.startTask({ agentId: agent.id, text: "held-claude-turn" }));
+      await waitFor("the other thread to work", () =>
+        turns()
+          .slice(before)
+          .some((turn) => turn.input.includes("held-claude-turn")),
+      );
+      const sent = sendWhatsApp(agent.id, "spend-continue", "monthly-api-limit-after-work");
+      await waitFor("the key to be held", () =>
+        service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === agent.id),
+      );
+      writeFileSync(heldTurnFile, "release");
+      const ends = await sent;
+      const ran = turns()
+        .slice(before)
+        .filter((turn) => turn.input.includes("monthly-api-limit"))
+        .map((turn) => turn.config === defaultClaudeConfig);
+      assert.deepEqual(ran, [false, true], "The work stops on the key and continues on the backup.");
+      assert.equal(ends[0]?.status, "completed");
+      return { ran, ends };
+    } finally {
+      writeFileSync(heldTurnFile, "release");
+      await leaveLimitedKey();
+    }
+  });
+
   const mover = await create("Mover");
   const stayer = await create("Stayer");
   await waitFor(
@@ -1533,38 +1814,7 @@ try {
     failing([PRIMARY]);
     const since = events.length;
     const before = turns().length;
-    const ends: { status: string; answer: string | null }[] = [];
-    const stopListening = service.messaging.onActivity((activity) => {
-      if (activity.type === "finished" && activity.link.platformChannelId === "failover@g.us")
-        ends.push({ status: activity.status, answer: activity.answer });
-    });
-    try {
-      const connection = service.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
-      service.messaging.store.updateConnection(connection.connectionId, { enabled: true });
-      const received = await runCauseEffect(
-        service.messaging.receive({
-          connectionId: connection.connectionId,
-          agentId: replier.id,
-          platformChannelId: "failover@g.us",
-          threadKey: "failover",
-          isDirect: false,
-          title: "Group",
-          text: "work",
-          sourcePaths: [],
-          origin: { authorId: "48200000000", authorName: "Client", platformMessageId: "failover-message" },
-          idempotencyKey: "whatsapp:failover",
-        }),
-      );
-      assert.equal(received.status, "queued");
-      const linkId = received.status === "queued" ? received.link.linkId : "";
-      await waitFor("the conversation's request to end", () => ends.length > 0);
-      await waitFor(
-        "the conversation's requests to settle",
-        () => mailbox.unresolvedMessagingDeliveries(linkId).length === 0,
-      );
-    } finally {
-      stopListening();
-    }
+    const ends = await sendWhatsApp(replier.id, "failover", "work");
     const ran = turns()
       .slice(before)
       .map((turn) => turn.model);
@@ -2853,6 +3103,25 @@ try {
       return { status, provider: agentOf(agent.id).provider };
     } finally {
       writeFileSync(grokControl, "");
+    }
+  });
+
+  await check("channel routing at a Claude API spend limit does not keep WhatsApp messages waiting", async () => {
+    const { agent } = await withLimitedKey("SpendRouter", false);
+    try {
+      const member = await create("SpendMember");
+      const before = turns().length;
+      await assignChannelWork(agent.id, "Spend routing", "monthly-api-limit", member.id);
+      await waitFor("the routing call to reach the limit", () =>
+        service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === agent.id),
+      );
+      const routed = turns().length - before;
+      assert.ok(routed > 0, "The key took the routing call.");
+      const [end] = await sendWhatsApp(agent.id, "spend-routing", "monthly-api-limit");
+      assert.equal(end?.status, "failed", "The conversation learns that the request failed.");
+      return { routed };
+    } finally {
+      await leaveLimitedKey();
     }
   });
 
