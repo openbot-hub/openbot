@@ -1415,6 +1415,49 @@ try {
     }
   });
 
+  await check("automatic: a skill with filter marks copied from the chat asks the user", async () => {
+    const saves = learned.length;
+    const copied = {
+      description: "How the user counts tokens.",
+      instructions: "Count the tokens.\nprompt_tokens = [redacted]\nbody = [redacted-unscanned]",
+    };
+    const documented = "Write release notes as a short list.\nWrite [redacted] in place of a customer name.";
+    const instructions = `${documented}\nTag each release first.`;
+    const update = { action: "update", skillId: LOCAL_SKILL_ID, name: "Notes" };
+    const learn = async (label: string, skill: { action: string; name: string; skillId?: string }) => {
+      const copier = await createAgent(`Copier-${label}`);
+      const count = reviews().length;
+      control({
+        operations: [],
+        skill: { signal: "technique", message: `Save the token count (${label})?`, ...skill },
+      });
+      await chat(copier.id, 1, `Copier ${label}`);
+      await send(copier.id, `Copier ${label}:\nprompt_tokens = None\nbody = {"model": model, "stream": True}`);
+      await reviewed(count + 1);
+      return copier.id;
+    };
+    try {
+      writer(copied);
+      const creator = await learn("create", { action: "create", name: "Token count" });
+      await waitFor("the question for the new skill", () => suggestionLines(creator)[0]);
+      const prompt = writers().at(-1) ?? "";
+      assert.ok(prompt.includes("prompt_tokens = [redacted]"), "The writer reads the filtered chat.");
+      assert.ok(!prompt.includes("prompt_tokens = None"), "The writer does not read the code.");
+      const reviser = await learn("update", update);
+      await waitFor("the question for the revision", () => suggestionLines(reviser)[0]);
+      assert.equal(learned.length, saves, "Nothing was saved.");
+      localSkillInstructions = documented;
+      writer({ description: "How the user wants release notes.", instructions });
+      const keeper = await learn("documented", update);
+      await waitFor("the revision that keeps its own mark", () => learnedLines(keeper)[0]);
+      assert.equal(learned.at(-1)?.draft.instructions, instructions);
+      return { saved: learned.length - saves };
+    } finally {
+      localSkillInstructions = "Write release notes as a short list.";
+      control({ operations: [] });
+    }
+  });
+
   await check("off: a review does not look for skills", async () => {
     skillLearningMode = "off";
     const quiet = await createAgent("Quiet");

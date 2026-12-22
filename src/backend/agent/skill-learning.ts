@@ -50,6 +50,16 @@ function keeps(before: number, after: number, dropped: number): boolean {
   return before - after <= Math.max(before * DROPPED_SHARE, dropped);
 }
 
+const FILTER_MARKER = /\[redacted(?:-unscanned|-email)?\]/giu;
+
+export function addsFilterMarker(before: string, after: string): boolean {
+  return filterMarkers(after) > filterMarkers(before);
+}
+
+function filterMarkers(text: string): number {
+  return text.match(FILTER_MARKER)?.length ?? 0;
+}
+
 function nonAsciiLetters(text: string): number {
   return text.match(/(?![A-Za-z])\p{L}/gu)?.length ?? 0;
 }

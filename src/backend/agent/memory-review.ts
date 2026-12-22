@@ -34,6 +34,7 @@ import type { ProfileClients } from "./profile-clients";
 import { type GenerationObserver, GenerationUsageLimitError, generateTextWithoutTools } from "./profile-generation";
 import type { ProviderOperationFailed } from "./provider-runtime";
 import {
+  addsFilterMarker,
   type LearnedSkillDraft,
   revisionKeepsSkill,
   type SkillLearner,
@@ -541,11 +542,13 @@ export class MemoryReview {
         return yield* Effect.fail(
           new Error("The revision drops text or letters of the skill, so the review does not save it."),
         );
-      const changedByRedaction =
-        options.redact(written.description) !== written.description ||
-        options.redact(written.instructions) !== written.instructions ||
-        (!current && options.redact(suggestion.name) !== suggestion.name);
-      if (changedByRedaction)
+      const holdsRedactedText = (text: string, before = "") =>
+        options.redact(text) !== text || addsFilterMarker(before, text);
+      if (
+        (!current && holdsRedactedText(suggestion.name)) ||
+        holdsRedactedText(written.description, current?.description) ||
+        holdsRedactedText(written.instructions, current?.instructions)
+      )
         return yield* Effect.fail(new Error("The skill holds redacted text, so the review does not save it."));
       if (options.stopping()) return null;
       const draft: LearnedSkillDraft =
