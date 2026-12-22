@@ -47,11 +47,12 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import type { SavedApiKey } from "../agent-api-keys";
 import type { BrowserToolArguments } from "../browser-tools";
+import { isWebProtocol, websiteUrl } from "../password-vault";
 import { type DynamicToolResult, getArray, getRecord, getString, isRecord } from "../protocol";
 
-const MCP_ELICITATION_ALLOW_ONCE = "Allow once";
-const MCP_ELICITATION_ALLOW_ALWAYS = "Always allow";
-const MCP_ELICITATION_DECLINE = "Don't allow";
+const MCP_ELICITATION_ALLOW_ONCE = sourceText("status.agent.mcpConsentAllowOnce");
+const MCP_ELICITATION_ALLOW_ALWAYS = sourceText("status.agent.mcpConsentAllowAlways");
+const MCP_ELICITATION_DECLINE = sourceText("status.agent.mcpConsentDecline");
 const MCP_SIGN_IN_PAGE_DONE = sourceText("status.provider.confirmContinue");
 const MCP_SIGN_IN_PAGE_DECLINE = sourceText("status.agent.mcpSignInPageDecline");
 const SECRET_FIELD_PATTERN = /api[_-]?key|secret|token|password|passphrase|credential/i;
@@ -186,11 +187,19 @@ function elicitationConsentQuestion(params: unknown, serverName: string | null):
     question: message.slice(0, INPUT_LIMITS.promptQuestion),
     isSecret: false,
     options: [
-      { label: MCP_ELICITATION_ALLOW_ONCE, description: `Allow this ${subject} request.` },
+      {
+        label: MCP_ELICITATION_ALLOW_ONCE,
+        description: sourceText("status.agent.mcpConsentAllowOnceDetail", { name: subject }),
+      },
       ...(persistence.includes("always")
-        ? [{ label: MCP_ELICITATION_ALLOW_ALWAYS, description: `Remember this access for future ${subject} requests.` }]
+        ? [
+            {
+              label: MCP_ELICITATION_ALLOW_ALWAYS,
+              description: sourceText("status.agent.mcpConsentAllowAlwaysDetail", { name: subject }),
+            },
+          ]
         : []),
-      { label: MCP_ELICITATION_DECLINE, description: "Keep access blocked." },
+      { label: MCP_ELICITATION_DECLINE, description: sourceText("status.agent.mcpConsentDeclineDetail") },
     ],
   };
 }
@@ -341,6 +350,21 @@ export function declinedMcpElicitationText(params: unknown): string {
   return sourceText(signIn ? "error.backend.mcpServerSignInPage" : "error.backend.mcpServerRequestDeclined", {
     name: serverName === COMPUTER_USE_MCP_SERVER_NAME ? "Computer Use" : serverName,
   });
+}
+
+export const TOOL_VIEW_NOTE_TAG = "<openbot_tool_view_note>";
+export const TOOL_VIEW_NOTE_ID_PREFIX = "tool-view-";
+
+export function codexToolViewShown(item: unknown): boolean {
+  return (
+    getString(item, "type") === "mcpToolCall" &&
+    getString(item, "status") === "completed" &&
+    (getString(item, "mcpAppResourceUri") ?? getString(getRecord(item, "mcpAppUi"), "resourceUri")) !== null
+  );
+}
+
+export function toolViewNote(server: string | null, tool: string | null): string {
+  return `${TOOL_VIEW_NOTE_TAG}OpenBot did not show the view of the tool ${server ?? "MCP"}.${tool ?? "tool"}: the user sees nothing of it. Do not write that it is displayed or shown, and correct an answer that already said so. Put the result itself in your answer, and draw a diagram or chart as a fenced mermaid block, or as a fenced html block when mermaid cannot show it.</openbot_tool_view_note>`;
 }
 
 export function codexAppNeedsAutoReview(item: unknown): boolean {
@@ -964,6 +988,20 @@ export function healthPromptResult(
 
 type VaultRequestArguments = BrowserToolArguments<"request_vault_item">;
 
+export const VAULT_WEBSITE_INVALID =
+  "website must be an HTTP or HTTPS website, such as example.com or http://192.168.1.1.";
+
+const VAULT_REQUEST_WEBSITE_REFUSED = `${VAULT_WEBSITE_INVALID} The Vault keeps only website logins. Tell the user that OpenBot cannot keep this login in the Vault.`;
+
+const VAULT_REQUEST_WEBSITE_CREDENTIALS =
+  "website must not hold a user name or password. Give the website without them, and the user name as username.";
+
+function vaultWebsiteProblem(value: string): string | null {
+  const url = websiteUrl(value);
+  if (!url || !isWebProtocol(url) || !url.hostname) return VAULT_REQUEST_WEBSITE_REFUSED;
+  return url.username || url.password ? VAULT_REQUEST_WEBSITE_CREDENTIALS : null;
+}
+
 const VAULT_REQUEST_PREFILL: Record<VaultRequestArguments["kind"], readonly string[]> = {
   login: ["website", "username"],
   card: ["label", "nameOnCard", "expMonth", "expYear"],
@@ -1008,6 +1046,8 @@ export function vaultRequestFormSpec(args: VaultRequestArguments): UiBlockSpec |
     ([key, value]) => value !== undefined && key !== "kind" && key !== "title" && !allowed.includes(key),
   );
   if (misplaced) return `${misplaced[0]} is not a field of a ${args.kind}. You can fill in: ${allowed.join(", ")}.`;
+  const websiteProblem = args.website?.trim() ? vaultWebsiteProblem(args.website) : null;
+  if (websiteProblem) return websiteProblem;
   if ((args.expMonth === undefined) !== (args.expYear === undefined)) return "Give expMonth and expYear together.";
   const fields = UI_VAULT_REQUEST_FIELDS[args.kind].map((id): UiFormField => {
     const value = vaultRequestValue(args, id);

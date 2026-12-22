@@ -202,6 +202,7 @@ interface WebWorkspaceState {
   conversations: Record<string, WebConversation>;
   queues: Record<string, QueueSnapshot>;
   approvals: Array<AgentApproval | AgentRuntimeApproval>;
+  approvalsComplete: boolean;
   prompts: Array<Extract<AgentEvent, { type: "prompt" }>>;
   progress: Record<
     string,
@@ -291,6 +292,7 @@ export function createWebWorkspace(
     conversations: {},
     queues: {},
     approvals: [],
+    approvalsComplete: false,
     prompts: [],
     progress: {},
     takeovers: [],
@@ -624,6 +626,7 @@ export function createWebWorkspace(
             };
           if (update.state !== "online") {
             draft.approvals = [];
+            draft.approvalsComplete = false;
             draft.contextStates = {};
             draft.backgroundWork = {};
             draft.threadContextStates = {};
@@ -690,6 +693,7 @@ export function createWebWorkspace(
         if (event.type === "runtime-snapshot") {
           const { attentionComplete } = event.snapshot;
           setState((draft) => {
+            draft.approvalsComplete = attentionComplete;
             draft.approvals = reconcilePendingRequests(
               draft.approvals,
               keepWholeApprovals(draft.approvals, event.snapshot.pendingApprovals),
@@ -1249,6 +1253,7 @@ export function createWebWorkspace(
             draft.conversations = {};
             draft.queues = {};
             draft.approvals = [];
+            draft.approvalsComplete = false;
             draft.contextStates = {};
             draft.backgroundWork = {};
             draft.threadContextStates = {};
@@ -1408,6 +1413,7 @@ export function createWebWorkspace(
       draft.queues = {};
       draft.selectedId = null;
       draft.approvals = [];
+      draft.approvalsComplete = false;
       draft.contextStates = {};
       draft.backgroundWork = {};
       draft.threadContextStates = {};
@@ -1542,6 +1548,7 @@ export function createWebWorkspace(
         draft.hiddenIds = [];
       }
       draft.approvals = [];
+      draft.approvalsComplete = false;
       draft.contextStates = {};
       draft.backgroundWork = {};
       draft.threadContextStates = {};

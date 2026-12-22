@@ -184,6 +184,7 @@ export const messages = {
   "error.provider.codeLoginNotWaiting": "没有正在等待验证码的登录。请重新开始登录。",
   "error.provider.codeLoginBadCode": "请粘贴登录页面显示的验证码。",
   "error.provider.codeLoginRefused": "该服务商不接受此验证码。请重新开始登录。",
+  "error.provider.codeLoginNotFinished": "登录未完成。请重新开始登录。",
   "error.provider.codeLoginUnsupported": "该服务器无法通过粘贴的验证码登录。请在服务器电脑上用它的浏览器登录。",
   "error.provider.claudeLoginNotSaved":
     "Claude 无法在 Mac 上保存登录信息。请重启运行 OpenBot 的 Mac，然后重新连接 Claude。",
@@ -271,6 +272,8 @@ export const messages = {
     "模型的回复三次超出了输出上限，因此本轮已停止。请选择更低的强度或其他模型，然后重新发送消息。",
   "error.provider.opencodeOutputLimitEndpoint":
     "模型的回复三次超出了输出上限，因此本轮已停止。请在设置中打开自定义服务商，点击此端点的编辑，为该模型设置更大的最大输出。也可以选择更低的强度或其他模型。",
+  "error.provider.opencodeContextFull":
+    "该对话已占满模型的上下文窗口，模型没有空间回复。请压缩上下文或开始新的对话，然后重新发送消息。",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode 无法在此推理强度下读取该模型的推理内容。请选择更低的推理强度或其他模型，然后重新发送消息。",
   "error.provider.opencodeModelNotServed": "模型服务商目前不向你的账号提供此模型。请选择其他模型，然后重新发送消息。",
@@ -345,7 +348,7 @@ export const messages = {
     "Gemini 无法读取你某个应用中一个工具的输入格式，因此此智能体没有回答。请在“市场”的“应用”中一次关闭一个应用并重新发送消息，或选择其他提供商的模型。",
   "error.provider.antigravityRequestRejected":
     "Gemini 拒绝了此请求。请改用其他模型，然后重新发送消息。如果仍然失败，请开始新对话。\n{detail}",
-  "error.provider.antigravityNetwork": "Gemini 与 Google 的连接已断开。请重新发送消息。({cause})",
+  "error.provider.antigravityNetwork": "Gemini 的连接已断开。请重新发送消息。({cause})",
   "error.provider.antigravitySessionRejected":
     "Gemini 拒绝了此请求，但没有给出原因。OpenBot 已带着聊天记录开启新的 Gemini 会话，请重试。如果仍然报错，请换一个模型。",
   "error.provider.antigravityHistoryUnreadable":
@@ -451,6 +454,12 @@ export const messages = {
     "{provider} 因其安全规则拦截了此消息：{reason} 智能体现在看不到此消息，因此它不会阻止你后续的消息。请换一种说法重新发送你的请求。",
   "error.provider.codexSafetyBlockedKept":
     "{provider} 因其安全规则拦截了此消息：{reason} 如果 {provider} 也拦截你后续的消息，请开始新对话。",
+  "error.provider.codexChatStopped":
+    "出于预防考虑，{provider} 已停止该对话：{reason} 换一种说法或换用其他模型可能没有帮助。要继续使用同一助手，请选择“新聊天”。",
+  "error.provider.codexConversationStopped":
+    "出于预防考虑，{provider} 已停止该对话：{reason} 换一种说法或换用其他模型可能没有帮助。要继续，请使用新的侧边线程，或在频道设置中开始新对话。",
+  "error.provider.codexLinkedChatStopped":
+    "出于预防考虑，{provider} 已停止该关联聊天：{reason} 换一种说法或换用其他模型可能没有帮助。要在此处继续，请为该助手选择其他服务商。",
   "error.provider.claudeSafetyBlocked":
     "{provider} 因其安全规则拦截了此消息。智能体现在看不到此消息，因此它不会阻止你后续的消息。请换一种说法重新发送你的请求。",
   "error.provider.claudeSafetyBlockedKept":
@@ -521,6 +530,13 @@ export const messages = {
     "Gemini 无法打开此电脑上的设置文件，因此无法登录。请退出其他使用 Gemini 的应用，然后退出并重新打开 OpenBot。",
   "error.provider.geminiVerificationRequired":
     "Gemini 回答前，Google 需要验证你的账号。在浏览器中验证你的 Google 账号，然后重新发送消息。",
+  "error.provider.geminiSignInVerifyAccount":
+    "Gemini 使用该 Google 账号前，Google 需要验证该账号。在浏览器的第一个 Antigravity 标签页中点击“Verify”，并完成 Google 的步骤。然后重试。",
+  "error.provider.geminiSignInAccountRefused":
+    "Google 不允许该 Google 账号使用 Gemini。浏览器中的第一个 Antigravity 标签页会显示原因。在该页面上解决问题，或使用其他 Google 账号。然后重试。",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google 已接受登录，但之后 Gemini 无法连接到 Google。请检查运行 OpenBot 的电脑的网络连接；如果使用代理，也请检查代理。然后重试。",
+  "error.provider.geminiSignInSetupFailed": "Google 已接受登录，但无法为该账号设置 Gemini。请稍后重试。",
   "error.provider.keyProviderRefused": "{provider} 拒绝了已保存的 API 密钥。请在设置中更换或移除该密钥，然后重试。",
   "error.provider.keyProviderNoBalance": "已保存 API 密钥的 {provider} 账户没有余额。请为账户充值，然后重试。",
   "error.provider.keyProviderLowCredit":

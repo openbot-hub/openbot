@@ -176,6 +176,7 @@ export interface ConversationProps {
   activityKind?: string | undefined;
   activityRetry?: TurnRetryWait | undefined;
   backgroundWorkSince?: ((taskId: string | null) => number | undefined) | undefined;
+  onStopBackgroundWork?: (() => void) | undefined;
   turnStepLines?: TurnStepLines | undefined;
   skillsMarketplaceOpen?: boolean | undefined;
   mcpSettingsOpen?: boolean | undefined;
@@ -205,6 +206,8 @@ export interface ConversationProps {
   prompt: Extract<AgentEvent, { type: "prompt" }> | undefined;
   promptUiBlock?: AgentMessage["uiBlock"];
   approval: Extract<AgentEvent, { type: "approval" }>["approval"] | undefined;
+  threadApprovals?: readonly AgentApproval[] | undefined;
+  threadApprovalsComplete?: boolean | undefined;
   usageLimitAsk?: UsageLimitAskCardProps | undefined;
   usageLimited?: ((choice: AgentModelChoice) => boolean) | undefined;
   providerFailed?: ((choice: AgentModelChoice) => boolean) | undefined;

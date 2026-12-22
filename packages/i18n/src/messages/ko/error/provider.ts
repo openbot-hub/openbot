@@ -215,6 +215,7 @@ export const messages = {
   "error.provider.codeLoginNotWaiting": "코드를 기다리는 로그인이 없어요. 로그인을 다시 시작하세요.",
   "error.provider.codeLoginBadCode": "로그인 페이지에 표시된 코드를 붙여넣으세요.",
   "error.provider.codeLoginRefused": "제공자가 코드를 수락하지 않았어요. 로그인을 다시 시작하세요.",
+  "error.provider.codeLoginNotFinished": "로그인이 완료되지 않았어요. 로그인을 다시 시작하세요.",
   "error.provider.codeLoginUnsupported":
     "이 서버는 붙여넣은 코드로 로그인할 수 없어요. 서버 컴퓨터의 브라우저에서 로그인하세요.",
   "error.provider.claudeLoginNotSaved":
@@ -306,6 +307,8 @@ export const messages = {
     "모델의 응답이 출력 한도를 세 번 넘어서 턴이 중지되었습니다. 더 낮은 강도나 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeOutputLimitEndpoint":
     "모델의 응답이 출력 한도를 세 번 넘어서 턴이 중지되었습니다. 설정에서 사용자 지정 제공자를 열고 이 엔드포인트의 편집을 클릭한 다음 이 모델의 최대 출력을 더 크게 설정하세요. 또는 더 낮은 강도나 다른 모델을 선택하세요.",
+  "error.provider.opencodeContextFull":
+    "이 채팅이 모델의 컨텍스트 창을 가득 채워서 모델이 답할 공간이 없었어요. 컨텍스트를 압축하거나 새 채팅을 시작한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode가 이 강도에서 이 모델의 추론을 읽지 못했습니다. 더 낮은 강도나 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeModelNotServed":
@@ -390,7 +393,7 @@ export const messages = {
     "Gemini가 앱 중 하나에 있는 도구의 입력 형식을 읽을 수 없어 이 에이전트가 답하지 않았어요. 마켓플레이스의 앱에서 앱을 하나씩 끄고 메시지를 다시 보내거나, 다른 제공업체의 모델을 선택해 주세요.",
   "error.provider.antigravityRequestRejected":
     "Gemini가 이 요청을 거부했어요. 다른 모델을 선택한 후 메시지를 다시 보내 주세요. 다시 실패하면 새 채팅을 시작해 주세요.\n{detail}",
-  "error.provider.antigravityNetwork": "Gemini와 Google의 연결이 끊겼어요. 메시지를 다시 보내 주세요. ({cause})",
+  "error.provider.antigravityNetwork": "Gemini의 연결이 끊겼어요. 메시지를 다시 보내 주세요. ({cause})",
   "error.provider.antigravitySessionRejected":
     "Gemini가 원인을 알리지 않고 이 요청을 거부했어요. OpenBot이 채팅 기록으로 새 Gemini 세션을 시작했어요. 다시 시도해 주세요. 오류가 계속되면 다른 모델을 선택하세요.",
   "error.provider.antigravityHistoryUnreadable":
@@ -507,6 +510,12 @@ export const messages = {
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 에이전트가 이제 이 메시지를 보지 않으므로 다음 메시지는 막히지 않습니다. 다른 표현으로 요청을 다시 보내세요.",
   "error.provider.codexSafetyBlockedKept":
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} {provider}이(가) 다음 메시지도 차단하면 새 채팅을 시작하세요.",
+  "error.provider.codexChatStopped":
+    "{provider}이(가) 예방 조치로 이 채팅을 중단했어요: {reason} 다른 표현이나 다른 모델을 써도 해결되지 않을 수 있어요. 같은 에이전트와 계속하려면 새 채팅을 시작하세요.",
+  "error.provider.codexConversationStopped":
+    "{provider}이(가) 예방 조치로 이 대화를 중단했어요: {reason} 다른 표현이나 다른 모델을 써도 해결되지 않을 수 있어요. 계속하려면 새 사이드 스레드를 사용하거나 채널 설정에서 새 대화를 시작하세요.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider}이(가) 예방 조치로 연결된 이 채팅을 중단했어요: {reason} 다른 표현이나 다른 모델을 써도 해결되지 않을 수 있어요. 여기서 계속하려면 에이전트에 다른 제공자를 선택하세요.",
   "error.provider.claudeSafetyBlocked":
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다. 에이전트가 이제 이 메시지를 보지 않으므로 다음 메시지는 막히지 않습니다. 다른 표현으로 요청을 다시 보내세요.",
   "error.provider.claudeSafetyBlockedKept":
@@ -581,6 +590,14 @@ export const messages = {
     "Gemini가 이 컴퓨터에서 설정 파일을 열 수 없어서 로그인할 수 없어요. Gemini를 사용하는 다른 앱을 종료한 후 OpenBot을 종료하고 다시 여세요.",
   "error.provider.geminiVerificationRequired":
     "Gemini가 답하려면 Google에서 계정을 인증해야 해요. 브라우저에서 Google 계정을 인증한 후 메시지를 다시 보내세요.",
+  "error.provider.geminiSignInVerifyAccount":
+    "Gemini가 이 Google 계정을 사용하려면 Google에서 계정을 확인해야 해요. 브라우저의 첫 번째 Antigravity 탭에서 ‘Verify’를 클릭하고 Google 단계를 완료하세요. 그런 다음 다시 시도하세요.",
+  "error.provider.geminiSignInAccountRefused":
+    "Google에서 이 Google 계정의 Gemini 사용을 허용하지 않아요. 브라우저의 첫 번째 Antigravity 탭에 이유가 표시돼요. 그 페이지에서 문제를 해결하거나 다른 Google 계정을 사용하세요. 그런 다음 다시 시도하세요.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google에서 로그인을 승인했지만, 그 후 Gemini가 Google에 연결하지 못했어요. OpenBot을 실행하는 컴퓨터의 네트워크 연결을 확인하고, 프록시를 사용한다면 프록시도 확인하세요. 그런 다음 다시 시도하세요.",
+  "error.provider.geminiSignInSetupFailed":
+    "Google에서 로그인을 승인했지만, 이 계정에 Gemini를 설정하지 못했어요. 나중에 다시 시도하세요.",
   "error.provider.keyProviderRefused":
     "{provider}가 저장된 API 키를 거부했어요. 설정에서 키를 교체하거나 제거한 후 다시 시도하세요.",
   "error.provider.keyProviderNoBalance":

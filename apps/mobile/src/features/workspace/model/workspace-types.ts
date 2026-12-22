@@ -961,6 +961,7 @@ export interface MobileWorkspaceContextValue {
   restoreWorkflowVersion: (input: WorkflowVersionInput, serverId: string) => Promise<WorkflowDetail>;
   canUseWorkflowGitHub: (serverId: string) => boolean;
   canUseWorkflowChats: (serverId: string) => boolean;
+  canUseWorkflowTelegramDirect: (serverId: string) => boolean;
   canUseWorkflowMedia: (serverId: string) => boolean;
   canUseWorkflowMediaSize: (serverId: string) => boolean;
   canUseWorkflowAssets: (serverId: string) => boolean;
@@ -1120,6 +1121,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUseWorkflows"
   | "canUseWorkflowGitHub"
   | "canUseWorkflowChats"
+  | "canUseWorkflowTelegramDirect"
   | "canUseWorkflowMedia"
   | "canUseWorkflowMediaSize"
   | "canUseWorkflowAssets"

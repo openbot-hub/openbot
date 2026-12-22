@@ -1719,6 +1719,9 @@ export const messages = {
     "ChatGPT menggunakan kunci ini, bukan paket ChatGPT Anda. OpenAI membebankan biaya setiap permintaan ke kunci tersebut. Penggunaan paket tidak ditampilkan.",
   "mobile.server.providers.codexKeyAlternative":
     "Atau masuk dengan kunci API OpenAI. OpenAI membebankan biaya setiap permintaan ke kunci tersebut.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Atau gunakan kunci API Anthropic. Kunci ini berfungsi tanpa paket Claude. Anthropic membebankan biaya setiap permintaan ke kunci tersebut.",
+  "mobile.server.providers.claudePlanHint": "Masuk ke Claude memerlukan paket Claude yang mencakup Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse menggunakan kunci ini, bukan data masuk Anda. Untuk menggunakan data masuk Anda, hapus kunci.",
   "mobile.server.providers.sectionUse": "Gunakan",
@@ -2315,7 +2318,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Membaca agen…",
   "mobile.server.transfer.loadFailed": "Gagal membaca agen server ini.",
   "mobile.server.transfer.contains": "Isi file",
-  "mobile.server.transfer.filesSize": "File sebesar {size}",
+  "mobile.server.transfer.filesSize": "File ruang kerja sebesar {size}",
   "mobile.server.transfer.noFiles": "Tidak ada file",
   "mobile.server.transfer.settings": "Pengaturan server",
   "mobile.server.transfer.noSettings": "Tidak ada pengaturan server",
