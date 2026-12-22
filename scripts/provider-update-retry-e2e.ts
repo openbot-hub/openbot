@@ -364,7 +364,7 @@ try {
     damaged: notKept,
     none: notKept,
     installedCli: kept,
-    failingInstalledCli: { ...notKept, keepsWorkingCopy: [true, true] },
+    failingInstalledCli: { ...kept, messages: [blocked, blocked] },
   });
 
   report.passed =

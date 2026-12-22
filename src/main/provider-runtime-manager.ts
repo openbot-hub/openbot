@@ -1292,7 +1292,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
             : result.failure;
         if (installed && !this.#stopping) {
           const installRoot = this.#installRoot(spec);
-          const blockedUpdate = isWindowsBlockedUpdate(spec.runtime, failure.cause);
+          const blockedUpdate = keepsWorkingCopy && causedByWindowsBlock(failure.cause);
           if (
             signal.aborted ||
             blockedUpdate ||
@@ -1973,13 +1973,10 @@ function windowsBlockedFailure(runtime: ManagedRuntimeId, failure: ProviderRunti
   return new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.windowsBlocked"), { cause }) });
 }
 
-function windowsBlockedUpdateText(runtime: ManagedProviderId): string {
-  return sourceText("error.provider.windowsBlockedUpdate", { provider: agentProviderName(runtime) });
-}
-
-function isWindowsBlockedUpdate(runtime: ManagedRuntimeId, cause: unknown): boolean {
+function causedByWindowsBlock(cause: unknown): boolean {
   return (
-    !isManagedToolRuntime(runtime) && cause instanceof Error && cause.message === windowsBlockedUpdateText(runtime)
+    cause instanceof Error &&
+    (cause.message === sourceText("error.provider.windowsBlocked") || causedByWindowsBlock(cause.cause))
   );
 }
 
@@ -1994,7 +1991,11 @@ function windowsBlockedUpdateFailure(
     cause.message !== sourceText("error.provider.windowsBlocked")
   )
     return failure;
-  return new ProviderRuntimeFailure({ cause: new Error(windowsBlockedUpdateText(runtime), { cause }) });
+  return new ProviderRuntimeFailure({
+    cause: new Error(sourceText("error.provider.windowsBlockedUpdate", { provider: agentProviderName(runtime) }), {
+      cause,
+    }),
+  });
 }
 
 function diskFullFailure(failure: ProviderRuntimeFailure): ProviderRuntimeFailure {

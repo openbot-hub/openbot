@@ -255,6 +255,13 @@ async function run(scenario: Scenario, index: number): Promise<Outcome> {
     const message = cause instanceof Error ? cause.message : String(cause);
     const row = providers.status().providers?.find((candidate) => candidate.id === "cursor");
     const oneMessage = !scenario.earlierIsBlocked || (row?.state === "error" && startErrors.length === 0);
+    let worksLater = true;
+    if (scenario.earlierIsBlocked) {
+      await writeFile(scenario.installedCli ? installedCli : older, fakeCursor(OLD, null));
+      await runCauseEffect(providers.ensureProvider("cursor"));
+      const later = providers.status().providers?.find((candidate) => candidate.id === "cursor");
+      worksLater = later?.state === "available" && later.version === OLD;
+    }
     const keepsOlder =
       scenario.expected !== BLOCKED_UPDATE ||
       (row?.state === "available" && row.version === OLD && startErrors.length === 0);
@@ -264,7 +271,7 @@ async function run(scenario: Scenario, index: number): Promise<Outcome> {
       state: row?.state,
       version: row?.version,
       startErrors,
-      passed: message === scenario.expected && keepsOlder && oneMessage,
+      passed: message === scenario.expected && keepsOlder && oneMessage && worksLater,
     };
   } finally {
     await runCauseEffect(providers.dispose());

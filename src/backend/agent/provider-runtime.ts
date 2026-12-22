@@ -3114,9 +3114,7 @@ export class ProviderRuntime implements ProviderPort {
       quietWindowsBlock: true,
     }).pipe(Effect.ignore);
     const state = this.#status.providers?.find((row) => row.id === provider)?.state;
-    const works = state === "available" || state === "sign-in-required";
-    if (usesInstalledCli && !works) this.#installedFallback.delete(provider);
-    return works;
+    return state === "available" || state === "sign-in-required";
   }, Effect.uninterruptible);
 
   clientForAgent(agent: AgentSummary): AgentClient | null {
