@@ -16,6 +16,10 @@ Environment=WRANGLER_SEND_METRICS=false
 EnvironmentFile=/etc/openbot-pool-operator/environment
 ExecStart=/bin/bash /var/lib/openbot-pool-operator/checkout/scripts/pool-operator/run-moves.sh
 TimeoutStartSec=infinity
+CPUQuota=200%
+CPUWeight=20
+IOWeight=20
+MemoryMax=8G
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict

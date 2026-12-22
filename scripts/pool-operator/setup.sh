@@ -9,43 +9,28 @@ readonly BUN_VERSION=1.4.2
 readonly BUN_SHA256=c678040f14fe0440eb839d37cbd0ce4c051a32da72806ac97de6a6aab6bf728f
 readonly STATE=/var/lib/openbot-pool-operator
 readonly TOOLS=/opt/openbot-pool-operator
+readonly KEY_LIST=/root/.ssh/pool-operator-keys
 
 as_operator() {
   runuser -u pool-operator -- env HOME="$STATE" PATH="$TOOLS/bin:/usr/bin:/bin" "$@"
 }
 
-install_packages() {
-  export DEBIAN_FRONTEND=noninteractive
-  apt-get update -q
-  apt-get install -qy ca-certificates curl git jq openssh-client ufw unattended-upgrades unzip xz-utils
-  cat >/etc/apt/apt.conf.d/52openbot-pool-operator <<'CONF'
-APT::Periodic::Update-Package-Lists "1";
-APT::Periodic::Unattended-Upgrade "1";
-Unattended-Upgrade::Automatic-Reboot "false";
-CONF
+check_machine() {
+  local program
+  for program in curl git jq runuser sha256sum ssh ssh-keygen unzip xz; do
+    command -v "$program" >/dev/null || { echo "$program is not on this machine. Install it first." >&2; exit 1; }
+  done
+  if ! grep -qE '^authorizedkeysfile .*\.ssh/authorized_keys2( |$)' <<<"$(sshd -T)"; then
+    echo "The SSH service does not read .ssh/authorized_keys2, so the pool operator cannot read the operator keys." >&2
+    exit 1
+  fi
+}
+
+keep_moves_during_updates() {
   install -d /etc/needrestart/conf.d
   cat >/etc/needrestart/conf.d/50-openbot-pool-operator.conf <<'CONF'
 $nrconf{override_rc}{qr(^openbot-pool-moves)} = 0;
 CONF
-}
-
-protect_machine() {
-  if ! grep -qE '^(ssh-|ecdsa-|sk-)' /root/.ssh/authorized_keys; then
-    echo "Root has no SSH key. Add one before the password sign-in goes off." >&2
-    exit 1
-  fi
-  cat >/etc/ssh/sshd_config.d/00-openbot-pool-operator.conf <<'CONF'
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-PermitRootLogin prohibit-password
-CONF
-  install -d -m 0755 /run/sshd
-  sshd -t
-  systemctl try-reload-or-restart ssh
-  ufw default deny incoming
-  ufw default allow outgoing
-  ufw allow OpenSSH
-  ufw --force enable
 }
 
 install_tools() {
@@ -74,6 +59,23 @@ install_operator() {
   [ -d "$STATE/checkout/.git" ] || as_operator git clone --quiet --depth 1 "$REPOSITORY" "$STATE/checkout"
 }
 
+allow_key_list() {
+  local key host_key lines
+  key=$(cut -d ' ' -f 1,2 "$STATE/.ssh/id_ed25519.pub")
+  echo "$key pool-operator" >"$KEY_LIST"
+  chmod 0600 "$KEY_LIST"
+  lines=$(grep -v ' pool-operator$' /root/.ssh/authorized_keys2 2>/dev/null || true)
+  (
+    umask 077
+    printf '%s%s\n' "${lines:+$lines
+}" "restrict,command=\"cat /root/.ssh/authorized_keys $KEY_LIST\" $key pool-operator" >/root/.ssh/authorized_keys2.new
+  )
+  mv -f /root/.ssh/authorized_keys2.new /root/.ssh/authorized_keys2
+  host_key="localhost $(cut -d ' ' -f 1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
+  grep -qxF "$host_key" "$STATE/.ssh/known_hosts" 2>/dev/null ||
+    echo "$host_key" | as_operator tee -a "$STATE/.ssh/known_hosts" >/dev/null
+}
+
 install_units() {
   local unit
   for unit in openbot-pool-moves.service openbot-pool-moves.timer; do
@@ -84,10 +86,11 @@ install_units() {
 
 main() {
   [ "$(id -u)" = 0 ] || { echo "Run this script as root." >&2; exit 1; }
-  install_packages
-  protect_machine
+  check_machine
+  keep_moves_during_updates
   install_tools
   install_operator
+  allow_key_list
   install_units
   echo "The public key of the pool operator:"
   cat "$STATE/.ssh/id_ed25519.pub"

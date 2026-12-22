@@ -1,5 +1,14 @@
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
@@ -22,6 +31,96 @@ function git(cwd: string, ...args: string[]) {
     encoding: "utf8",
     env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
   }).trim();
+}
+
+async function freePort() {
+  const server = createServer();
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  const address = server.address();
+  await new Promise((closed) => server.close(closed));
+  if (address === null || typeof address === "string") throw new Error("There is no free port.");
+  return address.port;
+}
+
+async function checkKeyList() {
+  const work = realpathSync(mkdtempSync(join(tmpdir(), "openbot-pool-keys-")));
+  const [rootHome, etc, state] = [join(work, "root"), join(work, "etc"), join(work, "state")];
+  const keygen = (file: string) => execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", file]);
+  for (const folder of [join(rootHome, ".ssh"), etc, join(state, ".ssh")]) mkdirSync(folder, { recursive: true });
+  const hostKey = join(etc, "ssh_host_ed25519_key");
+  const operatorKey = join(state, ".ssh", "id_ed25519");
+  keygen(hostKey);
+  keygen(operatorKey);
+  const listed = "ssh-ed25519 AAAAoperator person";
+  const other = "ssh-ed25519 AAAAother someone";
+  const keys2 = join(rootHome, ".ssh", "authorized_keys2");
+  writeFileSync(join(rootHome, ".ssh", "authorized_keys"), `${listed}\n`);
+  writeFileSync(keys2, `${other}\n`);
+  const setup = readFileSync(join(ROOT, "scripts/pool-operator/setup.sh"), "utf8")
+    .replace(/\nmain\n$/u, "\n")
+    .replaceAll("/root/.ssh", join(rootHome, ".ssh"))
+    .replaceAll("/etc/ssh/", `${etc}/`)
+    .replace("STATE=/var/lib/openbot-pool-operator", `STATE=${state}`);
+  const script = `${setup}\nas_operator() { "$@"; }\nallow_key_list\nallow_key_list\n`;
+  execFileSync("bash", ["-c", script], { stdio: ["ignore", "ignore", "inherit"] });
+  const pool = `${readFileSync(`${operatorKey}.pub`, "utf8").split(" ").slice(0, 2).join(" ")} pool-operator`;
+  const lines = readFileSync(keys2, "utf8").trim().split("\n");
+  check(
+    "two setups keep the other keys and write one line for the pool operator",
+    lines.length === 2 && lines[0] === other && lines[1]?.startsWith("restrict,command=") === true,
+    lines,
+  );
+
+  const port = await freePort();
+  const config = join(etc, "sshd_config");
+  writeFileSync(
+    config,
+    `Port ${port}
+ListenAddress 127.0.0.1
+HostKey ${hostKey}
+AuthorizedKeysFile ${join(rootHome, ".ssh", "authorized_keys")} ${keys2}
+PidFile none
+StrictModes no
+UsePAM no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+`,
+  );
+  const sshd = spawn("/usr/sbin/sshd", ["-D", "-e", "-f", config], { stdio: ["ignore", "ignore", "pipe"] });
+  try {
+    await new Promise<void>((ready, fail) => {
+      let output = "";
+      sshd.stderr.on("data", (chunk) => {
+        output += chunk;
+        if (output.includes("Server listening")) ready();
+      });
+      sshd.once("error", fail);
+      sshd.once("exit", () => fail(new Error(`sshd stopped: ${output}`)));
+    });
+    const sign = (command: string) =>
+      execFileSync(
+        "ssh",
+        [
+          ...["-F", "/dev/null", "-i", operatorKey, "-p", String(port)],
+          ...["IdentitiesOnly=yes", "BatchMode=yes", "HostKeyAlias=localhost", "StrictHostKeyChecking=yes"].flatMap(
+            (option) => ["-o", option],
+          ),
+          ...["-o", `UserKnownHostsFile=${join(state, ".ssh", "known_hosts")}`, "127.0.0.1", command],
+        ],
+        { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 15_000 },
+      );
+    const list = `${listed}\n${pool}\n`;
+    const proof = join(work, "proof");
+    const answers = [sign("cat the-list"), sign(`touch ${proof}`)];
+    check(
+      "the key of the pool operator reads the operator list and runs no other command",
+      answers.every((answer) => answer === list) && !existsSync(proof),
+      answers,
+    );
+  } finally {
+    sshd.kill();
+    rmSync(work, { recursive: true, force: true });
+  }
 }
 
 async function run() {
@@ -165,6 +264,8 @@ if [ "$1" = install ]; then [ ! -e '${failInstall}' ]; elif [ -e '${crashMoves}'
     rmSync(work, { recursive: true, force: true });
   }
 
+  await checkKeyList();
+
   const names = [
     "CLOUDFLARE_ACCOUNT_ID",
     "LEASEWEB_API_KEY_NL",
@@ -174,7 +275,6 @@ if [ "$1" = install ]; then [ ! -e '${failInstall}' ]; elif [ -e '${crashMoves}'
     "CONTABO_CLIENT_SECRET",
     "CONTABO_API_USER",
     "CONTABO_API_PASSWORD",
-    "OPERATOR_KEYS_HOST",
     "HOSTED_POOL_ALERT_WEBHOOK_URL",
   ];
   const source: NodeJS.ProcessEnv = {
@@ -185,14 +285,19 @@ if [ "$1" = install ]; then [ ! -e '${failInstall}' ]; elif [ -e '${crashMoves}'
     STRIPE_SECRET_KEY: "stripe-key",
     HOSTED_ARCHIVE_KEY_SECRET: "archive-key",
     B2_APPLICATION_KEY_EU: "b2-key",
+    OPERATOR_KEYS_HOST: "root@core.example.test",
   };
   const environment = operatorEnvironment(source);
   check(
     "the machine gets the narrow Cloudflare token and no other secret",
     environment.includes('CLOUDFLARE_API_TOKEN="narrow-token"\n') &&
       !/wide-token|stripe-key|archive-key|b2-key/u.test(environment) &&
-      environment.trim().split("\n").length === names.length + 1,
+      environment.trim().split("\n").length === names.length + 2,
     environment.split("\n").map((line) => line.split("=")[0]),
+  );
+  check(
+    "the operator keys come from the machine itself",
+    environment.includes('OPERATOR_KEYS_HOST="root@localhost"\n'),
   );
   check("quotes and backslashes are escaped", environment.includes('CONTABO_API_PASSWORD="a\\"b\\\\c$d"\n'));
   const refuses = (change: NodeJS.ProcessEnv) => {

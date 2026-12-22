@@ -9,7 +9,7 @@ umask 077
 install -d -m 0700 /etc/openbot-pool-operator
 cat >/etc/openbot-pool-operator/environment.new
 mv -f /etc/openbot-pool-operator/environment.new /etc/openbot-pool-operator/environment`;
-const INSTALL_HOST_KEYS = "umask 022 && cat >/etc/ssh/ssh_known_hosts";
+const OPERATOR_KEYS_HOST = "root@localhost";
 
 const SOURCE_OF_NAME = {
   CLOUDFLARE_ACCOUNT_ID: "CLOUDFLARE_ACCOUNT_ID",
@@ -21,7 +21,6 @@ const SOURCE_OF_NAME = {
   CONTABO_CLIENT_SECRET: "CONTABO_CLIENT_SECRET",
   CONTABO_API_USER: "CONTABO_API_USER",
   CONTABO_API_PASSWORD: "CONTABO_API_PASSWORD",
-  OPERATOR_KEYS_HOST: "OPERATOR_KEYS_HOST",
   HOSTED_POOL_ALERT_WEBHOOK_URL: "HOSTED_POOL_ALERT_WEBHOOK_URL",
 };
 
@@ -32,16 +31,7 @@ export function operatorEnvironment(source: NodeJS.ProcessEnv): string {
     if (!PRINTABLE_PATTERN.test(value)) throw new Error(`${sourceName} has a character that is not printable ASCII.`);
     return `${name}="${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
   });
-  return `${lines.join("\n")}\n`;
-}
-
-function knownHostKeys(target: string): string {
-  const host = target.slice(target.indexOf("@") + 1);
-  const known = execFileSync("ssh-keygen", ["-F", host], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-  return `${known
-    .split("\n")
-    .filter((line) => line !== "" && !line.startsWith("#"))
-    .join("\n")}\n`;
+  return `${[...lines, `OPERATOR_KEYS_HOST="${OPERATOR_KEYS_HOST}"`].join("\n")}\n`;
 }
 
 function send(host: string, command: string, input: string) {
@@ -55,9 +45,8 @@ function main(args: string[]) {
   const [host] = args;
   if (args.length !== 1 || !host || !HOST_PATTERN.test(host)) throw new Error("Usage: environment.ts root@<host>");
   const environment = operatorEnvironment(process.env);
-  send(host, INSTALL_HOST_KEYS, knownHostKeys(process.env.OPERATOR_KEYS_HOST ?? ""));
   send(host, INSTALL, environment);
-  logger.info(`${host} has the ${Object.keys(SOURCE_OF_NAME).length} settings of the pool operator.`);
+  logger.info(`${host} has the settings of the pool operator.`);
 }
 
 if (import.meta.main) {
