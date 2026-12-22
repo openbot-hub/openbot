@@ -550,6 +550,8 @@ const PROVIDER_WORDS: readonly string[] = [
 ];
 const PROVIDER_NAMES = PICKER_PROVIDERS.map(agentProviderName).join(", ");
 const ACCOUNT_WORDS = ["account", "subscription"];
+const REMOTE_DESKTOP_TOOLS = ["sunshine", "moonlight", "vnc", "rdp"];
+const REMOTE_DESKTOP_ACTIONS = ["control", "screen"];
 
 const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   {
@@ -592,8 +594,11 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     place: `To control a joined server's computer: in the desktop app, open a chat on that server, then the monitor button in the chat header (Open remote control). On the phone app: open the server menu (Open servers), then Control computer. To choose who can control a computer: on that computer, ${SERVER_SETTINGS} > Remote desktop > Who can control this computer. Not in the browser at openbot.run/app.`,
     about:
       "Shows the screen of the computer that runs a server, and the user controls it from another computer or the phone. OpenBot uses Sunshine for it, with no separate password. On the computer that runs the server, its owner chooses Who can control this computer (Only the owner, Owner and admins, or All members), can turn on Ask on this computer, and can Stop all remote control. The Remote desktop page shows for the server of this computer, and for a joined server only in the desktop app on a Mac, where it shows whether that computer is ready.",
-    words: "remote desktop control screen sharing sunshine moonlight vnc rdp mouse keyboard",
-    foundWithoutServerWord: ["remote", "sunshine", "moonlight", "vnc", "rdp"],
+    words: ["remote desktop control screen sharing mouse keyboard", ...REMOTE_DESKTOP_TOOLS].join(" "),
+    matchesQuery: (query) =>
+      query.some((term) => REMOTE_DESKTOP_TOOLS.includes(term)) ||
+      query.join(" ").includes("remote desktop") ||
+      (query.some((term) => hits(term, ["remote"])) && query.some((term) => REMOTE_DESKTOP_ACTIONS.includes(term))),
   },
   {
     title: "Transfer",

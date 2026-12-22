@@ -269,6 +269,25 @@ try {
     });
   }
 
+  const serverSearches: Record<string, string[]> = {
+    "remote desktop": ["Remote desktop"],
+    "remote control sunshine server screen": ["Remote desktop", "Publish this server"],
+    sunshine: ["Remote desktop"],
+    "desktop notifications": [],
+    "move agents to remote server": ["Publish this server", "Transfer"],
+    "saved password on remote server": ["Publish this server", "Vault"],
+    "mailbox on remote server": ["Publish this server", "Email"],
+  };
+  for (const [setting, titles] of Object.entries(serverSearches)) {
+    const answer = await ask(setting);
+    check(`Server places for: ${setting}`, () => {
+      assert.deepEqual(
+        (answer.serverPlaces ?? []).map(({ title }) => title),
+        titles,
+      );
+    });
+  }
+
   const phoneSearches: Record<string, string[]> = {
     CarPlay: ["CarPlay"],
     "recognize only my voice speaker identification": ["Only my voice"],
