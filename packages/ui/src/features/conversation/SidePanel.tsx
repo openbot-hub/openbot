@@ -1488,6 +1488,37 @@ export interface SidePanelMessageFile extends SidePanelFileTab {
   label: string;
 }
 
+function SidePanelMessageFiles(props: {
+  files: readonly SidePanelMessageFile[] | undefined;
+  onOpen: ((key: string) => void) | undefined;
+}) {
+  const { t } = useText();
+  const titleId = createUniqueId();
+  return (
+    <Show when={props.files?.length}>
+      <section class="side-panel-message-files" aria-labelledby={titleId}>
+        <h3 id={titleId}>{t("conversation.sidePanel.messageFiles")}</h3>
+        <div class="side-panel-message-file-list">
+          <For each={props.files}>
+            {(file) => (
+              <Button
+                variant="ghost"
+                class="side-panel-message-file"
+                aria-label={file.label}
+                data-cuelume-tap="open"
+                onClick={() => props.onOpen?.(file.key)}
+              >
+                <FileTabIcon file={file} />
+                <FileNameText name={file.name} />
+              </Button>
+            )}
+          </For>
+        </div>
+      </section>
+    </Show>
+  );
+}
+
 export function SidePanelLauncher(props: {
   available: readonly SidePanelPane[];
   badges?: Partial<Record<SidePanelPane, SidePanelPaneBadge>> | undefined;
@@ -1497,7 +1528,6 @@ export function SidePanelLauncher(props: {
   onOpenFile?: ((key: string) => void) | undefined;
 }) {
   const { t } = useText();
-  const filesTitleId = createUniqueId();
   let launcher: HTMLElement | undefined;
   onSettled(() => {
     if (document.activeElement === null || document.activeElement === document.body)
@@ -1507,31 +1537,20 @@ export function SidePanelLauncher(props: {
     <nav ref={launcher} class="side-panel-launcher" aria-label={t("conversation.sidePanel.launcher")}>
       <For each={inPaneOrder(props.available)}>
         {(pane) => (
-          <Button variant="secondary" class="side-panel-launch" onClick={() => props.onOpen(pane)}>
-            <PaneIcon pane={pane} />
-            {t("conversation.sidePanel.openPane", { name: paneLabel(t, pane, props.settingsLabel) })}
-            <PaneBadge badge={props.badges?.[pane]} />
-          </Button>
+          <>
+            <Button variant="secondary" class="side-panel-launch" onClick={() => props.onOpen(pane)}>
+              <PaneIcon pane={pane} />
+              {t("conversation.sidePanel.openPane", { name: paneLabel(t, pane, props.settingsLabel) })}
+              <PaneBadge badge={props.badges?.[pane]} />
+            </Button>
+            <Show when={pane === "files"}>
+              <SidePanelMessageFiles files={props.files} onOpen={props.onOpenFile} />
+            </Show>
+          </>
         )}
       </For>
-      <Show when={props.files?.length}>
-        <section class="side-panel-message-files" aria-labelledby={filesTitleId}>
-          <h3 id={filesTitleId}>{t("conversation.sidePanel.messageFiles")}</h3>
-          <For each={props.files}>
-            {(file) => (
-              <Button
-                variant="ghost"
-                class="side-panel-message-file"
-                aria-label={file.label}
-                data-cuelume-tap="open"
-                onClick={() => props.onOpenFile?.(file.key)}
-              >
-                <FileTabIcon file={file} />
-                <FileNameText name={file.name} />
-              </Button>
-            )}
-          </For>
-        </section>
+      <Show when={!props.available.includes("files")}>
+        <SidePanelMessageFiles files={props.files} onOpen={props.onOpenFile} />
       </Show>
     </nav>
   );

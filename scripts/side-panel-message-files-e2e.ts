@@ -12,6 +12,7 @@ const english = translateFor("en");
 
 interface Report {
   directChat: string[];
+  buttonBeforeFiles?: string;
   opened: string[];
   thread: string[];
   draftHasFiles?: boolean;
@@ -133,6 +134,15 @@ try {
   report.directChat = await ownLabels(workspaceLabel);
   await shot("direct-chat");
   assert.deepEqual(report.directChat, [workspaceLabel, sharedLabel, folderLabel, missingLabel]);
+
+  const launcherButtons = await launcher()
+    .getByRole("button")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim() ?? ""),
+    );
+  const openFiles = english("conversation.sidePanel.openPane", { name: english("conversation.sidePanel.pane.files") });
+  report.buttonBeforeFiles = launcherButtons[launcherButtons.indexOf(workspaceLabel) - 1] ?? "";
+  assert.equal(report.buttonBeforeFiles, openFiles, "The list comes directly after the Files button.");
 
   await openListed(workspaceLabel, workspaceText);
   await showLauncher();
