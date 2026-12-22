@@ -2801,6 +2801,7 @@ export async function createApplicationServices({
       browser,
       models: meetModels,
       transcribe: (pcm, modelId) => transcribeMeet(voice, voiceServer, pcm, modelId),
+      hasSpeech: (pcm) => voice.hasSpeech(pcm),
     },
     store,
     mailbox,
