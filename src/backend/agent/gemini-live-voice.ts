@@ -99,6 +99,7 @@ interface PendingAsk {
   readonly session: GeminiSession;
   readonly callIds: string[];
   deliveryId: string | null;
+  transcriptHeard: boolean;
   readonly words: string;
 }
 
@@ -209,6 +210,11 @@ export class GeminiLiveVoice {
     const same = [...this.#asks].find((ask) => ask.session === session && ask.words === words);
     if (same) {
       same.callIds.push(input.callId);
+      if (input.heard.some((line) => line.role === "user" && line.text.trim())) {
+        same.transcriptHeard = true;
+        const last = session.lastAsk;
+        if (last && last.deliveryId === same.deliveryId) session.lastAsk = { ...last, awaitingTranscript: false };
+      }
       return;
     }
     const newHeard = heardLines(input.heard);
@@ -230,7 +236,13 @@ export class GeminiLiveVoice {
     }
     const skipped = session.skippedHeard.splice(0);
     const heard = [...skipped, ...newHeard].slice(-HEARD_LINE_LIMIT);
-    const pending: PendingAsk = { session, callIds: [input.callId], deliveryId: null, words };
+    const pending: PendingAsk = {
+      session,
+      callIds: [input.callId],
+      deliveryId: null,
+      words,
+      transcriptHeard: false,
+    };
     this.#asks.add(pending);
     const said = heard.flatMap((line) => (line.role === "user" ? [line.text] : [])).join("\n");
     const sent = yield* this.#hooks
@@ -244,6 +256,7 @@ export class GeminiLiveVoice {
     if (!this.#asks.has(pending)) return;
     if (Result.isFailure(sent)) {
       this.#asks.delete(pending);
+      session.lastAsk = null;
       session.skippedHeard.unshift(...skipped);
       session.skippedHeard.splice(0, session.skippedHeard.length - HEARD_LINE_LIMIT);
       const cause = sent.failure.cause;
@@ -254,7 +267,7 @@ export class GeminiLiveVoice {
       return;
     }
     pending.deliveryId = sent.success;
-    session.lastAsk = { words, deliveryId: sent.success, awaitingTranscript: !said };
+    session.lastAsk = { words, deliveryId: sent.success, awaitingTranscript: !said && !pending.transcriptHeard };
     this.#settle();
   });
 

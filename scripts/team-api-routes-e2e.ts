@@ -22925,6 +22925,66 @@ try {
         ]),
       [summary(failedSend), summary(afterFailedSend), geminiSends.length, answersOf("call-1g")],
     );
+    geminiReplies.set("gemini-delivery-4", { success: true, text: "Milk." });
+    geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
+    const answeredAgain = await bobSocket.until(() => answersOf("call-1h").length === 1);
+    geminiSendFailure = new Error("The agent could not take the request.");
+    await call("POST", route.ask, {
+      token: bobToken,
+      ...v10,
+      json: {
+        sessionId,
+        callId: "call-1i",
+        request: "What is on my list?",
+        heard: [{ role: "user", text: "What is on my list?" }],
+      },
+    });
+    const failedAgain = await bobSocket.until(() => answersOf("call-1i").length === 1);
+    geminiSendFailure = null;
+    const retryAfterFailedSend = await call("POST", route.ask, {
+      token: bobToken,
+      ...v10,
+      json: { sessionId, callId: "call-1j", request: "What is on my list?", heard: [] },
+    });
+    check(
+      "after a failed send of a request that the user said again, the retry with no user line is sent",
+      answeredAgain &&
+        failedAgain &&
+        retryAfterFailedSend.status === 200 &&
+        geminiSends.length === 5 &&
+        answersOf("call-1j").length === 0,
+      [summary(retryAfterFailedSend), geminiSends.length, answersOf("call-1j")],
+    );
+    geminiReplies.set(`gemini-delivery-${geminiSends.length}`, { success: true, text: "Milk." });
+    geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
+    const retryAnswered = await bobSocket.until(() => answersOf("call-1j").length === 1);
+    const calendar = (callId: string, heard: { role: "user"; text: string }[]) =>
+      call("POST", route.ask, {
+        token: bobToken,
+        ...v10,
+        json: { sessionId, callId, request: "Read my calendar", heard },
+      });
+    const calendarSaid = [{ role: "user" as const, text: "Read my calendar" }];
+    const sendsBeforeCalendar = geminiSends.length;
+    const calendarAsked = await calendar("call-2a", []);
+    const joinedLate = await calendar("call-2b", calendarSaid);
+    geminiReplies.set(`gemini-delivery-${sendsBeforeCalendar + 1}`, { success: true, text: "A dentist at nine." });
+    geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
+    const joinedAnswered = await bobSocket.until(
+      () => answersOf("call-2a").length === 1 && answersOf("call-2b").length === 1,
+    );
+    const saidAfterJoined = await calendar("call-2c", calendarSaid);
+    check(
+      "a late transcript that comes with a waiting repeat counts, so the user's next real repeat is sent",
+      retryAnswered &&
+        calendarAsked.status === 200 &&
+        joinedLate.status === 200 &&
+        joinedAnswered &&
+        saidAfterJoined.status === 200 &&
+        geminiSends.length === sendsBeforeCalendar + 2 &&
+        answersOf("call-2c").length === 0,
+      [summary(joinedLate), summary(saidAfterJoined), geminiSends.length - sendsBeforeCalendar, answersOf("call-2c")],
+    );
     const stopped = await call("POST", route.stop, { token: bobToken, ...v10, json: { sessionId } });
     const afterStop = await call("POST", route.ask, {
       token: bobToken,
@@ -22938,7 +22998,7 @@ try {
         isDeepStrictEqual(callsOf("stopGeminiLive").at(-1), [sessionId, bobId]) &&
         ended &&
         errorIs(afterStop, 409, disconnected) &&
-        geminiSends.length === 4,
+        geminiSends.length === 7,
       [summary(stopped), summary(afterStop), bobSocket.events],
     );
     {
