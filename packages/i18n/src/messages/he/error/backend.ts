@@ -263,6 +263,8 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "לסוכן הזה כבר יש {count} המתנות פתוחות. יש לסגור המתנה עם openbot.close_wait לפני שפותחים אחרת.",
   "error.backend.agentWaitGone": "ההמתנה הזו אינה פתוחה. הסוכן סגר אותה, או שמישהו ביטל אותה.",
+  "error.backend.agentWaitOtherOwner":
+    "ההמתנה הזו שייכת לסוכן {agent}. העבירו את ה-agentId הזה מ-list_agents, או סגרו את ההמתנה בצ'אט של אותו סוכן.",
   "error.backend.agentWaitNoRequest": "המתנה צריכה הודעה כדי להמשיך. לתור הזה אין הודעה.",
   "error.backend.agentWaitOwnChatOnly":
     "יש לפתוח המתנה בצ'אט שלך או בשרשור צדדי. שיחת ערוץ או הודעות אינה יכולה להמתין.",

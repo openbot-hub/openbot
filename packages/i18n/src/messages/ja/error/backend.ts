@@ -301,6 +301,8 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "このエージェントにはすでに開いている待機が {count} 件あります。別の待機を開く前に、openbot.close_wait で待機を閉じてください。",
   "error.backend.agentWaitGone": "この待機は開いていません。エージェントが閉じたか、誰かがキャンセルしました。",
+  "error.backend.agentWaitOtherOwner":
+    "その待機はエージェント {agent} のものです。list_agents で表示されるその agentId を指定するか、そのエージェントのチャットで待機を閉じてください。",
   "error.backend.agentWaitNoRequest": "待機を続行するにはメッセージが必要です。このターンにはメッセージがありません。",
   "error.backend.agentWaitOwnChatOnly":
     "待機は自分のチャットかサイドスレッドで開いてください。チャンネルやメッセージングの会話は待機できません。",

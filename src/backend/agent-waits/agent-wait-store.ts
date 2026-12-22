@@ -57,6 +57,13 @@ export class AgentWaitStore {
     return row ? toWait(row) : null;
   }
 
+  ownerOf(waitId: string): string | null {
+    const row = databaseRow(
+      this.#database.connection.prepare("SELECT agent_id FROM agent_waits WHERE wait_id = ?").get(waitId),
+    );
+    return row ? requiredStringColumn(row, "agent_id") : null;
+  }
+
   open(input: OpenAgentWaitInput): AgentWait {
     const waitId = this.#createId();
     const inserted = this.#database.connection

@@ -190,10 +190,29 @@ export class AgentWaits {
     const parsed = closeWaitToolSchema.safeParse(params.arguments);
     if (!parsed.success) return openBotToolFailure(z.prettifyError(parsed.error));
     const agentId = this.#waitOwner(parsed.data.agentId, caller);
-    if (!this.#store.delete(agentId, parsed.data.waitId))
-      return openBotToolFailure(sourceText("error.backend.agentWaitGone"));
+    if (!this.#store.delete(agentId, parsed.data.waitId)) return this.#waitGoneFailure(agentId, parsed.data.waitId);
     this.#changed(agentId);
     return openBotToolResult({ closed: parsed.data.waitId });
+  }
+
+  #waitGoneFailure(agentId: string, waitId: string): OpenBotToolResponse {
+    const owner = this.#store.ownerOf(waitId);
+    if (owner !== null && owner !== agentId)
+      return openBotToolFailure(sourceText("error.backend.agentWaitOtherOwner", { agent: owner }));
+    return {
+      success: false,
+      contentItems: [
+        {
+          type: "inputText",
+          text: JSON.stringify({
+            agentId,
+            limit: INPUT_LIMITS.agentWaits,
+            error: sourceText("error.backend.agentWaitGone"),
+            waits: this.#store.list(agentId).map(waitSummary),
+          }),
+        },
+      ],
+    };
   }
 
   #listWaits(params: DynamicToolCallParams, caller: AgentWaitCaller): OpenBotToolResponse {

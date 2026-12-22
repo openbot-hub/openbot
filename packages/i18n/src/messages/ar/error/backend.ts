@@ -267,6 +267,8 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "لدى هذا الوكيل بالفعل {count} انتظارات مفتوحة. أغلق انتظارًا باستخدام openbot.close_wait قبل فتح انتظار آخر.",
   "error.backend.agentWaitGone": "هذا الانتظار غير مفتوح. أغلقه الوكيل، أو ألغاه شخص ما.",
+  "error.backend.agentWaitOtherOwner":
+    "هذا الانتظار يخص الوكيل {agent}. مرِّر معرّف الوكيل هذا من list_agents، أو أغلق الانتظار في محادثة ذلك الوكيل.",
   "error.backend.agentWaitNoRequest": "يحتاج الانتظار إلى رسالة للمتابعة. لا توجد رسالة في هذا الدور.",
   "error.backend.agentWaitOwnChatOnly":
     "افتح انتظارًا في دردشتك أو في سلسلة جانبية. لا يمكن لمحادثة قناة أو مراسلة أن تنتظر.",

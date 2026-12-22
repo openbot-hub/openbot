@@ -245,6 +245,8 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "此智能体已有 {count} 个未结束的等待。请先用 openbot.close_wait 关闭一个等待，再开启新的。",
   "error.backend.agentWaitGone": "该等待未开启。助手已将其关闭，或有人取消了它。",
+  "error.backend.agentWaitOtherOwner":
+    "该等待属于智能体 {agent}。请传入 list_agents 中的该 agentId，或在该智能体的聊天中关闭该等待。",
   "error.backend.agentWaitNoRequest": "等待需要一条消息才能继续。这一轮没有消息。",
   "error.backend.agentWaitOwnChatOnly": "请在自己的对话或侧边线程中开启等待。频道或消息对话无法等待。",
   "error.backend.agentWaitNoteRequired": "请写一条简短的备注，说明该等待的用途。",

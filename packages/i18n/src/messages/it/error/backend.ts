@@ -298,6 +298,8 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "Questo agente ha già {count} attese aperte. Chiudi un’attesa con openbot.close_wait prima di aprirne un’altra.",
   "error.backend.agentWaitGone": "Questa attesa non è aperta. L’agente l’ha chiusa, oppure qualcuno l’ha annullata.",
+  "error.backend.agentWaitOtherOwner":
+    "Quell’attesa appartiene all’agente {agent}. Passa quell’agentId da list_agents, oppure chiudi l’attesa nella chat di quell’agente.",
   "error.backend.agentWaitNoRequest":
     "Un’attesa ha bisogno di un messaggio per continuare. Questo turno non ha nessun messaggio.",
   "error.backend.agentWaitOwnChatOnly":
