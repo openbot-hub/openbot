@@ -7,6 +7,7 @@ import {
   type AgentStepActivity,
   type AgentSummary,
   agentProviderDescriptor,
+  agentStepActivity,
   type BrowserControlState,
   type BrowserTab,
   CONVERSATION_PLAN_ITEM_TYPE,
@@ -1672,7 +1673,7 @@ export class TurnLifecycle {
       return false;
     }
     if (this.#noUpdateTurns.has(turnId) && this.#quietResultTurn(snapshot, turnId, deliveries)) {
-      logger.info("A turn for a teammate result ended quietly after the agent asked for no update.", {
+      logger.info("A turn for a result ended quietly after the agent asked for no update.", {
         agentId,
         turnId,
         provider: source.provider,
@@ -1796,6 +1797,12 @@ export class TurnLifecycle {
           this.#mailbox.heldRequestIdsOf(delivery.messageId).length === 0 &&
           this.#mailbox.requesterIds(delivery.messageId).length === 0,
       )
+    );
+  }
+
+  #skippableTaskReports(deliveries: readonly DeliveryContext[]): boolean {
+    return (
+      deliveries.length > 0 && deliveries.every(({ delivery }) => this.#mailbox.isSkippableTaskReport(delivery.id))
     );
   }
 
@@ -2725,9 +2732,10 @@ export class TurnLifecycle {
           this.#conversation.publicThreadId(agentId, threadId),
           turnId,
           detail,
-          null,
+          agentStepActivity(getString(params, "activity") ?? undefined),
           null,
           retry,
+          isRecord(params) && params.running === true,
         );
         return;
       }
@@ -3260,6 +3268,7 @@ export class TurnLifecycle {
       this.#armQuietEnd(agentId, turnId);
       return "quiet";
     }
+    if (this.#ownTaskReports(deliveries)) return "shown";
     if (deliveries.length === 0 && running?.unprompted && running.continues.length > 0) return "shown";
     if (
       !deliveries.some(
@@ -3468,7 +3477,11 @@ export class TurnLifecycle {
   }
 
   #quietResultTurn(snapshot: ConversationSnapshot, turnId: string, deliveries: readonly DeliveryContext[]): boolean {
-    return this.#resultsAfterAnswer(snapshot, turnId, deliveries) || this.#channelReturnTurn(snapshot, deliveries);
+    return (
+      this.#resultsAfterAnswer(snapshot, turnId, deliveries) ||
+      this.#channelReturnTurn(snapshot, deliveries) ||
+      this.#skippableTaskReports(deliveries)
+    );
   }
 
   #channelReturnTurn(snapshot: ConversationSnapshot, deliveries: readonly DeliveryContext[]): boolean {
@@ -5524,8 +5537,9 @@ export class TurnLifecycle {
     activity: AgentStepActivity | null = null,
     error: string | null = null,
     retry: TurnRetryWait | null = null,
+    writesCall = false,
   ): void {
-    const running = (this.#runningTurns.get(turnId)?.openTools.size ?? 0) > 0;
+    const running = writesCall || (this.#runningTurns.get(turnId)?.openTools.size ?? 0) > 0;
     this.#hooks.emit({
       type: "turn-progress",
       agentId,

@@ -160,6 +160,7 @@ export interface DeliveryPromptSources {
   meetingContext?: string | undefined;
   taskReport?: TaskReportState | null;
   taskReportWaiting?: readonly string[];
+  skippableTaskReport?: boolean;
   openThreads?: readonly OpenThreadNote[];
   shownReports?: readonly ShownReport[];
   pastedTexts?: PastedTexts;
@@ -306,6 +307,7 @@ function taggedReference(
 const TEAMMATE_HEADER = "Message from OpenBot teammate";
 const NO_ANSWER_LINE = "The sender does not want an answer. This message passes information to you.";
 const CHANNEL_RETURN_QUIET_LINE = `When the user already has this channel result and nothing in it is new for them or needs their action, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`;
+const TASK_REPORT_QUIET_LINE = `When the reports of this turn have nothing new for the user, such as a task that only still waits, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer. A finished part, a problem, or a result that you did not give the user yet is new: tell the user.`;
 const COLLABORATOR_SEPARATOR = "--- collaborator message ---";
 const ROUTINE_TASK_START = "--- routine task ---";
 const ROUTINE_TASK_END = "--- end of routine task ---";
@@ -568,7 +570,12 @@ function routineEndTimeLines(routineId: string, endsAt: string, timeZone: string
   ];
 }
 
-function taskReportFraming(taskId: string, report: TaskReportState | null, waiting: readonly string[]): string[] {
+function taskReportFraming(
+  taskId: string,
+  report: TaskReportState | null,
+  waiting: readonly string[],
+  skippable: boolean,
+): string[] {
   const name = report ? `"${report.title}" (taskId ${taskId})` : `taskId ${taskId}`;
   const status =
     report?.outcome === "failed"
@@ -597,6 +604,7 @@ function taskReportFraming(taskId: string, report: TaskReportState | null, waiti
     ...running,
     ...queued,
     "While other tasks still run or wait, tell the user in one line what is done, and give all results together after the last report. To continue a task, call openbot.message_task with {taskId, text}. To stop one, call openbot.close_task with {taskId}.",
+    ...(skippable ? [TASK_REPORT_QUIET_LINE] : []),
     ...(waiting.length === 0
       ? []
       : [
@@ -662,6 +670,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
         context.senderTaskId,
         sources.taskReport ?? null,
         (sources.taskReportWaiting ?? []).map((agentId) => agentNames.get(agentId) ?? agentId),
+        sources.skippableTaskReport === true,
       ),
       COLLABORATOR_SEPARATOR,
       displayText,
