@@ -2271,6 +2271,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           () => threadRef?.activeTurn?.id ?? null,
           (call, signal, detachAfterMs, subagent) => this.#callDynamicTool(call, signal, detachAfterMs, subagent),
           this.#flavor.mcpServersPerDirectory ? cwd : undefined,
+          !this.#flavor.ignoresMcpProgress,
         )
         .pipe(toProviderClientOperationError),
       (mcp) =>

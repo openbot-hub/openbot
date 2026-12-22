@@ -216,6 +216,7 @@ export interface AcpFlavor {
   enableMcpServers?(cwd: string, names: readonly string[]): void;
   trustFolder?(cwd: string): void;
   mcpToolCallLimitMs?: number;
+  ignoresMcpProgress?: true;
   mcpToolsFixedAtStart?: true;
   catalogAsMcpTools?: true;
   toolCallRunsHiddenMcpTools?: true;
