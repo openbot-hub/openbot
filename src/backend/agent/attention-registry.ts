@@ -1112,6 +1112,7 @@ export class AttentionRegistry {
           requestId: this.#localHandle(pending),
           questions: structuredClone(pending.questions),
           requiresOpenBot: pending.questions.some(localQuestionNeedsOpenBot),
+          ...(pending.detached ? { detached: true as const } : {}),
         })),
       approvals: [...this.#approvals.values()]
         .filter((pending) => pending.approval.agentId === agentId)
@@ -3246,6 +3247,10 @@ export class AttentionRegistry {
 
   closeDetachedForUserMessage(agentId: string, publicThreadId: string, privileged = true, spoken = false): void {
     this.closeDetachedPrompts(agentId, publicThreadId, privileged, spoken);
+    this.cancelReleasedTakeovers(agentId, publicThreadId);
+  }
+
+  cancelReleasedTakeovers(agentId: string, publicThreadId: string): void {
     for (const [requestId, pending] of this.#takeovers) {
       if (!pending.released || pending.submitting) continue;
       if (pending.request.agentId !== agentId || pending.request.threadId !== publicThreadId) continue;

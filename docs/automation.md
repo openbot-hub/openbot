@@ -74,7 +74,7 @@ own sign-in.
 | 0 | The command succeeded. With `run --wait`, the agent finished the turn. |
 | 1 | The turn failed, was stopped or was cancelled, OpenBot refused the request, or the delivery is unknown. |
 | 2 | Check the arguments. If more than one agent has this name, use the ID. |
-| 3 | The agent waits for a person: a question, an approval or a browser takeover, also of an earlier turn that this task waits behind. Answer it in OpenBot or through the routes below, then use `status`. |
+| 3 | The agent waits for a person: a question, an approval or a browser takeover, also of an earlier turn that this task waits behind. Answer it in OpenBot or through the routes below, then use `status`. A question with `detached: true` does not cause this code. |
 | 4 | The wait expired. The task is still active. |
 | 5 | The command cannot reach OpenBot or find the agent. Check that OpenBot is running and that the agent allows local scripts. |
 
@@ -190,7 +190,13 @@ Send `{ "text": "Ask me which build to run", "clientMessageId": "bridge-message-
 `Content-Type: application/json`. The message uses the normal conversation queue. When the agent
 works, the message waits for the current turn to end and starts a turn of its own. It does not join
 the running turn, also when the agent adds chat messages to a running turn. Messages that wait together
-can start one turn, and then each of their deliveries gives the answer of that turn. The response is
+can start one turn, and then each of their deliveries gives the answer of that turn.
+
+The message does not close a question that waits for the person. While the question holds the turn,
+the message waits for the answer. After about 10 minutes the agent goes on without the answer: the
+question stays open, and the message can start its turn. To send the person's own answer from a
+bridge, read the question with [`pending`](#get-v1agentsagentidpending) and use
+[`prompts/:requestId/answer`](#post-v1agentsagentidpromptsrequestidanswer). The response is
 `202 { "messageId": string, "deliveries": [{ "id": string, "recipientAgentId": string,
 "status": string, "position": number | null }] }`.
 
@@ -352,6 +358,8 @@ folder that holds all changed files. It is `null` when OpenBot does not know the
 description: accepting the approval allows the same change with or without it. A browser takeover has only `requestId` and `requiresOpenBot: true`.
 A question can also have `detail`, more text to show under the question, and `multiSelect: true`
 when the person can pick more than one option. Without `multiSelect`, the person picks one option.
+A question has `detached: true` when it no longer holds the agent's turn. It stays open, and a late
+answer reaches the agent as a new message. Without `detached`, the turn waits for the answer.
 A secret question, or a question whose IDs or choice labels need redaction, has
 `requiresOpenBot: true` and an empty `questions` array.
 Direct the person to the agent in OpenBot for these requests.
