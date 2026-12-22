@@ -3,6 +3,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Fiber, Option, Schema } from "effect";
 import { type BrowserOperationError, browserFailure, browserSync } from "../browser-effects";
 import { cancelMeetRequest, changeMeetRequest, reviseInOneBreath } from "./meet-correction";
+import { afterSpokenName } from "./meet-name";
 
 export interface MeetRequest {
   question: MeetEntry;
@@ -38,18 +39,19 @@ export interface MeetEntry {
   text: string;
 }
 
-function addressedTo(text: string, name: string) {
+function addressedTo(text: string, name: string, participants: Iterable<string>) {
   const spoken = text.replace(/^[\s"'“”]+/u, "");
   const greeting = /^(?:hey|hi|hello|okay|ok)[\s,!.]+/iu;
   const request = spoken.replace(greeting, "");
   const names = ["openbot", "open bot", name.trim()];
-  if (greeting.test(spoken)) names.push("openpot", "open pot");
+  const greeted = greeting.test(spoken);
+  if (greeted) names.push("openpot", "open pot");
   for (const candidate of names) {
     if (!candidate || request.slice(0, candidate.length).toLowerCase() !== candidate.toLowerCase()) continue;
     const tail = request.slice(candidate.length);
     if (!tail || /^[\s,.:;!?—-]/u.test(tail)) return tail.replace(/^[\s,.:;!?—-]+/u, "");
   }
-  return undefined;
+  return afterSpokenName(request, name, greeted, participants);
 }
 
 export function meetingContext(history: MeetEntry[], question: MeetEntry) {
@@ -114,6 +116,7 @@ export class MeetDiscussion {
   readonly messages = new Set<string>();
   readonly sent = new Set<string>();
   readonly ambiguousNames = new Set<string>();
+  readonly participants = new Set<string>();
 }
 
 function mentioned(text: string, name: string) {
@@ -140,6 +143,10 @@ export class MeetChatReplies {
 
   observeNames(names: readonly string[]) {
     for (const name of names) this.#discussion.ambiguousNames.add(this.#port.clean(name).trim().toLowerCase());
+  }
+
+  observeParticipants(names: readonly string[]) {
+    for (const name of names) this.#discussion.participants.add(name);
   }
 
   readonly chat = Effect.fn("MeetChatReplies.chat")(function* (
@@ -214,7 +221,7 @@ export class MeetChatReplies {
   queueSpeech(segment: string, speaker: string) {
     const line = this.recordSpeech(segment, speaker);
     if (!line) return;
-    const request = addressedTo(line.text, this.#port.name);
+    const request = addressedTo(line.text, this.#port.name, this.#discussion.participants);
     const followUp =
       this.#caller &&
       this.#caller.until > Date.now() &&
