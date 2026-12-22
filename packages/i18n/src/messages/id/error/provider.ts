@@ -550,6 +550,8 @@ export const messages = {
     "Model kembali menolak obrolan ini karena terlalu banyak gambar. Satu tugas membuka lebih banyak gambar daripada yang diterima model ini sehingga sesi baru tidak akan membantu. Pilih Obrolan baru dan minta agen membuka lebih sedikit gambar di setiap langkah, atau pilih model yang menerima lebih banyak gambar.",
   "error.provider.imageUnreadable":
     "Model gagal membaca gambar di obrolan ini. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi. Jika Anda mengirim gambar, kirim gambar lain.",
+  "error.provider.mediaUnreadable":
+    "Model gagal membaca file di obrolan ini. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi. Jika Anda mengirim gambar atau file, kirim file lain. Jika kesalahan berlanjut, pilih model lain.",
   "error.provider.requestTooLarge":
     "Ukuran obrolan ini terlalu besar untuk dikirim ke model. Penyebabnya sering kali gambar di obrolan. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.opencodeSessionRejected":
