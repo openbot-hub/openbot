@@ -76,6 +76,7 @@ export interface TasksVoiceControls {
   setDraft: (text: string) => void;
   start: (text: string) => boolean;
   showError: (message: string) => void;
+  clearError: (message: string) => void;
   focus: () => void;
   openTaskId: () => string | null;
   appendTaskTranscript: (taskId: string, text: string) => void;
@@ -567,6 +568,10 @@ export function TasksView(props: TasksViewProps) {
     showError: (message) =>
       setState((draft) => {
         draft.startError = message;
+      }),
+    clearError: (message) =>
+      setState((draft) => {
+        if (draft.startError === message) draft.startError = null;
       }),
     focus: () =>
       setState((draft) => {

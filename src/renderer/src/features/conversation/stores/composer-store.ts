@@ -82,10 +82,10 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     return true;
   };
 
-  function clearConversationError(target: ConversationTarget): void {
+  function clearConversationError(target: ConversationTarget, shown?: string): void {
     const key = composerDraftKey(target);
     deps.setConversationErrors((current) => {
-      if (!(key in current)) return current;
+      if (!(key in current) || (shown !== undefined && current[key] !== shown)) return current;
       const { [key]: _removed, ...next } = current;
       return next;
     });

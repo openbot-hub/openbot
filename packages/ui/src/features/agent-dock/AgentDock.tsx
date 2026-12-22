@@ -169,6 +169,7 @@ export interface AgentDockVoiceTarget {
   setDraft: (text: string) => void;
   send: (text: string) => void;
   showError: (message: string) => void;
+  clearError: (message: string) => void;
   focus: () => void;
 }
 
@@ -819,6 +820,10 @@ export function AgentDock(props: AgentDockProps) {
           showError: (message) =>
             setState((draft) => {
               draft.errors[id] = message;
+            }),
+          clearError: (message) =>
+            setState((draft) => {
+              if (draft.errors[id] === message) draft.errors[id] = null;
             }),
           focus: () => {
             if (state.open === id)
