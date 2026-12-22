@@ -1818,18 +1818,19 @@ export class ProviderRuntime implements ProviderPort {
     const driver = requireProviderDriver("pi");
     const read = (client: AgentClient) =>
       this.#modelCatalog.read(client, driver.catalog, this.#requestTimeoutMs, { localPiModels: true });
-    const discovery = live
-      ? read(live)
-      : Effect.acquireUseRelease(
-          providerStep(() =>
-            this.#clientFactory
-              ? this.#clientFactory("pi", cli)
-              : driver.createClient(cli, this.#requestTimeoutMs, this.#credentials),
-          ),
-          (client) => providerStep(() => client.start()).pipe(Effect.andThen(read(client))),
-          (client) => client.stop().pipe(Effect.ignore),
-        );
-    const result = yield* Effect.result(discovery);
+    const discovery = () =>
+      live
+        ? read(live)
+        : Effect.acquireUseRelease(
+            providerStep(() =>
+              this.#clientFactory
+                ? this.#clientFactory("pi", cli)
+                : driver.createClient(cli, this.#requestTimeoutMs, this.#credentials),
+            ),
+            (client) => providerStep(() => client.start()).pipe(Effect.andThen(read(client))),
+            (client) => client.stop().pipe(Effect.ignore),
+          );
+    let result = yield* Effect.result(discovery());
     if (
       (yield* readFilesVersion([file.path])) !== version ||
       this.#piModelsFile !== file ||
@@ -1841,8 +1842,23 @@ export class ProviderRuntime implements ProviderPort {
       this.#providerInUse("pi")
     )
       return;
-    file.seen = version;
+    for (const delayMs of FAILED_MODEL_LIST_RETRY_DELAYS_MS) {
+      if (Result.isSuccess(result) && result.success.listed) break;
+      logger.warn("Pi did not list models after a local change.");
+      yield* Effect.sleep(delayMs);
+      if (
+        (yield* readFilesVersion([file.path])) !== version ||
+        this.#piModelsFile !== file ||
+        this.#clients.get("pi") !== live ||
+        this.#cli.get("pi") !== cli ||
+        !this.#canReadPiModels() ||
+        this.#providerInUse("pi")
+      )
+        return;
+      result = yield* Effect.result(discovery());
+    }
     if (Result.isFailure(result) || !result.success.listed) return;
+    file.seen = version;
     const previous = this.#modelCatalog.list().filter((model) => model.provider === "pi");
     if (isDeepStrictEqual(previous, result.success.models)) return;
     this.#modelCatalog.replaceProviderModels("pi", result.success.models);
