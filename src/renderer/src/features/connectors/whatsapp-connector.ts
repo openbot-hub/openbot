@@ -11,7 +11,7 @@ import { toast } from "@openbot/ui";
 import type { WhatsAppAgentSetupProps } from "@openbot/ui/features/settings/WhatsAppAgentPanel";
 import { WHATSAPP_LINK_IDLE, whatsAppRequestName } from "@openbot/ui/features/settings/WhatsAppIntegrationPanel";
 import { currentText } from "@openbot/ui/text";
-import { createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import {
   type ConnectorAnalyticsAction,
   type ConnectorController,
@@ -236,6 +236,14 @@ export function createWhatsAppConnector(
   };
 
   const connections = () => overview()?.connections ?? [];
+  const opening = createMemo(() =>
+    connections().some((connection) => connection.state === "connecting" || connection.state === "reconnecting"),
+  );
+  createEffect(opening, (active) => {
+    if (!active) return;
+    const timer = setInterval(reload, POLL_MS);
+    return () => clearInterval(timer);
+  });
   const withAgentPort = (call: (agents: WhatsAppAgentPort) => Promise<unknown>) => () => {
     const agents = untrack(agentPort);
     return agents ? call(agents) : Promise.reject(new Error(sourceText("error.team.connectorsUnsupported")));
