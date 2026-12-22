@@ -46,6 +46,8 @@ const MAX_ELEMENT_SNAPSHOTS = 64;
 
 const ELEMENT_READ_SESSION_ID = "openbot-agent-cursor";
 
+const RECORDING_STOP_SESSION_ID = "openbot-recording-stop";
+
 const defaultLogger = createOpenBotLogger("cua-driver-tap");
 
 export interface ObservedAction {
@@ -652,6 +654,7 @@ export class CuaDriverActionTap {
   readonly #typingWaiters: TypingWaiter[] = [];
   readonly #snapshots = new Map<string, ElementSnapshot>();
   readonly #elementReads = new CuaDriverDaemonClient(() => this.#upstream, ELEMENT_READ_SESSION_ID);
+  readonly #recordingStops = new CuaDriverDaemonClient(() => this.#upstream, RECORDING_STOP_SESSION_ID);
   #elementWanted: { agent: AgentTap | null; element: ElementTarget; snapshot: ElementSnapshot } | null = null;
   #elementReading = false;
 
@@ -748,7 +751,7 @@ export class CuaDriverActionTap {
           error: toLogValue(error),
         }),
       );
-    return this.#elementReads.call("stop_recording", {}, RECORDING_STOP_TIMEOUT_MS).pipe(
+    return this.#recordingStops.call(STOP_RECORDING_TOOL, {}, RECORDING_STOP_TIMEOUT_MS).pipe(
       Effect.flatMap((answer) => {
         if (!answer.ok) return notStopped(answer.error);
         const failed = isDynamicRecord(answer.result) && answer.result.isError === true;
@@ -848,6 +851,7 @@ export class CuaDriverActionTap {
     const server = this.#server;
     const agentServers = [...this.#agents.values()].map((agent) => agent.server);
     yield* this.#elementReads.close().pipe(Effect.catch(() => Effect.void));
+    yield* this.#recordingStops.close().pipe(Effect.catch(() => Effect.void));
     this.#snapshots.clear();
     this.#elementWanted = null;
     this.#server = null;
