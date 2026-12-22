@@ -348,6 +348,8 @@ start old provider processes to get work steps. Existing stored conversations an
 Two deferred tools recover omitted text without model calls for search or summarization:
 
 - `history_search` searches the calling conversation, with five results by default and ten maximum.
+  A query can also match the redacted name and MIME type of a file attached to the message, together
+  with its text. Each result lists the attached files, as `history_read` does.
   A query can also match a saved tool name, its status and its redacted error in the same step.
   `matchedTools` gives up to three matching steps, completed steps first. Message offsets still
   refer to the chat text. Search reads the trace on the message and does not open provider files.

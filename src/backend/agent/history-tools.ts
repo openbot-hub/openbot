@@ -113,7 +113,8 @@ function matchingTools(
   return [...completed, ...other].slice(0, 3);
 }
 
-const NO_MATCH_HINT = "No message or saved tool step matched all the words. Search again with fewer or shorter words.";
+const NO_MATCH_HINT =
+  "No message, attached file or saved tool step matched all the words. Search again with fewer or shorter words.";
 const taskId = id.optional();
 const searchShape = {
   taskId,
@@ -589,16 +590,23 @@ export class HistoryTools {
       const visual = chatVisualReply(message);
       const pageText = visual && read?.messageId ? yield* this.#options.pageText(visual.attachment.id) : null;
       const text = redact(pageText ? `${message.text}\n\n${pageText}` : message.text);
-      const match = searchMatch(text, terms);
+      const attachments = (message.attachments ?? []).map((file) => ({
+        id: file.id,
+        name: redact(file.name),
+        mimeType: redact(file.mimeType),
+        size: file.size,
+      }));
+      const searchable = [text, ...attachments.map((file) => `${file.name} ${file.mimeType}`)].join("\n");
+      const match = searchMatch(searchable, terms);
       const matchedTools =
-        search && terms.length && message.trace ? matchingTools(message.trace, text, terms, redact) : [];
+        search && terms.length && message.trace ? matchingTools(message.trace, searchable, terms, redact) : [];
       if (match < 0 && !matchedTools.length) {
         result.nextCursor = nextCursor(message.id);
         continue;
       }
       let offset = read?.offset ?? 0;
       if (offset > text.length) throw new Error(sourceText("error.agent.historyUnavailable"));
-      if (search) offset = Math.max(0, match - 100);
+      if (search) offset = match < text.length ? Math.max(0, match - 100) : 0;
       const excerpt = text.slice(offset, offset + (search ? 400 : 12000));
       const sentTo = message.exchange?.direction === "outgoing" ? message.exchange.recipientAgentIds : null;
       const answeredBy = message.uiBlock?.state.respondedBy;
@@ -618,14 +626,7 @@ export class HistoryTools {
         offset,
         nextOffset: offset + excerpt.length < text.length ? offset + excerpt.length : null,
         totalCharacters: text.length,
-        attachments: search
-          ? []
-          : (message.attachments ?? []).map((file) => ({
-              id: file.id,
-              name: redact(file.name),
-              mimeType: redact(file.mimeType),
-              size: file.size,
-            })),
+        attachments,
         ...(visual && !read?.messageId
           ? {
               page: "history_read with this messageId, and the taskId of this entry if it has one, gives the page text.",
