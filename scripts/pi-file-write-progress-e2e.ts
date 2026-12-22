@@ -16,7 +16,7 @@ import {
   type ResponseDecoder,
 } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
-import { installFakeAgent } from "./provider-fakes/host";
+import { installFakeAgent, waitForProvider, writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-file-write-progress-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-pi-file-write-progress-"));
@@ -126,16 +126,6 @@ const browser: AgentBrowserHost = {
   agentTab: () => null,
 };
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 type Progress = Extract<AgentEvent, { type: "turn-progress" }>;
 
 const report: {
@@ -188,7 +178,7 @@ try {
       model: MODEL,
     }),
   );
-  await waitFor("the first turn to end", () => settled(agent.id, "First message."));
+  await waitForProvider("the first turn to end", () => settled(agent.id, "First message."));
   const writing = sourceText("status.agent.changesMaking");
   const send = async (text: string) => {
     const before = progress.length;
@@ -196,7 +186,7 @@ try {
     return () => progress.slice(before);
   };
   const shownWrite = (events: () => Progress[]) =>
-    waitFor("the file write to show", () => events().find((event) => event.detail === writing), 5_000).catch(
+    waitForProvider("the file write to show", () => events().find((event) => event.detail === writing), 5_000).catch(
       () => null,
     );
 
@@ -205,7 +195,7 @@ try {
   if (startedSteps.includes("call_long"))
     report.failures.push("The step started before the agent finished writing it.");
   writeFileSync(releasePath, "");
-  report.statuses.push((await waitFor("the write to settle", () => settled(agent.id, "LONG-WRITE"))).status);
+  report.statuses.push((await waitForProvider("the write to settle", () => settled(agent.id, "LONG-WRITE"))).status);
   const started = written().findLast((event) => event.detail === writing);
   if (!report.whileWriting) report.failures.push("The file write is not shown while the agent writes it.");
   if (report.whileWriting?.running !== true) report.failures.push("The shown file write does not count as running.");
@@ -218,13 +208,15 @@ try {
   const dropped = await send("DROPPED-WRITE");
   if (!(await shownWrite(dropped))) report.failures.push("The write that fails is not shown.");
   writeFileSync(`${releasePath}-drop`, "");
-  report.afterDrop = await waitFor(
+  report.afterDrop = await waitForProvider(
     "the dropped write to go away",
     () => dropped().find((event) => event.detail !== writing),
     5_000,
   ).catch(() => null);
   writeFileSync(`${releasePath}-dropped`, "");
-  report.statuses.push((await waitFor("the dropped write to settle", () => settled(agent.id, "DROPPED-WRITE"))).status);
+  report.statuses.push(
+    (await waitForProvider("the dropped write to settle", () => settled(agent.id, "DROPPED-WRITE"))).status,
+  );
   if (!report.afterDrop) report.failures.push("A dropped file write still shows.");
   if (report.afterDrop?.running === true) report.failures.push("A dropped file write still counts as running.");
   if (report.statuses.some((status) => status !== "completed"))
@@ -235,9 +227,7 @@ try {
 } finally {
   await runCauseEffect(agents.stop()).catch(() => {});
   database.close();
-  mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(await writeProviderReport(OUT, report));
   if (!report.passed) process.exitCode = 1;
 }
