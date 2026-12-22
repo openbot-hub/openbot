@@ -696,21 +696,19 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       const { phase, version } = this.#statuses[provider];
       const missing = phase === "not-downloaded";
       const fellBack = phase === "ready" && version !== null && olderVersion(version, rejected);
-      if (
-        !(missing || fellBack) ||
-        !this.#cliInUse(provider) ||
-        configuredCliPath(provider) ||
-        this.#declined.has(provider)
-      ) {
-        this.#rejected.delete(provider);
-        return;
-      }
-      const repair = this.#isBlocked(provider, rejected) ? null : this.#knownRepairSpec(provider, target, rejected);
+      const inUse = this.#cliInUse(provider);
+      if (fellBack && !inUse) return;
+      this.#rejected.delete(provider);
+      if (!(missing || fellBack) || !inUse || configuredCliPath(provider) || this.#declined.has(provider)) return;
+      if (fellBack && this.#installedCliReplaces(provider, rejected)) return;
+      const copy = installedSpec(runtimeSpec(provider, target, this.#lock), rejected, this.#lock);
+      const blocked = this.#isBlocked(provider, rejected);
+      const works = !blocked && (yield* this.#verifiesEffect(this.#installRoot(copy), copy));
+      const damaged = !blocked && !works && (yield* this.#copyIsDamagedEffect(provider, target, rejected));
+      const repair = works ? copy : damaged ? this.#knownRepairSpec(provider, target, rejected) : null;
+      if (damaged && !repair) this.#rejected.set(provider, rejected);
       const spec = repair ?? (missing ? this.#automaticTargetSpec(provider, target) : null);
-      if (!spec) return;
-      if (repair) this.#rejected.delete(provider);
-      if (fellBack && !(yield* this.#copyIsDamagedEffect(provider, target, rejected))) return;
-      yield* this.#startDownload(provider, target, false, spec);
+      if (spec) yield* this.#startDownload(provider, target, false, spec);
     });
   }
 
