@@ -6719,7 +6719,7 @@ const DAMAGED_SESSION_STORE =
 const UNREADABLE_SESSION_STORE = /^Invalid Unified session store:/u;
 
 const MODEL_RESTORE_REFUSAL =
-  /^(?:could not|couldn't|cannot|can't|unable to|failed to)\s+(?:restore|load|find|use)\s+(?:the\s+|saved\s+)?model\s+[^:;\n]+?\.?$/iu;
+  /^(?:could not|couldn't|cannot|can't|unable to|failed to)\s+(?:restore|load|find|use)\s+(?:the\s+|saved\s+)?model\s+\S+?\.?$/iu;
 
 function isUnloadableSession(error: unknown, method: "load" | "resume"): boolean {
   if (!(error instanceof RequestError)) return false;

@@ -56,7 +56,9 @@ const LOAD_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpErr
   "model-refused-disk-full": () => internalError("Could not restore model model-a: database or disk is full"),
   "model-refused-mcp-connect": () =>
     internalError("Could not restore model model-a: failed to connect to MCP server files"),
-  "model-refused-long-name": () => internalError("Could not restore model Claude Sonnet 4."),
+  "model-refused-tagged": () => internalError("Could not restore model qwen3:8b."),
+  "model-refused-because": () => internalError("Could not restore model model-a because the database is locked"),
+  "model-refused-parenthesis": () => internalError("Failed to load model model-a (503 Service Unavailable)"),
 };
 
 function invalidSessionIdentifier(sessionId: string): string {
