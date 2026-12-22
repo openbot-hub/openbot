@@ -31,8 +31,25 @@ async function connect(server) {
   await client.connect(new StreamableHTTPClientTransport(new URL(server.url), { requestInit: { headers } }));
   return client;
 }
+const connected = new Set();
+async function listServers(servers) {
+  for (const server of servers) {
+    const client = await connect(server);
+    try {
+      await client.listTools();
+      connected.add(server.name);
+    } finally {
+      await client.close().catch(() => undefined);
+    }
+  }
+}
 async function discover(servers, method) {
   const first = method === "session/new";
+  if (mode === "partial") {
+    if (first) await new Promise((done) => setTimeout(done, 3_000));
+    await listServers(servers.filter((server) => (first ? server.name !== "openbot" : !connected.has(server.name))));
+    return servers.filter((server) => connected.has(server.name));
+  }
   if (mode === "always-slow" || (mode === "slow-once" && first) || mode === "slow-lists")
     await new Promise((done) => setTimeout(done, 3_000));
   if (mode === "always-slow" || mode === "never-lists" || (mode === "slow-once" && first)) return [];
@@ -178,6 +195,12 @@ async function turn(client: AgentClient, threadId: string, model: string): Promi
 }
 
 const missingText = sourceText("error.provider.acpToolsMissingInChat", { provider: "hermes" });
+const browserTools = {
+  type: "namespace",
+  name: "openbot_browser",
+  tools: [{ type: "function", name: "look", inputSchema: { type: "object", properties: {} } }],
+};
+
 const cases = [
   { agent: "fast", mode: "fast", resumes: "resume", opens: ["session/new"], calls: true, warned: false },
   {
@@ -193,6 +216,14 @@ const cases = [
     mode: "slow-once",
     resumes: "load",
     opens: ["session/new", "session/load"],
+    calls: true,
+    warned: false,
+  },
+  {
+    agent: "partial",
+    mode: "partial",
+    resumes: "resume",
+    opens: ["session/new", "session/resume"],
     calls: true,
     warned: false,
   },
@@ -264,7 +295,11 @@ try {
   for (const item of cases) {
     const model = `${item.agent}/default`;
     const opened = await runCauseEffect(
-      agentClient.request("thread/start", { cwd: root, model, dynamicTools: [whoamiTools] }, (value) => value),
+      agentClient.request(
+        "thread/start",
+        { cwd: root, model, dynamicTools: [whoamiTools, browserTools] },
+        (value) => value,
+      ),
     );
     const threadId = isRecord(opened) ? getString(opened.thread, "id") : null;
     assert.ok(threadId, "thread/start must return an id.");

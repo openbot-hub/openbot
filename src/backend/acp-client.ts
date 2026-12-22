@@ -2462,7 +2462,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             if (this.#flavor.mcpListedBeforeOpenReply && mcp.unlistedSince(sentAt)) {
               const reopenMethod = this.#supportsSessionResume ? "resume" : "load";
               const reopened = yield* reopenWithNewTokens(reopenMethod);
-              toolsMissingWarning = Result.isFailure(reopened) || mcp.unlistedSince(mcpSentAt);
+              toolsMissingWarning = Result.isFailure(reopened) || mcp.unlistedSince(sentAt);
               logger.warn("An ACP agent opened a session without OpenBot's tools, so OpenBot opened it again.", {
                 provider: this.provider,
                 method: reopenMethod,
