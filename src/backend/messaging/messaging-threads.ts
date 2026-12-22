@@ -49,7 +49,7 @@ export interface MessagingAnswerFile {
 
 type MessagingTurnStatus = "completed" | "failed" | "interrupted";
 
-export interface MessagingTurnPost {
+interface MessagingTurnPost {
   connectionId: string;
   platformChannelId: string;
 }
