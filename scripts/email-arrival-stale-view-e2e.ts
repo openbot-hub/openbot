@@ -285,7 +285,6 @@ const throttle = new EmailThrottle();
 const pool = new ImapPool(throttle);
 const arrivals: EmailArrival[] = [];
 const reads = new Map<string, string | null>();
-let watcherReady = false;
 const watcher = new EmailWatcher({
   rules: () => [],
   domainRules: () => [],
@@ -300,9 +299,7 @@ const watcher = new EmailWatcher({
       );
     }
   },
-  onState: (_accountId, error) => {
-    if (error === null) watcherReady = true;
-  },
+  onState: () => {},
   throttle,
 });
 
@@ -325,9 +322,10 @@ try {
     return { uid: hidden.uid, read };
   });
 
+  const openSessions = () => [...mailbox.sessions].filter((session) => session.selected).length;
+  const openBeforeWatcher = openSessions();
   await Effect.runPromise(watcher.restart([access]));
-  await waitFor(() => (watcherReady ? true : undefined), "the watcher connection");
-  await new Promise((done) => setTimeout(done, 500));
+  await waitFor(() => (openSessions() > openBeforeWatcher ? true : undefined), "the watcher to open INBOX");
 
   for (const [index, subject] of ["first order question", "second order question"].entries()) {
     await step(`new email ${index + 1} reaches the workflow read on a stale pooled connection`, async () => {
