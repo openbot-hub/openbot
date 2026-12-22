@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
@@ -90,6 +91,7 @@ export interface LostLocalSkill {
   skillId: string;
   slug: string;
   folder: string;
+  files: Record<string, string>;
 }
 interface SkillsLock {
   version: 1;
@@ -294,10 +296,22 @@ export class SkillMarketplaceService {
         const { skillId, slug } = entry;
         if (!isLocalSkillId(skillId) || entry.folders?.length || !(yield* library.isAbsent(skillId))) continue;
         const parent = entry.enabled === false ? DISABLED_SKILL_FOLDER : MANAGED_SKILL_FOLDERS[0];
-        lost.push({ skillId, slug, folder: `${parent}/${slug}` });
+        lost.push({ skillId, slug, folder: `${parent}/${slug}`, files: entry.files });
       }
       return lost;
     }).pipe(Effect.orElseSucceed(() => []));
+  }
+
+  libraryHoldsFiles(skillId: string, files: Record<string, string>): Effect.Effect<boolean> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<boolean, SkillMarketplaceFailure> {
+      const library = yield* skillSync(() => this.requireLocalLibrary());
+      for (const revision of yield* library.revisions(skillId).pipe(toSkillMarketplaceFailure)) {
+        const bundle = yield* library.bundle(skillId, revision).pipe(toSkillMarketplaceFailure);
+        const saved = yield* skillSync(() => fileHashes(readSkillArchive(withQuotedFrontmatter(bundle)).files));
+        if (isDeepStrictEqual(saved, files)) return true;
+      }
+      return false;
+    }).pipe(Effect.orElseSucceed(() => false));
   }
 
   #availableVersion(skillId: string): Effect.Effect<number, SkillMarketplaceFailure> {

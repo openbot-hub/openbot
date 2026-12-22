@@ -16,16 +16,18 @@ export const keepSkillIdsReadable = (installed: readonly InstalledSkill[]) =>
     ),
   );
 
-const lostSkillFailure = (lost: LostLocalSkill, saved: { id: string; version: number } | undefined) =>
+const lostSkillFailure = (lost: LostLocalSkill, lastStep: string) =>
   new ToolOperationFailed({
     cause: new Error(
-      `Skill ${lost.skillId} is installed, but the skill library no longer has it. Copy ${lost.folder} to another folder in the workspace, remove ${lost.skillId} with uninstall_skill, then ${
-        saved
-          ? `install skill ${saved.id} revision ${saved.version} with install_local_skill. Do not create it again.`
-          : "use create_skill with the copy."
-      }`,
+      `Skill ${lost.skillId} is installed, but the skill library no longer has it. Copy ${lost.folder} to another folder in the workspace, remove ${lost.skillId} with uninstall_skill, then ${lastStep}`,
     ),
   });
+
+const CREATE_FROM_COPY = "use create_skill with the copy.";
+const CREATE_WITH_NEW_NAME =
+  "change the name in the SKILL.md of the copy and use create_skill with it. The library has a different skill with the old name.";
+const installSaved = (saved: { id: string; version: number }) =>
+  `install skill ${saved.id} revision ${saved.version} with install_local_skill. Do not create it again.`;
 
 export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTools {
   const library = skills.requireLocalLibrary();
@@ -47,8 +49,11 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
             const saved = yield* savedSkill(
               requested ? ({ slug }) => slug === requested.slug : ({ id }) => id === skillId,
             );
+            if (requested && !saved) return yield* lostSkillFailure(requested, CREATE_FROM_COPY);
             const lost = requested ?? lostSkills.find(({ slug }) => slug === saved?.slug);
-            return yield* lost ? lostSkillFailure(lost, saved) : failure;
+            if (!lost || !saved) return yield* failure;
+            const sameSkill = !requested || (yield* skills.libraryHoldsFiles(saved.id, lost.files));
+            return yield* lostSkillFailure(lost, sameSkill ? installSaved(saved) : CREATE_WITH_NEW_NAME);
           }),
         ),
       );

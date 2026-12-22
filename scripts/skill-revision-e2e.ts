@@ -391,6 +391,36 @@ async function main(): Promise<void> {
       assert.ok(String(unknown.cause).includes("This local skill does not exist."));
     });
 
+    await scenario("a lost skill keeps its text when another agent saved a different skill with its name", async () => {
+      const skill = (name: string, text: string) => `---\nname: ${name}\ndescription: Deploy.\n---\n${text}\n`;
+      await writeSkill(callerWorkspace, "drafts/deploy", skill("deploy", "Deploy the shop."));
+      assert.ok(Exit.isSuccess(await run("caller", "create_skill", { sourcePath: "drafts/deploy" })));
+      const lostId = report.events.at(-1)?.skillId ?? "";
+      await rm(join(base, "library", lostId), { recursive: true });
+      await writeSkill(otherWorkspace, "drafts/deploy", skill("deploy", "Deploy the blog."));
+      assert.ok(Exit.isSuccess(await run("other", "create_skill", { sourcePath: "drafts/deploy" })));
+      const otherId = report.events.at(-1)?.skillId ?? "";
+
+      const attempts = [
+        await run("caller", "read_local_skill", { skillId: lostId }),
+        await run("caller", "revise_skill", { skillId: lostId, expectedRevision: 1, sourcePath: "drafts/deploy" }),
+        await run("caller", "install_local_skill", { skillId: lostId, revision: 1 }),
+      ];
+      for (const result of attempts) {
+        assert.ok(Exit.isFailure(result));
+        const steps = String(result.cause);
+        assert.ok(steps.includes("change the name in the SKILL.md of the copy and use create_skill with it."));
+        assert.ok(!steps.includes(otherId));
+      }
+
+      await writeSkill(callerWorkspace, "drafts/shop-deploy", skill("shop-deploy", "Deploy the shop."));
+      assert.ok(Exit.isSuccess(await run("caller", "uninstall_skill", { skillId: lostId })));
+      assert.ok(Exit.isSuccess(await run("caller", "create_skill", { sourcePath: "drafts/shop-deploy" })));
+      const kept = await readFile(join(callerWorkspace, ".agents/skills/shop-deploy/SKILL.md"), "utf8");
+      assert.ok(kept.includes("Deploy the shop."));
+      assert.equal((await Effect.runPromise(library.get(otherId))).instructions, "Deploy the blog.");
+    });
+
     await scenario("a learned skill that could not be installed is withdrawn from the library", async () => {
       await writeSkill(
         learnerWorkspace,
