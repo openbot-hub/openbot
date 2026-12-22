@@ -5912,7 +5912,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             ? "item/tool/requestUserInput"
             : `item/${kind === "command" ? "commandExecution" : kind === "file-change" ? "fileChange" : "permissions"}/requestApproval`,
           question
-            ? { threadId: params.sessionId, turnId, questions: [question.question] }
+            ? { threadId: params.sessionId, turnId, questions: [question.question], onlyChoices: question.choices }
             : {
                 threadId: params.sessionId,
                 turnId,

@@ -2,6 +2,7 @@ import type { PermissionOption, RequestPermissionRequest } from "@agentclientpro
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { choiceKey } from "./agent/prompts";
 import { getArray, getRecord, getString } from "./protocol";
 
 const PERMISSION_QUESTION_ID = "question-0";
@@ -9,6 +10,7 @@ const TOOL_KINDS_WITH_EFFECTS = new Set(["execute", "edit", "delete", "move"]);
 
 export interface AcpPermissionQuestion {
   readonly question: DynamicRecord;
+  readonly choices: readonly string[];
   optionId(result: unknown): string | null;
 }
 
@@ -23,7 +25,7 @@ export function acpPermissionQuestion(
   if (!asked) return null;
   const labels = getArray(toolCall.rawInput, "options");
   const choices = uniqueLabels(options.map((option, index) => choiceOf(option, labels[index])));
-  const optionIds = new Map(choices.map((choice, index) => [comparable(choice.label), options[index]?.optionId ?? ""]));
+  const optionIds = new Map(choices.map((choice, index) => [choiceKey(choice.label), options[index]?.optionId ?? ""]));
   const title = toolCall.title?.trim() ?? "";
   const header = title.endsWith(`: ${asked}`) ? title.slice(0, -(asked.length + 2)).trim() : "";
   const hidden = choices.slice(INPUT_LIMITS.promptOptions).map((choice) => choice.label);
@@ -38,11 +40,12 @@ export function acpPermissionQuestion(
       isSecret: false,
       options: choices.slice(0, INPUT_LIMITS.promptOptions),
     },
+    choices: choices.map((choice) => choice.label),
     optionId: (result) => {
       const answer = getArray(getRecord(getRecord(result, "answers"), PERMISSION_QUESTION_ID), "answers").find(
         isString,
       );
-      return (answer && optionIds.get(comparable(answer))) || null;
+      return (answer && optionIds.get(choiceKey(answer))) || null;
     },
   };
 }
@@ -59,17 +62,13 @@ function uniqueLabels<T extends { label: string }>(choices: readonly T[]): T[] {
   const seen = new Set<string>();
   return choices.map((choice) => {
     let label = choice.label;
-    for (let number = 2; seen.has(comparable(label)); number += 1) {
+    for (let number = 2; seen.has(choiceKey(label)); number += 1) {
       const suffix = ` (${number})`;
       label = `${bounded(choice.label, INPUT_LIMITS.promptOptionLabel - suffix.length)}${suffix}`;
     }
-    seen.add(comparable(label));
+    seen.add(choiceKey(label));
     return { ...choice, label };
   });
-}
-
-function comparable(text: string): string {
-  return text.trim().toLowerCase();
 }
 
 function bounded(text: string, limit: number): string {

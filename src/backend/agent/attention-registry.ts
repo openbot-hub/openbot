@@ -116,6 +116,7 @@ import {
   API_KEY_FIELD_ID,
   API_KEY_SCOPE_AGENT,
   API_KEY_SCOPE_FIELD_ID,
+  answersOutsideChoices,
   apiKeyLateAnswerText,
   apiKeyPromptResult,
   apiKeyWaitingResult,
@@ -1327,6 +1328,17 @@ export class AttentionRegistry {
               : lateAnswerText(pending.questions, answers) || skippedLateAnswerText(pending.questions, answers);
       if (pending.detached && lateAnswer)
         this.#sendLateAnswer(pending.agentId, pending.detached, lateAnswer, responder?.sender);
+      const typedTarget =
+        !pending.detached && !pending.uiBlock && answersOutsideChoices(pending.params, answers)
+          ? this.#lateAnswerTarget(pending.agentId, pending.publicThreadId)
+          : null;
+      if (typedTarget)
+        this.#sendLateAnswer(
+          pending.agentId,
+          typedTarget,
+          lateAnswerText(pending.questions, answers),
+          responder?.sender,
+        );
       this.#emitRuntimeSnapshot();
     });
   }).bind(this);

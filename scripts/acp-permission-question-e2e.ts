@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { ConversationSnapshot } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import { Effect } from "effect";
+import { AttentionRegistry } from "../src/backend/agent/attention-registry";
 import { promptQuestions } from "../src/backend/agent/prompts";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -45,6 +48,7 @@ interface Case {
   aborted: boolean;
   abortReason: string | null;
   agentOutcome: string | undefined;
+  sentToAgent: string[];
 }
 
 interface Report {
@@ -56,6 +60,44 @@ interface Report {
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-permission-question-e2e-"));
 const report: Report = { passed: false, cases: {} };
 const clients: AgentClient[] = [];
+const sentToAgent: string[] = [];
+const snapshot: ConversationSnapshot = {
+  agentId: "agent-1",
+  threadId: "agent-thread",
+  activeTurnId: null,
+  revision: 0,
+  messages: [],
+};
+const registry = new AttentionRegistry({
+  conversation: {
+    agentForThread: () => "agent-1",
+    publicThreadId: () => "agent-thread",
+    ensureSnapshot: () => snapshot,
+    emitConversation: () => {
+      snapshot.revision += 1;
+    },
+  },
+  browser: {
+    listTabs: () => [],
+    toolCanUseTab: () => false,
+    beginTakeover: () => Effect.succeed(false),
+    endTakeover: () => {},
+  },
+  hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
+  routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => false },
+  emit: () => {},
+  emitError: () => {},
+  emitRuntimeSnapshot: () => {},
+  lateAnswerTarget: () => ({}),
+  sendLateAnswer: (_agentId, _target, text) => {
+    sentToAgent.push(text);
+  },
+});
+const ANSWERED_IN_APP: ReadonlySet<Mode> = new Set(["typed answer", "typed choice"]);
+
+function typedAnswer(mode: Mode): string[] {
+  return mode === "typed answer" ? ["Make it shorter first"] : [" cancel "];
+}
 
 function within<T>(promise: Promise<T>, what: string): Promise<T> {
   return new Promise<T>((done, fail) => {
@@ -106,8 +148,6 @@ function turnEnd(client: AgentClient, thread: string): Promise<void> {
 function answerOf(mode: Mode): DynamicRecord {
   if (mode === "pick first") return { answers: { "question-0": { answers: ["Yes, auto-accept edits"] } } };
   if (mode === "pick cancel") return { answers: { "question-0": { answers: ["Cancel"] } } };
-  if (mode === "typed answer") return { answers: { "question-0": { answers: ["Make it shorter first"] } } };
-  if (mode === "typed choice") return { answers: { "question-0": { answers: [" cancel "] } } };
   if (mode === "many choices") return { answers: { "question-0": { answers: ["White"] } } };
   if (mode === "permission" || mode === "no question") return { decision: "decline" };
   return { answers: {} };
@@ -126,7 +166,13 @@ async function runCase(client: AgentClient, thread: string, flags: string, log: 
   const request = await within(card, `the ${mode} card`);
   const [question] = promptQuestions(request.params);
   let abortReason: string | null = null;
-  if (mode === "provider cancel") {
+  const sentBefore = sentToAgent.length;
+  if (ANSWERED_IN_APP.has(mode)) {
+    registry.surfacePrompt(client, request);
+    await runCauseEffect(
+      registry.respondToPrompt({ requestId: request.id, answers: { "question-0": typedAnswer(mode) } }),
+    );
+  } else if (mode === "provider cancel") {
     await writeFile(join(flags, mode), "");
     abortReason = await within(abortOf(request.signal), `the ${mode} card to close`);
   } else {
@@ -143,6 +189,7 @@ async function runCase(client: AgentClient, thread: string, flags: string, log: 
     aborted: request.signal?.aborted === true,
     abortReason,
     agentOutcome: entries.find((entry) => entry.event === "outcome" && entry.text === mode)?.outcome,
+    sentToAgent: sentToAgent.slice(sentBefore),
   };
 }
 
@@ -201,10 +248,14 @@ try {
 
   const typed = await runCase(client, thread, flags, log, "typed answer");
   assert.equal(typed.agentOutcome, "cancelled", "A typed answer that is no option must not select an option.");
+  assert.equal(typed.sentToAgent.length, 1, "A typed answer that is no option must reach the agent as a message.");
+  assert.ok(typed.sentToAgent[0]?.includes("Make it shorter first"));
+  assert.ok(typed.sentToAgent[0]?.includes("Exit plan mode and begin implementation?"));
   report.cases["typed answer"] = typed;
 
   const typedChoice = await runCase(client, thread, flags, log, "typed choice");
   assert.equal(typedChoice.agentOutcome, "option_1", "A typed answer that names a choice must select it.");
+  assert.deepEqual(typedChoice.sentToAgent, [], "A typed choice must not also send a message.");
   report.cases["typed choice"] = typedChoice;
 
   const many = await runCase(client, thread, flags, log, "many choices");
