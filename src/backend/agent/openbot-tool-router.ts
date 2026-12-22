@@ -702,6 +702,7 @@ export interface OpenBotToolRouterOptions {
   mcpServers?: AgentMcpServers | null | undefined;
   marketplaceAppServer?: ((appId: string) => MarketplaceAppServer | null) | undefined;
   listedMarketplaceApps?: (() => readonly string[]) | undefined;
+  loadMarketplaceApps?: (() => Effect.Effect<void>) | undefined;
   githubConnected?: (() => boolean) | undefined;
   threadMissesGitHub?: ((threadId: string) => boolean) | undefined;
   remoteChatContent?: (() => boolean) | undefined;
@@ -829,6 +830,7 @@ export class OpenBotToolRouter {
   readonly #mcpServers: AgentMcpServers | null;
   readonly #marketplaceAppServer: (appId: string) => MarketplaceAppServer | null;
   readonly #listedMarketplaceApps: () => readonly string[];
+  readonly #loadMarketplaceApps: () => Effect.Effect<void>;
   readonly #githubConnected: () => boolean;
   readonly #threadMissesGitHub: (threadId: string) => boolean;
   readonly #remoteChatContent: () => boolean;
@@ -919,6 +921,7 @@ export class OpenBotToolRouter {
     this.#mcpServers = options.mcpServers ?? null;
     this.#marketplaceAppServer = options.marketplaceAppServer ?? (() => null);
     this.#listedMarketplaceApps = options.listedMarketplaceApps ?? (() => []);
+    this.#loadMarketplaceApps = options.loadMarketplaceApps ?? (() => Effect.void);
     this.#githubConnected = options.githubConnected ?? (() => false);
     this.#threadMissesGitHub = options.threadMissesGitHub ?? (() => false);
     this.#remoteChatContent = options.remoteChatContent ?? (() => true);
@@ -3484,7 +3487,12 @@ export class OpenBotToolRouter {
     if (params.tool === "suggest_marketplace_app") {
       const args = params.arguments;
       if (!isRecord(args) || !isString(args.app)) throw new Error("app must be a Marketplace app slug.");
-      const appIds = [...new Set([...this.#listedMarketplaceApps(), ...MARKETPLACE_APP_IDS])];
+      const listedAppIds = () => [...new Set([...this.#listedMarketplaceApps(), ...MARKETPLACE_APP_IDS])];
+      let appIds = listedAppIds();
+      if (!appIds.includes(args.app)) {
+        yield* this.#loadMarketplaceApps();
+        appIds = listedAppIds();
+      }
       if (!appIds.includes(args.app)) {
         return openBotToolResult({
           status: "not_found",

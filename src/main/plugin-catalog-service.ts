@@ -1,7 +1,8 @@
+import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { decodePluginCatalog, PLUGIN_CATALOG_PATH, type PluginCatalog } from "@openbot/contracts/plugin-catalog";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Clock, Effect, Schema } from "effect";
-import { type CatalogPluginServer, catalogPluginServersOf } from "./analytics-plugin-catalog";
+import { type CatalogPluginServer, catalogPluginServersOf, catalogPluginSlug } from "./analytics-plugin-catalog";
 
 const logger = createOpenBotLogger("plugin-catalog");
 
@@ -56,6 +57,12 @@ export class PluginCatalogService {
       if (catalog) this.#accept(catalog, yield* Clock.currentTimeMillis);
       return this.#catalog;
     });
+  }
+
+  loadForServer(config: McpServerConfig, homeDirectory: string): Effect.Effect<void> {
+    return Effect.suspend(() =>
+      catalogPluginSlug(config, this.#servers, homeDirectory) === null ? Effect.asVoid(this.load()) : Effect.void,
+    );
   }
 
   refreshLoop(): Effect.Effect<never> {

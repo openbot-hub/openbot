@@ -285,6 +285,46 @@ async function main(): Promise<void> {
       assert.deepEqual(requestedAt, [0, 1, 13, 14]);
     });
 
+    await check("a host loads the catalog when a client saves an app that the host does not know", async () => {
+      let requests = 0;
+      const account = Bun.serve({
+        port: 0,
+        hostname: "127.0.0.1",
+        fetch: (request) => {
+          requests += 1;
+          return requests === 1
+            ? pluginCatalogResponse(new Request(`https://openbot.run${PLUGIN_CATALOG_PATH}`))
+            : respond(request);
+        },
+      });
+      const host = new PluginCatalogService({
+        bundled: bundledServers,
+        resolveApiUrl: (path) => `http://127.0.0.1:${account.port}${path}`,
+      });
+      const save = Effect.gen(function* () {
+        yield* host.loadForServer(stdioConfig(), tmpdir());
+        return catalogPluginSlug(stdioConfig(), host.servers(), tmpdir());
+      });
+      try {
+        await Effect.runPromise(
+          Effect.gen(function* () {
+            yield* host.load();
+            assert.equal(yield* save, null);
+            assert.equal(requests, 1);
+            yield* TestClock.adjust("31 minutes");
+            assert.equal(yield* save, STDIO_SLUG);
+            assert.ok(host.slugs().includes(STDIO_SLUG));
+            assert.equal(requests, 2);
+            yield* TestClock.adjust("31 minutes");
+            assert.equal(yield* save, STDIO_SLUG);
+            assert.equal(requests, 2);
+          }).pipe(Effect.provide(TestClock.layer())),
+        );
+      } finally {
+        account.stop(true);
+      }
+    });
+
     await check(
       "a client drops only an entry that it cannot read and keeps its bundled entry for that slug",
       async () => {
