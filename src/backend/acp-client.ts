@@ -408,7 +408,8 @@ interface AcpTurn {
   openbotToolCalls: number;
   awaitingCommands: boolean;
   commandReplyPending: boolean;
-  usageUpdatesSinceText: number;
+  answeredTextLength: number;
+  usageTextLength: number;
   ownReply: "none" | "reported" | "open" | "ended";
   abandoned: boolean;
   stallCancel: "waiting" | "answered" | null;
@@ -3135,7 +3136,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       openbotToolCalls: 0,
       awaitingCommands: false,
       commandReplyPending: false,
-      usageUpdatesSinceText: 0,
+      answeredTextLength: 0,
+      usageTextLength: 0,
       ownReply: "none",
       abandoned: false,
       stallCancel: null,
@@ -4050,7 +4052,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         active.commandReplyPending = false;
         this.#completeMessage(thread, active, "final_answer");
       }
-      if (active?.text.trim()) active.usageUpdatesSinceText += 1;
+      if (active) {
+        active.answeredTextLength = active.usageTextLength;
+        active.usageTextLength = active.text.length;
+      }
       if (thread.contextUsed !== null && update.used < thread.contextUsed * ACP_COMPACTION_CONTEXT_RATIO)
         this.#compacted(thread);
       thread.contextUsed = update.used;
@@ -4434,7 +4439,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       turn.receivedOutput = true;
       if (update.sessionUpdate === "tool_call") {
         this.#completeThought(thread, turn);
-        this.#completeMessage(thread, turn, this.#answeredBeforeWake(turn) ? "final_answer" : "commentary");
+        this.#completeAnswerBeforeWake(thread, turn);
+        this.#completeMessage(thread, turn, "commentary");
       }
       const name = update.name ?? update.title ?? turn.toolNames.get(update.toolCallId) ?? "tool";
       turn.toolNames.set(update.toolCallId, name);
@@ -4700,20 +4706,27 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#endMessage(turn);
   }
 
-  #answeredBeforeWake(turn: AcpTurn): boolean {
-    return (
-      this.#flavor.usageUpdatePerResponse === true &&
-      turn.usageUpdatesSinceText > 1 &&
-      turn.sdkFailureAt === null &&
-      turn.textToolCallAt === null &&
-      !turn.stopped &&
-      !turn.quietNoUpdate
-    );
+  #completeAnswerBeforeWake(thread: AcpThread, turn: AcpTurn): void {
+    const answer = turn.text.slice(0, turn.answeredTextLength);
+    if (
+      !this.#flavor.usageUpdatePerResponse ||
+      !answer.trim() ||
+      turn.sdkFailureAt !== null ||
+      turn.textToolCallAt !== null ||
+      turn.stopped ||
+      turn.quietNoUpdate
+    )
+      return;
+    const note = turn.text.slice(turn.answeredTextLength);
+    turn.text = answer;
+    this.#completeMessage(thread, turn, "final_answer");
+    if (note.trim()) turn.text = note;
   }
 
   #endMessage(turn: AcpTurn): void {
     turn.text = "";
-    turn.usageUpdatesSinceText = 0;
+    turn.answeredTextLength = 0;
+    turn.usageTextLength = 0;
     turn.sdkFailureAt = null;
     turn.textToolCallAt = null;
     turn.answerPaused = false;

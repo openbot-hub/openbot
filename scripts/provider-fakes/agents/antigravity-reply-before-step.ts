@@ -102,6 +102,7 @@ function playWake(peer: AcpPeer, sessionId: string, shape: string): void {
   endResponse(peer, sessionId);
   if (!shape.startsWith("TIMER-WAKE")) endCommand();
   if (thinks) think(peer, sessionId);
+  if (shape.endsWith("-WAKE-NOTE")) peer.say(sessionId, "I check the last file now.");
   endResponse(peer, sessionId);
   step(peer, sessionId, `${shape}-2`);
   peer.say(sessionId, shape.startsWith("BLANK-WAKE") ? "\n\n" : "The command also ended.");

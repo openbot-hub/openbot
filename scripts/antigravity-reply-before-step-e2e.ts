@@ -26,6 +26,7 @@ const WAKE_SHAPES = [
   "TIMER-WAKE",
   "TIMER-WAKE-THOUGHT",
   "NOTE-WAKE",
+  "COMMAND-WAKE-NOTE",
   "BLANK-WAKE",
 ];
 
@@ -242,7 +243,7 @@ try {
       fail(`${text} last sent the reply to clients as ${wake.lastShownItemType[REPLY] ?? "missing"}.`);
     if (wake.phoneReplies.join("\n") !== replies.join("\n"))
       fail(`${text}: the phone chat shows ${JSON.stringify(wake.phoneReplies)} as replies.`);
-    if (text === "NOTE-WAKE" && itemTypeOf(wake.reloaded, NOTE) !== "commentary")
+    if (text.includes("NOTE") && itemTypeOf(wake.reloaded, NOTE) !== "commentary")
       fail(`${text} reloaded the note as ${itemTypeOf(wake.reloaded, NOTE)}, not commentary.`);
   }
 

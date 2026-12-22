@@ -1856,8 +1856,9 @@ A command end or a timer can also wake Antigravity while its prompt is still ope
 sends one `usage_update` for each model response (`AcpFlavor.usageUpdatePerResponse`). A progress
 note and its tool call are in the same response, so one `usage_update` comes between them. When two or
 more come after the text, the text ended a response and a wake started a new one. The next tool call then
-keeps that text as an answer, and the text after the wake is a separate answer. A thought does not
-reset the count. `scripts/antigravity-reply-before-step-e2e.ts` checks these paths.
+keeps that text as an answer, and the text after the wake is a separate answer. Text between the last
+two `usage_update` events is a note of the response that calls the tool, so it goes to the steps. A
+thought does not change this. `scripts/antigravity-reply-before-step-e2e.ts` checks these paths.
 
 Antigravity can end its prompt while a command that it moved to the background still runs
 (`AcpFlavor.wakesAfterPromptEnds`), and OpenBot keeps the turn open. When the command ends, a current
