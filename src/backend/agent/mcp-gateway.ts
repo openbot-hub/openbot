@@ -47,6 +47,7 @@ import {
   type McpProbeOutcome,
   type McpSignInPlace,
   type McpToolArguments,
+  McpToolSessions,
 } from "../mcp-probe";
 import {
   type McpEndpoint,
@@ -132,6 +133,7 @@ export class McpGateway {
   readonly #logger: Logger;
   readonly #hooks: McpGatewayHooks;
   readonly #scope = Scope.makeUnsafe();
+  readonly #toolSessions = new McpToolSessions();
 
   constructor(options: McpGatewayOptions) {
     const { credentials } = options;
@@ -156,6 +158,7 @@ export class McpGateway {
       scopeRefused: (url, rejected, scope) =>
         oauth ? oauth.recordScopeRefusal(url, rejected, scope) : Effect.succeed("sign-in"),
       signInEnded: (url) => !oauth?.signedIn(url),
+      signInNeeded: (url) => oauth?.needsSignIn(url) ?? false,
       googleAppsStopped: (agentKey, stop) => {
         const agentId = agentOf(agentKey)?.id;
         if (agentId) this.#hooks.googleAppsStopped?.(agentId, stop);
@@ -245,6 +248,7 @@ export class McpGateway {
   }
 
   readonly close = Effect.fnUntraced(function* (this: McpGateway) {
+    yield* this.#toolSessions.close();
     yield* Scope.close(this.#scope, Exit.void);
     yield* this.#proxy.close();
   });
@@ -451,18 +455,26 @@ export class McpGateway {
     oauth: Pick<McpOAuthAuthority, "accessToken" | "signIn"> | undefined,
     signInPlace: McpSignInPlace | null,
   ) {
-    const probe = inspectMcpServer(config, undefined, this.#toolRuntimes(), oauth, signInPlace).pipe(
-      toMcpGatewayFailed,
-    );
-    const outcome = yield* probe;
     const stored = this.#oauth;
-    if (outcome.needs !== "sign_in" || !oauth || !stored || config.transport !== "http") return outcome;
+    const probe = inspectMcpServer(
+      config,
+      undefined,
+      this.#toolRuntimes(),
+      oauth,
+      signInPlace,
+      stored?.recordScopeRefusal,
+    ).pipe(toMcpGatewayFailed);
+    const outcome = yield* probe;
+    if (outcome.needs !== "sign_in" || outcome.scopeRefused || !oauth || !stored || config.transport !== "http")
+      return outcome;
     const rejected = yield* stored.accessToken(config.url).pipe(toMcpGatewayFailed);
     if (rejected === null) return outcome;
     const renewed = yield* stored.refreshAccessToken(config.url, rejected).pipe(toMcpGatewayFailed);
+    if (renewed === null && stored.signedIn(config.url) && !stored.needsSignIn(config.url))
+      return { ...outcome, needs: null, error: sourceText("error.backend.mcpSignInRenewalUnreached") };
     if (renewed === null) return outcome;
     const retried = yield* probe;
-    if (retried.needs !== "sign_in") return retried;
+    if (retried.needs !== "sign_in" || retried.scopeRefused) return retried;
     if (yield* stored.endRefusedSignIn(config.url, renewed).pipe(toMcpGatewayFailed))
       yield* this.#hooks.refreshAllAgentRuntimes("now");
     return retried;
@@ -511,6 +523,7 @@ export class McpGateway {
     name: string,
     args: McpToolArguments,
     agentId?: string,
+    owner?: string,
   ) {
     const meter = this.#googleMeter(config);
     const overLimit = meter ? yield* meter.take([name]) : null;
@@ -541,6 +554,7 @@ export class McpGateway {
                 ),
             }
           : undefined,
+      owner === undefined ? undefined : { sessions: this.#toolSessions, owner },
     ).pipe(
       Effect.tapError(() => (meter ? meter.give([name]) : Effect.void)),
       toMcpGatewayFailed,
@@ -560,6 +574,10 @@ export class McpGateway {
           : sourceText("error.backend.mcpOAuthScopeNeeded"),
     };
   });
+
+  releaseToolSessions(owner: string): Effect.Effect<void> {
+    return this.#toolSessions.release(owner);
+  }
 
   readonly signIn = Effect.fnUntraced(function* (
     this: McpGateway,
@@ -595,6 +613,10 @@ export class McpGateway {
   signInFailure(url: string): string | null {
     const resource = mcpOAuthAccountKey(url);
     return (resource !== null && this.#signInFailures.get(resource)) || null;
+  }
+
+  additionalScopes(config: McpServerConfig): string[] | undefined {
+    return this.#proxied(config) ? this.#oauth?.additionalScopes(config.url) : undefined;
   }
 
   cancelSignIn(url: string): void {

@@ -44,6 +44,7 @@ import {
   CHANNEL_SEEN_SUBTASKS_CAPABILITY,
   CHANNEL_TASK_WAITS_CAPABILITY,
   CHANNEL_TASK_WAITS_V2_CAPABILITY,
+  CHANNEL_TASK_WAITS_V3_CAPABILITY,
   CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY,
   encodeTeamCapabilitiesV10,
   expandTeamCapabilitiesV10,
@@ -197,7 +198,7 @@ import {
 } from "@openbot/contracts/team-protocol/webrtc-framing";
 import { WORKFLOW_SPOT_CONTROL } from "@openbot/contracts/team-protocol/workflow-presence-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, ManagedRuntime } from "effect";
 import type * as Ws from "ws";
 import { reportOriginalFailure } from "../backend/effect-boundary";
@@ -399,7 +400,7 @@ export class TeamWebRtcHostPeer {
   ) {
     if (sessionId !== this.#localSessionId && sessionId !== this.#pendingConnection?.sessionId) return;
     const peerId = this.#peerId;
-    yield* this.#beginDisposal();
+    yield* this.#beginDisposal(false);
     if (peerId) yield* this.#bridge.disconnectPeer(peerId).pipe(Effect.catch(() => Effect.void));
   }).bind(this);
 
@@ -419,23 +420,31 @@ export class TeamWebRtcHostPeer {
   }
 
   readonly dispose = Effect.fn("TeamHostPeer.dispose")(function* (this: TeamWebRtcHostPeer) {
-    const fiber = yield* this.#beginDisposal();
+    const fiber = yield* this.#beginDisposal(false);
+    yield* Fiber.join(fiber);
+  }, Effect.uninterruptible).bind(this);
+
+  readonly drop = Effect.fn("TeamHostPeer.drop")(function* (this: TeamWebRtcHostPeer) {
+    const fiber = yield* this.#beginDisposal(true);
     yield* Fiber.join(fiber);
   }, Effect.uninterruptible).bind(this);
 
   readonly replace = Effect.fn("TeamHostPeer.replace")(function* (this: TeamWebRtcHostPeer) {
     if (!this.#disposal && !this.#sessionEnded) this.#files.holdPartialUploads();
-    yield* this.dispose();
+    yield* this.drop();
   }, Effect.uninterruptible).bind(this);
 
-  readonly #beginDisposal = Effect.fn("TeamHostPeer.beginDisposal")(function* (this: TeamWebRtcHostPeer) {
+  readonly #beginDisposal = Effect.fn("TeamHostPeer.beginDisposal")(function* (
+    this: TeamWebRtcHostPeer,
+    dropped: boolean,
+  ) {
     if (this.#disposal) return this.#disposal;
     this.#bridge.off("connected", this.#onConnected);
     this.#bridge.off("data", this.#onData);
     this.#bridge.off("disconnected", this.#onDisconnected);
     this.#bridge.off("pathLost", this.#onPathLost);
     this.#bridge.off("pathRestored", this.#onPathRestored);
-    yield* this.#closeLocalSession(false);
+    yield* this.#closeLocalSession(false, dropped);
     this.#forgetResponses();
     this.#peerId = null;
     this.#pendingConnection = null;
@@ -628,7 +637,7 @@ export class TeamWebRtcHostPeer {
       this.#peerBinding = null;
       this.#peerCapabilities.clear();
       this.#authenticationCompletion = null;
-      this.#dispatch(this.#closeLocalSession(false));
+      this.#dispatch(this.#closeLocalSession(false, true));
     }
   };
 
@@ -1192,6 +1201,7 @@ export class TeamWebRtcHostPeer {
             channelSeenSubtasks: peerCapabilities.has(CHANNEL_SEEN_SUBTASKS_CAPABILITY),
             channelTaskWaits: peerCapabilities.has(CHANNEL_TASK_WAITS_CAPABILITY),
             channelTaskWaitsV2: peerCapabilities.has(CHANNEL_TASK_WAITS_V2_CAPABILITY),
+            channelTaskWaitsV3: peerCapabilities.has(CHANNEL_TASK_WAITS_V3_CAPABILITY),
             channelTaskStarts: peerCapabilities.has(CHANNEL_TASK_STARTS_CAPABILITY),
             mcpManyServers: peerCapabilities.has(MCP_MANY_SERVERS_CAPABILITY),
             providerManyAccounts: peerCapabilities.has(PROVIDER_MANY_ACCOUNTS_CAPABILITY),
@@ -1569,7 +1579,9 @@ export class TeamWebRtcHostPeer {
         encodeRemoteDesktopSignalControl({ type: "close", streamId, code, reason: reason.toString() }),
       );
     });
-    socket.once("error", () => {
+    socket.once("error", (error) => {
+      if (this.#desktopSockets.get(streamId) !== socket) return;
+      logger.warn("A remote client stream on this host failed.", toLogValue(error));
       this.#sendRecoverable(
         peerId,
         "desktop",
@@ -1585,6 +1597,7 @@ export class TeamWebRtcHostPeer {
   readonly #closeLocalSession = Effect.fn("TeamHostPeer.closeLocalSession")(function* (
     this: TeamWebRtcHostPeer,
     endLogicalSession = true,
+    dropped = false,
   ) {
     const closingSessionId = this.#localSessionId;
     if (endLogicalSession) this.#sessionEnded = true;
@@ -1598,7 +1611,7 @@ export class TeamWebRtcHostPeer {
     this.#eventsSocket?.close();
     this.#eventsSocket = null;
     if (this.#localSessionId) {
-      this.#store.closeRemoteSession(this.#localSessionId);
+      this.#store.closeRemoteSession(this.#localSessionId, dropped);
     }
     this.#localSessionId = null;
     this.#localSessionToken = null;

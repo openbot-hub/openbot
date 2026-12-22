@@ -94,6 +94,8 @@ function geminiMcpLoadFailure(text: string): { name: string; reason: string } | 
 const GEMINI_NETWORK_FAILURE =
   /\bconnection reset by peer\b|\bunexpected EOF\b|\bforcibly closed by the remote host\b|\bnetwork issue connecting to the server\b/u;
 
+const GEMINI_NOT_FOUND = /\bError 404, Message: .+?, Status: (?:NOT_FOUND|404\b)|\bNOT_FOUND \(code 404\)/u;
+
 const GEMINI_REQUEST_FAILURES = [
   ["error.provider.antigravityLocationUnsupported", /\bUser location is not supported\b/iu],
   ["error.provider.antigravityLicenseRefused", GEMINI_LICENSE_REFUSED],
@@ -124,6 +126,7 @@ const GEMINI_REQUEST_FAILURES = [
   ],
   ["error.provider.antigravityRequestRejected", GEMINI_INVALID_ARGUMENT],
   ["error.provider.antigravityNetwork", GEMINI_NETWORK_FAILURE],
+  ["error.provider.antigravityServiceFailure", GEMINI_NOT_FOUND],
 ] as const satisfies readonly (readonly [keyof SourceMessages, RegExp])[];
 
 type GeminiRequestFailureKey = (typeof GEMINI_REQUEST_FAILURES)[number][0];
@@ -171,12 +174,10 @@ function geminiAnswerFailure(answer: string): { message: string; key: GeminiRequ
   return { message: shownFailureDetail(text), key };
 }
 
-const GEMINI_NOT_FOUND = /\bError 404, Message: .+?, Status: (?:NOT_FOUND|404\b)|\bNOT_FOUND \(code 404\)/u;
-
 function geminiTurnFailureCause(answer: string, reachedModel: boolean): CauseCode | null {
   if (geminiMcpLoadFailure(answer.replace(GEMINI_WARNING_ANSWER, "")) !== null) return null;
   const { key } = geminiAnswerFailure(answer);
-  if (key) return GEMINI_FAILURE_CAUSES[key] ?? null;
+  if (key && key !== "error.provider.antigravityServiceFailure") return GEMINI_FAILURE_CAUSES[key] ?? null;
   return reachedModel && GEMINI_NOT_FOUND.test(answer) ? "provider_unavailable" : null;
 }
 
@@ -280,6 +281,14 @@ function logTail(file: string, size: number): string {
   } finally {
     closeSync(fd);
   }
+}
+
+const COMMAND_HOOK_WAIT_MS = 1_000;
+
+function antigravityCommandWaitMs(argv: readonly string[], input: unknown): number | null {
+  if (argv.some((arg) => arg.startsWith("--add-dir="))) return COMMAND_HOOK_WAIT_MS;
+  const wait = isRecord(input) ? input.WaitMsBeforeAsync : undefined;
+  return typeof wait === "number" ? wait : null;
 }
 
 function antigravityLogFolder(argv: readonly string[]): string | null {
@@ -564,6 +573,8 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   steerByPromptSince: "1.5.0",
   interruptToolsOnStop: true,
   streamAnswerBeforePromptReturns: true,
+  usageUpdatePerResponse: true,
+  commandBackgroundWaitMs: antigravityCommandWaitMs,
   resumesAnswerAfterThought: {
     report:
       /^\s*(?:⚠️?\s*)?(?:Error: )?The stream was interrupted\. Please continue the task you were working on\.\s*$/u,

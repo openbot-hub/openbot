@@ -148,8 +148,7 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "โฮสต์นี้ไม่รองรับสกิล อัปเดต OpenBot บนโฮสต์",
   "mobile.agent.info.noSkills": "ยังไม่มีสกิล",
   "mobile.agent.info.skillsManaged": "สกิลของเอเจนต์นี้จัดการบนโฮสต์",
-  "mobile.agent.info.skillsAddOnComputer":
-    "ใช้ + เพื่อสร้างสกิลกับเอเจนต์นี้ เพิ่มสกิลจากมาร์เก็ตเพลสได้ใน OpenBot บนคอมพิวเตอร์หรือในเว็บแอป",
+  "mobile.agent.info.skillsAddInMarketplace": "ใช้ + เพื่อสร้างสกิลกับเอเจนต์นี้ เพิ่มสกิลอื่นได้จากมาร์เก็ตเพลส",
   "mobile.agent.info.filesUnsupported": "โฮสต์นี้ไม่รองรับการจัดการไฟล์ อัปเดต OpenBot บนโฮสต์",
   "mobile.agent.info.memoryGone": "ความจำนี้ไม่พร้อมใช้งานแล้ว",
   "mobile.agent.info.routineGone": "งานประจำนี้ไม่พร้อมใช้งานแล้ว",
@@ -368,6 +367,8 @@ export const messages = {
   "mobile.agent.runtime.usageLimit": "ถึงขีดจำกัดการใช้งานแล้ว",
   "mobile.agent.runtime.usageLimitWindow": "ขีดจำกัด {window}",
   "mobile.agent.runtime.usageLimitResets": "{limit} · รีเซ็ต {time}",
+  "mobile.agent.runtime.pendingWait": "โมเดลนี้จะเริ่มเมื่องานปัจจุบันของเอเจนต์เสร็จ รวมถึงในเธรดย่อย จนกว่าจะถึงตอนนั้น ข้อความใหม่จะรอ",
+  "mobile.agent.runtime.keepCurrent": "ใช้โมเดลปัจจุบันต่อ",
   "mobile.agent.access.title": "การเข้าถึง",
   "mobile.agent.access.label": "การเข้าถึงของเอเจนต์",
   "mobile.agent.access.workspace": "เฉพาะเวิร์กสเปซ",
