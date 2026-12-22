@@ -1108,6 +1108,9 @@ export class DrainScheduler {
       const meetingContext =
         taskThreadId && question !== undefined ? this.meetingContext(agent, taskThreadId, question) : undefined;
       let shownReportsSent = false;
+      const quietChannelReturns =
+        !this.#conversation.isExecutionThread(snapshot.threadId) &&
+        batch.every((item) => this.#mailbox.isChannelReturn(item.delivery));
       const promptInput = (executionText: string | undefined) => {
         const continued = new Set<string>();
         const routineTasksSent = new Set<string>();
@@ -1150,6 +1153,7 @@ export class DrainScheduler {
                 : routineTaskOnce(this.answeredRoutine(item.delivery), item.delivery, routineTasksSent),
               followsUpOwnAnswer,
               repeatsHandledResult: this.#mailbox.answersHandledRequest(item.delivery.id),
+              channelReturn: quietChannelReturns,
               taskReport: this.taskReport(item),
               taskReportWaiting: this.taskReportWaiting(item),
               meetingContext: index === openThreadsItem ? meetingContext : undefined,
