@@ -97,6 +97,24 @@ const SECOND_TRIGGER = doneInputLoop({
 });
 const PROMPT_INPUT = doneInputLoop({ id: "side", kind: "prompt", at: { x: 0, y: 300 }, fields: { text: "Notes" } });
 
+const SIDE_APPROVAL: WorkflowGraph = {
+  nodes: [
+    { id: "start", kind: "trigger", at: { x: 0, y: 0 }, fields: { trigger: "manual" } },
+    { id: "draft", kind: "llm", at: { x: 300, y: 0 }, fields: { prompt: "Write the draft" } },
+    { id: "gate", kind: "approval", at: { x: 600, y: 0 }, fields: { question: "Send?" } },
+    { id: "send", kind: "output", at: { x: 900, y: 0 }, fields: { target: "notify" } },
+    { id: "check", kind: "approval", at: { x: 600, y: 300 }, fields: { question: "Again?" } },
+  ],
+  edges: [
+    { id: "start>draft", from: "start", to: "draft", type: "text" },
+    { id: "draft>gate", from: "draft", to: "gate", type: "text" },
+    { id: "gate>send", from: "gate", to: "send", type: "text" },
+    { id: "draft>check", from: "draft", to: "check", type: "text" },
+    { id: "check>draft", from: "check", to: "draft", type: "text" },
+  ],
+  strokes: [],
+};
+
 const directory = await mkdtemp(join(tmpdir(), "openbot-workflow-loop-"));
 const database = new OpenBotDatabase(directory);
 let service: WorkflowsHandle | null = null;
@@ -113,7 +131,10 @@ async function open() {
       turnAnswer: () => null,
       sendHandoff: () => Effect.fail({ cause: new Error("No agent step runs in this test.") }),
       stopDelivery: () => Effect.void,
-      generateText: () => Effect.fail({ message: "No model step runs in this test." }),
+      generateText: (request) =>
+        request.prompt.includes("Write the draft")
+          ? Effect.succeed("Draft")
+          : Effect.fail({ message: "No other model step runs in this test." }),
       notify: (notice) => {
         if (notice.kind === "output") report.outputs.push(notice.text);
       },
@@ -233,12 +254,15 @@ try {
 
   const from = (await runCauseEffect(workflows.startRun({ workflowId, requestId: "loop-2", fromNodeId: "check" }))).run;
   step = await waiting(workflows, from.id);
-  const reused = (await runCauseEffect(workflows.run(from.id))).steps.find((each) => each.nodeId === "review");
+  const reused = (await runCauseEffect(workflows.run(from.id))).steps.find((each) => each.nodeId === "prompt");
   check(
-    "a run from a node in the loop starts at that node with the earlier answer before it",
-    step.nodeId === "check" && step.attempt === 1 && reused?.status === "done" && reused.attempt === 1,
+    "a run from a node in the loop asks again at the approval before it, with the earlier answer before that",
+    step.nodeId === "review" && step.attempt === 1 && reused?.status === "done" && inputOf(step) === "Draft",
     { step, reused },
   );
+  await runCauseEffect(workflows.decide({ stepId: step.id, approved: true }));
+  step = await waiting(workflows, from.id);
+  check("then it goes on to the node it starts from", step.nodeId === "check" && step.attempt === 1, step);
   const checked = step;
   await runCauseEffect(workflows.decide({ stepId: checked.id, approved: true }));
   step = await waiting(workflows, from.id);
@@ -284,26 +308,34 @@ try {
     { order, step },
   );
   await runCauseEffect(workflows.stopRun(full.id));
-  const searched = (await runCauseEffect(workflows.run(full.id))).steps.find((each) => each.nodeId === "search");
 
   const resumed = (
     await runCauseEffect(
       workflows.startRun({ workflowId: researchId, requestId: "research-2", fromNodeId: "reviewer" }),
     )
   ).run;
+  const asked: string[] = [];
+  for (let index = 0; index < 2; index += 1) {
+    step = await waiting(workflows, resumed.id);
+    asked.push(step.nodeId);
+    await runCauseEffect(workflows.decide({ stepId: step.id, approved: true }));
+  }
   step = await waiting(workflows, resumed.id);
   const resumedSteps = (await runCauseEffect(workflows.run(resumed.id))).steps;
-  const reusedSearch = resumedSteps.find((each) => each.nodeId === "search");
+  const searched = resumedSteps.find((each) => each.nodeId === "search");
   check(
-    "a run from the reviewer inside the loop starts at the reviewer and reuses the last search answer",
-    step.nodeId === "reviewer" &&
-      reusedSearch?.status === "done" &&
-      reusedSearch.output === searched?.output &&
-      resumedSteps
-        .filter((each) => each.nodeId === "search" || each.nodeId === "fork")
-        .every((each) => each.status === "done") &&
-      (inputOf(step) ?? "").includes(searched?.output?.trim() ?? "missing"),
-    { step, input: inputOf(step), steps: resumedSteps.map((each) => `${each.nodeId}:${each.attempt}:${each.status}`) },
+    "a run from the reviewer inside the loop reuses the task answer and asks again at the approvals before the reviewer",
+    asked.join() === "fork,search" &&
+      step.nodeId === "reviewer" &&
+      resumedSteps.find((each) => each.nodeId === "task")?.status === "done" &&
+      searched?.status === "done" &&
+      (inputOf(step) ?? "").includes(searched.output?.trim() ?? "missing"),
+    {
+      asked,
+      step,
+      input: inputOf(step),
+      steps: resumedSteps.map((each) => `${each.nodeId}:${each.attempt}:${each.status}`),
+    },
   );
   await runCauseEffect(workflows.stopRun(resumed.id));
 
@@ -340,6 +372,29 @@ try {
       promptSteps.some((each) => each.nodeId === "fix" && each.attempt === 2 && each.status === "skipped"),
     { promptApproved, steps: promptSteps.map((each) => `${each.nodeId}:${each.attempt}:${each.status}`) },
   );
+
+  const sideGate = await saveGraph(workflows, "side approval", SIDE_APPROVAL);
+  const sideFull = (await runCauseEffect(workflows.startRun({ workflowId: sideGate, requestId: "side-gate-1" }))).run;
+  for (let index = 0; index < 2; index += 1) {
+    step = await waiting(workflows, sideFull.id);
+    await runCauseEffect(workflows.decide({ stepId: step.id, approved: true }));
+  }
+  await waiting(workflows, sideFull.id);
+  await runCauseEffect(workflows.stopRun(sideFull.id));
+  const sentBefore = report.outputs.length;
+  const fromCheck = (
+    await runCauseEffect(workflows.startRun({ workflowId: sideGate, requestId: "side-gate-2", fromNodeId: "check" }))
+  ).run;
+  step = await waiting(workflows, fromCheck.id);
+  const fromCheckSteps = (await runCauseEffect(workflows.run(fromCheck.id))).steps;
+  check(
+    "a run from a loop step asks only at that step; an approval on a side branch does not ask again or send",
+    step.nodeId === "check" &&
+      !fromCheckSteps.some((each) => each.nodeId === "gate" && each.status === "approval") &&
+      report.outputs.length === sentBefore,
+    { steps: fromCheckSteps.map((each) => `${each.nodeId}:${each.attempt}:${each.status}`), outputs: report.outputs },
+  );
+  await runCauseEffect(workflows.stopRun(fromCheck.id));
 
   report.passed = true;
 } catch (error) {

@@ -36,10 +36,12 @@ import {
   type WorkflowSummary,
   type WorkflowTriggerState,
   type WorkflowVersion,
+  workflowApprovalsBefore,
   workflowCatalogProvider,
   workflowFixedCatalogModel,
   workflowGitHubTriggerRepositories,
   workflowGraphFormat,
+  workflowReadsApproval,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { nextValidRoutineOccurrence } from "@openbot/team-client/routine-schedule";
@@ -468,7 +470,10 @@ export function mockWorkflows(
     const stepNodes = graph.nodes.filter((node) => isWorkflowStepKind(node.kind)).map((node) => node.id);
     const from = input.fromNodeId;
     if (from !== undefined && !stepNodes.includes(from)) throw new Error(sourceText("error.workflow.nodeMissing"));
-    const scope = from === undefined ? new Set(stepNodes) : reach(graph, from);
+    const scope =
+      from === undefined
+        ? new Set(stepNodes)
+        : new Set([from, ...workflowApprovalsBefore(graph, from)].flatMap((id) => [...reach(graph, id)]));
     const number = [...runs.values()].filter((entry) => entry.run.workflowId === input.workflowId).length + 1;
     const triggerNodeId =
       from !== undefined && graph.nodes.find((node) => node.id === from)?.kind === "trigger" ? from : null;
@@ -622,6 +627,8 @@ export function mockWorkflows(
     runStep: async (input) => {
       const node = nodeOf(input.workflowId, input.nodeId);
       const graph = record(input.workflowId).detail.graph;
+      if (node.kind === "approval") throw new Error(sourceText("error.workflow.approvalAlone"));
+      if (workflowReadsApproval(graph, node.id)) throw new Error(sourceText("error.workflow.afterApproval"));
       const step = addStep(input.workflowId, null, node, "", recordOf(graph, node, doneSteps(input.workflowId)));
       emit(input.workflowId);
       return structuredClone(step);
