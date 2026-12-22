@@ -384,6 +384,15 @@ try {
         scheduler.update({ agentId, routineId: id, active: false });
       }
     }
+    const own = create("own run", false);
+    const ownRun = await queueTest(own.id);
+    assert.ok(ownRun.deliveryId);
+    await runCauseEffect(mailbox.markStarting(ownRun.deliveryId));
+    await runCauseEffect(mailbox.markRunning(ownRun.deliveryId, "own-turn"));
+    const besideOwn = await queueTest(own.id);
+    scheduler.update({ agentId, routineId: own.id, active: false }, { turnId: "own-turn" });
+    outcomes["own run"] = [statusOf(besideOwn.id)];
+    assert.deepEqual(outcomes["own run"], ["queued/queued"], "A run that pauses its own routine cancels nothing.");
     const checked = create("checked", false, "check.sh");
     setSystemTime(at("20:15"));
     const dispatched: Fiber.Fiber<void>[] = [];

@@ -431,7 +431,9 @@ export class RoutineScheduler implements RoutineDueSource {
     const fields = input.runIn
       ? { ...input, legacyChat: options.legacyChat === true && input.runIn === "chat" }
       : input;
-    const pauses = this.#pauses(input.agentId, input.routineId, input.active);
+    const pauses =
+      this.#pauses(input.agentId, input.routineId, input.active) &&
+      !this.#ownRunTurn(input.agentId, input.routineId, options.turnId);
     const routine =
       options.recordConversationEvent === false
         ? this.#routines.update(fields)
@@ -637,6 +639,13 @@ export class RoutineScheduler implements RoutineDueSource {
     return active === false && this.#routines.getRecord(agentId, routineId)?.active === true;
   }
 
+  #ownRunTurn(agentId: string, routineId: string, turnId: string | undefined): boolean {
+    if (!turnId) return false;
+    return this.#mailbox
+      .findDeliveriesByTurn(agentId, turnId)
+      .some(({ delivery }) => delivery.sender.kind === "routine" && delivery.sender.routineId === routineId);
+  }
+
   #cancelRunsNotStarted(agentId: string, routineId: string): void {
     const waiting = this.#runsNotStarted(agentId, routineId);
     if (!waiting.length) return;
@@ -651,6 +660,7 @@ export class RoutineScheduler implements RoutineDueSource {
     for (const id of this.#queuedDeliveriesOfRuns(agentId, new Set(waiting.map((run) => run.id))))
       attempt(() => this.#mailbox.cancelNow(agentId, id));
     this.#hooks.emitQueue(agentId);
+    this.#hooks.scheduleDrain(agentId);
   }
 
   #queuedDeliveriesOfRuns(agentId: string, runIds: ReadonlySet<string>): string[] {
@@ -1584,6 +1594,11 @@ export class RoutineScheduler implements RoutineDueSource {
       return receipt.deliveries[0]?.id ?? runDeliveryId;
     }).pipe(Effect.catch(keepInRun));
     yield* routineStep(() => {
+      if (wokenIn !== runDeliveryId && this.#routines.run(run.id)?.status === "cancelled") {
+        this.#cancelIfQueued(agentId, wokenIn);
+        this.#hooks.emitQueue(agentId);
+        return;
+      }
       this.#waits.markWoken(agentId, waitIds, wokenIn);
       if (wokenIn === runDeliveryId) return;
       if (taskId === null) {
