@@ -11,6 +11,7 @@ import {
   type ChannelTaskState,
   marketplaceSuggestionItemType,
 } from "@openbot/contracts/ipc";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { deliveryPromptInput } from "../src/backend/agent/delivery-content";
 import { ChannelImages } from "../src/backend/channel-images";
@@ -38,6 +39,7 @@ interface Report {
   chatCards?: { incoming: number; outgoing: number };
   promptFraming?: { channelResult: boolean; startTask: boolean };
   otherMemberReturned?: number;
+  clarification?: { sender: string; answers: number; resumed: boolean };
   requeuedAfterRestart?: boolean;
   sideThread?: { queuedInSideThread: number; movedToMainChat: number; leftInSideThread: number };
   passed: boolean;
@@ -83,12 +85,13 @@ async function until<T>(read: () => T | undefined, what: string): Promise<T> {
 try {
   await Effect.runPromise(database.initialize());
   const mailbox = new MailboxStore(directory, join(directory, "shared"), database);
+  let senderBusy = false;
   const service = new ChannelService(database, mailbox, new ChannelImages(join(directory, "channel-images")), {
     agents: () => agents,
     generate: () => Effect.never,
     schedule: () => {},
     interrupt: () => Effect.void,
-    busy: () => false,
+    busy: (id) => senderBusy && id === lead.id,
     changed: () => {},
     error: (error) => {
       throw error;
@@ -105,23 +108,125 @@ try {
     },
   });
   const channelId = randomUUID();
-  await runCauseEffect(
-    service.command(
-      {
-        type: "save",
+  const saveMembers = (members: AgentSummary[], update = true) =>
+    runCauseEffect(
+      service.command(
+        {
+          type: "save",
+          operationId: randomUUID(),
+          channelId,
+          ...(update ? { update } : {}),
+          draft: {
+            name: "Team",
+            title: "Self return",
+            instructions: "",
+            members: members.map((item) => ({ agentId: item.id })),
+            leadAgentId: members[0]?.id ?? null,
+          },
+        },
+        PERSON,
+      ),
+    );
+  await saveMembers(agents, false);
+
+  const start = async (agentId: string) => {
+    const assignment = await until(
+      () =>
+        service.store
+          .assignments(channelId)
+          .find((item) => item.agentId === agentId && item.deliveryId && !item.turnId),
+      `a channel turn for ${agentId}`,
+    );
+    const { deliveryId, taskId, requestMessageId } = assignment;
+    assert.ok(deliveryId);
+    assert.ok(requestMessageId);
+    const delivery = mailbox.getDelivery(deliveryId);
+    assert.ok(delivery);
+    const packet = await runCauseEffect(service.prepare(delivery));
+    assert.ok(packet);
+    const turnId = randomUUID();
+    await Effect.runPromise(mailbox.markStarting(deliveryId));
+    await Effect.runPromise(mailbox.markRunning(deliveryId, turnId));
+    await runCauseEffect(service.accepted(deliveryId, packet.threadId, turnId));
+    const tool = async (name: string, args: Record<string, string>) => {
+      const result = await runCauseEffect(service.tool(channelId, agentId, turnId, randomUUID(), name, args));
+      assert.ok(isDynamicRecord(result));
+      return result;
+    };
+    return {
+      taskId,
+      requestMessageId,
+      text: packet.text,
+      ask: (messageId: string, text: string) => tool("channel_reply", { messageId, text }),
+      async finish(text?: string) {
+        if (text) assert.equal((await tool("channel_result", { text })).accepted, true);
+        await Effect.runPromise(mailbox.markTerminal(deliveryId, "completed"));
+        await runCauseEffect(service.settleAgentDeliveries(agentId));
+      },
+    };
+  };
+  const handoff = async (senderAgentId: string, text: string) => {
+    await runCauseEffect(
+      service.handoff({
         operationId: randomUUID(),
         channelId,
-        draft: {
-          name: "Team",
-          title: "Self return",
-          instructions: "",
-          members: agents.map((item) => ({ agentId: item.id })),
-          leadAgentId: lead.id,
-        },
-      },
-      PERSON,
-    ),
+        senderAgentId,
+        text,
+        recipientAgentIds: [writer.id],
+        sourcePaths: [],
+      }),
+    );
+    return start(writer.id);
+  };
+  const earlier = await handoff(lead.id, "Check the outline.");
+  await earlier.finish("Outline checked.");
+  const own = await handoff(writer.id, "Check my notes.");
+  assert.equal((await own.ask(own.requestMessageId, "Which notes?")).accepted, false);
+  await own.finish("Notes checked.");
+  senderBusy = true;
+  const current = await handoff(lead.id, "Prepare the report.");
+  assert.equal((await current.ask(earlier.requestMessageId, "Which outline?")).accepted, false);
+  await saveMembers([writer]);
+  assert.equal((await current.ask(current.requestMessageId, "Which report?")).accepted, false);
+  await saveMembers(agents);
+  for (const question of ["Which month?", "Which region?"]) {
+    const reply = await current.ask(current.requestMessageId, question);
+    assert.equal(reply.accepted, true, String(reply.reason));
+    assert.ok(typeof reply.messageId === "string");
+    assert.equal(service.store.message(channelId, reply.messageId)?.message.replyToMessageId, current.requestMessageId);
+  }
+  const excess = await current.ask(current.requestMessageId, "Which format?");
+  assert.equal(excess.accepted, false);
+  assert.match(String(excess.reason), /2 member replies/);
+  await current.finish();
+  assert.equal(service.store.task(channelId, current.taskId)?.state, "waiting");
+  assert.ok(returns.awaitsResult(lead.id, null, null));
+  assert.equal(
+    service.taskWaits(channelId, service.store.tasks(channelId)).filter((wait) => wait.reason === "agent-working")
+      .length,
+    2,
   );
+  senderBusy = false;
+  await runCauseEffect(service.wake(channelId));
+  const answers = ["April", "North"];
+  for (const text of answers) {
+    const answer = await start(lead.id);
+    assert.equal(service.store.task(channelId, answer.taskId)?.parentTaskId, current.taskId);
+    await answer.finish(text);
+    assert.ok(
+      service.store
+        .messages(channelId)
+        .some((item) => item.message.replyToMessageId === answer.requestMessageId && item.message.text === text),
+    );
+  }
+  const resumed = await start(writer.id);
+  assert.equal(resumed.taskId, current.taskId);
+  assert.ok(answers.every((text) => resumed.text.includes(text)));
+  await resumed.finish("Report ready.");
+  assert.equal(service.store.task(channelId, current.taskId)?.state, "completed");
+  assert.equal(service.store.message(channelId, current.requestMessageId)?.author.kind, "member");
+  assert.equal(returns.awaitsResult(lead.id, null, null), false);
+  report.clarification = { sender: lead.id, answers: answers.length, resumed: true };
   returns.restore();
 
   const returnsTo = (agentId: string) =>
