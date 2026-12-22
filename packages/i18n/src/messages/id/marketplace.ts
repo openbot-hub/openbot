@@ -518,6 +518,15 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.week": "Postingan apa saja yang dijadwalkan untuk minggu depan?",
   "marketplace.plugin.postiz.prompt.draft":
     "Buat draf postingan LinkedIn tentang rilis baru kita, tetapi jangan jadwalkan.",
+  "marketplace.plugin.postey.tagline": "Postingan media sosial, DM otomatis, dan Store",
+  "marketplace.plugin.postey.description":
+    "Postey memungkinkan agen menyusun draf, menjadwalkan, dan menerbitkan postingan di Instagram, LinkedIn, X, TikTok, YouTube Shorts, Threads, Bluesky, Facebook, dan Pinterest, dengan teks tersendiri untuk setiap jaringan. Agen juga dapat mengolah ulang video, menyiapkan otomatisasi komentar ke DM di Instagram dan X, membalas komentar, menjalankan halaman Store yang menjual produk digital dan reservasi, membaca analitik postingan dan Store, serta bekerja dalam tim. Masuk ke akun Postey melalui browser atau tempel kunci MCP dari Settings › AI & Agents › Advanced di Postey. Menghubungkan agen memerlukan paket berbayar atau uji coba 7 hari. Postingan tetap berupa draf sampai Anda menyetujuinya, tetapi agen dapat menerbitkan, jadi tinjau setiap postingan sebelum menyetujuinya.",
+  "marketplace.plugin.postey.app":
+    "Akun, draf, postingan terjadwal, otomatisasi komentar, Store, dan analitik melalui server MCP Postey dengan proses masuk di browser atau kunci MCP.",
+  "marketplace.plugin.postey.prompt.accounts": "Akun media sosial mana yang terhubung ke Postey?",
+  "marketplace.plugin.postey.prompt.week": "Apa saja yang dijadwalkan untuk minggu depan?",
+  "marketplace.plugin.postey.prompt.draft":
+    "Buat draf postingan LinkedIn dan X tentang peluncuran kita, masing-masing dengan teksnya sendiri, tetapi jangan jadwalkan.",
   "marketplace.plugin.trypost.tagline": "Penjadwalan media sosial",
   "marketplace.plugin.trypost.description":
     "TryPost memungkinkan agen menampilkan daftar saluran yang terhubung, menyusun draf, menjadwalkan, mengantrekan, dan menerbitkan postingan di X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest, dan lainnya. Agen juga dapat membaca analitik, mengelola ide dan persetujuan, serta mengatur waktu posting. Masuk ke akun TryPost melalui browser dan pilih ruang kerja. Agen dapat langsung menerbitkan postingan, jadi tinjau setiap postingan sebelum menyetujuinya.",

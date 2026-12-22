@@ -597,6 +597,17 @@ const listings: readonly ListingText[] = [
       "marketplace.plugin.huggingface.prompt.dataset",
     ],
   },
+  {
+    slug: "postey",
+    tagline: "marketplace.plugin.postey.tagline",
+    description: "marketplace.plugin.postey.description",
+    app: "marketplace.plugin.postey.app",
+    prompts: [
+      "marketplace.plugin.postey.prompt.accounts",
+      "marketplace.plugin.postey.prompt.week",
+      "marketplace.plugin.postey.prompt.draft",
+    ],
+  },
 ];
 
 function promptId(key: AppTextKey): string {
