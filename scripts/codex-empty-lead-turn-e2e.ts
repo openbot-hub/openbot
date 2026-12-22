@@ -130,6 +130,10 @@ const finish = (turn) => {
     write({ method: "error", params: { threadId, turnId, willRetry: false, error } });
     return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error } } });
   }
+  if (turn.emptyError) {
+    write({ method: "error", params: { threadId, turnId, willRetry: false, causeCode: "empty_answer", error: { message: turn.emptyError } } });
+    return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed" } } });
+  }
   if (turn.empty) {
     const item = { type: "reasoning", id: "reasoning-" + turnId, summary: ["Reading the results."], content: [] };
     write({ method: "item/completed", params: { threadId, turnId, item } });
@@ -152,7 +156,7 @@ const callNext = (turn) => {
   if (!call) return setTimeout(() => finish(turn), 20);
   const id = "tool-" + turn.turnId + "-" + turn.calls.length;
   waiting.set(id, turn);
-  if (turn.kind === "report") {
+  if (turn.kind === "report" || turn.kind === "wake") {
     turn.toolItem = { type: "dynamicToolCall", id: "call-" + id, namespace: "openbot", tool: call.tool, arguments: call.arguments || {} };
     write({ method: "item/started", params: { threadId: turn.threadId, turnId: turn.turnId, item: { ...turn.toolItem, status: "inProgress" } } });
   }
@@ -165,6 +169,15 @@ const callNext = (turn) => {
 const EMPTY_NOTE = "ended with no text and no step";
 const decide = (text, model) => {
   if (text.includes(${JSON.stringify(THREAD_TITLE_MARKER)})) return { kind: "title", calls: [], empty: false, reply: '{"title":"Work"}' };
+  const wake = /WAIT-CHECK mode:([a-z-]+)/.exec(text);
+  if (wake) {
+    const mode = wake[1];
+    const closeWait = () => [{ tool: "close_wait", arguments: { waitId: readFileSync(RELEASE + "-wait-" + mode, "utf8") } }];
+    if (text.includes("continues a wait that you opened in this chat")) return { kind: "wake", mode, calls: mode === "self-close-error" ? closeWait() : [], empty: mode === "closed" || mode === "open", emptyError: mode.endsWith("-error") ? ${JSON.stringify(NO_ANSWER)} : null, fail: mode === "closed-fail", reply: "One more thing." };
+    if (text.includes("Perform the task below now")) return { kind: "chat", calls: mode.startsWith("closed") ? closeWait() : [], empty: false, reply: "The check passed." };
+    if (text.includes("KEEP-BUSY")) return { kind: "chat", calls: [], empty: false, hold: RELEASE + "-busy-" + mode, reply: "Here are your files." };
+    return { kind: "chat", calls: [{ tool: "await_event", arguments: { note: "The check runs.", routineId: /ROUTINE:([\\w-]+)/.exec(text)[1] } }], empty: false, reply: "I will tell you." };
+  }
   const taskReport = /Task report from OpenBot[\\s\\S]*REPORT-SILENT mode:([a-z-]+)/.exec(text);
   if (taskReport) {
     const mode = taskReport[1];
@@ -259,11 +272,11 @@ process.stdin.on("data", (chunk) => {
       else if (!message.method && waiting.has(message.id)) {
         const turn = waiting.get(message.id);
         waiting.delete(message.id);
-        if (turn.kind === "report") {
+        if (turn.toolItem) {
           write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: { ...turn.toolItem, status: "completed", contentItems: message.result?.contentItems ?? null, success: message.result?.success ?? false } } });
           const answer = JSON.stringify(message.result ?? message.error ?? null);
           appendFileSync(LOG + ".tools", JSON.stringify({ turnId: turn.turnId, answer }) + "\\n");
-          if (!answer.includes("quiet")) Object.assign(turn, { empty: false, reply: "The tool asked for this answer." });
+          if (turn.kind === "report" && !answer.includes("quiet")) Object.assign(turn, { empty: false, reply: "The tool asked for this answer." });
         }
         callNext(turn);
       }
@@ -288,6 +301,7 @@ interface FakeTurn {
     | "narration"
     | "self-started"
     | "report"
+    | "wake"
     | "start";
   mode: string | null;
   empty: boolean;
@@ -710,6 +724,57 @@ async function taskReportTurn(leadId: string, mode: string, start: () => Promise
           (message.author === "system" || (message.author === "assistant" && message.itemType !== "commentary")),
       )
       .map((message) => ({ author: message.author, itemType: message.itemType, text: message.text })),
+  };
+}
+
+async function wakeBehindBusyTurn(mode: string) {
+  const agent = await createAgent(`Wait ${mode}`);
+  const agentId = agent.id;
+  const idle = () => agents.listQueue(agentId).deliveries.every((delivery) => ended(delivery.status));
+  const readChat = () => runCauseEffect(agents.readConversation(agentId));
+  await runCauseEffect(agents.updateAgent({ agentId, allowAutomation: true }));
+  const routine = agents.createRoutine({
+    agentId,
+    name: `Check ${mode}`,
+    instruction: `WAIT-CHECK mode:${mode}`,
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+  });
+  await runCauseEffect(agents.sendMessage({ agentId, text: `WAIT-CHECK mode:${mode} ROUTINE:${routine.id}` }));
+  const wait = await waitFor(`the ${mode} wait`, () => agents.listWaits(agentId).waits[0]);
+  writeFileSync(`${releaseFile}-wait-${mode}`, wait.id);
+  await waitFor("the agent to be idle", idle);
+  await runCauseEffect(agents.sendMessage({ agentId, text: `WAIT-CHECK mode:${mode} KEEP-BUSY` }));
+  const since = events.length;
+  await runCauseEffect(agents.runRoutineFromAutomation({ agentId, routineId: routine.id, payload: "" }));
+  await waitFor(`the ${mode} run to end`, () =>
+    agents.listRoutineRuns({ agentId, routineId: routine.id }).some((run) => run.status === "succeeded"),
+  );
+  const waitsBeforeWake = agents.listWaits(agentId).waits.length;
+  writeFileSync(`${releaseFile}-busy-${mode}`, "");
+  const wake = await waitFor(`the ${mode} wake turn`, () =>
+    fakeTurns().find((turn) => turn.kind === "wake" && turn.mode === mode),
+  );
+  const completed = await waitFor(`the ${mode} wake turn to end`, () =>
+    events
+      .slice(since)
+      .find(
+        (event): event is Extract<AgentEvent, { type: "turn-completed" }> =>
+          event.type === "turn-completed" && event.agentId === agentId && event.turnId === wake.turnId,
+      ),
+  );
+  await waitFor("the agent to be idle", idle);
+  const { messages } = await readChat();
+  return {
+    waitsBeforeWake,
+    status: completed.status,
+    quiet: completed.quiet === true,
+    delivery: agents.listQueue(agentId).deliveries.find((delivery) => delivery.sender.kind === "routine")?.status,
+    errors: errorsFor(agentId, since),
+    reports: messages.filter((message) => message.text === "The check passed.").length,
+    answers: messages.filter((message) => message.turnId === wake.turnId && message.text === "One more thing.").length,
+    turns: fakeTurns().filter((turn) => turn.kind === "wake" && turn.mode === mode).length,
   };
 }
 
@@ -1815,6 +1880,39 @@ try {
     assert.notEqual(outcome.completed.quiet, true, `The turn is not quiet: ${JSON.stringify(outcome)}`);
     return { ...outcome, tool };
   });
+
+  await Promise.all([
+    ...["closed", "closed-error"].map((mode) =>
+      check(`a silent wake of a wait that the routine run closed ends quietly (${mode})`, async () => {
+        const outcome = await wakeBehindBusyTurn(mode);
+        const expected = { waitsBeforeWake: 0, status: "completed", quiet: true, delivery: "completed", errors: [] };
+        assert.deepEqual(outcome, { ...expected, reports: 1, answers: 0, turns: 1 });
+        return outcome;
+      }),
+    ),
+    check("a silent wake of an open wait shows no error", async () => {
+      const outcome = await wakeBehindBusyTurn("open");
+      assert.equal(outcome.waitsBeforeWake, 1);
+      assert.equal(outcome.status, "completed");
+      assert.deepEqual(outcome.errors, []);
+      return outcome;
+    }),
+    check("text in the wake of a closed wait still shows", async () => {
+      const outcome = await wakeBehindBusyTurn("closed-text");
+      assert.equal(outcome.answers, 1, JSON.stringify(outcome));
+      assert.equal(outcome.quiet, false, JSON.stringify(outcome));
+      return outcome;
+    }),
+    ...["closed-fail", "self-close-error"].map((mode) =>
+      check(`a wake that fails for another reason still shows its error (${mode})`, async () => {
+        const outcome = await wakeBehindBusyTurn(mode);
+        assert.equal(outcome.status, "failed", JSON.stringify(outcome));
+        assert.equal(outcome.delivery, "failed", JSON.stringify(outcome));
+        assert.equal(outcome.errors.length, 1, JSON.stringify(outcome));
+        return outcome;
+      }),
+    ),
+  ]);
 
   await check("a skipped task report does not continue an open plan", async () => {
     const outcome = await skipTwoTaskReports(lead.id, "skip-plan");
