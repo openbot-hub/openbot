@@ -1683,6 +1683,10 @@ gets a rule for this: the search is done when the agent names its sources and th
 nothing new. When the check still asks only for more sources, it sets `onlyMoreSources`, and OpenBot
 ends the request with no notice. Other requests do not get this text, because it made the check
 continue finished work that had no search (#35829).
+The check also answers two yes/no questions apart from its verdict: whether the answer asks the user to
+approve or choose a plan that the agent made (`asksApproval`), and whether the user already approved it
+(`alreadyApproved`). When only the first is true, OpenBot waits for the user, also on a "continue"
+verdict. A rule in the verdict text alone did not hold on the small check models (#19945).
 
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked
 or waits for the user, the requester does not repeat that work or send the same request again; it

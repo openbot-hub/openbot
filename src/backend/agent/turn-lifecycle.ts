@@ -97,6 +97,7 @@ import {
   routineResultSummary,
   shownFileNames,
   skippedFormLine,
+  waitsForApproval,
 } from "./finish-check";
 import { readCapturedSteps } from "./handoff-tool-steps";
 import type { ImageGenRuntime } from "./image-gen-runtime";
@@ -1429,6 +1430,13 @@ export class TurnLifecycle {
         }
         if (result.verdict === "continue" && result.onlyMoreSources === true) {
           logger.info("A finish check asked only for more sources after a wide search, so the request ends.", {
+            agentId,
+            turnId,
+          });
+          return null;
+        }
+        if (result.verdict === "continue" && waitsForApproval(result)) {
+          logger.info("The agent asked the user to approve its plan, so the request waits for the user.", {
             agentId,
             turnId,
           });
