@@ -4086,20 +4086,25 @@ export class BrowserCdpEngine {
     this.#activeLeases += 1;
     const send: SendCommand = (method, params = {}, sessionId) =>
       Effect.gen({ self: this }, function* () {
-        const dispatchesInput = method.startsWith("Input.dispatch");
-        if (dispatchesInput) this.#inputDispatches += 1;
-        const result = yield* browserCall(() => this.#contents.debugger.sendCommand(method, params, sessionId)).pipe(
+        const call = browserCall(() => this.#contents.debugger.sendCommand(method, params, sessionId)).pipe(
           Effect.tapError((failure) =>
             Effect.sync(() => {
               if (sessionId !== undefined && isSessionGone(failure)) this.#forgetTargetSession(sessionId);
             }),
           ),
-          Effect.ensuring(
-            Effect.sync(() => {
-              if (dispatchesInput) this.#inputDispatches -= 1;
-            }),
-          ),
         );
+        const result = yield* method.startsWith("Input.dispatch")
+          ? Effect.acquireUseRelease(
+              Effect.sync(() => {
+                this.#inputDispatches += 1;
+              }),
+              () => call,
+              () =>
+                Effect.sync(() => {
+                  this.#inputDispatches -= 1;
+                }),
+            )
+          : call;
         if (!isDynamicRecord(result))
           return yield* browserFailure(new Error(`CDP ${method} returned an invalid result.`));
         return result;

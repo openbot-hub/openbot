@@ -322,6 +322,7 @@ import {
   BROWSER_TEACH_ROUTES,
   decodeBrowserTeachSteps,
 } from "@openbot/contracts/team-protocol/browser-teach-v1";
+import { BROWSER_USER_CONTROL_CAPABILITY } from "@openbot/contracts/team-protocol/browser-user-control-v1";
 import {
   BROWSING_MEMORY_CAPABILITY,
   BROWSING_MEMORY_ROUTES,
@@ -1031,6 +1032,7 @@ import type {
   TeamApiAgentTasks,
   TeamApiAttachmentPreviews,
   TeamApiBrowser,
+  TeamApiBrowserView,
   TeamApiConnectors,
   TeamApiLiveVoice,
   TeamApiMailbox,
@@ -3038,6 +3040,20 @@ const releasedSession = (sessionId: string | undefined) =>
   releasedHolders.some((holder) => holder.kind === "session" && holder.sessionId === sessionId);
 
 let browserTabs: ReturnType<TeamApiBrowser["listTabs"]> = [];
+const viewSessionRequests: Parameters<TeamApiBrowserView["createSession"]>[0][] = [];
+const browserView: TeamApiBrowserView = {
+  handlesUpgrade: () => false,
+  handleUpgrade: () => undefined,
+  stop: () => Effect.void,
+  createSession: (input) => {
+    viewSessionRequests.push(input);
+    const id = `view${viewSessionRequests.length}`;
+    return { id, tabId: input.tabId, streamPath: `/v1/browser/view/sessions/${id}/stream` };
+  },
+  closeMemberSession: () => Effect.succeed(true),
+  revokeTeamSession: () => Effect.void,
+  closeRefusedSessions: () => Effect.void,
+};
 let userControlHolds: [string, Parameters<Parameters<TeamApiBrowser["releaseUserControlRefused"]>[0]>[1]][] = [];
 
 const browser: TeamApiBrowser = {
@@ -4270,6 +4286,7 @@ try {
   fakeAgents.followUps = followUps;
   server = new TeamApiServer({
     appVersion: APP_VERSION,
+    browserView,
     email: hostEmailService,
     agentCount: () => hostAgentCount,
     onMemberUse: (memberId, client) => reportMemberUse(memberId, client),
@@ -12676,7 +12693,29 @@ try {
     const releasedOnOpen = callsOf("releaseUserControlRefused").at(-1);
     userControlHolds = [];
     const reopened = await call("GET", TEAM_API_ROUTES.browser.tabs, { token: bobToken });
+    const viewSessionsBefore = viewSessionRequests.length;
+    const openView = (client: TeamClientUseKind | null, capabilities: string[]) =>
+      call("POST", TEAM_API_ROUTES.browser.viewSessions, {
+        token: adaToken,
+        capabilities,
+        ...(client ? { headers: { [TEAM_CLIENT_KIND_HEADER]: client } } : {}),
+        json: { tabId: "tab-oc" },
+      });
+    const viewReplies = [
+      await openView("desktop", [BROWSER_USER_CONTROL_CAPABILITY]),
+      await openView("web", [BROWSER_USER_CONTROL_CAPABILITY]),
+      await openView("phone", [BROWSER_USER_CONTROL_CAPABILITY]),
+      await openView(null, [BROWSER_USER_CONTROL_CAPABILITY]),
+      await openView("desktop", []),
+    ];
+    const autoUserControl = viewSessionRequests.slice(viewSessionsBefore).map((request) => request.autoUserControl);
     browserTabs = [];
+    check(
+      "a live view of an agent's page from the desktop or web app that shows user control takes the hold when the person types or clicks; a phone, an app that sends no kind, and an app without user control do not",
+      viewReplies.every((reply) => reply.status === 201) &&
+        isDeepStrictEqual(autoUserControl, [true, true, false, false, false]),
+      { statuses: viewReplies.map((reply) => reply.status), autoUserControl },
+    );
     check(
       "when the roles close an agent to a member, the host gives back only that member's hold of the agent's tab; when they open it again, no hold",
       isDeepStrictEqual(releasedOnClose, [[`tab-ada:${bobId}`]]) && isDeepStrictEqual(releasedOnOpen, [[]]),

@@ -673,7 +673,7 @@ export class BrowserHost {
   readonly #takeoverSignInTabIds = new Set<string>();
   readonly #takeoverRecoveries = new Map<string, Deferred.Deferred<boolean>>();
   readonly #userControlTabIds = new Map<string, BrowserUserControlHolder>();
-  readonly #autoUserControl = new Map<string, BrowserUserControlHolder>();
+  readonly #autoUserControl = new Map<string, { holder: BrowserUserControlHolder; source: string | null }>();
   readonly #teachRecordings = new Map<string, BrowserTeachRecording>();
   readonly #userControlWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
   readonly #cacheTaintedOrigins = new WeakMap<Session, Set<string>>();
@@ -1464,6 +1464,7 @@ export class BrowserHost {
               this.#tabs.delete(tab.id);
               this.#forgetLocation(tab.id);
               this.#userControlTabIds.delete(tab.id);
+              this.#autoUserControl.delete(tab.id);
               this.#teachRecordings.delete(tab.id);
               this.#completeUserControlWaiters(tab.id);
               yield* tab.engine.destroy();
@@ -1810,6 +1811,7 @@ export class BrowserHost {
     this.#takeoverTabIds.delete(tabId);
     this.#takeoverSignInTabIds.delete(tabId);
     this.#userControlTabIds.delete(tabId);
+    this.#autoUserControl.delete(tabId);
     this.#teachRecordings.delete(tabId);
     this.#completeUserControlWaiters(tabId);
 
@@ -1913,7 +1915,11 @@ export class BrowserHost {
     const tab = this.#tabs.get(tabId);
     if (!tab || tab.closing) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
     if (tab.secret) return yield* browserFailure(new Error(sourceText("error.backend.browserUserControlBusy")));
-    if (this.#userControlTabIds.has(tabId)) return;
+    const held = this.#userControlTabIds.get(tabId);
+    if (held) {
+      if (sameUserControlHolder(held, holder)) this.#autoUserControl.delete(tabId);
+      return;
+    }
     tab.engine.invalidateReferences();
     this.#userControlTabIds.set(tabId, holder);
     stopCookieBanners(tab.contents);
@@ -2043,21 +2049,22 @@ export class BrowserHost {
     return this.#userControlTabIds.has(tabId);
   }
 
-  releaseAutoUserControl(tabId: string, holder: BrowserUserControlHolder): void {
+  releaseAutoUserControl(tabId: string, holder: BrowserUserControlHolder, source: string | null = null): void {
     const taken = this.#autoUserControl.get(tabId);
-    if (taken && sameUserControlHolder(taken, holder)) this.releaseUserControl(tabId);
+    if (taken && sameUserControlHolder(taken.holder, holder) && taken.source === source) this.releaseUserControl(tabId);
   }
 
-  #autoTakeUserControl(tab: BrowserHostTab, holder: BrowserUserControlHolder): void {
+  #autoTakeUserControl(tab: BrowserHostTab, holder: BrowserUserControlHolder, source: string | null = null): void {
     if (
       (tab.ownerAgentId === null && tab.ownerThreadId === null) ||
       this.#userControlTabIds.has(tab.id) ||
       this.#takeoverTabIds.has(tab.id) ||
+      tab.elementNotes?.picking ||
       tab.secret ||
       tab.closing
     )
       return;
-    this.#autoUserControl.set(tab.id, holder);
+    this.#autoUserControl.set(tab.id, { holder, source });
     void runCauseEffect(this.takeUserControl(tab.id, holder)).catch(() => {
       if (!this.#userControlTabIds.has(tab.id)) this.#autoUserControl.delete(tab.id);
     });
@@ -2068,7 +2075,7 @@ export class BrowserHost {
   }
 
   #releaseUnseenLocalControl(): void {
-    for (const [tabId, holder] of [...this.#autoUserControl]) {
+    for (const [tabId, { holder }] of [...this.#autoUserControl]) {
       const tab = this.#tabs.get(tabId);
       if (!this.#userControlTabIds.has(tabId)) this.#autoUserControl.delete(tabId);
       else if (holder.kind === "local" && (!tab || !this.#attachedViewShown || this.#attachedView !== tab.view))
@@ -3054,11 +3061,12 @@ export class BrowserHost {
     onContextMenu?: (menu: BrowserViewContextMenu) => void,
     personSeesDialogs = false,
     controlHolder?: BrowserUserControlHolder,
+    controlSource: string | null = null,
   ): Effect.fn.Return<void, BrowserOperationError> {
     const tab = yield* this.#requireTab(tabId);
     if (tab.secret?.submitted)
       return yield* browserFailure(new Error(sourceText("error.backend.browserInputProtected")));
-    if (controlHolder && startsPersonEdit(input)) this.#autoTakeUserControl(tab, controlHolder);
+    if (controlHolder && startsPersonEdit(input)) this.#autoTakeUserControl(tab, controlHolder, controlSource);
     if (input.type !== "pointer" || input.action !== "move") tab.engine.invalidateReferences();
     if (personSeesDialogs && (input.type === "pointer" || input.type === "key") && input.action === "down")
       tab.engine.notePersonViewInput();

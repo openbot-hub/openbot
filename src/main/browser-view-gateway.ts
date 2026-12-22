@@ -494,7 +494,7 @@ export class BrowserViewGateway {
         ? (menu: BrowserViewContextMenu) => this.#send(session, client, { type: "context-menu", ...menu })
         : undefined;
     yield* browser
-      .input(session.tabId, dispatched, onContextMenu, session.reportDialog, viewControlHolder(session))
+      .input(session.tabId, dispatched, onContextMenu, session.reportDialog, viewControlHolder(session), session.id)
       .pipe(Effect.catch(() => Effect.void));
   });
 
@@ -616,7 +616,7 @@ export class BrowserViewGateway {
 
   #releaseAutoUserControl(session: ManagedViewSession): void {
     const holder = viewControlHolder(session);
-    if (holder) this.#options.browser.releaseAutoUserControl(session.tabId, holder);
+    if (holder) this.#options.browser.releaseAutoUserControl(session.tabId, holder, session.id);
   }
 
   readonly #closeSession = Effect.fn("BrowserViewGateway.closeSession")(function* (
