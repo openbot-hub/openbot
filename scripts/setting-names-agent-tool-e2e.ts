@@ -275,12 +275,13 @@ try {
     sunshine: ["Remote desktop"],
     "control computer": ["Remote desktop"],
     "see the screen of my server": ["Use my Claude Code setup", "Remote desktop"],
-    "control my computer from my phone": ["Use my Claude Code setup", "Remote desktop"],
+    "control my computer from my phone": ["Use my Claude Code setup", "Publish this server", "Remote desktop"],
+    "control another computer": ["Add a server", "Publish this server", "Remote desktop"],
     "desktop notifications": [],
     "move agents to remote server": ["Publish this server", "Transfer"],
     "saved password on remote server": ["Publish this server", "Vault"],
     "mailbox on remote server": ["Publish this server", "Email"],
-    "password screen on my server": ["Use my Claude Code setup", "Vault"],
+    "password screen on my server": ["Use my Claude Code setup", "Remote desktop", "Vault"],
   };
   for (const [setting, titles] of Object.entries(serverSearches)) {
     const answer = await ask(setting);
