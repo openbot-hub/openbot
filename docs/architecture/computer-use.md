@@ -645,7 +645,9 @@ sends at least half the frame rate, also for a still screen, so no frame for 20 
 60 s before the first frame, as the viewer's own stream check waits. The script judges only while
 the page shows, a peer connection is up, and the browser reports video. Chromium shows no
 `inbound-rtp` video entry until the first video packet comes, so before the first frame, a host
-that can switch to the software encoder (see below) does not need video to stall. It then reports `error`
+that can switch to the software encoder (see below) does not need video to stall. That stall comes
+after 40 s, not 60 s: the desktop and phone viewers offer Retry 60 s after the page load, and a Retry
+before the report would use the same encoder again. The script then reports `error`
 with a text that says the connection is too slow, and `connected` again when frames come back.
 When Moonlight already reported its own error, such as for a host that stopped, the script stays
 quiet, so that text stays and the quality does not change. In the desktop app and the browser, a

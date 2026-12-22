@@ -176,7 +176,7 @@ const browser = await chromium.launch(
 const isError = (report: ViewerReport | undefined) => report?.state === "error";
 const isNoPicture = (report: ViewerReport | undefined) => isError(report) && report?.noPicture === true;
 
-async function watchUntilError(viewerUrl: string, accept = isError): Promise<ViewerReport> {
+async function watchUntilError(viewerUrl: string, accept = isError, elapsedMs = 61_000): Promise<ViewerReport> {
   const page = await browser.newPage();
   try {
     await page.clock.install();
@@ -198,7 +198,7 @@ async function watchUntilError(viewerUrl: string, accept = isError): Promise<Vie
     await page.goto(viewerUrl);
     await page.waitForURL(/\/moonlight\/stream\.html/);
     await page.waitForLoadState("load");
-    await page.clock.fastForward(61_000);
+    await page.clock.fastForward(elapsedMs);
     const [report, response] = await Promise.all([errorReport.promise, hostHandledError]);
     assert.equal(response.status(), 204);
     return report;
@@ -224,7 +224,7 @@ try {
     await Promise.all([
       watchUntilError(windowsHost.viewerUrls[0] ?? ""),
       watchUntilError(linuxHost.viewerUrls[0] ?? ""),
-      watchUntilError(noVideoHost.viewerUrls[0] ?? ""),
+      watchUntilError(noVideoHost.viewerUrls[0] ?? "", isError, 45_000),
       watchUntilError(noKeyFrameHost.viewerUrls[0] ?? "", isNoPicture),
       watchUntilError(linuxNoKeyFrameHost.viewerUrls[0] ?? ""),
       ...sharedWindowsHost.viewerUrls.map((viewerUrl) => watchUntilError(viewerUrl)),

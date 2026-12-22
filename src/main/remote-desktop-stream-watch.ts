@@ -2,6 +2,7 @@ import { sourceText } from "@openbot/i18n/source";
 
 const STALL_MS = 20_000;
 const FIRST_FRAME_MS = 60_000;
+const NO_VIDEO_MS = 40_000;
 const RECOVERED_FRAMES = 30;
 const LOWER_QUALITY_MS = 24 * 60 * 60 * 1000;
 const LOWER_QUALITY = { bitrate: 3_000, fps: 30 };
@@ -93,7 +94,7 @@ const check = async () => {
     }
     return;
   }
-  if (moonlightFailed || now - progress < (started ? ${STALL_MS} : ${FIRST_FRAME_MS})) return;
+  if (moonlightFailed || now - progress < (started ? ${STALL_MS} : video ? ${FIRST_FRAME_MS} : ${NO_VIDEO_MS})) return;
   stalled = true;
   stalledAt = decoded;
   let lower = false;
