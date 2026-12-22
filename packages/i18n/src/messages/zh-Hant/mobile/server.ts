@@ -377,7 +377,7 @@ export const messages = {
   "mobile.server.settings.leave": "離開該伺服器",
   "mobile.server.settings.removeTitle": "要移除 {name} 嗎？",
   "mobile.server.settings.removeBody":
-    "這會把該伺服器從帳戶服務中為所有成員移除。其所在電腦上的檔案和聊天會保留。如需再次使用，請在那台電腦上重新註冊。",
+    "這會在你的所有裝置上為所有成員從你的帳號中移除該伺服器。其所在電腦上的檔案和對話會保留。如需再次使用，請在那台電腦的 OpenBot 應用中開啟伺服器選項 > 成員管理，然後開啟「發布此伺服器」。其他成員需要新的邀請。",
   "mobile.server.settings.remove": "移除該伺服器",
   "mobile.server.settings.hide": "隱藏伺服器",
   "mobile.server.settings.show": "顯示伺服器",

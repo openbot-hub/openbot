@@ -524,9 +524,11 @@ export const messages = {
     "Elimina questo server dal servizio account per tutti i membri. Fallo quando il suo computer non è più disponibile.",
   "server.settings.removeConfirmTitle": "Vuoi rimuovere {name}?",
   "server.settings.removeConfirmDescription":
-    "Questo rimuove il server dal servizio account per tutti i membri e termina l’accesso remoto. File e chat sul suo computer restano intatti. Per usarlo di nuovo, registralo da quel computer.",
+    "Questo rimuove il server dal tuo account su tutti i tuoi dispositivi e per tutti i membri e termina l’accesso remoto. File e chat sul suo computer restano intatti. Per usarlo di nuovo, attiva Pubblica il server in Impostazioni server > Membri nell’app OpenBot su quel computer. Gli altri membri hanno bisogno di un nuovo invito.",
   "server.settings.removing": "Rimozione in corso…",
   "server.settings.removedTitle": "{name} è stato rimosso",
+  "server.settings.removedDescription":
+    "Per usarlo di nuovo, attiva Pubblica il server in Impostazioni server > Membri nell’app OpenBot sul suo computer.",
   "server.settings.leaveTitle": "Lascia il server",
   "server.settings.leaveDescription": "Rimuovi questo server dal tuo elenco. Il server e gli altri membri restano.",
   "server.settings.leaveConfirmTitle": "Lasciare {name}?",

@@ -488,7 +488,7 @@ export const messages = {
   "mobile.server.settings.leave": "Keluar dari server",
   "mobile.server.settings.removeTitle": "Cabut pendaftaran {name}?",
   "mobile.server.settings.removeBody":
-    "Server akan dihapus dari layanan akun untuk semua anggota. File dan obrolan di komputernya tetap ada. Untuk menggunakannya lagi, daftarkan dari komputer tersebut.",
+    "Server akan dihapus dari akun Anda di semua perangkat Anda dan untuk semua anggota. File dan obrolan di komputernya tetap ada. Untuk menggunakannya lagi, aktifkan Publikasikan server ini di Pengaturan server > Anggota pada aplikasi OpenBot di komputer tersebut. Anggota lain memerlukan undangan baru.",
   "mobile.server.settings.remove": "Cabut pendaftaran server",
   "mobile.server.settings.hide": "Sembunyikan server",
   "mobile.server.settings.show": "Tampilkan server",
