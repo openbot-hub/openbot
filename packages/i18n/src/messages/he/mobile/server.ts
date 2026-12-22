@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "הבקשות והתשובות עוברות דרך OpenBot. OpenBot לא שומר אותן.",
   "mobile.server.drawer.local": "מקומי",
   "mobile.server.remoteDesktop.title": "שליטה במחשב",
   "mobile.server.remoteDesktop.unlockPrompt": "יש לבטל את הנעילה כדי לשלוט במחשב",
@@ -398,7 +399,7 @@ export const messages = {
   "mobile.server.settings.leave": "עזיבת השרת",
   "mobile.server.settings.removeTitle": "להסיר את {name}?",
   "mobile.server.settings.removeBody":
-    "הפעולה מסירה את השרת משירות החשבונות עבור כל החברים. הקבצים והצ'אטים במחשב שלו נשמרים. כדי להשתמש בו שוב, יש לרשום אותו מאותו מחשב.",
+    "הפעולה מסירה את השרת מהחשבון שלך בכל המכשירים שלך ועבור כל החברים. הקבצים והצ'אטים במחשב שלו נשמרים. כדי להשתמש בו שוב, יש להפעיל את פרסום השרת הזה בהגדרות השרת > חברים באפליקציית OpenBot באותו מחשב. אם באותו מחשב אין חלון של OpenBot, יש להריץ בו openbot mobile-connect. חברים אחרים יצטרכו הזמנה חדשה.",
   "mobile.server.settings.remove": "הסרת השרת",
   "mobile.server.settings.hide": "הסתרת השרת",
   "mobile.server.settings.show": "הצגת השרת",
@@ -1285,6 +1286,8 @@ export const messages = {
     "WhatsApp הסיר את השרת הזה ממכשירים מקושרים. יש לקשר את המספר שוב.",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot לא מצליח להגיע ל-WhatsApp במספר הזה. אפשר לחבר מחדש, או לנתק את המספר.",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot איבד את החיבור ל-WhatsApp ומתחבר מחדש לבד. פרסומים של סוכנים ממתינים כמה דקות.",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "OpenBot לא מצליח לקרוא את המפתחות השמורים של המספר הזה. יש לקשר את המספר שוב.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp ביקש מ-OpenBot להמתין. הוא ינסה שוב בשעה {time}.",
@@ -1599,6 +1602,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "לנתק את {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot מתנתק מ-{provider} בשרת. הסוכנים שלו ממתינים עד שיתבצע חיבור מחדש ל-{provider}.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot מתנתק מ-{provider} בשרת. לאחר מכן הסוכנים שלו משתמשים במפתח ה-API השמור, ו-Anthropic מחייבת את קרדיט ה-API של המפתח.",
   "mobile.server.providers.resetUsage": "איפוס שימוש",
   "mobile.server.providers.resettingUsage": "מאפס…",
   "mobile.server.providers.resetUsageTitle": "לאפס את השימוש של {name}?",
@@ -1623,10 +1628,13 @@ export const messages = {
   "mobile.server.providers.geminiKeyInUse":
     "Gemini משתמש במפתח הזה, ולא בתוכנית Google AI שלך. השימוש בתוכנית לא מוצג.",
   "mobile.server.providers.claudeKeyInUse":
-    "Anthropic מחייבת את קרדיט ה-API של המפתח, ולא את מינוי Claude. יש לבחור את חשבון מפתח ה-API בתפריט המודל של סוכן. כש-Claude לא מחובר, כל הסוכנים משתמשים במפתח.",
+    "Anthropic מחייבת את קרדיט ה-API של המפתח, ולא את מינוי Claude. יש לבחור את חשבון מפתח ה-API בתפריט המודל של סוכן. אם מעולם לא הייתה התחברות אל Claude, או לאחר ניתוק שלו, כל הסוכנים משתמשים במפתח. אם ההתחברות אל Claude פגה, הסוכנים בחשבון הזה נעצרים עד להתחברות מחדש.",
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT משתמש במפתח הזה, ולא בתוכנית ChatGPT שלך. OpenAI מחייבת כל בקשה במפתח. השימוש בתוכנית לא מוצג.",
   "mobile.server.providers.codexKeyAlternative": "או להתחבר עם מפתח OpenAI API. OpenAI מחייבת כל בקשה במפתח.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "או להשתמש במפתח Anthropic API. הוא עובד בלי תוכנית Claude, ו-Anthropic מחייבת כל בקשה למפתח.",
+  "mobile.server.providers.claudePlanHint": "כניסה ל-Claude דורשת תוכנית Claude שכוללת את Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse משתמש במפתח הזה, לא בהתחברות שלך. כדי להשתמש בהתחברות, יש להסיר את המפתח.",
   "mobile.server.providers.sectionUse": "שימוש",
@@ -1810,6 +1818,7 @@ export const messages = {
   "mobile.server.mcp.gone": "שרת ה-MCP הזה כבר לא נמצא בשרת הזה.",
   "mobile.server.mcp.addTitle": "הוספת שרת MCP",
   "mobile.server.mcp.addConfirm": "הוספה",
+  "mobile.server.mcp.fromLink": "הערכים האלה הגיעו מקישור חיצוני. בדוק את השם והכתובת לפני שתוסיף את השרת.",
   "mobile.server.mcp.name": "שם",
   "mobile.server.mcp.namePlaceholder": "שם שרת ה-MCP",
   "mobile.server.mcp.nameReserved": "OpenBot כבר משתמש בשם {name}.",
@@ -2211,7 +2220,7 @@ export const messages = {
   "mobile.server.transfer.loading": "קורא את הסוכנים…",
   "mobile.server.transfer.loadFailed": "לא ניתן לקרוא את הסוכנים של השרת הזה.",
   "mobile.server.transfer.contains": "מה יש בקובץ",
-  "mobile.server.transfer.filesSize": "{size} של קבצים",
+  "mobile.server.transfer.filesSize": "{size} של קבצי סביבת עבודה",
   "mobile.server.transfer.noFiles": "אין קבצים",
   "mobile.server.transfer.settings": "הגדרות שרת",
   "mobile.server.transfer.noSettings": "אין הגדרות שרת",
@@ -2340,6 +2349,23 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "מתעדכן אוטומטית",
   "mobile.server.dashboard.autoUpdateFailed": "העדכון האוטומטי האחרון נכשל",
   "mobile.server.dashboard.source": "{agent} · „{request}”",
+  "mobile.server.dashboard.updatedNow": "עודכן עכשיו",
+  "mobile.server.dashboard.updatedMinutes": {
+    one: "עודכן לפני דקה",
+    two: "עודכן לפני שתי דקות",
+    other: "עודכן לפני {count} דקות",
+  },
+  "mobile.server.dashboard.updatedHours": {
+    one: "עודכן לפני שעה",
+    two: "עודכן לפני שעתיים",
+    other: "עודכן לפני {count} שעות",
+  },
+  "mobile.server.dashboard.updatedDays": {
+    one: "עודכן לפני יום",
+    two: "עודכן לפני יומיים",
+    other: "עודכן לפני {count} ימים",
+  },
+  "mobile.server.dashboard.updatedOn": "עודכן ב-{date}",
   "mobile.server.dashboard.askUpdatePrompt": "עדכן את כרטיס לוח המחוונים „{title}” (מזהה {id}) בנתונים עדכניים.",
   "mobile.server.dashboard.changeFailed": "השינוי בלוח המחוונים לא נשמר.",
   "mobile.server.dashboard.tryAgain": "נסו שוב.",

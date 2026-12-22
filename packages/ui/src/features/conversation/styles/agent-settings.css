@@ -354,6 +354,7 @@
 
 .agent-routine-editor {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
@@ -532,6 +533,12 @@
   color: var(--openbot-text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.agent-routine-skip-note {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .agent-routine-history-error {
