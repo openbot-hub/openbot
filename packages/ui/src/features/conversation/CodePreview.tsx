@@ -400,6 +400,7 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
   const [height, setHeight] = createSignal<number>();
   let frame: HTMLIFrameElement | undefined;
   let observedPage: HTMLElement | undefined;
+  let resize: ResizeObserver | undefined;
   const measure = () => {
     const root = frame?.contentDocument?.documentElement;
     const view = frame?.contentWindow;
@@ -407,7 +408,6 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
     const scrollbar = Math.max(0, view.innerHeight - root.clientHeight);
     setHeight(Math.min(Math.ceil(root.getBoundingClientRect().height + scrollbar), CHAT_VISUAL_MAX_HEIGHT));
   };
-  const resize = new ResizeObserver(measure);
   const applyChatText = () => {
     const root = frame?.contentDocument?.documentElement;
     if (!frame || !root) return;
@@ -421,7 +421,6 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
     );
     measure();
   };
-  const textStyle = new MutationObserver(applyChatText);
   const openLink = (event: MouseEvent) => {
     const page = frame?.contentDocument;
     if (!page) return;
@@ -439,18 +438,24 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
   };
   const observePage = () => {
     const root = frame?.contentDocument?.documentElement;
-    if (!root || root === observedPage) return;
+    if (!resize || !root || root === observedPage) return;
     if (observedPage) resize.unobserve(observedPage);
     observedPage = root;
     resize.observe(root);
   };
   onSettled(() => {
+    const pageResize = new ResizeObserver(measure);
+    const textStyle = new MutationObserver(applyChatText);
+    resize = pageResize;
     if (frame) {
-      resize.observe(frame);
+      pageResize.observe(frame);
       textStyle.observe(frame.ownerDocument.documentElement, { attributes: true });
     }
+    observePage();
     return () => {
-      resize.disconnect();
+      resize = undefined;
+      observedPage = undefined;
+      pageResize.disconnect();
       textStyle.disconnect();
     };
   });
