@@ -1482,6 +1482,9 @@ they read `HOST_DB`:
   first a `HOST_DB` replica, then the `HOST_DB` primary for the sessions that the replica does not
   find. The result only selects the host state objects to ask, and their answer decides if the
   session is valid.
+- With `HOST_TRUTH_SOURCE` `object`, the `remote_hosts` read of `#objectHost` (host tickets) and
+  `#peerHost` (peer tickets and peer resume claims): first a `HOST_DB` replica, then the `HOST_DB`
+  primary when the replica has no row. The host truth replaces the same values as for `#truthHosts`.
 - The credentials read of `#truthHosts` (`HOST_COPY_CREDENTIALS_SQL`): a `HOST_DB` replica, as the
   main D1 replica before. The host truth gives the owner, the epoch, the token hash, the device key
   and the Signal home, and these values replace the values of the row.
