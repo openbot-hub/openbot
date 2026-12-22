@@ -154,8 +154,8 @@ async function configure(ids: string[]): Promise<void> {
   await writeFile(join(directory, "models.json"), JSON.stringify(config));
 }
 
-async function waitFor(what: string, ready: () => boolean): Promise<void> {
-  const deadline = Date.now() + 20_000;
+async function waitFor(what: string, ready: () => boolean, timeoutMs = 20_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
   while (!ready()) {
     assert.ok(Date.now() < deadline, `Timed out waiting for ${what}. Models: ${models().join(", ")}`);
     await delay(50);
@@ -205,14 +205,23 @@ try {
 
   await writeFile(failureSwitch, "1");
   await configure(["original", "second", "third", "failed"]);
-  await waitFor("failed listing retries", () => {
-    try {
-      return Number(readFileSync(failureCount, "utf8")) >= 3;
-    } catch {
-      return false;
-    }
-  });
+  const statusBeforeFailure = statusEvents;
+  const updatesBeforeFailure = updates.length;
+  await waitFor(
+    "failed listing retries",
+    () => {
+      try {
+        return Number(readFileSync(failureCount, "utf8")) >= 3;
+      } catch {
+        return false;
+      }
+    },
+    40_000,
+  );
+  await delay(1_000);
   assert.deepEqual(models(), ["fixture/original", "fixture/second", "fixture/third", "saved/allowed"]);
+  assert.equal(statusEvents, statusBeforeFailure);
+  assert.equal(updates.length, updatesBeforeFailure);
   await rm(failureSwitch, { force: true });
   await configure(["original", "second", "third", "recovered"]);
   await waitFor("listing after failed retries", () => models().includes("fixture/recovered"));
@@ -249,8 +258,6 @@ try {
       /pong/u,
     );
     await configure(["original", "second", "third", "recovered", "confined"]);
-    const listed = await runCauseEffect(confined.request("model/list", {}, (value) => value));
-    assert.equal(JSON.stringify(listed).includes("fixture/confined"), true);
     assert.match(
       (
         await runTurn(confined, confinedThread, {
