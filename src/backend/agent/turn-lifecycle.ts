@@ -4077,7 +4077,6 @@ export class TurnLifecycle {
           this.#hooks.briefedTaskWorks(agentId, laneTaskId, null) ||
           (yield* this.#waitsOnOwnSubagent(agentId, threadId, running)));
       const waitsForEvent = continueMode !== "no" && this.#hooks.waitOpenInChat(agentId, laneTaskId);
-      const awaitsEarlierRequest = awaitsTeammateResult || waitsForEvent;
       const turnPlan = continuationPlan(
         snapshot.messages.find((message) => message.id === `${turnId}:plan`)?.plan ?? null,
         planMark,
@@ -4123,7 +4122,10 @@ export class TurnLifecycle {
               answer: latestAssistant?.text,
               finishCheck,
               briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),
-              nextStep: !awaitsEarlierRequest && (instructionsChange === null || finishCheck === "no"),
+              nextStep:
+                !awaitsTeammateResult &&
+                !(waitsForEvent && finishCheck !== "no") &&
+                (instructionsChange === null || finishCheck === "no"),
               origin: origin?.delivery.id,
               worked: toolSteps.length > 0,
               evidence: toolSteps.map((step) =>

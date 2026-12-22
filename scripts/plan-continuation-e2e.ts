@@ -338,7 +338,7 @@ async function check(name: string, run: () => Promise<unknown>) {
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 
-function openService(dataPath = userData, vaultItems: VaultItems | null = null) {
+function openService(dataPath = userData, vaultItems: VaultItems | null = null, finishCheck = true) {
   const database = new OpenBotDatabase(dataPath);
   const store = new AgentStore(dataPath, home, database);
   const mailbox = new MailboxStore(dataPath, store.sharedRoot, store.database);
@@ -348,7 +348,7 @@ function openService(dataPath = userData, vaultItems: VaultItems | null = null) 
     browser,
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
-    finishCheck: true,
+    finishCheck,
     vaultItems,
     agentApiKeys: new AgentApiKeys(join(root, "agent-api-keys")),
   });
@@ -3937,6 +3937,34 @@ try {
     assert.equal(later.length, 1);
     assert.ok(!later[0]?.text.includes("<request-attachments>"));
     return { checks: ran.length, laterChecks: later.length };
+  });
+
+  await check("an agent with no finish check still continues on a next step in a chat with an open wait", async () => {
+    await runCauseEffect(current.service.stop());
+    current.database.close();
+    current = openService(join(root, "no-finish-check-user-data"), null, false);
+    await runCauseEffect(current.service.initialize());
+    const agent = await createAgent("Unchecked");
+    const first = await send(agent.id, `Run the job. ${await openJobWait(agent.id)}`);
+    assert.equal(await settled(first), "completed");
+    const mark = loggedTurns().length;
+    const id = await send(
+      agent.id,
+      `Fix the parser. ${plan(
+        { steps: [], commands: ["read parser"], answer: "I found the bug. Next, I'll fix the parser." },
+        { steps: [], commands: ["fix parser"], answer: "The parser is fixed." },
+      )}`,
+    );
+    assert.equal(await settled(id), "completed");
+    assert.deepEqual(
+      turnsSince(mark)
+        .slice(0, 2)
+        .map((turn) => turn.note),
+      [false, true],
+      "The request continues on its next step as before.",
+    );
+    assert.equal(current.service.listWaits(agent.id).waits.length, 1, "The wait stays open.");
+    return { turns: turnsSince(mark).length };
   });
 
   report.passed = true;
