@@ -43,9 +43,9 @@ function refuseUnreadBodyOnce(): boolean {
 
 const reactionSavedMarker = join(process.env.FAKE_DIR ?? process.cwd(), "reaction-saved");
 
-function reactOnly(toolName: string): void {
+function reactOnly(toolName: string, note?: string): void {
   if (!existsSync(reactionSavedMarker)) {
-    setTimeout(() => reactOnly(toolName), 10);
+    setTimeout(() => reactOnly(toolName, note), 10);
     return;
   }
   rmSync(reactionSavedMarker);
@@ -53,15 +53,17 @@ function reactOnly(toolName: string): void {
   toolStep(
     toolName,
     toolName.endsWith("__tool_call") ? { name: "openbot.react_to_user_message", arguments: reaction } : reaction,
+    note,
   );
   assistant([]);
   write({ type: "agent_settled" });
 }
 
-function toolStep(toolName = "read", args: RpcRecord = { path: "notes.txt" }): void {
+function toolStep(toolName = "read", args: RpcRecord = { path: "notes.txt" }, note?: string): void {
   const toolCallId = `call_${toolName}`;
+  const call = { type: "toolCall", id: toolCallId, name: toolName, arguments: args };
+  assistant(note === undefined ? [call] : [{ type: "text", text: note }, call], "toolUse");
   write({ type: "tool_execution_start", toolCallId, toolName, args });
-  assistant([{ type: "toolCall", id: toolCallId, name: toolName, arguments: args }], "toolUse");
   write({
     type: "tool_execution_end",
     toolCallId,
@@ -93,7 +95,7 @@ function turn(text: string): void {
     toolStep();
     assistant([]);
   } else if (reactionTool) {
-    reactOnly(reactionTool);
+    reactOnly(reactionTool, text.includes("NOTE-FIRST") ? "Enjoy your day." : undefined);
     return;
   } else if (answeredTool) {
     toolStep(answeredTool, { query: "notes" });

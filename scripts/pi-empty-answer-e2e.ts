@@ -271,6 +271,13 @@ try {
   const reactionTool = "react_to_user_message";
   expect("only a reaction", await runCase(`REACT-WITH ${piOpenBot}__${reactionTool}`), "completed", []);
   expect("only a reaction through tool_call", await runCase(`REACT-WITH ${piOpenBot}__tool_call`), "completed", []);
+  expect(
+    "a note and then a reaction",
+    await runCase(`REACT-WITH ${piOpenBot}__${reactionTool} NOTE-FIRST`),
+    "completed",
+    [],
+    "Enjoy your day.",
+  );
   expect("a tool of a user's server", await runCase(`REACT-WITH ${userServer}__${reactionTool}`), "completed", [
     NO_ANSWER_AFTER_STEPS,
   ]);
