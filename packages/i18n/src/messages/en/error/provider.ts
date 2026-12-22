@@ -5,6 +5,10 @@ export const messages = defineMessages("error.provider", {
     "OpenBot could not register MCP servers in the Codex configuration. Check that your Codex config.toml is valid and writable, then restart OpenBot.",
   "error.provider.computerUseConfig":
     "OpenBot could not register Computer Use in the Codex configuration. Check that your Codex config.toml is valid and writable, then restart OpenBot. You can turn off Computer Use in the teammate settings to continue without it.",
+  "error.provider.codexSettingsRefused":
+    "Codex did not accept its settings. Correct the problem below, then send the message again.\n{detail}",
+  "error.provider.codexComputerUseSettingsRefused":
+    "Codex did not accept its settings. Correct this problem, then send the message again.\n{detail}\nYou can turn off Computer Use in the teammate settings to continue without it.",
   "error.provider.codexUnresponsive": "Codex stopped answering, so OpenBot ended its process.",
   "error.provider.acpUnresponsive": "{provider} did not answer in time, so OpenBot ended its process.",
   "error.provider.acpSignInLost": "{provider} lost its sign-in, so OpenBot ended its process. Send your message again.",
@@ -19,6 +23,8 @@ export const messages = defineMessages("error.provider", {
     "{provider} did not load OpenBot's tools, so this agent cannot use them or reach its teammates. A {provider} team policy can block local MCP servers. Ask your team admin to allow them, then try again.",
   "error.provider.acpToolsNotLoaded":
     "{provider} ran this message without OpenBot's tools, so the agent could not reach its teammates, use the browser or attach files. Try again.",
+  "error.provider.acpToolsMissingInChat":
+    "{provider} did not load OpenBot's tools in this chat, so the agent cannot reach its teammates, use the browser or attach files here. Start a new chat to load them again.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} could not start the MCP server {name}, so the reply stopped. This server is in your own {provider} settings, not in OpenBot. Remove the server there or repair it, then start a new chat.",
   "error.provider.endpointsReadOnly":
@@ -324,6 +330,8 @@ export const messages = defineMessages("error.provider", {
     "This provider needs IPv6, and IPv6 is off on this computer. Turn on IPv6, then try again. On WSL, remove ipv6.disable=1 from .wslconfig and run wsl --shutdown.",
   "error.provider.windowsBlocked":
     "Windows security settings, such as Smart App Control, stopped this provider from starting. Use a different provider.",
+  "error.provider.windowsBlockedUpdate":
+    "Windows or a security program on this computer, such as Smart App Control or an antivirus program, blocked a file of the new {provider} version. OpenBot keeps using the current version.",
   "error.provider.opencodeDatabaseNewer":
     "OpenCode could not open its database because a newer OpenCode version changed it. Update OpenCode to version 2 or later, then try again.",
   "error.provider.grokDefaultModelNotAllowed":
@@ -480,6 +488,10 @@ export const messages = defineMessages("error.provider", {
     "The credit balance of the Anthropic API key is too low. A Claude plan does not pay for requests with an API key. Add credit in the Anthropic Console, or sign in to Claude in Settings and select the Claude account in the agent's model menu.",
   "error.provider.claudeAccountNoCredit":
     "Your Claude account's credit balance is too low. Some requests, such as fast mode, use usage credits also when your Claude plan has usage left. Add usage credits in your Claude account, or select a different model in the agent's model menu.",
+  "error.provider.claudeEnvTokenRefused":
+    "Claude refused the sign-in token in CLAUDE_CODE_OAUTH_TOKEN. Signing in again does not replace it. Remove or replace the variable in the environment or the Claude Code settings of the computer that runs OpenBot, then restart OpenBot.",
+  "error.provider.claudeEnvTokenRefusedSetting":
+    "Claude refused the sign-in token in CLAUDE_CODE_OAUTH_TOKEN, in the Environment section of the Claude settings. Signing in again does not replace it. Remove or replace the variable there, then send your message again.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code uses an Anthropic API key that is not valid, in place of your Claude plan. Remove the key from the Claude Code settings or the environment variables, then restart OpenBot.",
   "error.provider.claudeCustomEndpointBilling":
@@ -494,6 +506,8 @@ export const messages = defineMessages("error.provider", {
     "The model did not accept this chat, because its saved history has two results for one tool call. OpenBot started a new {provider} session with the chat history. Try again.",
   "error.provider.codexHistoryItemMissing":
     "Codex could not continue this chat, because an item in its saved history is missing. OpenBot started a new Codex session with the chat history. Try again.",
+  "error.provider.codexHistoryStepIncomplete":
+    "Codex could not continue this chat, because a step in its saved history is not complete. Your next message goes to a new Codex session with the chat history. Try again.",
   "error.provider.codexRequestRefused":
     "{provider} refused the request for this chat and did not give the cause. This can occur in a long chat with many images. OpenBot started a new {provider} session with the chat history. Try again.",
   "error.provider.codexSafetyBlocked":
@@ -510,6 +524,14 @@ export const messages = defineMessages("error.provider", {
     "{provider} blocked this message because of its safety rules. The agent does not see this message now, so it does not stop your next messages. Send your request again with different words.",
   "error.provider.claudeSafetyBlockedKept":
     "{provider} blocked this message because of its safety rules. If {provider} also blocks your next messages, start a new chat.",
+  "error.provider.claudeSafetyBlockedDroppedAdvice":
+    "{provider} blocked this message because of its safety rules. The agent no longer sees this message. Send your request again with different words. If {provider} also blocks your next messages, start a new chat.",
+  "error.provider.claudeSafetyBlockedKeptAdvice":
+    "{provider} blocked this message because of its safety rules. Send your request again with different words. If {provider} also blocks your next messages, start a new chat.",
+  "error.provider.claudeSafetyBlockedThreadAdvice":
+    "{provider} blocked this message because of its safety rules. Send your request again with different words. If {provider} also blocks your next messages, use a new side thread, or start a new conversation in the channel settings.",
+  "error.provider.claudeSafetyBlockedLinkedChatAdvice":
+    "{provider} blocked this message because of its safety rules. Send your request again with different words. If {provider} also blocks your next messages, choose another provider for the agent.",
   "error.provider.codexAudioRefused":
     "This model cannot listen to audio, so it did not accept the sound in this chat. OpenBot started a new Codex session with the chat history. To continue, send your request again and ask the agent to work without the sound. To check sound, select a model that can listen to audio in the agent's model menu.",
   "error.provider.codexAudioUnreadable":
@@ -526,6 +548,8 @@ export const messages = defineMessages("error.provider", {
     "The model did not accept this chat again: it has too many images. One task opens more images than this model accepts, so a new session does not help. Select New chat and ask the agent to open fewer images in each step, or select a model that accepts more images.",
   "error.provider.imageUnreadable":
     "The model could not read an image in this chat. OpenBot started a new {provider} session with the chat history. Try again. If you sent an image, send a different one.",
+  "error.provider.mediaUnreadable":
+    "The model could not read a file in this chat. OpenBot started a new {provider} session with the chat history. Try again. If you sent an image or a file, send a different one. If the error continues, select a different model.",
   "error.provider.requestTooLarge":
     "This chat became too large to send to the model. Images in the chat often cause this. OpenBot started a new {provider} session with the chat history. Try again.",
   "error.provider.opencodeSessionRejected":
@@ -610,6 +634,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.customAgentWindowsScript":
     "A .cmd or .bat command can take only letters, numbers and - _ . , : = @ + / \\ in its arguments.",
   "error.provider.customAgentNotFound": "OpenBot cannot find {command}. Enter the full path of the command.",
+  "error.provider.customAgentProgramMissing":
+    "OpenBot cannot find the program of {agent}. In Server settings → Providers, install it again from the ACP registry, or change its command in Custom agents.",
   "error.provider.customAgentCheckTimedOut": "The agent did not answer in 20 seconds.",
   "error.provider.customAgentCheckStopped": "The agent stopped before it answered.",
   "error.provider.customAgentProtocolVersion": "The agent uses ACP version {version}. OpenBot uses version 1.",
@@ -686,6 +712,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.piSessionIdentity": "Pi returned a different session. The saved session was not replaced.",
   "error.provider.piExtensionFailed":
     "Pi stopped because it could not load an extension. Remove or update this extension, then try again. {detail}",
+  "error.provider.piWorkspaceOnlyBlocked":
+    "Pi stopped because Workspace only blocks a file that it uses. Try Full access.",
   "error.provider.piThreadStopped": "Pi stopped unexpectedly before it finished this turn. Send a message to continue.",
   "error.provider.piModelInvalid": "Select a Pi model that includes its provider.",
   "error.provider.piToolInvalid": "The tool returned an invalid result.",

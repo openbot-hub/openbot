@@ -135,6 +135,8 @@ if (window.RTCPeerConnection) {
       });
     }
   };
+} else {
+  reportNetwork(0, "unavailable");
 }
 const FLAGS = { ShiftLeft: "shiftKey", ControlLeft: "ctrlKey", AltLeft: "altKey", MetaLeft: "metaKey" };
 const held = new Set();

@@ -157,8 +157,8 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "Bu ana makine becerileri desteklemiyor. Ana makinede OpenBot'u güncelleyin.",
   "mobile.agent.info.noSkills": "Şimdilik beceri yok.",
   "mobile.agent.info.skillsManaged": "Bu ajanın becerilerini ana makine yönetir.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "Bu ajanla bir beceri oluşturmak için + düğmesini kullanın. Pazar yeri becerilerini bir bilgisayardaki OpenBot'tan veya web uygulamasından ekleyin.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "Bu ajanla bir beceri oluşturmak için + düğmesini kullanın. Diğer becerileri Pazaryeri'nden ekleyin.",
   "mobile.agent.info.filesUnsupported":
     "Bu ana makinede dosya yönetimi desteklenmiyor. Ana makinede OpenBot'u güncelleyin.",
   "mobile.agent.info.memoryGone": "Bu bellek artık mevcut değil.",
@@ -425,7 +425,7 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "{model}, {name} yazmaya başlamadan önce kullanım sınırına ulaşırsa {name} hangi modelin kullanılacağını size sorar.",
   "mobile.agent.backupModels.introAutomatic":
-    "{model} kullanım veya harcama sınırına ulaşırsa {name} sıradaki ilk uygun modele geçer. {name} yazmaya başlamadan önce {model} bir sağlayıcı hatasıyla başarısız olursa da {name} geçiş yapar.",
+    "{model} kullanım veya harcama sınırına ulaşırsa {name} sıradaki ilk uygun modele geçer. {model} bir sağlayıcı hatasıyla başarısız olursa da {name} geçiş yapabilir.",
   "mobile.agent.backupModels.ask": "Değiştirmeden önce sor",
   "mobile.agent.backupModels.order": "Sıra",
   "mobile.agent.backupModels.empty": "Sıra ayarlanmadı. {name} uygun her modeli sunar.",

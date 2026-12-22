@@ -272,6 +272,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "Tura tego agenta obsługuje Twoją wiadomość, a także wiadomość od użytkownika lub innego agenta. Tylko użytkownik może ją zatrzymać, przyciskiem Zatrzymaj agenta w czacie tego agenta.",
   "error.backend.interruptStarting": "Ten agent wciąż rozpoczyna turę. Spróbuj ponownie, gdy tura się zacznie.",
+  "error.backend.interruptStartingCancelled":
+    "Anulowano Twoje prośby w kolejce. Tura nadal się rozpoczyna. Aby ją zatrzymać, spróbuj ponownie po jej rozpoczęciu.",
   "error.backend.interruptNoSession":
     "OpenBot nie może przerwać tego agenta, ponieważ jego sesja dostawcy jest niedostępna.",
   "error.backend.memoryTextRequired": "Tekst wspomnienia jest wymagany.",
@@ -573,6 +575,8 @@ export const messages = {
   "error.backend.browserViewProtected": "Widok przeglądarki jest chroniony podczas uwierzytelniania.",
   "error.backend.browserPreviewPageChanged": "Strona przeglądarki zmieniła się podczas podglądu. Spróbuj ponownie.",
   "error.backend.browserInputProtected": "Wprowadzanie w przeglądarce jest chronione podczas uwierzytelniania.",
+  "error.backend.browserScreenshotViewportCut":
+    "Zrzut ekranu nie mógł pokazać całego emulowanego obszaru widoku, ponieważ widok przeglądarki zmienił rozmiar podczas przechwytywania. Zrób zrzut ekranu ponownie.",
   "error.backend.mcpServerHttpCredentials":
     "Serwer odpowiedział {status}. Sprawdź klucz API lub inne dane uwierzytelniające.",
   "error.backend.mcpServerHttpUrl":

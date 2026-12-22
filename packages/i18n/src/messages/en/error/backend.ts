@@ -262,6 +262,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.interruptSharedWork":
     "This agent's turn works on your message and also on a message from the user or another agent. Only the user can stop it, with Stop agent in that agent's chat.",
   "error.backend.interruptStarting": "This agent is still starting a turn. Try again after the turn starts.",
+  "error.backend.interruptStartingCancelled":
+    "Your queued requests were cancelled. The turn is still starting. To stop it, try again after it starts.",
   "error.backend.interruptNoSession":
     "OpenBot cannot interrupt this agent because its provider session is unavailable.",
   "error.backend.memoryTextRequired": "Memory text is required.",
@@ -590,6 +592,8 @@ export const messages = defineMessages("error.backend", {
     "The page moved focus away from the target before typing. Nothing was typed. Take a fresh snapshot.",
   "error.backend.browserTypingFocusMovedWhileTyping":
     "The page moved focus away before all the text was typed. Only the first part of the text is in the field. Take a fresh snapshot and check the field before you type again.",
+  "error.backend.browserScreenshotViewportCut":
+    "The screenshot could not show the whole emulated viewport, because the browser view changed size during the capture. Take the screenshot again.",
   "error.backend.browserTypingSubmitSkipped":
     "The text is in the field, but the page moved focus away, so Enter was not sent. Do not type the text again. Take a fresh snapshot.",
   "error.backend.mcpServerHttpCredentials": "The server answered {status}. Check the API key or other credentials.",

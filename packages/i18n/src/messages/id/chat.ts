@@ -143,6 +143,7 @@ export const messages = {
   "chat.awaiting.count": "{done}/{total}",
   "chat.awaiting.summary": "{done} dari {total} balasan diterima",
   "chat.awaiting.ended": "Permintaan berakhir",
+  "chat.awaiting.allIn": "Semua balasan diterima",
   "chat.awaiting.endedCount": "{done} membalas · {failed} gagal",
   "chat.awaiting.endedSummary": "{done} membalas, {failed} gagal",
   "chat.awaiting.state.asked": "Bertanya",

@@ -198,6 +198,7 @@ export type MessagingSlackSend =
 export interface MessagingSlackMention {
   connectionId: string;
   workspaceName: string;
+  linked: boolean;
   channelId: string;
   channelName: string;
   messageId: string;

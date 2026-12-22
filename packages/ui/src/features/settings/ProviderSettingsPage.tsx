@@ -1221,11 +1221,14 @@ function AccountRow(
   const state = (): ProviderAccountState =>
     Object.hasOwn(ACCOUNT_STATE_TEXT, props.account.state) ? props.account.state : "error";
   const needsSignIn = () => state() === "signed-out" || state() === "error";
+  const credentialRefused = () => own() && state() === "error";
   const signInAgain = () => !own() && !apiKey() && !keyAccount() && needsSignIn();
   const ownSignIn = () => own() && !keyReplacesOwn() && needsSignIn() && !props.row.signingIn();
   const savedKeyWaits = () => state() === "signed-out" && props.accounts.some((account) => isApiKeyAccount(account.id));
   const disconnect = () =>
-    own() && !keyReplacesOwn() && (state() === "connected" || savedKeyWaits()) ? props.onDisconnect : undefined;
+    own() && !keyReplacesOwn() && (state() === "connected" || credentialRefused() || savedKeyWaits())
+      ? props.onDisconnect
+      : undefined;
   const changeKey = () => (keyAccount() ? props.onChangeKey : undefined);
   const connecting = () => !own() && !apiKey() && !keyAccount() && state() === "connecting";
   const ownSigningIn = () => own() && props.row.signingIn();
@@ -1282,7 +1285,7 @@ function AccountRow(
         <Show when={state() !== "connected"}>
           <ItemDescription class={{ "provider-settings-warning": needsSignIn() }}>
             {props.account.message ? sourceText(props.account.message) : t(ACCOUNT_STATE_TEXT[state()])}
-            <Show when={needsSignIn() && agents().length > 0}>
+            <Show when={needsSignIn() && !credentialRefused() && agents().length > 0}>
               {` ${t("provider.settings.accountBlocked", { agents: format.list(agents()) })}`}
             </Show>
           </ItemDescription>

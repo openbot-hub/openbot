@@ -201,14 +201,19 @@ const readSettings = Effect.fn("ClaudeStoredSignIn.readSettings")(function* (
   };
 });
 
-const settingsSignIn = Effect.fn("ClaudeStoredSignIn.settingsSignIn")(function* (configDirectory: string) {
+const SAVED_KEY_OVERRIDE_VARIABLES = [...AUTH_OVERRIDE_VARIABLES, "ANTHROPIC_BASE_URL"];
+
+const settingsSignIn = Effect.fn("ClaudeStoredSignIn.settingsSignIn")(function* (
+  configDirectory: string,
+  overrideVariables: readonly string[] = AUTH_OVERRIDE_VARIABLES,
+) {
   const text = yield* readText(join(configDirectory, "settings.json"));
   const settings = Option.flatMap(text, Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown)));
   if (Option.isNone(settings) || !isDynamicRecord(settings.value)) return false;
   const { apiKeyHelper, env } = settings.value;
   return (
     (typeof apiKeyHelper === "string" && apiKeyHelper.length > 0) ||
-    (isDynamicRecord(env) && AUTH_OVERRIDE_VARIABLES.some((name) => env[name]))
+    (isDynamicRecord(env) && overrideVariables.some((name) => env[name]))
   );
 });
 
@@ -221,6 +226,23 @@ export const claudeRemembersSignIn = Effect.fn("ClaudeStoredSignIn.remembers")(f
 ) {
   const { account } = yield* readSettings(environment, claudeConfigDirectory(environment));
   return account !== null;
+});
+
+export const readClaudeSavedKeySignIn = Effect.fn("ClaudeStoredSignIn.readSavedKey")(function* (
+  environment: NodeJS.ProcessEnv,
+  savedKey: string,
+) {
+  if (environment.ANTHROPIC_API_KEY !== savedKey) return Option.none<DynamicRecord>();
+  if (SAVED_KEY_OVERRIDE_VARIABLES.some((name) => name !== "ANTHROPIC_API_KEY" && environment[name]))
+    return Option.none<DynamicRecord>();
+  if (yield* settingsSignIn(claudeConfigDirectory(environment), SAVED_KEY_OVERRIDE_VARIABLES))
+    return Option.none<DynamicRecord>();
+  return Option.some<DynamicRecord>({
+    loggedIn: true,
+    authMethod: "api_key",
+    apiProvider: "firstParty",
+    apiKeySource: "ANTHROPIC_API_KEY",
+  });
 });
 
 export const readClaudeStoredSignIn = Effect.fn("ClaudeStoredSignIn.read")(function* (environment: NodeJS.ProcessEnv) {

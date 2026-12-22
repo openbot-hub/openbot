@@ -88,7 +88,13 @@ import {
 } from "./channel-management";
 import { ChannelMemoryStore } from "./channel-memory-store";
 import { CHANNEL_REPLY_ID_PREFIX, channelReplyExpectedResult, checkChannelReply, isReplyTask } from "./channel-replies";
-import { type ChannelAssignment, type ChannelContext, ChannelStore } from "./channel-store";
+import {
+  CHANNEL_HANDOFF_AUTHOR_PREFIX,
+  type ChannelAssignment,
+  type ChannelContext,
+  ChannelStore,
+  channelRoutingText,
+} from "./channel-store";
 import type { CommittedChannelAttachments, DeliveryContext, MailboxStore } from "./mailbox-store";
 import { type MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { OpenBotDatabase } from "./openbot-database";
@@ -190,8 +196,6 @@ type ChannelServiceCommand = ChannelCommand | ChannelHandoffCommand;
 
 export type ChannelActor = { id: string; name: string; unusableAgentIds?: ReadonlySet<string> };
 
-const CHANNEL_HANDOFF_AUTHOR_PREFIX = "agent:";
-
 function withoutFolders({ folders: _folders, ...channel }: Channel): Channel {
   return channel;
 }
@@ -250,7 +254,11 @@ export class ChannelService {
     readonly images: ChannelImages,
     readonly hooks: ChannelHooks,
   ) {
-    this.store = new ChannelStore(database, (agentIds) => hooks.memberFoldersChanged?.(agentIds));
+    this.store = new ChannelStore(
+      database,
+      (agentIds) => hooks.memberFoldersChanged?.(agentIds),
+      () => new Map(hooks.agents().map((agent) => [agent.id, agent.name] as const)),
+    );
     setChannelFolderSource((agentId) => this.store.memberFolders(agentId));
     this.memories = new ChannelMemoryStore(database);
     this.#history = new ChannelHistory(this.store, hooks.generate, this.memories);
@@ -949,6 +957,7 @@ export class ChannelService {
             revision: item.revision + 1,
             state: "queued",
             error: null,
+            assignmentCount: item.id === item.rootTaskId ? 0 : item.assignmentCount,
             ownerAgentId: (index === 0 ? recipients[0] : undefined) ?? item.ownerAgentId,
           }),
         );
@@ -974,6 +983,7 @@ export class ChannelService {
             retry: undefined,
           });
         }
+        changes.push(...freshBudgetRoots(allTasks, continued));
         const result = yield* channelSync(() => {
           const messages: ChannelMessage[] = [];
           for (const prior of this.store.messagesMentioning(current.id, 0, [...activeIds])) {
@@ -1494,8 +1504,7 @@ export class ChannelService {
     action: ChannelRoutingConversationEventAction,
     targetAgentId: string,
   ): ChannelMessage {
-    const name = this.memberName(targetAgentId);
-    const text = action === "assigned" ? `Assigned to ${name}.` : `Continuing existing work with ${name}.`;
+    const text = channelRoutingText(action, this.memberName(targetAgentId));
     return this.message(
       channelId,
       taskId,
@@ -1724,15 +1733,15 @@ export class ChannelService {
                   yield* Effect.result(channelSync(() => this.store.message(channelId, task.requestMessageId))),
                 )
               : null;
-            const affected = descendants(
-              channelResult(yield* Effect.result(channelSync(() => this.store.tasks(channelId)))),
-              existing.id,
-            );
+            const channelTasks = channelResult(yield* Effect.result(channelSync(() => this.store.tasks(channelId))));
+            const affected = descendants(channelTasks, existing.id);
+            const freshBudget = requestPerson(source) !== null;
             channelResult(
               yield* Effect.result(
                 channelSync(() =>
                   this.store.update(channel, {
                     tasks: [
+                      ...(freshBudget ? freshBudgetRoots(channelTasks, [existing]) : []),
                       ...affected
                         .filter((item) => item.id !== existing.id)
                         .map(
@@ -1753,6 +1762,8 @@ export class ChannelService {
                         state: "queued",
                         revision: existing.revision + 1,
                         error: null,
+                        assignmentCount:
+                          freshBudget && existing.id === existing.rootTaskId ? 0 : existing.assignmentCount,
                       },
                     ],
                     messages: [
@@ -3122,6 +3133,7 @@ export class ChannelService {
         message,
       };
       const previous = existing(value.id);
+      if (!previous && this.store.alreadyStored(channelId, value)) continue;
       if (
         !previous ||
         JSON.stringify(previous.message) !== JSON.stringify(value.message) ||
@@ -4380,6 +4392,14 @@ export class ChannelService {
     for (const { id } of this.hooks.agents()) this.hooks.schedule(id);
   }
 
+  agentRenamed(agentId: string): void {
+    for (const channelId of this.store.ids()) {
+      const channel = this.store.get(channelId);
+      if (channel.members.some((member) => member.agentId === agentId) || this.store.previewIsBy(channelId, agentId))
+        this.hooks.changed(channelId, channel.revision, true);
+    }
+  }
+
   private publish(channelId: string): void {
     this.hooks.changed(channelId, this.store.get(channelId).revision);
     this.#syncQueueHolds(channelId);
@@ -4663,6 +4683,16 @@ function channelMemoryFullReason(memories: readonly ChannelMemory[], limit: numb
   return `${full} To make room, call channel_remember again with forgetMemoryIds: the ids of memories that are no longer true, or of two related memories when you save their combined text. Only these memories, which agents saved, can be forgotten: ${agentSaved.join(", ")}. Tell the user which memories you forgot.`;
 }
 
+function freshBudgetRoots(tasks: readonly ChannelTask[], continued: readonly ChannelTask[]): ChannelTask[] {
+  return tasks
+    .filter(
+      (root) =>
+        root.assignmentCount > 0 &&
+        continued.some((item) => item.rootTaskId === root.id) &&
+        !continued.some((item) => item.id === root.id),
+    )
+    .map((root) => ({ ...root, assignmentCount: 0 }));
+}
 function resourcesConflict(left: string[], right: string[]): boolean {
   return conflictingResource(left, right) !== undefined;
 }

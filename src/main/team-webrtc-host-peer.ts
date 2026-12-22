@@ -35,6 +35,7 @@ import {
 } from "@openbot/contracts/team-protocol/conditional-read-v1";
 import {
   AGENT_ERROR_LINK_CAPABILITY,
+  AGENT_SETUP_GUIDE_CAPABILITY,
   AGENT_TURN_RETRY_CAPABILITY,
   BROWSER_SIGN_IN_CAPABILITY,
   BROWSER_VAULT_SKIP_CAPABILITY,
@@ -97,6 +98,11 @@ import { PROVIDER_MANY_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-proto
 import { PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v2";
 import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
 import { QUEUE_WELCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-welcome-v1";
+import {
+  addReplySteps,
+  TEAM_REPLY_STEPS_CAPABILITY,
+  withReplySteps,
+} from "@openbot/contracts/team-protocol/reply-steps-v1";
 import { ROUTINE_CARDS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-cards-v1";
 import { ROUTINE_RESULTS_WHATSAPP_CAPABILITY } from "@openbot/contracts/team-protocol/routine-results-whatsapp-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
@@ -111,6 +117,11 @@ import {
   isSyncClientMessage,
   type SyncClientMessage,
 } from "@openbot/contracts/team-protocol/sync-v1";
+import {
+  addUiBlockAdminActions,
+  TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY,
+  withUiBlockAdminActions,
+} from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
 import {
   addUiBlockAutoAnswers,
   TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY,
@@ -400,7 +411,7 @@ export class TeamWebRtcHostPeer {
   ) {
     if (sessionId !== this.#localSessionId && sessionId !== this.#pendingConnection?.sessionId) return;
     const peerId = this.#peerId;
-    yield* this.#beginDisposal();
+    yield* this.#beginDisposal(false);
     if (peerId) yield* this.#bridge.disconnectPeer(peerId).pipe(Effect.catch(() => Effect.void));
   }).bind(this);
 
@@ -420,23 +431,31 @@ export class TeamWebRtcHostPeer {
   }
 
   readonly dispose = Effect.fn("TeamHostPeer.dispose")(function* (this: TeamWebRtcHostPeer) {
-    const fiber = yield* this.#beginDisposal();
+    const fiber = yield* this.#beginDisposal(false);
+    yield* Fiber.join(fiber);
+  }, Effect.uninterruptible).bind(this);
+
+  readonly drop = Effect.fn("TeamHostPeer.drop")(function* (this: TeamWebRtcHostPeer) {
+    const fiber = yield* this.#beginDisposal(true);
     yield* Fiber.join(fiber);
   }, Effect.uninterruptible).bind(this);
 
   readonly replace = Effect.fn("TeamHostPeer.replace")(function* (this: TeamWebRtcHostPeer) {
     if (!this.#disposal && !this.#sessionEnded) this.#files.holdPartialUploads();
-    yield* this.dispose();
+    yield* this.drop();
   }, Effect.uninterruptible).bind(this);
 
-  readonly #beginDisposal = Effect.fn("TeamHostPeer.beginDisposal")(function* (this: TeamWebRtcHostPeer) {
+  readonly #beginDisposal = Effect.fn("TeamHostPeer.beginDisposal")(function* (
+    this: TeamWebRtcHostPeer,
+    dropped: boolean,
+  ) {
     if (this.#disposal) return this.#disposal;
     this.#bridge.off("connected", this.#onConnected);
     this.#bridge.off("data", this.#onData);
     this.#bridge.off("disconnected", this.#onDisconnected);
     this.#bridge.off("pathLost", this.#onPathLost);
     this.#bridge.off("pathRestored", this.#onPathRestored);
-    yield* this.#closeLocalSession(false);
+    yield* this.#closeLocalSession(false, dropped);
     this.#forgetResponses();
     this.#peerId = null;
     this.#pendingConnection = null;
@@ -629,7 +648,7 @@ export class TeamWebRtcHostPeer {
       this.#peerBinding = null;
       this.#peerCapabilities.clear();
       this.#authenticationCompletion = null;
-      this.#dispatch(this.#closeLocalSession(false));
+      this.#dispatch(this.#closeLocalSession(false, true));
     }
   };
 
@@ -1214,6 +1233,7 @@ export class TeamWebRtcHostPeer {
             usageReadFailed: peerCapabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
             usageReadFailedReason: peerCapabilities.has(TEAM_USAGE_READ_FAILED_REASON_CAPABILITY),
             agentPendingRuntime: peerCapabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
+            agentSetupGuide: peerCapabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
             queueHold: peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
             queueHoldSignIn: peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
             queueWelcome: peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),
@@ -1311,6 +1331,7 @@ export class TeamWebRtcHostPeer {
                 usageReadFailed: this.#peerCapabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
                 usageReadFailedReason: this.#peerCapabilities.has(TEAM_USAGE_READ_FAILED_REASON_CAPABILITY),
                 agentPendingRuntime: this.#peerCapabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
+                agentSetupGuide: this.#peerCapabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
                 queueHold: this.#peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
                 queueHoldSignIn: this.#peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
                 queueWelcome: this.#peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),
@@ -1332,6 +1353,9 @@ export class TeamWebRtcHostPeer {
           frame = withUiBlockLocationRequests(frame, event);
         if (this.#peerCapabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY))
           frame = withUiBlockHealthRequests(frame, event);
+        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY))
+          frame = withUiBlockAdminActions(frame, event);
+        if (this.#peerCapabilities.has(TEAM_REPLY_STEPS_CAPABILITY)) frame = withReplySteps(frame, event);
         if (this.#peerCapabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)) frame = withNearPayments(frame, event);
         if (this.#peerCapabilities.has(SKILL_LEARNING_CAPABILITY)) frame = withSkillSuggestionNames(frame, event);
         if (this.#peerCapabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)) frame = withPromptQuestionDetails(frame, event);
@@ -1589,6 +1613,7 @@ export class TeamWebRtcHostPeer {
   readonly #closeLocalSession = Effect.fn("TeamHostPeer.closeLocalSession")(function* (
     this: TeamWebRtcHostPeer,
     endLogicalSession = true,
+    dropped = false,
   ) {
     const closingSessionId = this.#localSessionId;
     if (endLogicalSession) this.#sessionEnded = true;
@@ -1602,7 +1627,7 @@ export class TeamWebRtcHostPeer {
     this.#eventsSocket?.close();
     this.#eventsSocket = null;
     if (this.#localSessionId) {
-      this.#store.closeRemoteSession(this.#localSessionId);
+      this.#store.closeRemoteSession(this.#localSessionId, dropped);
     }
     this.#localSessionId = null;
     this.#localSessionToken = null;
@@ -1788,6 +1813,8 @@ function withBlockExtensions(
   if (capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)) addUiBlockVaultRequests(encoded, source);
   if (capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)) addUiBlockLocationRequests(encoded, source);
   if (capabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY)) addUiBlockHealthRequests(encoded, source);
+  if (capabilities.has(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY)) addUiBlockAdminActions(encoded, source);
+  if (capabilities.has(TEAM_REPLY_STEPS_CAPABILITY)) addReplySteps(encoded, source);
   if (capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)) addNearPayments(encoded, source);
   if (capabilities.has(SKILL_LEARNING_CAPABILITY)) addSkillSuggestionNames(encoded, source);
   if (capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)) addPromptQuestionDetails(encoded, source);

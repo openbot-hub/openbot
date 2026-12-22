@@ -361,4 +361,6 @@ export const messages = {
   "status.agent.takeoverLateCancelled":
     "Saya membatalkan pengambilalihan browser di tab {tabId}. Jangan coba lagi hingga saya memintanya.",
   "status.agent.questionLateSkipped": "Saya melewati pertanyaan ini.",
+  "status.agent.channelAssignedTo": "Ditugaskan ke {name}.",
+  "status.agent.channelContinuedWith": "{name} melanjutkan pekerjaan yang ada.",
 } as const satisfies PartialTranslation<typeof source>;

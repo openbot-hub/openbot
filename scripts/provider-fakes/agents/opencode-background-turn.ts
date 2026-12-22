@@ -6,6 +6,9 @@ import { type AcpPeer, logEntry, serveFakeAcpAgent } from "../acp-agent";
 const MODEL = "opencode/big-pickle";
 const RELEASE = process.env.FAKE_RELEASE ?? "";
 const CHILD_MS = Number(process.env.FAKE_CHILD_MS ?? 5_000);
+const VERSION = process.env.FAKE_VERSION ?? "";
+const SENDS_OWN_TURNS = process.env.FAKE_SENDS_OWN_TURNS === "1";
+const OWN_TURN_MS = 3_000;
 const HANG_LOAD = process.env.FAKE_HANG_LOAD === "1";
 const HANG_RESUME = process.env.FAKE_HANG_RESUME === "1";
 const HOLD_NEW = process.env.FAKE_HOLD_NEW ?? "";
@@ -36,6 +39,8 @@ interface Session {
   followsChildren: boolean;
   tagged: boolean;
   loaded: boolean;
+  listens: boolean;
+  ownTurns: number;
 }
 
 const sessions = new Map<string, Session>();
@@ -87,6 +92,48 @@ function send(peer: AcpPeer, session: Session, updates: SessionUpdate[]): void {
     session.history.push(update);
     peer.update(session.id, update);
   }
+}
+
+async function allowed(peer: AcpPeer, session: Session, toolCallId: string): Promise<boolean> {
+  logEntry({ event: "asked", session: session.id, toolCallId });
+  const answer = await peer.ask("session/request_permission", {
+    sessionId: session.id,
+    toolCall: { toolCallId, title: "bash", kind: "execute", status: "pending", rawInput: { command: "echo done" } },
+    options: [
+      { optionId: "once", kind: "allow_once", name: "Allow once" },
+      { optionId: "reject", kind: "reject_once", name: "Reject" },
+    ],
+  });
+  const accepted = JSON.stringify(answer ?? null).includes('"once"');
+  logEntry({ event: accepted ? "allowed" : "refused", session: session.id, toolCallId });
+  return accepted;
+}
+
+async function sendOwnTurn(peer: AcpPeer, session: Session, name: string, long: boolean): Promise<void> {
+  await new Promise((next) => setTimeout(next, OWN_TURN_MS));
+  session.ownTurns += 1;
+  const run = session.ownTurns;
+  const toolCallId = `${name}_check`;
+  const started = tool(toolCallId, "in_progress");
+  if (!session.listens) {
+    session.history.push(...started);
+    touch(session);
+    logEntry({ event: "approval-lost", session: session.id });
+    return;
+  }
+  send(peer, session, [text(`${name}_note`, "Checking its file."), ...started]);
+  touch(session);
+  if (long) {
+    logEntry({ event: "running", session: session.id });
+    await new Promise((next) => setTimeout(next, OWN_TURN_MS));
+    if (run !== session.ownTurns) return;
+  }
+  if (!(await allowed(peer, session, toolCallId)) || run !== session.ownTurns) return;
+  send(peer, session, [
+    { sessionUpdate: "tool_call_update", toolCallId, status: "completed" },
+    text(`${name}_answer`, "The background task finished: DONE."),
+  ]);
+  touch(session);
 }
 
 function advance(session: Session): void {
@@ -141,6 +188,7 @@ serveFakeAcpAgent({
         sessionCapabilities: { close: {}, list: {}, resume: {} },
       },
       authMethods: [],
+      ...(VERSION ? { agentInfo: { name: "OpenCode", version: VERSION } } : {}),
     }),
   "session/new": (request, peer) => {
     const mode = request.params.cwd?.startsWith(process.env.FAKE_AGENTS_ROOT ?? "") ? failure() : "";
@@ -173,6 +221,8 @@ serveFakeAcpAgent({
       followsChildren: true,
       tagged: false,
       loaded: false,
+      listens: true,
+      ownTurns: 0,
     };
     touch(session);
     sessions.set(session.id, session);
@@ -217,8 +267,18 @@ serveFakeAcpAgent({
     }
     logEntry({ event: "load", session: session.id });
     session.loaded = true;
+    session.listens = false;
     session.followsChildren = false;
     for (const update of session.history) peer.update(session.id, update);
+    peer.reply(request, {});
+  },
+  "session/close": (request, peer) => {
+    const session = sessions.get(request.params.sessionId ?? "");
+    if (session) {
+      session.listens = false;
+      session.ownTurns += 1;
+      logEntry({ event: "closed", session: session.id });
+    }
     peer.reply(request, {});
   },
   "session/resume": (request, peer) => {
@@ -236,6 +296,7 @@ serveFakeAcpAgent({
       return;
     }
     session.prompts += 1;
+    session.listens = true;
     logEntry({ event: "prompt", session: session.id });
     if (failure() === "prompt") return peer.fail(request, internalError);
     const turn = `msg_${session.prompts}`;
@@ -319,7 +380,8 @@ serveFakeAcpAgent({
         ...tool(`${turn}_task`, "completed", { metadata }),
         text(`${turn}_b`, "I started it."),
       ]);
-      session.pending = 1;
+      if (SENDS_OWN_TURNS) void sendOwnTurn(peer, session, `${turn}_own`, prompt.includes("long"));
+      else session.pending = 1;
     } else {
       send(peer, session, [text(`${turn}_a`, "pong")]);
     }

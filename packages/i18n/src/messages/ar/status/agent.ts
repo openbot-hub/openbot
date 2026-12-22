@@ -244,4 +244,6 @@ export const messages = {
   "status.agent.gmailSend.sendAlways": "إرسال وعدم السؤال مرة أخرى",
   "status.agent.gmailSend.automaticTitle": "جارٍ إرسال هذه الرسالة",
   "status.agent.questionLateSkipped": "تخطّيت هذا السؤال.",
+  "status.agent.channelAssignedTo": "تم الإسناد إلى {name}.",
+  "status.agent.channelContinuedWith": "يتابع {name} العمل الحالي.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -235,6 +235,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "รอบของเอเจนต์นี้ทำงานกับข้อความของคุณและข้อความจากผู้ใช้หรือเอเจนต์อื่นด้วย เฉพาะผู้ใช้เท่านั้นที่หยุดได้ โดยใช้ หยุดเอเจนต์ ในแชทของเอเจนต์นั้น",
   "error.backend.interruptStarting": "เอเจนต์นี้ยังกำลังเริ่มรอบ ลองอีกครั้งหลังจากรอบเริ่มแล้ว",
+  "error.backend.interruptStartingCancelled":
+    "ยกเลิกคำขอของคุณที่อยู่ในคิวแล้ว รอบยังอยู่ระหว่างเริ่มต้น หากต้องการหยุดรอบนี้ ให้ลองอีกครั้งหลังจากรอบเริ่มแล้ว",
   "error.backend.interruptNoSession": "OpenBot ขัดจังหวะเอเจนต์นี้ไม่ได้ เพราะเซสชันของผู้ให้บริการไม่พร้อมใช้งาน",
   "error.backend.memoryTextRequired": "ต้องระบุข้อความความจำ",
   "error.backend.memoryTextTooLong": "ข้อความความจำยาวเกินไป",
@@ -528,6 +530,8 @@ export const messages = {
   "error.backend.browserTypingFocusMoved": "หน้าเว็บย้ายโฟกัสออกจากเป้าหมายก่อนพิมพ์ ไม่ได้พิมพ์สิ่งใด ถ่ายสแนปช็อตใหม่",
   "error.backend.browserTypingFocusMovedWhileTyping":
     "หน้าเว็บย้ายโฟกัสออกก่อนที่จะพิมพ์ข้อความครบ ในช่องมีเพียงส่วนแรกของข้อความ ถ่ายสแนปช็อตใหม่และตรวจสอบช่องก่อนพิมพ์อีกครั้ง",
+  "error.backend.browserScreenshotViewportCut":
+    "ภาพหน้าจอแสดงวิวพอร์ตที่จำลองไม่ครบ เพราะมุมมองเบราว์เซอร์เปลี่ยนขนาดระหว่างการจับภาพ ถ่ายภาพหน้าจออีกครั้ง",
   "error.backend.browserTypingSubmitSkipped":
     "ข้อความอยู่ในช่องแล้ว แต่หน้าเว็บย้ายโฟกัสออก จึงไม่ได้ส่ง Enter ห้ามพิมพ์ข้อความซ้ำ ถ่ายสแนปช็อตใหม่",
   "error.backend.mcpServerHttpCredentials": "เซิร์ฟเวอร์ตอบ {status} ตรวจสอบคีย์ API หรือข้อมูลรับรองอื่น",

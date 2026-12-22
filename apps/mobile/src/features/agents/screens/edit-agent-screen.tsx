@@ -779,7 +779,7 @@ function AgentForm({
               ) : null}
             </SettingsSection>
           ) : null}
-          {host && canAdministerServer(host.role) ? (
+          {host && canAdministerServer(host.role) && !agent.setupGuide ? (
             <AgentDeleteSection agent={agent} disabled={!available || saving || dirty} />
           ) : null}
         </>

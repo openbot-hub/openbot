@@ -188,7 +188,10 @@ export function openBotToolResult(value: unknown): OpenBotToolResponse {
   };
 }
 
-export function openBotToolFailure(message: string, details?: Readonly<Record<string, number>>): OpenBotToolResponse {
+export function openBotToolFailure(
+  message: string,
+  details?: Readonly<Record<string, number | boolean>>,
+): OpenBotToolResponse {
   return {
     success: false,
     contentItems: [{ type: "inputText", text: JSON.stringify({ ...details, error: message }) }],
