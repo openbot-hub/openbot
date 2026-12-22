@@ -269,6 +269,12 @@ try {
     });
   }
 
+  const remoteDesktop = await ask("control computer");
+  check("Remote desktop has its name on the desktop app and on the phone", () => {
+    assert.equal(remoteDesktop.appNames?.computer["Remote desktop"]?.pl, "Zdalny pulpit");
+    assert.equal(remoteDesktop.appNames?.phone["Control computer"]?.pl, "Steruj komputerem");
+  });
+
   const serverSearches: Record<string, string[]> = {
     "remote desktop": ["Remote desktop"],
     "remote control sunshine server screen": ["Remote desktop", "Publish this server"],
