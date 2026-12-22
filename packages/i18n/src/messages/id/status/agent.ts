@@ -311,6 +311,8 @@ export const messages = {
     "Masih ada langkah yang belum selesai dalam rencana. Agen melanjutkan pekerjaan ({current} dari {limit}).",
   "status.agent.planStopped":
     "Agen berhenti saat masih ada langkah yang belum selesai dalam rencananya. Kirim pesan untuk melanjutkan.",
+  "status.agent.planPaused":
+    "Agen menjeda pekerjaan saat masih ada langkah yang belum selesai dalam rencananya. Jika agen meminta sesuatu kepada Anda, lakukan itu terlebih dahulu. Lalu kirim pesan untuk melanjutkan.",
   "status.agent.turnStopped": "Agen berhenti.",
   "status.agent.restartStopped": "OpenBot dimulai ulang sebelum agen selesai. Kirim pesan untuk melanjutkan.",
   "status.agent.restartContinues": "OpenBot dimulai ulang sebelum agen selesai. Agen melanjutkan pekerjaan.",

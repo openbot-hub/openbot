@@ -734,74 +734,90 @@ try {
     return { answers: answers.length };
   });
 
-  await check("a hand-off to the user in English or Chinese does not continue, and a closing offer does", async () => {
-    const agent = await createAgent("Handoff");
-    const handoffs = [
-      "我已经完成准备工作。请在本机上确认后告诉我，我再继续。",
-      "下一步需要您在本机确认。我在等待您完成确认。",
-      "請在本機確認後告訴我。",
-      "Please approve the prompt on your Mac, then tell me so I can continue.",
-      "Let me know when you have signed in.",
-      "Once you've restarted the app, let me know.",
-    ];
-    for (const [index, answer] of handoffs.entries()) {
-      const mark = loggedTurns().length;
-      const id = await send(
+  await check(
+    "a hand-off to the user in English or Chinese does not continue, and an offer or a promise does",
+    async () => {
+      const agent = await createAgent("Handoff");
+      const handoffs = [
+        "我已经完成准备工作。请在本机上确认后告诉我，我再继续。",
+        "下一步需要您在本机确认。我在等待您完成确认。",
+        "請在本機確認後告訴我。",
+        "Please approve the prompt on your Mac, then tell me so I can continue.",
+        "Let me know when you have signed in.",
+        "Once you've restarted the app, let me know.",
+        "Let me know when you have edited config.json.",
+      ];
+      for (const [index, answer] of handoffs.entries()) {
+        const mark = loggedTurns().length;
+        const id = await send(
+          agent.id,
+          `Set it up. ${plan({
+            steps: [
+              ["Prepare", "completed"],
+              [`Finish part ${index + 1}`, "pending"],
+            ],
+            answer,
+          })}`,
+        );
+        assert.equal(await settled(id), "completed");
+        assert.equal(turnsSince(mark).length, 1, `No continuation turn runs after: ${answer}`);
+      }
+      const checks = loggedChecks().length;
+      const worked = loggedTurns().length;
+      const workedId = await send(
         agent.id,
-        `Set it up. ${plan({
+        `Set it up again. ${verdicts({ verdict: "user", missing: "Approve the prompt." })} ${plan({
           steps: [
-            ["Prepare", "completed"],
-            [`Finish part ${index + 1}`, "pending"],
+            ["Open the settings", "completed"],
+            ["Finish the setup", "pending"],
           ],
-          answer,
+          commands: ["open -a 'System Settings'"],
+          answer: "请在系统设置中允许访问，完成后告诉我。",
         })}`,
       );
-      assert.equal(await settled(id), "completed");
-      assert.equal(turnsSince(mark).length, 1, `No continuation turn runs after: ${answer}`);
-    }
-    const checks = loggedChecks().length;
-    const worked = loggedTurns().length;
-    const workedId = await send(
-      agent.id,
-      `Set it up again. ${verdicts({ verdict: "user", missing: "Approve the prompt." })} ${plan({
-        steps: [
-          ["Open the settings", "completed"],
-          ["Finish the setup", "pending"],
-        ],
-        commands: ["open -a 'System Settings'"],
-        answer: "请在系统设置中允许访问，完成后告诉我。",
-      })}`,
-    );
-    assert.equal(await settled(workedId), "completed");
-    assert.equal(turnsSince(worked).length, 1, "No continuation turn runs after a hand-off that follows a tool step.");
-    assert.equal(loggedChecks().length - checks, 1, "The finish check still judges the turn that used a tool.");
-    assert.equal(continuationLines(agent.id).length, 0);
-    assert.equal(stopLines(agent.id).length, 0, "No stop line shows for a hand-off.");
-    const offered = loggedTurns().length;
-    const offerId = await send(
-      agent.id,
-      `Fix it. ${plan(
-        {
-          steps: [
-            ["Fix", "completed"],
-            ["Test", "pending"],
-          ],
-          answer: "The fix is in. Let me know if you need anything else.",
-        },
-        {
-          steps: [
-            ["Fix", "completed"],
-            ["Test", "completed"],
-          ],
-          answer: "The tests pass.",
-        },
-      )}`,
-    );
-    assert.equal(await settled(offerId), "completed");
-    assert.equal(turnsSince(offered).length, 2, "A closing offer with open steps still continues.");
-    await runCauseEffect(current.service.deleteAgent(agent.id));
-    return { handoffs: handoffs.length + 1 };
-  });
+      assert.equal(await settled(workedId), "completed");
+      assert.equal(
+        turnsSince(worked).length,
+        1,
+        "No continuation turn runs after a hand-off that follows a tool step.",
+      );
+      assert.equal(loggedChecks().length - checks, 1, "The finish check still judges the turn that used a tool.");
+      assert.equal(continuationLines(agent.id).length, 0);
+      assert.equal(stopLines(agent.id).length, 0, "No stop line shows for a hand-off.");
+      const continuing = [
+        "The fix is in. Let me know if you need anything else.",
+        "I'll run the tests, then reply with the results.",
+        "I'll reply once the build passes.",
+        "修复已完成。期待您的反馈。",
+      ];
+      for (const answer of continuing) {
+        const offered = loggedTurns().length;
+        const offerId = await send(
+          agent.id,
+          `Fix it. ${plan(
+            {
+              steps: [
+                ["Fix", "completed"],
+                ["Test", "pending"],
+              ],
+              answer,
+            },
+            {
+              steps: [
+                ["Fix", "completed"],
+                ["Test", "completed"],
+              ],
+              answer: "The tests pass.",
+            },
+          )}`,
+        );
+        assert.equal(await settled(offerId), "completed");
+        assert.equal(turnsSince(offered).length, 2, `Open steps still continue after: ${answer}`);
+      }
+      await runCauseEffect(current.service.deleteAgent(agent.id));
+      return { handoffs: handoffs.length + 1, continuing: continuing.length };
+    },
+  );
 
   await check("Portuguese offers, later times, sends and reported problems do not continue", async () => {
     const agent = await createAgent("Cuidadoso");
