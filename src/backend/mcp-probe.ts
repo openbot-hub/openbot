@@ -499,7 +499,11 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
     unexplained?.scope !== undefined &&
     !hasCredentialHeader(config)
   ) {
-    yield* recordScopeRefusal(config.url, server.authorization, unexplained.scope).pipe(toMcpShapeFailed);
+    const refusal = yield* recordScopeRefusal(config.url, server.authorization, unexplained.scope).pipe(
+      toMcpShapeFailed,
+    );
+    if (refusal === "unavailable")
+      return { toolCount: 0, error: sourceText("error.backend.mcpOAuthScopeUnavailable"), tools: [], needs: null };
     return { ...failure(first.failure.cause), scopeRefused: true };
   }
   if (!signIn && signInPlace !== null && unexplained && !hasCredentialHeader(config)) {
