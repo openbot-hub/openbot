@@ -1982,7 +1982,17 @@ try {
     assert.equal(agentOf(agent.id).usageLimitReturn?.provider, "codex", "The agent goes back at the reset.");
     assert.deepEqual(errorsFor(agent.id, since), []);
     assert.deepEqual(usageLimitNotices(agent.id, since), [], "No notice says that the agent waits.");
-    return { outcome, backups: backups.map((turn) => turn.model) };
+    const notes = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"]);
+    assert.deepEqual(
+      notes,
+      [
+        sourceText("status.agent.modelSwitchedForLimitStartedWork", {
+          model: `Claude · ${modelName(agentOf(agent.id).model)}`,
+        }),
+      ],
+      "The note says that the started work continued on the first available backup model.",
+    );
+    return { outcome, backups: backups.map((turn) => turn.model), notes };
   });
 
   await check("an exhausted backup chain waits for a reset without cycling", async () => {
@@ -2375,6 +2385,50 @@ try {
     assert.equal(agent.usageLimitReturn, undefined, "Nothing is left to go back to.");
     return { failedModels, workedModels };
   });
+
+  for (const via of ["model picker", "update_profile"] as const) {
+    await check(`the backup model chosen on the backup with the ${via} stays the agent's model`, async () => {
+      await restart();
+      const keeper = await withBackup(via === "model picker" ? "Keeper" : "Profiler");
+      failing([PRIMARY]);
+      const moved = await send(keeper.id, "work");
+      assert.equal(moved.status, "completed", `The message completes: ${moved.error}`);
+      assert.equal(agentOf(keeper.id).model, BACKUP, "The provider error moved the agent to its backup.");
+      const effort = agentOf(keeper.id).reasoningEffort === "low" ? "medium" : "low";
+      await runCauseEffect(service.updateAgent({ agentId: keeper.id, reasoningEffort: effort }));
+      assert.equal(agentOf(keeper.id).usageLimitReturn?.model, PRIMARY, "An effort alone keeps the way back.");
+      const chosenEffort = effort === "low" ? "medium" : "low";
+      if (via === "model picker")
+        await runCauseEffect(
+          service.updateAgent({ agentId: keeper.id, provider: "claude", model: BACKUP, reasoningEffort: chosenEffort }),
+        );
+      else {
+        const update = await callTool("update_profile", {
+          agentId: keeper.id,
+          model: BACKUP,
+          reasoningEffort: chosenEffort,
+          backupModels: null,
+        });
+        assert.ok(update.success, update.text);
+      }
+      const chosen = agentOf(keeper.id);
+      assert.equal(chosen.model, BACKUP, "The agent is on the chosen model.");
+      assert.equal(chosen.reasoningEffort, chosenEffort, "The agent has the chosen effort.");
+      assert.equal(chosen.usageLimitReturn, undefined, "Nothing is left to go back to.");
+
+      failing([]);
+      await restart();
+      const before = turns().length;
+      const after = await send(keeper.id, "after the hold");
+      assert.equal(after.status, "completed", `The message completes: ${after.error}`);
+      const models = turns()
+        .slice(before)
+        .map((turn) => turn.model);
+      assert.deepEqual(models, [BACKUP], "The message runs on the chosen model.");
+      assert.equal(agentOf(keeper.id).model, BACKUP, "The agent stays on the chosen model.");
+      return { models };
+    });
+  }
 
   for (const account of ["model", "account"] as const) {
     await check(

@@ -80,6 +80,7 @@ import {
   toggleSpokenReply,
 } from "../speech/speech-replies";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
+import { createApprovalProgress } from "./approval-progress";
 import { ChatVisualReply, shownVisualReply } from "./ChatVisualReply";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
@@ -490,6 +491,11 @@ export function ConversationTimeline() {
       return found ?? (answeredApproval() === approval ? last : undefined);
     };
   };
+  const approvalProgress = createApprovalProgress(
+    () => props.approval,
+    () => props.threadApprovals,
+    () => props.threadApprovalsComplete !== false,
+  );
   const approvalCard = (approval: AgentApproval) => (
     <ApprovalCard
       approval={approval}
@@ -500,6 +506,7 @@ export function ConversationTimeline() {
       onAlwaysAllow={props.onAlwaysAllowApproval}
       onAllowForRequest={props.onAllowForRequestApproval}
       media={props.mediaApproval}
+      mediaProgress={approval === props.approval ? approvalProgress() : undefined}
       onHold={holdAnswered(approval)}
     />
   );
@@ -801,6 +808,13 @@ export function ConversationTimeline() {
     answerShown: (messageId) => timelineIndexById().has(messageId),
   });
   const showAgentSteps = useShowAgentSteps();
+  const historyLine = createMemo<{ chat: string; kept: boolean }>((previous) => {
+    const chat = `${props.server?.id ?? "local"}:${props.agent?.id ?? ""}:${props.agent?.threadId ?? ""}`;
+    const kept =
+      Boolean(props.hasOlder || props.olderError) ||
+      (previous?.chat === chat && previous.kept && props.messages.length > 0);
+    return { chat, kept };
+  });
   const compactActions = useCompactMessageActions();
   const rowDayMarker = (current: AgentMessage, previous: AgentMessage | undefined) => {
     if (current.createdAt) {
@@ -987,9 +1001,12 @@ export function ConversationTimeline() {
             </Show>
           }
         >
-          <Show when={props.loadingOlder || props.olderError}>
-            <div class="conversation-history-status" role={props.olderError ? "alert" : "status"}>
-              <Show when={props.olderError} fallback={t("chat.history.loadingOlder")}>
+          <Show when={!channel && historyLine().kept}>
+            <div
+              class="conversation-history-status"
+              role={props.olderError ? "alert" : props.loadingOlder ? "status" : undefined}
+            >
+              <Show when={props.olderError} fallback={props.loadingOlder ? t("chat.history.loadingOlder") : undefined}>
                 <span>{props.olderError}</span>
                 <Button type="button" variant="ghost" size="xs" onClick={() => props.onLoadOlder?.()}>
                   {t("common.retry")}

@@ -1585,6 +1585,9 @@ export const messages = {
     "ChatGPT использует этот ключ, а не ваш план ChatGPT. OpenAI списывает оплату за каждый запрос с ключа. Расход по плану не показывается.",
   "mobile.server.providers.codexKeyAlternative":
     "Или войдите с API-ключом OpenAI. OpenAI списывает оплату за каждый запрос с ключа.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Или используйте ключ API Anthropic. Он работает без тарифа Claude. Anthropic списывает оплату за каждый запрос с ключа.",
+  "mobile.server.providers.claudePlanHint": "Для входа в Claude нужен тариф Claude, который включает Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse использует этот ключ, а не ваш вход. Чтобы использовать вход, удалите ключ.",
   "mobile.server.providers.sectionUse": "Использование",
@@ -1614,6 +1617,8 @@ export const messages = {
   "mobile.server.mcp.gone": "Этого сервера MCP больше нет на этом сервере.",
   "mobile.server.mcp.addTitle": "Добавить сервер MCP",
   "mobile.server.mcp.addConfirm": "Добавить",
+  "mobile.server.mcp.fromLink":
+    "Эти значения взяты из внешней ссылки. Проверьте имя и адрес перед добавлением сервера.",
   "mobile.server.mcp.name": "Название",
   "mobile.server.mcp.namePlaceholder": "Название сервера MCP",
   "mobile.server.mcp.nameReserved": "OpenBot уже использует название {name}.",
@@ -2088,7 +2093,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Чтение агентов…",
   "mobile.server.transfer.loadFailed": "Не удалось прочитать агентов этого сервера.",
   "mobile.server.transfer.contains": "Что содержит файл",
-  "mobile.server.transfer.filesSize": "Файлы: {size}",
+  "mobile.server.transfer.filesSize": "Файлы рабочих пространств: {size}",
   "mobile.server.transfer.noFiles": "Нет файлов",
   "mobile.server.transfer.settings": "Настройки сервера",
   "mobile.server.transfer.noSettings": "Нет настроек сервера",
@@ -2232,6 +2237,26 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "Обновляется автоматически",
   "mobile.server.dashboard.autoUpdateFailed": "Последнее автоматическое обновление не удалось",
   "mobile.server.dashboard.source": "{agent} · «{request}»",
+  "mobile.server.dashboard.updatedNow": "Обновлено только что",
+  "mobile.server.dashboard.updatedMinutes": {
+    one: "Обновлено {count} минуту назад",
+    few: "Обновлено {count} минуты назад",
+    many: "Обновлено {count} минут назад",
+    other: "Обновлено {count} минуты назад",
+  },
+  "mobile.server.dashboard.updatedHours": {
+    one: "Обновлено {count} час назад",
+    few: "Обновлено {count} часа назад",
+    many: "Обновлено {count} часов назад",
+    other: "Обновлено {count} часа назад",
+  },
+  "mobile.server.dashboard.updatedDays": {
+    one: "Обновлено {count} день назад",
+    few: "Обновлено {count} дня назад",
+    many: "Обновлено {count} дней назад",
+    other: "Обновлено {count} дня назад",
+  },
+  "mobile.server.dashboard.updatedOn": "Обновлено {date}",
   "mobile.server.dashboard.askUpdatePrompt": "Обнови карточку панели «{title}» (ID {id}) актуальными данными.",
   "mobile.server.dashboard.changeFailed": "Изменение панели не сохранено.",
   "mobile.server.dashboard.tryAgain": "Попробуйте ещё раз.",

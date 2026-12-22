@@ -44,6 +44,7 @@ import type {
   VoiceLiveTranscript,
 } from "./conversation-types";
 import type { PromptSuggestion } from "./prompt-suggestions";
+import { restoredAttachmentKeys } from "./restored-draft-attachments";
 import { readStoredSidePanels, writeSidePanelsOnChange } from "./side-panel-storage";
 import type { TurnRuntime } from "./stores/activity-store";
 import { createAttachmentUploadStore } from "./stores/attachment-upload-store";
@@ -168,6 +169,7 @@ export function createStableConversationState(
   const pendingSends = createPendingSendStore();
   const attachmentUploads = createAttachmentUploadStore();
   const [promptSuggestions, setPromptSuggestions] = createStore<Record<string, PromptSuggestion>>({});
+  const restoredAttachmentDraftKeys = restoredAttachmentKeys(storedDrafts?.agents);
   const [conversationErrors, setConversationErrors] = createSignal<Record<string, string>>({});
   const [conversationErrorRuns, setConversationErrorRuns] = createSignal<
     Record<
@@ -265,7 +267,7 @@ export function createStableConversationState(
       editingServerId,
       editingDraftBackup,
       threadQueueEdit,
-      unsentTexts: pendingSends.unsentTexts,
+      unsentDrafts: pendingSends.unsentDrafts,
     });
   const [composerErrors, setComposerErrors] = createSignal<Record<string, string>>({});
   const [composerErrorReferences, setComposerErrorReferences] = createSignal<Record<string, UserErrorDetails>>({});
@@ -421,6 +423,7 @@ export function createStableConversationState(
     setComposerFocusRequest,
     pendingSends,
     attachmentUploads,
+    restoredAttachmentDraftKeys,
     conversationErrors,
     setConversationErrors,
     conversationErrorRuns,

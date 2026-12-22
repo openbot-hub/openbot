@@ -60,6 +60,7 @@ export interface InstanceTransferViewProps {
   exportFileName: string | null;
   exportWarnings: string[];
   exportError: string | null;
+  exportProgress?: TransferUploadState | null | undefined;
   onExport: (options: InstanceExportOptions) => void;
   historyAvailable?: boolean | undefined;
   fullCopyAvailable?: boolean | undefined;
@@ -221,7 +222,9 @@ function ExportScreen(props: InstanceTransferViewProps) {
       case "files":
         return {
           label: t("settings.transfer.part.files"),
-          description: `${format.fileSize(selected().reduce((total, agent) => total + agent.fileBytes, 0))} · ${t("settings.transfer.part.filesDescription")}`,
+          description: t("settings.transfer.part.filesSize", {
+            size: format.fileSize(selected().reduce((total, agent) => total + agent.fileBytes, 0)),
+          }),
         };
       case "preferences":
         return {
@@ -332,7 +335,7 @@ function ExportScreen(props: InstanceTransferViewProps) {
             type="button"
             disabled={selected().length === 0}
             loading={busy()}
-            loadingLabel={t("settings.transfer.export.saving")}
+            loadingLabel={t(exportLabel(busy() ? props.exportProgress : null))}
             onClick={() =>
               props.onExport({
                 agentIds: selected().map((agent) => agent.id),
@@ -350,6 +353,9 @@ function ExportScreen(props: InstanceTransferViewProps) {
             {t("settings.transfer.export.save")}
           </Button>
         </div>
+        <Show when={busy() && props.exportProgress?.total ? props.exportProgress : null}>
+          {(progress) => <TransferUploadProgress progress={progress()} download />}
+        </Show>
       </Show>
     </Show>
   );
@@ -777,6 +783,12 @@ function uploadLabel<Fallback extends string>(progress: TransferUploadState | nu
   return progress.sent < progress.total ? "settings.transfer.upload.sending" : "settings.transfer.upload.serverReading";
 }
 
+function exportLabel(progress: TransferUploadState | null | undefined) {
+  if (!progress) return "settings.transfer.export.saving";
+  if (progress.total === 0) return "settings.transfer.export.preparing";
+  return progress.sent < progress.total ? "settings.transfer.download.receiving" : "settings.transfer.export.saving";
+}
+
 const TIME_LEFT_WINDOW_MS = 30_000;
 const TIME_LEFT_FIRST_MS = 3_000;
 
@@ -820,7 +832,7 @@ function timeLeftText(t: AppTranslate, seconds: number): string {
   return t("settings.transfer.upload.etaHours", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
 }
 
-export function TransferUploadProgress(props: { progress: TransferUploadState }) {
+export function TransferUploadProgress(props: { progress: TransferUploadState; download?: boolean }) {
   const { t, format } = useText();
   const secondsLeft = createSecondsLeft(() => props.progress);
   const percent = () =>
@@ -830,10 +842,10 @@ export function TransferUploadProgress(props: { progress: TransferUploadState })
       <Progress
         class="instance-transfer-upload-bar"
         value={percent()}
-        aria-label={t("settings.transfer.upload.label")}
+        aria-label={t(props.download ? "settings.transfer.download.label" : "settings.transfer.upload.label")}
       />
       <p class="instance-transfer-upload-status">
-        {t("settings.transfer.upload.sent", {
+        {t(props.download ? "settings.transfer.download.received" : "settings.transfer.upload.sent", {
           sent: format.fileSizeAmount(props.progress.sent, props.progress.total),
           total: format.fileSize(props.progress.total),
         })}
