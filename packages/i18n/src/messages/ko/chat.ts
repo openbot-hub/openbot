@@ -554,7 +554,7 @@ export const messages = {
   "chat.reference.open.thread": "스레드 {name} 열기",
   "chat.feedbackSent.title": "피드백 감사합니다 🙏",
   "chat.feedbackSent.badge": "보냄",
-  "chat.feedbackSent.body": "OpenBot 팀이 읽고 처리합니다 💜",
+  "chat.feedbackSent.body": "OpenBot 팀이 읽습니다. 이미 보고된 내용이면 해당 이슈에 연결합니다 💜",
   "chat.feedbackSent.openNamed": "GitHub에서 이슈 #{number} 열기",
   "chat.feedbackSent.remove": "삭제",
   "chat.feedbackSent.removeConfirm": "이 보고서를 GitHub에서 삭제할까요? 모든 사람에게서 삭제되며 되돌릴 수 없어요.",

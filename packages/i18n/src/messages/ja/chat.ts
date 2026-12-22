@@ -547,7 +547,7 @@ export const messages = {
   "chat.reference.open.thread": "スレッド {name} を開く",
   "chat.feedbackSent.title": "フィードバックありがとうございます 🙏",
   "chat.feedbackSent.badge": "送信済み",
-  "chat.feedbackSent.body": "OpenBot チームが確認して対応します 💜",
+  "chat.feedbackSent.body": "OpenBot チームが確認します。すでに報告済みの場合は、その issue に関連付けます 💜",
   "chat.feedbackSent.openNamed": "GitHub で issue #{number} を開く",
   "chat.feedbackSent.remove": "削除",
   "chat.feedbackSent.removeConfirm":

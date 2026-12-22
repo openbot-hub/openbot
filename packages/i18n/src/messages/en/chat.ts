@@ -586,7 +586,7 @@ export const messages = defineMessages("chat", {
   "chat.reference.open.thread": "Open thread {name}",
   "chat.feedbackSent.title": "Thank you for your feedback 🙏",
   "chat.feedbackSent.badge": "Sent",
-  "chat.feedbackSent.body": "The OpenBot team will read it and take care of it 💜",
+  "chat.feedbackSent.body": "The OpenBot team will read it. If it is already reported, we link it to that issue 💜",
   "chat.feedbackSent.openNamed": "Open issue #{number} on GitHub",
   "chat.feedbackSent.remove": "Remove",
   "chat.feedbackSent.removeConfirm":

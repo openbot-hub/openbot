@@ -580,7 +580,8 @@ export const messages = {
   "chat.reference.open.thread": "Buka utas {name}",
   "chat.feedbackSent.title": "Terima kasih atas masukan Anda 🙏",
   "chat.feedbackSent.badge": "Terkirim",
-  "chat.feedbackSent.body": "Tim OpenBot akan membaca dan menindaklanjutinya 💜",
+  "chat.feedbackSent.body":
+    "Tim OpenBot akan membacanya. Jika sudah pernah dilaporkan, kami menautkannya ke isu itu 💜",
   "chat.feedbackSent.openNamed": "Buka isu #{number} di GitHub",
   "chat.feedbackSent.remove": "Hapus",
   "chat.feedbackSent.removeConfirm":

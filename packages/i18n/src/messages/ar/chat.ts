@@ -741,7 +741,7 @@ export const messages = {
   "chat.reference.open.thread": "فتح السلسلة {name}",
   "chat.feedbackSent.title": "شكرًا على ملاحظاتك 🙏",
   "chat.feedbackSent.badge": "تم الإرسال",
-  "chat.feedbackSent.body": "سيقرأها فريق OpenBot ويتولى أمرها 💜",
+  "chat.feedbackSent.body": "سيقرأها فريق OpenBot. وإذا سبق الإبلاغ عنها، فسنربطها بتلك المشكلة 💜",
   "chat.feedbackSent.openNamed": "فتح المشكلة #{number} على GitHub",
   "chat.feedbackSent.remove": "إزالة",
   "chat.feedbackSent.removeConfirm":

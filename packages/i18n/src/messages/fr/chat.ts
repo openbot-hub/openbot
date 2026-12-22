@@ -576,7 +576,7 @@ export const messages = {
   "chat.reference.open.thread": "Ouvrir le fil {name}",
   "chat.feedbackSent.title": "Merci pour votre retour 🙏",
   "chat.feedbackSent.badge": "Envoyé",
-  "chat.feedbackSent.body": "L'équipe OpenBot va le lire et s'en occuper 💜",
+  "chat.feedbackSent.body": "L'équipe OpenBot va le lire. Si c'est déjà signalé, nous le relierons à cette issue 💜",
   "chat.feedbackSent.openNamed": "Ouvrir l'issue #{number} sur GitHub",
   "chat.feedbackSent.remove": "Supprimer",
   "chat.feedbackSent.removeConfirm":

@@ -588,7 +588,7 @@ export const messages = {
   "chat.reference.open.thread": "打开话题 {name}",
   "chat.feedbackSent.title": "感谢你的反馈 🙏",
   "chat.feedbackSent.badge": "已发送",
-  "chat.feedbackSent.body": "OpenBot 团队会阅读并处理 💜",
+  "chat.feedbackSent.body": "OpenBot 团队会阅读。如果已有人报告过，我们会将其关联到那个 issue 💜",
   "chat.feedbackSent.openNamed": "在 GitHub 上打开 issue #{number}",
   "chat.feedbackSent.remove": "删除",
   "chat.feedbackSent.removeConfirm": "要从 GitHub 删除此报告吗？所有人都将看不到它，且无法撤销。",

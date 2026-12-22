@@ -678,7 +678,7 @@ export const messages = {
   "chat.reference.open.thread": "Otwórz wątek {name}",
   "chat.feedbackSent.title": "Dziękujemy za opinię 🙏",
   "chat.feedbackSent.badge": "Wysłano",
-  "chat.feedbackSent.body": "Zespół OpenBot przeczyta to i się tym zajmie 💜",
+  "chat.feedbackSent.body": "Zespół OpenBot to przeczyta. Jeśli ktoś już to zgłosił, połączymy oba zgłoszenia 💜",
   "chat.feedbackSent.openNamed": "Otwórz zgłoszenie #{number} na GitHubie",
   "chat.feedbackSent.remove": "Usuń",
   "chat.feedbackSent.removeConfirm": "Usunąć to zgłoszenie z GitHuba? Zniknie dla wszystkich i nie można tego cofnąć.",

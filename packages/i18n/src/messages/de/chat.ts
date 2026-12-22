@@ -590,7 +590,7 @@ export const messages = {
   "chat.reference.open.thread": "Thread {name} öffnen",
   "chat.feedbackSent.title": "Danke für dein Feedback 🙏",
   "chat.feedbackSent.badge": "Gesendet",
-  "chat.feedbackSent.body": "Das OpenBot-Team liest es und kümmert sich darum 💜",
+  "chat.feedbackSent.body": "Das OpenBot-Team liest es. Ist es schon gemeldet, verknüpfen wir es mit dem Issue 💜",
   "chat.feedbackSent.openNamed": "Issue #{number} auf GitHub öffnen",
   "chat.feedbackSent.remove": "Entfernen",
   "chat.feedbackSent.removeConfirm":

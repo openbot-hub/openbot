@@ -585,7 +585,7 @@ export const messages = {
   "chat.reference.open.thread": "Abrir el hilo {name}",
   "chat.feedbackSent.title": "Gracias por tus comentarios 🙏",
   "chat.feedbackSent.badge": "Enviado",
-  "chat.feedbackSent.body": "El equipo de OpenBot lo leerá y se encargará 💜",
+  "chat.feedbackSent.body": "El equipo de OpenBot lo leerá. Si ya está reportado, lo vincularemos a ese issue 💜",
   "chat.feedbackSent.openNamed": "Abrir el issue #{number} en GitHub",
   "chat.feedbackSent.remove": "Eliminar",
   "chat.feedbackSent.removeConfirm": "¿Eliminar este informe de GitHub? Se elimina para todos y no puedes deshacerlo.",

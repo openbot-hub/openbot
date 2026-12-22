@@ -585,7 +585,7 @@ export const messages = {
   "chat.reference.open.thread": "פתיחת השרשור {name}",
   "chat.feedbackSent.title": "תודה על המשוב 🙏",
   "chat.feedbackSent.badge": "נשלח",
-  "chat.feedbackSent.body": "צוות OpenBot יקרא ויטפל בזה 💜",
+  "chat.feedbackSent.body": "צוות OpenBot יקרא את זה. אם זה כבר דווח, נקשר את זה ל-issue הקיים 💜",
   "chat.feedbackSent.openNamed": "פתיחת issue #{number} ב-GitHub",
   "chat.feedbackSent.remove": "הסרה",
   "chat.feedbackSent.removeConfirm": "להסיר את הדיווח הזה מ-GitHub? הוא יוסר לכולם, ואי אפשר לבטל את הפעולה.",

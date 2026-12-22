@@ -543,7 +543,7 @@ export const messages = {
   "chat.reference.open.thread": "เปิดเธรด {name}",
   "chat.feedbackSent.title": "ขอบคุณสำหรับความคิดเห็น 🙏",
   "chat.feedbackSent.badge": "ส่งแล้ว",
-  "chat.feedbackSent.body": "ทีม OpenBot จะอ่านและดูแลเรื่องนี้ 💜",
+  "chat.feedbackSent.body": "ทีม OpenBot จะอ่านเรื่องนี้ หากมีผู้รายงานแล้ว เราจะเชื่อมโยงกับปัญหานั้น 💜",
   "chat.feedbackSent.openNamed": "เปิดปัญหา #{number} บน GitHub",
   "chat.feedbackSent.remove": "นำออก",
   "chat.feedbackSent.removeConfirm": "นำรายงานนี้ออกจาก GitHub ไหม รายงานจะถูกนำออกสำหรับทุกคน และเลิกทำไม่ได้",
