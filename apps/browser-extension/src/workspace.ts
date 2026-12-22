@@ -45,11 +45,7 @@ import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-t
 import { AGENT_THREAD_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_WELCOME_CAPABILITY, TEAM_AGENT_CREATE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/current";
-import {
-  decodePendingApprovalResponse,
-  PENDING_APPROVAL_CAPABILITY,
-  PENDING_APPROVAL_ROUTES,
-} from "@openbot/contracts/team-protocol/pending-approval-v1";
+import { PENDING_APPROVAL_CAPABILITY } from "@openbot/contracts/team-protocol/pending-approval-v1";
 import {
   SIDEBAR_FOLDERS_CAPABILITY,
   SIDEBAR_FOLDERS_ROUTES,
@@ -79,6 +75,8 @@ import {
   listAgentTasks,
   markAgentThreadRead,
   readAgentTask,
+  readPendingApproval,
+  respondToApproval,
   sendAgentTaskMessage,
   startAgentTask,
   type TeamApiRequest,
@@ -840,13 +838,19 @@ export function createWorkspace(
   }
 
   async function answerApproval(input: RespondToApprovalInput): Promise<boolean> {
+    const generation = chatGeneration;
+    const failed = currentText().t("prompt.approval.answerFailed");
+    setState((draft) => {
+      if (draft.chat?.error === failed) draft.chat.error = null;
+    });
     try {
-      await raw("POST", TEAM_API_ROUTES.respond.approval, { ...input });
+      await runTeamEffect(respondToApproval(request, input));
     } catch {
       void track("agent_input_action", { kind: "approval", decision: input.decision, result: "failed" });
-      setState((draft) => {
-        if (draft.chat) draft.chat.error = currentText().t("prompt.approval.answerFailed");
-      });
+      if (generation === chatGeneration)
+        setState((draft) => {
+          if (draft.chat) draft.chat.error = failed;
+        });
       return false;
     }
     void track("agent_input_action", { kind: "approval", decision: input.decision, result: "succeeded" });
@@ -863,10 +867,9 @@ export function createWorkspace(
       const key = JSON.stringify([approval.agentId, approval.turnId, approval.requestId]);
       if (wholeApprovalReads.has(key)) continue;
       wholeApprovalReads.add(key);
-      void request("POST", PENDING_APPROVAL_ROUTES.read, decodePendingApprovalResponse, {
-        agentId: approval.agentId,
-        requestId: approval.requestId,
-      }).then(
+      void runTeamEffect(
+        readPendingApproval(request, { agentId: approval.agentId, requestId: approval.requestId }),
+      ).then(
         (whole) =>
           setState((draft) => {
             draft.approvals = [...withWholeApproval(draft.approvals, whole)];
