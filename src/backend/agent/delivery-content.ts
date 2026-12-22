@@ -130,6 +130,7 @@ export type DeliveryInputItem =
 export interface DeliveryPromptSources {
   agentNames: ReadonlyMap<string, string>;
   snapshot: ConversationSnapshot;
+  referencedMessage?: ConversationMessage | undefined;
   routineRun: Pick<RoutineRun, "kind" | "source" | "agentId"> | null;
   skippedRoutineRuns?: SkippedRoutineRuns | null;
   workflowRunSource?: WorkflowRunSource | null;
@@ -596,7 +597,7 @@ const MEET_LINK_NOTE =
 
 export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryPromptSources): DeliveryInputItem[] {
   const { delivery, managedAttachments } = context;
-  const { agentNames, snapshot } = sources;
+  const { agentNames, snapshot, referencedMessage } = sources;
   const voiceMessage = sources.sendsVoiceAudio ? context.voiceMessage : undefined;
   const fromTeammate = delivery.sender.kind === "agent" && delivery.sender.agentId !== delivery.recipientAgentId;
   const answersRequest = Boolean(delivery.replyToMessageId) && sources.followsUpOwnAnswer !== true;
@@ -609,12 +610,11 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     sources.executionText ??
     (voiceMessage ? voiceMessagePrompt(displayText) : displayText || "The user shared attached local files.");
   if (delivery.sender.kind === "user" && delivery.replyToMessageId) {
-    const referenced = snapshot.messages.find((message) => message.id === delivery.replyToMessageId);
     text = [
       `The user is replying to message ${delivery.replyToMessageId}.`,
       "--- referenced message ---",
-      referenced
-        ? referencedMessageText(referenced, agentNames, sources.tags)
+      referencedMessage
+        ? referencedMessageText(referencedMessage, agentNames, sources.tags)
         : "(The referenced message is unavailable.)",
       "--- user reply ---",
       displayText || "(The reply contains attachments only.)",
@@ -714,7 +714,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
             "Never acknowledge without a Status line.",
             sources.externalChat
               ? EXTERNAL_CHAT_ANSWER
-              : "The user does not see your written answer to this request. When only the user can give what you need, call openbot.ask_user (Claude: AskUserQuestion) and wait; never ask the user in a written answer.",
+              : "The user can read your written answer in this chat. When the request asks you to tell the user something, write it as your final answer, after you send the result; otherwise end with at most one short line. When only the user can give what you need, call openbot.ask_user (Claude: AskUserQuestion) and wait; never ask the user in a written answer.",
             TEAMMATE_REQUEST_LANGUAGE_LINE,
           ];
     text = [

@@ -9,7 +9,7 @@ import {
   CONVERSATION_TRACE_TEXT_LIMIT,
   DEFAULT_PROVIDER_ACCOUNT_ID,
 } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
@@ -496,6 +496,37 @@ export function toolUsage(item: ThreadItem): ToolUsage | null {
   return { kind: "mcp", server: mcp[1], tool: mcp[2], failed };
 }
 
+const WEB_SEARCH_NAME = /^(?:[a-z]+_)*web[ _-]?search|^search(?:ing|ed)?(?: the)?[ _-]?web\b/iu;
+const APP_SEARCH_NAME = /^[\w.-]*(?:(?<![A-Za-z])[Ss]earch|(?<=[a-z])Search)[\w.-]*$/u;
+const TOOL_DISCOVERY_NAME = /tools?[_-]?search|search[_-]?tool(?![a-z])|search[\w-]*tools(?![a-z])/iu;
+
+const isAppSearchName = (tool: string) => APP_SEARCH_NAME.test(tool) && !TOOL_DISCOVERY_NAME.test(tool);
+
+export function isSearchTool(item: ThreadItem): boolean {
+  const usage = toolUsage(item);
+  if (!usage) return false;
+  if (usage.kind === "web_search" || usage.kind === "web_fetch") return true;
+  if (usage.server === "openbot") return usage.tool === "web_search";
+  if (usage.kind === "mcp") return isAppSearchName(usage.tool ?? "");
+  return isAcpSearch(item);
+}
+
+function isAcpSearch(item: ThreadItem): boolean {
+  const kind = getString(item, "toolKind");
+  if (kind === null) return false;
+  const args = getRecord(item, "arguments");
+  const appTool = getString(args, "ServerName") && getString(args, "ToolName");
+  if (appTool) return isAppSearchName(appTool);
+  if (kind !== "other" && kind !== "search") return false;
+  const title = getString(item, "name") ?? "";
+  const [head = "", rest = ""] = title.split(": ", 2);
+  const name = ACP_MCP_TITLE.exec(title)?.[1] ?? head;
+  if (WEB_SEARCH_NAME.test(name)) return true;
+  if ((kind !== "other" && !name.startsWith("mcp__")) || /openbot/iu.test(name)) return false;
+  const tool = rest && head.endsWith(`-${rest}`) ? rest : name.split(/__|\./u).at(-1);
+  return isAppSearchName(tool ?? "");
+}
+
 const ACP_MCP_TITLE = /^Run mcp_(.+?)\??$/u;
 
 function acpBridgedTool(item: ThreadItem) {
@@ -663,21 +694,59 @@ export function toolFailureText(item: ThreadItem, redact: (text: string) => stri
 
 const TOOL_CALL_KEYS = ["command", "cwd", "arguments", "changes", "query"] as const;
 
+function snapshotRefs(lines: readonly string[]): string[] {
+  return lines.map((line) => line.replace(/^\d+:(?=[^:\s]+:\d+(?: |$))/u, ""));
+}
+
+function snapshotEvidence(value: unknown): DynamicRecord | null {
+  if (!isRecord(value) || !isString(value.tabId) || !isNumber(value.revision) || !isString(value.url)) return null;
+  const { revision: _revision, ...page } = value;
+  if (Array.isArray(page.elements) && page.elements.every(isString)) {
+    return { ...page, elements: snapshotRefs(page.elements) };
+  }
+  const diff = getRecord(page, "diff");
+  if (!diff || !isNumber(diff.since)) return null;
+  const changes = { ...diff };
+  delete changes.since;
+  for (const key of ["added", "changed", "removed"]) {
+    const lines = changes[key];
+    if (Array.isArray(lines) && lines.every(isString)) changes[key] = snapshotRefs(lines);
+  }
+  return { ...page, diff: changes };
+}
+
+function snapshotResultEvidence(value: DynamicRecord, depth = 0): DynamicRecord {
+  if (depth > 4) return value;
+  const page = snapshotEvidence(value);
+  if (page) return page;
+  const normalize = (part: unknown) => {
+    if (isRecord(part)) return snapshotResultEvidence(part, depth + 1);
+    if (!isString(part) || !part.startsWith("{")) return part;
+    try {
+      const snapshot = snapshotEvidence(JSON.parse(part));
+      return snapshot ? JSON.stringify(snapshot) : part;
+    } catch {
+      return part;
+    }
+  };
+  const result = { ...value };
+  for (const key of RESULT_TEXT_KEYS) {
+    const part = value[key];
+    if (part !== undefined) result[key] = Array.isArray(part) ? part.map(normalize) : normalize(part);
+  }
+  return result;
+}
+
 export function toolEvidence(item: ThreadItem): string | null {
   const call = TOOL_CALL_KEYS.flatMap((key) =>
     item[key] === undefined || item[key] === null ? [] : [[key, item[key]]],
   );
   if (call.length === 0) return null;
+  const tool = toolCallName(item);
+  const result = tool === `${OPENBOT_BROWSER_NAMESPACE}.snapshot` ? snapshotResultEvidence(item) : item;
+  const evidence = RESULT_TEXT_KEYS.map((key) => result[key] ?? null);
   return createHash("sha256")
-    .update(
-      JSON.stringify([
-        item.type,
-        toolCallName(item),
-        call,
-        RESULT_TEXT_KEYS.map((key) => item[key] ?? null),
-        toolFailed(item),
-      ]),
-    )
+    .update(JSON.stringify([item.type, tool, call, evidence, toolFailed(item)]))
     .digest("base64url");
 }
 
