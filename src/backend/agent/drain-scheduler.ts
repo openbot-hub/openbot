@@ -521,6 +521,7 @@ export class DrainScheduler {
     const working =
       reason === "active-turn" && lane.taskId === null ? this.#conversation.workingSnapshot(lane.agentId) : undefined;
     const channelId = laneChannelId(lane.taskId);
+    if (channelId !== null) this.#channels?.queueHoldChanged(channelId);
     const provider = reason === "sign-in" ? this.#laneProvider(lane) : null;
     if (provider) this.#hooks.signInWait(lane.agentId, provider);
     if (reason === "usage-limit") this.#usageLimits.announceHeld(lane.agentId);
@@ -953,6 +954,7 @@ export class DrainScheduler {
       for (const item of batch) {
         yield* this.#mailbox.markStarting(item.delivery.id).pipe(toDeliveryStartFailed);
         this.#startAttempts.set(item.delivery.id, attempt);
+        if (channelDelivery) this.#channels?.queueDeliveryStarted(item.delivery.id);
       }
       this.#mailboxSync.emitQueue(delivery.recipientAgentId);
       yield* this.#mailbox.verifyDeliveryAttachments(delivery.id).pipe(toDeliveryStartFailed);
