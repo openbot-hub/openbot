@@ -1714,7 +1714,9 @@ files a turn changed. `openbot.interrupt_agent` (`src/backend/agent/agent-interr
 refuses the caller itself, a channel turn, and a turn that any delivery other than the caller's
 started, so an agent cannot stop work from the user, a routine, or another agent. It cancels the
 caller's queued requests to the target before it sends `turn/interrupt`, because the interrupted
-turn drains the queue as it completes. It keeps the caller's answers, because the target can hold
+turn drains the queue as it completes. When the target is still starting a turn, it cancels them
+before it waits for the start, and again after the wait, because a start that fails puts its request
+back in the queue. It keeps the caller's answers, because the target can hold
 them (see below). Then it queues a notice from the caller with `expectsReply` false. The notice
 starts one short turn on an idle target, so the provider thread records why the work stopped.
 

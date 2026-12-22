@@ -68,10 +68,13 @@ export class AgentInterruptTool {
       return yield* new ToolOperationFailed({ cause: new Error(unknownAgentMessage(agentId, candidates)) });
     }
 
-    const cancelledMessages = yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
+    let cancelledMessages = yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
     if (this.#mailbox.startingDeliveryForAgent(agentId, null)) {
       const task = this.#drain.taskFor(agentId);
-      if (task) yield* task.pipe(toToolOperationFailed);
+      if (task) {
+        yield* task.pipe(toToolOperationFailed);
+        cancelledMessages += yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
+      }
     }
     if (this.#mailbox.startingDeliveryForAgent(agentId, null)) {
       const state = { cancelledMessages, starting: true };
