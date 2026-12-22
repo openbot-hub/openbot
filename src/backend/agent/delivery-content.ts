@@ -714,7 +714,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
             "Never acknowledge without a Status line.",
             sources.externalChat
               ? EXTERNAL_CHAT_ANSWER
-              : "The user does not see your written answer to this request. When only the user can give what you need, call openbot.ask_user (Claude: AskUserQuestion) and wait; never ask the user in a written answer.",
+              : "The user can read your written answer in this chat. When the request asks you to tell the user something, write it as your final answer, after you send the result; otherwise end with at most one short line. When only the user can give what you need, call openbot.ask_user (Claude: AskUserQuestion) and wait; never ask the user in a written answer.",
             TEAMMATE_REQUEST_LANGUAGE_LINE,
           ];
     text = [
