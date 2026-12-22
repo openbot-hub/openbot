@@ -981,6 +981,26 @@ The unit (`openbot.service`):
   unit with the memory lines of `openbot.service`. `systemd-oomd` stops it, the unit starts again,
   the kernel's OOM killer does not act and SSH answers. It writes
   `.openbot-build/memory-guard-e2e/report.json`.
+- Temporary files stay on the disk. Ubuntu 26.04 mounts `/tmp` as tmpfs (`tmp.mount`, up to half of
+  the memory). Files that agents leave there go to the zram swap and stay until a boot or for 10
+  days. They then keep the used memory and the used swap above the `systemd-oomd` limits: it stops
+  `main`, which frees no file, so it stops `main` again some minutes later. Two changes prevent
+  this:
+  - `Environment=TMPDIR=/var/tmp` in `openbot.service`: OpenBot and its agents write their temporary
+    files to the disk from the first start after the update. `systemd-tmpfiles` deletes files in
+    `/var/tmp` after 30 days.
+  - `keep_tmp_on_disk` in `openbot-hosted-update` masks `tmp.mount`. `provision.sh` and each hourly
+    `check` run it. The mounted `/tmp` does not change before the next boot, so no file moves or goes
+    away while programs use it. After the boot, `/tmp` is a folder on the system disk. It does nothing
+    on a self-hosted server, on boat, on a system without `tmp.mount`, or when an administrator
+    configured `/tmp` in `/etc/fstab` or `/etc/systemd/system/tmp.mount`.
+
+  The temporary files of the user then count toward the storage that the clients show
+  (`src/backend/user-files-bytes.ts` counts `/tmp` and `/var/tmp` on the data disk).
+
+  `scripts/hosting/tmp-on-disk-e2e.ts root@<test machine> --reboot` runs the check on a hosted test
+  machine, installs the unit, restarts OpenBot and the machine, and checks where the files go. It
+  writes `.openbot-build/tmp-on-disk-e2e/report.json`.
 - `provision.sh` adds compressed swap (zram, half of the memory) when the kernel has the module.
   A Starter server then has 3.9 GB of memory and 3.9 GB of swap: the 2 GB file on disk and 1.9 GB of
   zram. zram keeps its pages compressed in the same memory, about 3 to 1 for program memory, so it

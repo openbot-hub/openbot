@@ -86,6 +86,7 @@ interface UsageLimit extends UsageLimitKey {
   resetFromUsage: boolean;
   readBlind: boolean;
   unannounced: boolean;
+  backupWait: boolean;
   timer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -122,6 +123,14 @@ export class UsageLimitGate {
     return !agent || !this.#limits.has(limitKey(providerForAgent(agent), accountOf(agent), agent.model));
   }
 
+  waitsForBackup(agentId: string): boolean {
+    const agent = this.#agent(agentId);
+    return (
+      agent !== undefined &&
+      this.#limits.get(limitKey(providerForAgent(agent), accountOf(agent), agent.model))?.backupWait === true
+    );
+  }
+
   retry(agentId: string): void {
     const agent = this.#agent(agentId);
     if (!agent) return;
@@ -139,6 +148,20 @@ export class UsageLimitGate {
     if (!agent) return false;
     const limit = { provider: providerForAgent(agent), accountId: accountOf(agent), model: agent.model };
     return this.isFailed(limit) && this.#tries.get(agentId) !== limitKey(limit.provider, limit.accountId, limit.model);
+  }
+
+  failedWithoutLimit(agentId: string): boolean {
+    const agent = this.#agent(agentId);
+    if (!agent) return false;
+    const failure = this.#failures.get(limitKey(providerForAgent(agent), accountOf(agent), agent.model));
+    return (
+      failure !== undefined &&
+      !failure.usageLimit &&
+      !failure.spent &&
+      !failure.refused &&
+      !failure.notOffered &&
+      !failure.unlicensed
+    );
   }
 
   mayTry(agentId: string): boolean {
@@ -383,6 +406,7 @@ export class UsageLimitGate {
     resetsAt: number | null,
     model: string | null = null,
     run?: RunAccount,
+    backupWait = false,
   ) {
     const agent = this.#agent(agentId);
     if (!agent) return;
@@ -392,7 +416,8 @@ export class UsageLimitGate {
     const trialFailed = this.#trials.get(key) === agentId && this.#limits.has(key);
     this.#trials.delete(key);
     this.#lastAttempts.set(key, Date.now());
-    const limit = this.#limits.get(key) ?? {
+    const held = this.#limits.get(key);
+    const limit = held ?? {
       provider,
       accountId,
       model: turnModel,
@@ -400,8 +425,10 @@ export class UsageLimitGate {
       resetFromUsage: false,
       readBlind: false,
       unannounced: false,
+      backupWait,
       timer: null,
     };
+    limit.backupWait = backupWait && (held?.backupWait ?? true);
     const future = (value: number | null) => (value !== null && value * 1_000 > Date.now() ? value : null);
     const named = trialFailed ? null : future(resetsAt);
     limit.resetsAt = named ?? future(limit.resetsAt);
@@ -560,7 +587,7 @@ export class UsageLimitGate {
   }
 
   #announce(agentId: string, limit: UsageLimit): void {
-    if (this.#announced.has(limit.provider)) return;
+    if (limit.backupWait || this.#announced.has(limit.provider)) return;
     const waiting = this.#heldAgents(limit).filter((agent) => this.#hooks.waits(agent.id));
     const shown = waiting.find((agent) => agent.id === agentId) ?? waiting[0];
     limit.unannounced = !shown;
