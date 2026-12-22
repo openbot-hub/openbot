@@ -39,7 +39,7 @@ function windowBound(text: string, now: number): string | null {
   return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
 
-function toolStatus(step: ConversationTraceStep): string {
+function toolStatus(step: ConversationTraceStep): "failed" | "unfinished" | "completed" {
   return step.failed ? "failed" : step.endedAt === null ? "unfinished" : "completed";
 }
 
