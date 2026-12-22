@@ -41,6 +41,7 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.folders.inShared": "{folder} is in the shared folder, so {agent} can already change it",
   "agentSettings.folders.inFolder": "{folder} is in {parent}, which is already added",
   "agentSettings.folders.protected": "You cannot add {folder}: it holds OpenBot data or the files of other agents",
+  "agentSettings.folders.wholeDrive": "{folder} is a whole drive. Add a folder in it",
   "agentSettings.folders.missing": "{folder} is not a folder on this computer",
   "agentSettings.folders.limit": {
     one: "You can add at most {count} folder",

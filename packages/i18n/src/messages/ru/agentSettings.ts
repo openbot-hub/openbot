@@ -55,6 +55,7 @@ export const messages = {
   "agentSettings.folders.inShared": "Папка {folder} находится в общей папке, поэтому {agent} уже может её изменять",
   "agentSettings.folders.inFolder": "Папка {folder} находится в уже добавленной папке {parent}",
   "agentSettings.folders.protected": "Нельзя добавить папку {folder}: в ней данные OpenBot или файлы других агентов",
+  "agentSettings.folders.wholeDrive": "{folder} — это весь диск. Добавьте папку внутри него",
   "agentSettings.folders.missing": "На этом компьютере нет папки {folder}",
   "agentSettings.folders.limit": {
     one: "Можно добавить не больше {count} папки",

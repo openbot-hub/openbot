@@ -59,6 +59,7 @@ export interface ReplyReading {
 
 type ReplyHandlers = {
   onPart: (text: string) => void;
+  onPartDone?: () => void;
   onDone: () => void;
   onError: (failure: ReplyVoiceFailure, reason: string | null) => void;
 };
@@ -169,6 +170,7 @@ export function streamReply(handlers: ReplyHandlers, choice?: ReplyVoiceChoice):
       const index = indexOf(id);
       if (index < 0) return;
       lastDone = index;
+      handlers.onPartDone?.();
       if (complete && index === parts.length - 1) end();
     },
     error: (id) => {

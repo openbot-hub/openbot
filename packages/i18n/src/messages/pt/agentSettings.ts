@@ -44,6 +44,7 @@ export const messages = {
   "agentSettings.folders.inFolder": "{folder} está em {parent}, que já foi adicionada",
   "agentSettings.folders.protected":
     "Não é possível adicionar {folder}: ela contém dados do OpenBot ou arquivos de outros agentes",
+  "agentSettings.folders.wholeDrive": "{folder} é uma unidade inteira. Adicione uma pasta dentro dela",
   "agentSettings.folders.missing": "{folder} não é uma pasta neste computador",
   "agentSettings.folders.limit": {
     one: "Você pode adicionar no máximo {count} pasta",
