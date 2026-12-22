@@ -16,13 +16,14 @@ An OpenBot Cloud server has a public HTTPS address and needs no proxy or domain.
 
 All public keys of one server have the same URL. It opens with the first public key and closes when you
 revoke the last one. The next key then gets a new URL. If the server sleeps, the first request gets
-`503` and starts the server. Try again after a few minutes.
+`503` and starts the server. Try again after a few minutes. Requests start a server at most once in
+30 minutes, as for webhooks.
 
 | Limit | Value |
 | --- | --- |
 | Request | 512 KiB |
 | Reply | 1.5 MiB. A larger reply gets `502`, so `read_task_file` works for files up to about 1 MiB. |
-| Open requests for each server | 16. The next one gets `429`. |
+| Open requests for each server | 16. The next one gets `429`. A large request also gets `429` while the server still reads earlier ones. |
 | Time for one reply | 45 seconds |
 
 Requests, keys and replies pass through OpenBot Signal, which can read them in transit. It does not

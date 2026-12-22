@@ -3207,7 +3207,7 @@ export async function createApplicationServices({
       available: () => process.env.OPENBOT_HOSTED_SERVER === "1",
       register: (routeId) => webhookRelay.registerMcpRoute(routeId),
       revoke: (routeId) => webhookRelay.revokeRoute(routeId),
-      acquire: () => signalIngress.acquireMcpRoute(),
+      acquire: () => signalIngress.acquireWebhooks(),
       reconnect: () => signalIngress.reconnect(),
       ready: () => signalIngress.mcpReady(),
     },

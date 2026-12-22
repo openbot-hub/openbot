@@ -17,6 +17,7 @@ import { WEBHOOK_EVENTS_PATH, WEBHOOK_ROUTE_AUDIENCE } from "@openbot/contracts/
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { exportJWK, type JWTPayload, SignJWT } from "jose";
+import WebSocket from "ws";
 import { OpenBotMcpServer } from "../src/main/openbot-mcp-server";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { SignalIngress } from "../src/main/signal-ingress";
@@ -27,6 +28,8 @@ const OUT = resolve(ROOT, ".openbot-build/openbot-mcp-public-address");
 const ENTRY_HOST = "signal.entry.test";
 const HOST_ID = "host-mcp-public";
 const SLOW_REPLY_MS = 32_000;
+const SLOW_HOST_ID = "host-slow-link";
+const SLOW_ROUTE = "mcp-slow-link";
 const SLOW_ID = "slow-reply";
 const logger = createOpenBotLogger("openbot-mcp-public-address-e2e");
 const SESSION_SECRET = randomBytes(32).toString("base64url");
@@ -109,6 +112,23 @@ function sign(claims: JWTPayload, audience: string) {
     .setExpirationTime(now + 300)
     .sign(privateKey);
 }
+
+const hostTicket = (hostId: string) =>
+  sign(
+    {
+      jti: randomUUID(),
+      sessionId: `session-${randomUUID()}`,
+      hostId,
+      userId: "owner",
+      membershipId: `${hostId}:host`,
+      role: "host",
+      authEpoch: 1,
+      protocolMinimum: REMOTE_TICKET_PROTOCOL_VERSION,
+      protocolMaximum: REMOTE_TICKET_PROTOCOL_VERSION,
+      sessionExpiresAt: Math.floor(Date.now() / 1_000) + 86_400,
+    },
+    REMOTE_TICKET_AUDIENCE,
+  );
 
 const linkedRoutes = new Map<string, number>();
 const wakes: string[] = [];
@@ -194,21 +214,7 @@ function startHost() {
     signedIn: () => true,
     issueTicket: () =>
       Effect.promise(async () => ({
-        ticket: await sign(
-          {
-            jti: randomUUID(),
-            sessionId: `session-${randomUUID()}`,
-            hostId: HOST_ID,
-            userId: "owner",
-            membershipId: `${HOST_ID}:host`,
-            role: "host",
-            authEpoch: 1,
-            protocolMinimum: REMOTE_TICKET_PROTOCOL_VERSION,
-            protocolMaximum: REMOTE_TICKET_PROTOCOL_VERSION,
-            sessionExpiresAt: Math.floor(Date.now() / 1_000) + 86_400,
-          },
-          REMOTE_TICKET_AUDIENCE,
-        ),
+        ticket: await hostTicket(HOST_ID),
         signalUrl: `ws://127.0.0.1:${aPort}/v1/signal`,
       })),
     issueWebhookRoute: () =>
@@ -257,7 +263,7 @@ function startHost() {
       available: () => hosted,
       register: (routeId) => relay.registerMcpRoute(routeId),
       revoke: (routeId) => relay.revokeRoute(routeId),
-      acquire: () => ingress.acquireMcpRoute(),
+      acquire: () => ingress.acquireWebhooks(),
       reconnect: () => ingress.reconnect(),
       ready: () => ingress.mcpReady(),
     },
@@ -273,12 +279,50 @@ function startHost() {
   return {
     server,
     ingress,
+    relay,
     manage: async (input: McpManagementInput) =>
       decodeMcpManagementState(await Effect.runPromise(server.manage(input))),
     stop: async () => {
       await Effect.runPromise(server.stop());
       await Effect.runPromise(ingress.dispose());
     },
+  };
+}
+
+async function openSlowHost() {
+  const socket = new WebSocket(`ws://127.0.0.1:${aPort}/v1/signal`);
+  const closed = new Promise<string>((done) => socket.on("close", (code) => done(`closed ${code}`)));
+  await new Promise((done) => socket.once("open", done));
+  const ready = new Promise<void>((done) => {
+    socket.on("message", (data) => {
+      const message = JSON.parse(data.toString());
+      if (message.type === "webhook-ready") done();
+      if (message.type !== "mcp-delivery") return;
+      const answer = { type: "mcp-delivery-result", version: 1, requestId: message.requestId, status: 200 };
+      socket.send(JSON.stringify({ ...answer, bodyBase64: Buffer.from("{}").toString("base64") }));
+    });
+  });
+  socket.send(
+    JSON.stringify({
+      type: "hello",
+      version: 1,
+      peer: "ingress",
+      token: await hostTicket(SLOW_HOST_ID),
+      webhookRoute: await sign(
+        { hid: SLOW_HOST_ID, routes: [{ id: SLOW_ROUTE, linkedAt: Date.now() }] },
+        WEBHOOK_ROUTE_AUDIENCE,
+      ),
+      webhookFormats: ["url-token"],
+      largeWebhookBodies: true,
+      mcpRelay: true,
+    }),
+  );
+  await ready;
+  return {
+    closed,
+    pause: () => socket.pause(),
+    resume: () => socket.resume(),
+    close: () => socket.close(),
   };
 }
 
@@ -363,6 +407,27 @@ try {
     return "home b forwarded each request to home a";
   });
 
+  await check("A webhook routine added after a public key gets its events", async () => {
+    const delivered: string[] = [];
+    host.ingress.handleWebhooks((delivery) =>
+      Effect.sync(() => {
+        delivered.push(delivery.routeId);
+        return { status: 202 as const };
+      }),
+    );
+    const webhook = await Effect.runPromise(host.relay.registerRoute("first-routine"));
+    host.relay.refresh();
+    host.relay.setEnabled(true);
+    const eventUrl = `${webhook}/${randomBytes(32).toString("base64url")}`;
+    await until(async () => (await post(eventUrl, {}, "{}")).status === 200, "the first webhook event", 5_000);
+    expect(delivered.includes("first-routine"), "The host got no event.");
+    await until(async () => (await post(url, auth)).status === 200, "the key after the reconnect", 5_000);
+    host.relay.setEnabled(false);
+    await Effect.runPromise(host.relay.revokeRoute("first-routine"));
+    host.ingress.handleWebhooks(null);
+    return "the event reached the host, and the public key still works";
+  });
+
   const slowBody = JSON.stringify({ jsonrpc: "2.0", id: SLOW_ID, method: "tools/list", params: {} });
   const slowReplies = Promise.all(
     [url, viaB].map((address) =>
@@ -402,6 +467,26 @@ try {
       expect(actual.get(name) === status, `${name}: ${JSON.stringify(statuses)}`);
     expect(statuses.webhook >= 400, `webhook: ${statuses.webhook}`);
     return JSON.stringify(statuses);
+  });
+
+  await check("Large requests to a slow server do not close its socket", async () => {
+    const slowHost = await openSlowHost();
+    const slowUrl = `http://127.0.0.1:${aPort}${MCP_RELAY_PATH}/${SLOW_ROUTE}`;
+    const large = JSON.stringify({ padding: "x".repeat(500 * 1024) });
+    slowHost.pause();
+    const requests = Array.from({ length: 16 }, () => post(slowUrl, auth, large).then((response) => response.status));
+    const refused = await Promise.race([...requests.map((request) => request.then(String)), slowHost.closed]);
+    const event = `http://127.0.0.1:${aPort}${WEBHOOK_EVENTS_PATH}/${SLOW_ROUTE}/${randomBytes(32).toString("base64url")}`;
+    const webhookStatus = (await post(event, {}, large)).status;
+    slowHost.resume();
+    const statuses = await Promise.all(requests);
+    const after = (await post(slowUrl, auth)).status;
+    slowHost.close();
+    expect(refused === "429", `first outcome: ${refused}`);
+    expect(webhookStatus === 503 || webhookStatus === 504, `webhook while the socket is full: ${webhookStatus}`);
+    expect(statuses.every((status) => status === 200 || status === 429) && statuses.includes(200), statuses.join());
+    expect(after === 200, `after: ${after}`);
+    return `${statuses.filter((status) => status === 200).length} of 16 large requests answered, the others got 429; a large webhook got ${webhookStatus}; the socket stayed open`;
   });
 
   await check("A linked server still gets answers, and has no public key", async () => {
@@ -485,7 +570,7 @@ try {
     await until(async () => (await post(url, auth)).status === 503, "503 while the server is off");
     const offline = await post(url, auth);
     expect(offline.headers.get("retry-after") !== null, "No Retry-After.");
-    await until(() => wakes.includes(routeId), "a wake request");
+    await until(() => wakes.length > 0, "a wake request");
     host = startHost();
     await Effect.runPromise(host.server.start());
     await Effect.runPromise(host.server.resumePublicAddress());

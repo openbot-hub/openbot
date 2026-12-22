@@ -877,6 +877,7 @@ interface ElysiaSocketLike {
   data?: { request?: Request };
   remoteAddress?: string;
   send(data: string): unknown;
+  readonly raw: object;
   close(code?: number, reason?: string): void;
 }
 
@@ -887,8 +888,15 @@ function socketAdapter(ws: ElysiaSocketLike, trustProxy: boolean): SignalSocket 
     send: (message) => {
       ws.send(message);
     },
+    bufferedBytes: () => bufferedBytes(ws.raw),
     close: (code, reason) => ws.close(code, reason.slice(0, 123)),
   };
+}
+
+function bufferedBytes(socket: object): number {
+  if (!("getBufferedAmount" in socket) || typeof socket.getBufferedAmount !== "function")
+    throw new Error("The WebSocket does not report its buffered bytes.");
+  return Number(socket.getBufferedAmount());
 }
 
 function signalClientIp(

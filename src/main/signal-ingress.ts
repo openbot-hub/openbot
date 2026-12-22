@@ -452,7 +452,7 @@ export class SignalIngress implements MessagingIngress {
   acquireWebhooks(): () => void {
     this.#webhookHolders += 1;
     if (this.#holderTotal() === 1) this.#run(this.#open());
-    else if (this.#webhookHolders === 1) this.reconnect();
+    else this.reconnect();
     let released = false;
     return () => {
       if (released) return;
@@ -492,13 +492,6 @@ export class SignalIngress implements MessagingIngress {
 
   handleWatch(handler: WatchIngressHandler | null): void {
     this.#watchHandler = handler;
-  }
-
-  acquireMcpRoute(): () => void {
-    const held = this.#webhookHolders > 0;
-    const release = this.acquireWebhooks();
-    if (held) this.reconnect();
-    return release;
   }
 
   handleMcp(handler: McpIngressHandler | null): void {

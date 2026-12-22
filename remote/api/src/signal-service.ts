@@ -186,6 +186,7 @@ export interface SignalSocket {
   id: string;
   ip: string;
   send(message: string): void;
+  bufferedBytes(): number;
   close(code: number, reason: string): void;
 }
 
@@ -1568,11 +1569,13 @@ export class SignalService {
     if (!ingress) return MCP_HOST_OFFLINE;
     if (!ingress.mcpRelay) return { status: 404, body: null };
     const hostId = ingress.claims.hostId;
+    const bytes = Math.ceil(body.byteLength / 3) * 4;
     let hostPending = 0;
     for (const pending of this.#pendingMcpRequests.values()) if (pending.hostId === hostId) hostPending += 1;
     if (
       hostPending >= MCP_RELAY_PENDING_PER_HOST ||
-      this.#pendingMcpRequests.size >= this.#deliveryLimits.maximumPending
+      this.#pendingMcpRequests.size >= this.#deliveryLimits.maximumPending ||
+      !this.#hasRoom(ingress.socket, bytes)
     )
       return MCP_RATE_LIMITED;
     const requestId = randomIdentifier();
@@ -1798,7 +1801,8 @@ export class SignalService {
         if (
           this.#pendingDeliveries.size >= this.#deliveryLimits.maximumPending ||
           hostPending >= this.#deliveryLimits.maximumPendingPerHost ||
-          hostBytes + bytes > this.#deliveryLimits.maximumPendingBytesPerHost
+          hostBytes + bytes > this.#deliveryLimits.maximumPendingBytesPerHost ||
+          !this.#hasRoom(ingress.socket, bytes)
         ) {
           return this.#undelivered(kind);
         }
@@ -3254,6 +3258,10 @@ export class SignalService {
     for (const [key, window] of this.#rateWindows) {
       if (now - window.startedAt >= RATE_WINDOW_MILLISECONDS) this.#rateWindows.delete(key);
     }
+  }
+
+  #hasRoom(socket: SignalSocket, bytes: number): boolean {
+    return socket.bufferedBytes() + bytes <= this.#deliveryLimits.maximumPendingBytesPerHost;
   }
 
   #send(socket: SignalSocket, message: SignalServerMessage): void {
