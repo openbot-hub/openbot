@@ -772,6 +772,14 @@ export const messages = {
   "mobile.server.browserProxies.choiceHint": "「自動」使用執行伺服器的電腦的代理設定。更改會關閉該設定檔開啟的分頁。",
   "mobile.server.browserProxies.shareHint": "要使用你的電腦，請在 OpenBot 桌面應用中共享它。",
   "mobile.server.vault.importFailedTitle": "無法匯入密碼",
+  "mobile.server.vault.payWithoutAsking": "無需詢問即付款",
+  "mobile.server.vault.cardLimitPayment": "單筆付款限額（美元）",
+  "mobile.server.vault.cardLimitDay": "每日限額（美元）",
+  "mobile.server.vault.cardLimitInvalid": "請輸入大於 0 的金額，例如 50 或 12.50。",
+  "mobile.server.vault.cardLimitOverDay": "超過了每日限額。",
+  "mobile.server.vault.cardSpent": "今日 {spent} / {limit}",
+  "mobile.server.vault.cardAsks": "助手每次付款前都會詢問",
+  "mobile.server.vault.fillSitesFooter": "智慧體在其他網站使用此卡之前會先詢問所有者。",
   "mobile.server.route.connectors": "聯結器",
   "mobile.server.connectors.unavailable": "以所有者或管理員身份連線到此伺服器，才能管理其聯結器。",
   "mobile.server.connectors.unsupported": "請更新此伺服器上的 OpenBot，才能在這裡管理其聯結器。",
@@ -1780,6 +1788,8 @@ export const messages = {
   "mobile.server.import.importAgents": "匯入{agents}",
   "mobile.server.import.importBoth": "匯入{agents}和{channels}",
   "mobile.server.import.importing": "正在匯入…",
+  "mobile.server.import.waitForResult":
+    "OpenBot 還未匯入完檔案、技能、記憶和頻道時，智慧體就可能出現在清單中。請等待匯入結果，不要重複匯入。",
   "mobile.server.import.applyFailed": "匯入未完成。",
   "mobile.server.import.duplicatesTitle": "匯入重複的助手？",
   "mobile.server.import.duplicatesBody":

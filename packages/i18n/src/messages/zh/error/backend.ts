@@ -106,6 +106,7 @@ export const messages = {
   "error.backend.channelLeadRequired": "选择一位可用的频道负责人，或把该任务分配给某位成员。",
   "error.backend.channelRoutingTooLong": "该请求超出了路由上下文上限。请选择一位成员，或发送更短的请求。",
   "error.backend.channelTaskMemberRequired": "为该任务选择一位成员。",
+  "error.backend.channelPromptBlocked": "Codex 在任务开始前阻止了请求。请修改请求或重新分派任务。",
   "error.backend.channelTaskStopped": "已停止。请继续或重新分派该任务。",
   "error.backend.channelSteerUnconfirmed":
     "智能体没有确认收到你的新消息。请查看它的最后一条回复，然后继续或重新分派该任务。",
@@ -274,6 +275,8 @@ export const messages = {
     "服务器未接受此次登录。请重新登录。如果问题仍然存在，请确认你的账号与此应用位于同一站点或区域。",
   "error.backend.mcpSignInAccountRefused":
     "服务器拒绝了你登录所用的账号。请确认该账号可以使用此服务。要使用其他账号，请先退出登录，再重新登录。",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "服务器拒绝了此账号。请确认该账号有访问权限，或在浏览器中切换账号后重试。",
   "error.backend.mcpSignInClientRefused":
     "完成登录时，登录服务器未接受 OpenBot。请重新登录，OpenBot 会重新向服务器注册。",
   "error.backend.googleSignInNeedsAccount": "请先登录你的 OpenBot 账户。OpenBot 需要它来完成 Google 登录。",

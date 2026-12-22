@@ -2291,6 +2291,24 @@ async function runStuckPageTakeoverScenario(browser: BrowserHost, origin: string
     const healthyReloaded = await runCauseEffect(browser.beginTakeover(healthy.tab.id));
     const healthyState = await healthy.contents.executeJavaScript("window.keptState", true);
     const healthyTyped = await typeIntoTakeover(healthy.contents);
+    const waitForTakeoverInput = async (send: () => void | Promise<void>, description: string) => {
+      const before = browser.takeoverInputAt(healthy.tab.id) ?? 0;
+      await waitFor(async () => Date.now() > before, "the clock after the last takeover input");
+      await send();
+      await waitFor(async () => (browser.takeoverInputAt(healthy.tab.id) ?? 0) > before, description);
+    };
+    await waitForTakeoverInput(
+      () => healthy.contents.sendInputEvent({ type: "keyDown", keyCode: "Shift" }),
+      "a key of the user in the takeover tab",
+    );
+    await waitForTakeoverInput(
+      () => healthy.contents.sendInputEvent({ type: "mouseDown", x: 5, y: 5, button: "left", clickCount: 1 }),
+      "a press of the user in the takeover tab",
+    );
+    await waitForTakeoverInput(
+      () => runCauseEffect(browser.dispatchViewInput(healthy.tab.id, { type: "paste", text: "" })),
+      "an input of the live view in the takeover tab",
+    );
     browser.endTakeover(healthy.tab.id);
     const report = { stuckReloaded, stuckLoad, stuckTyped, healthyReloaded, healthyState, healthyTyped };
     await mkdir(join(process.cwd(), ".openbot-build"), { recursive: true });

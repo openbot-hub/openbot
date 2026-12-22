@@ -64,6 +64,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "Capturar la ventana {name} y enviar la imagen al modelo del agente.",
   "status.agent.screenCaptureRegion":
     "Capturar el área de la pantalla en {x}, {y}, de {width} × {height} puntos, y enviar la imagen al modelo del agente.",
+  "status.agent.vaultCardPayment":
+    "Pagar {amount} a {site} con la tarjeta guardada {card}: {item}. Después de tu aprobación, los agentes pueden usar esta tarjeta en este sitio dentro de los límites de la tarjeta. Quita el sitio en Ajustes del servidor > Vault.",
+  "status.agent.vaultCardFillNoAmount":
+    "Rellenar la tarjeta guardada {card} en {site}. La página no muestra ninguna cantidad. Después de tu aprobación, los agentes pueden usar esta tarjeta en este sitio dentro de los límites de la tarjeta. Quita el sitio en Ajustes del servidor > Vault.",
+  "status.agent.vaultCardUsed": "Se ha rellenado la tarjeta {card} en {site} por {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Permitir que este agente resuelva las comprobaciones de seguridad (CAPTCHA) de {site}. Si lo apruebas, también lo hará en tareas y rutinas posteriores. Para impedirlo, elimina el recuerdo de {site} en los ajustes del agente. Rechaza para resolver esta comprobación tú mismo.",
   "status.agent.reportProblem":
@@ -73,6 +78,10 @@ export const messages = {
   "status.agent.sendIdea": "Esto se convierte en un issue público de GitHub. Tu nombre no se muestra.",
   "status.agent.feedbackRecentErrors": "Errores recientes en el chat:",
   "status.agent.feedbackSameAs": "Se añade al issue #{issue}",
+  "status.agent.feedbackKnown": "Enviado al equipo de OpenBot: {title}\nYa reportado",
+  "status.agent.feedbackKnownIssue": "Enviado al equipo de OpenBot: {title}\nYa registrado en el issue #{issue}",
+  "status.agent.feedbackDone": "Enviado al equipo de OpenBot: {title}\nListo",
+  "status.agent.feedbackDoneVersion": "Enviado al equipo de OpenBot: {title}\nListo en OpenBot {version}",
   "status.agent.feedbackSent": "Enviado al equipo de OpenBot: {title}",
   "status.agent.feedbackWithdrawn": "Eliminado de GitHub: {title}",
   "status.agent.feedbackWithdrawCommand": "Eliminar el informe #{issue} de GitHub",
@@ -119,6 +128,14 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "Los agentes pueden volver a pagar desde esta cartera, dentro de tus reglas.",
   "status.agent.screenCaptureProgress": "Pidiendo permiso para capturar la pantalla…",
   "status.agent.screenCaptureReviewing": "Revisando la captura de pantalla…",
+  "status.agent.meetSearchNotConnected":
+    "No pude buscar en la web. La búsqueda web en llamadas necesita ChatGPT. Conéctalo o actívalo en Ajustes del servidor → Proveedores.",
+  "status.agent.meetSearchUsageLimit":
+    "No pude buscar en la web. La cuenta de ChatGPT alcanzó su límite de uso. Pregúntame de nuevo cuando se restablezca el límite.",
+  "status.agent.meetSearchBusy":
+    "No pude buscar en la web. Hay demasiadas búsquedas en curso. Pregúntame de nuevo en un minuto.",
+  "status.agent.meetSearchFailed":
+    "La búsqueda web no terminó. Pregúntame de nuevo. Si vuelve a fallar, revisa ChatGPT en Ajustes del servidor → Proveedores.",
   "status.agent.browserOpening": "Abriendo una página web…",
   "status.agent.browserReading": "Leyendo la página web…",
   "status.agent.browserClicking": "Haciendo clic en la página web…",

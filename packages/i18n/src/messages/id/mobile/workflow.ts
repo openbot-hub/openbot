@@ -327,6 +327,8 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "OpenBot tidak dapat melihat {repository} di GitHub.",
   "mobile.workflow.github.alert.readOnly": "OpenBot tidak dapat mengubah isu dan pull request di {repository}.",
   "mobile.workflow.github.alert.eventsOff": "GitHub belum mengirim peristiwa dari {repository}.",
+  "mobile.workflow.github.alert.notReceiving":
+    "OpenBot saat ini tidak menerima peristiwa dari {repository}. Peristiwa baru tidak memulai pelaksanaan sampai OpenBot terhubung lagi.",
   "mobile.workflow.github.alert.noEvent":
     "Pemicu bukan peristiwa GitHub. Pilih repositori dan ambil nomor dari masukan.",
   "mobile.workflow.github.alert.pullRequestOnly":

@@ -423,6 +423,8 @@ const unwindStalledOperation = Effect.fn("BrowserTab.unwind")(function* <A>(
   yield* finishesWithin(Fiber.await(completion), OPERATION_UNWIND_GRACE_MS);
 });
 
+export class OwnerApprovalWait extends Error {}
+
 export const runTabAction = Effect.fn("BrowserTab.action")(
   <A>(
     tab: BrowserHostTab,
@@ -584,7 +586,7 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
                     closed: true as const,
                     ...(tab.openerTabId ? { openerTabId: tab.openerTabId } : {}),
                   };
-                if (!actionRecorded)
+                if (!actionRecorded && !(error.cause instanceof OwnerApprovalWait))
                   tab.diagnostics.action({
                     action,
                     ...(target ? { target: describeBrowserTarget(target) } : {}),

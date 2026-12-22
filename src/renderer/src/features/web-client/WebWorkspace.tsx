@@ -146,6 +146,7 @@ import { VAULT_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v1";
 import { VAULT_V2_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v2";
 import { VAULT_V3_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v3";
 import { VAULT_V4_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v4";
+import { VAULT_V5_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_TRANSCRIPTION_CAPABILITY } from "@openbot/contracts/team-protocol/voice-transcription-v1";
 import { WEBHOOK_AGENT_SECRET_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-domain-v1";
@@ -1336,6 +1337,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     () => storageCalls,
     () => marketplaceCalls.skills,
     () => (workspace.state.synced ? workspace.state.capabilities.includes(ATTACHMENT_PREVIEW_CAPABILITY) : undefined),
+    workspace.onHostResync,
   );
   const sidebarPublishAgent = createPublishAgent(
     (url) => void runtime.openUrl(url),
@@ -2523,6 +2525,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     serverId: string;
     states: Readonly<Record<string, McpSignInState>>;
   } | null>(null);
+  let mcpSignInsRead = 0;
   async function openServerSettings(
     serverId: string,
     trigger: HTMLElement | null,
@@ -2749,6 +2752,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
             agentName: agent.name,
             model: event.model,
             reason: event.reason,
+            returnsInMinutes: event.returnsInMinutes,
           });
         return;
       }
@@ -2872,8 +2876,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const current = server();
     return serverCanAdminister(current, VAULT_CAPABILITY) ? current?.id : undefined;
   });
-  const vaultVersion = createMemo((): 1 | 2 | 3 | 4 => {
+  const vaultVersion = createMemo((): 1 | 2 | 3 | 4 | 5 => {
     const current = server();
+    if (serverCanAdminister(current, VAULT_V5_CAPABILITY)) return 5;
     if (serverCanAdminister(current, VAULT_V4_CAPABILITY)) return 4;
     if (serverCanAdminister(current, VAULT_V3_CAPABILITY)) return 3;
     return serverCanAdminister(current, VAULT_V2_CAPABILITY) ? 2 : 1;
@@ -2888,7 +2893,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     if (vaultHostId() === undefined) return undefined;
     const version = vaultVersion();
     return {
-      store: createVaultStore(webVaultCalls(() => hostRequest(), workspace.onHostEvent, version, vaultImport())),
+      store: createVaultStore(webVaultCalls(() => hostRequest(), workspace, version, vaultImport())),
       near: vaultNear() ? createNearWalletStore(webNearWalletStoreApi()) : undefined,
       apiKeys: version > 1,
       twoStep: version >= 3,
@@ -3236,16 +3241,20 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   };
   const mcpSignedIn = (mcpServerId: string) => {
     const known = mcpSignIns();
-    return known?.serverId === server()?.id && known?.states[mcpServerId]?.signedIn === true;
+    if (!known || known.serverId !== server()?.id) return undefined;
+    return known.states[mcpServerId]?.signedIn === true;
   };
   const refreshMcpSignInsFromChat = () => {
-    const serverId = mcpSignIns()?.serverId;
-    if (!serverId || serverId !== server()?.id) return;
+    const serverId = server()?.id;
+    if (!serverId || !remoteMcpSignIn(server())) return;
+    const read = ++mcpSignInsRead;
     void marketplaceCalls.mcp
       .listMcpSignIns(serverId)
       .then(mcpSignInRecord, () => null)
       .then((states) => {
-        if (states && mcpSignIns()?.serverId === serverId) setMcpSignIns({ serverId, states });
+        if (read !== mcpSignInsRead) return;
+        const known = mcpSignIns();
+        setMcpSignIns({ serverId, states: states ?? (known?.serverId === serverId ? known.states : {}) });
       });
   };
   const offlineUpsell = createHostedUpsellOffline(() => workspace.state.hostOffline);
@@ -4018,7 +4027,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                               onMcpInstallConsumed={() => setMcpInstallServer(null)}
                               mcpSignInRequest={mcpSignInRequest()}
                               onMcpSignInRequestHandled={() => setMcpSignInRequest(null)}
-                              onMcpSignIns={(serverId, states) => setMcpSignIns({ serverId, states })}
+                              onMcpSignIns={(serverId, states) => {
+                                mcpSignInsRead += 1;
+                                setMcpSignIns({ serverId, states });
+                              }}
                             />
                           }
                         >
@@ -4301,6 +4313,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         ) || channels.hasUnread()
                       }
                       serverName={workspace.state.host?.name ?? "OpenBot"}
+                      serverId={workspace.state.host?.hostId}
                       serverUpdate={(() => {
                         const id = server()?.id;
                         const badge = id ? serverUpdateBadge(id) : null;

@@ -287,6 +287,7 @@ import { QUIET_TURN_CAPABILITY } from "./quiet-turn-v1";
 import { TEAM_REASONING_EFFORTS_CAPABILITY } from "./reasoning-efforts-v1";
 import { TEAM_PERSISTENT_REASONING_CAPABILITY } from "./reasoning-efforts-v2";
 import { REMOTE_CHAT_CONTENT_CAPABILITY } from "./remote-chat-content-v1";
+import { TEAM_REPLY_STEPS_CAPABILITY } from "./reply-steps-v1";
 import { teamRoutePathname } from "./route-pathname";
 import { ROUTINE_CALENDAR_PAGES_CAPABILITY } from "./routine-calendar-pages-v1";
 import { ROUTINE_CALENDAR_CAPABILITY } from "./routine-calendar-v1";
@@ -376,6 +377,7 @@ import { VAULT_CAPABILITY } from "./vault-v1";
 import { VAULT_V2_CAPABILITY } from "./vault-v2";
 import { VAULT_V3_CAPABILITY } from "./vault-v3";
 import { VAULT_V4_CAPABILITY } from "./vault-v4";
+import { VAULT_V5_CAPABILITY } from "./vault-v5";
 import { TEAM_VIDEO_GENERATION_CAPABILITY } from "./video-generation-v1";
 import { VOICE_AGENT_PREPARE_CAPABILITY } from "./voice-agent-prepare-v1";
 import { VOICE_MESSAGE_AUDIO_CAPABILITY } from "./voice-message-audio-v1";
@@ -423,6 +425,7 @@ import { WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY } from "./workflows-telegram-direc
 import { WORKFLOWS_CAPABILITY } from "./workflows-v1";
 import { WORKSPACE_DIRECTORY_CAPABILITY } from "./workspace-directory-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "./workspace-only-process-limit-v1";
+import { WORKSPACE_PATH_FIND_CAPABILITY } from "./workspace-path-find-v1";
 
 export const TEAM_SEMANTIC_TAGS_CAPABILITY = "installed-skills";
 export const TEAM_AGENT_ACTIVITY_CAPABILITY = "agent-activity";
@@ -705,6 +708,7 @@ export {
   VAULT_V2_CAPABILITY,
   VAULT_V3_CAPABILITY,
   VAULT_V4_CAPABILITY,
+  VAULT_V5_CAPABILITY,
   WATCH_RELAY_TEAM_CAPABILITY,
   WEBHOOK_AGENT_SECRET_CAPABILITY,
   WEBHOOK_DOMAIN_CAPABILITY,
@@ -741,6 +745,7 @@ export {
   WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY,
   WORKSPACE_DIRECTORY_CAPABILITY,
   WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY,
+  WORKSPACE_PATH_FIND_CAPABILITY,
 };
 
 interface TeamCapabilityPlacement {
@@ -1205,6 +1210,9 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_SETUP_GUIDE_CAPABILITY, V10],
   [AGENT_QUIET_START_CAPABILITY, V10],
   [TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY, V10],
+  [TEAM_REPLY_STEPS_CAPABILITY, V10],
+  [WORKSPACE_PATH_FIND_CAPABILITY, V10],
+  [VAULT_V5_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

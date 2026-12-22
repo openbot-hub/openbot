@@ -57,8 +57,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "擷取視窗 {name}，並把圖片傳送給該助手的模型。",
   "status.agent.screenCaptureRegion":
     "擷取位於 {x}, {y}、大小為 {width} × {height} 點的螢幕區域，並把圖片傳送給該助手的模型。",
-  "status.agent.vaultCardFill":
-    "在 {site} 上填寫已儲存的銀行卡 {card}。你批准後，助手可以在此網站上填寫此卡而無需再次批准。可在「伺服器設定 > 保險庫」中移除該網站。",
+  "status.agent.vaultCardPayment":
+    "使用已儲存的銀行卡 {card} 向 {site} 支付 {amount}：{item}。你批准後，助手可以在此卡的限額內在此網站上使用此卡。可在「伺服器選項 > 保險庫設定」中移除該網站。",
+  "status.agent.vaultCardFillNoAmount":
+    "在 {site} 上填寫已儲存的銀行卡 {card}。頁面未顯示金額。你批准後，助手可以在此卡的限額內在此網站上使用此卡。可在「伺服器選項 > 保險庫設定」中移除該網站。",
+  "status.agent.vaultCardUsed": "已在 {site} 上填寫銀行卡 {card}，金額 {amount}：{item}",
   "status.agent.solveSecurityCheck":
     "允許此助手完成 {site} 的安全驗證（CAPTCHA）。批准後，它在以後的任務和自動化任務中也會這樣做。要停止，請在助手的設定中刪除 {site} 的記憶。如果想自己完成此驗證，請拒絕。",
   "status.agent.reportProblem": "這會成為一個公開的 GitHub issue，附帶應用版本和你的系統資訊。不會顯示你的名字。",
@@ -67,6 +70,10 @@ export const messages = {
   "status.agent.sendIdea": "這會成為一個公開的 GitHub issue。不會顯示你的名字。",
   "status.agent.feedbackRecentErrors": "聊天中的最近錯誤：",
   "status.agent.feedbackSameAs": "新增到 issue #{issue}",
+  "status.agent.feedbackKnown": "已傳送給 OpenBot 團隊：{title}\n已有人報告",
+  "status.agent.feedbackKnownIssue": "已傳送給 OpenBot 團隊：{title}\n已在 issue #{issue} 中跟蹤",
+  "status.agent.feedbackDone": "已傳送給 OpenBot 團隊：{title}\n已完成",
+  "status.agent.feedbackDoneVersion": "已傳送給 OpenBot 團隊：{title}\n已在 OpenBot {version} 中完成",
   "status.agent.feedbackSent": "已傳送給 OpenBot 團隊：{title}",
   "status.agent.feedbackWithdrawn": "已從 GitHub 刪除：{title}",
   "status.agent.feedbackWithdrawCommand": "從 GitHub 刪除報告 #{issue}",
@@ -108,6 +115,12 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "助手可以再次按你的規則從此錢包付款。",
   "status.agent.screenCaptureProgress": "正在請求擷取螢幕…",
   "status.agent.screenCaptureReviewing": "正在檢視螢幕截圖…",
+  "status.agent.meetSearchNotConnected":
+    "我無法搜尋網頁。通話中的網頁搜尋需要 ChatGPT。請在「伺服器選項 > 供應商」中連線或開啟它。",
+  "status.agent.meetSearchUsageLimit": "我無法搜尋網頁。ChatGPT 帳戶已達到使用上限。請在上限重置後再讓我搜尋。",
+  "status.agent.meetSearchBusy": "我無法搜尋網頁。正在執行的搜尋過多。請一分鐘後再讓我搜尋。",
+  "status.agent.meetSearchFailed":
+    "網頁搜尋未完成。請再讓我搜尋一次。如果仍然失敗，請在「伺服器選項 > 供應商」中檢查 ChatGPT。",
   "status.agent.browserOpening": "正在開啟網頁…",
   "status.agent.browserReading": "正在讀取網頁…",
   "status.agent.browserClicking": "正在點選網頁…",

@@ -117,6 +117,7 @@ export const messages = {
   "error.backend.channelLeadRequired": "اختر وكيلًا رئيسيًا متاحًا للقناة أو عيّن هذه المهمة لعضو.",
   "error.backend.channelRoutingTooLong": "يتجاوز هذا الطلب حد سياق التوجيه. اختر عضوًا أو أرسل طلبًا أقصر.",
   "error.backend.channelTaskMemberRequired": "اختر عضوًا لهذه المهمة.",
+  "error.backend.channelPromptBlocked": "حظر Codex الطلب قبل بدء المهمة. غيّر الطلب أو أعد إسناد المهمة.",
   "error.backend.channelTaskStopped": "متوقفة. تابع هذه المهمة أو أعد تعيينها.",
   "error.backend.channelSteerUnconfirmed":
     "لم يؤكد الوكيل أنه استلم رسالتك الجديدة. تحقق من آخر رد له، ثم تابع هذه المهمة أو أعد تعيينها.",
@@ -298,6 +299,8 @@ export const messages = {
     "لم يقبل الخادم تسجيل الدخول. سجّل الدخول مرة أخرى. إذا استمرت المشكلة، فتأكد من أن حسابك على نفس الموقع أو المنطقة التي يستخدمها هذا التطبيق.",
   "error.backend.mcpSignInAccountRefused":
     "رفض الخادم الحساب الذي سجّلت الدخول به. تحقّق من أن هذا الحساب يمكنه استخدام الخدمة. لاستخدام حساب آخر، سجّل الخروج ثم سجّل الدخول مرة أخرى.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "رفض الخادم هذا الحساب. تحقق من أن الحساب لديه صلاحية الوصول، أو بدّل الحساب في المتصفح وحاول مرة أخرى.",
   "error.backend.mcpSignInClientRefused":
     "لم يقبل خادم تسجيل الدخول OpenBot عند إكمال تسجيل الدخول. سجّل الدخول مرة أخرى: سيسجّل OpenBot لدى الخادم مرة أخرى.",
   "error.backend.googleSignInNeedsAccount":

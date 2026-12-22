@@ -224,6 +224,7 @@ const Room = Schema.Struct({
   present: Schema.Boolean,
   people: Schema.NullOr(Schema.Number),
   ambiguousNames: Schema.Array(Schema.String),
+  participants: Schema.Array(Schema.String),
   messages: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, text: Schema.String })),
 });
 const aloneGraceMs = 10000;
@@ -784,6 +785,7 @@ export class AgentMeet {
                   if (now - aloneSince >= aloneGraceMs) break;
                 } else aloneSince = undefined;
                 replies.observeNames(room.ambiguousNames);
+                replies.observeParticipants(room.participants);
                 for (const message of room.messages) replies.queueChat(message.name, message.text, message.id);
                 if (room.messages.length) yield* replies.start();
               }

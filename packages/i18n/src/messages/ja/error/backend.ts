@@ -128,6 +128,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "この依頼はルーティングのコンテキスト上限を超えています。メンバーを選択するか、短い依頼を送信してください。",
   "error.backend.channelTaskMemberRequired": "このタスクのメンバーを選択してください。",
+  "error.backend.channelPromptBlocked":
+    "タスクの開始前に Codex がリクエストをブロックしました。リクエストを変更するか、タスクを再割り当てしてください。",
   "error.backend.channelTaskStopped": "停止しました。このタスクを続行するか、再割り当てしてください。",
   "error.backend.channelSteerUnconfirmed":
     "エージェントは新しいメッセージを受け取ったことを確認していません。最後の返信を確認してから、このタスクを続行するか再割り当てしてください。",
@@ -334,6 +336,8 @@ export const messages = {
     "サーバーがサインインを受け付けませんでした。もう一度サインインしてください。問題が続く場合は、アカウントがこのアプリと同じサイトまたはリージョンにあることを確認してください。",
   "error.backend.mcpSignInAccountRefused":
     "サーバーは、サインインに使ったアカウントを拒否しました。このアカウントがサービスを使えるか確認してください。別のアカウントを使うには、サインアウトしてからもう一度サインインしてください。",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "サーバーがこのアカウントを拒否しました。アクセス権を確認するか、ブラウザーでアカウントを切り替えてから、もう一度お試しください。",
   "error.backend.mcpSignInClientRefused":
     "サインインの完了時に、サインインサーバーが OpenBot を受け付けませんでした。もう一度サインインしてください。OpenBot はサーバーに再登録します。",
   "error.backend.googleSignInNeedsAccount":

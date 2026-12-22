@@ -129,6 +129,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "Esta solicitud supera el límite de contexto de asignación. Selecciona un miembro o envía una solicitud más corta.",
   "error.backend.channelTaskMemberRequired": "Elige un miembro para esta tarea.",
+  "error.backend.channelPromptBlocked":
+    "Codex bloqueó la solicitud antes de iniciar la tarea. Cambia la solicitud o reasigna la tarea.",
   "error.backend.channelTaskStopped": "Detenida. Continúa o reasigna esta tarea.",
   "error.backend.channelSteerUnconfirmed":
     "El agente no confirmó que recibió tu nuevo mensaje. Revisa su última respuesta y luego continúa o reasigna esta tarea.",
@@ -332,6 +334,8 @@ export const messages = {
     "El servidor no aceptó el inicio de sesión. Inicia sesión de nuevo. Si el problema continúa, comprueba que tu cuenta esté en el mismo sitio o región que esta app.",
   "error.backend.mcpSignInAccountRefused":
     "El servidor rechazó la cuenta con la que iniciaste sesión. Comprueba que esa cuenta puede usar el servicio. Para usar otra cuenta, cierra sesión y vuelve a iniciar sesión.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "El servidor rechazó esta cuenta. Comprueba si la cuenta tiene acceso o cambia de cuenta en el navegador y vuelve a intentarlo.",
   "error.backend.mcpSignInClientRefused":
     "El servidor de inicio de sesión no aceptó a OpenBot al completar el inicio de sesión. Inicia sesión de nuevo: OpenBot se registra otra vez en el servidor.",
   "error.backend.googleSignInNeedsAccount":

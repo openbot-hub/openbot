@@ -124,6 +124,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "Bu istek yönlendirme bağlamı sınırını aşıyor. Bir üye seçin ya da daha kısa bir istek iletin.",
   "error.backend.channelTaskMemberRequired": "Bu göreve bir üye seçin.",
+  "error.backend.channelPromptBlocked":
+    "Codex, görev başlamadan önce isteği engelledi. İsteği değiştirin veya görevi yeniden atayın.",
   "error.backend.channelTaskStopped": "Durduruldu. Bu göreve devam edin veya yeniden atayın.",
   "error.backend.channelSteerUnconfirmed":
     "Ajan yeni mesajını aldığını onaylamadı. Son yanıtını kontrol et, sonra bu göreve devam et veya görevi yeniden ata.",
@@ -313,6 +315,8 @@ export const messages = {
     "Sunucu oturum açmayı kabul etmedi. Yeniden oturum açın. Sorun devam ederse hesabınızın bu uygulamayla aynı sitede veya bölgede olduğundan emin olun.",
   "error.backend.mcpSignInAccountRefused":
     "Sunucu, oturum açtığınız hesabı reddetti. Bu hesabın hizmeti kullanabildiğini kontrol edin. Başka bir hesap kullanmak için oturumu kapatıp yeniden açın.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "Sunucu bu hesabı reddetti. Hesabın erişim izni olduğunu kontrol edin veya tarayıcınızda hesap değiştirip tekrar deneyin.",
   "error.backend.mcpSignInClientRefused":
     "Oturum açma sunucusu, oturum açma tamamlanırken OpenBot'u kabul etmedi. Yeniden oturum açın: OpenBot sunucuya yeniden kaydolur.",
   "error.backend.googleSignInNeedsAccount":

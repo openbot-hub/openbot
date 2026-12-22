@@ -29,6 +29,8 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.agent.noStartingModel",
   "error.agent.queueEditRejected",
   "error.agent.claudeSandboxUnavailable",
+  "error.provider.claudeSafetyBlocked",
+  "error.provider.claudeSafetyBlockedKept",
   "error.provider.cliBusyUpdate",
   "error.provider.startStopped",
   "error.backend.taskNotFound",

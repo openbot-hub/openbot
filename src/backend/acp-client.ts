@@ -48,6 +48,7 @@ import {
 } from "./acp-configuration";
 import { AcpConnection, type AcpConnectionOptions, type AcpFailureContext } from "./acp-connection";
 import {
+  type AcpAgentRetryCause,
   type AcpCompactionNotice,
   type AcpConnectionFailure,
   type AcpContextUse,
@@ -85,7 +86,11 @@ import {
   MCP_PROVIDER_FAILURE_TEXT,
   mcpProviderFailureKind,
 } from "./agent/provider-diagnostics";
-import { ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
+import {
+  QUIET_TURN_EMPTY_ANSWER_METHOD,
+  ROUTINE_NO_UPDATE_TOOL,
+  ROUTINE_REPORT_FAILURE_TOOL,
+} from "./agent/routine-quiet-runs";
 import {
   endSubagentTurn,
   newSubagentState,
@@ -240,6 +245,18 @@ const MODEL_RETRY_STATUS = {
   serverError: "status.provider.modelRetryServerError",
   rateLimited: "status.provider.modelRetryRateLimited",
 } as const satisfies Record<AcpRetryCause, keyof SourceMessages>;
+
+const AGENT_RETRY_STATUS = {
+  unreachable: "status.provider.retryUnreachable",
+  serverError: "status.provider.retryServerError",
+  emptyAnswer: "status.provider.retryEmptyAnswer",
+} as const satisfies Record<AcpAgentRetryCause, keyof SourceMessages>;
+
+const AGENT_RETRY_AGAIN_STATUS = {
+  unreachable: "status.provider.retryUnreachableAgain",
+  serverError: "status.provider.retryServerErrorAgain",
+  emptyAnswer: "status.provider.retryEmptyAnswerAgain",
+} as const satisfies Record<AcpAgentRetryCause, keyof SourceMessages>;
 
 const ENDPOINT_RETRY_STATUS = {
   notFound: "status.provider.endpointRetryNotFound",
@@ -5649,14 +5666,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #agentRetryStatus(thread: AcpThread, retry: AcpRetryNotice): string {
     const provider = this.#providerName(thread);
-    if (retry.attempts === null)
-      return retry.unreachable
-        ? sourceText("status.provider.retryUnreachableAgain", { provider })
-        : sourceText("status.provider.retryServerErrorAgain", { provider });
-    return sourceText(retry.unreachable ? "status.provider.retryUnreachable" : "status.provider.retryServerError", {
-      provider,
-      ...retry.attempts,
-    });
+    if (retry.attempts === null) return sourceText(AGENT_RETRY_AGAIN_STATUS[retry.cause], { provider });
+    return sourceText(AGENT_RETRY_STATUS[retry.cause], { provider, ...retry.attempts });
   }
 
   #extNotification(method: string, params: DynamicRecord): void {
@@ -5671,6 +5682,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const turn = thread?.activeTurn;
       if (!thread || !turn || turn.completing || turn.stopped) return;
       turn.lastActivityAt = Date.now();
+      if (retry.cause === "emptyAnswer" && turn.quietNoUpdate) {
+        this.emit("notification", {
+          method: QUIET_TURN_EMPTY_ANSWER_METHOD,
+          params: { threadId: thread.id, turnId: turn.id, detail: this.#agentRetryStatus(thread, retry) },
+        });
+        return;
+      }
       turn.retrying = "agent";
       this.#emitTurnProgress(thread, turn, this.#agentRetryStatus(thread, retry));
       return;
@@ -6422,6 +6440,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (!isDynamicToolResult(result))
       return yield* providerFailure(new Error("OpenBot returned an invalid dynamic tool result."));
     if (turn?.id === params.turnId && params.tool === ROUTINE_NO_UPDATE_TOOL) turn.quietNoUpdate = endsQuiet(result);
+    if (turn?.id === params.turnId && params.tool === ROUTINE_REPORT_FAILURE_TOOL && result.success)
+      turn.quietNoUpdate = false;
     return yield* providerSync(() => result);
   });
 

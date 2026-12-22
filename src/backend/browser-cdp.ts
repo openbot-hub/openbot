@@ -840,7 +840,7 @@ export class BrowserCdpEngine {
           );
         }).pipe(
           Effect.catch((error) => {
-            const reason = secureInputFailure(error);
+            const reason = secureInputFailure(error)?.reason;
             return Effect.fail(
               browserFailure(
                 new Error(
@@ -911,7 +911,7 @@ export class BrowserCdpEngine {
     card: VaultCardSecret,
     policy: {
       checkOrigin: (origin: string, servedByWorker: boolean) => void;
-      allowFill: () => Effect.Effect<boolean, BrowserOperationError>;
+      allowFill: (numberField: string) => Effect.Effect<boolean, BrowserOperationError>;
       onFill: () => void;
     },
     deadline: number,
@@ -931,6 +931,7 @@ export class BrowserCdpEngine {
           fingerprint: string;
         }> = [];
         const seen = new Set<string>();
+        let numberField = "";
         for (const field of BROWSER_CARD_FIELDS) {
           const target = targets[field];
           if (!target) continue;
@@ -938,6 +939,7 @@ export class BrowserCdpEngine {
           const key = `${node.sessionId ?? "main"}:${node.backendNodeId}`;
           if (seen.has(key)) return yield* browserFailure(new Error("Each card field needs its own target."));
           seen.add(key);
+          if (field === "number") numberField = key;
           const contextId = yield* this.#nodeFrameContextId(send, node.backendNodeId, node.sessionId);
           if (contextId === undefined)
             return yield* unavailable(field, "is unavailable here. Take a fresh snapshot, or use request_takeover.");
@@ -979,7 +981,7 @@ export class BrowserCdpEngine {
           if (!isString(fingerprint)) return yield* unavailable(field, "is unavailable. Take a fresh snapshot.");
           fields.push({ field, ...node, contextId, description, text, fingerprint });
         }
-        if (!(yield* policy.allowFill())) return { filled: [], unconfirmed: [] };
+        if (!(yield* policy.allowFill(numberField))) return { filled: [], unconfirmed: [] };
         yield* browserSync(() => assertBeforeDeadline(deadline));
         if (generation !== this.#navigationGeneration)
           return yield* browserFailure(new Error("The card page changed. Take a fresh snapshot."));
@@ -3271,6 +3273,7 @@ export class BrowserCdpEngine {
         const deadline = Date.now() + clamp(timeoutMs, 1, WAIT_TIMEOUT_MS);
         const matches = () =>
           Effect.gen({ self: this }, function* () {
+            if (this.#tabClosed()) return yield* browserFailure(new Error("Browser tab was closed."));
             let matched = true;
             if (condition.url) matched &&= this.#contents.getURL().includes(condition.url);
             const text = condition.text;
@@ -3293,7 +3296,10 @@ export class BrowserCdpEngine {
                 ),
               );
             }
-            if (condition.state === "load") matched &&= !this.#contents.isLoading();
+            if (condition.state === "load") {
+              if (this.#tabClosed()) return yield* browserFailure(new Error("Browser tab was closed."));
+              matched &&= !this.#contents.isLoading();
+            }
             if (condition.state === "domcontentloaded") {
               const contextId = yield* automationContextId(send);
               const result = yield* send("Runtime.evaluate", {
@@ -4151,13 +4157,16 @@ export class BrowserCdpEngine {
     ];
   }
 
+  #tabClosed(): boolean {
+    return this.#disposed || this.#closing || this.#contents.isDestroyed();
+  }
+
   readonly #leaseEffect = Effect.fn("BrowserCdp.lease")(function* <T>(
     this: BrowserCdpEngine,
     operation: (send: SendCommand) => Effect.Effect<T, BrowserOperationError>,
     attachFrames = true,
   ): Effect.fn.Return<T, BrowserOperationError> {
-    if (this.#disposed || this.#closing || this.#contents.isDestroyed())
-      return yield* browserFailure(new Error("Browser tab was closed."));
+    if (this.#tabClosed()) return yield* browserFailure(new Error("Browser tab was closed."));
     if (this.#contents.isCrashed())
       return yield* browserFailure(new Error("The page of this browser tab stopped. Load it again with navigate."));
     if (!this.#contents.debugger.isAttached()) {

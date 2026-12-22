@@ -129,6 +129,8 @@ export const messages = {
   "error.backend.channelRoutingTooLong":
     "Permintaan ini melebihi batas konteks perutean. Pilih anggota atau kirim permintaan yang lebih singkat.",
   "error.backend.channelTaskMemberRequired": "Pilih anggota untuk tugas ini.",
+  "error.backend.channelPromptBlocked":
+    "Codex memblokir permintaan sebelum tugas dimulai. Ubah permintaan ini atau alihkan tugas ke anggota lain.",
   "error.backend.channelTaskStopped": "Dihentikan. Lanjutkan tugas ini atau alihkan ke anggota lain.",
   "error.backend.channelSteerUnconfirmed":
     "Agen belum mengonfirmasi penerimaan pesan baru Anda. Periksa balasan terakhirnya, lalu lanjutkan tugas ini atau alihkan ke anggota lain.",
@@ -323,6 +325,8 @@ export const messages = {
     "Server tidak menerima data masuk. Masuk lagi. Jika masalah berlanjut, pastikan akun Anda berada di situs atau wilayah yang sama dengan aplikasi ini.",
   "error.backend.mcpSignInAccountRefused":
     "Server menolak akun yang Anda gunakan untuk masuk. Pastikan akun ini dapat menggunakan layanan tersebut. Untuk menggunakan akun lain, keluar lalu masuk lagi.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "Server menolak akun ini. Periksa apakah akun ini memiliki akses, atau ganti akun di browser Anda, lalu coba lagi.",
   "error.backend.mcpSignInClientRefused":
     "Server masuk menolak OpenBot saat menyelesaikan proses masuk. Masuk lagi agar OpenBot mendaftar ulang ke server.",
   "error.backend.googleSignInNeedsAccount":

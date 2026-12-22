@@ -988,8 +988,14 @@ export const messages = {
   "mobile.server.vault.billingContact": "Alamat penagihan",
   "mobile.server.vault.billingNone": "Tidak ada",
   "mobile.server.vault.fillSites": "Situs yang disetujui",
-  "mobile.server.vault.fillSitesFooter":
-    "Agen mengisi data kartu ini di situs tersebut tanpa meminta persetujuan. Hapus situs agar agen kembali meminta izin pemilik.",
+  "mobile.server.vault.payWithoutAsking": "Bayar tanpa bertanya",
+  "mobile.server.vault.cardLimitPayment": "Batas per pembayaran (USD)",
+  "mobile.server.vault.cardLimitDay": "Batas per hari (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Masukkan jumlah lebih dari 0, misalnya 50 atau 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "Ini lebih dari batas harian.",
+  "mobile.server.vault.cardSpent": "{spent} dari {limit} hari ini",
+  "mobile.server.vault.cardAsks": "Agen meminta izin sebelum setiap pembayaran",
+  "mobile.server.vault.fillSitesFooter": "Agen bertanya kepada pemilik sebelum memakai kartu ini di situs lain.",
   "mobile.server.vault.remove": "Hapus",
   "mobile.server.vault.removeSite": "Hapus {site}",
   "mobile.server.vault.fullName": "Nama lengkap",
@@ -2318,6 +2324,8 @@ export const messages = {
   "mobile.server.import.importAgents": "Impor {agents}",
   "mobile.server.import.importBoth": "Impor {agents} dan {channels}",
   "mobile.server.import.importing": "Mengimpor…",
+  "mobile.server.import.waitForResult":
+    "Agen dapat muncul sebelum OpenBot selesai mengimpor file, keahlian, memori, dan saluran. Tunggu hasilnya. Jangan mulai impor lagi.",
   "mobile.server.import.applyFailed": "Impor tidak selesai.",
   "mobile.server.import.duplicatesTitle": "Impor agen duplikat?",
   "mobile.server.import.duplicatesBody":

@@ -135,6 +135,7 @@ import type { ConversationRuntime } from "./conversation-runtime";
 import type { FailureContext } from "./failure-signal";
 import { ModelCatalog } from "./model-catalog";
 import { startMuseDeviceLogin } from "./muse-login";
+import { PROVIDER_MISSING_KEYS } from "./new-agent-refusal";
 import type { PoolCandidate } from "./provider-account-pool";
 import type { ProviderAccountStore, StoredProviderAccount } from "./provider-account-store";
 import { defaultUsageModel, ownApiKeyNotice, ProviderAccountFailed, ProviderAccounts } from "./provider-accounts";
@@ -997,6 +998,15 @@ export class ProviderRuntime implements ProviderPort {
   signInRequired(provider: AgentProvider): boolean {
     return (
       this.#status.providers?.some((status) => status.id === provider && status.state === "sign-in-required") ?? false
+    );
+  }
+
+  needsConnection(provider: AgentProvider): boolean {
+    const message = this.#status.providers?.find(({ id }) => id === provider)?.message ?? "";
+    return (
+      this.#off.has(provider) ||
+      this.signInRequired(provider) ||
+      matchingSourceKeys(message).some((key) => PROVIDER_MISSING_KEYS.has(key))
     );
   }
 
@@ -2045,6 +2055,7 @@ export class ProviderRuntime implements ProviderPort {
   ) {
     if (this.#off.has(provider) || this.#clients.has(provider)) return this.status();
     forgetLoginPath();
+    forgetWindowsLookups();
     this.#resetRestarts(provider);
     this.#startFailures.delete(provider);
     yield* this.#startProvider(provider, { preserveCheckErrors: true, refreshRuntimeInBackground: true });
@@ -2154,7 +2165,7 @@ export class ProviderRuntime implements ProviderPort {
             return startAcpAuthentication({
               executable: cli.executable,
               argv: signIn.argv,
-              env: { ...signIn.env, ...this.#signInVariables(provider) },
+              env: { ...cliPathEnvironment(cli), ...signIn.env, ...this.#signInVariables(provider) },
               methodId: signIn.methodId,
               timeoutMs: signIn.timeoutMs,
               refusal: signIn.refusal,
@@ -2649,7 +2660,7 @@ export class ProviderRuntime implements ProviderPort {
             startAcpAuthentication({
               executable: cli.executable,
               argv: codeSignIn.argv,
-              env: { ...codeSignIn.env },
+              env: { ...cliPathEnvironment(cli), ...codeSignIn.env },
               methodId: codeSignIn.methodId,
               timeoutMs: codeSignIn.timeoutMs,
               launchProcess: this.#credentials.launchProcess,

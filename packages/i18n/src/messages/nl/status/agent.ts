@@ -67,8 +67,11 @@ export const messages = {
     "Het venster {name} vastleggen en de afbeelding naar het model van de agent sturen.",
   "status.agent.screenCaptureRegion":
     "Het schermgebied op {x}, {y}, {width} × {height} punten vastleggen en de afbeelding naar het model van de agent sturen.",
-  "status.agent.vaultCardFill":
-    "De opgeslagen kaart {card} invullen op {site}. Na je goedkeuring kunnen agents deze kaart op deze site invullen zonder goedkeuring. Verwijder de site in Serverinstellingen > Kluis.",
+  "status.agent.vaultCardPayment":
+    "{amount} betalen aan {site} met de opgeslagen kaart {card}: {item}. Na je goedkeuring kunnen agents deze kaart op deze site gebruiken binnen de limieten van de kaart. Verwijder de site in Serverinstellingen > Kluis.",
+  "status.agent.vaultCardFillNoAmount":
+    "De opgeslagen kaart {card} invullen op {site}. De pagina toont geen bedrag. Na je goedkeuring kunnen agents deze kaart op deze site gebruiken binnen de limieten van de kaart. Verwijder de site in Serverinstellingen > Kluis.",
+  "status.agent.vaultCardUsed": "Kaart {card} ingevuld op {site} voor {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Laat deze agent de beveiligingscontroles (CAPTCHA's) van {site} oplossen. Na je goedkeuring doet hij dit ook in latere taken en routines. Verwijder de herinnering voor {site} in de instellingen van de agent om dit te stoppen. Weiger om deze controle zelf op te lossen.",
   "status.agent.reportProblem":
@@ -78,6 +81,10 @@ export const messages = {
   "status.agent.sendIdea": "Dit wordt een openbaar GitHub-issue. Je naam wordt niet getoond.",
   "status.agent.feedbackRecentErrors": "Recente fouten in de chat:",
   "status.agent.feedbackSameAs": "Wordt toegevoegd aan issue #{issue}",
+  "status.agent.feedbackKnown": "Naar het OpenBot-team gestuurd: {title}\nAl gemeld",
+  "status.agent.feedbackKnownIssue": "Naar het OpenBot-team gestuurd: {title}\nAl gevolgd in issue #{issue}",
+  "status.agent.feedbackDone": "Naar het OpenBot-team gestuurd: {title}\nKlaar",
+  "status.agent.feedbackDoneVersion": "Naar het OpenBot-team gestuurd: {title}\nKlaar in OpenBot {version}",
   "status.agent.feedbackSent": "Naar het OpenBot-team gestuurd: {title}",
   "status.agent.feedbackWithdrawn": "Verwijderd van GitHub: {title}",
   "status.agent.feedbackWithdrawCommand": "Melding #{issue} van GitHub verwijderen",
@@ -122,6 +129,14 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "Agents kunnen weer uit deze wallet betalen, binnen je regels.",
   "status.agent.screenCaptureProgress": "Vraagt om het scherm vast te leggen…",
   "status.agent.screenCaptureReviewing": "Bekijkt de schermopname…",
+  "status.agent.meetSearchNotConnected":
+    "Ik kon niet op het web zoeken. Zoeken op het web tijdens gesprekken heeft ChatGPT nodig. Verbind het of zet het aan in Serverinstellingen → Aanbieders.",
+  "status.agent.meetSearchUsageLimit":
+    "Ik kon niet op het web zoeken. Het ChatGPT-account heeft de gebruikslimiet bereikt. Vraag het me opnieuw als de limiet is hersteld.",
+  "status.agent.meetSearchBusy":
+    "Ik kon niet op het web zoeken. Er lopen te veel zoekopdrachten. Vraag het me over een minuut opnieuw.",
+  "status.agent.meetSearchFailed":
+    "De webzoekopdracht is niet voltooid. Vraag het me opnieuw. Lukt het weer niet, controleer dan ChatGPT in Serverinstellingen → Aanbieders.",
   "status.agent.browserOpening": "Opent een webpagina…",
   "status.agent.browserReading": "Leest de webpagina…",
   "status.agent.browserClicking": "Klikt op de webpagina…",

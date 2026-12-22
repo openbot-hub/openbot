@@ -1132,6 +1132,12 @@ try {
   const switchedForError = () => sourceText("status.agent.modelSwitchedForError", { model: modelName(BACKUP) });
   const switchErrorsFor = (agentId: string, since: number) =>
     events.slice(since).filter((event) => event.type === "model-switch-error" && event.agentId === agentId);
+  const returnTimes = (agentId: string, since: number) =>
+    events
+      .slice(since)
+      .flatMap((event) =>
+        event.type === "model-switch-error" && event.agentId === agentId ? [event.returnsInMinutes] : [],
+      );
 
   await check("a provider error moves the agent to its backup model", async () => {
     const since = events.length;
@@ -1154,8 +1160,16 @@ try {
     const switchErrors = switchErrorsFor(mover.id, since);
     assert.deepEqual(
       switchErrors,
-      [{ type: "model-switch-error", agentId: mover.id, model: modelName(BACKUP), reason: providerErrorText }],
-      "The switch sends the provider error for the toast.",
+      [
+        {
+          type: "model-switch-error",
+          agentId: mover.id,
+          model: modelName(BACKUP),
+          reason: providerErrorText,
+          returnsInMinutes: 10,
+        },
+      ],
+      "The switch sends the provider error and the return time for the toast.",
     );
     await verifyHistoryKeepsRequests(mover.id);
     return { ran, notes, switchErrors };
@@ -1246,6 +1260,7 @@ try {
     const before = turns().length;
     const outcome = await send(continuer.id, "act-then-fail");
     assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
+    assert.deepEqual(returnTimes(continuer.id, since), [10], "The toast gives the return time also after work.");
     const ran = turns().slice(before);
     assert.deepEqual(
       ran.map((turn) => turn.model),
@@ -1293,6 +1308,7 @@ try {
     const before = turns().length;
     const outcome = await send(denied.id, "model-not-offered");
     assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
+    assert.deepEqual(returnTimes(denied.id, since), [undefined], "A model that is not offered gives no return time.");
     const ran = turns().slice(before);
     assert.deepEqual(
       ran.map((turn) => turn.model),
@@ -1353,6 +1369,7 @@ try {
       switchError?.type === "model-switch-error" && switchError.reason.length > 0,
       "The toast event has the refusal text.",
     );
+    assert.equal(switchError.returnsInMinutes, undefined, "A refused model gives no return time.");
     refuseModelSwitch([]);
     await restart();
     return { ran, results, switchErrors };
@@ -1731,8 +1748,10 @@ try {
   await check("a spent balance names the model it left and what to do", async () => {
     await restart();
     const agent = await createCodex("Spent balance", automaticBackups);
+    const since = events.length;
     const outcome = await send(agent.id, "usage-spent case:spent");
     assert.equal(outcome.status, "completed", `The task completes on its backup: ${outcome.error}`);
+    assert.deepEqual(returnTimes(agent.id, since), [undefined], "A spent balance gives no return time.");
     const moved = agentOf(agent.id);
     assert.equal(moved.provider, "claude", "The agent is on its backup model.");
     assert.equal(moved.usageLimitReturn ?? null, null, "The agent does not go back to a spent balance by itself.");
@@ -2381,8 +2400,10 @@ try {
 
     await choose();
     let before = turns().length;
+    const since = events.length;
     const failedTry = await send(chooser.id, "try the chosen model");
     assert.equal(failedTry.status, "completed", `The message completes: ${failedTry.error}`);
+    assert.deepEqual(returnTimes(chooser.id, since), [undefined], "A hold that already runs gives no return time.");
     const failedModels = turns()
       .slice(before)
       .map((turn) => turn.model);
@@ -2632,6 +2653,7 @@ try {
     const before = turns().length;
     const outcome = await send(agent.id, "refused-key work");
     assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
+    assert.deepEqual(returnTimes(agent.id, since), [undefined], "A refused sign-in gives no return time.");
     const ran = turns().slice(before);
     assert.deepEqual(
       ran.map((turn) => turn.model),

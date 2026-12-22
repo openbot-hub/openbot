@@ -297,6 +297,14 @@ async function cardShown(before: number): Promise<void> {
 }
 
 const steps: Array<{ step: string; result: unknown }> = [];
+function withinFiveSeconds(waiting: Promise<void>, failure: string): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_done, fail) => {
+    timer = setTimeout(() => fail(new Error(failure)), 5_000);
+  });
+  return Promise.race([waiting, late]).finally(() => clearTimeout(timer));
+}
+
 async function step(name: string, run: () => Promise<unknown>): Promise<void> {
   try {
     steps.push({ step: name, result: (await run()) ?? "ok" });
@@ -893,7 +901,10 @@ try {
   const releasedAnswers: string[] = [];
   const limitedEvents: AgentEvent[] = [];
   const limitedLog: string[] = [];
-  const limitedRegistry = (lateAnswerTarget: () => { taskId?: string } | null) =>
+  const limitedRegistry = (
+    lateAnswerTarget: () => { taskId?: string } | null,
+    extra: Partial<AttentionRegistryOptions> = {},
+  ) =>
     new AttentionRegistry({
       conversation: {
         agentForThread: (threadId) => (threadId === THREAD ? AGENT : undefined),
@@ -934,6 +945,7 @@ try {
       lateAnswerTarget,
       sendLateAnswer: (_agentId, _target, text) => releasedAnswers.push(text),
       userAnswerLimitMs: USER_ANSWER_LIMIT_MS,
+      ...extra,
     });
   const limited = limitedRegistry(() => ({}));
   const limitedCards = () => limited.runtimeAttention().pendingBrowserTakeovers;
@@ -1046,6 +1058,56 @@ try {
     assert.equal(limitedCards().length, 0, "the message did not close the card");
     assert.equal(releasedAnswers.length, late, "the agent got a late answer for the user's own message");
     return "closed";
+  });
+
+  await step("an unanswered released card closes by itself and frees the browser tools of the chat", async () => {
+    const expiryEvents: AgentEvent[] = [];
+    let expired: () => void = () => {};
+    const closed = new Promise<void>((done) => {
+      expired = done;
+    });
+    let checked: () => void = () => {};
+    const inputChecked = new Promise<void>((done) => {
+      checked = done;
+    });
+    let inputAt: number | undefined;
+    const expiring = limitedRegistry(() => ({}), {
+      releasedTakeoverLimitMs: USER_ANSWER_LIMIT_MS,
+      browser: {
+        listTabs: () => tabs,
+        takeoverInputAt: () => {
+          inputAt ??= Date.now();
+          checked();
+          return inputAt;
+        },
+        toolCanUseTab: () => true,
+        beginTakeover: () => Effect.succeed(false),
+        endTakeover: (tabId) => {
+          limitedLog.push(`expired-end:${tabId}`);
+        },
+      },
+      emit: (event) => {
+        expiryEvents.push(event);
+        if (event.type === "browser-takeover-resolved") expired();
+      },
+    });
+    const late = releasedAnswers.length;
+    const answer = answerOf(await callOn(expiring, "request_takeover", "turn-expiry-1"));
+    assert.equal(answer.status, "waiting");
+    expiring.clearForTurn(THREAD, "turn-expiry-1", true);
+    assert.equal(expiring.browserTakeoverBlocks(AGENT, THREAD, "tab-new"), true, "the released card did not lock");
+    await withinFiveSeconds(inputChecked, "the released card was never checked for expiry");
+    await Promise.resolve();
+    assert.equal(expiring.runtimeAttention().pendingBrowserTakeovers.length, 1, "the card closed on a user at work");
+    await withinFiveSeconds(closed, "the released card did not close by itself");
+    assert(inputAt !== undefined);
+    assert(Date.now() - inputAt >= USER_ANSWER_LIMIT_MS, "the card closed before the limit after the last input");
+    assert.equal(expiring.runtimeAttention().pendingBrowserTakeovers.length, 0, "the card stayed open");
+    assert.equal(expiring.browserTakeoverBlocks(AGENT, THREAD, "tab-new"), false, "the chat stayed locked");
+    assert.equal(expiring.browserTakeoverBlocks(AGENT, THREAD, TAB), false, "the tab stayed locked");
+    assert.equal(releasedAnswers.length, late, "the expiry started a new turn for the agent");
+    assert(limitedLog.includes(`expired-end:${TAB}`), "the takeover of the tab did not end");
+    return { answer, resolved: expiryEvents.filter((event) => event.type === "browser-takeover-resolved").length };
   });
 
   await step("a message of a script closes a released card and leaves an open question", async () => {
@@ -1295,6 +1357,18 @@ try {
     assert.equal(
       answer.secureInput,
       "OpenBot could not finish entering the value. Authentication submit button is not ready. The page went to the user.",
+    );
+    return answer;
+  });
+
+  await step("a chat gets the cause of a failed fill with no step to call submit_secret again", async () => {
+    const answer = await failedFill(
+      "turn-same-site-popup",
+      new Error("Secure input is unavailable while a connected popup or opener tab shows the same site. Use takeover."),
+    );
+    assert.equal(
+      answer.secureInput,
+      "OpenBot could not finish entering the value. Secure input is unavailable while a connected popup or opener tab shows the same site. The page went to the user.",
     );
     return answer;
   });
@@ -1811,7 +1885,7 @@ try {
     async () => {
       const vaultEvents: AgentEvent[] = [];
       const attention: string[] = [];
-      let routineFillFails = false;
+      let routineFill: Effect.Effect<BrowserSecretOutcome, ReturnType<typeof browserFailure>> | undefined;
       let routineScripted = false;
       const vaultRegistry = new AttentionRegistry({
         conversation: {
@@ -1836,10 +1910,7 @@ try {
               ...preparedSecret(),
               agentScriptedOrigin: routineScripted,
               vaultFillable: true,
-              submit: () =>
-                routineFillFails
-                  ? Effect.fail(browserFailure("The secure field changed before OpenBot could enter the value."))
-                  : Effect.succeed("submitted" as const),
+              submit: () => routineFill ?? Effect.succeed("submitted" as const),
             })),
           beginTakeover: () => Effect.succeed(false),
           endTakeover: () => {},
@@ -1914,20 +1985,53 @@ try {
         "a routine was told to open a card that nobody answers",
       );
       routineScripted = false;
-      routineFillFails = true;
-      const { call: failedCall } = await settled("routine-failed-fill", "openbot:a");
-      assert.equal(cards(), 0, "a takeover card opened in a routine after a saved login fill failed");
-      const failed = answerOf(await failedCall);
-      assert.equal(failed.success, false, "the failed fill was reported as a success");
-      assert.match(failed.next ?? "", /could not finish filling saved login openbot:a/u);
-      assert.equal(vaultRegistry.runtimeAttention().pendingBrowserTakeovers.length, 0, "the takeover stayed open");
+      const failedFill = async (
+        turnId: string,
+        fill: Effect.Effect<BrowserSecretOutcome, ReturnType<typeof browserFailure>>,
+      ) => {
+        routineFill = fill;
+        const { call } = await settled(turnId, "openbot:a");
+        assert.equal(cards(), 0, `a takeover card opened in ${turnId} after a saved login fill failed`);
+        const answer = answerOf(await call);
+        assert.equal(answer.success, false, `the failed fill of ${turnId} was reported as a success`);
+        assert.match(answer.next ?? "", /could not finish filling saved login openbot:a\. \S/u);
+        assert.equal(vaultRegistry.runtimeAttention().pendingBrowserTakeovers.length, 0, "the takeover stayed open");
+        return answer;
+      };
+      const failed = await failedFill(
+        "routine-failed-fill",
+        Effect.fail(browserFailure("The secure field changed before OpenBot could enter the value.")),
+      );
+      assert.match(failed.next ?? "", /OpenBot did not recognize the cause\./u, "an unknown cause gave no reason");
+      const covered = await failedFill(
+        "routine-covered-submit",
+        Effect.fail(
+          browserFailure(
+            new Error(
+              "Secure authentication could not be completed. Target is covered by div (backendNodeId 4242). Dismiss the covering layer or choose a visible point. Take over to check the page.",
+            ),
+          ),
+        ),
+      );
+      assert.match(
+        covered.next ?? "",
+        /Target is covered by another element\. Dismiss the covering layer/u,
+        "a covered submit gave no reason or no step",
+      );
+      assert.doesNotMatch(covered.next ?? "", /backendNodeId|4242/u, "page details reached the agent");
+      const blocked = await failedFill("routine-address-blocked", Effect.succeed("address-blocked" as const));
+      assert.match(
+        blocked.next ?? "",
+        /tried to send the secret in its address/u,
+        "a blocked password address gave no reason",
+      );
       assert.equal(
         browserLog.filter((entry) => entry === "secret-cancelled").length,
-        cancelledBefore + 3,
+        cancelledBefore + 5,
         "the secure input lock of the tab was not released",
       );
       assert(!attention.some((entry) => entry.startsWith("needs:")), "the routine was marked as waiting for the user");
-      routineFillFails = false;
+      routineFill = undefined;
       const { call: chatCall } = await settled("turn-chat-unknown-login", "openbot:missing");
       const card = vaultRegistry.runtimeAttention().pendingBrowserTakeovers[0];
       assert(card?.secret, "a chat lost the password card for an unknown saved login");
@@ -1940,7 +2044,7 @@ try {
         }),
       );
       assert.equal(answerOf(await chatCall).status, "completed");
-      return { unknown, scripted, failed, cards: cards() };
+      return { unknown, scripted, failed, covered, blocked, cards: cards() };
     },
   );
 
@@ -2354,5 +2458,5 @@ try {
   process.stderr.write(
     `browser-takeover-deadline-e2e failed: ${error instanceof Error ? error.message : String(error)}\n`,
   );
-  process.exitCode = 1;
+  process.exit(1);
 }

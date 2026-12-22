@@ -92,6 +92,17 @@ runs real Haiku turns and reports the prompt tokens, tools, and skills of each s
 session through the core tools, a subagent, a skill, a deferred tool, and a commit, and writes
 `.openbot-build/claude-agent-smoke/report-setup-<on|off>.json`.
 
+Some Claude models write a longer progress update as a `thinking` block directly before the tool call that it
+introduces ([progress updates](https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates)).
+`claude-client.ts` holds the text of a `thinking` block until the next block starts. Before a tool call, the text
+becomes a progress message (`<turn>:narration:<n>`), as text between tool calls does. In all other positions it goes
+to the thinking group. The rule applies only when the model name in `message_start` matches
+`CLAUDE_THINKING_UPDATE_MODELS`; add each new model that sends these updates. It does not apply when a settings file
+that the query loads sets `showThinkingSummaries: true`, because private reasoning then also has text and looks the
+same. For this reason OpenBot does not request thinking summaries. The history import leaves out a thinking block that
+the chat already shows as a progress message. `scripts/claude-thinking-boundary-e2e.ts` tests this with a stand-in
+CLI, and `scripts/claude-progress-bubbles-smoke.ts` runs real models.
+
 "Use my Claude Code setup" (`settingSources` in `claude-client.ts`) is off by default, also after an
 upgrade. The user's agents, skills and plugins make each request of each agent larger, and a user
 with many agents pays for that on each turn. Do not turn the default on again.
@@ -117,7 +128,14 @@ section, which gives the paths of Pi's own documentation, from the copy of the m
 request gets (`context_with_system`). It also adds a note to each result of Pi's own `tool_search`
 (`tool_result`): the note sends the agent to OpenBot's `tool_search` for OpenBot and browser tools. On
 an empty result, the note also says that the tools that an earlier search loaded stay loaded and are
-called by name, because Pi's search does not show them again. A prompt returned from
+called by name, because Pi's search does not show them again. OpenBot's own `tool_search`,
+`tool_describe` and `tool_call` do not have the tools of the user's MCP servers. When an agent asks one of
+them for such a tool, the extension loads the tool in Pi (at most 8 for each call) and tells the agent to call
+it directly. `tool_call` does not run the tool itself: a direct call uses the connection that Pi has, so a
+local server keeps its state and the server can still ask the user to confirm. While the
+server connects, the extension waits for it for at most 5 seconds (Pi 1.10 and later). A tool with a parameter
+name that model providers refuse is not loaded, because it would make each later request fail.
+`scripts/pi-mcp-tool-call-e2e.ts` tests this. A prompt returned from
 `before_agent_start` would also drop the `<mcp_servers>` section that names the user's deferred
 servers. The OpenBot bridge hides
 `request_api_key` and `suggest_marketplace_app` from Pi (`PI_SEARCH_ONLY_OPENBOT_TOOLS`). The agent
@@ -2118,6 +2136,14 @@ and the user's own older Hermes then cannot read them. `resolveHermesCli` looks 
 On Windows, `where.exe` for each provider CLI also searches the User and Machine `PATH` that the registry
 holds now, after the `PATH` that OpenBot got at start, so a check finds a CLI that was installed or
 repaired while OpenBot was open.
+The version probe, the agent processes and the sign-in of the CLI get the same `PATH` as
+`launchPath` (`cliLaunchPath`), so an npm `.cmd` launcher also finds a Node.js that was installed while
+OpenBot was open. The variable keeps the name that the process has (`Path`), because two names that
+differ only in case break some Windows tools. `cmd.exe` cannot find a program with a `PATH` of more
+than 8,191 characters, so a longer result is not used and the start-time `PATH` stays. Custom agents
+and OpenBot's own lookup of MCP server commands (`agentLaunchPath`) keep the start-time `PATH`. A refresh
+by the user and a new start of one provider for a waiting routine read the registry again.
+`bun run test:windows-registry-path-cli` checks this with a simulated Windows; CI does not run it.
 
 A missing CLI is `not-installed`. On macOS and Linux, with no `OPENBOT_HERMES_PATH`, its row has a
 Download: `HermesInstaller` (`src/main/hermes-installer.ts`) runs the official installer as the
@@ -2404,10 +2430,20 @@ the try only when no other member is ready. A try that works ends the hold throu
 the agent goes on down the backup order. A spent balance, a refused sign-in, a model that the
 provider does not offer, a missing license and a usage reading of a full window get no try.
 
-A turn that wrote text or ran a tool fails with its error, as with no backup. Tasks, channel tasks,
-a refused `turn/start`, and a provider that fails to start do not fail over. A message runs again at
-most once for each model that failed it, so a move that cannot happen shows the error on the next
-failure; the check for a ready backup runs again when the turn ends.
+A turn that wrote text or ran a tool continues on the backup after a usage limit or a
+`CONTINUE_CAUSES` error (`turn-lifecycle.ts`). After another provider error, it fails with its error, as
+with no backup.
+
+The `model-switch-error` event has the optional field `returnsInMinutes` for the switch toast.
+`UsageLimitGate.fixedReturnMinutes` gives it only for a new hold of the fixed 10 minutes, when the
+agent goes back to the model that it left. A refused sign-in (also of another model on the same
+account), a model that is not offered, a missing license, a spent balance, a usage limit, a reset
+time from the provider and a hold that already runs give no time. A client gets no time from a host
+without the field, and shows the toast without it.
+
+Tasks, channel tasks, a refused `turn/start`, and a provider that fails to start do not fail over. A
+message runs again at most once for each model that failed it, so a move that cannot happen shows
+the error on the next failure; the check for a ready backup runs again when the turn ends.
 
 On Windows and Linux a Workspace only agent skips each backup on a `confined-process` provider,
 because the host cannot confine it (see `canConfineProcesses`). The Backup models page on desktop,

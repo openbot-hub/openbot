@@ -408,6 +408,14 @@ workspace when the agent has no workspace limit, so a phone can open a file that
 message that names the path and the workspace. A client without the capability shows the file preview
 error. The desktop lists a local folder without the containment when the agent has no workspace limit.
 
+`workspace-path-find-v1` adds `POST /v1/workspace-path/find` with `{ agentId, path }`. Any member who can
+see the agent can send it. The host searches the subfolders of the agent workspace for a relative path
+that a chat message names, such as `report.md` or `october/report.md`, and answers `{ path }`: the path
+from the workspace, or null when no file or more than one file matches. A client sends it only after a
+click on a file that was not found, and then opens the answered path. A read, a list and a cell edit
+never search, so an open file cannot change to another file with the same name. An older host does not
+have the capability, and the client keeps the message that the file is missing.
+
 ### Conversation files
 
 `conversation-file-search-v1` adds `POST /v1/conversation-files/search` with `{ query, cursor, limit? }`.
@@ -1136,6 +1144,16 @@ desktop, the web client and the mobile app turn these buttons off for a member a
 transport copies the list. A client that gets no list, such as from an older host, keeps all buttons
 on; the host refuses the answer, and the card shows the reason.
 
+`reply-steps-v1` (`team-protocol/reply-steps-v1.ts`, protocol 10 only) adds `trace` to a reply of an
+agent in the same way (`withReplySteps`, `addReplySteps`), so a client can show the steps of an old
+turn after a reload. A step has its ID, kind, text, start and end times, failure and error: the same
+strings that a member gets live in `turn-progress`, masked when the host records them. The host does
+not send the tool name, the command, the agents that a message went to, the tokens or the cost.
+Channel messages get no steps. One reply has at most 32 KiB of steps (`REPLY_STEPS_BYTES_LIMIT`),
+and the first steps stay. An event stays below 1 MiB and a response below the WebRTC frame budget:
+when the steps do not fit, the newest replies keep theirs. A row of the synced log has the steps of
+each reply. An older host sends no steps.
+
 `ui-block-preview-edit-v1` (`team-protocol/ui-block-preview-edit-v1.ts`, protocol 9 only) adds
 nothing to the wire of a block. A host with it reads one more key, `_preview`
 (`UI_CONFIRM_PREVIEW_ANSWER_ID`), beside the answers of a confirm that has a preview: the text that
@@ -1607,6 +1625,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `vault-v1` | The host's Vault: list, add, change and delete logins, cards and contact info; show one saved password, card number or security code; reset a Vault that the host cannot read. No CSV import. A change sends `vault-changed` with no data, so a client reads the list again | `vault` |
 | `vault-v2` | All of `vault-v1`, under `/v1/admin/vault/v2/`, and API keys as a fourth item kind: list each key's variable name and notes, add, change and delete keys, and show one saved key. The host leaves API keys out of every `vault-v1` answer, and `vault-v1` cannot delete or show one, so an older client keeps a valid list. It uses the `vault-changed` event of `vault-v1` | `vault` |
 | `vault-v3` | All of `vault-v2`, under `/v1/admin/vault/v3/`, and a two-step (TOTP) key on a login: list items carry `hasTwoStep`, save adds, replaces or removes the key (absent keeps it, empty removes it), and `codes` answers the current code of each login with a key. No route answers with a key. `vault-v1` and `vault-v2` lists leave out `hasTwoStep`, and their save keeps the saved key. It uses the `vault-changed` event of `vault-v1` | `vault` |
+| `vault-v5` | All of `vault-v4`, under `/v1/admin/vault/v5/`, and the limits of a card: list items carry `limit` and `spentTodayCents`, save sets or removes `limit` (absent keeps it), and the list answers `cardPayments`, the open card payment approvals. Older versions leave these fields out, and their save keeps the saved limit. It uses the `vault-changed` event of `vault-v1` | `vault` |
 | `vault-import-v1` | A CSV password export that an owner or admin sends as text, at most 256 KiB, below the JSON body limit. The host adds its logins as from its own file dialog and answers only the counts. The iPhone app uses it; the phone never calls the `vault-v1` reveal or reset | none: only the mobile app sends it |
 | `vault-member-save-v1` | No route or field of its own. The host takes a password save on `browser-secret-vault-v1` and a `request_vault_item` or API key card answer from any member, not only from an owner or admin. The item goes to all agents of the host | `agent` |
 
@@ -2685,7 +2704,7 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   and the child syncs it and closes the sessions that the directory no longer allows. The sync keeps
   the child's owner row (`passwordOwner`), because the desktop app logs in with its username.
 - **Account requests.** Marketplace installs, Slack and Discord connections, and feedback
-  (`send_feedback`, its similar-issue search, its follow-up question, and Withdraw) use the desktop
+  (`send_feedback`, its follow-up question, and Withdraw) use the desktop
   app's session through `LocalServerMarketplace`: the child writes
   `OPENBOT_LOCAL_SERVER_REQUEST marketplace` and one JSON request to stdout. `LocalServers` sends
   only the paths in its allow list, and decodes and encodes each POST body again (`parseFeedback`

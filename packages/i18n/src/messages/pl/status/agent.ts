@@ -64,6 +64,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "Przechwyć okno {name} i wyślij obraz do modelu agenta.",
   "status.agent.screenCaptureRegion":
     "Przechwyć obszar ekranu w punkcie {x}, {y} o rozmiarze {width} × {height} punktów i wyślij obraz do modelu agenta.",
+  "status.agent.vaultCardPayment":
+    "Zapłać {amount} w {site} zapisaną kartą {card}: {item}. Po twojej zgodzie agenci mogą używać tej karty na tej stronie w ramach limitów karty. Usuń stronę w Ustawienia serwera > Sejf.",
+  "status.agent.vaultCardFillNoAmount":
+    "Wypełnij dane zapisanej karty {card} na {site}. Strona nie pokazuje kwoty. Po twojej zgodzie agenci mogą używać tej karty na tej stronie w ramach limitów karty. Usuń stronę w Ustawienia serwera > Sejf.",
+  "status.agent.vaultCardUsed": "Wypełniono dane karty {card} na {site}, kwota {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Pozwól temu agentowi rozwiązywać testy zabezpieczające (CAPTCHA) w {site}. Po zatwierdzeniu będzie to robić także w późniejszych zadaniach i rutynach. Aby to wyłączyć, usuń wspomnienie dla {site} w ustawieniach agenta. Odrzuć, aby rozwiązać ten test samodzielnie.",
   "status.agent.reportProblem":
@@ -85,6 +90,10 @@ export const messages = {
     "Zespół OpenBot pyta o zgłoszenie #{issue}. Co się stało tuż przed wystąpieniem problemu? Odpowiedz tutaj, aby dodać szczegóły.",
   "status.agent.feedbackSurface":
     "Zespół OpenBot pyta o zgłoszenie #{issue}. Czy problem wystąpił w aplikacji komputerowej, w przeglądarce czy na telefonie? Odpowiedz tutaj, aby dodać szczegóły.",
+  "status.agent.feedbackKnown": "Wysłano do zespołu OpenBot: {title}\nJuż zgłoszone",
+  "status.agent.feedbackKnownIssue": "Wysłano do zespołu OpenBot: {title}\nJuż śledzone w zgłoszeniu #{issue}",
+  "status.agent.feedbackDone": "Wysłano do zespołu OpenBot: {title}\nGotowe",
+  "status.agent.feedbackDoneVersion": "Wysłano do zespołu OpenBot: {title}\nGotowe w OpenBot {version}",
   "status.agent.feedbackSent": "Wysłano do zespołu OpenBot: {title}",
   "status.agent.feedbackWithdrawn": "Usunięto z GitHuba: {title}",
   "status.agent.feedbackWithdrawCommand": "Usuń zgłoszenie #{issue} z GitHuba",
@@ -133,6 +142,14 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "Agenci znów mogą płacić z tego portfela, zgodnie z twoimi regułami.",
   "status.agent.screenCaptureProgress": "Prośba o przechwycenie ekranu…",
   "status.agent.screenCaptureReviewing": "Sprawdzanie przechwyconego ekranu…",
+  "status.agent.meetSearchNotConnected":
+    "Nie udało mi się przeszukać sieci. Wyszukiwanie w sieci podczas rozmów wymaga ChatGPT. Połącz go lub włącz w Ustawienia serwera → Dostawcy.",
+  "status.agent.meetSearchUsageLimit":
+    "Nie udało mi się przeszukać sieci. Konto ChatGPT osiągnęło limit użycia. Poproś mnie ponownie, gdy limit się odnowi.",
+  "status.agent.meetSearchBusy":
+    "Nie udało mi się przeszukać sieci. Działa zbyt wiele wyszukiwań. Poproś mnie ponownie za minutę.",
+  "status.agent.meetSearchFailed":
+    "Wyszukiwanie w sieci nie zostało ukończone. Poproś mnie ponownie. Jeśli znów się nie uda, sprawdź ChatGPT w Ustawienia serwera → Dostawcy.",
   "status.agent.browserOpening": "Otwieranie strony internetowej…",
   "status.agent.browserReading": "Czytanie strony internetowej…",
   "status.agent.browserClicking": "Klikanie na stronie internetowej…",
