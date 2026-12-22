@@ -4,6 +4,7 @@ import {
   type NewSessionRequest,
   type PromptResponse,
   RequestError,
+  type RequestPermissionRequest,
   type SessionUpdate,
 } from "@agentclientprotocol/sdk";
 import { agentProviderName } from "@openbot/contracts/agent-providers";
@@ -243,6 +244,7 @@ export interface AcpFlavor {
   bridgeToolsWithoutCard?: true;
   toolNameInTitle?: true;
   serverToolTitle?: true;
+  webRequest?(toolCall: RequestPermissionRequest["toolCall"]): boolean;
   sessionMeta?: NewSessionRequest["_meta"];
   workspaceAsAdditionalDirectory?: true;
   loadInsteadOfResume?: { missing(response: LoadSessionResponse): boolean };
@@ -612,6 +614,12 @@ function cursorTurnFailure(error: unknown, detail: string): string {
     : detail;
 }
 
+function cursorWebRequest({ kind, title }: RequestPermissionRequest["toolCall"]): boolean {
+  if (kind === "search") return title?.startsWith("Web search: ") === true;
+  if (kind === "fetch") return title?.startsWith("Fetch ") === true;
+  return kind === "other" && (title === "Allow web search?" || title === "Allow web fetch?");
+}
+
 export const CURSOR_ACP_FLAVOR: AcpFlavor = {
   sessionNotFound: (error, sessionId) =>
     error.code === -32602 ? isRecord(error.data) && error.data.message === `Session "${sessionId}" not found` : null,
@@ -635,6 +643,7 @@ export const CURSOR_ACP_FLAVOR: AcpFlavor = {
   enableMcpServers: enableCursorMcpServers,
   trustFolder: trustCursorFolder,
   serverToolTitle: true,
+  webRequest: cursorWebRequest,
 };
 
 const KIMI_CODE_TOOL_CALL_TURN = /^\d+:/u;

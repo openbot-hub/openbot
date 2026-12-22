@@ -2108,7 +2108,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Wczytywanie agentów…",
   "mobile.server.transfer.loadFailed": "Nie udało się wczytać agentów tego serwera.",
   "mobile.server.transfer.contains": "Zawartość pliku",
-  "mobile.server.transfer.filesSize": "Pliki: {size}",
+  "mobile.server.transfer.filesSize": "Pliki obszaru roboczego: {size}",
   "mobile.server.transfer.noFiles": "Brak plików",
   "mobile.server.transfer.settings": "Ustawienia serwera",
   "mobile.server.transfer.noSettings": "Brak ustawień serwera",

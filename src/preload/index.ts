@@ -1706,6 +1706,7 @@ const openbotApi: OpenBotDesktopApi = {
     discard: decodeVoid,
     copy: decodeInstanceTransferResult,
     uploadProgress: decodeInstanceTransferUploadProgress,
+    downloadProgress: decodeInstanceTransferUploadProgress,
   }),
   marketplaceAgents: bridgeGroup(IPC_ENDPOINTS.marketplaceAgents, {
     list: decodeMarketplaceAgentPage,

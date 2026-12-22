@@ -5885,6 +5885,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       (((this.options.confine || this.#flavor.bridgeToolsWithoutCard) &&
         callsBridgeTool(thread, namedToolCall, kind, this.#flavor)) ||
         (this.options.confine && runsConfinedCommand(toolCall, kind, this.#flavor.mcpCallInputNamesServer)) ||
+        (this.options.confine && this.#flavor.webRequest?.(namedToolCall)) ||
         (this.options.confine &&
           this.#flavor.toolNameInTitle &&
           kind === "permissions" &&

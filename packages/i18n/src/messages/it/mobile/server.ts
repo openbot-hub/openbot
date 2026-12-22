@@ -1913,7 +1913,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Lettura degli agenti…",
   "mobile.server.transfer.loadFailed": "Impossibile leggere gli agenti di questo server.",
   "mobile.server.transfer.contains": "Contenuto del file",
-  "mobile.server.transfer.filesSize": "{size} di file",
+  "mobile.server.transfer.filesSize": "{size} di file del workspace",
   "mobile.server.transfer.noFiles": "Nessun file",
   "mobile.server.transfer.settings": "Impostazioni server",
   "mobile.server.transfer.noSettings": "Nessuna impostazione server",

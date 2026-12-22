@@ -130,6 +130,7 @@ export type DeliveryInputItem =
 export interface DeliveryPromptSources {
   agentNames: ReadonlyMap<string, string>;
   snapshot: ConversationSnapshot;
+  referencedMessage?: ConversationMessage | undefined;
   routineRun: Pick<RoutineRun, "kind" | "source" | "agentId"> | null;
   skippedRoutineRuns?: SkippedRoutineRuns | null;
   workflowRunSource?: WorkflowRunSource | null;
@@ -596,7 +597,7 @@ const MEET_LINK_NOTE =
 
 export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryPromptSources): DeliveryInputItem[] {
   const { delivery, managedAttachments } = context;
-  const { agentNames, snapshot } = sources;
+  const { agentNames, snapshot, referencedMessage } = sources;
   const voiceMessage = sources.sendsVoiceAudio ? context.voiceMessage : undefined;
   const fromTeammate = delivery.sender.kind === "agent" && delivery.sender.agentId !== delivery.recipientAgentId;
   const answersRequest = Boolean(delivery.replyToMessageId) && sources.followsUpOwnAnswer !== true;
@@ -609,12 +610,11 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     sources.executionText ??
     (voiceMessage ? voiceMessagePrompt(displayText) : displayText || "The user shared attached local files.");
   if (delivery.sender.kind === "user" && delivery.replyToMessageId) {
-    const referenced = snapshot.messages.find((message) => message.id === delivery.replyToMessageId);
     text = [
       `The user is replying to message ${delivery.replyToMessageId}.`,
       "--- referenced message ---",
-      referenced
-        ? referencedMessageText(referenced, agentNames, sources.tags)
+      referencedMessage
+        ? referencedMessageText(referencedMessage, agentNames, sources.tags)
         : "(The referenced message is unavailable.)",
       "--- user reply ---",
       displayText || "(The reply contains attachments only.)",

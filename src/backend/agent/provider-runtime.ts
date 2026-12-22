@@ -1226,6 +1226,7 @@ export class ProviderRuntime implements ProviderPort {
       };
       const readOwn = (provider: AgentProvider) =>
         Effect.gen({ self: this }, function* () {
+          const forgets = this.#usageForgets.get(provider) ?? 0;
           let usage: AccountUsage;
           if (provider === "opencode") {
             usage = normalizeAccountUsage(
@@ -1279,7 +1280,7 @@ export class ProviderRuntime implements ProviderPort {
           }
           const limit = usage.limits[0];
           if (!limit || !accountUsageHasReading(limit)) {
-            this.#usageUnreported.add(provider);
+            if ((this.#usageForgets.get(provider) ?? 0) === forgets) this.#usageUnreported.add(provider);
             this.#usageReadFailed.delete(provider);
             return null;
           }
@@ -1626,6 +1627,7 @@ export class ProviderRuntime implements ProviderPort {
   #forgetUsage(provider: AgentProvider): void {
     this.#usageGate(provider).reset();
     this.#lastUsage.delete(provider);
+    this.#usageUnreported.delete(provider);
     this.#usageReadFailed.delete(provider);
     this.#usageForgets.set(provider, (this.#usageForgets.get(provider) ?? 0) + 1);
     this.#ownResetCredits.delete(provider);

@@ -2289,7 +2289,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.transfer.loading": "Reading the agents…",
   "mobile.server.transfer.loadFailed": "Could not read the agents of this server.",
   "mobile.server.transfer.contains": "What the file contains",
-  "mobile.server.transfer.filesSize": "{size} of files",
+  "mobile.server.transfer.filesSize": "{size} of workspace files",
   "mobile.server.transfer.noFiles": "No files",
   "mobile.server.transfer.settings": "Server settings",
   "mobile.server.transfer.noSettings": "No server settings",
