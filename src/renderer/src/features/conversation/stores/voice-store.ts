@@ -16,7 +16,7 @@ import {
   startVoiceMeter as startLevelMeter,
 } from "@openbot/ui/voice-recording";
 import { joinTranscriptText, liveSegmentEnd } from "@openbot/ui/voice-segments";
-import { createSignal, onCleanup } from "solid-js";
+import { onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
 import { unlockCompletionSound } from "../../../completion-sound";
 import { playVoiceLimitStop, playVoiceLimitWarning } from "../../../voice-limit-sound";
@@ -98,7 +98,7 @@ export interface VoiceStoreDeps {
     voiceElapsedTimer: ReturnType<typeof setInterval> | undefined;
     voiceChunks: Blob[];
     voiceLiveRequest: Promise<void> | undefined;
-    keptVoiceRecordings?: Map<string, KeptVoiceRecording>;
+    keptVoiceRecordings?: KeptVoiceRecordings;
     voiceCloudStream: VoiceCloudStream | undefined;
     voiceMeterStop: (() => void) | undefined;
     voiceAgentId: string | undefined;
@@ -147,10 +147,15 @@ export interface KeptVoiceRecording {
   message: string;
 }
 
+export interface KeptVoiceRecordings {
+  entries: Map<string, KeptVoiceRecording>;
+  version: () => number;
+  changed: () => void;
+}
+
 export function createVoiceStore(deps: VoiceStoreDeps) {
   const { resources } = deps;
   const keptRecordings = resources.keptVoiceRecordings;
-  const [keptRecordingsVersion, setKeptRecordingsVersion] = createSignal(0);
   let preparingModelId: VoiceModelId | null = null;
   let stopNotice: VoiceStopNotice | null = null;
   let usesDefaultParakeet = false;
@@ -612,27 +617,28 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       return;
     }
     if (keptRecordings) {
-      keptRecordings.set(composerDraftKey(recording.target), kept);
-      setKeptRecordingsVersion((version) => version + 1);
+      keptRecordings.entries.set(composerDraftKey(recording.target), kept);
+      keptRecordings.changed();
     }
     deps.setConversationErrors((current) => ({ ...current, [composerDraftKey(recording.target)]: message }));
   }
 
   function keptRecordingFor(target: ConversationTarget): KeptVoiceRecording | null {
-    keptRecordingsVersion();
-    return keptRecordings?.get(composerDraftKey(target)) ?? null;
+    keptRecordings?.version();
+    return keptRecordings?.entries.get(composerDraftKey(target)) ?? null;
   }
 
   function keepsErrorFor(target: ConversationTarget, shownError: string | undefined): boolean {
-    const kept = keptRecordings?.get(composerDraftKey(target));
+    const kept = keptRecordings?.entries.get(composerDraftKey(target));
     return kept !== undefined && kept.message === shownError;
   }
 
   function forgetKeptRecording(target: ConversationTarget, recording?: KeptVoiceRecording): void {
     const key = composerDraftKey(target);
-    if (!keptRecordings?.has(key) || (recording && keptRecordings.get(key) !== recording)) return;
-    keptRecordings.delete(key);
-    setKeptRecordingsVersion((version) => version + 1);
+    const kept = keptRecordings?.entries.get(key);
+    if (!keptRecordings || !kept || (recording && kept !== recording)) return;
+    keptRecordings.entries.delete(key);
+    keptRecordings.changed();
   }
 
   async function retryKeptRecording(kept: KeptVoiceRecording): Promise<void> {
