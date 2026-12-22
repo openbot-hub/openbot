@@ -423,6 +423,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   #readStatus(): Effect.Effect<DownloadedModelStatus<Id>, VoiceOperationError> {
     return Effect.gen({ self: this }, function* () {
       const ready = yield* this.#isComplete();
+      if (!ready && (this.#preparation || this.#status.phase === "downloading")) return this.#copyStatus();
       this.#setStatus({ phase: ready ? "ready" : "missing", progress: ready ? 100 : null, message: null });
       return this.#copyStatus();
     });
