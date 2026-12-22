@@ -55,11 +55,20 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>start</title>
 <button id="prompt" onclick="document.title = 'prompt:' + prompt('Name?')">Prompt</button>
 <button id="prompt-loop" onclick="let name = null; let tries = 0; try { while (!name) { name = prompt('Name?'); tries += 1; } } finally { document.title = 'prompt-loop:' + tries; }">Prompt loop</button>
 <button id="prompt-alert-loop" onclick="let name = null; let tries = 0; try { while (!name) { name = prompt('Name?'); tries += 1; if (!name) { alert('Name is required'); const until = performance.now() + 400; while (performance.now() < until) {} } } } finally { document.title = 'prompt-alert-loop:' + tries; }">Prompt alert loop</button>
+<button id="prompt-fetch-loop" onclick="let tries = 0; (async () => { let ok = false; while (!ok) { prompt('Password?'); tries += 1; ok = (await fetch('/check')).ok; } })().catch(() => { document.title = 'prompt-fetch-loop:' + tries; })">Prompt fetch loop</button>
 <form action="/done" onsubmit="return confirm('Send the form?')"><button id="submit">Send</button></form>`;
+
+let passwordChecks = 0;
 
 const server = createServer((request, response) => {
   response.setHeader("Content-Type", "text/html; charset=utf-8");
-  if (request.url === "/done") response.end('<!doctype html><meta charset="utf-8"><title>done</title>');
+  if (request.url === "/check") {
+    passwordChecks += 1;
+    response.statusCode = 403;
+    response.end();
+  } else if (request.url === "/framed")
+    response.end('<!doctype html><meta charset="utf-8"><title>framed</title><iframe src="/inner"></iframe>');
+  else if (request.url === "/done") response.end('<!doctype html><meta charset="utf-8"><title>done</title>');
   else if (request.url === "/greet")
     response.end("<!doctype html><title>start</title><script>alert('Welcome'); document.title = 'greeted'</script>");
   else response.end(PAGE);
@@ -273,6 +282,37 @@ async function main(): Promise<void> {
       assert.equal(alerts, 3);
       assert.equal(await title(contents), "prompt-alert-loop:3");
       recordCases("prompt-alert-loop-ends");
+    }
+
+    {
+      const { tabId, contents } = await open();
+      const checksBefore = passwordChecks;
+      assert.equal((await click(tabId, "#prompt-fetch-loop")).success, true);
+      await waitUntil(async () => (await title(contents)).startsWith("prompt-fetch-loop:"));
+      assert.equal(await title(contents), "prompt-fetch-loop:3");
+      assert.equal(passwordChecks - checksBefore, 3);
+      recordCases("prompt-async-retry-loop-ends");
+    }
+
+    {
+      const { tabId, contents } = await open();
+      const framed = await call("navigate", { tabId, url: `${origin}/framed` });
+      assert.equal(framed.success, true, text(framed));
+      const innerReady = async () => {
+        const inner = contents.mainFrame.frames[0];
+        if (!inner?.url.endsWith("/inner")) return false;
+        return (await inner.executeJavaScript("document.readyState")) === "complete";
+      };
+      await waitUntil(innerReady);
+      const inner = contents.mainFrame.frames[0];
+      assert.ok(inner, "Missing the inner frame.");
+      assert.equal(
+        await inner.executeJavaScript("String(prompt('Name?')) + '|' + prompt.toString()"),
+        "null|function prompt() { [native code] }",
+      );
+      const framedSnapshot = await call("snapshot", { tabId, image: "never" });
+      assert.match(text(framedSnapshot), /cannot show this pop-up/);
+      recordCases("prompt-in-loaded-frame-cancels");
     }
 
     {

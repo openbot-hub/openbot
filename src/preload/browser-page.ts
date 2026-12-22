@@ -9,7 +9,7 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
   const onLinux = navigator.userAgent.includes("Linux");
   const frameWidth = onWindows ? 16 : 0;
   const toolbarHeight = onWindows ? 87 : 85;
-  const promptRefusalsPerTask = 3;
+  const promptRefusalsPerInput = 3;
 
   const isGlobal = (value: Window | null): value is Window & typeof globalThis => {
     try {
@@ -162,16 +162,16 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     const descriptor = Object.getOwnPropertyDescriptor(target, "prompt");
     if (!descriptor || typeof descriptor.value !== "function") return;
     const warn = target.console.warn.bind(target.console);
-    const schedule = target.setTimeout.bind(target);
+    const functionSource = target.Function.prototype.toString;
     let refusals = 0;
+    const resetRefusalsOnInput = (event: Event): void => {
+      if (event.isTrusted) refusals = 0;
+    };
+    target.addEventListener("pointerdown", resetRefusalsOnInput, { capture: true });
+    target.addEventListener("keydown", resetRefusalsOnInput, { capture: true });
     const prompt = nativeProxy(target, descriptor.value, (method, self: unknown, args: [string?, string?]) => {
-      if (refusals === 0) {
-        schedule(() => {
-          refusals = 0;
-        }, 0);
-      }
       refusals += 1;
-      if (refusals <= promptRefusalsPerTask) {
+      if (refusals <= promptRefusalsPerInput) {
         warn(promptRefusedMarker);
         return null;
       }
@@ -184,6 +184,13 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     });
     natives.set(prompt, "prompt");
     Object.defineProperty(target, "prompt", { ...descriptor, value: prompt });
+    const restoreAfterFrameSetup = (): void => {
+      const current = Object.getOwnPropertyDescriptor(target, "prompt");
+      if (!current || current.value === prompt || typeof current.value !== "function") return;
+      if (functionSource.call(current.value) !== "function prompt() { [native code] }") return;
+      Object.defineProperty(target, "prompt", { ...current, value: prompt });
+    };
+    target.addEventListener("DOMContentLoaded", restoreAfterFrameSetup, { capture: true, once: true });
   };
 
   const debugVendor = 0x9245; // WEBGL_debug_renderer_info.UNMASKED_VENDOR_WEBGL
