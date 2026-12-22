@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { HostConnectionError } from "../apps/browser-extension/src/host-connection-error";
 import { createReconnectLoop, type ReconnectTimers } from "../apps/browser-extension/src/reconnect-loop";
-import { askPanels, panelReply } from "../apps/browser-extension/src/x-panel-route";
+import { askPanels, onlineHostAfter, panelReply } from "../apps/browser-extension/src/x-panel-route";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "browser-extension-reconnect-backoff-e2e");
@@ -346,6 +346,30 @@ async function run() {
     woken,
     answered,
   });
+
+  const routeAfter = (...states: ("connecting" | "online" | "offline")[]) => {
+    let onlineHostId: string | null = null;
+    for (const state of states) onlineHostId = onlineHostAfter(onlineHostId, { hostId: "host", state });
+    const panel = { online: onlineHostId === "host", windowId: 10 };
+    return `${panelReply({ panel: "online" }, panel)} ${panelReply({ panel: 10 }, panel)}`;
+  };
+  const routes = {
+    first: routeAfter("connecting"),
+    online: routeAfter("connecting", "online"),
+    offline: routeAfter("connecting", "online", "offline"),
+    again: routeAfter("connecting", "online", "offline", "connecting"),
+    moving: routeAfter("connecting", "online", "connecting"),
+  };
+  check(
+    "a panel that connects again waits for its connection before it answers an X request",
+    routes.online === "answer answer" &&
+      [routes.first, routes.offline, routes.again, routes.moving].every((route) => route === "silent wake"),
+    routes,
+  );
+  check(
+    "a late update of another server does not change the online server",
+    onlineHostAfter("host", { hostId: "old", state: "offline" }) === "host",
+  );
 
   const twoFocused = createSharedSession(1);
   twoFocused.focus(0);

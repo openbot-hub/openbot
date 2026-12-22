@@ -18,6 +18,14 @@ export async function askPanels<T>(
   return ask(preferred ?? windowIds.at(-1) ?? null);
 }
 
+export function onlineHostAfter(
+  onlineHostId: string | null,
+  update: { hostId: string; state: "connecting" | "online" | "offline" },
+): string | null {
+  if (update.state === "online") return update.hostId;
+  return update.hostId === onlineHostId ? null : onlineHostId;
+}
+
 export function panelReply(
   message: unknown,
   panel: { online: boolean; windowId: number | null },

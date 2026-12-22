@@ -57,7 +57,7 @@ import {
   type XSendResult,
   type XStatusAnswer,
 } from "./x-messages";
-import { panelReply } from "./x-panel-route";
+import { onlineHostAfter, panelReply } from "./x-panel-route";
 
 const EMAIL_START_KEY_LIFE_MS = 10 * 60_000;
 const SLOW_STEP_MS = 400;
@@ -252,6 +252,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
   let capabilities: readonly string[] = [];
   let attempt = 0;
   let openedAs: "chosen" | "fallback" = "chosen";
+  let onlineHostId: string | null = null;
   let browserLink: ClientBrowserLink | null = null;
   const [presence, setPresence] = createSignal<ClientBrowserPresence>({ sharing: false, tabs: [] });
   const [canShare, setCanShare] = createSignal(false);
@@ -372,6 +373,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
         },
         sync: (message) => workspace()?.receiveSync(message),
         state: (update) => {
+          onlineHostId = onlineHostAfter(onlineHostId, update);
           if (update.hostId !== view.hostId) return;
           workspace()?.connection(update);
           setView((draft) => {
@@ -478,7 +480,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
       const request = decodeXRequest(message, X_PANEL_MESSAGE);
       if (!request || sender.tab || request.action === "rules") return undefined;
       const target = xTarget();
-      const reply = panelReply(message, { online: target !== null && !view.offline, windowId });
+      const reply = panelReply(message, { online: target !== null && target.hostId === onlineHostId, windowId });
       if (reply === "silent") return undefined;
       const wake = (hostId: string, minimumWaitMs: number) =>
         reply === "wake" ? reconnects.retryNow(hostId, minimumWaitMs) : Promise.resolve();
