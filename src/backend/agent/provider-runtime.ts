@@ -190,6 +190,7 @@ const PROVIDER_IDLE_CHECK_MS = 60_000;
 export interface ProviderIdleRelease {
   afterMs: number;
   checkMs: number;
+  unassignedAfterMs?: number;
 }
 
 function assignedProviderIdleReleaseMs(provider: AgentProvider, idleRelease: ProviderIdleRelease | null): number {
@@ -1007,14 +1008,15 @@ export class ProviderRuntime implements ProviderPort {
         this.#lastUsed.set(provider, now);
         continue;
       }
-      const lastUsed = this.#lastUsed.get(provider);
+      const assigned = this.#hooks.isProviderAssigned(provider);
+      const lastUsed = this.#lastUsed.get(provider) ?? (assigned ? undefined : this.#unusedSinceLaunch(provider));
       if (lastUsed === undefined) {
         this.#lastUsed.set(provider, now);
         continue;
       }
-      const limit = this.#hooks.isProviderAssigned(provider)
+      const limit = assigned
         ? assignedProviderIdleReleaseMs(provider, this.#idleRelease)
-        : PROVIDER_UNASSIGNED_RELEASE_MS;
+        : this.#unassignedProviderIdleReleaseMs();
       if (now - lastUsed < limit) continue;
       logger.info("Stopped an idle provider CLI.", { provider });
       yield* this.#releaseClient(provider, client, true);
@@ -1031,6 +1033,23 @@ export class ProviderRuntime implements ProviderPort {
       yield* this.#stopConfined(agentId, confined);
     }
   }, Effect.uninterruptible);
+
+  #unassignedProviderIdleReleaseMs(): number {
+    return this.#idleRelease?.unassignedAfterMs ?? PROVIDER_UNASSIGNED_RELEASE_MS;
+  }
+
+  #unusedSinceLaunch(provider: AgentProvider): number | undefined {
+    if (this.#catalogRefreshes > 0 || this.#relisting.has(provider)) return undefined;
+    const someProviderAssigned = BUILT_IN_PROVIDER_DRIVERS.some((driver) => this.#hooks.isProviderAssigned(driver.id));
+    return someProviderAssigned ? this.#activatedAt.get(provider) : undefined;
+  }
+
+  #releaseUnusedAfterLaunch(): Effect.Effect<void> {
+    return Effect.sleep(this.#unassignedProviderIdleReleaseMs()).pipe(
+      Effect.andThen(Effect.exit(this.#releaseIdleProviders())),
+      Effect.asVoid,
+    );
+  }
 
   #signInVariables(provider: AgentProvider): Readonly<Record<string, string>> {
     return provider === "antigravity" ? (this.#credentials.providerEnvironment?.("antigravity") ?? {}) : {};
@@ -1721,6 +1740,7 @@ export class ProviderRuntime implements ProviderPort {
     yield* Deferred.done(completion, exit);
     for (const provider of starting)
       if (this.#providerStarts.get(provider) === completion) this.#providerStarts.delete(provider);
+    yield* this.#releaseUnusedAfterLaunch().pipe(Effect.forkIn(this.#scope));
     yield* exit;
   }).bind(this);
 
