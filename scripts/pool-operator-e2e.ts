@@ -94,13 +94,9 @@ async function checkKeyList() {
     writeFileSync(join(source, "scripts/pool-operator", name), `main ${name}\n`);
     writeFileSync(join(planted, name), "[Service]\nUser=root\n");
   }
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", source, "-c", "user.name=t", "-c", "user.email=t@example.test", ...args], {
-      stdio: "ignore",
-    });
-  git("init", "--initial-branch=main");
-  git("add", ".");
-  git("-c", "commit.gpgsign=false", "commit", "--no-verify", "-m", "units");
+  git(source, "init", "--initial-branch=main");
+  git(source, "add", ".");
+  git(source, "commit", "-m", "units");
   const unitSetup = setup
     .replace(/^readonly REPOSITORY=.*$/mu, `readonly REPOSITORY=file://${source}`)
     .replace("UNITS=/etc/systemd/system", `UNITS=${units}`);
