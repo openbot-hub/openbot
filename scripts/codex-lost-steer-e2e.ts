@@ -513,7 +513,12 @@ try {
     { name: "reply that expects an answer", turn: "teammate", request: reply, reason: "reply-expects-answer" },
     { name: "reply for information", turn: "teammate", request: { ...reply, expectsReply: false }, reason: null },
     { name: "request in a person's turn", turn: "person", request: { text: "Request." }, reason: "person-turn" },
-    { name: "request before its own new chat", turn: "own-chat", request: { text: "Request." }, reason: "own-turn" },
+    {
+      name: "notice before its own new chat",
+      turn: "own-chat",
+      request: { text: "For information.", expectsReply: false },
+      reason: "own-turn",
+    },
     { name: "reply after it asked for a new chat", turn: "new-chat", request: reply, reason: "new-chat" },
     { name: "reply in Queue mode", turn: "queue", request: reply, reason: "recipient-queues" },
   ] as const;
