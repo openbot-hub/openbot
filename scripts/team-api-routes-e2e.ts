@@ -28579,6 +28579,7 @@ try {
     const pictureAt = longHtml.indexOf("📈");
     const insidePicture = await tool("agent-ada", { action: "read", pageId: "page-1", offset: pictureAt + 1 });
     const pastEnd = await tool("agent-ada", { action: "read", pageId: "page-1", offset: longHtml.length });
+    const partWrite = await tool("agent-ada", { action: "write", pageId: "page-1", html: "<p>Part</p>", offset: 9 });
     const cutAt = Number(field(longParts[0], "nextOffset")) - 8;
     const htmlWithValue = `${longHtml.slice(0, cutAt)} ${savedValue} ${longHtml.slice(cutAt)}`;
     const wroteValue = await tool("agent-ada", { action: "write", pageId: "page-1", html: htmlWithValue });
@@ -28588,7 +28589,7 @@ try {
     replaceSecretValueGroup("dashboard-page-e2e", []);
     await tool("agent-ada", { action: "write", pageId: "page-1", markdown });
     check(
-      "an agent reads a long page in parts of at most 32,000 bytes that join to the full page, a plain read still gives the full page and names offset, and a saved secret stays masked at the edge of a part",
+      "an agent reads a long page in parts of at most 32,000 bytes that join to the full page, a plain read still gives the full page and names offset, a write with an offset is refused, and a saved secret stays masked at the edge of a part",
       field(shortRead.json, "page", "markdown") === markdown &&
         !String(shortRead.result.next).includes("offset") &&
         field(longRead.json, "page", "html") === longHtml &&
@@ -28606,6 +28607,7 @@ try {
         joinedParts(longParts) === longHtml &&
         insidePicture.result.offset === pictureAt &&
         !pastEnd.success &&
+        !partWrite.success &&
         wroteValue.success &&
         joinedParts(maskedParts) === field(maskedRead.json, "page", "html") &&
         joinedParts(maskedParts).includes("[redacted") &&
@@ -28615,6 +28617,7 @@ try {
         longParts.map((part) => [field(part, "offset"), field(part, "nextOffset"), field(part, "lastPart")]),
         insidePicture.result.offset,
         pastEnd,
+        partWrite,
         wroteValue,
         maskedParts.length,
       ],

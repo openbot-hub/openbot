@@ -81,7 +81,7 @@ export const dashboardToolSchema = z.strictObject({
   before: z
     .string()
     .nullable()
-    .refine((cardId) => cardId !== "")
+    .refine((cardId) => cardId !== "", "before needs a cardId, or null for the last place.")
     .optional(),
   request: z.string().max(DASHBOARD_LIMITS.request).optional(),
   refresh: z

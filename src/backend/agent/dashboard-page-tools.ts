@@ -70,7 +70,7 @@ const LONG_PAGE_NEXT =
   "This page is long, so its middle can be cut in the result you see. If it is, read the page again with offset 0 and follow nextOffset. Never write a page back with a part missing.";
 
 const MORE_PARTS_NEXT =
-  "Read again with offset set to nextOffset. Join the parts in order. Start again at offset 0 if updatedAt changes. write replaces the whole content, not a part.";
+  "Read again with offset set to nextOffset. Join the parts in order. Start again at offset 0 if updatedAt or totalLength changes. write replaces the whole content, not a part.";
 
 const PUBLIC_COPY_OLDER =
   "The public link still shows the version from before this change. Publish the page again only when the user asks.";
@@ -108,6 +108,7 @@ type DashboardPageToolArguments = z.infer<typeof dashboardPageToolSchema>;
 const SAVE_FAILED = "OpenBot could not save the Dashboard page.";
 const NO_PAGE = "No Dashboard page has this pageId. List the pages first.";
 const NOT_YOURS = "Only the agent that made this page can change, publish or remove it.";
+const PART_WRITE = "write takes no offset. It replaces the whole content, so give the full markdown or html.";
 const PUBLISH_FAILED = "OpenBot could not publish the Dashboard page. Try again later.";
 const PUBLISH_UNAVAILABLE =
   "Publishing needs this OpenBot to be signed in to an OpenBot account. Tell the user to sign in first.";
@@ -260,6 +261,7 @@ function writeChange(
   routines: readonly DashboardPageRoutine[],
   newPageId: () => string,
 ): PlannedChange {
+  if (args.offset !== undefined) return { error: PART_WRITE };
   const badRoutine = routineError(args.routineId, routines);
   if (badRoutine) return { error: badRoutine };
   const existing = args.pageId === undefined ? undefined : findPage(snapshot, args.pageId);
