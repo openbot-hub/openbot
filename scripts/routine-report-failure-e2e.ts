@@ -60,6 +60,7 @@ interface FakeCall {
     recipientAgentIds?: string[];
     text?: string;
     expectsReply?: boolean;
+    replyToMessageId?: string;
   };
 }
 
@@ -680,6 +681,44 @@ try {
       placeholderRequestResults.length === 1 &&
       placeholderRequestResults[0]?.text.includes("No response requested.") === true,
     { placeholderRequest, placeholderRequestResults },
+  );
+  const followUpReplyTo = repliesToRelay[0]?.messageId;
+  assert.ok(followUpReplyTo);
+  const followUp: FakeCall = {
+    tool: "send_message",
+    arguments: {
+      recipientAgentIds: [checker.id],
+      replyToMessageId: followUpReplyTo,
+      text: `Is the release build still green? ${finalAnswer("No response requested.")}`,
+    },
+  };
+  await runCauseEffect(agents.sendMessage({ agentId: relay.id, text: `Follow up. ${calls(followUp)}` }));
+  const followUpTurn = await waitFor("the turn of the follow-up request", () =>
+    fakeEntries().find(
+      (entry) =>
+        entry.method === "turn/start" &&
+        entry.text?.includes("Is the release build still green?") === true &&
+        !entry.text.includes("<<CALLS"),
+    ),
+  );
+  const followUpMessageId = /Message ID: (\S+)/.exec(followUpTurn.text ?? "")?.[1];
+  const followUpResults = await waitFor("the result for the follow-up request", () => {
+    const results = agents
+      .listQueue(relay.id)
+      .deliveries.filter(
+        (delivery) =>
+          delivery.sender.kind === "agent" &&
+          delivery.sender.agentId === checker.id &&
+          delivery.replyToMessageId === followUpMessageId,
+      );
+    return results.length > 0 && results;
+  });
+  pass(
+    'A follow-up request in a reply keeps an answer "No response requested." because it is the only result',
+    turnAnswer(checker.id, followUpTurn.turnId) === "No response requested." &&
+      followUpResults.length === 1 &&
+      followUpResults[0]?.text.includes("No response requested.") === true,
+    { followUpTurn, followUpResults },
   );
   const unanswered = await requestTurnOf("Check the site build. TEAMMATE-REQUEST-NOREPLY");
   const unansweredMessageId = /Message ID: (\S+)/.exec(unanswered.turn.text ?? "")?.[1];

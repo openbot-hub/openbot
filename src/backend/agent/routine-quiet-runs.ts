@@ -110,7 +110,7 @@ export function teammateUpdate(delivery: QueueDelivery): boolean {
   return (
     delivery.sender.kind === "agent" &&
     delivery.sender.agentId !== delivery.recipientAgentId &&
-    !teammateRequest(delivery)
+    delivery.expectsReply === false
   );
 }
 
