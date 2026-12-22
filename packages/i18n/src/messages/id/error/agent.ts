@@ -96,6 +96,7 @@ export const messages = {
     "Model “{model}” tidak mendukung tingkat upaya penalaran “{effort}”. Tingkat yang didukung: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Model “{model}” tidak memiliki pengaturan upaya penalaran sehingga tingkat upayanya tidak dapat diubah.",
+  "error.agent.providerNotConnected": "{provider} belum terhubung. Hubungkan di Pengaturan server → Penyedia.",
   "error.agent.noStartingModelInSettings":
     "Tidak ada model yang tersedia di {provider} maupun di penyedia lain yang sudah Anda masuki. Masuk ke penyedia atau ubah penyedia bawaan di Pengaturan server → Penyedia.",
   "error.agent.noStartingModel":
@@ -256,6 +257,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "Gagal mengambil tangkapan layar. Coba lagi.",
   "error.agent.screenCaptureDenied":
     "Desktop Anda tidak mengizinkan OpenBot mengambil tangkapan layar. Izinkan OpenBot mengambil tangkapan layar di pengaturan privasi desktop, lalu coba lagi.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "OpenBot tidak dapat menentukan monitor mana yang diambil sistem. Sebagai gantinya, lampirkan tangkapan layar ke obrolan.",
   "error.agent.terminalNoAgent": "Folder agen ini tidak ada di komputer ini.",
   "error.agent.terminalFailed": "Terminal gagal dimulai.",
   "error.agent.retryUnavailable": "Giliran ini belum dapat dicoba lagi.",

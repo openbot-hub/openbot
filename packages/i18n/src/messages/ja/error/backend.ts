@@ -354,6 +354,8 @@ export const messages = {
   "error.backend.mcpSignInAppSecretMissing":
     "サインインサーバーにはクライアントシークレットが必要です。このサーバーのサインインアプリにクライアントシークレットを入力してから、もう一度サインインしてください。",
   "error.backend.mcpCommandNotFound": "コマンドが見つかりません: {command}",
+  "error.backend.mcpPaperDesktopMissing":
+    "OpenBot が Paper を見つけられませんでした。OpenBot を実行しているコンピューターに Paper Desktop をインストールしてください。Paper Desktop を起動してファイルを開き、もう一度接続してください。または、Paper Desktop なしで使える Paper Cloud アプリを接続してください。",
   "error.backend.mcpProviderLimit":
     "このエージェントが使える MCP サーバーの数には上限があります。このサーバーを使うには、エージェントに不要な MCP サーバーをオフにしてください。",
   "error.backend.mcpRegistrationRefused":

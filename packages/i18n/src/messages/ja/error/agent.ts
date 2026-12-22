@@ -96,6 +96,8 @@ export const messages = {
     "モデル「{model}」は推論レベル「{effort}」に対応していません。対応している推論レベル: {efforts}。",
   "error.agent.reasoningEffortNotConfigurable":
     "モデル「{model}」には推論レベルの設定がないため、推論レベルを変更できません。",
+  "error.agent.providerNotConnected":
+    "{provider} が接続されていません。サーバー設定 → プロバイダーで接続してください。",
   "error.agent.noStartingModelInSettings":
     "{provider} に使用できるモデルがなく、サインイン済みのほかのプロバイダーにもありません。プロバイダーにサインインするか、サーバー設定 → プロバイダーでデフォルトのプロバイダーを変更してください。",
   "error.agent.noStartingModel":
@@ -254,6 +256,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "画面キャプチャに失敗しました。もう一度お試しください。",
   "error.agent.screenCaptureDenied":
     "デスクトップが OpenBot のスクリーンショットを許可しませんでした。デスクトップのプライバシー設定で OpenBot のスクリーンショットを許可してから、もう一度お試しください。",
+  "error.agent.screenCaptureMonitorUnknown":
+    "システムがどのモニターをキャプチャしたか、OpenBot では判別できません。代わりにスクリーンショットをチャットに添付してください。",
   "error.agent.terminalNoAgent": "このエージェントのフォルダーはこのコンピューターにありません。",
   "error.agent.terminalFailed": "ターミナルを起動できませんでした。",
   "error.agent.retryUnavailable": "このターンは今は再試行できません。",

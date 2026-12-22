@@ -1553,8 +1553,9 @@ export class MessagingService {
     if (!this.#authorAllowed(live.record.connectionId, message)) return;
     const store = this.#threads.store;
     const existing = store.linkByKey(live.record.connectionId, message.platformChannelId, message.threadKey);
+    const slackChannel = live.record.platform === "slack" && !message.isDirect;
     const pings =
-      (live.record.platform === "slack" && !message.isDirect && (message.requiresLink || !existing)) ||
+      slackChannel ||
       (live.record.platform === "whatsapp" &&
         message.isDirect &&
         !existing &&
@@ -1579,7 +1580,8 @@ export class MessagingService {
     const chatter =
       !message.mentioned &&
       this.#whatsapp?.everyMessageGroup(live.record.connectionId, message.platformChannelId) === true;
-    if (existing && !chatter && CANCEL_TEXT.test(message.text) && message.files.length === 0) {
+    const stopRequest = !chatter && CANCEL_TEXT.test(message.text) && message.files.length === 0;
+    if (existing && stopRequest) {
       if (yield* this.#threads.stop(existing.linkId, message.authorId).pipe(toMessagingOperationFailed)) {
         yield* this.#react(live, message.target, message.platformMessageId, "stopped");
         return;
@@ -1669,10 +1671,11 @@ export class MessagingService {
           .pipe(Effect.catch(() => Effect.void));
       if (workflows !== "none") return;
     }
-    if (live.record.platform === "slack" && !message.isDirect && !existing && !ping) {
+    if (slackChannel && !ping && (!existing || (message.mentioned && !stopRequest))) {
       const workflows = yield* this.#threads.slackWorkflowMention({
         connectionId: live.record.connectionId,
         workspaceName: live.record.workspaceName,
+        linked: Boolean(existing),
         channelId: message.platformChannelId,
         channelName: place ?? message.platformChannelId,
         messageId: message.platformMessageId,
@@ -1683,11 +1686,13 @@ export class MessagingService {
         files: message.files,
         receivedAt: new Date().toISOString(),
       });
-      if (workflows === "skipped")
+      if (workflows === "started") return;
+      if (workflows === "skipped" && !existing) {
         yield* adapter
           .react(message.target, message.platformMessageId, "failed", true)
           .pipe(Effect.catch(() => Effect.void));
-      if (workflows !== "none") return;
+        return;
+      }
     }
     const agentId = existing?.agentId ?? this.#orchestrator(live.record) ?? poster;
     if (!agentId) {

@@ -536,6 +536,12 @@ bookmark. It can have written a host row, and a `HOST_DB` replica can be older t
 rule costs `HOST_DB` primary reads, not main D1 primary reads. It can go when the minimum app version
 is at or after the release with this step.
 
+In the mode `write`, the services use the forced `HOST_DB` primary (`primaryD1`). A write statement, or
+a batch with a write, opens a `first-primary` session of the request, so the answer has the bookmark
+of the write. Without it, a client with an older host bookmark could read a replica that does not
+have its own change. A read on the forced primary opens no session and gives no bookmark, so it does
+not make a kept list or a cached list too old. A write in a Durable Object gives no bookmark here.
+
 A session opens only when a statement uses it. Code reaches the `HOST_DB` session through
 `observedD1(HOST_DB)`, and the helpers in `observed-d1.ts` (`requestBookmarkD1`, `clientBookmarkD1`,
 `clientReplicaD1`, `replicaShowsClientWrites`, `requestRechecksOnPrimary`) find the session of the
@@ -1482,6 +1488,9 @@ they read `HOST_DB`:
   first a `HOST_DB` replica, then the `HOST_DB` primary for the sessions that the replica does not
   find. The result only selects the host state objects to ask, and their answer decides if the
   session is valid.
+- With `HOST_TRUTH_SOURCE` `object`, the `remote_hosts` read of `#objectHost` (host tickets) and
+  `#peerHost` (peer tickets and peer resume claims): first a `HOST_DB` replica, then the `HOST_DB`
+  primary when the replica has no row. The host truth replaces the same values as for `#truthHosts`.
 - The credentials read of `#truthHosts` (`HOST_COPY_CREDENTIALS_SQL`): a `HOST_DB` replica, as the
   main D1 replica before. The host truth gives the owner, the epoch, the token hash, the device key
   and the Signal home, and these values replace the values of the row.
