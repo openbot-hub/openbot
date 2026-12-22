@@ -10,10 +10,11 @@ import {
   takeDrawnPictures,
   withoutSources,
 } from "./startup-window-reader";
-import { readSavedWindow, savedWindowChanges, saveWindow } from "./startup-window-store";
+import { readSavedWindow, saveWindow, timesForgotten } from "./startup-window-store";
 
 const REMEMBER_AFTER_MS = 5000;
 const REMEMBER_IDLE_LIMIT_MS = 4000;
+const REMEMBER_AGAIN_MS = 10_000;
 const FEWEST_MARKS = 8;
 const REMEMBER_ROUNDS = 4;
 
@@ -50,25 +51,34 @@ export function createStartupWindowMemory(shownServer: () => string | null): voi
     if (serverId === null) return;
     let stopped = false;
     let rounds = 0;
-    const changes = savedWindowChanges();
+    let readAt = Number.NEGATIVE_INFINITY;
+    const forgotten = timesForgotten(serverId);
     let cancelIdle: (() => void) | undefined;
     let timer: number | undefined;
 
-    const mayRemember = () => !stopped && changes === savedWindowChanges();
+    const mayRemember = () => !stopped && forgotten === timesForgotten(serverId);
 
-    function rememberLater(): void {
+    function rememberWhenIdle(): void {
+      cancelIdle?.();
+      cancelIdle = whenIdle(() => void remember());
+    }
+
+    function rememberIn(delay: number): void {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        cancelIdle = whenIdle(() => void remember());
-      }, REMEMBER_AFTER_MS);
+      timer = window.setTimeout(rememberWhenIdle, delay);
+    }
+
+    function handleBlur(): void {
+      rememberIn(Math.max(0, readAt + REMEMBER_AGAIN_MS - performance.now()));
     }
 
     async function remember(): Promise<void> {
+      readAt = performance.now();
       const found = readFinishedWindow();
       if (found) await drawWindowPictures(found);
       if (!mayRemember() || serverId === null) return;
       rounds += 1;
-      if ((!found || missesPictures(found)) && rounds < REMEMBER_ROUNDS) rememberLater();
+      if ((!found || missesPictures(found)) && rounds < REMEMBER_ROUNDS) rememberIn(REMEMBER_AFTER_MS);
       if (!found) return;
       saveWindow({
         serverId,
@@ -89,8 +99,7 @@ export function createStartupWindowMemory(shownServer: () => string | null): voi
       if (document.visibilityState === "hidden") rememberNow();
     }
 
-    rememberLater();
-    const handleBlur = () => void remember();
+    rememberIn(REMEMBER_AFTER_MS);
     window.addEventListener("blur", handleBlur);
     window.addEventListener("pagehide", rememberNow);
     document.addEventListener("visibilitychange", handleVisibility);

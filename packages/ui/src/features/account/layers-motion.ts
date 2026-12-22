@@ -81,6 +81,7 @@ function addMarks(layer: HTMLElement, name: string, marks: readonly FoundMark[])
     if (!mark.picture) continue;
     element.dataset.picture = "";
     element.style.backgroundImage = `url("${mark.picture}")`;
+    if (mark.corner) element.style.borderRadius = mark.corner;
   }
   return group;
 }

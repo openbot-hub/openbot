@@ -14,14 +14,16 @@ const MOST_SHEETS = 60;
 const MOST_MARKS = 1000;
 const LARGEST_SIZE = 20_000;
 const CORNER = /^[\d.]+(?:px|%)(?:[ /]+[\d.]+(?:px|%))*$/;
-const PICTURE = /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+$/;
+const PICTURE =
+  /^(?:data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+|openbot-(?:remote-)?(?:avatar|server-logo):\/\/[\w%.~?=&:/+-]+)$/;
 
 export interface SavedWindow {
   serverId: string;
   drawing: WindowDrawing;
 }
 
-let changes = 0;
+const forgottenServers = new Map<string, number>();
+let forgottenAll = 0;
 
 function decodeSize(value: unknown): number | null {
   return isNumber(value) && Number.isFinite(value) && Math.abs(value) <= LARGEST_SIZE ? value : null;
@@ -44,6 +46,7 @@ function decodeMark(value: unknown): DrawingMark | null {
   const mark: DrawingMark = { name: value.name, box };
   if (isNumber(value.tint)) mark.tint = value.tint;
   if (isString(value.picture) && PICTURE.test(value.picture)) mark.picture = value.picture;
+  if (isString(value.corner) && CORNER.test(value.corner)) mark.corner = value.corner;
   return mark;
 }
 
@@ -89,8 +92,8 @@ export function readSavedWindow(): SavedWindow | null {
   }
 }
 
-export function savedWindowChanges(): number {
-  return changes;
+export function timesForgotten(serverId: string): number {
+  return forgottenAll + (forgottenServers.get(serverId) ?? 0);
 }
 
 export function saveWindow({ serverId, drawing }: SavedWindow): void {
@@ -100,8 +103,9 @@ export function saveWindow({ serverId, drawing }: SavedWindow): void {
 }
 
 export function forgetSavedWindow(serverId?: string): void {
+  if (serverId === undefined) forgottenAll += 1;
+  else forgottenServers.set(serverId, (forgottenServers.get(serverId) ?? 0) + 1);
   if (serverId !== undefined && readSavedWindow()?.serverId !== serverId) return;
-  changes += 1;
   try {
     window.localStorage.removeItem(STORAGE_KEY);
   } catch {}
@@ -109,5 +113,5 @@ export function forgetSavedWindow(serverId?: string): void {
 
 export function keepSavedWindow(serverIds: readonly string[]): void {
   const saved = readSavedWindow();
-  if (saved && !serverIds.includes(saved.serverId)) forgetSavedWindow();
+  if (saved && !serverIds.includes(saved.serverId)) forgetSavedWindow(saved.serverId);
 }

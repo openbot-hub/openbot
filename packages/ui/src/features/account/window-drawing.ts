@@ -27,6 +27,7 @@ export interface DrawingMark {
   box: DrawingBox;
   tint?: number | undefined;
   picture?: string | undefined;
+  corner?: string | undefined;
 }
 
 export interface DrawingSheet {

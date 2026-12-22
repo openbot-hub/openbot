@@ -163,7 +163,7 @@
 
 .app-loading-layer-mark[data-picture] {
   border-radius: 0;
-  background: center / contain no-repeat;
+  background: center / cover no-repeat;
 }
 
 .app-loading-layer[data-name="asked"] .app-loading-layer-mark:not([data-picture]) {

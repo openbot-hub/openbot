@@ -220,6 +220,86 @@ async function countMissingPictures(page: Page): Promise<number> {
   }, SAVED_WINDOW);
 }
 
+async function setPhoto(page: Page, color: string | null): Promise<string> {
+  return page.evaluate(async (fill) => {
+    const agents = await window.openbot.agent.listAgents("local");
+    const shown = [...document.querySelectorAll<HTMLElement>(".sidebar .agent-row")].map((row) => row.innerText);
+    const agent = agents.find((entry) => shown.some((text) => text.includes(entry.name)));
+    if (!agent) throw new Error("The agent list is empty.");
+    if (fill === null) {
+      await window.openbot.agent.setAvatar({ agentId: agent.id, image: null });
+      return "";
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 200;
+    const paper = canvas.getContext("2d");
+    if (!paper) throw new Error("The test photo was not drawn.");
+    paper.fillStyle = fill;
+    paper.fillRect(0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
+    if (!blob) throw new Error("The test photo was not made.");
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const stored = await window.openbot.agent.setAvatar({ agentId: agent.id, image: { mimeType: "image/png", bytes } });
+    return stored.avatarUrl ?? "";
+  }, color);
+}
+
+async function rememberPhoto(page: Page, color: string): Promise<string> {
+  const address = await setPhoto(page, color);
+  await page.waitForFunction(
+    (wanted) =>
+      [...document.querySelectorAll<HTMLImageElement>(".agent-row img")].some((image) => image.src === wanted),
+    address,
+    { polling: 100, timeout: WAIT_MS },
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await page
+    .waitForFunction(
+      ({ key, wanted }) => localStorage.getItem(key)?.includes(wanted) === true,
+      { key: SAVED_WINDOW, wanted: address },
+      {
+        polling: 100,
+        timeout: 15_000,
+      },
+    )
+    .catch((error: unknown) => {
+      throw new Error("The app did not remember the new photo.", { cause: error });
+    });
+  return address;
+}
+
+async function checkPhoto(page: Page): Promise<string[]> {
+  const failures: string[] = [];
+  try {
+    const first = await rememberPhoto(page, "#d02020");
+    const second = await rememberPhoto(page, "#2040d0");
+    if (
+      await page.evaluate(({ key, old }) => localStorage.getItem(key)?.includes(old), { key: SAVED_WINDOW, old: first })
+    )
+      failures.push("desktop: the old photo stays in the remembered window");
+    await page.reload({ waitUntil: "commit" });
+    const mark = page.locator(`.app-loading-layer-mark[style*="${second}"]`).first();
+    await mark.waitFor({ state: "attached", timeout: WAIT_MS });
+    const shown = await mark.evaluate(async (element, address) => {
+      const corner = getComputedStyle(element).borderRadius;
+      const image = new Image();
+      image.src = address;
+      return image.decode().then(
+        () => ({ corner, loaded: image.naturalWidth > 0 }),
+        () => ({ corner, loaded: false }),
+      );
+    }, second);
+    if (!shown.loaded) failures.push("desktop: the remembered photo does not load");
+    if (shown.corner === "0px") failures.push("desktop: the remembered photo has no round corners");
+    await page.screenshot({ path: resolve(OUT, "desktop-photo.png") }).catch(() => undefined);
+    await readStart(page, "desktop-photo");
+  } finally {
+    await setPhoto(page, null);
+  }
+  return failures;
+}
+
 const forget = (page: Page) => page.evaluate((key) => sessionStorage.setItem(key, "yes"), FORGET_ONCE);
 
 const lastLayers = (report: StartReport) => report.screens.findLast((screen) => screen.scene === "layers");
@@ -333,6 +413,7 @@ async function checkDesktop(instance: DevInstanceRecord) {
     await page.addInitScript(forgetOnce, { request: FORGET_ONCE, saved: SAVED_WINDOW });
     await page.addInitScript(recordStart);
     const result = await checkSurface(page, "desktop", (check) => withNarrowDevWindow(page, check));
+    result.failures.push(...(await checkPhoto(page)));
     return { ...result, errors };
   } finally {
     await session.close();

@@ -5,7 +5,7 @@ import { prefersReducedMotion } from "../../utils";
 import type { AppLoadingScreenProps } from "./AppLoadingScreen";
 import { LAND_MS, type LayersMotion, RISE_MS, sameMarks, startLayers } from "./layers-motion";
 import { takeLayersSeat } from "./layers-run";
-import { type AppWindowView, type FoundWindow, GENERIC_WINDOW, type WindowDrawing } from "./window-drawing";
+import type { AppWindowView, FoundWindow, WindowDrawing } from "./window-drawing";
 
 const SLOW_AFTER_MS = 4000;
 const QUICK_EXIT_MS = 600;
@@ -48,7 +48,7 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
   const { t } = useText();
   const still = prefersReducedMotion() || stillFacesEnabled();
   const appWindow: AppWindowView | undefined = untrack(() => props.appWindow);
-  const seat = takeLayersSeat(appWindow?.drawing ?? GENERIC_WINDOW);
+  const seat = takeLayersSeat(appWindow?.drawing ?? null);
   const mountedAt = seat.age() / 1000;
   const [phase, setPhase] = createSignal<Phase>("loading");
   const [slow, setSlow] = createSignal(false);
@@ -77,8 +77,15 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
   }
 
   function fade(): void {
+    seat.handOver();
     mountViews();
     setPhase("fade");
+  }
+
+  function keepLoading(): void {
+    seat.stay();
+    leaving = false;
+    clearTimeout(guard);
   }
 
   async function waitForRise(): Promise<void> {
@@ -93,7 +100,7 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
     await waitUntil(() => view.shows("window"), WINDOW_LIMIT_MS);
     if (!view.shows("window")) return undefined;
     await waitUntil(view.showsPage, CHAT_LIMIT_MS);
-    if (view.drawing === seat.drawing) {
+    if (seat.remembered) {
       const kinds = [...new Set(seat.drawing.sheets.map((sheet) => sheet.name))].filter((name) => name !== "card");
       await waitUntil(() => kinds.every((name) => view.shows(name)), REST_LIMIT_MS);
     }
@@ -124,19 +131,16 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
       return;
     }
     if (!seat.alone()) {
-      seat.handOver();
       fade();
       return;
     }
     await waitForRise();
     if (exited) return;
     if (!ready) {
-      leaving = false;
-      clearTimeout(guard);
+      keepLoading();
       return;
     }
     if (!seat.alone()) {
-      seat.handOver();
       fade();
       return;
     }
@@ -144,6 +148,10 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
     mountViews();
     const found = appWindow && (await findWindow(appWindow));
     if (exited) return;
+    if (!ready) {
+      keepLoading();
+      return;
+    }
     if (!found || !motion) {
       fade();
       return;

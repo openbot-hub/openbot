@@ -23,6 +23,7 @@ const PICTURE_SIZE = 96;
 const PICTURE_TRIES = 30;
 const PICTURE_RETRY_MS = 30;
 const FEWEST_PAINTED = 0.2;
+const HOST_PICTURE = /^openbot-(?:remote-)?(?:avatar|server-logo):/;
 const CARD_LIFT = 46;
 
 const PAGE = ":is(main, .conversation-panel)";
@@ -66,7 +67,6 @@ const HEIGHTS: Record<SheetName, (nth: number) => number> = {
 };
 
 const inlined = new Map<string, Promise<string>>();
-const pictures = new WeakMap<Element, Promise<string | undefined>>();
 const drawn = new WeakMap<Element, string | undefined>();
 
 function overlap(one: DOMRect, two: DOMRect): DOMRect {
@@ -114,6 +114,11 @@ function ownerSheet(sheets: Map<Element, ReadSheet>, element: Element): ReadShee
   return owner && !owner.matches(TARGETS.window) ? sheets.get(owner) : undefined;
 }
 
+function pictureCorner(image: HTMLImageElement, avatar: Element): string {
+  const own = getComputedStyle(image).borderRadius;
+  return own === "0px" ? getComputedStyle(avatar).borderRadius : own;
+}
+
 function readAvatars(
   app: HTMLElement,
   sheets: Map<Element, ReadSheet>,
@@ -130,6 +135,7 @@ function readAvatars(
       box: within(sheet.area, full),
       bare: within(sheet.area, avatar.getBoundingClientRect()),
       tint: index % 3,
+      corner: source instanceof HTMLImageElement ? pictureCorner(source, avatar) : undefined,
       source,
     });
   });
@@ -282,9 +288,12 @@ async function paintWhole(image: HTMLImageElement): Promise<string | undefined> 
   canvas.height = PICTURE_SIZE;
   const paper = canvas.getContext("2d", { willReadFrequently: true });
   if (!paper) return undefined;
+  const side = Math.min(image.naturalWidth, image.naturalHeight);
+  const left = (image.naturalWidth - side) / 2;
+  const top = (image.naturalHeight - side) / 2;
   for (let nth = 0; nth < PICTURE_TRIES; nth += 1) {
     paper.clearRect(0, 0, PICTURE_SIZE, PICTURE_SIZE);
-    paper.drawImage(image, 0, 0, PICTURE_SIZE, PICTURE_SIZE);
+    paper.drawImage(image, left, top, side, side, 0, 0, PICTURE_SIZE, PICTURE_SIZE);
     if (paintedShare(paper) >= FEWEST_PAINTED) return canvas.toDataURL("image/webp", 0.8);
     await new Promise((resolve) => window.setTimeout(resolve, PICTURE_RETRY_MS));
   }
@@ -298,6 +307,10 @@ async function pictureAddress(source: Element): Promise<string | undefined> {
   copy.removeAttribute("style");
   await inlineImages(copy);
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
+}
+
+function hostPicture(source: Element): string | undefined {
+  return source instanceof HTMLImageElement && HOST_PICTURE.test(source.currentSrc) ? source.currentSrc : undefined;
 }
 
 async function drawPicture(source: Element): Promise<string | undefined> {
@@ -319,10 +332,7 @@ export async function drawWindowPictures(found: FoundWindow): Promise<void> {
       .flatMap((sheet) => sheet.marks)
       .map(async (mark) => {
         if (!mark.source) return;
-        const picture = pictures.get(mark.source) ?? drawPicture(mark.source);
-        pictures.set(mark.source, picture);
-        mark.picture = await picture;
-        if (!mark.picture) pictures.delete(mark.source);
+        mark.picture = hostPicture(mark.source) ?? (await drawPicture(mark.source));
         drawn.set(mark.source, mark.picture);
       }),
   );
@@ -334,8 +344,8 @@ export function missesPictures(found: FoundWindow): boolean {
 
 export function takeDrawnPictures(found: FoundWindow): boolean {
   const marks = found.sheets.flatMap((sheet) => sheet.marks).filter((mark) => mark.source);
-  for (const mark of marks) if (mark.source) mark.picture = drawn.get(mark.source);
-  return marks.every((mark) => mark.source && drawn.has(mark.source));
+  for (const mark of marks) if (mark.source) mark.picture = hostPicture(mark.source) ?? drawn.get(mark.source);
+  return marks.every((mark) => mark.picture || (mark.source && drawn.has(mark.source)));
 }
 
 export function readRememberedWindow(): FoundWindow | undefined {
