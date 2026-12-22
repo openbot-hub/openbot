@@ -649,6 +649,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         onSelectAgent={selectAgent}
         agentWaits={agentWaits()}
         agentTakeoverTabIds={agentTakeoverTabs()}
+        takeoverTabIds={pendingTakeovers().map((request) => request.tabId)}
         onUpdateAgent={updateConversationAgent}
         onSetAgentAvatar={agents.setAgentAvatar}
         onSendMessage={sendMessage}

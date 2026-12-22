@@ -212,6 +212,7 @@ export interface ConversationProps {
   onSelectAgent: (agentId: string, tabId?: string) => void;
   agentWaits?: Record<string, SidebarAgentWait> | undefined;
   agentTakeoverTabIds?: Record<string, string> | undefined;
+  takeoverTabIds?: readonly string[] | undefined;
   onUpdateAgent: (agentId: string, updates: Omit<UpdateAgentInput, "agentId">) => Promise<void>;
   onSetAgentAvatar: (agentId: string, image: AvatarImageInput | null) => Promise<void>;
   onSendMessage: (

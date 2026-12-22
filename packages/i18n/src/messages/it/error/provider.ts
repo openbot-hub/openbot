@@ -262,6 +262,8 @@ export const messages = {
     'L\'endpoint "{provider}" ha rifiutato la sua chiave API o le sue intestazioni. Inseriscile di nuovo in Impostazioni server → Provider, poi riprova.',
   "error.provider.customEndpointAccessRefused":
     'L\'endpoint "{provider}" ha rifiutato la richiesta. La sua chiave API o le sue intestazioni potrebbero essere errate, oppure il suo account non può usare questo modello. Controllale in Impostazioni server → Provider o scegli un altro modello. Poi riprova.',
+  "error.provider.customEndpointRefusalReason":
+    'L\'endpoint "{provider}" ha rifiutato la richiesta. Riprova più tardi, controllalo in Impostazioni server → Provider o scegli un altro modello. Motivo:\n{detail}',
   "error.provider.customEndpointKeyMissing":
     'L\'endpoint "{provider}" ha bisogno di una chiave API. Aggiungi la chiave in Impostazioni server → Provider, poi riprova.',
   "error.provider.customEndpointEffortRefused":
@@ -289,6 +291,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "OpenCode si è fermato perché un agente ha aperto un file troppo grande per lui. Questo ha fermato il lavoro di tutti gli agenti OpenCode nello stesso momento. Invia di nuovo il messaggio. Chiedi ai tuoi agenti di non aprire file più grandi di circa 7 MB.",
   "error.provider.opencodeStillStarting": "OpenCode non ha finito di caricarsi in tempo. OpenBot riproverà.",
+  "error.provider.opencodeLocalServiceBlocked":
+    "OpenCode non riesce a raggiungere il proprio servizio locale sul computer su cui è in esecuzione. Un firewall, un'app di sicurezza o un'app proxy o VPN può bloccarlo. Consenti OpenCode in quell'app, poi riprova.",
   "error.provider.opencodeRateLimited":
     "Il provider del modello ha rifiutato la richiesta per via del suo limite di frequenza. Aspetta qualche minuto o scegli un altro modello, poi riprova.\n{detail}",
   "error.provider.opencodeBilling":
@@ -405,7 +409,7 @@ export const messages = {
   "error.provider.antigravityNetwork":
     "Gemini ha perso la connessione con Google. Invia di nuovo il messaggio. ({cause})",
   "error.provider.antigravitySessionRejected":
-    "Gemini ha rifiutato questa richiesta senza indicarne la causa. Può dipendere da un elemento della cronologia della chat, come un’immagine aperta dall’agente. OpenBot ha avviato una nuova sessione Gemini con la cronologia della chat. Riprova. Se l’errore continua, scegli un altro modello.",
+    "Gemini ha rifiutato questa richiesta senza indicarne la causa. OpenBot ha avviato una nuova sessione Gemini con la cronologia della chat. Riprova. Se l’errore continua, scegli un altro modello.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini non è riuscito a leggere la cronologia salvata di questa chat. OpenBot ha avviato una nuova sessione Gemini con la cronologia della chat. Invia di nuovo il messaggio.",
   "error.provider.acpTurnStuck":
@@ -476,7 +480,7 @@ export const messages = {
   "error.provider.hermesRequestInvalid":
     "Il modello ha rifiutato il formato della richiesta di Hermes. Avvia una nuova chat o scegli un altro modello.",
   "error.provider.hermesTurnFailed":
-    "Hermes non è riuscito a completare questo turno. Se la risposta indica un motivo, segui le sue indicazioni. Altrimenti un server MCP di questo agente potrebbe non essere disponibile: controllalo in Marketplace, App, poi invia di nuovo il messaggio.",
+    "Hermes non è riuscito a completare questo turno. Se la risposta qui sopra indica un motivo, segui le sue indicazioni. Altrimenti invia di nuovo il messaggio oppure scegli un altro modello per questo agente.",
   "error.provider.hermesProviderFailed":
     "Hermes non è riuscito a completare questo turno perché il provider del modello ha restituito un errore. Segui il messaggio del provider qui sotto, oppure scegli un altro modello per questo agente, poi invia di nuovo il messaggio.\n{detail}",
   "error.provider.hermesRefused":
@@ -510,6 +514,8 @@ export const messages = {
     "{provider} non ha accettato il ragionamento precedente di questa chat, perché lo aveva ricevuto un altro account o un’altra chiave API. OpenBot ha avviato una nuova sessione di {provider} con la cronologia della chat. Riprova.",
   "error.provider.blankHistoryText":
     "Il modello non ha accettato questa chat, perché la sua cronologia salvata contiene un messaggio vuoto. OpenBot ha avviato una nuova sessione di {provider} con la cronologia della chat. Riprova.",
+  "error.provider.duplicateToolResult":
+    "Il modello non ha accettato questa chat, perché la sua cronologia salvata contiene due risultati per una sola chiamata a uno strumento. OpenBot ha avviato una nuova sessione di {provider} con la cronologia della chat. Riprova.",
   "error.provider.codexHistoryItemMissing":
     "Codex non ha potuto continuare questa chat, perché manca un elemento nella sua cronologia salvata. OpenBot ha avviato una nuova sessione di Codex con la cronologia della chat. Riprova.",
   "error.provider.codexRequestRefused":

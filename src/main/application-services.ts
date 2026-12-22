@@ -1604,6 +1604,10 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.centralAuth, "the account runtime", () => Effect.runPromise(centralAuth.dispose()));
   centralAuth.on("changed", forwardCentralAuth);
   const humanCheck = new HumanCheckWindow({ parent: () => windows.getMainWindow(), locale: () => language.locale });
+  const localServerMarketplace = new LocalServerMarketplace(
+    (line) => process.stdout.write(line),
+    (path) => centralAuth.resolveApiUrl(path),
+  );
   const centralAuthInitialization = Effect.runSync(Effect.cached(centralAuth.initialize().pipe(toRemoteWorkflowError)));
   void Effect.runPromise(centralAuthInitialization).catch((error) =>
     logger.warn("The account did not initialize.", toLogValue(error)),
@@ -2524,6 +2528,7 @@ export async function createApplicationServices({
   const statementTimings = new StatementTimings();
   const tables = new AgentTables({
     sharedRoot: store.sharedRoot,
+    agentExists: (agentId) => store.mayExistInAnyProfile(agentId),
     supervisor: new AgentDatabaseSupervisor({
       spawnHost: spawnAgentDatabaseHost,
       onStatementSettled: (durationMs, request) => {
@@ -2853,7 +2858,14 @@ export async function createApplicationServices({
     feedbackFacts: feedbackFacts(
       hostedServer ? "Hosted server" : serverModeEnvironment || localServerChild ? "Server" : "Desktop app",
     ),
-    feedback: feedbackSender(centralAuth),
+    feedback: feedbackSender(
+      localServerChild
+        ? localServerMarketplace
+        : {
+            signedIn: () => centralAuth.getState().status === "signed_in",
+            requestAuthorized: (path, init, decoder) => centralAuth.requestAuthorized(path, init, decoder),
+          },
+    ),
     creditMedia: createCreditMediaGateway({
       auth: centralAuth,
       hostId: () => teamStore.getIdentity()?.serverId ?? null,
@@ -2990,6 +3002,7 @@ export async function createApplicationServices({
     },
     crmAgentVisibleToMembers: (agentId) => host.agentVisibleToMembers(agentId),
     personCanAdminister: (personId) => host.personCanAdminister(personId),
+    personRole: (personId) => host.personRole(personId),
     mcpServerOwners: {
       added: (mcpServerId, personId) =>
         mcpSignInSharedWithOthers(service.listMcpServers(), mcpServerId, (id) => mcpServerOwners.addedBy(id, personId))
@@ -3253,6 +3266,7 @@ export async function createApplicationServices({
     agentDefaults: () => agentDefaults.get(),
     agentModels: (choice) => service.agentModels(choice),
     poolModel: (provider, model) => service.poolModel(provider, model),
+    hiddenModels: (provider) => modelVisibility.hiddenIn(provider),
     providerStatuses: () => service.getStatus().providers ?? [],
     listRoutines: (agentId) => service.listRoutines(agentId),
     createRoutine: (input) => service.createRoutine(input),
@@ -3610,10 +3624,6 @@ export async function createApplicationServices({
     githubTokens: () => githubConnector.accessTokens(),
     ingress: () => signalIngress,
   });
-  const localServerMarketplace = new LocalServerMarketplace(
-    (line) => process.stdout.write(line),
-    (path) => centralAuth.resolveApiUrl(path),
-  );
   const { messaging, signalIngress } = await createMessagingServices({
     language,
     workspaceData,
@@ -3736,7 +3746,7 @@ export async function createApplicationServices({
     if (isManagedToolRuntime(runtime)) Effect.runFork(service.refreshAllAgentRuntimes("after-background-work"));
   });
   agentEventHandlers.push((event) => {
-    if (event.type === "agents-changed") storageUsage.invalidate();
+    if (event.type === "agents-changed" || event.type === "agent-tasks-changed") storageUsage.invalidate();
   });
   approvalAutomation.subscribe(() => service.notifyAgentsChanged());
   const marketplaceAuth = localServerChild ? localServerMarketplace : centralAuth;

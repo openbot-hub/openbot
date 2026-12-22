@@ -222,6 +222,8 @@ export const messages = {
     "เอนด์พอยต์ “{provider}” ปฏิเสธ API key หรือเฮดเดอร์ ป้อนอีกครั้งใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ แล้วลองอีกครั้ง",
   "error.provider.customEndpointAccessRefused":
     "เอนด์พอยต์ “{provider}” ปฏิเสธคำขอ API key หรือเฮดเดอร์อาจไม่ถูกต้อง หรือบัญชีของเอนด์พอยต์ใช้โมเดลนี้ไม่ได้ ตรวจสอบใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ หรือเลือกโมเดลอื่น จากนั้นลองอีกครั้ง",
+  "error.provider.customEndpointRefusalReason":
+    "เอนด์พอยต์ “{provider}” ปฏิเสธคำขอ ลองอีกครั้งภายหลัง ตรวจสอบใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ หรือเลือกโมเดลอื่น เหตุผล:\n{detail}",
   "error.provider.customEndpointKeyMissing":
     "เอนด์พอยต์ “{provider}” ต้องใช้ API key เพิ่มคีย์ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ แล้วลองอีกครั้ง",
   "error.provider.customEndpointEffortRefused":
@@ -249,6 +251,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "OpenCode หยุดทำงานเพราะเอเจนต์เปิดไฟล์ที่ใหญ่เกินไปสำหรับ OpenCode ทำให้งานของเอเจนต์ OpenCode ทั้งหมดหยุดพร้อมกัน ส่งข้อความอีกครั้ง และบอกเอเจนต์ไม่ให้เปิดไฟล์ที่ใหญ่กว่าประมาณ 7 MB",
   "error.provider.opencodeStillStarting": "OpenCode โหลดไม่เสร็จภายในเวลาที่กำหนด OpenBot จะลองอีกครั้ง",
+  "error.provider.opencodeLocalServiceBlocked":
+    "OpenCode เชื่อมต่อกับบริการภายในเครื่องของตัวเองบนคอมพิวเตอร์ที่รันอยู่ไม่ได้ ไฟร์วอลล์ แอปความปลอดภัย หรือแอปพร็อกซีหรือ VPN อาจบล็อกไว้ อนุญาต OpenCode ในแอปนั้น แล้วลองอีกครั้ง",
   "error.provider.opencodeRateLimited":
     "ผู้ให้บริการโมเดลปฏิเสธคำขอเพราะเกินขีดจำกัดอัตรา รอสักครู่หรือเลือกโมเดลอื่น แล้วลองอีกครั้ง\n{detail}",
   "error.provider.opencodeBilling":
@@ -349,7 +353,7 @@ export const messages = {
     "Gemini ปฏิเสธคำขอนี้ เลือกโมเดลอื่น แล้วส่งข้อความอีกครั้ง หากยังไม่สำเร็จ ให้เริ่มแชทใหม่\n{detail}",
   "error.provider.antigravityNetwork": "Gemini ขาดการเชื่อมต่อกับ Google ส่งข้อความอีกครั้ง ({cause})",
   "error.provider.antigravitySessionRejected":
-    "Gemini ปฏิเสธคำขอนี้โดยไม่บอกสาเหตุ รายการในประวัติแชทอาจเป็นสาเหตุ เช่น รูปภาพที่เอเจนต์เปิด OpenBot เริ่มเซสชัน Gemini ใหม่พร้อมประวัติแชท ลองอีกครั้ง หากข้อผิดพลาดยังเกิดอยู่ ให้เลือกโมเดลอื่น",
+    "Gemini ปฏิเสธคำขอนี้โดยไม่บอกสาเหตุ OpenBot เริ่มเซสชัน Gemini ใหม่พร้อมประวัติแชท ลองอีกครั้ง หากข้อผิดพลาดยังเกิดอยู่ ให้เลือกโมเดลอื่น",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini อ่านประวัติที่บันทึกไว้ของแชทนี้ไม่ได้ OpenBot เริ่มเซสชัน Gemini ใหม่พร้อมประวัติแชท ส่งข้อความอีกครั้ง",
   "error.provider.acpTurnStuck":
@@ -409,7 +413,7 @@ export const messages = {
   "error.provider.hermesImageRejected": "โมเดลใช้รูปภาพในแชตนี้ไม่ได้ ส่งรูปภาพที่เล็กลงหรือใช้ไฟล์อื่น",
   "error.provider.hermesRequestInvalid": "โมเดลปฏิเสธรูปแบบคำขอของ Hermes เริ่มแชตใหม่หรือเลือกโมเดลอื่น",
   "error.provider.hermesTurnFailed":
-    "Hermes ทำรอบนี้ไม่เสร็จ หากคำตอบระบุสาเหตุ ให้ทำตามนั้น หากไม่ระบุ เซิร์ฟเวอร์ MCP ของเอเจนต์นี้อาจใช้งานไม่ได้: ตรวจสอบใน มาร์เก็ตเพลส → แอป แล้วส่งข้อความอีกครั้ง",
+    "Hermes ทำรอบนี้ไม่เสร็จ หากคำตอบด้านบนระบุสาเหตุ ให้ทำตามนั้น หากไม่ระบุ ให้ส่งข้อความอีกครั้ง หรือเลือกโมเดลอื่นให้เอเจนต์นี้",
   "error.provider.hermesProviderFailed":
     "Hermes ทำรอบนี้ไม่เสร็จเพราะผู้ให้บริการโมเดลส่งข้อผิดพลาดกลับมา ทำตามข้อความของผู้ให้บริการด้านล่าง หรือเลือกโมเดลอื่นให้เอเจนต์นี้ แล้วส่งข้อความอีกครั้ง\n{detail}",
   "error.provider.hermesRefused":
@@ -441,6 +445,8 @@ export const messages = {
     "{provider} ไม่ยอมรับการใช้เหตุผลก่อนหน้าในแชทนี้ เพราะบัญชีหรือ API key อื่นเป็นผู้รับ OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.blankHistoryText":
     "โมเดลไม่ยอมรับแชทนี้ เพราะประวัติที่บันทึกไว้มีข้อความว่าง OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
+  "error.provider.duplicateToolResult":
+    "โมเดลไม่ยอมรับแชทนี้ เพราะประวัติที่บันทึกไว้มีผลลัพธ์สองรายการสำหรับการเรียกเครื่องมือครั้งเดียว OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.codexHistoryItemMissing":
     "Codex ทำแชทนี้ต่อไม่ได้ เพราะรายการหนึ่งในประวัติที่บันทึกไว้หายไป OpenBot เริ่มเซสชัน Codex ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.codexRequestRefused":

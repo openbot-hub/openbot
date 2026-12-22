@@ -32,6 +32,7 @@ import type { ConversationRuntime } from "../agent/conversation-runtime";
 import {
   type OpenThreadNote,
   type ShownReport,
+  TASK_HOLD_REASON,
   TASK_REPORT_CUT_MARK,
   type TaskReportState,
   visualReplyMessageId,
@@ -438,14 +439,16 @@ export class AgentTasks implements TaskLanes {
   taskReport(taskId: string): TaskReportState | null {
     const task = this.#store.task(taskId);
     if (!task || !isStartedTask(task)) return null;
-    const stillRunning = this.#store
+    const unfinished = this.#store
       .openTaskIds(task.agentId)
       .flatMap((otherId) => this.#store.task(otherId) ?? [])
-      .filter((other) => other.taskId !== task.taskId && isStartedTask(other) && !this.#finished(other))
+      .filter((other) => isStartedTask(other) && !this.#finished(other))
       .slice(0, TASK_REPORT_RUNNING_LIMIT)
-      .map((other) => ({ taskId: other.taskId, title: other.title }));
+      .map((other) => ({ taskId: other.taskId, title: other.title, hold: this.publicTask(other).hold }));
+    const stillRunning = unfinished.flatMap(({ taskId, title, hold }) => (hold === null ? [{ taskId, title }] : []));
+    const queued = unfinished.flatMap(({ taskId, title, hold }) => (hold === null ? [] : [{ taskId, title, hold }]));
     const outcome = task.outcome === "interrupted" && this.#userStops.has(task.taskId) ? "stopped" : task.outcome;
-    return { taskId: task.taskId, title: task.title, outcome, closed: task.closedAt !== null, stillRunning };
+    return { taskId: task.taskId, title: task.title, outcome, closed: task.closedAt !== null, stillRunning, queued };
   }
 
   openThreads(agentId: string): OpenThreadNote[] {
@@ -455,10 +458,14 @@ export class AgentTasks implements TaskLanes {
       .filter(isStartedTask)
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
       .slice(0, OPEN_THREADS_IN_TURN_NOTE)
-      .map((task) => ({ taskId: task.taskId, title: task.title, state: this.#openThreadState(task) }));
+      .map((task) => {
+        const hold = this.publicTask(task).hold;
+        return { taskId: task.taskId, title: task.title, state: this.#openThreadState(task, hold), hold };
+      });
   }
 
-  #openThreadState(task: AgentThreadRecord): OpenThreadNote["state"] {
+  #openThreadState(task: AgentThreadRecord, hold: AgentTaskHold | null): OpenThreadNote["state"] {
+    if (hold !== null) return "queued";
     if (!this.#finished(task)) return "working";
     if (task.outcome === null) return "idle";
     return OPEN_THREAD_STATE[task.outcome];
@@ -967,6 +974,7 @@ export class AgentTasks implements TaskLanes {
     this.#briefedIn(task.taskId, { turnId: params.turnId, laneTaskId: caller.laneTaskId });
     this.changed(caller.agentId);
     this.#hooks.queued(caller.agentId);
+    yield* Effect.yieldNow;
     return this.#startedResult(task);
   });
 
@@ -1000,7 +1008,7 @@ export class AgentTasks implements TaskLanes {
           .flatMap((requestId) => this.#mailbox.requestSenderAgentId(requestId) ?? []),
       ),
     ].map((agentId) => this.#hooks.agent(agentId)?.name ?? agentId);
-    return startedTaskResult(task, waiting);
+    return startedTaskResult(task, waiting, this.publicTask(task).hold, this.limit(task.agentId));
   }
 
   readonly releaseHeldRequests = Effect.fn("AgentTasks.releaseHeldRequests")(function* (
@@ -1191,9 +1199,13 @@ export class AgentTasks implements TaskLanes {
 
   #reportsTurn(task: AgentThreadRecord, event: AgentTurnCompletedEvent): boolean {
     if (!isStartedTask(task) || task.closedAt !== null) return false;
-    if (event.origin === "user" && this.#mailbox.openRequestsHeldByTask(task.agentId, task.taskId).length === 0)
+    const heldForTeammates = this.#mailbox.openRequestsHeldByTask(task.agentId, task.taskId).length > 0;
+    if (event.origin === "user" && !heldForTeammates) return false;
+    if (
+      (event.status === "interrupted" || heldForTeammates) &&
+      this.#mailbox.taskAwaitsAgent(task.agentId, task.taskId)
+    )
       return false;
-    if (this.#mailbox.taskAwaitsAgent(task.agentId, task.taskId)) return false;
     const stopped = this.#stoppedTurns.get(task.taskId) === event.turnId;
     return !stopped || this.#userStops.get(task.taskId) === event.turnId;
   }
@@ -1518,12 +1530,21 @@ function branchTitle(sourceTitle: string, titles: readonly string[]): string {
   return `${prefix}${last + 1}`;
 }
 
-function startedTaskResult(task: AgentThreadRecord, waiting: readonly string[]): OpenBotToolResponse {
-  const note =
-    "The task runs in its own conversation beside this chat, and the user can follow it in its tab. When its turn ends, OpenBot shows its final answer to the user in your main chat. When you start more than one task in a turn, their answers come back to you as task reports instead. Start the other independent tasks now, do the quick parts yourself, tell the user in one sentence what runs, and end your turn. Do not wait for the task or read it to check progress.";
+function startedTaskResult(
+  task: AgentThreadRecord,
+  waiting: readonly string[],
+  hold: AgentTaskHold | null,
+  limit: number,
+): OpenBotToolResponse {
+  const start =
+    hold === null
+      ? "The task runs in its own conversation beside this chat, and the user can follow it in its tab."
+      : `The task is queued and does not run yet: it ${TASK_HOLD_REASON[hold]}.${hold === "task-limit" ? ` This agent can run ${limit} at the same time.` : ""} OpenBot starts it by itself, in its own conversation beside this chat, so do not start it again. Tell the user that it waits and why.`;
+  const note = `${start} When its turn ends, OpenBot shows its final answer to the user in your main chat. When you start more than one task in a turn, their answers come back to you as task reports instead. Start the other independent tasks now, do the quick parts yourself, tell the user in one sentence what runs, and end your turn. Do not wait for the task or read it to check progress.`;
   return openBotToolResult({
     taskId: task.taskId,
     title: task.title,
+    ...(hold === null ? {} : { state: "queued" }),
     note:
       waiting.length === 0
         ? note
