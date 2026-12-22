@@ -202,8 +202,8 @@ try {
   assert.equal(afterExit.length, 2);
   assert.ok(afterExit.every((failure) => failure instanceof ProviderExitedBeforeStartError));
   const [denied] = await openFailure("denied", true);
-  report.workspaceOnly = denied?.message;
   assert.ok(denied instanceof AgentProcessExitError);
+  report.workspaceOnly = denied.message;
   assert.ok(denied.message.includes(WORKSPACE_ONLY_HINT.trim()), denied.message);
   report.passed = true;
 } finally {
