@@ -392,6 +392,15 @@ export function laneChannelId(lane: string | null): string | null {
   return lane?.startsWith(CHANNEL_LANE_PREFIX) ? lane.slice(CHANNEL_LANE_PREFIX.length) : null;
 }
 
+export function cleanReplyReference(reference: string | null | undefined): string | null {
+  return (
+    reference
+      ?.trim()
+      .replace(/^"(.*)"$/s, "$1")
+      .trim() || null
+  );
+}
+
 export const MESSAGING_LANE = "\u0001messaging";
 
 export class MailboxStore {

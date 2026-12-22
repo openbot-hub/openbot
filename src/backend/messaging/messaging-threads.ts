@@ -22,7 +22,7 @@ import { Deferred, Effect, Result, Schema, type Scope } from "effect";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
 import type { AttachmentOperationError } from "../attachment-effects";
 import { causeHelpers } from "../effect-boundary";
-import type { DeliveryContext, MailboxStore, MessagingOrigin } from "../mailbox-store";
+import { cleanReplyReference, type DeliveryContext, type MailboxStore, type MessagingOrigin } from "../mailbox-store";
 import type { OpenBotDatabase } from "../openbot-database";
 import { MessagingHistoryStore } from "./messaging-history-store";
 import { MessagingMemoryStore } from "./messaging-memory-store";
@@ -488,13 +488,7 @@ export class MessagingThreads {
       );
     const call = parseMessagingOutboundTool(tool, args);
     if ("error" in call) return openBotToolFailure(call.error);
-    const replyReference =
-      call.tool === "messaging_post"
-        ? call.replyTo
-            ?.trim()
-            .replace(/^"(.*)"$/s, "$1")
-            .trim()
-        : "";
+    const replyReference = call.tool === "messaging_post" ? cleanReplyReference(call.replyTo) : null;
     if (replyReference && this.#mailbox.replyReferenceMessageId(replyReference))
       return openBotToolFailure(
         "replyTo is an OpenBot message ID, not a thread or message id of the platform. Nothing was posted. Use an id from openbot.messaging_history of that place, or leave replyTo out.",
