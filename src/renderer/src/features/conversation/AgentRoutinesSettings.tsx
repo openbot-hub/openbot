@@ -65,6 +65,7 @@ import {
   ROUTINE_EVERY_DAY,
   type RoutineScheduleDraft,
   routineDateKey,
+  routineDraftKindOptions,
   switchDraftKind,
 } from "@openbot/ui/features/conversation/routine-schedule-draft";
 import {
@@ -890,7 +891,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     return (
       <RoutineTriggerMenu
         value={current().scheduleDraft.kind}
-        kinds={scheduleKinds()}
+        kinds={routineDraftKindOptions(current().scheduleDraft, scheduleKinds())}
         onSelect={(choice) =>
           changeDraft((value) =>
             reopened(withSchedule(value, switchDraftKind(value.scheduleDraft, choice, new Date()))),
@@ -1349,6 +1350,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                   <RoutineSchedulePicker
                     schedule={current().scheduleDraft}
                     kinds={scheduleKinds()}
+                    timeZone={current().id ? draftBase?.timezone : undefined}
                     action={triggerMenu(current)}
                     onChange={(scheduleDraft) => changeDraft((value) => reopened(withSchedule(value, scheduleDraft)))}
                   />

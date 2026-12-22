@@ -13,7 +13,7 @@ import { ProviderRuntimeFailure, runtimeIO } from "./provider-runtime-effects";
 const execFileAsync = promisify(execFile);
 
 const MAX_ARCHIVE_LIST_BYTES = 16 * 1024 * 1024;
-function tarExecutable(): string {
+export function tarExecutable(): string {
   if (process.platform !== "win32") return "tar";
   return join(process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows", "System32", "tar.exe");
 }
