@@ -1195,6 +1195,39 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "polarrank",
+    name: "Polar Rank",
+    tagline: "AI search visibility and articles",
+    description:
+      "Polar Rank shows which buyer questions ChatGPT, Gemini and Perplexity answer with a competitor and which pages they cite, then plans, drafts and publishes articles to the user's site. Each user signs in to their own Polar Rank account through the browser.",
+    category: "research",
+    creatorName: "Polar Rank",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-gaps", text: "Which buyer questions does AI answer with a competitor instead of us?" },
+      { id: "prompt-citations", text: "Which pages does AI cite when it recommends our competitors?" },
+      { id: "prompt-articles", text: "List the articles waiting for my review and approve the ready ones." },
+    ],
+    websiteUrl: "https://polarrank.ai",
+    privacyPolicyUrl: "https://polarrank.ai/privacy",
+    termsUrl: "https://polarrank.ai/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-polarrank-mcp",
+        name: "Polar Rank",
+        description:
+          "AI visibility checks, citation gaps and article publishing, over Polar Rank's MCP server with browser sign-in.",
+        server: {
+          name: "polarrank",
+          transport: "http",
+          url: "https://polarrank.ai/api/mcp",
+          auth: [{ id: "polarrank-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
     slug: "neon",
     name: "Neon",
     tagline: "Postgres projects, branches and migrations",
