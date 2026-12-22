@@ -1,5 +1,5 @@
 import type { ChannelSummary, SidebarSection } from "@openbot/contracts/ipc";
-import { createMemo, createStore } from "solid-js";
+import { createEffect, createMemo, createStore } from "solid-js";
 import { currentText } from "../../../text";
 import type { SidebarProps } from "../sidebar-types";
 
@@ -36,6 +36,7 @@ export function createSidebarPendingStore(deps: {
   const deleting = () => pending.deletion?.deleting === true;
   const deleteError = () => pending.deletion?.error ?? null;
   let sectionNameInput: HTMLInputElement | undefined;
+  let droppedDrafts = 0;
 
   const deleteTarget = createMemo(() => {
     const deletion = pending.deletion;
@@ -149,6 +150,15 @@ export function createSidebarPendingStore(deps: {
     });
   }
 
+  function dropSectionEditor(): void {
+    droppedDrafts += 1;
+    setPending((state) => {
+      state.sectionEditor = null;
+    });
+  }
+  const serverId = createMemo(() => props.serverId);
+  createEffect(serverId, dropSectionEditor);
+
   function setSectionNameError(message: string): void {
     setPending((state) => {
       if (state.sectionEditor) state.sectionEditor.error = message;
@@ -158,6 +168,7 @@ export function createSidebarPendingStore(deps: {
   async function saveSectionEditor({ refocusOnError = true }: { refocusOnError?: boolean } = {}): Promise<void> {
     const editor = pending.sectionEditor;
     if (!editor || editor.saving) return;
+    const draft = droppedDrafts;
     const name = editor.name.trim();
     if (!name) {
       setSectionNameError(currentText().t("sidebar.section.nameRequired"));
@@ -191,10 +202,12 @@ export function createSidebarPendingStore(deps: {
             }
           : { type: "rename", sectionId: target.sectionId, name },
       );
+      if (draft !== droppedDrafts) return;
       setPending((state) => {
         state.sectionEditor = null;
       });
     } catch (error) {
+      if (draft !== droppedDrafts) return;
       setPending((state) => {
         if (!state.sectionEditor) return;
         const text = currentText();

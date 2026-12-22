@@ -4286,6 +4286,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         ) || channels.hasUnread()
                       }
                       serverName={workspace.state.host?.name ?? "OpenBot"}
+                      serverId={workspace.state.host?.hostId}
                       serverUpdate={(() => {
                         const id = server()?.id;
                         const badge = id ? serverUpdateBadge(id) : null;
