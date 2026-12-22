@@ -83,6 +83,7 @@ import { composerDraftKey } from "./conversation-keys";
 import { useConversationViewScope } from "./conversation-scope";
 import { appsToConnect } from "./marketplace-app-state";
 import { suggestionForLatestTurn } from "./prompt-suggestions";
+import { isMissingAttachmentUpload } from "./restored-draft-attachments";
 import { conversationOwnerId, currentConversationTarget } from "./stores/composer-store";
 import { voiceStopNoticeText } from "./voice-status";
 
@@ -152,6 +153,7 @@ export function ConversationComposer() {
     startVoiceRecording,
     stopVoiceRecording,
     cancelVoiceRecording,
+    voiceDownloading,
     submitComposer,
     steerComposer,
     composerAnswersPrompt,
@@ -239,6 +241,7 @@ export function ConversationComposer() {
         size: file.size,
         sent: upload.files.length === 1 ? upload.sent : null,
         error: upload.error,
+        reattach: isMissingAttachmentUpload(upload.requestId),
       })),
     ),
   );
@@ -456,7 +459,7 @@ export function ConversationComposer() {
     !steerRefused() &&
     !editingDeliveryId() &&
     composerHasContent() &&
-    sharedVoicePhase() === "idle" &&
+    (sharedVoicePhase() === "idle" || voiceDownloading()) &&
     agentReady() &&
     !attachmentBusy() &&
     !uploadFailed() &&
@@ -636,8 +639,8 @@ export function ConversationComposer() {
         submitting() ||
         !agentReady() ||
         Boolean(providerUpdateRequired()) ||
-        threadVoiceBusy() ||
-        voicePhase() === "preparing" ||
+        (threadVoiceBusy() && !voiceDownloading()) ||
+        (voicePhase() === "preparing" && !voiceDownloading()) ||
         voicePhase() === "requesting" ||
         voicePhase() === "transcribing"
       }
@@ -996,7 +999,10 @@ export function ConversationComposer() {
             pending={currentPastePreviews()}
             uploads={uploadFiles()}
             onRemoveUpload={removeUpload}
-            onRetryUpload={retryUpload}
+            onRetryUpload={(requestId) => {
+              retryUpload(requestId);
+              if (isMissingAttachmentUpload(requestId)) openAttachmentPicker();
+            }}
             removeDisabled={voicePhase() === "transcribing" || savePending()}
             onRemove={(attachment) => removeAttachment(attachment.id)}
             macWindowControls={props.platform === "darwin"}

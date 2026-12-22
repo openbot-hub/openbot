@@ -3688,6 +3688,7 @@ export class ChannelService {
         root,
         tasks,
         target: isString(targetId) ? yield* channelSync(() => this.store.message(channelId, targetId)) : null,
+        handoffSenderAgentId: channelHandoffSenderAgentId,
         resultPosted: (yield* channelSync(() => this.store.message(channelId, channelResultId(assignment)))) !== null,
         available: (id) => eligible.has(id),
       });
@@ -3707,7 +3708,7 @@ export class ChannelService {
       reply.message.turnId = turnId;
       reply.message.replyToMessageId = check.target.id;
       const answer: ChannelTask = {
-        ...this.newTask(channelId, reply.id, check.text, check.target.author.id),
+        ...this.newTask(channelId, reply.id, check.text, check.recipientAgentId),
         parentTaskId: task.id,
         rootTaskId: task.rootTaskId,
         expectedResult: channelReplyExpectedResult(sender),
@@ -3724,7 +3725,7 @@ export class ChannelService {
       return {
         accepted: true,
         messageId: reply.id,
-        instruction: `The reply is in the shared chat. End your turn now with no text and do not promise to report back: you continue this task when ${check.target.author.name} has answered.`,
+        instruction: `The reply is in the shared chat. End your turn now with no text and do not promise to report back: you continue this task when ${this.memberName(check.recipientAgentId)} has answered.`,
       };
     }
     if (tool === "channel_forget_memory") {

@@ -78,6 +78,7 @@ import {
   stopRevealingFileQuote,
   workspaceAgentOfPath,
 } from "./quoted-text";
+import { checkRestoredAttachments, isMissingAttachmentUpload } from "./restored-draft-attachments";
 import type { SkillSuggestionSaveResult } from "./SkillSuggestionChatCard";
 import { createActivityStore } from "./stores/activity-store";
 import { createBrowserStore } from "./stores/browser-store";
@@ -214,6 +215,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setComposerFocusRequest,
     pendingSends,
     attachmentUploads,
+    restoredAttachmentDraftKeys,
     showComposerActions,
     setShowComposerActions,
     importingDrafts,
@@ -562,11 +564,41 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   const removeUpload = (requestId: string) => {
     attachmentUploads.remove(requestId);
+    if (isMissingAttachmentUpload(requestId)) return;
     attachmentImports.delete(requestId);
     syncAttachmentImports();
     conversationRuntime(props).agent.discardAttachmentImport?.(requestId);
   };
-  const retryUpload = (requestId: string) => conversationRuntime(props).agent.retryAttachmentImport?.(requestId);
+  const reattachingUploads = new Map<string, string>();
+  const retryUpload = (requestId: string) => {
+    const missingTarget = isMissingAttachmentUpload(requestId) ? attachmentUploads.get(requestId)?.target : undefined;
+    if (missingTarget) reattachingUploads.set(composerDraftKey(missingTarget), requestId);
+    else conversationRuntime(props).agent.retryAttachmentImport?.(requestId);
+  };
+  const finishReattach = (target: ConversationTarget) => {
+    const key = composerDraftKey(target);
+    const requestId = reattachingUploads.get(key);
+    if (!requestId) return;
+    reattachingUploads.delete(key);
+    attachmentUploads.remove(requestId);
+  };
+  createEffect(
+    () => {
+      const target = currentTarget();
+      const online = props.server?.kind !== "remote" || props.server.state === "online";
+      return !channel && online ? target : undefined;
+    },
+    (target) => {
+      if (target)
+        void checkRestoredAttachments({
+          target,
+          pendingKeys: restoredAttachmentDraftKeys,
+          drafts: agentDrafts,
+          setDrafts: setAgentDrafts,
+          uploads: attachmentUploads,
+        });
+    },
+  );
   const currentPendingSends = createMemo(() => pendingSends.list(currentTarget()));
   const startingDeliveryIds = createMemo(() => {
     const ids = new Set<string>();
@@ -674,6 +706,8 @@ export function createConversationViewScope(props: ConversationProps) {
     respondToBrowserTakeover,
     openBrowserTakeoverTab,
     openWaitingAgent,
+    takeoverPageFocusTabId,
+    clearTakeoverPageFocus,
     canOpenBrowserTakeoverTab,
     localSignIn,
     activeBrowserControl,
@@ -1331,6 +1365,7 @@ export function createConversationViewScope(props: ConversationProps) {
     },
   });
   const { startVoiceRecording, stopVoiceRecording, stopVoiceRecordingAndSend, cancelVoiceRecording } = voice;
+  const voiceDownloading = () => voicePhase() === "preparing" && voiceModelProgress() !== null;
   const branchThread = async (sourceTaskId: string | null, messageId: string) => {
     const onBranch = props.threads?.onBranch;
     if (!onBranch || !(await onBranch(sourceTaskId, messageId))) return;
@@ -1593,6 +1628,8 @@ export function createConversationViewScope(props: ConversationProps) {
     submitting,
     setSubmitting,
     voicePhase,
+    voiceDownloading,
+    dropVoiceStart: voice.dropVoiceStart,
     voiceThreadKey,
     setComposerError: setScopedComposerError,
     setComposerFocusRequest,
@@ -2083,6 +2120,7 @@ export function createConversationViewScope(props: ConversationProps) {
         const target = retried?.target ?? currentTarget();
         if (target?.serverId === event.serverId) {
           attachmentImports.set(event.requestId, target);
+          finishReattach(target);
           clearConversationError(target);
           importSounds.started(event.requestId);
           if (event.files.length > 0) attachmentUploads.start(event.requestId, target, event.files);
@@ -2741,13 +2779,14 @@ export function createConversationViewScope(props: ConversationProps) {
     !props.globalOverlayOpen &&
     !dialogShown() &&
     !props.remoteDesktopVisible;
+  const nativeBrowserPage = () => !props.runtime && props.server?.kind === "local";
+  const takeoverPageFocusRequested = () =>
+    browserExpandedOpen() &&
+    browserPageVisible() &&
+    takeoverPageFocusTabId() !== null &&
+    takeoverPageFocusTabId() === activeBrowserTab()?.id;
   createEffect(
-    () =>
-      props.browserEnabled !== false &&
-      browserExpandedOpen() &&
-      browserPageVisible() &&
-      !props.runtime &&
-      props.server?.kind === "local",
+    () => props.browserEnabled !== false && browserExpandedOpen() && browserPageVisible() && nativeBrowserPage(),
     (shown) => (shown ? holdNativeBrowserPage() : undefined),
   );
   createEffect(
@@ -2756,9 +2795,11 @@ export function createConversationViewScope(props: ConversationProps) {
       browserEnabled: props.browserEnabled !== false,
       surface: shownBrowserSurface(),
       visible: browserPageVisible(),
-      sidePanelPage: !browserExpandedOpen() && !props.runtime && props.server?.kind === "local",
+      sidePanelPage: !browserExpandedOpen() && nativeBrowserPage(),
+      focusPage:
+        nativeBrowserPage() && takeoverPageFocusRequested() && takeoverPageFocusTabId() === props.activeBrowserTabId,
     }),
-    ({ agentId, browserEnabled, visible, surface, sidePanelPage }) => {
+    ({ agentId, browserEnabled, visible, surface, sidePanelPage, focusPage }) => {
       const generation = ++browserVisibilityGeneration;
       if (browserVisibilityFrame !== undefined) cancelAnimationFrame(browserVisibilityFrame);
       browserResizeObserver?.disconnect();
@@ -2783,6 +2824,7 @@ export function createConversationViewScope(props: ConversationProps) {
         ) {
           return;
         }
+        let focusOnShow = focusPage;
         const syncBounds = () => {
           if (
             generation !== browserVisibilityGeneration ||
@@ -2803,7 +2845,9 @@ export function createConversationViewScope(props: ConversationProps) {
               width: bounds.width,
               height: bounds.height,
             },
+            ...(focusOnShow ? { focus: true } : {}),
           });
+          focusOnShow = false;
         };
         syncBounds();
         const scheduleBoundsSync = () => {
@@ -2826,6 +2870,7 @@ export function createConversationViewScope(props: ConversationProps) {
           },
           { signal },
         );
+        if (focusPage && !focusOnShow) clearTakeoverPageFocus();
       });
       return () => pageInset?.release();
     },
@@ -3116,6 +3161,7 @@ export function createConversationViewScope(props: ConversationProps) {
   };
   const setAttachmentPickerElement = (element: HTMLInputElement) => {
     attachmentPicker = element;
+    element.addEventListener("cancel", () => reattachingUploads.clear());
   };
   if (channel)
     createEffect(
@@ -3223,6 +3269,8 @@ export function createConversationViewScope(props: ConversationProps) {
     respondToBrowserTakeover,
     openBrowserTakeoverTab,
     openWaitingAgent,
+    liveViewTakeoverFocus: () => !nativeBrowserPage() && takeoverPageFocusRequested(),
+    clearTakeoverPageFocus,
     canOpenBrowserTakeoverTab,
     localSignIn,
     activeChatSearchIndex,
@@ -3493,6 +3541,7 @@ export function createConversationViewScope(props: ConversationProps) {
     stopVoiceRecording,
     stopVoiceRecordingAndSend,
     cancelVoiceRecording,
+    voiceDownloading,
     submitComposer,
     submitComposerWithContext,
     steerComposer,
