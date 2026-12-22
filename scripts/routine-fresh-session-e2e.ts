@@ -395,6 +395,7 @@ const browser: AgentBrowserHost = {
         request,
         agentScriptedOrigin: false,
         agentScriptTabs: [],
+        pageCannotReload: false,
         vaultFillable: true,
         withCode,
         submit: (value, vault, code) =>

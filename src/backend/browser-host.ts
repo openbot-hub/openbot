@@ -103,6 +103,7 @@ import {
   isCommittedNavigationTimeout,
   type NavigationEnd,
   navigateAndWait,
+  stopLoadingAndWait,
   waitForLoading,
 } from "./browser-navigation";
 import { BrowserPageRequests } from "./browser-page-requests";
@@ -457,6 +458,7 @@ export interface PreparedBrowserSecret {
   request: BrowserSecretRequest;
   agentScriptedOrigin: boolean;
   agentScriptTabs: AgentScriptTab[];
+  pageCannotReload: boolean;
   vaultFillable: boolean;
   withCode: boolean;
   submit(secret: string, vault: boolean, code?: string): Effect.Effect<BrowserSecretOutcome, BrowserOperationError>;
@@ -484,6 +486,12 @@ function runBrowserTool<Name extends BrowserToolName>(
 ): Effect.Effect<DynamicToolResult, BrowserOperationError> {
   return handlers[tool](call, params, hooks);
 }
+
+const RELOAD_STOP_WAIT_MS = 1_000;
+const RELOAD_START_WAIT_MS = 1_000;
+
+const SENT_FORM_RELOAD_REFUSED =
+  "OpenBot did not reload this page: it came from a sent form, and a reload would send the form again. Do not reload it again. Continue on this page, or open a page with navigate url.";
 
 const AGENT_CODE_CARD_FILL =
   "Card fill is unavailable while a script from evaluate can still run in this page or in another open page of this site. First close or navigate each other tab of this site, also a popup or opener tab where you did not run evaluate. A tab of another chat or agent can also block the fill, and list_tabs does not show it: when no other tab of this site is in list_tabs, ask the user to close the other tabs of this site. Then reload this page with navigate direction=reload, not with evaluate or by opening its address again, take a fresh snapshot, and call fill_card again, or use request_takeover.";
@@ -2144,6 +2152,7 @@ export class BrowserHost {
         request: { method: args.method, origin: fieldOrigin, digits: args.method === "password" ? 6 : args.digits },
         agentScriptedOrigin,
         agentScriptTabs: agentScriptedOrigin ? this.#agentScriptTabs(params, tab, [url.origin, fieldOrigin]) : [],
+        pageCannotReload: tab.unreloadableDocument === tab.documents,
         vaultFillable:
           entry.hiddenPasswordFill ||
           entry.kinds.every((kind, index) =>
@@ -3747,9 +3756,19 @@ export class BrowserHost {
               ),
             );
           } else if (direction === "reload") {
+            const stopped = yield* stopLoadingAndWait(tab.contents).pipe(Effect.timeoutOption(RELOAD_STOP_WAIT_MS));
+            const refuseReload = () => {
+              tab.unreloadableDocument = tab.documents;
+              return new Error(SENT_FORM_RELOAD_REFUSED);
+            };
             yield* loadKeepingCommittedPage(() => {
+              if (Option.isNone(stopped))
+                return reloadStarted(tab.contents).then((started) => {
+                  if (!started) throw refuseReload();
+                });
               tab.contents.reloadIgnoringCache();
-              return true;
+              if (tab.contents.isLoading()) return true;
+              throw refuseReload();
             });
           } else if (direction) {
             yield* loadKeepingCommittedPage(() => navigateHistory(tab.contents, direction));
@@ -5884,6 +5903,22 @@ function paddedCaptureDataUrl(image: NativeImage): string {
 
 function signInEnded(protection: NonNullable<BrowserHostTab["secret"]>): boolean {
   return protection.submitted && !protection.running;
+}
+
+function reloadStarted(contents: WebContents): Promise<boolean> {
+  return new Promise((resolve) => {
+    const finish = (started: boolean) => {
+      clearTimeout(timer);
+      contents.off("did-start-navigation", onNavigationStart);
+      resolve(started);
+    };
+    const onNavigationStart = (details: { isMainFrame: boolean; isSameDocument: boolean }) => {
+      if (details.isMainFrame && !details.isSameDocument) finish(true);
+    };
+    const timer = setTimeout(() => finish(false), RELOAD_START_WAIT_MS);
+    contents.on("did-start-navigation", onNavigationStart);
+    contents.reloadIgnoringCache();
+  });
 }
 
 function reloadWithGet(tab: BrowserHostTab): Effect.Effect<void, BrowserOperationError> {

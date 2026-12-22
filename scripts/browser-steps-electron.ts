@@ -38,10 +38,46 @@ const scriptSchema = z.object({
   snapshot: snapshotSchema.optional(),
 });
 
+let sentForms = 0;
+let hungFrameLoads = 0;
+let hungFrameRequested: () => void = () => {};
+
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   response.setHeader("Content-Type", "text/html; charset=utf-8");
+  if (request.method === "POST") {
+    sentForms += 1;
+    request.resume();
+    request.on("end", () =>
+      response.end(
+        url.searchParams.has("stalled")
+          ? `${SENT_FORM_RESULT_PAGE}<img src="/stalled-image" alt="">`
+          : url.searchParams.has("hung")
+            ? `${SENT_FORM_RESULT_PAGE}<iframe src="http://localhost:${new URL(`http://${request.headers.host ?? ""}`).port}/always-hung-frame"></iframe>`
+            : SENT_FORM_RESULT_PAGE,
+      ),
+    );
+    return;
+  }
   if (url.pathname === "/stalled-image" || url.pathname === "/never-commit") return;
+  if (url.pathname === "/hung-frame-page") {
+    const port = new URL(`http://${request.headers.host ?? ""}`).port;
+    response.end(
+      `<!doctype html><meta charset="utf-8"><title>Framed</title><p>Framed page</p><iframe src="http://localhost:${port}/hung-frame"></iframe>`,
+    );
+    return;
+  }
+  if (url.pathname === "/always-hung-frame") {
+    hungFrameRequested();
+    response.end("<!doctype html><script>for (;;) {}</script>");
+    return;
+  }
+  if (url.pathname === "/hung-frame") {
+    hungFrameLoads += 1;
+    hungFrameRequested();
+    response.end(hungFrameLoads === 1 ? "<!doctype html><script>for (;;) {}</script>" : "<!doctype html><p>Frame</p>");
+    return;
+  }
   if (url.pathname === "/slow-instances") {
     setTimeout(() => response.end("Instances: vm-1, vm-2"), 2_500);
     return;
@@ -746,6 +782,114 @@ async function main(): Promise<void> {
     recordCases("navigate-stops-uncommitted-page");
     await close(slow.tab.id);
 
+    phase("reload-of-sent-form-page");
+    const sentForm = await open("/sent-form");
+    const formSent = new Promise<void>((resolve) => sentForm.contents.once("did-navigate", () => resolve()));
+    await sentForm.contents.executeJavaScript("document.forms[0].submit()");
+    await formSent;
+    const resultSnapshot = z
+      .object({ revision: z.number(), elements: z.array(z.object({ ref: z.string(), name: z.string() })) })
+      .parse(parseBrowserToolText(text(await call("snapshot", { tabId: sentForm.tab.id, image: "never" }))));
+    assert.equal(sentForms, 1, "The fixture form was not sent once.");
+    const sentReloadStarted = Date.now();
+    const sentReload = await call("navigate", { tabId: sentForm.tab.id, direction: "reload", timeoutMs: 10_000 });
+    measurements.sentFormReloadMs = Date.now() - sentReloadStarted;
+    assert.equal(sentReload.success, false, "A reload of a page from a sent form reported a success.");
+    assert(text(sentReload).includes("came from a sent form"), text(sentReload));
+    assert(measurements.sentFormReloadMs < 3_000, "A reload of a page from a sent form waited for its deadline.");
+    assert.equal(sentForms, 1, "A reload sent the form again.");
+    const sentPasswordRef = resultSnapshot.elements.find((element) => element.name === "Password")?.ref;
+    assert(sentPasswordRef, "Sent form password ref missing.");
+    const secretOnSentPage = () =>
+      runCauseEffect(
+        host.prepareSecret(
+          params("submit_secret", {
+            tabId: sentForm.tab.id,
+            method: "password",
+            submission: "on_input",
+            targets: [{ kind: "ref", ref: sentPasswordRef, revision: resultSnapshot.revision }],
+          }),
+        ),
+      );
+    const unreloadable = await secretOnSentPage();
+    unreloadable.cancel();
+    assert.equal(unreloadable.pageCannotReload, true, "A sign-in did not know that its page cannot reload.");
+    recordCases("reload-of-sent-form-page-fails-at-once", "reload-never-sends-form-again");
+    const getPage = await readPage("navigate", { tabId: sentForm.tab.id, url: `${origin}/form` });
+    assert(names(getPage.page).includes("Search"), "The tab did not open a page after the refused reload.");
+    const getReload = await call("navigate", { tabId: sentForm.tab.id, direction: "reload" });
+    assert.equal(getReload.success, true, text(getReload));
+    recordCases("reload-of-get-page-still-loads");
+    const loadingForm = await readPage("navigate", { tabId: sentForm.tab.id, url: `${origin}/sent-form-loading` });
+    assert.equal(loadingForm.page.url, `${origin}/sent-form-loading`);
+    const loadingFormSent = new Promise<void>((resolve) => sentForm.contents.once("did-navigate", () => resolve()));
+    await sentForm.contents.executeJavaScript("document.forms[0].submit()");
+    await loadingFormSent;
+    assert.equal(sentForm.contents.isLoading(), true, "The sent form page with a stalled image stopped loading.");
+    const loadingReloadStarted = Date.now();
+    const loadingReload = await call("navigate", { tabId: sentForm.tab.id, direction: "reload", timeoutMs: 10_000 });
+    measurements.loadingSentFormReloadMs = Date.now() - loadingReloadStarted;
+    assert.equal(loadingReload.success, false, "A reload of a loading page from a sent form reported a success.");
+    assert(text(loadingReload).includes("came from a sent form"), text(loadingReload));
+    assert(
+      measurements.loadingSentFormReloadMs < 3_000,
+      "A reload of a loading sent form page waited for its deadline.",
+    );
+    assert.equal(sentForms, 2, "A reload of a loading page sent the form again.");
+    const loadingGet = await call("navigate", {
+      tabId: sentForm.tab.id,
+      url: `${origin}/slow-console`,
+      timeoutMs: 1_000,
+    });
+    assert.equal(loadingGet.success, true, text(loadingGet));
+    assert.equal(sentForm.contents.isLoading(), true, "The slow page stopped loading.");
+    const loadingGetReload = await call("navigate", { tabId: sentForm.tab.id, direction: "reload", timeoutMs: 1_000 });
+    assert.equal(loadingGetReload.success, true, text(loadingGetReload));
+    recordCases("reload-of-loading-sent-form-page-fails-at-once", "reload-of-loading-get-page-still-loads");
+    await close(sentForm.tab.id);
+    const framed = await open("/form");
+    const frameRequested = new Promise<void>((resolve) => {
+      hungFrameRequested = resolve;
+    });
+    void framed.contents.loadURL(`${origin}/hung-frame-page`).catch(() => {});
+    await frameRequested;
+    assert.equal(hungFrameLoads, 1, "The hung frame did not load once.");
+    const framedReloadStarted = Date.now();
+    const framedReload = await call("navigate", { tabId: framed.tab.id, direction: "reload", timeoutMs: 10_000 });
+    measurements.hungFrameReloadMs = Date.now() - framedReloadStarted;
+    assert.equal(framedReload.success, true, text(framedReload));
+    const snapshotStarted = Date.now();
+    const afterFramedReload = await call("snapshot", { tabId: framed.tab.id, image: "never" });
+    measurements.hungFrameSnapshotMs = Date.now() - snapshotStarted;
+    assert.equal(afterFramedReload.success, true, text(afterFramedReload));
+    assert(text(afterFramedReload).includes("/hung-frame-page"), text(afterFramedReload));
+    assert(
+      measurements.hungFrameSnapshotMs < 5_000,
+      `The tab waited after the reload of a page with a hung frame: ${measurements.hungFrameSnapshotMs} ms.`,
+    );
+    recordCases("reload-of-page-with-hung-frame-loads", "tab-works-after-reload-of-page-with-hung-frame");
+    await close(framed.tab.id);
+    const hungForm = await open("/sent-form-hung-frame");
+    const hungFrameOfForm = new Promise<void>((resolve) => {
+      hungFrameRequested = resolve;
+    });
+    const sentBefore = sentForms;
+    await hungForm.contents.executeJavaScript("document.forms[0].submit()");
+    await hungFrameOfForm;
+    assert.equal(hungForm.contents.isLoading(), true, "The sent form page with a hung frame stopped loading.");
+    const hungFormReloadStarted = Date.now();
+    const hungFormReload = await call("navigate", { tabId: hungForm.tab.id, direction: "reload", timeoutMs: 10_000 });
+    measurements.hungFrameSentFormReloadMs = Date.now() - hungFormReloadStarted;
+    assert.equal(hungFormReload.success, false, "A reload of a sent form page with a hung frame reported a success.");
+    assert(text(hungFormReload).includes("came from a sent form"), text(hungFormReload));
+    assert(
+      measurements.hungFrameSentFormReloadMs < 5_000,
+      "A reload of a sent form page with a hung frame waited for its deadline.",
+    );
+    assert.equal(sentForms, sentBefore + 1, "A reload of a sent form page with a hung frame sent the form again.");
+    recordCases("reload-of-sent-form-page-with-hung-frame-fails-soon");
+    await close(hungForm.tab.id);
+
     phase("tab-sleep");
     await runCauseEffect(host.destroy());
     const sleepy = new BrowserHost(window, join(fixtureRoot, "downloads"), join(fixtureRoot, "sleep-tabs.json"), {
@@ -873,10 +1017,19 @@ async function main(): Promise<void> {
   }
 }
 
+const SENT_FORM_RESULT_PAGE = `<!doctype html><meta charset="utf-8"><title>Password</title>
+  <label>Password<input id="password" type="password"></label>`;
+
 const PAGES: Record<string, string> = {
   "/draft": `<!doctype html><meta charset="utf-8"><title>Draft</title>
     <form role="search"><input id="query" aria-label="Search"></form>
     <div id="draft" contenteditable="true" role="textbox" aria-label="Post"></div>`,
+  "/sent-form": `<!doctype html><meta charset="utf-8"><title>Email</title>
+    <form method="post" action="/sent-form-result"><label>Email<input name="email" value="a@example.test"></label></form>`,
+  "/sent-form-hung-frame": `<!doctype html><meta charset="utf-8"><title>Email</title>
+    <form method="post" action="/sent-form-result?hung"><label>Email<input name="email" value="a@example.test"></label></form>`,
+  "/sent-form-loading": `<!doctype html><meta charset="utf-8"><title>Email</title>
+    <form method="post" action="/sent-form-result?stalled"><label>Email<input name="email" value="a@example.test"></label></form>`,
   "/busy-on-load": `<!doctype html><meta charset="utf-8"><title>Busy</title><script>for (;;) {}</script>`,
   "/skeleton": `<!doctype html><meta charset="utf-8"><title>Skeleton</title>
     <main><div class="skeleton" aria-busy="true" style="width:240px;height:40px;background:#ddd"></div></main>
