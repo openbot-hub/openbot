@@ -2749,6 +2749,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
             agentName: agent.name,
             model: event.model,
             reason: event.reason,
+            returnsInMinutes: event.returnsInMinutes,
           });
         return;
       }
