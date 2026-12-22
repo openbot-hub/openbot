@@ -509,6 +509,10 @@ const MEMBERS_SECTION: NameKeys = {
   computer: "server.settings.membersTitle",
   phone: "mobile.server.settings.members",
 };
+const REMOTE_DESKTOP_SECTION: NameKeys = {
+  computer: "server.settings.desktopTitle",
+  phone: "mobile.app.route.remoteDesktop",
+};
 const TRANSFER_SECTION: NameKeys = {
   computer: "server.settings.transferTitle",
   phone: "mobile.server.settings.transfer",
@@ -584,9 +588,10 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   },
   {
     title: "Remote desktop",
-    place: `To control a joined server's computer: in the desktop app, open a chat on that server, then the monitor button in the chat header (Open remote control). To choose who can control a computer: on that computer, ${SERVER_SETTINGS} > Remote desktop > Who can control this computer. Not in the browser at openbot.run/app or on the phone app.`,
+    section: REMOTE_DESKTOP_SECTION,
+    place: `To control a joined server's computer: in the desktop app, open a chat on that server, then the monitor button in the chat header (Open remote control). On the phone app: open the server menu (Open servers), then Control computer. To choose who can control a computer: on that computer, ${SERVER_SETTINGS} > Remote desktop > Who can control this computer. Not in the browser at openbot.run/app.`,
     about:
-      "Shows the screen of the computer that runs a joined server in a window, and the user controls it with the mouse and keyboard. OpenBot uses Sunshine for it, with no separate password. On the computer that runs the server, its owner chooses Who can control this computer (Only the owner, Owner and admins, or All members), can turn on Ask on this computer, and can Stop all remote control. The Remote desktop page shows for the server of this computer, and for a joined server only in the desktop app on a Mac, where it shows whether that computer is ready.",
+      "Shows the screen of the computer that runs a server, and the user controls it from another computer or the phone. OpenBot uses Sunshine for it, with no separate password. On the computer that runs the server, its owner chooses Who can control this computer (Only the owner, Owner and admins, or All members), can turn on Ask on this computer, and can Stop all remote control. The Remote desktop page shows for the server of this computer, and for a joined server only in the desktop app on a Mac, where it shows whether that computer is ready.",
     words: "remote desktop control screen sharing sunshine moonlight vnc rdp mouse keyboard",
     foundWithoutServerWord: ["remote", "sunshine", "moonlight", "vnc", "rdp"],
   },
