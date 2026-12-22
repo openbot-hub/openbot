@@ -21,6 +21,7 @@ import {
   snapshotKey,
   type WindowReadScope,
 } from "./cua-driver-element-cursor";
+import { takesWindowPicture, withoutLockedScreenPicture } from "./cua-driver-locked-screen";
 import { parseAnswerLine, rewriteCallAnswer } from "./cua-driver-structured-text";
 
 const MAX_REQUEST_LINE_BYTES = 1_048_576;
@@ -450,6 +451,7 @@ interface PendingCall {
   tool: string;
   at: number;
   input: boolean;
+  screenLocked: boolean;
   settle?: (() => void) | undefined;
   onAnswer?: ((answer: DynamicRecord) => void) | undefined;
   sessionRefused?: ((heldByOther: boolean) => void) | undefined;
@@ -480,6 +482,7 @@ class CallAnswerLines extends Transform {
   readonly #now: () => number;
   readonly #compact: CompactScreenshot | null;
   readonly #listed: (line: Buffer) => Buffer;
+  readonly #screenLocked: () => boolean;
 
   constructor(
     answered: (tool: string, ms: number) => void,
@@ -489,6 +492,7 @@ class CallAnswerLines extends Transform {
     now: () => number,
     compact: CompactScreenshot | null,
     listed: (line: Buffer) => Buffer,
+    screenLocked: () => boolean,
   ) {
     super();
     this.#answered = answered;
@@ -498,6 +502,7 @@ class CallAnswerLines extends Transform {
     this.#now = now;
     this.#compact = compact;
     this.#listed = listed;
+    this.#screenLocked = screenLocked;
   }
 
   expect(request: ExpectedAnswer | null): void {
@@ -593,7 +598,11 @@ class CallAnswerLines extends Transform {
             onAnswer?.(answer);
           }
         : undefined;
-      this.push(withCopy(line, read, this.#compact));
+      const withoutLockedScreen =
+        call && takesWindowPicture(call.tool) && (call.screenLocked || this.#screenLocked())
+          ? (answer: DynamicRecord) => withoutLockedScreenPicture(call.tool, answer)
+          : null;
+      this.push(withCopy(line, read, this.#compact, withoutLockedScreen));
       if (isAccessibilityRefusal(line)) this.#refused();
       if (call?.input) this.#inputAnswered(inputOutcome(line));
       if (isSessionRefusal(line)) call?.sessionRefused?.(line.includes(SESSION_HELD_BY_OTHER));
@@ -662,10 +671,12 @@ function withCopy(
   line: Buffer,
   read: ((answer: DynamicRecord) => void) | undefined,
   compact: CompactScreenshot | null,
+  withoutLockedScreen: ((answer: DynamicRecord) => DynamicRecord | null) | null,
 ): Buffer {
   const pngCompact = compact && line.includes('"image/png"') ? compact : null;
   if (
     !pngCompact &&
+    !withoutLockedScreen &&
     !line.includes('"structuredContent"') &&
     !line.includes('"ok":false') &&
     !line.includes('"isError":true')
@@ -673,9 +684,11 @@ function withCopy(
     return line;
   const parsed = parseAnswerLine(line.toString("utf8", 0, line.length - 1));
   if (!parsed) return line;
-  read?.(parsed);
-  const compacted = pngCompact ? withCompactImages(parsed, pngCompact) : null;
-  const rewritten = rewriteCallAnswer(compacted ?? parsed);
+  const withoutPicture = withoutLockedScreen?.(parsed) ?? null;
+  const answer = withoutPicture ?? parsed;
+  read?.(answer);
+  const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? withoutPicture;
+  const rewritten = rewriteCallAnswer(compacted ?? answer);
   if (rewritten !== null) return Buffer.from(`${rewritten}\n`, "utf8");
   return compacted ? Buffer.from(`${JSON.stringify(compacted)}\n`, "utf8") : line;
 }
@@ -743,6 +756,7 @@ export class CuaDriverActionTap {
   readonly #toolCallListeners = new Set<() => void>();
   readonly #compact: CompactScreenshot | null;
   readonly #foregroundInput: boolean;
+  readonly #screenLocked: () => boolean;
   #deliveryModeTools: ReadonlySet<string> = new Set();
   #typing = false;
   readonly #typingWaiters: TypingWaiter[] = [];
@@ -756,11 +770,13 @@ export class CuaDriverActionTap {
     logger: Logger = defaultLogger,
     compact: CompactScreenshot | null = null,
     foregroundInput = false,
+    screenLocked: () => boolean = () => false,
   ) {
     this.#now = now;
     this.#logger = logger;
     this.#compact = compact;
     this.#foregroundInput = foregroundInput;
+    this.#screenLocked = screenLocked;
   }
 
   onAccessibilityRefused(listener: () => void): void {
@@ -1049,6 +1065,7 @@ export class CuaDriverActionTap {
       this.#now,
       this.#compact,
       (line) => this.#listed(line),
+      this.#screenLocked,
     );
     const queue: RequestPiece[] = [];
     let waitingToType: (() => void) | null = null;
@@ -1110,7 +1127,9 @@ export class CuaDriverActionTap {
         : undefined;
       const sessionRefused =
         agent && session ? (heldByOther: boolean) => forgetRefusedSession(agent, session, heldByOther) : undefined;
-      const call = tool === null ? null : { tool, at, input: request.input, settle, onAnswer, sessionRefused };
+      const screenLocked = tool !== null && takesWindowPicture(tool) && this.#screenLocked();
+      const call =
+        tool === null ? null : { tool, at, input: request.input, screenLocked, settle, onAnswer, sessionRefused };
       answers.expect(list ? "list" : call);
       if (action) this.#action = action;
       if (pointer) this.#pointer = pointer === "unplaced" ? null : pointer;

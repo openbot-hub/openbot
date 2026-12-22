@@ -2566,6 +2566,7 @@ export async function createApplicationServices({
     !cuaDriverDrivesWayland(process.platform) &&
     !hasSeparateAgentDisplay(process.platform);
   const agentsShareDisplay = !hasSeparateAgentDisplay(process.platform);
+  const screenLocked = () => powerMonitor.getSystemIdleState(1) === "locked";
   const drawsComputerUseHighlight = agentsShareDisplay && (process.platform !== "linux" || x11OverlaysShow());
   const cuaDriverDrawsCursor =
     agentsShareDisplay &&
@@ -2575,7 +2576,13 @@ export async function createApplicationServices({
     (await Effect.runPromise(waylandLayerShellAvailable(process.env)));
   const computerUseCursorShows = drawsComputerUseHighlight || cuaDriverDrawsCursor;
   const cuaDriver = new CuaDriverRuntime({
-    actionTap: new CuaDriverActionTap(Date.now, undefined, compactScreenshot, computerUseForegroundInput),
+    actionTap: new CuaDriverActionTap(
+      Date.now,
+      undefined,
+      compactScreenshot,
+      computerUseForegroundInput,
+      process.platform === "win32" ? screenLocked : undefined,
+    ),
     executable: await Effect.runPromise(resolveCuaDriverExecutable()),
     resolveExecutable: resolveCuaDriverExecutable,
     commandAlias: cuaDriverCommandAlias({
@@ -4852,7 +4859,7 @@ export async function createApplicationServices({
       }),
     remoteDesktopStateDirectory: join(app.getPath("userData"), "remote-desktop-runtime"),
     getRemoteDesktopRuntimeCredentials: () => Effect.succeed(remoteDesktopRuntimeCredentials),
-    remoteDesktopScreenLocked: () => powerMonitor.getSystemIdleState(1) === "locked",
+    remoteDesktopScreenLocked: screenLocked,
     wakeRemoteDesktopScreen: () => {
       execFile("/usr/bin/caffeinate", ["-u", "-t", "5"], () => undefined).unref();
     },

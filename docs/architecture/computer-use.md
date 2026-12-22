@@ -508,6 +508,28 @@ mirroir-mcp 50 ms for the same reason. A longer hold also suits an `NSButton` tr
 the driver's own note says can miss a shorter one. When a driver release fixes the window routes,
 the rule can go.
 
+### Pictures while Windows is locked
+
+On Windows, the driver copies the area of a window from the screen when it cannot capture the window
+itself. It marks that picture with `screenshot_composited`. While Windows is locked, the copy can show
+the lock screen (#36280). No driver release checks the lock for a window picture, up to 0.84.1.
+
+The tap reads the lock state from Electron (`powerMonitor.getSystemIdleState`) before a
+`get_window_state`, `run_steps` or `zoom` call and again at its answer. Electron also reports `locked`
+while the screen saver runs. When Windows is locked at one of the two times,
+`withoutLockedScreenPicture` (`src/main/cua-driver-locked-screen.ts`) does this:
+
+- It removes a marked picture with its size and file fields, and tells the agent that the computer is
+  locked. The window text and the snapshot stay. A read that has only the picture becomes an error.
+- It says that a file from `screenshot_out_file` has the same problem. It does not delete the file.
+- It removes each `zoom` picture, because the driver gives `zoom` no mark.
+
+A picture with no mark shows the app's own pixels and stays. `get_desktop_state` and input do not
+change, so a scheduled check that reads window text continues on a locked computer. The tap runs on
+the computer that has the apps, so an agent on a joined server gets the same answer. Check it with
+`bun scripts/computer-use-locked-screen-e2e.ts`. When a driver release refuses these pictures, the
+rule can go.
+
 ### Agents of a joined server
 
 An agent of a joined server can use Computer Use on the member's desktop through `user_computer`
