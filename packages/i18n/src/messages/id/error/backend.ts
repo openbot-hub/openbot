@@ -323,6 +323,8 @@ export const messages = {
     "Server tidak menerima data masuk. Masuk lagi. Jika masalah berlanjut, pastikan akun Anda berada di situs atau wilayah yang sama dengan aplikasi ini.",
   "error.backend.mcpSignInAccountRefused":
     "Server menolak akun yang Anda gunakan untuk masuk. Pastikan akun ini dapat menggunakan layanan tersebut. Untuk menggunakan akun lain, keluar lalu masuk lagi.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "Server menolak akun ini. Periksa apakah akun ini memiliki akses, atau ganti akun di browser Anda, lalu coba lagi.",
   "error.backend.mcpSignInClientRefused":
     "Server masuk menolak OpenBot saat menyelesaikan proses masuk. Masuk lagi agar OpenBot mendaftar ulang ke server.",
   "error.backend.googleSignInNeedsAccount":
