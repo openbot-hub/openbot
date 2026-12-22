@@ -3338,6 +3338,15 @@ export class TurnLifecycle {
     wait(quietFor);
   }
 
+  #waitsOnOwnSubagent(agentId: string, threadId: string, running: RunningTurn | undefined): Effect.Effect<boolean> {
+    const work = this.#waitingThreads.get(threadId);
+    if (running === undefined || work?.agentId !== agentId || work.client !== running.client)
+      return Effect.succeed(false);
+    return (running.client.waitsOnBackgroundSubagent?.(threadId) ?? Effect.succeed(false)).pipe(
+      Effect.orElseSucceed(() => false),
+    );
+  }
+
   #stopKillsBackgroundWork(client: AgentClient, threadId: string): boolean {
     return client.provider === "claude" && this.#waitingThreads.get(threadId)?.client === client;
   }
@@ -4004,7 +4013,8 @@ export class TurnLifecycle {
         (this.#mailbox.awaitsTeammate(agentId, laneTaskId, null) ||
           this.#teammateWorksInBackground(agentId, laneTaskId) ||
           this.#hooks.awaitsChannelResult(agentId, laneTaskId, null) ||
-          this.#hooks.briefedTaskWorks(agentId, laneTaskId, null));
+          this.#hooks.briefedTaskWorks(agentId, laneTaskId, null) ||
+          (yield* this.#waitsOnOwnSubagent(agentId, threadId, running)));
       const turnPlan = continuationPlan(
         snapshot.messages.find((message) => message.id === `${turnId}:plan`)?.plan ?? null,
         planMark,
