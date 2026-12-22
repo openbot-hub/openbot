@@ -7,6 +7,10 @@ import { electronComputerDevice } from "../src/main/client-computer-device";
 
 const actions = ["deny", "allow", "always", "escape", "close", "abort", "reload", "enter"] as const;
 
+function ignoreFrameClosedByAnswer(error: unknown) {
+  assert.match(String(error), /Render frame was disposed/u);
+}
+
 async function check(action: (typeof actions)[number], locale: TranslatedLocale) {
   const t = translateFor(locale);
   const controller = new AbortController();
@@ -68,7 +72,11 @@ async function check(action: (typeof actions)[number], locale: TranslatedLocale)
   else if (action === "reload") contents.reload();
   else if (action === "enter") contents.sendInputEvent({ type: "keyDown", keyCode: "Enter" });
   else if (action === "escape") contents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
-  else await contents.executeJavaScript(`document.querySelectorAll('a')[${actions.indexOf(action)}].click()`);
+  else {
+    void contents
+      .executeJavaScript(`document.querySelectorAll('a')[${actions.indexOf(action)}].click()`)
+      .catch(ignoreFrameClosedByAnswer);
+  }
   const answer = await pending;
   assert.equal(answer, action === "always" || action === "allow" ? action : "deny");
   assert.ok(window.isDestroyed());
