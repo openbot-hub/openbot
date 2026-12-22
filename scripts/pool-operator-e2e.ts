@@ -1,0 +1,193 @@
+import { execFileSync, spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
+import { operatorEnvironment } from "./pool-operator/environment";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const OUT = join(ROOT, ".openbot-build", "pool-operator-e2e");
+const RUNNER = join(ROOT, "scripts", "pool-operator", "run-moves.sh");
+
+const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
+function check(name: string, passed: boolean, detail?: unknown) {
+  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
+}
+
+function git(cwd: string, ...args: string[]) {
+  return execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.test", ...args], {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
+  }).trim();
+}
+
+async function run() {
+  const work = mkdtempSync(join(tmpdir(), "openbot-pool-operator-"));
+  const alerts: string[] = [];
+  const webhook = createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => {
+      body += chunk;
+    });
+    request.on("end", () => {
+      alerts.push(JSON.parse(body).content);
+      response.writeHead(204).end();
+    });
+  });
+  await new Promise<void>((ready) => webhook.listen(0, "127.0.0.1", ready));
+  const address = webhook.address();
+  if (address === null || typeof address === "string") throw new Error("The webhook server has no port.");
+
+  try {
+    const origin = join(work, "origin");
+    const state = join(work, "state");
+    const bin = join(work, "bin");
+    const calls = join(work, "calls");
+    const failMoves = join(work, "fail-moves");
+    const failInstall = join(work, "fail-install");
+    for (const folder of [origin, state, bin]) mkdirSync(folder);
+    writeFileSync(
+      join(bin, "bun"),
+      `#!/bin/bash
+echo "$(git rev-parse HEAD) $*" >>'${calls}'
+if [ "$1" = install ]; then [ ! -e '${failInstall}' ]; else [ ! -e '${failMoves}' ]; fi
+`,
+    );
+    chmodSync(join(bin, "bun"), 0o755);
+    const commit = (lock: string, note: string) => {
+      writeFileSync(join(origin, "bun.lock"), lock);
+      writeFileSync(join(origin, "note"), note);
+      git(origin, "add", "bun.lock", "note");
+      git(origin, "commit", "--quiet", "-m", note);
+      return git(origin, "rev-parse", "HEAD");
+    };
+    git(origin, "init", "--quiet", "--initial-branch=main");
+    const first = commit("lock 1", "first");
+    git(work, "clone", "--quiet", `file://${origin}`, join(state, "checkout"));
+
+    const start = () => {
+      rmSync(calls, { force: true });
+      return new Promise<{ code: number | null; calls: string[]; output: string }>((done, fail) => {
+        const child = spawn("/bin/bash", [RUNNER], {
+          env: {
+            PATH: [bin, process.env.PATH].join(delimiter),
+            HOME: work,
+            STATE_DIRECTORY: state,
+            HOSTED_POOL_ALERT_WEBHOOK_URL: `http://127.0.0.1:${address.port}/hook-secret`,
+          },
+        });
+        let output = "";
+        child.stdout.on("data", (chunk) => {
+          output += chunk;
+        });
+        child.stderr.on("data", (chunk) => {
+          output += chunk;
+        });
+        child.on("error", fail);
+        child.on("close", (code) =>
+          done({ code, calls: existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : [], output }),
+        );
+      });
+    };
+    const install = (sha: string) => `${sha} install --frozen-lockfile --ignore-scripts`;
+    const moves = (sha: string) => `${sha} scripts/hosting/leaseweb-pool.ts moves --apply`;
+    const same = (actual: string[], expected: string[]) => JSON.stringify(actual) === JSON.stringify(expected);
+
+    const one = await start();
+    check("the first run installs and then does the moves", same(one.calls, [install(first), moves(first)]), one);
+    const two = await start();
+    check("a run with the same lockfile does only the moves", same(two.calls, [moves(first)]), two);
+
+    const second = commit("lock 2", "second");
+    writeFileSync(failInstall, "");
+    const three = await start();
+    check("a failed install stops the run", three.code === 1 && same(three.calls, [install(second)]), three);
+    rmSync(failInstall);
+    const four = await start();
+    check(
+      "the next run installs again and uses the newest main",
+      four.code === 0 && same(four.calls, [install(second), moves(second)]),
+      four,
+    );
+    check("one failed run sends no alert", alerts.length === 0, alerts);
+
+    git(join(state, "checkout"), "remote", "set-url", "origin", `file://${join(work, "absent")}`);
+    const five = await start();
+    check("the moves go on when GitHub does not answer", five.code === 0 && same(five.calls, [moves(second)]), five);
+
+    writeFileSync(failMoves, "");
+    const failed = [await start(), await start()];
+    check("two failed runs send no alert", alerts.length === 0 && failed.every(({ code }) => code === 1), alerts);
+    await start();
+    check(
+      "the third failed run sends one alert",
+      alerts.length === 1 && alerts[0]?.includes("3 runs") === true,
+      alerts,
+    );
+    const sixth = await start();
+    check("the fourth failed run sends no second alert", alerts.length === 1, alerts);
+    check("the output does not have the webhook address", !sixth.output.includes("hook-secret"), sixth.output);
+    rmSync(failMoves);
+    await start();
+    check(
+      "the first good run sends a recovery message",
+      alerts.length === 2 && alerts[1]?.includes("🟢") === true,
+      alerts,
+    );
+    await start();
+    check("a later good run is quiet", alerts.length === 2, alerts);
+  } finally {
+    webhook.close();
+    rmSync(work, { recursive: true, force: true });
+  }
+
+  const names = [
+    "CLOUDFLARE_ACCOUNT_ID",
+    "LEASEWEB_API_KEY_NL",
+    "LEASEWEB_API_KEY_DE",
+    "LEASEWEB_API_KEY_US",
+    "CONTABO_CLIENT_ID",
+    "CONTABO_CLIENT_SECRET",
+    "CONTABO_API_USER",
+    "CONTABO_API_PASSWORD",
+    "OPERATOR_KEYS_HOST",
+    "HOSTED_POOL_ALERT_WEBHOOK_URL",
+  ];
+  const source: NodeJS.ProcessEnv = {
+    ...Object.fromEntries(names.map((name) => [name, `value-of-${name}`])),
+    CONTABO_API_PASSWORD: 'a"b\\c$d',
+    POOL_OPERATOR_CLOUDFLARE_API_TOKEN: "narrow-token",
+    CLOUDFLARE_API_TOKEN: "wide-token",
+    STRIPE_SECRET_KEY: "stripe-key",
+    HOSTED_ARCHIVE_KEY_SECRET: "archive-key",
+    B2_APPLICATION_KEY_EU: "b2-key",
+  };
+  const environment = operatorEnvironment(source);
+  check(
+    "the machine gets the narrow Cloudflare token and no other secret",
+    environment.includes('CLOUDFLARE_API_TOKEN="narrow-token"\n') &&
+      !/wide-token|stripe-key|archive-key|b2-key/u.test(environment) &&
+      environment.trim().split("\n").length === names.length + 1,
+    environment.split("\n").map((line) => line.split("=")[0]),
+  );
+  check("quotes and backslashes are escaped", environment.includes('CONTABO_API_PASSWORD="a\\"b\\\\c$d"\n'));
+  const refuses = (change: NodeJS.ProcessEnv) => {
+    try {
+      operatorEnvironment({ ...source, ...change });
+      return false;
+    } catch {
+      return true;
+    }
+  };
+  check("a missing value stops the send", refuses({ POOL_OPERATOR_CLOUDFLARE_API_TOKEN: undefined }));
+  check("a value with a line break stops the send", refuses({ CONTABO_CLIENT_ID: "a\nSTRIPE=b" }));
+
+  const passed = checks.every((item) => item.passed);
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  for (const item of checks) process.stdout.write(`${item.passed ? "ok  " : "FAIL"} ${item.name}\n`);
+  if (!passed) process.exitCode = 1;
+}
+
+await run();

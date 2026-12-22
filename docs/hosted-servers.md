@@ -1388,6 +1388,45 @@ The X authorization of the virtual display has the hostname in it. After a hostn
 program of a running OpenBot cannot open the display ("Authorization required") until OpenBot
 restarts.
 
+#### Pool operator
+
+The pool operator is a small VPS with the reference `internal-pool-operator`. It is not in the pool and
+runs no OpenBot. `openbot-pool-moves.timer` starts `scripts/pool-operator/run-moves.sh` 2 minutes after
+the end of the last run. Each run gets the newest `main`, installs the packages when `bun.lock` changed,
+and runs `leaseweb-pool.ts moves --apply` as the user `pool-operator`. When GitHub does not answer, the
+run uses the commit that it has. After 3 failed runs in a row it posts an alert, then one after each 30
+more, and one message when a run is good again. The daily `sync` stays on the computer of an operator.
+The two can run at the same time: `move_started_at` lets only one of them move a server.
+
+The machine has root access to each pool machine, and to the core server of the operators, because its
+public key is in the operator list. Protect it as the computer of an operator:
+
+- Only SSH is open, with keys only. The units run without root.
+- It has only the settings that `scripts/pool-operator/environment.ts` names. It has no `.env.keys`, no
+  Stripe key and no archive key. `POOL_OPERATOR_CLOUDFLARE_API_TOKEN` in
+  `apps/auth-api/.env.production` is a token for D1 only; the machine gets it as `CLOUDFLARE_API_TOKEN`.
+- It runs the code of `main`, so a person who can merge to `main` can run code with its access.
+
+To set it up, or to install changed units or a new Node or Bun version:
+
+1. Take a VPS with no reference and Ubuntu 24.04, and set the reference `internal-pool-operator`.
+2. Run `ssh root@<address> bash -s < scripts/pool-operator/setup.sh`. It prints the public key of the
+   machine. The private key does not leave the machine.
+3. Add that key, with no options, to `/root/.ssh/authorized_keys` of the core server and to
+   `/etc/ssh/openbot-operator-keys/root` of each pool machine. A machine that the bootstrap prepares
+   later gets it from the core server.
+4. Send the settings: `bunx @dotenvx/dotenvx@2.38.2 run --quiet -f apps/auth-api/.env.production -fk
+   <root>/.env.keys -- bun scripts/pool-operator/environment.ts root@<address>`. It also sends the host
+   key of the core server from your `known_hosts`. Send them again after a key changes.
+5. Run `systemctl start openbot-pool-moves.service` once and read `journalctl -u openbot-pool-moves`. Then
+   run `systemctl enable --now openbot-pool-moves.timer`.
+
+Before you restart the machine, stop the timer and wait until the service is not active. A move that the
+restart stops leaves its server offline until the lease of 6 hours ends. To revoke the machine, remove its
+key from the core server and from each pool machine, and replace each setting that it had.
+`bun run test:pool-operator` checks the runner and the settings, and `bun run test:hosted-late-move-alert`
+checks the alerts of the Worker.
+
 #### Leaseweb references
 
 The reference tells each operator and each agent which VPS has an owner. All VPS on all six
@@ -1401,7 +1440,7 @@ Leaseweb accounts use one scheme:
 | `custom-<NN> <customer> <owner email>` | A server for one customer, not in the pool. `<NN>` is the next number after the highest on all accounts; `leaseweb-pool.ts custom` sets it. `<customer>` is one word in small letters. | `custom-01 acme jane@example.com` |
 | `openbot-signal-<home>` | A Signal machine (see `docs/remote-session-deployment.md`). | `openbot-signal-us` |
 | `pool-test-<NN>` | A test machine of the operator. | `pool-test-01` |
-| `internal-<purpose>` | A machine of the operators, not in the pool and not for tests. `internal-store-review` is the server of the app store reviewers; see `AGENTS.md`. | `internal-store-review` |
+| `internal-<purpose>` | A machine of the operators, not in the pool and not for tests. `internal-store-review` is the server of the app store reviewers; see `AGENTS.md`. `internal-pool-operator` runs the plan moves; see [Pool operator](#pool-operator). | `internal-store-review` |
 
 `leaseweb-pool.ts traffic [--from=YYYY-MM-DD] [--to=YYYY-MM-DD]` is read only. It shows the public
 traffic in and out of each VPS on the six accounts, from the first day of this month (UTC) to today,
@@ -2264,7 +2303,7 @@ SMB) does not stop the move: its data is on another computer.
 First the move sets `move_started_at` (migration 0094) as a lease: it continues only when the field is
 empty or older than 6 hours (`DIRECT_MOVE_LEASE_MS`), so a second `moves` or `sync` run skips the
 server while a move runs. When the move stops before the downtime, it clears the field again. When the
-computer of the operator stops during a move, the next run tries the move again only after the lease,
+computer that runs the move stops during a move, the next run tries the move again only after the lease,
 so examine the server by hand before that. Then,
 before the downtime, it takes the first ready VPS of the plan (`#moveCandidates`) and withdraws its
 offer, so the Worker gives it to no other server. It copies the operator's `scripts/hosting` to that VPS.
@@ -2365,7 +2404,13 @@ upgrade, the plan dialog offers "Move now", and the server menu has "Move to the
 Both call `POST /v1/me/billing/plan/move`, which sets `move_requested_at` (migration 0096); the state is
 then `move: "requested"`. `sync` and `leaseweb-pool.ts moves` move a requested server without the wait
 for no use, and clear `move_requested_at` when they set `move_started_at`. `moves` runs only the plan
-moves, for a schedule of one to two minutes. Where that schedule runs is not decided yet.
+moves. The [pool operator](#pool-operator) runs it, so a move starts without the computer of a person.
+Without the archive keys (`B2_KEY_ID_EU`, `B2_APPLICATION_KEY_EU`, `HOSTED_ARCHIVE_KEY_SECRET`), `moves`
+does not continue a move through B2 and does not check its archive: `sync` does that.
+
+The Worker watches the moves from the 5-minute cron. It posts `Move not started` 15 minutes after a
+request that no run took, and `Move not finished` 60 minutes after `move_started_at`, then again each
+hour. This alert does not need the pool operator, so it also comes when that machine is off.
 
 The Worker sends `movingTo` (the plan) in the server list and in the status while `move_started_at` is
 set and the server does not run. `hostedStartStep` gives `move_save` before the archive and `move_copy`

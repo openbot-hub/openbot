@@ -1352,7 +1352,7 @@ class Pool {
         logger.error(`The move of server ${row.server_id} from ${row.operator_host} failed.`, toLogValue(error));
       }
     }
-    failed += await this.#checkMoves(serverId);
+    if (this.#hasArchiveKeys()) failed += await this.#checkMoves(serverId);
     if (failed > 0) throw new Error(`${failed} moves failed. Run moves again.`);
   }
 
@@ -1512,6 +1512,14 @@ exit "$started"`,
     if (changes === 1) this.#handToWorker(machine);
   }
 
+  #hasArchiveKeys(): boolean {
+    return Boolean(
+      this.#environment.B2_KEY_ID_EU &&
+        this.#environment.B2_APPLICATION_KEY_EU &&
+        this.#environment.HOSTED_ARCHIVE_KEY_SECRET,
+    );
+  }
+
   #archiveKeys(): { b2: B2Key; wrapSecret: Buffer } {
     const id = this.#environment.B2_KEY_ID_EU;
     const secret = this.#environment.B2_APPLICATION_KEY_EU;
@@ -1646,6 +1654,10 @@ exit "$started"`,
       !this.#moveArchive(server)
     ) {
       logger.info(`Another run is moving server ${planned.server_id}. Skip this move.`);
+      return;
+    }
+    if (this.#moveArchive(server) && !this.#hasArchiveKeys()) {
+      logger.info(`Server ${planned.server_id} has an archive of its move. Only sync can continue this move.`);
       return;
     }
     const target = PRODUCT_OF_PLAN[planned.plan];
