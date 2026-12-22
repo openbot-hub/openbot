@@ -36,12 +36,14 @@ async function windowsTarFromStdin(
     source.destroy();
     return run;
   }
-  const feedEndsWithTar = pipeline(source, input, { signal }).then(
-    () => null,
-    () => null,
-  );
-  const [{ stdout }] = await Promise.all([run, feedEndsWithTar]);
-  return { stdout };
+  const [result, feed] = await Promise.allSettled([run, pipeline(source, input, { signal })]);
+  if (feed.status === "rejected" && isReadError(feed.reason)) throw feed.reason;
+  if (result.status === "rejected") throw result.reason;
+  return { stdout: result.value.stdout };
+}
+
+function isReadError(error: unknown): boolean {
+  return error instanceof Error && "syscall" in error && error.syscall === "read";
 }
 
 export const listArchive = Effect.fn("ProviderArchive.listArchive")(function* (
