@@ -208,12 +208,12 @@ fails, the user can try again. A deletion through the host's site settings also 
 Agent removal saves outstanding site IDs in `pendingDeletes` in the same file write that removes
 the pages. The host retries these deletions at startup, at sign-in and on page changes.
 
-Codex passes only about 10,000 tokens of one tool output to its model and removes the middle. A
+Codex cuts the middle out of a tool result of more than about 48,000 bytes before its model sees it. A
 `read` with `offset` returns one part of the page in `part`, with `totalLength`, `nextOffset` and
 `updatedAt`, and at most 32,000 bytes of JSON for each reply. The host masks secrets in the full page
 before it splits the page. A `read` without `offset` always returns the full page in `html` or
-`markdown`, because an agent script can read, change and write the page in one step. On a long page,
-its `next` text tells the agent to use `offset`.
+`markdown`, so `html` never holds only a part. On a long page, its `next` text tells the agent to use
+`offset`. A `write` with `offset` is refused, because a write replaces the full content.
 
 The `dashboard_page` tool also has `show`, `publish` and `unpublish`. `show` posts a
 `dashboard-page:shown:<pageId>` card in the agent's own chat for a visible page. The tool uses
