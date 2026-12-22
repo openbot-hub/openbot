@@ -173,24 +173,11 @@ function claudeStep(): ClaudeStep {
   };
 }
 
-function waitForClaudeRepair(): Promise<ProviderRuntimeSnapshot> {
+function waitForRepair(provider: "codex" | "claude", requests: () => number): Promise<ProviderRuntimeSnapshot> {
   return new Promise((resolveWait, reject) => {
-    const timer = setTimeout(() => reject(new Error("Timed out waiting for the Claude repair.")), WAIT_MS);
+    const timer = setTimeout(() => reject(new Error(`Timed out waiting for the ${provider} repair.`)), WAIT_MS);
     const listener = (snapshot: ProviderRuntimeSnapshot) => {
-      if (snapshot.providers.claude.phase !== "ready" || claudeArchiveRequests < 2) return;
-      clearTimeout(timer);
-      manager.off("status", listener);
-      resolveWait(snapshot);
-    };
-    manager.on("status", listener);
-  });
-}
-
-function waitForRepair(): Promise<ProviderRuntimeSnapshot> {
-  return new Promise((resolveWait, reject) => {
-    const timer = setTimeout(() => reject(new Error("Timed out waiting for the Codex repair.")), WAIT_MS);
-    const listener = (snapshot: ProviderRuntimeSnapshot) => {
-      if (snapshot.providers.codex.phase !== "ready" || archiveRequests < 2) return;
+      if (snapshot.providers[provider].phase !== "ready" || requests() < 2) return;
       clearTimeout(timer);
       manager.off("status", listener);
       resolveWait(snapshot);
@@ -207,7 +194,7 @@ try {
   if (!executable) throw new Error("The managed Codex has no executable path.");
 
   await rm(join(dirname(executable), HOST));
-  const repaired = waitForRepair();
+  const repaired = waitForRepair("codex", () => archiveRequests);
   await runCauseEffect(manager.repairDamagedCopies());
   await repaired;
   report.repaired = step();
@@ -223,7 +210,7 @@ try {
   if (!claudeExecutable) throw new Error("The managed Claude has no executable path.");
 
   await rm(dirname(dirname(claudeExecutable)), { recursive: true });
-  const claudeRepaired = waitForClaudeRepair();
+  const claudeRepaired = waitForRepair("claude", () => claudeArchiveRequests);
   await runCauseEffect(manager.repairDamagedCopies());
   await claudeRepaired;
   report.claudeRepaired = claudeStep();
