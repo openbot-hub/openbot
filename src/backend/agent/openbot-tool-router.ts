@@ -136,7 +136,9 @@ import {
   type GmailAccountToken,
   type GmailApi,
   GmailDraftFailed,
+  gmailRedirectNote,
   gmailSendCardSpec,
+  gmailSentOutput,
   sendGmailDraft,
 } from "../gmail-drafts";
 import type { MailboxStore, TeammateRequestSender } from "../mailbox-store";
@@ -177,6 +179,7 @@ import {
   sendOutlookDraft,
 } from "../outlook-drafts";
 import { PASSWORD_MANAGER_BRANDS } from "../password-vault";
+import { workspaceOnlyUnavailable } from "../process-confinement";
 import {
   type AppServerRequest,
   type DynamicToolCallParams,
@@ -252,7 +255,7 @@ import {
   runDashboardPageTool,
 } from "./dashboard-page-tools";
 import { type AgentDashboard, dashboardToolSchema, runDashboardTool } from "./dashboard-tools";
-import { handleDataTool } from "./data-tools";
+import { dataToolErrorMessage, handleDataTool, isDataTool } from "./data-tools";
 import { handleDeleteAgentTool } from "./delete-agent-tool";
 import {
   backdropMessageId,
@@ -1398,6 +1401,7 @@ export class OpenBotToolRouter {
               PROFILE_TOOL_NAMES.has(tool) ||
               CHANNEL_AGENT_TOOL_NAMES.has(tool) ||
               SIDEBAR_TOOL_NAMES.has(tool) ||
+              isDataTool(tool) ||
               tool.startsWith("channel_") ||
               tool === "list_channels" ||
               tool === "attach_files_to_response" ||
@@ -1411,6 +1415,8 @@ export class OpenBotToolRouter {
               tool === "messaging_post" ||
               tool === "web_search" ||
               tool === "list_sites" ||
+              tool === "show_setting" ||
+              tool === "suggest_marketplace_app" ||
               tool === "create_server_install_command";
             const correctable = (cause: unknown) =>
               correctableTool ||
@@ -1531,7 +1537,11 @@ export class OpenBotToolRouter {
   });
 
   #describeFailure(tool: string, error: unknown) {
-    const explain = CHANNEL_AGENT_TOOL_NAMES.has(tool) ? channelAgentToolErrorMessage : profileAgentToolErrorMessage;
+    const explain = CHANNEL_AGENT_TOOL_NAMES.has(tool)
+      ? channelAgentToolErrorMessage
+      : isDataTool(tool)
+        ? dataToolErrorMessage
+        : profileAgentToolErrorMessage;
     const message = this.#hooks.redactMcp(explain(tool, error));
     if (error instanceof z.ZodError) return openBotToolFailure(message);
     logger.warn("An OpenBot tool failed.", { tool, error: message });
@@ -1747,14 +1757,16 @@ export class OpenBotToolRouter {
     const spec = gmailSendCardSpec(draft);
     if (!spec) return openBotToolFailure("OpenBot could not show this draft.");
     const api = this.#gmailApi;
+    const note = gmailRedirectNote(draft);
     this.#attention.surfaceUiBlock(client, request, {
       blockId: randomUUID(),
       spec,
+      ...(note ? { note } : {}),
       confirmed: {
         actionId: GMAIL_SEND_ACTION_ID,
         run: () =>
           sendGmailDraft(draft, readAccounts ? readAccounts() : Effect.succeed([]), api).pipe(
-            Effect.map((sent) => ({ status: "sent", messageId: sent.messageId, threadId: sent.threadId })),
+            Effect.map((sent) => gmailSentOutput(draft, sent)),
             Effect.mapError((failure) => ({ cause: new Error(failure.message) })),
           ),
       },
@@ -2595,11 +2607,15 @@ export class OpenBotToolRouter {
     });
   }
 
+  #permissionLevels(agent: AgentSummary, current: AgentPermissionLevel): readonly AgentPermissionLevel[] {
+    return agentPermissionLevels(agent.provider, current, !workspaceOnlyUnavailable(agent.provider));
+  }
+
   #settingForCaller(summary: SettingLinkSummary, callerId: string): SettingLinkSummary {
     if (summary.id !== "agent.access") return summary;
     const caller = this.#hooks.listAgents().find((candidate) => candidate.id === callerId);
     if (!caller) return summary;
-    return agentAccessSummary(summary, agentPermissionLevels(caller.provider, this.#permissionLevel(caller)));
+    return agentAccessSummary(summary, this.#permissionLevels(caller, this.#permissionLevel(caller)));
   }
 
   #requireAgent(agentId: string, senderAgentId: string = agentId): AgentSummary {
@@ -2670,7 +2686,7 @@ export class OpenBotToolRouter {
       ...agentAccountSetup(agent),
       access,
       permissions,
-      permissionLevels: agentPermissionLevels(agent.provider, permissions),
+      permissionLevels: this.#permissionLevels(agent, permissions),
       computerUse,
       ...(computerUse ? { computerUseReady } : {}),
       ...(computerUseMissing.length > 0 ? { computerUseMissingPermissions: computerUseMissing } : {}),
@@ -4860,7 +4876,10 @@ export class OpenBotToolRouter {
         model: target.model,
         providerAccountId: target.providerAccountId,
       };
-      const own = target.usageLimitReturn && sameAgentModelChoice(after, current) ? target.usageLimitReturn : after;
+      const own =
+        target.usageLimitReturn && runtime.model === undefined && sameAgentModelChoice(after, current)
+          ? target.usageLimitReturn
+          : after;
       const backups =
         backupModels === undefined
           ? undefined

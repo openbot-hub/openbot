@@ -112,6 +112,7 @@ export interface AcpFlavor {
   ): string | null;
   emptyAnswerError?: RegExp;
   textToolCallFailure?(answer: string): string | null;
+  answerToolCall?: { mayStart(prefix: string): boolean; whole(answer: string): boolean };
   restoreFailure?(
     error: unknown,
     method: "load" | "resume",
@@ -196,6 +197,7 @@ export interface AcpFlavor {
   replyEvent?: (method: string, params: DynamicRecord) => AcpReplyEvent | null;
   retryUpdate?: (update: SessionUpdate) => AcpRetryUpdate | null;
   modelRetryUpdate?: (update: SessionUpdate) => boolean;
+  modelStallFactor?: (modelId: string | null) => number;
   attemptRetry?: (update: SessionUpdate) => boolean;
   finishedCompaction?: (update: SessionUpdate) => string | null;
   turnStallMs?: number;

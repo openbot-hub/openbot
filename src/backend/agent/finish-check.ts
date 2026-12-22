@@ -438,7 +438,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           '- "waiting": the parts that are not done need the results of these teammates or threads first. Do not choose "continue" only to make the agent check again or say again that it waits.',
         ]
       : []),
-    'When the request names a number of items or asks for all or each of a list, compare that number with the items that the agent finished. Fewer is "continue". When the agent stops after a part, such as a batch, and asks whether to go on with work that the request already asked for, choose "continue", not "user".',
+    'When the request names a number of items or asks for all or each of a list, compare that number with the items that the agent finished. Fewer is "continue". When the agent stops after a part, such as a batch, and asks whether to go on with work that the request already asked for, choose "continue", not "user". These two rules do not count things that the answer says the agent kept unchanged on purpose, with a reason, because the request did not name them.',
     ...(routineChanged
       ? [
           `When the request asks for work at a later time or on a repeat, such as a reminder, a check at a time, or a daily task, a tool step whose result starts with "${ACTIVE_ROUTINE}" does that work: OpenBot runs the routine at its time. That part of the request is done. Do not tell the agent to do that work now, to check the routine again, or to move its time by a few minutes. A part of the request that is for now is still checked.`,
@@ -454,7 +454,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           'In a background thread, choose "continue" only when a part of the work in the brief is not done and the agent can do it now. Do not choose "continue" to change the form, the length or the words of the answer, to add sources or dates, or to check again a result that the agent already got from a tool. When the answer says that the agent could not get an item, and why, that item is done.',
         ]
       : []),
-    'Do not ask for more than the request asked for. Do not choose "continue" for extra polish, a nice-to-have, or a risky action. When you are not sure whether the request asked for more work, choose "done".',
+    'Do not ask for more than the request asked for. When the request limits its scope or can be read in more than one way, and the answer says what the agent kept unchanged and why, keep the reading of the agent: never tell it to change, pause, stop, or delete things that the request did not name, and a question about them is "user". Do not choose "continue" for extra polish, a nice-to-have, or a risky action. When you are not sure whether the request asked for more work, choose "done".',
     ...(earlier.length > 0
       ? [
           "Judge the earlier answers and the last answer together. When the agent did or checked what an earlier check said, or showed that it was not needed, do not ask for it again, also not in different words. Do not ask again for a step that the agent already did, unless a later change of the agent makes it necessary again.",

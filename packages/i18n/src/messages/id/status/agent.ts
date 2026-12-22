@@ -329,6 +329,8 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(tanpa subjek)",
   "status.agent.gmailSend.bodyCut": "Isi email lebih panjang. Buka draf di Gmail untuk membaca seluruhnya.",
   "status.agent.outlookSend.bodyCut": "Isi email lebih panjang. Buka draf di Outlook untuk membaca seluruhnya.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail mengubah tautan di bawah menjadi tautan pengalihan Google. Penerima akan mendapatkan tautan pengalihan. Untuk mengirim tautan asli, jangan kirim email ini, lalu perbaiki draf di Gmail.",
   "status.agent.gmailSend.textVersion": "Aplikasi email yang hanya menampilkan teks biasa akan menampilkan versi ini:",
   "status.agent.gmailSend.send": "Kirim email",
   "status.agent.gmailSend.cancel": "Jangan kirim",
