@@ -1627,6 +1627,9 @@ export const messages = {
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT משתמש במפתח הזה, ולא בתוכנית ChatGPT שלך. OpenAI מחייבת כל בקשה במפתח. השימוש בתוכנית לא מוצג.",
   "mobile.server.providers.codexKeyAlternative": "או להתחבר עם מפתח OpenAI API. OpenAI מחייבת כל בקשה במפתח.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "או להשתמש במפתח Anthropic API. הוא עובד בלי תוכנית Claude, ו-Anthropic מחייבת כל בקשה למפתח.",
+  "mobile.server.providers.claudePlanHint": "כניסה ל-Claude דורשת תוכנית Claude שכוללת את Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse משתמש במפתח הזה, לא בהתחברות שלך. כדי להשתמש בהתחברות, יש להסיר את המפתח.",
   "mobile.server.providers.sectionUse": "שימוש",
@@ -1810,6 +1813,7 @@ export const messages = {
   "mobile.server.mcp.gone": "שרת ה-MCP הזה כבר לא נמצא בשרת הזה.",
   "mobile.server.mcp.addTitle": "הוספת שרת MCP",
   "mobile.server.mcp.addConfirm": "הוספה",
+  "mobile.server.mcp.fromLink": "הערכים האלה הגיעו מקישור חיצוני. בדוק את השם והכתובת לפני שתוסיף את השרת.",
   "mobile.server.mcp.name": "שם",
   "mobile.server.mcp.namePlaceholder": "שם שרת ה-MCP",
   "mobile.server.mcp.nameReserved": "OpenBot כבר משתמש בשם {name}.",
@@ -2211,7 +2215,7 @@ export const messages = {
   "mobile.server.transfer.loading": "קורא את הסוכנים…",
   "mobile.server.transfer.loadFailed": "לא ניתן לקרוא את הסוכנים של השרת הזה.",
   "mobile.server.transfer.contains": "מה יש בקובץ",
-  "mobile.server.transfer.filesSize": "{size} של קבצים",
+  "mobile.server.transfer.filesSize": "{size} של קבצי סביבת עבודה",
   "mobile.server.transfer.noFiles": "אין קבצים",
   "mobile.server.transfer.settings": "הגדרות שרת",
   "mobile.server.transfer.noSettings": "אין הגדרות שרת",
@@ -2340,6 +2344,23 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "מתעדכן אוטומטית",
   "mobile.server.dashboard.autoUpdateFailed": "העדכון האוטומטי האחרון נכשל",
   "mobile.server.dashboard.source": "{agent} · „{request}”",
+  "mobile.server.dashboard.updatedNow": "עודכן עכשיו",
+  "mobile.server.dashboard.updatedMinutes": {
+    one: "עודכן לפני דקה",
+    two: "עודכן לפני שתי דקות",
+    other: "עודכן לפני {count} דקות",
+  },
+  "mobile.server.dashboard.updatedHours": {
+    one: "עודכן לפני שעה",
+    two: "עודכן לפני שעתיים",
+    other: "עודכן לפני {count} שעות",
+  },
+  "mobile.server.dashboard.updatedDays": {
+    one: "עודכן לפני יום",
+    two: "עודכן לפני יומיים",
+    other: "עודכן לפני {count} ימים",
+  },
+  "mobile.server.dashboard.updatedOn": "עודכן ב-{date}",
   "mobile.server.dashboard.askUpdatePrompt": "עדכן את כרטיס לוח המחוונים „{title}” (מזהה {id}) בנתונים עדכניים.",
   "mobile.server.dashboard.changeFailed": "השינוי בלוח המחוונים לא נשמר.",
   "mobile.server.dashboard.tryAgain": "נסו שוב.",

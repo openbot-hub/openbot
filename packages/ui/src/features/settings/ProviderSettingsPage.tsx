@@ -90,6 +90,7 @@ import {
   earlierAccountWithSameEmail,
   hasKeyAccounts,
   isApiKeyAccount,
+  isPlanlessAccount,
   isProviderKeyAccount,
   type ProviderPickerAccount,
   providerAccountName,
@@ -774,6 +775,13 @@ const ACCOUNT_KEY_TEXT: Partial<Record<AgentProviderId, KeyDialogText>> = {
     descriptionHost: "provider.cursorKey.descriptionHost",
     label: "provider.cursorKey.label",
   },
+  opencode: {
+    name: "OpenCode",
+    title: "provider.openCodeAccountKey.title",
+    description: "provider.openCodeAccountKey.description",
+    descriptionHost: "provider.openCodeAccountKey.descriptionHost",
+    label: "provider.openCodeKey.label",
+  },
 };
 
 const API_KEY_ACCOUNT_TEXT: Partial<Record<AgentProviderId, KeyDialogText>> = {
@@ -883,7 +891,7 @@ function AccountsSection(props: SectionProps) {
   const planAccounts = () =>
     accounts().filter(
       (account) =>
-        !isApiKeyAccount(account.id, props.option.id) &&
+        !isPlanlessAccount(account.id, props.option.id) &&
         (account.id === DEFAULT_PROVIDER_ACCOUNT_ID || !account.usesApiKey),
     );
   const poolOffered = () =>
@@ -1542,6 +1550,9 @@ function SignInSection(props: SectionProps & { keyShown: boolean; runtimeMissing
       props.option.checkError ? sourceText(props.option.checkError) : null,
       row().hostSignInHint() ? t("provider.gemini.hostSignIn") : null,
       row().signingIn() ? t("provider.connecting.browserHint") : null,
+      props.option.id === "claude" && row().state() === "sign-in-required" && props.option.keyStatus !== "saved"
+        ? t("provider.settings.claudePlanHint")
+        : null,
     ].filter((text): text is string => Boolean(text));
   const error = () =>
     row().connectError() ??
@@ -1737,8 +1748,10 @@ function ApiKeySection(props: SectionProps) {
                 ? t("provider.settings.keyOptional")
                 : props.option.id === "antigravity" && saved()
                   ? t("provider.settings.geminiKeyInUse")
-                  : props.option.id === "claude" && saved()
-                    ? t("provider.settings.claudeKeyInUse")
+                  : props.option.id === "claude"
+                    ? saved()
+                      ? t("provider.settings.claudeKeyInUse")
+                      : t("provider.settings.claudeKeyAlternative")
                     : props.option.id === "codex"
                       ? saved()
                         ? t("provider.settings.codexKeyInUse")
