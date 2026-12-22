@@ -5,11 +5,19 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "Corrigir as verificações de {pull}",
   "status.agent.followUpsFailedReason": "Uma verificação do GitHub falhou no último commit.",
   "status.agent.mcpToolApproval": "Usar o app {app}: {tool}",
+  "status.agent.mcpConsentAllowOnce": "Permitir uma vez",
+  "status.agent.mcpConsentAllowOnceDetail": "Permitir esta solicitação de {name}.",
+  "status.agent.mcpConsentAllowAlways": "Sempre permitir",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Lembrar este acesso para as próximas solicitações de {name}.",
+  "status.agent.mcpConsentDecline": "Não permitir",
+  "status.agent.mcpConsentDeclineDetail": "Manter o acesso bloqueado.",
   "status.agent.claudeWriteOutside":
     "Gravar em {path}, fora da área de trabalho do agente, da pasta compartilhada e das pastas temporárias.",
   "status.agent.contextCleared": "Contexto limpo. Aqui começa um novo chat.",
   "status.agent.instructionsChanged": "Atualizou suas instruções",
   "status.agent.modelSwitchedForLimit": "Limite de uso atingido. O modelo mudou para {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Limite de uso atingido depois que o trabalho começou. O trabalho continuou em {model}, o primeiro modelo disponível na ordem dos modelos de reserva.",
   "status.agent.modelReturnedAfterLimit": "O limite de uso terminou. O modelo voltou para {model}.",
   "status.agent.modelTriedAfterLimit":
     "O modelo voltou para {model} para tentar de novo. O provedor não mostrou se o limite de uso terminou.",
@@ -186,6 +194,8 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(sem assunto)",
   "status.agent.gmailSend.bodyCut": "O e-mail é mais longo. Abra o rascunho no Gmail para ler tudo.",
   "status.agent.outlookSend.bodyCut": "O e-mail é mais longo. Abra o rascunho no Outlook para ler tudo.",
+  "status.agent.gmailSend.redirectedLinks":
+    "O Gmail mudou os links abaixo para links de redirecionamento do Google. O destinatário recebe os links de redirecionamento. Para enviar os links originais, não envie este e-mail e corrija o rascunho no Gmail.",
   "status.agent.gmailSend.textVersion": "Os apps de e-mail que mostram só texto simples mostram esta versão:",
   "status.agent.gmailSend.send": "Enviar e-mail",
   "status.agent.gmailSend.cancel": "Não enviar",

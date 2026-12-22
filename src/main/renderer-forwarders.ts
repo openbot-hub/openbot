@@ -867,6 +867,13 @@ export function createRendererForwarders({
     for (const target of appWindows()) sendToRenderer(target, IPC_ENDPOINTS.instanceTransfer.uploadProgress, progress);
   }
 
+  function forwardInstanceTransferDownloadProgress(
+    progress: import("@openbot/contracts/ipc").InstanceTransferUploadProgress,
+  ): void {
+    for (const target of appWindows())
+      sendToRenderer(target, IPC_ENDPOINTS.instanceTransfer.downloadProgress, progress);
+  }
+
   function forwardOwnerTransfersChanged(): void {
     const window = getMainWindow();
     if (!window || window.isDestroyed()) return;
@@ -918,6 +925,7 @@ export function createRendererForwarders({
     forwardAttachmentDownload,
     forwardAttachmentImportProgress,
     forwardInstanceTransferUploadProgress,
+    forwardInstanceTransferDownloadProgress,
     forwardOwnerTransfersChanged,
     forwardExtensionSignInRequestsChanged,
   };

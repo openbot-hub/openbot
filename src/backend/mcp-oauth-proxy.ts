@@ -354,6 +354,13 @@ export class McpOAuthProxy {
       response.end();
       return;
     }
+    if (upstream.status === 200 && method === "POST" && isInitializedNotification(body)) {
+      yield* discard(upstream);
+      const { "content-type": _contentType, ...headers } = forwardedHeaders(upstream);
+      response.writeHead(204, headers);
+      response.end();
+      return;
+    }
     const refusedCallId = googleServer(target.url) && answersInBody(upstream.status) ? singleToolCallId(body) : null;
     if (refusedCallId !== null) {
       const approval = call && agentKey ? { call, agentKey, target, token, controller } : null;
@@ -931,6 +938,17 @@ function notificationMethods(body: Buffer | null): string[] | null {
     methods.push(item.method);
   }
   return methods.length > 0 ? methods : null;
+}
+
+function isInitializedNotification(body: Buffer | null): boolean {
+  if (!body || body.length > MAX_INITIALIZE_BYTES || !body.includes("initialized")) return false;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body.toString("utf8"));
+  } catch {
+    return false;
+  }
+  return isDynamicRecord(parsed) && parsed.method === "notifications/initialized" && !("id" in parsed);
 }
 
 function answersInBody(status: number): boolean {

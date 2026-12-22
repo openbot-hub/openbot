@@ -8,6 +8,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Context, Deferred, Effect, Exit, Fiber, Layer, ManagedRuntime, Scope } from "effect";
 import { RemoteWorkflowError } from "./remote-service-effects";
 import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
+import { TeamWebRtcHeldUploads } from "./team-webrtc-held-uploads";
 import { type IncomingConnection, TeamWebRtcHostPeer, type TeamWebRtcHostPeerOptions } from "./team-webrtc-host-peer";
 
 interface TeamWebRtcHostGatewayOptions extends TeamWebRtcHostPeerOptions {
@@ -120,6 +121,7 @@ class HostSignal extends Context.Service<
 export class TeamWebRtcHostGateway {
   readonly #options: TeamWebRtcHostGatewayOptions;
   readonly #bridge: TeamWebRtcBridge;
+  readonly #heldUploads: TeamWebRtcHeldUploads;
   readonly #runtime: ManagedRuntime.ManagedRuntime<HostSignal, never>;
   readonly #connectionScope = Scope.makeUnsafe();
   readonly #operations = new Set<Fiber.Fiber<void, RemoteWorkflowError>>();
@@ -155,6 +157,7 @@ export class TeamWebRtcHostGateway {
 
   constructor(options: TeamWebRtcHostGatewayOptions) {
     this.#options = options;
+    this.#heldUploads = new TeamWebRtcHeldUploads(options.transferDirectory);
     this.#bridge = options.bridge;
     this.#runtime = ManagedRuntime.make(
       HostSignal.layer(
@@ -422,7 +425,7 @@ export class TeamWebRtcHostGateway {
     Effect.forEach([...this.#peers.values()], (peer) => peer.revokeSession(sessionId), {
       concurrency: "unbounded",
       discard: true,
-    }),
+    }).pipe(Effect.andThen(this.#heldUploads.dropSession(sessionId))),
   );
 
   hasActiveTransfers(): boolean {
@@ -452,7 +455,7 @@ export class TeamWebRtcHostGateway {
   }, Effect.uninterruptible).bind(this);
 
   #retire(peer: TeamWebRtcHostPeer): void {
-    const fiber = this.#runtime.runFork(peer.dispose());
+    const fiber = this.#runtime.runFork(peer.replace());
     this.#retiring.add(fiber);
     fiber.addObserver(() => this.#retiring.delete(fiber));
   }
@@ -462,17 +465,21 @@ export class TeamWebRtcHostGateway {
     this.#peers.clear();
     yield* Effect.forEach(peers, (peer) => peer.dispose(), { concurrency: "unbounded", discard: true });
     yield* Fiber.awaitAll([...this.#retiring]);
+    yield* this.#heldUploads.dropAll();
   });
 
   readonly #onIncoming = (peerId: string, connection: IncomingConnection): void => {
     if (connection.hostId !== this.#hostId || this.#localApiPort === null || peerId === this.#hostId) return;
     let peer = this.#peers.get(peerId);
     if (!peer) {
-      peer = new TeamWebRtcHostPeer(this.#options, {
-        peerId,
-        hostId: connection.hostId,
-        localApiPort: this.#localApiPort,
-      });
+      peer = new TeamWebRtcHostPeer(
+        { ...this.#options, heldUploads: this.#heldUploads },
+        {
+          peerId,
+          hostId: connection.hostId,
+          localApiPort: this.#localApiPort,
+        },
+      );
       this.#peers.set(peerId, peer);
     }
     const fiber = this.#runtime.runFork(peer.incoming(connection));
