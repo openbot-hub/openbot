@@ -1571,6 +1571,17 @@ export function createConversationViewScope(props: ConversationProps) {
     const key = typedPromptAnswersKey();
     return key === null ? undefined : typedPromptAnswers.get(key);
   };
+  const confirmingActions = new Map<string, { key: string; actionId: string }>();
+  const keepConfirmingAction = (actionId: string | undefined) => {
+    const key = openPromptKey();
+    if (key === null) return;
+    if (actionId === undefined) confirmingActions.delete(openChatKey());
+    else confirmingActions.set(openChatKey(), { key, actionId });
+  };
+  const confirmingActionOfOpenPrompt = () => {
+    const kept = confirmingActions.get(openChatKey());
+    return kept !== undefined && kept.key === openPromptKey() ? kept.actionId : undefined;
+  };
   const keepUnsentPromptAnswer = (text: string | undefined) => {
     const key = openPromptKey();
     unsentPromptAnswer = text === undefined || key === null ? undefined : { chat: openChatKey(), key, text };
@@ -3546,6 +3557,8 @@ export function createConversationViewScope(props: ConversationProps) {
     keepUnsentPromptAnswer,
     keepTypedPromptAnswers,
     typedPromptAnswersOfOpenPrompt,
+    keepConfirmingAction,
+    confirmingActionOfOpenPrompt,
     keepUnsavedKey,
     handleRoutineSettingsRequest,
     setShowComposerActions,
