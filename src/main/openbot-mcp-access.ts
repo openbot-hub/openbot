@@ -177,12 +177,13 @@ export class McpAccess {
     const { hostId, links } = state;
     const check = this.options.checkLink;
     if (!hostId || !links || !check) return state;
+    const now = Date.now();
     if (refresh) {
       yield* Effect.forEach(
         links,
         ({ hostId: peer }) => {
           const cached = this.#linkChecks.get(peer);
-          if (cached?.own === hostId && cached.issue !== "unverified" && Date.now() - cached.at < LINK_CHECK_TTL_MS)
+          if (cached?.own === hostId && cached.issue !== "unverified" && now - cached.at < LINK_CHECK_TTL_MS)
             return Effect.void;
           return check(hostId, peer).pipe(
             Effect.map((issue) => this.#linkChecks.set(peer, { own: hostId, at: Date.now(), issue })),
@@ -195,9 +196,7 @@ export class McpAccess {
     for (const { hostId: peer } of links) {
       const cached = this.#linkChecks.get(peer);
       const reason =
-        cached?.own === hostId && (!refresh || Date.now() - cached.at < LINK_CHECK_TTL_MS)
-          ? cached.issue
-          : "unverified";
+        cached?.own === hostId && (!refresh || now - cached.at < LINK_CHECK_TTL_MS) ? cached.issue : "unverified";
       if (reason) state.linkIssues.push({ hostId: peer, reason });
     }
     return state;

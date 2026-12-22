@@ -234,6 +234,8 @@
   opacity: 0;
 }
 
+.server-links-node[data-density="orbits"][data-link="ineligible"] .server-links-plush::after,
+.server-links-node[data-density="orbits"][data-link="unverified"] .server-links-plush::after,
 .server-links-node[data-density="orbits"][data-link="waiting"] .server-links-plush::after,
 .server-links-node[data-density="orbits"][data-link="linking"] .server-links-plush::after {
   position: absolute;
