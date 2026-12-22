@@ -86,6 +86,7 @@ import {
   stopSubagents,
   subagentFor,
 } from "./agent/subagent-updates";
+import { toolActivity, toolProgressText } from "./agent/thread-items";
 import { claudeBridgedToolName, DIRECT_BROWSER_TOOL_DEFINITIONS, visibleToolDefinitions } from "./agent/tool-catalog";
 import { TurnContext } from "./agent/turn-context";
 import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
@@ -3318,6 +3319,19 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
+  #showFileChangeBeingWritten(runtime: ThreadRuntime, name: string | null): void {
+    const turn = runtime.activeTurn;
+    if (!turn || !name) return;
+    const item = { type: "toolCall", name };
+    const activity = toolActivity(item, false);
+    const detail = toolProgressText(item, false);
+    if (activity !== "editing" || !detail) return;
+    this.emit("notification", {
+      method: "openbot/turn-progress",
+      params: { threadId: runtime.id, turnId: turn.id, detail, activity },
+    });
+  }
+
   #fail(error: Error): void {
     if (!this.#running) return;
     this.#running = false;
@@ -3554,6 +3568,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           case "mcp_tool_use":
             this.#flushNarration(runtime);
             this.#startModelStep(runtime, "working", false);
+            this.#showFileChangeBeingWritten(runtime, getString(block, "name"));
             break;
         }
       } else if (event.type === "content_block_delta" && isRecord(delta)) {

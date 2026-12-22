@@ -2057,7 +2057,9 @@ moves nothing either (`waitsForRunningTools`, #15730). It waits until the runnin
 `scripts/claude-steer-now-e2e.ts` checks the subagent move with a stand-in CLI. The Bash cases cover a
 steer after registration (`--held=bash`), before registration (`--held=bash-early`), and a refused
 move (`--held=bash-refused`). The `--held=takeover` case checks that a sign-in card stays open.
-The `--held=thinking` and `--held=reply` cases check a steer during a model step.
+The `--held=thinking`, `--held=reply` and `--held=write` cases check a steer during a model step.
+While Claude still writes a file change, the client sends only its progress label
+(`#showFileChangeBeingWritten`). The call is not open yet, so a steer can still stop it.
 `scripts/question-steer-order-e2e.ts` checks the order during a question.
 `scripts/steer-framing-bench.ts` measures the real CLIs.
 
