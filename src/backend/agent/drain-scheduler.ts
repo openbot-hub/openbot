@@ -1964,7 +1964,7 @@ export class DrainScheduler {
               itemType: AGENT_EXCHANGE_ITEM_TYPE,
               exchange: incomingAgentExchange(item, item.sender.agentId, senderTaskId),
             }
-          : this.#mailbox.isWelcomeDelivery(item.id) || this.#mailbox.isReminderDelivery(item.id)
+          : this.#mailbox.isHiddenTriggerDelivery(item.id)
             ? { itemType: AGENT_WELCOME_ITEM_TYPE }
             : channelDelivery && this.#channels?.resumesAfterSubtasks(item.id)
               ? { itemType: CHANNEL_RESUME_ITEM_TYPE }

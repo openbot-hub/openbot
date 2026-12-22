@@ -257,6 +257,7 @@ import { AGENT_ATTACHMENT_ITEM_TYPE, buildAttentionQueue } from "./agent/attenti
 import {
   type ApprovalResponder,
   AttentionRegistry,
+  type LateAnswerKind,
   type LocalAttentionResponse,
   type PromptResponder,
 } from "./agent/attention-registry";
@@ -1825,7 +1826,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const taskId = this.#tasks.taskForThread(publicThreadId);
         return taskId && !this.#tasks.isRoutineThreadId(publicThreadId) ? { taskId } : null;
       },
-      sendLateAnswer: (agentId, target, text, sender) =>
+      takeoverAnswerDelivery: (deliveryId) => mailbox.isTakeoverAnswerDelivery(deliveryId),
+      sendLateAnswer: (agentId, target, text, sender, kind = "answer") =>
         Effect.runFork(
           this.#sendUserMessage(
             { agentId, text, ...target },
@@ -1835,7 +1837,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             false,
             false,
             undefined,
-            true,
+            kind,
           ).pipe(
             Effect.catch((failure) => Effect.sync(() => this.#emitError("late_answer_failed", failure.cause, agentId))),
             Effect.forkIn(this.#scope, { startImmediately: true }),
@@ -9256,7 +9258,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     welcome = false,
     agentSetup = false,
     relayed?: LiveVoiceRelayed,
-    lateAnswer = false,
+    lateAnswer: LateAnswerKind | false = false,
     fromScript = false,
     privileged = true,
     reaction = false,
@@ -9293,6 +9295,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
     yield* lifecycleStep("validate message recipient", validateRecipient);
+    const takeoverAnswer = lateAnswer === "takeover";
     const taskId = input.taskId;
     const task = taskId
       ? yield* lifecycleStep("find message task", () => this.#tasks.requireOpen(agent.id, taskId))
@@ -9309,6 +9312,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(idempotencyKey ? { idempotencyKey } : {}),
         ...(welcome ? { welcome } : {}),
         ...(agentSetup ? { agentSetup } : {}),
+        ...(takeoverAnswer ? { takeoverAnswer } : {}),
       })
       .pipe(
         Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "enqueue message", cause: failure.cause })),
@@ -9342,8 +9346,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const targetThreadId = task?.threadId ?? agent.threadId;
     const snapshot = this.#conversation.ensureSnapshot(agent.id, targetThreadId);
     if (!task) this.#mailboxSync.syncMailboxMessages(snapshot);
-    if (!welcome && !agentSetup && delivery.delivery.sender.kind === "user") this.#checkFeedback(snapshot);
-    if (!task && !welcome) {
+    if (!welcome && !agentSetup && !takeoverAnswer && delivery.delivery.sender.kind === "user")
+      this.#checkFeedback(snapshot);
+    if (!task && !welcome && !takeoverAnswer) {
       const { text, attachments } = delivery.delivery;
       yield* this.#updateMessagePreview(
         agent.id,

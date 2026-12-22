@@ -274,6 +274,8 @@ function providerStopsCall(request: AppServerRequest): boolean {
 
 export type AgentPersonWait = "approval" | "answer" | "browser";
 
+export type LateAnswerKind = "answer" | "takeover";
+
 export interface LateAnswerTarget {
   taskId?: string;
 }
@@ -824,7 +826,9 @@ export interface AttentionRegistryOptions {
     target: LateAnswerTarget,
     text: string,
     sender: ConversationMessageSender | undefined,
+    kind?: LateAnswerKind,
   ): void;
+  takeoverAnswerDelivery?(deliveryId: string): boolean;
   userAnswerLimitMs?: number;
   releasedTakeoverLimitMs?: number;
   takeoverRecoveryLimitMs?: number;
@@ -872,6 +876,7 @@ export class AttentionRegistry {
   readonly #codexSubagentParent: (childThreadId: string) => CodexSubagentParent | undefined;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
   readonly #sendLateAnswer: NonNullable<AttentionRegistryOptions["sendLateAnswer"]>;
+  readonly #takeoverAnswerDelivery: (deliveryId: string) => boolean;
   readonly #userAnswerLimitMs: number;
   readonly #releasedTakeoverLimitMs: number;
   readonly #takeoverRecoveryLimitMs: number;
@@ -917,6 +922,7 @@ export class AttentionRegistry {
     this.#apiKeys = options.apiKeys ?? null;
     this.#lateAnswerTarget = options.lateAnswerTarget ?? (() => null);
     this.#sendLateAnswer = options.sendLateAnswer ?? (() => undefined);
+    this.#takeoverAnswerDelivery = options.takeoverAnswerDelivery ?? (() => false);
     this.#userAnswerLimitMs = options.userAnswerLimitMs ?? USER_ANSWER_LIMIT_MS;
     this.#releasedTakeoverLimitMs = options.releasedTakeoverLimitMs ?? RELEASED_TAKEOVER_LIMIT_MS;
     this.#takeoverRecoveryLimitMs = options.takeoverRecoveryLimitMs ?? TAKEOVER_RECOVERY_LIMIT_MS;
@@ -3993,6 +3999,7 @@ export class AttentionRegistry {
         pending.released,
         lateNotes ? `${lateText}\n${lateNotes}` : lateText,
         undefined,
+        "takeover",
       );
     }
     pending.resolve(
@@ -4113,7 +4120,9 @@ export class AttentionRegistry {
     if (!text) return;
     const snapshot = this.#conversation.ensureSnapshot(pending.agentId, pending.publicThreadId);
     const inTurn = snapshot.messages.filter((message) => message.turnId === pending.turnId);
-    const welcomeTurn = inTurn.some((message) => message.itemType === AGENT_WELCOME_ITEM_TYPE);
+    const welcomeTurn = inTurn.some(
+      (message) => message.itemType === AGENT_WELCOME_ITEM_TYPE && !this.#takeoverAnswerDelivery(message.id),
+    );
     const firstQuestion = inTurn.find((message) => message.questionPrompt)?.id === pending.messageId;
     const id = welcomeAnswerMessageId(pending.turnId, pending.id);
     if (!welcomeTurn || !firstQuestion || inTurn.some((message) => message.id === id)) return;
