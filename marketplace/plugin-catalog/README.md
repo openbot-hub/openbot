@@ -5,11 +5,12 @@ For a worked example and the sign-in on a joined server, read
 
 One developer bundle per directory: `plugins/<slug>/plugin.json`.
 `catalog.json` sets the order and the featured flags.
-`scripts/build-plugin-catalog.ts` validates the source and writes three
+`scripts/build-plugin-catalog.ts` validates the source and writes four
 generated outputs; never edit those by hand:
 
 - `src/renderer/src/features/settings/marketplace-plugin-catalog.ts` (Apps tab)
 - `apps/auth-api/src/lib/plugin-catalog.generated.ts` (Worker JSON routes)
+- `apps/mobile/src/features/marketplace/model/plugin-catalog.generated.ts` (phone)
 - `resources/plugin-catalog/` (offline snapshot shipped with the app)
 
 ```sh
@@ -106,16 +107,35 @@ The listing starts the community server `mcp-icloud`
 (<https://github.com/MrGo2/icloud-mcp>, MIT) through `npx`. The version is
 pinned because the server can read and send mail and iMessages. To update it,
 review the upstream changes, change the version in `args`, and increase the
-listing `version`. The server has no read-only mode and no setting that limits
-it to some apps.
+listing `version`. OpenBot uses its managed Bun runtime for catalog apps that
+specify `npx`. To run `npx -y mcp-icloud@3.5.0` directly, use Node.js 24 or later.
+If a saved server still uses an older version, edit the package argument in
+its MCP settings. Keep its name, agent access and environment settings.
 
-The listing uses local mode only: the server controls the apps on this Mac
-through AppleScript and needs no key. Its cloud mode needs
-`USE_LOCAL_MODE=false`, and a listing cannot set a fixed environment value.
+The listing starts in local mode on the Mac and needs no Apple password.
+Version 3.5.0 registers 66 tools by default. Some require cloud mode and
+will not work with this local setup. For read-only access, set `READ_ONLY`
+to `true` in the MCP server environment and restart the server. This leaves
+37 tools (36 read tools and `set-mode`). The setting does not limit which
+apps an agent can read. The agent can still send data it reads to its model
+provider.
 
-The app lists `macAutomation`: the Apple apps that the server drives. On a Mac
-that runs the server, the listing page shows a switch, on by default, that asks
-macOS for each app right after the install, and later an "Ask for access"
+The app lists the six Apple apps that use Apple events in `macAutomation`.
+Contacts uses the macOS Contacts framework and needs separate Contacts
+access. Calendar can also request Calendars access for EventKit. To read
+Messages, the host needs the `imsg` command and Full Disk Access.
+`search-messages` searches across conversations in local mode only, even
+with read-only access. It needs `imsg` 0.14.0 or later. The server
+maintainers tested 0.22.0. See the
+[server permissions guide](https://github.com/MrGo2/icloud-mcp/blob/v3.5.0/docs/troubleshooting.md).
+
+`read-email` returns plain text by default in local and cloud modes.
+Set `format` to `html` to keep links and tables. The HTML option accepts
+messages up to 1 MiB including attachments. If the message has no HTML
+part, the tool returns text.
+
+On the Mac that runs the server, the listing page shows a switch, on by
+default, that asks macOS for each app right after the install, and later an "Ask for access"
 button. OpenBot sends one harmless Apple Event (`count windows`) to each app, so
 macOS shows its Automation prompt then and not during an agent's task. An app
 that the request opened is quit again. macOS does not ask again for an app that

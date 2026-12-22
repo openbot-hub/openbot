@@ -1076,11 +1076,11 @@ const APPLE_APPS: MarketplacePluginDetail = {
   name: "Apple apps",
   tagline: "Mail, Calendar and more on your Mac",
   description:
-    "Apple apps lets agents use Mail, Calendar, Contacts, Reminders, Notes, Messages and Safari on this Mac. It works on macOS only. OpenBot starts mcp-icloud, a community server that is not made by Apple or OpenBot. The server controls the apps through AppleScript, on this computer, and needs no account and no key. When you install it, OpenBot can ask macOS for access to all of these apps at once, with one prompt for each app. If you do not, macOS asks the first time an agent uses an app. To change this later, open System Settings › Privacy & Security › Automation. Agents can send email and iMessages, and change or delete events, contacts and reminders, so review each write before you approve it. What the tools read, such as email text, goes to the model provider of the agent.",
+    "Apple apps lets agents use Mail, Calendar, Contacts, Reminders, Notes, Messages and Safari on a Mac. OpenBot starts mcp-icloud, a community server independent of Apple and OpenBot. It uses the apps on the Mac without an Apple password. You can let OpenBot request Automation access when you install the app, or wait until an agent uses it. Calendar and Contacts can ask for separate access. Reading Messages needs imsg and Full Disk Access. With imsg 0.14.0 or later, agents can search across conversations even with read-only access. Review permissions in System Settings › Privacy & Security. Agents can send email and iMessages, and change or delete data. Review each write before you approve it. For read-only access, set READ_ONLY=true in the server environment and restart the server. Data an agent reads, such as email text, goes to its model provider.",
   category: "productivity",
   creatorName: "MrGo2",
   iconUrl: "https://www.apple.com/apple-touch-icon.png",
-  version: "1.1.1",
+  version: "1.2.0",
   prompts: [
     { id: "prompt-unread", text: "Summarize my unread email in Apple Mail from today." },
     { id: "prompt-today", text: "What is on my Apple Calendar today and tomorrow?" },
@@ -1094,10 +1094,10 @@ const APPLE_APPS: MarketplacePluginDetail = {
       id: "app-apple-apps-mcp",
       name: "Apple apps",
       description:
-        "Mail, Calendar, Contacts, Reminders, Notes, Messages and Safari, over the local mcp-icloud server. Needs macOS and Automation access.",
+        "Use Mail, Calendar, Contacts, Reminders, Notes, Messages and Safari on a Mac. Allow access to each app you use.",
       iconUrl: "https://www.apple.com/apple-touch-icon.png",
-      server: { name: "apple-apps", transport: "stdio", command: "npx", args: ["-y", "mcp-icloud@2.1.4"] },
-      macAutomation: ["calendar", "contacts", "mail", "notes", "reminders", "messages", "safari"],
+      server: { name: "apple-apps", transport: "stdio", command: "npx", args: ["-y", "mcp-icloud@3.5.0"] },
+      macAutomation: ["calendar", "mail", "notes", "reminders", "messages", "safari"],
     },
   ],
   websiteUrl: "https://github.com/MrGo2/icloud-mcp",
