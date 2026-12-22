@@ -4127,6 +4127,13 @@ export class TurnLifecycle {
       const turnShowsResult =
         latestAssistant !== undefined ||
         snapshot.messages.some((message) => message.turnId === turnId && showsOutput(message));
+      const requestShowsResult = snapshot.messages.some(
+        (message) =>
+          message.turnId !== undefined &&
+          requestTurnIds.includes(message.turnId) &&
+          message.author === "assistant" &&
+          showsOutput(message),
+      );
       if (turnShowsResult) for (const id of requestTurnIds) this.#heldNoAnswerNotices.delete(id);
       const heldNoAnswerNotice = turnShowsResult ? undefined : this.#heldNoAnswerNotice(requestTurnIds);
       const checkedAnswer = judgedAnswer ?? (heldNoAnswerNotice !== undefined && toolSteps.length > 0 ? "" : undefined);
@@ -4461,7 +4468,7 @@ export class TurnLifecycle {
       }
       const answersUser =
         !quiet &&
-        hiddenAnswer === undefined &&
+        (hiddenAnswer === undefined || requestShowsResult) &&
         !continuation &&
         !taskTurn &&
         !channelTurn &&

@@ -1543,9 +1543,16 @@ try {
   await check("a hidden placeholder answer to a teammate's result still gets the finish check", async () => {
     const placeholder = "No response requested.";
     const asked = "I asked for the build state.";
-    const run = async (name: string, checked: Verdict, turns: FakeTurn[], lastAnswer: string) => {
+    const run = async (
+      name: string,
+      checked: Verdict,
+      [firstAnswer, ...later]: [string, ...string[]],
+      lastAnswer: string,
+    ) => {
+      const turns = [firstAnswer, ...later].map((answer): FakeTurn => ({ steps: [], answer }));
       const lead = await createAgent(`${name}Lead`);
       const helper = await createAgent(`${name}Helper`);
+      const mark = loggedTurns().length;
       const checks = loggedChecks().length;
       const since = current.events.length;
       const result = plan({ steps: [], answer: `The build failed on step 4. ${plan(...turns)}` });
@@ -1571,13 +1578,19 @@ try {
         .slice(checks)
         .find((entry) => entry.text.includes("<teammate-replies>"));
       assert.ok(check, "The result turn gets a finish check against the user's request.");
-      assert.ok(check.text.includes(placeholder), "The check sees what the agent wrote.");
+      assert.ok(check.text.includes(firstAnswer), "The check sees what the agent wrote.");
       const answers = chatMessages(lead.id).filter(isAgentAnswer);
       assert.ok(
         answers.every((message) => message.text !== placeholder),
         "The chat does not show the placeholder.",
       );
       assert.equal(answers.at(-1)?.text, lastAnswer);
+      const threadId = turnsSince(mark).find((turn) => turn.text.includes("Ask if the build passed"))?.threadId;
+      assert.equal(
+        turnsSince(mark).filter((turn) => turn.threadId === threadId && turn.note).length,
+        later.length,
+        "The lead runs one turn for each continue verdict.",
+      );
       assert.equal(errorsFor(lead.id, since).length, 0, "No error shows.");
       const userAnswers = current.events
         .slice(since)
@@ -1590,16 +1603,20 @@ try {
     const continued = await run(
       "Continued",
       { verdict: "continue", missing: "Tell the user the build state." },
-      [
-        { steps: [], answer: placeholder },
-        { steps: [], answer: real },
-      ],
+      [placeholder, real],
       real,
     );
     assert.equal(continued, 1, "Only the turn with the real answer reports an answer for the user.");
-    const done = await run("Done", { verdict: "done" }, [{ steps: [], answer: placeholder }], asked);
+    const answeredFirst = await run(
+      "Answered",
+      { verdict: "continue", missing: "Say which step failed." },
+      [real, placeholder],
+      real,
+    );
+    assert.equal(answeredFirst, 1, "A hidden placeholder after the real answer still reports the answer for the user.");
+    const done = await run("Done", { verdict: "done" }, [placeholder], asked);
     assert.equal(done, 0, "A turn that shows no answer does not report one for the user.");
-    return { continued, done };
+    return { continued, answeredFirst, done };
   });
 
   await check("a teammate's answer is checked against the user's request from many messages before", async () => {
