@@ -294,6 +294,8 @@ export const messages = {
     "השרת לא קיבל את ההתחברות. התחבר שוב. אם הבעיה נמשכת, ודא שהחשבון שלך נמצא באותו אתר או אזור כמו האפליקציה הזו.",
   "error.backend.mcpSignInAccountRefused":
     "השרת דחה את החשבון שאיתו התחברת. יש לוודא שלחשבון הזה יש גישה לשירות. כדי להשתמש בחשבון אחר, יש להתנתק ואז להתחבר שוב.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "השרת דחה את החשבון הזה. יש לבדוק שלחשבון יש הרשאת גישה או לעבור לחשבון אחר בדפדפן ולנסות שוב.",
   "error.backend.mcpSignInClientRefused":
     "שרת ההתחברות לא קיבל את OpenBot כשהתחברות הושלמה. יש להתחבר שוב: OpenBot ירשום את עצמו שוב בשרת.",
   "error.backend.googleSignInNeedsAccount":

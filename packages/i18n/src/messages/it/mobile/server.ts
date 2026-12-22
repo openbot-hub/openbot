@@ -1921,6 +1921,8 @@ export const messages = {
   "mobile.server.import.importAgents": "Importa {agents}",
   "mobile.server.import.importBoth": "Importa {agents} e {channels}",
   "mobile.server.import.importing": "Importazione…",
+  "mobile.server.import.waitForResult":
+    "Gli agenti possono comparire prima che OpenBot finisca di importare file, skill, memorie e canali. Attendi il risultato. Non riavviare l’importazione.",
   "mobile.server.import.applyFailed": "L'importazione non è stata completata.",
   "mobile.server.import.duplicatesTitle": "Importare gli agenti duplicati?",
   "mobile.server.import.duplicatesBody":

@@ -477,6 +477,7 @@ export function createWebConversationRuntime(
           }
         : {}),
       listWorkspaceDirectory: ({ agentId, path }) => remote.workspaceDirectory(agentId, path),
+      findWorkspacePath: ({ agentId, path }) => remote.findWorkspacePath(agentId, path),
       readSpreadsheetCell: (input) => remote.readSpreadsheetCell(input),
       editSpreadsheetCell: (input) => remote.editSpreadsheetCell(input),
       openSpreadsheetPreview: (bytes) => openWebSpreadsheetPreview(bytes),

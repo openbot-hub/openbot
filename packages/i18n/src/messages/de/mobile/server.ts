@@ -1954,6 +1954,8 @@ export const messages = {
   "mobile.server.import.importAgents": "{agents} importieren",
   "mobile.server.import.importBoth": "{agents} und {channels} importieren",
   "mobile.server.import.importing": "Wird importiert…",
+  "mobile.server.import.waitForResult":
+    "Agenten können erscheinen, bevor OpenBot Dateien, Fähigkeiten, Erinnerungen und Kanäle vollständig importiert hat. Warte auf das Ergebnis. Starte den Import nicht erneut.",
   "mobile.server.import.applyFailed": "Der Import wurde nicht abgeschlossen.",
   "mobile.server.import.duplicatesTitle": "Doppelte Agenten importieren?",
   "mobile.server.import.duplicatesBody":

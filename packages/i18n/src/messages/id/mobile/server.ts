@@ -2324,6 +2324,8 @@ export const messages = {
   "mobile.server.import.importAgents": "Impor {agents}",
   "mobile.server.import.importBoth": "Impor {agents} dan {channels}",
   "mobile.server.import.importing": "Mengimpor…",
+  "mobile.server.import.waitForResult":
+    "Agen dapat muncul sebelum OpenBot selesai mengimpor file, keahlian, memori, dan saluran. Tunggu hasilnya. Jangan mulai impor lagi.",
   "mobile.server.import.applyFailed": "Impor tidak selesai.",
   "mobile.server.import.duplicatesTitle": "Impor agen duplikat?",
   "mobile.server.import.duplicatesBody":

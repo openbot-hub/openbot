@@ -30,6 +30,7 @@ import {
   decodeCreditsAskMuted,
   decodeDashboardRefreshResult,
   decodeDashboardSnapshot,
+  decodeFoundWorkspacePath,
   decodeInstalledSkills,
   decodeLibraryFoldersSnapshot,
   decodeMachineMetrics,
@@ -329,6 +330,10 @@ import { WORKFLOWS_PAUSE_CAPABILITY } from "@openbot/contracts/team-protocol/wor
 import { WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-telegram-direct-v1";
 import { WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-only-process-limit-v1";
+import {
+  WORKSPACE_PATH_FIND_CAPABILITY,
+  WORKSPACE_PATH_FIND_ROUTE,
+} from "@openbot/contracts/team-protocol/workspace-path-find-v1";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { sourceText } from "@openbot/i18n/source";
 import { readHostAnalytics } from "@openbot/team-client";
@@ -912,6 +917,7 @@ type HostRequestActions = Pick<
   | "downloadAttachmentCopy"
   | "prioritizeAttachmentDownload"
   | "downloadMessageFile"
+  | "findWorkspacePath"
 >;
 
 const savedDownloads = new Map<
@@ -2652,6 +2658,17 @@ export function createHostRequestActions({
         undefined,
         serverId,
       ),
+    findWorkspacePath: async (serverId, agentId, path) => {
+      if (!has(serverId, WORKSPACE_PATH_FIND_CAPABILITY)) return null;
+      const found = await request(
+        "POST",
+        WORKSPACE_PATH_FIND_ROUTE,
+        decodeFoundWorkspacePath,
+        { agentId, path },
+        serverId,
+      );
+      return found.path;
+    },
   };
   return { checks, actions };
 }

@@ -2499,6 +2499,8 @@ export const messages = {
   "mobile.server.import.importAgents": "استيراد {agents}",
   "mobile.server.import.importBoth": "استيراد {agents} و{channels}",
   "mobile.server.import.importing": "جارٍ الاستيراد…",
+  "mobile.server.import.waitForResult":
+    "قد يظهر الوكلاء قبل أن ينتهي OpenBot من استيراد الملفات والمهارات والذكريات والقنوات. انتظر النتيجة ولا تبدأ الاستيراد مرة أخرى.",
   "mobile.server.import.applyFailed": "لم يكتمل الاستيراد.",
   "mobile.server.import.duplicatesTitle": "هل تريد استيراد وكلاء مكررين؟",
   "mobile.server.import.duplicatesBody":

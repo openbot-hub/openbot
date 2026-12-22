@@ -277,6 +277,8 @@ export const messages = {
     "伺服器未接受此次登入。請重新登入。如果問題仍然存在，請確認你的帳號與此應用位於同一站點或區域。",
   "error.backend.mcpSignInAccountRefused":
     "伺服器拒絕了你登入所用的帳號。請確認該帳號可以使用此服務。要使用其他帳號，請先登出，再重新登入。",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "伺服器拒絕了此帳號。請確認該帳號有存取權限，或在瀏覽器中切換帳號後重試。",
   "error.backend.mcpSignInClientRefused":
     "完成登入時，登入伺服器未接受 OpenBot。請重新登入，OpenBot 會重新向伺服器註冊。",
   "error.backend.googleSignInNeedsAccount": "請先登入你的 OpenBot 帳戶。OpenBot 需要它來完成 Google 登入。",

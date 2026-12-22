@@ -44,6 +44,7 @@ export interface ConversationRuntime {
       OpenBotDesktopApi["agent"],
       | "downloadAttachments"
       | "editQueuedMessage"
+      | "findWorkspacePath"
       | "listInstalledSkills"
       | "listMcpServers"
       | "listWorkspaceDirectory"

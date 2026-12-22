@@ -333,6 +333,8 @@ export const messages = {
     "Il server non ha accettato l'accesso. Accedi di nuovo. Se il problema continua, verifica che il tuo account sia sullo stesso sito o nella stessa regione di questa app.",
   "error.backend.mcpSignInAccountRefused":
     "Il server ha rifiutato l'account con cui hai effettuato l'accesso. Verifica che questo account possa usare il servizio. Per usare un altro account, esci e poi accedi di nuovo.",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "Il server ha rifiutato questo account. Verifica che l’account abbia accesso oppure cambia account nel browser e riprova.",
   "error.backend.mcpSignInClientRefused":
     "Il server di accesso non ha accettato OpenBot al completamento dell'accesso. Accedi di nuovo: OpenBot si registra di nuovo sul server.",
   "error.backend.googleSignInNeedsAccount":

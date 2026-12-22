@@ -679,7 +679,7 @@ export const messages = {
   "chat.reference.open.thread": "Otwórz wątek {name}",
   "chat.feedbackSent.title": "Dziękujemy za opinię 🙏",
   "chat.feedbackSent.badge": "Wysłano",
-  "chat.feedbackSent.body": "Zespół OpenBot przeczyta to i się tym zajmie 💜",
+  "chat.feedbackSent.body": "Zespół OpenBot to przeczyta. Jeśli ktoś już to zgłosił, połączymy oba zgłoszenia 💜",
   "chat.feedbackSent.openNamed": "Otwórz zgłoszenie #{number} na GitHubie",
   "chat.feedbackSent.remove": "Usuń",
   "chat.feedbackSent.removeConfirm": "Usunąć to zgłoszenie z GitHuba? Zniknie dla wszystkich i nie można tego cofnąć.",
@@ -702,6 +702,14 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot nie może znaleźć tego zgłoszenia w czacie.",
   "chat.feedbackSent.removeMoved":
     "OpenBot nie może usunąć tego zgłoszenia. Zostało przeniesione w inne miejsce na GitHubie. Poproś zespół OpenBot o jego usunięcie.",
+  "chat.feedbackKnown.title": "Już to śledzimy",
+  "chat.feedbackKnown.badge": "Znane",
+  "chat.feedbackKnown.body": "Ktoś już to zgłosił. Twoje zgłoszenie pomaga zespołowi ocenić, jak często to występuje.",
+  "chat.feedbackKnown.issueBody": "Twoje zgłoszenie jest połączone ze zgłoszeniem #{number}. Tam sprawdzisz postęp.",
+  "chat.feedbackDone.title": "To już gotowe 🎉",
+  "chat.feedbackDone.badge": "Gotowe",
+  "chat.feedbackDone.body": "Dostaniesz to w najnowszej wersji OpenBot albo w następnej.",
+  "chat.feedbackDone.versionBody": "Jest w OpenBot {version}. Zaktualizuj OpenBot, aby to dostać.",
   "chat.feedbackWithdrawn.title": "Zgłoszenie usunięte",
   "chat.feedbackWithdrawn.badge": "Usunięte",
   "chat.feedbackWithdrawn.body":

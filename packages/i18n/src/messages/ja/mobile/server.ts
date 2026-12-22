@@ -1886,6 +1886,8 @@ export const messages = {
   "mobile.server.import.importAgents": "{agents}をインポート",
   "mobile.server.import.importBoth": "{agents}と{channels}をインポート",
   "mobile.server.import.importing": "インポート中…",
+  "mobile.server.import.waitForResult":
+    "ファイル、スキル、メモリー、チャンネルのインポートが完了する前に、エージェントが表示されることがあります。インポートをやり直さずに、結果が表示されるまでお待ちください。",
   "mobile.server.import.applyFailed": "インポートは完了しませんでした。",
   "mobile.server.import.duplicatesTitle": "重複するエージェントをインポートしますか？",
   "mobile.server.import.duplicatesBody":

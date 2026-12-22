@@ -3273,6 +3273,7 @@ export class BrowserCdpEngine {
         const deadline = Date.now() + clamp(timeoutMs, 1, WAIT_TIMEOUT_MS);
         const matches = () =>
           Effect.gen({ self: this }, function* () {
+            if (this.#tabClosed()) return yield* browserFailure(new Error("Browser tab was closed."));
             let matched = true;
             if (condition.url) matched &&= this.#contents.getURL().includes(condition.url);
             const text = condition.text;
@@ -3295,7 +3296,10 @@ export class BrowserCdpEngine {
                 ),
               );
             }
-            if (condition.state === "load") matched &&= !this.#contents.isLoading();
+            if (condition.state === "load") {
+              if (this.#tabClosed()) return yield* browserFailure(new Error("Browser tab was closed."));
+              matched &&= !this.#contents.isLoading();
+            }
             if (condition.state === "domcontentloaded") {
               const contextId = yield* automationContextId(send);
               const result = yield* send("Runtime.evaluate", {
@@ -4153,13 +4157,16 @@ export class BrowserCdpEngine {
     ];
   }
 
+  #tabClosed(): boolean {
+    return this.#disposed || this.#closing || this.#contents.isDestroyed();
+  }
+
   readonly #leaseEffect = Effect.fn("BrowserCdp.lease")(function* <T>(
     this: BrowserCdpEngine,
     operation: (send: SendCommand) => Effect.Effect<T, BrowserOperationError>,
     attachFrames = true,
   ): Effect.fn.Return<T, BrowserOperationError> {
-    if (this.#disposed || this.#closing || this.#contents.isDestroyed())
-      return yield* browserFailure(new Error("Browser tab was closed."));
+    if (this.#tabClosed()) return yield* browserFailure(new Error("Browser tab was closed."));
     if (this.#contents.isCrashed())
       return yield* browserFailure(new Error("The page of this browser tab stopped. Load it again with navigate."));
     if (!this.#contents.debugger.isAttached()) {
