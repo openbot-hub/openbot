@@ -1661,6 +1661,11 @@ hooks, rules, MCP and permission files there and in the CLI config folder, and t
 `.workspace-trusted` and `mcp-approvals.json` files in each folder in `projects`. Migration 24 adds
 `cursor` to `projection_provider_sessions`.
 
+Cursor asks before each web search and web fetch. A subagent's search has only an "Allow once" answer,
+so Cursor cannot remember it. Workspace only leaves the network open, so OpenBot answers these requests
+itself for a confined Cursor process (`webRequest` in `CURSOR_ACP_FLAVOR`, checked on 2026.12.15). It
+reads Cursor's exact titles: Cursor names an MCP tool `<name>: <tool>`, so such a tool keeps its card.
+
 Since 2026.12.14 the CLI refuses `session/new`, `session/load` and `session/resume` in a folder that
 it does not trust. `--trust` trusts only the folder that the process starts in, and a confined
 process cannot write the marker that it saves. So before it opens a session, `AcpAgentClient` calls
