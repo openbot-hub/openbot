@@ -1594,6 +1594,9 @@ export const messages = {
     "ChatGPT używa tego klucza, a nie Twojego planu ChatGPT. OpenAI nalicza opłatę za każde żądanie na klucz. Użycie planu nie jest pokazywane.",
   "mobile.server.providers.codexKeyAlternative":
     "Lub zaloguj się kluczem API OpenAI. OpenAI nalicza opłatę za każde żądanie na klucz.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Albo użyj klucza API Anthropic. Działa bez planu Claude. Anthropic nalicza opłatę za każde żądanie na klucz.",
+  "mobile.server.providers.claudePlanHint": "Logowanie do Claude wymaga planu Claude, który obejmuje Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse używa tego klucza, a nie Twojego logowania. Aby używać logowania, usuń klucz.",
   "mobile.server.providers.sectionUse": "Użycie",
@@ -1623,6 +1626,8 @@ export const messages = {
   "mobile.server.mcp.gone": "Tego serwera MCP nie ma już na tym serwerze.",
   "mobile.server.mcp.addTitle": "Dodaj serwer MCP",
   "mobile.server.mcp.addConfirm": "Dodaj",
+  "mobile.server.mcp.fromLink":
+    "Te wartości pochodzą z zewnętrznego linku. Sprawdź nazwę i adres przed dodaniem serwera.",
   "mobile.server.mcp.name": "Nazwa",
   "mobile.server.mcp.namePlaceholder": "Nazwa serwera MCP",
   "mobile.server.mcp.nameReserved": "OpenBot już używa nazwy {name}.",
@@ -1870,6 +1875,11 @@ export const messages = {
   "mobile.server.sites.openFailed": "Nie udało się otworzyć witryny.",
   "mobile.server.sites.unsupported": "Zaktualizuj OpenBot na tym serwerze, aby zobaczyć tutaj jego witryny.",
   "mobile.server.sites.offline": "Połącz się z tym serwerem, aby zobaczyć jego witryny.",
+  "mobile.server.settings.experimentalSection": "Eksperymentalne",
+  "mobile.server.route.experimental": "Eksperymentalne",
+  "mobile.server.experimental.email": "E-mail",
+  "mobile.server.experimental.footer": "Te funkcje nie są gotowe. Mogą się zmienić lub zniknąć.",
+  "mobile.server.experimental.empty": "Ten serwer nie ma funkcji eksperymentalnych na telefon.",
   "mobile.server.route.roles": "Uprawnienia",
   "mobile.server.route.role": "Rola",
   "mobile.server.roles.description":
@@ -2242,6 +2252,26 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "Aktualizuje się automatycznie",
   "mobile.server.dashboard.autoUpdateFailed": "Ostatnia automatyczna aktualizacja się nie powiodła",
   "mobile.server.dashboard.source": "{agent} · „{request}”",
+  "mobile.server.dashboard.updatedNow": "Zaktualizowano przed chwilą",
+  "mobile.server.dashboard.updatedMinutes": {
+    one: "Zaktualizowano {count} minutę temu",
+    few: "Zaktualizowano {count} minuty temu",
+    many: "Zaktualizowano {count} minut temu",
+    other: "Zaktualizowano {count} minuty temu",
+  },
+  "mobile.server.dashboard.updatedHours": {
+    one: "Zaktualizowano {count} godzinę temu",
+    few: "Zaktualizowano {count} godziny temu",
+    many: "Zaktualizowano {count} godzin temu",
+    other: "Zaktualizowano {count} godziny temu",
+  },
+  "mobile.server.dashboard.updatedDays": {
+    one: "Zaktualizowano {count} dzień temu",
+    few: "Zaktualizowano {count} dni temu",
+    many: "Zaktualizowano {count} dni temu",
+    other: "Zaktualizowano {count} dnia temu",
+  },
+  "mobile.server.dashboard.updatedOn": "Zaktualizowano {date}",
   "mobile.server.dashboard.askUpdatePrompt": "Zaktualizuj kartę pulpitu „{title}” (ID {id}) aktualnymi danymi.",
   "mobile.server.dashboard.changeFailed": "Nie zapisano zmiany na pulpicie.",
   "mobile.server.dashboard.tryAgain": "Spróbuj ponownie.",

@@ -65,6 +65,7 @@ export const messages = {
   "composer.token.unavailableMcp": "เซิร์ฟเวอร์ MCP {name} ที่ใช้งานไม่ได้",
   "composer.voice.stop": "หยุดบันทึกเสียง",
   "composer.voice.cancel": "ยกเลิกการบันทึกเสียง",
+  "composer.voice.cancelStart": "ยกเลิกการป้อนเสียง",
   "composer.voice.preparing": "กำลังดาวน์โหลดโมเดลเสียง",
   "composer.voice.starting": "กำลังเริ่มบันทึกเสียง",
   "composer.voice.requesting": "กำลังขอสิทธิ์เข้าถึงไมโครโฟน",
