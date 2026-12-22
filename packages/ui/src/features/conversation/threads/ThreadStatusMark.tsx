@@ -33,8 +33,10 @@ function threadStatusLabel(status: ThreadStatus, t: TextValue["t"]): string {
 
 type ThreadMark = ThreadStatus | { kind: "unread" };
 
+const SETTLED_THREAD_KINDS: ReadonlySet<ThreadStatus["kind"]> = new Set(["idle", "awaiting", "failed"]);
+
 export function threadShowsUnread(status: ThreadStatus, unread: number | undefined): boolean {
-  return (status.kind === "idle" || status.kind === "awaiting") && (unread ?? 0) > 0;
+  return SETTLED_THREAD_KINDS.has(status.kind) && (unread ?? 0) > 0;
 }
 
 function threadMark(status: ThreadStatus, unread: number | undefined): ThreadMark {
