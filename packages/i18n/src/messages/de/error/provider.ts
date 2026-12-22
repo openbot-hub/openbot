@@ -548,6 +548,14 @@ export const messages = {
     "{provider} hat diese Nachricht wegen seiner Sicherheitsregeln blockiert. Der Agent sieht diese Nachricht jetzt nicht mehr, daher hält sie deine nächsten Nachrichten nicht auf. Sende deine Anfrage erneut mit anderen Worten.",
   "error.provider.claudeSafetyBlockedKept":
     "{provider} hat diese Nachricht wegen seiner Sicherheitsregeln blockiert. Wenn {provider} auch deine nächsten Nachrichten blockiert, starte einen neuen Chat.",
+  "error.provider.claudeSafetyBlockedDroppedAdvice":
+    "{provider} hat diese Nachricht wegen seiner Sicherheitsregeln blockiert. Der Agent sieht diese Nachricht nicht mehr. Sende deine Anfrage erneut mit anderen Worten. Wenn {provider} auch deine nächsten Nachrichten blockiert, starte einen neuen Chat.",
+  "error.provider.claudeSafetyBlockedKeptAdvice":
+    "{provider} hat diese Nachricht wegen seiner Sicherheitsregeln blockiert. Sende deine Anfrage erneut mit anderen Worten. Wenn {provider} auch deine nächsten Nachrichten blockiert, starte einen neuen Chat.",
+  "error.provider.claudeSafetyBlockedThreadAdvice":
+    "{provider} hat diese Nachricht wegen seiner Sicherheitsregeln blockiert. Sende deine Anfrage erneut mit anderen Worten. Wenn {provider} auch deine nächsten Nachrichten blockiert, nutze einen neuen Nebenthread oder starte in den Kanaleinstellungen eine neue Unterhaltung.",
+  "error.provider.claudeSafetyBlockedLinkedChatAdvice":
+    "{provider} hat diese Nachricht wegen seiner Sicherheitsregeln blockiert. Sende deine Anfrage erneut mit anderen Worten. Wenn {provider} auch deine nächsten Nachrichten blockiert, wähle einen anderen Anbieter für den Agenten.",
   "error.provider.codexAudioRefused":
     "Dieses Modell kann kein Audio anhören, darum hat es den Ton in diesem Chat nicht akzeptiert. OpenBot hat eine neue Codex-Sitzung mit dem Chatverlauf gestartet. Um fortzufahren, sende deine Anfrage erneut und bitte den Agenten, ohne den Ton zu arbeiten. Um Ton zu prüfen, wähle im Modellmenü des Agenten ein Modell, das Audio anhören kann.",
   "error.provider.codexAudioUnreadable":
@@ -564,6 +572,8 @@ export const messages = {
     "Das Modell hat diesen Chat wieder nicht akzeptiert: Er enthält zu viele Bilder. Eine Aufgabe öffnet mehr Bilder, als dieses Modell akzeptiert, darum hilft eine neue Sitzung nicht. Wähle Neuer Chat und bitte den Agenten, pro Schritt weniger Bilder zu öffnen, oder wähle ein Modell für mehr Bilder.",
   "error.provider.imageUnreadable":
     "Das Modell konnte ein Bild in diesem Chat nicht lesen. OpenBot hat eine neue {provider}-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut. Wenn du ein Bild gesendet hast, sende ein anderes.",
+  "error.provider.mediaUnreadable":
+    "Das Modell konnte eine Datei in diesem Chat nicht lesen. OpenBot hat eine neue {provider}-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut. Wenn du ein Bild oder eine Datei gesendet hast, sende eine andere Datei. Wenn der Fehler bleibt, wähle ein anderes Modell.",
   "error.provider.requestTooLarge":
     "Dieser Chat ist zu groß geworden, um ihn an das Modell zu senden. Oft sind Bilder im Chat die Ursache. OpenBot hat eine neue {provider}-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut.",
   "error.provider.opencodeSessionRejected":

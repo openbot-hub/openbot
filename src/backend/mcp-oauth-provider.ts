@@ -113,6 +113,19 @@ function builtInMcpClient(resource: string, issuer: string | undefined): BuiltIn
   return builtInMcpClients(resource).find((client) => issuersMatch(client.issuer, issuer));
 }
 
+const CALLBACK_PATH_MCP_SERVERS: readonly { resource: string; issuer: string }[] = [
+  { resource: "https://mcp.newrelic.com/mcp", issuer: "https://oauth2.service.newrelic.com" },
+  { resource: "https://mcp.eu.newrelic.com/mcp", issuer: "https://oauth2.service.newrelic.com" },
+];
+
+function needsCallbackPath(resource: string, issuer: string | undefined): boolean {
+  if (!issuer) return false;
+  const key = builtInResourceKey(resource);
+  return CALLBACK_PATH_MCP_SERVERS.some(
+    (server) => builtInResourceKey(server.resource) === key && issuersMatch(server.issuer, issuer),
+  );
+}
+
 function signInAppRedirectUrl(resource: string, own: string): string {
   return builtInMcpClients(resource)[0]?.redirectUrl ?? own;
 }
@@ -978,23 +991,41 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const { unansweredRedirectUrl: unanswered } = options;
     const localhostNames = [this.#localhostRedirectUrl, localhostRedirectUrl(options.firstRedirectUrl)];
     const offered = options.deepLinkRedirectUrl?.() ?? null;
-    this.#deepLinkRedirectUrl =
+    this.#offeredRedirectUrl =
       (offered && isMcpSignInReturnUrl(offered)) || (unanswered && localhostNames.includes(unanswered))
         ? offered
         : null;
-    this.#retryRedirectUrl = this.#deepLinkRedirectUrl ?? this.#otherRedirectName(unanswered);
   }
 
   readonly #localhostRedirectUrl: string | null;
-  readonly #deepLinkRedirectUrl: string | null;
-  readonly #retryRedirectUrl: string | null;
+  readonly #offeredRedirectUrl: string | null;
   #documentRedirectUrl: string | null = null;
   #openedRedirectUrl: string | null = null;
   #openedUrl: string | null = null;
   #authorizedClient: OAuthClientInformationFull | undefined;
 
+  #needsCallbackPath = false;
+
+  get #callbackPathOnly(): boolean {
+    this.#needsCallbackPath ||= needsCallbackPath(this.#options.resource, this.#activeIssuer);
+    return this.#needsCallbackPath;
+  }
+
+  get #deepLinkRedirectUrl(): string | null {
+    return this.#callbackPathOnly ? null : this.#offeredRedirectUrl;
+  }
+
+  get #retryRedirectUrl(): string | null {
+    return this.#deepLinkRedirectUrl ?? this.#otherRedirectName(this.#options.unansweredRedirectUrl);
+  }
+
+  #firstRedirectUrl(): string {
+    const first = this.#options.firstRedirectUrl;
+    return this.#callbackPathOnly ? (callbackRedirectUrl(first) ?? first) : first;
+  }
+
   #otherRedirectName(redirectUrl: string | null | undefined): string | null {
-    for (const address of new Set([this.#options.firstRedirectUrl, this.#options.redirectUrl])) {
+    for (const address of new Set([this.#firstRedirectUrl(), this.#options.redirectUrl])) {
       const localhost = localhostRedirectUrl(address);
       if (!localhost) continue;
       if (redirectUrl === address) return localhost;
@@ -1007,7 +1038,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const own = this.#options.redirectUrl;
     const localhost = this.#localhostRedirectUrl;
     if (redirectUrl === own || redirectUrl === localhost) return callbackRedirectUrl(redirectUrl);
-    const first = this.#options.firstRedirectUrl;
+    const first = this.#firstRedirectUrl();
     if (first === own || !redirectUrl || (redirectUrl !== first && redirectUrl !== localhostRedirectUrl(first)))
       return null;
     const url = new URL(redirectUrl);
@@ -1044,7 +1075,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       client_name: MCP_CLIENT_NAME,
       client_uri: "https://openbot.run",
       logo_uri: "https://openbot.run/icon-512x512.png",
-      redirect_uris: [this.#retryRedirectUrl ?? this.#options.firstRedirectUrl],
+      redirect_uris: [this.#retryRedirectUrl ?? this.#firstRedirectUrl()],
       application_type: "native",
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
@@ -1131,7 +1162,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   });
 
   #registersFirstAddress(client: OAuthClientInformationFull): boolean {
-    const first = this.#options.firstRedirectUrl;
+    const first = this.#firstRedirectUrl();
     const localhost = localhostRedirectUrl(first);
     return (
       registersAddress(client.redirect_uris, first) ||
@@ -1220,7 +1251,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         otherPath = this.#withOtherPath(request);
       } else if (
         sent !== request &&
-        this.#options.firstRedirectUrl === this.#options.redirectUrl &&
+        this.#firstRedirectUrl() === this.#options.redirectUrl &&
         (await refusesRedirectAddress(response))
       ) {
         otherPath = this.#withOtherPath(request, this.#options.redirectUrl);
@@ -1287,7 +1318,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const body = registrationBodySchema.parse(JSON.parse(init.body));
     const sent = body.redirect_uris?.length === 1 ? body.redirect_uris[0] : undefined;
     const deepLink = this.#deepLinkRedirectUrl;
-    const first = this.#options.firstRedirectUrl;
+    const first = this.#firstRedirectUrl();
     const firstNames = [first, localhostRedirectUrl(first)];
     const ownNames = first === this.#options.redirectUrl ? [] : [this.#options.redirectUrl, localhost];
     const names = deepLink && sent === deepLink ? [...firstNames, ...ownNames] : [this.#otherRedirectName(sent)];

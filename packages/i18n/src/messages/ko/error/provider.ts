@@ -528,6 +528,14 @@ export const messages = {
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다. 에이전트가 이제 이 메시지를 보지 않으므로 다음 메시지는 막히지 않습니다. 다른 표현으로 요청을 다시 보내세요.",
   "error.provider.claudeSafetyBlockedKept":
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다. {provider}이(가) 다음 메시지도 차단하면 새 채팅을 시작하세요.",
+  "error.provider.claudeSafetyBlockedDroppedAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다. 에이전트는 더 이상 이 메시지를 볼 수 없습니다. 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 새 채팅을 시작하세요.",
+  "error.provider.claudeSafetyBlockedKeptAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다. 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 새 채팅을 시작하세요.",
+  "error.provider.claudeSafetyBlockedThreadAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다. 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 새 사이드 스레드를 사용하거나 채널 설정에서 새 대화를 시작하세요.",
+  "error.provider.claudeSafetyBlockedLinkedChatAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다. 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 에이전트에 다른 제공자를 선택하세요.",
   "error.provider.codexAudioRefused":
     "이 모델은 오디오를 들을 수 없어서 이 채팅의 소리를 받지 않았습니다. OpenBot이 채팅 기록으로 새 Codex 세션을 시작했습니다. 계속하려면 요청을 다시 보내고 에이전트에게 소리 없이 작업하라고 요청하세요. 소리를 확인하려면 에이전트의 모델 메뉴에서 오디오를 들을 수 있는 모델을 선택하세요.",
   "error.provider.codexAudioUnreadable":
@@ -544,6 +552,8 @@ export const messages = {
     "이미지가 너무 많아서 모델이 이 채팅을 다시 받지 않았습니다. 한 작업이 이 모델이 받는 것보다 많은 이미지를 열기 때문에 새 세션으로는 해결되지 않습니다. 새 채팅을 선택하고 에이전트에게 각 단계에서 이미지를 더 적게 열라고 요청하거나, 이미지를 더 많이 받는 모델을 선택하세요.",
   "error.provider.imageUnreadable":
     "모델이 이 채팅의 이미지를 읽지 못했습니다. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했습니다. 다시 시도하세요. 이미지를 보냈다면 다른 이미지를 보내세요.",
+  "error.provider.mediaUnreadable":
+    "모델이 이 채팅의 파일을 읽지 못했어요. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했어요. 다시 시도해 주세요. 이미지나 파일을 보냈다면 다른 파일을 보내 주세요. 오류가 계속되면 다른 모델을 선택해 주세요.",
   "error.provider.requestTooLarge":
     "이 채팅이 너무 커져서 모델에 보낼 수 없습니다. 채팅의 이미지가 원인인 경우가 많습니다. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했습니다. 다시 시도하세요.",
   "error.provider.opencodeSessionRejected":

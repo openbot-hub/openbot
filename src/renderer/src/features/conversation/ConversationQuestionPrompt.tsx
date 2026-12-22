@@ -82,6 +82,7 @@ export function ConversationQuestionPrompt(props: {
                   elementRef={(element) => props.elementRef?.(element)}
                   onAnswer={answer}
                   canEditPreview={serverSupportsCapability(view.server, UI_BLOCK_PREVIEW_EDIT_CAPABILITY)}
+                  answersAsMember={view.server?.kind === "remote" && view.server.role === "member"}
                   onUnsentPreviewChange={keepUnsentPromptAnswer}
                   confirmingActionId={confirmingActionOfOpenPrompt()}
                   onConfirmingChange={keepConfirmingAction}

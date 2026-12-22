@@ -334,7 +334,7 @@ import {
 } from "../../lazy-views";
 import { PlatformProvider } from "../../platform";
 import { deviceSendShortcut } from "../../send-shortcut-preference";
-import { startupLoadingScene } from "../../startup-animation-preference";
+import { paneLoadingScene, startupLoadingScene } from "../../startup-animation-preference";
 import { WorkspaceFrame } from "../../WorkspaceFrame";
 import {
   ChannelCreateOverlay,
@@ -491,6 +491,7 @@ import {
   SettingsPageFrame,
   SettingsSearchField,
 } from "../window/SettingsPageFrame";
+import { createStartupWindowMemory, startupWindow } from "../window/startup-window";
 import { WindowBackdrop } from "../window/WindowBackdrop";
 import type { SettingsKind, WindowPage } from "../window/window-page-context";
 import { createNeighborAgentShortcuts, useWorkspaceShortcuts } from "../window/workspace-shortcuts";
@@ -581,6 +582,7 @@ type HostPageView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "
 
 type WebWorkspaceProps = {
   accountId: string;
+  splashShown?: () => boolean;
   accountEmail?: string;
   accountName?: string | null;
   accountAvatarUrl?: string | null;
@@ -962,12 +964,18 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     if (!loading) setPageLoad(false);
   });
   const [loadingCover, setLoadingCover] = createSignal<boolean>(untrack(fullWindowLoading));
+  const covered = () => loadingCover() || props.splashShown?.() === true;
   const [loadingWaitedLong, setLoadingWaitedLong] = createSignal(false);
   createEffect(
     () => fullWindowLoading() && !loadingCover(),
     (show) => {
       if (show) setLoadingCover(true);
     },
+  );
+  createStartupWindowMemory(() =>
+    !fullWindowLoading() && !covered() && !connectionShown() && !workspace.state.otherTab
+      ? (workspace.state.host?.hostId ?? null)
+      : null,
   );
   const phone = layout.narrowWindow;
   const compact = layout.leftPanelCompact;
@@ -3743,6 +3751,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     workspace.state.status === "online" &&
     !workspace.conversation()?.page &&
     workspace.conversation()?.loading === true;
+  const conversationMissing = () => {
+    if (workspace.state.status !== "online") return frameConnecting();
+    const conversation = workspace.conversation();
+    return agentChatOpen() && Boolean(workspace.state.selectedId) && !conversation?.page && !conversation?.error;
+  };
   const conversationError = () =>
     workspace.state.status === "online" ? (workspace.conversation()?.error ?? null) : null;
   const otherOnlineServer = () => {
@@ -3762,7 +3775,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         onExited={cover ? () => setLoadingCover(false) : undefined}
         fullWindow={fullWindowLoading()}
         screen={!frameConnecting()}
-        loadingScene={startupLoadingScene()}
+        loadingScene={cover ? startupLoadingScene() : paneLoadingScene()}
+        appWindow={cover ? startupWindow(workspace.state.host?.hostId) : undefined}
         issue={workspace.state.hostedIssue}
         start={workspace.state.hostedStart}
         updateVersion={workspace.state.hostRestart?.version ?? null}
@@ -3910,6 +3924,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               paywall={paywall}
               planDeletesAt={hostedServers.planDeletesAt}
               onRenewPlan={hostedServers.renewPlan}
+              pageLoading={conversationMissing()}
               initialLoading={hostOffline()}
               connection={
                 <>
@@ -3925,7 +3940,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   >
                     <ConversationLoadNotice
                       name={workspace.selected()?.name ?? ""}
-                      loading={frameConnecting() || conversationLoading()}
+                      loading={!covered() && (frameConnecting() || conversationLoading())}
                       immediate={frameConnecting()}
                       error={conversationError()}
                       onRetry={() => {
@@ -4286,6 +4301,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         ) || channels.hasUnread()
                       }
                       serverName={workspace.state.host?.name ?? "OpenBot"}
+                      serverId={workspace.state.host?.hostId}
                       serverUpdate={(() => {
                         const id = server()?.id;
                         const badge = id ? serverUpdateBadge(id) : null;

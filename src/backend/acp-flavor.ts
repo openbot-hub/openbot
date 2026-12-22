@@ -141,6 +141,7 @@ export interface AcpFlavor {
   configConflict?(error: unknown): boolean;
   staleSession?(error: unknown, sessionId: string): boolean;
   keepModelsOnRefreshFailure?: true;
+  unloadableOnBareRestoreError?: true;
   partialModelsAtStart?: true;
   noModelsAfterRetry?(): string;
   processWideModel?: true;
@@ -715,6 +716,7 @@ export const DEVIN_ACP_FLAVOR: AcpFlavor = {
   sessionNotFound: (error) =>
     error.code === -32016 ? isRecord(error.data) && error.data["cognition.ai/errorKind"] === "session_not_found" : null,
   steerByPromptCapability: "cognition.ai/midTurnPrompts",
+  unloadableOnBareRestoreError: true,
   mcpToolCallLimitMs: 120_000,
   compactsItself: true,
   turnStallMs: DEVIN_TURN_STALL_MS,
@@ -837,6 +839,7 @@ const OMP_ACP_FLAVOR: AcpFlavor = {
 
 const CUSTOM_ACP_FLAVOR: AcpFlavor = {
   sessionNotFound: customSessionNotFound,
+  unloadableOnBareRestoreError: true,
   sessionStillActive: customSessionStillActive,
   sessionBusy: customSessionBusy,
   emptyAnswerFailure: customEmptyAnswerFailure,

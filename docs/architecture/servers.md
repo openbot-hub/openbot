@@ -1128,6 +1128,14 @@ the item and the last four digits of a card; it never holds a secret value. The 
 Vault card with it and answers through the released prompt route. A client without it gets the form
 as questions. The desktop transports do not copy it yet.
 
+`ui-block-admin-actions-v1` (`team-protocol/ui-block-admin-actions-v1.ts`, protocol 10 only) adds
+`adminActionIds` to a confirm block in the same way (`withUiBlockAdminActions`,
+`addUiBlockAdminActions`). It lists the actions that the host refuses to a member (`adminActionIds` in
+`attention-registry.ts`), so it leaves out Send of a team mailbox card, which a member may press. The
+desktop, the web client and the mobile app turn these buttons off for a member and say why. Every
+transport copies the list. A client that gets no list, such as from an older host, keeps all buttons
+on; the host refuses the answer, and the card shows the reason.
+
 `ui-block-preview-edit-v1` (`team-protocol/ui-block-preview-edit-v1.ts`, protocol 9 only) adds
 nothing to the wire of a block. A host with it reads one more key, `_preview`
 (`UI_CONFIRM_PREVIEW_ANSWER_ID`), beside the answers of a confirm that has a preview: the text that

@@ -21,7 +21,12 @@ import {
   teammateRequest,
   teammateUpdate,
 } from "./agent/routine-quiet-runs";
-import { mergeProviderHistoryMessages, messagesFromThreadItems, threadTurnBaseTime } from "./conversation-snapshots";
+import {
+  isClaudeReasoning,
+  mergeProviderHistoryMessages,
+  messagesFromThreadItems,
+  threadTurnBaseTime,
+} from "./conversation-snapshots";
 import { databaseRow, decodeConversationMessageJson, requiredStringColumn } from "./database/database-rows";
 import type { ProviderHistoryItemCursor } from "./database/provider-history-store";
 import type { DeliveryContext } from "./mailbox-store";
@@ -638,14 +643,15 @@ function readStoredTurnMessages(
   turnId: string,
   imported: readonly ConversationMessage[],
 ): ConversationMessage[] {
+  const narrationLimit = imported.some(isClaudeReasoning) ? -1 : 1;
   const identityRows = database.connection
     .prepare(
       `SELECT message_id FROM projection_thread_messages
        WHERE thread_id = ? AND turn_id = ?
          AND substr(message_id, 1, ?) = ?
-       LIMIT 1`,
+       LIMIT ?`,
     )
-    .all(threadId, turnId, `${turnId}:narration:`.length, `${turnId}:narration:`);
+    .all(threadId, turnId, `${turnId}:narration:`.length, `${turnId}:narration:`, narrationLimit);
   const identityIds = identityRows.flatMap((row) => {
     const value = databaseRow(row);
     if (!value) return [];

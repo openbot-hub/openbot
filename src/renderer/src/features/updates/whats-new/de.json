@@ -1,10 +1,49 @@
 [
   {
-    "version": "0.94.1",
+    "version": "0.95.0",
     "date": "2026-12-22",
     "notices": [
-      "Aktualisiere deinen verbundenen Server auf 0.94.1, um die neuen Serverfunktionen und Korrekturen zu nutzen."
+      "Aktualisiere deinen verbundenen Server auf 0.95.0, um die neuen Serverfunktionen und Korrekturen zu nutzen.",
+      "Deine Claude-Agenten können nach diesem Update anhalten, wenn deine Claude-Anmeldung abgelaufen ist und sie deinen gespeicherten API-Schlüssel verwendet haben. Um weiterzumachen, öffne Servereinstellungen › Anbieter › Claude und wähle „Erneut anmelden“."
     ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Lege das Modell und den Aufwand aller Agenten auf einer Seite fest. Öffne Servereinstellungen › Standardwerte für Agenten › Modell und Aufwand. „Rückgängig“ stellt die alten Modelle wieder her.",
+          "Richte OpenBot in einem kurzen Chat auf einem neuen Computer ein. Nutze dein KI-Abo oder ein kostenloses Modell, wähle deine Aufgaben aus und erhalte drei Agenten, die dazu passen.",
+          "Lass einen Agenten die CAPTCHAs einer Website selbst lösen. OpenBot fragt dich vorher, und du kannst es in den Einstellungen des Agenten ausschalten.",
+          "Sieh dir in der Fensterleiste an, wie voll die Festplatte deines Servers ist. Klicke auf die Festplatte, um Servereinstellungen › Speicher zu öffnen.",
+          "Verbinde Paper Cloud im Marketplace. Du meldest dich im Browser an und brauchst kein Paper Desktop."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Neue Claude-Agenten nutzen Claude Sonnet 5.6. Deine vorhandenen Agenten behalten ihr Modell.",
+          "Claude Opus 5.6 und Claude Sonnet 5.6 starten mit dem Aufwand „Mittel“. Ein Agent, der schon einen Aufwand hat, behält ihn.",
+          "OpenBot nutzt weniger CPU, wenn du es nicht benutzt, und etwa 70 MB weniger Arbeitsspeicher."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot schließt sich nicht mehr kurz nach jedem Start, wenn ein Codex- oder Claude-Chat eine sehr große Runde hat.",
+          "Ein Kanal lässt sich wieder öffnen, auch wenn die App eine seiner Nachrichten nicht lesen kann. Früher konnte eine solche Nachricht nach einem Neustart auch alle Agenten stoppen.",
+          "Agenten nutzen deinen Anthropic-API-Schlüssel nicht mehr ohne Warnung, wenn deine Claude-Anmeldung abläuft.",
+          "Eine Video- oder Audiodatei im Chat läuft weiter, während der Agent arbeitet.",
+          "Eine pausierte Routine startet keine Ausführungen mehr, die in der Warteschlange standen.",
+          "/compact und deine Befehle für Fähigkeiten funktionieren wieder in Claude-Code-Chats.",
+          "Die Spracheingabe verliert keine Aufnahme mehr, wenn die Transkription fehlschlägt. Klicke auf „Wiederholen“, um dieselbe Aufnahme zu verwenden.",
+          "Die Chrome-Erweiterung zeigt die Karte, wenn ein Agent deine Zustimmung braucht. Du kannst die Anfrage in der Seitenleiste erlauben oder ablehnen."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.94.1",
+    "date": "2026-12-22",
+    "notices": [],
     "groups": [
       {
         "type": "added",

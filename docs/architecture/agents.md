@@ -1875,8 +1875,16 @@ and also works after a restart. The turn ends quietly only when each of its deli
 report and the agent writes no answer text. It then starts no plan continuation, and the history
 import adds no answer. For the report of a failed or stopped task, or of a task with files, the tool
 answers `shown`. It refuses a report with held requests or requesters. Only a turn that can end this
-way gets the hint in its prompt. This does not change the short answer of a single task, which shows
-in the main chat with no agent turn.
+way gets the hint in its prompt.
+
+The short answer of a single task shows in the main chat at once, and its report also wakes the agent
+(#32278), because only the agent knows whether its work waited for that answer. The key
+`shown-task-report:<turnId>` marks this report. Its prompt says that the user already saw the answer.
+The turn can end quietly also with files that are in the main chat and with requesters, which stay on
+the report to keep the access limits of the member. `AgentTasks.shownReports` leaves the answer out of
+the note of the next turn, unless the report was cancelled, or failed or stopped before the provider
+took it (`MailboxStore.isMissedTaskReport`). When the files did not reach the main chat, the report
+gets the usual key and text.
 
 Codex can also write its last words as narration (a `msg_` commentary item) and then send an empty
 answer (#8837). Codex takes that narration as the turn's result, so `TurnLifecycle` makes the
@@ -2189,14 +2197,17 @@ sends a label that is not running (`#endUnfinishedFileChange`). The Pi client do
 `scripts/question-steer-order-e2e.ts` checks the order during a question.
 `scripts/steer-framing-bench.ts` measures the real CLIs.
 
-A message from another agent follows the recipient's busy-message mode, as a message from the person
-does: a request, an answer, a requested result, or a notice. When the mode is "steer", the provider
-steers natively and the recipient runs a chat turn, `send_message` and the result relay take the
-message into that turn (`AgentService.#steerAgentMessage`). A request that joins a running turn keeps
-its result separate from the answer to the person: the request text tells the recipient to send the
-result with `send_message`. The turn's answer is for the person or another request, so the turn end
-never relays it for a steered request, and sends no "no reply" note: Claude can still answer a late
-steer in a turn of its own (`moveSteerToTurn`). Until a result or a `command_lifecycle` start lists a steer's uuid, `ClaudeAgentClient` keeps it in
+A message from another agent that needs no answer follows the recipient's busy-message mode, as a
+message from the person does: an answer, a requested result, or a notice. When the mode is "steer",
+the provider steers natively and the recipient runs a chat turn, `send_message` and the result relay
+take the message into that turn (`AgentService.#steerAgentMessage`). A request (a message that
+expects a reply) stays queued and starts a turn of its own after the running turn, so the turn end
+relays that turn's answer to the requester. Before, a request also joined the running turn, and the
+turn end relayed nothing for it: when the recipient did not send the result with `send_message`, the
+requester waited with no result, and the turn's answer, which could hold that result, went to the
+request that started the turn (#19657). A request that the person steers from the queue still joins
+the turn, and the turn end relays nothing for it and sends no "no reply" note: Claude can still answer
+a late steer in a turn of its own (`moveSteerToTurn`). Until a result or a `command_lifecycle` start lists a steer's uuid, `ClaudeAgentClient` keeps it in
 `unreadSteers`. A turn that ends with one waits for Claude's own turn (`awaitOwnTurn`), so the idle
 limit does not close the thread before Claude answers it (#16361). A result that lists no uuids, or a
 stop, clears the list. When the thread closes with a steer that is still unread, `restoreUnsteered` puts
@@ -2206,8 +2217,8 @@ steer, so the failed turn does not mark it failed, otherwise through `openbot/un
 stop, or an exit of the provider process), the sender gets an OpenBot note (`MailboxStore.answerFailedRequest`), and does not wait for a result that
 never comes. Routine runs, channel work and messages from Slack, Telegram or
 WhatsApp do not steer automatically: each starts a turn of its own. A question back (a reply that
-expects a reply) asks for no `send_message` reply, so it stays queued and its own turn's answer goes
-back. Channel and messaging work, and each answer to a request that went to two or more teammates, stay queued
+expects a reply) is a request too, so it stays queued and its own turn's answer goes back. Channel and
+messaging work, and each answer to a request that went to two or more teammates, stay queued
 (`MailboxStore.runningTurnEntry`), so those answers still start together. An answer to a thread (a
 branched chat, a side thread or a task) steers the running turn of that thread, not of the main chat
 (`AgentService.#runningTask`). A message from an agent that

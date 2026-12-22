@@ -247,6 +247,7 @@ import { Cause, Deferred, Effect, Exit, Fiber, Option, Result, Schedule, Schema,
 import { PARTIAL_LIST_RECHECK_MS } from "./acp-flavor";
 import type { AgentFolderGrants } from "./agent/agent-folders-tool";
 import { AgentMemories } from "./agent/agent-memories";
+import { refreshRenamedAgentPreviews } from "./agent/agent-previews";
 import { AgentRemoval, AgentRemovalFailed } from "./agent/agent-removal";
 import { AgentSettingsRefused } from "./agent/agent-settings-refused";
 import { automaticApiReference } from "./agent/api-reference";
@@ -282,7 +283,7 @@ import { CustomEndpoints, MODEL_REMOVED_RETURN_CAUSE, toEndpointChangeFailed } f
 import type { AgentCustomWidgets } from "./agent/custom-widget-tools";
 import type { AgentDashboardPages } from "./agent/dashboard-page-tools";
 import type { AgentDashboard } from "./agent/dashboard-tools";
-import { requestPreview, type TagReferenceSource } from "./agent/delivery-content";
+import { agentNamesById, requestPreview, type TagReferenceSource } from "./agent/delivery-content";
 import { DeltaBuffer } from "./agent/delta-buffer";
 import type { SectionTeammates } from "./agent/developer-instructions";
 import { DrainScheduler } from "./agent/drain-scheduler";
@@ -1072,7 +1073,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       changed: (agent, previous) => {
         if (standingProfileChanged(previous, agent, this.#store.agentDefaults()))
           this.#conversation.unloadAgentThreads(agent.id);
-        this.#emit({ type: "agents-changed", agents: this.listAgents() });
+        this.#announceProfile(agent, previous);
         this.#drain.scheduleDrain(agent.id);
       },
       delete: (agent) =>
@@ -5512,7 +5513,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       yield* this.#stopComputerUse(agent.id).pipe(Effect.forkIn(this.#scope));
     if (previous && workspaceAccessEnforced(previous) && !workspaceAccessEnforced(agent))
       this.#attention.answerGrantedRequests();
-    this.#emit({ type: "agents-changed", agents: this.listAgents() });
+    this.#announceProfile(agent, previous);
     if (
       providerChanged ||
       (previous &&
@@ -9261,7 +9262,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!welcome && !agentSetup && delivery.delivery.sender.kind === "user") this.#checkFeedback(snapshot);
     if (!task && !welcome) {
       const { text, attachments } = delivery.delivery;
-      yield* this.#updateMessagePreview(agent.id, requestPreview(text, attachments, this.#store.list()), "request");
+      yield* this.#updateMessagePreview(
+        agent.id,
+        requestPreview(text, attachments, agentNamesById(this.#store.list())),
+        "request",
+      );
     }
     const waitingTurnId = snapshot.activeTurnId;
     const fromOwner =
@@ -9585,8 +9590,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): OwnTurnReason | null {
     if (turnId === null) return null;
     if (taskId === null && this.#waitsForTeammateNewChat(agentId, deliveryId)) return "new-chat";
-    if (entry !== "joins") return entry;
+    if (entry !== "joins" && entry !== "own-turn") return entry;
     if (this.#personTurn(agentId, turnId, taskId)) return "person-turn";
+    if (entry === "own-turn") return entry;
     const recipientEndsChat = taskId === null && this.#requestedNewChats.get(agentId)?.by === "self";
     return recipientEndsChat || this.#noticeWaitsForQuietTurn(agentId, turnId, taskId, deliveryId) ? "own-turn" : null;
   }
@@ -10204,6 +10210,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnId: delivery.turnId,
       });
   }).bind(this);
+
+  #announceProfile(agent: AgentSummary, previous: AgentSummary | null | undefined): void {
+    const renamed = previous && previous.name !== agent.name;
+    if (renamed) {
+      try {
+        refreshRenamedAgentPreviews(this.#store, this.#conversation, previous);
+      } catch (error) {
+        this.#emitError("message_preview_failed", error, agent.id);
+      }
+    }
+    this.#emit({ type: "agents-changed", agents: this.listAgents() });
+    if (renamed) this.channels.agentRenamed(agent.id);
+  }
 
   #updateMessagePreview(agentId: string, text: string, source: "request" | "report"): Effect.Effect<void> {
     const report = source === "report";

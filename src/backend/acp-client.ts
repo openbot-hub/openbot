@@ -2759,7 +2759,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       }
       if (this.#flavor.sessionBusy?.(error)) return yield* providerFailure(new ProviderSessionBusyError(this.#label));
       recovery = this.#flavor.restoreFailure?.(error, method) ?? null;
-      if (!recovery && isUnloadableSession(error, method)) {
+      if (!recovery && isUnloadableSession(error, method, this.#flavor)) {
         logger.warn("An ACP agent could not open a saved session. OpenBot starts a new one.", {
           provider: this.provider,
           method,
@@ -2790,7 +2790,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       } catch (error) {
         if (
           (method === "load" && isSessionNotFound(error, request.sessionId, this.#flavor)) ||
-          isUnloadableSession(error, method)
+          isUnloadableSession(error, method, this.#flavor)
         )
           return yield* providerFailure(
             new MissingAcpSessionError(`ACP session not found: ${request.sessionId}`, error),
@@ -6898,10 +6898,18 @@ const MODEL_RESTORE_REFUSAL =
 
 const INTERNAL_ERROR_PREFIX = /^Internal error:\s*/iu;
 
-function isUnloadableSession(error: unknown, method: "load" | "resume"): boolean {
+function isUnloadableSession(error: unknown, method: "load" | "resume", flavor: AcpFlavor): boolean {
   if (!(error instanceof RequestError)) return false;
-  if (error.code === -32603) return DAMAGED_SESSION_STORE.test(failureText(error));
+  if (error.code === -32603)
+    return (
+      DAMAGED_SESSION_STORE.test(failureText(error)) ||
+      (flavor.unloadableOnBareRestoreError === true && isBareInternalError(error))
+    );
   return method === "load" && error.code === -31002 && UNREADABLE_SESSION_STORE.test(error.message);
+}
+
+function isBareInternalError(error: RequestError): boolean {
+  return error.message === "Internal error" && (error.data === undefined || error.data === null);
 }
 
 function failureDetail(error: RequestError): string | null {

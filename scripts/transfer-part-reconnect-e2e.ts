@@ -95,7 +95,14 @@ async function connectedHost(root: string) {
     },
   });
   const resumePoints: number[] = [];
-  const wire = { peerId: "", fileBytes: 0, sinceConnect: 0, sessions: 0, resumePoints, opened: false };
+  const wire = {
+    peerId: "",
+    fileBytes: 0,
+    sessions: 0,
+    resumePoints,
+    opened: false,
+    atDropPoint: () => {},
+  };
 
   class HostBridge extends TeamWebRtcBridge {
     override readonly start = () => Effect.void;
@@ -108,11 +115,17 @@ async function connectedHost(root: string) {
       Effect.suspend(() => {
         if (target !== wire.peerId)
           return Effect.fail(new RemoteWorkflowError({ cause: new Error("The connection is closed.") }));
-        if (channel === "files" && typeof data === "string" && wire.opened) {
+        if (channel === "files" && typeof data === "string") {
           const frame = decodeTeamProtocolV2FileControlFrame(data);
           if (frame.type === "file-ack") {
-            wire.resumePoints.push(frame.receivedThrough);
-            wire.opened = false;
+            if (wire.opened) {
+              wire.resumePoints.push(frame.receivedThrough);
+              wire.opened = false;
+            } else if (
+              frame.receivedThrough < FILE_BYTES &&
+              frame.receivedThrough - (resumePoints.at(-1) ?? 0) >= DROP_AFTER_BYTES
+            )
+              wire.atDropPoint();
           }
         }
         setImmediate(() => {
@@ -135,7 +148,6 @@ async function connectedHost(root: string) {
           return yield* new RemoteWorkflowError({ cause: new Error("The connection is closed.") });
         if (typeof data !== "string") {
           wire.fileBytes += data.byteLength;
-          wire.sinceConnect += data.byteLength;
         } else if (channel === "files" && decodeTeamProtocolV2FileControlFrame(data).type === "file-open") {
           wire.opened = true;
         }
@@ -180,7 +192,6 @@ async function connectedHost(root: string) {
     });
     setImmediate(() => {
       wire.peerId = peerId;
-      wire.sinceConnect = 0;
       hostBridge.emit("connected", peerId, HOST_FINGERPRINTS);
       clientBridge.emit("connected", hostId, CLIENT_FINGERPRINTS);
     });
@@ -271,19 +282,27 @@ async function uploadOverDrops(root: string, beforeReconnect?: "revoke"): Promis
   try {
     const bytes = new Uint8Array(randomBytes(FILE_BYTES));
     let outcome: string | null = null;
+    const nextDrop = () =>
+      new Promise<void>((done) => {
+        host.wire.atDropPoint = () => {
+          host.wire.atDropPoint = () => {};
+          host.drop();
+          done();
+        };
+      });
+    let drops = 0;
+    let dropped = nextDrop();
     const upload = host.upload(bytes).then((text) => {
       outcome = text;
     });
-    let drops = 0;
     while (drops < (beforeReconnect ? 1 : DROP_LIMIT)) {
-      await until(() => outcome !== null || host.wire.sinceConnect >= DROP_AFTER_BYTES, "The next piece of the part");
+      await Promise.race([dropped, upload]);
       if (outcome !== null) break;
-      host.drop();
       drops += 1;
       if (beforeReconnect) {
         for (const sessionId of host.sessionIds()) await Effect.runPromise(host.gateway.revokeSession(sessionId));
         await until(async () => (await entries(host.transfers)).length === 0, "The removal of the partial file");
-      }
+      } else dropped = nextDrop();
       await host.connect();
     }
     if (beforeReconnect) await upload;

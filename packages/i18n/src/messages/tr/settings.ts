@@ -54,7 +54,7 @@ export const messages = {
   "settings.iconAnimations.title": "Simge animasyonları",
   "settings.iconAnimations.description": "İşaretçiyi bir denetimin üzerine getirdiğinizde simgeler zıplar.",
   "settings.startupAnimation.title": "Açılış animasyonu",
-  "settings.startupAnimation.description": "OpenBot açılırken ajan animasyonunu gösterir.",
+  "settings.startupAnimation.description": "OpenBot açılırken bir animasyon gösterir.",
   "settings.logoColor.title": "Logo rengi",
   "settings.logoColor.description": "Dock'ta, görev çubuğunda ve Dynamic Island'da gösterilir.",
   "settings.logoColor.buildNote": "Bu derleme kendi logo rengini korur. Seçim, yayımlanan uygulamaya uygulanır.",

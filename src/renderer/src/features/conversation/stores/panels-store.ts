@@ -598,7 +598,13 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     return { active, belongsToView, accepts };
   }
 
-  function openSharedFile(path: string, place: FileTabPlace = "tab", fallback?: () => void, cutPath?: string) {
+  function openSharedFile(
+    path: string,
+    place: FileTabPlace = "tab",
+    fallback?: () => void,
+    cutPath?: string,
+    copyWhenMissing?: AttachmentSummary,
+  ) {
     const ownerAgentId = conversationOwnerId(deps.props);
     if (!ownerAgentId) return;
     const threadId = openingThreadId;
@@ -615,10 +621,12 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
         },
         (error) => {
           if (!request.active()) return;
+          const copy = copyWhenMissing && sharedFileMayBeMissing(error) ? copyWhenMissing : undefined;
+          const next = fallback ?? (copy && (() => openAttachedCopy(copy, place)));
           const showError = () => {
             if (!request.active()) return;
-            if (fallback) {
-              if (conversationOwnerId(deps.props) === ownerAgentId) openFileFromThread(threadId, fallback);
+            if (next) {
+              if (conversationOwnerId(deps.props) === ownerAgentId) openFileFromThread(threadId, next);
             } else {
               showFileError(filePreviewError(error, path), target, threadId);
               fileTabReadFailed(place);
@@ -632,7 +640,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
               fileTabReadFailed(place);
             };
             if (request.belongsToView())
-              openFileFromThread(threadId, () => openSharedFile(cutPath, place, fallback ?? showWholePathError));
+              openFileFromThread(threadId, () => openSharedFile(cutPath, place, next ?? showWholePathError));
             return;
           }
           if (serverId !== "local" || deps.props.runtime) {
@@ -658,7 +666,9 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     const threadId = openingThreadId;
     const copy = attachment && (() => openAttachedCopy(attachment, place));
     const after = fallback ?? copy;
-    const next = SHARED_FOLDER_PATH.test(path) ? () => openSharedFile(decodedPath(path), place, after) : after;
+    const next = SHARED_FOLDER_PATH.test(path)
+      ? () => openSharedFile(decodedPath(path), place, after, undefined, lookup.copyWhenMissing)
+      : after;
     const serverId = deps.props.server?.id ?? "local";
     const target = { agentId: ownerAgentId, serverId };
     const request = fileRequest(ownerAgentId);
@@ -682,6 +692,11 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
             if (!request.active()) return;
             if (next && (!lookup.exactPath || linkTargetMissing(error))) {
               if (request.belongsToView()) openFileFromThread(threadId, next);
+              return;
+            }
+            const earlierCopy = lookup.copyWhenMissing;
+            if (earlierCopy && linkTargetMissing(error)) {
+              if (request.belongsToView()) openFileFromThread(threadId, () => openAttachedCopy(earlierCopy, place));
               return;
             }
             showFileError(
@@ -1083,6 +1098,7 @@ function sharedFileMayBeMissing(error: unknown): boolean {
 interface WorkspaceLinkLookup {
   exactPath?: boolean;
   missingText?: string | undefined;
+  copyWhenMissing?: AttachmentSummary | undefined;
 }
 
 function rootedLink(link: string): boolean {
