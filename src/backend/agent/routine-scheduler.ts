@@ -658,7 +658,7 @@ export class RoutineScheduler implements RoutineDueSource {
     };
     for (const run of waiting) attempt(() => this.#cancelRun(run));
     for (const id of this.#queuedDeliveriesOfRuns(agentId, new Set(waiting.map((run) => run.id))))
-      attempt(() => this.#mailbox.cancelNow(agentId, id));
+      attempt(() => this.#cancelIfQueued(agentId, id));
     this.#hooks.emitQueue(agentId);
     this.#hooks.scheduleDrain(agentId);
   }
