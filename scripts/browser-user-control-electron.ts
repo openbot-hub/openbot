@@ -907,19 +907,28 @@ async function main(): Promise<void> {
       success(await page.call("snapshot", { image: "never" }));
       await page.press(75);
       assert(page.held());
-      const secret = await runCauseEffect(
-        host.prepareSecret(
-          params("submit_secret", {
-            tabId: page.tab.id,
-            method: "password",
-            targets: [{ kind: "css", selector: "input[type=password]" }],
-            submission: "enter",
-          }),
-        ),
-      );
+      const secretCall = params("submit_secret", {
+        tabId: page.tab.id,
+        method: "password",
+        targets: [{ kind: "css", selector: "input[type=password]" }],
+        submission: "enter",
+      });
+      assert.equal(host.userControlTabFor(secretCall), null, "A secret request waited for a press.");
+      const secret = await runCauseEffect(host.prepareSecret(secretCall));
       assert(!page.held(), "A secret request kept the hold of a press.");
       secret.cancel();
       recordCases("secret-request-replaces-press-hold");
+
+      for (const holder of [
+        { kind: "local" as const },
+        { kind: "member" as const, memberId: "fixture-member", sessionId: "fixture-session" },
+      ]) {
+        await runCauseEffect(host.takeUserControl(page.tab.id, holder));
+        assert.equal(host.userControlTabFor(secretCall), page.tab.id, "A secret request did not wait.");
+        host.releaseUserControl(page.tab.id);
+        assert.equal(host.userControlTabFor(secretCall), null);
+      }
+      recordCases("secret-request-waits-for-take-over", "secret-request-waits-for-member");
       await runCauseEffect(host.setVisible({ ...shown, visible: false }));
     }
 

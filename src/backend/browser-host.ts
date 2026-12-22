@@ -2018,6 +2018,7 @@ export class BrowserHost {
     const args = repairBrowserToolInput(params.tool, params.arguments).value;
     const tabId = isRecord(args) ? args.tabId : undefined;
     if (!isString(tabId) || !this.#userControlTabIds.has(tabId)) return null;
+    if (params.tool === "submit_secret" && this.#pressHeldTabIds.has(tabId)) return null;
     return this.toolCanUseTab(params, tabId) ? tabId : null;
   }
 

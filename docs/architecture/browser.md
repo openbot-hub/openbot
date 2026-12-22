@@ -895,7 +895,9 @@ the control. A "Take over" that the person clicked does not end when they open a
   picture in picture do not start it.
 - It does not start on a secret tab, during a takeover or while the person picks an element. A
   takeover or a secret request on the tab replaces it, so the agent continues after the person
-  answers the request. A "Take over" that the person clicked stays.
+  answers the request. A "Take over" that the person clicked stays. When a member of a joined server
+  or a "Take over" holds the tab, `submit_secret` waits for the release, as the other tools do. The
+  client of a joined server ends its own press control when a takeover request arrives.
 - The agent's own input does not start it. The host skips a mouse press while an agent press command
   is in progress (`BrowserCdpEngine.takeSentMousePress`). Electron sends no `before-input-event` for
   the keys of the agent.
