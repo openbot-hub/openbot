@@ -494,6 +494,7 @@ function keepBounded<V>(map: Map<string, V>, key: string, value: V): void {
 interface HeldNoAnswerNotice {
   provider: AgentProviderId;
   model: string | null;
+  afterTeammateReply: boolean;
 }
 
 export interface TurnLifecycleOptions {
@@ -1862,14 +1863,20 @@ export class TurnLifecycle {
     workedBesidesReaction: boolean,
   ): void {
     const inTask = this.#conversation.isTaskThread(this.#conversation.publicThreadId(agentId, threadId));
+    const ownRequest = deliveries.every(
+      ({ delivery, channelId }) =>
+        channelId === undefined &&
+        (delivery.sender.kind === "user" ||
+          (inTask && delivery.sender.kind === "agent" && delivery.sender.agentId === agentId)),
+    );
+    const afterTeammateReply =
+      !ownRequest &&
+      !inTask &&
+      this.#userRequestOfReplies(agentId, deliveries) !== null &&
+      !this.#requestWorkOpen(agentId, threadId);
     if (
       !this.#noAnswerNoticeThread(agentId, threadId) ||
-      !deliveries.every(
-        ({ delivery, channelId }) =>
-          channelId === undefined &&
-          (delivery.sender.kind === "user" ||
-            (inTask && delivery.sender.kind === "agent" && delivery.sender.agentId === agentId)),
-      ) ||
+      !(ownRequest || afterTeammateReply) ||
       messages.some((message) => message.turnId === turnId && showsOutput(message)) ||
       (!workedBesidesReaction &&
         deliveries.some(
@@ -1885,7 +1892,26 @@ export class TurnLifecycle {
     keepBounded(this.#heldNoAnswerNotices, turnId, {
       provider: source.provider,
       model: this.#hooks.turnModel(agentId, turnId),
+      afterTeammateReply,
     });
+  }
+
+  #requestWorkOpen(agentId: string, threadId: string): boolean {
+    const taskId = this.#taskForThread(agentId, threadId);
+    return (
+      this.#mailbox.laneQueuedIds(agentId, taskId).length > 0 ||
+      this.#otherRequestWorkOpen(agentId, taskId) ||
+      this.#waitingThreads.get(threadId)?.agentId === agentId
+    );
+  }
+
+  #otherRequestWorkOpen(agentId: string, taskId: string | null): boolean {
+    return (
+      this.#mailbox.awaitsTeammate(agentId, taskId, null) ||
+      this.#teammateWorksInBackground(agentId, taskId) ||
+      this.#hooks.awaitsChannelResult(agentId, taskId, null) ||
+      this.#hooks.briefedTaskWorks(agentId, taskId, null)
+    );
   }
 
   #noteSelfStartedNoAnswer(
@@ -1930,7 +1956,7 @@ export class TurnLifecycle {
     this.#showNoAnswerAfterSteps(
       agentId,
       turnId,
-      { provider: source.provider, model: this.#hooks.turnModel(agentId, turnId) },
+      { provider: source.provider, model: this.#hooks.turnModel(agentId, turnId), afterTeammateReply: false },
       messages,
     );
   }
@@ -4145,10 +4171,7 @@ export class TurnLifecycle {
           : planMode;
       const awaitsEarlierRequest =
         continueMode !== "no" &&
-        (this.#mailbox.awaitsTeammate(agentId, laneTaskId, null) ||
-          this.#teammateWorksInBackground(agentId, laneTaskId) ||
-          this.#hooks.awaitsChannelResult(agentId, laneTaskId, null) ||
-          this.#hooks.briefedTaskWorks(agentId, laneTaskId, null) ||
+        (this.#otherRequestWorkOpen(agentId, laneTaskId) ||
           (yield* this.#waitsOnOwnSubagent(agentId, threadId, running)));
       const turnPlan = continuationPlan(
         snapshot.messages.find((message) => message.id === `${turnId}:plan`)?.plan ?? null,
@@ -4260,6 +4283,7 @@ export class TurnLifecycle {
         if (
           outcome === "completed" &&
           heldNoAnswerNotice !== undefined &&
+          !(heldNoAnswerNotice.afterTeammateReply && this.#requestWorkOpen(agentId, threadId)) &&
           !this.#hooks.turnStopped(agentId, laneTaskId, turnId)
         )
           this.#showNoAnswerAfterSteps(agentId, turnId, heldNoAnswerNotice, snapshot.messages);
@@ -5918,6 +5942,7 @@ function replaysStartedResult({ delivery, restartedResult, restartedTurnId }: De
 function showsOutput(message: ConversationMessage): boolean {
   return (
     message.author !== "user" &&
+    message.delivery === undefined &&
     message.itemType !== "commentary" &&
     (message.text.trim() !== "" ||
       (message.attachments?.length ?? 0) > 0 ||
