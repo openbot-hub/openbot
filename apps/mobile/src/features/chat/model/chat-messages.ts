@@ -47,6 +47,7 @@ import {
   DASHBOARD_PAGE_EVENT_ITEM_TYPE_PREFIX,
   hostedSiteConversationEvent,
   isAgentAnswer,
+  isAppsWaitNotice,
   isChannelChangeMarker,
   isContextResetMarker,
   isNoAnswerNotice,
@@ -876,7 +877,7 @@ export function projectChatMessages(
       );
       continue;
     }
-    if (isNoAnswerNotice(message) || isTurnFailureNotice(message)) {
+    if (isNoAnswerNotice(message) || isTurnFailureNotice(message) || isAppsWaitNotice(message)) {
       result.push(
         projectedMarker(projectedNoAnswers, message, () => ({ id: message.id, kind: "no-answer", text: message.text })),
       );

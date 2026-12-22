@@ -4,13 +4,15 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, APPS_WAIT_NOTICE_ITEM_TYPE, defaultProviderModel } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { teeLogLines } from "@openbot/logging";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { ClaudeCliInfo } from "../src/backend/cli";
 import type { HostMemory, HostMemoryLevel } from "../src/backend/host-memory";
+import type { McpOAuthAuthority } from "../src/backend/mcp-oauth-provider";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
@@ -35,6 +37,7 @@ const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 
 const STAND_IN_CLAUDE = `#!${process.execPath}
 const fs = require("node:fs");
@@ -311,11 +314,50 @@ const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const claudeClients: ClaudeStandIn[] = [];
 const lines: string[] = [];
 const stopCapture = teeLogLines(["provider-turn"], (line) => lines.push(line));
+const SIGN_IN_APP_URL = "https://127.0.0.1:9/sign-in-app/mcp";
+const signInApp = { lost: true };
+const forSignInApp = (url: string) => url === SIGN_IN_APP_URL;
+const mcpOAuth: McpOAuthAuthority = {
+  accessToken: (url) => Effect.succeed(forSignInApp(url) && !signInApp.lost ? "token" : null),
+  refreshAccessToken: () => Effect.succeed(null),
+  endRefusedSignIn: () => Effect.succeed(false),
+  recordScopeRefusal: unused,
+  signIn: () => null,
+  cancelSignIn: () => false,
+  signInLink: () => null,
+  receiveSignInAddress: () => "ended",
+  finishSignInAddress: () => Effect.succeed("ended"),
+  signedIn: (url) => forSignInApp(url) && !signInApp.lost,
+  needsSignIn: (url) => forSignInApp(url) && signInApp.lost,
+  hasSignIn: forSignInApp,
+  signInOffer: () => Effect.succeed("none"),
+  signOut: () => Effect.void,
+  forget: () => Effect.void,
+  redirectUrl: "",
+  signInAppRedirectUrl: () => "",
+  signInApp: () => null,
+  saveSignInApp: () => Effect.succeed(false),
+  removeSignInApp: () => Effect.succeed(false),
+};
+const mcpServerConfig = (name: string, url: string) => ({
+  id: "",
+  name,
+  transport: "http" as const,
+  enabled: true,
+  command: "",
+  args: [],
+  env: [],
+  envPassthrough: [],
+  workingDirectory: "",
+  url,
+  headers: [],
+});
 const agents = new AgentService({
   store,
   mailbox,
   browser,
   hostMemory: memory,
+  credentials: { ...NO_PROVIDER_CREDENTIALS, mcpOAuth },
   preferredProvider: "claude",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
   clientFactory: (_provider, cli) => {
@@ -328,8 +370,20 @@ const agents = new AgentService({
 const idle = (agentId: string) =>
   !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
 
+async function sendAndWait(agentId: string, text: string): Promise<void> {
+  const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
+  const deliveryId = receipt.deliveries[0]?.id;
+  assert.ok(deliveryId, "No delivery for the message.");
+  const status = await waitFor("the turn to end", () => {
+    const value = mailbox.getDelivery(deliveryId)?.delivery.status;
+    return value === "completed" || value === "failed" || value === "interrupted" ? value : null;
+  });
+  assert.equal(status, "completed", mailbox.getDelivery(deliveryId)?.delivery.error ?? status);
+}
+
 try {
   await runCauseEffect(agents.initialize());
+  await runCauseEffect(agents.saveMcpServer({ config: mcpServerConfig("sign-in-app", SIGN_IN_APP_URL) }));
   const agent = await runCauseEffect(
     agents.createAgent({
       name: "Background hold",
@@ -357,6 +411,47 @@ try {
   step("an added MCP server waits for the background work", () => {
     assert.deepEqual(live(), [first.pid], "An MCP addition must not close a thread with background work (#15198).");
     assert.equal(standIn.canReleaseProcess(), false, "The client must still hold the background work.");
+  });
+
+  const appsWaitNotices = async () =>
+    (await runCauseEffect(agents.readConversation(agent.id))).messages.filter(
+      (message) => message.itemType === APPS_WAIT_NOTICE_ITEM_TYPE,
+    );
+  await sendAndWait(agent.id, "Go on without background work.");
+  const unchanged = await appsWaitNotices();
+  step("a refresh with no app change shows no app notice", () => {
+    assert.equal(unchanged.length, 0, "The agent got no new app, so the chat must not say that one waits.");
+  });
+
+  await runCauseEffect(agents.saveMcpServer({ config: mcpServerConfig("held-app", "http://127.0.0.1:9/mcp") }));
+  for (const text of ["Use the new app without background work.", "Try it again without background work."])
+    await sendAndWait(agent.id, text);
+  const notices = await appsWaitNotices();
+  step("a turn on the held process says once that the new apps wait (#19337)", () => {
+    assert.deepEqual(live(), [first.pid], "The turns must not close the thread with background work.");
+    assert.equal(starts().length, 1, "The turns must run in the held process.");
+    assert.equal(notices.length, 1, "The chat must show one notice for one waiting app change.");
+    assert.equal(notices[0]?.text, sourceText("status.agent.appsWaitForBackgroundWork"));
+  });
+
+  signInApp.lost = false;
+  await runCauseEffect(agents.refreshAllAgentRuntimes("after-background-work"));
+  await sendAndWait(agent.id, "Use the signed-in app without background work.");
+  const afterSignIn = await appsWaitNotices();
+  step("a sign-in to a saved app on the held process says again that the apps wait", () => {
+    assert.deepEqual(live(), [first.pid], "The sign-in must not close the thread with background work.");
+    assert.equal(afterSignIn.length, 2, "A new sign-in to a saved app must show the notice again.");
+  });
+
+  signInApp.lost = true;
+  await sendAndWait(agent.id, "Go on after the lost sign-in without background work.");
+  const afterLostSignIn = await appsWaitNotices();
+  step("a lost sign-in on the held process gives no new app notice", () => {
+    assert.equal(
+      afterLostSignIn.length,
+      2,
+      "A lost sign-in adds no app, so the chat must not say again that one waits.",
+    );
   });
 
   sample("ok");

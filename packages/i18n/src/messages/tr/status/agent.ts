@@ -28,6 +28,7 @@ export const messages = {
     "Google, hesabınızın {previous} kullanamayacağını söylüyor. {model} modeline geçildi. Yeniden denemek için seçin.",
   "status.agent.modelReturnedAfterError": "Sağlayıcı hatasından sonra {model} modeline geri dönüldü.",
   "status.agent.modelReturnedWhenListed": "{model} yeniden kullanılabilir. Bu modele geri dönüldü.",
+  "status.agent.appsWaitForBackgroundWork": "Bu ajan, arka plan işi bittikten sonra yeni uygulamaları alır.",
   "status.agent.modelSwitchedForRemovedModel": "{previous} artık kullanılamıyor. {model} modeline geçildi.",
   "status.agent.marketplaceSuggested": "Bir Pazaryeri uygulaması önerildi: {app}.",
   "status.agent.settingShown": "Bir ayar gösterildi: {setting}.",

@@ -161,6 +161,7 @@ import {
   type AgentBackupModelChoice,
   type AgentDefaults,
   type AgentModelChoice,
+  APPS_WAIT_NOTICE_ITEM_TYPE,
   agentAutomationAllowed,
   agentBrowserProfile,
   agentComputerUseEnabled,
@@ -1925,6 +1926,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       mcpEndpoint: (config, agentId) => this.#mcp.endpoint(config, agentId).pipe(toMcpOperationError),
       mcpProxyFingerprint: (configs) => this.#mcp.proxyFingerprint(configs).pipe(toMcpOperationError),
       mcpProxiedServerIds: (configs) => this.#mcp.proxiedServerIds(configs),
+      mcpAwaitsSignIn: (config) => this.#mcp.awaitsSignIn(config),
       ...(credentials.agentEnvironment ? { agentEnvironment: credentials.agentEnvironment } : {}),
       ...(credentials.serverEnvironment?.SSL_CERT_FILE
         ? {
@@ -1974,6 +1976,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         logHandoffReadFailure: (provider, error) =>
           logger.warn("Could not read the work steps of an earlier provider session.", { provider, error }),
         endThreadWork: (externalThreadId) => this.#turn.endThreadWork(externalThreadId),
+        noteAppsWaitForBackgroundWork: (agentId, turnId) => this.#noteAppsWaitForBackgroundWork(agentId, turnId),
       },
     });
     this.#codexIdleSessions = new CodexIdleSessions({
@@ -6031,6 +6034,27 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return lifecycleStep("append call transcript", () => {
       this.#appendCallMessage(agentId, text, true);
     });
+  }
+
+  #noteAppsWaitForBackgroundWork(agentId: string, turnId: string): void {
+    try {
+      this.#appendSystemMessage(
+        agentId,
+        {
+          id: `apps-wait-${randomUUID()}`,
+          turnId,
+          author: "system",
+          source: "system",
+          text: sourceText("status.agent.appsWaitForBackgroundWork"),
+          createdAt: new Date().toISOString(),
+          status: "completed",
+          itemType: APPS_WAIT_NOTICE_ITEM_TYPE,
+        },
+        "thread.apps-wait",
+      );
+    } catch (error) {
+      this.#emitError("apps_wait_notice_failed", error, agentId);
+    }
   }
 
   #appendSystemMessage(agentId: string, message: ConversationMessage, eventType: string): void {

@@ -11,6 +11,7 @@ import {
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
   dashboardPageEvent,
   hostedSiteConversationEvent,
+  isAppsWaitNotice,
   isChannelChangeMarker,
   isContextResetMarker,
   isNoAnswerNotice,
@@ -460,7 +461,7 @@ function chatActionMarker(
       stopped: isPlanStoppedNotice(message),
       timestamp: message.createdAt,
     };
-  if (isNoAnswerNotice(message) || isTurnFailureNotice(message))
+  if (isNoAnswerNotice(message) || isTurnFailureNotice(message) || isAppsWaitNotice(message))
     return { kind: "no-answer", text: message.text, timestamp: message.createdAt };
   const signInProvider = signInFailureProvider(message);
   if (signInProvider)

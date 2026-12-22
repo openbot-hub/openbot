@@ -120,6 +120,16 @@ const RUNTIME_RELOADED_ON_RESUME: ReadonlySet<AgentProvider> = new Set(["claude"
 
 export type RuntimeRefreshTiming = "now" | "after-background-work";
 
+interface AgentAppSet {
+  readonly set: string;
+  readonly awaitingSignIn: readonly string[];
+}
+
+interface NotedAppChange {
+  readonly set: string;
+  readonly signedIn: readonly string[];
+}
+
 type ProviderSessionStartReason =
   | "configuration-change"
   | "missing-session"
@@ -222,6 +232,7 @@ export interface ThreadLifecycleHooks {
   reportMcpDrops(provider: AgentProvider, drops: readonly McpServerDrop[]): void;
   logHandoffReadFailure(provider: AgentProvider, error: unknown): void;
   endThreadWork(externalThreadId: string): void;
+  noteAppsWaitForBackgroundWork(agentId: string, turnId: string): void;
 }
 
 export interface ThreadLifecycleOptions {
@@ -236,6 +247,7 @@ export interface ThreadLifecycleOptions {
   mcpEndpoint?: McpEndpointSource;
   mcpProxyFingerprint?: (configs: readonly McpServerConfig[]) => Effect.Effect<string | null, McpOperationError>;
   mcpProxiedServerIds?: (configs: readonly McpServerConfig[]) => readonly string[];
+  mcpAwaitsSignIn?: (config: McpServerConfig) => boolean;
   agentEnvironment?: (inherited?: NodeJS.ProcessEnv) => Readonly<Record<string, string>>;
   codexCommandCertificates?: () => Readonly<{ SSL_CERT_FILE?: string }>;
   passwordVaultConnected?: () => boolean;
@@ -273,6 +285,7 @@ export class ThreadLifecycle {
     configs: readonly McpServerConfig[],
   ) => Effect.Effect<string | null, McpOperationError>;
   readonly #mcpProxiedServerIds: (configs: readonly McpServerConfig[]) => readonly string[];
+  readonly #mcpAwaitsSignIn: (config: McpServerConfig) => boolean;
   readonly #agentEnvironment: () => Readonly<Record<string, string>>;
   readonly #codexCommandCertificates: () => Readonly<{ SSL_CERT_FILE?: string }>;
   readonly #passwordVaultConnected: () => boolean;
@@ -302,6 +315,8 @@ export class ThreadLifecycle {
   readonly #pendingRuntimeRefreshes = new Set<string>();
   readonly #mcpRuntimeRefreshes = new Set<string>();
   readonly #threadRuntimeRefreshes = new Map<string, number>();
+  readonly #loadedMcpFingerprints = new Map<string, AgentAppSet>();
+  readonly #notedMcpFingerprints = new Map<string, NotedAppChange>();
   readonly #pendingStarts = new Map<string, number>();
   readonly #pendingMainStarts = new Map<string, number>();
   readonly #idleReleases = new Map<string, Deferred.Deferred<void>>();
@@ -323,6 +338,7 @@ export class ThreadLifecycle {
     this.#mcpEndpoint = options.mcpEndpoint;
     this.#mcpProxyFingerprint = options.mcpProxyFingerprint ?? (() => Effect.succeed(null));
     this.#mcpProxiedServerIds = options.mcpProxiedServerIds ?? (() => []);
+    this.#mcpAwaitsSignIn = options.mcpAwaitsSignIn ?? (() => false);
     this.#agentEnvironment = options.agentEnvironment ?? (() => ({}));
     this.#codexCommandCertificates = options.codexCommandCertificates ?? (() => ({}));
     this.#passwordVaultConnected = options.passwordVaultConnected ?? (() => false);
@@ -515,6 +531,8 @@ export class ThreadLifecycle {
     this.#failedTurnImages.clear();
     this.#pendingRuntimeRefreshes.clear();
     this.#mcpRuntimeRefreshes.clear();
+    this.#loadedMcpFingerprints.clear();
+    this.#notedMcpFingerprints.clear();
     this.#pendingStarts.clear();
     this.#pendingMainStarts.clear();
     this.#turnSessionStarts.clear();
@@ -1843,29 +1861,42 @@ export class ThreadLifecycle {
     this: ThreadLifecycle,
     agent: AgentSummary,
     startingDeliveryIds: ReadonlySet<string> = new Set(),
+    mainTurnId: string | null = null,
   ) {
     const settingsIdentity = sessionSettingsIdentity(agent);
     const resets = this.#store.list().find((candidate) => candidate.id === agent.id)?.sessionSettingResets;
     if (resets?.includes(settingsIdentity)) this.#pendingRuntimeRefreshes.add(agent.id);
-    if (!this.#pendingRuntimeRefreshes.has(agent.id)) return;
+    if (!this.#pendingRuntimeRefreshes.has(agent.id)) {
+      if (mainTurnId !== null) yield* this.#recordLoadedMcpSet(agent);
+      return;
+    }
     if (!this.#compaction.mayDrain(agent.id)) return;
     if (this.#pendingStarts.has(agent.id)) return;
     const unconfirmed = this.#mailbox.startingDeliveriesForAgent(agent.id);
     if (unconfirmed.some(({ delivery }) => !startingDeliveryIds.has(delivery.id))) return;
     let deferred = false;
+    let mainDeferred = false;
+    let mainHeldByBackgroundWork = false;
     const threadIds = this.#store.database.activeProviderSessionThreads(agent.id);
     const reloadProvider = RUNTIME_RELOADED_ON_RESUME.has(agent.provider) ? agent.provider : null;
     const waitsForBackground = reloadProvider !== null && !this.#mcpRuntimeRefreshes.has(agent.id);
     for (const threadId of threadIds) {
-      if (this.#activeTurnOf(agent.id, threadId) || (waitsForBackground && (yield* this.#runsBackgroundWork(threadId))))
+      const main = threadId === agent.threadId;
+      if (this.#activeTurnOf(agent.id, threadId)) {
         deferred = true;
-      else yield* this.#refreshThreadRuntime(threadId, reloadProvider);
+        if (main) mainDeferred = true;
+      } else if (waitsForBackground && (yield* this.#runsBackgroundWork(threadId))) {
+        deferred = true;
+        if (main) mainDeferred = mainHeldByBackgroundWork = true;
+      } else yield* this.#refreshThreadRuntime(threadId, reloadProvider);
     }
     if (!deferred) {
       this.#pendingRuntimeRefreshes.delete(agent.id);
       this.#mcpRuntimeRefreshes.delete(agent.id);
       this.#store.clearSessionSettingReset(agent.id, settingsIdentity);
     }
+    if (!mainDeferred) yield* this.#recordLoadedMcpSet(agent);
+    else if (mainHeldByBackgroundWork && mainTurnId !== null) yield* this.#noteWaitingApps(agent, mainTurnId);
   }, Effect.uninterruptible).bind(this);
 
   readonly runsBackgroundWorkIn = Effect.fn("ThreadLifecycle.runsBackgroundWorkIn")(function* (
@@ -1876,6 +1907,41 @@ export class ThreadLifecycle {
       if (yield* this.#runsBackgroundWork(threadId, RUNTIME_RELOADED_ON_RESUME)) return true;
     return false;
   }).bind(this);
+
+  readonly #recordLoadedMcpSet = Effect.fnUntraced(function* (this: ThreadLifecycle, agent: AgentSummary) {
+    if (!RUNTIME_RELOADED_ON_RESUME.has(agent.provider)) return;
+    this.#notedMcpFingerprints.delete(agent.id);
+    const fingerprint = yield* this.#agentMcpSetFingerprint(agent);
+    if (fingerprint === null) this.#loadedMcpFingerprints.delete(agent.id);
+    else this.#loadedMcpFingerprints.set(agent.id, fingerprint);
+  });
+
+  readonly #noteWaitingApps = Effect.fnUntraced(function* (this: ThreadLifecycle, agent: AgentSummary, turnId: string) {
+    const loaded = this.#loadedMcpFingerprints.get(agent.id);
+    const current = yield* this.#agentMcpSetFingerprint(agent);
+    if (current === null || loaded === undefined) return;
+    const signedInSince = loaded.awaitingSignIn.filter((id) => !current.awaitingSignIn.includes(id));
+    if (current.set === loaded.set && signedInSince.length === 0) return;
+    const noted = this.#notedMcpFingerprints.get(agent.id);
+    if (noted?.set === current.set && signedInSince.every((id) => noted.signedIn.includes(id))) return;
+    this.#notedMcpFingerprints.set(agent.id, {
+      set: current.set,
+      signedIn: [...new Set([...(noted?.signedIn ?? []), ...signedInSince])],
+    });
+    this.#hooks.noteAppsWaitForBackgroundWork(agent.id, turnId);
+  });
+
+  #agentMcpSetFingerprint(agent: AgentSummary): Effect.Effect<AgentAppSet | null> {
+    const mainThreadId = agent.threadId;
+    if (mainThreadId === null) return Effect.succeed(null);
+    return Effect.try(() => {
+      const configs = this.#agentMcpServers(agent, mainThreadId);
+      return {
+        set: this.#mcpSetFingerprint(configs, NO_MCP_TOOL_RUNTIMES),
+        awaitingSignIn: configs.filter((config) => this.#mcpAwaitsSignIn(config)).map((config) => config.id),
+      };
+    }).pipe(Effect.orElseSucceed(() => null));
+  }
 
   readonly #runsBackgroundWork = Effect.fn("ThreadLifecycle.runsBackgroundWork")(function* (
     this: ThreadLifecycle,

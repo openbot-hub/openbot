@@ -26,6 +26,7 @@ export const messages = {
     "Google מציינת שהחשבון שלך לא יכול להשתמש ב-{previous}. עבר ל-{model}. כדי לנסות שוב, בחר בו.",
   "status.agent.modelReturnedAfterError": "חזר אל {model} אחרי שגיאת הספק.",
   "status.agent.modelReturnedWhenListed": "{model} זמין שוב. חזר אליו.",
+  "status.agent.appsWaitForBackgroundWork": "הסוכן הזה יקבל את האפליקציות החדשות אחרי שהעבודה שלו ברקע תסתיים.",
   "status.agent.modelSwitchedForRemovedModel": "{previous} כבר לא זמין. עבר אל {model}.",
   "status.agent.marketplaceSuggested": "הציע אפליקציה מהחנות: {app}.",
   "status.agent.settingShown": "הציג הגדרה: {setting}.",

@@ -28,6 +28,7 @@ export const messages = {
     "Laut Google kann dein Konto {previous} nicht nutzen. Zu {model} gewechselt. Um es erneut zu versuchen, wähle es aus.",
   "status.agent.modelReturnedAfterError": "Nach dem Anbieterfehler zurück zu {model} gewechselt.",
   "status.agent.modelReturnedWhenListed": "{model} ist wieder verfügbar. Zurück zu diesem Modell gewechselt.",
+  "status.agent.appsWaitForBackgroundWork": "Dieser Agent erhält die neuen Apps, wenn seine Hintergrundarbeit endet.",
   "status.agent.modelSwitchedForRemovedModel": "{previous} ist nicht mehr verfügbar. Zu {model} gewechselt.",
   "status.agent.marketplaceSuggested": "Eine Marketplace-App wurde vorgeschlagen: {app}.",
   "status.agent.settingShown": "Eine Einstellung wurde gezeigt: {setting}.",

@@ -40,6 +40,8 @@ export const messages = {
     "Menurut Google, akun Anda tidak dapat menggunakan {previous}. Beralih ke {model}. Untuk mencobanya lagi, pilih kembali.",
   "status.agent.modelReturnedAfterError": "Beralih kembali ke {model} setelah kesalahan penyedia.",
   "status.agent.modelReturnedWhenListed": "{model} tersedia lagi. Beralih kembali ke model tersebut.",
+  "status.agent.appsWaitForBackgroundWork":
+    "Agen ini mendapatkan aplikasi baru setelah pekerjaan latar belakangnya selesai.",
   "status.agent.modelSwitchedForRemovedModel": "{previous} sudah tidak tersedia. Beralih ke {model}.",
   "status.agent.marketplaceSuggested": "Menyarankan aplikasi Marketplace: {app}.",
   "status.agent.settingShown": "Menampilkan pengaturan: {setting}.",
