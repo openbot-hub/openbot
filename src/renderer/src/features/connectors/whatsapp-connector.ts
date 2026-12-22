@@ -9,7 +9,11 @@ import type {
 import { sourceText } from "@openbot/i18n/source";
 import { toast } from "@openbot/ui";
 import type { WhatsAppAgentSetupProps } from "@openbot/ui/features/settings/WhatsAppAgentPanel";
-import { WHATSAPP_LINK_IDLE, whatsAppRequestName } from "@openbot/ui/features/settings/WhatsAppIntegrationPanel";
+import {
+  WHATSAPP_LINK_IDLE,
+  whatsAppRequestName,
+  whatsappReconnecting,
+} from "@openbot/ui/features/settings/WhatsAppIntegrationPanel";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import {
@@ -236,10 +240,9 @@ export function createWhatsAppConnector(
   };
 
   const connections = () => overview()?.connections ?? [];
-  const opening = createMemo(() =>
-    connections().some((connection) => connection.state === "connecting" || connection.state === "reconnecting"),
-  );
-  createEffect(opening, (active) => {
+  const [watchers, setWatchers] = createSignal(0);
+  const pollsAlone = createMemo(() => watchers() === 0 && whatsappReconnecting(connections()));
+  createEffect(pollsAlone, (active) => {
     if (!active) return;
     const timer = setInterval(reload, POLL_MS);
     return () => clearInterval(timer);
@@ -280,9 +283,13 @@ export function createWhatsAppConnector(
     busy: actions.busy,
     reload,
     watch: () => {
+      setWatchers((count) => count + 1);
       reload();
       const timer = setInterval(reload, POLL_MS);
-      return () => clearInterval(timer);
+      return () => {
+        clearInterval(timer);
+        setWatchers((count) => count - 1);
+      };
     },
     detail: {
       id: "whatsapp",
