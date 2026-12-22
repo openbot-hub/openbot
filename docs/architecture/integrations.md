@@ -63,6 +63,14 @@ registration and revocation endpoints) must also resolve only to public addresse
 fails with `error.backend.mcpOAuthPrivateEndpoint` before it connects. A failed lookup also stops
 the request. A LAN or localhost MCP URL has no such check. The check does not pin the address, so
 DNS can change between the check and the connection; this residual risk is accepted.
+
+Node tries the addresses of a host one after the other and drops each address, except the last, that
+does not connect in 250 ms. On a slow network, such as a phone hotspot, this dropped the working
+addresses, and the connection failed when the last address had no route. `allowSlowConnectionAttempts`
+(`src/main/connection-attempt-timeout.ts`) sets 1 second at the start of the main process, and keeps a
+larger value. The limit applies to each `fetch` of Node in the main process, not to `net.fetch`. A
+longer limit makes each new connection wait longer when IPv6 comes first and does not answer.
+
 Run `bun run test:mcp-oauth` to check the sign-in paths against a local authorization server.
 
 ### More than one account of one MCP server
@@ -433,8 +441,12 @@ A server with no `registration_endpoint` that sets `client_id_metadata_document_
 OpenBot's client metadata document (CIMD, SEP-991) as the `client_id`:
 `https://openbot.run/oauth/mcp-client.json`, which `apps/auth-api` serves
 ([`mcp-client[.]json.ts`](../../apps/auth-api/src/routes/oauth/mcp-client%5B.%5Djson.ts)). Its
-`redirect_uris` holds only `http://127.0.0.1:28417/mcp-auth`: ElevenLabs refuses a document that
-also lists a custom scheme such as `openbot://mcp-auth` (#5748). A server that
+`redirect_uris` holds `http://127.0.0.1:28417/mcp-auth` and the two hosted return addresses
+(`/mcp-sign-in/app` and `/mcp-sign-in/web`). ElevenLabs refuses a document that also lists a custom
+scheme such as `openbot://mcp-auth` (#5748). For a sign-in from the phone app or the web client, the
+host reads the document first. It uses the hosted address only when the document lists it. If the
+read fails or takes more than 3 seconds, it uses the loopback address and the client shows the paste
+field (#36330). `scripts/mcp-sign-in-hosted-return-e2e.ts` checks these cases. A server that
 offers registration keeps it. ElevenLabs accepts only the document. When port 28417 is in use, the
 loopback address has another port, and a server that compares ports refuses it.
 
@@ -471,6 +483,19 @@ webhooks. A host with no OpenBot account gets the "sign in to your OpenBot accou
 Google page; it can still save its own sign-in app. To add a
 Google server, add its URL and scopes to `GOOGLE_MCP_SCOPES` and its scopes to the OAuth consent
 screen of the OpenBot Google Cloud project. `bun run test:mcp-google-broker` checks the sign-in.
+
+Google verified the OpenBot app only for the scopes in `GOOGLE_MCP_SCOPES`, and it blocks a sign-in
+page of that app that asks for another scope. So when a Google server refuses a tool call with
+`403 insufficient_scope` and the account uses the OpenBot app, OpenBot keeps only the named scopes
+that are in that list. When none is, for example `gmail.settings.basic` for Gmail's `create_filter`,
+or when the refusal also names a scope outside the list and the sign-in already holds each named
+scope of the list, a new sign-in cannot help. Then OpenBot keeps the sign-in, does not ask for a new
+one, and gives the agent the
+`error.backend.mcpOAuthScopeUnavailable` text: the user can do the action in the app itself, or save
+their own sign-in app. A needed scope that an older version stored goes through the same rule when
+the record is read, so a scope outside the list, and an app scope that the sign-in already holds,
+do not ask for a sign-in. An account with its own sign-in app keeps the usual new sign-in.
+`bun scripts/mcp-google-scope-refusal-e2e.ts` checks both refusal paths.
 
 All accounts that use the OpenBot app share the daily quota of that project, and Google bills each
 call of the Scaled Tier. So [`google-mcp-usage.ts`](../../src/backend/google-mcp-usage.ts) gives each
@@ -1304,7 +1329,9 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   `rename_machine` sends the `rename` command, which needs the same approval as the other actions. A
   rename to the current name answers on the host, and a name that another shared computer has fails
   there. A turn of many people, a routine run or a message from another agent reaches no
-  computer. A failure text that the computer sends is redacted before the model sees it.
+  computer. A channel turn reaches no computer either, because all members read the channel: the
+  tool tells the agent to ask the person to send the request in its direct chat, as `request_location`
+  and `read_health` do. A failure text that the computer sends is redacted before the model sees it.
 - **Approval.** In "Ask each time" mode, the desktop shows one native question at a time (Deny / Allow /
   "Always allow this agent") with the agent, the server and the full command, target or written text. The question never cuts
   the text: a `run` command, an `open` target or a `write_file` text longer than 1,500 characters, or a

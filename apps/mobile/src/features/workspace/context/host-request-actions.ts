@@ -122,10 +122,7 @@ import {
   AGENT_TASK_LIMIT_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
-import {
-  AGENT_THREAD_BRANCHES_CAPABILITY,
-  withAgentThreadBranches,
-} from "@openbot/contracts/team-protocol/agent-thread-branches-v1";
+import { AGENT_THREAD_BRANCHES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import { AGENT_THREAD_PAGES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-pages-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
@@ -326,6 +323,7 @@ import { WORKFLOWS_GITHUB_CAPABILITY } from "@openbot/contracts/team-protocol/wo
 import { WORKFLOWS_MEDIA_SIZE_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-media-size-v1";
 import { WORKFLOWS_MEDIA_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-media-v1";
 import { WORKFLOWS_PAUSE_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-pause-v1";
+import { WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-telegram-direct-v1";
 import { WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-only-process-limit-v1";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
@@ -587,6 +585,7 @@ import {
   requireCapability,
   type ServerCapabilities,
 } from "@/features/workspace/model/server-capabilities";
+import { loadNewestAgentTasks } from "@/features/workspace/model/task-cache";
 import { runTeamRequest } from "@/features/workspace/model/team-request";
 import { decodeAgentSummaries, ignoreResponse } from "@/features/workspace/model/workspace-records";
 import type {
@@ -1001,6 +1000,8 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
       has(serverId, WORKFLOWS_CAPABILITY) &&
       has(serverId, WORKFLOWS_CHATS_CAPABILITY) &&
       has(serverId, ROUTINE_RESULTS_CAPABILITY),
+    canUseWorkflowTelegramDirect: (serverId) =>
+      has(serverId, WORKFLOWS_CAPABILITY) && has(serverId, WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY),
     canUseWorkflowMedia: (serverId) => has(serverId, WORKFLOWS_CAPABILITY) && has(serverId, WORKFLOWS_MEDIA_CAPABILITY),
     canUseWorkflowMediaSize: (serverId) =>
       has(serverId, WORKFLOWS_CAPABILITY) &&
@@ -1972,12 +1973,15 @@ export function createHostRequestActions({
         serverId,
       );
     },
-    loadAgentTasks: async (agentId, serverId) => {
-      const snapshot = await runTeamRequest(listAgentTasks(tasksApi(serverId), agentId));
-      if (!has(serverId, AGENT_THREAD_BRANCHES_CAPABILITY)) return snapshot;
-      const links = await runTeamRequest(listAgentThreadBranches(threadBranchesApi(serverId), agentId));
-      return withAgentThreadBranches(snapshot, links);
-    },
+    loadAgentTasks: (agentId, serverId) =>
+      loadNewestAgentTasks(
+        queryClient,
+        queryKeys.agentTasks(queryScope, serverId, agentId),
+        () => runTeamRequest(listAgentTasks(tasksApi(serverId), agentId)),
+        has(serverId, AGENT_THREAD_BRANCHES_CAPABILITY)
+          ? () => runTeamRequest(listAgentThreadBranches(threadBranchesApi(serverId), agentId))
+          : undefined,
+      ),
     followUpStatus: (serverId, preferences) =>
       requestFollowUpStatus(capabilityApi(serverId, FOLLOW_UPS_CAPABILITY, "error.agent.followUpsRead"), preferences),
     followUpServer: (serverId, change) =>
