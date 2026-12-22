@@ -372,10 +372,9 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
           setView((draft) => {
             draft.offline = update.state === "offline";
           });
-          if (update.state === "offline" && !update.code && view.status === "ready")
-            void reconnects.reconnect(update.hostId);
+          if (update.state === "offline" && !update.code && view.status === "ready") reconnects.offline(update.hostId);
           if (update.state !== "online") return;
-          reconnects.reset();
+          reconnects.online();
           void workspace()?.reloadChat();
           browserLink?.refresh();
         },
@@ -492,14 +491,17 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
     chrome.runtime.onMessage.addListener(fromX);
     const leave = () => void connection?.abandon();
     const networkBack = () => reconnects.networkRestored(view.hostId);
+    const panelFocused = () => reconnects.retryNow(view.hostId);
     window.addEventListener("pagehide", leave);
     window.addEventListener("online", networkBack);
+    window.addEventListener("focus", panelFocused);
     return () => {
       chrome.runtime.onMessage.removeListener(fromX);
       closed = true;
       port?.disconnect();
       window.removeEventListener("pagehide", leave);
       window.removeEventListener("online", networkBack);
+      window.removeEventListener("focus", panelFocused);
       attempt += 1;
       reconnects.stop();
       browserLink?.dispose();

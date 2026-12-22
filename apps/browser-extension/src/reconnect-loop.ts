@@ -1,4 +1,8 @@
-import { REMOTE_RETRY_DELAYS_MS, remoteCooldownDelay } from "@openbot/team-client/remote-recovery";
+import {
+  REMOTE_HEALTHY_CONNECTION_MS,
+  REMOTE_RETRY_DELAYS_MS,
+  remoteCooldownDelay,
+} from "@openbot/team-client/remote-recovery";
 import { hostProblem } from "./host-connection-error";
 
 export type ReconnectTimers = (run: () => void, delayMs: number) => () => void;
@@ -19,10 +23,14 @@ export function createReconnectLoop(options: {
   fail(hostId: string, error: unknown): void;
   timers?: ReconnectTimers;
   random?: () => number;
+  now?: () => number;
 }) {
   const timers = options.timers ?? browserTimers;
+  const now = options.now ?? Date.now;
   let generation = 0;
   let tries = 0;
+  let shortConnections = 0;
+  let onlineAt: number | null = null;
   let running = false;
   let cancelTimer: (() => void) | null = null;
 
@@ -32,7 +40,7 @@ export function createReconnectLoop(options: {
   }
 
   function later(hostId: string) {
-    const delayMs = reconnectDelayMs(tries, options.random);
+    const delayMs = reconnectDelayMs(Math.max(tries, shortConnections - 1), options.random);
     tries += 1;
     clearTimer();
     cancelTimer = timers(() => {
@@ -65,9 +73,29 @@ export function createReconnectLoop(options: {
     }
   }
 
+  function online() {
+    clearTimer();
+    tries = 0;
+    onlineAt ??= now();
+  }
+
+  function offline(hostId: string) {
+    const since = onlineAt;
+    onlineAt = null;
+    if (since === null) {
+      void reconnect(hostId);
+      return;
+    }
+    shortConnections = now() - since < REMOTE_HEALTHY_CONNECTION_MS ? shortConnections + 1 : 0;
+    if (shortConnections <= 1) void reconnect(hostId);
+    else if (!running && !cancelTimer) later(hostId);
+  }
+
   function reset() {
     clearTimer();
     tries = 0;
+    shortConnections = 0;
+    onlineAt = null;
   }
 
   function stop() {
@@ -81,5 +109,11 @@ export function createReconnectLoop(options: {
     void reconnect(hostId);
   }
 
-  return { reconnect, waitForServer, reset, stop, networkRestored };
+  function retryNow(hostId: string | null) {
+    if (!cancelTimer || !hostId) return;
+    clearTimer();
+    void reconnect(hostId);
+  }
+
+  return { reconnect, waitForServer, online, offline, stop, networkRestored, retryNow };
 }

@@ -70,6 +70,64 @@ function createHarness(random: () => number) {
   };
 }
 
+const CONNECT_MS = 400;
+const HOUR_MS = 60 * 60_000;
+
+function createSharedSession(clients: number) {
+  let clock = 0;
+  let owner: number | null = null;
+  let connects = 0;
+  let queue: { at: number; run: () => void }[] = [];
+  const at = (delayMs: number, run: () => void) => {
+    const entry = { at: clock + delayMs, run };
+    queue.push(entry);
+    return () => {
+      queue = queue.filter((queued) => queued !== entry);
+    };
+  };
+  const loops = Array.from({ length: clients }, (_, client) =>
+    createReconnectLoop({
+      connectAgain: (_hostId, connected) =>
+        new Promise<void>((done) => {
+          connects += 1;
+          at(CONNECT_MS, () => {
+            takeSession(client);
+            connected();
+            done();
+          });
+        }),
+      fail: () => undefined,
+      timers: (run, delayMs) => at(delayMs, run),
+      random: () => 0,
+      now: () => clock,
+    }),
+  );
+  function takeSession(client: number) {
+    const previous = owner;
+    owner = client;
+    loops[client]?.online();
+    if (previous !== null && previous !== client) loops[previous]?.offline("host");
+  }
+  return {
+    loops,
+    takeSession,
+    connects: () => connects,
+    owner: () => owner,
+    async run(durationMs: number) {
+      const end = clock + durationMs;
+      for (;;) {
+        await settle();
+        const next = queue.filter((entry) => entry.at <= end).sort((left, right) => left.at - right.at)[0];
+        if (!next) break;
+        queue = queue.filter((entry) => entry !== next);
+        clock = next.at;
+        next.run();
+      }
+      clock = end;
+    },
+  };
+}
+
 async function settle() {
   for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
 }
@@ -184,6 +242,36 @@ async function run() {
     fatal.setOutcome(problem);
     await fatal.loop.reconnect("host");
     check(`${problem} stops automatic retries`, fatal.failures.length === 1 && fatal.pending().length === 0);
+  }
+
+  const shared = createSharedSession(2);
+  shared.takeSession(0);
+  shared.takeSession(1);
+  await shared.run(HOUR_MS);
+  const firstHour = shared.connects();
+  await shared.run(HOUR_MS);
+  const secondHour = shared.connects() - firstHour;
+  check("two windows with one session stop pushing each other off all the time", firstHour <= 60 && secondHour <= 30, {
+    firstHour,
+    secondHour,
+  });
+  const waiting = shared.owner() === 0 ? 1 : 0;
+  const beforeFocus = shared.connects();
+  shared.loops[waiting]?.retryNow("host");
+  await shared.run(CONNECT_MS);
+  check("the window that the user opens connects at once", shared.connects() > beforeFocus, {
+    before: beforeFocus,
+    after: shared.connects(),
+  });
+
+  const healthy = createSharedSession(1);
+  healthy.takeSession(0);
+  for (let drop = 0; drop < 5; drop += 1) {
+    await healthy.run(60_000);
+    const before = healthy.connects();
+    healthy.loops[0]?.offline("host");
+    await settle();
+    check(`drop ${drop + 1} of a healthy connection reconnects at once`, healthy.connects() === before + 1);
   }
 
   const passed = checks.every((entry) => entry.passed);
