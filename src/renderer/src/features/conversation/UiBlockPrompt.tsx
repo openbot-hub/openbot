@@ -30,6 +30,8 @@ export interface UiBlockPromptProps extends Pick<ConversationProps, "agents"> {
   onAnswer?: PromptAnswer | undefined;
   canEditPreview?: boolean | undefined;
   onUnsentPreviewChange?: ((text: string | undefined) => void) | undefined;
+  confirmingActionId?: string | undefined;
+  onConfirmingChange?: ((actionId: string | undefined) => void) | undefined;
   onUnsavedKeyChange?: ((save: (() => Promise<boolean>) | undefined) => void) | undefined;
   onAnswered?: (() => void) | undefined;
   elementRef?: ((element: HTMLElement | undefined) => void) | undefined;
@@ -286,6 +288,8 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
         onRespond={respond}
         canEditPreview={props.canEditPreview}
         onPreviewDraftChange={changePreviewDraft}
+        confirmingActionId={props.confirmingActionId}
+        onConfirmingChange={props.onConfirmingChange}
         onSkip={decline()}
         elementRef={register}
         renderPreview={renderPreview}

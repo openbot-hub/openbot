@@ -20,6 +20,8 @@ export function ConversationQuestionPrompt(props: {
     keepUnsentPromptAnswer,
     keepTypedPromptAnswers,
     typedPromptAnswersOfOpenPrompt,
+    keepConfirmingAction,
+    confirmingActionOfOpenPrompt,
   } = useConversationViewScope();
   let cachedPrompt: { key: string; prompt: NonNullable<ConversationProps["prompt"]> } | null = null;
   const promptKey = (prompt: NonNullable<ConversationProps["prompt"]>) =>
@@ -81,6 +83,8 @@ export function ConversationQuestionPrompt(props: {
                   onAnswer={answer}
                   canEditPreview={serverSupportsCapability(view.server, UI_BLOCK_PREVIEW_EDIT_CAPABILITY)}
                   onUnsentPreviewChange={keepUnsentPromptAnswer}
+                  confirmingActionId={confirmingActionOfOpenPrompt()}
+                  onConfirmingChange={keepConfirmingAction}
                   onUnsavedKeyChange={props.onUnsavedKeyChange}
                   onAnswered={presentResolution}
                 />

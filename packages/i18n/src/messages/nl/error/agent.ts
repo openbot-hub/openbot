@@ -11,6 +11,8 @@ export const messages = {
     "Onjuiste geschiedenisargumenten: {detail} Corrigeer de argumenten en probeer het opnieuw. openbot.tool_describe geeft het schema.",
   "error.agent.toolRequestInvalid":
     "Ongeldige argumenten voor het zoeken naar tools. Gebruik het opgegeven schema en een oorspronkelijke, volledige toolnaam.",
+  "error.agent.mcpTaskToolsOff":
+    "De tool is niet uitgevoerd. OpenBot-tools staan uit in een taak die een andere server of een app heeft gestuurd. Alleen delegatie werkt, als de toegang van de afzender dat toestaat. Probeer geen andere OpenBot-tools in deze taak. Geef je antwoord als tekst. Als een tool van de server die de taak stuurde bestanden aanneemt, kun je daarmee bestanden sturen.",
   "error.agent.toolCallArgumentsNotObject":
     "De tool is niet uitgevoerd. In tool_call moet arguments een JSON-object zijn, geen tekst. Stuur de aanroep opnieuw met arguments als object.",
   "error.agent.toolCallDiscoveryTool":
@@ -94,6 +96,7 @@ export const messages = {
     "Model “{model}” ondersteunt redeneerniveau “{effort}” niet. Ondersteunde niveaus: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Model “{model}” heeft geen instelling voor het redeneerniveau, dus je kunt het niveau niet wijzigen.",
+  "error.agent.providerNotConnected": "{provider} is niet verbonden. Verbind het in Serverinstellingen → Aanbieders.",
   "error.agent.noStartingModelInSettings":
     "{provider} heeft geen model beschikbaar, en geen andere aanbieder waarbij je bent ingelogd heeft er een. Log in bij een aanbieder, of wijzig de standaardaanbieder in Serverinstellingen → Aanbieders.",
   "error.agent.noStartingModel":
@@ -223,6 +226,7 @@ export const messages = {
     "Claude kan op deze computer geen sandbox gebruiken, dus Alleen werkruimte werkt er niet mee. Kies Volledige toegang of een andere aanbieder in de instellingen van de agent.",
   "error.agent.claudeSandboxBlocked":
     "Alleen werkruimte heeft de Claude-sandbox nodig, maar Claude kan die op deze computer niet starten, dus de opdrachten van de agent mislukken. Kies Volledige toegang of een andere aanbieder in de instellingen van de agent.",
+  "error.agent.claudeModelRestricted": "Je organisatie staat {requested} niet toe, dus Claude gebruikt {effective}.",
   "error.agent.screenCaptureOff":
     "Schermopname staat uit voor deze agent. De gebruiker kan Computerbesturing aanzetten in de instellingen van de agent.",
   "error.agent.screenCaptureUnavailable": "Schermopname is niet beschikbaar op deze computer.",
@@ -260,6 +264,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "De schermopname is mislukt. Probeer het opnieuw.",
   "error.agent.screenCaptureDenied":
     "Je bureaublad heeft OpenBot geen schermafbeelding laten maken. Sta schermafbeeldingen voor OpenBot toe in de privacyinstellingen van je bureaublad en probeer het opnieuw.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "OpenBot kan niet zien welk scherm het systeem heeft vastgelegd. Voeg in plaats daarvan een screenshot toe aan de chat.",
   "error.agent.terminalNoAgent": "De map van deze agent staat niet op deze computer.",
   "error.agent.terminalFailed": "De terminal kon niet starten.",
   "error.agent.retryUnavailable": "Deze beurt kan nu niet opnieuw worden geprobeerd.",

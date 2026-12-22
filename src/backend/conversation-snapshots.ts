@@ -20,6 +20,7 @@ import {
   isImageGenerationItem,
   isVideoGenerationItem,
 } from "./agent/image-generation";
+import { TOOL_VIEW_NOTE_TAG } from "./agent/prompts";
 import { turnStartedAt } from "./delivery-turn-start";
 import type { DeliveryContext } from "./mailbox-store";
 import type { ThreadItem } from "./protocol";
@@ -55,7 +56,8 @@ export function messagesFromThreadItems(
       if (!text) continue;
       const row = { id: item.id, turnId: turn.id, text, createdAt };
       if (delivery) messages.push(promptMessage(delivery, row));
-      else if (text.trimStart().startsWith(REALTIME_DELEGATION)) continue;
+      else if (text.trimStart().startsWith(REALTIME_DELEGATION) || text.trimStart().startsWith(TOOL_VIEW_NOTE_TAG))
+        continue;
       else {
         const teammates = teammatePrompts(text).map((teammate) => ({
           teammate,
@@ -452,7 +454,10 @@ export function isClaudeCompactionSummary(text: string): boolean {
 }
 
 export function isClaudeLocalCommand(text: string): boolean {
-  return /^<(?:command-name|local-command-stdout|local-command-stderr)>/.test(text.trimStart());
+  return (
+    /^<(?:command-name|local-command-stdout|local-command-stderr)>/.test(text.trimStart()) ||
+    /\n<command-name>\/[^<\n]+<\/command-name>\n\s*<command-message>/.test(text)
+  );
 }
 
 export function isClaudeInterruptMarker(text: string): boolean {

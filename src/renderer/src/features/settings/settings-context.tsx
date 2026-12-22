@@ -9,6 +9,7 @@ import {
   type McpSignInState,
 } from "@openbot/contracts/ipc";
 import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
+import type { McpInstallRequest, McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import type { AppTextKey } from "@openbot/i18n";
 import { DEFAULT_GENERAL_SETTINGS, type GeneralSettingsValue } from "@openbot/ui/features/settings/app-settings";
 import type { MobileInstallRequest } from "@openbot/ui/features/settings/SettingsMobileConnectTab";
@@ -113,6 +114,8 @@ const Settings = createSimpleContext({
     }
     const [pendingMarketplaceListing, setPendingMarketplaceListing] = createSignal<MarketplaceListingLink | null>(null);
     const [pendingAgentTemplateId, setPendingAgentTemplateId] = createSignal<string | null>(null);
+    const [pendingMcpInstallRequest, setPendingMcpInstallRequest] = createSignal<McpInstallRequest | null>(null);
+    const [pendingMcpInstallServer, setPendingMcpInstallServer] = createSignal<McpInstallServer | null>(null);
     const [appSettingsOpen, setAppSettingsOpen] = createSignal(false);
     const [appSettingsOpenRequest, setAppSettingsOpenRequest] = createSignal(0);
     const [appSettingsTab, setAppSettingsTab] = createSignal<SettingsTab | undefined>();
@@ -474,6 +477,12 @@ const Settings = createSimpleContext({
       openAppSettings(trigger, "notifications");
     }
 
+    function openMarketplaceApp(request: { appId: string; connect: boolean }): void {
+      setPendingPluginConnect(request.connect);
+      setPendingPluginSlug(request.appId);
+      setSkillsMarketplaceOpen(true);
+    }
+
     function openAppSettingRow(tab: SettingsTab, anchor: AppTextKey, trigger?: HTMLElement | null): void {
       setAppSettingRowRequest({ tab, anchor, nonce: ++appSettingRowNonce });
       setAppSettingsTab(undefined);
@@ -747,6 +756,7 @@ const Settings = createSimpleContext({
       openNotificationLevels,
       appSettingRowRequest,
       openAppSettingRow,
+      openMarketplaceApp,
       hostedServerDeleteRequest,
       openHostedServerDelete,
       mobileInstallRequest,
@@ -767,6 +777,10 @@ const Settings = createSimpleContext({
       setPendingMarketplaceListing,
       pendingAgentTemplateId,
       setPendingAgentTemplateId,
+      pendingMcpInstallRequest,
+      setPendingMcpInstallRequest,
+      pendingMcpInstallServer,
+      setPendingMcpInstallServer,
     };
   },
 });
