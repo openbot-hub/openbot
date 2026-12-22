@@ -15,7 +15,7 @@ import {
   RefreshCw,
   Stop,
 } from "@openbot/ui";
-import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 import { useText } from "../../text";
 import { attachmentReferenceTone } from "./AttachmentReference";
 import { MediaFilePreview } from "./MediaFilePreview";
@@ -134,7 +134,7 @@ export function AttachmentCards(props: {
               if (attachment().size <= thumbnailLimitFor(source, attachment())) return source;
             },
             (source) => {
-              if (source) void source.load(attachment());
+              if (source) void source.load(untrack(attachment));
             },
           );
           let card: HTMLDivElement | undefined;
