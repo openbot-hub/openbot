@@ -22,8 +22,9 @@ profile can also read local credentials.
    Select all agents that the resource uses. When the resource ID field appears, enter exact IDs,
    separated by commas. Use table names for tables, customer IDs for CRM and member IDs for
    team administration. A blank list gives no access to resources that require an ID.
-3. For a client on another computer, first configure
-   [remote access](openbot-mcp-remote.md) and select **Use the public HTTPS address for this key**.
+3. For a client on another computer, select **Use the public HTTPS address for this key**. On an
+   OpenBot Cloud server this option is always there. On another server, first configure
+   [remote access](openbot-mcp-remote.md).
    Leave the OAuth redirect blank for API keys. Select **Create**.
 4. Copy the URL and API key now. In a Streamable HTTP client, set the URL and use the key as
    the bearer token (`Authorization: Bearer <key>`). The key is available in settings only
@@ -95,6 +96,8 @@ When one account owns two or more servers, the owner or an admin of those server
   agents with **Full access** or **Computer Use**. Delegation to a third server is off.
 - No API key, invitation or public address is necessary. The servers connect through Signal, as the
   apps do. Both servers must have this update, and the server must be published to the account.
+- Admin access alone is not sufficient: one account must own both servers. OpenBot checks this before it
+  saves a link. The panel shows which saved links fail the check. You can always turn them off.
 - A sleeping hosted server links when it is online again. Open the panel again to finish the link.
 - Turn off the switch to unlink. Calls stop at once on each server that is online.
 

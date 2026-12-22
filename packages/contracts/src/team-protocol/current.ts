@@ -8,12 +8,13 @@ import {
 } from "../ipc-chat-channels";
 import { MCP_SERVERS_CAPABILITY } from "../ipc-mcp-servers";
 import { STORAGE_CAPABILITY } from "../ipc-storage";
+import { MCP_LINK_CHECK_CAPABILITY } from "../openbot-mcp";
 import { ACP_REGISTRY_CAPABILITY } from "./acp-registry-v1";
 import { AGENT_ACCESS_CAPABILITY } from "./agent-access-v1";
 import { AGENT_ACTIVE_QUEUES_CAPABILITY } from "./agent-active-queues-v1";
 import { AGENT_ADMIN_CAPABILITY } from "./agent-admin-v1";
 import { AGENT_ARCHIVED_THREADS_CAPABILITY } from "./agent-archived-threads-v1";
-import { AGENT_BACKGROUND_WORK_CAPABILITY } from "./agent-background-work-v1";
+import { AGENT_BACKGROUND_WORK_CAPABILITY, AGENT_BACKGROUND_WORK_STOP_CAPABILITY } from "./agent-background-work-v1";
 import { AGENT_BACKUP_MODEL_EFFORT_CAPABILITY, AGENT_BACKUP_MODELS_CAPABILITY } from "./agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_CAPABILITY } from "./agent-builtin-memory-v1";
 import { AGENT_COLORS_CAPABILITY } from "./agent-colors-v1";
@@ -43,7 +44,9 @@ import { AGENT_PLAN_CARD_CAPABILITY } from "./agent-plan-card-v1";
 import { AGENT_PLAN_STEPS_CAPABILITY } from "./agent-plan-steps-v1";
 import { AGENT_PUBLISH_CAPABILITY } from "./agent-publish-v1";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "./agent-queue-task-v1";
+import { AGENT_QUIET_START_CAPABILITY } from "./agent-quiet-start-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "./agent-session-settings-v1";
+import { AGENT_SETUP_GUIDE_CAPABILITY } from "./agent-setup-guide-v1";
 import { AGENT_SPEED_CAPABILITY } from "./agent-speed-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "./agent-task-limit-v1";
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "./agent-task-ui-blocks-v1";
@@ -106,6 +109,7 @@ import {
 import { BROWSING_MEMORY_CAPABILITY } from "./browsing-memory-v1";
 import { CACHE_EXPIRY_COMPACTION_CAPABILITY } from "./cache-expiry-compaction-v1";
 import { CAPABILITY_SESSION_CAPABILITY } from "./capability-session-v1";
+import { CHANNEL_APP_SUGGESTIONS_CAPABILITY } from "./channel-app-suggestions-v1";
 import { TEAM_CHANNEL_ATTENTION_CAPABILITY } from "./channel-attention-v1";
 import { CHANNEL_BROWSER_CAPABILITY } from "./channel-browser-v1";
 import { CHANNEL_COMPACT_AVAILABILITY_CAPABILITY } from "./channel-compact-availability-v1";
@@ -117,6 +121,7 @@ import { CHANNEL_SEEN_SUBTASKS_CAPABILITY } from "./channel-seen-subtasks-v1";
 import { CHANNEL_TASK_STARTS_CAPABILITY } from "./channel-task-starts-v1";
 import { CHANNEL_TASK_WAITS_CAPABILITY } from "./channel-task-waits-v1";
 import { CHANNEL_TASK_WAITS_V2_CAPABILITY } from "./channel-task-waits-v2";
+import { CHANNEL_TASK_WAITS_V3_CAPABILITY } from "./channel-task-waits-v3";
 import { CHAT_COLORS_CAPABILITY } from "./chat-colors-v1";
 import { CHAT_HISTORY_CAPABILITY } from "./chat-history-v1";
 import { CLAUDE_API_KEY_CAPABILITY } from "./claude-api-key-v1";
@@ -284,6 +289,7 @@ import { QUIET_TURN_CAPABILITY } from "./quiet-turn-v1";
 import { TEAM_REASONING_EFFORTS_CAPABILITY } from "./reasoning-efforts-v1";
 import { TEAM_PERSISTENT_REASONING_CAPABILITY } from "./reasoning-efforts-v2";
 import { REMOTE_CHAT_CONTENT_CAPABILITY } from "./remote-chat-content-v1";
+import { TEAM_REPLY_STEPS_CAPABILITY } from "./reply-steps-v1";
 import { teamRoutePathname } from "./route-pathname";
 import { ROUTINE_CALENDAR_PAGES_CAPABILITY } from "./routine-calendar-pages-v1";
 import { ROUTINE_CALENDAR_CAPABILITY } from "./routine-calendar-v1";
@@ -331,6 +337,7 @@ import { SYNC_CAPABILITY } from "./sync-v1";
 import { T3_CODE_CAPABILITY } from "./t3-code-v1";
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "./thread-message-search-v1";
 import { TEAM_TURN_STARTED_AT_CAPABILITY } from "./turn-started-at-v1";
+import { TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY } from "./ui-block-admin-actions-v1";
 import { TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY } from "./ui-block-auto-answer-v1";
 import { TEAM_UI_BLOCK_HEALTH_CAPABILITY } from "./ui-block-health-v1";
 import { TEAM_UI_BLOCK_LOCATION_CAPABILITY } from "./ui-block-location-v1";
@@ -372,6 +379,7 @@ import { VAULT_CAPABILITY } from "./vault-v1";
 import { VAULT_V2_CAPABILITY } from "./vault-v2";
 import { VAULT_V3_CAPABILITY } from "./vault-v3";
 import { VAULT_V4_CAPABILITY } from "./vault-v4";
+import { VAULT_V5_CAPABILITY } from "./vault-v5";
 import { TEAM_VIDEO_GENERATION_CAPABILITY } from "./video-generation-v1";
 import { VOICE_AGENT_PREPARE_CAPABILITY } from "./voice-agent-prepare-v1";
 import { VOICE_MESSAGE_AUDIO_CAPABILITY } from "./voice-message-audio-v1";
@@ -415,9 +423,11 @@ import { WORKFLOWS_PAUSE_CAPABILITY } from "./workflows-pause-v1";
 import { WORKFLOWS_PORTABLE_CAPABILITY } from "./workflows-portable-v1";
 import { WORKFLOWS_STEP_SETTINGS_CAPABILITY } from "./workflows-step-settings-v1";
 import { WORKFLOWS_SUNRA_CAPABILITY } from "./workflows-sunra-v1";
+import { WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY } from "./workflows-telegram-direct-v1";
 import { WORKFLOWS_CAPABILITY } from "./workflows-v1";
 import { WORKSPACE_DIRECTORY_CAPABILITY } from "./workspace-directory-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "./workspace-only-process-limit-v1";
+import { WORKSPACE_PATH_FIND_CAPABILITY } from "./workspace-path-find-v1";
 
 export const TEAM_SEMANTIC_TAGS_CAPABILITY = "installed-skills";
 export const TEAM_AGENT_ACTIVITY_CAPABILITY = "agent-activity";
@@ -443,6 +453,7 @@ export {
   AGENT_ACTIVE_QUEUES_CAPABILITY,
   AGENT_ADMIN_CAPABILITY,
   AGENT_BACKGROUND_WORK_CAPABILITY,
+  AGENT_BACKGROUND_WORK_STOP_CAPABILITY,
   AGENT_BACKUP_MODEL_EFFORT_CAPABILITY,
   AGENT_BACKUP_MODELS_CAPABILITY,
   AGENT_BUILTIN_MEMORY_CAPABILITY,
@@ -472,7 +483,9 @@ export {
   AGENT_PLAN_STEPS_CAPABILITY,
   AGENT_PUBLISH_CAPABILITY,
   AGENT_QUEUE_TASK_CAPABILITY,
+  AGENT_QUIET_START_CAPABILITY,
   AGENT_SESSION_SETTINGS_CAPABILITY,
+  AGENT_SETUP_GUIDE_CAPABILITY,
   AGENT_SPEED_CAPABILITY,
   AGENT_TASK_LIMIT_CAPABILITY,
   AGENT_TASK_UI_BLOCKS_CAPABILITY,
@@ -512,6 +525,7 @@ export {
   BROWSER_VAULT_SKIP_CAPABILITY,
   BROWSING_MEMORY_CAPABILITY,
   CACHE_EXPIRY_COMPACTION_CAPABILITY,
+  CHANNEL_APP_SUGGESTIONS_CAPABILITY,
   CHANNEL_BROWSER_CAPABILITY,
   CHANNEL_COMPACT_AVAILABILITY_CAPABILITY,
   CHANNEL_DELETE_CAPABILITY,
@@ -525,6 +539,7 @@ export {
   CHANNEL_TASK_RETRY_CAPABILITY,
   CHANNEL_TASK_WAITS_CAPABILITY,
   CHANNEL_TASK_WAITS_V2_CAPABILITY,
+  CHANNEL_TASK_WAITS_V3_CAPABILITY,
   CHAT_COLORS_CAPABILITY,
   CHAT_HISTORY_CAPABILITY,
   COMPUTER_ACTIVITY_CAPABILITY,
@@ -696,6 +711,7 @@ export {
   VAULT_V2_CAPABILITY,
   VAULT_V3_CAPABILITY,
   VAULT_V4_CAPABILITY,
+  VAULT_V5_CAPABILITY,
   WATCH_RELAY_TEAM_CAPABILITY,
   WEBHOOK_AGENT_SECRET_CAPABILITY,
   WEBHOOK_DOMAIN_CAPABILITY,
@@ -729,8 +745,10 @@ export {
   WORKFLOWS_PORTABLE_CAPABILITY,
   WORKFLOWS_STEP_SETTINGS_CAPABILITY,
   WORKFLOWS_SUNRA_CAPABILITY,
+  WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY,
   WORKSPACE_DIRECTORY_CAPABILITY,
   WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY,
+  WORKSPACE_PATH_FIND_CAPABILITY,
 };
 
 interface TeamCapabilityPlacement {
@@ -1153,6 +1171,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [T3_CODE_CAPABILITY, V10],
   [CHANNEL_TASK_RETRY_CAPABILITY, V10],
   [OPENBOT_MCP_CAPABILITY, V10],
+  [MCP_LINK_CHECK_CAPABILITY, V10],
   [AGENT_EMAIL_SEND_CAPABILITY, V10],
   [SPOKEN_MESSAGE_CAPABILITY, V10],
   [STOPPED_NOTICE_TURN_CAPABILITY, V10],
@@ -1188,6 +1207,16 @@ const TEAM_CAPABILITY_REGISTRY = [
   [EMAIL_SENT_RECIPIENT_CAPABILITY, V10],
   [ROUTINE_CALENDAR_PAGES_CAPABILITY, V10],
   [PROVIDER_ACCOUNT_USAGE_CAPABILITY, V10],
+  [AGENT_BACKGROUND_WORK_STOP_CAPABILITY, V10],
+  [WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY, V10],
+  [CHANNEL_TASK_WAITS_V3_CAPABILITY, V10],
+  [CHANNEL_APP_SUGGESTIONS_CAPABILITY, V10],
+  [AGENT_SETUP_GUIDE_CAPABILITY, V10],
+  [AGENT_QUIET_START_CAPABILITY, V10],
+  [TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY, V10],
+  [TEAM_REPLY_STEPS_CAPABILITY, V10],
+  [WORKSPACE_PATH_FIND_CAPABILITY, V10],
+  [VAULT_V5_CAPABILITY, V10],
   [AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 

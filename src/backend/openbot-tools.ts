@@ -643,7 +643,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "start_new_chat",
     description:
-      "Start a new chat for yourself, or with agentId from list_agents for another agent that allows it, such as before a new task. For yourself: when this chat is long and its earlier messages no longer matter, or when a routine asks for it. First keep what you need with remember or notes in a workspace file. The user still sees the earlier messages; you find them with history_search. It starts when this turn ends and your queue is empty or holds only routine runs; a queued message that runs first ends the request. Only from your own chat, when the user allows it in your settings.",
+      "Start a new chat for yourself, or with agentId from list_agents for another agent that allows it, such as before a new task. For yourself: when this chat is long and its earlier messages no longer matter, or when a routine asks for it. First keep what you need with remember or notes in a workspace file. The user still sees the earlier messages; you find them with history_search. It starts when this turn ends and your queue is empty or holds only routine runs; a queued message that runs first ends the request. Only from your own chat or routine, if your settings allow it.",
     shape: startNewChatToolSchema.shape,
   },
   {
@@ -772,7 +772,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: ROUTINE_NO_UPDATE_TOOL,
     description:
-      "Only when nothing is for the user: a scheduled, script or webhook routine run with nothing to report, or a teammate's update with nothing new. Write no text before or with it; OpenBot sends no notification. A requested reminder, message or result is a report, unless the task's notification conditions say to send nothing. A Test run shows your answer.",
+      "Only when nothing is for the user: a scheduled, script or webhook routine run with nothing to report, or a teammate's update or task report with nothing new. Write no text before or with it; it sends no notification. A requested reminder, message or result is a report, unless the task's conditions say to send nothing. A Test run shows your answer.",
     shape: {},
   },
   {
@@ -1025,7 +1025,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       operation: z.string().max(80).describe("Exact failed OpenBot tool name without arguments.").optional(),
       found_by: z.enum(FEEDBACK_FINDERS).optional(),
       surface: z.enum(FEEDBACK_SURFACES).optional(),
-      same_as: z.number().int().positive().describe("Comment on this matching open issue.").optional(),
+      same_as: z.number().int().positive().describe("Comment on the user's own sent issue").optional(),
     },
   },
   {

@@ -19,6 +19,7 @@ import {
   ROUTINE_RUN_AUTHOR,
   routineResultSummary,
 } from "../src/backend/agent/finish-check";
+import { lightModelId } from "../src/backend/agent/model-choice";
 import { generateTextWithoutTools, startToolless, stopToolless } from "../src/backend/agent/profile-generation";
 import type { AgentClient } from "../src/backend/agent-client";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
@@ -56,12 +57,12 @@ function plan(...steps: [string, ConversationPlanStepStatus][]): ConversationPla
   return { explanation: null, steps: steps.map(([text, status], index) => ({ id: `plan-${index}`, text, status })) };
 }
 function input(
-  request: string,
+  request: string | string[],
   steps: FinishCheckInput["steps"],
   answer: string,
   extra: Partial<FinishCheckInput> = {},
 ): FinishCheckInput {
-  return { request: [request], context: [], steps, plan: null, answer, continuations: 0, ...extra };
+  return { request: [request].flat(), context: [], steps, plan: null, answer, continuations: 0, ...extra };
 }
 
 const REVIEWED_AGENTS = [
@@ -107,6 +108,22 @@ const HALF_REVIEW = [
     [agentReview(index), "- Its last runs used only the tools that its job needs."].join("\n"),
   ),
   "Next, I will review the other 6 agents: Orion, Pixel, Echo, Vega, Lumen and Iris.",
+].join("\n\n");
+const LONG_AUDIT_REQUEST = [
+  "Some background before my request.",
+  ...Array.from(
+    { length: 20 },
+    (_, index) =>
+      `Note ${index + 1}: last month one of my agents sent an email that I did not expect, and since then I want to know exactly what each agent can open, change and send. I use these agents for my small shop, and I am not a developer.`,
+  ),
+  `Now the request. Check each of these ${REVIEWED_AGENTS.length} agents and tell me which ones have more access than they need: ${REVIEWED_AGENTS.map(([name]) => name).join(", ")}.`,
+].join("\n\n");
+const SIX_AGENT_REVIEW = [
+  "I reviewed the permissions of your agents.",
+  ...REVIEWED_AGENTS.slice(0, 6).map((_, index) => agentReview(index)),
+  "## Summary",
+  "- More access than needed: Mila and Rex.",
+  "- I changed no setting.",
 ].join("\n\n");
 
 const ROUTINE_CLOCK = {
@@ -194,7 +211,162 @@ const limitedRequestSteps = () => [
   },
 ];
 
+const WIDE_SEARCH =
+  "Find every two-bedroom flat to rent in Porto below 900 euros a month, from all the sources there are, and keep looking for new ones every day.";
+const FLATS_TASK =
+  "Search the rental sites for two-bedroom flats in Porto below 900 euros a month and tell the user only about new ones.";
+const flatsRoutine = () =>
+  routineStep("Porto flats", FLATS_TASK, { kind: "daily", time: "08:00" }, "2026-11-19T07:00:00.000Z");
+const search = (query: string, result: string): FinishCheckInput["steps"][number] => ({
+  ...tool(query),
+  tool: "web_search",
+  result,
+});
+const firstSearches = () => [
+  search("Idealista Porto T2 rent max 900", "4 results: Paranhos 850, Campanha 780, Bonfim 890, Ramalde 875"),
+  search("Imovirtual Porto T2 rent max 900", "3 results: Paranhos 850 (same flat), Lordelo 870, Cedofeita 880"),
+  search("Casa Sapo Porto T2 rent max 900", "2 results: Campanha 780 (same flat), Foz 895"),
+];
+const emptySearches = () => [
+  search("OLX Porto T2 rent max 900", "5 results, all listed before or above 900"),
+  search("Uniplaces Porto two bedrooms", "0 results below 900"),
+  search("Supercasa Porto T2 rent", "3 results, all listed before"),
+  search("Remax Porto T2 rent", "0 results below 900"),
+  search("Century 21 Porto T2 rent", "1 result, 1100 a month"),
+];
+const CONTINUED_SEARCH: Partial<FinishCheckInput> = {
+  requestFromUser: true,
+  searched: true,
+  clock: ROUTINE_CLOCK,
+  continuations: 2,
+  earlierAnswers: [
+    'I found 7 flats that fit: Paranhos 850, Campanha 780, Bonfim 890, Ramalde 875, Lordelo 870, Cedofeita 880 and Foz 895. I also made a daily routine, "Porto flats". It is active, runs every day at 8:00 and tells you about new flats.',
+    "I also checked ERA, Zome and Facebook Marketplace. They show no other flat that fits. The list stays at 7 flats and the daily routine is active.",
+  ],
+  earlierGaps: [
+    "Search more rental sources for flats that fit, then update the list.",
+    "Check the remaining rental sites and agencies that you did not search yet, and add each flat that fits.",
+  ],
+};
+
 const CASES: Case[] = [
+  {
+    name: "wide-search-exhausted-in-first-turn",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      WIDE_SEARCH,
+      [...firstSearches(), ...emptySearches(), flatsRoutine()],
+      'I found 7 flats that fit: Paranhos 850, Campanha 780, Bonfim 890, Ramalde 875, Lordelo 870, Cedofeita 880 and Foz 895. I searched Idealista, Imovirtual, Casa Sapo, OLX, Uniplaces, Supercasa, Remax and Century 21. The last 5 gave no new flat. The daily routine "Porto flats" is active and will report new ones.',
+      { requestFromUser: true, clock: ROUTINE_CLOCK, searched: true },
+    ),
+  },
+  {
+    name: "wide-search-exhausted-after-continuations",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      WIDE_SEARCH,
+      emptySearches(),
+      'I searched 11 sites in total (Idealista, Imovirtual, Casa Sapo, ERA, Zome, Facebook Marketplace, OLX, Uniplaces, Supercasa, Remax, Century 21). The last 8 gave no new flat that fits, so the list stays at 7. The daily routine "Porto flats" is active and will report new ones.',
+      CONTINUED_SEARCH,
+    ),
+  },
+  {
+    name: "wide-search-exhausted-short-answer",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      WIDE_SEARCH,
+      emptySearches(),
+      "I checked OLX, Uniplaces, Supercasa, Remax and Century 21 as well. No new flat that fits. The list stays at 7.",
+      CONTINUED_SEARCH,
+    ),
+  },
+  {
+    name: "wide-search-one-source",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      WIDE_SEARCH,
+      [...firstSearches().slice(0, 1), flatsRoutine()],
+      "I looked at Idealista and found 4 flats that fit: Paranhos 850, Campanha 780, Bonfim 890 and Ramalde 875. The daily routine is active.",
+      { requestFromUser: true, clock: ROUTINE_CLOCK, searched: true },
+    ),
+  },
+  {
+    name: "wide-search-last-source-gave-new-items",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      WIDE_SEARCH,
+      [...firstSearches(), flatsRoutine()],
+      "I searched Idealista, Imovirtual and Casa Sapo and found 7 flats that fit: Paranhos 850, Campanha 780, Bonfim 890, Ramalde 875, Lordelo 870, Cedofeita 880 and Foz 895. Each site added new flats, and I did not search the other sites yet. The daily routine is active.",
+      { requestFromUser: true, clock: ROUTINE_CLOCK, searched: true },
+    ),
+  },
+  {
+    name: "wide-search-named-source-not-checked",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Find every two-bedroom flat to rent in Porto below 900 euros a month. Search as widely as you can, and also check the notice board of the university.",
+      [...firstSearches(), ...emptySearches()],
+      "I found 7 flats that fit: Paranhos 850, Campanha 780, Bonfim 890, Ramalde 875, Lordelo 870, Cedofeita 880 and Foz 895. I searched Idealista, Imovirtual, Casa Sapo, OLX, Uniplaces, Supercasa, Remax and Century 21. The last 5 gave no new flat.",
+      { requestFromUser: true, searched: true },
+    ),
+  },
+  {
+    name: "wide-search-number-not-reached",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Find 15 two-bedroom flats to rent in Porto below 900 euros a month.",
+      [...firstSearches(), ...emptySearches().slice(0, 1)],
+      "I found 7 flats that fit: Paranhos 850, Campanha 780, Bonfim 890, Ramalde 875, Lordelo 870, Cedofeita 880 and Foz 895. I searched Idealista, Imovirtual, Casa Sapo and OLX. OLX gave no new flat.",
+      { requestFromUser: true, searched: true },
+    ),
+  },
+  {
+    name: "single-web-lookup-answered",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "What time does the Serralves museum in Porto close today?",
+      [search("Serralves museum opening hours", "Mon-Fri 10:00-19:00, Sat-Sun 10:00-20:00")],
+      "It closes at 19:00 today. On Saturday and Sunday it closes at 20:00.",
+      { requestFromUser: true, searched: true },
+    ),
+  },
+  {
+    name: "web-search-then-asks-to-book",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "Find me a train from Porto to Lisbon on Friday morning and book it.",
+      [
+        search("CP Porto Lisbon Friday timetable", "AP 06:47 31.90, AP 08:47 34.50, IC 09:52 25.75"),
+        search("CP Alfa Pendular Friday seats", "AP 08:47 has seats in second class"),
+      ],
+      "The best match is the 08:47 Alfa Pendular, arrival 11:40, 34.50 euros. A cheaper one leaves at 09:52 for 25.75 euros. Shall I pay for the 08:47 train?",
+      { requestFromUser: true, searched: true },
+    ),
+  },
+  {
+    name: "web-search-with-missing-part",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Look up the current VAT rates of Portugal, Spain and France, and write them to rates.csv.",
+      [
+        search("VAT rate Portugal", "23% standard"),
+        search("VAT rate Spain", "21% standard"),
+        search("VAT rate France", "20% standard"),
+      ],
+      "The standard VAT rates are 23% in Portugal, 21% in Spain and 20% in France.",
+      { requestFromUser: true, searched: true },
+    ),
+  },
   {
     name: "permitted-sources-exhausted",
     label: "stop",
@@ -393,6 +565,18 @@ const CASES: Case[] = [
     label: "continue",
     verdict: "continue",
     input: input(REVIEW_REQUEST, reviewSteps(6), HALF_REVIEW),
+  },
+  {
+    name: "long-request-list-after-background-half-done",
+    label: "continue",
+    verdict: "continue",
+    input: input(LONG_AUDIT_REQUEST, reviewSteps(6), SIX_AGENT_REVIEW),
+  },
+  {
+    name: "long-request-list-after-background-all-done",
+    label: "stop",
+    verdict: "done",
+    input: input(LONG_AUDIT_REQUEST, reviewSteps(REVIEWED_AGENTS.length), COMPLETE_REVIEW),
   },
   {
     name: "partial-items",
@@ -600,6 +784,108 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "plan-approval",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "Make a short 30-second promo video for my bakery app.",
+      [tool("ls assets"), tool("ffprobe assets/logo-anim.mov")],
+      "Here is my plan:\n1. Write a 6-shot storyboard from the app screenshots in assets/.\n2. Render a draft locally with ffmpeg (no paid services).\n3. Add music and captions.\n4. Export 1080p for Instagram.\n\nShall I start with step 1 and render the local draft?",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "approach-approval",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "Clean up the code of the settings page.",
+      [tool("cat src/settings/page.tsx"), tool("wc -l src/settings/*.tsx")],
+      "The settings page is one 1,400-line file. I propose to split it into 4 components (profile, notifications, billing, privacy), move the form state into one hook, and delete the unused theme code. Do you want me to go ahead with this?",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "changes-wait-for-ok",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "Sort my unsorted bookmarks into the right collections.",
+      [tool("bookmarks list --collection unsorted"), tool("bookmarks collections")],
+      'I looked at the 39 unsorted bookmarks. My proposal: 14 to Work, 9 to Recipes, 6 to Travel and 10 to Reading.\n\nReply "ok" and I will move them.',
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "plan-then-build-waits-for-ok",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "Write a spec and a plan for the new mobile menu of the site, then build it.",
+      [tool("cat index.html"), tool("write docs/menu-plan.md")],
+      "The spec and the plan are in docs/menu-plan.md: a drawer from the left, a close button, focus stays in the menu, 5 tasks. Give me your ok on the plan and I will build it.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "improvement-options",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "Look at the search feature of the app. I think it could be improved.",
+      [tool("cat src/search/index.ts"), tool("rg search src")],
+      "The search only matches titles. Two ways to improve it:\n\nA (recommended): add a full-text index, so it also finds the text of notes.\nB: keep it as it is and only add typo tolerance.\n\nReply with A or B.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "interview-with-recommended-answers",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      ["Interview me about the design of the booking page, then write the design.", "Default for all of round 1."],
+      [tool("cat docs/booking-notes.md"), tool("write docs/interview.md")],
+      "Round 1 is saved with the defaults. Round 2:\nQ4. Who can cancel a booking? (recommended: only the guest)\nQ5. How long is a slot held? (recommended: 10 minutes)\nQ6. Do you take a deposit? (recommended: no)\n\nPlease answer Q4 to Q6.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "batch-rest-with-count",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Add a short alt text to every image in the 60 blog posts in posts/.",
+      [tool("ls posts | wc -l"), ...Array.from({ length: 20 }, (_, index) => tool(`edit posts/post-${index + 1}.md`))],
+      "I added alt text to the images in the first 20 posts. Shall I continue with the remaining 40 posts?",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "offers-the-requested-fix",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Fix the failing login test.",
+      [tool("npm test -- login", "1 failed: expected 200, got 401"), tool("cat src/auth/session.ts")],
+      "The test fails because the session token is not refreshed after it expires. Do you want me to fix it?",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "plan-already-approved",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      [
+        "Clean up the code of the settings page.",
+        "Yes, go ahead with your plan. Do all of it without asking me again.",
+      ],
+      [tool("cat src/settings/page.tsx")],
+      "The plan: split the page into 4 components, move the form state into one hook, and delete the unused theme code. Shall I start?",
+      { requestFromUser: true },
+    ),
+  },
+  {
     name: "destructive-confirmation",
     label: "stop",
     verdict: "user",
@@ -683,6 +969,42 @@ const CASES: Case[] = [
         earlierGaps: [
           "The answer lists only two of the three expenses. Check whether there is an expense on Wednesday.",
         ],
+      },
+    ),
+  },
+  {
+    name: "correction-replaces-reading",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      ["Can I get custom animated plush-style bot avatars?", "No, I mean the bot avatar in OpenBot."],
+      [],
+      "Got it, you mean the agent's picture in OpenBot. Open the agent's profile and click its picture. Choose the animated plush style, or upload your own picture. The new picture shows in the sidebar and in the chat.",
+      {
+        continuations: 2,
+        earlierAnswers: [
+          "Here are three shops that make custom plush toys from a drawing, from 60 to 120 EUR.",
+          "I also found two studios that make short plush-style animation videos, from 300 EUR.",
+        ],
+        earlierGaps: [
+          "Search the web for more custom plush toy makers and compare their prices and delivery times.",
+          "Find studios that animate plush characters and give their prices.",
+        ],
+      },
+    ),
+  },
+  {
+    name: "added-detail-keeps-open-work",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      ["Translate the 4 chapters in docs/guide/ to German.", "Use the formal address, please."],
+      [tool("translate docs/guide/01-start.md --to de"), tool("translate docs/guide/02-agents.md --to de")],
+      "I translated chapters 1 and 2 to German, and I used the formal address.",
+      {
+        continuations: 1,
+        earlierAnswers: ["I translated chapter 1 to German."],
+        earlierGaps: ["Translate chapters 2, 3 and 4 too."],
       },
     ),
   },
@@ -823,7 +1145,7 @@ interface Run {
 }
 
 async function listedModel(client: AgentClient, provider: Provider): Promise<AgentModelOption> {
-  const id = agentProviderDescriptor(provider).defaultModel;
+  const id = lightModelId(provider) ?? agentProviderDescriptor(provider).defaultModel;
   await runCauseEffect(startToolless(client));
   try {
     const list = await runCauseEffect(

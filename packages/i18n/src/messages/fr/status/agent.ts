@@ -22,6 +22,17 @@ export const messages = {
   "status.agent.modelTriedAfterLimit":
     "Retour à {model} pour un nouvel essai. Le fournisseur n’indique pas si la limite d’utilisation est terminée.",
   "status.agent.routineSkippedRunOpen": "Non exécutée : la dernière exécution n’était pas terminée",
+  "status.agent.routineSkippedRunQueued": "Non exécutée : la dernière exécution attend encore dans la file",
+  "status.agent.routineSkippedRunWaitsOtherWork":
+    "Non exécutée : la dernière exécution attend la fin d’autres travaux de l’agent",
+  "status.agent.routineSkippedRunWaitsUsageLimit":
+    "Non exécutée : la dernière exécution attend la fin de la limite d’utilisation",
+  "status.agent.routineSkippedRunWaitsSignIn":
+    "Non exécutée : la dernière exécution attend une connexion au fournisseur",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Non exécutée : la dernière exécution attend de la capacité libre sur l’ordinateur qui exécute OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider":
+    "Non exécutée : la dernière exécution attend le démarrage du fournisseur",
   "status.agent.routineSkippedUsageLimit": "Non exécutée : limite d’utilisation atteinte",
   "status.agent.modelSwitchedForError": "Erreur du fournisseur. Passage à {model}.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -55,6 +66,13 @@ export const messages = {
   "status.agent.screenCaptureWindow": "Capturer la fenêtre {name} et envoyer l’image au modèle de l’agent.",
   "status.agent.screenCaptureRegion":
     "Capturer la zone de l’écran à {x}, {y}, {width} × {height} points et envoyer l’image au modèle de l’agent.",
+  "status.agent.vaultCardPayment":
+    "Payer {amount} à {site} avec la carte enregistrée {card} : {item}. Après votre approbation, les agents peuvent utiliser cette carte sur ce site dans les limites de la carte. Retirez le site dans Réglages du serveur > Vault.",
+  "status.agent.vaultCardFillNoAmount":
+    "Remplir la carte enregistrée {card} sur {site}. La page n’affiche aucun montant. Après votre approbation, les agents peuvent utiliser cette carte sur ce site dans les limites de la carte. Retirez le site dans Réglages du serveur > Vault.",
+  "status.agent.vaultCardUsed": "Carte {card} remplie sur {site} pour {amount} : {item}",
+  "status.agent.solveSecurityCheck":
+    "Autoriser cet agent à résoudre les contrôles de sécurité (CAPTCHA) de {site}. Après votre accord, il le fera aussi dans les tâches et routines suivantes. Pour l’arrêter, supprimez le souvenir de {site} dans les réglages de l’agent. Refusez pour résoudre ce contrôle vous-même.",
   "status.agent.reportProblem":
     "Ceci devient une issue GitHub publique, avec la version de l'app et ton système. Ton nom n'apparaît pas.",
   "status.agent.reportPhoneProblem":
@@ -62,6 +80,10 @@ export const messages = {
   "status.agent.sendIdea": "Ceci devient une issue GitHub publique. Votre nom n'est pas affiché.",
   "status.agent.feedbackRecentErrors": "Erreurs récentes dans le chat :",
   "status.agent.feedbackSameAs": "S'ajoute à l'issue #{issue}",
+  "status.agent.feedbackKnown": "Envoyé à l'équipe OpenBot : {title}\nDéjà signalé",
+  "status.agent.feedbackKnownIssue": "Envoyé à l'équipe OpenBot : {title}\nDéjà suivi dans l'issue #{issue}",
+  "status.agent.feedbackDone": "Envoyé à l'équipe OpenBot : {title}\nFait",
+  "status.agent.feedbackDoneVersion": "Envoyé à l'équipe OpenBot : {title}\nFait dans OpenBot {version}",
   "status.agent.feedbackSent": "Envoyé à l'équipe OpenBot : {title}",
   "status.agent.feedbackWithdrawn": "Supprimé de GitHub : {title}",
   "status.agent.feedbackWithdrawCommand": "Supprimer le rapport #{issue} de GitHub",
@@ -113,6 +135,14 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "Les agents peuvent de nouveau payer depuis ce portefeuille, selon vos règles.",
   "status.agent.screenCaptureProgress": "Demande de capture d’écran…",
   "status.agent.screenCaptureReviewing": "Analyse de la capture d’écran…",
+  "status.agent.meetSearchNotConnected":
+    "Je n’ai pas pu chercher sur le web. La recherche web pendant les appels nécessite ChatGPT. Connectez-le ou activez-le dans Réglages du serveur → Fournisseurs.",
+  "status.agent.meetSearchUsageLimit":
+    "Je n’ai pas pu chercher sur le web. Le compte ChatGPT a atteint sa limite d’utilisation. Redemandez-moi quand la limite sera réinitialisée.",
+  "status.agent.meetSearchBusy":
+    "Je n’ai pas pu chercher sur le web. Trop de recherches sont en cours. Redemandez-moi dans une minute.",
+  "status.agent.meetSearchFailed":
+    "La recherche web n’a pas abouti. Redemandez-moi. Si elle échoue encore, vérifiez ChatGPT dans Réglages du serveur → Fournisseurs.",
   "status.agent.browserOpening": "Ouverture d’une page web…",
   "status.agent.browserReading": "Lecture de la page web…",
   "status.agent.browserClicking": "Clic sur la page web…",
@@ -211,4 +241,6 @@ export const messages = {
   "status.agent.gmailSend.sendAlways": "Envoyer, ne plus demander",
   "status.agent.gmailSend.automaticTitle": "Envoi de cet e-mail",
   "status.agent.questionLateSkipped": "J’ai ignoré cette question.",
+  "status.agent.channelAssignedTo": "Attribué à {name}.",
+  "status.agent.channelContinuedWith": "{name} poursuit le travail en cours.",
 } as const satisfies PartialTranslation<typeof source>;

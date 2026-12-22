@@ -109,6 +109,7 @@ export const messages = {
   "error.backend.channelLeadRequired": "選擇一位可用的頻道負責人，或把該任務分配給某位成員。",
   "error.backend.channelRoutingTooLong": "該請求超出了路由上下文上限。請選擇一位成員，或傳送更短的請求。",
   "error.backend.channelTaskMemberRequired": "為該任務選擇一位成員。",
+  "error.backend.channelPromptBlocked": "Codex 在任務開始前阻止了請求。請修改請求或重新分派任務。",
   "error.backend.channelTaskStopped": "已停止。請繼續或重新分派該任務。",
   "error.backend.channelSteerUnconfirmed":
     "智慧體沒有確認收到你的新訊息。請檢視它的最後一條回覆，然後繼續或重新分派該任務。",
@@ -234,6 +235,7 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "該助手的這一輪在處理你的訊息，同時也在處理來自使用者或其他助手的訊息。只有使用者可以在該助手的聊天中用「停止助手」停止它。",
   "error.backend.interruptStarting": "該助手仍在啟動一輪。請在該輪開始後重試。",
+  "error.backend.interruptStartingCancelled": "已取消你在佇列中的請求。該輪仍在啟動。要停止該輪，請在啟動後重試。",
   "error.backend.interruptNoSession": "OpenBot 無法中斷該助手，因為它的供應商會話不可用。",
   "error.backend.memoryTextRequired": "需要記憶文字。",
   "error.backend.memoryTextTooLong": "記憶文字太長。",
@@ -276,6 +278,8 @@ export const messages = {
     "伺服器未接受此次登入。請重新登入。如果問題仍然存在，請確認你的帳號與此應用位於同一站點或區域。",
   "error.backend.mcpSignInAccountRefused":
     "伺服器拒絕了你登入所用的帳號。請確認該帳號可以使用此服務。要使用其他帳號，請先登出，再重新登入。",
+  "error.backend.mcpSignInUnsavedAccountRefused":
+    "伺服器拒絕了此帳號。請確認該帳號有存取權限，或在瀏覽器中切換帳號後重試。",
   "error.backend.mcpSignInClientRefused":
     "完成登入時，登入伺服器未接受 OpenBot。請重新登入，OpenBot 會重新向伺服器註冊。",
   "error.backend.googleSignInNeedsAccount": "請先登入你的 OpenBot 帳戶。OpenBot 需要它來完成 Google 登入。",
@@ -285,14 +289,18 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} 已停止：此伺服器已用完本月 Google 應用的點數上限。所有者或管理員可以在「伺服器設定 > Google 應用」中更改上限。",
   "error.backend.googleAppsNoCredits":
-    "{service} 已停止：此伺服器的點數不足，無法繼續呼叫 Google 應用。所有者或管理員可以在「伺服器設定 > Google 應用」中購買點數。",
+    "{service} 已停止：此伺服器已用完本月 Google 應用的免費呼叫，且點數不足，無法繼續呼叫。新的免費呼叫將於下個月開始。所有者或管理員可以在「伺服器設定 > Google 應用」中購買點數。",
   "error.backend.googleAppsCreditsUnavailable": "OpenBot 現在無法取得 {service} 呼叫所需的點數。請稍後重試。",
   "error.backend.googleAppsMonthlyLimit": "此伺服器本月已沒有付費的 Google 應用呼叫。請新增點數，然後重試。",
+  "error.backend.googleCalendarWithheld":
+    "Google 拒絕了此請求：Google 的資料保護規則保護了其中的一個或多個日曆或活動。OpenBot 無法更改此規則。要讀取活動，請只使用主日曆或縮短時間範圍後重試。",
   "error.backend.mcpSignInAppRefused":
     "登入伺服器未接受該伺服器的登入應用。請檢查登入應用的用戶端 ID 和用戶端金鑰，然後重新登入。",
   "error.backend.mcpSignInAppSecretMissing":
     "登入伺服器需要用戶端金鑰。請在該伺服器的登入應用中輸入用戶端金鑰，然後重新登入。",
   "error.backend.mcpCommandNotFound": "找不到命令：{command}",
+  "error.backend.mcpPaperDesktopMissing":
+    "OpenBot 找不到 Paper。請在執行 OpenBot 的電腦上安裝 Paper Desktop。啟動 Paper Desktop，開啟一個檔案，然後重新連線。也可以連線 Paper Cloud 應用，它無需 Paper Desktop 即可使用。",
   "error.backend.mcpProviderLimit":
     "此智慧體只能使用有限數量的 MCP 伺服器。要使用此伺服器，請關閉智慧體不需要的 MCP 伺服器。",
   "error.backend.mcpRegistrationRefused":
@@ -308,6 +316,8 @@ export const messages = {
   "error.backend.mcpSignInNotWebPage": "登入地址指向的不是網頁。",
   "error.backend.mcpSignInRequired": "該伺服器要求你登入。選擇「登入」，在瀏覽器中繼續。",
   "error.backend.mcpSignInOnHost": "此伺服器要求登入。請在主機電腦上的 OpenBot 中登入。",
+  "error.backend.mcpSignInRenewalUnreached":
+    "OpenBot 暫時無法續期此伺服器的登入，因為它的登入服務沒有響應。你仍處於登入狀態。請過幾分鐘再試。",
   "error.backend.mcpSignInNeedsHttps": "該伺服器要求登入，而 OpenBot 只透過 https 登入。請把 URL 改為 {url}。",
   "error.backend.mcpSignInOtherAddress": "此伺服器只能在 {url} 登入。請將 URL 改為此地址，然後重新登入。",
   "error.backend.mcpSignInCancelled": "已取消登入。",
@@ -353,6 +363,8 @@ export const messages = {
     "{provider} 無法啟動 Computer Use，所以智慧體現在無法使用其他應用。請開始新的聊天再試一次。如果再次失敗，請重新啟動 OpenBot，並在 設定、Computer Use 中檢查設定。",
   "error.backend.mcpOAuthProxyUnavailable": "OpenBot 無法為該伺服器啟動本機登入連線。請重新啟動 OpenBot 後重試。",
   "error.backend.mcpOAuthSignInNeeded": "該 MCP 伺服器的登入已結束。使用者必須在 OpenBot 中重新登入。",
+  "error.backend.mcpOAuthRenewalFailed":
+    "OpenBot 暫時無法續期此 MCP 伺服器的登入。登入資訊已保留，下一次請求會重試。如果此錯誤持續出現，使用者可以在 OpenBot 中登出該伺服器的登入，然後重新登入。",
   "error.backend.mcpOAuthScopeUnavailable":
     "該 MCP 伺服器處理這個請求需要的存取權限超出了 OpenBot Google 登入能提供的範圍。登入會為其他工具保留，重新登入也無法獲得該權限。使用者可以在該應用本身中完成這個操作，例如在其網頁上，或在 OpenBot 中為該伺服器儲存自己的登入應用。",
   "error.backend.mcpServerUnreachable": "OpenBot 無法連線該伺服器。請檢查 URL 和你的網路。",
@@ -499,6 +511,8 @@ export const messages = {
   "error.backend.browserViewProtected": "認證期間，瀏覽器檢視受到保護。",
   "error.backend.browserPreviewPageChanged": "預覽期間瀏覽器頁面發生了變化。請重試。",
   "error.backend.browserInputProtected": "認證期間，瀏覽器輸入受到保護。",
+  "error.backend.browserScreenshotViewportCut":
+    "截圖無法顯示完整的模擬視口，因為瀏覽器檢視在擷取時改變了大小。重新截圖。",
   "error.backend.mcpServerHttpCredentials": "該伺服器返回了 {status}。請檢查 API 金鑰或其他憑據。",
   "error.backend.mcpServerHttpUrl": "該伺服器返回了 {status}。請檢查 URL。連結可能有誤、已過期或已被刪除。",
   "error.backend.mcpServerTemporaryFailure": "{host} 目前出現問題。請幾分鐘後再試。",

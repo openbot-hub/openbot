@@ -1777,7 +1777,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   </div>
                 )}
               </Show>
-              <Show when={props.onDeleteAgent}>
+              <Show when={!props.agent.setupGuide && props.onDeleteAgent}>
                 <div class="agent-settings-notifications">
                   <div>
                     <strong>{t("agentSettings.deleteAgent.title")}</strong>
@@ -1825,7 +1825,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
             />
           )}
         </Show>
-        <Show when={props.onDeleteAgent && agentToDelete()}>
+        <Show when={!props.agent.setupGuide && props.onDeleteAgent && agentToDelete()}>
           {(agent) => (
             <AgentDeleteDialog
               agent={agent()}

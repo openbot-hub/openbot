@@ -29,6 +29,7 @@ import type { AgentBrowserHost, TurnLifecycle } from "./turn-lifecycle";
 export interface AgentRemovalHooks {
   emit(event: AgentEvent): void;
   listAgents(): AgentSummary[];
+  cancelPlan(agentId: string): void;
   deleteTasks(agentId: string): Effect.Effect<void, AgentRemovalFailed>;
   clearChannelContexts(agentId: string): Effect.Effect<void, AgentRemovalFailed>;
   cancelMemoryReview(agentId: string): Effect.Effect<void>;
@@ -128,6 +129,7 @@ export class AgentRemoval {
     const agent = yield* removalStep(() => this.#deletable(agentId));
     yield* Effect.acquireUseRelease(
       removalStep(() => {
+        this.#hooks.cancelPlan(agentId);
         const gate = this.#duplication.releaseForDelete(agentId);
         this.#deleting.add(agentId);
         const releaseDeliveries = this.#mailbox.blockAgentDeliveries(agentId);
@@ -163,7 +165,7 @@ export class AgentRemoval {
     return this.#deleteAgent(agentId).pipe(
       Effect.mapError((failure) =>
         isFolderInUse(failure)
-          ? new AgentRemovalFailed({ cause: new AgentFolderInUse(sourceText("error.agent.deleteWhenFolderFree")) })
+          ? new AgentRemovalFailed({ cause: new AgentDeleteScheduled(sourceText("error.agent.deleteWhenFolderFree")) })
           : failure,
       ),
       Effect.onExit((exit) =>
@@ -261,8 +263,9 @@ export class AgentRemoval {
 
   #deletable(agentId: string): AgentSummary | undefined {
     if (this.#deleting.has(agentId)) throw new Error(sourceText("error.agent.deletionBusy"));
+    const agent = this.#store.agentForDeletion(agentId);
     this.#assertIdle(agentId);
-    return this.#store.list().find((entry) => entry.id === agentId);
+    return agent;
   }
 
   #assertIdle(agentId: string): void {
@@ -281,8 +284,10 @@ export class AgentRemoval {
   readonly deleteData = Effect.fn("AgentRemoval.deleteData")(function* (
     this: AgentRemoval,
     agent: Pick<AgentSummary, "id" | "threadId">,
+    reason: "delete" | "rollback-creation" = "delete",
   ) {
-    yield* this.#deleteWithRevokedApproval(agent.id, () => this.#removeAgentDataEffect(agent)).pipe(
+    if (reason === "delete") yield* removalStep(() => this.#store.agentForDeletion(agent.id));
+    yield* this.#deleteWithRevokedApproval(agent.id, () => this.#removeAgentDataEffect(agent, reason)).pipe(
       Effect.mapError((failure) =>
         failure.cause instanceof AgentFolderInUse ||
         failure.cause instanceof AgentFolderLocked ||
@@ -296,6 +301,7 @@ export class AgentRemoval {
   readonly #removeAgentDataEffect = Effect.fn("AgentRemoval.removeData")(function* (
     this: AgentRemoval,
     agent: Pick<AgentSummary, "id" | "threadId">,
+    reason: "delete" | "rollback-creation",
   ) {
     yield* this.#providerStep("memory-review", agent.id, this.#hooks.cancelMemoryReview(agent.id), undefined);
     const providerSessions = yield* removalStep(() =>
@@ -346,7 +352,7 @@ export class AgentRemoval {
           this.#logger.warn("Could not stop a deleted agent's provider process.", removalErrorCode(stopped.failure));
         else processKeptForWork = stopped.success;
         stage = "agent-files-and-record";
-        yield* this.#store.deleteAgent(agent.id).pipe(
+        yield* this.#store.deleteAgent(agent.id, reason).pipe(
           toAgentRemovalFailed,
           Effect.catch((failure) =>
             removalErrorCode(failure).code === "EBUSY"
@@ -356,7 +362,7 @@ export class AgentRemoval {
                       if (kept) processKeptForWork = true;
                     }),
                   ),
-                  Effect.andThen(this.#store.deleteAgent(agent.id).pipe(toAgentRemovalFailed)),
+                  Effect.andThen(this.#store.deleteAgent(agent.id, reason).pipe(toAgentRemovalFailed)),
                 )
               : Effect.fail(failure),
           ),
@@ -470,6 +476,10 @@ export class AgentRemovalFailed extends Schema.TaggedError<AgentRemovalFailed>()
 const { sync: removalStep, rewrap: toAgentRemovalFailed } = causeHelpers(AgentRemovalFailed);
 
 class AgentFolderInUse extends Error {}
+
+class AgentDeleteScheduled extends AgentFolderInUse {}
+
+export const isAgentDeleteScheduled = (cause: unknown): boolean => cause instanceof AgentDeleteScheduled;
 
 class AgentFolderLocked extends Error {}
 

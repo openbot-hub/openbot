@@ -61,6 +61,7 @@ import { addNearPayments } from "@openbot/contracts/team-protocol/near-payment-v
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
 import { addPromptQuestionDetails } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import { QUEUE_WELCOME_CAPABILITY, withQueueEventWelcome } from "@openbot/contracts/team-protocol/queue-welcome-v1";
+import { addReplySteps } from "@openbot/contracts/team-protocol/reply-steps-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import { addSkillSuggestionNames } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import {
@@ -68,6 +69,7 @@ import {
   type SyncClientMessage,
   type SyncServerMessage,
 } from "@openbot/contracts/team-protocol/sync-v1";
+import { addUiBlockAdminActions } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
 import { addUiBlockAutoAnswers } from "@openbot/contracts/team-protocol/ui-block-auto-answer-v1";
 import { addUiBlockHealthRequests } from "@openbot/contracts/team-protocol/ui-block-health-v1";
 import { addUiBlockLocationRequests } from "@openbot/contracts/team-protocol/ui-block-location-v1";
@@ -629,6 +631,7 @@ export function createRemoteTeamPeer(
   let active = true;
   let waitForHost = options.waitForHost ?? false;
   let inactiveSince: number | null = null;
+  let resumedAt = 0;
   let peer: PeerState | null = null;
   let openingSocket: WebSocket | null = null;
   let signalRetryAt = 0;
@@ -779,6 +782,7 @@ export function createRemoteTeamPeer(
       const now = Date.now();
       const away = value && !active && inactiveSince !== null ? now - inactiveSince : 0;
       if (!value && active) inactiveSince = now;
+      if (value && !active) resumedAt = now;
       if (value) inactiveSince = null;
       active = value;
       files.setActive(value);
@@ -2227,6 +2231,7 @@ export function createRemoteTeamPeer(
                       channelSeenSubtasks: true,
                       channelTaskWaits: true,
                       channelTaskWaitsV2: true,
+                      channelTaskWaitsV3: true,
                       channelTaskStarts: true,
                       mcpManyServers: true,
                       providerManyAccounts: true,
@@ -2318,6 +2323,8 @@ export function createRemoteTeamPeer(
           addUiBlockVaultRequests(decoded.event, frame.payload);
           addUiBlockLocationRequests(decoded.event, frame.payload);
           addUiBlockHealthRequests(decoded.event, frame.payload);
+          addUiBlockAdminActions(decoded.event, frame.payload);
+          addReplySteps(decoded.event, frame.payload);
           addNearPayments(decoded.event, frame.payload);
           addSkillSuggestionNames(decoded.event, frame.payload);
           addPromptQuestionDetails(decoded.event, frame.payload);
@@ -2960,7 +2967,8 @@ export function createRemoteTeamPeer(
         const onAbort = () =>
           finish(Effect.fail(new RemotePeerError({ message: sourceText("error.remote.serverDisconnected") })));
         const checkDrain = () => {
-          if (channel.bufferedAmount >= lowestBuffered) {
+          const paused = !active || Date.now() - resumedAt < CHANNEL_DRAIN_IDLE_MS;
+          if (!paused && channel.bufferedAmount >= lowestBuffered) {
             finish(Effect.fail(new RemotePeerError({ message: sourceText("error.remote.channelBackpressure") })));
             return;
           }
@@ -3423,6 +3431,8 @@ function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown)
     addUiBlockVaultRequests(decoded, wire);
     addUiBlockLocationRequests(decoded, wire);
     addUiBlockHealthRequests(decoded, wire);
+    addUiBlockAdminActions(decoded, wire);
+    addReplySteps(decoded, wire);
     addNearPayments(decoded, wire);
     addSkillSuggestionNames(decoded, wire);
     addPromptQuestionDetails(decoded, wire);
@@ -3431,7 +3441,11 @@ function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown)
 }
 
 function withWireSideRouteExtensions<T>(state: PeerState, decoded: T, wire: unknown): T {
-  if (sendsBlockExtensions(state)) addPromptQuestionDetails(decoded, wire);
+  if (sendsBlockExtensions(state)) {
+    addPromptQuestionDetails(decoded, wire);
+    addUiBlockAdminActions(decoded, wire);
+    addReplySteps(decoded, wire);
+  }
   return withWireAttachmentDimensions(decoded, wire);
 }
 

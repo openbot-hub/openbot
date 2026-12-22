@@ -89,6 +89,8 @@ export const messages = {
     "Модель «{model}» не поддерживает уровень рассуждений «{effort}». Поддерживаются: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "У модели «{model}» нет настройки уровня усилий, поэтому его нельзя изменить.",
+  "error.agent.providerNotConnected":
+    "{provider} не подключён. Подключите его в разделе Настройки сервера → Провайдеры.",
   "error.agent.noStartingModelInSettings":
     "У {provider} нет доступных моделей, и у других подключённых провайдеров их тоже нет. Войдите в аккаунт провайдера или измените провайдера по умолчанию в разделе Настройки сервера → Провайдеры.",
   "error.agent.noStartingModel":
@@ -151,6 +153,7 @@ export const messages = {
   "error.agent.profileNotStarted": "Провайдер не смог приступить к созданию профиля.",
   "error.agent.deletionBusy": "Удаление агента уже идёт.",
   "error.agent.stopBeforeDelete": "Остановите агента и отмените его сообщения в очереди, прежде чем удалять его.",
+  "error.agent.setupGuideProtected": "Агента OpenBot можно скрыть или переместить. Удалить его нельзя.",
   "error.agent.deleteIncomplete": "Данные агента удалены не полностью. Повторите удаление агента.",
   "error.agent.deleteFolderInUse":
     "Работа другого агента ещё использует папку этого агента. Удалите агента снова, когда эта работа закончится, или после перезапуска OpenBot.",
@@ -159,7 +162,7 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "У OpenBot нет прав на удаление некоторых файлов в папке этого агента. Попросите администратора компьютера, на котором работает этот агент, удалить их, затем удалите агента снова.",
   "error.agent.deleteWhenFolderFree":
-    "Работа другого агента ещё использует папку этого агента. OpenBot удалит этого агента, когда эта работа закончится.",
+    "Другая работа в OpenBot ещё использует папку этого агента. OpenBot удалит этого агента, когда эта работа закончится. Если OpenBot закроется или перезапустится раньше, удалите этого агента снова.",
   "error.agent.duplicationBusy": "Этого агента уже дублируют.",
   "error.agent.waitBeforeDuplicate":
     "Дождитесь, пока агент закончит работу, и очистите его очередь, прежде чем дублировать его.",
@@ -238,6 +241,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "Не удалось сделать снимок экрана. Повторите попытку.",
   "error.agent.screenCaptureDenied":
     "Ваш рабочий стол не разрешил OpenBot сделать снимок экрана. Разрешите снимки экрана для OpenBot в настройках конфиденциальности рабочего стола и повторите попытку.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "OpenBot не может определить, какой монитор сняла система. Вместо этого прикрепите снимок экрана к чату.",
   "error.agent.terminalNoAgent": "Папки этого агента нет на этом компьютере.",
   "error.agent.terminalFailed": "Не удалось запустить терминал.",
   "error.agent.retryUnavailable": "Этот ход сейчас нельзя повторить.",

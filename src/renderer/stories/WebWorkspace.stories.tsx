@@ -746,6 +746,53 @@ const otherTabServersRuntime: WebRuntimeFactory = (...args) => {
   };
 };
 
+const FOLDER_SERVERS_ACCOUNT = "folder-servers";
+const SLOW_FOLDER_SAVE_MS = 6_000;
+
+const folderServersRuntime: WebRuntimeFactory = (_id, events) => {
+  const servers = ["First server", "Second server"].map((name, index) => {
+    const mock = createMockOpenBot();
+    const host: RemoteTeamHost = { ...OFFLINE_SERVER, hostId: `folder-server-${index + 1}`, name };
+    return { agent: mock.api.agent, host, runtime: mockWebRuntimeFor(mock, { ...events, connection: () => {} }) };
+  });
+  const [first] = servers;
+  if (!first) throw new Error("The folder servers are missing.");
+  let current = first;
+  const saves: { server: string; name: string }[] = [];
+  return {
+    ...first.runtime,
+    hosts: previewHostConnections(events, true),
+    listHosts: async () => servers.map(({ host }) => host),
+    listAgents: () => current.runtime.listAgents(),
+    getSidebarLayout: () => current.agent.getSidebarLayout(),
+    connect: async (host, options) => {
+      current = servers.find((server) => server.host.hostId === host.hostId) ?? current;
+      const capabilities = await current.runtime.connect(host, options);
+      events.connection({ hostId: host.hostId, state: "online", message: null });
+      return capabilities;
+    },
+    mutateSidebarLayout: async (action) => {
+      const server = current;
+      if (action.type === "create") {
+        saves.push({ server: server.host.name, name: action.name });
+        document.documentElement.dataset.previewFolderSaves = JSON.stringify(saves);
+        if (action.name.startsWith("Slow")) {
+          await new Promise((resolve) => setTimeout(resolve, SLOW_FOLDER_SAVE_MS));
+          document.documentElement.dataset.previewSlowFolderSaved = "true";
+        }
+      }
+      const layout = await server.agent.mutateSidebarLayout(action);
+      if (server !== current) throw new Error("The server changed.");
+      return layout;
+    },
+  };
+};
+
+export const FolderServers: Story = {
+  args: { accountId: FOLDER_SERVERS_ACCOUNT, createRuntime: folderServersRuntime },
+  beforeEach: () => writeWebServerSelection(FOLDER_SERVERS_ACCOUNT, "folder-server-1"),
+};
+
 export const OpenInAnotherTabWithServers: Story = {
   args: { accountEmail: "you@example.com", createRuntime: otherTabServersRuntime },
 };

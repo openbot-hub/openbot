@@ -20,6 +20,12 @@ export const messages = {
   "status.agent.modelReturnedAfterLimit": "用量上限已结束。已切换回 {model}。",
   "status.agent.modelTriedAfterLimit": "已切换回 {model} 以重试。服务商未显示用量上限是否已结束。",
   "status.agent.routineSkippedRunOpen": "已跳过：上一次运行尚未结束",
+  "status.agent.routineSkippedRunQueued": "已跳过：上一次运行仍在队列中等待",
+  "status.agent.routineSkippedRunWaitsOtherWork": "已跳过：上一次运行在等待智能体的其他工作完成",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "已跳过：上一次运行在等待用量上限结束",
+  "status.agent.routineSkippedRunWaitsSignIn": "已跳过：上一次运行在等待登录服务商",
+  "status.agent.routineSkippedRunWaitsComputer": "已跳过：上一次运行在等待运行 OpenBot 的电脑空出资源",
+  "status.agent.routineSkippedRunWaitsProvider": "已跳过：上一次运行在等待服务商启动",
   "status.agent.routineSkippedUsageLimit": "已跳过：已达到使用额度上限",
   "status.agent.modelSwitchedForError": "服务商出错。已切换到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":
@@ -50,14 +56,23 @@ export const messages = {
   "status.agent.screenCaptureWindow": "截取窗口 {name}，并把图片发送给该助手的模型。",
   "status.agent.screenCaptureRegion":
     "截取位于 {x}, {y}、大小为 {width} × {height} 点的屏幕区域，并把图片发送给该助手的模型。",
-  "status.agent.vaultCardFill":
-    "在 {site} 上填写已保存的银行卡 {card}。你批准后，助手可以在此网站上填写此卡而无需再次批准。可在“服务器设置 > 保险库”中移除该网站。",
+  "status.agent.vaultCardPayment":
+    "使用已保存的银行卡 {card} 向 {site} 支付 {amount}：{item}。你批准后，助手可以在此卡的限额内在此网站上使用此卡。可在“服务器选项 > 保险库设置”中移除该网站。",
+  "status.agent.vaultCardFillNoAmount":
+    "在 {site} 上填写已保存的银行卡 {card}。页面未显示金额。你批准后，助手可以在此卡的限额内在此网站上使用此卡。可在“服务器选项 > 保险库设置”中移除该网站。",
+  "status.agent.vaultCardUsed": "已在 {site} 上填写银行卡 {card}，金额 {amount}：{item}",
+  "status.agent.solveSecurityCheck":
+    "允许此助手完成 {site} 的安全验证（CAPTCHA）。批准后，它在以后的任务和自动化任务中也会这样做。要停止，请在助手的设置中删除 {site} 的记忆。如果想自己完成此验证，请拒绝。",
   "status.agent.reportProblem": "这会成为一个公开的 GitHub issue，附带应用版本和你的系统信息。不会显示你的名字。",
   "status.agent.reportPhoneProblem":
     "这会成为一个公开的 GitHub issue，附带应用版本、你的系统信息，以及手机的版本、系统信息和支持日志。不会显示你的名字。",
   "status.agent.sendIdea": "这会成为一个公开的 GitHub issue。不会显示你的名字。",
   "status.agent.feedbackRecentErrors": "聊天中的最近错误：",
   "status.agent.feedbackSameAs": "添加到 issue #{issue}",
+  "status.agent.feedbackKnown": "已发送给 OpenBot 团队：{title}\n已有人报告",
+  "status.agent.feedbackKnownIssue": "已发送给 OpenBot 团队：{title}\n已在 issue #{issue} 中跟踪",
+  "status.agent.feedbackDone": "已发送给 OpenBot 团队：{title}\n已完成",
+  "status.agent.feedbackDoneVersion": "已发送给 OpenBot 团队：{title}\n已在 OpenBot {version} 中完成",
   "status.agent.feedbackSent": "已发送给 OpenBot 团队：{title}",
   "status.agent.feedbackWithdrawn": "已从 GitHub 删除：{title}",
   "status.agent.feedbackWithdrawCommand": "从 GitHub 删除报告 #{issue}",
@@ -101,6 +116,12 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "助手可以再次按你的规则从此钱包付款。",
   "status.agent.screenCaptureProgress": "正在请求截取屏幕…",
   "status.agent.screenCaptureReviewing": "正在查看屏幕截图…",
+  "status.agent.meetSearchNotConnected":
+    "我无法搜索网页。通话中的网页搜索需要 ChatGPT。请在“服务器选项 > 提供商”中连接或开启它。",
+  "status.agent.meetSearchUsageLimit": "我无法搜索网页。ChatGPT 账户已达到使用上限。请在上限重置后再让我搜索。",
+  "status.agent.meetSearchBusy": "我无法搜索网页。正在运行的搜索过多。请一分钟后再让我搜索。",
+  "status.agent.meetSearchFailed":
+    "网页搜索未完成。请再让我搜索一次。如果仍然失败，请在“服务器选项 > 提供商”中检查 ChatGPT。",
   "status.agent.browserOpening": "正在打开网页…",
   "status.agent.browserReading": "正在读取网页…",
   "status.agent.browserClicking": "正在点击网页…",
@@ -223,4 +244,6 @@ export const messages = {
   "status.agent.gmailSend.sendAlways": "发送，不再询问",
   "status.agent.gmailSend.automaticTitle": "正在发送此邮件",
   "status.agent.questionLateSkipped": "我跳过了这个问题。",
+  "status.agent.channelAssignedTo": "已分配给 {name}。",
+  "status.agent.channelContinuedWith": "{name} 继续进行现有工作。",
 } as const satisfies PartialTranslation<typeof source>;
