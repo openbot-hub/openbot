@@ -37,6 +37,7 @@ const NEXT_PATH_PATTERN = /^(?:[/\\~]|[A-Za-z]:[/\\]|https?:)/iu;
 const SENTENCE_BREAK_PATTERN = /[.,;:!?]$/u;
 const FILE_NAME_LIMIT = 255;
 const FILE_NAME_EXTRA_WORDS = 4;
+const NUMBER_EXTENSION_PATTERN = /\.\d+$/u;
 
 export function messageFileReferences(
   body: string,
@@ -166,7 +167,7 @@ function wholeFileNameEnd(body: string, start: number, rawValue: string): number
     const wordStart = word.index ?? 0;
     if (wordStart > 0 && NEXT_PATH_PATTERN.test(word[0])) break;
     const value = trimPathPunctuation(body.slice(start, cutEnd + wordStart + word[0].length));
-    if (endsInFileName(value)) return start + value.length;
+    if (endsInFileName(value) && !NUMBER_EXTENSION_PATTERN.test(value)) return start + value.length;
     if (SENTENCE_BREAK_PATTERN.test(word[0])) break;
   }
   return folderEnd;

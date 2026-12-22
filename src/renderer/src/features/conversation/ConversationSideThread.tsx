@@ -1,4 +1,5 @@
 import { canPreviewAttachment, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { SHARED_DIRECTORY_CAPABILITY } from "@openbot/contracts/team-protocol/shared-directory-v1";
 import type { AppTextKey } from "@openbot/i18n";
 import { classifyFailure } from "@openbot/telemetry";
 import { Input } from "@openbot/ui";
@@ -21,6 +22,7 @@ import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
 import { remoteAgentError } from "../agents/agent-error-text";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
+import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
@@ -302,6 +304,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             changeMarkerActions={changeMarkerActions}
             onPreview={(attachment) => fromThread(() => void previewAttachment(attachment))}
             onAttachmentAction={(attachment, action) => fromThread(() => attachmentAction(attachment, action))}
+            sharedFolders={serverSupportsCapability(view.server, SHARED_DIRECTORY_CAPABILITY)}
             remoteContent={remoteChatContent.enabled(view.server?.id ?? LOCAL_SERVER_ID)}
             backdropAction={backdropAction}
             approval={current().thread.approval}

@@ -263,6 +263,7 @@ export interface AgentThreadViewProps {
   onAttachmentAction: (attachment: AttachmentSummary, action: "open" | "reveal" | "download") => void;
   macWindowControls?: boolean | undefined;
   remoteContent?: boolean | undefined;
+  sharedFolders?: boolean | undefined;
   approval?: AgentApproval | undefined;
   onRespondApproval: (decision: "accept" | "decline") => Promise<boolean>;
   media?: MediaApprovalControls | undefined;
@@ -749,6 +750,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             onPreview={props.onPreview}
             onAttachmentAction={props.onAttachmentAction}
             onOpenSharedFile={sharedFileOpener(current().exchange?.senderAgentId)}
+            sharedFolders={props.sharedFolders}
             onOpenWorkspaceFile={workspaceFileOpener(current().exchange?.senderAgentId)}
             macWindowControls={props.macWindowControls}
             remoteContent={props.remoteContent}
@@ -1183,6 +1185,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           onPreview={props.onPreview}
                           onAttachmentAction={props.onAttachmentAction}
                           onOpenSharedFile={sharedFileOpener(props.agent.id)}
+                          sharedFolders={props.sharedFolders}
                           onOpenWorkspaceFile={workspaceFileOpener(props.agent.id)}
                           mediaSource={props.mediaSource}
                           imageCopies={props.imageCopies}

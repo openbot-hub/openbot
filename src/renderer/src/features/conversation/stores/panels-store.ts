@@ -630,20 +630,37 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
             showFileError(filePreviewError(error, path), target, threadId);
             fileTabReadFailed(place);
           };
-          const folder = place === "open" ? null : sharedParentPath(path);
-          if (!folder) {
-            failed();
+          const openParent = () => {
+            const parent = place === "open" ? null : sharedParentPath(path);
+            if (!parent) {
+              failed();
+              return;
+            }
+            showFolder(parent, failed, (directory) => {
+              const name = sharedPathName(path);
+              const listed = directory.entries.some((entry) => entry.name === name);
+              showFileError(
+                listed ? filePreviewError(error, path) : t("attachment.error.fileNotFound", { name }),
+                target,
+                threadId,
+              );
+            });
+          };
+          const cut = place === "open" ? null : sharedCutPath(path);
+          if (!cut) {
+            openParent();
             return;
           }
-          showFolder(folder, failed, (directory) => {
-            const name = sharedPathName(path);
-            const listed = directory.entries.some((entry) => entry.name === name);
-            showFileError(
-              listed ? filePreviewError(error, path) : t("attachment.error.fileNotFound", { name }),
-              target,
-              threadId,
-            );
-          });
+          void agent.previewSharedFile({ path: cut }).then(
+            (preview) => {
+              if (request.accepts(preview))
+                showSidebarFile(
+                  { ownerAgentId, threadId, source: { kind: "shared", path: cut, folder }, preview },
+                  place,
+                );
+            },
+            () => showFolder(cut, openParent),
+          );
         };
         showFolder(path, () => {
           if (serverId !== "local" || deps.props.runtime) {
@@ -1123,6 +1140,13 @@ function filePreviewError(error: unknown, path: string): string {
   return message === fallback && matchingSourceKeys(normalizeMessage(error)).some((key) => MISSING_PATH_KEYS.has(key))
     ? t("attachment.error.fileNotFound", { name })
     : message;
+}
+
+function sharedCutPath(path: string): string | null {
+  const cutAt = path.search(/[\s()[\]]/u);
+  if (cutAt <= 0) return null;
+  const cut = path.slice(0, cutAt).replace(/[.,!?;:]+$/u, "");
+  return cut && !/[/\\]$/u.test(cut) ? cut : null;
 }
 
 function sharedPathName(path: string): string {

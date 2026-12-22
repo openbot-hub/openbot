@@ -133,6 +133,7 @@ import { ROUTINE_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/ro
 import { ROUTINE_RUN_PLACE_CAPABILITY } from "@openbot/contracts/team-protocol/routine-run-place-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routines-once-v1";
 import { SERVER_RECAP_CAPABILITY, SERVER_RECAP_ROUTES } from "@openbot/contracts/team-protocol/server-recap-v1";
+import { SHARED_DIRECTORY_CAPABILITY } from "@openbot/contracts/team-protocol/shared-directory-v1";
 import { SIDE_QUESTION_CAPABILITY } from "@openbot/contracts/team-protocol/side-question-v1";
 import { SIDEBAR_FOLDER_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import { SIGN_IN_RELAY_RETURN_CAPABILITY } from "@openbot/contracts/team-protocol/sign-in-relay-return-v1";
@@ -446,6 +447,7 @@ import {
   serverCanManageMcp,
   serverRoleCanAdminister,
   serverRotatesHostKey,
+  serverSupportsCapability,
 } from "../servers/server-capabilities";
 import { createServerConnectionToast } from "../servers/server-connection-toast";
 import { createServerOpenTiming } from "../servers/server-open-timing";
@@ -4807,6 +4809,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   <Loading>
                     <TasksView
                       serverId={target().id}
+                      sharedFolders={serverSupportsCapability(target(), SHARED_DIRECTORY_CAPABILITY)}
                       hostName={target().name}
                       onBack={closeHostPage}
                       source={tasksSource}

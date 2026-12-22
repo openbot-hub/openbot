@@ -97,6 +97,7 @@ export type TasksVoiceAdapter = TasksVoice & {
 
 interface TasksViewProps {
   serverId: string;
+  sharedFolders?: boolean | undefined;
   hostName: string;
   failureText?: ((error: string) => string) | undefined;
   onBack?: (() => void) | undefined;
@@ -845,6 +846,7 @@ export function TasksView(props: TasksViewProps) {
               onOpenLink={props.onOpenLink}
               onPreview={(attachment) => props.onAttachmentAction(attachment, "open")}
               onAttachmentAction={props.onAttachmentAction}
+              sharedFolders={props.sharedFolders}
               remoteContent={remoteChatContent.enabled(props.serverId)}
               mediaSource={props.mediaSource}
               downloads={props.downloads}

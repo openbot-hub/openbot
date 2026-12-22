@@ -23165,6 +23165,11 @@ try {
         json: { path: "Shared/" },
         ...v10,
       });
+      const bareRoots = await Promise.all(
+        ["~/OpenBot/Shared", "OpenBot/Shared", "Shared"].map((path) =>
+          call("POST", SHARED_DIRECTORY_ROUTES.list, { token: bobToken, json: { path }, ...v10 }),
+        ),
+      );
       const outside = await call("POST", SHARED_DIRECTORY_ROUTES.list, {
         token: bobToken,
         json: { path: root },
@@ -23183,9 +23188,10 @@ try {
       const entries = (response: typeof folder) =>
         list(field(response.body, "entries")).map((entry) => `${field(entry, "kind")}:${field(entry, "path")}`);
       check(
-        "shared folders: a member lists a shared folder and its parent, gets 404 for a missing folder, and gets no folder outside the shared root",
+        "shared folders: a member lists a shared folder, its parent and the bare shared root, gets 404 for a missing folder, and gets no folder outside the shared root",
         errorIs(unsupported, 400, sourceText("error.team.workspaceDirectoryUnsupported")) &&
-          callsOf("listSharedDirectory").length === listCalls + 5 &&
+          callsOf("listSharedDirectory").length === listCalls + 8 &&
+          bareRoots.every((root) => root.status === 200 && field(root.body, "path") === "Shared/") &&
           folder.status === 200 &&
           field(folder.body, "name") === "plans" &&
           field(folder.body, "path") === "Shared/plans" &&
@@ -23198,7 +23204,7 @@ try {
           errorIs(outside, 404, sourceText("error.backend.sharedFileOutside")) &&
           errorIs(missing, 404, sourceText("error.backend.sharedPathMissing")) &&
           errorIs(notFolder, 400, sourceText("error.backend.workspacePathNotDirectory")),
-        [summary(unsupported), summary(folder), summary(top), summary(outside), summary(missing), summary(notFolder)],
+        [summary(unsupported), summary(folder), summary(top), ...bareRoots.map((root) => summary(root)), summary(outside), summary(missing), summary(notFolder)],
       );
     }
     const workspaceMissing = await call("GET", `${TEAM_API_ROUTES.workspaceFiles}?path=notes.md`, { token: bobToken });

@@ -328,6 +328,8 @@ export const listWorkspaceDirectory = Effect.fn("Workspace.listWorkspaceDirector
   };
 });
 
+const SHARED_ROOT_INPUT = /^(?:~\/)?(?:OpenBot\/)?Shared\/?$/u;
+
 export const listSharedDirectory = Effect.fn("Workspace.listSharedDirectory")(function* (
   sharedRootPath: string,
   inputPath: string,
@@ -336,7 +338,8 @@ export const listSharedDirectory = Effect.fn("Workspace.listSharedDirectory")(fu
   const inside = (path: string) =>
     [sharedRoot, resolve(sharedRootPath)].some((root) => path === root || isWithin(root, path));
   const outside = () => refuse("outside", sourceText("error.backend.sharedFileOutside"));
-  const candidatePath = resolve(sharedPathFromInput(sharedRootPath, inputPath));
+  const rootInput = SHARED_ROOT_INPUT.test(inputPath.replaceAll("\\", "/")) ? "Shared/" : inputPath;
+  const candidatePath = resolve(sharedPathFromInput(sharedRootPath, rootInput));
   if (!inside(candidatePath)) return yield* outside();
   const resolvedPath = yield* attachmentCall(() => realpath(candidatePath)).pipe(
     Effect.catch((error) =>

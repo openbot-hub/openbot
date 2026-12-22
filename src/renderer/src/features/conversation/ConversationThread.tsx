@@ -1,4 +1,5 @@
 import { canPreviewAttachment, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { SHARED_DIRECTORY_CAPABILITY } from "@openbot/contracts/team-protocol/shared-directory-v1";
 import type { AppTextKey } from "@openbot/i18n";
 import { classifyFailure } from "@openbot/telemetry";
 import { Input } from "@openbot/ui";
@@ -20,6 +21,7 @@ import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-preference";
 import { remoteAgentError } from "../agents/agent-error-text";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
+import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
@@ -358,6 +360,7 @@ export function ConversationThread() {
             imageCopies={imageCopies()}
             downloads={attachmentDownloads}
             macWindowControls={props.platform === "darwin"}
+            sharedFolders={serverSupportsCapability(props.server, SHARED_DIRECTORY_CAPABILITY)}
             remoteContent={remoteChatContent.enabled(props.server?.id ?? LOCAL_SERVER_ID)}
             approval={current().threads.approval}
             media={props.mediaApproval}

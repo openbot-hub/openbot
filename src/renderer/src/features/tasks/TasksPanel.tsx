@@ -1,4 +1,5 @@
 import { type AgentApproval, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { SHARED_DIRECTORY_CAPABILITY } from "@openbot/contracts/team-protocol/shared-directory-v1";
 import { currentText } from "@openbot/ui/text";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
 import { createEffect, createSignal, onCleanup } from "solid-js";
@@ -21,6 +22,7 @@ import { useDesktopMediaApproval } from "../conversation/desktop-media-approval"
 import { nearWalletApi, useNearPaymentApproval } from "../conversation/near-payment-approval";
 import { createVoiceStore, VOICE_LEVEL_COUNT, type VoiceStoreDeps } from "../conversation/stores/voice-store";
 import { voiceStopNoticeText } from "../conversation/voice-status";
+import { serverSupportsCapability } from "../servers/server-capabilities";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServers } from "../servers/servers-context";
 import { TasksView, type TasksVoiceAdapter, type TasksVoiceControls } from "./TasksView";
@@ -78,6 +80,10 @@ export function TasksPanel(props: TasksPanelProps) {
 
   return (
     <TasksView
+      sharedFolders={serverSupportsCapability(
+        servers().find((server) => server.id === props.serverId),
+        SHARED_DIRECTORY_CAPABILITY,
+      )}
       {...props}
       source={desktopTasksSource()}
       failureText={props.serverId === LOCAL_SERVER_ID ? undefined : remoteAgentError}
