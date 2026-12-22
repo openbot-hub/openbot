@@ -163,6 +163,7 @@ interface Report {
   hermesEmptyReply: HermesCase[];
   hermesFailures: { flavor: string; reason: string; cause: string | null }[];
   hermesReasoningBlocks: HermesBlockCase[];
+  gateway: { flavor: string; prompts: number; starts: number; cancelled: boolean }[];
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-flavor-e2e-"));
@@ -172,6 +173,7 @@ const report: Report = {
   hermesEmptyReply: [],
   hermesFailures: [],
   hermesReasoningBlocks: [],
+  gateway: [],
 };
 const clients: AgentClient[] = [];
 
@@ -265,7 +267,9 @@ try {
   }
 
   const hermes = join(root, "hermes", "bin", "hermes");
-  await installFakeAgent(hermes, "hermes-empty-reply", { FAKE_LOG: join(root, "hermes.jsonl") });
+  const hermesLog = join(root, "hermes.jsonl");
+  await installFakeAgent(hermes, "hermes-empty-reply", { FAKE_LOG: hermesLog });
+  const requests = () => readJsonl<{ method: string; sessionId?: string }>(hermesLog);
   for (const entry of HERMES_FLAVORS) {
     const hermesClient = new AcpAgentClient({ executable: hermes, version: "0.23.3", source: "managed" }, 20_000, {
       provider: entry.provider,
@@ -349,6 +353,33 @@ try {
     assert.deepEqual(notice.answers, [], `${entry.name} Hermes, the notice is not the agent's reply.`);
     const recovery = await runTurn(hermesClient, threadId, { text: "ANSWER", timeoutMs: 10_000 });
     assert.deepEqual(recovery, { status: "completed", reply: "Done.", error: null });
+    const parallel = await startThread(hermesClient, { cwd: workspace });
+    const offset = (await requests()).length;
+    const held = runTurn(hermesClient, parallel, { text: "HOLD", timeoutMs: 10_000 });
+    const deadline = Date.now() + 5000;
+    while (!(await requests()).slice(offset).some((r) => r.method === "session/prompt" && r.sessionId === parallel)) {
+      assert.ok(Date.now() < deadline, "The parallel prompt did not start.");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const startError = await startThread(hermesClient, { cwd: workspace }).catch((error: unknown) =>
+      error instanceof Error ? error.message : String(error),
+    );
+    cause = null;
+    const uncertain = await runTurn(hermesClient, threadId, { text: "FAIL:RPC", timeoutMs: 10_000 });
+    await runCauseEffect(hermesClient.request("turn/interrupt", { threadId: parallel }, (value) => value));
+    const cancelled = await held;
+    assert.equal(startError, sourceText("error.provider.acpConnectionLostBeforeSend", { provider: HERMES_LABEL }));
+    assert.equal(uncertain.status, "failed");
+    assert.equal(uncertain.error, sourceText("error.provider.hermesConnectionLost"));
+    assert.equal(cause, "network");
+    assert.equal(cancelled.status, "interrupted");
+    assert.equal(cancelled.error, null);
+    const sent = (await requests()).slice(offset);
+    const prompts = sent.filter((r) => r.method === "session/prompt").length;
+    const starts = sent.filter((r) => r.method === "session/new").length;
+    assert.equal(prompts, 2);
+    assert.equal(starts, 1);
+    report.gateway.push({ flavor: entry.name, prompts, starts, cancelled: true });
     cause = null;
     const lost = await runTurn(hermesClient, threadId, { text: "FAIL:GATEWAY", timeoutMs: 10_000 });
     assert.equal(lost.error, sourceText("error.provider.hermesConnectionLost"));

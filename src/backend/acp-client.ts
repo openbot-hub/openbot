@@ -796,6 +796,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     Deferred.Deferred<{ thread: { id: string } }, ProviderClientOperationError>
   >();
   readonly #openingSessionProcesses = new Set<AcpConnection>();
+  #openingNewThreads = 0;
   readonly #historyReplays = new Map<string, HistoryReplay>();
   readonly #backgroundReplays = new Map<string, SessionUpdate[]>();
   readonly #openingTurns = new Map<string, number>();
@@ -1503,18 +1504,22 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           this.#scope,
         );
       if (
-        sessionId &&
-        (method === "turn/start" || method === "thread/resume") &&
-        !this.#threads.get(sessionId)?.transport &&
-        !this.#threads.get(sessionId)?.activeTurn &&
+        (method === "thread/start" || method === "thread/resume" || method === "turn/start") &&
         this.#flavor.lostServerUntilRestart?.(error)
       ) {
         logger.warn("An ACP agent lost the connection to its server.", {
           provider: this.provider,
           reason: this.#redact(failureText(error)),
         });
-        yield* this.#endFailingProcess(sessionId, this.#serverLostEnd(), false);
-        return yield* providerFailure(new Error(sourceText("error.provider.acpServerLost", { provider: this.#label })));
+        const thread = sessionId ? this.#threads.get(sessionId) : undefined;
+        if (!this.#sessionProcesses && !thread?.transport && !thread?.activeTurn)
+          yield* this.#endFailingProcess(sessionId, this.#serverLostEnd(), false);
+        return yield* providerFailure(
+          new Error(
+            this.#flavor.lostServerMessage?.(this.#label) ??
+              sourceText("error.provider.acpServerLost", { provider: this.#label }),
+          ),
+        );
       }
       if (
         sessionId &&
@@ -2184,7 +2189,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     yield* this.#ensureInitializedEffect();
     if (!this.#signedIn) return yield* providerFailure(new Error(this.options.signInMessage));
     const requestedThreadId = getString(params, "threadId");
-    if (!resume || !requestedThreadId) return yield* this.#openThreadWithModels(params, false);
+    if (!resume || !requestedThreadId) {
+      this.#openingNewThreads += 1;
+      return yield* this.#openThreadWithModels(params, false).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.#openingNewThreads -= 1;
+          }),
+        ),
+      );
+    }
     const held = this.#threads.get(requestedThreadId);
     const recovering = held && !held.activeTurn && held.needsResume;
     if (
@@ -3593,7 +3607,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
   });
 
-  #othersBusy(threadId: string, answeredFirst: boolean): boolean {
+  #othersBusy(threadId: string | null, answeredFirst: boolean): boolean {
     return (
       (answeredFirst && !this.#promptAnswered) ||
       this.#startingThreads.size > 0 ||
@@ -3602,9 +3616,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     );
   }
 
-  #endFailingProcess(threadId: string, message: string, answeredFirst: boolean): Effect.Effect<void> {
+  #endFailingProcess(threadId: string | null, message: string, answeredFirst: boolean): Effect.Effect<void> {
     return Effect.suspend(() => {
-      if (this.#othersBusy(threadId, answeredFirst)) return Effect.void;
+      if (this.#openingNewThreads > 0 || this.#othersBusy(threadId, answeredFirst)) return Effect.void;
       this.#promptAnswered = false;
       return this.#endAgentProcess(message);
     });

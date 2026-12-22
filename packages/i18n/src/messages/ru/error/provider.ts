@@ -13,6 +13,8 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "{provider} отклонил сообщение, поэтому OpenBot завершил его процесс. Отправьте сообщение ещё раз.",
   "error.provider.acpServerLost": "{provider} потерял соединение. Отправьте сообщение ещё раз.",
+  "error.provider.acpConnectionLostBeforeSend":
+    "Соединение с {provider} прервалось до отправки сообщения. Отправьте его ещё раз.",
   "error.provider.acpServerLostEnded": "{provider} потерял соединение, поэтому OpenBot завершил его процесс.",
   "error.provider.acpSettingsTimedOut": "{provider} не ответил вовремя. Повторите попытку чуть позже.",
   "error.provider.acpPlanUsedUp":

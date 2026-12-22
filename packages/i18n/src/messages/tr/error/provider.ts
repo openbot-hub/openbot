@@ -13,6 +13,8 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "{provider} bir mesajı reddetti, bu yüzden OpenBot işlemini sonlandırdı. Mesajınızı yeniden gönderin.",
   "error.provider.acpServerLost": "{provider} bağlantısını kaybetti. Mesajınızı yeniden gönderin.",
+  "error.provider.acpConnectionLostBeforeSend":
+    "Mesajınız gönderilmeden önce {provider} bağlantısı kesildi. Mesajı tekrar gönderin.",
   "error.provider.acpServerLostEnded": "{provider} bağlantısını kaybetti, bu yüzden OpenBot işlemini sonlandırdı.",
   "error.provider.acpSettingsTimedOut": "{provider} zamanında yanıt vermedi. Biraz sonra yeniden deneyin.",
   "error.provider.acpPlanUsedUp":

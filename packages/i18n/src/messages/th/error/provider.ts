@@ -11,6 +11,7 @@ export const messages = {
   "error.provider.acpSignInLost": "{provider} สูญเสียการลงชื่อเข้าใช้ OpenBot จึงปิดโปรเซส ส่งข้อความอีกครั้ง",
   "error.provider.acpRefusedUntilRestart": "{provider} ปฏิเสธข้อความ OpenBot จึงปิดโปรเซส ส่งข้อความอีกครั้ง",
   "error.provider.acpServerLost": "{provider} ขาดการเชื่อมต่อ ส่งข้อความอีกครั้ง",
+  "error.provider.acpConnectionLostBeforeSend": "การเชื่อมต่อกับ {provider} ขาดหายก่อนส่งข้อความของคุณ โปรดส่งข้อความอีกครั้ง",
   "error.provider.acpServerLostEnded": "{provider} ขาดการเชื่อมต่อ OpenBot จึงปิดโปรเซส",
   "error.provider.acpSettingsTimedOut": "{provider} ไม่ตอบกลับภายในเวลาที่กำหนด ลองอีกครั้งในอีกสักครู่",
   "error.provider.acpPlanUsedUp": "{provider} แจ้งว่าแพ็กเกจของคุณใช้หมดแล้ว เลือกโมเดลอื่น หรืออัปเกรดแพ็กเกจ {provider}",

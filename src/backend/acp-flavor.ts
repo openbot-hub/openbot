@@ -133,6 +133,7 @@ export interface AcpFlavor {
   retryableSessionSetupFailure?(error: RequestError, detail: string): string | null;
   lostTurns?: { refusal: RegExp; unsent: RegExp; discard(sessionId: string): readonly string[] };
   refusesUntilRestart?(error: unknown): boolean;
+  lostServerMessage?(provider: string): string;
   lostServerUntilRestart?(error: unknown): boolean;
   serverLost?(error: unknown): boolean;
   sessionBusy?(error: unknown): boolean;
@@ -501,8 +502,13 @@ function hermesGatewayLost(error: unknown): boolean {
     error.code === -32603 &&
     isRecord(error.data) &&
     typeof error.data.details === "string" &&
-    /^Gateway disconnected\b/u.test(error.data.details)
+    (/^Gateway disconnected\b/u.test(error.data.details) ||
+      error.data.details === "'NoneType' object has no attribute 'rpc'")
   );
+}
+
+function hermesLostServerMessage(provider: string): string {
+  return sourceText("error.provider.acpConnectionLostBeforeSend", { provider });
 }
 
 function hermesRefusal(error: unknown): boolean {
@@ -593,6 +599,7 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   sessionNotFound: hermesSessionNotFound,
   lostTurns: HERMES_LOST_TURNS,
   refusesUntilRestart: hermesRefusal,
+  lostServerMessage: hermesLostServerMessage,
   lostServerUntilRestart: hermesGatewayLost,
   sessionBusy: hermesSessionBusy,
   configConflict: hermesRevisionConflict,
@@ -848,6 +855,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     sessionNotFound: (error, sessionId) => hermesSessionNotFound(error) ?? ompSessionNotFound(error, sessionId),
     lostTurns: HERMES_LOST_TURNS,
     refusesUntilRestart: hermesRefusal,
+    lostServerMessage: hermesLostServerMessage,
     lostServerUntilRestart: hermesGatewayLost,
     sessionBusy: hermesSessionBusy,
     configConflict: hermesRevisionConflict,

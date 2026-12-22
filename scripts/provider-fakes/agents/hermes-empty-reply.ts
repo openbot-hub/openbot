@@ -64,6 +64,12 @@ const BLOCK_REPLIES: Readonly<Record<string, readonly string[]>> = {
 };
 
 let sessions = 0;
+let held: { sessionId: string; cancel: () => void } | undefined;
+const missingRpc = {
+  code: -32603,
+  message: "Internal error",
+  data: { details: "'NoneType' object has no attribute 'rpc'" },
+};
 serveFakeAcpAgent(
   {
     initialize: (request, peer) =>
@@ -73,6 +79,14 @@ serveFakeAcpAgent(
         agentCapabilities: { loadSession: true },
       }),
     "session/new": (request, peer) => {
+      if (held) {
+        peer.fail(request, {
+          code: -32603,
+          message: "Internal error",
+          data: { details: "Gateway disconnected; turn outcome is unknown" },
+        });
+        return;
+      }
       sessions += 1;
       peer.reply(request, {
         sessionId: `s-${process.pid}-${sessions}`,
@@ -110,6 +124,14 @@ serveFakeAcpAgent(
         return;
       }
       const failure = words.find((word) => word.startsWith("FAIL:"))?.slice(5);
+      if (sessionId && words.includes("HOLD")) {
+        held = { sessionId, cancel: () => peer.fail(request, missingRpc) };
+        return;
+      }
+      if (failure === "RPC") {
+        peer.fail(request, missingRpc);
+        return;
+      }
       if (failure) {
         const reply = REPORTS.get(failure);
         if (reply) peer.say(sessionId, reply);
@@ -144,5 +166,12 @@ serveFakeAcpAgent(
       peer.reply(request, { stopReason: "end_turn" });
     },
   },
-  { onRequest: (request) => logEntry({ method: request.method }) },
+  {
+    onRequest: (request) => logEntry({ method: request.method, sessionId: request.params.sessionId }),
+    onNotification: (method, params) => {
+      if (method !== "session/cancel" || !held || held.sessionId !== params.sessionId) return;
+      held.cancel();
+      held = undefined;
+    },
+  },
 );
