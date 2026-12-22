@@ -31,6 +31,8 @@ export const messages = {
     "OpenBot liberó el espacio del sitio. La próxima publicación iniciará una carga nueva. {reason}",
   "error.site.uploadUnconfirmed":
     "Revisa la lista de sitios. Si el sitio no aparece, intenta reanudar la misma publicación donde la iniciaste, sin reiniciar OpenBot. Una carga incompleta puede ocupar un espacio hasta {minutes} min. Otra publicación podría usarlo antes. {reason}",
+  "error.site.hiddenUploadLimit":
+    "Una carga incompleta ocupa un espacio hasta {minutes} min y no aparece en la lista de sitios. Para terminarla, publica los mismos archivos otra vez. {reason}",
   "error.site.serverLimit": {
     one: "Este servidor alcanzó su límite de {count} sitio activo. Para publicar otro sitio, elimina un sitio o usa un servidor en la nube con un plan que tenga más sitios.",
     other:

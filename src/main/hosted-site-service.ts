@@ -64,6 +64,7 @@ interface PendingUpload {
   uploadKey: string;
   activationKey: string;
   session: UploadSession | null;
+  creationUncertain: boolean;
   uploadedPaths: Set<string>;
   createdAt: number;
   inFlight: Deferred.Deferred<HostedSiteSummary, HostedSiteFailure> | null;
@@ -223,6 +224,7 @@ export class HostedSiteDesktopService {
         uploadKey: operationKey(siteId ? "replace" : "publish"),
         activationKey: operationKey("activate"),
         session: null,
+        creationUncertain: false,
         uploadedPaths: new Set(),
         createdAt: Date.now(),
         inFlight: null,
@@ -234,7 +236,7 @@ export class HostedSiteDesktopService {
     const done = Deferred.makeUnsafe<HostedSiteSummary, HostedSiteFailure>();
     pending.inFlight = done;
     const entry = pending;
-    const resumed = entry.session !== null;
+    const resumed = entry.session !== null || entry.creationUncertain;
     return yield* this.performUpload(input, siteId, prepared, entry).pipe(
       Effect.catch((failure) => {
         if (
@@ -245,6 +247,7 @@ export class HostedSiteDesktopService {
         entry.uploadKey = operationKey(siteId ? "replace" : "publish");
         entry.activationKey = operationKey("activate");
         entry.session = null;
+        entry.creationUncertain = false;
         entry.uploadedPaths.clear();
         entry.createdAt = Date.now();
         return this.performUpload(input, siteId, prepared, entry);
@@ -259,11 +262,18 @@ export class HostedSiteDesktopService {
         }
         if (authErrorCode(failure.cause) === "site_limit") this.#pendingUploads.delete(signature);
         if (!isUncertainUploadFailure(failure.cause)) return failure;
-        const message = uploadUnconfirmedText(entry.session, uploadFailureReason(failure));
-        if (!message) return failure;
-        return new HostedSiteFailure({
-          cause: new Error(message),
-        });
+        return uploadUnconfirmedFailure(entry, failure);
+      }),
+      Effect.catch((failure) => {
+        if (siteId !== null || entry.session || !isUncertainUploadFailure(failure.cause)) return Effect.fail(failure);
+        entry.creationUncertain = true;
+        return this.siteSlots(entry.serverScoped).pipe(
+          Effect.matchEffect({
+            onFailure: () => Effect.fail(failure),
+            onSuccess: ({ hiddenUpload }) =>
+              Effect.fail(hiddenUpload ? uploadUnconfirmedFailure(entry, failure) : failure),
+          }),
+        );
       }),
       Effect.catch((failure) => this.siteLimitFailure(failure, entry.serverScoped, siteId === null ? entry : null)),
       Effect.tap(() => Effect.sync(() => this.#pendingUploads.delete(signature))),
@@ -348,45 +358,48 @@ export class HostedSiteDesktopService {
   ): Effect.Effect<never, HostedSiteFailure> {
     if (authErrorCode(failure.cause) !== "site_limit") return Effect.fail(failure);
     const credential = serverScoped ? this.serverCredential() : null;
-    const list = credential
+    const unlinkedFailure = new HostedSiteFailure({
+      cause: new Error(sourceText("error.site.unlinkedLimit", { count: HOSTED_SITE_UNLINKED_LIMIT })),
+    });
+    return this.siteSlots(serverScoped).pipe(
+      Effect.matchEffect({
+        onFailure: () => Effect.fail(credential ? failure : unlinkedFailure),
+        onSuccess: (slots) => {
+          const limitText = siteLimitText(slots, credential !== null);
+          const reservation =
+            pendingUpload && slots.hiddenUpload
+              ? [...this.#pendingUploads.values()].find(
+                  (candidate) =>
+                    candidate !== pendingUpload &&
+                    candidate.siteId === null &&
+                    candidate.serverScoped === serverScoped &&
+                    (candidate.session !== null || candidate.creationUncertain),
+                )
+              : null;
+          const minutes = reservation ? uploadMinutesLeft(reservation) : 0;
+          const text =
+            minutes > 0 ? sourceText("error.site.hiddenUploadLimit", { minutes, reason: limitText }) : limitText;
+          return Effect.fail(new HostedSiteFailure({ cause: new Error(text) }));
+        },
+      }),
+    );
+  }
+
+  private siteSlots(serverScoped: boolean): Effect.Effect<SiteSlots, CentralAuthOperationError> {
+    const credential = serverScoped ? this.serverCredential() : null;
+    return credential
       ? this.auth.requestAuthorized(
           "/v1/sites/",
           { method: "GET", headers: serverHeaders(credential) },
           decodeSiteSlots,
         )
       : this.auth.requestAuthorized(`/v1/sites/${UNLINKED_SCOPE}`, { method: "GET" }, decodeSiteSlots);
-    const unlinkedFailure = new HostedSiteFailure({
-      cause: new Error(sourceText("error.site.unlinkedLimit", { count: HOSTED_SITE_UNLINKED_LIMIT })),
-    });
-    return list.pipe(
-      Effect.matchEffect({
-        onFailure: () => Effect.fail(credential ? failure : unlinkedFailure),
-        onSuccess: (slots) => {
-          const limitText = siteLimitText(slots, credential !== null);
-          const reservation = pendingUpload
-            ? [...this.#pendingUploads.values()].find(
-                (candidate) =>
-                  candidate !== pendingUpload &&
-                  candidate.siteId === null &&
-                  candidate.serverScoped === serverScoped &&
-                  candidate.session !== null,
-              )
-            : null;
-          const reservationText = reservation?.session ? uploadUnconfirmedText(reservation.session, limitText) : null;
-          return Effect.fail(new HostedSiteFailure({ cause: new Error(reservationText ?? limitText) }));
-        },
-      }),
-    );
   }
 
   private prunePendingUploads(): void {
     const now = Date.now();
     for (const [signature, pending] of this.#pendingUploads) {
-      const serverExpiry = pending.session ? Date.parse(pending.session.expiresAt) : Number.NaN;
-      const expiresAt = Number.isFinite(serverExpiry)
-        ? serverExpiry
-        : pending.createdAt + HOSTED_SITE_UPLOAD_LIMITS.uploadLifetimeMs;
-      if (pending.inFlight === null && expiresAt <= now) this.#pendingUploads.delete(signature);
+      if (pending.inFlight === null && uploadExpiry(pending) <= now) this.#pendingUploads.delete(signature);
     }
   }
 }
@@ -562,11 +575,18 @@ function decodeSiteList(value: unknown): HostedSiteList {
   return list;
 }
 
-function decodeSiteSlots(value: unknown): { limit: number; reason: HostedSiteLimitReason | null } {
-  return { limit: decodeSiteList(value).limit, reason: parseHostedSiteLimitReason(value) };
+interface SiteSlots {
+  limit: number;
+  hiddenUpload: boolean;
+  reason: HostedSiteLimitReason | null;
 }
 
-function siteLimitText(slots: { limit: number; reason: HostedSiteLimitReason | null }, server: boolean): string {
+function decodeSiteSlots(value: unknown): SiteSlots {
+  const { limit, used, sites } = decodeSiteList(value);
+  return { limit, hiddenUpload: used > sites.length, reason: parseHostedSiteLimitReason(value) };
+}
+
+function siteLimitText(slots: SiteSlots, server: boolean): string {
   if (slots.reason === "account") return sourceText("error.site.accountLimit", { count: HOSTED_SITE_ACCOUNT_LIMIT });
   if (slots.reason === "shared") return sourceText("error.site.sharedLimit");
   return sourceText(server ? "error.site.serverLimit" : "error.site.unlinkedLimit", { count: slots.limit });
@@ -626,12 +646,23 @@ function uploadFailureReason(failure: HostedSiteFailure): string {
     : sourceText("error.auth.serviceError");
 }
 
-function uploadUnconfirmedText(session: UploadSession, reason: string): string | null {
-  const remaining = Date.parse(session.expiresAt) - Date.now();
-  if (remaining <= 0) return null;
-  const lifetime = HOSTED_SITE_UPLOAD_LIMITS.uploadLifetimeMs;
-  const minutes = Math.ceil((Number.isFinite(remaining) ? Math.min(remaining, lifetime) : lifetime) / 60_000);
-  return sourceText("error.site.uploadUnconfirmed", { minutes, reason });
+function uploadExpiry(pending: PendingUpload): number {
+  const serverExpiry = pending.session ? Date.parse(pending.session.expiresAt) : Number.NaN;
+  return Number.isFinite(serverExpiry) ? serverExpiry : pending.createdAt + HOSTED_SITE_UPLOAD_LIMITS.uploadLifetimeMs;
+}
+
+function uploadMinutesLeft(pending: PendingUpload): number {
+  const remaining = Math.min(uploadExpiry(pending) - Date.now(), HOSTED_SITE_UPLOAD_LIMITS.uploadLifetimeMs);
+  return Math.max(0, Math.ceil(remaining / 60_000));
+}
+
+function uploadUnconfirmedFailure(pending: PendingUpload, failure: HostedSiteFailure): HostedSiteFailure {
+  const minutes = uploadMinutesLeft(pending);
+  if (minutes === 0) return failure;
+  const reason = uploadFailureReason(failure);
+  return new HostedSiteFailure({
+    cause: new Error(sourceText("error.site.uploadUnconfirmed", { minutes, reason })),
+  });
 }
 
 function authErrorCode(error: unknown): string | null {

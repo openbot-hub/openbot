@@ -30,6 +30,8 @@ export const messages = {
     "OpenBot zwolnił miejsce na stronę. Przy kolejnej publikacji przesyłanie rozpocznie się od nowa. {reason}",
   "error.site.uploadUnconfirmed":
     "Sprawdź listę stron. Jeśli strony nie ma na liście, spróbuj wznowić tę samą publikację tam, gdzie została rozpoczęta, bez ponownego uruchamiania OpenBot. Niedokończone przesyłanie może zajmować miejsce przez maksymalnie {minutes} min. Inna publikacja może je wykorzystać wcześniej. {reason}",
+  "error.site.hiddenUploadLimit":
+    "Niedokończone przesyłanie zajmuje miejsce przez maksymalnie {minutes} min i nie widać go na liście stron. Aby je dokończyć, opublikuj ponownie te same pliki. {reason}",
   "error.site.serverLimit": {
     one: "Ten serwer osiągnął limit {count} aktywnej witryny. Aby opublikować kolejną witrynę, usuń witrynę lub użyj serwera w chmurze z planem, który ma więcej witryn.",
     few: "Ten serwer osiągnął limit {count} aktywnych witryn. Aby opublikować kolejną witrynę, usuń witrynę lub użyj serwera w chmurze z planem, który ma więcej witryn.",

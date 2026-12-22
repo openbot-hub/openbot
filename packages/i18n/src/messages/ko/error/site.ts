@@ -29,6 +29,8 @@ export const messages = {
   "error.site.uploadReleased": "OpenBot이 사이트 할당량을 반환했습니다. 다음에 게시하면 새로 업로드합니다. {reason}",
   "error.site.uploadUnconfirmed":
     "사이트 목록을 확인하세요. 사이트가 없으면 OpenBot을 다시 시작하지 말고 게시를 시작한 곳에서 같은 게시 작업을 재개해 보세요. 완료되지 않은 업로드는 최대 {minutes}분 동안 사이트 한 개의 할당량을 사용할 수 있습니다. 다른 게시 작업에서 더 일찍 재사용할 수도 있습니다. {reason}",
+  "error.site.hiddenUploadLimit":
+    "완료되지 않은 업로드가 최대 {minutes}분 동안 사이트 한 개의 할당량을 사용하며 사이트 목록에는 표시되지 않습니다. 완료하려면 같은 파일을 다시 게시하세요. {reason}",
   "error.site.serverLimit": {
     other:
       "이 서버는 활성 사이트 한도({count}개)에 도달했어요. 다른 사이트를 게시하려면 사이트를 삭제하거나 사이트가 더 많은 요금제의 클라우드 서버를 사용하세요.",

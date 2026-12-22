@@ -30,6 +30,8 @@ export const messages = {
     "O OpenBot liberou a vaga do site. A próxima publicação iniciará um novo envio. {reason}",
   "error.site.uploadUnconfirmed":
     "Confira a lista de sites. Se o site não aparecer, tente retomar a mesma publicação onde você a iniciou, sem reiniciar o OpenBot. Um envio incompleto pode ocupar uma vaga por até {minutes} min. Outra publicação pode usar a vaga antes disso. {reason}",
+  "error.site.hiddenUploadLimit":
+    "Um envio incompleto ocupa uma vaga por até {minutes} min e não aparece na lista de sites. Para concluí-lo, publique os mesmos arquivos novamente. {reason}",
   "error.site.serverLimit": {
     one: "Este servidor atingiu o limite de {count} site ativo. Para publicar outro site, exclua um site ou use um servidor na nuvem com um plano que tenha mais sites.",
     other:

@@ -30,6 +30,8 @@ export const messages = {
     "OpenBot site için ayrılan yeri boşalttı. Bir sonraki yayında yeni bir yükleme başlayacak. {reason}",
   "error.site.uploadUnconfirmed":
     "Site listesini kontrol edin. Site yoksa OpenBot’u yeniden başlatmadan aynı yayınlama işlemine başladığınız yerde devam etmeyi deneyin. Tamamlanmamış bir yükleme en fazla {minutes} dk. boyunca bir yer tutabilir. Başka bir yayın bu yeri daha erken kullanabilir. {reason}",
+  "error.site.hiddenUploadLimit":
+    "Tamamlanmamış bir yükleme en fazla {minutes} dk. boyunca bir yer tutar ve site listesinde görünmez. Tamamlamak için aynı dosyaları yeniden yayınlayın. {reason}",
   "error.site.serverLimit": {
     one: "Bu sunucu {count} etkin site sınırına ulaştı. Başka bir site yayımlamak için bir siteyi silin veya daha fazla site içeren bir plana sahip bulut sunucusu kullanın.",
     other:

@@ -30,6 +30,8 @@ export const messages = {
     "OpenBot heeft de plek voor de site vrijgegeven. Bij de volgende publicatie begint een nieuwe upload. {reason}",
   "error.site.uploadUnconfirmed":
     "Controleer de lijst met sites. Ontbreekt de site, probeer dan dezelfde publicatie te hervatten waar je die hebt gestart, zonder OpenBot opnieuw te starten. Een onvoltooide upload kan tot {minutes} min een plek bezet houden. Een andere publicatie kan die plek mogelijk eerder gebruiken. {reason}",
+  "error.site.hiddenUploadLimit":
+    "Een onvoltooide upload houdt tot {minutes} min een plek bezet en staat niet in de lijst met sites. Publiceer dezelfde bestanden opnieuw om de upload te voltooien. {reason}",
   "error.site.serverLimit": {
     one: "Deze server heeft de limiet van {count} actieve site bereikt. Verwijder een site of gebruik een cloudserver met een abonnement met meer sites om nog een site te publiceren.",
     other:
