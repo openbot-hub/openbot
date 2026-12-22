@@ -23,6 +23,19 @@ export function redactMcpValues(text: string, values: Iterable<string>, rules = 
   return rules(maskValues(text, values));
 }
 
+export function redactMcpServerReply(text: string, config: McpServerConfig): string {
+  return redactMcpValues(text, [...mcpSecretValues([config]), ...mcpCredentialParts(config)]);
+}
+
+function mcpCredentialParts(config: McpServerConfig): string[] {
+  const parts = config.headers.map((pair) => pair.value.trim().replace(/^\S+\s+/u, ""));
+  for (const query of urlQueryValues(config.url)) {
+    parts.push(...query.split("&").map((pair) => pair.slice(pair.indexOf("=") + 1)));
+    parts.push(...new URLSearchParams(query).values());
+  }
+  return parts.sort((a, b) => b.length - a.length);
+}
+
 export function redactMcpRecord(record: unknown, values: Iterable<string>): LogValue {
   const known = [...values];
   const mask = (value: LogValue): LogValue => {

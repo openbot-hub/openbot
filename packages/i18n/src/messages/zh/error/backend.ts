@@ -513,6 +513,8 @@ export const messages = {
     "截图无法显示完整的模拟视口，因为浏览器视图在截取时改变了大小。重新截图。",
   "error.backend.mcpServerHttpCredentials": "该服务器返回了 {status}。请检查 API 密钥或其他凭据。",
   "error.backend.mcpServerHttpUrl": "该服务器返回了 {status}。请检查 URL。链接可能有误、已过期或已被删除。",
+  "error.backend.mcpServerHttpStatus": "该服务器返回了 {count}。",
+  "error.backend.mcpServerHttpStatusReason": "该服务器返回了 {count}。服务器给出的原因：{reason}",
   "error.backend.mcpServerTemporaryFailure": "{host} 当前出现问题。请几分钟后再试。",
   "error.backend.mcpServerBlocksNetwork":
     "{host} 阻止了来自运行 OpenBot 的计算机所在网络的连接。重新登录没有用。请稍后再试，或换用其他网络。",

@@ -622,6 +622,8 @@ export const messages = {
     "Server merespons dengan status {status}. Periksa kunci API atau kredensial lain.",
   "error.backend.mcpServerHttpUrl":
     "Server merespons dengan status {status}. Periksa URL. Tautan mungkin salah, kedaluwarsa, atau sudah dihapus.",
+  "error.backend.mcpServerHttpStatus": "Server merespons dengan status {count}.",
+  "error.backend.mcpServerHttpStatusReason": "Server merespons dengan status {count}. Alasan dari server: {reason}",
   "error.backend.mcpServerTemporaryFailure": "{host} sedang mengalami masalah. Coba lagi dalam beberapa menit.",
   "error.backend.mcpServerBlocksNetwork":
     "{host} memblokir koneksi dari jaringan komputer yang menjalankan OpenBot. Masuk lagi tidak akan membantu. Coba lagi nanti atau gunakan jaringan lain.",

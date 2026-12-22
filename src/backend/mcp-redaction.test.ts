@@ -6,7 +6,13 @@ import { redactText, registerSecretValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { McpHandoffLog } from "./mcp-handoff-log";
-import { mcpModelTextValues, mcpSecretValues, redactMcpModelText, redactMcpRecord } from "./mcp-redaction";
+import {
+  mcpModelTextValues,
+  mcpSecretValues,
+  redactMcpModelText,
+  redactMcpRecord,
+  redactMcpServerReply,
+} from "./mcp-redaction";
 import { piCustomEndpointSecrets } from "./pi-custom-endpoints";
 import { createPiMcpExtension } from "./pi-mcp";
 
@@ -169,6 +175,33 @@ describe("redactMcpRecord", () => {
     expect(named).not.toContain("plain-value-1");
     for (const tail of ['"tokens": {\n  "prod": "plain-value-2"\n}', "tokens = {'prod': 'plain-value-2'}"])
       expect(JSON.stringify(redactMcpRecord(record(tail), []))).not.toContain("plain-value-2");
+  });
+});
+
+describe("redactMcpServerReply", () => {
+  const server: McpServerConfig = {
+    id: "shop",
+    name: "Shop",
+    transport: "http",
+    enabled: true,
+    command: "",
+    args: [],
+    env: [],
+    envPassthrough: [],
+    workingDirectory: "",
+    url: "https://mcp.example/mcp",
+    headers: [],
+  };
+
+  it.each([
+    ["a Bearer header", { headers: [{ key: "Authorization", value: "Bearer pq+7/zz9=" }] }],
+    ["a header with no scheme", { headers: [{ key: "X-Api-Key", value: "pq+7/zz9=" }] }],
+    ["an encoded address value", { url: "https://mcp.example/mcp?team=T1&api_key=pq%2B7%2Fzz9%3D" }],
+    ["a raw address value", { url: "https://mcp.example/mcp?team=T1&api_key=pq+7/zz9=" }],
+  ])("masks the bare key of %s that the server repeats (#28151)", (_name, saved) => {
+    expect(redactMcpServerReply("Invalid API key pq+7/zz9= here", { ...server, ...saved })).toBe(
+      "Invalid API key ••• here",
+    );
   });
 });
 
