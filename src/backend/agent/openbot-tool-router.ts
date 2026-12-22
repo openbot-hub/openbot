@@ -3587,7 +3587,7 @@ export class OpenBotToolRouter {
         return openBotToolResult({
           status: "ask_requester",
           app: args.app,
-          next: `In this turn you answer a teammate, not the user, so the user does not read your chat and no card shows. Do not say that a card is in the chat. When you can do the task now another way, do it. Otherwise end your answer: tell the teammate that the user must connect the app, and that the teammate calls openbot.suggest_marketplace_app with app ${args.app} in its own chat, where the user sees the card.`,
+          next: `In this turn you answer a teammate, not the user, so no card shows. Do not say that a card is in the chat. When you can do the task now another way, do it. Otherwise end your answer: tell the teammate that the user must connect the app, and that the teammate calls openbot.suggest_marketplace_app with app ${args.app} in its own chat, where the user sees the card.`,
         });
       suggestCard();
       return openBotToolResult({
