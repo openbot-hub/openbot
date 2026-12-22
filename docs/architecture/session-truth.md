@@ -266,6 +266,23 @@ a hosted server claim or delete, and a company sign-in all wait for the sync. Wh
 the Worker marks the user stale, and the outbox and the change-list cron repair it. So a revoke
 takes effect in at most 120 s (the change list bound of the session cache), and the existing auth-event path tells the clients.
 
+### Read of the own account
+
+`GET /v1/me`, `GET /v1/mobile-auth/session` and `GET /api/browser/session` give a client its own name,
+picture, chat color and Proactivity settings. A client reads them when the `profile` event of the
+[live connection](account-live.md) says that they changed. With an open live connection, its next
+read comes up to 60 minutes later. An answer from a Worker instance that has not loaded the change
+yet would thus keep the old settings on that client for up to 60 minutes.
+
+These three reads use the mode `fresh`. The Worker skips step 1 and the `linked` answer of step 2, and makes its own
+object read, never a shared one. The object has the change before the event leaves, because each
+write waits for the sync. The answer goes into the cache for the other routes. When the object does
+not answer, step 5 applies as for every other read. The counter is `answer.auth.fresh`.
+
+The cost is one object read for each of these requests: at the start of a client, at a `profile`
+event, and at the check of 15 minutes (60 minutes with a live connection). With
+`SESSION_TRUTH_SOURCE` `d1`, `fresh` reads as `primary` does, so the 120 s limit applies.
+
 ### Fewer object reads
 
 These rules decrease the calls to the object and add no time before a revoke takes effect:

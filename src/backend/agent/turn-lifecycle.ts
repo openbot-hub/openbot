@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { type AgentProviderId, agentProviderName, KEY_ONLY_PROVIDERS } from "@openbot/contracts/agent-providers";
 import { isNarrationItemId } from "@openbot/contracts/conversation-narration";
+import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentEvent,
@@ -166,9 +167,11 @@ import {
   isCodexLiveSearchFallback,
   isNonActionableCodexWarning,
   isSearchTool,
+  isTextBeforeWake,
   isToolItem,
   openBotTool,
   refusedSessionFailure,
+  TEXT_BEFORE_WAKE_ITEM_TYPE,
   type ToolUsageSignal,
   toolActivity,
   toolCallName,
@@ -1642,7 +1645,6 @@ export class TurnLifecycle {
     const running = this.#runningTurns.get(turnId);
     if (
       running === undefined ||
-      (running.startedBackgroundWork && this.#waitingThreads.has(threadId)) ||
       this.#turnErrors.has(turnId) ||
       this.#failoverTurns.has(turnId) ||
       this.#limitedTurns.has(turnId) ||
@@ -1650,6 +1652,8 @@ export class TurnLifecycle {
       this.#hooks.turnStopped(agentId, this.#taskForThread(agentId, threadId), turnId)
     )
       return false;
+    if (source.provider === "antigravity") this.#settleTextBeforeWake(agentId, threadId, turnId, running.lastNote);
+    if (running.startedBackgroundWork && this.#waitingThreads.has(threadId)) return false;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     if (deliveries.length === 0) {
       if (!running.compacted) this.#noteSelfStartedNoAnswer(agentId, threadId, turnId, source, running);
@@ -1958,6 +1962,32 @@ export class TurnLifecycle {
       turnId,
       severity: "warning",
     });
+  }
+
+  #showsTextBeforeWake(agentId: string, threadId: string, turnId: string): boolean {
+    if (!this.#noAnswerNoticeThread(agentId, threadId)) return false;
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    if (deliveries.length === 0) return this.#lastRequestFromUser(agentId, threadId);
+    return deliveries.every(
+      ({ delivery, channelId, planContinuation }) =>
+        delivery.sender.kind === "user" && channelId === undefined && planContinuation === undefined,
+    );
+  }
+
+  #lastRequestFromUser(agentId: string, threadId: string): boolean {
+    const request = this.#threadSnapshot(agentId, threadId).messages.findLast(
+      (message) => message.author === "user" || message.exchange?.direction === "incoming",
+    );
+    return request?.author === "user" && !request.exchange && !request.routine;
+  }
+
+  #settleTextBeforeWake(agentId: string, threadId: string, turnId: string, lastNote: string | null): void {
+    const { messages } = this.#threadSnapshot(agentId, threadId);
+    const shown = messages.filter((message) => message.turnId === turnId && isTextBeforeWake(message));
+    if (shown.length === 0) return;
+    for (const message of shown) message.itemType = "final_answer";
+    dropEmptyAttempts(messages, turnId);
+    if (lastNote !== null && this.#answerWithNarration(messages, turnId, lastNote)) sortConversationMessages(messages);
   }
 
   #answerWithNarration(messages: ConversationMessage[], turnId: string, narrationId: string | null): boolean {
@@ -2426,8 +2456,12 @@ export class TurnLifecycle {
         }
         if (!threadId || !agentId) return;
         const turnId = getString(params, "turnId");
-        const item = getRecord(params, "item");
-        if (!turnId || !item) return;
+        const reported = getRecord(params, "item");
+        if (!turnId || !reported) return;
+        const item: DynamicRecord =
+          reported.beforeWake === true && this.#showsTextBeforeWake(agentId, threadId, turnId)
+            ? { ...reported, phase: TEXT_BEFORE_WAKE_ITEM_TYPE }
+            : reported;
         if (notification.method === "item/completed" && source.provider === "codex" && codexToolViewShown(item))
           this.#noteToolView(source, threadId, turnId, item);
         const workspace = this.#store.get(agentId)?.workspacePath;
@@ -2481,6 +2515,7 @@ export class TurnLifecycle {
           }
         } else if (running && isRepeatedWork(item) && !keepsNarration(item, notification.method === "item/completed"))
           running.narration = null;
+        if (running && notification.method === "item/completed" && isTextAnswerItem(item)) running.lastNote = null;
         if (item.type === "contextCompaction") {
           if (running) running.compacted = true;
           if (this.#conversation.openClientFor(threadId) !== source) return;
@@ -5828,6 +5863,10 @@ function commandLine(item: DynamicRecord): string {
 
 function runsCommand(item: DynamicRecord): boolean {
   return item.type === "commandExecution" || (item.type === "toolCall" && item.toolKind === "execute");
+}
+
+function isTextAnswerItem(item: { type?: unknown; phase?: unknown; text?: unknown }): boolean {
+  return item.type === "agentMessage" && item.phase !== "commentary" && hasText(item);
 }
 
 function isEmptyAnswer(item: { type?: unknown; phase?: unknown; text?: unknown }): boolean {

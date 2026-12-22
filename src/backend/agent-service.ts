@@ -393,7 +393,7 @@ import type { ScreenCaptureHost } from "./agent/screen-capture";
 import { SessionSettings } from "./agent/session-settings";
 import { SIDE_QUESTION_CHAT_MESSAGES, sideQuestionPrompt } from "./agent/side-question";
 import type { AgentSidebar } from "./agent/sidebar-tools";
-import type { SkillLearner } from "./agent/skill-learning";
+import type { SkillInstallSource, SkillLearner } from "./agent/skill-learning";
 import type { LocalSkillTools } from "./agent/skill-tools";
 import type { NewChatStart } from "./agent/start-new-chat-tool";
 import {
@@ -784,7 +784,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #backfillProviderHistory = coalescedPasses(() =>
     this.#boot.backfillProviderHistory().pipe(
       Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.void)),
-      Effect.andThen(this.#boot.compactThreadEvents().pipe(Effect.forkIn(this.#scope), Effect.asVoid)),
+      Effect.andThen(
+        this.#boot
+          .compactImportedHistory()
+          .pipe(Effect.andThen(this.#boot.compactThreadEvents()), Effect.forkIn(this.#scope), Effect.asVoid),
+      ),
     ),
   );
   readonly #warmGenerations = new WarmGenerations({
@@ -1189,7 +1193,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ? {
             skillLearner: {
               read: (skillId) => Effect.suspend(() => skillLearner().read(skillId)),
-              save: (agentId, draft) => Effect.suspend(() => skillLearner().save(agentId, draft)),
+              save: (agentId, draft, source) => Effect.suspend(() => skillLearner().save(agentId, draft, source)),
             },
           }
         : {}),
@@ -3828,8 +3832,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#emit({ type: "agents-changed", agents: this.listAgents() });
   }
 
-  notifySkillsChanged(agentId: string): void {
-    this.#emit({ type: "skills-changed", agentId });
+  skillsChanged(agentId: string, source: SkillInstallSource): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#threads
+      .refreshAgentRuntime(agentId, source)
+      .pipe(Effect.ensuring(Effect.sync(() => this.#emit({ type: "skills-changed", agentId }))));
   }
 
   notifyRoutineResultsChanged(agentId: string): void {
@@ -6218,10 +6224,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#emit({ type: "agents-changed", agents: this.listAgents() });
     return agent;
   }).bind(this);
-
-  refreshAgentRuntime(agentId: string): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#threads.refreshAgentRuntime(agentId);
-  }
 
   #mainChatBusy(agent: AgentSummary, queuedRuns: readonly string[] = []): boolean {
     const activeTurn =

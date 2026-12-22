@@ -711,7 +711,27 @@ const CHAT_PLACES: readonly SettingLinkEntry[] = [
   },
 ];
 
-const PHONE_PLACES: readonly SettingLinkEntry[] = [
+interface PhonePlaceEntry extends SettingLinkEntry {
+  matchesQuery?: (query: readonly string[]) => boolean;
+}
+
+const CAR_WORDS = ["carplay", "car", "cars", "driving"];
+const ONE_SPEAKER_WORDS = [
+  "only",
+  "recognize",
+  "recognise",
+  "identify",
+  "identification",
+  "verification",
+  "isolate",
+  "isolation",
+  "filter",
+  "profile",
+  "noise",
+  "people",
+];
+
+const PHONE_PLACES: readonly PhonePlaceEntry[] = [
   {
     title: "Shortcuts",
     place:
@@ -719,6 +739,25 @@ const PHONE_PLACES: readonly SettingLinkEntry[] = [
     about:
       "The OpenBot actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in Settings > Shortcuts, and so does the Ask your agent widget.",
     words: "shortcut shortcuts siri",
+  },
+  {
+    title: "Only my voice",
+    place:
+      "On the phone app: Settings > Voice > Conversation > Only my voice. Download the voice model there, then tap Record my voice and read the text aloud. The desktop app does not have it.",
+    about:
+      "In a voice conversation, OpenBot listens only to the user's voice, not to a TV or other people. It is off until the user records their voice. The voice profile stays on that phone. GPT live voice does not use it. The car has its own recording, in the CarPlay row.",
+    words: ["voice voices speaker speakers", ...ONE_SPEAKER_WORDS].join(" "),
+    matchesQuery: (query) =>
+      query.some((term) => hits(term, ["voice", "speaker"])) && query.some((term) => hits(term, ONE_SPEAKER_WORDS)),
+  },
+  {
+    title: "CarPlay",
+    place:
+      "On the iPhone app: Settings > Voice > Conversation > CarPlay. Download the voice model there, connect the iPhone to CarPlay while the car is parked, then tap Record my voice and read the text aloud. The Android app from Google Play has no Android Auto and no such row for now.",
+    about:
+      "OpenBot shows on the CarPlay screen with the agents, channels and workflows of the server selected on the iPhone. CarPlay needs iOS 26.4 or later. Voice conversations in the car stay off until Only my voice in the car is on in this row: OpenBot then listens only to the user's voice from the car microphone.",
+    words: ["android auto", ...CAR_WORDS].join(" "),
+    matchesQuery: (query) => query.some((term) => hits(term, CAR_WORDS)) || query.join(" ").includes("android auto"),
   },
 ];
 
@@ -730,8 +769,10 @@ function rankPlaces(entries: readonly SettingLinkEntry[], queryTerms: readonly s
   }));
 }
 
-export function searchPhonePlaces(query: string, limit = 1): ServerPlace[] {
-  return rankPlaces(PHONE_PLACES, terms(query), limit);
+export function searchPhonePlaces(query: string, limit = 2): ServerPlace[] {
+  const queryTerms = terms(query);
+  const places = PHONE_PLACES.filter(({ matchesQuery }) => !matchesQuery || matchesQuery(queryTerms));
+  return rankPlaces(places, queryTerms, limit);
 }
 
 export function searchChatPlaces(query: string, limit = 1): ServerPlace[] {
