@@ -50,7 +50,7 @@ import {
 } from "./observed-objects";
 
 const OPENPANEL_API_URL = "https://analytics.openbot.run/api";
-export const ACCOUNT_ANALYTICS_SCHEMA_VERSION = 32;
+export const ACCOUNT_ANALYTICS_SCHEMA_VERSION = 33;
 const SEND_TIMEOUT_MS = 5_000;
 const ACCOUNT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/u;
 const ACTIVITY_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
@@ -211,6 +211,7 @@ export type AccountAnalyticsEvent =
       flow?: (typeof PORTAL_FLOWS)[number];
       reactivated?: boolean;
       endReason?: PlanEndReason;
+      beforeFirstPayment?: boolean;
       cancelFeedback?: CancelFeedback | null;
     }
   | { name: "account_created"; surface: AccountSurface; firstTouch: FirstTouch | null }
@@ -398,6 +399,8 @@ function accountEventProperties(event: AccountAnalyticsEvent): AnalyticsProperti
       properties.reactivated = event.reactivated;
     if (event.action === "plan_ended" && isOneOf(PLAN_END_REASONS, event.endReason))
       properties.end_reason = event.endReason;
+    if (event.action === "plan_ended" && typeof event.beforeFirstPayment === "boolean")
+      properties.before_first_payment = event.beforeFirstPayment;
     if (event.action === "cancel_scheduled" || event.action === "cancel_reason_given") {
       const reason = event.cancelFeedback?.reason;
       properties.cancel_reason = isOneOf(CANCEL_REASONS, reason) ? reason : "not_given";

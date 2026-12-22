@@ -1776,7 +1776,9 @@ export class BillingService {
           cancelAtPeriodEnd,
           direction: action === "plan_changed" ? planChangeDirection(previous, current) : null,
           ...(reactivated === undefined ? {} : { reactivated }),
-          ...(action === "plan_ended" ? { endReason: planEndReason(previous) } : {}),
+          ...(action === "plan_ended"
+            ? { endReason: planEndReason(previous), beforeFirstPayment: endedBeforeFirstPayment(previous) }
+            : {}),
           changedAt: readAt,
         })
         .pipe(Effect.catch(() => Effect.sync(() => console.warn("billing: billing history change was not saved"))));
@@ -1931,7 +1933,9 @@ export class BillingService {
       amount: current.amount,
       ...(direction ? { direction } : {}),
       ...(reactivated === undefined ? {} : { reactivated }),
-      ...(action === "plan_ended" ? { endReason: planEndReason(previous) } : {}),
+      ...(action === "plan_ended"
+        ? { endReason: planEndReason(previous), beforeFirstPayment: endedBeforeFirstPayment(previous) }
+        : {}),
       ...(action === "cancel_scheduled" || action === "cancel_reason_given" ? { cancelFeedback } : {}),
     });
   }
@@ -2060,6 +2064,10 @@ function planChangeDirection(
   const after = BILLING_PLAN_IDS.indexOf(current.plan);
   if (before < 0 || before === after) return null;
   return after > before ? "up" : "down";
+}
+
+function endedBeforeFirstPayment(previous: StoredSubscription | null): boolean {
+  return previous?.status === "trialing" || previous?.status === "incomplete";
 }
 
 function planEndReason(previous: StoredSubscription | null): PlanEndReason {

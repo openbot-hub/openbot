@@ -861,7 +861,7 @@ export class LicenseService {
           amount: licensePeriodAmount(plan, users, currency),
           ...(change.direction ? { direction: change.direction } : {}),
           ...(reactivated === undefined ? {} : { reactivated }),
-          ...(change.endReason ? { endReason: change.endReason } : {}),
+          ...(change.endReason ? { endReason: change.endReason, beforeFirstPayment: neverPaid } : {}),
           ...(change.action === "cancel_scheduled" ? { cancelFeedback: subscriptionCancelFeedback(subscription) } : {}),
         });
         if (this.#sales && isBillingHistoryLifecycleAction(change.action))
@@ -880,7 +880,7 @@ export class LicenseService {
               cancelAtPeriodEnd,
               direction: change.direction ?? null,
               ...(reactivated === undefined ? {} : { reactivated }),
-              ...(change.endReason ? { endReason: change.endReason } : {}),
+              ...(change.endReason ? { endReason: change.endReason, beforeFirstPayment: neverPaid } : {}),
               changedAt: readAt,
             })
             .pipe(Effect.catch(() => Effect.sync(() => console.warn("billing: billing history change was not saved"))));

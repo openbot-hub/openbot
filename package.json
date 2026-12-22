@@ -746,6 +746,7 @@
     "test:host-key-rotation": "bun scripts/host-key-rotation-e2e.ts",
     "test:cloud-authorization": "bun apps/auth-api/scripts/cloud-authorization-e2e.ts",
     "test:billing-snapshot": "bun apps/auth-api/scripts/billing-snapshot-e2e.ts",
+    "test:plan-end-first-payment": "bun apps/auth-api/scripts/plan-end-first-payment-e2e.ts",
     "test:billing-sale-alert": "bun apps/auth-api/scripts/billing-sale-alert-e2e.ts",
     "test:paid-account-identity": "bun apps/auth-api/scripts/paid-account-identity-e2e.ts",
     "test:account-activity": "bun apps/auth-api/scripts/account-activity-e2e.ts",
