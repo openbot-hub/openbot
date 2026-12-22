@@ -1452,18 +1452,6 @@ address it never sees. ACP sign-in opens it through `osappopen`, by the full pat
 the desktop app's Connect, Add account and Sign in again for Gemini start Log in with code
 (`browserSignInOnThisComputer`), and the code entries that would repeat them are hidden. A valid
 saved Google token answers `authenticate` with no browser page.
-
-After the Google login, the CLI checks and sets up the account. CLI 1.6.1 sends the Google tab back to
-its local page without `useWebSocket=false`, so that tab is black, and OpenBot cannot change that
-address. A good sign-in still completes. When the setup fails, only the first tab shows the reason, and
-the CLI holds the `authenticate` answer for 300 s, then says only "Sign-in timed out" (#36017). So
-during a sign-in OpenBot reads the log files that this sign-in creates (`antigravitySignInRefusal`)
-and acts on the last `[auth-login] attempt=N done` line with `outcome=error`. `failure_kind` gives a
-refused or unverified account. For another failure, `error_stage` must be a step after the Google
-login (`token_exchange`, `load_code_assist`, `onboard_user` or `validate`); `error_kind=net_error`
-gives the network text. The CLI does not try such a step again. Back in the browser writes
-`outcome=canceled`, and Cancel at Google writes `error_stage=callback`: both keep the sign-in open,
-as does a line that OpenBot does not know. No log text reaches the user.
 So a Reconnect of a connected Google sign-in, with no saved key, first calls ACP `logout`, which
 `initialize` advertises in `agentCapabilities.auth.logout`. `logout` deletes `antigravity-oauth-token`
 and `cache/acp-auth-state.json` only: it does not revoke the token at Google, and a copy of the old
@@ -1491,6 +1479,18 @@ CLI 1.5.18 refuses the browser sign-in with "No browser is available here" when 
 has no `DISPLAY` and no `WAYLAND_DISPLAY`, also when a browser is installed (#17940). Thus the local
 desktop on Linux also offers "Log in with code" for Gemini (`localCodeSignIn: "paste"`), and the
 code sign-in for an added account. While a browser sign-in runs, "Paste the address" replaces it.
+
+After the Google login, the CLI checks and sets up the account. CLI 1.6.1 sends the Google tab back to
+its local page without `useWebSocket=false`, so that tab is black, and OpenBot cannot change that
+address. A good sign-in still completes. When the setup fails, only the first tab shows the reason, and
+the CLI holds the `authenticate` answer for 300 s, then says only "Sign-in timed out" (#36017). So
+during a sign-in OpenBot reads the log files that this sign-in creates (`antigravitySignInRefusal`)
+and acts on the last `[auth-login] attempt=N done` line with `outcome=error`. `failure_kind` gives a
+refused or unverified account. For another failure, `error_stage` must be a step after the Google
+login (`token_exchange`, `load_code_assist`, `onboard_user` or `validate`); `error_kind=net_error`
+gives the network text. The CLI does not try such a step again. Back in the browser writes
+`outcome=canceled`, and Cancel at Google writes `error_stage=callback`: both keep the sign-in open,
+as does a line that OpenBot does not know. No log text reaches the user.
 
 The local Server settings > Providers screen offers Connect for both a managed runtime and an
 external runtime. Gemini has no device-code flow, so a remote host signs it in on a page in its
