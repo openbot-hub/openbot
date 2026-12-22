@@ -18,6 +18,7 @@ import {
 } from "./agent/routine-quiet-runs";
 import { mergeProviderHistoryMessages, messagesFromThreadItems, threadTurnBaseTime } from "./conversation-snapshots";
 import { databaseRow, decodeConversationMessageJson, requiredStringColumn } from "./database/database-rows";
+import type { ProviderHistoryItemCursor } from "./database/provider-history-store";
 import type { DeliveryContext } from "./mailbox-store";
 import { runIdOrigins } from "./message-run-ids";
 import type { ThreadItem } from "./protocol";
@@ -58,9 +59,13 @@ interface ProviderHistoryImportDatabase {
     messages: readonly ConversationMessage[];
     throughItemIndex?: number;
     complete: boolean;
-    compact?: boolean;
     detail?: unknown;
   }): void;
+  compactImportedProviderHistoryTurn(
+    sessionId: string,
+    turnId: string,
+    after?: ProviderHistoryItemCursor,
+  ): ProviderHistoryItemCursor | null;
 }
 
 export interface ProviderHistoryImportInput {
@@ -364,7 +369,6 @@ function importCompletedTurn(
           messages: reconciled,
           ...(last === undefined ? {} : { throughItemIndex: last.itemIndex }),
           complete,
-          compact: input.provider === "codex" || input.provider === "claude",
           detail: {
             provider: input.provider,
             externalSessionId: input.externalSessionId,
@@ -377,7 +381,25 @@ function importCompletedTurn(
       if (page.length === 0) complete = true;
       yield* Effect.yieldNow;
     }
+    if (input.provider === "codex" || input.provider === "claude") yield* compactTurn(input, fragment.turnId);
     return importedCount;
+  });
+}
+
+function compactTurn(
+  input: ProviderHistoryImportInput,
+  turnId: string,
+): Effect.Effect<void, ProviderClientOperationError> {
+  return Effect.gen(function* () {
+    let after: ProviderHistoryItemCursor | undefined;
+    for (;;) {
+      const next = yield* providerSync(() =>
+        input.database.compactImportedProviderHistoryTurn(input.sessionId, turnId, after),
+      );
+      if (next === null) return;
+      after = next;
+      yield* Effect.yieldNow;
+    }
   });
 }
 
