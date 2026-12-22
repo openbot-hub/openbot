@@ -1080,6 +1080,12 @@ export class DrainScheduler {
           threadId = yield* this.#threads.ensureThread(agent, client, execution?.threadId).pipe(toDeliveryStartFailed);
         }
       }
+      const separatesCommand =
+        batch.length === 1 &&
+        planNote === undefined &&
+        delivery.sender.kind === "user" &&
+        client.runsTypedCommand !== undefined &&
+        (yield* client.runsTypedCommand(threadId, delivery.text));
       deliveryStart.session = this.#threads.takeSessionStart(threadId);
       const pastedTexts = yield* readPastedTexts(batch);
       const snapshot = this.#conversation.ensureSnapshot(agent.id, threadId);
@@ -1106,8 +1112,7 @@ export class DrainScheduler {
       );
       const sentRecapWorkSteps = new Map<string, string>();
       const mainLane = taskId === null && !channelDelivery && !messagingDelivery;
-      const separatesCommand = client.provider === "claude" && batch.length === 1 && planNote === undefined;
-      const compacts = separatesCommand && delivery.sender.kind === "user" && isCompactCommand(delivery.text);
+      const compacts = separatesCommand && isCompactCommand(delivery.text);
       const shownReports =
         mainLane && !reminder && !compacts
           ? this.#tasks.shownReports(agent.id, snapshot.messages, new Set(batch.map((item) => item.delivery.id)))

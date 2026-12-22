@@ -2041,11 +2041,15 @@ message at its next step and gets the task result later. For Bash, a separate `<
 asks Claude to wait for the completion notice after it replies. This helps prevent a second run
 when the command has no output yet. Slash commands get no such block.
 
-Claude Code runs a typed command only when the last text block of the message starts with `/`. For a
-Claude agent, `deliveryPromptInput` therefore puts the sender line and the other notes in their own
-block before the command (`separatesCommand`), and `userMessagesToStartWith` starts the command in its
-own turn. Claude Code drops the notes when it runs `/compact`. The shown thread reports and the closed
-questions thus wait for the next message, and a pending history handoff keeps `/compact` as plain text.
+Claude Code runs a typed command only when the last text block of the message starts with `/`. For
+`/compact`, a skill or a command file, `deliveryPromptInput` therefore puts the sender line and the
+other notes in their own block before the command (`separatesCommand`), and `userMessagesToStartWith`
+starts the command in its own turn. `ClaudeAgentClient.runsTypedCommand` asks the session for its
+commands. Claude Code answers its own commands, such as `/help`, without the model and drops the notes.
+A command that it marks as `builtin`, except `/compact`, thus stays in one text with the notes, and so
+does text such as `/status page is slow`. Claude Code also drops the notes when it runs `/compact`. The
+shown thread reports and the closed questions thus wait for the next message, and a pending history
+handoff keeps `/compact` as plain text.
 Other providers get one joined text. `scripts/claude-slash-command-e2e.ts` checks this with the real
 Claude Code program and a local fake API.
 

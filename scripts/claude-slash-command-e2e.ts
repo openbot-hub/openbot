@@ -218,6 +218,8 @@ try {
     join(skill, "SKILL.md"),
     `---\nname: ship\ndescription: Ship one order\n---\n${SKILL_MARKER} $ARGUMENTS`,
   );
+  mkdirSync(join(agent.workspacePath, ".claude/commands"), { recursive: true });
+  writeFileSync(join(agent.workspacePath, ".claude/commands/deploy.md"), "DEPLOY-COMMAND-BODY $ARGUMENTS");
   const send = async (text: string) => {
     const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }, ALICE));
     const id = receipt.deliveries[0]?.id;
@@ -253,8 +255,22 @@ try {
   assert.ok(skillTurn?.text.includes(`${SKILL_MARKER} order-42`), "The skill runs with its arguments.");
   assert.ok(skillTurn?.text.includes(SENDER), "The skill turn keeps the sender line.");
 
-  const [path] = await check("text like a command", async () => void (await settled(await send("/tmp is full"))));
-  assert.ok(path?.text.includes(SENDER) && path.text.includes("/tmp is full") && !path.compaction);
+  const [commandFile] = await check("command file", async () => void (await settled(await send("/deploy web"))));
+  assert.ok(commandFile?.text.includes("DEPLOY-COMMAND-BODY web"), "The command file runs with its arguments.");
+  assert.ok(commandFile?.text.includes(SENDER), "The command turn keeps the sender line.");
+
+  for (const text of [
+    "/tmp is full",
+    "/please approve the deploy",
+    "/help",
+    "/status page gives a 500",
+    "/login page is broken",
+    "/clear button does nothing",
+  ]) {
+    const seen = await check(text, async () => void (await settled(await send(text))));
+    assert.equal(seen.length, 1, `${text}: the model answers it.`);
+    assert.ok(seen[0]?.text.includes(`${SENDER}\n${text}`), `${text}: it stays a normal message.`);
+  }
 
   const compact = await check("/compact", async () => void (await settled(await send("/compact"))));
   assert.deepEqual(
