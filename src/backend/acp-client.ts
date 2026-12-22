@@ -2784,7 +2784,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#flavor.restoreRefusalReplaces === true &&
       error instanceof RequestError &&
       error.code === -32603 &&
-      MODEL_RESTORE_REFUSAL.test((failureDetail(error) ?? error.message).trim())
+      MODEL_RESTORE_REFUSAL.test((failureDetail(error) ?? error.message.replace(INTERNAL_ERROR_PREFIX, "")).trim())
     );
   }
 
@@ -6719,7 +6719,9 @@ const DAMAGED_SESSION_STORE =
 const UNREADABLE_SESSION_STORE = /^Invalid Unified session store:/u;
 
 const MODEL_RESTORE_REFUSAL =
-  /^(?:could not|couldn't|cannot|can't|unable to|failed to)\s+(?:restore|load|find|use)\s+(?:the\s+|saved\s+)?model\s+\S+?\.?$/iu;
+  /^(?:could not|couldn't|cannot|can't|unable to|failed to)\s+(?:restore\s+(?:the\s+|saved\s+)?model\s+\S+?|(?:load|find|use)\s+(?:the\s+|saved\s+)?model\s+(?=\S*[\d_/:-])\S+?)\.?$/iu;
+
+const INTERNAL_ERROR_PREFIX = /^Internal error:\s*/iu;
 
 function isUnloadableSession(error: unknown, method: "load" | "resume"): boolean {
   if (!(error instanceof RequestError)) return false;

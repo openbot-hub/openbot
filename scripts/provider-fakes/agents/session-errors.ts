@@ -59,6 +59,9 @@ const LOAD_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpErr
   "model-refused-tagged": () => internalError("Could not restore model qwen3:8b."),
   "model-refused-because": () => internalError("Could not restore model model-a because the database is locked"),
   "model-refused-parenthesis": () => internalError("Failed to load model model-a (503 Service Unavailable)"),
+  "model-refused-in-message": () => ({ code: -32603, message: "Internal error: Could not restore model model-a" }),
+  "model-refused-alias": () => internalError("Could not restore model opus"),
+  "model-list-failed": () => internalError("Failed to load model list"),
 };
 
 function invalidSessionIdentifier(sessionId: string): string {
