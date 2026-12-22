@@ -2746,6 +2746,10 @@ export class ProviderRuntime implements ProviderPort {
       return yield* new ProviderOperationFailed({
         cause: new Error(sourceText("error.provider.cliBusyRetry", { provider: providerLabel(provider) })),
       });
+    const choosesFirstKey =
+      provider === "claude" &&
+      !this.hasProviderKey(provider) &&
+      (this.signInRequired(provider) || this.#ownSignedOut.has(provider));
     this.#replacingCli.add(provider);
     this.#hooks.onProviderHeld?.(provider);
     recordRestartActivity();
@@ -2757,10 +2761,32 @@ export class ProviderRuntime implements ProviderPort {
         }),
       ),
     );
+    if (choosesFirstKey && this.hasProviderKey(provider)) yield* this.#clearEndedSignIn(provider);
     this.#countActivation(provider);
     this.#forgetUsage(provider);
     return yield* this.#reprobeProvider(provider, { releaseOldClientOnFailure: true });
   }, Effect.uninterruptible);
+
+  readonly #clearEndedSignIn = Effect.fn("ProviderRuntime.clearEndedSignIn")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    const accounts = this.#providerAccounts;
+    if (!accounts) return;
+    yield* this.#resolveProviderCli(provider).pipe(
+      Effect.flatMap((cli) => accounts.signOutDefault(provider, cli)),
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.warn("Could not clear the ended sign-in of a provider.", {
+            provider,
+            message: shortenDiagnostic(
+              this.#redactMcp(failure.cause instanceof Error ? failure.cause.message : String(failure.cause)),
+            ),
+          }),
+        ),
+      ),
+    );
+  });
 
   readonly #releaseClientWithOldCredential = Effect.fn("ProviderRuntime.releaseClientWithOldCredential")(function* (
     this: ProviderRuntime,
@@ -3036,7 +3062,7 @@ export class ProviderRuntime implements ProviderPort {
     yield* this.ensureProvider(provider);
     if (this.#ownSignedOut.has(provider) && this.#usesOwnSignIn(agent))
       return yield* new ProviderOperationFailed({
-        cause: new ProviderSignInError({ message: this.#signInRequiredMessage(provider) }),
+        cause: new ProviderSignInError({ message: this.#ownSignedOutMessage(provider) }),
       });
     for (;;) {
       yield* this.#awaitConfinedStart(agent.id);
@@ -3832,6 +3858,12 @@ export class ProviderRuntime implements ProviderPort {
       this.#customProviderSignInMessage(provider) ??
       sourceText("error.provider.noAuthenticatedAccount", { provider: providerLabel(provider) })
     );
+  }
+
+  #ownSignedOutMessage(provider: AgentProvider): string {
+    return provider === "claude" && this.hasProviderKey(provider)
+      ? sourceText("error.provider.signInExpired", { provider: providerLabel(provider) })
+      : this.#signInRequiredMessage(provider);
   }
 
   #signInRequiredMessage(provider: AgentProvider): string {

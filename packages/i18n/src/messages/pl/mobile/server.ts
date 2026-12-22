@@ -1589,7 +1589,7 @@ export const messages = {
   "mobile.server.providers.geminiKeyInUse":
     "Gemini używa tego klucza, a nie Twojego planu Google AI. Użycie planu nie jest pokazywane.",
   "mobile.server.providers.claudeKeyInUse":
-    "Anthropic pobiera opłaty z kredytu API klucza, a nie z Twojego planu Claude. Wybierz konto klucza API w menu modeli agenta. Gdy Claude nie jest zalogowany, wszyscy agenci używają klucza.",
+    "Anthropic pobiera opłaty z kredytu API klucza, a nie z Twojego planu Claude. Wybierz konto klucza API w menu modeli agenta. Jeśli nie było jeszcze logowania do Claude albo go odłączysz, wszyscy agenci używają klucza. Jeśli logowanie do Claude wygaśnie, agenci na tym koncie zatrzymają się, dopóki nie zalogujesz się ponownie.",
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT używa tego klucza, a nie Twojego planu ChatGPT. OpenAI nalicza opłatę za każde żądanie na klucz. Użycie planu nie jest pokazywane.",
   "mobile.server.providers.codexKeyAlternative":

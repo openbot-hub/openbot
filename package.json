@@ -455,6 +455,7 @@
     "test:opencode-builtin-id-format": "bun scripts/opencode-builtin-id-format-e2e.ts",
     "test:opencode-mistral-reasoning": "bun scripts/opencode-mistral-reasoning-e2e.ts",
     "test:claude-api-key": "bun scripts/claude-api-key-e2e.ts",
+    "test:claude-ended-sign-in": "bun scripts/claude-ended-sign-in-e2e.ts",
     "test:claude-key-accounts": "bun scripts/claude-key-accounts-e2e.ts",
     "test:claude-stored-sign-in": "bun scripts/claude-stored-sign-in-e2e.ts",
     "test:cursor-usage": "bun scripts/cursor-usage-e2e.ts",

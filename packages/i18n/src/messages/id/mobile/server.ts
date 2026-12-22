@@ -1714,7 +1714,7 @@ export const messages = {
   "mobile.server.providers.geminiKeyInUse":
     "Gemini menggunakan kunci ini, bukan paket Google AI Anda. Penggunaan paket tidak ditampilkan.",
   "mobile.server.providers.claudeKeyInUse":
-    "Anthropic membebankan biaya ke kredit API kunci tersebut, bukan ke paket Claude Anda. Pilih akun kunci API di menu model agen. Jika Anda belum masuk ke Claude, semua agen menggunakan kunci tersebut.",
+    "Anthropic membebankan biaya ke kredit API kunci tersebut, bukan ke paket Claude Anda. Pilih akun kunci API di menu model agen. Jika Anda belum pernah masuk ke Claude, atau memutuskan koneksinya, semua agen menggunakan kunci tersebut. Jika sesi masuk Claude Anda kedaluwarsa, agen di akun itu berhenti sampai Anda masuk lagi.",
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT menggunakan kunci ini, bukan paket ChatGPT Anda. OpenAI membebankan biaya setiap permintaan ke kunci tersebut. Penggunaan paket tidak ditampilkan.",
   "mobile.server.providers.codexKeyAlternative":
