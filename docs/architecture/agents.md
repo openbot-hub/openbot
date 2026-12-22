@@ -219,7 +219,11 @@ line. `runRoutineCheckScript` (`src/backend/agent/routine-check-script.ts`) reso
 `execFile` and no shell, in the workspace, with a 60 second limit, 64 KB of output, and a small
 environment: `PATH`, `HOME`, `LANG` and a few others, the standard Windows system, user and folder
 variables (`SystemRoot`, `SystemDrive`, `ProgramData`, `HOMEPATH` and others, which Windows tools such
-as `ssh.exe` need), with `OPENBOT_AGENT_ID`, `OPENBOT_ROUTINE_ID` and `OPENBOT_ROUTINE_SCHEDULED_FOR`. A workspace-only agent's script runs in the same macOS sandbox as its
+as `ssh.exe` need), with `OPENBOT_AGENT_ID`, `OPENBOT_ROUTINE_ID` and `OPENBOT_ROUTINE_SCHEDULED_FOR`. On Windows, `routineCheckScriptLaunch` starts a `.cmd` or `.bat` file through
+`cmd.exe` (`cliSpawnTarget`) and a `.ps1` file through the Windows PowerShell of `SystemRoot`
+(`-NoProfile -NonInteractive -ExecutionPolicy Bypass -File`); an execution policy that Group Policy
+sets still applies. Windows cannot start other files that are not programs, such as `.py`, so they
+wake the agent. A workspace-only agent's script runs in the same macOS sandbox as its
 provider (`confineSpawnTarget`), so the script has the agent's access, not the host's. When the last
 non-empty output line is the JSON object `{"wakeAgent": false}`, `RoutineScheduler` marks the run
 `succeeded` with no delivery, no model turn and no chat message. Any other output, an exit code other
@@ -1703,6 +1707,18 @@ caller's queued requests to the target before it sends `turn/interrupt`, because
 turn drains the queue as it completes. It keeps the caller's answers, because the target can hold
 them (see below). Then it queues a notice from the caller with `expectsReply` false. The notice
 starts one short turn on an idle target, so the provider thread records why the work stopped.
+
+`openbot.start_new_chat` with an `agentId` (`src/backend/agent/start-new-chat-tool.ts`) starts a new
+chat for another agent, as the New chat action does (#11366). The target's "Agent starts new chats"
+switch must be on, and each person whose message started the caller's turn must have chat access to
+the target. The tool tries to start it at once and answers `started`. When the target runs a turn,
+has queued messages or runs background work, it answers `waiting`, and the drain starts the new chat
+after that turn, as for the agent's own request. When every queued message of the main chat comes from
+the agent that asked (`newChatBeforeQueued`), the new chat starts before them, so a lead agent can ask
+for the new chat and then send the task. A queued message from another sender ends the request.
+`AgentService` records who asked: only the agent's own request counts as a stop of its running turn
+(`turnStopped`), so a teammate's request does not change a backup model move or a run again of the
+target's current turn.
 
 An answer to a request that went to two or more teammates waits in the requester's queue while
 another teammate's copy of that request is queued, starting or running (`MailboxStore.nextQueued`).

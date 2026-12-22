@@ -206,9 +206,12 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(無主題)",
   "status.agent.gmailSend.bodyCut": "郵件更長。請在 Gmail 中開啟草稿閱讀全文。",
   "status.agent.outlookSend.bodyCut": "郵件更長。請在 Outlook 中開啟草稿閱讀全文。",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail 把下面的連結改成了 Google 重定向連結。收件人會收到重定向連結。要傳送原始連結，不要傳送這封郵件，並在 Gmail 中修改草稿。",
   "status.agent.gmailSend.textVersion": "只顯示純文字的郵件應用會顯示這個版本：",
   "status.agent.gmailSend.send": "傳送郵件",
   "status.agent.gmailSend.cancel": "不傳送",
   "status.agent.gmailSend.sendAlways": "傳送，不再詢問",
   "status.agent.gmailSend.automaticTitle": "正在傳送此郵件",
+  "status.agent.questionLateSkipped": "我跳過了這個問題。",
 } as const satisfies PartialTranslation<typeof source>;

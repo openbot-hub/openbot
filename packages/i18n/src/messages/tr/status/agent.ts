@@ -185,9 +185,12 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(konu yok)",
   "status.agent.gmailSend.bodyCut": "E-posta daha uzun. Tamamını okumak için taslağı Gmail'de aç.",
   "status.agent.outlookSend.bodyCut": "E-posta daha uzun. Tamamını okumak için taslağı Outlook'ta aç.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail aşağıdaki bağlantıları Google yönlendirme bağlantılarına çevirdi. Alıcı yönlendirme bağlantılarını alır. Özgün bağlantıları göndermek için bu e-postayı gönderme ve taslağı Gmail'de düzelt.",
   "status.agent.gmailSend.textVersion": "Yalnızca düz metin gösteren e-posta uygulamaları bu sürümü gösterir:",
   "status.agent.gmailSend.send": "E-postayı gönder",
   "status.agent.gmailSend.cancel": "Gönderme",
   "status.agent.gmailSend.sendAlways": "Gönder, bir daha sorma",
   "status.agent.gmailSend.automaticTitle": "Bu e-posta gönderiliyor",
+  "status.agent.questionLateSkipped": "Bu soruyu geçtim.",
 } as const satisfies PartialTranslation<typeof source>;

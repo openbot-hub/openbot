@@ -210,9 +210,12 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(ללא נושא)",
   "status.agent.gmailSend.bodyCut": "האימייל ארוך יותר. יש לפתוח את הטיוטה ב-Gmail כדי לקרוא את כולו.",
   "status.agent.outlookSend.bodyCut": "האימייל ארוך יותר. יש לפתוח את הטיוטה ב-Outlook כדי לקרוא את כולו.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail שינה את הקישורים שלמטה לקישורי הפניה של Google. הנמען יקבל את קישורי ההפניה. כדי לשלוח את הקישורים המקוריים, אין לשלוח את האימייל הזה, ויש לתקן את הטיוטה ב-Gmail.",
   "status.agent.gmailSend.textVersion": "אפליקציות דואר שמציגות טקסט פשוט בלבד מציגות את הגרסה הזו:",
   "status.agent.gmailSend.send": "שליחת האימייל",
   "status.agent.gmailSend.cancel": "לא לשלוח",
   "status.agent.gmailSend.sendAlways": "לשלוח ולא לשאול שוב",
   "status.agent.gmailSend.automaticTitle": "האימייל הזה נשלח",
+  "status.agent.questionLateSkipped": "דילגתי על השאלה הזו.",
 } as const satisfies PartialTranslation<typeof source>;

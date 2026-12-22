@@ -560,6 +560,7 @@ export const messages = {
   "mobile.chat.outbox.sendsWhenOnline": "Wird gesendet, sobald der Server online ist",
   "mobile.chat.outbox.waiting": "Wartet auf Versand",
   "mobile.chat.outbox.waitingForFailed": "Wartet auf die nicht gesendete Nachricht",
+  "mobile.chat.outbox.retryHeld": "Nicht gesendete Nachricht erneut senden",
   "mobile.chat.outbox.failed": "Nicht gesendet",
   "mobile.chat.outbox.cancelSend": "Nicht senden",
   "mobile.chat.outbox.menuHint": "Zeigt die Optionen für diese Nachricht.",
@@ -801,6 +802,8 @@ export const messages = {
     "Dieser Agent speichert ohne Nachfrage in Apple Health, während du die App nutzt.",
   "mobile.chat.healthRequest.askEveryTime": "Jedes Mal fragen",
   "mobile.chat.healthRequest.reading": "Apple Health wird gelesen …",
+  "mobile.chat.healthRequest.loading": "Apple-Health-Anfrage wird geladen …",
+  "mobile.chat.healthRequest.notLoaded": "Die Apple-Health-Anfrage wurde nicht geladen. Versuche es noch einmal.",
   "mobile.chat.healthRequest.saving": "Wird in Apple Health gespeichert …",
   "mobile.chat.healthRequest.readPrivate":
     "Dein Telefon fasst diese Daten zusammen und sendet das Ergebnis einmal an diesen Agenten.",
