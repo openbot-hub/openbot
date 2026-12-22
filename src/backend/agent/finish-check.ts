@@ -500,7 +500,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           "Judge the earlier answers and the last answer together. When the agent did or checked what an earlier check said, or showed that it was not needed, do not ask for it again, also not in different words. Do not ask again for a step that the agent already did, unless a later change of the agent makes it necessary again.",
         ]
       : []),
-    ...(input.request.length > 1 || earlier.length > 0
+    ...(input.request.length > 1
       ? [
           "A later message in <request> can correct, change, or replace a part of an earlier message. Then that part of the request is what the later message says. An earlier answer or an earlier check that follows the replaced reading is not open work: do not tell the agent to do it, also not in different words. A later message that only adds something does not remove the open work of the earlier messages.",
         ]
