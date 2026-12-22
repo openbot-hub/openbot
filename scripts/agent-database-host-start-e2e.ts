@@ -18,6 +18,8 @@ import {
   AgentDatabaseSupervisor,
 } from "../src/backend/agent-data/agent-database-supervisor";
 import { AgentTables } from "../src/backend/agent-data/agent-tables";
+import { AgentStore } from "../src/backend/agent-store";
+import { OpenBotDatabase } from "../src/backend/openbot-database";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-database-host-start-e2e");
 const HOST = resolve(import.meta.dirname, "../src/backend/agent-data/agent-database-host.ts");
@@ -52,6 +54,7 @@ interface Report {
   triggers?: TriggerStep[];
   pages?: Awaited<ReturnType<typeof checkQueryPages>>;
   deletedOwner?: { refusedWhileOwnerExists: string[]; listed: unknown; afterDelete: string[] };
+  twoProfiles?: { refusedForOtherProfile: string; afterDelete: string };
   concurrentCatalog?: { createdOwner: string | null; afterRemoval: number };
   failure?: string;
 }
@@ -114,6 +117,49 @@ async function checkDeletedOwner(tables: AgentTables, deletedAgents: Set<string>
   assert.equal(after.find((table) => table.name === "taken_over")?.ownerAgentId, "A");
   assert.ok(!after.some((table) => ["left_drop", "left_delete", "left_rename"].includes(table.name)));
   return { refusedWhileOwnerExists, listed, afterDelete: after.map((table) => table.name) };
+}
+
+async function checkTwoProfiles(home: string) {
+  const openProfile = async (name: string) => {
+    const userData = join(home, name);
+    await mkdir(userData, { recursive: true });
+    const store = new AgentStore(userData, home, new OpenBotDatabase(userData));
+    await Effect.runPromise(store.initialize());
+    const tables = new AgentTables({
+      sharedRoot: store.sharedRoot,
+      agentExists: (agentId) => store.mayExistInAnyProfile(agentId),
+      supervisor: new AgentDatabaseSupervisor({
+        spawnHost: () => stdioHost(["--disable-warning=ExperimentalWarning", HOST]),
+      }),
+    });
+    return { store, tables };
+  };
+  const installed = await openProfile("installed");
+  const second = await openProfile("second");
+  try {
+    const owner = await Effect.runPromise(installed.store.getOrCreate("table-owner"));
+    const caller = await Effect.runPromise(second.store.getOrCreate("table-caller"));
+    assert.ok(!second.store.has(owner.id), "the second profile knows the agent of the first one");
+    const create = await Effect.runPromise(
+      installed.tables.execute(owner.id, "CREATE TABLE kept (id INTEGER PRIMARY KEY)", []),
+    );
+    assert.ok(create.ok);
+    const refused = await Effect.runPromise(second.tables.remove(caller.id, "kept"));
+    assert.ok(!refused.ok, "a second profile removed the table of a live agent of the first one");
+    const altered = await Effect.runPromise(
+      second.tables.execute(caller.id, "ALTER TABLE kept ADD COLUMN note TEXT", []),
+    );
+    assert.ok(!altered.ok, "a second profile altered the table of a live agent of the first one");
+    await Effect.runPromise(installed.store.deleteAgent(owner.id));
+    const removed = await Effect.runPromise(second.tables.remove(caller.id, "kept"));
+    assert.ok(removed.ok, "the table stayed locked after its owner was deleted");
+    return { refusedForOtherProfile: refused.message, afterDelete: removed.value };
+  } finally {
+    for (const profile of [installed, second]) {
+      profile.tables.dispose();
+      profile.store.database.close();
+    }
+  }
 }
 
 async function checkQueryPages(tables: AgentTables) {
@@ -482,6 +528,7 @@ try {
     assert.deepEqual(after, before);
     report.concurrentCatalog = { createdOwner: added.ownerAgentId, afterRemoval: after.length };
     report.deletedOwner = await checkDeletedOwner(tables, deletedAgents);
+    report.twoProfiles = await checkTwoProfiles(join(root, "profiles"));
   } finally {
     tables.dispose();
   }
