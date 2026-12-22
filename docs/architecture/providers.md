@@ -740,7 +740,13 @@ On macOS and Linux, discovery looks in the folders of the login-shell `PATH` (`l
 folders: `~/.local/bin`, `~/.npm-global/bin`, `~/.volta/bin`, `~/.bun/bin`, the pnpm home, Homebrew
 and the system folders. nvm folders are not searched, because only nvm's shell setup selects a
 version. The login shell is `$SHELL` when it is a known POSIX shell or fish; otherwise macOS uses
-`/bin/zsh`. The version probe and each process that OpenBot starts for the CLI (app server, ACP,
+`/bin/zsh`. A shell that does not answer in 5 s does not replace the `PATH` of the last shell that
+answered. When no shell answered yet, a provider whose CLI was not found keeps its "not downloaded"
+row, and `ProviderRuntime` reads the shell again every 30 s, up to 10 times, and again after a wake
+(`recoverLoginPath`). Each of these reads can take 2 minutes and gets SIGTERM 10 s before SIGKILL,
+because a hard stop can leave a lock file of a version manager. When the shell answers, only those
+providers start again. A user refresh always reads the shell again. `bun run test:slow-login-shell`
+checks this; CI does not run it. The version probe and each process that OpenBot starts for the CLI (app server, ACP,
 Claude sessions, sign-in and sign-out) start with the resolved `launchPath`: the login-shell
 folders, then OpenBot's own, then the CLI's folder for a system copy. An app that Finder starts can
 then run a `#!/usr/bin/env node` CLI. A CLI that exists but does not start reports whether the

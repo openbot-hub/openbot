@@ -60,8 +60,11 @@ import {
   chooseInstalledFirst,
   cliPathEnvironment,
   cliSpawnTarget,
+  forgetLoginPath,
   forgetWindowsLookups,
   isVersion,
+  loginShellUnread,
+  recoverLoginPath,
 } from "./../cli";
 import { readCursorUsage } from "./../cursor-usage";
 import { CUSTOM_AGENT_MODELS_LISTED } from "./../custom-acp-agents-client";
@@ -246,6 +249,10 @@ const STABLE_RUN_MS = 2 * 60_000;
 
 function sameMajorVersion(copy: string, installed: string): boolean {
   return isVersion(copy) && isVersion(installed) && copy.split(".")[0] === installed.split(".")[0];
+}
+
+function cliNotFound(provider: AgentProvider, error: unknown): boolean {
+  return provider !== "acp" && error instanceof CodexCliError && (error.code === "missing" || error.code === "invalid");
 }
 
 function userMustFixStart(reason: string | null | undefined): reason is string {
@@ -492,6 +499,8 @@ export class ProviderRuntime implements ProviderPort {
   readonly #servedTurn = new WeakSet<AgentClient>();
   readonly #restartTimers = new Map<AgentProvider, NodeJS.Timeout>();
   readonly #exitRecovery = new Set<AgentProvider>();
+  readonly #notFoundWithoutShell = new Set<AgentProvider>();
+  #recoveringLoginPath = false;
   #disposals = 0;
   readonly #modelCatalog: ModelCatalog;
   readonly #off: Set<AgentProvider>;
@@ -1840,6 +1849,7 @@ export class ProviderRuntime implements ProviderPort {
     if (!options.automatic) {
       this.#startFailures.clear();
       forgetWindowsLookups();
+      forgetLoginPath();
     }
     if (
       options.automatic &&
@@ -1861,6 +1871,7 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
   ) {
     if (this.#off.has(provider) || this.#clients.has(provider)) return this.status();
+    forgetLoginPath();
     this.#resetRestarts(provider);
     this.#startFailures.delete(provider);
     yield* this.#startProvider(provider, { preserveCheckErrors: true, refreshRuntimeInBackground: true });
@@ -3403,6 +3414,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#signInCheck = null;
     this.#signInFiles.clear();
     this.#released.clear();
+    this.#notFoundWithoutShell.clear();
     const loginClient = this.#codexLogin.dispose();
     const stopCliLogins = this.#cliLogin.dispose();
     this.#providerConnectionCommands.clear();
@@ -4287,6 +4299,10 @@ export class ProviderRuntime implements ProviderPort {
                   message: failure.message === null ? null : this.#redactMcp(failure.message),
                 }),
               });
+              if (cliNotFound(provider, failed) && loginShellUnread()) {
+                this.#notFoundWithoutShell.add(provider);
+                this.#recoverLoginPath();
+              }
               if (!(failed instanceof CodexCliError || failed instanceof ProviderSignInError)) {
                 this.#emitProviderError(provider, "start_failed", failed);
                 if (
@@ -4797,8 +4813,42 @@ export class ProviderRuntime implements ProviderPort {
     return this.#signInRechecks.has(provider);
   }
 
+  #recoverLoginPath(): void {
+    if (this.#recoveringLoginPath || this.#notFoundWithoutShell.size === 0) return;
+    this.#recoveringLoginPath = true;
+    Effect.runFork(
+      recoverLoginPath().pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.#recoveringLoginPath = false;
+          }),
+        ),
+        Effect.flatMap((recovered) => (recovered ? this.#startNotFoundProviders() : Effect.void)),
+        Effect.ignore,
+        Effect.forkIn(this.#scope),
+      ),
+    );
+  }
+
+  readonly #startNotFoundProviders = Effect.fn("ProviderRuntime.startNotFoundProviders")(function* (
+    this: ProviderRuntime,
+  ) {
+    const providers = [...this.#notFoundWithoutShell];
+    this.#notFoundWithoutShell.clear();
+    for (const provider of providers) {
+      for (let pending = this.#providerStarts.get(provider); pending; pending = this.#providerStarts.get(provider))
+        yield* Deferred.await(pending).pipe(Effect.ignore);
+      const state = this.#status.providers?.find((row) => row.id === provider)?.state;
+      if (this.#hooks.isStopping() || (state !== "error" && state !== "not-installed")) continue;
+      yield* this.#startProvider(provider, { preserveCheckErrors: true, refreshRuntimeInBackground: true }).pipe(
+        Effect.ignore,
+      );
+    }
+  });
+
   recheckAfterWake(): void {
     if (this.#hooks.isStopping()) return;
+    this.#recoverLoginPath();
     for (const driver of BUILT_IN_PROVIDER_DRIVERS) {
       const provider = driver.id;
       this.#retryUsageAfterRecovery(provider);
