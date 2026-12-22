@@ -798,6 +798,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   >();
   readonly #openingSessionProcesses = new Set<AcpConnection>();
   readonly #historyReplays = new Map<string, HistoryReplay>();
+  readonly #reopeningSessions = new Set<string>();
   readonly #backgroundReplays = new Map<string, SessionUpdate[]>();
   readonly #openingTurns = new Map<string, number>();
   #privateSession: { connection: ClientSideConnection; sessionId: string } | null = null;
@@ -2493,7 +2494,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             let toolsMissingWarning = false;
             if (this.#flavor.mcpListedBeforeOpenReply && mcp.unlistedSince(sentAt)) {
               const reopenMethod = this.#supportsSessionResume ? "resume" : "load";
-              const reopened = yield* reopenWithNewTokens(reopenMethod);
+              this.#reopeningSessions.add(id);
+              const reopened = yield* reopenWithNewTokens(reopenMethod).pipe(
+                Effect.ensuring(Effect.sync(() => this.#reopeningSessions.delete(id))),
+              );
               toolsMissingWarning = Result.isFailure(reopened) || mcp.unlistedSince(sentAt);
               logger.warn("An ACP agent opened a session without OpenBot's tools, so OpenBot opened it again.", {
                 provider: this.provider,
@@ -4113,6 +4117,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #sessionUpdate(notification: SessionNotification): void {
+    if (this.#reopeningSessions.has(notification.sessionId)) return;
     if (notification.sessionId === this.#privateSession?.sessionId) {
       const update = notification.update;
       if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text")
