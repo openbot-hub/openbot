@@ -534,6 +534,11 @@ export class ChannelStore {
     });
   }
 
+  previewIsBy(channelId: string, agentId: string): boolean {
+    const latest = this.latestPreviewWithoutAgents(channelId, NO_HIDDEN_AGENTS);
+    return latest?.author !== undefined && authorAgentId(latest.author) === agentId;
+  }
+
   latestPreviewWithoutAgents(channelId: string, agentIds: ReadonlySet<string>): ChannelPreview | null {
     const row = databaseRow(
       cachedStatement(this.database.connection, LATEST_PREVIEW_WITHOUT_AGENTS_SQL).get(
@@ -1645,9 +1650,18 @@ function channelRoutineIds(db: DatabaseSync, channelId: string): string[] {
   return [...ids];
 }
 
+export const CHANNEL_HANDOFF_AUTHOR_PREFIX = "agent:";
+
+function authorAgentId({ kind, id }: Pick<ChannelMessage["author"], "kind" | "id">): string | null {
+  if (kind === "agent") return id;
+  return kind === "member" && id.startsWith(CHANNEL_HANDOFF_AUTHOR_PREFIX)
+    ? id.slice(CHANNEL_HANDOFF_AUTHOR_PREFIX.length)
+    : null;
+}
+
 function channelPreview(entry: ChannelMessage, names: ReadonlyMap<string, string>): ChannelPreview {
   return {
-    authorName: (entry.author.kind === "agent" && names.get(entry.author.id)) || entry.author.name,
+    authorName: names.get(authorAgentId(entry.author) ?? "") ?? entry.author.name,
     author: { kind: entry.author.kind, id: entry.author.id },
     status: entry.message.status,
     text: previewText(entry, names),

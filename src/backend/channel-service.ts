@@ -88,7 +88,13 @@ import {
 } from "./channel-management";
 import { ChannelMemoryStore } from "./channel-memory-store";
 import { CHANNEL_REPLY_ID_PREFIX, channelReplyExpectedResult, checkChannelReply, isReplyTask } from "./channel-replies";
-import { type ChannelAssignment, type ChannelContext, ChannelStore, channelRoutingText } from "./channel-store";
+import {
+  CHANNEL_HANDOFF_AUTHOR_PREFIX,
+  type ChannelAssignment,
+  type ChannelContext,
+  ChannelStore,
+  channelRoutingText,
+} from "./channel-store";
 import type { CommittedChannelAttachments, DeliveryContext, MailboxStore } from "./mailbox-store";
 import { type MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { OpenBotDatabase } from "./openbot-database";
@@ -189,8 +195,6 @@ interface ChannelHandoffCommand {
 type ChannelServiceCommand = ChannelCommand | ChannelHandoffCommand;
 
 export type ChannelActor = { id: string; name: string; unusableAgentIds?: ReadonlySet<string> };
-
-const CHANNEL_HANDOFF_AUTHOR_PREFIX = "agent:";
 
 function withoutFolders({ folders: _folders, ...channel }: Channel): Channel {
   return channel;
@@ -4391,7 +4395,7 @@ export class ChannelService {
   agentRenamed(agentId: string): void {
     for (const channelId of this.store.ids()) {
       const channel = this.store.get(channelId);
-      if (channel.members.some((member) => member.agentId === agentId))
+      if (channel.members.some((member) => member.agentId === agentId) || this.store.previewIsBy(channelId, agentId))
         this.hooks.changed(channelId, channel.revision, true);
     }
   }
