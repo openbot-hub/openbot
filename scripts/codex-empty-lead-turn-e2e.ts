@@ -169,7 +169,7 @@ const decide = (text, model) => {
   if (taskReport) {
     const mode = taskReport[1];
     const skips = mode.startsWith("skip-");
-    return { kind: "report", mode, calls: skips ? [{ tool: "routine_no_update", arguments: {} }] : [], empty: mode !== "skip-text" && mode !== "shown-work", plan: mode === "skip-plan", reply: mode === "skip-text" ? "One task found a problem." : mode === "shown-work" ? "The next step is done." : "", quietHint: text.includes("When the reports of this turn have nothing new for the user"), shownHint: text.includes("OpenBot already showed this answer to the user") && text.includes("If nothing waited for it, call the routine_no_update tool"), shownNote: text.includes("your threads reported these results") };
+    return { kind: "report", mode, calls: skips ? [{ tool: "routine_no_update", arguments: {} }] : [], empty: mode !== "skip-text" && mode !== "shown-work", plan: mode === "skip-plan", reply: mode === "skip-text" ? "One task found a problem." : mode === "shown-work" ? "The next step is done." : "", quietHint: text.includes("When the reports of this turn have nothing new for the user"), shownHint: text.includes("OpenBot already showed this answer to the user") && text.includes("If no work is left, call the routine_no_update tool"), shownNote: text.includes("your threads reported these results") };
   }
   const waitingTask = /REPORT-SILENT mode:(skip-[a-z-]+) (first|second)/.exec(text);
   if (waitingTask && !text.includes("ASK-LEAD")) return waitingTask[1] === "skip-failed" && waitingTask[2] === "second" ? { kind: "step-fail", calls: [], empty: false, step: true, fail: true, reply: "" } : { kind: "chat", calls: [], empty: false, reply: "Still waiting for my subagents." };

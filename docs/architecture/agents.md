@@ -1816,9 +1816,10 @@ The short answer of a single task shows in the main chat at once, and its report
 (#32278), because only the agent knows whether its work waited for that answer. The key
 `shown-task-report:<turnId>` marks this report. Its prompt says that the user already saw the answer.
 The turn can end quietly also with files that are in the main chat and with requesters, which stay on
-the report to keep the access limits of the member. While the report is not cancelled,
-`AgentTasks.shownReports` leaves its answer out of the note of the next turn. When the files did not
-reach the main chat, the report gets the usual key and text.
+the report to keep the access limits of the member. `AgentTasks.shownReports` leaves the answer out of
+the note of the next turn, unless the report was cancelled, or failed or stopped before the provider
+took it (`MailboxStore.isMissedTaskReport`). When the files did not reach the main chat, the report
+gets the usual key and text.
 
 Codex can also write its last words as narration (a `msg_` commentary item) and then send an empty
 answer (#8837). Codex takes that narration as the turn's result, so `TurnLifecycle` makes the

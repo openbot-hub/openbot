@@ -304,6 +304,10 @@ try {
       { files: ["short-1.txt"], skippable: true },
       { files: ["short-gap-1.txt"], skippable: false },
     ]);
+    const noted = tasks
+      .shownReports(agent.id, conversation.ensureSnapshot(agent.id, mainThread).messages, new Set())
+      .map((entry) => entry.text);
+    assert.deepEqual(noted, [], "The note leaves out an answer that its report gives to the agent.");
     return outcomes;
   });
 

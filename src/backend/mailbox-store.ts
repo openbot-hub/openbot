@@ -3077,6 +3077,18 @@ export class MailboxStore {
     );
   }
 
+  isMissedTaskReport(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    const message = delivery && this.#messageById(delivery.messageId);
+    return (
+      delivery !== undefined &&
+      message !== undefined &&
+      (delivery.status === "failed" || delivery.status === "interrupted") &&
+      delivery.turnId === null &&
+      this.#unheldOwnTaskReport(delivery, message)
+    );
+  }
+
   isShownTaskReport(deliveryId: string): boolean {
     const delivery = this.#deliveryById(deliveryId);
     const message = delivery && this.#messageById(delivery.messageId);

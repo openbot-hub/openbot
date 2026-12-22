@@ -310,8 +310,8 @@ const NO_ANSWER_LINE = "The sender does not want an answer. This message passes 
 const CHANNEL_RETURN_QUIET_LINE = `When the user already has this channel result and nothing in it is new for them or needs their action, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`;
 const TASK_REPORT_QUIET_LINE = `When the reports of this turn have nothing new for the user, such as a task that only still waits, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer. A finished part, a problem, or a result that you did not give the user yet is new: tell the user.`;
 const SHOWN_TASK_REPORT_LINE =
-  "OpenBot already showed this answer to the user in your main chat, so do not repeat or summarize it. If work of yours waited for this answer, continue it now.";
-const SHOWN_TASK_REPORT_QUIET_LINE = `If nothing waited for it, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`;
+  "OpenBot already showed this answer to the user in your main chat, so do not repeat or summarize it. If work of yours is not finished, also work that did not wait for this answer, continue it now.";
+const SHOWN_TASK_REPORT_QUIET_LINE = `If no work is left, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`;
 const COLLABORATOR_SEPARATOR = "--- collaborator message ---";
 const ROUTINE_TASK_START = "--- routine task ---";
 const ROUTINE_TASK_END = "--- end of routine task ---";

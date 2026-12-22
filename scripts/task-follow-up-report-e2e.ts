@@ -246,6 +246,27 @@ try {
     return { waiting, cancelled };
   });
 
+  await step("The note keeps the answer of a report that failed before the agent got it", async () => {
+    const second = mailbox.deliveryForKey(`${SHOWN_TASK_REPORT_KEY_PREFIX}task-turn-3`);
+    assert.ok(second);
+    await runCauseEffect(mailbox.markStarting(second.delivery.id));
+    assert.deepEqual(notedTexts(), ["FIRST ANSWER: the build passed."]);
+    await runCauseEffect(mailbox.markTerminal(second.delivery.id, "failed"));
+    const row = mailbox.getDelivery(second.delivery.id)?.delivery;
+    assert.ok(row);
+    conversation.ensureSnapshot(agent.id, mainThread).messages.push({
+      id: row.id,
+      author: "agent",
+      text: row.text,
+      createdAt: new Date().toISOString(),
+      status: "failed",
+      delivery: { ...row },
+    });
+    const noted = notedTexts();
+    assert.deepEqual(noted, ["FIRST ANSWER: the build passed.", "SECOND ANSWER: the release notes are ready."]);
+    return { status: row.status, turnId: row.turnId, noted };
+  });
+
   await step("A shown answer for a member's request keeps the member and can end quietly", async () => {
     const value = await callTaskTool(
       agent.id,

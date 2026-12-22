@@ -1390,7 +1390,13 @@ export class AgentTasks implements TaskLanes {
     for (let index = messages.length - 1; index >= 0 && reports.length < SHOWN_REPORTS_IN_TURN_NOTE; index -= 1) {
       const message = messages[index];
       if (!message || batchIds.has(message.id)) continue;
-      if (message.delivery && message.delivery.status !== "queued" && message.delivery.status !== "cancelled") break;
+      if (
+        message.delivery &&
+        message.delivery.status !== "queued" &&
+        message.delivery.status !== "cancelled" &&
+        !this.#mailbox.isMissedTaskReport(message.id)
+      )
+        break;
       const shown = shownReportSource(message.id);
       const task = shown === null ? null : this.#store.task(shown.taskId);
       if (!shown || !task || task.agentId !== agentId || this.#notedReports.has(message.id)) continue;
@@ -1401,8 +1407,10 @@ export class AgentTasks implements TaskLanes {
   }
 
   #reportReachesAgent(turnId: string): boolean {
-    const report = this.#mailbox.deliveryForKey(`${SHOWN_TASK_REPORT_KEY_PREFIX}${turnId}`);
-    return report !== null && report.delivery.status !== "cancelled";
+    return [SHOWN_TASK_REPORT_KEY_PREFIX, TASK_REPORT_KEY_PREFIX].some((prefix) => {
+      const report = this.#mailbox.deliveryForKey(`${prefix}${turnId}`)?.delivery;
+      return report !== undefined && report.status !== "cancelled" && !this.#mailbox.isMissedTaskReport(report.id);
+    });
   }
 
   reportsNoted(reports: readonly ShownReport[]): void {
