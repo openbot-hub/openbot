@@ -361,7 +361,7 @@ import {
   sideThreadToOpen,
   withSideThreadAttention,
 } from "../agents/agent-thread-attention";
-import { withHostAccountUsage, withHostProfileAccount } from "../agents/host-provider-accounts";
+import { listAgentsWithAccounts, withHostAccountUsage, withHostProfileAccount } from "../agents/host-provider-accounts";
 import { showMcpStartFailureToast } from "../agents/mcp-start-failure-toast";
 import { showModelSwitchErrorToast } from "../agents/model-switch-error-toast";
 import { createRemoteAgentAdmin, updateRemoteAgent } from "../agents/remote-agent-admin";
@@ -2455,7 +2455,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   };
   async function listWebVoicedAgents() {
     const [agents, voices] = await Promise.all([
-      workspace.listShownAgents(),
+      listAgentsWithAccounts(server(), workspace.listShownAgents, providerAdmin.readAccounts),
       workspace.runtime.listAgentVoices?.() ?? { agents: [] },
     ]);
     const byAgent = new Map(voices.agents.map((entry) => [entry.agentId, entry]));
@@ -2471,7 +2471,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     listModels: () => workspace.runtime.models(),
     listAgents: async (serverId) => {
       hostAdmin(serverId);
-      return workspace.listShownAgents();
+      return listAgentsWithAccounts(server(), () => workspace.listShownAgents(true), providerAdmin.readAccounts);
     },
     updateAgent: async (input, serverId) => {
       hostAdmin(serverId);
