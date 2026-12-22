@@ -26,8 +26,8 @@ export interface AwaitingReplyItem {
 }
 
 function openRepliesFirst(items: readonly AwaitingReplyItem[]): AwaitingReplyItem[] {
-  const open = (item: AwaitingReplyItem) => item.wait !== undefined || !awaitingReplyEnded(item.state);
-  return [...items.filter(open), ...items.filter((item) => !open(item))];
+  const rank = (item: AwaitingReplyItem) => (item.wait ? 0 : awaitingReplyEnded(item.state) ? 2 : 1);
+  return [...items].sort((left, right) => rank(left) - rank(right));
 }
 
 export interface AwaitingReplyListProps {
