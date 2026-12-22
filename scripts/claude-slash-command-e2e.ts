@@ -255,6 +255,26 @@ try {
   assert.ok(skillTurn?.text.includes(`${SKILL_MARKER} order-42`), "The skill runs with its arguments.");
   assert.ok(skillTurn?.text.includes(SENDER), "The skill turn keeps the sender line.");
 
+  const memory = "The user ships only after a tested backup.";
+  const saved = agents.createMemory({ agentId: agent.id, text: memory });
+  const revision = agents
+    .getMemorySelection(agent.id)
+    .selections.find((entry) => entry.memoryId === saved.id)?.revision;
+  assert.ok(revision !== undefined, "The new memory has a selection.");
+  agents.setMemoryInclusion({
+    agentId: agent.id,
+    changes: [{ memoryId: saved.id, inclusion: "essential", expectedRevision: revision }],
+  });
+  await runCauseEffect(agents.clearAgentContext(agent.id));
+  const [firstTurn] = await check("skill first in a new chat", async () => {
+    await settled(await send("/ship order-43"));
+  });
+  assert.ok(firstTurn?.text.includes(`${SKILL_MARKER} order-43`), "The skill runs as the first message.");
+  for (const context of ["<openbot_agent_context>", memory, SENDER])
+    assert.ok(firstTurn?.text.includes(context), `The first skill turn has ${context}.`);
+  const [nextTurn] = await check("message after the skill", async () => void (await settled(await send("Say more."))));
+  assert.ok(!nextTurn?.text.includes(memory), "The context is not sent again.");
+
   const [commandFile] = await check("command file", async () => void (await settled(await send("/deploy web"))));
   assert.ok(commandFile?.text.includes("DEPLOY-COMMAND-BODY web"), "The command file runs with its arguments.");
   assert.ok(commandFile?.text.includes(SENDER), "The command turn keeps the sender line.");

@@ -2637,7 +2637,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
     const requestedTurnId = decodeRequestedTurnId(params);
     const turnId = promptUuid(runtime, requestedTurnId);
-    const { notes, text } = readPromptText(params);
+    const { notes, text, command } = readPromptText(params);
     const images = runtime.config.profileGeneration ? yield* readInputImages(params) : [];
     if (runtime.activeTurn) return yield* providerFailure(this.#turnActiveError(runtime.activeTurn));
     if (this.#threads.get(threadId) !== runtime)
@@ -2645,7 +2645,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         new ProviderStoppedError("Claude", sourceText("error.provider.stoppedBeforeStart", { provider: "Claude" })),
       );
     const turn = this.#beginTurn(runtime, turnId, false);
-    const context = this.#turnContext.take(threadId, params, text.startsWith("/"));
+    const context = this.#turnContext.take(threadId, params, command ? isCompactCommand(text) : text.startsWith("/"));
     takePrompt(runtime, turnId);
     const message: SDKUserMessage = {
       type: "user",
@@ -5315,14 +5315,14 @@ function isOwnClaudeCommand(commands: readonly SlashCommand[], name: string): bo
   return marksBuiltins && named.length > 0 && named.every((command) => command.builtin !== true);
 }
 
-function readPromptText(params: unknown): { notes: string[]; text: string } {
+function readPromptText(params: unknown): { notes: string[]; text: string; command: boolean } {
   const notes: string[] = [];
   for (const item of getArray(params, "input")) {
     if (!isRecord(item) || item.type !== "text" || !isString(item.text)) continue;
-    if (item.command === true) return { notes, text: item.text };
+    if (item.command === true) return { notes, text: item.text, command: true };
     notes.push(item.text);
   }
-  return { notes: [], text: notes.join("\n") };
+  return { notes: [], text: notes.join("\n"), command: false };
 }
 
 const readInputImages = Effect.fnUntraced(function* (params: unknown) {

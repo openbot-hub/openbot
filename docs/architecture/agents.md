@@ -2052,10 +2052,10 @@ starts the command in its own turn. `ClaudeAgentClient.runsTypedCommand` asks th
 commands. Claude Code answers its own commands, such as `/help`, without the model and drops the notes.
 A command that it marks as `builtin`, except `/compact`, thus stays in one text with the notes, and so
 does text such as `/status page is slow`. Claude Code also drops the notes when it runs `/compact`. The
-shown thread reports and the closed questions thus wait for the next message, and a pending history
-handoff keeps `/compact` as plain text.
-Other providers get one joined text. `scripts/claude-slash-command-e2e.ts` checks this with the real
-Claude Code program and a local fake API.
+shown thread reports, the closed questions and the turn context blocks thus wait for the next
+message, and a pending history handoff keeps `/compact` as plain text. Other providers get one
+joined text. `scripts/claude-slash-command-e2e.ts` checks this with the real Claude Code program and
+a local fake API.
 
 Claude can start a Bash command several seconds before it registers the task. If the steer comes
 first, the client sends the message and marks that tool call with `moveOnStart`. When Claude sends
