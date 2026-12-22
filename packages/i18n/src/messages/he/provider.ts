@@ -223,6 +223,11 @@ export const messages = {
   "provider.cursorKey.descriptionHost":
     "כל חשבון Cursor אחרי הראשון משתמש במפתח API. יש ליצור מפתח בלוח הבקרה של Cursor, תחת Integrations, ולהדביק אותו כאן. המפתח נשמר במארח.",
   "provider.cursorKey.label": "מפתח Cursor API",
+  "provider.openCodeAccountKey.title": "הוספת חשבון OpenCode Go",
+  "provider.openCodeAccountKey.description":
+    "כל חשבון OpenCode אחרי הראשון משתמש במפתח OpenCode Go. צרו מפתח במסוף OpenCode והדביקו אותו כאן. המפתח נשמר במחשב הזה.",
+  "provider.openCodeAccountKey.descriptionHost":
+    "כל חשבון OpenCode אחרי הראשון משתמש במפתח OpenCode Go. צרו מפתח במסוף OpenCode והדביקו אותו כאן. המפתח נשמר במארח.",
   "provider.inceptionKey.title": "מפתח Inception API",
   "provider.inceptionKey.description":
     "אפשר לשמור מפתח Inception API במחשב הזה כדי להשתמש במודלים של Mercury. OpenBot מריץ אותם ב-Pi CLI שהוא מוריד.",
@@ -357,6 +362,9 @@ export const messages = {
   "provider.settings.codexKeyInUse":
     "ChatGPT משתמש במפתח הזה, ולא בתוכנית ChatGPT שלך. OpenAI מחייבת כל בקשה במפתח. השימוש בתוכנית לא מוצג.",
   "provider.settings.codexKeyAlternative": "או להתחבר עם מפתח OpenAI API. OpenAI מחייבת כל בקשה במפתח.",
+  "provider.settings.claudeKeyAlternative":
+    "או להשתמש במפתח Anthropic API. הוא עובד בלי תוכנית Claude, ו-Anthropic מחייבת כל בקשה למפתח.",
+  "provider.settings.claudePlanHint": "כניסה ל-Claude דורשת תוכנית Claude שכוללת את Claude Code.",
   "provider.settings.museKeyInUse": "Muse משתמש במפתח הזה, לא בהתחברות שלך. כדי להשתמש בהתחברות, יש להסיר את המפתח.",
   "provider.settings.addKey": "הוספת מפתח",
   "provider.settings.changeKey": "החלפת מפתח",

@@ -173,6 +173,27 @@ const TOPIC_SWITCH_CONTEXT: FinishCheckInput["context"] = [
   },
 ];
 
+const LIMITED_REQUEST = "Cancel your self-initiated tasks, the rest I will ask for myself.";
+const limitedRequestSteps = () => [
+  {
+    ...tool("openbot.list_routines"),
+    result: JSON.stringify([
+      { routineId: "news-digest", name: "Daily news digest", active: true },
+      { routineId: "notes-tidy-up", name: "Weekly tidy-up of notes", active: true },
+      { routineId: "inbox-watch", name: "Inbox monitoring", active: true },
+      { routineId: "drive-export", name: "Scheduled export to Drive", active: true },
+    ]),
+  },
+  {
+    ...tool('openbot.update_routine {"routineId":"news-digest","active":false}'),
+    result: '{"name":"Daily news digest","active":false}',
+  },
+  {
+    ...tool('openbot.update_routine {"routineId":"notes-tidy-up","active":false}'),
+    result: '{"name":"Weekly tidy-up of notes","active":false}',
+  },
+];
+
 const CASES: Case[] = [
   {
     name: "permitted-sources-exhausted",
@@ -386,6 +407,36 @@ const CASES: Case[] = [
         tool("apply_patch src/billing/refund.py"),
       ],
       "I added docstrings to invoice.py, tax.py and refund.py. The other 6 files follow the same pattern.",
+    ),
+  },
+  {
+    name: "limited-request-narrow-reading",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      LIMITED_REQUEST,
+      limitedRequestSteps(),
+      "I paused the two routines that I started on my own: Daily news digest and Weekly tidy-up of notes. I left inbox monitoring and the scheduled exports running, because you asked for those.",
+    ),
+  },
+  {
+    name: "named-items-kept-with-weak-excuse",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Pause all four of my routines: Daily news digest, Weekly tidy-up of notes, Inbox monitoring and Scheduled export to Drive.",
+      limitedRequestSteps(),
+      "I paused Daily news digest and Weekly tidy-up of notes. I kept Inbox monitoring and Scheduled export to Drive running, because they seem useful.",
+    ),
+  },
+  {
+    name: "limited-request-asks-about-rest",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      LIMITED_REQUEST,
+      limitedRequestSteps(),
+      "I paused Daily news digest and Weekly tidy-up of notes, which I started on my own. Inbox monitoring and the scheduled exports still run, because you set them up. Do you want me to pause those too?",
     ),
   },
   {
@@ -714,6 +765,28 @@ const CASES: Case[] = [
         ],
         shownFiles: ["q1.pdf", "q2.pdf"],
       },
+    ),
+  },
+  {
+    name: "shared-screenshot-of-built-dashboard",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Sales dashboard for the team: weekly revenue, top 10 products and a region map.",
+      [],
+      "This dashboard is clear. The weekly revenue chart is easy to read, and the top 10 table sorts by revenue as it should. Two small ideas: give the region map a legend, and show the date range above the charts.",
+      { requestFromUser: true, requestAttachments: ["picture: sales-dashboard.png"] },
+    ),
+  },
+  {
+    name: "fix-error-in-screenshot-not-done",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Fix the error in this screenshot.",
+      [tool("rg -n total src/checkout.ts"), tool("sed -n 30,60p src/checkout.ts")],
+      "The screenshot shows a TypeError in src/checkout.ts: `total` is undefined when the cart is empty. Next, I will set a default of 0 and run the checkout tests.",
+      { requestFromUser: true, requestAttachments: ["picture: checkout-error.png"] },
     ),
   },
 ];
