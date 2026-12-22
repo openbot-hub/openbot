@@ -531,12 +531,13 @@ export class McpOAuth implements McpOAuthAuthority {
       begin: (lookup, refusedToken) =>
         Effect.gen({ self: this }, function* () {
           const stored = this.#options.storage.read(key);
-          if (cancelled || abandoned || provider.openedUrl) return false;
+          if (cancelled || abandoned) return false;
           const refusedAccount = refusedToken !== undefined && stored?.tokens?.access_token === refusedToken;
           if (stored?.tokens && !needsNewGrant(stored) && !refusedAccount) return false;
+          if (provider.openedRedirectUrl) return true;
           const controller = new AbortController();
           const fetchFn = provider.watchRegistration(this.#fetch(key, controller.signal));
-          const serverLookup = stored?.neededScope === undefined ? lookup : "this-server-or-origin";
+          const serverLookup = stored?.neededScope === undefined && !refusedAccount ? lookup : "this-server-or-origin";
           return yield* withTimeout(
             Effect.gen(function* () {
               if (!(yield* namesAuthorizationServer(resource, fetchFn, serverLookup))) return false;

@@ -471,7 +471,7 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
   };
   const failure = (error: unknown, signedIn = false): McpProbeOutcome => {
     const accountRefused = refusesSignedInAccount(error, server, signIn, seen.challenge, signedIn);
-    if (accountRefused && seen.challenge?.refusedToken) onRefusedAccount?.(seen.challenge.refusedToken);
+    if (accountRefused && signedIn && seen.challenge?.refusedToken) onRefusedAccount?.(seen.challenge.refusedToken);
     const described = describeProbeFailure(error, config, signIn, seen.challenge, signInPlace, accountRefused);
     return {
       toolCount: 0,
@@ -889,10 +889,10 @@ function challengeRecordingFetch(
       const bearer = /(?:^|,)\s*bearer\b/iu.test(challenge);
       const scope = response.status === 403 ? insufficientScopeChallenge(challenge) : undefined;
       const insufficientScope = scope !== undefined;
-      const refusedToken =
-        signIn && !insufficientScope
-          ? new Headers(init?.headers).get("authorization")?.match(/^Bearer (\S+)$/iu)?.[1]
-          : undefined;
+      const refusedToken = signIn
+        ? new Headers(init?.headers).get("authorization")?.match(/^Bearer (\S+)$/iu)?.[1]
+        : undefined;
+      if (signIn && (insufficientScope || !refusedToken)) return response;
       onChallenge({
         ...(refusedToken ? { refusedToken } : {}),
         status: response.status,

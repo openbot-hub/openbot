@@ -80,7 +80,7 @@ const REGISTRATION_FORBIDDEN = {
     "Dynamic client registration is not supported. Only pre-registered MCP trusted partners are allowed.",
 };
 type RegistrationForbidden = "dropbox" | "forbidden" | "namecheap";
-type AccountRefusal = "forbidden" | "insufficientScope";
+type AccountRefusal = "forbidden" | "insufficientScope" | "anonymousStream";
 
 const DROPBOX_REDIRECTS = ["http://localhost/callback", "http://127.0.0.1/callback", "http://127.0.0.1"];
 const METHOD_REQUIRED = {
@@ -211,7 +211,9 @@ export async function fakeServer(
       if (path !== "/mcp") return json(response, 404, { error: "not found" });
       if (request.headers.authorization === "Bearer refused-account")
         return json(response, 403, { message: "Forbidden" });
-      if (request.headers.authorization !== `Bearer ${ACCESS_TOKEN}`)
+      const anonymousCall =
+        accountRefused === "anonymousStream" && request.method === "POST" && !request.headers.authorization;
+      if (request.headers.authorization !== `Bearer ${ACCESS_TOKEN}` && !anonymousCall)
         return json(
           response,
           401,
@@ -244,6 +246,7 @@ export async function fakeServer(
           },
         });
       if (message.method === "tools/list") {
+        while (anonymousCall && state.pagesOpened.length === 0) await new Promise((done) => setImmediate(done));
         state.toolLists.push(true);
         return json(response, 200, {
           jsonrpc: "2.0",
@@ -618,6 +621,28 @@ async function main(): Promise<void> {
     check(refusedAgain, refusedAgain.pagesOpened === 1, "expected just one sign-in page");
     check(refusedAgain, refusedAgain.attempts[0]?.error === accountRefused, "the second refusal was lost");
     report.cases.push(refusedAgain);
+
+    const originMetadata = await runCase("saved-account-refused-origin-metadata", ["none"], 1, {
+      refusedToken: true,
+      scopes: { resource: null },
+    });
+    check(originMetadata, originMetadata.pagesOpened === 1, "expected one sign-in page from the origin metadata");
+    check(originMetadata, originMetadata.attempts[0]?.toolCount === 1, "the new account could not list tools");
+    report.cases.push(originMetadata);
+
+    const openPage = await runCase("page-open-before-tools-listed", ["none"], 1, { accountRefused: "anonymousStream" });
+    check(openPage, openPage.pagesOpened === 1, "expected the first sign-in page to stay the only one");
+    check(openPage, openPage.attempts[0]?.error === null, `the sign-in failed: ${openPage.attempts[0]?.error}`);
+    check(openPage, openPage.signedIn, "the finished sign-in page was dropped");
+    report.cases.push(openPage);
+
+    const scopeMissing = await runCase("new-account-lacks-scope", ["none"], 1, { accountRefused: "insufficientScope" });
+    check(
+      scopeMissing,
+      scopeMissing.attempts[0]?.error === sourceText("error.backend.mcpSignInNotAccepted"),
+      `the sign-in reported: ${scopeMissing.attempts[0]?.error}`,
+    );
+    report.cases.push(scopeMissing);
 
     const stepUp = await runCase("account-scope-step-up", ["none"], 0, {
       accountRefused: "insufficientScope",
