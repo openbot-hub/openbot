@@ -42,6 +42,14 @@ function showsRow(name: string): boolean {
   return device("snapshot", "--force-full").includes(`Open chat with ${name},`);
 }
 
+function restoreAnimations() {
+  try {
+    device("settings", "animations", "on");
+  } catch (error) {
+    logger.warn(`The animations are still off: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 async function relaunch(channel: ControlChannel) {
   const before = channel.bootAt;
   device("open", PACKAGE, "--relaunch");
@@ -99,6 +107,7 @@ async function main() {
         logger.info(`Animations ${animations}, start ${start}: ${shown.length} of ${PINNED_AGENTS.length} tiles show.`);
       }
       if (shownPins(PINNED_AGENTS).length < PINNED_AGENTS.length) continue;
+      if (shownPins([TOGGLED_AGENT]).length > 0) await choosePinAction(TOGGLED_AGENT, "Unpin");
       for (let round = 1; round <= toggleRounds; round += 1) {
         await choosePinAction(TOGGLED_AGENT, "Pin");
         const pinShowsTile = shownPins([TOGGLED_AGENT]).length === 1;
@@ -116,7 +125,6 @@ async function main() {
       }
     }
   } finally {
-    device("settings", "animations", "on");
     channel.close();
     const summary = ANIMATIONS.map((animations) => {
       const runs = results.filter((result) => result.animations === animations);
@@ -127,6 +135,7 @@ async function main() {
       `${JSON.stringify({ label, createdAt: new Date().toISOString(), summary, toggles, results }, null, 2)}\n`,
     );
     logger.info(`Summary: ${JSON.stringify(summary)}. Report: ${join(output, "report.json")}`);
+    restoreAnimations();
   }
   if ([...toggles, ...results].some((result) => !result.passed)) throw new Error("Some pinned agents are not visible.");
 }
