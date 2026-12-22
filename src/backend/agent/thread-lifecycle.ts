@@ -22,10 +22,11 @@ import {
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+import { isFixedSourceText, sourceText } from "@openbot/i18n/source";
+import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
-import { type AgentClient, type AgentProvider, ProviderStoppedError } from "../agent-client";
+import { shownFailureDetail } from "../acp-flavor";
+import { type AgentClient, type AgentProvider, ProviderStoppedError, type ThreadMcpTools } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import { codexCompactsInBackground, codexTakesDynamicSubagentTools, codexTakesMcpToolListChanged } from "../cli";
 import { codexSupportsNativeWait } from "../codex-command-waits";
@@ -35,6 +36,7 @@ import { causeHelpers } from "../effect-boundary";
 import { type HomeSkill, listHomeSkills, skillFolderNames, userSkillFolderNames } from "../home-skills";
 import type { MailboxStore } from "../mailbox-store";
 import type { McpOperationError } from "../mcp-effects";
+import { MCP_PROBE_TOOL_NAME_LENGTH } from "../mcp-probe";
 import {
   agentMcpServers,
   type CodexDisabledMcpServer,
@@ -88,6 +90,7 @@ import { decodeCapturedSteps, readCapturedSteps } from "./handoff-tool-steps";
 import { mcpFallbackRunsServer, mcpToolCallFallback } from "./mcp-tools";
 import { isProviderTimeout } from "./provider-status";
 import { sessionSettingsIdentity } from "./session-settings";
+import type { SkillInstallSource } from "./skill-learning";
 import { isArchivedThreadError, isMissingProviderSessionError, providerLabel } from "./thread-items";
 import { toolCatalogNames, visibleDynamicTools } from "./tool-catalog";
 import {
@@ -119,6 +122,11 @@ const NO_CODEX_OWN_SERVERS: CodexOwnServers = { disabled: {}, transports: {}, re
 const RUNTIME_RELOADED_ON_RESUME: ReadonlySet<AgentProvider> = new Set(["claude"]);
 
 export type RuntimeRefreshTiming = "now" | "after-background-work";
+
+interface PendingRuntimeRefresh {
+  readonly sessions: Map<string, ProviderSession>;
+  readonly lock: Semaphore.Semaphore;
+}
 
 type ProviderSessionStartReason =
   | "configuration-change"
@@ -210,6 +218,18 @@ function waitingForMcpStartup(params: DynamicRecord): DynamicRecord {
     : params;
 }
 
+const TOOL_REPAIR_RETRY_MS = { first: 60_000, max: 30 * 60_000 } as const;
+
+export interface TestedMcpTools {
+  toolCount: number;
+  tools: readonly string[];
+}
+
+function chatHasTestedTools(chat: readonly string[], tested: TestedMcpTools): boolean {
+  const names = new Set(chat.map((name) => name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH)));
+  return chat.length === tested.toolCount && tested.tools.every((name) => names.has(name));
+}
+
 const CODEX_DIRECT_ONLY_NAMESPACES = [...visibleDynamicTools("codex").map((namespace) => namespace.name), "image_gen"];
 
 const CAPTURE_READ_TIMEOUT_MS = 10_000;
@@ -236,6 +256,7 @@ export interface ThreadLifecycleOptions {
   mcpEndpoint?: McpEndpointSource;
   mcpProxyFingerprint?: (configs: readonly McpServerConfig[]) => Effect.Effect<string | null, McpOperationError>;
   mcpProxiedServerIds?: (configs: readonly McpServerConfig[]) => readonly string[];
+  releaseMcpToolSessions?: (externalThreadId: string) => Effect.Effect<void>;
   agentEnvironment?: (inherited?: NodeJS.ProcessEnv) => Readonly<Record<string, string>>;
   codexCommandCertificates?: () => Readonly<{ SSL_CERT_FILE?: string }>;
   passwordVaultConnected?: () => boolean;
@@ -273,6 +294,7 @@ export class ThreadLifecycle {
     configs: readonly McpServerConfig[],
   ) => Effect.Effect<string | null, McpOperationError>;
   readonly #mcpProxiedServerIds: (configs: readonly McpServerConfig[]) => readonly string[];
+  readonly #releaseMcpToolSessions: (externalThreadId: string) => Effect.Effect<void>;
   readonly #agentEnvironment: () => Readonly<Record<string, string>>;
   readonly #codexCommandCertificates: () => Readonly<{ SSL_CERT_FILE?: string }>;
   readonly #passwordVaultConnected: () => boolean;
@@ -296,12 +318,13 @@ export class ThreadLifecycle {
   readonly #pendingHandoffs = new Map<string, string>();
   readonly #routineSources = new Map<string, { threadId: string; messageId: string }>();
   readonly #failedTurnImages = new Map<string, readonly string[]>();
-  readonly #givenTurnContext = new Map<string, string>();
+  readonly #givenTurnContext = new Map<string, string | null>();
   readonly #handoffWrites = Semaphore.makeUnsafe(1);
   readonly #archiveRetries: CodexArchiveRetries;
-  readonly #pendingRuntimeRefreshes = new Set<string>();
+  readonly #pendingRuntimeRefreshes = new Map<string, PendingRuntimeRefresh>();
   readonly #mcpRuntimeRefreshes = new Set<string>();
   readonly #threadRuntimeRefreshes = new Map<string, number>();
+  readonly #toolRepairs = new Map<string, { at: number; delay: number }>();
   readonly #pendingStarts = new Map<string, number>();
   readonly #pendingMainStarts = new Map<string, number>();
   readonly #idleReleases = new Map<string, Deferred.Deferred<void>>();
@@ -323,6 +346,7 @@ export class ThreadLifecycle {
     this.#mcpEndpoint = options.mcpEndpoint;
     this.#mcpProxyFingerprint = options.mcpProxyFingerprint ?? (() => Effect.succeed(null));
     this.#mcpProxiedServerIds = options.mcpProxiedServerIds ?? (() => []);
+    this.#releaseMcpToolSessions = options.releaseMcpToolSessions ?? (() => Effect.void);
     this.#agentEnvironment = options.agentEnvironment ?? (() => ({}));
     this.#codexCommandCertificates = options.codexCommandCertificates ?? (() => ({}));
     this.#passwordVaultConnected = options.passwordVaultConnected ?? (() => false);
@@ -357,6 +381,19 @@ export class ThreadLifecycle {
     return this.#pendingRuntimeRefreshes.has(agentId);
   }
 
+  #requestRuntimeRefresh(agent: AgentSummary): void {
+    const sessions = new Map<string, ProviderSession>();
+    const database = this.#store.database;
+    for (const threadId of database.activeProviderSessionThreads(agent.id)) {
+      const active =
+        database.activeProviderSession(threadId, agent.provider) ??
+        database.listProviderSessions(threadId).findLast((session) => session.state === "active");
+      if (active) sessions.set(threadId, active);
+    }
+    const lock = this.#pendingRuntimeRefreshes.get(agent.id)?.lock ?? Semaphore.makeUnsafe(1);
+    this.#pendingRuntimeRefreshes.set(agent.id, { sessions, lock });
+  }
+
   threadRuntimeMarks(): Map<string, number> {
     return new Map(
       this.#store
@@ -376,10 +413,17 @@ export class ThreadLifecycle {
   readonly refreshAgentRuntime = Effect.fn("ThreadLifecycle.refreshAgentRuntime")(function* (
     this: ThreadLifecycle,
     agentId: string,
+    skillSource?: SkillInstallSource,
   ) {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     if (!agent) throw new Error(sourceText("error.agent.selectedGone"));
-    this.#pendingRuntimeRefreshes.add(agentId);
+    if (skillSource === "automatic" && !RUNTIME_RELOADED_ON_RESUME.has(agent.provider)) {
+      for (const [threadId] of this.#conversation.openAgentThreads(agentId)) {
+        if (this.#givenTurnContext.has(threadId)) this.#givenTurnContext.set(threadId, null);
+      }
+      return;
+    }
+    this.#requestRuntimeRefresh(agent);
     yield* this.applyPendingRuntimeRefresh(agent);
   }, Effect.uninterruptible).bind(this);
 
@@ -388,11 +432,70 @@ export class ThreadLifecycle {
     timing: RuntimeRefreshTiming,
   ) {
     for (const agent of this.#store.list()) {
-      this.#pendingRuntimeRefreshes.add(agent.id);
+      this.#requestRuntimeRefresh(agent);
       if (timing === "now") this.#mcpRuntimeRefreshes.add(agent.id);
       yield* this.applyPendingRuntimeRefresh(agent);
     }
   }, Effect.uninterruptible).bind(this);
+
+  readonly refreshChatsWithOtherTools = Effect.fn("ThreadLifecycle.refreshChatsWithOtherTools")(function* (
+    this: ThreadLifecycle,
+    config: McpServerConfig,
+    tested: TestedMcpTools,
+  ) {
+    if (tested.toolCount === 0) return;
+    const checks = this.#store
+      .list()
+      .flatMap((agent) =>
+        this.#conversation
+          .openAgentThreads(agent.id)
+          .map(([externalThreadId, client]) =>
+            this.#chatNeedsToolRepair(agent, client, externalThreadId, config, tested).pipe(
+              Effect.map((needed) => (needed ? agent.id : null)),
+            ),
+          ),
+      );
+    const agentIds = new Set(yield* Effect.all(checks, { concurrency: "unbounded" }));
+    for (const agentId of agentIds) {
+      if (agentId === null) continue;
+      logger.info("A chat has other MCP tools than the server test found. Its session starts again.", { agentId });
+      yield* this.refreshAgentRuntime(agentId);
+    }
+  }).bind(this);
+
+  readonly #chatNeedsToolRepair = Effect.fn("ThreadLifecycle.chatNeedsToolRepair")(function* (
+    this: ThreadLifecycle,
+    agent: AgentSummary,
+    client: AgentClient,
+    externalThreadId: string,
+    config: McpServerConfig,
+    tested: TestedMcpTools,
+  ) {
+    if (!client.threadMcpTools || this.#conversation.loadedClientFor(externalThreadId) !== client) return false;
+    const threadId = this.#conversation.publicThreadId(agent.id, externalThreadId);
+    const session = this.#store.database.activeProviderSession(threadId, client.provider);
+    if (session?.externalSessionId !== externalThreadId) return false;
+    const configs = this.#agentMcpServers(agent, threadId);
+    if (!configs.some((row) => row.id === config.id)) return false;
+    const own = yield* Effect.result(this.codexOwnServersEffect(client, configs, this.#toolRuntimes()));
+    if (Result.isFailure(own)) return false;
+    const chat: ThreadMcpTools = yield* client.threadMcpTools(
+      externalThreadId,
+      codexMcpServerKey(config, own.success.transports),
+    );
+    if (chat === "pending") return false;
+    const key = JSON.stringify([threadId, config.id]);
+    if (chat !== "unreadable" && chatHasTestedTools(chat, tested)) {
+      this.#toolRepairs.delete(key);
+      return false;
+    }
+    const now = Date.now();
+    const last = this.#toolRepairs.get(key);
+    if (last && now < last.at) return false;
+    const delay = last ? Math.min(last.delay * 2, TOOL_REPAIR_RETRY_MS.max) : TOOL_REPAIR_RETRY_MS.first;
+    this.#toolRepairs.set(key, { at: now + delay, delay });
+    return true;
+  });
 
   consumePendingHandoff(threadId: string): string | undefined {
     return this.#pendingHandoffs.get(threadId);
@@ -440,6 +543,7 @@ export class ThreadLifecycle {
       sessions,
       ([externalThreadId, client]) =>
         Effect.gen({ self: this }, function* () {
+          yield* this.#releaseMcpToolSessions(externalThreadId);
           const releaseThread = client.releaseThread?.bind(client);
           if (releaseThread)
             yield* releaseThread(externalThreadId)
@@ -886,6 +990,7 @@ export class ThreadLifecycle {
         yield* this.#workspaceSkills(agent, client),
         sharedRoot,
         [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
+        this.#mcpTaskThread(publicThreadId),
       ),
       serviceName: "openbot",
       dynamicTools: visibleDynamicTools(client.provider),
@@ -900,6 +1005,7 @@ export class ThreadLifecycle {
     publicThreadId: string,
     reason?: Extract<ProviderSessionStartReason, "configuration-change" | "missing-session">,
   ) {
+    const refreshAtStart = this.#pendingRuntimeRefreshes.get(owner.id);
     const givenContext = yield* this.#turnContextKey(owner, client);
     const { agent, mcpServers, toolRuntimes, own, environment, proxy, instructionsFile, params } =
       yield* this.#startParams(owner, client, publicThreadId);
@@ -957,16 +1063,18 @@ export class ThreadLifecycle {
           this.#pendingHandoffs.set(externalThreadId, handoff);
         }
         yield* threadStep(() => {
-          if (publicThreadId === agent.threadId)
-            this.#store.bindProviderSession(agent.id, client.provider, externalThreadId);
-          else
-            this.#store.database.bindProviderSession({
-              threadId: publicThreadId,
-              provider: client.provider,
-              externalSessionId: externalThreadId,
-              model: agent.model,
-              effort: agent.reasoningEffort,
-            });
+          const session =
+            publicThreadId === agent.threadId
+              ? this.#store.bindProviderSession(agent.id, client.provider, externalThreadId)
+              : this.#store.database.bindProviderSession({
+                  threadId: publicThreadId,
+                  provider: client.provider,
+                  externalSessionId: externalThreadId,
+                  model: agent.model,
+                  effort: agent.reasoningEffort,
+                });
+          const pending = this.#pendingRuntimeRefreshes.get(agent.id);
+          if (pending && pending !== refreshAtStart) pending.sessions.set(publicThreadId, session);
         });
       }),
     );
@@ -1174,17 +1282,21 @@ export class ThreadLifecycle {
             }),
           );
         }
-        logger.warn("Codex did not register the MCP servers.", {
-          message: failure.cause instanceof Error ? failure.cause.message : String(failure.cause),
-        });
+        const message = failure.cause instanceof Error ? failure.cause.message : String(failure.cause);
+        logger.warn("Codex did not register the MCP servers.", { message });
+        const computerUseOnly = configs.every((server) => server.id === COMPUTER_USE_MCP_SERVER_ID);
+        const reason = codexRefusalReason(message);
         return Effect.fail(
           new ThreadOperationFailed({
             cause: new Error(
-              sourceText(
-                configs.every((server) => server.id === COMPUTER_USE_MCP_SERVER_ID)
-                  ? "error.provider.computerUseConfig"
-                  : "error.provider.mcpConfig",
-              ),
+              reason === null
+                ? sourceText(computerUseOnly ? "error.provider.computerUseConfig" : "error.provider.mcpConfig")
+                : sourceText(
+                    computerUseOnly
+                      ? "error.provider.codexComputerUseSettingsRefused"
+                      : "error.provider.codexSettingsRefused",
+                    { detail: reason },
+                  ),
             ),
           }),
         );
@@ -1272,7 +1384,7 @@ export class ThreadLifecycle {
     agent: AgentSummary,
     client: AgentClient,
   ) {
-    const file = this.#claudeTurnContext(client) ? (yield* this.#instructionsFile(agent, client)).file : null;
+    const file = this.#instructionsFileInTurns(client) ? (yield* this.#instructionsFile(agent, client)).file : null;
     return JSON.stringify([
       this.#sectionTeammates(agent.id),
       this.#passwordVaultConnected(),
@@ -1282,6 +1394,13 @@ export class ThreadLifecycle {
 
   #claudeTurnContext(client: AgentClient): boolean {
     return client.provider === "claude" && client.turnContext === true;
+  }
+
+  #instructionsFileInTurns(client: AgentClient): boolean {
+    if (client.turnContext !== true) return false;
+    return (
+      client.provider === "claude" || agentProviderDescriptor(client.provider).workspaceInstructionFiles.length === 0
+    );
   }
 
   #rememberTurnContext(client: AgentClient, externalThreadId: string, key: string): void {
@@ -1450,6 +1569,7 @@ export class ThreadLifecycle {
     workspaceSkills: readonly string[] = [],
     sharedRoot = this.#store.sharedRoot,
     folders?: readonly string[],
+    mcpTask = false,
   ): DynamicRecord {
     const memoryEnabled = agentOpenBotMemoryActive(agent);
     const memories = memoryEnabled ? this.#memories.essentialFor(agent.id) : [];
@@ -1458,6 +1578,7 @@ export class ThreadLifecycle {
       ...(folders ? { folders } : {}),
       computerUseNotReady:
         agentComputerUseEnabled(agent) && !mcpServers.some((config) => config.id === COMPUTER_USE_MCP_SERVER_ID),
+      mcpTask,
       sideThread,
       passwordVault: this.#passwordVaultConnected(),
       vaultItems: this.#vaultItems(agent.id),
@@ -1476,7 +1597,7 @@ export class ThreadLifecycle {
       memoriesInTurns: memoryEnabled && client.turnContext === true,
       teammatesInTurns: client.turnContext === true,
       savedLoginsInTurns: client.turnContext === true,
-      instructionsFileInTurns: this.#claudeTurnContext(client),
+      instructionsFileInTurns: this.#instructionsFileInTurns(client),
       agentContextInTurns: this.#claudeTurnContext(client),
       sectionTeammates: section,
       homeSkills,
@@ -1617,6 +1738,7 @@ export class ThreadLifecycle {
         yield* this.#workspaceSkills(agent, client),
         sharedRoot,
         [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
+        this.#mcpTaskThread(publicThreadId),
       ),
       ...(client.provider === "codex" ? {} : { dynamicTools: visibleDynamicTools(client.provider) }),
       ...(yield* this.codexConfigEffect(
@@ -1835,27 +1957,40 @@ export class ThreadLifecycle {
   ) {
     const settingsIdentity = sessionSettingsIdentity(agent);
     const resets = this.#store.list().find((candidate) => candidate.id === agent.id)?.sessionSettingResets;
-    if (resets?.includes(settingsIdentity)) this.#pendingRuntimeRefreshes.add(agent.id);
-    if (!this.#pendingRuntimeRefreshes.has(agent.id)) return;
+    if (resets?.includes(settingsIdentity) && !this.runtimeRefreshPending(agent.id)) this.#requestRuntimeRefresh(agent);
+    const pending = this.#pendingRuntimeRefreshes.get(agent.id);
+    if (!pending) return;
+    yield* pending.lock.withPermit(this.#refreshPendingSessions(agent, pending, startingDeliveryIds));
+  }, Effect.uninterruptible).bind(this);
+
+  readonly #refreshPendingSessions = Effect.fn("ThreadLifecycle.refreshPendingSessions")(function* (
+    this: ThreadLifecycle,
+    agent: AgentSummary,
+    pending: PendingRuntimeRefresh,
+    startingDeliveryIds: ReadonlySet<string>,
+  ) {
     if (!this.#compaction.mayDrain(agent.id)) return;
     if (this.#pendingStarts.has(agent.id)) return;
     const unconfirmed = this.#mailbox.startingDeliveriesForAgent(agent.id);
     if (unconfirmed.some(({ delivery }) => !startingDeliveryIds.has(delivery.id))) return;
-    let deferred = false;
-    const threadIds = this.#store.database.activeProviderSessionThreads(agent.id);
     const reloadProvider = RUNTIME_RELOADED_ON_RESUME.has(agent.provider) ? agent.provider : null;
     const waitsForBackground = reloadProvider !== null && !this.#mcpRuntimeRefreshes.has(agent.id);
-    for (const threadId of threadIds) {
-      if (this.#activeTurnOf(agent.id, threadId) || (waitsForBackground && (yield* this.#runsBackgroundWork(threadId))))
-        deferred = true;
-      else yield* this.#refreshThreadRuntime(threadId, reloadProvider);
+    for (const [threadId, session] of pending.sessions) {
+      const busy =
+        this.#activeTurnOf(agent.id, threadId) || (waitsForBackground && (yield* this.#runsBackgroundWork(threadId)));
+      if (this.#pendingRuntimeRefreshes.get(agent.id) !== pending) return;
+      if (this.#store.database.activeProviderSession(threadId, session.provider)?.id === session.id) {
+        if (busy) continue;
+        yield* this.#refreshThreadRuntime(threadId, reloadProvider);
+      }
+      pending.sessions.delete(threadId);
     }
-    if (!deferred) {
+    if (pending.sessions.size === 0 && this.#pendingRuntimeRefreshes.get(agent.id) === pending) {
       this.#pendingRuntimeRefreshes.delete(agent.id);
       this.#mcpRuntimeRefreshes.delete(agent.id);
-      this.#store.clearSessionSettingReset(agent.id, settingsIdentity);
+      this.#store.clearSessionSettingReset(agent.id, sessionSettingsIdentity(agent));
     }
-  }, Effect.uninterruptible).bind(this);
+  });
 
   readonly runsBackgroundWorkIn = Effect.fn("ThreadLifecycle.runsBackgroundWorkIn")(function* (
     this: ThreadLifecycle,
@@ -1947,6 +2082,7 @@ export class ThreadLifecycle {
     resumes = false,
   ) {
     this.#givenTurnContext.delete(externalThreadId);
+    if (!resumes) yield* this.#releaseMcpToolSessions(externalThreadId);
     if (!client?.releaseThread) return;
     yield* client
       .releaseThread(externalThreadId, resumes)
@@ -2084,4 +2220,13 @@ function approvalRevoked(session: CodexToolApprovals, current: CodexToolApproval
 
 function missingSessionFile(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+const CODEX_REFUSAL_REASON_LIMIT = 180;
+const ABSOLUTE_FILE_PATH = /(?<![\w:/.~-])(?:[A-Za-z]:\\|\/)(?:[^\s\\/:"'`]+[\\/])+([^\s\\/:"'`]+)/gu;
+
+function codexRefusalReason(message: string): string | null {
+  const reason = message.trim().replace(/\s+/gu, " ");
+  if (!reason || isFixedSourceText(reason)) return null;
+  return shownFailureDetail(redactText(reason).replace(ABSOLUTE_FILE_PATH, "$1"), CODEX_REFUSAL_REASON_LIMIT);
 }

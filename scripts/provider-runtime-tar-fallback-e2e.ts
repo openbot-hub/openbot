@@ -9,7 +9,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect, Stream } from "effect";
 import { Tar } from "effect/encoding";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { assertSafeArchive, extractArchive, listArchiveNames } from "../src/main/provider-runtime-archive";
+import { assertSafeArchive, extractArchive, listArchive } from "../src/main/provider-runtime-archive";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-runtime-tar-fallback-e2e");
 const ROOTS = ["bin", "codex-path", "codex-package.json"];
@@ -83,7 +83,7 @@ try {
   process.env.SystemRoot = systemRoot;
   Object.defineProperty(process, "platform", { value: "win32" });
 
-  const names = await runCauseEffect(listArchiveNames(codexArchive));
+  const names = (await runCauseEffect(listArchive(codexArchive))).split("\n");
   const sameNames =
     JSON.stringify(names.map((name) => name.replace(/\/$/u, ""))) ===
     JSON.stringify(gnuNames.map((name) => name.replace(/\/$/u, "")));
@@ -157,7 +157,7 @@ try {
   const notGzipChecked = await outcome(assertSafeArchive(notGzip, ROOTS, ROOT_ERROR));
   record("a damaged archive fails", notGzipChecked !== "ok", notGzipChecked);
 
-  const missingChecked = await outcome(listArchiveNames(join(root, "missing.tar.gz")));
+  const missingChecked = await outcome(listArchive(join(root, "missing.tar.gz")));
   record("a missing archive fails", missingChecked.includes("ENOENT"), missingChecked);
 
   const brokenTar = join(systemRoot, "System32", "tar.exe");

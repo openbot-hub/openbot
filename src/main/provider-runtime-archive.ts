@@ -14,52 +14,37 @@ import { ProviderRuntimeFailure, runtimeIO } from "./provider-runtime-effects";
 const execFileAsync = promisify(execFile);
 
 const MAX_ARCHIVE_LIST_BYTES = 16 * 1024 * 1024;
-function tarExecutable(): string {
+export function tarExecutable(): string {
   if (process.platform !== "win32") return "tar";
   return join(process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows", "System32", "tar.exe");
 }
-export function archiveEntryName(name: string): string {
-  return name.replace(/^(?:\.\/)+/u, "");
+
+async function windowsTarFromStdin(
+  args: readonly string[],
+  archive: string,
+  cwd: string | undefined,
+  signal: AbortSignal,
+): Promise<{ stdout: string }> {
+  const source = (await open(archive, "r")).createReadStream();
+  const run = execFileAsync(tarExecutable(), args, {
+    ...(cwd === undefined ? {} : { cwd }),
+    encoding: "utf8",
+    maxBuffer: MAX_ARCHIVE_LIST_BYTES,
+    signal,
+  });
+  const input = run.child.stdin;
+  if (!input) {
+    source.destroy();
+    return run;
+  }
+  const [result, feed] = await Promise.allSettled([run, pipeline(source, input, { signal })]);
+  if (feed.status === "rejected" && isReadError(feed.reason)) throw feed.reason;
+  if (result.status === "rejected") throw result.reason;
+  return { stdout: result.value.stdout };
 }
 
-export function isSafeLinkTarget(target: string): boolean {
-  return (
-    target !== "" &&
-    !target.includes("\0") &&
-    !target.includes("\\") &&
-    !target.startsWith("/") &&
-    !/^[A-Za-z]:/u.test(target) &&
-    target.split("/").every((part) => part !== "..")
-  );
-}
-
-interface ArchiveListing {
-  readonly names: readonly string[];
-  readonly hasSpecialEntry: boolean;
-}
-
-function archiveFailure(key: "error.provider.archiveSpecialFile" | "error.provider.archiveUnsafePath") {
-  return new ProviderRuntimeFailure({ cause: new Error(sourceText(key)) });
-}
-
-function unreadableArchive(): ProviderRuntimeFailure {
-  return new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.archiveUnreadable")) });
-}
-
-function archivePathParts(name: string): readonly string[] | null | "unsafe" {
-  if (name.includes("\0") || name.includes("\\")) return "unsafe";
-  const relative = archiveEntryName(name);
-  if (!relative) return null;
-  const normalized = relative.replace(/\/+$/u, "");
-  const parts = normalized.split("/");
-  if (
-    !normalized ||
-    normalized.startsWith("/") ||
-    /^[A-Za-z]:/u.test(normalized) ||
-    parts.some((part) => !part || part === "." || part === "..")
-  )
-    return "unsafe";
-  return parts;
+function isReadError(error: unknown): boolean {
+  return error instanceof Error && "syscall" in error && error.syscall === "read";
 }
 
 function isMissingWindowsTar(failure: ProviderRuntimeFailure): boolean {
@@ -83,12 +68,6 @@ function withoutWindowsTar<A>(
   return withTar.pipe(Effect.catch((failure) => (isMissingWindowsTar(failure) ? inProcess : Effect.fail(failure))));
 }
 
-function runTar(args: readonly string[]) {
-  return runtimeIO((signal) =>
-    execFileAsync(tarExecutable(), [...args], { encoding: "utf8", maxBuffer: MAX_ARCHIVE_LIST_BYTES, signal }),
-  ).pipe(Effect.map(({ stdout }) => stdout.split(/\r?\n/u).filter(Boolean)));
-}
-
 function forEachTarEntry(
   archive: string,
   use: (
@@ -102,18 +81,46 @@ function forEachTarEntry(
     ).pipe(
       Stream.pipeThroughChannel(Tar.decode()),
       Stream.runForEach(use),
-      Effect.mapError((failure) => (Tar.isTarError(failure) ? unreadableArchive() : failure)),
+      Effect.mapError((failure) =>
+        Tar.isTarError(failure)
+          ? new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.archiveUnreadable")) })
+          : failure,
+      ),
     ),
   );
 }
 
-const listArchiveWithTar = Effect.fn("ProviderArchive.listArchiveWithTar")(function* (
-  path: string,
+interface ArchiveListing {
+  readonly names: readonly string[];
+  readonly hasSpecialEntry: boolean;
+}
+
+const readListingWithTar = Effect.fn("ProviderArchive.readListingWithTar")(function* (
+  archive: string,
+  flags: "-tzf" | "-tvzf",
+): Effect.fn.Return<string, ProviderRuntimeFailure> {
+  const { stdout } = yield* runtimeIO((signal) =>
+    process.platform === "win32"
+      ? windowsTarFromStdin([flags, "-"], archive, undefined, signal)
+      : execFileAsync(tarExecutable(), [flags, archive], {
+          encoding: "utf8",
+          maxBuffer: MAX_ARCHIVE_LIST_BYTES,
+          signal,
+        }),
+  );
+  return stdout;
+});
+
+const listEntriesWithTar = Effect.fn("ProviderArchive.listEntriesWithTar")(function* (
+  archive: string,
   links: boolean,
 ): Effect.fn.Return<ArchiveListing, ProviderRuntimeFailure> {
-  const [names, details] = yield* Effect.all([runTar(["-tzf", path]), runTar(["-tvzf", path])], {
-    concurrency: "unbounded",
-  });
+  const [namesValue, detailsValue] = yield* Effect.all(
+    [readListingWithTar(archive, "-tzf"), readListingWithTar(archive, "-tvzf")],
+    { concurrency: "unbounded" },
+  );
+  const names = namesValue.split(/\r?\n/u).filter(Boolean);
+  const details = detailsValue.split(/\r?\n/u).filter(Boolean);
   const unsafeEntry = (line: string, index: number) => {
     const type = line.trimStart().charAt(0);
     if (type === "-" || type === "d") return false;
@@ -125,13 +132,13 @@ const listArchiveWithTar = Effect.fn("ProviderArchive.listArchiveWithTar")(funct
   return { names, hasSpecialEntry: details.some(unsafeEntry) };
 });
 
-const listArchiveInProcess = Effect.fn("ProviderArchive.listArchiveInProcess")(function* (
-  path: string,
+const listEntriesInProcess = Effect.fn("ProviderArchive.listEntriesInProcess")(function* (
+  archive: string,
   links: boolean,
 ): Effect.fn.Return<ArchiveListing, ProviderRuntimeFailure> {
   const names: string[] = [];
   let hasSpecialEntry = false;
-  yield* forEachTarEntry(path, ({ header, body }) => {
+  yield* forEachTarEntry(archive, ({ header, body }) => {
     names.push(header.path);
     const safeLink = header.type === "Symlink" && links && isSafeLinkTarget(header.linkTarget ?? "");
     if (header.type !== "File" && header.type !== "Directory" && !safeLink) hasSpecialEntry = true;
@@ -140,14 +147,48 @@ const listArchiveInProcess = Effect.fn("ProviderArchive.listArchiveInProcess")(f
   return { names, hasSpecialEntry };
 });
 
-export const listArchiveNames = Effect.fn("ProviderArchive.listArchiveNames")(function* (
-  path: string,
-): Effect.fn.Return<readonly string[], ProviderRuntimeFailure> {
+export const listArchive = Effect.fn("ProviderArchive.listArchive")(function* (
+  archive: string,
+): Effect.fn.Return<string, ProviderRuntimeFailure> {
   return yield* withoutWindowsTar(
-    runTar(["-tzf", path]),
-    listArchiveInProcess(path, false).pipe(Effect.map(({ names }) => names)),
+    readListingWithTar(archive, "-tzf"),
+    listEntriesInProcess(archive, false).pipe(Effect.map(({ names }) => names.join("\n"))),
   );
 });
+export function archiveEntryName(name: string): string {
+  return name.replace(/^(?:\.\/)+/u, "");
+}
+
+export function isSafeLinkTarget(target: string): boolean {
+  return (
+    target !== "" &&
+    !target.includes("\0") &&
+    !target.includes("\\") &&
+    !target.startsWith("/") &&
+    !/^[A-Za-z]:/u.test(target) &&
+    target.split("/").every((part) => part !== "..")
+  );
+}
+
+function archivePathParts(name: string): readonly string[] | null | "unsafe" {
+  if (name.includes("\0") || name.includes("\\")) return "unsafe";
+  const relative = archiveEntryName(name);
+  if (!relative) return null;
+  const normalized = relative.replace(/\/+$/u, "");
+  const parts = normalized.split("/");
+  if (
+    !normalized ||
+    normalized.startsWith("/") ||
+    /^[A-Za-z]:/u.test(normalized) ||
+    parts.some((part) => !part || part === "." || part === "..")
+  )
+    return "unsafe";
+  return parts;
+}
+
+function archiveFailure(key: "error.provider.archiveSpecialFile" | "error.provider.archiveUnsafePath") {
+  return new ProviderRuntimeFailure({ cause: new Error(sourceText(key)) });
+}
 
 export const assertSafeArchive = Effect.fn("ProviderArchive.assertSafeArchive")(function* (
   path: string,
@@ -157,8 +198,8 @@ export const assertSafeArchive = Effect.fn("ProviderArchive.assertSafeArchive")(
 ): Effect.fn.Return<void, ProviderRuntimeFailure> {
   const links = options.links ?? false;
   const { names, hasSpecialEntry } = yield* withoutWindowsTar(
-    listArchiveWithTar(path, links),
-    listArchiveInProcess(path, links),
+    listEntriesWithTar(path, links),
+    listEntriesInProcess(path, links),
   );
   if (hasSpecialEntry) return yield* archiveFailure("error.provider.archiveSpecialFile");
   for (const name of names) {
@@ -197,7 +238,15 @@ export const extractArchive = Effect.fn("ProviderArchive.extractArchive")(functi
   destination: string,
 ): Effect.fn.Return<void, ProviderRuntimeFailure> {
   yield* withoutWindowsTar(
-    runTar(["-xzf", archive, "-C", destination, "--no-same-owner"]).pipe(Effect.asVoid),
+    runtimeIO((signal) =>
+      process.platform === "win32"
+        ? windowsTarFromStdin(["-xzf", "-", "--no-same-owner"], archive, destination, signal)
+        : execFileAsync(tarExecutable(), ["-xzf", archive, "-C", destination, "--no-same-owner"], {
+            encoding: "utf8",
+            maxBuffer: MAX_ARCHIVE_LIST_BYTES,
+            signal,
+          }),
+    ).pipe(Effect.asVoid),
     extractArchiveInProcess(archive, destination),
   );
 });

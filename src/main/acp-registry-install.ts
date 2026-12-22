@@ -15,7 +15,7 @@ import {
   assertSafeArchive,
   extractArchive,
   extractZipTree,
-  listArchiveNames,
+  listArchive,
   rejectNonRegularFiles,
 } from "./provider-runtime-archive";
 import { ProviderRuntimeFailure, runtimeIO, runtimeSync, toProviderRuntimeFailure } from "./provider-runtime-effects";
@@ -90,8 +90,11 @@ export const prepareRegistryAgent = Effect.fn("AcpRegistry.prepare")(function* (
     if (pathname.endsWith(".zip"))
       yield* extractZipTree(archive, payload, "", sourceText("error.provider.nativeArchiveInvalid"));
     else if (pathname.endsWith(".tar.gz") || pathname.endsWith(".tgz")) {
-      const names = yield* listArchiveNames(archive);
-      const roots = names.map((name) => archiveEntryName(name).split("/")[0] ?? "");
+      const listing = yield* listArchive(archive);
+      const roots = listing
+        .split(/\r?\n/u)
+        .filter(Boolean)
+        .map((name) => archiveEntryName(name).split("/")[0] ?? "");
       yield* assertSafeArchive(archive, roots, sourceText("error.provider.nativeArchiveInvalid"));
       yield* extractArchive(archive, payload);
     } else {
