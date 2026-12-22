@@ -208,7 +208,15 @@ interface TeammateMessage {
   expectsReply?: boolean;
 }
 
-const report: { cases: CaseReport[]; waits: WaitCase[]; passed: boolean; error?: string } = {
+const OWN_TURN_REQUEST = "One more request.";
+
+const report: {
+  cases: CaseReport[];
+  waits: WaitCase[];
+  requestResults?: { asker: string[]; colleague: string[] };
+  passed: boolean;
+  error?: string;
+} = {
   cases: [],
   waits: [],
   passed: false,
@@ -494,8 +502,14 @@ try {
   const newChatAsked = (status: string) =>
     waitFor("the start_new_chat result", () => toolResults().some((text) => text.includes(`"status":"${status}"`)));
   const reply = { replyToMessageId: result.messageId, text: "Here is what you need." };
+  const resultsFor = (agentId: string) =>
+    agents
+      .listQueue(agentId)
+      .deliveries.filter((delivery) => delivery.sender.kind === "agent" && delivery.sender.agentId === recipient.id)
+      .map((delivery) => delivery.text);
   const waitCases = [
-    { name: "request", turn: "teammate", request: { text: "One more request." }, reason: null },
+    { name: "request", turn: "teammate", request: { text: OWN_TURN_REQUEST }, reason: "own-turn" },
+    { name: "notice", turn: "teammate", request: { text: "For information.", expectsReply: false }, reason: null },
     { name: "reply that expects an answer", turn: "teammate", request: reply, reason: "reply-expects-answer" },
     { name: "reply for information", turn: "teammate", request: { ...reply, expectsReply: false }, reason: null },
     { name: "request in a person's turn", turn: "person", request: { text: "Request." }, reason: "person-turn" },
@@ -527,6 +541,19 @@ try {
     assert.equal(found.outcome, reason ? "queued" : "steered", `${name}: wrong outcome`);
     assert.equal(found.queuedBecause, reason, `${name}: wrong reason`);
     assert.equal(Boolean(found.note), Boolean(reason), `${name}: the note does not match the wait`);
+    if (name === "request") {
+      await releaseAll();
+      report.requestResults = { asker: resultsFor(asker.id), colleague: resultsFor(colleague.id) };
+      assert.ok(
+        report.requestResults.asker.includes(`Answered: ${OWN_TURN_REQUEST}`),
+        "request: the asker did not get the result of its request",
+      );
+      assert.deepEqual(
+        report.requestResults.colleague,
+        ["Teammate answered."],
+        "request: the other agent did not get only its own result",
+      );
+    }
   }
   await releaseAll();
   report.passed = true;
