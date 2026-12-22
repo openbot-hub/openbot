@@ -25,6 +25,7 @@ import { ChannelScreen } from "./ChannelScreen";
 import { ChatScreen } from "./ChatScreen";
 import { ConnectingScreen } from "./ConnectingScreen";
 import { type ClientBrowserLink, createClientBrowserLink } from "./client-browser-link";
+import { OFFSCREEN_TARGET_RETRY_MS } from "./client-browser-messages";
 import {
   clearSession,
   type ExtensionSession,
@@ -356,6 +357,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
           error instanceof Error ? error.message : t("extension.connection.offline", { server: target?.name ?? "" });
       });
     },
+    foreground: () => document.hasFocus(),
   });
 
   async function start() {
@@ -470,14 +472,16 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
       const work: Promise<XStatusAnswer | XSendResult> =
         request.action === "status"
           ? target
-            ? xStatus(target)
+            ? reconnects.retryNow(target.hostId, OFFSCREEN_TARGET_RETRY_MS).then(() => xStatus(target))
             : Promise.resolve(
                 view.status === "failed" || view.status === "empty"
                   ? xServerFailed(null)
                   : { ready: false, reason: "panel-connecting" },
               )
           : target
-            ? xSend(target, request.payload, request.clientMessageId ?? crypto.randomUUID())
+            ? reconnects
+                .retryNow(target.hostId)
+                .then(() => xSend(target, request.payload, request.clientMessageId ?? crypto.randomUUID()))
             : Promise.resolve({
                 ok: false,
                 error: t("extension.connection.connecting", { server: host()?.name ?? "" }),
@@ -491,7 +495,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
     chrome.runtime.onMessage.addListener(fromX);
     const leave = () => void connection?.abandon();
     const networkBack = () => reconnects.networkRestored(view.hostId);
-    const panelFocused = () => reconnects.retryNow(view.hostId);
+    const panelFocused = () => void reconnects.retryNow(view.hostId);
     window.addEventListener("pagehide", leave);
     window.addEventListener("online", networkBack);
     window.addEventListener("focus", panelFocused);

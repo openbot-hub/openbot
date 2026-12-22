@@ -24,25 +24,36 @@ export function createReconnectLoop(options: {
   timers?: ReconnectTimers;
   random?: () => number;
   now?: () => number;
+  foreground?: () => boolean;
 }) {
   const timers = options.timers ?? browserTimers;
   const now = options.now ?? Date.now;
+  const foreground = options.foreground ?? (() => false);
   let generation = 0;
   let tries = 0;
   let shortConnections = 0;
   let onlineAt: number | null = null;
-  let running = false;
+  let droppedWhileRunning = false;
+  let running: Promise<void> | null = null;
   let cancelTimer: (() => void) | null = null;
+  let waitStartedAt = 0;
 
   function clearTimer() {
     cancelTimer?.();
     cancelTimer = null;
   }
 
+  function shortConnectionTries(): number {
+    const lastFastTry = REMOTE_RETRY_DELAYS_MS.length - 1;
+    if (shortConnections === 0) return 0;
+    return foreground() ? Math.min(shortConnections - 1, lastFastTry) : lastFastTry + shortConnections - 1;
+  }
+
   function later(hostId: string) {
-    const delayMs = reconnectDelayMs(Math.max(tries, shortConnections - 1), options.random);
+    const delayMs = reconnectDelayMs(Math.max(tries, shortConnectionTries()), options.random);
     tries += 1;
     clearTimer();
+    waitStartedAt = now();
     cancelTimer = timers(() => {
       cancelTimer = null;
       void reconnect(hostId);
@@ -54,14 +65,14 @@ export function createReconnectLoop(options: {
     later(hostId);
   }
 
-  async function reconnect(hostId: string) {
-    if (running || cancelTimer) return;
-    running = true;
-    const current = generation;
+  async function connect(hostId: string, current: number) {
+    droppedWhileRunning = false;
     try {
+      if (current !== generation) return;
       await options.connectAgain(hostId, () => {
         if (current === generation) tries = 0;
       });
+      if (current === generation && droppedWhileRunning) later(hostId);
     } catch (error) {
       if (current !== generation) return;
       const problem = hostProblem(error);
@@ -69,13 +80,23 @@ export function createReconnectLoop(options: {
       else if (problem === null || problem === "unavailable") later(hostId);
       else options.fail(hostId, error);
     } finally {
-      running = false;
+      running = null;
     }
+  }
+
+  function reconnect(hostId: string): Promise<void> {
+    if (running) return running;
+    if (cancelTimer) return Promise.resolve();
+    const current = generation;
+    const attempt = Promise.resolve().then(() => connect(hostId, current));
+    running = attempt;
+    return attempt;
   }
 
   function online() {
     clearTimer();
     tries = 0;
+    droppedWhileRunning = false;
     onlineAt ??= now();
   }
 
@@ -87,8 +108,9 @@ export function createReconnectLoop(options: {
       return;
     }
     shortConnections = now() - since < REMOTE_HEALTHY_CONNECTION_MS ? shortConnections + 1 : 0;
-    if (shortConnections <= 1) void reconnect(hostId);
-    else if (!running && !cancelTimer) later(hostId);
+    if (running) droppedWhileRunning = true;
+    else if (foreground() && shortConnections <= 1) void reconnect(hostId);
+    else if (!cancelTimer) later(hostId);
   }
 
   function reset() {
@@ -109,10 +131,11 @@ export function createReconnectLoop(options: {
     void reconnect(hostId);
   }
 
-  function retryNow(hostId: string | null) {
-    if (!cancelTimer || !hostId) return;
+  function retryNow(hostId: string | null, minimumWaitMs = 0): Promise<void> {
+    if (running) return running;
+    if (!cancelTimer || !hostId || now() - waitStartedAt < minimumWaitMs) return Promise.resolve();
     clearTimer();
-    void reconnect(hostId);
+    return reconnect(hostId);
   }
 
   return { reconnect, waitForServer, online, offline, stop, networkRestored, retryNow };

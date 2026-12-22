@@ -152,8 +152,11 @@ async function currentTarget(maxWaitMs = OFFSCREEN_TARGET_RETRY_MAX_MS): Promise
     return null;
   }
   const saved = await readServerId();
-  if (target && owned?.token === session.token && (!saved || saved === target.hostId || saved === target.saved))
-    return target;
+  if (target && owned?.token === session.token && (!saved || saved === target.hostId || saved === target.saved)) {
+    const current = target;
+    await reconnects.retryNow(current.hostId, maxWaitMs);
+    if (target === current) return current;
+  }
   if (sameAttempt(failed, session.token, saved) && stillFailing(failed, maxWaitMs)) throw failed.error;
   dropTarget();
   const connection = await hostConnection(session);
