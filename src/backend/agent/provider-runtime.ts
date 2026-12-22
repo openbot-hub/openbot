@@ -1039,7 +1039,7 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   #unusedSinceLaunch(provider: AgentProvider): number | undefined {
-    if (this.#catalogRefreshes > 0 || this.#relisting.has(provider)) return undefined;
+    if (this.#launchStartsPending || this.#catalogRefreshes > 0 || this.#relisting.has(provider)) return undefined;
     const someProviderAssigned = BUILT_IN_PROVIDER_DRIVERS.some((driver) => this.#hooks.isProviderAssigned(driver.id));
     return someProviderAssigned ? this.#activatedAt.get(provider) : undefined;
   }
