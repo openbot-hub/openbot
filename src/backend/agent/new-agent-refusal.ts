@@ -1,5 +1,5 @@
 import type { AgentProviderId } from "@openbot/contracts/agent-providers";
-import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
+import { isFixedSourceText, matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { AgentSettingsRefused } from "./agent-settings-refused";
 import { providerLabel } from "./thread-items";
 
@@ -27,11 +27,13 @@ export function newAgentRefusal(
   cause: unknown,
   signedOutProvider: AgentProviderId | null,
 ): AgentSettingsRefused | null {
-  if (cause instanceof Error && matchingSourceKeys(cause.message).some((key) => PROVIDER_CANNOT_RUN_KEYS.has(key)))
-    return new AgentSettingsRefused(cause.message);
+  const reason = cause instanceof Error ? cause.message : "";
+  const providerCannotRun = matchingSourceKeys(reason).some((key) => PROVIDER_CANNOT_RUN_KEYS.has(key));
+  if (providerCannotRun || (signedOutProvider !== null && isFixedSourceText(reason)))
+    return new AgentSettingsRefused(reason);
   if (signedOutProvider !== null)
     return new AgentSettingsRefused(
-      sourceText("error.agent.providerSignInRequired", { provider: providerLabel(signedOutProvider) }),
+      sourceText("error.agent.providerNotConnected", { provider: providerLabel(signedOutProvider) }),
     );
   return null;
 }

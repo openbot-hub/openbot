@@ -127,6 +127,7 @@ await writeFile(fakeState, "ready");
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { newAgentRefusal } = await import("../src/backend/agent/new-agent-refusal");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -593,7 +594,7 @@ try {
 
   const provider = "ChatGPT";
   const PROVIDER_STATES = [
-    { state: "signed-out", status: 409, error: sourceText("error.agent.providerSignInRequired", { provider }) },
+    { state: "signed-out", status: 409, error: sourceText("error.agent.providerNotConnected", { provider }) },
     { state: "off", status: 409, error: sourceText("error.provider.off", { provider }) },
     { state: "no-models", status: 409, error: sourceText("error.agent.noStartingModelInSettings", { provider }) },
     { state: "missing", status: 409, error: sourceText("error.provider.codexMissing") },
@@ -622,6 +623,17 @@ try {
       assert.equal(agentIds().length, 0, "The refused create left an agent.");
       return refused;
     });
+
+  await step("a signed-out provider keeps its own catalog instruction", async () => {
+    const instruction = sourceText("error.provider.deepseekSignIn");
+    assert.equal(newAgentRefusal(new Error(instruction), "deepseek")?.message, instruction);
+    assert.equal(
+      newAgentRefusal(new Error(PRIVATE_REASON), "deepseek")?.message,
+      sourceText("error.agent.providerNotConnected", { provider: "DeepSeek" }),
+    );
+    assert.equal(newAgentRefusal(new Error(instruction), null), null);
+    return { instruction };
+  });
 
   await step("after the provider signs in, the same host makes the agent", async () => {
     await stopHost();
