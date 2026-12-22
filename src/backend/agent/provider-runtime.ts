@@ -2871,7 +2871,7 @@ export class ProviderRuntime implements ProviderPort {
             return yield* new ProviderOperationFailed({
               cause: new Error(
                 windowsBlockedExecutable(executable)
-                  ? sourceText("error.provider.windowsBlocked")
+                  ? sourceText("error.provider.windowsBlockedUpdate", { provider: providerLabel(provider) })
                   : sourceText("error.provider.cliSelectFailed"),
               ),
             });
@@ -2895,7 +2895,9 @@ export class ProviderRuntime implements ProviderPort {
             }
             const cause = error.cause;
             const blockedWhileCurrentStays =
-              !firstInstall && cause instanceof Error && cause.message === sourceText("error.provider.windowsBlocked");
+              (!firstInstall || previousVersion !== null) &&
+              cause instanceof Error &&
+              cause.message === sourceText("error.provider.windowsBlocked");
             const failure = new Error(
               sourceText("error.provider.cliUpdateFailed", {
                 provider: providerLabel(provider),
