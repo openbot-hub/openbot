@@ -32,6 +32,7 @@ const QUERY_SECRET = /([?&](?:key|code|ticket|sig)=)(?!\[redacted\])(?=[^&#\s"'<
 const URL_PASSWORD = /(\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s:/?#@[\]"'<>]{0,256}:)[^\s/?#@"'<>]{1,256}(?=@)/giu;
 const EMAIL = /[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,255}\.[A-Z]{2,24}/giu;
 const SECRET_KEY = new RegExp(`^(?:${SECRET_LABEL}|keys?)$`, "iu");
+const LABELED_SECRET_KEY = new RegExp(`^${SECRET_LABEL}$`, "iu");
 
 const JSON_BARE_KEY = /("keys?"\s*:\s*)(\[redacted\]|"[^"]*"|'[^']*'|[^\s,;)}\]]+)/giu;
 
@@ -174,20 +175,33 @@ export function isSecretName(name: string): boolean {
   return SECRET_KEY.test(name);
 }
 
+interface TextRules {
+  emails: boolean;
+  keepsKeyFields?: true;
+}
+
+const WITH_EMAILS: TextRules = { emails: true };
+const WITHOUT_EMAILS: TextRules = { emails: false };
+const PAGE_BODY_RULES: TextRules = { emails: false, keepsKeyFields: true };
+
 export function redactText(value: string): string {
-  return redact(value, true);
+  return redact(value, WITH_EMAILS);
 }
 
 export function redactTextKeepingUnscanned(value: string): string {
-  return redact(value, true, "keep");
+  return redact(value, WITH_EMAILS, "keep");
 }
 
 export function redactSecrets(value: string): string {
-  return redact(value, false, "keepPastScanBound");
+  return redact(value, WITHOUT_EMAILS, "keepPastScanBound");
+}
+
+export function redactPageBody(value: string): string {
+  return redact(value, PAGE_BODY_RULES, "keepPastScanBound");
 }
 
 export function containsSecret(value: string): boolean {
-  return redact(value, true, "keep") !== value;
+  return redact(value, WITH_EMAILS, "keep") !== value;
 }
 
 export function containsSecretBesidesSavedValues(value: string): boolean {
@@ -273,10 +287,10 @@ function isWholeToken(value: string, start: number, end: number): boolean {
 
 type UnscannedText = "drop" | "keepPastScanBound" | "keep";
 
-function redact(value: string, emails: boolean, unscanned: UnscannedText = "drop"): string {
+function redact(value: string, rules: TextRules, unscanned: UnscannedText = "drop"): string {
   const marked = markRegisteredSecrets(value);
   const redacted =
-    redactSerializedJson(marked, emails) ?? applyTextRules(redactEmbeddedJson(marked, emails, unscanned), emails);
+    redactSerializedJson(marked, rules) ?? applyTextRules(redactEmbeddedJson(marked, rules, unscanned), rules);
   return marked === value ? redacted : redacted.replace(MARKERS, "[redacted]");
 }
 
@@ -345,13 +359,11 @@ function redactKeyFormatsAfterLabels(value: string): string {
     .replace(JSON_WEB_TOKEN, "$1[redacted]");
 }
 
-function applyTextRules(value: string, emails: boolean): string {
-  const labeled = redactKeyFormatsBeforeLabels(value)
-    .replace(CREDENTIAL_ASSIGNMENT, redactAssignedValue)
-    .replace(JSON_BARE_KEY, redactAssignedValue)
-    .replace(QUERY_SECRET, "$1[redacted]");
-  const redacted = redactKeyFormatsAfterLabels(labeled);
-  return emails ? redacted.replace(EMAIL, "[redacted-email]") : redacted;
+function applyTextRules(value: string, rules: TextRules): string {
+  const assigned = redactKeyFormatsBeforeLabels(value).replace(CREDENTIAL_ASSIGNMENT, redactAssignedValue);
+  const labeled = rules.keepsKeyFields ? assigned : assigned.replace(JSON_BARE_KEY, redactAssignedValue);
+  const redacted = redactKeyFormatsAfterLabels(labeled.replace(QUERY_SECRET, "$1[redacted]"));
+  return rules.emails ? redacted.replace(EMAIL, "[redacted-email]") : redacted;
 }
 
 const MAX_EMBEDDED_SCANS = 16;
@@ -384,18 +396,20 @@ function hidesEmail(text: string, decoded: string): boolean {
   return false;
 }
 
-function hidesSecret(text: string, emails: boolean): boolean {
+function hidesSecret(text: string, rules: TextRules): boolean {
   const decoded = jsonUnescaped(text);
   if (JSON_ONLY_SECRET_SHAPE.test(decoded)) return true;
   if (decoded === text) return false;
-  return applyTextRules(decoded, false) !== decoded || (emails && hidesEmail(text, decoded));
+  return (
+    applyTextRules(decoded, { ...rules, emails: false }) !== decoded || (rules.emails && hidesEmail(text, decoded))
+  );
 }
 
-function keptOrUnscanned(text: string, emails: boolean): string {
-  return hidesSecret(text, emails) ? UNSCANNED : text;
+function keptOrUnscanned(text: string, rules: TextRules): string {
+  return hidesSecret(text, rules) ? UNSCANNED : text;
 }
 
-function redactEmbeddedJson(value: string, emails: boolean, unscanned: UnscannedText): string {
+function redactEmbeddedJson(value: string, rules: TextRules, unscanned: UnscannedText): string {
   let result = "";
   let index = 0;
   let scans = 0;
@@ -404,21 +418,21 @@ function redactEmbeddedJson(value: string, emails: boolean, unscanned: Unscanned
     if (start < 0) break;
     if (scans >= MAX_EMBEDDED_SCANS) {
       if (unscanned === "keepPastScanBound") return result + value.slice(index);
-      if (unscanned === "keep") return result + value.slice(index, start) + keptOrUnscanned(value.slice(start), emails);
+      if (unscanned === "keep") return result + value.slice(index, start) + keptOrUnscanned(value.slice(start), rules);
       return `${result + value.slice(index, start)}${UNSCANNED}`;
     }
     scans += 1;
     const end = findBalancedEnd(value, start);
     if (end < 0 && startsLikeJson(value, start)) {
-      if (unscanned !== "keep" || hidesSecret(value.slice(start), emails))
+      if (unscanned !== "keep" || hidesSecret(value.slice(start), rules))
         return `${result + value.slice(index, start)}${UNSCANNED}`;
     }
-    const parsed = end < 0 ? null : parseRedacted(value.slice(start, end), emails);
+    const parsed = end < 0 ? null : parseRedacted(value.slice(start, end), rules);
     if (parsed === null) {
       if (end >= 0 && startsLikeJson(value, start)) {
         result +=
           value.slice(index, start) +
-          (unscanned === "keep" ? keptOrUnscanned(value.slice(start, end), emails) : UNSCANNED);
+          (unscanned === "keep" ? keptOrUnscanned(value.slice(start, end), rules) : UNSCANNED);
         index = end;
         continue;
       }
@@ -436,10 +450,10 @@ function redactEmbeddedJson(value: string, emails: boolean, unscanned: Unscanned
 
 const parseLogValue: (text: string) => LogValue = JSON.parse;
 
-function parseRedacted(candidate: string, emails: boolean): string | null {
+function parseRedacted(candidate: string, rules: TextRules): string | null {
   try {
     const parsed = parseLogValue(candidate);
-    const converted = convertValue(parsed, new Set<object>(), { emails, unscanned: "drop" });
+    const converted = convertValue(parsed, new Set<object>(), { ...rules, unscanned: "drop" });
     if (unchangedKeyCount(parsed, converted) === writtenKeyCount(candidate)) return candidate;
     return JSON.stringify(converted) ?? null;
   } catch {
@@ -522,10 +536,10 @@ function redactAssignedValue(_match: string, label: string, value: string): stri
   return `${label}${quote}[redacted]${quote}`;
 }
 
-function redactSerializedJson(value: string, emails: boolean): string | null {
+function redactSerializedJson(value: string, rules: TextRules): string | null {
   const trimmed = value.trim();
   if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return null;
-  return parseRedacted(trimmed, emails);
+  return parseRedacted(trimmed, rules);
 }
 
 export function redactValue(value: LogValue): LogValue {
@@ -540,8 +554,7 @@ export function toSecretSafeValue(value: unknown): LogValue {
   return convertSafely(value, CHAT_RULES);
 }
 
-interface ConversionRules {
-  emails: boolean;
+interface ConversionRules extends TextRules {
   unscanned: UnscannedText;
 }
 
@@ -559,7 +572,7 @@ function convertSafely<T>(value: T, rules = LOG_RULES): LogValue {
 const MAX_CONVERSION_DEPTH = 32;
 
 function convertValue<T>(value: T, seen: Set<object>, rules: ConversionRules, depth = 0): LogValue {
-  const text = (input: string) => redact(input, rules.emails, rules.unscanned);
+  const text = (input: string) => redact(input, rules, rules.unscanned);
   if (typeof value === "string") return text(value);
   if (value === null) return null;
   if (value === undefined) return undefined;
@@ -607,7 +620,8 @@ function convertValue<T>(value: T, seen: Set<object>, rules: ConversionRules, de
 }
 
 function convertEntry(key: string, entry: unknown, seen: Set<object>, rules: ConversionRules, depth: number): LogValue {
-  if (SECRET_KEY.test(key)) return "[redacted]";
+  const secretKey = rules.keepsKeyFields ? LABELED_SECRET_KEY : SECRET_KEY;
+  if (secretKey.test(key)) return "[redacted]";
   const converted = convertValue(entry, seen, rules, depth + 1);
   if (!HEADER_KEY.test(key) || entry === null || typeof entry !== "object") return converted;
   return redactHeaderStrings(converted);

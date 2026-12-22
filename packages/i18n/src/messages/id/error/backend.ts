@@ -497,7 +497,7 @@ export const messages = {
   "error.backend.dashboardPageContent":
     "Judul atau teks halaman kosong atau terlalu panjang, atau sumber atau rutinitasnya tidak valid.",
   "error.backend.dashboardPageMasked":
-    "OpenBot menyembunyikan rahasia saat menampilkan halaman. Sebagian teks {field} di baris {line}, karakter {column} akan disembunyikan. Kata sandi, PIN, atau kunci tersimpan mungkin merupakan bagian dari kata atau warna di sana. Mungkin juga ada kolom dengan nama rahasia seperti key. Ubah bagian itu, lalu tulis ulang halaman.",
+    "OpenBot menyembunyikan rahasia saat menampilkan halaman. Sebagian teks {field} di baris {line}, karakter {column} akan disembunyikan. Kata sandi, PIN, atau kunci tersimpan mungkin merupakan bagian dari kata atau warna di sana. Mungkin juga ada kolom dengan nama rahasia seperti token. Ubah bagian itu, lalu tulis ulang halaman.",
   "error.backend.workflowFolderLimit": "Satu server dapat memiliki hingga {limit} folder alur kerja.",
   "error.backend.workflowFolderPlacementLimit": "Terlalu banyak alur kerja di dalam folder.",
   "error.backend.sectionNameDuplicate": "Nama bagian harus unik.",

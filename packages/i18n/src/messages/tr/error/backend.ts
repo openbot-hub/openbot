@@ -466,7 +466,7 @@ export const messages = {
   "error.backend.dashboardPageContent":
     "Sayfanın başlığı veya metni boş ya da çok uzun ya da kaynakları veya rutini geçersiz.",
   "error.backend.dashboardPageMasked":
-    "OpenBot bir sayfayı gösterirken gizli bilgileri gizler ve {field} metninin {line}. satır, {column}. karakterindeki bir kısmını gizlerdi. Orada kayıtlı bir parola, PIN veya anahtar bir kelimenin ya da rengin parçası olabilir veya bir alanın key gibi gizli bir adı olabilir. O kısmı değiştirin, sonra sayfayı yeniden yazın.",
+    "OpenBot bir sayfayı gösterirken gizli bilgileri gizler ve {field} metninin {line}. satır, {column}. karakterindeki bir kısmını gizlerdi. Orada kayıtlı bir parola, PIN veya anahtar bir kelimenin ya da rengin parçası olabilir veya bir alanın token gibi gizli bir adı olabilir. O kısmı değiştirin, sonra sayfayı yeniden yazın.",
   "error.backend.workflowFolderLimit": "Bir sunucuda en fazla {limit} iş akışı klasörü olabilir.",
   "error.backend.workflowFolderPlacementLimit": "Klasörlerde çok fazla iş akışı var.",
   "error.backend.sectionNameDuplicate": "Bölüm adları benzersiz olmalı.",

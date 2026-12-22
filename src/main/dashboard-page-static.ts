@@ -3,7 +3,7 @@ import { isChatChartLanguage } from "@openbot/contracts/chat-chart";
 import { CHART_THEME_COLORS, type ChatVisualAppearance } from "@openbot/contracts/chat-visual";
 import { type DashboardPage, dashboardPageActionId, parseDashboardStats } from "@openbot/contracts/ipc";
 import { type AppTranslate, localeDirection, type TranslatedLocale } from "@openbot/i18n";
-import { redactSecrets } from "@openbot/logging";
+import { redactPageBody, redactSecrets } from "@openbot/logging";
 import { Marked, type Token, type Tokens } from "marked";
 import { STATIC_CHART_STYLE, staticChartHtml } from "./dashboard-page-chart";
 
@@ -439,8 +439,8 @@ export function publishedDashboardPage(page: DashboardPage, language: DashboardP
   const title = redactSecrets(page.title);
   const html =
     page.html === undefined
-      ? markdownDocument(title, redactSecrets(page.markdown ?? ""), metaHtml(page, language), language)
-      : withPageTheme(redactSecrets(page.html));
+      ? markdownDocument(title, redactPageBody(page.markdown ?? ""), metaHtml(page, language), language)
+      : withPageTheme(redactPageBody(page.html));
   const contentHash = createHash("sha256").update(title).update("\n").update(html).digest("hex");
   return { title, html, contentHash };
 }

@@ -986,7 +986,7 @@ import {
 import { createCustomProviderChanges } from "../src/main/custom-provider-changes";
 import { CustomProviderStore } from "../src/main/custom-provider-store";
 import { DashboardPagePublisher, type DashboardPageSites } from "../src/main/dashboard-page-publisher";
-import { withPageTheme } from "../src/main/dashboard-page-static";
+import { publishedDashboardPage, withPageTheme } from "../src/main/dashboard-page-static";
 import { DashboardPagesService } from "../src/main/dashboard-pages-service";
 import { DashboardService } from "../src/main/dashboard-service";
 import { createEmailService } from "../src/main/email/email-service";
@@ -28509,8 +28509,13 @@ try {
       `<script>const items = [{"n":1,"${name}":"item-1"},{"n":2,"${name}":"item-2"}];</script>`;
     const pageCountBeforeKeyed = dashboardPagesStore.getSnapshot().pages.length;
     const revisionBeforeKeyed = dashboardPagesStore.getSnapshot().revision;
-    const keyedNew = await tool("agent-ada", { action: "write", title: "Approvals", html: keyedItems("key") });
-    const keyedUpdate = await tool("agent-ada", { action: "write", pageId: "page-1", html: keyedItems("keys") });
+    const keyedNew = await tool("agent-ada", { action: "write", title: "Approvals", html: keyedItems("token") });
+    const keyedUpdate = await tool("agent-ada", { action: "write", pageId: "page-1", html: keyedItems("apiKey") });
+    const keyFormatInKeyField = await tool("agent-ada", {
+      action: "write",
+      pageId: "page-1",
+      html: keyedItems("key").replace("item-2", "ghp_e2eDashboardKey1234567890"),
+    });
     const labeledSecret = await tool("agent-ada", {
       action: "write",
       pageId: "page-1",
@@ -28526,27 +28531,25 @@ try {
     const keyInSpacedJson = await tool("agent-ada", {
       action: "write",
       pageId: "page-1",
-      markdown: 'Intro\n```json\n[{ "n": 1, "key": "item-1" }]\n```',
+      markdown: 'Intro\n```json\n[{ "n": 1, "token": "item-1" }]\n```',
     });
     const keyAfterRewrittenNumber = await tool("agent-ada", {
       action: "write",
       pageId: "page-1",
-      markdown: 'Prices\n```json\n[{"price": 1.50, "key": "item-1"}]\n```',
+      markdown: 'Prices\n```json\n[{"price": 1.50, "token": "item-1"}]\n```',
     });
     const afterRefused = dashboardPagesStore.getSnapshot();
     const keptPage = await readPage(bobToken, "page-1");
-    const cidPage = await tool("agent-ada", { action: "write", pageId: "page-1", html: keyedItems("cid") });
-    const cidRead = await readPage(bobToken, "page-1");
-    const restored = await tool("agent-ada", { action: "write", pageId: "page-1", markdown });
-    const restoredRead = await readPage(bobToken, "page-1");
     const maskedRefusal = (field: string, line: number, column: number) =>
       sourceText("error.backend.dashboardPageMasked", { field, line, column });
     check(
-      "a write that the read masking would change is refused with the place of the hidden part and keeps the page, and the same items under another field name keep distinct ids",
+      "a write that the read masking would change is refused with the place of the hidden part and keeps the page",
       !keyedNew.success &&
-        keyedNew.result.error === maskedRefusal("html", 1, 38) &&
+        keyedNew.result.error === maskedRefusal("html", 1, 40) &&
         !keyedUpdate.success &&
-        keyedUpdate.result.error === maskedRefusal("html", 1, 39) &&
+        keyedUpdate.result.error === maskedRefusal("html", 1, 41) &&
+        !keyFormatInKeyField.success &&
+        !JSON.stringify(keyFormatInKeyField.result).includes("ghp_e2eDashboardKey") &&
         !labeledSecret.success &&
         labeledSecret.result.error === maskedRefusal("markdown", 1, 17) &&
         !String(labeledSecret.result.error).includes("sample-value-31804") &&
@@ -28554,29 +28557,65 @@ try {
         savedValueInColour.result.error === maskedRefusal("html", 2, 18) &&
         !String(savedValueInColour.result.error).includes("a1b2") &&
         !keyInSpacedJson.success &&
-        keyInSpacedJson.result.error === maskedRefusal("markdown", 3, 20) &&
+        keyInSpacedJson.result.error === maskedRefusal("markdown", 3, 22) &&
         !keyAfterRewrittenNumber.success &&
-        keyAfterRewrittenNumber.result.error === maskedRefusal("markdown", 3, 26) &&
+        keyAfterRewrittenNumber.result.error === maskedRefusal("markdown", 3, 28) &&
         afterRefused.pages.length === pageCountBeforeKeyed &&
         afterRefused.revision === revisionBeforeKeyed &&
-        field(keptPage.body, "page", "markdown") === markdown &&
-        cidPage.success &&
-        field(cidRead.body, "page", "html") === keyedItems("cid") &&
-        restored.success &&
-        field(restoredRead.body, "page", "markdown") === markdown,
+        field(keptPage.body, "page", "markdown") === markdown,
       [
         keyedNew,
         keyedUpdate,
+        keyFormatInKeyField,
         labeledSecret,
         savedValueInColour,
         keyInSpacedJson,
         keyAfterRewrittenNumber,
         summary(keptPage),
-        cidPage,
-        summary(cidRead),
-        restored,
-        summary(restoredRead),
       ],
+    );
+
+    const keyedPages = [];
+    for (const name of ["key", "keys"]) {
+      const html = keyedItems(name);
+      const changedHtml = html.replace("item-2", "item-3");
+      const wrote = await tool("agent-ada", { action: "write", pageId: "page-1", html });
+      const memberRead = await readPage(bobToken, "page-1");
+      const agentRead = await tool("agent-ada", { action: "read", pageId: "page-1" });
+      const replaced = await tool("agent-ada", {
+        action: "write",
+        pageId: "page-1",
+        replace: `"${name}":"item-2"`,
+        html: `"${name}":"item-3"`,
+      });
+      const stored = dashboardPagesStore.getSnapshot().pages.find((page) => page.id === "page-1");
+      const replacedRead = await readPage(bobToken, "page-1");
+      const publicHtml =
+        stored && publishedDashboardPage(stored, { locale: "en", translate: translateFor("en") }).html;
+      replaceSecretValueGroup("dashboard-page-e2e", [{ values: ["item-3"], allowShort: true }]);
+      const savedSecretRead = await readPage(bobToken, "page-1");
+      replaceSecretValueGroup("dashboard-page-e2e", []);
+      keyedPages.push({
+        works:
+          wrote.success &&
+          field(memberRead.body, "page", "html") === html &&
+          field(agentRead.json, "page", "html") === html &&
+          replaced.success &&
+          field(replacedRead.body, "page", "html") === changedHtml &&
+          publicHtml === withPageTheme(changedHtml) &&
+          String(field(savedSecretRead.body, "page", "html")).includes("item-1") &&
+          !String(field(savedSecretRead.body, "page", "html")).includes("item-3"),
+        detail: [wrote, summary(memberRead), agentRead.result, replaced, summary(savedSecretRead)],
+      });
+    }
+    const restored = await tool("agent-ada", { action: "write", pageId: "page-1", markdown });
+    const restoredRead = await readPage(bobToken, "page-1");
+    check(
+      "a page with items under key or keys is saved, a member and the agent read it back with distinct ids, a replacement and the public copy keep them, and a saved secret in such a field stays masked",
+      keyedPages.every((page) => page.works) &&
+        restored.success &&
+        field(restoredRead.body, "page", "markdown") === markdown,
+      [keyedPages, restored, summary(restoredRead)],
     );
 
     const longRow = '<p class="row">Выручка "выросла" 📈 in this region.</p>\n';

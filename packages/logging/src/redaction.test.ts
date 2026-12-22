@@ -4,6 +4,7 @@ import {
   containsSecretBesidesSavedValues,
   createOpenBotLogger,
   type LogValue,
+  redactPageBody,
   redactPostText,
   redactSecrets,
   redactText,
@@ -678,6 +679,72 @@ describe("redactTextKeepingUnscanned", () => {
       expect(redactTextKeepingUnscanned(`${list}\nkey Zq7-saved-value-91xk`)).toBe(`${list}\nkey [redacted]`);
     } finally {
       replaceSecretValueGroup("test-kept-unscanned", []);
+    }
+  });
+});
+
+describe("redactPageBody", () => {
+  const items = (name: string, first: string) =>
+    `<script>const items = [{"${name}":"${first}","n":1},{"${name}":"item-2","n":2}];</script>`;
+
+  it("keeps the values of plain key and keys fields in JSON and in script text", () => {
+    for (const page of [
+      items("key", "item-1"),
+      items("keys", "item-1"),
+      '[{"key":"item-1"},{"key":"item-2"}]',
+      '<script>const item = { id: 1, "key": "item-1", "keys": ["a", "b"] };</script>',
+      '<script>const groups = {"keys":["a","b"],"key":{"id":"item-1"}};</script>',
+    ]) {
+      expect(redactPageBody(page)).toBe(page);
+    }
+  });
+
+  it("masks a known key format and a saved secret in a plain key field", () => {
+    const saved = "plain-saved-value-32805";
+    replaceSecretValueGroup("page-body", [{ values: [saved] }]);
+    try {
+      for (const secret of ["sk-ant-abcdefgh1234", "ghp_abcdefgh12345678", saved]) {
+        for (const page of [items("key", secret), items("keys", secret), `{ id: 1, "key": "${secret}" }`]) {
+          expect(redactPageBody(page)).not.toContain(secret);
+          expect(redactPageBody(page)).toContain("[redacted]");
+        }
+      }
+    } finally {
+      replaceSecretValueGroup("page-body", []);
+    }
+  });
+
+  it("masks secret names, also inside a plain key field and in a name and value pair", () => {
+    const value = "sample-value-32805";
+    for (const page of [
+      items("apiKey", value),
+      items("token", value),
+      `{"key":{"password":"${value}"}}`,
+      `{"key":"apiKey","value":"${value}"}`,
+      `{"name":"key","value":"${value}"}`,
+      `Admin password: ${value}`,
+      `https://example.com/report?key=${value}`,
+    ]) {
+      expect(redactPageBody(page)).not.toContain(value);
+    }
+  });
+
+  it("does not change the mask of logs, exports and other send paths", () => {
+    const saved = "plain-saved-value-32805";
+    replaceSecretValueGroup("page-body", [{ values: [saved] }]);
+    try {
+      for (const value of ["item-1", "sk-ant-abcdefgh1234", saved]) {
+        for (const mask of [redactSecrets, redactText, redactTextKeepingUnscanned]) {
+          for (const text of [items("key", value), items("keys", value), `{ id: 1, "key": "${value}" }`])
+            expect(mask(text)).not.toContain(value);
+        }
+        expect(redactValue({ key: value, keys: [value] })).toEqual({ key: "[redacted]", keys: "[redacted]" });
+        const lines: string[] = [];
+        createOpenBotLogger("page", (line) => lines.push(line), "info").info(items("key", value), { key: value });
+        expect(lines.join("\n")).not.toContain(value);
+      }
+    } finally {
+      replaceSecretValueGroup("page-body", []);
     }
   });
 });

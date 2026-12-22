@@ -13,7 +13,7 @@ import {
   withoutDashboardPageAgents,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { redactSecrets } from "@openbot/logging";
+import { redactPageBody, redactSecrets } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
 import { writeFileAtomically } from "./atomic-json-file";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
@@ -78,10 +78,10 @@ export function dashboardPageForSharing(page: DashboardPage, includeBody = true)
       : {}),
     ...(!includeBody || page.markdown === undefined
       ? {}
-      : { markdown: redactSecrets(page.markdown).slice(0, DASHBOARD_PAGE_LIMITS.markdown) }),
+      : { markdown: redactPageBody(page.markdown).slice(0, DASHBOARD_PAGE_LIMITS.markdown) }),
     ...(!includeBody || page.html === undefined
       ? {}
-      : { html: redactSecrets(page.html).slice(0, DASHBOARD_PAGE_LIMITS.html) }),
+      : { html: redactPageBody(page.html).slice(0, DASHBOARD_PAGE_LIMITS.html) }),
   };
 }
 
