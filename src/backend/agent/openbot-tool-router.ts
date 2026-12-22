@@ -446,6 +446,8 @@ const MARKETPLACE_APP_PLATFORMS: Readonly<Record<string, readonly string[]>> = {
   whatsapp: ["whatsapp", "whatsapp-agent"],
 };
 
+const LINKED_NUMBER_DOWN_STATES: ReadonlySet<string> = new Set(["connecting", "reconnecting", "error"]);
+
 const PIN_REFUSALS: Record<AgentPinRefusal, string> = {
   "not-found": "That message cannot be pinned: it is still streaming, it is a status line, or it was deleted.",
   limit: "This chat has 50 pins, the most it keeps. Ask the user which pin to remove, or unpin one of yours.",
@@ -3541,11 +3543,16 @@ export class OpenBotToolRouter {
         .connections()
         .filter((record) => record.enabled && record.lastErrorCode === null && appPlatforms.includes(record.platform));
       const connected = enabled.filter((record) => !this.#messaging.keysUnreadable(record.connectionId));
-      const connection = connected[0];
+      const running = connected.filter(
+        (record) =>
+          record.platform !== "whatsapp" ||
+          !LINKED_NUMBER_DOWN_STATES.has(this.#messaging.liveState(record.connectionId) ?? ""),
+      );
+      const connection = running[0];
       if (connection) {
         const name = PLATFORM_NAMES[connection.platform];
         const agentIds = new Set(this.#hooks.listAgents().map((agent) => agent.id));
-        if (connected.some((record) => !record.orchestratorAgentId || !agentIds.has(record.orchestratorAgentId))) {
+        if (running.some((record) => !record.orchestratorAgentId || !agentIds.has(record.orchestratorAgentId))) {
           suggestCard();
           return openBotToolResult({
             status: "no_agent",
@@ -3561,6 +3568,24 @@ export class OpenBotToolRouter {
           status: "connected",
           app: args.app,
           next: `${name} is already connected for every agent of this server, so no card shows. Do not ask the user to connect it again. Call openbot.messaging_list_places for the connection and place ids, then openbot.messaging_post to send the message; search your tools for messaging when they are not in your tool list. When the place is not in the list, tell the user what its result says.`,
+        });
+      }
+      const down = connected[0];
+      if (down) {
+        const name = PLATFORM_NAMES[down.platform];
+        suggestCard();
+        const failed = this.#messaging.liveState(down.connectionId) === "error";
+        const now = failed
+          ? `OpenBot cannot reach ${name} now, and the user must use Reconnect`
+          : `${name} is not connected now. OpenBot connects again by itself, and the user can wait a few minutes or use Reconnect`;
+        return openBotToolResult({
+          status: "not_connected_now",
+          app: args.app,
+          next: `${name} is linked on this server, but it is not connected now, so a post waits or fails. Do not say that ${name} is connected. ${
+            inAgentTask
+              ? `${taskHasNoCard} End your report: ${now} in Marketplace > Apps > ${name}, and you ${mainChatCall}.`
+              : `The card is in ${cardPlace}. End your answer: tell the user in plain words that ${now} in the card or in Marketplace > Apps > ${name}.${channelPath}`
+          }`,
         });
       }
       const unreadable = enabled[0];
@@ -5283,7 +5308,7 @@ function sendsOnlyToSelf(args: unknown, senderAgentId: string): boolean {
 }
 
 const OWN_CHAT_NOTE_SENT =
-  "OpenBot sent this note to your main chat. A turn there gives it to the user. The note gets no reply: do not wait for one. Continue the channel work here.";
+  "OpenBot sent the note to your main chat for the user to read. It starts no task and gets no reply. Do not wait. If the person asked for a new task thread there, tell them what to type in your main chat to start it. Otherwise continue the channel work here.";
 
 type SentDelivery = QueuedMessageReceipt["deliveries"][number] & {
   outcome?: "steered" | "queued";

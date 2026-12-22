@@ -3,6 +3,7 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.relayHint": "請求和回覆會經過 OpenBot。OpenBot 不會儲存它們。",
   "server.connection.planEnded": "{name} 的方案已到期",
   "server.connection.wakeFailed": "{name} 啟動失敗",
   "server.connection.startTimeout": "{name} 未能按時啟動",

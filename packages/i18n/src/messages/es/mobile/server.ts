@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "Las solicitudes y respuestas pasan por OpenBot. OpenBot no las almacena.",
   "mobile.server.drawer.local": "Local",
   "mobile.server.remoteDesktop.title": "Controlar ordenador",
   "mobile.server.remoteDesktop.unlockPrompt": "Desbloquea para controlar el ordenador",
@@ -1141,6 +1142,8 @@ export const messages = {
     "WhatsApp quitó este servidor de los dispositivos vinculados. Vuelve a vincular el número.",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot no puede acceder a WhatsApp en este número. Vuelve a conectar o desconecta el número.",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot perdió la conexión con WhatsApp y vuelve a conectarse solo. Las publicaciones de los agentes esperan unos minutos.",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "OpenBot no puede leer las claves guardadas de este número. Vuelve a vincular el número.",
   "mobile.server.connectors.whatsapp.retryAt":

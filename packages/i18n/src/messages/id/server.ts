@@ -47,6 +47,7 @@ export const messages = {
   "server.mcp.keyHint":
     "Salin kunci sekarang. Gunakan sebagai token bearer untuk URL ini. Anda tidak dapat melihatnya lagi.",
   "server.mcp.remoteKey": "Gunakan alamat HTTPS publik untuk kunci ini",
+  "server.mcp.relayHint": "Permintaan dan balasan melewati OpenBot. OpenBot tidak menyimpannya.",
   "server.mcp.config": "Konfigurasi aplikasi",
   "server.mcp.link": "Undangan sekali pakai",
   "server.mcp.private": "Salin sekarang. Jaga kerahasiaannya dan bagikan hanya kepada penerima yang dituju.",

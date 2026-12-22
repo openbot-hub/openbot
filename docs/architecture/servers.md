@@ -490,6 +490,12 @@ keeps the end of the answer in the input to the summary. The full answer stays i
 host removes secrets before it requests a summary and before it sends text for speech. If the
 request fails, the voice reads a short error instead of a summary.
 
+The last update of a turn can become its final answer ([agents.md](agents.md)). The host keeps the
+updates that it sent for each request, and does not send a final answer that sounds the same
+(#30572). An update that waits in the queue, or that the voice refuses, does not count. The host
+still sends a failure, an answer that is too long for one update, and a long answer with a table,
+code, a picture or HTML, because an update leaves these out.
+
 Each member has at most one session; a new start ends the earlier one of that member, and the local
 user's session stays. The host sends the `live-voice` event (transcript parts and the end) only to the
 connections of that member. `POST /v1/live-voice/stop` with `{ sessionId }` stops a session of the
