@@ -104,7 +104,7 @@ async function setCardWidth(page: Page, width: string): Promise<void> {
   await page.evaluate((value) => {
     const card = globalThis.document.getElementById("chart");
     if (card) card.style.width = value;
-    window.openbotStillMarkup = undefined;
+    window.openbotStillMarkup = "";
     window.openbotStillFrames = 0;
   }, width);
   await waitForStillChart(page);
