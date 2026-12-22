@@ -8,7 +8,7 @@ export const messages = defineMessages("error.provider", {
   "error.provider.codexSettingsRefused":
     "Codex did not accept its settings. Correct the problem below, then send the message again.\n{detail}",
   "error.provider.codexComputerUseSettingsRefused":
-    "Codex did not accept its settings. Correct the problem below, then send the message again. You can turn off Computer Use in the teammate settings to continue without it.\n{detail}",
+    "Codex did not accept its settings. Correct this problem, then send the message again.\n{detail}\nYou can turn off Computer Use in the teammate settings to continue without it.",
   "error.provider.codexUnresponsive": "Codex stopped answering, so OpenBot ended its process.",
   "error.provider.acpUnresponsive": "{provider} did not answer in time, so OpenBot ended its process.",
   "error.provider.acpSignInLost": "{provider} lost its sign-in, so OpenBot ended its process. Send your message again.",

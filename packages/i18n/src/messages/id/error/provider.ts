@@ -9,7 +9,7 @@ export const messages = {
   "error.provider.codexSettingsRefused":
     "Codex tidak menerima pengaturannya. Perbaiki masalah di bawah, lalu kirim ulang pesan Anda.\n{detail}",
   "error.provider.codexComputerUseSettingsRefused":
-    "Codex tidak menerima pengaturannya. Perbaiki masalah di bawah, lalu kirim ulang pesan Anda. Anda dapat menonaktifkan Kendali Komputer di pengaturan rekan tim untuk melanjutkan tanpa fitur ini.\n{detail}",
+    "Codex tidak menerima pengaturannya. Perbaiki masalah di bawah, lalu kirim ulang pesan Anda.\n{detail}\nAnda dapat menonaktifkan Kendali Komputer di pengaturan rekan tim untuk melanjutkan tanpa fitur ini.",
   "error.provider.codexUnresponsive": "Codex berhenti merespons sehingga OpenBot mengakhiri prosesnya.",
   "error.provider.acpUnresponsive": "{provider} tidak merespons tepat waktu sehingga OpenBot mengakhiri prosesnya.",
   "error.provider.acpSignInLost":

@@ -9,7 +9,7 @@ export const messages = {
   "error.provider.codexSettingsRefused":
     "Codex ayarlarını kabul etmedi. Aşağıdaki sorunu düzeltin, ardından mesajı yeniden gönderin.\n{detail}",
   "error.provider.codexComputerUseSettingsRefused":
-    "Codex ayarlarını kabul etmedi. Aşağıdaki sorunu düzeltin, ardından mesajı yeniden gönderin. Onsuz devam etmek için ekip arkadaşı ayarlarından Bilgisayar Kullanımını kapatabilirsiniz.\n{detail}",
+    "Codex ayarlarını kabul etmedi. Aşağıdaki sorunu düzeltin, ardından mesajı yeniden gönderin.\n{detail}\nOnsuz devam etmek için ekip arkadaşı ayarlarından Bilgisayar Kullanımını kapatabilirsiniz.",
   "error.provider.codexUnresponsive": "Codex yanıt vermeyi bıraktı, bu yüzden OpenBot işlemini sonlandırdı.",
   "error.provider.acpUnresponsive": "{provider} zamanında yanıt vermedi, bu yüzden OpenBot işlemini sonlandırdı.",
   "error.provider.acpSignInLost":

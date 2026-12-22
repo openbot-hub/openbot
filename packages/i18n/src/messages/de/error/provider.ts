@@ -9,7 +9,7 @@ export const messages = {
   "error.provider.codexSettingsRefused":
     "Codex hat seine Einstellungen nicht akzeptiert. Behebe das Problem unten und sende die Nachricht erneut.\n{detail}",
   "error.provider.codexComputerUseSettingsRefused":
-    "Codex hat seine Einstellungen nicht akzeptiert. Behebe das Problem unten und sende die Nachricht erneut. Du kannst die Computersteuerung in den Agenteneinstellungen ausschalten, um ohne sie fortzufahren.\n{detail}",
+    "Codex hat seine Einstellungen nicht akzeptiert. Behebe das Problem unten und sende die Nachricht erneut.\n{detail}\nDu kannst die Computersteuerung in den Agenteneinstellungen ausschalten, um ohne sie fortzufahren.",
   "error.provider.codexUnresponsive": "Codex hat nicht mehr geantwortet, daher hat OpenBot den Prozess beendet.",
   "error.provider.acpUnresponsive":
     "{provider} hat nicht rechtzeitig geantwortet, daher hat OpenBot den Prozess beendet.",

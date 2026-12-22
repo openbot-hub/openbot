@@ -9,7 +9,7 @@ export const messages = {
   "error.provider.codexSettingsRefused":
     "Codex accepteerde zijn instellingen niet. Los het probleem hieronder op en stuur het bericht opnieuw.\n{detail}",
   "error.provider.codexComputerUseSettingsRefused":
-    "Codex accepteerde zijn instellingen niet. Los het probleem hieronder op en stuur het bericht opnieuw. Je kunt Computerbesturing uitzetten in de instellingen van de teamgenoot om zonder door te gaan.\n{detail}",
+    "Codex accepteerde zijn instellingen niet. Los het probleem hieronder op en stuur het bericht opnieuw.\n{detail}\nJe kunt Computerbesturing uitzetten in de instellingen van de teamgenoot om zonder door te gaan.",
   "error.provider.codexUnresponsive": "Codex reageerde niet meer, dus OpenBot heeft het proces beëindigd.",
   "error.provider.acpUnresponsive": "{provider} reageerde niet op tijd, dus OpenBot heeft het proces beëindigd.",
   "error.provider.acpSignInLost":

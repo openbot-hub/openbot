@@ -9,7 +9,7 @@ export const messages = {
   "error.provider.codexSettingsRefused":
     "Codex לא קיבל את ההגדרות שלו. יש לתקן את הבעיה שלמטה, ואז לשלוח את ההודעה שוב.\n{detail}",
   "error.provider.codexComputerUseSettingsRefused":
-    "Codex לא קיבל את ההגדרות שלו. יש לתקן את הבעיה שלמטה, ואז לשלוח את ההודעה שוב. אפשר לכבות את שליטה במחשב בהגדרות הסוכן כדי להמשיך בלעדיה.\n{detail}",
+    "Codex לא קיבל את ההגדרות שלו. יש לתקן את הבעיה שלמטה, ואז לשלוח את ההודעה שוב.\n{detail}\nאפשר לכבות את שליטה במחשב בהגדרות הסוכן כדי להמשיך בלעדיה.",
   "error.provider.codexUnresponsive": "Codex הפסיק להגיב, ולכן OpenBot סיים את התהליך שלו.",
   "error.provider.acpUnresponsive": "{provider} לא הגיב בזמן, ולכן OpenBot סיים את התהליך שלו.",
   "error.provider.acpSignInLost":

@@ -9,7 +9,7 @@ export const messages = {
   "error.provider.codexSettingsRefused":
     "Codex が設定を受け付けませんでした。下の問題を修正してから、メッセージをもう一度送信してください。\n{detail}",
   "error.provider.codexComputerUseSettingsRefused":
-    "Codex が設定を受け付けませんでした。下の問題を修正してから、メッセージをもう一度送信してください。Computer Use なしで続行するには、エージェントの設定で Computer Use をオフにできます。\n{detail}",
+    "Codex が設定を受け付けませんでした。下の問題を修正してから、メッセージをもう一度送信してください。\n{detail}\nComputer Use なしで続行するには、エージェントの設定で Computer Use をオフにできます。",
   "error.provider.codexUnresponsive": "Codex が応答しなくなったため、OpenBot がそのプロセスを終了しました。",
   "error.provider.acpUnresponsive": "{provider} が時間内に応答しなかったため、OpenBot がそのプロセスを終了しました。",
   "error.provider.acpSignInLost":
