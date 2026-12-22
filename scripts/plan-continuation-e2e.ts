@@ -1615,6 +1615,22 @@ try {
       ],
     })}`;
   const silentStep: FakeTurn = { steps: [], commands: ["cat staging-report.md"], noAnswer: true };
+  const deleteWhenIdle = async (...members: { id: string }[]) => {
+    for (const member of members) {
+      const deadline = Date.now() + 30_000;
+      for (;;) {
+        const deleted = await runCauseEffect(current.service.deleteAgent(member.id)).then(
+          () => true,
+          (error: unknown) => {
+            if (Date.now() > deadline) throw error;
+            return false;
+          },
+        );
+        if (deleted) break;
+        await new Promise((done) => setTimeout(done, 50));
+      }
+    }
+  };
   const noticesOf = (agentId: string) =>
     chatMessages(agentId).filter((message) => message.itemType === NO_ANSWER_NOTICE_ITEM_TYPE);
 
@@ -1659,6 +1675,7 @@ try {
     );
     assert.equal(noticesOf(lead.id).length, 0, "No no-answer notice shows after the continued answer.");
     assert.equal(errorsFor(lead.id, since).length, 0, "No error shows.");
+    await deleteWhenIdle(lead, tester);
     return { notes: notes.length };
   });
 
@@ -1682,7 +1699,9 @@ try {
         0,
         "The lead does not continue when the check finds the request done.",
       );
-      return { notices: noticesOf(lead.id).length };
+      const notices = noticesOf(lead.id).length;
+      await deleteWhenIdle(lead, tester);
+      return { notices };
     },
   );
 
@@ -1713,7 +1732,9 @@ try {
         30,
         "The lead continues up to the limit, then the notice shows.",
       );
-      return { notices: noticesOf(lead.id).length };
+      const notices = noticesOf(lead.id).length;
+      await deleteWhenIdle(lead, tester);
+      return { notices };
     },
   );
 
@@ -1753,6 +1774,7 @@ try {
         .some((entry) => entry.text.includes("Build note")),
       "A quiet update gets no finish check.",
     );
+    await deleteWhenIdle(lead, notifier);
     return { notices: 0 };
   });
 
