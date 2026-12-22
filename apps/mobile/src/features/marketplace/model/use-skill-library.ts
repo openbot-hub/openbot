@@ -20,9 +20,10 @@ export function useSkillLibrary(serverId: string) {
     queryFn: async () => (await loadSkillLibrary(serverId)).sort((left, right) => left.name.localeCompare(right.name)),
   });
   return {
-    skills: (available && query.data) || NO_SKILLS,
+    skills: query.data ?? NO_SKILLS,
+    loaded: query.isSuccess,
     loading: query.isLoading,
-    failed: available && query.isError,
+    failed: available && query.isError && !query.data,
     retrying: query.isFetching,
     refetch: query.refetch,
   };

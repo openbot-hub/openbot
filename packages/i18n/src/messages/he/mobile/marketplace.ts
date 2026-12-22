@@ -49,6 +49,7 @@ export const messages = {
   "mobile.marketplace.empty": "שום דבר לא תואם. יש לנקות את המסנן או לשנות את החיפוש.",
   "mobile.marketplace.emptySearch": "שום דבר לא תואם. יש לשנות את החיפוש.",
   "mobile.marketplace.library.title": "מיומנויות בשרת הזה",
+  "mobile.marketplace.library.loadFailed": "לא ניתן לטעון את המיומנויות בשרת הזה.",
   "mobile.marketplace.loadFailed": "החנות לא נטענה.",
   "mobile.marketplace.loadMore": "טעינת עוד",
   "mobile.marketplace.installFailed": "ההתקנה לא הושלמה.",

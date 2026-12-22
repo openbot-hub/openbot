@@ -49,6 +49,7 @@ export const messages = {
   "mobile.marketplace.empty": "Ничего не найдено. Сбросьте фильтр или измените запрос.",
   "mobile.marketplace.emptySearch": "Ничего не найдено. Измените запрос.",
   "mobile.marketplace.library.title": "Навыки на этом сервере",
+  "mobile.marketplace.library.loadFailed": "Не удалось загрузить навыки с этого сервера.",
   "mobile.marketplace.loadFailed": "Не удалось загрузить каталог.",
   "mobile.marketplace.loadMore": "Загрузить ещё",
   "mobile.marketplace.installFailed": "Установка не завершилась.",

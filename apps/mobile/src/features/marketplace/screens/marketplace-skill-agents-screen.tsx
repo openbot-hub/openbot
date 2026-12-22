@@ -106,8 +106,7 @@ export function MarketplaceSkillAgentsScreen() {
     } finally {
       for (const agentId of added)
         void queryClient.invalidateQueries({ queryKey: queryKeys.agentInfo(queryScope, serverId, agentId) });
-      if (fromLibrary && added.length > 0)
-        void queryClient.invalidateQueries({ queryKey: queryKeys.skillLibrary(queryScope, serverId) });
+      if (fromLibrary) void queryClient.invalidateQueries({ queryKey: queryKeys.skillLibrary(queryScope, serverId) });
     }
   }
 
@@ -139,7 +138,7 @@ export function MarketplaceSkillAgentsScreen() {
           />
         </View>
       ) : null}
-      {fromLibrary && !skill.loading && !skill.failed && !skill.skill ? (
+      {fromLibrary && library.loaded && !skill.skill ? (
         <SettingsNote>{t("mobile.marketplace.skill.loadFailed")}</SettingsNote>
       ) : null}
       <SaveError failure={failure} className="px-4" />

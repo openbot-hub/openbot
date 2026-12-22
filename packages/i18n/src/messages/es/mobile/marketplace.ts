@@ -49,6 +49,7 @@ export const messages = {
   "mobile.marketplace.empty": "No hay resultados. Borra el filtro o cambia la búsqueda.",
   "mobile.marketplace.emptySearch": "No hay resultados. Cambia la búsqueda.",
   "mobile.marketplace.library.title": "Habilidades en este servidor",
+  "mobile.marketplace.library.loadFailed": "No se pudieron cargar las habilidades de este servidor.",
   "mobile.marketplace.loadFailed": "No se pudo cargar el marketplace.",
   "mobile.marketplace.loadMore": "Cargar más",
   "mobile.marketplace.installFailed": "La instalación no se completó.",

@@ -49,6 +49,7 @@ export const messages = {
   "mobile.marketplace.empty": "没有匹配项。清除筛选或更改搜索。",
   "mobile.marketplace.emptySearch": "没有匹配项。更改搜索。",
   "mobile.marketplace.library.title": "此服务器上的技能",
+  "mobile.marketplace.library.loadFailed": "未能加载此服务器上的技能。",
   "mobile.marketplace.loadFailed": "市场未能加载。",
   "mobile.marketplace.loadMore": "加载更多",
   "mobile.marketplace.installFailed": "安装未能完成。",

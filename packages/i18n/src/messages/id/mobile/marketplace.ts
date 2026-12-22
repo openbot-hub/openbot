@@ -49,6 +49,7 @@ export const messages = {
   "mobile.marketplace.empty": "Tidak ada yang cocok. Hapus filter atau ubah pencarian.",
   "mobile.marketplace.emptySearch": "Tidak ada yang cocok. Ubah pencarian.",
   "mobile.marketplace.library.title": "Keahlian di server ini",
+  "mobile.marketplace.library.loadFailed": "Keahlian di server ini gagal dimuat.",
   "mobile.marketplace.loadFailed": "Marketplace gagal dimuat.",
   "mobile.marketplace.loadMore": "Muat lagi",
   "mobile.marketplace.installFailed": "Pemasangan tidak selesai.",

@@ -49,6 +49,7 @@ export const messages = {
   "mobile.marketplace.empty": "لا توجد نتائج مطابقة. امسح عامل التصفية أو غيّر البحث.",
   "mobile.marketplace.emptySearch": "لا توجد نتائج مطابقة. غيّر البحث.",
   "mobile.marketplace.library.title": "المهارات على هذا الخادم",
+  "mobile.marketplace.library.loadFailed": "تعذّر تحميل المهارات على هذا الخادم.",
   "mobile.marketplace.loadFailed": "لم يُحمَّل المتجر.",
   "mobile.marketplace.loadMore": "تحميل المزيد",
   "mobile.marketplace.installFailed": "لم يكتمل التثبيت.",

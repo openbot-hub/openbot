@@ -326,7 +326,7 @@ function FilteredList({
   librarySkills: MarketplaceListing[];
   filter: MarketplaceFilter;
   pending: boolean;
-  more: Pick<MarketplaceCatalog, "hasMore" | "loadingMore" | "loadMoreFailed" | "loadMore">;
+  more: Pick<MarketplaceCatalog, "library" | "hasMore" | "loadingMore" | "loadMoreFailed" | "loadMore">;
   installed: MarketplaceInstalled;
   onOpen: (listing: MarketplaceListing) => void;
   onAddCustom?: () => void;
@@ -358,6 +358,13 @@ function FilteredList({
       {librarySkills.length > 0 ? (
         <LibrarySkills listings={librarySkills} installed={installed} showKind={filter.kind === null} onOpen={onOpen} />
       ) : null}
+      {more.library.failed ? (
+        <RetryLine
+          message={t("mobile.marketplace.library.loadFailed")}
+          retrying={more.library.retrying}
+          onRetry={() => void more.library.refetch()}
+        />
+      ) : null}
       {listings.length > 0 ? (
         <SettingsSection title={librarySkills.length > 0 ? t("mobile.app.route.marketplace") : undefined}>
           {listings.map((item) => (
@@ -372,7 +379,7 @@ function FilteredList({
         </SettingsSection>
       ) : pending ? (
         <Spinner className="self-center" />
-      ) : librarySkills.length === 0 ? (
+      ) : librarySkills.length === 0 && !more.library.failed ? (
         <SettingsNote>
           {t(isMarketplaceFiltered(filter) ? "mobile.marketplace.empty" : "mobile.marketplace.emptySearch")}
         </SettingsNote>

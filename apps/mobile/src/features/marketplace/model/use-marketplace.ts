@@ -84,6 +84,7 @@ export function useMarketplaceCatalog({
   };
   const showAgents = filter.kind === null || filter.kind === "agent";
   const showSkills = filter.kind === null || filter.kind === "skill";
+  const showLibrary = showSkills && category === null;
   const agents = useInfiniteQuery({
     queryKey: queryKeys.marketplace(apiUrl, "agents", search, category),
     enabled: apiUrl !== null && showAgents,
@@ -115,7 +116,7 @@ export function useMarketplaceCatalog({
     [library.skills, search],
   );
   const pending =
-    library.loading ||
+    (showLibrary && library.loading) ||
     (agents.isPending && agents.fetchStatus !== "idle") ||
     (skills.isPending && skills.fetchStatus !== "idle");
   const { fetchNextPage: moreAgents } = agents;
@@ -125,18 +126,12 @@ export function useMarketplaceCatalog({
   return {
     listings,
     librarySkills,
+    library: { failed: showLibrary && library.failed, retrying: library.retrying, refetch: library.refetch },
     search,
     pending,
-    failed:
-      (agents.isError && !agents.data) || (skills.isError && !skills.data) || mcpServers.isError || library.failed,
-    retrying: agents.isFetching || skills.isFetching || mcpServers.isFetching || library.retrying,
-    refetch: () =>
-      Promise.all([
-        agents.refetch(),
-        skills.refetch(),
-        mcpServers.isError ? mcpServers.refetch() : null,
-        library.failed ? library.refetch() : null,
-      ]),
+    failed: (agents.isError && !agents.data) || (skills.isError && !skills.data) || mcpServers.isError,
+    retrying: agents.isFetching || skills.isFetching || mcpServers.isFetching,
+    refetch: () => Promise.all([agents.refetch(), skills.refetch(), mcpServers.isError ? mcpServers.refetch() : null]),
     hasMore: agentsMore || skillsMore,
     loadingMore: agents.isFetchingNextPage || skills.isFetchingNextPage,
     loadMoreFailed: (showAgents && agents.isFetchNextPageError) || (showSkills && skills.isFetchNextPageError),

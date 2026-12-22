@@ -49,6 +49,7 @@ export const messages = {
   "mobile.marketplace.empty": "Eşleşen sonuç yok. Filtreyi temizleyin veya aramayı değiştirin.",
   "mobile.marketplace.emptySearch": "Eşleşen sonuç yok. Aramayı değiştirin.",
   "mobile.marketplace.library.title": "Bu sunucudaki beceriler",
+  "mobile.marketplace.library.loadFailed": "Bu sunucudaki beceriler yüklenemedi.",
   "mobile.marketplace.loadFailed": "Pazaryeri yüklenemedi.",
   "mobile.marketplace.loadMore": "Daha fazla yükle",
   "mobile.marketplace.installFailed": "Kurulum tamamlanmadı.",

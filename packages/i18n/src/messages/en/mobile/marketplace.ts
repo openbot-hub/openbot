@@ -48,6 +48,7 @@ export const messages = defineMessages("mobile.marketplace", {
   "mobile.marketplace.empty": "Nothing matches. Clear the filter or change the search.",
   "mobile.marketplace.emptySearch": "Nothing matches. Change the search.",
   "mobile.marketplace.library.title": "Skills on this server",
+  "mobile.marketplace.library.loadFailed": "Could not load the skills on this server.",
   "mobile.marketplace.loadFailed": "The Marketplace did not load.",
   "mobile.marketplace.loadMore": "Load more",
   "mobile.marketplace.installFailed": "The install did not complete.",

@@ -49,6 +49,7 @@ export const messages = {
   "mobile.marketplace.empty": "Aucun résultat. Effacez le filtre ou modifiez la recherche.",
   "mobile.marketplace.emptySearch": "Aucun résultat. Modifiez la recherche.",
   "mobile.marketplace.library.title": "Compétences sur ce serveur",
+  "mobile.marketplace.library.loadFailed": "Impossible de charger les compétences de ce serveur.",
   "mobile.marketplace.loadFailed": "Impossible de charger la Marketplace.",
   "mobile.marketplace.loadMore": "Charger plus",
   "mobile.marketplace.installFailed": "L’installation n’a pas abouti.",
