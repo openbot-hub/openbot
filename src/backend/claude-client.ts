@@ -2374,11 +2374,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     yield* Effect.forkIn(this.#watchStall(runtime), this.#scope);
     const starting = runtime.starting;
     if (starting) {
-      const refused = yield* this.#refusedAtStart(runtime);
+      const failure = yield* this.#startFailure(runtime);
+      const refused =
+        failure !== null &&
+        CLAUDE_SIDELOAD_FLAGS_REFUSED.test(String(failure)) &&
+        this.#running &&
+        this.#threads.get(runtime.id) === runtime;
       if (refused) this.#threads.detach(runtime);
       runtime.starting = null;
-      if (!refused) yield* Deferred.succeed(starting, undefined);
-      else {
+      if (!refused) {
+        yield* Deferred.succeed(starting, undefined);
+        if (failure !== null && drop === null && this.#running) return yield* this.#startFailed(threadId, failure);
+      } else {
         this.#sideloadFlagsRefused = true;
         queryLogger.warn(
           "The managed settings of Claude refuse its MCP and plugin flags, so its query starts without them.",
@@ -2430,20 +2437,22 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       });
   });
 
-  readonly #refusedAtStart = Effect.fnUntraced(function* (this: ClaudeAgentClient, runtime: ThreadRuntime) {
+  readonly #startFailure = Effect.fnUntraced(function* (runtime: ThreadRuntime) {
     const query = runtime.query;
-    const failure = yield* providerCall(() => query.initializationResult?.() ?? Promise.resolve()).pipe(
+    return yield* providerCall(() => query.initializationResult?.() ?? Promise.resolve()).pipe(
       Effect.timeoutOption(CLAUDE_MCP_START_WAIT_MS),
       Effect.as<unknown>(null),
       Effect.catch((error) => Effect.succeed(runtime.stderr.addTo(error.cause))),
     );
-    return (
-      failure !== null &&
-      CLAUDE_SIDELOAD_FLAGS_REFUSED.test(String(failure)) &&
-      this.#running &&
-      this.#threads.get(runtime.id) === runtime
-    );
   });
+
+  #startFailed(threadId: string, failure: unknown): Effect.Effect<never, ProviderClientOperationError> {
+    const error = failure instanceof Error ? failure : new Error(String(failure));
+    const shown = CLAUDE_SANDBOX_UNAVAILABLE.test(error.message)
+      ? new Error(sourceText("error.agent.claudeNoSandbox"))
+      : error;
+    return providerFailure(shown).pipe(Effect.mapError((failed) => this.#missingSessionFailure(threadId, failed)));
+  }
 
   #warnSkillsLeftOut(runtime: ThreadRuntime, turnId: string): void {
     if (!runtime.skillsLeftOut || this.#skillsNoticeThreads.has(runtime.id)) return;
