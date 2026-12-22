@@ -14,6 +14,7 @@ import { useText } from "../../text";
 import { toast } from "../../toast";
 import { AppLoadingScreen } from "../account/AppLoadingScreen";
 import { ServerStatusDialog } from "./ServerStatusDialog";
+import { formatElapsed } from "./server-steps";
 
 const START_STEP_TEXT = {
   machine: "server.hosted.detail.start.boot",
@@ -360,10 +361,6 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
       {statusDialog()}
     </>
   );
-}
-
-function formatElapsed(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 const CONVERSATION_LOADING_DELAY_MS = 150;

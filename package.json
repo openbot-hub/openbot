@@ -855,7 +855,6 @@
     "@1password/sdk": "0.5.0",
     "@agentclientprotocol/sdk": "1.9.0",
     "@anthropic-ai/claude-agent-sdk": "0.3.309",
-    "@anthropic-ai/sdk": "0.137.0",
     "@betteroffice/xlsx": "0.6.1",
     "@cacheable/node-cache": "catalog:",
     "@hapi/boom": "catalog:",
@@ -872,8 +871,6 @@
     "@openpanel/web": "catalog:",
     "@particle/dbus-next": "0.11.4",
     "@solidjs/web": "catalog:",
-    "@xterm/addon-fit": "0.11.0",
-    "@xterm/xterm": "6.0.0",
     "acorn": "8.18.0",
     "acorn-walk": "8.3.4",
     "async-mutex": "catalog:",
@@ -906,6 +903,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "0.137.0",
     "@biomejs/biome": "2.5.13",
     "@dotenvx/dotenvx": "^2.38.2",
     "@e2e-dev/web": "0.15.5",
@@ -935,6 +933,8 @@
     "@types/nodemailer": "8.0.2",
     "@types/qrcode": "^1.5.6",
     "@types/ws": "8.18.2",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
     "axe-core": "4.14.0",
     "class-variance-authority": "catalog:",
     "cuelume": "0.2.8",

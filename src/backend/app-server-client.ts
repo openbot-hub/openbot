@@ -2178,5 +2178,3 @@ function redactDiagnostic(message: string): string {
     .replace(/(?:sk|sess|Bearer|token)[-_a-zA-Z0-9.=]{8,}/gi, "[redacted]")
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]");
 }
-
-/** Kept inside the adapter; public callers still receive the native protocol error. */

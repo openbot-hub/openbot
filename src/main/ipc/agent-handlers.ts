@@ -16,13 +16,11 @@ import {
   decodeAgentFastModels,
   decodeAgentModelInputs,
   decodeAgentModelListings,
-  decodeAgentProfileDraft,
   decodeAgentSteeringModels,
   decodeChannel,
   decodeChannelPage,
   decodeChannelSummaries,
   decodeCreditsAskMuted,
-  decodeSaveAgentProfileResult,
   decodeSaveSkillSuggestionResult,
   decodeServerRecap,
   hostAnalyticsQuery,
@@ -35,7 +33,6 @@ import {
   parseChannelCommand,
   parseChannelRead,
   parseCreditsAskMutedInput,
-  parseGenerateAgentProfile,
   parseHostAnalyticsInput,
   parseLocalBrowserSecretResponse,
   parseMeetModelRequest,
@@ -44,7 +41,6 @@ import {
   parseResetAgentSessionSetting,
   parseRespondToCreditsHoldInput,
   parseRespondToMediaApprovalInput,
-  parseSaveAgentProfile,
   parseSaveSkillSuggestion,
   parseServerRecapRequest,
   parseSetAgentHiddenInput,
@@ -1154,17 +1150,6 @@ export function agentIpcHandlers({
           runCauseEffect(sidebarPins.seed(OWNER_PIN_KEY, items, new Set(), folderItems)),
         remote: (input, serverId) => saveRemoteSidebarPins(serverId, SIDEBAR_PINS_ROUTES.seed, input),
       }),
-      generateProfile: scopedHandler(parseGenerateAgentProfile, {
-        local: (input) => runCauseEffect(service.generateProfile(input, sidebarLayout.getSnapshot().sections)),
-        remote: (input, serverId) =>
-          runCauseEffect(
-            remoteServers.request(serverId, TEAM_API_ROUTES.agents.generateProfile, decodeAgentProfileDraft, {
-              method: "POST",
-              body: input,
-              timeoutMs: 150_000,
-            }),
-          ),
-      }),
       askSideQuestion: scopedHandler(parseAskSideQuestion, {
         local: (input) => runCauseEffect(service.askSideQuestion(input)),
         remote: (input, serverId) => {
@@ -1200,19 +1185,6 @@ export function agentIpcHandlers({
             }),
           );
         },
-      }),
-      saveProfile: scopedHandler(parseSaveAgentProfile, {
-        local: (input) => runCauseEffect(service.saveProfile(input, sidebarLayout, host.conversationSender())),
-        remote: async (input, serverId) =>
-          withRemoteFolders(
-            serverId,
-            await runCauseEffect(
-              remoteServers.request(serverId, TEAM_API_ROUTES.agents.saveProfile, decodeSaveAgentProfileResult, {
-                method: "POST",
-                body: input,
-              }),
-            ),
-          ),
       }),
       createAgent: scopedHandler(parseCreateAgent, {
         local: (parsed) =>

@@ -90,8 +90,6 @@ export const messages = {
     "A renovação automática será retomada para este servidor. Seus agentes, conversas e arquivos são mantidos.",
   "billing.lifecycle.dataStays": "A renovação está desligada. Seus dados são mantidos quando o plano termina.",
   "billing.lifecycle.deleteServer": "Excluir servidor…",
-  "billing.lifecycle.plansDescription":
-    "Gerencie cada servidor separadamente. Cancelar a renovação mantém os dados dele.",
   "billing.lifecycle.actions": "Ações para {name}",
   "billing.lifecycle.serverLabel": "Servidor",
   "billing.lifecycle.renewalLabel": "Próxima renovação",
@@ -113,8 +111,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "Excluir {name}?",
   "billing.lifecycle.saving": "Salvando…",
   "billing.lifecycle.failed": "A mudança não pôde ser confirmada. Atualize a Cobrança e tente de novo.",
-  "billing.lifecycle.label": "Prévia do design · Apenas ações simuladas",
-  "billing.lifecycle.reset": "Restaurar prévia",
   "billing.license.title": "Licença",
   "billing.license.description": "Para trabalho em uma empresa. Não inclui um servidor.",
   "billing.license.loadFailed": "Não foi possível carregar a licença.",

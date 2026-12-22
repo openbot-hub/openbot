@@ -1493,10 +1493,10 @@ export class ChannelStore {
         .prepare("SELECT through_sequence FROM projection_channel_reads WHERE channel_id = ? AND member_id = ?")
         .get(channelId, memberId),
     );
-    if (current && throughSequence <= requiredNumberColumn(current, "through_sequence")) {
-      return this.get(channelId);
-    }
-    return this.database.dispatch(
+    const channel = this.get(channelId);
+    if (current && throughSequence <= requiredNumberColumn(current, "through_sequence")) return channel;
+    const retryReadsReceipt = requestedSequence > throughSequence;
+    const answer = this.database.dispatch<Channel | null>(
       `channel-read:${memberId}:${operationId}`,
       [
         {
@@ -1511,9 +1511,10 @@ export class ChannelStore {
         db.prepare(
           "INSERT INTO projection_channel_reads VALUES (?, ?, ?) ON CONFLICT(channel_id, member_id) DO UPDATE SET through_sequence = MAX(through_sequence, excluded.through_sequence)",
         ).run(channelId, memberId, throughSequence);
-        return this.get(channelId);
+        return retryReadsReceipt ? channel : null;
       },
     );
+    return answer ?? channel;
   }
 
   rebuild(channelId: string): void {

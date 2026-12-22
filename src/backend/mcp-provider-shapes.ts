@@ -350,6 +350,10 @@ export function mcpEnvironment(config: McpServerConfig): Record<string, string> 
   return environment;
 }
 
+export function mcpEnvironmentNames(config: McpServerConfig): string[] {
+  return [...config.envPassthrough, ...config.env.map((pair) => pair.key)];
+}
+
 export type ClaudeMcpServer =
   | { type: "stdio"; command: string; args: string[]; env: Record<string, string>; cwd?: string }
   | { type: "http"; url: string; headers: Record<string, string> };

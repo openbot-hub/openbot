@@ -335,7 +335,6 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
       disconnectAllSummary={disconnectAllSummary()}
       onDisconnectAll={props.onDisconnectAll}
       tagline={props.tagline}
-      intro={props.intro}
       details={props.details}
       sections={
         <>

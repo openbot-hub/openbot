@@ -229,8 +229,6 @@ export const messages = {
     "La CLI de {provider} está procesando un turno. Espera a que termine e inténtalo de nuevo.",
   "error.provider.cliSigningIn":
     "La CLI de {provider} está iniciando sesión. Termina o cancela el inicio de sesión y luego actualiza.",
-  "error.provider.cliBusyUpdate":
-    "La CLI de {provider} está procesando un turno. Espera a que termine y luego actualiza.",
   "error.provider.cliSelectFailed": "OpenBot no pudo seleccionar la CLI gestionada instalada.",
   "error.provider.noAuthenticatedAccount": "{provider} no devolvió una cuenta autenticada.",
   "error.provider.codexModelProvider":

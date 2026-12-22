@@ -26,13 +26,9 @@ const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "build", "out", ".e
 const RELEASED_SOURCE_KEYS = new Set([
   "status.agent.feedbackSending",
   "error.update.downloadStalled",
-  "error.agent.noStartingModel",
   "error.agent.queueEditRejected",
   "error.agent.claudeSandboxUnavailable",
-  "error.provider.cliBusyUpdate",
   "error.provider.startStopped",
-  "error.backend.taskNotFound",
-  "error.backend.taskStillRunning",
   "error.backend.taskClosed",
   "error.backend.taskTitleRequired",
   "error.backend.taskOpenLimitReached",
@@ -41,7 +37,6 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.backend.channelHistoryArriving",
   "error.backend.channelHistoryLeadRequired",
   "error.backend.channelRoutingUnreadable",
-  "error.backend.channelLeadTimedOut",
   "error.backend.channelRequestMemberRequired",
   "error.backend.recipientHidden",
   "error.provider.customEndpointKeyRefused",
@@ -51,6 +46,9 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.connector.onePasswordRateLimited",
   "error.voice.prepareRequired",
   "error.skill.disableModified",
+  "error.skill.draftExpired",
+  "error.skill.publishLocalFirst",
+  "error.skill.publishGithub",
   "error.provider.codeLoginRefused",
 ]);
 

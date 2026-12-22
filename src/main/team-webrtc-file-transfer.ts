@@ -1041,7 +1041,10 @@ export class TeamWebRtcFileTransfer {
     this.#clearExpiration(key);
     const timer = setTimeout(() => {
       this.#expirationTimers.delete(key);
-      void Effect.runPromise(this.#owned(this.#frames.withPermit(this.#expire(key)))).catch(() => undefined);
+      const expired = new Error(sourceText("error.remote.fileResumeExpired"));
+      void Effect.runPromise(this.#owned(this.#frames.withPermit(this.#cancelEffect(key, expired)))).catch(
+        () => undefined,
+      );
     }, this.#resumeMilliseconds);
     timer.unref?.();
     this.#expirationTimers.set(key, timer);
@@ -1052,32 +1055,6 @@ export class TeamWebRtcFileTransfer {
     if (timer) clearTimeout(timer);
     this.#expirationTimers.delete(key);
   }
-
-  readonly #expire = Effect.fn("TeamFileTransfer.expire")(function* (
-    this: TeamWebRtcFileTransfer,
-    key: string,
-  ): Effect.fn.Return<void, RemoteWorkflowError> {
-    const error = new Error(sourceText("error.remote.fileResumeExpired"));
-    this.#waitingOpens.delete(key);
-    const transfer = this.#incoming.get(key);
-    if (transfer) {
-      this.#incoming.delete(key);
-      yield* remoteCall(() => transfer.file.close()).pipe(Effect.catch(() => Effect.void));
-      yield* remoteCall(() => rm(transfer.path, { force: true }));
-    }
-    const completed = this.#completed.get(key);
-    if (completed) {
-      this.#completed.delete(key);
-      yield* remoteCall(() => rm(completed.path, { force: true }));
-    }
-    const waiter = this.#waiters.get(key);
-    if (waiter) {
-      clearTimeout(waiter.timer);
-      this.#waiters.delete(key);
-      waiter.reject(error);
-    }
-    this.#admitWaitingOpensLater();
-  });
 }
 
 function transferKey(peerId: string, transferId: string): string {

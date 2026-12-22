@@ -726,7 +726,9 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
   const takenBrowserTabIds = new Set<string>();
 
   async function takeBrowserControl(tabId: string) {
-    if (await setBrowserControl(tabId, "take")) takenBrowserTabIds.add(tabId);
+    if (!(await setBrowserControl(tabId, "take"))) return;
+    takenBrowserTabIds.add(tabId);
+    if (!browserExpandedOpen()) await releaseBrowserControl(tabId);
   }
 
   async function releaseBrowserControl(tabId: string) {
@@ -871,9 +873,15 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     const threadId = current.agentId === agentId ? current.threadId : undefined;
+    const browser = conversationRuntime(deps.props).browser;
     setTeach({ phase: "ready", pending: true, threadId, agentId });
     try {
-      await conversationRuntime(deps.props).browser.startTeach(tab.id);
+      await browser.startTeach(tab.id);
+      if (!browserExpandedOpen()) {
+        setTeach(null);
+        await browser.stopTeach({ tabId: tab.id, save: false }).catch(() => undefined);
+        return;
+      }
       takenBrowserTabIds.add(tab.id);
       setTeach({
         phase: "recording",

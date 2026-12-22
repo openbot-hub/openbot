@@ -18,8 +18,8 @@ import { ToolOperationFailed, toolStep } from "./tool-operation";
 const sourcePath = z.string().min(1).max(INPUT_LIMITS.path);
 const skillId = z.string().regex(/^local-skill-[\da-f-]{36}$/u);
 const revision = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
-export const createSkillSchema = z.object({ sourcePath }).strict();
-export const reviseSkillSchema = z.object({ skillId, expectedRevision: revision, sourcePath }).strict();
+const createSkillSchema = z.object({ sourcePath }).strict();
+const reviseSkillSchema = z.object({ skillId, expectedRevision: revision, sourcePath }).strict();
 export const readSkillSchema = z.object({ skillId, revision: revision.optional() }).strict();
 const targetAgentId = z
   .string()

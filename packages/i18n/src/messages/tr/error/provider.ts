@@ -222,7 +222,6 @@ export const messages = {
   "error.provider.cliBusyRetry": "{provider} CLI bir tur üzerinde çalışıyor. Bitmesini bekleyip tekrar deneyin.",
   "error.provider.cliSigningIn":
     "{provider} CLI oturum açıyor. Oturum açmayı bitirin veya iptal edin, sonra güncelleyin.",
-  "error.provider.cliBusyUpdate": "{provider} CLI bir tur üzerinde çalışıyor. Bitmesini bekleyip güncelleyin.",
   "error.provider.cliSelectFailed": "OpenBot yüklü yönetilen CLI'ı seçemedi.",
   "error.provider.noAuthenticatedAccount": "{provider} oturumu açık bir hesap bildirmedi.",
   "error.provider.codexModelProvider":

@@ -93,13 +93,10 @@ export class McpAccess {
     registerSecretValue(token);
     yield* mcpCall(() => unlink(previous.path));
     yield* writeFileAtomically(join(this.root, "clients", grant.name), token).pipe(toMcpOperationError);
-    yield* mcpCall(() =>
-      writeFile(
-        join(this.root, "grants", `${digest(token)}.json`),
-        JSON.stringify({ ...grant, remote: true, remoteOrigin: this.remote?.origin }),
-        privateFile,
-      ),
-    );
+    yield* writeFileAtomically(
+      join(this.root, "grants", `${digest(token)}.json`),
+      JSON.stringify({ ...grant, remote: true, remoteOrigin: this.remote?.origin }),
+    ).pipe(toMcpOperationError);
     return token;
   }).bind(this);
 
@@ -121,7 +118,8 @@ export class McpAccess {
     const client = join(this.root, "clients", grant.name);
     const file = join(this.root, "grants", `${digest(token)}.json`);
     yield* mcpCall(() => writeFile(client, token, privateFile));
-    yield* mcpCall(() => writeFile(file, JSON.stringify(grant), privateFile)).pipe(
+    yield* writeFileAtomically(file, JSON.stringify(grant)).pipe(
+      toMcpOperationError,
       Effect.onError(() => mcpCall(() => unlink(client)).pipe(Effect.ignore)),
     );
     return { token, client, file };
@@ -418,7 +416,7 @@ export class McpAccess {
     const port = names.length ? yield* this.#savedPort() : null;
     for (const name of names) {
       if (!grantSchema.shape.name.safeParse(name).success) continue;
-      const entry = yield* this.#existing(name);
+      const entry = yield* this.#existing(name).pipe(Effect.orElseSucceed(() => null));
       if (!entry || entry.grant.peerHostId) continue;
       const { used, costUsd, unknown } = this.usage(entry.senderId);
       const { agentIds, actions, resourceIds, runsPerHour, expiresAt, remote, budgetUsd, maxConcurrent } = entry.grant;

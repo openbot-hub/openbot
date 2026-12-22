@@ -61,7 +61,7 @@ import { appendDraftText, EMPTY_DRAFT } from "./composer-draft";
 import { useConversationController } from "./conversation-controller-context";
 import { agentConversationKey, composerDraftKey, promptRequestKey } from "./conversation-keys";
 import { conversationPort } from "./conversation-port";
-import { conversationRuntime } from "./conversation-runtime";
+import { conversationRuntime, discardDraft } from "./conversation-runtime";
 import type {
   AgentSettingsRequest,
   ComposerDraft,
@@ -2182,7 +2182,7 @@ export function createConversationViewScope(props: ConversationProps) {
           importSounds.cancel(event.requestId);
           syncAttachmentImports();
           for (const attachment of event.attachments) {
-            void conversationRuntime(props).agent.discardDraftAttachment(attachment.id, event.serverId);
+            discardDraft(conversationRuntime(props).agent, attachment.id, event.serverId);
           }
         }
       }

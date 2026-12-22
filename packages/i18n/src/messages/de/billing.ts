@@ -91,8 +91,6 @@ export const messages = {
     "Die automatische Verlängerung wird für diesen Server fortgesetzt. Seine Agenten, Unterhaltungen und Dateien bleiben erhalten.",
   "billing.lifecycle.dataStays": "Die Verlängerung ist aus. Deine Daten bleiben erhalten, wenn der Tarif endet.",
   "billing.lifecycle.deleteServer": "Server löschen…",
-  "billing.lifecycle.plansDescription":
-    "Verwalte jeden Server einzeln. Beim Kündigen der Verlängerung bleiben seine Daten erhalten.",
   "billing.lifecycle.actions": "Aktionen für {name}",
   "billing.lifecycle.serverLabel": "Server",
   "billing.lifecycle.renewalLabel": "Nächste Verlängerung",
@@ -115,8 +113,6 @@ export const messages = {
   "billing.lifecycle.saving": "Wird gespeichert…",
   "billing.lifecycle.failed":
     "Die Änderung konnte nicht bestätigt werden. Aktualisiere die Abrechnung und versuche es erneut.",
-  "billing.lifecycle.label": "Designvorschau · Nur simulierte Aktionen",
-  "billing.lifecycle.reset": "Vorschau zurücksetzen",
   "billing.license.title": "Lizenz",
   "billing.license.description": "Für die Arbeit in einem Unternehmen. Ein Server ist nicht enthalten.",
   "billing.license.loadFailed": "Die Lizenz konnte nicht geladen werden.",

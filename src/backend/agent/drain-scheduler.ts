@@ -14,7 +14,7 @@ import { isFixedSourceText, matchingSourceKeys, sourceText } from "@openbot/i18n
 import { createOpenBotLogger } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
 import { classifyUserError } from "@openbot/user-errors";
-import { Deferred, Effect, Result, Schema } from "effect";
+import { Cause, Deferred, Effect, Exit, Result, Schema } from "effect";
 import {
   type AgentProvider,
   ProviderModelLimitedError,
@@ -29,7 +29,7 @@ import {
 import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
 import { incomingAgentExchange } from "../conversation-snapshots";
-import { causeHelpers } from "../effect-boundary";
+import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import {
   channelLane,
   type DeliveryContext,
@@ -636,6 +636,35 @@ export class DrainScheduler {
     return Effect.asVoid(Effect.forkDetach(retry.pipe(Effect.delay(delay))));
   }
 
+  #clearRefusals(agentId: string): void {
+    const entry = this.#busyRetries.get(agentId);
+    if (!entry?.waiting) {
+      this.#busyRetries.delete(agentId);
+      return;
+    }
+    entry.refusals = 0;
+    entry.resumeTimeouts.clear();
+  }
+
+  #holdUntilRetry(lane: Lane): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      this.#providerTurnHolds.add(laneKey(lane));
+      return this.#retryBusySession(lane.agentId);
+    });
+  }
+
+  #holdFailedDrain(lane: Lane, cause: Cause.Cause<DeliveryStartFailed>): Effect.Effect<void> {
+    if (Cause.hasInterruptsOnly(cause) || this.#hooks.isStopping() || this.#hooks.isDeleting(lane.agentId))
+      return Effect.void;
+    return this.#holdUntilRetry(lane).pipe(
+      Effect.andThen(
+        reportOriginalFailure(cause, (failure) =>
+          this.#hooks.emitError("delivery_start_failed", failure, lane.agentId),
+        ),
+      ),
+    );
+  }
+
   #recheckStoppedTurn(agentId: string): void {
     if (this.#stoppedTurnRechecks.has(agentId) || !this.#mailbox.nextQueued(agentId, null)) return;
     const token = {};
@@ -720,6 +749,7 @@ export class DrainScheduler {
         Effect.gen({ self: this }, function* () {
           this.#scheduledDrains.delete(key);
           const exit = yield* Effect.exit(this.#hooks.isStopping() ? Effect.void : this.#drainLane(lane));
+          if (Exit.isFailure(exit)) yield* this.#holdFailedDrain(lane, exit.cause);
           yield* Deferred.done(completion, exit);
           if (this.#drainTasks.get(key) === completion) this.#drainTasks.delete(key);
         }),
@@ -846,6 +876,8 @@ export class DrainScheduler {
         : null;
       if (context.planContinuation?.queued && planNote === null) {
         yield* this.endPlanContinuation(agentId, taskId);
+        if (this.#mailbox.nextQueued(agentId, taskId)?.delivery.id === context.delivery.id)
+          yield* this.#holdUntilRetry(lane);
         return;
       }
       if (laneTaskId(lane) === null) {
@@ -959,6 +991,7 @@ export class DrainScheduler {
     let releaseRuntimeRefresh: () => void = () => {};
     const releaseReservation = this.#memory.reserveTurn();
     let turnMayRun = false;
+    let startSaved = false;
     let providerStartFailed = false;
     let retryScheduled = false;
     let requestedModel: string | null = null;
@@ -968,6 +1001,7 @@ export class DrainScheduler {
     yield* Effect.gen({ self: this }, function* () {
       for (const item of batch) {
         yield* this.#mailbox.markStarting(item.delivery.id).pipe(toDeliveryStartFailed);
+        startSaved = true;
         this.#startAttempts.set(item.delivery.id, attempt);
         if (channelDelivery) this.#channels?.queueDeliveryStarted(item.delivery.id);
       }
@@ -1421,7 +1455,7 @@ export class DrainScheduler {
       confirmedTurnId = response.turn.id;
       acceptRoutineContext?.();
       this.#hooks.clearStopNote(threadId, sentStopNotes.get(threadId));
-      this.#busyRetries.delete(agent.id);
+      this.#clearRefusals(agent.id);
       this.#turnModels.set(laneKey({ agentId: agent.id, taskId: laneId }), {
         turnId: response.turn.id,
         model: agent.model,
@@ -1497,6 +1531,15 @@ export class DrainScheduler {
             yield* this.#mailbox.markTerminal(delivery.id, "interrupted").pipe(toDeliveryStartFailed);
             this.#mailboxSync.emitQueue(delivery.recipientAgentId);
             if (ref) this.#hooks.reminderFailed(ref);
+            return;
+          }
+          if (!startSaved) {
+            yield* this.#holdUntilRetry({ agentId: delivery.recipientAgentId, taskId: laneId });
+            logger.warn("The start of a message was not saved. The message stays in the queue.", {
+              agentId: delivery.recipientAgentId,
+              reason: this.#hooks.redactMcp(error instanceof Error ? error.message : String(error)),
+            });
+            if (!ref) this.#hooks.emitError("delivery_start_failed", error, delivery.recipientAgentId);
             return;
           }
           const recipient = this.#store.get(delivery.recipientAgentId);

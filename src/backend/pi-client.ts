@@ -5,6 +5,7 @@ import { access, mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } 
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { agentProviderName, type KeyOnlyProviderId } from "@openbot/contracts/agent-providers";
+import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, type LogValue, redactSecrets, redactText } from "@openbot/logging";
@@ -391,13 +392,11 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     return sourceText("error.provider.opencodeContextTooSmall");
   }
 
-  #secretValues(): string[] {
-    const configs = this.options.mcpServers?.() ?? [];
+  #secretValues(configs = this.options.mcpServers?.() ?? []): string[] {
     return withJsonForms([...this.#secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]);
   }
 
-  #modelTextValues(): string[] {
-    const configs = this.options.mcpServers?.() ?? [];
+  #modelTextValues(configs: readonly McpServerConfig[]): string[] {
     const shown = mcpShownServerOrigins(configs);
     const mcpValues = [...this.#mcpValues].filter((value) => !shown.has(value));
     return withJsonForms([...this.#secrets, ...mcpValues, ...mcpModelTextValues(configs)]);
@@ -601,7 +600,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         const thread = this.#threads.get(id);
         if (thread?.turn) {
           thread.turn.stopped = true;
-          yield* thread.rpc.request({ type: "clear_queue" });
+          yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.ignore);
           yield* thread.rpc.request({ type: "abort" });
         }
         response = {};
@@ -643,14 +642,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     if (keyProvider && !keyProvider.apiKey()) return [];
     const rpc = new PiRpc(this.#redact, this.provider);
     rpc.on("diagnostic", (text) => this.emit("diagnostic", text));
-    rpc.on("record", (record) => {
-      if (
-        record.type === "extension_ui_request" &&
-        isString(record.id) &&
-        ["confirm", "select", "input", "editor"].includes(String(record.method))
-      )
-        rpc.send({ type: "extension_ui_response", id: record.id, cancelled: true });
-    });
+    rpc.on("record", (record) => cancelPiDialog(rpc, record));
     const inputs = yield* this.#modelListingInputs();
     const kept = this.#keptModelListing;
     const reusable =
@@ -885,12 +877,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         if (record.type === "extension_ui_request" && record.method === "notify")
           this.#reportMcpStartFailures(mcpServerKeys, getString(record, "message") ?? "");
         if (thread && !thread.closed) this.#record(thread, record);
-        else if (
-          record.type === "extension_ui_request" &&
-          isString(record.id) &&
-          ["confirm", "select", "input", "editor"].includes(String(record.method))
-        )
-          rpc.send({ type: "extension_ui_response", id: record.id, cancelled: true });
+        else cancelPiDialog(rpc, record);
       });
       rpc.on("exit", (error) => {
         if (thread?.closed) return;
@@ -1014,10 +1001,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       const reply = Deferred.makeUnsafe<string | null>();
       let replyText: string | null = null;
       rpc.on("record", (record) => {
-        if (record.type === "extension_ui_request" && isString(record.id)) {
-          if (PI_DIALOG_METHODS.includes(String(record.method)))
-            rpc.send({ type: "extension_ui_response", id: record.id, cancelled: true });
-        } else if (record.type === "message_end") {
+        cancelPiDialog(rpc, record);
+        if (record.type === "message_end") {
           const message = getRecord(record, "message");
           if (getString(message, "role") !== "assistant") return;
           replyText = getString(message, "stopReason") === "stop" ? piText(message?.content) : null;
@@ -1548,7 +1533,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   ) {
     const id = getString(record, "id");
     const method = getString(record, "method");
-    if (!id || !method || !["confirm", "select", "input", "editor"].includes(method)) return;
+    if (!id || !method || !PI_DIALOG_METHODS.includes(method)) return;
     if (this.options.profileGeneration) {
       thread.rpc.send({ type: "extension_ui_response", id, cancelled: true });
       return;
@@ -1784,14 +1769,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const rpc = new PiRpc(this.#redact, this.provider);
     let stopping = false;
     rpc.on("diagnostic", (text) => this.emit("diagnostic", text, { duringStop: stopping }));
-    rpc.on("record", (record) => {
-      if (
-        record.type === "extension_ui_request" &&
-        isString(record.id) &&
-        ["confirm", "select", "input", "editor"].includes(String(record.method))
-      )
-        rpc.send({ type: "extension_ui_response", id: record.id, cancelled: true });
-    });
+    rpc.on("record", (record) => cancelPiDialog(rpc, record));
     yield* Effect.acquireRelease(
       providerSync(() =>
         this.#spawn(
@@ -1865,10 +1843,12 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   );
 
   #safeParams(method: string, params: DynamicRecord): LogValue {
-    const safe = withOwnIds(redactMcpRecord(params, this.#secretValues()), params);
+    const configs = this.options.mcpServers?.() ?? [];
+    const safe = withOwnIds(redactMcpRecord(params, this.#secretValues(configs)), params);
     if (!isRecord(safe)) return safe;
     const delta = MODEL_TEXT_DELTAS.has(method) && isString(params.delta) ? params.delta : null;
-    const modelTextValues = this.#modelTextValues();
+    if (delta === null && !isModelTextItem(params.item)) return safe;
+    const modelTextValues = this.#modelTextValues(configs);
     return {
       ...safe,
       ...(delta === null ? {} : { delta: redactMcpModelText(delta, modelTextValues) }),
@@ -1877,13 +1857,23 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   }
 
   #safeItems(items: ThreadItem[]): ThreadItem[] {
-    const values = this.#secretValues();
-    const modelTextValues = this.#modelTextValues();
+    const configs = this.options.mcpServers?.() ?? [];
+    const values = this.#secretValues(configs);
+    const modelTextValues = this.#modelTextValues(configs);
     return items.flatMap((item) => {
       const value = withSafeModelText(withOwnIds(redactMcpRecord(item, values), item), item, modelTextValues);
       return isRecord(value) && isString(value.type) ? [{ ...value, type: value.type }] : [];
     });
   }
+}
+
+function cancelPiDialog(rpc: PiRpc, record: DynamicRecord): void {
+  if (
+    record.type === "extension_ui_request" &&
+    isString(record.id) &&
+    PI_DIALOG_METHODS.includes(String(record.method))
+  )
+    rpc.send({ type: "extension_ui_response", id: record.id, cancelled: true });
 }
 
 const piInstructionArguments = Effect.fn("PiAgentClient.instructionArguments")(function* (
@@ -1903,9 +1893,12 @@ function withJsonForms(values: readonly string[]): string[] {
 const MODEL_TEXT_ITEMS = new Set(["agentMessage", "reasoning"]);
 const MODEL_TEXT_DELTAS = new Set(["item/agentMessage/delta", "item/reasoning/summaryTextDelta"]);
 
+function isModelTextItem(item: unknown): item is DynamicRecord {
+  return isRecord(item) && isString(item.type) && MODEL_TEXT_ITEMS.has(item.type);
+}
+
 function withSafeModelText(safe: LogValue, original: unknown, values: readonly string[]): LogValue {
-  if (!isRecord(safe) || !isRecord(original) || !isString(original.type) || !MODEL_TEXT_ITEMS.has(original.type))
-    return safe;
+  if (!isRecord(safe) || !isModelTextItem(original)) return safe;
   const text = isString(original.text) ? { text: redactMcpModelText(original.text, values) } : {};
   const summary =
     Array.isArray(original.summary) && original.summary.every(isString)

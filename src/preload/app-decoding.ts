@@ -32,7 +32,7 @@ import {
   parseServerClaim,
   type ServerClaim,
 } from "@openbot/contracts/hosted-servers";
-import { parseHostedSiteList, parseHostedSiteSummary } from "@openbot/contracts/hosted-sites";
+import { parseHostedSiteList } from "@openbot/contracts/hosted-sites";
 import {
   type AccountSession,
   AGENT_DEFAULT_KEYS,
@@ -80,7 +80,6 @@ import {
   type GitHubConnectorRepositories,
   type GitHubConnectorStatus,
   type HostedSiteList,
-  type HostedSiteSummary,
   IDLE_RESTART_TARGETS,
   type IdleRestart,
   isAgentMemoryLimit,
@@ -843,12 +842,6 @@ export function decodeHumanCheckPassed(value: unknown): boolean {
   throw new Error("Invalid human check response.");
 }
 
-export function decodeHostedSite(value: unknown): HostedSiteSummary {
-  const site = parseHostedSiteSummary(value);
-  if (!site) throw new Error("Invalid hosted site response.");
-  return site;
-}
-
 export function decodeHostedSiteList(value: unknown): HostedSiteList {
   const list = parseHostedSiteList(value);
   if (!list) throw new Error("Invalid hosted site list response.");
@@ -1045,11 +1038,6 @@ export function decodeDiscoverModelsResult(value: unknown): DiscoverModelsResult
 
 export function decodeProviderDetectionSettings(value: unknown): ProviderDetectionSettings {
   if (!isProviderDetectionSettings(value)) throw new Error("Invalid detection settings response.");
-  return value;
-}
-
-export function decodeNullablePath(value: unknown): string | null {
-  if (value !== null && !isString(value)) throw new Error("Invalid directory response.");
   return value;
 }
 

@@ -363,27 +363,31 @@ export async function* readTranscriptLines(
 ): AsyncGenerator<{ line: string; byteLength: number; complete: boolean; offset: number }> {
   if (startOffset >= endOffset) return;
   const input = createReadStream(filePath, { encoding: "utf8", start: startOffset, end: endOffset - 1 });
-  let carry = "";
+  let carry: string[] = [];
+  let carryBytes = 0;
   let offset = startOffset;
   try {
     for await (const chunk of input) {
       if (signal.aborted) throw signal.reason;
-      carry += chunk;
-      if (Buffer.byteLength(carry) > MAX_TRANSCRIPT_RECORD_BYTES) {
+      const text = String(chunk);
+      carryBytes += Buffer.byteLength(text);
+      if (carryBytes > MAX_TRANSCRIPT_RECORD_BYTES) {
         throw new LineTooLongError("Claude");
       }
-      let newline = carry.indexOf("\n");
-      while (newline >= 0) {
-        const rawLine = carry.slice(0, newline);
+      let start = 0;
+      for (let newline = text.indexOf("\n"); newline >= 0; newline = text.indexOf("\n", start)) {
+        const rawLine = [...carry, text.slice(start, newline)].join("");
+        carry = [];
+        start = newline + 1;
         const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
         const byteLength = Buffer.byteLength(rawLine);
         yield { line, byteLength, complete: true, offset };
         offset += byteLength + 1;
-        carry = carry.slice(newline + 1);
-        newline = carry.indexOf("\n");
+        carryBytes -= byteLength + 1;
       }
+      if (start < text.length) carry.push(text.slice(start));
     }
-    if (carry.length > 0) yield { line: carry, byteLength: Buffer.byteLength(carry), complete: false, offset };
+    if (carry.length > 0) yield { line: carry.join(""), byteLength: carryBytes, complete: false, offset };
   } finally {
     input.destroy();
   }

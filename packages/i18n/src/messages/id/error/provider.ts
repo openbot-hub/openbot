@@ -224,7 +224,6 @@ export const messages = {
   "error.provider.cliBusyRetry": "CLI {provider} sedang memproses giliran. Tunggu hingga selesai, lalu coba lagi.",
   "error.provider.cliSigningIn":
     "CLI {provider} sedang dalam proses masuk. Selesaikan atau batalkan proses masuk, lalu perbarui.",
-  "error.provider.cliBusyUpdate": "CLI {provider} sedang memproses giliran. Tunggu hingga selesai, lalu perbarui.",
   "error.provider.cliSelectFailed": "OpenBot gagal memilih CLI terkelola yang terinstal.",
   "error.provider.noAuthenticatedAccount": "{provider} tidak memberikan akun yang terautentikasi.",
   "error.provider.codexModelProvider":

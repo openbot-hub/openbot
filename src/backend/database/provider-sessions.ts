@@ -201,8 +201,10 @@ export class ProviderSessions {
   }
 
   updateProviderSessionConfig(sessionId: string, threadId: string, model: string, effort: string): void {
+    const stored = this.listProviderSessions(threadId).find((session) => session.id === sessionId);
+    if (stored?.model === model && stored.effort === effort) return;
     this.#core.dispatch(
-      `provider-session:config:${sessionId}:${model}:${effort}`,
+      `provider-session:config:${sessionId}:${randomUUID()}`,
       [
         {
           aggregateType: "thread",

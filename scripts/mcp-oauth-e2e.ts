@@ -812,7 +812,7 @@ const INITIALIZE = JSON.stringify({
   params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1.0.0" } },
 });
 
-function rawPost(url: string, headers: Record<string, string>): Promise<number> {
+function rawPost(url: string, headers: Record<string, string>, body = INITIALIZE): Promise<number> {
   return new Promise((done, reject) => {
     const request = httpRequest(
       url,
@@ -826,7 +826,7 @@ function rawPost(url: string, headers: Record<string, string>): Promise<number> 
       },
     );
     request.on("error", reject);
-    request.end(INITIALIZE);
+    request.end(body);
   });
 }
 
@@ -1080,11 +1080,19 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
       403,
     );
     assert.equal(await rawPost(directRoute.url, { authorization: `Bearer ${movedRoute.bearer}` }), 403);
+    const tooLarge = "x".repeat(6 * 1024 * 1024);
+    assert.equal(await rawPost(directRoute.url, { authorization: `Bearer ${directRoute.bearer}` }, tooLarge), 413);
     assert.equal(resource.hits.length, hitsBefore, "A refused request reached the server.");
     assert.equal(await rawPost(awayRoute.url, { authorization: `Bearer ${awayRoute.bearer}` }), 502);
     const movedClient = await connect(movedRoute.url, movedRoute.bearer);
     assert.equal(textOf(await movedClient.callTool({ name: "echo", arguments: { text: "moved" } })), "moved");
-    const refused = { otherHost: 403, otherRouteBearer: 403, crossOriginRedirect: 502, sameOriginRedirect: "followed" };
+    const refused = {
+      otherHost: 403,
+      otherRouteBearer: 403,
+      largeBody: 413,
+      crossOriginRedirect: 502,
+      sameOriginRedirect: "followed",
+    };
 
     const testConnection = async (config: McpServerConfig) => {
       const cards: string[] = [];

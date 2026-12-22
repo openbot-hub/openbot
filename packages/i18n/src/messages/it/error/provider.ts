@@ -235,7 +235,6 @@ export const messages = {
   "error.provider.cliBusyRetry": "La CLI di {provider} sta lavorando a un turno. Aspetta che finisca, poi riprova.",
   "error.provider.cliSigningIn":
     "La CLI di {provider} sta effettuando l’accesso. Completa o annulla l’accesso, poi aggiorna.",
-  "error.provider.cliBusyUpdate": "La CLI di {provider} sta lavorando a un turno. Aspetta che finisca, poi aggiorna.",
   "error.provider.cliSelectFailed": "Selezione della CLI gestita installata non riuscita.",
   "error.provider.noAuthenticatedAccount": "{provider} non ha restituito alcun account autenticato.",
   "error.provider.codexModelProvider":
