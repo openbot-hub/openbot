@@ -53,6 +53,7 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
     !view.currentDraft().replyToMessageId &&
     !view.editingDeliveryId() &&
     !view.submitting() &&
+    !view.pendingSendWaits() &&
     !view.attachmentBusy() &&
     view.voicePhase() === "idle" &&
     !view.voiceConversationOpen();
@@ -159,7 +160,7 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
     const inboxFirst = weekly?.focus === "email" && tasks.length + inbox.length + review.length <= MAX_ACTIONS;
     const actions = [
       ...tasks.slice(0, MAX_ACTIONS - review.length),
-      ...(inboxFirst ? [...inbox, ...review] : [...review, ...once, ...inbox]),
+      ...(inboxFirst ? [...inbox, ...review] : [...review, ...inbox, ...once]),
     ];
     actions.push(...more);
     actions.splice(MAX_ACTIONS);

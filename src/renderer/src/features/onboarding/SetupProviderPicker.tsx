@@ -251,6 +251,7 @@ export function createSetupProviders(
     setProviderSelectedByUser(true);
     setSelectedProvider(provider);
     setCustomSelected(false);
+    if (keyProvider() !== provider) setKeyProvider(null);
   }
 
   const harnesses = createMemo((): CustomProviderHarnessChoice[] | undefined =>
@@ -468,12 +469,14 @@ export function createSetupProviders(
   }
 
   function signInProvider(provider: AgentProviderId): void {
-    chooseProvider(provider);
     const keyDialog = provider === "claude" ? claudeKeyStatus() !== undefined : provider !== "codex";
     if (isKeyDialogProvider(provider) && keyDialog && props.providerKeys) {
+      const option = providerOptions().find((item) => item.id === provider);
+      if (!option || !providerReady(option)) chooseProvider(provider);
       setKeyProvider(provider);
       return;
     }
+    chooseProvider(provider);
     void openProviderGuide(provider, props.onSignInProvider, "sign-in");
   }
 

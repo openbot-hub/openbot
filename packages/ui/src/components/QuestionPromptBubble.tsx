@@ -213,13 +213,16 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     measureStage(step)?.();
   }
 
-  onSettled(() => {
-    if (!stage) return;
-    const observer = new ResizeObserver(() => fitStage());
-    for (const page of Array.from(stage.children)) observer.observe(page);
-    queueStageFit(() => measureStage());
-    return () => observer.disconnect();
-  });
+  createEffect(
+    () => props.questions,
+    () => {
+      if (!stage) return;
+      const observer = new ResizeObserver(() => fitStage());
+      for (const page of Array.from(stage.children)) observer.observe(page);
+      queueStageFit(() => measureStage());
+      return () => observer.disconnect();
+    },
+  );
 
   function goTo(step: number): void {
     window.clearTimeout(holdTimer);

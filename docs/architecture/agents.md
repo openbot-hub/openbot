@@ -1285,7 +1285,8 @@ the avatar seed of the agent (`specialistRole`), so it also works on a joined se
 restart, and it shows only to a user who can chat with the agent. A click sends the task as the user's
 first message. The sidebar row of an agent without messages shows its description. Agents that the
 user creates later still say hello. The host keeps the `operationId` of a quiet create in memory for
-24 hours, so a retry after a host restart makes a new agent; setup first looks for the agent in the list.
+24 hours, so a retry after a host restart makes a new agent. When setup starts the create
+again, it first looks in the list for the agent that the failed create made.
 
 Desktop setup creates one OpenBot agent with `setupGuide: true` and an empty title. The host
 keeps this flag in the agent profile when the user changes its name, picture, title or folder.

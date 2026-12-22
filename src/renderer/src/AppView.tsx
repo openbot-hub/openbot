@@ -51,6 +51,7 @@ export function AppAccessGate() {
   const resume = createMemo(() => {
     const target = setup.firstChat();
     return target?.action === "resuming" &&
+      !setup.pendingInviteUrl().trim() &&
       target.serverId === activeServerId() &&
       target.accountId === auth.visibleSignedInAccount()?.id
       ? target

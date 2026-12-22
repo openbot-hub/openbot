@@ -15,6 +15,7 @@ process.env.OPENBOT_CLAUDE_USER_CONFIG_DIR = join(root, "claude");
 process.env.GEMINI_HOME = join(root, "gemini");
 
 const results: { name: string; requests: number; roles: string[]; elapsedMs: number }[] = [];
+const report = { passed: false, results };
 const marker = "personal-example-do-not-export";
 async function fixture(file: string, value: string) {
   const path = join(root, file);
@@ -254,9 +255,9 @@ try {
   await symlink(join(root, "ide"), join(root, "linked"), "dir");
   process.env.CODEX_HOME = join(root, "linked");
   assert.equal((await scan("codex", "Follow a linked provider folder")).requests, SETUP_HISTORY_LIMIT);
-  const report = { passed: true, results };
+  report.passed = true;
+} finally {
   await writeFile(join(out, "report.json"), JSON.stringify(report, null, 2));
   process.stdout.write(`${JSON.stringify(report)}\n`);
-} finally {
   await rm(root, { force: true, recursive: true });
 }

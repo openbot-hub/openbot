@@ -10,9 +10,9 @@
 
 ### Fixed
 
-- The OpenBot card shows the name without the extra “Main agent” title. You can move, hide, restore or unpin the agent that setup created. You cannot delete it. Copies keep their usual controls. To hide Delete agent for this agent in the apps, also update the server.
+- You can move, hide, restore or unpin the agent that setup created. You cannot delete it. Copies keep their usual controls. To hide Delete agent for this agent in the apps, also update the server.
 - Moving a pinned chat to a folder from its menu now removes the top pin after the move succeeds.
-- If you select a plan and immediately skip setup, OpenBot keeps the plan you selected. It no longer uses a different connected provider when you resume setup.
+- If you select a connected plan and immediately skip setup, OpenBot keeps that plan. It no longer uses a different connected provider when you resume setup.
 - During desktop setup, each question moves into the chat when you answer it. The reply opens in place. Back keeps your other answers. If you change your tasks, OpenBot asks for a new weekly task.
 - Setup shows the actual download and save progress. You can open your workspace as soon as you finish the questions.
 - Desktop setup now shows the **Help make OpenBot better** checkbox even when analytics is already on. You can change the setting before you choose an AI plan.

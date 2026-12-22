@@ -1062,8 +1062,8 @@ export function ConversationTimeline() {
                   sampleSkillName={sampleSkillName()}
                   greeting={props.firstTasks && t("onboarding.chat.agent.hello", { name: agent().name })}
                 >
-                  <Show when={props.firstTasks}>
-                    {(tasks) => <AgentFirstTasks tasks={tasks()} onSent={firstTaskArrival.begin} />}
+                  <Show when={props.firstTasks ? agent().id : undefined} keyed>
+                    <AgentFirstTasks tasks={props.firstTasks ?? []} onSent={firstTaskArrival.begin} />
                   </Show>
                 </AgentChatEmptyState>
               )}

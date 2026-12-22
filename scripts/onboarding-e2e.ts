@@ -160,7 +160,10 @@ async function run(
     await page.screenshot({ path: resolve(out, `failure${suffix}-${number}.png`) });
   } finally {
     await page.close();
-    if (recording) await page.video()?.saveAs(resolve(out, recording));
+    if (recording) {
+      await page.video()?.saveAs(resolve(out, recording));
+      await page.video()?.delete();
+    }
   }
 }
 
@@ -419,12 +422,12 @@ try {
       await subscription(page);
       await interview(page, t("onboarding.chat.goals.report.label"));
       const ideas = await uncheckedSuggestions(page);
-      await ideas.getByRole("checkbox", { name: /Pixel/ }).check();
-      await ideas.getByRole("checkbox", { name: /Penny/ }).check();
+      for (const idea of await ideas.getByRole("checkbox").all()) await idea.check();
       await open(page);
       await openSpecialist(page, "Pixel");
       const pixel = (await roster(page)).find((item) => item.name === "Pixel");
-      assert.ok(pixel);
+      const other = (await roster(page)).find((item) => !["OpenBot", "Pixel", "Penny"].includes(item.name));
+      assert.ok(pixel && other);
       await page.emulateMedia({ reducedMotion: "no-preference" });
       const moved = await page.evaluateHandle(() => {
         const motions: string[] = [];
@@ -469,6 +472,11 @@ try {
       await page.getByRole("heading", { name: t("onboarding.chat.agent.hello", { name: "Penny" }) }).waitFor();
       const draft = page.getByRole("textbox", { name: t("composer.placeholder.message", { name: "Penny" }) });
       await draft.press("H");
+      await page
+        .getByRole("button", { name: new RegExp(`^${other.name}\\b`) })
+        .first()
+        .click();
+      await specialistQuestion(page).waitFor();
       assert.deepEqual(await moved.jsonValue(), ["ready", "ready"]);
     },
     1280,

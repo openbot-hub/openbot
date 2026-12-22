@@ -43,7 +43,6 @@ export function createFirstRunSuggestions(
   const selected = createMemo(() => candidates().filter((item) => state.choices.includes(item.role)));
   const crew = createMemo(() => candidates().map(({ specialist }) => specialist));
   const joined = (seed: string) => selected().some((item) => item.specialist.avatarSeed === seed);
-  const names = () => format.list(selected().map((item) => item.specialist.name));
   const title = () => t("onboarding.history.question");
   const detail = () => {
     if (state.summary === undefined) return t("onboarding.history.goal");
@@ -126,8 +125,6 @@ export function createFirstRunSuggestions(
     selected,
     crew,
     joined,
-    title,
-    names,
     questions,
     choose,
     icon,

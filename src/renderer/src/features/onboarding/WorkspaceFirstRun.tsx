@@ -21,7 +21,7 @@ import { FirstRunChat } from "./FirstRunChat";
 import { FirstRunFlow, type FirstRunFlowProps } from "./FirstRunFlow";
 import { createFirstRunAgents } from "./first-run-agents";
 import { type FirstRunAnswers, type FirstRunDraft, goalFocuses, isSetupStarted } from "./first-run-profile";
-import { readSetupDraft, saveFirstChat, saveSetupDraft } from "./first-run-storage";
+import { readFirstChat, readSetupDraft, saveFirstChat, saveSetupDraft } from "./first-run-storage";
 import { type FirstChat, useSetup } from "./onboarding-context";
 
 interface WorkspaceFirstRunProps
@@ -40,6 +40,16 @@ interface WorkspaceFirstRunProps
   > {
   accountId: string;
   resume: Extract<FirstChat, { action: "resume" | "resuming" }> | undefined;
+}
+
+function savedResumeDraft(target: NonNullable<WorkspaceFirstRunProps["resume"]>): FirstRunDraft | undefined {
+  const saved = readFirstChat();
+  return saved?.action === "resume" &&
+    saved.accountId === target.accountId &&
+    saved.serverId === target.serverId &&
+    saved.agentId === target.agentId
+    ? saved.draft
+    : target.draft;
 }
 
 export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
@@ -64,8 +74,8 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
   const crmAvailable = () => serverCanAdminister(activeServer(), CRM_CAPABILITY) && usage.crmEnabled() === true;
   const routinesAvailable = () => serverRoleCanAdminister(activeServer());
   const [saveStatus, setSaveStatus] = createSignal<string>();
-  let draft = untrack(() => (props.resume ? props.resume.draft : readSetupDraft(props.accountId, serverId)));
   const resume = untrack(() => props.resume);
+  let draft = untrack(() => (resume ? savedResumeDraft(resume) : readSetupDraft(props.accountId, serverId)));
   const configure = createFirstRunAgents(serverId, {
     resumeId: resume?.agentId,
     instructionsAllowed: () => serverCanAdminister(activeServer(), AGENT_INSTRUCTIONS_CAPABILITY),
@@ -121,7 +131,7 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
           action: "start",
           answers,
           specialistIds: result.specialistIds,
-          ...(resume?.reviewOnly ? { after: new Date().toISOString() } : {}),
+          ...((resume ? resume.reviewOnly : result.guideReused) ? { after: new Date().toISOString() } : {}),
         });
       }
     };

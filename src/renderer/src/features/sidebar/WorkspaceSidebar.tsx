@@ -238,7 +238,9 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
   const firstChatOpen = () => {
     const target = setup.firstChat();
     const auth = centralAuth();
-    return target?.serverId === activeServerId() && auth.status === "signed_in" && auth.user.id === target.accountId;
+    if (target?.serverId !== activeServerId() || auth.status !== "signed_in" || auth.user.id !== target.accountId)
+      return false;
+    return !agentListSettled() || agentList().some((agent) => agent.id === target.agentId);
   };
   const promoted = () => !platform.landingPreview && !alertCards.shown() && !firstChatOpen();
   const promoCards = createMemo(() => [

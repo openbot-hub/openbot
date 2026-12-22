@@ -982,6 +982,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const pendingSendsHeldByFailed = createMemo(
     () => currentPendingSends().find(pendingSendHoldsQueue)?.state === "failed",
   );
+  const pendingSendWaits = () => currentPendingSends().some((send) => send.state !== "failed");
   const pendingSendFor = (messageId: string | undefined) =>
     messageId?.startsWith(PENDING_SEND_ID_PREFIX)
       ? currentPendingSends().find((send) => `${PENDING_SEND_ID_PREFIX}${send.clientMessageId}` === messageId)
@@ -3465,6 +3466,7 @@ export function createConversationViewScope(props: ConversationProps) {
     channel,
     pendingSendFor,
     pendingSendsHeldByFailed,
+    pendingSendWaits,
     retryPendingSend,
     editPendingSend,
     dismissPendingSend,

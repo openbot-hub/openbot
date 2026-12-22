@@ -5,6 +5,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { currentText } from "../../../text";
 import { teamMemberName } from "../../team/TeamPersonAvatar";
+import { sidebarSectionResolver } from "../sidebar-agent-order";
 import type {
   ChatDropTarget,
   PersonDropTarget,
@@ -21,8 +22,11 @@ export async function saveSidebarFolder(
 ): Promise<void> {
   const chatId = action.type === "rename" ? undefined : action.agentId;
   const pin = chatId ? props.pinnedItems.find((item) => item.kind !== "person" && item.id === chatId) : undefined;
+  const moved =
+    action.type !== "assign" ||
+    sidebarSectionResolver(props.layout)(action.agentId) !== (action.sectionId ?? SIDEBAR_UNASSIGNED_SECTION_ID);
   await props.onMutateLayout(action);
-  if (pin) props.onUnpin(pin);
+  if (pin && moved) props.onUnpin(pin);
 }
 
 export function createSidebarLayoutActions(deps: {

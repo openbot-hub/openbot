@@ -21,7 +21,7 @@ import { createScopeGuard } from "../../scope-lifetime";
 import { agentsPort } from "../agents/agents-port";
 import { agentInstructionsCalls } from "../conversation/agent-folders-port";
 import { firstRunPortrait } from "./first-run-portrait";
-import { type FirstRunAnswers, goalLabels } from "./first-run-profile";
+import { type FirstRunAnswers, firstRunGoals, goalLabels } from "./first-run-profile";
 import { isSuggestedSpecialist } from "./first-run-specialists";
 import { FREE_PROVIDER } from "./onboarding-provider-rows";
 
@@ -93,14 +93,27 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
   let guideId = resumeId;
   let setupDescription = "";
   let newWorkspace: boolean | undefined;
+  let guideCreated = false;
   const specialists = new Map<string, string>();
+  const idsBeforeCreate = new Map<string, ReadonlySet<string>>();
   const ownComputer = serverId === LOCAL_SERVER_ID;
 
   function earlierAgent(roster: readonly ClientAgentSummary[], name: string, avatarSeed: string) {
-    if (!ownComputer) return;
+    if (!ownComputer) {
+      const before = idsBeforeCreate.get(name);
+      return (
+        before && roster.find((item) => !before.has(item.id) && item.name === name && item.avatarSeed === avatarSeed)
+      );
+    }
     return roster.find(
       (item) => item.name === name && (item.avatarSeed === avatarSeed || isSuggestedSpecialist(name, item.avatarSeed)),
     );
+  }
+
+  function setupWroteDescription(description: string | undefined) {
+    if (!description || description === setupDescription) return true;
+    const labels = firstRunGoals(t).map(({ label }) => label);
+    return description.split(" · ").every((part) => labels.includes(part));
   }
 
   function setupAgent(item: ClientAgentSummary) {
@@ -178,11 +191,11 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
         initialMessage: welcome([t("onboarding.chat.title"), start].filter(Boolean).join("\n")),
       });
       guideId = guide.id;
+      guideCreated = true;
     } else if (!resumeId) await retryProvider(guide, provider, model);
     if (!current()) return;
     const agentId = guide.id;
-    const fromSetup = [undefined, "", setupDescription].includes(guide.description);
-    if (fromSetup && (guide.description ?? "") !== description) {
+    if (setupWroteDescription(guide.description) && (guide.description ?? "") !== description) {
       await api.updateAgent({ agentId, description }, serverId);
     }
     setupDescription = description;
@@ -207,6 +220,7 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
       const saved = savedId ? roster.find((item) => item.id === savedId) : earlierAgent(roster, name, avatarSeed);
       if (savedId && !saved) throw new Error(t("onboarding.error.finish"));
       if (saved) await retryProvider(saved, provider, model);
+      else if (!idsBeforeCreate.has(name)) idsBeforeCreate.set(name, new Set(roster.map((item) => item.id)));
       const agent =
         saved ??
         (await create({
@@ -240,6 +254,6 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
     const agents = await api.listAgents(serverId);
     const main = agents.find((item) => item.id === agentId);
     if (!main) throw new Error(t("onboarding.error.finish"));
-    return { agents, main, specialistIds, newWorkspace, model };
+    return { agents, main, specialistIds, newWorkspace, model, guideReused: !guideCreated };
   };
 }

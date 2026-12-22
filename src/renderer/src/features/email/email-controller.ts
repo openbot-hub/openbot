@@ -745,7 +745,7 @@ export function createEmailController(
     return result;
   }
 
-  const libraryAccess = () => (access.templates() ? { signatureCards: features().signatureCards } : null);
+  const libraryAccess = () => (access.templates() ? (features().signatureCards ? "cards" : "templates") : null);
 
   async function fetchLibrary(signatureCards: boolean): Promise<void> {
     const [library, cards] = await Promise.allSettled([
@@ -773,7 +773,7 @@ export function createEmailController(
       libraryStale = true;
       return;
     }
-    libraryLoad = fetchLibrary(options.signatureCards).finally(() => {
+    libraryLoad = fetchLibrary(options === "cards").finally(() => {
       libraryLoad = null;
       if (!libraryStale) return;
       libraryStale = false;
