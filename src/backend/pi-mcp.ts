@@ -65,7 +65,7 @@ const LOAD_NAMED_MCP_TOOLS = String.raw`
           if (!tool.name.startsWith(server.prefix) || tool.exposure !== "deferred" || !declarable(tool.parameters)) return [];
           const ownName = tool.name.slice(server.prefix.length);
           const cut = tool.name.length === 64 && /_[0-9a-f]{8}$/u.test(ownName);
-          const named = asked(plainName(cut ? ownName.slice(0, -9) : ownName), cut);
+          const named = asked(words(cut ? ownName.slice(0, -9) : ownName).join("_"), cut);
           if (!named && !searched(server) && !asked("tool_search", false)) return [];
           return [{ name: tool.name, named, rank: 3 * matches(ownName) + matches(tool.description), active: active.includes(tool.name) }];
         });

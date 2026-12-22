@@ -78,6 +78,7 @@ const CASES: Record<string, Case> = {
     loads: [`${LOCAL}read_note`],
   },
   "long-name": { tool: "tool_call", input: { name: `hub.${LONG_TOOL}`, arguments: {} }, loads: [LONG_TOOL_IN_PI] },
+  "mcp-prefix": { tool: "tool_call", input: { name: "hub.mcp-find", arguments: {} }, loads: [`${HUB}mcp_find`] },
   "large-server": {
     tool: "tool_search",
     input: { query: "hub create issue" },
@@ -112,6 +113,7 @@ const MANY_TOOLS = [
   })),
   tool("create_issue"),
   tool(LONG_TOOL),
+  tool("mcp-find"),
 ];
 const REMOTE_TOOLS = [tool("whoami"), tool("execute-read"), tool("bad_schema", { "$bad<name": { type: "string" } })];
 
