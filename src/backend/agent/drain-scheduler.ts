@@ -51,6 +51,7 @@ import {
   CURRENT_MESSAGE_SEPARATOR,
   combinedPromptInput,
   deliveryPromptInput,
+  messageLocalTimeNote,
   type OpenThreadNote,
   readPastedTexts,
   restartedResultInput,
@@ -1199,6 +1200,11 @@ export class DrainScheduler {
       const deltaInput = delta ? promptInput(delta.text) : null;
       const sentHandoffs = new Map<string, string>();
       let acceptRoutineContext: (() => void) | undefined;
+      const firstUserDelivery = batch.find((item) => item.delivery.sender.kind === "user")?.delivery;
+      const localTimeNote =
+        firstUserDelivery && !reminder && planNote === undefined && execution?.text === undefined
+          ? messageLocalTimeNote(firstUserDelivery, this.#routines.userTimezoneForDelivery(firstUserDelivery.id))
+          : null;
       const sentStopNotes = new Map<string, StopNote>();
       const stopNoteFor = (providerThreadId: string) => {
         const stopNote = this.#hooks.stopNote(providerThreadId);
@@ -1345,6 +1351,7 @@ export class DrainScheduler {
             ...(reference ? { openBotApiReference: referenceBlock(reference) } : {}),
             ...(userText ? { userLanguageSample: userLanguageSample(userText) } : {}),
             ...stopNoteFor(providerThreadId),
+            ...(localTimeNote ? { openBotLocalTime: localTimeNote } : {}),
             cwd,
             runtimeWorkspaceRoots,
             approvalPolicy: this.#threads.approvalPolicy(agent),

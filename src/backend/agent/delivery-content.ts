@@ -29,6 +29,7 @@ import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
 import type { DeliveryContext } from "../mailbox-store";
 import { QUIET_ANSWER } from "../messaging/messaging-prompt";
 import { userComputerTurnNote } from "./client-computer-tools";
+import { localTimeNote } from "./developer-instructions";
 import { deliveryObservations } from "./feedback-observations";
 import type { LiveVoiceRelayed } from "./live-voice";
 import {
@@ -516,6 +517,12 @@ function escapeRegExp(value: string): string {
 export function routineLocalTime(scheduledFor: string, timeZone: string | undefined): string[] {
   const local = zonedTime(scheduledFor, timeZone);
   return local ? [`Local time of this run: ${local}. Read dates such as today on this clock.`] : [];
+}
+
+export function messageLocalTimeNote(delivery: QueueDelivery, timeZone: string): string | null {
+  if (delivery.sender.kind !== "user" || delivery.text.trimStart().startsWith("/")) return null;
+  const local = zonedTime(delivery.createdAt, timeZone);
+  return local ? localTimeNote(`Local time of this message: ${local}. Read dates such as today on this clock.`) : null;
 }
 
 function zonedTime(at: string, timeZone: string | undefined): string | null {

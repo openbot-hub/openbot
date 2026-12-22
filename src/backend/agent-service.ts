@@ -1294,6 +1294,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       timer: this.#routineTimer,
       waits: this.#waits,
       ...(options.timezone ? { timezone: options.timezone } : {}),
+      chosenTimezone: options.chosenTimezone,
       webhookRoutines: options.webhookRoutines,
       store,
       mailbox,

@@ -1263,6 +1263,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const {
       openBotApiReference: _reference,
       openBotStopNote: _stopNote,
+      openBotLocalTime: _localTime,
       userLanguageSample: _languageSample,
       ...wire
     } = params;

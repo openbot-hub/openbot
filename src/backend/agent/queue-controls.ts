@@ -26,6 +26,7 @@ import {
   agentNamesById,
   type ChatGuidance,
   deliveryPromptInput,
+  messageLocalTimeNote,
   readPastedTexts,
   type TagReferenceSource,
 } from "./delivery-content";
@@ -310,6 +311,9 @@ export class QueueControls {
     this.#mailboxSync.emitQueue(agent.id);
     const provider = providerForAgent(agent);
     const note = steerNoteFor(provider, context.delivery.sender, context.delivery.text);
+    const localTime = PROVIDERS_THAT_FRAME_STEERS.has(provider)
+      ? null
+      : messageLocalTimeNote(context.delivery, this.#routines.userTimezoneForDelivery(input.deliveryId));
     const turnDeliveries = this.#mailbox
       .findDeliveriesByTurn(agent.id, turnId)
       .filter(({ delivery }) => delivery.id !== input.deliveryId);
@@ -342,6 +346,7 @@ export class QueueControls {
           ...(provider === "claude" && busyModeSteer && !userSteer ? { waitsForRunningTools: true } : {}),
           input: [
             ...(note ? [{ type: "text" as const, text: note }] : []),
+            ...(localTime ? [{ type: "text" as const, text: localTime }] : []),
             ...deliveryPromptInput(context, {
               meetingContext:
                 context.delivery.sender.kind === "user" && publicThreadId !== agent.threadId
