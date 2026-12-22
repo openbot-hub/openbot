@@ -80,8 +80,6 @@ export interface PurchaseReport {
 
 export const reportPurchase = Effect.fn("reportPurchase")(
   function* (report: PurchaseReport, subscriptionId: string, userId: string, details: BillingPurchaseDetails) {
-    const send = report.send;
-    if (!send) return null;
     const account = yield* billingCall(() =>
       report.database.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first<{ email: string }>(),
     );
@@ -91,7 +89,7 @@ export const reportPurchase = Effect.fn("reportPurchase")(
     }
     const claimed = yield* claimPurchase(report, subscriptionId, details);
     if (!claimed) return null;
-    send({ ...claimed, email: account.email });
+    report.send?.({ ...claimed, email: account.email });
     return claimed.event;
   },
   (operation) =>
@@ -125,13 +123,19 @@ const claimPurchase = Effect.fn("claimPurchase")(function* (
   );
   const won = keys.filter((_, index) => results[index]?.meta.changes === 1);
   const reasonIsNew = reasonKey !== null && won.includes(reasonKey);
-  if (eventKey !== null && won.includes(eventKey)) return reasonIsNew ? details : { ...details, cancelFeedback: null };
+  if (eventKey !== null && won.includes(eventKey)) {
+    const event = details.event === "cancel_reason_given" ? ("cancel_scheduled" as const) : details.event;
+    return { ...details, event, ...(reasonIsNew ? {} : { cancelFeedback: null }) };
+  }
   return reasonIsNew ? { ...details, event: "cancel_reason_given" as const } : null;
 });
 
+function isCancel(event: PurchaseEvent): boolean {
+  return event === "cancel_scheduled" || event === "cancel_reason_given";
+}
+
 function reasonClaimKey(subscriptionId: string, details: BillingPurchaseDetails): string | null {
-  const asksWhy = details.event === "cancel_scheduled" || details.event === "cancel_reason_given";
-  return asksWhy && details.cancelFeedback && details.cancelRequest !== null
+  return isCancel(details.event) && details.cancelFeedback && details.cancelRequest !== null
     ? `${CLAIM_PREFIX.reason}${subscriptionId}:${details.cancelRequest}`
     : null;
 }
@@ -139,7 +143,7 @@ function reasonClaimKey(subscriptionId: string, details: BillingPurchaseDetails)
 function claimKey(subscriptionId: string, details: BillingPurchaseDetails): string | null {
   if (details.event === "started") return `${CLAIM_PREFIX.started}${subscriptionId}`;
   if (details.event === "ended") return `${CLAIM_PREFIX.ended}${subscriptionId}`;
-  if (details.event === "cancel_scheduled" && details.cancelRequest !== null)
+  if (isCancel(details.event) && details.cancelRequest !== null)
     return `${CLAIM_PREFIX.cancel}${subscriptionId}:${details.cancelRequest}`;
   return null;
 }

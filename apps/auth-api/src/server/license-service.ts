@@ -911,7 +911,7 @@ export class LicenseService {
             trial: status === "trialing",
           },
         );
-        if (event === "cancel_reason_given" && reported)
+        if (event === "cancel_reason_given" && reported === event)
           this.#analytics.track(ownerId, {
             name: "billing_action",
             action: event,

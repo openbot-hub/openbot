@@ -124,7 +124,7 @@ export function LicenseSection(props: LicenseSectionProps): JSX.Element {
         <>
           <SettingsSection title={t("billing.license.title")} description={t("billing.license.description")}>
             <div class="billing-license">
-              <Show when={cancelling() ? null : props.store.state.actionError}>
+              <Show when={cancelling() && open() ? null : props.store.state.actionError}>
                 {(message) => (
                   <Alert tone="danger" role="alert">
                     <AlertIcon>

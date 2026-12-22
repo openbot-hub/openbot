@@ -1806,7 +1806,7 @@ export class BillingService {
           trial: subscription.status === "trialing",
         },
       );
-      if (event === "cancel_reason_given" && reported)
+      if (event === "cancel_reason_given" && reported === event)
         this.#trackChange(event, previous, current, undefined, cancelFeedback);
     }
     if (others?.length === 0 && serverId) yield* this.#firstPlanStarted(ownerId, serverId, key.plan);

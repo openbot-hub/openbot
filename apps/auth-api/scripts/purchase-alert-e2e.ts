@@ -19,6 +19,7 @@ const WEBHOOK_SECRET = "whsec_test";
 const SERVER_BUYER = { id: "server-buyer", email: "server.buyer@example.test" };
 const LICENSE_BUYER = { id: "license-buyer", email: "license.buyer@example.test" };
 const CREDIT_BUYER = { id: "credit-buyer", email: "credit.buyer@example.test" };
+const CLAIM_QUERY = "INSERT OR IGNORE INTO billing_webhook_events";
 const SERVER_ID = "0b0f6f0e-6f0f-4a55-9a51-2f5a4e7b8c01";
 
 const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
@@ -106,9 +107,19 @@ async function run(alertUrl: string | undefined, analytics = false) {
   const forms: Record<string, string>[] = [];
   const work: Promise<void>[] = [];
   const gate: { reads: number; waiting: (() => void)[] } = { reads: 0, waiting: [] };
+  const report: { hold: boolean; held: PromiseWithResolvers<void>; resume: PromiseWithResolvers<void> } = {
+    hold: false,
+    held: Promise.withResolvers<void>(),
+    resume: Promise.withResolvers<void>(),
+  };
   const { billing } = createHostedBilling(
     {
-      DB: sqliteD1(database),
+      DB: sqliteD1(database, async (query) => {
+        if (!report.hold || !query.startsWith(CLAIM_QUERY)) return;
+        report.hold = false;
+        report.held.resolve();
+        await report.resume.promise;
+      }),
       STRIPE_SECRET_KEY: "sk_test_none",
       STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
       ...(analytics ? { OPENPANEL_CLIENT_ID: "client", OPENPANEL_CLIENT_SECRET: "secret" } : {}),
@@ -195,7 +206,7 @@ async function run(alertUrl: string | undefined, analytics = false) {
     await Promise.all(work.splice(0));
     return result;
   };
-  return { database, billing, clock, alerts, tracked, forms, settle, deliver, deliverTogether, change };
+  return { database, billing, clock, report, alerts, tracked, forms, settle, deliver, deliverTogether, change };
 }
 
 const FIRST_CANCEL = 1_790_000_000;
@@ -489,6 +500,57 @@ async function portalReasonArrivesLater(id: "sub_server" | "sub_license") {
   );
 }
 
+async function webhookOvertakesTheAppCancel(id: "sub_server" | "sub_license") {
+  const { billing, report, alerts, tracked, settle, deliver } = await run(ALERT_URL, true);
+  const product = id === "sub_server" ? "server" : "license";
+  await deliver("customer.subscription.created", { id });
+  alerts.splice(0);
+  tracked.splice(0);
+  report.hold = true;
+  const feedback = { reason: "unused", comment: "Probe comment" } as const;
+  const cancel = Effect.runPromise(
+    id === "sub_server"
+      ? billing.setServerRenewal(SERVER_BUYER.id, SERVER_ID, true, undefined, feedback).pipe(Effect.asVoid)
+      : billing.license.setRenewal(LICENSE_BUYER.id, true, feedback).pipe(Effect.asVoid),
+  );
+  await Promise.race([report.held.promise, cancel]);
+  await deliver("customer.subscription.updated", { id });
+  report.resume.resolve();
+  await settle(cancel);
+  check(
+    `a Stripe event that overtakes the ${product} cancel in the app gives one cancel message with the reason`,
+    !report.hold &&
+      alerts.length === 1 &&
+      Boolean(alerts[0]?.startsWith(`🚪 **Cancelled** ${product}`)) &&
+      Boolean(alerts[0]?.endsWith("\n**Why:** I do not use it enough\n> Probe comment")),
+    alerts,
+  );
+  check(
+    `OpenPanel counts the reason of that ${product} cancel one time`,
+    tracked.map((event) => `${event.action}:${event.cancel_reason}`).join() === "cancel_scheduled:unused",
+    tracked,
+  );
+}
+
+async function lateReasonWithoutDiscord() {
+  const { alerts, tracked, clock, deliver, change } = await run(undefined, true);
+  await deliver("customer.subscription.created", { id: "sub_server" });
+  tracked.splice(0);
+  change("sub_server", { cancel_at_period_end: true, canceled_at: Math.floor(clock.now / 1000) });
+  await deliver("customer.subscription.updated", { id: "sub_server" });
+  clock.now += 1000;
+  change("sub_server", { cancellation_details: { feedback: "unused", comment: null } });
+  await deliver("customer.subscription.updated", { id: "sub_server" });
+  await deliver("customer.subscription.updated", { id: "sub_server" });
+  check(
+    "with no webhook URL OpenPanel still gets the later reason one time",
+    alerts.length === 0 &&
+      tracked.map((event) => `${event.action}:${event.cancel_reason}`).join() ===
+        "cancel_scheduled:not_given,cancel_reason_given:unused",
+    { alerts, tracked },
+  );
+}
+
 async function oldReasonSendsNothing() {
   const { alerts, clock, deliver, change } = await run(ALERT_URL);
   await deliver("customer.subscription.created", { id: "sub_server" });
@@ -507,6 +569,9 @@ try {
   await appCancelWithoutReason();
   await portalReasonArrivesLater("sub_server");
   await portalReasonArrivesLater("sub_license");
+  await webhookOvertakesTheAppCancel("sub_server");
+  await webhookOvertakesTheAppCancel("sub_license");
+  await lateReasonWithoutDiscord();
   await oldReasonSendsNothing();
   passed = checks.every((item) => item.passed);
 } finally {
