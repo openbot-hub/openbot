@@ -441,7 +441,7 @@ import {
   type ImportHistoryThreadInput,
 } from "./agent-history-transfer";
 import type { AgentStore } from "./agent-store";
-import { type AgentTaskBranchFailed, AgentTasks, type ShownTaskReport } from "./agent-tasks/agent-tasks";
+import { type AgentTaskBranchFailed, AgentTasks, publicHold, type ShownTaskReport } from "./agent-tasks/agent-tasks";
 import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
@@ -480,6 +480,7 @@ import { type HostMemory, lowMemoryStopText } from "./host-memory";
 import type { SignInRegion } from "./kimi-region";
 import type { LinkWallet } from "./link-wallet";
 import {
+  channelLane,
   KEPT_DRAFT_SWEEP_INTERVAL_MS,
   type MailboxStore,
   MESSAGING_LANE,
@@ -2187,6 +2188,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#mailbox.laneActive(agentId, null) ||
             this.#conversation.workingTaskSnapshots(agentId).some((snapshot) => snapshot.activeTurnId))),
       usageLimited: (agentId) => this.#channelHeld(agentId),
+      queueHold: (agentId, channelId) => publicHold(this.#drain.taskHold(agentId, channelLane(channelId))),
       retry: (agentId) => this.#usageLimits.retry(agentId),
       skipAtLimit: (task) => this.#channelRoutines.skipAtLimit(task.channelId, task.requestMessageId),
       quietRoutineRequest: (requestMessageId) => this.#channelRoutines.quietRun(requestMessageId),

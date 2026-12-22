@@ -37,6 +37,7 @@ import {
   CHANNEL_SEEN_SUBTASKS_CAPABILITY,
   CHANNEL_TASK_WAITS_CAPABILITY,
   CHANNEL_TASK_WAITS_V2_CAPABILITY,
+  CHANNEL_TASK_WAITS_V3_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@openbot/contracts/team-protocol/setting-link-markers-v1";
 import { sourceText } from "@openbot/i18n/source";
@@ -205,22 +206,25 @@ export function channelReadPage(
       : newest.tasks,
     channelHiddenAgentIds,
   );
+  const hostWaits = taskWaits || taskStarts ? channels.taskWaits(channelId, newest.tasks) : [];
   const waits = taskWaits
     ? visibleWaits(
         channels,
-        channels.taskWaits(channelId, newest.tasks),
+        hostWaits,
         hiddenAgentIds,
         channelHiddenAgentIds,
         capabilities.has(CHANNEL_TASK_WAITS_V2_CAPABILITY),
         taskStarts,
+        capabilities.has(CHANNEL_TASK_WAITS_V3_CAPABILITY),
       )
     : [];
+  const unshownHeldStarts = hostWaits.flatMap((wait) =>
+    wait.reason === "queue-held" && !waits.some((shown) => shown.taskId === wait.taskId) ? [wait.taskId] : [],
+  );
   const starting = taskStarts
-    ? channels
-        .startingTaskIds(channelId, newest.tasks)
-        .filter((taskId) =>
-          newest.tasks.some((task) => task.id === taskId && !hiddenAgentIds.has(task.ownerAgentId ?? "")),
-        )
+    ? [...channels.startingTaskIds(channelId, newest.tasks), ...unshownHeldStarts].filter((taskId) =>
+        newest.tasks.some((task) => task.id === taskId && !hiddenAgentIds.has(task.ownerAgentId ?? "")),
+      )
     : [];
   const withWaits = <Page extends { tasks: ChannelTask[] }>(
     value: Page,
@@ -362,10 +366,17 @@ function visibleWaits(
   channelHiddenAgentIds: ReadonlySet<string>,
   blockers: boolean,
   agentWorking: boolean,
+  queueHolds: boolean,
 ): ChannelTaskWait[] {
   return waits.flatMap((wait): ChannelTaskWait[] => {
     if (hiddenAgentIds.has(wait.agentId)) return [];
     if (wait.reason === "agent-working") return agentWorking ? [wait] : [];
+    if (wait.reason === "queue-held") {
+      if (queueHolds) return [wait];
+      return agentWorking && wait.hold === "agent-busy"
+        ? [{ taskId: wait.taskId, agentId: wait.agentId, reason: "agent-working" }]
+        : [];
+    }
     if (wait.reason === "agent-busy") {
       if (seesChannel(channels.store.get(wait.channelId).members, channelHiddenAgentIds)) return [wait];
       return agentWorking ? [{ taskId: wait.taskId, agentId: wait.agentId, reason: "agent-working" }] : [];
