@@ -463,7 +463,7 @@ export function WhatsAppConnectorPage({
                   disabled={action.busy}
                   accessibilityLabel={rowLabel(t("mobile.server.connectors.reconnect"), name)}
                   onPress={() => {
-                    reconnectOffers.restart(connection.workspaceId);
+                    if (connection.state === "reconnecting") reconnectOffers.restart(connection.workspaceId);
                     run(() => reconnectWhatsAppNumber({ workspaceId: connection.workspaceId }, serverId));
                   }}
                 >
