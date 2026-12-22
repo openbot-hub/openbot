@@ -552,7 +552,6 @@ interface ThreadRuntime {
   mcpRecovery: ClaudeMcpRecovery | null;
   sideloadFlags: boolean;
   skillsLeftOut: boolean;
-  heldInput: SDKUserMessage[] | null;
 }
 
 interface ClaudeMcpRecovery {
@@ -2042,7 +2041,6 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     config: ThreadConfig,
     resume: boolean,
     drop: ClaudeTurnDrop | null = null,
-    adopt: ((runtime: ThreadRuntime) => void) | null = null,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     if (resume && this.#missingSessions.has(threadId))
       return yield* providerFailure(new MissingClaudeSessionError(threadId));
@@ -2360,7 +2358,6 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       sideloadFlags:
         !sideloadFlagsRefused && (skillPlugins.length > 0 || Object.keys(handoff?.servers ?? {}).length > 0),
       skillsLeftOut: sideloadFlagsRefused && skillPlugins.length > 0,
-      heldInput: null,
     };
     runtime.consume = yield* Effect.forkIn(this.#consume(runtime), this.#scope, { startImmediately: true });
     const initialization = mcpConfigFile ? claudeQuery.initializationResult?.() : undefined;
@@ -2369,8 +2366,21 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         providerCall(() => initialization).pipe(Effect.ignore, Effect.andThen(removeClaudeQueryFile(mcpConfigFile))),
         this.#scope,
       );
+    if (runtime.sideloadFlags) {
+      const startFailure = yield* this.#startFailure(runtime);
+      if (startFailure !== null) {
+        yield* this.#closeRuntime(runtime);
+        if (!CLAUDE_SIDELOAD_FLAGS_REFUSED.test(String(startFailure)))
+          return yield* providerFailure(startFailure instanceof Error ? startFailure : new Error(String(startFailure)));
+        this.#sideloadFlagsRefused = true;
+        queryLogger.warn(
+          "The managed settings of Claude refuse its MCP and plugin flags, so its query starts without them.",
+          { threadId },
+        );
+        return yield* this.#startThread(threadId, config, resume, drop);
+      }
+    }
     this.#threads.add(runtime);
-    adopt?.(runtime);
     if (config.persistSession) this.#takenPrompts.set(threadId, runtime.promptIds);
     yield* Effect.forkIn(this.#watchStall(runtime), this.#scope);
     if (sideloadFlagsRefused && claudeServers && Object.keys(claudeServers).length > 0)
@@ -2413,52 +2423,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       });
   });
 
-  readonly #restartWithoutSideloadFlags = Effect.fn("ClaudeAgentClient.restartWithoutSideloadFlags")(function* (
-    this: ClaudeAgentClient,
-    runtime: ThreadRuntime,
-    error: unknown,
-  ) {
-    this.#sideloadFlagsRefused = true;
-    queryLogger.warn(
-      "The managed settings of Claude refuse its MCP and plugin flags, so its query starts without them.",
-      {
-        threadId: runtime.id,
-      },
+  readonly #startFailure = Effect.fnUntraced(function* (this: ClaudeAgentClient, runtime: ThreadRuntime) {
+    const query = runtime.query;
+    return yield* providerCall(() => query.initializationResult?.() ?? Promise.resolve()).pipe(
+      Effect.timeoutOption(CLAUDE_MCP_START_WAIT_MS),
+      Effect.as<unknown>(null),
+      Effect.catch((failure) => Effect.succeed(runtime.stderr.addTo(failure.cause))),
     );
-    const carried: { next: ThreadRuntime | null; turn: ActiveTurn | null } = { next: null, turn: null };
-    const adopt = (next: ThreadRuntime) => {
-      const turn = runtime.activeTurn;
-      if (!turn?.prompt || next.activeTurn) return;
-      runtime.activeTurn = null;
-      next.activeTurn = turn;
-      for (const id of runtime.promptIds) next.promptIds.add(id);
-      next.heldInput = [];
-      this.#threads.holdForTurn(next);
-      this.#warnSkillsLeftOut(next, turn.id);
-      carried.next = next;
-      carried.turn = turn;
-    };
-    const restarted = yield* Effect.exit(
-      this.#startThread(runtime.id, runtime.config, runtime.resumedUsage, null, adopt),
-    );
-    const { next, turn } = carried;
-    const held = next?.heldInput ?? [];
-    if (next) next.heldInput = null;
-    const kept = next !== null && turn !== null && next.activeTurn === turn;
-    if (Exit.isFailure(restarted)) {
-      if (kept) {
-        next.activeTurn = null;
-        runtime.activeTurn = turn;
-      }
-      return yield* this.#endFailedQuery(runtime, error);
-    }
-    if (kept && turn.stopRequested) yield* this.#completeTurn(next, "interrupted", null);
-    else if (kept && turn.prompt)
-      try {
-        for (const message of [turn.prompt.message, ...held]) next.input.push(message);
-      } catch {}
-    if (runtime.activeTurn) yield* this.#completeTurn(runtime, "failed", error);
-    yield* Effect.forkIn(this.#closeRuntime(runtime), this.#scope, { startImmediately: true });
   });
 
   #warnSkillsLeftOut(runtime: ThreadRuntime, turnId: string): void {
@@ -3236,7 +3207,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
   #pushSteer(runtime: ThreadRuntime, steer: SDKUserMessage, now: boolean): void {
     if (now && steer.uuid) runtime.activeTurn?.untakenSteerIds.add(steer.uuid);
-    (runtime.heldInput ?? runtime.input).push(now ? { ...steer, priority: "now" } : steer);
+    runtime.input.push(now ? { ...steer, priority: "now" } : steer);
   }
 
   #releaseHeldSteers(runtime: ThreadRuntime, now: boolean): void {
@@ -3317,10 +3288,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       }
     } catch (caught) {
       if (!this.#running || this.#threads.get(runtime.id) !== runtime || runtime.verifyingDrop) return;
-      const failure = runtime.stderr.addTo(caught);
-      if (!runtime.answered && runtime.sideloadFlags && CLAUDE_SIDELOAD_FLAGS_REFUSED.test(String(failure)))
-        return yield* this.#restartWithoutSideloadFlags(runtime, failure);
-      yield* this.#endFailedQuery(runtime, failure);
+      yield* this.#endFailedQuery(runtime, runtime.stderr.addTo(caught));
     }
   });
 
