@@ -33,24 +33,28 @@ if (!phone) {
 }
 const nativeFetch = window.fetch.bind(window);
 let moonlightFailed = false;
+let noPictureReported = false;
 window.fetch = (input, init) => {
-  let noKeyFrame = false;
+  let noPicture = false;
   try {
     const update = typeof input === "string" && input.endsWith("/viewer-state") ? JSON.parse(init?.body ?? "{}") : null;
     if (update?.state === "error") {
       moonlightFailed = true;
-      noKeyFrame = !started && ${switchesEncoder} && String(update.message ?? "").endsWith(${JSON.stringify(NO_KEY_FRAME_ERROR)});
+      noPicture = !started && ${switchesEncoder} && (noPictureReported || String(update.message ?? "").endsWith(${JSON.stringify(NO_KEY_FRAME_ERROR)}));
+      if (noPicture) for (const peer of peers) peer.close();
     }
   } catch {}
   const sent = nativeFetch(input, init);
-  if (noKeyFrame) void sent.catch(() => {}).then(() => report("error", ${JSON.stringify(noPictureText)}, true));
+  if (noPicture) void sent.catch(() => {}).then(() => report("error", ${JSON.stringify(noPictureText)}, true));
   return sent;
 };
 const report = (state, message, noPicture) => {
   const payload = { source: "openbot-moonlight", type: "viewer-state", sessionId, state, ...(message ? { message } : {}), ...(noPicture ? { noPicture: true } : {}) };
   const saved = nativeFetch("../viewer-state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).catch(() => {});
-  if (noPicture) void saved.then(() => window.parent.postMessage(payload, "*"));
-  else window.parent.postMessage(payload, "*");
+  if (noPicture) {
+    noPictureReported = true;
+    void saved.then(() => window.parent.postMessage(payload, "*"));
+  } else window.parent.postMessage(payload, "*");
 };
 const peers = new Set();
 let timer = 0;

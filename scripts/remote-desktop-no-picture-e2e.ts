@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter, once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -6,7 +7,7 @@ import { join, resolve } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
-import { chromium } from "playwright-core";
+import { chromium, type Page } from "playwright-core";
 import { z } from "zod";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { RemoteDesktopRuntimePaths } from "../src/main/remote-desktop-runtime-artifact";
@@ -16,6 +17,7 @@ import { SunshineMoonlightRuntime } from "../src/main/sunshine-moonlight-runtime
 declare global {
   interface Window {
     openbotNoPictureE2eReport?: (data: unknown) => void;
+    openbotE2eFailPeer?: () => void;
   }
 }
 
@@ -28,6 +30,7 @@ const MARKER = "sunshine-software-encoder";
 const NO_PICTURE_TEXT = sourceText("error.remote.noPictureSwitchEncoder");
 const TOO_SLOW_TEXT = sourceText("error.remote.streamTooSlowLowerQuality");
 const NO_KEY_FRAME_TEXT = "ConnectionTerminated with code -101";
+const PEER_FAILED_TEXT = "Changing Peer State to failed";
 const UNUSED_PATHS: RemoteDesktopRuntimePaths = {
   sunshine: "/nonexistent/sunshine",
   moonlightWebServer: "/nonexistent/web-server",
@@ -38,6 +41,16 @@ const streamPage = (stats: string, afterLoad = "") => `<!doctype html><html><hea
 window.RTCPeerConnection = class {
   connectionState = "connected";
   async getStats() { return new Map(${stats}); }
+  close() { this.connectionState = "closed"; }
+};
+const reportMoonlightError = (message) => {
+  const sessionId = /\\/sessions\\/([A-Za-z0-9-]+)\\/moonlight/.exec(location.pathname)[1];
+  const payload = { source: "openbot-moonlight", type: "viewer-state", sessionId, state: "error", message };
+  window.parent.postMessage(payload, "*");
+  void fetch("/v1/remote-screen/sessions/" + sessionId + "/viewer-state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+};
+window.openbotE2eFailPeer = () => {
+  if (window.openbotE2ePeer.connectionState !== "closed") reportMoonlightError(${JSON.stringify(PEER_FAILED_TEXT)});
 };
 </script></head><body><script>addEventListener("load", () => {
   window.openbotE2ePeer = new RTCPeerConnection();
@@ -45,13 +58,7 @@ window.RTCPeerConnection = class {
 });</script></body></html>`;
 const STREAM_WITHOUT_FRAMES = streamPage('[["video", { type: "inbound-rtp", kind: "video", framesDecoded: 0 }]]');
 const STREAM_WITHOUT_VIDEO = streamPage("[]");
-const STREAM_ENDED_WITHOUT_KEY_FRAME = streamPage(
-  "[]",
-  `const sessionId = /\\/sessions\\/([A-Za-z0-9-]+)\\/moonlight/.exec(location.pathname)[1];
-  const payload = { source: "openbot-moonlight", type: "viewer-state", sessionId, state: "error", message: ${JSON.stringify(NO_KEY_FRAME_TEXT)} };
-  window.parent.postMessage(payload, "*");
-  void fetch("/v1/remote-screen/sessions/" + sessionId + "/viewer-state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });`,
-);
+const STREAM_ENDED_WITHOUT_KEY_FRAME = streamPage("[]", `reportMoonlightError(${JSON.stringify(NO_KEY_FRAME_TEXT)});`);
 
 const viewerReportSchema = z.object({
   source: z.literal("openbot-moonlight"),
@@ -176,14 +183,24 @@ const browser = await chromium.launch(
 const isError = (report: ViewerReport | undefined) => report?.state === "error";
 const isNoPicture = (report: ViewerReport | undefined) => isError(report) && report?.noPicture === true;
 
-async function watchUntilError(viewerUrl: string, accept = isError, elapsedMs = 61_000): Promise<ViewerReport> {
+async function watchUntilError(
+  viewerUrl: string,
+  accept = isError,
+  elapsedMs = 61_000,
+  afterReport?: (page: Page, reports: ViewerReport[], reported: EventEmitter) => Promise<void>,
+): Promise<ViewerReport> {
   const page = await browser.newPage();
   try {
     await page.clock.install();
     const errorReport = Promise.withResolvers<ViewerReport>();
+    const reports: ViewerReport[] = [];
+    const reported = new EventEmitter();
     await page.exposeBinding("openbotNoPictureE2eReport", (_source, data: unknown) => {
       const report = viewerReportSchema.safeParse(data);
-      if (report.success && accept(report.data)) errorReport.resolve(report.data);
+      if (!report.success) return;
+      reports.push(report.data);
+      reported.emit("report");
+      if (accept(report.data)) errorReport.resolve(report.data);
     });
     await page.addInitScript(() => {
       addEventListener("message", (event) => window.openbotNoPictureE2eReport?.(event.data));
@@ -201,10 +218,21 @@ async function watchUntilError(viewerUrl: string, accept = isError, elapsedMs = 
     await page.clock.fastForward(elapsedMs);
     const [report, response] = await Promise.all([errorReport.promise, hostHandledError]);
     assert.equal(response.status(), 204);
+    await afterReport?.(page, reports, reported);
     return report;
   } finally {
     await page.close();
   }
+}
+
+async function keepsNoPictureAfterPeerFails(page: Page, reports: ViewerReport[], reported: EventEmitter) {
+  await page.evaluate(() => {
+    window.openbotE2eFailPeer?.();
+    window.postMessage({ source: "openbot-moonlight", type: "viewer-state", state: "connecting" }, "*");
+  });
+  const lastErrorIsNoPicture = () =>
+    reports.some((report) => report.state === "connecting") && isNoPicture(reports.filter(isError).at(-1));
+  while (!lastErrorIsNoPicture()) await once(reported, "report", { signal: AbortSignal.timeout(20_000) });
 }
 
 await mkdir(OUT, { recursive: true });
@@ -224,8 +252,8 @@ try {
     await Promise.all([
       watchUntilError(windowsHost.viewerUrls[0] ?? ""),
       watchUntilError(linuxHost.viewerUrls[0] ?? ""),
-      watchUntilError(noVideoHost.viewerUrls[0] ?? "", isError, 45_000),
-      watchUntilError(noKeyFrameHost.viewerUrls[0] ?? "", isNoPicture),
+      watchUntilError(noVideoHost.viewerUrls[0] ?? "", isError, 45_000, keepsNoPictureAfterPeerFails),
+      watchUntilError(noKeyFrameHost.viewerUrls[0] ?? "", isNoPicture, 0, keepsNoPictureAfterPeerFails),
       watchUntilError(linuxNoKeyFrameHost.viewerUrls[0] ?? ""),
       ...sharedWindowsHost.viewerUrls.map((viewerUrl) => watchUntilError(viewerUrl)),
     ]);

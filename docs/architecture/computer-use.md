@@ -662,7 +662,10 @@ uses a different video setting, and the script sends `noPicture` with the `error
 usually ends such a stream first: when it gets video packets but no key frame for 10 s, it stops
 with error -101, and the viewer reports "ConnectionTerminated with code -101" (#27537). Under the
 same conditions, the script then sends its own `noPicture` report after Moonlight's report, so the
-host and the viewer show the plain text and not the code. For a `noPicture` report, the script tells
+host and the viewer show the plain text and not the code. The streamer then closes its peer, and 15 s
+later Moonlight would report "Changing Peer State to failed" over that text. So after -101 the script
+closes the peers of the viewer, which gives no such report. After a `noPicture` report for a stall, a
+later Moonlight error does the same and the script sends the plain text again. For a `noPicture` report, the script tells
 the parent page only after the host answered, so the marker is saved before the user can click
 Retry. On a `noPicture` report, the host writes the `sunshine-software-encoder` marker, with an expiry 7 days later, in the runtime
 state folder. Retry closes the only session, so the runtime stops, and the next Sunshine start
