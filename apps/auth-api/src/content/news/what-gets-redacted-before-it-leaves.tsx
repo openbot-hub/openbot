@@ -20,9 +20,9 @@ export function WhatGetsRedactedBeforeItLeaves() {
 
       <h2>What analytics is allowed to know</h2>
       <p>
-        The website counts pages and link clicks. The app does not send your prompts, your files or your provider
-        traffic anywhere, and there is no path in it that would. Anything we cannot collect by accident is the sort of
-        thing we prefer not to have to promise.
+        The website counts pages and link clicks. Analytics does not get your prompts, your files or your provider
+        traffic. Requests still go to the provider you connect, and an image or video request with OpenBot credits goes
+        through OpenBot. Anything we cannot collect by accident is the sort of thing we prefer not to have to promise.
       </p>
 
       <h2>Read it for yourself</h2>

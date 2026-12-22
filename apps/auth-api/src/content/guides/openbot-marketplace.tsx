@@ -4,30 +4,30 @@ import githubPlugin from "./media/openbot-marketplace/github-plugin.png";
 import marketplace from "./media/openbot-marketplace/marketplace.png";
 import marketplaceMenu from "./media/openbot-marketplace/marketplace-menu.png";
 
-const GUIDE_TITLE = "How to Use the OpenBot Marketplace: Agents, Skills, and Plugins";
+const GUIDE_TITLE = "How to Use the OpenBot Marketplace: Agents, Skills, and Apps";
 
 export function OpenBotMarketplace() {
   return (
     <>
       <p>
         A useful agent takes more than a name. It needs instructions for the work it does, and it may have skills or
-        routines too. The OpenBot Marketplace lets you add an agent someone else has shared, find plugins and skills for
+        routines too. The OpenBot Marketplace lets you add an agent someone else has shared, find apps and skills for
         your own agents, or submit an agent you have built.
       </p>
 
       <h2>Browse the Marketplace</h2>
       <p>
-        In the desktop app, click the puzzle-piece icon at the top of OpenBot’s sidebar. The Marketplace has three tabs:{" "}
-        <strong>Agents</strong>, <strong>Plugins</strong>, and <strong>Skills</strong>. You can browse the listings by
-        category or search for a creator or item by name. Open a listing to see what it does before adding it.
+        In the desktop app, click the Marketplace icon, a storefront, in the rail on the left. The Marketplace has three
+        tabs: <strong>Agents</strong>, <strong>Skills</strong>, and <strong>Apps</strong>. You can browse the listings
+        by category or search for a creator or item by name. Open a listing to see what it does before adding it.
       </p>
       <ArticleImage
         src={marketplace}
-        alt="OpenBot Marketplace with the Agents tab selected and the Plugins and Skills tabs visible. Agent listings are grouped by category."
-        width={2052}
-        height={1374}
+        alt="OpenBot Marketplace with the Agents tab selected and the Apps and Skills tabs visible. Agent listings are grouped by category."
+        width={2488}
+        height={1632}
         mountOn={GUIDE_TITLE}
-        caption="Agents, plugins, and skills each have their own Marketplace tab."
+        caption="Agents, skills, and apps each have their own Marketplace tab."
       />
 
       <h2>Add an Agent from the Marketplace</h2>
@@ -38,9 +38,9 @@ export function OpenBotMarketplace() {
       </p>
       <ArticleImage
         src={agentDetail}
-        alt="The Code Review Partner agent listing, showing its instructions, skills, and Install agent button."
-        width={2086}
-        height={1412}
+        alt="The Change Reviewer agent listing, showing its instructions, skills, and Add agent button."
+        width={2488}
+        height={1632}
         mountOn={GUIDE_TITLE}
         caption="Read the agent’s instructions and check its included skills and routines before installing."
       />
@@ -51,30 +51,30 @@ export function OpenBotMarketplace() {
         active when installed.
       </p>
 
-      <h2>Add a Plugin or Skill to an Agent</h2>
+      <h2>Add an App or Skill to an Agent</h2>
       <p>
-        A plugin connects an agent to an app or service. Open a plugin listing to see what it can do and the example
-        tasks it supports. Choose an agent, then select <strong>Install plugin</strong>. If the plugin includes skills,
-        those are added to the agent you chose. The app connection itself is saved on the computer running OpenBot. Some
-        plugins also need you to sign in or provide a credential before they can work.
+        An app connects your agents to another tool or service. Open an app listing to see what it can do and the
+        example tasks it supports. Then select <strong>Connect</strong>. If the app includes skills, OpenBot adds them
+        to your current agent. The app connection itself is saved on the computer running OpenBot. Some apps also need
+        you to sign in or provide a credential before they can work.
       </p>
       <ArticleImage
         src={githubPlugin}
-        alt="The GitHub plugin listing, with example requests, a selected agent, and the Install plugin button."
-        width={2086}
-        height={1408}
+        alt="The GitHub app listing, with its status, a short description, and the Connect GitHub button."
+        width={2488}
+        height={640}
         mountOn={GUIDE_TITLE}
-        caption="The GitHub plugin listing shows example tasks and which agent will receive its skills."
+        caption="The GitHub listing shows what your agents can use after you connect your account."
       />
       <p>
         A skill is a set of instructions for a particular kind of task. In the <strong>Skills</strong> tab, open a
-        listing, choose an agent, and select <strong>Install skill</strong>. A skill guides how the agent works; a
-        plugin gives it a connection to another service.
+        listing, choose an agent, and select <strong>Install skill</strong>. A skill guides how the agent works; an app
+        gives it a connection to another service.
       </p>
       <p>
-        Check what access a plugin needs before installing it. The GitHub plugin, for example, can work with the
-        repositories your personal access token can reach. Its token is saved on your computer, but it is sent to
-        GitHub’s remote service with requests. Give it only the access you are comfortable sharing.
+        Check what access an app needs before connecting it. GitHub, for example, needs no personal access token. You
+        connect your account, then choose the repositories where the OpenBot GitHub App is installed. Give it only the
+        access you are comfortable sharing.
       </p>
 
       <h2>Submit Your Agent to the Marketplace</h2>
