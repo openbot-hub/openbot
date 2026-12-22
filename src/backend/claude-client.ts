@@ -2384,7 +2384,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       runtime.starting = null;
       if (!refused) {
         yield* Deferred.succeed(starting, undefined);
-        if (failure !== null && drop === null && this.#running) return yield* this.#startFailed(threadId, failure);
+        if (failure !== null && drop === null) return yield* this.#startFailed(threadId, failure);
       } else {
         this.#sideloadFlagsRefused = true;
         queryLogger.warn(
