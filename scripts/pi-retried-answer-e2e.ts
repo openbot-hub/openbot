@@ -78,7 +78,21 @@ function startService() {
     credentials: {
       apiKey: (provider) => (provider === "deepseek" ? "local-test-key" : null),
       customProviders: () => [],
-      mcpServers: () => [],
+      mcpServers: () => [
+        {
+          id: "text-format",
+          name: "text-format",
+          transport: "stdio",
+          enabled: true,
+          command: process.execPath,
+          args: ["-e", "process.exit(1)"],
+          env: [{ key: "LOG_FORMAT", value: "text" }],
+          envPassthrough: [],
+          workingDirectory: "",
+          url: "",
+          headers: [],
+        },
+      ],
     },
     finishCheck: false,
     cacheExpiryCompaction: () => false,

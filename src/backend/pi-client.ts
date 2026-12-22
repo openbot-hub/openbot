@@ -1940,8 +1940,12 @@ function withOwnIds(safe: LogValue, original: DynamicRecord | ThreadItem): LogVa
   const restored = { ...safe };
   if (isString(original.id)) restored.id = original.id;
   if (isString(original.itemId)) restored.itemId = original.itemId;
-  const itemId = getString(getRecord(original, "item"), "id");
-  if (itemId !== undefined && isRecord(restored.item)) restored.item = { ...restored.item, id: itemId };
+  const item = getRecord(original, "item");
+  const itemId = getString(item, "id");
+  if (itemId !== undefined && isRecord(restored.item)) {
+    const replacedAnswerIds = getArray(item, "replacedAnswerIds").filter(isString);
+    restored.item = { ...restored.item, id: itemId, ...(replacedAnswerIds.length > 0 ? { replacedAnswerIds } : {}) };
+  }
   return restored;
 }
 
