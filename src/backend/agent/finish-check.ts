@@ -33,6 +33,7 @@ export const FinishCheckResult = Schema.Struct({
   verdict: Schema.Literals(["done", "continue", "user", "blocked", "waiting"]),
   missing: Schema.optional(Schema.NullOr(Schema.String)),
   otherSubject: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  onlyMoreSources: Schema.optional(Schema.NullOr(Schema.Boolean)),
 });
 export type FinishCheckResult = typeof FinishCheckResult.Type;
 
@@ -66,6 +67,7 @@ export interface FinishCheckInput {
   skippedForms?: readonly string[];
   shownFiles?: readonly string[];
   continuations: number;
+  searched?: boolean;
   awaitsTeammate?: boolean;
   briefedThread?: boolean;
   clock?: FinishCheckClock;
@@ -439,6 +441,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     'When the request names a number of items or asks for all or each of a list, compare that number with the items that the agent finished. Fewer is "continue". When the agent stops after a part, such as a batch, and asks whether to go on with work that the request already asked for, choose "continue", not "user". These two rules do not count things that the answer says the agent kept unchanged on purpose, with a reason, because the request did not name them.',
+    ...(input.searched
+      ? [
+          "A search is different, because it can always find one more source. When the request asks for a wide or complete search and gives no number, the search is done when the agent names at least three sources that it checked and the last ones gave nothing new. Do not ask for more sources then, but a source that the request names must still be checked.",
+        ]
+      : []),
     ...(routineChanged
       ? [
           `When the request asks for work at a later time or on a repeat, such as a reminder, a check at a time, or a daily task, a tool step whose result starts with "${ACTIVE_ROUTINE}" does that work: OpenBot runs the routine at its time. That part of the request is done. Do not tell the agent to do that work now, to check the routine again, or to move its time by a few minutes. A part of the request that is for now is still checked.`,
@@ -481,13 +488,18 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     "",
-    `JSON shape: {"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false}`,
+    `JSON shape: {"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""}}`,
     'For "continue", set "otherSubject" to true when the missing work is on an earlier topic of the chat than the newest chat messages, the request does not name that earlier topic, and the agent did the request on the topic of the newest chat messages. Else set it to false.',
+    ...(input.searched
+      ? [
+          'For "continue", set "onlyMoreSources" to true only when the only missing work is to look at more sources, sites, or places for more results, the agent already checked at least three sources, and the last ones gave nothing new. Set it to false when the agent checked only one or two sources, when the last source still gave new results, or when the request names a source that the agent did not check or a number that is not reached.',
+        ]
+      : []),
   ].join("\n");
 }
 
 export function finishCheckGap(result: FinishCheckResult): string | null {
-  if (result.verdict !== "continue" || result.otherSubject === true) return null;
+  if (result.verdict !== "continue" || result.otherSubject === true || result.onlyMoreSources === true) return null;
   const missing = result.missing?.trim();
   return missing ? clip(missing, MISSING_CHARACTERS) : null;
 }

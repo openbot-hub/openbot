@@ -161,6 +161,7 @@ import {
   isCodexContextOverflow,
   isCodexLiveSearchFallback,
   isNonActionableCodexWarning,
+  isSearchTool,
   isToolItem,
   openBotTool,
   refusedSessionFailure,
@@ -599,6 +600,7 @@ export class TurnLifecycle {
   readonly #quietChannelTurns = new Set<string>();
   readonly #quietEmptyAnswers = new Set<string>();
   readonly #heldNoAnswerNotices = new Map<string, HeldNoAnswerNotice>();
+  readonly #searchTurns = new Map<string, true>();
   readonly #quietEndTimers = new Map<string, NodeJS.Timeout>();
   readonly #quietStops = new Set<string>();
   readonly #skippedWelcomes = new Set<string>();
@@ -931,6 +933,7 @@ export class TurnLifecycle {
     this.#quietChannelTurns.clear();
     this.#quietEmptyAnswers.clear();
     this.#heldNoAnswerNotices.clear();
+    this.#searchTurns.clear();
     for (const timer of this.#quietEndTimers.values()) clearTimeout(timer);
     this.#quietEndTimers.clear();
     this.#quietStops.clear();
@@ -1353,6 +1356,7 @@ export class TurnLifecycle {
       ...(skippedForms.length > 0 ? { skippedForms } : {}),
       ...(shownFiles.length > 0 ? { shownFiles } : {}),
       continuations,
+      ...([...requestTurnIds].some((id) => this.#searchTurns.has(id)) ? { searched: true } : {}),
       ...(awaitsTeammate ? { awaitsTeammate } : {}),
       ...(this.#briefedThread(agentId, taskId, deliveries) ? { briefedThread: true } : {}),
       ...(firstRequest && zone
@@ -1376,6 +1380,13 @@ export class TurnLifecycle {
         if (result === null || !mayContinue()) return null;
         if (result.verdict === "continue" && result.otherSubject === true) {
           logger.info("A finish check asked for work on an earlier topic of the chat, so the request ends.", {
+            agentId,
+            turnId,
+          });
+          return null;
+        }
+        if (result.verdict === "continue" && result.onlyMoreSources === true) {
+          logger.info("A finish check asked only for more sources after a wide search, so the request ends.", {
             agentId,
             turnId,
           });
@@ -5331,6 +5342,7 @@ export class TurnLifecycle {
       if (item.type === "dynamicToolCall" && openBotTool(item) === "wait_for_command") return;
       if (isNoUpdateToolCall(item))
         this.#noUpdateSteps.set(turnId, (this.#noUpdateSteps.get(turnId) ?? new Set()).add(item.id));
+      if (this.#hooks.checkFinish !== undefined && isSearchTool(item)) keepBounded(this.#searchTurns, turnId, true);
       const failed = completed && toolFailed(item);
       this.#traces.observe(turnId, item.id, "tool", {
         completed,

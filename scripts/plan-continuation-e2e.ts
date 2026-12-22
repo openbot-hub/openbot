@@ -66,6 +66,7 @@ interface FakeTurn {
   subagent?: string;
   later?: string;
   commands?: string[];
+  searches?: string[];
   screenshots?: string[];
   calls?: { namespace?: string; tool: string; arguments: Record<string, string | string[] | boolean> }[];
 }
@@ -74,7 +75,12 @@ const plan = (...turns: FakeTurn[]) =>
   `<<PLAN${JSON.stringify(turns).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e")}PLAN>>`;
 
 type Verdict =
-  | { verdict: "done" | "continue" | "user" | "blocked" | "waiting"; missing?: string; delayMs?: number }
+  | {
+      verdict: "done" | "continue" | "user" | "blocked" | "waiting";
+      missing?: string;
+      onlyMoreSources?: boolean;
+      delayMs?: number;
+    }
   | string;
 
 const verdicts = (...answers: Verdict[]) => `<<VERDICT${JSON.stringify(answers)}VERDICT>>`;
@@ -108,6 +114,10 @@ const finish = (turn) => {
   if (turn.script.planUpdate === "untracked") write({ method: "turn/plan/updated", params: { threadId: turn.threadId, turnId: turn.turnId, untracked: true } });
   (turn.script.commands || []).forEach((command, index) => {
     const step = { type: "commandExecution", id: "command-" + turn.turnId + "-" + index, command, cwd: "/tmp", status: "completed", aggregatedOutput: "", exitCode: 0 };
+    write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
+  });
+  (turn.script.searches || []).forEach((query, index) => {
+    const step = { type: "webSearch", id: "search-" + turn.turnId + "-" + index, query, action: { type: "search", query } };
     write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
   });
   (turn.script.screenshots || []).forEach((imageUrl, index) => {
@@ -2332,6 +2342,50 @@ try {
       "The check does not show in the chat.",
     );
     return { turns: turns.length, checks: ran.length };
+  });
+
+  await check("a finish check that only asks for more sources ends the request with no notice", async () => {
+    const agent = await createAgent("Searcher");
+    const missing = "Search the other rental sites.";
+    const run = async (request: string, checked: Verdict[], turns: FakeTurn[]) => {
+      const mark = loggedTurns().length;
+      const checks = loggedChecks().length;
+      const id = await send(agent.id, `${request} ${verdicts(...checked)} ${plan(...turns)}`);
+      assert.equal(await settled(id), "completed");
+      return {
+        notes: turnsSince(mark).map((turn) => turn.note),
+        rules: loggedChecks()
+          .slice(checks)
+          .map((entry) => entry.text.includes('onlyMoreSources":true|false')),
+      };
+    };
+    const more: Verdict = { verdict: "continue", missing, onlyMoreSources: true };
+    const other: Verdict = { verdict: "continue", missing, onlyMoreSources: false };
+    const sites = { steps: [], searches: ["flats site-a", "flats site-b"], answer: "Sites A and B gave no new flat." };
+
+    const ends = await run("Find every flat below 900 euros.", [more], [sites]);
+    assert.deepEqual(ends, { notes: [false], rules: [true] }, "The request ends with the agent's answer.");
+
+    const later = await run(
+      "Find every flat below 800 euros.",
+      [other, more],
+      [sites, { steps: [], answer: "I know of no other site." }],
+    );
+    assert.deepEqual(
+      later,
+      { notes: [false, true], rules: [true, true] },
+      "A continuation with no search keeps the search rule of its request.",
+    );
+    assert.equal(stopLines(agent.id).length, 0, "No stop line shows.");
+    assert.equal(continuationLines(agent.id).length, 0, "No continuation line shows.");
+
+    const command = await run(
+      "Fix the totals.",
+      [{ verdict: "done" }],
+      [{ steps: [], commands: ["fix totals.csv"], answer: "I fixed the totals." }],
+    );
+    assert.deepEqual(command, { notes: [false], rules: [false] }, "A request with no search gets no search rule.");
+    return { ends, later, command };
   });
 
   await check(

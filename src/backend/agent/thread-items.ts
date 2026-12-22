@@ -496,6 +496,14 @@ export function toolUsage(item: ThreadItem): ToolUsage | null {
   return { kind: "mcp", server: mcp[1], tool: mcp[2], failed };
 }
 
+export function isSearchTool(item: ThreadItem): boolean {
+  const usage = toolUsage(item);
+  if (!usage) return false;
+  if (usage.kind === "web_search" || usage.kind === "web_fetch") return true;
+  if (usage.server === "openbot") return usage.tool === "web_search";
+  return usage.kind === "mcp" && /search/iu.test(usage.tool ?? "");
+}
+
 const ACP_MCP_TITLE = /^Run mcp_(.+?)\??$/u;
 
 function acpBridgedTool(item: ThreadItem) {

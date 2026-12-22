@@ -1677,6 +1677,12 @@ describes the new rule for future requests. It also checks a reply that gives a 
 then says what the agent will do, unless the agent clearly names an immediate step. It can
 return a specific next step if a permitted method or an independent part of the task remains.
 A report of a block alone cannot authorize an action or start a retry.
+A wide search has no natural end, because each new source counts as new work. When a turn of the
+request used a web search, a web page fetch or a search tool of an app (`isSearchTool`), the check
+gets a rule for this: the search is done when the agent names its sources and the last ones gave
+nothing new. When the check still asks only for more sources, it sets `onlyMoreSources`, and OpenBot
+ends the request with no notice. Other requests do not get this text, because it made the check
+continue finished work that had no search (#35829).
 
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked
 or waits for the user, the requester does not repeat that work or send the same request again; it
