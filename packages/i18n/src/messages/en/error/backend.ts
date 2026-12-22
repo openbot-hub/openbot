@@ -282,6 +282,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.agentWaitOwnChatOnly":
     "Open a wait in your own chat or in a side thread. A channel or messaging conversation cannot wait.",
   "error.backend.agentWaitNoteRequired": "Give a short note that says what the wait is for.",
+  "error.backend.agentWaitUnknownFields":
+    "{fields}: not a field of openbot.await_event. Give only note, and routineId if necessary. OpenBot makes the waitId and gives it in the result.",
   "error.backend.agentWaitRoutineGone": "This agent has no routine with this id.",
   "error.backend.agentWaitNoRoutine":
     "Only a run of one of your routines wakes a wait, and you have no routine. Create one with openbot.create_routine, then open the wait.",
@@ -341,6 +343,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.mcpSignInNotWebPage": "The sign-in address is not a web page.",
   "error.backend.mcpSignInRequired": "This server asks you to sign in. Choose Sign in to continue in your browser.",
   "error.backend.mcpSignInOnHost": "This server asks for a sign-in. Sign in to it in OpenBot on the host computer.",
+  "error.backend.mcpSignInRenewalUnreached":
+    "OpenBot could not renew the sign-in to this server now, because its sign-in service did not answer. You are still signed in. Try again in a few minutes.",
   "error.backend.mcpSignInNeedsHttps":
     "This server asks for a sign-in, and OpenBot signs in only over https. Change the URL to {url}.",
   "error.backend.mcpSignInOtherAddress":
@@ -404,6 +408,8 @@ export const messages = defineMessages("error.backend", {
     "OpenBot could not start its local sign-in connection for this server. Restart OpenBot, then try again.",
   "error.backend.mcpOAuthSignInNeeded":
     "The sign-in to this MCP server has ended. The user must sign in to it again in OpenBot.",
+  "error.backend.mcpOAuthRenewalFailed":
+    "OpenBot could not renew the sign-in to this MCP server now. The sign-in is kept, and the next request tries again. If this error continues, the user can sign out of the server in OpenBot and sign in again.",
   "error.backend.mcpOAuthRequestRefused":
     "The MCP server refused this request, but the sign-in to it is still active. Possibly the account cannot use this tool, or the sign-in did not give all the necessary access. The user can examine the plan and the access of the account at the service, or sign in to the server again in OpenBot and allow all the access that it asks for.",
   "error.backend.mcpOAuthScopeNeeded":
@@ -414,6 +420,8 @@ export const messages = defineMessages("error.backend", {
     "The approval for this action closed before the user answered, so the app did not do it. Ask the user before you try it again.",
   "error.backend.mcpApprovalNobodyAnswers":
     "This app asks for the user's approval for this action, but nobody can answer an approval in this conversation, for example in a chat-app conversation, or when OpenBot cannot tell which chat made the call. The app did not do it. Ask the user to do it in an OpenBot chat, or in the app itself.",
+  "error.backend.mcpOAuthScopeUnavailable":
+    "The MCP server needs more access for this request than the OpenBot Google sign-in can give. The sign-in is kept for the other tools, and a new sign-in cannot give this access. The user can do this action in the app itself, for example on its web page, or save their own sign-in app for this server in OpenBot.",
   "error.backend.mcpApprovalUnavailable":
     "This app asks for the user's approval for this action, but this agent cannot show the approval yet. Nothing was changed. The user can do this action in the app itself, for example on its web page.",
   "error.backend.mcpServerUnreachable": "OpenBot could not reach the server. Check the URL and your network.",

@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "Запросы и ответы проходят через OpenBot. OpenBot их не хранит.",
   "mobile.server.drawer.local": "Локальный",
   "mobile.server.remoteDesktop.title": "Управление компьютером",
   "mobile.server.remoteDesktop.unlockPrompt": "Разблокируйте, чтобы управлять компьютером",
@@ -432,7 +433,7 @@ export const messages = {
   "mobile.server.settings.leave": "Выйти с сервера",
   "mobile.server.settings.removeTitle": "Удалить «{name}»?",
   "mobile.server.settings.removeBody":
-    "Сервер будет удалён из сервиса аккаунтов для всех участников. Файлы и чаты на его компьютере останутся. Чтобы снова использовать сервер, зарегистрируйте его с того компьютера.",
+    "Сервер будет удалён из вашего аккаунта на всех ваших устройствах и для всех участников. Файлы и чаты на его компьютере останутся. Чтобы снова использовать сервер, включите «Сделать этот сервер публичным» в разделе Параметры сервера > Участники в приложении OpenBot на том компьютере. Если на том компьютере нет окна OpenBot, запустите на нём openbot mobile-connect. Другим участникам понадобится новое приглашение.",
   "mobile.server.settings.remove": "Удалить сервер",
   "mobile.server.settings.hide": "Скрыть сервер",
   "mobile.server.settings.show": "Показать сервер",
@@ -1238,6 +1239,8 @@ export const messages = {
     "WhatsApp удалил этот сервер из связанных устройств. Привяжите номер заново.",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot не может связаться с WhatsApp на этом номере. Переподключите или отключите номер.",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot потерял связь с WhatsApp и сам подключается снова. Сообщения агентов ждут несколько минут.",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "OpenBot не может прочитать сохранённые ключи этого номера. Привяжите номер заново.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp попросил OpenBot подождать. Следующая попытка в {time}.",
@@ -1556,6 +1559,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "Отключить {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot выходит из {provider} на сервере. Агенты ждут, пока вы снова не подключите {provider}.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot выходит из {provider} на сервере. Затем агенты используют сохранённый API-ключ, и Anthropic списывает API-кредит ключа.",
   "mobile.server.providers.resetUsage": "Сбросить использование",
   "mobile.server.providers.resettingUsage": "Сброс…",
   "mobile.server.providers.resetUsageTitle": "Сбросить использование {name}?",
@@ -1580,11 +1585,14 @@ export const messages = {
   "mobile.server.providers.geminiKeyInUse":
     "Gemini использует этот ключ, а не ваш план Google AI. Расход по плану не показывается.",
   "mobile.server.providers.claudeKeyInUse":
-    "Anthropic списывает API-кредит ключа, а не ваш план Claude. Выберите аккаунт API-ключа в меню моделей агента. Если в Claude не выполнен вход, все агенты используют ключ.",
+    "Anthropic списывает API-кредит ключа, а не ваш план Claude. Выберите аккаунт API-ключа в меню моделей агента. Если вы никогда не входили в Claude или отключили его, все агенты используют ключ. Если срок входа в Claude истечёт, агенты этого аккаунта остановятся, пока вы не войдёте снова.",
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT использует этот ключ, а не ваш план ChatGPT. OpenAI списывает оплату за каждый запрос с ключа. Расход по плану не показывается.",
   "mobile.server.providers.codexKeyAlternative":
     "Или войдите с API-ключом OpenAI. OpenAI списывает оплату за каждый запрос с ключа.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Или используйте ключ API Anthropic. Он работает без тарифа Claude. Anthropic списывает оплату за каждый запрос с ключа.",
+  "mobile.server.providers.claudePlanHint": "Для входа в Claude нужен тариф Claude, который включает Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse использует этот ключ, а не ваш вход. Чтобы использовать вход, удалите ключ.",
   "mobile.server.providers.sectionUse": "Использование",
@@ -1614,6 +1622,8 @@ export const messages = {
   "mobile.server.mcp.gone": "Этого сервера MCP больше нет на этом сервере.",
   "mobile.server.mcp.addTitle": "Добавить сервер MCP",
   "mobile.server.mcp.addConfirm": "Добавить",
+  "mobile.server.mcp.fromLink":
+    "Эти значения взяты из внешней ссылки. Проверьте имя и адрес перед добавлением сервера.",
   "mobile.server.mcp.name": "Название",
   "mobile.server.mcp.namePlaceholder": "Название сервера MCP",
   "mobile.server.mcp.nameReserved": "OpenBot уже использует название {name}.",
@@ -2088,7 +2098,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Чтение агентов…",
   "mobile.server.transfer.loadFailed": "Не удалось прочитать агентов этого сервера.",
   "mobile.server.transfer.contains": "Что содержит файл",
-  "mobile.server.transfer.filesSize": "Файлы: {size}",
+  "mobile.server.transfer.filesSize": "Файлы рабочих пространств: {size}",
   "mobile.server.transfer.noFiles": "Нет файлов",
   "mobile.server.transfer.settings": "Настройки сервера",
   "mobile.server.transfer.noSettings": "Нет настроек сервера",
@@ -2232,6 +2242,26 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "Обновляется автоматически",
   "mobile.server.dashboard.autoUpdateFailed": "Последнее автоматическое обновление не удалось",
   "mobile.server.dashboard.source": "{agent} · «{request}»",
+  "mobile.server.dashboard.updatedNow": "Обновлено только что",
+  "mobile.server.dashboard.updatedMinutes": {
+    one: "Обновлено {count} минуту назад",
+    few: "Обновлено {count} минуты назад",
+    many: "Обновлено {count} минут назад",
+    other: "Обновлено {count} минуты назад",
+  },
+  "mobile.server.dashboard.updatedHours": {
+    one: "Обновлено {count} час назад",
+    few: "Обновлено {count} часа назад",
+    many: "Обновлено {count} часов назад",
+    other: "Обновлено {count} часа назад",
+  },
+  "mobile.server.dashboard.updatedDays": {
+    one: "Обновлено {count} день назад",
+    few: "Обновлено {count} дня назад",
+    many: "Обновлено {count} дней назад",
+    other: "Обновлено {count} дня назад",
+  },
+  "mobile.server.dashboard.updatedOn": "Обновлено {date}",
   "mobile.server.dashboard.askUpdatePrompt": "Обнови карточку панели «{title}» (ID {id}) актуальными данными.",
   "mobile.server.dashboard.changeFailed": "Изменение панели не сохранено.",
   "mobile.server.dashboard.tryAgain": "Попробуйте ещё раз.",

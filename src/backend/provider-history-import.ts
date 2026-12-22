@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { type AgentProviderId, type ConversationMessage, ROUTINE_QUIET_ANSWER_ITEM_TYPE } from "@openbot/contracts/ipc";
 import { Duration, Effect } from "effect";
 import { generatedMediaKind } from "./agent/image-generation";
+import { TOOL_VIEW_NOTE_ID_PREFIX } from "./agent/prompts";
 import {
   isFillerAnswer,
   isNoUpdateAnswer,
@@ -76,6 +77,7 @@ export interface ProviderHistoryImportInput {
   quietRoutineDelivery(deliveryId: string): boolean;
   quietTeammateThread?: boolean;
   continuesQuietRun?(delivery: DeliveryContext["delivery"]): boolean;
+  skippableTaskReport?(deliveryId: string): boolean;
   requestAnswered?(deliveryId: string): boolean;
   requestReplied?(deliveryId: string): boolean;
   followsUpOwnAnswer?(delivery: DeliveryContext["delivery"]): boolean;
@@ -411,17 +413,24 @@ function routineTurnAnswers(
     let failureReported = false;
     let imageGenerated = false;
     let needsNoUpdate = false;
+    let reportsTask = false;
     const query = { sessionId: input.sessionId, turnId, afterIndex: -1, limit: TURN_PAGE_SIZE };
     for (;;) {
       const rows = yield* providerSync(() => input.database.stagedProviderHistoryItems(query));
       for (const { item } of rows) {
+        if (item.type === "userMessage" && item.clientId?.startsWith(TOOL_VIEW_NOTE_ID_PREFIX)) continue;
         if (item.type === "userMessage" && typeof item.clientId === "string") {
           const delivery = input.findDelivery(item.clientId)?.delivery;
           const continuesQuietRun =
             delivery !== undefined &&
             input.quietTeammateThread === true &&
             input.continuesQuietRun?.(delivery) === true;
-          if (continuesQuietRun) needsNoUpdate = true;
+          const skippableTaskReport =
+            delivery !== undefined &&
+            input.quietTeammateThread === true &&
+            input.skippableTaskReport?.(delivery.id) === true;
+          if (continuesQuietRun || skippableTaskReport) needsNoUpdate = true;
+          if (skippableTaskReport) reportsTask = true;
           const eligible =
             delivery !== undefined &&
             ((input.quietTeammateThread === true &&
@@ -431,7 +440,8 @@ function routineTurnAnswers(
                 followsUpOwnAnswer,
               )) ||
               (delivery.sender.kind === "routine" && input.quietRoutineDelivery(delivery.id)) ||
-              continuesQuietRun);
+              continuesQuietRun ||
+              skippableTaskReport);
           if (!eligible) return "none";
           foundDelivery = true;
           requestsOnly &&= teammateRequest(delivery);
@@ -449,7 +459,7 @@ function routineTurnAnswers(
     }
     if (!foundDelivery || (needsNoUpdate && !noUpdateCalled)) return "none";
     const { reported, filler, signaled } = answers.summary(routineOnly);
-    if (failureReported) return "answered";
+    if (failureReported || (reportsTask && (reported || filler))) return "answered";
     if (noUpdateCalled) return imageGenerated ? "image" : requestsOnly && replied && filler ? "replied" : "quiet";
     if (requestsOnly)
       return imageGenerated || reported || (filler && !replied) || storedTurnReport(input, turnId)
