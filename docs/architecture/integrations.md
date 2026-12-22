@@ -441,8 +441,12 @@ A server with no `registration_endpoint` that sets `client_id_metadata_document_
 OpenBot's client metadata document (CIMD, SEP-991) as the `client_id`:
 `https://openbot.run/oauth/mcp-client.json`, which `apps/auth-api` serves
 ([`mcp-client[.]json.ts`](../../apps/auth-api/src/routes/oauth/mcp-client%5B.%5Djson.ts)). Its
-`redirect_uris` holds only `http://127.0.0.1:28417/mcp-auth`: ElevenLabs refuses a document that
-also lists a custom scheme such as `openbot://mcp-auth` (#5748). A server that
+`redirect_uris` holds `http://127.0.0.1:28417/mcp-auth` and the two hosted return addresses
+(`/mcp-sign-in/app` and `/mcp-sign-in/web`). ElevenLabs refuses a document that also lists a custom
+scheme such as `openbot://mcp-auth` (#5748). For a sign-in from the phone app or the web client, the
+host reads the document first. It uses the hosted address only when the document lists it. If the
+read fails or takes more than 3 seconds, it uses the loopback address and the client shows the paste
+field (#36330). `scripts/mcp-sign-in-hosted-return-e2e.ts` checks these cases. A server that
 offers registration keeps it. ElevenLabs accepts only the document. When port 28417 is in use, the
 loopback address has another port, and a server that compares ports refuses it.
 
