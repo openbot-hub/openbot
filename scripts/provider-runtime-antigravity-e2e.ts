@@ -403,10 +403,12 @@ try {
       const after = open(async (input, init) => {
         const url = input instanceof Request ? input.url : String(input);
         if (archives.some((archive) => archive.url === url)) downloads += 1;
-        return mockFetchFor({ upstream, remoteLock: bundledLock, archives, blocked: options.blocked ?? [] })(
-          input,
-          init,
-        );
+        return mockFetchFor({
+          ...(upstream ? { upstream } : {}),
+          remoteLock: bundledLock,
+          archives,
+          blocked: options.blocked ?? [],
+        })(input, init);
       });
       await runCauseEffect(after.initialize());
       const versionAtRestart = after.getStatus().providers.antigravity.version;
