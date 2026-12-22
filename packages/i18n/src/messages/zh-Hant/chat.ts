@@ -627,4 +627,5 @@ export const messages = {
   "chat.teammateReply.partial": "部分完成",
   "chat.teammateReply.blocked": "受阻",
   "chat.teammateReply.paused": "已暫停",
+  "chat.teammateReply.noReply": "未回覆",
 } as const satisfies PartialTranslation<typeof source>;

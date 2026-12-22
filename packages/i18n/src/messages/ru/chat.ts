@@ -717,4 +717,5 @@ export const messages = {
   "chat.teammateReply.partial": "частично",
   "chat.teammateReply.blocked": "заблокировано",
   "chat.teammateReply.paused": "приостановлено",
+  "chat.teammateReply.noReply": "нет ответа",
 } as const satisfies PartialTranslation<typeof source>;

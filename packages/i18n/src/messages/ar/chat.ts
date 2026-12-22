@@ -783,4 +783,5 @@ export const messages = {
   "chat.teammateReply.partial": "جزئي",
   "chat.teammateReply.blocked": "متوقف",
   "chat.teammateReply.paused": "موقوف مؤقتًا",
+  "chat.teammateReply.noReply": "لا يوجد رد",
 } as const satisfies PartialTranslation<typeof source>;

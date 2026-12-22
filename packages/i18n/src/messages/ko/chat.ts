@@ -596,4 +596,5 @@ export const messages = {
   "chat.teammateReply.partial": "일부 완료",
   "chat.teammateReply.blocked": "막힘",
   "chat.teammateReply.paused": "일시 중지됨",
+  "chat.teammateReply.noReply": "답변 없음",
 } as const satisfies PartialTranslation<typeof source>;

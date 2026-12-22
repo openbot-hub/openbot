@@ -581,4 +581,5 @@ export const messages = {
   "chat.teammateReply.partial": "เสร็จบางส่วน",
   "chat.teammateReply.blocked": "ติดขัด",
   "chat.teammateReply.paused": "หยุดชั่วคราว",
+  "chat.teammateReply.noReply": "ไม่มีคำตอบ",
 } as const satisfies PartialTranslation<typeof source>;

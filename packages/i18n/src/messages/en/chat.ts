@@ -631,4 +631,5 @@ export const messages = defineMessages("chat", {
   "chat.teammateReply.partial": "partial",
   "chat.teammateReply.blocked": "blocked",
   "chat.teammateReply.paused": "paused",
+  "chat.teammateReply.noReply": "no reply",
 });

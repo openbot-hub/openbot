@@ -620,4 +620,5 @@ export const messages = {
   "chat.teammateReply.partial": "kısmen",
   "chat.teammateReply.blocked": "engellendi",
   "chat.teammateReply.paused": "duraklatıldı",
+  "chat.teammateReply.noReply": "yanıt yok",
 } as const satisfies PartialTranslation<typeof source>;

@@ -626,4 +626,5 @@ export const messages = {
   "chat.teammateReply.partial": "sebagian",
   "chat.teammateReply.blocked": "terhambat",
   "chat.teammateReply.paused": "dijeda",
+  "chat.teammateReply.noReply": "tidak ada balasan",
 } as const satisfies PartialTranslation<typeof source>;

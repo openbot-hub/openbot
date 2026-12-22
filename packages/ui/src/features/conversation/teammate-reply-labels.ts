@@ -13,23 +13,34 @@ const STATUS_KEYS: ReadonlyMap<string, AppTextKey> = new Map([
   ["partial", "chat.teammateReply.partial"],
   ["blocked", "chat.teammateReply.blocked"],
   ["paused", "chat.teammateReply.paused"],
+  ["no reply", "chat.teammateReply.noReply"],
 ]);
 
 const LABEL_LINE = /^( {0,3}[*_]*)(Status|Result|Evidence|Unblock|Next)([*_]*:[*_]*)([^\n]*)$/u;
-const STATUS_VALUE = /^(\s*[*_`]*)(done|partial|blocked|paused)\b/iu;
-const STATUS_LINE = /^ {0,3}[*_]*Status[*_]*:[*_]*[ \t]*[*_`]*(?:[Dd]one|[Pp]artial|[Bb]locked|[Pp]aused)\b/mu;
-const FENCE = /^\s*(?:```|~~~)/u;
+const STATUS_VALUE = /^(\s*[*_`]*)(done|partial|blocked|paused|no reply)\b/iu;
+const STATUS_LINE =
+  /^ {0,3}[*_]*Status[*_]*:[*_]*[ \t]*[*_`]*(?:[Dd]one|[Pp]artial|[Bb]locked|[Pp]aused|[Nn]o reply)\b/mu;
+const FENCE = /^ {0,3}(`{3,}|~{3,})([^\n]*)$/u;
 
 export function localizeTeammateReply(body: string, t: AppTranslate): string {
   if (!STATUS_LINE.test(body)) return body;
-  let fenced = false;
+  let fence: string | null = null;
   return body
     .split("\n")
     .map((line) => {
-      if (FENCE.test(line)) fenced = !fenced;
-      return fenced ? line : localizedLabelLine(line, t);
+      const inCode = fence !== null;
+      fence = nextFence(line, fence);
+      return inCode || fence !== null ? line : localizedLabelLine(line, t);
     })
     .join("\n");
+}
+
+function nextFence(line: string, open: string | null): string | null {
+  const [, marker = "", info = ""] = FENCE.exec(line) ?? [];
+  if (!marker) return open;
+  if (open === null) return marker.startsWith("`") && info.includes("`") ? null : marker;
+  const closes = marker[0] === open[0] && marker.length >= open.length && info.trim() === "";
+  return closes ? null : open;
 }
 
 function localizedLabelLine(line: string, t: AppTranslate): string {

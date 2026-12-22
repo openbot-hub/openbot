@@ -660,4 +660,5 @@ export const messages = {
   "chat.teammateReply.partial": "parziale",
   "chat.teammateReply.blocked": "bloccato",
   "chat.teammateReply.paused": "in pausa",
+  "chat.teammateReply.noReply": "nessuna risposta",
 } as const satisfies PartialTranslation<typeof source>;
