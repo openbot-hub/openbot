@@ -297,7 +297,7 @@ function GeneratedAvatar(props: {
     !props.paused &&
     ((props.followPointer && documentFocused() && ambientMotion() && onScreen()) ||
       (plushMood().busy && ambientMotion()) ||
-      (!STATIC_MOTIONS.has(props.motion) && documentFocused()) ||
+      (!STATIC_MOTIONS.has(props.motion) && documentFocused() && ambientMotion()) ||
       interacting());
   const frameRate = () =>
     interacting() || props.followPointer || !STATIC_MOTIONS.has(props.motion) ? AVATAR_FPS : BACKGROUND_AVATAR_FPS;

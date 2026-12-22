@@ -4,7 +4,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { usePlatform } from "./platform";
 
-export const WINDOW_REST_MS = 60_000;
+const WINDOW_REST_MS = 60_000;
 const WINDOW_INPUT_EVENTS: readonly RecentInputEvent[] = ["pointermove", "pointerdown", "keydown", "wheel"];
 
 export function WindowAmbientMotion(props: { children: JSX.Element }): JSX.Element {

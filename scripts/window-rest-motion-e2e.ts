@@ -16,12 +16,19 @@ const SPINNER = "task-list-turn";
 const START_TIME = new Date("2026-01-05T09:00:00Z").getTime();
 const SAMPLE_MS = 2_000;
 const ALMOST_RESTED_MS = WINDOW_REST_MS - 2 * SAMPLE_MS;
-const STEP_MS = 5_000;
+const SETTLE_MS = 500;
 const APP_READY_MS = 60_000;
+
+declare global {
+  interface Window {
+    settingsAvatarChanges?: number;
+  }
+}
 
 interface MotionSample {
   paused: boolean;
   avatarChanges: number;
+  settingsAvatarChanges: number;
   endlessAnimations: string[];
 }
 
@@ -32,9 +39,13 @@ async function watchAvatars(page: Page): Promise<void> {
   await page.evaluate(() => {
     const state = { changes: 0, frames: 0 };
     window.motionWatch = state;
+    window.settingsAvatarChanges = 0;
     new MutationObserver((records) => {
       for (const record of records) {
-        if (record.target instanceof Element && record.target.closest(".agent-avatar")) state.changes += 1;
+        if (!(record.target instanceof Element) || !record.target.closest(".agent-avatar")) continue;
+        state.changes += 1;
+        if (record.target.closest(".agent-settings-avatar"))
+          window.settingsAvatarChanges = (window.settingsAvatarChanges ?? 0) + 1;
       }
     }).observe(document.body, { subtree: true, attributes: true, childList: true });
   });
@@ -43,6 +54,7 @@ async function watchAvatars(page: Page): Promise<void> {
 async function sample(page: Page, name: string): Promise<MotionSample> {
   await page.evaluate(() => {
     if (window.motionWatch) window.motionWatch.changes = 0;
+    window.settingsAvatarChanges = 0;
   });
   await page.clock.runFor(SAMPLE_MS);
   const motion = await page.evaluate((attribute) => {
@@ -57,6 +69,7 @@ async function sample(page: Page, name: string): Promise<MotionSample> {
     return {
       paused: document.documentElement.hasAttribute(attribute),
       avatarChanges: window.motionWatch?.changes ?? -1,
+      settingsAvatarChanges: window.settingsAvatarChanges ?? -1,
       endlessAnimations,
     };
   }, PAUSED_ATTRIBUTE);
@@ -68,6 +81,7 @@ async function moving(page: Page, name: string): Promise<MotionSample> {
   const motion = await sample(page, name);
   assert.equal(motion.paused, false, `${name}: the motion is paused.`);
   assert.ok(motion.endlessAnimations.includes(DECORATION), `${name}: the task text did not pulse.`);
+  assert.ok(motion.settingsAvatarChanges > 0, `${name}: the avatar in the agent settings did not move.`);
   return motion;
 }
 
@@ -80,7 +94,8 @@ async function resting(page: Page, name: string): Promise<void> {
 }
 
 async function rest(page: Page): Promise<void> {
-  for (let waited = 0; waited < WINDOW_REST_MS; waited += STEP_MS) await page.clock.runFor(STEP_MS);
+  await page.clock.fastForward(WINDOW_REST_MS);
+  await page.clock.runFor(SETTLE_MS);
 }
 
 mkdirSync(OUT, { recursive: true });
@@ -93,13 +108,15 @@ try {
   await page.clock.install({ time: START_TIME });
   await page.goto(`${storybook}/iframe.html?id=${story}&viewMode=story`, { timeout: APP_READY_MS });
   await page.locator(".agent-avatar svg").first().waitFor({ timeout: APP_READY_MS });
+  await page.getByRole("button", { name: "View agent settings" }).click();
+  await page.locator(".agent-settings-avatar .bloub-avatar-svg").waitFor({ timeout: APP_READY_MS });
   await watchAvatars(page);
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
 
   await page.mouse.move(640, 300);
   const inUse = await moving(page, "in use");
   assert.ok(inUse.avatarChanges > 0, "In use: the avatars did not move.");
-  await page.clock.runFor(ALMOST_RESTED_MS - SAMPLE_MS);
+  await page.clock.fastForward(ALMOST_RESTED_MS - SAMPLE_MS);
   await moving(page, "before the rest time ends");
   await rest(page);
   await resting(page, "after the rest time");
