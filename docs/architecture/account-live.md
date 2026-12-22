@@ -572,9 +572,10 @@ WebSocket message to a Durable Object at 1/20 of a request.
 
 Switch:
 
-- The Worker setting `HOST_LIVE_PUSH` turns it on (`on`). It needs the `HOST_STATE` binding too. It is not set in production, preview or test: the pushes use HTTP.
-- To turn it on, add `"HOST_LIVE_PUSH": "on"` to the production `vars` of
-  `apps/auth-api/wrangler.jsonc`. `HostState` reads the setting from the objects Worker, not from
+- The Worker setting `HOST_LIVE_PUSH` turns it on (`on`). It needs the `HOST_STATE` binding too.
+- It is `on` in the production `vars` of
+  `apps/auth-api/wrangler.jsonc`. It is not set in preview or test: there the pushes use HTTP.
+- `HostState` reads the setting from the objects Worker, not from
   the route. The deploy script deploys the objects Worker first, and that deploy closes all
   sockets. The hosts connect again after 0.5 s to 2.5 s, also when the main Worker is still the old
   one, and get the hello from the new object. So all hosts get it in 0.5 s to 2.5 s.
