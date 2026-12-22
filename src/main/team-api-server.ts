@@ -988,7 +988,7 @@ export class TeamApiServer {
   #localTypingAgentId: string | null = null;
   readonly #workflowPresence: WorkflowPresenceRelay<EventClientState | "local">;
   readonly #reportedUnrepresentableAgents = new Set<string>();
-  readonly #representableAgents = new Map<string, Map<string, { json: string; representable: boolean }>>();
+  readonly #representableAgents = new Map<string, Map<string, { agent: AgentSummary; representable: boolean }>>();
   #hiddenAgentIdsMemo: Map<string, ReadonlySet<string>> | null = null;
   #nextRateLimitSweepAt = 0;
   readonly #attachmentSizes: AttachmentSizeLookup;
@@ -3680,12 +3680,11 @@ export class TeamApiServer {
     const options = { preserveSemanticTags: supportsTeamSemanticTags(capabilities) };
     const cacheKey = `${protocol}:${efforts}:${options.preserveSemanticTags}`;
     const previous = this.#representableAgents.get(cacheKey);
-    const checked = new Map<string, { json: string; representable: boolean }>();
+    const checked = new Map<string, { agent: AgentSummary; representable: boolean }>();
     const hidden = new Set<string>();
     for (const agent of agents) {
-      const json = JSON.stringify(agent);
       const known = previous?.get(agent.id);
-      let representable = known?.json === json ? known.representable : null;
+      let representable = known && sameAgentFields(known.agent, agent) ? known.representable : null;
       if (representable === null) {
         representable = true;
         try {
@@ -3695,7 +3694,7 @@ export class TeamApiServer {
           representable = false;
         }
       }
-      checked.set(agent.id, { json, representable });
+      checked.set(agent.id, { agent, representable });
       if (!representable) {
         hidden.add(agent.id);
         const key = `${protocol}:${agent.id}`;
@@ -4485,6 +4484,12 @@ export class TeamApiServer {
       },
     };
   }
+}
+
+function sameAgentFields(left: AgentSummary, right: AgentSummary): boolean {
+  const fields = Object.entries(left);
+  const others = new Map<string, unknown>(Object.entries(right));
+  return fields.length === others.size && fields.every(([name, value]) => Object.is(others.get(name), value));
 }
 
 function requestClientKind(request: IncomingMessage): TeamClientUseKind {

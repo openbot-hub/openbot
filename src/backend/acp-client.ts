@@ -141,6 +141,7 @@ import {
   type UsableMcpServer,
   usableMcpServers,
 } from "./mcp-provider-shapes";
+import { mcpSecretValues, redactMcpValues } from "./mcp-redaction";
 import { type RelayedMcpToolOutcome, type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
 import { McpToolCheck } from "./mcp-tool-check";
 import { PendingServerRequests } from "./pending-server-requests";
@@ -187,6 +188,8 @@ const RESTORE_LIST_RETRY_MS = 500;
 const RESTORE_START_RETRY_MS = 2_000;
 
 const SESSION_SIGN_IN_RETRY_MS = 2_000;
+
+const RESTORE_REFUSAL_RETRY_MS = 2_000;
 
 const SESSION_LIST_PAGES = 50;
 
@@ -2696,7 +2699,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           : current.loadSession(request),
       );
     let failure: unknown;
-    let recovery: ReturnType<NonNullable<AcpFlavor["restoreFailure"]>> = null;
+    let recovery: ReturnType<NonNullable<AcpFlavor["restoreFailure"]>> | "replace-if-refused-again" = null;
     let restored: LoadSessionResponse | ResumeSessionResponse | undefined;
     try {
       restored = providerResult(yield* Effect.result(providerSync(connection).pipe(Effect.flatMap(restore))));
@@ -2714,6 +2717,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         });
         return yield* providerFailure(new MissingAcpSessionError(`ACP session not found: ${request.sessionId}`, error));
       }
+      if (!recovery && this.#restoreRefusalReplaces(error)) recovery = "replace-if-refused-again";
       if (!recovery) return yield* providerFailure(error);
       failure = error;
     }
@@ -2728,6 +2732,29 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       yield* Effect.sleep(RESTORE_START_RETRY_MS);
       const current = yield* providerSync(connection);
       return yield* restore(current);
+    }
+    if (recovery === "replace-if-refused-again") {
+      yield* Effect.sleep(RESTORE_REFUSAL_RETRY_MS);
+      try {
+        return providerResult(yield* Effect.result(providerSync(connection).pipe(Effect.flatMap(restore))));
+      } catch (error) {
+        if (
+          (method === "load" && isSessionNotFound(error, request.sessionId, this.#flavor)) ||
+          isUnloadableSession(error, method)
+        )
+          return yield* providerFailure(
+            new MissingAcpSessionError(`ACP session not found: ${request.sessionId}`, error),
+          );
+        if (this.#flavor.sessionBusy?.(error)) return yield* providerFailure(new ProviderSessionBusyError(this.#label));
+        if (!this.#restoreRefusalReplaces(error)) return yield* providerFailure(error);
+        logger.warn("A custom agent refused to restore a session twice.", {
+          provider: this.provider,
+          reason: redactMcpValues(this.#redact(failureText(error)), mcpSecretValues(this.options.mcpServers?.() ?? [])),
+        });
+        return yield* providerFailure(
+          new MissingAcpSessionError(`ACP session not found: ${request.sessionId} (restore refused)`, error),
+        );
+      }
     }
     const listing = yield* this.#sessionListingEffect(yield* providerSync(connection), request);
     if (recovery === "confirm-missing")
@@ -2751,6 +2778,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return yield* providerFailure(new Error(sourceText("error.provider.opencodeServiceFailure"), { cause: error }));
     }
   });
+
+  #restoreRefusalReplaces(error: unknown): boolean {
+    return (
+      this.#flavor.restoreRefusalReplaces === true &&
+      error instanceof RequestError &&
+      error.code === -32603 &&
+      MODEL_RESTORE_REFUSAL.test((failureDetail(error) ?? error.message.replace(INTERNAL_ERROR_PREFIX, "")).trim())
+    );
+  }
 
   #enqueueHistoryFragment(replay: HistoryReplay, fragment: ProviderHistoryFragment): void {
     if (replay.stopped || replay.error) return;
@@ -6681,6 +6717,11 @@ const DAMAGED_SESSION_STORE =
   /\bdatabase disk image is malformed\b|\bfile is not a database\b|\bdatabase (?:is )?corrupt/iu;
 
 const UNREADABLE_SESSION_STORE = /^Invalid Unified session store:/u;
+
+const MODEL_RESTORE_REFUSAL =
+  /^(?:could not|couldn't|cannot|can't|unable to|failed to)\s+(?:restore\s+(?:the\s+|saved\s+)?model\s+\S+?|(?:load|find|use)\s+(?:the\s+|saved\s+)?model\s+(?=\S*[\d_/:-])\S+?)\.?$/iu;
+
+const INTERNAL_ERROR_PREFIX = /^Internal error:\s*/iu;
 
 function isUnloadableSession(error: unknown, method: "load" | "resume"): boolean {
   if (!(error instanceof RequestError)) return false;

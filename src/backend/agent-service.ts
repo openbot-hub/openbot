@@ -784,7 +784,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #backfillProviderHistory = coalescedPasses(() =>
     this.#boot.backfillProviderHistory().pipe(
       Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.void)),
-      Effect.andThen(this.#boot.compactThreadEvents().pipe(Effect.forkIn(this.#scope), Effect.asVoid)),
+      Effect.andThen(
+        this.#boot
+          .compactImportedHistory()
+          .pipe(Effect.andThen(this.#boot.compactThreadEvents()), Effect.forkIn(this.#scope), Effect.asVoid),
+      ),
     ),
   );
   readonly #warmGenerations = new WarmGenerations({

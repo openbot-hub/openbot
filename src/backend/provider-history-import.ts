@@ -88,6 +88,8 @@ export interface ProviderHistoryImportInput {
   followsUpOwnAnswer?(delivery: DeliveryContext["delivery"]): boolean;
 }
 
+const IMPORT_SLICE_MS = 15;
+
 export interface ProviderHistoryImportResult {
   turns: number;
   messages: number;
@@ -122,8 +124,15 @@ export function importProviderHistory(
     let turnWaits = false;
     const seenTurns = new Set<string>();
     const rewrittenTurns = new Set<string>();
+    let sliceStarted = performance.now();
+    const rest = Effect.gen(function* () {
+      if (performance.now() - sliceStarted < IMPORT_SLICE_MS) return;
+      yield* Effect.yieldNow;
+      sliceStarted = performance.now();
+    });
     const consume: ProviderHistoryConsumer = (fragment) =>
       Effect.gen(function* () {
+        yield* rest;
         const staged = yield* providerSync(() =>
           input.database.stageProviderHistoryFragment({ sessionId: input.sessionId, fragment }),
         );
@@ -201,6 +210,7 @@ export function retiredSessionNeedsHistoryRead(
 }
 
 const COMPACTION_PAUSE = Duration.millis(5);
+const COMPACTION_REST = 9;
 
 export interface ProviderHistoryCompactionResult {
   rows: number;
@@ -218,13 +228,17 @@ export function compactImportedProviderHistory(
     const result = { rows: 0, bytes: 0, batches: 0 };
     let afterRowId = 0;
     for (;;) {
+      const started = performance.now();
       const batch = yield* providerSync(() => database.compactImportedProviderHistory(afterRowId));
+      const worked = performance.now() - started;
       if (batch.lastRowId === null) return result;
       result.rows += batch.rows;
       result.bytes += batch.bytes;
       result.batches += 1;
       afterRowId = batch.lastRowId;
-      yield* Effect.sleep(pause);
+      yield* Effect.sleep(
+        Duration.isZero(pause) ? pause : Duration.max(pause, Duration.millis(worked * COMPACTION_REST)),
+      );
     }
   });
 }
