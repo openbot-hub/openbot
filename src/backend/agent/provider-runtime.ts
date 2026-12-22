@@ -1830,34 +1830,33 @@ export class ProviderRuntime implements ProviderPort {
             (client) => providerStep(() => client.start()).pipe(Effect.andThen(read(client))),
             (client) => client.stop().pipe(Effect.ignore),
           );
+    const isCurrent = () =>
+      Effect.gen({ self: this }, function* () {
+        return (
+          (yield* readFilesVersion([file.path])) === version &&
+          this.#piModelsFile === file &&
+          this.#clients.get("pi") === live &&
+          this.#cli.get("pi") === cli &&
+          this.#hooks.captureConfigRevision() === revision &&
+          this.#modelsReadAt === readAt &&
+          this.#canReadPiModels() &&
+          !this.#providerInUse("pi")
+        );
+      });
     let result = yield* Effect.result(discovery());
-    if (
-      (yield* readFilesVersion([file.path])) !== version ||
-      this.#piModelsFile !== file ||
-      this.#clients.get("pi") !== live ||
-      this.#cli.get("pi") !== cli ||
-      this.#hooks.captureConfigRevision() !== revision ||
-      this.#modelsReadAt !== readAt ||
-      !this.#canReadPiModels() ||
-      this.#providerInUse("pi")
-    )
-      return;
+    if (!(yield* isCurrent())) return;
     for (const delayMs of FAILED_MODEL_LIST_RETRY_DELAYS_MS) {
       if (Result.isSuccess(result) && result.success.listed) break;
       logger.warn("Pi did not list models after a local change.");
       yield* Effect.sleep(delayMs);
-      if (
-        (yield* readFilesVersion([file.path])) !== version ||
-        this.#piModelsFile !== file ||
-        this.#clients.get("pi") !== live ||
-        this.#cli.get("pi") !== cli ||
-        !this.#canReadPiModels() ||
-        this.#providerInUse("pi")
-      )
-        return;
+      if (!(yield* isCurrent())) return;
       result = yield* Effect.result(discovery());
+      if (!(yield* isCurrent())) return;
     }
-    if (Result.isFailure(result) || !result.success.listed) return;
+    if (Result.isFailure(result) || !result.success.listed) {
+      file.seen = version;
+      return;
+    }
     file.seen = version;
     const previous = this.#modelCatalog.list().filter((model) => model.provider === "pi");
     if (isDeepStrictEqual(previous, result.success.models)) return;
