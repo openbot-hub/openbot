@@ -216,6 +216,8 @@ export const messages = {
     "端点“{provider}”拒绝了它的 API 密钥或请求头。请在“服务器设置 → 服务商”中重新输入，然后重试。",
   "error.provider.customEndpointAccessRefused":
     "端点“{provider}”拒绝了请求。它的 API 密钥或请求头可能有误，或者它的账户无法使用此模型。请在“服务器设置 → 服务商”中检查，或选择其他模型，然后重试。",
+  "error.provider.customEndpointRefusalReason":
+    "端点“{provider}”拒绝了请求。请稍后重试，在“服务器设置 → 服务商”中检查它，或选择其他模型。原因：\n{detail}",
   "error.provider.customEndpointKeyMissing":
     "端点“{provider}”需要 API 密钥。请在“服务器设置 → 服务商”中添加密钥，然后重试。",
   "error.provider.customEndpointEffortRefused":
@@ -243,6 +245,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "由于某个智能体打开了对 OpenCode 来说过大的文件，OpenCode 已停止。这使所有 OpenCode 智能体的工作同时停止。请重新发送消息，并告诉智能体不要打开大于约 7 MB 的文件。",
   "error.provider.opencodeStillStarting": "OpenCode 未能及时完成加载。OpenBot 会再试一次。",
+  "error.provider.opencodeLocalServiceBlocked":
+    "OpenCode 无法连接到运行它的电脑上它自己的本地服务。防火墙、安全软件或代理、VPN 应用可能会拦截它。在该应用中允许 OpenCode，然后重试。",
   "error.provider.opencodeRateLimited":
     "模型服务商因速率限制拒绝了该请求。请等几分钟或选择其他模型，然后重试。\n{detail}",
   "error.provider.opencodeBilling":
@@ -341,9 +345,9 @@ export const messages = {
     "Gemini 无法读取你某个应用中一个工具的输入格式，因此此智能体没有回答。请在“市场”的“应用”中一次关闭一个应用并重新发送消息，或选择其他提供商的模型。",
   "error.provider.antigravityRequestRejected":
     "Gemini 拒绝了此请求。请改用其他模型，然后重新发送消息。如果仍然失败，请开始新对话。\n{detail}",
-  "error.provider.antigravityNetwork": "Gemini 与 Google 的连接已断开。请重新发送消息。({cause})",
+  "error.provider.antigravityNetwork": "Gemini 的连接已断开。请重新发送消息。({cause})",
   "error.provider.antigravitySessionRejected":
-    "Gemini 拒绝了此请求，但没有给出原因。聊天记录中的某一项可能导致这种情况，例如智能体打开的图片。OpenBot 已带着聊天记录开启新的 Gemini 会话，请重试。如果仍然报错，请换一个模型。",
+    "Gemini 拒绝了此请求，但没有给出原因。OpenBot 已带着聊天记录开启新的 Gemini 会话，请重试。如果仍然报错，请换一个模型。",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini 无法读取此聊天的已保存记录。OpenBot 已带着聊天记录开启新的 Gemini 会话。请重新发送你的消息。",
   "error.provider.acpTurnStuck":
@@ -404,7 +408,7 @@ export const messages = {
   "error.provider.hermesImageRejected": "模型无法使用此聊天中的一张图片。请发送更小的图片，或使用其他文件。",
   "error.provider.hermesRequestInvalid": "模型拒绝了 Hermes 的请求格式。请开始新聊天或选择其他模型。",
   "error.provider.hermesTurnFailed":
-    "Hermes 未能完成本轮。如果它的回复说明了原因，请按回复操作。如果没有，此智能体的某个 MCP 服务器可能不可用：请在 市场、应用 中检查，然后重新发送消息。",
+    "Hermes 未能完成本轮。如果它在上方的回复说明了原因，请按回复操作。如果没有，请重新发送消息，或为此智能体改用其他模型。",
   "error.provider.hermesProviderFailed":
     "模型服务商返回了错误，因此 Hermes 未能完成本轮。请按下方服务商的消息操作，或为此智能体改用其他模型，然后重新发送消息。\n{detail}",
   "error.provider.hermesRefused":
@@ -437,6 +441,8 @@ export const messages = {
     "{provider} 不接受该对话中之前的推理内容，因为它是由另一个账户或 API 密钥收到的。OpenBot 已带着对话历史开启了新的 {provider} 会话。请重试。",
   "error.provider.blankHistoryText":
     "已保存的历史记录中有一条空消息，因此模型未接受此聊天。OpenBot 已带着聊天记录开启新的 {provider} 会话，请重试。",
+  "error.provider.duplicateToolResult":
+    "已保存的历史记录中，同一次工具调用有两个结果，因此模型未接受此聊天。OpenBot 已带着聊天记录开启新的 {provider} 会话，请重试。",
   "error.provider.codexHistoryItemMissing":
     "Codex 保存的历史记录中缺少一项内容，因此无法继续此聊天。OpenBot 已带着聊天记录开启新的 Codex 会话，请重试。",
   "error.provider.codexRequestRefused":
