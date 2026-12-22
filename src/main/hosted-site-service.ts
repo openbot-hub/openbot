@@ -251,17 +251,13 @@ export class HostedSiteDesktopService {
           });
         }
         if (authErrorCode(failure.cause) !== "auth_api_error" && !isTransportFailure(failure.cause)) return failure;
-        const remaining = Date.parse(entry.session.expiresAt) - Date.now();
-        if (remaining <= 0) return failure;
-        const lifetime = HOSTED_SITE_UPLOAD_LIMITS.uploadLifetimeMs;
-        const minutes = Math.ceil((Number.isFinite(remaining) ? Math.min(remaining, lifetime) : lifetime) / 60_000);
+        const message = uploadUnconfirmedText(entry.session, uploadFailureReason(failure));
+        if (!message) return failure;
         return new HostedSiteFailure({
-          cause: new Error(
-            sourceText("error.site.uploadUnconfirmed", { minutes, reason: uploadFailureReason(failure) }),
-          ),
+          cause: new Error(message),
         });
       }),
-      Effect.catch((failure) => this.siteLimitFailure(failure, entry.serverScoped)),
+      Effect.catch((failure) => this.siteLimitFailure(failure, entry.serverScoped, siteId === null ? entry : null)),
       Effect.tap(() => Effect.sync(() => this.#pendingUploads.delete(signature))),
       Effect.onExit((exit) => Deferred.done(done, exit)),
       Effect.ensuring(
@@ -337,7 +333,11 @@ export class HostedSiteDesktopService {
     });
   }
 
-  private siteLimitFailure(failure: HostedSiteFailure, serverScoped: boolean): Effect.Effect<never, HostedSiteFailure> {
+  private siteLimitFailure(
+    failure: HostedSiteFailure,
+    serverScoped: boolean,
+    pendingUpload: PendingUpload | null,
+  ): Effect.Effect<never, HostedSiteFailure> {
     if (authErrorCode(failure.cause) !== "site_limit") return Effect.fail(failure);
     const credential = serverScoped ? this.serverCredential() : null;
     const list = credential
@@ -353,8 +353,13 @@ export class HostedSiteDesktopService {
     return list.pipe(
       Effect.matchEffect({
         onFailure: () => Effect.fail(credential ? failure : unlinkedFailure),
-        onSuccess: (slots) =>
-          Effect.fail(new HostedSiteFailure({ cause: new Error(siteLimitText(slots, credential !== null)) })),
+        onSuccess: (slots) => {
+          const limitText = siteLimitText(slots, credential !== null);
+          const reservationText = pendingUpload?.session
+            ? uploadUnconfirmedText(pendingUpload.session, limitText)
+            : null;
+          return Effect.fail(new HostedSiteFailure({ cause: new Error(reservationText ?? limitText) }));
+        },
       }),
     );
   }
@@ -604,6 +609,14 @@ function uploadFailureReason(failure: HostedSiteFailure): string {
   return failure.cause instanceof Error && failure.cause.message
     ? failure.cause.message
     : sourceText("error.auth.serviceError");
+}
+
+function uploadUnconfirmedText(session: UploadSession, reason: string): string | null {
+  const remaining = Date.parse(session.expiresAt) - Date.now();
+  if (remaining <= 0) return null;
+  const lifetime = HOSTED_SITE_UPLOAD_LIMITS.uploadLifetimeMs;
+  const minutes = Math.ceil((Number.isFinite(remaining) ? Math.min(remaining, lifetime) : lifetime) / 60_000);
+  return sourceText("error.site.uploadUnconfirmed", { minutes, reason });
 }
 
 function authErrorCode(error: unknown): string | null {
