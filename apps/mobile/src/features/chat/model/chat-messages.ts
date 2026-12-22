@@ -205,6 +205,7 @@ export type ChatMessage =
       failureReason?: string;
       failureLink?: string;
       failureRetry?: TurnRetryOffer;
+      failureOnReply?: true;
       createdAt?: string;
       reactions?: readonly ConversationReaction[] | undefined;
       progress?: true;
@@ -1240,11 +1241,20 @@ export function withQuestionContext(rows: ChatMessage[], activeTurnId: string | 
   const thinking = rows.findLast((row) => row.kind === "thinking" && row.turnId === activeTurnId);
   if (thinking?.kind !== "thinking") return rows;
   const turnText = thinking.steps.filter((item) => item.text.trim() && isNarrationItemId(item.id, "codex"));
-  const since = questionContextStart(rows.slice(0, at), activeTurnId);
+  const earlier = rows.slice(0, at);
+  const since = questionContextStart(earlier, activeTurnId);
   const recent = turnText.filter((item) => !since || !item.createdAt || item.createdAt > since);
+  const answered = earlier.findLast(
+    (row) => row.kind === "question" && row.turnId === activeTurnId && Boolean(row.prompt.resolution),
+  );
+  const answeredAt = answered?.kind === "question" ? answered.createdAt : undefined;
+  const afterAnswer = answered
+    ? turnText.filter((item) => answeredAt && item.createdAt && item.createdAt > answeredAt)
+    : turnText;
+  const fallback = afterAnswer.slice(-1);
   const shown = new Set<string>();
   for (const item of turnText) if (item.progress) showsNarration(item.text, shown);
-  const context = (recent.length > 0 ? recent : turnText.slice(-1)).flatMap((step): ChatBubbleMessage[] =>
+  const context = (recent.length > 0 ? recent : fallback).flatMap((step): ChatBubbleMessage[] =>
     step.progress || !showsNarration(step.text, shown)
       ? []
       : [
@@ -1582,36 +1592,84 @@ export function withFailureReasons(
   deliveries: readonly QueueDelivery[],
   agentError?: { message: string; link?: string; retry?: TurnRetryOffer },
 ): ChatMessage[] {
-  const failures = new Map<string, { reason: string; turnId: string | null }>();
+  const failures = new Map<string, TurnFailureDetail>();
   for (const delivery of deliveries) {
     if (delivery.status === "failed" && delivery.error)
-      failures.set(delivery.id, { reason: delivery.error, turnId: delivery.turnId });
+      failures.set(delivery.id, turnFailureDetail(delivery.error, delivery.turnId, agentError));
   }
   if (failures.size === 0) return messages;
-  return messages.map((message) => {
-    if (message.kind !== "message" || message.author !== "user" || message.status !== "failed") return message;
+  const stoppedReplies = new Map<string, number>();
+  messages.forEach((message, index) => {
+    if (message.kind === "message" && message.author === "agent" && message.turnId && stoppedReplyFailed(message))
+      stoppedReplies.set(message.turnId, index);
+  });
+  const reasonOnReply = new Map<number, string>();
+  for (const failure of failures.values()) {
+    const replyIndex = failure.turnId ? stoppedReplies.get(failure.turnId) : undefined;
+    if (replyIndex !== undefined && !failure.link && !failure.retry && !reasonOnReply.has(replyIndex))
+      reasonOnReply.set(replyIndex, failure.reason);
+  }
+  return messages.map((message, index) => {
+    if (message.kind !== "message") return message;
+    const replyReason = reasonOnReply.get(index);
+    if (replyReason !== undefined) return failedBubble(message, { failureReason: replyReason });
+    if (message.author !== "user" || message.status !== "failed") return message;
     const failure = failures.get(message.id);
     if (!failure) return message;
-    const failureReason = failure.reason;
-    const failureLink = agentError?.message === failureReason ? agentError.link : undefined;
-    const failureRetry = failure.turnId && agentError?.retry?.turnId === failure.turnId ? agentError.retry : undefined;
-    let failed = failedBubbles.get(message);
-    if (
-      failed?.kind !== "message" ||
-      failed.failureReason !== failureReason ||
-      failed.failureLink !== failureLink ||
-      failed.failureRetry !== failureRetry
-    ) {
-      failed = {
-        ...message,
-        failureReason,
-        ...(failureLink ? { failureLink } : {}),
-        ...(failureRetry ? { failureRetry } : {}),
-      };
-      failedBubbles.set(message, failed);
-    }
-    return failed;
+    const replyIndex = failure.turnId ? stoppedReplies.get(failure.turnId) : undefined;
+    const onReply =
+      !failure.link && !failure.retry && replyIndex !== undefined && reasonOnReply.get(replyIndex) === failure.reason;
+    return failedBubble(message, {
+      ...(onReply ? { failureOnReply: true as const } : { failureReason: failure.reason }),
+      ...(failure.link ? { failureLink: failure.link } : {}),
+      ...(failure.retry ? { failureRetry: failure.retry } : {}),
+    });
   });
+}
+
+interface TurnFailureDetail {
+  reason: string;
+  turnId: string | null;
+  link: string | undefined;
+  retry: TurnRetryOffer | undefined;
+}
+
+function turnFailureDetail(
+  reason: string,
+  turnId: string | null,
+  agentError: { message: string; link?: string; retry?: TurnRetryOffer } | undefined,
+): TurnFailureDetail {
+  return {
+    reason,
+    turnId,
+    link: agentError?.message === reason ? agentError.link : undefined,
+    retry: turnId && agentError?.retry?.turnId === turnId ? agentError.retry : undefined,
+  };
+}
+
+export function stoppedReplyFailed(message: ChatBubbleMessage): boolean {
+  return message.status === "failed" && !message.imageGeneration && !message.videoGeneration;
+}
+
+function failedBubble(
+  message: Extract<ChatMessage, { kind: "message" }>,
+  failure: Pick<
+    Extract<ChatMessage, { kind: "message" }>,
+    "failureReason" | "failureLink" | "failureRetry" | "failureOnReply"
+  >,
+): ChatMessage {
+  const cached = failedBubbles.get(message);
+  if (
+    cached?.kind === "message" &&
+    cached.failureReason === failure.failureReason &&
+    cached.failureLink === failure.failureLink &&
+    cached.failureRetry === failure.failureRetry &&
+    cached.failureOnReply === failure.failureOnReply
+  )
+    return cached;
+  const failed: ChatMessage = { ...message, ...failure };
+  failedBubbles.set(message, failed);
+  return failed;
 }
 
 function visualReply(message: Parameters<typeof chatVisualReply>[0]): { visual?: { height?: number } } {

@@ -1488,6 +1488,9 @@ export const messages = {
     "ChatGPT utilise cette clé, pas votre forfait ChatGPT. OpenAI facture chaque requête sur la clé. L’usage du forfait n’est pas affiché.",
   "mobile.server.providers.codexKeyAlternative":
     "Ou connectez-vous avec une clé API OpenAI. OpenAI facture chaque requête sur la clé.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Ou utilisez une clé d’API Anthropic. Elle fonctionne sans forfait Claude. Anthropic facture chaque requête à la clé.",
+  "mobile.server.providers.claudePlanHint": "La connexion à Claude demande un forfait Claude qui inclut Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse utilise cette clé, pas votre connexion. Pour utiliser votre connexion, supprimez la clé.",
   "mobile.server.providers.sectionUse": "Utilisation",
@@ -1512,6 +1515,8 @@ export const messages = {
   "mobile.server.mcp.gone": "Ce serveur MCP n’est plus sur ce serveur.",
   "mobile.server.mcp.addTitle": "Ajouter un serveur MCP",
   "mobile.server.mcp.addConfirm": "Ajouter",
+  "mobile.server.mcp.fromLink":
+    "Ces valeurs viennent d’un lien externe. Vérifiez le nom et l’adresse avant d’ajouter le serveur.",
   "mobile.server.mcp.name": "Nom",
   "mobile.server.mcp.namePlaceholder": "Nom du serveur MCP",
   "mobile.server.mcp.nameReserved": "OpenBot utilise déjà le nom {name}.",
@@ -1915,7 +1920,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Lecture des agents…",
   "mobile.server.transfer.loadFailed": "Impossible de lire les agents de ce serveur.",
   "mobile.server.transfer.contains": "Contenu du fichier",
-  "mobile.server.transfer.filesSize": "{size} de fichiers",
+  "mobile.server.transfer.filesSize": "{size} de fichiers des espaces de travail",
   "mobile.server.transfer.noFiles": "Aucun fichier",
   "mobile.server.transfer.settings": "Réglages du serveur",
   "mobile.server.transfer.noSettings": "Aucun réglage de serveur",

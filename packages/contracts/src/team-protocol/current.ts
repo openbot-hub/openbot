@@ -159,6 +159,7 @@ import {
   EMAIL_LINKS_CAPABILITY,
   EMAIL_MULTI_ACCOUNT_CAPABILITY,
   EMAIL_ORDER_CAPABILITY,
+  EMAIL_SENT_RECIPIENT_CAPABILITY,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
   EMAIL_SUGGEST_CAPABILITY,
   EMAIL_SYNC_CAPABILITY,
@@ -250,6 +251,7 @@ import { PROVIDER_ACCOUNT_POOL_STRATEGY_CAPABILITY } from "./provider-account-po
 import { PROVIDER_ACCOUNT_POOL_CAPABILITY } from "./provider-account-pool-v1";
 import { PROVIDER_ACCOUNT_RELAY_CAPABILITY } from "./provider-account-relay-v1";
 import { PROVIDER_ACCOUNT_RELAY_V2_CAPABILITY } from "./provider-account-relay-v2";
+import { PROVIDER_ACCOUNT_USAGE_CAPABILITY } from "./provider-account-usage-v1";
 import { PROVIDER_ACCOUNTS_EVENTS_CAPABILITY } from "./provider-accounts-events-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "./provider-accounts-v1";
 import { PROVIDER_DEFAULT_CAPABILITY } from "./provider-default-v1";
@@ -282,6 +284,7 @@ import { TEAM_REASONING_EFFORTS_CAPABILITY } from "./reasoning-efforts-v1";
 import { TEAM_PERSISTENT_REASONING_CAPABILITY } from "./reasoning-efforts-v2";
 import { REMOTE_CHAT_CONTENT_CAPABILITY } from "./remote-chat-content-v1";
 import { teamRoutePathname } from "./route-pathname";
+import { ROUTINE_CALENDAR_PAGES_CAPABILITY } from "./routine-calendar-pages-v1";
 import { ROUTINE_CALENDAR_CAPABILITY } from "./routine-calendar-v1";
 import { ROUTINE_CALENDAR_WORKFLOWS_CAPABILITY } from "./routine-calendar-workflows-v1";
 import { ROUTINE_CARDS_CAPABILITY } from "./routine-cards-v1";
@@ -613,6 +616,7 @@ export {
   PUSH_NOTIFICATIONS_CAPABILITY,
   QUIET_TURN_CAPABILITY,
   ROUTINE_CALENDAR_CAPABILITY,
+  ROUTINE_CALENDAR_PAGES_CAPABILITY,
   ROUTINE_CALENDAR_WORKFLOWS_CAPABILITY,
   ROUTINE_CARDS_CAPABILITY,
   ROUTINE_CHECK_SCRIPTS_CAPABILITY,
@@ -1179,6 +1183,9 @@ const TEAM_CAPABILITY_REGISTRY = [
   [DASHBOARD_SPARKLINE_CAPABILITY, V10],
   [DASHBOARD_REFRESH_CAPABILITY, V10],
   [ROUTINE_END_TIMES_CAPABILITY, V10],
+  [EMAIL_SENT_RECIPIENT_CAPABILITY, V10],
+  [ROUTINE_CALENDAR_PAGES_CAPABILITY, V10],
+  [PROVIDER_ACCOUNT_USAGE_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

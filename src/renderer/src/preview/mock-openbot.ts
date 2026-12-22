@@ -4393,6 +4393,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         void listener;
         return () => undefined;
       },
+      takePendingMcpInstall: async () => null,
+      onOpenMcpInstall: (listener) => {
+        void listener;
+        return () => undefined;
+      },
     },
     emailLinks: {
       takePending: async () => null,
@@ -4717,6 +4722,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         return clone({ agents: copied, skipped: [], signIn: ["claude"], warnings: [] });
       },
       onUploadProgress: () => () => undefined,
+      onDownloadProgress: () => () => undefined,
     },
     remoteDesktop: mockTeam.remoteDesktop,
   };

@@ -47,7 +47,7 @@ import { z } from "zod";
 import { advertisedZodShape } from "./agent/advertised-json-schema";
 import { BASH_STEER_NOTE, isTurnContextBlock } from "./agent/developer-instructions";
 import { fileChangeTarget } from "./agent/file-change-targets";
-import { USER_LANGUAGE_LINE } from "./agent/openbot-personality";
+import { backgroundTaskLanguageReminder, USER_LANGUAGE_LINE } from "./agent/openbot-personality";
 import {
   PLAN_APPROVE,
   PLAN_MODE_OFF,
@@ -139,6 +139,7 @@ import {
 } from "./claude-workspace-sandbox";
 import {
   type ClaudeCliInfo,
+  claudeRestoresUsageTotals,
   claudeTakesPromptSnapshotFlag,
   cliLaunchPath,
   cliPathEnvironment,
@@ -203,7 +204,7 @@ import {
   toProviderClientOperationError,
 } from "./provider-client-effects";
 import type { ReadProviderHistory } from "./provider-history";
-import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./provider-process-group";
+import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } from "./provider-process-group";
 
 const execFileAsync = promisify(execFile);
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -362,10 +363,19 @@ function terminalToolRefusal(namespace: string, name: string, content: CallToolR
   try {
     const value = JSON.parse(first.text);
     if (!isRecord(value)) return false;
-    return name === ROUTINE_NO_UPDATE_TOOL ? value.status !== "quiet" : value.accepted === false;
+    return name === ROUTINE_NO_UPDATE_TOOL
+      ? value.status !== "quiet"
+      : value.accepted === false && value.endTurn !== true;
   } catch {
     return false;
   }
+}
+
+function bridgedTerminalChannelTool(direct: string): CallToolResult {
+  return {
+    content: [{ type: "text", text: `Call ${direct} directly with the same arguments, not through tool_call.` }],
+    isError: true,
+  };
 }
 function withClaudeClientLabels(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return {
@@ -497,6 +507,7 @@ interface ThreadRuntime {
   usageCounterId: string;
   usageCost: number;
   resumedUsage: boolean;
+  restartedModels: Set<string> | null;
   contextRequest: number;
   contextBaseline: ClaudeContextBaseline | null;
   liveContext: { messageId: string; usedTokens: number } | null;
@@ -549,6 +560,39 @@ interface ClaudeMcpRecovery {
 }
 
 const CLAUDE_FAST_SERVICE_TIER = "fast";
+
+const CLAUDE_HOOK_CONTEXT_PART_CHARACTERS = 9_000;
+
+const CLAUDE_HOOK_CONTEXT_SHORTEST_CUT = 6_750;
+
+const COMPACTION_CONTEXT_LONGEST_TEXT = Math.ceil(INPUT_LIMITS.agentInstructionsFile * 1.2) + 2_000;
+
+const COMPACTION_CONTEXT_HOOKS = Math.ceil(COMPACTION_CONTEXT_LONGEST_TEXT / CLAUDE_HOOK_CONTEXT_SHORTEST_CUT);
+
+function claudeHookContextParts(text: string): string[] {
+  if (text.length <= CLAUDE_HOOK_CONTEXT_PART_CHARACTERS) return [text];
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > CLAUDE_HOOK_CONTEXT_PART_CHARACTERS && parts.length < COMPACTION_CONTEXT_HOOKS - 1) {
+    const end = claudeHookPartEnd(rest);
+    parts.push(rest.slice(0, end));
+    rest = rest.slice(end);
+  }
+  parts.push(rest);
+  return parts.map(
+    (part, index) => `[Part ${index + 1} of ${parts.length}. Read the parts in order as one text.]\n${part}`,
+  );
+}
+
+function claudeHookPartEnd(text: string): number {
+  for (const separator of ["\n", " "]) {
+    const cut = text.lastIndexOf(separator, CLAUDE_HOOK_CONTEXT_PART_CHARACTERS - 1) + 1;
+    if (cut >= CLAUDE_HOOK_CONTEXT_SHORTEST_CUT) return cut;
+  }
+  const end = CLAUDE_HOOK_CONTEXT_PART_CHARACTERS;
+  const lastCode = text.charCodeAt(end - 1);
+  return lastCode >= 0xd800 && lastCode <= 0xdbff ? end - 1 : end;
+}
 
 const AUTH_STATUS_TIMEOUT_MS = 20_000;
 
@@ -686,6 +730,20 @@ function lostBackgroundWorkNote(tasks: readonly ClaudeBackgroundTask[]): string 
     USER_LANGUAGE_LINE,
     `</${LOST_BACKGROUND_WORK_TAG}>`,
   ].join("\n");
+}
+
+function backgroundTaskLanguage(channel: boolean): HookCallbackMatcher {
+  const additionalContext = backgroundTaskLanguageReminder(channel);
+  return {
+    hooks: [
+      async (input) =>
+        input.hook_event_name === "UserPromptSubmit" &&
+        !input.agent_id &&
+        input.prompt.startsWith("<task-notification>")
+          ? { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext } }
+          : {},
+    ],
+  };
 }
 
 function endedBackgroundTaskReport(
@@ -923,6 +981,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #launchProcess: ProcessLaunch | undefined;
   readonly #waitsForPerson: (threadId: string, turnId: string) => boolean;
   readonly #promptSuggestions: () => boolean;
+  readonly #compactWindow: () => number | null;
   #onApiKey = false;
   #cliApiKey = false;
   #accountRead = false;
@@ -972,9 +1031,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     userSetupDirectory?: () => string | null,
     promptSuggestions: () => boolean = () => false,
     turnContext = new TurnContext(),
+    compactWindow: () => number | null = () => null,
   ) {
     super();
     this.#turnContext = turnContext;
+    this.#compactWindow = compactWindow;
     this.#cli = cli;
     this.#sdkLaunch = claudeSdkLaunch(cli.executable);
     this.#createQuery = createQuery;
@@ -1016,13 +1077,20 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #contextAfterCompaction(threadId: string): HookCallbackMatcher {
     return {
       matcher: "compact",
-      hooks: [
-        async (input) => {
-          if (input.hook_event_name !== "SessionStart" || input.source !== "compact" || input.agent_id) return {};
-          const additionalContext = this.#turnContext.restoreAfterCompaction(threadId);
-          return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } };
-        },
-      ],
+      hooks: Array.from({ length: COMPACTION_CONTEXT_HOOKS }, (_, part) => this.#compactionContextHook(threadId, part)),
+    };
+  }
+
+  #compactionContextHook(threadId: string, part: number): HookCallbackMatcher["hooks"][number] {
+    return async (input) => {
+      if (input.hook_event_name !== "SessionStart" || input.source !== "compact" || input.agent_id) return {};
+      const text =
+        part === 0
+          ? this.#turnContext.restoreAfterCompaction(threadId)
+          : this.#turnContext.contextAfterCompaction(threadId);
+      const additionalContext = claudeHookContextParts(text)[part];
+      if (additionalContext === undefined) return {};
+      return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } };
     };
   }
 
@@ -1036,7 +1104,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             () => config.writeAreas,
           )
         : {}),
-      ...(config.profileGeneration ? {} : { SessionStart: [this.#contextAfterCompaction(threadId)] }),
+      ...(config.profileGeneration
+        ? {}
+        : {
+            SessionStart: [this.#contextAfterCompaction(threadId)],
+            UserPromptSubmit: [backgroundTaskLanguage(config.channelTools)],
+          }),
     };
     return Object.keys(hooks).length > 0 ? { hooks } : {};
   }
@@ -1215,7 +1288,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#lostWork.delete(threadId);
     if (!lost || !this.#running || !this.#threads.isReleased(threadId)) return;
     yield* this.#threads
-      .startTurn(threadId, () => this.#openLostWorkTurn(threadId, lost.work))
+      .keepOpen(threadId, () => this.#openLostWorkTurn(threadId, lost.work))
       .pipe(toProviderClientOperationError);
   });
 
@@ -1542,7 +1615,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       case "thread/compact/start": {
         const threadId = yield* providerSync(() => requiredString(params, "threadId"));
         yield* this.#threads
-          .startTurn(threadId, () => this.#openCompaction(threadId))
+          .keepOpen(threadId, () => this.#openCompaction(threadId))
           .pipe(toProviderClientOperationError);
         return yield* providerSync(() => decoder({}));
       }
@@ -2098,7 +2171,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const launchPath = yield* cliLaunchPath(this.#cli.executable, this.#cli.source);
     const openBotServers = handoff ? this.#createOpenBotServers(threadId, config.channelTools) : {};
     const nodeOptions = this.#agentEnvironment?.().NODE_OPTIONS;
-    const nodeOptionsSettings: Settings = nodeOptions ? { env: { NODE_OPTIONS: nodeOptions } } : {};
+    const compactWindow = this.#compactWindow();
+    const pinnedEnvironment: Record<string, string> = {
+      ...(nodeOptions ? { NODE_OPTIONS: nodeOptions } : {}),
+      ...(compactWindow === null ? {} : { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(compactWindow) }),
+    };
+    const pinnedSettings: Settings = Object.keys(pinnedEnvironment).length > 0 ? { env: pinnedEnvironment } : {};
     const settingSources = claudeSettingSources(config, userSetup);
     const cliEnvironment: NodeJS.ProcessEnv = {
       ...claudeEnvironment(this.#cli),
@@ -2129,10 +2207,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         );
     const flagSettings: Settings = {
       ...openBotSettings,
-      ...nodeOptionsSettings,
-      ...(openBotSettings.env || nodeOptionsSettings.env
-        ? { env: { ...openBotSettings.env, ...nodeOptionsSettings.env } }
-        : {}),
+      ...pinnedSettings,
+      ...(openBotSettings.env || pinnedSettings.env ? { env: { ...openBotSettings.env, ...pinnedSettings.env } } : {}),
     };
     const sandbox = config.workspaceOnly
       ? yield* claudeWorkspaceSandbox(config.additionalDirectories, config.excludedFolders, config.writeAreas)
@@ -2147,7 +2223,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               {
                 ...signInSettings,
                 ...openBotSettings,
-                env: { ...signInSettings.env, ...openBotSettings.env, ...nodeOptionsSettings.env },
+                env: { ...signInSettings.env, ...openBotSettings.env, ...pinnedSettings.env },
                 ...(sandbox ? { sandbox } : {}),
               },
               homeHooks,
@@ -2258,9 +2334,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       id: threadId,
       firstPartyApi,
       customApiHost,
-      usageCounterId: randomUUID(),
+      usageCounterId: `claude-session:${threadId}`,
       usageCost: 0,
       resumedUsage: resume,
+      restartedModels: resume && (drop || !claudeRestoresUsageTotals(this.#cli.version)) ? new Set() : null,
       contextRequest: 0,
       contextBaseline: null,
       liveContext: null,
@@ -2374,7 +2451,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<TurnResponse, ProviderClientOperationError> {
     const threadId = yield* providerSync(() => requiredString(params, "threadId"));
     return yield* this.#threads
-      .startTurn(threadId, () => this.#openTurn(threadId, params))
+      .keepOpen(threadId, () => this.#openTurn(threadId, params))
       .pipe(
         toProviderClientOperationError,
         Effect.mapError((failure) => this.#missingSessionFailure(threadId, failure)),
@@ -3620,10 +3697,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       message.total_cost_usd !== undefined &&
       message.total_cost_usd < runtime.usageCost
     )
-      runtime.usageCounterId = randomUUID();
+      runtime.restartedModels = new Set();
     if (message.subtype === "success" || (message.total_cost_usd ?? 0) > runtime.usageCost)
       runtime.usageCost = message.total_cost_usd ?? runtime.usageCost;
     if (runtime.activeTurn && message.modelUsage) {
+      const reported = runtime.restartedModels;
+      const restartedModels = reported ? Object.keys(message.modelUsage).filter((model) => !reported.has(model)) : [];
+      for (const model of restartedModels) reported?.add(model);
       this.emit("notification", {
         method: "openbot/usage",
         params: {
@@ -3635,6 +3715,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...(runtime.resumedUsage
             ? { turnModelUsage: claudeTurnModelUsage(runtime.activeTurn.requestUsage.values()) }
             : {}),
+          ...(restartedModels.length > 0 ? { restartedModels } : {}),
         },
       });
       runtime.resumedUsage = false;
@@ -4265,8 +4346,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   });
 
   #createOpenBotServers(threadId: string, channelTools: boolean) {
-    const call = (namespace: string, name: string, args: unknown) =>
-      runCauseEffect(this.#callDynamicTool(threadId, namespace, name, args));
+    const call = (namespace: string, name: string, args: unknown) => {
+      const direct = channelTools && name === "tool_call" ? claudeBridgedToolName(`mcp__openbot__${name}`, args) : "";
+      return CLAUDE_TERMINAL_CHANNEL_TOOLS.includes(direct)
+        ? Promise.resolve(bridgedTerminalChannelTool(direct))
+        : runCauseEffect(this.#callDynamicTool(threadId, namespace, name, args));
+    };
     return {
       openbot: createSdkMcpServer({
         name: "openbot",
@@ -4839,7 +4924,8 @@ function spawnClaudeProcessGroup(
   { command, args, cwd, env, signal }: SpawnOptions,
   stderr: ClaudeStderrTail,
 ): SpawnedProcess {
-  const child = spawn(command, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: true });
+  const launch = withParentDeathSignal(command, args, { cwd, env });
+  const child = spawn(launch.command, launch.args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: true });
   endProcessGroupOnExit(child);
   child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
   child.stderr.on("error", () => {});

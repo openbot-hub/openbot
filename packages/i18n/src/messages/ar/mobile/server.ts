@@ -1791,6 +1791,9 @@ export const messages = {
   "mobile.server.providers.codexKeyInUse":
     "يستخدم ChatGPT هذا المفتاح، لا خطة ChatGPT. تحتسب OpenAI كل طلب على المفتاح. لا يُعرض استخدام الخطة.",
   "mobile.server.providers.codexKeyAlternative": "أو سجّل الدخول بمفتاح OpenAI API. تحتسب OpenAI كل طلب على المفتاح.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "أو استخدم مفتاح Anthropic API. يعمل بدون خطة Claude، وتحتسب Anthropic كل طلب على المفتاح.",
+  "mobile.server.providers.claudePlanHint": "يحتاج تسجيل الدخول إلى Claude إلى خطة Claude تتضمن Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "يستخدم Muse هذا المفتاح، لا تسجيل دخولك. لاستخدام تسجيل الدخول، أزل المفتاح.",
   "mobile.server.providers.sectionUse": "الاستخدام",
@@ -1985,6 +1988,7 @@ export const messages = {
   "mobile.server.mcp.gone": "لم يعد خادم MCP هذا على هذا الخادم.",
   "mobile.server.mcp.addTitle": "إضافة خادم MCP",
   "mobile.server.mcp.addConfirm": "إضافة",
+  "mobile.server.mcp.fromLink": "تأتي هذه القيم من رابط خارجي. تحقّق من الاسم والعنوان قبل إضافة الخادم.",
   "mobile.server.mcp.name": "الاسم",
   "mobile.server.mcp.namePlaceholder": "اسم خادم MCP",
   "mobile.server.mcp.nameReserved": "يستخدم OpenBot الاسم {name} مسبقًا.",
@@ -2489,7 +2493,7 @@ export const messages = {
   "mobile.server.transfer.loading": "جارٍ قراءة الوكلاء…",
   "mobile.server.transfer.loadFailed": "تعذّرت قراءة وكلاء هذا الخادم.",
   "mobile.server.transfer.contains": "محتويات الملف",
-  "mobile.server.transfer.filesSize": "{size} من الملفات",
+  "mobile.server.transfer.filesSize": "{size} من ملفات مساحة العمل",
   "mobile.server.transfer.noFiles": "لا ملفات",
   "mobile.server.transfer.settings": "إعدادات الخادم",
   "mobile.server.transfer.noSettings": "لا إعدادات للخادم",

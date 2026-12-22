@@ -41,7 +41,7 @@ import { Deferred, Effect, Exit, Fiber, Result, Scope } from "effect";
 import { getDomain } from "tldts";
 import { z } from "zod";
 import { runCauseEffect } from "./effect-boundary";
-import { type GoogleSignIn, isGoogleSignInApp, withGoogleTokenBroker } from "./google-mcp-sign-in";
+import { type GoogleSignIn, grantableScope, isGoogleSignInApp, withGoogleTokenBroker } from "./google-mcp-sign-in";
 import type { GoogleMcpUsage } from "./google-mcp-usage";
 import { readLimitedBody } from "./limited-body";
 import { McpOperationError, mcpCall, mcpFailure, mcpSync, toMcpOperationError } from "./mcp-effects";
@@ -201,11 +201,17 @@ export type McpSignInOpener = (url: string) => Promise<void>;
 
 export type McpSignInAddressOutcome = "received" | "ended" | "invalid";
 
+export type McpScopeRefusal = "sign-in" | "unavailable";
+
 export interface McpOAuthAuthority {
   accessToken: (url: string) => Effect.Effect<string | null, McpOperationError>;
   refreshAccessToken: (url: string, rejected: string) => Effect.Effect<string | null, McpOperationError>;
   endRefusedSignIn: (url: string, rejected: string) => Effect.Effect<boolean, McpOperationError>;
-  recordScopeRefusal: (url: string, rejected: string, scope: string | null) => Effect.Effect<void, McpOperationError>;
+  recordScopeRefusal: (
+    url: string,
+    rejected: string,
+    scope: string | null,
+  ) => Effect.Effect<McpScopeRefusal, McpOperationError>;
   signIn: (url: string, open?: McpSignInOpener, deepLinkRedirectUrl?: string) => McpSignIn | null;
   cancelSignIn: (url: string) => boolean;
   signInLink: (url: string) => string | null;
@@ -310,14 +316,24 @@ export class McpOAuth implements McpOAuthAuthority {
     url: string,
     rejected: string,
     scope: string | null,
-  ): Effect.fn.Return<void, McpOperationError> {
+  ): Effect.fn.Return<McpScopeRefusal, McpOperationError> {
     const key = mcpOAuthAccountKey(url);
     const stored = key === null ? null : yield* mcpSync(() => this.#options.storage.read(key));
-    if (key === null || stored?.tokens?.access_token !== rejected) return;
-    const union = scopeUnion(stored.neededScope, scope);
+    const appScope = key === null ? undefined : this.#googleSignInAppScope(mcpOAuthServerUrl(key), stored?.app);
+    const named =
+      scope !== null && appScope !== undefined ? grantableScope(scope, appScope, stored?.tokens?.scope) : scope;
+    if (named === "") return "unavailable";
+    if (key === null || stored?.tokens?.access_token !== rejected) return "sign-in";
+    const union = scopeUnion(stored.neededScope, named);
     const neededScope = union.length <= MAX_NEEDED_SCOPE_LENGTH ? union : (stored.neededScope ?? "");
     if (neededScope !== stored.neededScope) yield* this.#options.storage.write(key, { ...stored, neededScope });
+    return "sign-in";
   }).bind(this);
+
+  #googleSignInAppScope(server: string, app: McpOAuthApp | undefined): string | undefined {
+    if (!this.#options.googleSignIn || !app || !isGoogleSignInApp(server, app)) return undefined;
+    return GOOGLE_MCP_SCOPES[server];
+  }
 
   readonly #end = Effect.fn("McpOAuth.end")(function* (this: McpOAuth, key: string, rejected: string) {
     const stored = yield* mcpSync(() => this.#options.storage.read(key));
@@ -1091,9 +1107,14 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       const registering =
         init?.method === "POST" && registrationUrl !== null && new URL(String(input)).href === registrationUrl;
       if (!registering) return fetch(input, init);
-      const request = this.#withOfflineAccessRegistration(init);
-      let sent = request;
+      let request = this.#withOfflineAccessRegistration(init);
       let response = await fetch(input, request);
+      const withoutRefreshGrant = await this.#withoutUnsupportedRefreshGrant(response, request);
+      if (withoutRefreshGrant) {
+        request = withoutRefreshGrant;
+        response = await fetch(input, request);
+      }
+      let sent = request;
       for (const retry of this.#withOtherRedirectNames(request)) {
         if (!(await refusesRedirectAddress(response)) && !this.#refusesDeepLink(response, sent)) break;
         sent = retry;
@@ -1136,6 +1157,17 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const sent = body.redirect_uris?.length === 1 ? body.redirect_uris[0] : undefined;
     const other = this.#otherRedirectPath(sent);
     return other ? { ...init, body: JSON.stringify({ ...body, redirect_uris: [other] }) } : null;
+  }
+
+  async #withoutUnsupportedRefreshGrant(response: Response, init: RequestInit): Promise<RequestInit | null> {
+    const supported = this.#discoveryState?.authorizationServerMetadata?.grant_types_supported;
+    if (!supported?.includes("authorization_code") || supported.includes("refresh_token")) return null;
+    if (typeof init.body !== "string" || (await registrationErrorCode(response)) !== "invalid_client_metadata")
+      return null;
+    const body = registrationBodySchema.parse(JSON.parse(init.body));
+    if (!body.grant_types?.includes("refresh_token")) return null;
+    const grantTypes = body.grant_types.filter((grant) => grant !== "refresh_token");
+    return { ...init, body: JSON.stringify({ ...body, grant_types: grantTypes }) };
   }
 
   #documentReplacesRefusal(status: number): boolean {
@@ -1710,7 +1742,14 @@ function withGoogleSignInApp(storage: McpOAuthStorage, google: GoogleSignIn): Mc
       if (!scope) return record;
       const app = record?.app;
       if (app && !isGoogleSignInApp(server, app)) return record;
-      return { ...record, app: { ...app, clientId: google.clientId, scope } };
+      const current: McpOAuthRecord = record ?? {};
+      const { neededScope, ...rest } = current;
+      const grantable = neededScope ? grantableScope(neededScope, scope, rest.tokens?.scope) || undefined : neededScope;
+      return {
+        ...rest,
+        app: { ...app, clientId: google.clientId, scope },
+        ...(grantable === undefined ? {} : { neededScope: grantable }),
+      };
     },
     write: (key, record) => storage.write(key, record),
     clear: (key) => storage.clear(key),
@@ -1720,6 +1759,7 @@ function withGoogleSignInApp(storage: McpOAuthStorage, google: GoogleSignIn): Mc
 const registrationBodySchema = z.looseObject({
   scope: z.string().optional(),
   redirect_uris: z.array(z.string()).optional(),
+  grant_types: z.array(z.string()).optional(),
 });
 
 const registrationErrorSchema = z.looseObject({ error: z.string() });

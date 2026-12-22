@@ -50,6 +50,7 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.remote.fileSetTooLarge",
   "error.connector.onePasswordRateLimited",
   "error.voice.prepareRequired",
+  "error.skill.disableModified",
 ]);
 
 const logger = createOpenBotLogger("i18n-check");

@@ -1414,6 +1414,9 @@ export const messages = {
     "ChatGPT는 ChatGPT 요금제가 아니라 이 키를 사용해요. OpenAI는 요청마다 키에 요금을 청구해요. 요금제 사용량은 표시되지 않아요.",
   "mobile.server.providers.codexKeyAlternative":
     "또는 OpenAI API 키로 로그인하세요. OpenAI는 요청마다 키에 요금을 청구해요.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "또는 Anthropic API 키를 사용하세요. Claude 요금제 없이도 작동하며, Anthropic이 각 요청을 키에 청구합니다.",
+  "mobile.server.providers.claudePlanHint": "Claude 로그인에는 Claude Code가 포함된 Claude 요금제가 필요합니다.",
   "mobile.server.providers.museKeyInUse": "Muse는 로그인이 아닌 이 키를 사용해요. 로그인을 사용하려면 키를 제거하세요.",
   "mobile.server.providers.sectionUse": "사용",
   "mobile.server.providers.useProvider": "{name} 사용",
@@ -1436,6 +1439,7 @@ export const messages = {
   "mobile.server.mcp.gone": "이 MCP 서버는 더 이상 이 서버에 없어요.",
   "mobile.server.mcp.addTitle": "MCP 서버 추가",
   "mobile.server.mcp.addConfirm": "추가",
+  "mobile.server.mcp.fromLink": "이 값은 외부 링크에서 왔습니다. 서버를 추가하기 전에 이름과 주소를 확인하세요.",
   "mobile.server.mcp.name": "이름",
   "mobile.server.mcp.namePlaceholder": "MCP 서버 이름",
   "mobile.server.mcp.nameReserved": "OpenBot에서 이미 {name} 이름을 사용하고 있어요.",
@@ -1829,7 +1833,7 @@ export const messages = {
   "mobile.server.transfer.loading": "에이전트를 읽는 중…",
   "mobile.server.transfer.loadFailed": "이 서버의 에이전트를 읽을 수 없어요.",
   "mobile.server.transfer.contains": "파일에 포함된 내용",
-  "mobile.server.transfer.filesSize": "파일 {size}",
+  "mobile.server.transfer.filesSize": "워크스페이스 파일 {size}",
   "mobile.server.transfer.noFiles": "파일 없음",
   "mobile.server.transfer.settings": "서버 설정",
   "mobile.server.transfer.noSettings": "서버 설정 없음",
