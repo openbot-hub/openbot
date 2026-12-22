@@ -183,6 +183,7 @@ export function AppAccessGate() {
                               )
                             }
                             onProviderStepShown={detection.scanOnce}
+                            onRestartWhenIdle={updates.restartWhenIdle}
                             logoVariant={platform.appInfo()?.variant ?? "production"}
                             existingServers={accountServers()}
                             onOpenServer={openServerDuringSetup}
@@ -203,6 +204,7 @@ export function AppAccessGate() {
                           onPreviewInvite={setup.previewInvite}
                           onJoinRemote={joinRemoteDuringSetup}
                           onLogout={auth.logoutCentralAccount}
+                          onRestartWhenIdle={updates.restartWhenIdle}
                         />
                       </Loading>
                     </Show>

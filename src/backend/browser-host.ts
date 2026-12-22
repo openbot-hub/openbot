@@ -127,6 +127,7 @@ import {
 } from "./browser-profiles/browser-proxy-relay";
 import type { BrowserProxyConnection } from "./browser-profiles/browser-proxy-store";
 import { BrowserRecorder, recordingFrameSize } from "./browser-recorder";
+import { endRenderer } from "./browser-renderer-exit";
 import {
   BROWSER_PAGE_CRASH_KEPT,
   BROWSER_PAGE_CRASH_RELOADED,
@@ -5487,7 +5488,7 @@ export class BrowserHost {
       const gone = () => resume(Effect.void);
       contents.once("render-process-gone", gone);
       tab.endingSilentPage = true;
-      contents.forcefullyCrashRenderer();
+      endRenderer(contents);
       return Effect.sync(() => {
         if (!contents.isDestroyed()) contents.off("render-process-gone", gone);
       });

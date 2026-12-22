@@ -556,7 +556,7 @@ export class MemoryReview {
               description: options.redact(written.description),
               instructions: options.redact(written.instructions),
             };
-      const event = yield* learner.save(agent.id, draft);
+      const event = yield* learner.save(agent.id, draft, userAsked ? "manual" : "automatic");
       const line: ConversationMessage = {
         id: `${turnId}:skill-${event.action}`,
         turnId,
