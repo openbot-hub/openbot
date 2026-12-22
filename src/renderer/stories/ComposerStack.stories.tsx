@@ -85,7 +85,7 @@ function emitCompaction(mock: MockOpenBotControls, compaction: AgentContextState
         autoCompactAt: 0.8,
         nativeManaged: false,
       },
-      compaction,
+      compaction: compaction && { ...compaction, id: `${compaction.id}-${agentId}` },
     })),
     agents: [],
     activeTurns: [],

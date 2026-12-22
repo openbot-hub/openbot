@@ -68,7 +68,18 @@ import { localizeTeammateAnswer, teammateTurnIds } from "@openbot/ui/features/co
 import { ComposerVoiceControls } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@openbot/ui/text";
 import { usesTouchLayout } from "@openbot/ui/utils";
-import { createEffect, createMemo, createSignal, createStore, For, Loading, lazy, Show, snapshot } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  For,
+  Loading,
+  lazy,
+  Show,
+  snapshot,
+  untrack,
+} from "solid-js";
 import { reportErrorBanner, reportNotification } from "../../error-reports";
 import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "../../send-shortcut-preference";
 import { readableAgentError } from "../agents/agent-error-text";
@@ -958,17 +969,18 @@ export function ConversationComposer() {
           <ComposerStackCard when={compaction()}>
             {(shown) => (
               <Show when={shown().id} keyed>
-                {(id) => (
-                  <ComposerCompactionNotice
-                    startedAt={shown().startedAt}
-                    expectedMs={shown().expectedMs}
-                    status={shown().status}
-                    reason={shown().reason}
-                    onDone={() =>
-                      setDismissedCompactions((current) => ({ ...current, [currentChatConversationKey() ?? ""]: id }))
-                    }
-                  />
-                )}
+                {(id) => {
+                  const chat = untrack(currentChatConversationKey) ?? "";
+                  return (
+                    <ComposerCompactionNotice
+                      startedAt={shown().startedAt}
+                      expectedMs={shown().expectedMs}
+                      status={shown().status}
+                      reason={shown().reason}
+                      onDone={() => setDismissedCompactions((current) => ({ ...current, [chat]: id }))}
+                    />
+                  );
+                }}
               </Show>
             )}
           </ComposerStackCard>
