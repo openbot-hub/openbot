@@ -2093,7 +2093,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Чтение агентов…",
   "mobile.server.transfer.loadFailed": "Не удалось прочитать агентов этого сервера.",
   "mobile.server.transfer.contains": "Что содержит файл",
-  "mobile.server.transfer.filesSize": "Файлы: {size}",
+  "mobile.server.transfer.filesSize": "Файлы рабочих пространств: {size}",
   "mobile.server.transfer.noFiles": "Нет файлов",
   "mobile.server.transfer.settings": "Настройки сервера",
   "mobile.server.transfer.noSettings": "Нет настроек сервера",

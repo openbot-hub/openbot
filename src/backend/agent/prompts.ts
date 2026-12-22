@@ -352,6 +352,21 @@ export function declinedMcpElicitationText(params: unknown): string {
   });
 }
 
+export const TOOL_VIEW_NOTE_TAG = "<openbot_tool_view_note>";
+export const TOOL_VIEW_NOTE_ID_PREFIX = "tool-view-";
+
+export function codexToolViewShown(item: unknown): boolean {
+  return (
+    getString(item, "type") === "mcpToolCall" &&
+    getString(item, "status") === "completed" &&
+    (getString(item, "mcpAppResourceUri") ?? getString(getRecord(item, "mcpAppUi"), "resourceUri")) !== null
+  );
+}
+
+export function toolViewNote(server: string | null, tool: string | null): string {
+  return `${TOOL_VIEW_NOTE_TAG}OpenBot did not show the view of the tool ${server ?? "MCP"}.${tool ?? "tool"}: the user sees nothing of it. Do not write that it is displayed or shown, and correct an answer that already said so. Put the result itself in your answer, and draw a diagram or chart as a fenced mermaid block, or as a fenced html block when mermaid cannot show it.</openbot_tool_view_note>`;
+}
+
 export function codexAppNeedsAutoReview(item: unknown): boolean {
   if (getString(item, "type") !== "mcpToolCall" || getString(item, "server") !== CODEX_APPS_MCP_SERVER_NAME)
     return false;

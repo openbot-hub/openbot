@@ -184,10 +184,12 @@ const SIDE_ROUTE_RESPONSE_OPTIONS: TeamSideRouteOptions = {
   channelSeenSubtasks: true,
   channelTaskWaits: true,
   channelTaskWaitsV2: true,
+  channelTaskWaitsV3: true,
   channelTaskStarts: true,
   mcpManyServers: true,
   providerManyAccounts: true,
   providerManyAccountsV2: true,
+  providerAccountUsage: "receive",
   routineResultsWhatsApp: true,
   storageWorkflowFiles: true,
 };

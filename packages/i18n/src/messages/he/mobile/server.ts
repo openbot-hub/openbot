@@ -2215,7 +2215,7 @@ export const messages = {
   "mobile.server.transfer.loading": "קורא את הסוכנים…",
   "mobile.server.transfer.loadFailed": "לא ניתן לקרוא את הסוכנים של השרת הזה.",
   "mobile.server.transfer.contains": "מה יש בקובץ",
-  "mobile.server.transfer.filesSize": "{size} של קבצים",
+  "mobile.server.transfer.filesSize": "{size} של קבצי סביבת עבודה",
   "mobile.server.transfer.noFiles": "אין קבצים",
   "mobile.server.transfer.settings": "הגדרות שרת",
   "mobile.server.transfer.noSettings": "אין הגדרות שרת",

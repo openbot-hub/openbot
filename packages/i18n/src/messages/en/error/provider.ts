@@ -210,6 +210,7 @@ export const messages = defineMessages("error.provider", {
   "error.provider.codeLoginNotWaiting": "No sign-in is waiting for a code. Start the sign-in again.",
   "error.provider.codeLoginBadCode": "Paste the code that the sign-in page shows.",
   "error.provider.codeLoginRefused": "The provider did not accept the code. Start the sign-in again.",
+  "error.provider.codeLoginNotFinished": "The sign-in did not finish. Start the sign-in again.",
   "error.provider.codeLoginUnsupported":
     "This server cannot sign in with a pasted code. Sign in on the server computer, in its browser.",
   "error.provider.claudeLoginNotSaved":
@@ -300,6 +301,8 @@ export const messages = defineMessages("error.provider", {
     "The model's reply was longer than its output limit three times, so the turn stopped. Choose a lower effort or another model, then send your message again.",
   "error.provider.opencodeOutputLimitEndpoint":
     "The model's reply was longer than its output limit three times, so the turn stopped. In Settings, open Custom provider, click Edit on this endpoint, and set a larger Max output for this model. Or choose a lower effort or another model.",
+  "error.provider.opencodeContextFull":
+    "This chat filled the model's context window, so the model had no room left to answer. Compact the context or start a new chat, then send your message again.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode could not read the reasoning of this model at this effort. Select a lower effort or another model, then send your message again.",
   "error.provider.opencodeModelNotServed":
@@ -499,6 +502,12 @@ export const messages = defineMessages("error.provider", {
     "{provider} blocked this message because of its safety rules: {reason} The agent does not see this message now, so it does not stop your next messages. Send your request again with different words.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} blocked this message because of its safety rules: {reason} If {provider} also blocks your next messages, start a new chat.",
+  "error.provider.codexChatStopped":
+    "{provider} stopped this chat as a precaution: {reason} Different words or another model may not help. To continue with the same agent, start a new chat.",
+  "error.provider.codexConversationStopped":
+    "{provider} stopped this conversation as a precaution: {reason} Different words or another model may not help. To continue, use a new side thread, or start a new conversation in the channel settings.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} stopped this linked chat as a precaution: {reason} Different words or another model may not help. To continue here, choose another provider for the agent.",
   "error.provider.claudeSafetyBlocked":
     "{provider} blocked this message because of its safety rules. The agent does not see this message now, so it does not stop your next messages. Send your request again with different words.",
   "error.provider.claudeSafetyBlockedKept":
@@ -573,6 +582,14 @@ export const messages = defineMessages("error.provider", {
     "Gemini cannot open its settings file on this computer, so it cannot sign in. Quit the other apps that use Gemini, then quit and open OpenBot again.",
   "error.provider.geminiVerificationRequired":
     "Google must verify your account before Gemini can answer. Verify your Google account in a browser, then send your message again.",
+  "error.provider.geminiSignInVerifyAccount":
+    "Google must verify this Google account before Gemini can use it. In the first Antigravity tab in your browser, click Verify and finish the Google steps. Then try again.",
+  "error.provider.geminiSignInAccountRefused":
+    "Google does not let this Google account use Gemini. The first Antigravity tab in your browser shows the reason. Fix the problem on that page, or use a different Google account. Then try again.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google accepted the sign-in, but Gemini could not reach Google after that. Check the network connection of the computer that runs OpenBot, and its proxy if it uses one. Then try again.",
+  "error.provider.geminiSignInSetupFailed":
+    "Google accepted the sign-in, but could not set up Gemini for this account. Try again later.",
   "error.provider.keyProviderRefused":
     "{provider} refused the saved API key. Replace or remove the key in Settings, then try again.",
   "error.provider.keyProviderNoBalance":

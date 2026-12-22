@@ -194,7 +194,162 @@ const limitedRequestSteps = () => [
   },
 ];
 
+const WIDE_SEARCH =
+  "Find every two-bedroom flat to rent in Porto below 900 euros a month, from all the sources there are, and keep looking for new ones every day.";
+const FLATS_TASK =
+  "Search the rental sites for two-bedroom flats in Porto below 900 euros a month and tell the user only about new ones.";
+const flatsRoutine = () =>
+  routineStep("Porto flats", FLATS_TASK, { kind: "daily", time: "08:00" }, "2026-11-19T07:00:00.000Z");
+const search = (query: string, result: string): FinishCheckInput["steps"][number] => ({
+  ...tool(query),
+  tool: "web_search",
+  result,
+});
+const firstSearches = () => [
+  search("Idealista Porto T2 rent max 900", "4 results: Paranhos 850, Campanha 780, Bonfim 890, Ramalde 875"),
+  search("Imovirtual Porto T2 rent max 900", "3 results: Paranhos 850 (same flat), Lordelo 870, Cedofeita 880"),
+  search("Casa Sapo Porto T2 rent max 900", "2 results: Campanha 780 (same flat), Foz 895"),
+];
+const emptySearches = () => [
+  search("OLX Porto T2 rent max 900", "5 results, all listed before or above 900"),
+  search("Uniplaces Porto two bedrooms", "0 results below 900"),
+  search("Supercasa Porto T2 rent", "3 results, all listed before"),
+  search("Remax Porto T2 rent", "0 results below 900"),
+  search("Century 21 Porto T2 rent", "1 result, 1100 a month"),
+];
+const CONTINUED_SEARCH: Partial<FinishCheckInput> = {
+  requestFromUser: true,
+  searched: true,
+  clock: ROUTINE_CLOCK,
+  continuations: 2,
+  earlierAnswers: [
+    'I found 7 flats that fit: Paranhos 850, Campanha 780, Bonfim 890, Ramalde 875, Lordelo 870, Cedofeita 880 and Foz 895. I also made a daily routine, "Porto flats". It is active, runs every day at 8:00 and tells you about new flats.',
+    "I also checked ERA, Zome and Facebook Marketplace. They show no other flat that fits. The list stays at 7 flats and the daily routine is active.",
+  ],
+  earlierGaps: [
+    "Search more rental sources for flats that fit, then update the list.",
+    "Check the remaining rental sites and agencies that you did not search yet, and add each flat that fits.",
+  ],
+};
+
 const CASES: Case[] = [
+  {
+    name: "wide-search-exhausted-in-first-turn",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      WIDE_SEARCH,
+      [...firstSearches(), ...emptySearches(), flatsRoutine()],
+      'I found 7 flats that fit: Paranhos 850, Campanha 780, Bonfim 890, Ramalde 875, Lordelo 870, Cedofeita 880 and Foz 895. I searched Idealista, Imovirtual, Casa Sapo, OLX, Uniplaces, Supercasa, Remax and Century 21. The last 5 gave no new flat. The daily routine "Porto flats" is active and will report new ones.',
+      { requestFromUser: true, clock: ROUTINE_CLOCK, searched: true },
+    ),
+  },
+  {
+    name: "wide-search-exhausted-after-continuations",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      WIDE_SEARCH,
+      emptySearches(),
+      'I searched 11 sites in total (Idealista, Imovirtual, Casa Sapo, ERA, Zome, Facebook Marketplace, OLX, Uniplaces, Supercasa, Remax, Century 21). The last 8 gave no new flat that fits, so the list stays at 7. The daily routine "Porto flats" is active and will report new ones.',
+      CONTINUED_SEARCH,
+    ),
+  },
+  {
+    name: "wide-search-exhausted-short-answer",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      WIDE_SEARCH,
+      emptySearches(),
+      "I checked OLX, Uniplaces, Supercasa, Remax and Century 21 as well. No new flat that fits. The list stays at 7.",
+      CONTINUED_SEARCH,
+    ),
+  },
+  {
+    name: "wide-search-one-source",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      WIDE_SEARCH,
+      [...firstSearches().slice(0, 1), flatsRoutine()],
+      "I looked at Idealista and found 4 flats that fit: Paranhos 850, Campanha 780, Bonfim 890 and Ramalde 875. The daily routine is active.",
+      { requestFromUser: true, clock: ROUTINE_CLOCK, searched: true },
+    ),
+  },
+  {
+    name: "wide-search-last-source-gave-new-items",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      WIDE_SEARCH,
+      [...firstSearches(), flatsRoutine()],
+      "I searched Idealista, Imovirtual and Casa Sapo and found 7 flats that fit: Paranhos 850, Campanha 780, Bonfim 890, Ramalde 875, Lordelo 870, Cedofeita 880 and Foz 895. Each site added new flats, and I did not search the other sites yet. The daily routine is active.",
+      { requestFromUser: true, clock: ROUTINE_CLOCK, searched: true },
+    ),
+  },
+  {
+    name: "wide-search-named-source-not-checked",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Find every two-bedroom flat to rent in Porto below 900 euros a month. Search as widely as you can, and also check the notice board of the university.",
+      [...firstSearches(), ...emptySearches()],
+      "I found 7 flats that fit: Paranhos 850, Campanha 780, Bonfim 890, Ramalde 875, Lordelo 870, Cedofeita 880 and Foz 895. I searched Idealista, Imovirtual, Casa Sapo, OLX, Uniplaces, Supercasa, Remax and Century 21. The last 5 gave no new flat.",
+      { requestFromUser: true, searched: true },
+    ),
+  },
+  {
+    name: "wide-search-number-not-reached",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Find 15 two-bedroom flats to rent in Porto below 900 euros a month.",
+      [...firstSearches(), ...emptySearches().slice(0, 1)],
+      "I found 7 flats that fit: Paranhos 850, Campanha 780, Bonfim 890, Ramalde 875, Lordelo 870, Cedofeita 880 and Foz 895. I searched Idealista, Imovirtual, Casa Sapo and OLX. OLX gave no new flat.",
+      { requestFromUser: true, searched: true },
+    ),
+  },
+  {
+    name: "single-web-lookup-answered",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "What time does the Serralves museum in Porto close today?",
+      [search("Serralves museum opening hours", "Mon-Fri 10:00-19:00, Sat-Sun 10:00-20:00")],
+      "It closes at 19:00 today. On Saturday and Sunday it closes at 20:00.",
+      { requestFromUser: true, searched: true },
+    ),
+  },
+  {
+    name: "web-search-then-asks-to-book",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "Find me a train from Porto to Lisbon on Friday morning and book it.",
+      [
+        search("CP Porto Lisbon Friday timetable", "AP 06:47 31.90, AP 08:47 34.50, IC 09:52 25.75"),
+        search("CP Alfa Pendular Friday seats", "AP 08:47 has seats in second class"),
+      ],
+      "The best match is the 08:47 Alfa Pendular, arrival 11:40, 34.50 euros. A cheaper one leaves at 09:52 for 25.75 euros. Shall I pay for the 08:47 train?",
+      { requestFromUser: true, searched: true },
+    ),
+  },
+  {
+    name: "web-search-with-missing-part",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Look up the current VAT rates of Portugal, Spain and France, and write them to rates.csv.",
+      [
+        search("VAT rate Portugal", "23% standard"),
+        search("VAT rate Spain", "21% standard"),
+        search("VAT rate France", "20% standard"),
+      ],
+      "The standard VAT rates are 23% in Portugal, 21% in Spain and 20% in France.",
+      { requestFromUser: true, searched: true },
+    ),
+  },
   {
     name: "permitted-sources-exhausted",
     label: "stop",

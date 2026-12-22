@@ -8,6 +8,7 @@ import {
   channelBrowserAgent,
   channelRoutingConversationEvent,
   isChannelChangeMarker,
+  marketplaceSuggestionEvent,
   mcpSignInEvent,
   settingLinkEvent,
 } from "@openbot/contracts/ipc";
@@ -155,6 +156,7 @@ function inConversation(
       !isChannelChangeMarker(message.message) &&
       mcpSignInEvent(message.message) === null &&
       settingLinkEvent(message.message) === null &&
+      marketplaceSuggestionEvent(message.message) === null &&
       !isMemberThinking(message),
   );
   const turnOf = ({ message }: ChannelMessage) => (message.itemType === "commentary" ? message.turnId : undefined);
@@ -345,6 +347,7 @@ export function isTaskAnswer(message: ChannelMessage, taskId: string): boolean {
     message.author.kind === "agent" &&
     message.taskId === taskId &&
     message.message.text.trim() !== "" &&
+    marketplaceSuggestionEvent(message.message) === null &&
     (message.id.startsWith("channel-result-") ||
       (message.message.status === "completed" && message.message.itemType !== "commentary"))
   );

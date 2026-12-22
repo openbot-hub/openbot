@@ -68,6 +68,7 @@ const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
 const FAILED_REQUEST_REASON_LIMIT = 2_000;
 const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
+export const CHANNEL_RETURN_KEY_PREFIX = "channel-request-result:";
 const RESTARTED_RESULT_KEY_PREFIX = "restarted-result:";
 const RESTARTED_TURN_KEY_PREFIX = "restarted-turn:";
 const WELCOME_PENDING_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["queued", "starting", "running"]);
@@ -2669,13 +2670,15 @@ export class MailboxStore {
       .map((delivery) => delivery.recipientAgentId);
   }
 
-  joinsRunningTurn(deliveryId: string): boolean {
+  runningTurnEntry(deliveryId: string): "joins" | "reply-expects-answer" | "group-answer" | null {
     const delivery = this.#deliveryById(deliveryId);
-    if (delivery?.status !== "queued") return false;
+    if (delivery?.status !== "queued") return null;
     const message = this.#requireMessage(delivery.messageId);
-    if (message.channelId || message.messaging) return false;
-    if (message.replyToMessageId !== null && message.expectsReply !== false) return false;
-    return !isAnswer(message) || this.#deliveriesOfMessage(message.replyToMessageId).length < 2;
+    if (message.channelId || message.messaging) return null;
+    if (message.replyToMessageId !== null && message.expectsReply !== false) return "reply-expects-answer";
+    return !isAnswer(message) || this.#deliveriesOfMessage(message.replyToMessageId).length < 2
+      ? "joins"
+      : "group-answer";
   }
 
   queuedDeliveryIds(agentId: string): string[] {
@@ -3020,6 +3023,13 @@ export class MailboxStore {
     const turnId = this.#sourceTurnIds().get(request.id);
     if (!turnId || this.routineDeliveryOfRequest(delivery.recipientAgentId, request.id)) return null;
     return { createdAt: request.createdAt, turnId };
+  }
+
+  isChannelReturn(delivery: QueueDelivery): boolean {
+    if (delivery.sender.kind !== "agent" || delivery.expectsReply !== false || !delivery.replyToMessageId) return false;
+    return Object.entries(this.#state.idempotency).some(
+      ([key, messageId]) => messageId === delivery.messageId && key.startsWith(CHANNEL_RETURN_KEY_PREFIX),
+    );
   }
 
   expectsReply(messageId: string): boolean {

@@ -338,7 +338,7 @@ export function createRemoteApiApp(
     }
     const mediaType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
     const form = mediaType === FORM_MEDIA_TYPE;
-    if (mediaType !== "application/json" && !form) return answer(415);
+    if (!isJsonMediaType(mediaType) && !form) return answer(415);
     const signed = webhookSignedHeaders(request.headers, pathToken);
     if (form && signed?.format !== URL_TOKEN_WEBHOOK_FORMAT) return answer(415);
     if (!signed) return answer(401);
@@ -940,6 +940,7 @@ async function readBody(request: Request, limit: number): Promise<Uint8Array<Arr
 }
 
 const FORM_MEDIA_TYPE = "application/x-www-form-urlencoded";
+const STRUCTURED_JSON_MEDIA_TYPE_PATTERN = /^application\/[a-z0-9][a-z0-9!#$&^_.+-]*\+json$/u;
 const BEARER_PATTERN = /^Bearer\s+(\S+)$/iu;
 
 interface WebhookHeaderSet {
@@ -986,6 +987,12 @@ function webhookSignedHeaders(headers: Headers, pathToken: string | null): Omit<
   const token = pathToken ?? bearerToken(headers.get("authorization"));
   if (token !== null) return senderDelivery(URL_TOKEN_WEBHOOK_FORMAT, token, WEBHOOK_URL_TOKEN_PATTERN);
   return null;
+}
+
+function isJsonMediaType(mediaType: string | undefined): boolean {
+  return (
+    mediaType === "application/json" || (mediaType !== undefined && STRUCTURED_JSON_MEDIA_TYPE_PATTERN.test(mediaType))
+  );
 }
 
 function bearerToken(authorization: string | null): string | null {
