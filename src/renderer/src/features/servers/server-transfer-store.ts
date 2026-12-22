@@ -13,7 +13,7 @@ import type {
   TransferUploadState,
 } from "@openbot/ui/features/transfer/InstanceTransferView";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createStore, onCleanup } from "solid-js";
+import { createEffect, createStore, flush, onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 
 export type ServerTransferCalls = Omit<
@@ -126,6 +126,7 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
       draft.exportError = null;
       draft.exportProgress = null;
     });
+    flush();
     void calls
       .export(options, serverId)
       .then((result) => {
