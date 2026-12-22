@@ -135,6 +135,10 @@
   );
 }
 
+.message-preview-frame[data-viewport-sized] {
+  height: min(var(--message-preview-height, 160px), 420px);
+}
+
 .message-preview-diagram {
   max-width: 100%;
   height: auto;
