@@ -2537,6 +2537,14 @@ export class BrowserHost {
     return recovery ? Deferred.await(recovery) : undefined;
   }
 
+  untriedCheckHost(tabId: string): string | undefined {
+    const tab = this.#tabs.get(tabId);
+    const url = tab ? currentTabUrl(tab) : "";
+    if (!tab?.untriedCheckOrigin || !URL.canParse(url)) return undefined;
+    const { origin, hostname } = new URL(url);
+    return origin === tab.untriedCheckOrigin ? hostname : undefined;
+  }
+
   endTakeover(tabId: string, completed = false): void {
     const tab = this.#tabs.get(tabId);
     if (tab) {
@@ -2750,6 +2758,41 @@ export class BrowserHost {
       }),
     );
   }).bind(this);
+
+  readonly #captchaScreenshot = Effect.fn("BrowserHost.captchaScreenshot")(function* (
+    this: BrowserHost,
+    tabId: string,
+  ): Effect.fn.Return<DynamicToolResult, BrowserOperationError> {
+    return yield* this.#enqueue(tabId, (tab, keepQueueBlocked) =>
+      Effect.gen({ self: this }, function* () {
+        yield* browserSync(() => this.#requireNoFilledCard(tab, "Browser screenshot"));
+        const captured = yield* boundEngineOperation(
+          tab,
+          this.#elementNotes.withoutPassivePins(tab, tab.engine.captchaScreenshot(tab.keptSecrets ?? [])),
+          10_000,
+          "Browser screenshot timed out.",
+          keepQueueBlocked,
+        );
+        if (!captured) {
+          yield* browserSync(() => this.#requireNoKeptPassword(tab, "Browser screenshot"));
+          return yield* browserFailure(new Error("The page changed during the screenshot. Try again."));
+        }
+        const { image, area } = captured;
+        const imageUrl = yield* browserSync(() => boundedCaptureDataUrl(image));
+        const result: DynamicToolResult = {
+          success: true,
+          contentItems: [
+            {
+              type: "inputText",
+              text: `The page holds a password that OpenBot typed, so this image shows only its security check: ${area.width} x ${area.height} px at x ${area.x}, y ${area.y} of the page. For a point target, add ${area.x} to the x and ${area.y} to the y that you read in the image.`,
+            },
+            { type: "inputImage", imageUrl },
+          ],
+        };
+        return result;
+      }),
+    );
+  });
 
   readonly capturePreview = Effect.fn("BrowserHost.capturePreview")(function* (
     this: BrowserHost,
@@ -3286,6 +3329,7 @@ export class BrowserHost {
         const target: BrowserTarget | undefined = args.ref
           ? { kind: "ref", ref: args.ref, revision: Number(args.ref.split(":", 1)[0]) }
           : undefined;
+        if (!target && this.#tabs.get(args.tabId)?.keptSecrets) return yield* this.#captchaScreenshot(args.tabId);
         const imageUrl = yield* this.screenshot(args.tabId, target);
         return { success: true, contentItems: [{ type: "inputImage", imageUrl }] };
       }),
@@ -3641,6 +3685,11 @@ export class BrowserHost {
     yield* browserSync(() => this.#requireToolTab(params, call.args.tabId));
     yield* this.#stopElementPicking(call.args.tabId);
     const action = yield* browserSync(() => browserInputAction(call, hooks));
+    const checked = this.#tabs.get(call.args.tabId);
+    if (checked?.untriedCheckOrigin) {
+      checked.triedCheckOrigin = checked.untriedCheckOrigin;
+      checked.untriedCheckOrigin = undefined;
+    }
     const run = <A>(readResult: ActionResultReader<A>) =>
       this.#runAction(
         call.args.tabId,

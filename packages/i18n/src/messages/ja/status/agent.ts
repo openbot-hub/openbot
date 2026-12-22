@@ -63,6 +63,8 @@ export const messages = {
   "status.agent.screenCaptureWindow": "ウィンドウ {name} をキャプチャし、その画像をエージェントのモデルに送信します。",
   "status.agent.screenCaptureRegion":
     "画面の {x}, {y}, {width} × {height} ポイントの領域をキャプチャし、その画像をエージェントのモデルに送信します。",
+  "status.agent.solveSecurityCheck":
+    "このエージェントに {site} のセキュリティチェック（CAPTCHA）を解くことを許可します。承認すると、以降のタスクやルーティンでも同じように解きます。やめるには、エージェントの設定で {site} のメモリを削除してください。自分で解く場合は拒否してください。",
   "status.agent.reportProblem":
     "アプリのバージョンとシステム情報付きで、公開の GitHub issue になります。あなたの名前は表示されません。",
   "status.agent.reportPhoneProblem":
