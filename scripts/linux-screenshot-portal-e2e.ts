@@ -270,7 +270,8 @@ if (process.platform !== "linux" || (dbusMissing && !process.env.CI)) {
         assert.deepEqual([shared.result.success.width, shared.result.success.height], [size.width, size.height]);
       } else {
         assert.ok(!works, name);
-        assert.equal(shared.result.failure.reason, sourceText("error.agent.screenCaptureMonitorUnknown"));
+        const expected = response === 2 ? "error.agent.screenCaptureDenied" : "error.agent.screenCaptureMonitorUnknown";
+        assert.equal(shared.result.failure.reason, sourceText(expected), name);
       }
       scenarios.push({ name, fellBack: true, crops: [] });
     }

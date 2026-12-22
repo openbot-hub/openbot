@@ -270,13 +270,7 @@ export class ScreenCapturer implements ScreenCaptureHost {
     if (desktop && desktop !== "refused") return { image: desktop, name: display.label || String(display.id) };
     const sourceImage = this.#sourceImage(display, displays, selection);
     if (desktop !== "refused") return yield* sourceImage;
-    return yield* sourceImage.pipe(
-      Effect.mapError((error) =>
-        error.reason === sourceText("error.agent.screenCaptureMonitorUnknown")
-          ? error
-          : failure(sourceText("error.agent.screenCaptureDenied")),
-      ),
-    );
+    return yield* sourceImage.pipe(Effect.mapError(() => failure(sourceText("error.agent.screenCaptureDenied"))));
   });
 
   #directImage(display: CaptureDisplay): CaptureImage | undefined {
