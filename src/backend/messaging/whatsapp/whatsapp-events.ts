@@ -23,7 +23,13 @@ import { WHATSAPP_HISTORY_KEEP_MS } from "./whatsapp-archive";
 import type { WhatsAppChatState } from "./whatsapp-chats";
 import { isFailureNoticeId, isOtherOpenBotPost, isWhatsAppGroupFailure } from "./whatsapp-loop-guard";
 import { whatsAppText } from "./whatsapp-render";
-import { answersEveryMessage, type SenderDecision, senderDecision, type WhatsAppSenderRules } from "./whatsapp-senders";
+import {
+  answersEveryMessage,
+  contactName,
+  type SenderDecision,
+  senderDecision,
+  type WhatsAppSenderRules,
+} from "./whatsapp-senders";
 
 export const WHATSAPP_DIRECT_THREAD = "dm";
 const APPEND_GRACE_MS = 60_000;
@@ -506,28 +512,25 @@ async function historyText(
   chatJid: string,
   context: WhatsAppInboundContext,
 ): Promise<string> {
+  const { me, chats, rules } = context;
   const names = new Map<string, string>();
+  const numbers = new Map<string, string | null>();
   for (const jid of mentioned) {
     const user = userOf(jid);
     if (!user || !text.includes(`@${user}`)) continue;
-    const name = await mentionedName(jid, user, chatJid, context);
+    const number = await numberOf([jid], context);
+    if (!isMe(jid, me) && number !== me.number) numbers.set(user, number);
+    else if (me.name) names.set(user, me.name);
+  }
+  const authors = chats.authorNames(
+    chatJid,
+    [...numbers].flat().filter((id) => id !== null),
+  );
+  for (const [user, number] of numbers) {
+    const name = (number && (authors.get(number) ?? contactName(rules, number))) || authors.get(user);
     if (name) names.set(user, name.replace(/\s+/gu, " ").trim());
   }
   return withMentionNames(text, names);
-}
-
-async function mentionedName(
-  jid: string,
-  user: string,
-  chatJid: string,
-  context: WhatsAppInboundContext,
-): Promise<string | null> {
-  const { me, chats, rules } = context;
-  const number = await numberOf([jid], context);
-  if (isMe(jid, me) || number === me.number) return me.name ?? null;
-  return (
-    (number && (chats.authorName(chatJid, number) ?? rules.contacts.get(number))) || chats.authorName(chatJid, user)
-  );
 }
 
 async function ownMentions(mentioned: readonly string[], context: WhatsAppInboundContext): Promise<Set<string>> {

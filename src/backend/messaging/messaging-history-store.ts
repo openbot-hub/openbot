@@ -133,18 +133,20 @@ export class MessagingHistoryStore {
     return found.reverse();
   }
 
-  authorName(connectionId: string, platformChannelId: string, authorId: string): string | null {
-    const row = databaseRow(
+  authorNames(connectionId: string, platformChannelId: string, authorIds: readonly string[]): Map<string, string> {
+    const rows = databaseRows(
       this.#database.connection
         .prepare(
-          `SELECT author_name FROM projection_messaging_history
-           WHERE connection_id = ? AND platform_channel_id = ? AND author_id = ?
+          `SELECT author_id, author_name, MAX(seq) FROM projection_messaging_history
+           WHERE connection_id = ? AND platform_channel_id = ? AND author_id IN (SELECT value FROM json_each(?))
              AND author_name NOT IN (author_id, 'WhatsApp')
-           ORDER BY seq DESC LIMIT 1`,
+           GROUP BY author_id`,
         )
-        .get(connectionId, platformChannelId, authorId),
+        .all(connectionId, platformChannelId, JSON.stringify(authorIds)),
     );
-    return row ? requiredStringColumn(row, "author_name") : null;
+    return new Map(
+      rows.map((row) => [requiredStringColumn(row, "author_id"), requiredStringColumn(row, "author_name")]),
+    );
   }
 
   saveFilePath(
