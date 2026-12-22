@@ -8,6 +8,8 @@ export const messages = defineMessages("error.email", {
     "This provider needs an app password, not your normal password. Make an app password in your account settings and use it here.",
   "error.email.oauthOnly":
     "This provider accepts only its own sign-in, not a password. OpenBot cannot connect to it yet.",
+  "error.email.imapDisabled":
+    "The mail server has IMAP turned off for this account. Turn IMAP on in the provider's settings, or ask the administrator.",
   "error.email.network":
     "OpenBot cannot connect to the mail server. Check the server name, the port and the internet connection.",
   "error.email.tls":

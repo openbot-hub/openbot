@@ -16,6 +16,7 @@ const ERROR_KEYS = {
   auth: "error.email.auth",
   "app-password": "error.email.appPassword",
   "oauth-only": "error.email.oauthOnly",
+  "imap-disabled": "error.email.imapDisabled",
   network: "error.email.network",
   tls: "error.email.tls",
   timeout: "error.email.timeout",
@@ -105,6 +106,10 @@ const THROTTLE_TEXT_PATTERN =
 const MICROSOFT_BLOCK_PATTERN = /basicauthblocked|5\.7\.139|basic authentication is disabled/iu;
 const APP_PASSWORD_PATTERN = /application[- ]specific password|app[- ]password|web login required|webloginrequired/iu;
 const AUTH_TEXT_PATTERN = /authenticat|invalid credentials|login failed|logon failure|incorrect password/iu;
+// A server that turns a login down because the mailbox has IMAP off, like Zoho's
+// "[ALERT] You are yet to enable IMAP for your account. Please contact your administrator (Failure)".
+const IMAP_DISABLED_TEXT_PATTERN =
+  /imap.{0,60}(?:disabled|not enabled)|yet to enable imap|(?:enable|turn on).{0,30}imap/iu;
 
 interface FailureRecord {
   code: string;
@@ -200,6 +205,7 @@ function classifyMailFailure(cause: unknown, context: MailFailureContext): Email
     const text = failureText(record);
     if (MICROSOFT_BLOCK_PATTERN.test(text)) return "oauth-only";
     if (isAuthFailure(record, text)) {
+      if (IMAP_DISABLED_TEXT_PATTERN.test(text)) return "imap-disabled";
       if (context.microsoft || context.auth === "oauth-only") return "oauth-only";
       if (context.auth === "app-password" || APP_PASSWORD_PATTERN.test(text)) return "app-password";
       return "auth";

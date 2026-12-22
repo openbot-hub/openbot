@@ -123,6 +123,7 @@ const FAILURE_KEYS = {
   auth: "error.email.auth",
   "app-password": "error.email.appPassword",
   "oauth-only": "error.email.oauthOnly",
+  "imap-disabled": "error.email.imapDisabled",
   network: "error.email.network",
   tls: "error.email.tls",
   timeout: "error.email.timeout",

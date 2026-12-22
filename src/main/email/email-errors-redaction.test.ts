@@ -77,3 +77,31 @@ describe("email server reply log", () => {
     expect(lines[0]).not.toContain("person@example.com");
   });
 });
+
+describe("email failure classification", () => {
+  it("reports an IMAP-disabled mailbox instead of bad credentials", () => {
+    const error = mailFailure(
+      Object.assign(new Error("LOGIN failed"), {
+        authenticationFailed: true,
+        responseStatus: "NO",
+        responseText:
+          "[ALERT] You are yet to enable IMAP for your account. Please contact your administrator (Failure)",
+      }),
+      { auth: "password", microsoft: false },
+    );
+    expect(error.code).toBe("imap-disabled");
+  });
+
+  it("keeps a login rejection without the IMAP-disabled alert as bad credentials", () => {
+    const error = mailFailure(
+      Object.assign(new Error("LOGIN failed"), {
+        authenticationFailed: true,
+        responseStatus: "NO",
+        serverResponseCode: "AUTHENTICATIONFAILED",
+        responseText: "[ALERT] Invalid credentials (Failure)",
+      }),
+      { auth: "password", microsoft: false },
+    );
+    expect(error.code).toBe("auth");
+  });
+});

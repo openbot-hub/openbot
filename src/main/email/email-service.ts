@@ -143,6 +143,7 @@ const CONNECTION_CODES: ReadonlySet<EmailErrorCode> = new Set([
   "auth",
   "app-password",
   "oauth-only",
+  "imap-disabled",
   "network",
   "tls",
   "timeout",

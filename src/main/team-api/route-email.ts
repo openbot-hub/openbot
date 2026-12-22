@@ -64,6 +64,7 @@ const EMAIL_ERROR_STATUS: Record<EmailErrorCode, number> = {
   auth: 502,
   "app-password": 502,
   "oauth-only": 502,
+  "imap-disabled": 502,
   network: 502,
   tls: 502,
   timeout: 502,
