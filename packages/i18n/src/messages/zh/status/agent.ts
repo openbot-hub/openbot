@@ -22,10 +22,10 @@ export const messages = {
   "status.agent.routineSkippedRunOpen": "已跳过：上一次运行尚未结束",
   "status.agent.routineSkippedRunQueued": "已跳过：上一次运行仍在队列中等待",
   "status.agent.routineSkippedRunWaitsOtherWork": "已跳过：上一次运行在等待智能体的其他工作完成",
-  "status.agent.routineSkippedRunWaitsUsageLimit": "已跳过：上一次运行在等待使用限额结束",
-  "status.agent.routineSkippedRunWaitsSignIn": "已跳过：上一次运行在等待登录提供方",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "已跳过：上一次运行在等待用量上限结束",
+  "status.agent.routineSkippedRunWaitsSignIn": "已跳过：上一次运行在等待登录服务商",
   "status.agent.routineSkippedRunWaitsComputer": "已跳过：上一次运行在等待运行 OpenBot 的电脑空出资源",
-  "status.agent.routineSkippedRunWaitsProvider": "已跳过：上一次运行在等待提供方启动",
+  "status.agent.routineSkippedRunWaitsProvider": "已跳过：上一次运行在等待服务商启动",
   "status.agent.routineSkippedUsageLimit": "已跳过：已达到使用额度上限",
   "status.agent.modelSwitchedForError": "服务商出错。已切换到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":
