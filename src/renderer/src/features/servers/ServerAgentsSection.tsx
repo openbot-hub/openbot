@@ -23,6 +23,7 @@ import {
   type AgentModelsCatalog,
   type AgentModelTarget,
   restoreAgentModel,
+  usesTarget,
   withAgentModelChange,
 } from "@openbot/ui/features/settings/agent-models";
 import {
@@ -58,6 +59,7 @@ export type HostAgentDefaultsCalls = Pick<
 >;
 
 export type AgentModelCalls = Pick<OpenBotDesktopApi["agent"], "getStatus" | "listModels"> & {
+  listAgents: (serverId: string) => Promise<readonly AgentModelsAgent[]>;
   updateAgent: (input: AgentModelChange, serverId: string) => Promise<unknown>;
 };
 
@@ -385,13 +387,30 @@ export function createServerAgentsSection(
           if (profile) draft.profiles[index] = withAgentModelChange(profile, change);
         }
       });
-    modelWrites = modelWrites
-      .then(() => sendAgentModelChanges(changes, (change) => updateAgent(change, serverId)))
-      .then(onDone)
-      .finally(() => {
-        reloadAfterWrites = true;
-        finishWrite();
-      });
+    const sent = modelWrites.then(() => sendAgentModelChanges(changes, (change) => updateAgent(change, serverId)));
+    modelWrites = sent.then(() => undefined);
+    void sent.then(onDone).finally(() => {
+      reloadAfterWrites = true;
+      finishWrite();
+    });
+  }
+
+  function undoAgentModels(serverId: string, before: readonly AgentModelChange[], target: AgentModelTarget): void {
+    const listAgents = props.agentDefaults?.models?.calls.listAgents;
+    if (!listAgents) return;
+    modelWrites
+      .then(() => listAgents(serverId))
+      .then(
+        (current) => {
+          const onTarget = new Set(current.filter((agent) => usesTarget(agent, target)).map((agent) => agent.id));
+          writeModels(
+            serverId,
+            before.filter((change) => onTarget.has(change.agentId)),
+            (result) => showAgentModelFailures(result.errors),
+          );
+        },
+        (error: unknown) => showAgentModelFailures([error]),
+      );
   }
 
   function changeAgentModel(change: AgentModelChange): void {
@@ -412,9 +431,7 @@ export function createServerAgentsSection(
       ({ changed, errors }) => {
         const undo = before.filter((change) => changed.includes(change.agentId));
         if (changed.length > 0)
-          showAgentModelsChanged(changed.length, model, () =>
-            writeModels(serverId, undo, (result) => showAgentModelFailures(result.errors)),
-          );
+          showAgentModelsChanged(changed.length, model, () => undoAgentModels(serverId, undo, target));
         showAgentModelFailures(errors);
       },
     );

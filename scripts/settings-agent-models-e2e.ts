@@ -145,6 +145,20 @@ async function modelOfAgent(agentId: string): Promise<string | undefined> {
   return (await savedModels()).find((agent) => agent.id === agentId)?.model;
 }
 
+async function changeFromAnotherClient(
+  agent: SavedModel,
+  { model, reasoningEffort }: Pick<SavedModel, "model" | "reasoningEffort">,
+): Promise<void> {
+  const { provider } = agent;
+  assert.ok(isKnownAgentProvider(provider));
+  await page.evaluate(
+    async ([input, id]) => {
+      await window.openbot.agent.updateAgent(input, id);
+    },
+    [{ agentId: agent.id, provider, model, reasoningEffort }, serverId] as const,
+  );
+}
+
 async function chooseInRow(agent: SavedModel, option: string): Promise<void> {
   const before = await modelOfAgent(agent.id);
   await agentPicker(agent.name).first().click();
@@ -175,6 +189,9 @@ async function rowOptions(agent: SavedModel): Promise<{ current: string; other: 
 
 let row: { agent: string; from: string; to: string } | null = null;
 let bulk: { title: string; changed: number } | null = null;
+let dialogFollows: { before: string; after: string } | null = null;
+let keptByUndo: string | null = null;
+let otherModel: string | undefined;
 try {
   assert.ok(original.length > 1, "The server needs two or more agents.");
   await measured("open the page", async () => {
@@ -186,9 +203,34 @@ try {
     assert.ok(agent);
     const { current, other } = await rowOptions(agent);
     await chooseInRow(agent, other);
+    otherModel = await modelOfAgent(agent.id);
     await chooseInRow(agent, current);
     assert.equal(await modelOfAgent(agent.id), agent.model, "The row did not put the old model back.");
     row = { agent: agent.name, from: current, to: other };
+  });
+  await measured("follow a change of another client in the open dialog", async () => {
+    const [agent] = original;
+    assert.ok(agent && otherModel);
+    const sameModel = original.filter((item) => item.provider === agent.provider && item.model === agent.model).length;
+    assert.ok(sameModel > 1, "Two or more agents must use the model of the first agent.");
+    await agentsPanel()
+      .getByRole("button", { name: t("settings.agentModels.changeAllLabel"), exact: true })
+      .click();
+    await page.getByRole("menu").getByRole("menuitem").nth(1).click();
+    const dialog = page.getByRole("alertdialog");
+    const confirmWith = (count: number) =>
+      dialog.getByRole("button", { name: t("settings.agentModels.change", { count }), exact: true });
+    await confirmWith(sameModel).waitFor();
+    await changeFromAnotherClient(agent, { model: otherModel, reasoningEffort: agent.reasoningEffort });
+    await confirmWith(sameModel - 1).waitFor();
+    dialogFollows = {
+      before: t("settings.agentModels.change", { count: sameModel }),
+      after: t("settings.agentModels.change", { count: sameModel - 1 }),
+    };
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await changeFromAnotherClient(agent, agent);
+    await waitForModels(runtimeKeys(original));
   });
   await measured("change all agents", async () => {
     await agentsPanel()
@@ -213,8 +255,17 @@ try {
     assert.equal(title, t("settings.agentModels.change", { count: changed }), "The dialog named a different count.");
     bulk = { title, changed };
   });
-  await measured("undo", async () => {
+  await measured("undo and keep a newer choice", async () => {
+    const [agent, ...others] = original;
+    assert.ok(agent);
+    const target = (await savedModels()).find((item) => item.id === agent.id);
+    assert.ok(target);
+    const newer: SavedModel = { ...target, reasoningEffort: target.reasoningEffort === "low" ? "medium" : "low" };
+    await changeFromAnotherClient(target, newer);
     await page.getByRole("button", { name: t("agent.hideUndo.action"), exact: true }).click();
+    await waitForModels(runtimeKeys([newer, ...others]));
+    keptByUndo = agent.name;
+    await changeFromAnotherClient(agent, agent);
     await waitForModels(runtimeKeys(original));
   });
   assert.deepEqual(pageErrors, [], "The renderer reported an error while the models changed.");
@@ -242,6 +293,8 @@ try {
     agents: original.length,
     row,
     bulk,
+    dialogFollows,
+    keptByUndo,
     steps,
     restoredByScript: changed.map((agent) => agent.id),
     pageErrors,

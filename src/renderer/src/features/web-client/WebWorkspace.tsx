@@ -2469,6 +2469,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const webAgentModelCalls: AgentModelCalls = {
     getStatus: () => workspace.runtime.status(),
     listModels: () => workspace.runtime.models(),
+    listAgents: async (serverId) => {
+      hostAdmin(serverId);
+      return workspace.listShownAgents();
+    },
     updateAgent: async (input, serverId) => {
       hostAdmin(serverId);
       await workspace.runtime.updateAgent(input);
@@ -4720,7 +4724,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             },
                             onModelsChanged: (listener) =>
                               workspace.onHostEvent((event) => {
-                                if (event.type === "status" && event.status.phase === "ready")
+                                if (
+                                  event.type === "status" &&
+                                  (event.status.phase === "ready" || event.status.phase === "blocked")
+                                )
                                   listener(workspace.state.host?.hostId ?? "");
                               }),
                           },

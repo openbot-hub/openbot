@@ -138,7 +138,7 @@
 .provider-model-trigger {
   display: flex;
   width: max-content;
-  max-width: 296px;
+  max-width: 240px;
   height: 28px;
   align-items: center;
   gap: 6px;
@@ -242,6 +242,10 @@
   .conversation-header .provider-model-trigger :is(.provider-model-trigger-name, .provider-model-trigger-effort) {
     transition: none;
   }
+}
+
+.provider-model-trigger:where(:not(.provider-model-trigger-field)):has(.provider-model-trigger-fast) {
+  max-width: 296px;
 }
 
 .provider-model-trigger-fast svg {

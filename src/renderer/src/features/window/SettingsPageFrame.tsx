@@ -6,11 +6,7 @@ import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createHotkey, getHotkeyManager, matchesKeyboardEvent } from "@tanstack/solid-hotkeys";
 import { flush, onSettled, Show } from "solid-js";
-import { insideOverlay } from "../../keyboard-shortcut-preference";
-
-function popupOpenIn(root: HTMLElement): boolean {
-  return root.querySelector('[aria-haspopup][aria-expanded="true"]') !== null;
-}
+import { insideOverlay, popupOpenIn } from "../../keyboard-shortcut-preference";
 
 export function SettingsPageFrame(props: {
   heading: JSX.Element;

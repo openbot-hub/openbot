@@ -31,6 +31,7 @@ import {
   type AgentModelsCatalog,
   type AgentModelTarget,
   agentModelGroups,
+  agentModelKey,
   modelOptionOf,
   newestModelTarget,
   nextAgentRuntime,
@@ -190,23 +191,25 @@ function ChangeAllMenu(props: {
 }
 
 interface PendingChange {
-  title: string;
-  agents: readonly AgentModelsAgent[];
+  model: { key: string; name: string } | null;
+  agentIds: readonly string[];
   target: AgentModelTarget;
 }
 
 function ChangeDialog(props: {
   open: boolean;
-  change: PendingChange;
+  title: string;
+  agents: readonly AgentModelsAgent[];
+  target: AgentModelTarget;
   catalog: AgentModelsCatalog;
   onTargetChange: (target: AgentModelTarget) => void;
   onCancel: () => void;
   onConfirm: (agents: readonly AgentModelsAgent[]) => void;
 }) {
   const { t, format } = useText();
-  const split = createMemo(() => splitByTarget(props.change.agents, props.change.target, props.catalog));
+  const split = createMemo(() => splitByTarget(props.agents, props.target, props.catalog));
   const names = () => {
-    const all = props.change.agents.map((agent) => agent.name);
+    const all = props.agents.map((agent) => agent.name);
     if (all.length <= NAMES + 1) return format.list(all);
     return t("server.mcp.agentsMore", { names: format.list(all.slice(0, NAMES)), count: all.length - NAMES });
   };
@@ -215,13 +218,13 @@ function ChangeDialog(props: {
     return count === 0 ? t("common.close") : t("settings.agentModels.change", { count });
   };
   const changeEffort = (reasoningEffort: AgentReasoningEffort) =>
-    props.onTargetChange({ ...props.change.target, reasoningEffort });
+    props.onTargetChange({ ...props.target, reasoningEffort });
   return (
     <ConfirmDialog
       tone="default"
       icon={<Cpu />}
       open={props.open}
-      title={props.change.title}
+      title={props.title}
       confirmLabel={confirmLabel()}
       onCancel={() => props.onCancel()}
       onConfirm={() => props.onConfirm(split().changing)}
@@ -232,12 +235,12 @@ function ChangeDialog(props: {
           portalClass="agent-models-picker"
           label={t("settings.agentModels.newModel")}
           ariaLabel={t("settings.agentModels.newModel")}
-          provider={props.change.target.provider}
-          value={props.change.target.model}
+          provider={props.target.provider}
+          value={props.target.model}
           modelOptions={props.catalog.models}
           agentStatus={props.catalog.status}
           customProviders={props.catalog.customProviders}
-          reasoningEffort={props.change.target.reasoningEffort}
+          reasoningEffort={props.target.reasoningEffort}
           onReasoningEffortChange={changeEffort}
           onChange={(model, provider, _account, effort) =>
             props.onTargetChange({
@@ -245,14 +248,14 @@ function ChangeDialog(props: {
               model,
               reasoningEffort: supportedEffort(
                 modelOptionOf(props.catalog, provider, model),
-                effort ?? props.change.target.reasoningEffort,
+                effort ?? props.target.reasoningEffort,
               ),
             })
           }
         />
       </ItemGroup>
       <div class="agent-models-dialog-agents">
-        <AgentFaces agents={props.change.agents} />
+        <AgentFaces agents={props.agents} />
         <Text variant="label-sm" tone="muted">
           {names()}
         </Text>
@@ -297,15 +300,26 @@ export function AgentModelsPage(props: AgentModelsPageProps) {
     const [largest] = agentModelGroups(agents, props.catalog);
     const target = newestModelTarget(largest?.agents ?? [], props.catalog);
     if (!target) return;
-    const title =
-      scope.kind === "model"
-        ? t("settings.agentModels.changeOnModel", { model: scope.group.name })
-        : t("settings.agentModels.change", { count: agents.length });
     setDialog((draft) => {
-      draft.change = { title, agents: [...agents], target };
+      draft.change = {
+        model: scope.kind === "model" ? { key: scope.group.key, name: scope.group.name } : null,
+        agentIds: agents.map((agent) => agent.id),
+        target,
+      };
       draft.open = true;
     });
   };
+  const dialogAgents = createMemo((previous: readonly AgentModelsAgent[] = []) => {
+    const change = dialog.change;
+    if (!dialog.open || !change) return previous;
+    return changeable(props.agents).filter(
+      (agent) => change.agentIds.includes(agent.id) && (!change.model || agentModelKey(agent) === change.model.key),
+    );
+  });
+  const dialogTitle = (change: PendingChange) =>
+    change.model
+      ? t("settings.agentModels.changeOnModel", { model: change.model.name })
+      : t("settings.agentModels.change", { count: dialogAgents().length });
   const close = () =>
     setDialog((draft) => {
       draft.open = false;
@@ -373,7 +387,9 @@ export function AgentModelsPage(props: AgentModelsPageProps) {
         {(change) => (
           <ChangeDialog
             open={dialog.open}
-            change={change()}
+            title={dialogTitle(change())}
+            agents={dialogAgents()}
+            target={change().target}
             catalog={props.catalog}
             onTargetChange={(target) =>
               setDialog((draft) => {

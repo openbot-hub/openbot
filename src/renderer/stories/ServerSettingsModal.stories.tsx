@@ -812,6 +812,7 @@ function storyAgentModels(): NonNullable<ServerSettingsModalProps["agentDefaults
       calls: {
         getStatus: async () => STORY_AGENT_STATUS,
         listModels: async () => [STORY_NEWEST_MODEL, ...STORY_MODELS],
+        listAgents: async () => agents.map((agent) => ({ ...agent })),
         updateAgent: async ({ agentId, provider, model, reasoningEffort }) => {
           const agent = agents.find((item) => item.id === agentId);
           if (!agent) return;

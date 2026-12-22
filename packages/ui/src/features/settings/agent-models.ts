@@ -54,6 +54,11 @@ export function nextAgentRuntime(agent: AgentModelsAgent) {
   return agent.pendingRuntime ?? agent;
 }
 
+export function agentModelKey(agent: AgentModelsAgent): string {
+  const { provider, model } = nextAgentRuntime(agent);
+  return `${provider}:${model}`;
+}
+
 function agentTarget(agent: AgentModelsAgent): AgentModelTarget | null {
   const { provider, model, reasoningEffort } = nextAgentRuntime(agent);
   return isKnownAgentProvider(provider) ? { provider, model, reasoningEffort } : null;
@@ -75,7 +80,7 @@ export function agentModelGroups(agents: readonly AgentModelsAgent[], catalog: A
   const groups = new Map<string, AgentModelGroup>();
   for (const agent of agents) {
     const { provider, model } = nextAgentRuntime(agent);
-    const key = `${provider}:${model}`;
+    const key = agentModelKey(agent);
     const group = groups.get(key);
     if (group) group.agents.push(agent);
     else groups.set(key, { key, name: modelOptionOf(catalog, provider, model)?.name ?? model, agents: [agent] });
@@ -105,12 +110,7 @@ export function splitByTarget(
   let blocked = 0;
   for (const agent of agents) {
     const current = nextAgentRuntime(agent);
-    if (
-      current.provider === target.provider &&
-      current.model === target.model &&
-      current.reasoningEffort === target.reasoningEffort
-    )
-      unchanged++;
+    if (usesTarget(agent, target)) unchanged++;
     else if (blocksFolderAgents && workspaceAccessEnforced(agent) && current.provider !== target.provider) blocked++;
     else changing.push(agent);
   }
@@ -120,8 +120,15 @@ export function splitByTarget(
 export function restoreAgentModel(agent: AgentModelsAgent): AgentModelChange | null {
   const target = agentTarget(agent);
   if (!target) return null;
-  const providerAccountId = agentNextProviderAccountId(agent);
-  return { agentId: agent.id, ...target, ...(providerAccountId ? { providerAccountId } : {}) };
+  const providerAccountId = agentNextProviderAccountId(agent) ?? (agent.providerAccountId ? null : undefined);
+  return { agentId: agent.id, ...target, ...(providerAccountId === undefined ? {} : { providerAccountId }) };
+}
+
+export function usesTarget(agent: AgentModelsAgent, target: AgentModelTarget): boolean {
+  const next = nextAgentRuntime(agent);
+  return (
+    next.provider === target.provider && next.model === target.model && next.reasoningEffort === target.reasoningEffort
+  );
 }
 
 export function withAgentModelChange<Agent extends AgentModelsAgent>(agent: Agent, change: AgentModelChange): Agent {
