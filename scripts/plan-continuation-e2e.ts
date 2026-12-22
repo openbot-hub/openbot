@@ -66,6 +66,8 @@ interface FakeTurn {
   subagent?: string;
   later?: string;
   commands?: string[];
+  searches?: string[];
+  acpTools?: string[];
   screenshots?: string[];
   calls?: { namespace?: string; tool: string; arguments: Record<string, string | string[] | boolean> }[];
 }
@@ -74,7 +76,12 @@ const plan = (...turns: FakeTurn[]) =>
   `<<PLAN${JSON.stringify(turns).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e")}PLAN>>`;
 
 type Verdict =
-  | { verdict: "done" | "continue" | "user" | "blocked" | "waiting"; missing?: string; delayMs?: number }
+  | {
+      verdict: "done" | "continue" | "user" | "blocked" | "waiting";
+      missing?: string;
+      onlyMoreSources?: boolean;
+      delayMs?: number;
+    }
   | string;
 
 const verdicts = (...answers: Verdict[]) => `<<VERDICT${JSON.stringify(answers)}VERDICT>>`;
@@ -108,6 +115,14 @@ const finish = (turn) => {
   if (turn.script.planUpdate === "untracked") write({ method: "turn/plan/updated", params: { threadId: turn.threadId, turnId: turn.turnId, untracked: true } });
   (turn.script.commands || []).forEach((command, index) => {
     const step = { type: "commandExecution", id: "command-" + turn.turnId + "-" + index, command, cwd: "/tmp", status: "completed", aggregatedOutput: "", exitCode: 0 };
+    write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
+  });
+  (turn.script.searches || []).forEach((query, index) => {
+    const step = { type: "webSearch", id: "search-" + turn.turnId + "-" + index, query, action: { type: "search", query } };
+    write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
+  });
+  (turn.script.acpTools || []).forEach((name, index) => {
+    const step = { type: "toolCall", id: "acp-" + turn.turnId + "-" + index, name, toolKind: "other", status: "completed", arguments: { query: "flats" }, result: "No new flat." };
     write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
   });
   (turn.script.screenshots || []).forEach((imageUrl, index) => {
@@ -2334,6 +2349,65 @@ try {
     return { turns: turns.length, checks: ran.length };
   });
 
+  await check("a finish check that only asks for more sources ends the request with no notice", async () => {
+    const agent = await createAgent("Searcher");
+    const missing = "Search the other rental sites.";
+    const run = async (request: string, checked: Verdict[], turns: FakeTurn[]) => {
+      const mark = loggedTurns().length;
+      const checks = loggedChecks().length;
+      const id = await send(agent.id, `${request} ${verdicts(...checked)} ${plan(...turns)}`);
+      assert.equal(await settled(id), "completed");
+      return {
+        notes: turnsSince(mark).map((turn) => turn.note),
+        rules: loggedChecks()
+          .slice(checks)
+          .map((entry) => entry.text.includes('onlyMoreSources":true|false')),
+      };
+    };
+    const more: Verdict = { verdict: "continue", missing, onlyMoreSources: true };
+    const other: Verdict = { verdict: "continue", missing, onlyMoreSources: false };
+    const sites = { steps: [], searches: ["flats site-a", "flats site-b"], answer: "Sites A and B gave no new flat." };
+
+    const ends = await run("Find every flat below 900 euros.", [more], [sites]);
+    assert.deepEqual(ends, { notes: [false], rules: [true] }, "The request ends with the agent's answer.");
+
+    const later = await run(
+      "Find every flat below 800 euros.",
+      [other, more],
+      [sites, { steps: [], answer: "I know of no other site." }],
+    );
+    assert.deepEqual(
+      later,
+      { notes: [false, true], rules: [true, true] },
+      "A continuation with no search keeps the search rule of its request.",
+    );
+    assert.equal(stopLines(agent.id).length, 0, "No stop line shows.");
+    assert.equal(continuationLines(agent.id).length, 0, "No continuation line shows.");
+
+    const command = await run(
+      "Fix the totals.",
+      [{ verdict: "done" }],
+      [{ steps: [], commands: ["fix totals.csv"], answer: "I fixed the totals." }],
+    );
+    assert.deepEqual(command, { notes: [false], rules: [false] }, "A request with no search gets no search rule.");
+
+    const acp = async (tool: string) =>
+      (
+        await run(
+          `Find every flat with ${tool}.`,
+          [{ verdict: "done" }],
+          [{ steps: [], acpTools: [tool], answer: "No new flat." }],
+        )
+      ).rules;
+    assert.deepEqual(await acp("websearch"), [true], "A web search of an ACP agent gets the search rule.");
+    assert.deepEqual(await acp("flats_search_listings"), [true], "An app search of an ACP agent gets the search rule.");
+    for (const title of ["github-search_issues: search_issues", "Run mcp_github_search_issues", "search_flights_tool"])
+      assert.deepEqual(await acp(title), [true], `The app search "${title}" gets the search rule.`);
+    for (const title of ["search_tools", "ToolSearch", "Roam_Research-create_page: create_page"])
+      assert.deepEqual(await acp(title), [false], `The step "${title}" gets no search rule.`);
+    return { ends, later, command };
+  });
+
   await check(
     "a slow finish check shows the request as done while it runs, and a gap starts the work again",
     async () => {
@@ -3455,6 +3529,47 @@ try {
     const later = loggedChecks().slice(checks + ran.length);
     assert.equal(later.length, 1);
     assert.ok(!later[0]?.text.includes("<skipped-forms>"));
+    return { checks: ran.length, laterChecks: later.length };
+  });
+
+  await check("the finish check names the user's attached files, without pasted text", async () => {
+    const agent = await createAgent("Viewer");
+    const picture = join(root, "sales-dashboard.png");
+    const pasted = join(root, "pasted-text-1.txt");
+    await writeFile(
+      picture,
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+    );
+    await writeFile(pasted, "Weekly revenue rose by 4 percent.");
+    const drafts = await runCauseEffect(current.mailbox.prepareAttachments([picture, pasted]));
+    const checks = loggedChecks().length;
+    const { deliveries } = await runCauseEffect(
+      current.service.sendMessage({
+        agentId: agent.id,
+        text: `Sales dashboard for the team. ${plan({ steps: [], commands: ["ls"], answer: "This dashboard is clear." })}`,
+        attachmentDraftIds: drafts.map(({ id }) => id),
+      }),
+    );
+    const shared = deliveries[0]?.id;
+    assert.ok(shared, "The message has a delivery.");
+    assert.equal(await settled(shared), "completed");
+    const ran = loggedChecks().slice(checks);
+    assert.equal(ran.length, 1);
+    const text = ran[0]?.text ?? "";
+    assert.ok(text.includes("<request-attachments>\n- picture: sales-dashboard.png\n</request-attachments>"));
+    assert.ok(!text.includes("pasted-text-1.txt"));
+    assert.ok(text.includes("A file in <request-attachments> is something that the user shared."));
+    const next = await send(
+      agent.id,
+      `Check the build. ${plan({ steps: [], commands: ["bun run build"], answer: "The build passes." })}`,
+    );
+    assert.equal(await settled(next), "completed");
+    const later = loggedChecks().slice(checks + ran.length);
+    assert.equal(later.length, 1);
+    assert.ok(!later[0]?.text.includes("<request-attachments>"));
     return { checks: ran.length, laterChecks: later.length };
   });
 

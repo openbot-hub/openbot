@@ -241,6 +241,11 @@ export const messages = {
   "provider.cursorKey.descriptionHost":
     "كل حساب Cursor بعد الأول يستخدم مفتاح API. أنشئ مفتاحًا في لوحة تحكم Cursor ضمن Integrations، ثم الصقه هنا. يُحفظ المفتاح على المضيف.",
   "provider.cursorKey.label": "مفتاح Cursor API",
+  "provider.openCodeAccountKey.title": "إضافة حساب OpenCode Go",
+  "provider.openCodeAccountKey.description":
+    "يستخدم كل حساب OpenCode بعد الأول مفتاح OpenCode Go. أنشئ مفتاحًا في وحدة تحكم OpenCode والصقه هنا. يُحفظ المفتاح على هذا الكمبيوتر.",
+  "provider.openCodeAccountKey.descriptionHost":
+    "يستخدم كل حساب OpenCode بعد الأول مفتاح OpenCode Go. أنشئ مفتاحًا في وحدة تحكم OpenCode والصقه هنا. يُحفظ المفتاح على المضيف.",
   "provider.inceptionKey.title": "مفتاح Inception API",
   "provider.inceptionKey.description":
     "احفظ مفتاح Inception API على هذا الحاسوب لاستخدام نماذج Mercury. يشغّلها OpenBot في Pi CLI الذي ينزّله.",
@@ -391,6 +396,9 @@ export const messages = {
   "provider.settings.codexKeyInUse":
     "يستخدم ChatGPT هذا المفتاح، لا خطة ChatGPT. تحتسب OpenAI كل طلب على المفتاح. لا يُعرض استخدام الخطة.",
   "provider.settings.codexKeyAlternative": "أو سجّل الدخول بمفتاح OpenAI API. تحتسب OpenAI كل طلب على المفتاح.",
+  "provider.settings.claudeKeyAlternative":
+    "أو استخدم مفتاح Anthropic API. يعمل بدون خطة Claude، وتحتسب Anthropic كل طلب على المفتاح.",
+  "provider.settings.claudePlanHint": "يحتاج تسجيل الدخول إلى Claude إلى خطة Claude تتضمن Claude Code.",
   "provider.settings.museKeyInUse": "يستخدم Muse هذا المفتاح، لا تسجيل دخولك. لاستخدام تسجيل الدخول، أزل المفتاح.",
   "provider.settings.addKey": "إضافة مفتاح",
   "provider.settings.changeKey": "تغيير المفتاح",

@@ -151,9 +151,17 @@ the user removes the activity, so until the app runs again such an event shows n
 The host sends it to `POST /v2/remote/hosts/:hostId/notification` with its machine credential and the
 account session of the phone. The Worker checks the credential and a per-host rate limit, and sends
 nothing for a session that has ended, a revoked membership, or a signed-out device, because the host
-does not learn about these. It makes the APNs alert itself, with "OpenBot" as the only text,
+does not learn about these. It makes the APNs alert itself, with "OpenBot" as the title,
 `mutable-content`, the sound, and the sealed bytes. It stores and logs nothing. A `410` answer, from
 the Worker or Apple, removes the registration.
+
+The host also sends `fallbackBody`: the sentence `mobile.app.notification.unreadable` in the locale
+that the phone registered. The Worker puts it in the alert body only when it is a string of at most
+`NOTIFICATION_FALLBACK_BODY_LIMIT` characters and the APNs payload stays within 4,096 bytes;
+otherwise it sends the title only, as for a host that does not send the field. The extension
+replaces the body when it opens the notification, or when it has its own copy of the sentence. So
+when the phone has lost its keys file and that copy too (#33895), the card shows this sentence and
+not "OpenBot" with an empty body.
 
 The same APNs relay sends the empty watch widget pushes (`POST /v2/remote/hosts/:hostId/widget-push`);
 see [Widget push](watch-relay.md#widget-push). The Firebase sender of the Android notifications sends
@@ -1209,7 +1217,10 @@ is one linked number (`workspace_id` is the number in digits).
   download stops after 10 minutes or when the connection closes. The copies of one connection stay
   under 2 GB (`trimFiles`, the oldest first, by the size on disk). A delete for everyone deletes the row
   and its copy, and an edit changes the text, only when the sender is the saved `author_id`: the sender
-  chooses the message id. A group admin's delete of another person's message is not followed. `MessagingService` deletes the rows and copies older than 90 days at start and
+  chooses the message id. A group admin's delete of another person's message is not followed. The saved
+  text has names for the people in WhatsApp's mention list (`historyText`): the account name for the
+  linked number, else the last name that the person used, or the name of the allowed contact. A person
+  with no known name keeps the number, and digits that somebody typed do not change. `MessagingService` deletes the rows and copies older than 90 days at start and
   each hour, also those of a number that is off; a disconnect deletes all of them for the connection.
   `messaging_history` gives each WhatsApp message a `direction` from the saved `author_id`: `outgoing`
   when it is the linked number (the owner's messages from any device and OpenBot's posts), else

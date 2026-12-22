@@ -209,6 +209,8 @@ export const messages = {
   "mobile.agent.trigger.monthlyDescription": "Elke maand op een gekozen dag",
   "mobile.agent.trigger.yearlyDescription": "Elk jaar op een gekozen datum",
   "mobile.agent.trigger.customDescription": "Volgens een cron-schema",
+  "mobile.agent.trigger.interval": "Interval",
+  "mobile.agent.trigger.intervalDescription": "Met een vaste tussentijd",
   "mobile.agent.trigger.webhookDescription": "Als deze webhook een verzoek ontvangt",
   "mobile.agent.record.eventType": "Gebeurtenistype",
   "mobile.agent.record.eventTypePlaceholder": "build.completed",
@@ -288,6 +290,11 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Maanden zonder dag {day} worden overgeslagen.",
   "mobile.agent.record.cronHint":
     "Vijf velden: minuut, uur, dag van de maand, maand en weekdag. Zo draait 0 9 * * 1-5 om 9:00 op werkdagen.",
+  "mobile.agent.record.intervalMinutes": "Elke {amount} minuten",
+  "mobile.agent.record.intervalHours": "Elke {amount} uur",
+  "mobile.agent.record.intervalDays": "Elke {amount} dagen",
+  "mobile.agent.record.intervalFirstRun": "Eerste run: {start}",
+  "mobile.agent.record.intervalStarted": "Gestart: {start}",
   "mobile.agent.record.problem.invalidDate": "Deze maand heeft deze dag niet.",
   "mobile.agent.record.problem.cronRequired": "Voer een cron-expressie in.",
   "mobile.agent.record.problem.cronTooLong": "De cron-expressie is te lang.",
@@ -521,7 +528,7 @@ export const messages = {
   "mobile.agent.newChat.unsupported": "Deze host kan geen nieuwe chat starten vanaf een extern apparaat.",
   "mobile.agent.agentNewChat.title": "Agent start nieuwe chats",
   "mobile.agent.agentNewChat.footer":
-    "Laat de agent een nieuwe chat starten als de chat lang wordt. Hij slaat eerst notities op.",
+    "Laat de agent een nieuwe chat starten als de chat lang wordt. Hij slaat eerst notities op. Andere agents kunnen er ook een voor hem starten.",
   "mobile.agent.tables.title": "Tabellen",
   "mobile.agent.tables.loading": "Tabellen laden…",
   "mobile.agent.tables.failed": "Kan tabellen niet laden.",
@@ -772,6 +779,7 @@ export const messages = {
   "mobile.agent.folders.inFolder": "{folder} staat in {parent}, en die map is al toegevoegd",
   "mobile.agent.folders.protected":
     "Je kunt {folder} niet toevoegen: de map bevat OpenBot-gegevens of bestanden van andere agents",
+  "mobile.agent.folders.wholeDrive": "{folder} is een hele schijf. Voeg een map erin toe",
   "mobile.agent.folders.missing": "{folder} is geen map op de hostcomputer",
   "mobile.agent.folders.limit": {
     one: "Je kunt maximaal {count} map toevoegen",

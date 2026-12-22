@@ -204,6 +204,8 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.trigger.monthlyDescription": "Every month on a chosen day",
   "mobile.agent.trigger.yearlyDescription": "Every year on a chosen date",
   "mobile.agent.trigger.customDescription": "On a cron schedule",
+  "mobile.agent.trigger.interval": "Interval",
+  "mobile.agent.trigger.intervalDescription": "At a fixed interval",
   "mobile.agent.trigger.webhookDescription": "When this webhook receives a request",
   "mobile.agent.record.eventType": "Event type",
   "mobile.agent.record.eventTypePlaceholder": "build.completed",
@@ -280,6 +282,11 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.record.lateMonthDay": "Months without day {day} are skipped.",
   "mobile.agent.record.cronHint":
     "Five fields: minute, hour, day of month, month and weekday. For example, 0 9 * * 1-5 runs at 9:00 on weekdays.",
+  "mobile.agent.record.intervalMinutes": "Every {amount} minutes",
+  "mobile.agent.record.intervalHours": "Every {amount} hours",
+  "mobile.agent.record.intervalDays": "Every {amount} days",
+  "mobile.agent.record.intervalFirstRun": "First run: {start}",
+  "mobile.agent.record.intervalStarted": "Started: {start}",
   "mobile.agent.record.problem.invalidDate": "This month does not have this day.",
   "mobile.agent.record.problem.cronRequired": "Enter a cron expression.",
   "mobile.agent.record.problem.cronTooLong": "The cron expression is too long.",
@@ -510,7 +517,8 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.newChat.failedBody": "The host could not start a new chat.",
   "mobile.agent.newChat.unsupported": "This host cannot start a new chat from a remote device.",
   "mobile.agent.agentNewChat.title": "Agent starts new chats",
-  "mobile.agent.agentNewChat.footer": "Let the agent start a new chat when its chat gets long. It saves notes first.",
+  "mobile.agent.agentNewChat.footer":
+    "Let the agent start a new chat when its chat gets long. It saves notes first. Other agents can also start one for it.",
   "mobile.agent.tables.title": "Tables",
   "mobile.agent.tables.loading": "Loading tables…",
   "mobile.agent.tables.failed": "Could not load tables.",
@@ -750,6 +758,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.folders.inShared": "{folder} is in the shared folder, so {agent} can already change it",
   "mobile.agent.folders.inFolder": "{folder} is in {parent}, which is already added",
   "mobile.agent.folders.protected": "You cannot add {folder}: it holds OpenBot data or the files of other agents",
+  "mobile.agent.folders.wholeDrive": "{folder} is a whole drive. Add a folder in it",
   "mobile.agent.folders.missing": "{folder} is not a folder on the host computer",
   "mobile.agent.folders.limit": {
     one: "You can add at most {count} folder",
