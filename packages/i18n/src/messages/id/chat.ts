@@ -46,6 +46,7 @@ export const messages = {
   "chat.activity.status": "{name} sedang bekerja: {label}",
   "chat.activity.waitingFor": "Menunggu {provider}…",
   "chat.activity.backgroundWork": "Menunggu pekerjaan latar belakang…",
+  "chat.activity.stopBackgroundWork": "Hentikan pekerjaan latar belakang",
   "chat.activity.waitingStatus": "{name} sedang menunggu {provider}",
   "chat.activity.retryWait": "{provider} sibuk. Coba lagi dalam {time}",
   "chat.activity.retryNow": "Mencoba {provider} lagi…",
@@ -617,4 +618,14 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Ditampilkan tanpa skrip dan konten jarak jauh karena konten jarak jauh dinonaktifkan di server ini.",
   "chat.remoteContent.runPage": "Jalankan halaman",
+  "chat.teammateReply.status": "Status",
+  "chat.teammateReply.result": "Hasil",
+  "chat.teammateReply.evidence": "Bukti",
+  "chat.teammateReply.unblock": "Untuk membuka blokir",
+  "chat.teammateReply.next": "Langkah berikutnya",
+  "chat.teammateReply.done": "selesai",
+  "chat.teammateReply.partial": "sebagian",
+  "chat.teammateReply.blocked": "terhambat",
+  "chat.teammateReply.paused": "dijeda",
+  "chat.teammateReply.noReply": "tidak ada balasan",
 } as const satisfies PartialTranslation<typeof source>;

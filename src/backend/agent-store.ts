@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { type CopyOptions, createReadStream } from "node:fs";
+import { type CopyOptions, createReadStream, lstatSync } from "node:fs";
 import {
   copyFile,
   cp,
@@ -163,6 +163,14 @@ const { rm } = fsPromisesWithoutAsarArchives;
 const AGENT_FILES_REMOVAL = { recursive: true, force: true, maxRetries: 10, retryDelay: 150 } as const;
 
 const OWNER_FULL_ACCESS = 0o700;
+
+function mayBePresent(path: string): boolean {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return true;
+  }
+}
 
 async function removeAgentFiles(path: string): Promise<void> {
   try {
@@ -403,6 +411,16 @@ export class AgentStore {
 
   has(id: string): boolean {
     return this.#state.agents.some((agent) => agent.id === id);
+  }
+
+  mayExistInAnyProfile(id: string): boolean {
+    if (this.has(id)) return true;
+    const legacyId = this.#unclaimedLegacyId(id);
+    return [
+      join(this.#agentsRoot, id),
+      join(this.#legacyAgentsRoot, id),
+      ...(legacyId === null ? [] : [join(this.#legacyAgentsRoot, legacyId)]),
+    ].some(mayBePresent);
   }
 
   createAgent(

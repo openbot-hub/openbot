@@ -152,15 +152,9 @@ export function ScheduleView(props: ScheduleViewProps) {
   const { t } = useText();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [now, setNow] = createSignal(new Date());
-  const [state, setState] = createStore<{
-    phase: "loading" | "ready" | "error";
-    calendar: HostCalendar | null;
-    workflows: RoutineCalendarWorkflow[];
-  }>({
-    phase: "loading",
-    calendar: null,
-    workflows: [],
-  });
+  const [state, setState] = createStore<{ phase: "loading" | "ready" | "error" }>({ phase: "loading" });
+  const [shownCalendar, setShownCalendar] = createSignal<HostCalendar | null>(null);
+  const [shownWorkflows, setShownWorkflows] = createSignal<RoutineCalendarWorkflow[]>([]);
   let range = firstScheduleRange();
   let visible = firstVisibleRange();
   let generation = 0;
@@ -185,7 +179,7 @@ export function ScheduleView(props: ScheduleViewProps) {
       const kept = background ? (loadedSchedule(serverId, requested)?.workflows ?? []) : [];
       show(serverId, { range: requested, calendar, workflows: workflows ?? kept });
     } catch {
-      if (request !== generation || (background && state.calendar && state.phase !== "loading")) return;
+      if (request !== generation || (background && shownCalendar() && state.phase !== "loading")) return;
       setState((draft) => {
         draft.phase = "error";
       });
@@ -197,8 +191,8 @@ export function ScheduleView(props: ScheduleViewProps) {
     range = loaded.range;
     setNow(new Date());
     showWorkflows(loaded.workflows);
+    setShownCalendar(loaded.calendar);
     setState((draft) => {
-      draft.calendar = loaded.calendar;
       draft.phase = "ready";
     });
   }
@@ -230,18 +224,16 @@ export function ScheduleView(props: ScheduleViewProps) {
   }
 
   function showWorkflows(workflows: RoutineCalendarWorkflow[]): void {
-    if (sameWorkflows(state.workflows, workflows)) return;
-    setState((draft) => {
-      draft.workflows = workflows;
-    });
+    if (sameWorkflows(shownWorkflows(), workflows)) return;
+    setShownWorkflows(workflows);
   }
 
   const visibleRoutines = createMemo(() =>
-    (state.calendar?.routines ?? []).filter((routine) => props.channelsSupported || routine.owner.kind !== "channel"),
+    (shownCalendar()?.routines ?? []).filter((routine) => props.channelsSupported || routine.owner.kind !== "channel"),
   );
 
   const workflows = createMemo(
-    () => new Map(state.workflows.map((workflow) => [`workflow:${workflow.workflowId}:${workflow.nodeId}`, workflow])),
+    () => new Map(shownWorkflows().map((workflow) => [`workflow:${workflow.workflowId}:${workflow.nodeId}`, workflow])),
   );
 
   const routines = createMemo<RoutineCalendarRoutine[]>(() => {
@@ -268,7 +260,7 @@ export function ScheduleView(props: ScheduleViewProps) {
 
   const runs = createMemo(() => {
     const active = new Map(visibleRoutines().map((routine) => [routine.id, routine.active]));
-    const routineRuns = (state.calendar?.runs ?? [])
+    const routineRuns = (shownCalendar()?.runs ?? [])
       .filter((run) => active.has(run.routineId))
       .map((run) => ({
         id: run.id,
@@ -288,7 +280,7 @@ export function ScheduleView(props: ScheduleViewProps) {
       props.onOpenWorkflow(workflow.workflowId);
       return;
     }
-    const routine = state.calendar?.routines.find((candidate) => candidate.id === routineId);
+    const routine = shownCalendar()?.routines.find((candidate) => candidate.id === routineId);
     if (routine) props.onOpenRoutine(routine);
   }
 
@@ -300,10 +292,8 @@ export function ScheduleView(props: ScheduleViewProps) {
         show(serverId, loaded);
         void load(true, serverId);
       } else {
-        setState((draft) => {
-          draft.calendar = null;
-          draft.workflows = [];
-        });
+        setShownCalendar(null);
+        setShownWorkflows([]);
         void load(false, serverId);
       }
       const unsubscribe = props.source.onStale(serverId, (change) =>

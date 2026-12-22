@@ -189,6 +189,7 @@ export const messages = {
   "error.provider.codeLoginNotWaiting": "ไม่มีการลงชื่อเข้าใช้ที่รอรหัสอยู่ เริ่มลงชื่อเข้าใช้อีกครั้ง",
   "error.provider.codeLoginBadCode": "วางรหัสที่หน้าลงชื่อเข้าใช้แสดง",
   "error.provider.codeLoginRefused": "ผู้ให้บริการไม่ยอมรับรหัส เริ่มลงชื่อเข้าใช้อีกครั้ง",
+  "error.provider.codeLoginNotFinished": "การลงชื่อเข้าใช้ไม่เสร็จสมบูรณ์ เริ่มลงชื่อเข้าใช้อีกครั้ง",
   "error.provider.codeLoginUnsupported":
     "เซิร์ฟเวอร์นี้ลงชื่อเข้าใช้ด้วยรหัสที่วางไม่ได้ ลงชื่อเข้าใช้บนคอมพิวเตอร์เซิร์ฟเวอร์ในเบราว์เซอร์ของเครื่องนั้น",
   "error.provider.claudeLoginNotSaved":
@@ -222,6 +223,8 @@ export const messages = {
     "เอนด์พอยต์ “{provider}” ปฏิเสธ API key หรือเฮดเดอร์ ป้อนอีกครั้งใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ แล้วลองอีกครั้ง",
   "error.provider.customEndpointAccessRefused":
     "เอนด์พอยต์ “{provider}” ปฏิเสธคำขอ API key หรือเฮดเดอร์อาจไม่ถูกต้อง หรือบัญชีของเอนด์พอยต์ใช้โมเดลนี้ไม่ได้ ตรวจสอบใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ หรือเลือกโมเดลอื่น จากนั้นลองอีกครั้ง",
+  "error.provider.customEndpointRefusalReason":
+    "เอนด์พอยต์ “{provider}” ปฏิเสธคำขอ ลองอีกครั้งภายหลัง ตรวจสอบใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ หรือเลือกโมเดลอื่น เหตุผล:\n{detail}",
   "error.provider.customEndpointKeyMissing":
     "เอนด์พอยต์ “{provider}” ต้องใช้ API key เพิ่มคีย์ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ แล้วลองอีกครั้ง",
   "error.provider.customEndpointEffortRefused":
@@ -249,6 +252,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "OpenCode หยุดทำงานเพราะเอเจนต์เปิดไฟล์ที่ใหญ่เกินไปสำหรับ OpenCode ทำให้งานของเอเจนต์ OpenCode ทั้งหมดหยุดพร้อมกัน ส่งข้อความอีกครั้ง และบอกเอเจนต์ไม่ให้เปิดไฟล์ที่ใหญ่กว่าประมาณ 7 MB",
   "error.provider.opencodeStillStarting": "OpenCode โหลดไม่เสร็จภายในเวลาที่กำหนด OpenBot จะลองอีกครั้ง",
+  "error.provider.opencodeLocalServiceBlocked":
+    "OpenCode เชื่อมต่อกับบริการภายในเครื่องของตัวเองบนคอมพิวเตอร์ที่รันอยู่ไม่ได้ ไฟร์วอลล์ แอปความปลอดภัย หรือแอปพร็อกซีหรือ VPN อาจบล็อกไว้ อนุญาต OpenCode ในแอปนั้น แล้วลองอีกครั้ง",
   "error.provider.opencodeRateLimited":
     "ผู้ให้บริการโมเดลปฏิเสธคำขอเพราะเกินขีดจำกัดอัตรา รอสักครู่หรือเลือกโมเดลอื่น แล้วลองอีกครั้ง\n{detail}",
   "error.provider.opencodeBilling":
@@ -273,6 +278,8 @@ export const messages = {
     "คำตอบของโมเดลยาวเกินขีดจำกัดเอาต์พุตสามครั้ง รอบนี้จึงหยุด เลือกระดับที่ต่ำลงหรือโมเดลอื่น แล้วส่งข้อความอีกครั้ง",
   "error.provider.opencodeOutputLimitEndpoint":
     "คำตอบของโมเดลยาวเกินขีดจำกัดเอาต์พุตสามครั้ง รอบนี้จึงหยุด ในการตั้งค่า ให้เปิด “ผู้ให้บริการแบบกำหนดเอง” คลิก “แก้ไข” ที่เอนด์พอยต์นี้ แล้วตั้ง “เอาต์พุตสูงสุด” ที่มากขึ้นให้โมเดลนี้ หรือเลือกระดับที่ต่ำลงหรือโมเดลอื่น",
+  "error.provider.opencodeContextFull":
+    "แชทนี้ใช้หน้าต่างบริบทของโมเดลจนเต็ม โมเดลจึงไม่มีที่เหลือสำหรับตอบ บีบอัดบริบทหรือเริ่มแชทใหม่ แล้วส่งข้อความอีกครั้ง",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode อ่านการใช้เหตุผลของโมเดลนี้ที่ระดับนี้ไม่ได้ เลือกระดับที่ต่ำลงหรือโมเดลอื่น แล้วส่งข้อความอีกครั้ง",
   "error.provider.opencodeModelNotServed": "ตอนนี้ผู้ให้บริการโมเดลไม่ได้ให้บริการโมเดลนี้แก่บัญชีของคุณ เลือกโมเดลอื่น แล้วส่งข้อความอีกครั้ง",
@@ -347,9 +354,9 @@ export const messages = {
     "Gemini อ่านรูปแบบอินพุตของเครื่องมือจากแอปหนึ่งของคุณไม่ได้ เอเจนต์นี้จึงไม่ได้ตอบ ใน มาร์เก็ตเพลส → แอป ให้ปิดทีละแอปแล้วส่งข้อความอีกครั้ง หรือเลือกโมเดลจากผู้ให้บริการอื่น",
   "error.provider.antigravityRequestRejected":
     "Gemini ปฏิเสธคำขอนี้ เลือกโมเดลอื่น แล้วส่งข้อความอีกครั้ง หากยังไม่สำเร็จ ให้เริ่มแชทใหม่\n{detail}",
-  "error.provider.antigravityNetwork": "Gemini ขาดการเชื่อมต่อกับ Google ส่งข้อความอีกครั้ง ({cause})",
+  "error.provider.antigravityNetwork": "Gemini ขาดการเชื่อมต่อ ส่งข้อความอีกครั้ง ({cause})",
   "error.provider.antigravitySessionRejected":
-    "Gemini ปฏิเสธคำขอนี้โดยไม่บอกสาเหตุ รายการในประวัติแชทอาจเป็นสาเหตุ เช่น รูปภาพที่เอเจนต์เปิด OpenBot เริ่มเซสชัน Gemini ใหม่พร้อมประวัติแชท ลองอีกครั้ง หากข้อผิดพลาดยังเกิดอยู่ ให้เลือกโมเดลอื่น",
+    "Gemini ปฏิเสธคำขอนี้โดยไม่บอกสาเหตุ OpenBot เริ่มเซสชัน Gemini ใหม่พร้อมประวัติแชท ลองอีกครั้ง หากข้อผิดพลาดยังเกิดอยู่ ให้เลือกโมเดลอื่น",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini อ่านประวัติที่บันทึกไว้ของแชทนี้ไม่ได้ OpenBot เริ่มเซสชัน Gemini ใหม่พร้อมประวัติแชท ส่งข้อความอีกครั้ง",
   "error.provider.acpTurnStuck":
@@ -451,6 +458,12 @@ export const messages = {
     "{provider} บล็อกข้อความนี้ตามกฎความปลอดภัย: {reason} ตอนนี้เอเจนต์ไม่เห็นข้อความนี้ จึงไม่บล็อกข้อความถัดไปของคุณ ส่งคำขออีกครั้งด้วยถ้อยคำอื่น",
   "error.provider.codexSafetyBlockedKept":
     "{provider} บล็อกข้อความนี้ตามกฎความปลอดภัย: {reason} หาก {provider} บล็อกข้อความถัดไปของคุณด้วย ให้เริ่มแชทใหม่",
+  "error.provider.codexChatStopped":
+    "{provider} หยุดแชทนี้ไว้เพื่อความปลอดภัย: {reason} การใช้คำอื่นหรือโมเดลอื่นอาจไม่ช่วย หากต้องการทำงานต่อกับเอเจนต์เดิม ให้เริ่มแชทใหม่",
+  "error.provider.codexConversationStopped":
+    "{provider} หยุดบทสนทนานี้ไว้เพื่อความปลอดภัย: {reason} การใช้คำอื่นหรือโมเดลอื่นอาจไม่ช่วย หากต้องการทำงานต่อ ให้ใช้เธรดย่อยใหม่ หรือเริ่มบทสนทนาใหม่ในการตั้งค่าช่อง",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} หยุดแชทที่ลิงก์ไว้นี้เพื่อความปลอดภัย: {reason} การใช้คำอื่นหรือโมเดลอื่นอาจไม่ช่วย หากต้องการทำงานต่อที่นี่ ให้เลือกผู้ให้บริการอื่นสำหรับเอเจนต์",
   "error.provider.claudeSafetyBlocked":
     "{provider} บล็อกข้อความนี้ตามกฎความปลอดภัย ตอนนี้เอเจนต์ไม่เห็นข้อความนี้ จึงไม่บล็อกข้อความถัดไปของคุณ ส่งคำขออีกครั้งด้วยถ้อยคำอื่น",
   "error.provider.claudeSafetyBlockedKept":
@@ -522,6 +535,13 @@ export const messages = {
     "Gemini เปิดไฟล์การตั้งค่าบนคอมพิวเตอร์เครื่องนี้ไม่ได้ จึงลงชื่อเข้าใช้ไม่ได้ ปิดแอปอื่นที่ใช้ Gemini แล้วปิดและเปิด OpenBot อีกครั้ง",
   "error.provider.geminiVerificationRequired":
     "Google ต้องยืนยันบัญชีของคุณก่อน Gemini จะตอบได้ ยืนยันบัญชี Google ในเบราว์เซอร์ แล้วส่งข้อความอีกครั้ง",
+  "error.provider.geminiSignInVerifyAccount":
+    "Google ต้องยืนยันบัญชี Google นี้ก่อนที่ Gemini จะใช้งานได้ ในแท็บ Antigravity แท็บแรกในเบราว์เซอร์ ให้คลิก “Verify” และทำตามขั้นตอนของ Google ให้เสร็จ แล้วลองอีกครั้ง",
+  "error.provider.geminiSignInAccountRefused":
+    "Google ไม่อนุญาตให้บัญชี Google นี้ใช้ Gemini แท็บ Antigravity แท็บแรกในเบราว์เซอร์จะแสดงเหตุผล แก้ไขปัญหาในหน้านั้น หรือใช้บัญชี Google อื่น แล้วลองอีกครั้ง",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google ยอมรับการลงชื่อเข้าใช้แล้ว แต่หลังจากนั้น Gemini เชื่อมต่อ Google ไม่ได้ ตรวจสอบการเชื่อมต่อเครือข่ายของคอมพิวเตอร์ที่รัน OpenBot และพร็อกซีหากใช้งานอยู่ แล้วลองอีกครั้ง",
+  "error.provider.geminiSignInSetupFailed": "Google ยอมรับการลงชื่อเข้าใช้แล้ว แต่ตั้งค่า Gemini สำหรับบัญชีนี้ไม่ได้ ลองอีกครั้งในภายหลัง",
   "error.provider.keyProviderRefused": "{provider} ปฏิเสธ API key ที่บันทึกไว้ แทนที่หรือนำคีย์ออกในการตั้งค่า แล้วลองอีกครั้ง",
   "error.provider.keyProviderNoBalance": "บัญชี {provider} ของ API key ที่บันทึกไว้ไม่มียอดเงินคงเหลือ เพิ่มเครดิตในบัญชี แล้วลองอีกครั้ง",
   "error.provider.keyProviderLowCredit":

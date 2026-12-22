@@ -9,6 +9,7 @@ import {
   type UpdateAgentAdminSettingsInput,
   type UpdateAgentInput,
 } from "@openbot/contracts/ipc";
+import { AGENT_BACKGROUND_WORK_STOP_CAPABILITY } from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@openbot/contracts/team-protocol/conversation-unread-from-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "@openbot/contracts/team-protocol/message-delete-v1";
@@ -98,8 +99,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     setPendingMcpSignIn,
     mcpSignIns,
     refreshMcpSignIns,
-    setPendingPluginSlug,
-    setPendingPluginConnect,
+    openMarketplaceApp,
     agentAutoApproves,
     generalSettings,
     openNotificationLevels,
@@ -134,6 +134,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     activeRoutines,
     pendingPrompts,
     approvals,
+    approvalsComplete,
     approvalOfThread,
     activeTurns,
     turnProgress,
@@ -149,6 +150,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     updateQueuedMessage,
     reorderQueue,
     stopActiveTurn,
+    stopBackgroundWork,
     stoppableSubagentTurn,
     backgroundWork,
     usageLimits,
@@ -250,6 +252,12 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     const agent = activeAgent();
     return agent ? approvalOfThread(agent.id, agent.threadId) : undefined;
   });
+  const activeThreadApprovals = createMemo(() => {
+    const agent = activeAgent();
+    return agent
+      ? approvals().filter((approval) => approval.agentId === agent.id && approval.threadId === agent.threadId)
+      : [];
+  });
 
   const remoteAgentAdmin = createRemoteAgentAdmin(() => {
     const server = activeServer();
@@ -267,6 +275,11 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
 
   const agentThreads = useAgentThreads();
   const { deletesAnyAgentMessage, canChat: canChatWithAgent } = agentThreads;
+
+  const stopActiveBackgroundWork = () =>
+    activeAgent()?.provider === "claude" && activeServerSupportsCapability(AGENT_BACKGROUND_WORK_STOP_CAPABILITY)
+      ? stopBackgroundWork
+      : undefined;
 
   const deleteActiveAgentHistory = createMemo(() => {
     const agent = activeAgent();
@@ -558,11 +571,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         platform={platform.appInfo()?.platform}
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}
         connectors={connectors.active}
-        onOpenMarketplaceApp={(request) => {
-          setPendingPluginConnect(request.connect);
-          setPendingPluginSlug(request.appId);
-          setSkillsMarketplaceOpen(true);
-        }}
+        onOpenMarketplaceApp={openMarketplaceApp}
         appSettingOpener={appSettingRowOpener(
           () => ({
             platform: platform.appInfo()?.platform,
@@ -661,6 +670,8 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         prompt={activePrompt()}
         promptUiBlock={activePromptUiBlock()}
         approval={activeApproval()}
+        threadApprovals={activeThreadApprovals()}
+        threadApprovalsComplete={approvalsComplete()}
         usageLimitAsk={usageLimitAsk()}
         usageLimited={usageLimitsShown() ? usageLimited : undefined}
         providerFailed={usageLimitsShown() ? providerFailed : undefined}
@@ -675,6 +686,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
           const agentId = activeAgent()?.id;
           return agentId ? backgroundWork()[backgroundWorkKey(agentId, taskId)] : undefined;
         }}
+        onStopBackgroundWork={stopActiveBackgroundWork()}
         turnStepLines={turnStepLines()}
         skillsMarketplaceOpen={skillsMarketplaceOpen()}
         mcpSettingsOpen={skillsMarketplaceOpen()}
@@ -691,6 +703,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         onSelectAgent={selectAgent}
         agentWaits={agentWaits()}
         agentTakeoverTabIds={agentTakeoverTabs()}
+        takeoverTabIds={pendingTakeovers().map((request) => request.tabId)}
         onUpdateAgent={updateConversationAgent}
         onSetAgentAvatar={agents.setAgentAvatar}
         onSendMessage={sendMessage}
