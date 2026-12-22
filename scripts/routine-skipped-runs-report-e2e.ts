@@ -36,13 +36,13 @@ interface CaseResult {
 const ownedRoots: string[] = [];
 const cases: CaseResult[] = [];
 
-async function openFixture(queueHold: () => string | null = () => null) {
+async function openFixture(queueHold: () => string | null = () => null, waitsForBackup = false) {
   const root = await mkdtemp(join(tmpdir(), "openbot-routine-skipped-"));
   ownedRoots.push(root);
   return openRoutineFixture(root, {
     newAgent: true,
     profile: { name: "Skipped runs fixture", description: "Synthetic routine fixture", avatarSeed: "routine-skipped" },
-    hooks: { queueHold },
+    hooks: { queueHold, waitsForBackup: () => waitsForBackup },
   });
 }
 
@@ -126,8 +126,12 @@ async function skippedWhileRunOpen(): Promise<CaseDetails> {
   }
 }
 
-async function skippedBehindFirstRun(hold: string | null, started: boolean): Promise<CaseDetails> {
-  const fixture = await openFixture(() => hold);
+async function skippedBehindFirstRun(
+  hold: string | null,
+  started: boolean,
+  waitsForBackup = false,
+): Promise<CaseDetails> {
+  const fixture = await openFixture(() => hold, waitsForBackup);
   try {
     const routine = everyFiveMinutes(fixture);
     const start = new Date(routine.trigger.nextRunAt);
@@ -157,6 +161,12 @@ async function skippedBehindFirstRun(hold: string | null, started: boolean): Pro
 async function skippedWhileRunRan(): Promise<CaseDetails> {
   const details = await skippedBehindFirstRun("usage-limit", true);
   assert.deepEqual(details.skipped, { count: 2, complete: true, reasons: [RUN_OPEN_REASON] });
+  return details;
+}
+
+async function skippedWhileRunWaitedForBackupModel(): Promise<CaseDetails> {
+  const details = await skippedBehindFirstRun("usage-limit", false, true);
+  assert.deepEqual(details.skipped, { count: 2, complete: true, reasons: [RUN_QUEUED_REASON] });
   return details;
 }
 
@@ -213,10 +223,11 @@ try {
   await runCase("skipped while the last run was queued", skippedWhileRunOpen);
   await runCase("skipped while the last run ran", skippedWhileRunRan);
   await runCase("skipped while the last run waited for the usage limit", skippedWhileRunWaitedForUsageLimit);
+  await runCase("skipped while the last run waited for a backup model", skippedWhileRunWaitedForBackupModel);
   await runCase("skipped runs found at start-up", skippedAtStartup);
 } finally {
   for (const root of ownedRoots) await rm(root, { recursive: true, force: true });
-  const passed = cases.length === 4 && cases.every((row) => row.passed);
+  const passed = cases.length === 5 && cases.every((row) => row.passed);
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, "report.json"), `${safe(JSON.stringify({ passed, cases }, null, 2))}\n`);
   process.stdout.write(`${passed ? "PASS" : "FAIL"}: report in ${join(OUT, "report.json")}\n`);

@@ -1361,7 +1361,8 @@ export class RoutineScheduler implements RoutineDueSource {
     if (!queued) return null;
     if (liveDeliveries.some((delivery) => delivery.status !== "queued"))
       return sourceText("status.agent.routineSkippedRunOpen");
-    return queuedRunSkipReason(this.#hooks.queueHold(agentId, this.#mailbox.taskIdForDelivery(queued.deliveryId)));
+    const hold = this.#hooks.queueHold(agentId, this.#mailbox.taskIdForDelivery(queued.deliveryId));
+    return queuedRunSkipReason(hold === "usage-limit" && this.#hooks.waitsForBackup?.(agentId) ? null : hold);
   }
 
   readonly #dispatchRun = Effect.fn("RoutineScheduler.dispatchRun")(function* (
