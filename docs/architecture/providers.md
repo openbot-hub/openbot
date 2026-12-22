@@ -630,7 +630,13 @@ the number of turns that supplied a value. A zero count means the value is unkno
 Codex and Muse complete explicit compaction through turn events. Pi completes it through the request
 response. Claude manages compaction natively. OpenCode also uses turn events: `thread/compact/start`
 sends a bare `/compact` prompt as a turn in the session itself, and the `opencode/compaction` marker
-ends it. A compaction turn that shows no completed marker fails. OpenCode 2.4.5 prepares its own
+ends it. OpenCode 1 (checked on 1.19.6) sends no marker. It sends the summary as answer text, then the
+token count of the summary request, and it ends the turn with `end_turn` also when the summary failed.
+Without a marker, the compaction is complete when there is summary text and that count is not 0; a
+failed summary reports 0. If the count before the compaction was also 0 or unknown, the text alone
+decides. OpenBot does not use that count as the context size, because it is the size before the
+compaction. A count above 0 that is less than 60% of the last one also completes the compaction. All
+other compaction turns with no completed marker fail. OpenCode 2.4.5 prepares its own
 summary in the background (`compaction.background`, on by default), and `/compact` takes that summary.
 Other ACP and custom ACP agents expose no explicit compaction operation to the OpenBot scheduler.
 Unsupported or native-managed clients cannot reserve its queue for a no-op request. Request
