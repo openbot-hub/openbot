@@ -14,7 +14,7 @@ import type { ImageCopies } from "@openbot/ui/features/conversation/ImageLightbo
 import type { MessageImageFile } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { isSidePanelPane } from "@openbot/ui/features/conversation/SidePanel";
 import { currentText } from "@openbot/ui/text";
-import { normalizeMessage } from "@openbot/user-errors/reference";
+import { errorReference, normalizeMessage } from "@openbot/user-errors/reference";
 import { createEffect, createMemo, createSignal, onCleanup, type Store, type StoreSetter, untrack } from "solid-js";
 import { actionToast } from "../../../action-toast";
 import { createScopeGuard } from "../../../scope-lifetime";
@@ -1075,7 +1075,7 @@ function linkTargetMissing(error: unknown): boolean {
 }
 
 function sharedFileMayBeMissing(error: unknown): boolean {
-  return linkTargetMissing(error) || matchingSourceKeys(normalizeMessage(error)).includes("error.team.requestFailed");
+  return linkTargetMissing(error) || /^(?:http|host)\/500(?:\/|$)/u.test(errorReference(error) ?? "");
 }
 
 interface WorkspaceLinkLookup {
