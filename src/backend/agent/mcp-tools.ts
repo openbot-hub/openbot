@@ -20,7 +20,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 import type { AgentClient } from "../agent-client";
 import type { McpSignInAddressOutcome, McpSignInOffer } from "../mcp-oauth-provider";
-import type { McpProbeOutcome, McpToolArguments, McpToolCallResult } from "../mcp-probe";
+import { hasCredentialHeader, type McpProbeOutcome, type McpToolArguments, type McpToolCallResult } from "../mcp-probe";
 import { providerMcpServerName } from "../mcp-provider-shapes";
 import { redactMcpSecrets } from "../mcp-redaction";
 import type { DynamicToolResult } from "../protocol";
@@ -348,15 +348,17 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
           next: SIGN_IN_APP_NEXT,
         });
       if (offer === "offered") {
-        yield* call.requestSignIn(config);
-        if (awaitsSignIn(servers, config))
+        if (awaitsSignIn(servers, config)) {
+          const { status, ...signIn } = yield* askForSignIn(servers, call, config);
           return openBotToolResult({
-            status: "needs_sign_in",
+            status,
             server: describeServer(config, servers.signIns()),
             toolCount: outcome.toolCount,
             tools: outcome.tools,
-            ...signInNeeded(servers, config),
+            ...signIn,
           });
+        }
+        yield* call.requestSignIn(config);
         return openBotToolResult({
           status: "ready",
           server: describeServer(config, servers.signIns()),
@@ -593,10 +595,10 @@ const report = Effect.fnUntraced(function* (
 });
 
 function awaitsSignIn(servers: AgentMcpServers, config: McpServerConfig): boolean {
-  return (
-    servers.signInFailure(config) !== null ||
-    servers.signIns().some((state) => state.mcpServerId === config.id && state.needsSignIn === true)
-  );
+  const state = servers.signIns().find(({ mcpServerId }) => mcpServerId === config.id);
+  if (!state) return false;
+  if (state.needsSignIn) return true;
+  return !state.signedIn && !hasCredentialHeader(config) && servers.signInFailure(config) !== null;
 }
 
 function mergeServer(existing: McpServerConfig | undefined, input: z.infer<typeof saveMcpServerToolSchema>) {

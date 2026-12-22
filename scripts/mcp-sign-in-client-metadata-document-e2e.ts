@@ -27,6 +27,8 @@ const CLIENT_METADATA_URL = "https://openbot.run/oauth/mcp-client.json";
 const REDIRECT_URL = "http://127.0.0.1:28417/mcp-auth";
 const OTHER_REDIRECT_URL = "http://127.0.0.1:28418/mcp-auth";
 const ACCESS_TOKEN = "e2e-access-token";
+const ACCEPTED_GRANT = "e2e-grant";
+const REFUSED_GRANT = "e2e-refused-grant";
 const REGISTERED_CLIENT = "e2e-registered-client";
 
 const rpcRequest = z.object({ id: z.union([z.number(), z.string()]).optional(), method: z.string() });
@@ -147,7 +149,7 @@ async function fakeServer(
         const form = new URLSearchParams(await body(request));
         state.tokenClientIds.push(form.get("client_id"));
         state.tokenRequestsWithSecret.push(request.headers.authorization !== undefined || form.has("client_secret"));
-        if (form.get("code") !== "e2e-grant") return json(response, 400, { error: "invalid_grant" });
+        if (form.get("code") !== ACCEPTED_GRANT) return json(response, 400, { error: "invalid_grant" });
         return json(response, 200, {
           access_token: ACCESS_TOKEN,
           ...(refused === "refresh-grant" ? {} : { refresh_token: "e2e-refresh-token" }),
@@ -221,7 +223,7 @@ function oauthOn(
   records: Map<string, McpOAuthRecord>,
   server: FakeServer,
   redirectUrl = REDIRECT_URL,
-  grant = "e2e-grant",
+  grant = () => ACCEPTED_GRANT,
 ): McpOAuth {
   const oauth: McpOAuth = new McpOAuth({
     storage: {
@@ -236,7 +238,7 @@ function oauthOn(
       server.pageRedirectUris.push(url.searchParams.get("redirect_uri"));
       const state = url.searchParams.get("state");
       assert.ok(state, "the page has a state");
-      setTimeout(() => oauth.receiveAuthorizationCode(state, grant), 50);
+      setTimeout(() => oauth.receiveAuthorizationCode(state, grant()), 50);
     },
     redirectUrl,
     signInTimeoutMs: 10_000,
@@ -338,6 +340,9 @@ async function runPortChange(): Promise<PortChangeCase> {
 interface TestConnectionSetup {
   publicTools?: boolean;
   failedSignIn?: boolean;
+  signedInBeforeFailureClears?: boolean;
+  key?: string;
+  inAgentTask?: boolean;
 }
 
 async function runTestConnection(
@@ -347,15 +352,15 @@ async function runTestConnection(
   setup: TestConnectionSetup = {},
 ): Promise<TestConnectionCase> {
   const server = await fakeServer(registration, false, false, setup.publicTools);
-  const grant = setup.failedSignIn ? "e2e-refused-grant" : "e2e-grant";
-  const oauth = oauthOn(new Map<string, McpOAuthRecord>(), server, REDIRECT_URL, grant);
+  let grant = setup.failedSignIn ? REFUSED_GRANT : ACCEPTED_GRANT;
+  const oauth = oauthOn(new Map<string, McpOAuthRecord>(), server, REDIRECT_URL, () => grant);
   const root = await mkdtemp(join(tmpdir(), "openbot-mcp-sign-in-app-test-"));
   const database = new OpenBotDatabase(root);
   let gateway: McpGateway | null = null;
   try {
     await runCauseEffect(database.initialize());
     const store = new McpServerStore(database);
-    const config = store.save({ ...httpConfig(server.url), id: "" });
+    let config = store.save({ ...httpConfig(server.url), id: "" });
     if (signInApp)
       await runCauseEffect(oauth.saveSignInApp(server.url, { clientId: "e2e-app", clientSecret: null, scope: "" }));
     gateway = new McpGateway({
@@ -366,6 +371,13 @@ async function runTestConnection(
       hooks: { emitError: () => undefined, refreshAllAgentRuntimes: () => Effect.void },
     });
     const signInError = setup.failedSignIn ? (await runCauseEffect(gateway.signIn({ config }))).error : null;
+    if (setup.signedInBeforeFailureClears) {
+      grant = ACCEPTED_GRANT;
+      assert.equal((await probe(oauth, server.url)).error, null);
+      assert.ok(oauth.signedIn(server.url), "the second sign-in saved a token");
+    }
+    if (setup.key)
+      config = store.save({ ...config, headers: [{ key: "Authorization", value: `Bearer ${setup.key}` }] });
     const tests: TestConnectionCase["tests"] = [];
     for (const place of ["here", "host"] as const) {
       const result = await runCauseEffect(gateway.test({ config }, { signInPlace: place }));
@@ -381,7 +393,7 @@ async function runTestConnection(
         approve: () => Effect.succeed(true),
         keysFromPerson: () => Effect.succeed(true),
         requestSignIn: (row) => Effect.sync(() => void agentCards.push(row.id)),
-        inAgentTask: false,
+        inAgentTask: setup.inAgentTask ?? false,
         added: () => Effect.void,
         removed: () => Effect.void,
       }),
@@ -662,6 +674,40 @@ async function main(): Promise<void> {
     check(failed, failed.search.signInCards === 1, `the tool search posted ${failed.search.signInCards} cards`);
     check(failed, failed.appStatus === "needs_sign_in", `the Marketplace app status said ${failed.appStatus}`);
     report.cases.push(failed);
+
+    const failedInTask = await runTestConnection("test-connection-public-tools-failed-sign-in-in-task", true, false, {
+      publicTools: true,
+      failedSignIn: true,
+      inAgentTask: true,
+    });
+    check(
+      failedInTask,
+      failedInTask.agentTest.status === "ask_requester",
+      `test_mcp_server said ${failedInTask.agentTest.status}`,
+    );
+    check(
+      failedInTask,
+      failedInTask.agentTest.signInCards === 1,
+      `test_mcp_server posted ${failedInTask.agentTest.signInCards} cards`,
+    );
+    report.cases.push(failedInTask);
+
+    for (const [name, setup] of [
+      ["test-connection-public-tools-signed-in-after-failed-sign-in", { signedInBeforeFailureClears: true }],
+      ["test-connection-public-tools-key-after-failed-sign-in", { key: ACCESS_TOKEN }],
+    ] as const) {
+      const working = await runTestConnection(name, true, false, { publicTools: true, failedSignIn: true, ...setup });
+      check(working, working.signInError !== null, "the sign-in with a refused grant did not fail");
+      check(working, working.agentTest.status === "ready", `test_mcp_server said ${working.agentTest.status}`);
+      check(
+        working,
+        working.agentTest.signInCards === 0,
+        `test_mcp_server posted ${working.agentTest.signInCards} cards`,
+      );
+      check(working, working.search.statuses.length === 0, `the tool search said ${working.search.statuses}`);
+      check(working, working.appStatus === "ready", `the Marketplace app status said ${working.appStatus}`);
+      report.cases.push(working);
+    }
 
     const fresh = await runTestConnection("test-connection-public-tools-no-sign-in", true, false, {
       publicTools: true,
