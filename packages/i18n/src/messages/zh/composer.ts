@@ -64,6 +64,7 @@ export const messages = {
   "composer.token.unavailableMcp": "不可用的 MCP 服务器 {name}",
   "composer.voice.stop": "停止语音录制",
   "composer.voice.cancel": "取消语音录制",
+  "composer.voice.cancelStart": "取消语音输入",
   "composer.voice.preparing": "语音模型下载中",
   "composer.voice.starting": "正在开始语音录制",
   "composer.voice.requesting": "正在申请麦克风权限",

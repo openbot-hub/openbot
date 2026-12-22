@@ -2524,6 +2524,7 @@ export async function createApplicationServices({
   const statementTimings = new StatementTimings();
   const tables = new AgentTables({
     sharedRoot: store.sharedRoot,
+    agentExists: (agentId) => store.mayExistInAnyProfile(agentId),
     supervisor: new AgentDatabaseSupervisor({
       spawnHost: spawnAgentDatabaseHost,
       onStatementSettled: (durationMs, request) => {
@@ -2990,6 +2991,7 @@ export async function createApplicationServices({
     },
     crmAgentVisibleToMembers: (agentId) => host.agentVisibleToMembers(agentId),
     personCanAdminister: (personId) => host.personCanAdminister(personId),
+    personRole: (personId) => host.personRole(personId),
     mcpServerOwners: {
       added: (mcpServerId, personId) =>
         mcpSignInSharedWithOthers(service.listMcpServers(), mcpServerId, (id) => mcpServerOwners.addedBy(id, personId))
@@ -3253,6 +3255,7 @@ export async function createApplicationServices({
     agentDefaults: () => agentDefaults.get(),
     agentModels: (choice) => service.agentModels(choice),
     poolModel: (provider, model) => service.poolModel(provider, model),
+    hiddenModels: (provider) => modelVisibility.hiddenIn(provider),
     providerStatuses: () => service.getStatus().providers ?? [],
     listRoutines: (agentId) => service.listRoutines(agentId),
     createRoutine: (input) => service.createRoutine(input),
@@ -3736,7 +3739,7 @@ export async function createApplicationServices({
     if (isManagedToolRuntime(runtime)) Effect.runFork(service.refreshAllAgentRuntimes("after-background-work"));
   });
   agentEventHandlers.push((event) => {
-    if (event.type === "agents-changed") storageUsage.invalidate();
+    if (event.type === "agents-changed" || event.type === "agent-tasks-changed") storageUsage.invalidate();
   });
   approvalAutomation.subscribe(() => service.notifyAgentsChanged());
   const marketplaceAuth = localServerChild ? localServerMarketplace : centralAuth;
