@@ -41,6 +41,7 @@ import {
 import type { MessagingThreads } from "../messaging/messaging-threads";
 import { decodeTurnResponse } from "../protocol";
 import { ProviderSignInError } from "../provider-client-effects";
+import { isCompactCommand } from "../slash-command";
 import { TimeoutError } from "../with-timeout";
 import { type automaticApiReference, referenceBlock } from "./api-reference";
 import type { ContextCompaction } from "./context-compaction";
@@ -52,7 +53,9 @@ import {
   CURRENT_MESSAGE_SEPARATOR,
   combinedPromptInput,
   deliveryPromptInput,
+  joinCompactCommand,
   type OpenThreadNote,
+  prependPromptText,
   readPastedTexts,
   restartedResultInput,
   restatedContinuationInput,
@@ -944,7 +947,10 @@ export class DrainScheduler {
         ? this.#mailbox.planContinuationsToStartWith(delivery.id)
         : channelDelivery || ownSession || messagingDelivery
           ? []
-          : this.#mailbox.userMessagesToStartWith(delivery.id);
+          : this.#mailbox.userMessagesToStartWith(
+              delivery.id,
+              this.#store.get(delivery.recipientAgentId)?.provider === "claude",
+            );
     const companions = [...replies, ...laterMessages];
     let batch =
       planNote !== undefined || delivery.sender.kind === "user" ? [context, ...laterMessages] : [context, ...replies];
@@ -1078,6 +1084,12 @@ export class DrainScheduler {
           threadId = yield* this.#threads.ensureThread(agent, client, execution?.threadId).pipe(toDeliveryStartFailed);
         }
       }
+      const separatesCommand =
+        batch.length === 1 &&
+        planNote === undefined &&
+        delivery.sender.kind === "user" &&
+        client.runsTypedCommand !== undefined &&
+        (yield* client.runsTypedCommand(threadId, delivery.text));
       deliveryStart.session = this.#threads.takeSessionStart(threadId);
       const pastedTexts = yield* readPastedTexts(batch);
       const snapshot = this.#conversation.ensureSnapshot(agent.id, threadId);
@@ -1104,8 +1116,9 @@ export class DrainScheduler {
       );
       const sentRecapWorkSteps = new Map<string, string>();
       const mainLane = taskId === null && !channelDelivery && !messagingDelivery;
+      const compacts = separatesCommand && isCompactCommand(delivery.text);
       const shownReports =
-        mainLane && !reminder
+        mainLane && !reminder && !compacts
           ? this.#tasks.shownReports(agent.id, snapshot.messages, new Set(batch.map((item) => item.delivery.id)))
           : [];
       const openThreads = mainLane && !reminder ? this.#tasks.openThreads(agent.id) : [];
@@ -1181,6 +1194,7 @@ export class DrainScheduler {
                   : undefined,
               externalChat: this.#messaging?.ownsDelivery(item.delivery.id) === true,
               pastedTexts,
+              separatesCommand,
               ...(executionText === undefined ? {} : { executionText }),
             });
           }),
@@ -1251,11 +1265,7 @@ export class DrainScheduler {
               : completeInput;
         if (!handoff) return input;
         if (pending) sentHandoffs.set(providerThreadId, pending);
-        const withHandoff = input.map((item, index) =>
-          index === 0 && item.type === "text"
-            ? { ...item, text: `${handoff}${CURRENT_MESSAGE_SEPARATOR}${item.text}` }
-            : item,
-        );
+        const withHandoff = prependPromptText(joinCompactCommand(input), `${handoff}${CURRENT_MESSAGE_SEPARATOR}`);
         if (input.some((item) => item.type === "localImage")) return withHandoff;
         const failedTurnImages = this.#threads.failedTurnImages(agent.id, providerThreadId);
         return [...withHandoff, ...failedTurnImages.map((path) => ({ type: "localImage" as const, path }))];

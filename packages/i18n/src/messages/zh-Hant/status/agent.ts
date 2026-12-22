@@ -59,6 +59,8 @@ export const messages = {
     "擷取位於 {x}, {y}、大小為 {width} × {height} 點的螢幕區域，並把圖片傳送給該助手的模型。",
   "status.agent.vaultCardFill":
     "在 {site} 上填寫已儲存的銀行卡 {card}。你批准後，助手可以在此網站上填寫此卡而無需再次批准。可在「伺服器設定 > 保險庫」中移除該網站。",
+  "status.agent.solveSecurityCheck":
+    "允許此助手完成 {site} 的安全驗證（CAPTCHA）。批准後，它在以後的任務和自動化任務中也會這樣做。要停止，請在助手的設定中刪除 {site} 的記憶。如果想自己完成此驗證，請拒絕。",
   "status.agent.reportProblem": "這會成為一個公開的 GitHub issue，附帶應用版本和你的系統資訊。不會顯示你的名字。",
   "status.agent.reportPhoneProblem":
     "這會成為一個公開的 GitHub issue，附帶應用版本、你的系統資訊，以及手機的版本、系統資訊和支援日誌。不會顯示你的名字。",

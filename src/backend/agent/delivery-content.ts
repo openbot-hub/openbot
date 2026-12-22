@@ -28,6 +28,7 @@ import type { FollowUps } from "../follow-ups/service";
 import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
 import type { DeliveryContext } from "../mailbox-store";
 import { QUIET_ANSWER } from "../messaging/messaging-prompt";
+import { isCompactCommand, isSlashCommand } from "../slash-command";
 import { userComputerTurnNote } from "./client-computer-tools";
 import { deliveryObservations } from "./feedback-observations";
 import type { LiveVoiceRelayed } from "./live-voice";
@@ -123,7 +124,7 @@ const WORKFLOW_RUN_KINDS: Record<WorkflowRunSource, string> = {
 };
 
 export type DeliveryInputItem =
-  | { type: "text"; text: string }
+  | { type: "text"; text: string; command?: true }
   | { type: "localImage"; path: string }
   | { type: "mention"; name: string; path: string; voice?: true };
 
@@ -163,6 +164,7 @@ export interface DeliveryPromptSources {
   openThreads?: readonly OpenThreadNote[];
   shownReports?: readonly ShownReport[];
   pastedTexts?: PastedTexts;
+  separatesCommand?: boolean;
 }
 
 type PastedTexts = ReadonlyMap<string, string | null>;
@@ -406,10 +408,24 @@ export function restartedResultInput(
     restarted.emptyAnswer ? EMPTY_ANSWER_RESULT_NOTE : "",
   ];
   const note = `${HANDOFF_START}\n\n${notes.filter(Boolean).join("\n\n")}\n\n${HANDOFF_END}${CURRENT_MESSAGE_SEPARATOR}`;
-  return input.map((item, index) =>
-    index === 0 && item.type === "text" ? { ...item, text: `${note}${item.text}` } : item,
-  );
+  return prependPromptText(input, note);
 }
+
+export function prependPromptText(input: readonly DeliveryInputItem[], note: string): DeliveryInputItem[] {
+  const [first, ...rest] = input;
+  if (first?.type !== "text") return [...input];
+  return first.command
+    ? [{ type: "text", text: note.trimEnd() }, ...input]
+    : [{ ...first, text: `${note}${first.text}` }, ...rest];
+}
+
+export function joinCompactCommand(input: readonly DeliveryInputItem[]): readonly DeliveryInputItem[] {
+  const command = input.find((item) => item.type === "text" && item.command);
+  if (command?.type !== "text" || !isCompactCommand(command.text)) return input;
+  const text = input.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n");
+  return [{ type: "text", text }, ...input.filter((item) => item.type !== "text")];
+}
+
 const TEAMMATE_PROMPT = new RegExp(
   `^${TEAMMATE_HEADER} [^\\n]* \\(([^()\\s]+)\\)\\.\\nMessage ID: (\\S+)\\n(?:This replies to message: (\\S+)\\n)?`,
   "gm",
@@ -616,9 +632,22 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     fileHeadings: true,
     tags: fromTeammate ? undefined : sources.tags,
   });
+  const voice = sources.liveVoice;
+  const relayedVoice = delivery.sender.kind === "user" && voice && delivery.text === voice.shown ? voice : null;
+  const command =
+    sources.separatesCommand &&
+    delivery.sender.kind === "user" &&
+    sources.executionText === undefined &&
+    !voiceMessage &&
+    !relayedVoice &&
+    isSlashCommand(displayText)
+      ? displayText
+      : null;
   let text =
-    sources.executionText ??
-    (voiceMessage ? voiceMessagePrompt(displayText) : displayText || "The user shared attached local files.");
+    command === null
+      ? (sources.executionText ??
+        (voiceMessage ? voiceMessagePrompt(displayText) : displayText || "The user shared attached local files."))
+      : "";
   if (delivery.sender.kind === "user" && delivery.replyToMessageId) {
     text = [
       `The user is replying to message ${delivery.replyToMessageId}.`,
@@ -627,11 +656,10 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
         ? referencedMessageText(referencedMessage, agentNames, sources.tags)
         : "(The referenced message is unavailable.)",
       "--- user reply ---",
-      displayText || "(The reply contains attachments only.)",
+      command === null ? displayText || "(The reply contains attachments only.)" : "",
     ].join("\n");
   }
-  const voice = sources.liveVoice;
-  if (delivery.sender.kind === "user" && voice && delivery.text === voice.shown) text = liveVoicePrompt(voice);
+  if (relayedVoice) text = liveVoicePrompt(relayedVoice);
   if (
     delivery.sender.kind === "agent" &&
     delivery.sender.agentId === delivery.recipientAgentId &&
@@ -919,8 +947,16 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   if (delivery.sender.kind === "user" && sources.openThreads?.length)
     text = `${openThreadsNote(sources.openThreads)}\n\n${text}`;
   if (sources.shownReports?.length) text = `${shownReportsNote(sources.shownReports)}\n\n${text}`;
+  const notesBeforeCommand = text.trim();
+  const prompt: DeliveryInputItem[] =
+    command === null
+      ? [{ type: "text", text }]
+      : [
+          ...(notesBeforeCommand ? [{ type: "text" as const, text: notesBeforeCommand }] : []),
+          { type: "text", text: command, command: true },
+        ];
   return [
-    { type: "text", text },
+    ...prompt,
     ...managedAttachments.map(
       (attachment): DeliveryInputItem =>
         attachment.kind === "image"

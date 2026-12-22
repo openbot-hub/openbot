@@ -342,6 +342,8 @@ export const messages = {
   "error.backend.mcpSignInAppSecretMissing":
     "Server masuk memerlukan rahasia klien. Masukkan rahasia klien di aplikasi masuk server ini, lalu masuk lagi.",
   "error.backend.mcpCommandNotFound": "Perintah tidak ditemukan: {command}",
+  "error.backend.mcpPaperDesktopMissing":
+    "OpenBot tidak dapat menemukan Paper. Instal Paper Desktop di komputer yang menjalankan OpenBot. Jalankan Paper Desktop, buka file, lalu hubungkan lagi. Atau hubungkan aplikasi Paper Cloud, yang berfungsi tanpa Paper Desktop.",
   "error.backend.mcpProviderLimit":
     "Jumlah server MCP yang dapat digunakan agen ini terbatas. Untuk menggunakan server ini, nonaktifkan server MCP yang tidak dibutuhkan agen.",
   "error.backend.mcpRegistrationRefused":

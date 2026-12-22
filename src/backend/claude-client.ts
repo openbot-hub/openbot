@@ -24,6 +24,7 @@ import {
   type SessionMessage,
   type SessionStore,
   type Settings,
+  type SlashCommand,
   type SpawnedProcess,
   type SpawnOptions,
   tool,
@@ -168,6 +169,7 @@ import {
   type McpServerSource,
   type McpToolRuntimeSource,
   mcpAgentParam,
+  providerMcpServerName,
   usableMcpServers,
 } from "./mcp-provider-shapes";
 import { type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
@@ -206,6 +208,7 @@ import {
 } from "./provider-client-effects";
 import type { ReadProviderHistory } from "./provider-history";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } from "./provider-process-group";
+import { isCompactCommand, slashCommandName } from "./slash-command";
 
 const execFileAsync = promisify(execFile);
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -558,6 +561,7 @@ interface ThreadRuntime {
 interface ClaudeMcpRecovery {
   servers: ReadonlySet<string>;
   retries: Map<string, { at: number; delay: number }>;
+  reconnecting: Set<string>;
   running: boolean;
   primed: boolean;
 }
@@ -626,6 +630,7 @@ const CLAUDE_MCP_FIRST_RECONNECT_DELAY_MS = 1_000;
 const CLAUDE_MCP_LAST_RECONNECT_DELAY_MS = 4_000;
 
 const CLAUDE_COMPACT_COMMAND = "/compact";
+const CLAUDE_COMMAND_LIST_TIMEOUT_MS = 5_000;
 
 const CLAUDE_COPY_COMPACTION_TIMEOUT = "20 minutes";
 
@@ -660,6 +665,10 @@ const CLAUDE_TURN_DROP_YIELDS = 100;
 const CLAUDE_MCP_RECOVERY_WAIT = "2 seconds";
 
 const CLAUDE_MCP_RECOVERY_DEADLINE = "30 seconds";
+
+const CLAUDE_MCP_LOST_RECONNECT_DEADLINE = "90 seconds";
+
+const CLAUDE_MCP_LOST_CALL = /^(?:MCP tool call for '.+' timed out connecting|MCP server ".+" is not connected)/u;
 
 const CLAUDE_MCP_RETRY_MS = { first: 60_000, max: 30 * 60_000 } as const;
 
@@ -832,6 +841,7 @@ interface ClaudeQuery extends AsyncIterable<ClaudeStreamMessage> {
   interrupt(options?: { cancelQueued?: boolean }): Promise<unknown>;
   cancelAsyncMessage?(messageUuid: string): Promise<unknown>;
   supportedModels(): Promise<ModelInfo[]>;
+  supportedCommands?(): Promise<SlashCommand[]>;
   getContextUsage?(options: { detail: "summary" }): Promise<unknown>;
   initializationResult?(): Promise<unknown>;
   mcpServerStatus?(): Promise<unknown>;
@@ -2427,7 +2437,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       verifyingDrop: drop !== null,
       mcpRecovery:
         handoff && Object.keys(handoff.servers).length > 0
-          ? { servers: new Set(Object.keys(handoff.servers)), retries: new Map(), running: false, primed: false }
+          ? {
+              servers: new Set(Object.keys(handoff.servers)),
+              retries: new Map(),
+              reconnecting: new Set(),
+              running: false,
+              primed: false,
+            }
           : null,
     };
     runtime.consume = yield* Effect.forkIn(this.#consume(runtime), this.#scope, { startImmediately: true });
@@ -2538,6 +2554,46 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (applied) runtime.appliedPromptSuggestions = enabled;
   });
 
+  #reconnectMcpServer(runtime: ThreadRuntime, recovery: ClaudeMcpRecovery, name: string): Effect.Effect<void> {
+    return providerCall(() => runtime.query.reconnectMcpServer?.(name)).pipe(
+      Effect.tap(() => Effect.sync(() => recovery.retries.delete(name))),
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          queryLogger.warn("Claude could not connect again to an MCP server that it lost.", {
+            threadId: runtime.id,
+            server: name,
+            error: redactText(String(failure.cause)),
+          }),
+        ),
+      ),
+      Effect.asVoid,
+    );
+  }
+
+  readonly #reconnectLostMcpServer = Effect.fn("ClaudeAgentClient.reconnectLostMcpServer")(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+    recovery: ClaudeMcpRecovery,
+    name: string,
+  ) {
+    const query = runtime.query;
+    if (recovery.reconnecting.has(name) || !query.mcpServerStatus || !query.reconnectMcpServer) return;
+    recovery.reconnecting.add(name);
+    yield* providerCall(() => query.mcpServerStatus?.() ?? null).pipe(
+      Effect.flatMap((rows) => {
+        if (!reportsConnectedClaudeMcpServer(rows, name)) return Effect.void;
+        queryLogger.info("Claude connects again to an MCP server that a tool call lost.", {
+          threadId: runtime.id,
+          server: name,
+        });
+        return this.#reconnectMcpServer(runtime, recovery, name);
+      }),
+      Effect.ignore,
+      Effect.timeoutOrElse({ duration: CLAUDE_MCP_LOST_RECONNECT_DEADLINE, orElse: () => Effect.void }),
+      Effect.ensuring(Effect.sync(() => recovery.reconnecting.delete(name))),
+    );
+  });
+
   readonly #reconnectDroppedMcpServers = Effect.fn("ClaudeAgentClient.reconnectDroppedMcpServers")(function* (
     this: ClaudeAgentClient,
     runtime: ThreadRuntime,
@@ -2550,19 +2606,6 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       return;
     }
     recovery.running = true;
-    const reconnect = (name: string) =>
-      providerCall(() => query.reconnectMcpServer?.(name)).pipe(
-        Effect.tap(() => Effect.sync(() => recovery.retries.delete(name))),
-        Effect.catch((failure) =>
-          Effect.sync(() =>
-            queryLogger.warn("Claude could not connect again to an MCP server that it lost.", {
-              threadId: runtime.id,
-              server: name,
-              error: redactText(String(failure.cause)),
-            }),
-          ),
-        ),
-      );
     const attempt = providerCall(() => query.mcpServerStatus?.() ?? null).pipe(
       Effect.map((rows) => droppedClaudeMcpServers(rows, recovery, Date.now())),
       Effect.tap((names) =>
@@ -2575,7 +2618,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             )
           : Effect.void,
       ),
-      Effect.flatMap((names) => Effect.forEach(names, reconnect, { concurrency: "unbounded", discard: true })),
+      Effect.flatMap((names) =>
+        Effect.forEach(names, (name) => this.#reconnectMcpServer(runtime, recovery, name), {
+          concurrency: "unbounded",
+          discard: true,
+        }),
+      ),
       Effect.ignore,
       Effect.timeoutOrElse({ duration: CLAUDE_MCP_RECOVERY_DEADLINE, orElse: () => Effect.void }),
       Effect.ensuring(
@@ -2641,7 +2689,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
     const requestedTurnId = decodeRequestedTurnId(params);
     const turnId = promptUuid(runtime, requestedTurnId);
-    const text = readInputText(params);
+    const { notes, text, command } = readPromptText(params);
     const images = runtime.config.profileGeneration ? yield* readInputImages(params) : [];
     if (runtime.activeTurn) return yield* providerFailure(this.#turnActiveError(runtime.activeTurn));
     if (this.#threads.get(threadId) !== runtime)
@@ -2649,15 +2697,19 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         new ProviderStoppedError("Claude", sourceText("error.provider.stoppedBeforeStart", { provider: "Claude" })),
       );
     const turn = this.#beginTurn(runtime, turnId, false);
-    const context = this.#turnContext.take(threadId, params, text.startsWith("/"));
+    const context = this.#turnContext.take(threadId, params, command ? isCompactCommand(text) : text.startsWith("/"));
     takePrompt(runtime, turnId);
     const message: SDKUserMessage = {
       type: "user",
       message: {
         role: "user",
         content:
-          context.length > 0 || images.length > 0
-            ? [...context.map((block) => ({ type: "text" as const, text: block })), { type: "text", text }, ...images]
+          context.length > 0 || notes.length > 0 || images.length > 0
+            ? [
+                ...[...context, ...notes].map((block) => ({ type: "text" as const, text: block })),
+                { type: "text", text },
+                ...images,
+              ]
             : text,
       },
       parent_tool_use_id: null,
@@ -2669,6 +2721,35 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.input.push(message);
     yield* this.#forgetTurnDrop(threadId);
     return { turn: { id: turnId, status: "inProgress" } };
+  });
+
+  readonly runsTypedCommand = Effect.fn("ClaudeAgentClient.runsTypedCommand")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+    text: string,
+  ) {
+    const name = slashCommandName(text);
+    if (name === null) return false;
+    if (isCompactCommand(text)) return true;
+    return yield* Effect.gen({ self: this }, function* () {
+      yield* this.#threads.wake(threadId).pipe(toProviderClientOperationError);
+      const { query } = yield* providerSync(() => this.#requireThread(threadId));
+      const commands = yield* providerCall(() => query.supportedCommands?.() ?? Promise.resolve([]));
+      return yield* providerSync(() => isOwnClaudeCommand(commands, name));
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: CLAUDE_COMMAND_LIST_TIMEOUT_MS,
+        orElse: () => Effect.succeed(false),
+      }),
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          queryLogger.warn("Claude did not list its commands. The typed command goes as text.", {
+            error: failure.cause,
+          });
+          return false;
+        }),
+      ),
+    );
   });
 
   readonly #openCompaction = Effect.fn("ClaudeAgentClient.openCompaction")(function* (
@@ -3149,17 +3230,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     takePrompt(runtime, messageId);
     turn.messageIds.add(messageId);
     if (clientId) runtime.unreadSteers.set(messageId, { deliveryId: clientId, turnId: turn.id });
-    const text = readInputText(params);
+    const { notes, text } = readPromptText(params);
+    const notesBeforeText = tasks?.bash && !text.startsWith("/") ? [BASH_STEER_NOTE] : notes;
     const steer: SDKUserMessage = {
       type: "user",
       message: {
         role: "user",
         content:
-          tasks?.bash && !text.startsWith("/")
-            ? [
-                { type: "text", text: BASH_STEER_NOTE },
-                { type: "text", text },
-              ]
+          notesBeforeText.length > 0
+            ? [...notesBeforeText, text].map((block) => ({ type: "text" as const, text: block }))
             : text,
       },
       parent_tool_use_id: null,
@@ -3725,6 +3804,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           isError ? text : null,
           isError ? null : text,
         );
+        const lostServer =
+          isError && runtime.mcpRecovery ? lostClaudeMcpServer(runtime.mcpRecovery.servers, call.name, text) : null;
+        if (runtime.mcpRecovery && lostServer)
+          yield* Effect.forkIn(this.#reconnectLostMcpServer(runtime, runtime.mcpRecovery, lostServer), this.#scope, {
+            startImmediately: true,
+          });
         if (
           call.name === "Bash" &&
           runtime.config.workspaceOnly &&
@@ -5282,13 +5367,20 @@ function parseAuthStatus(stdout: unknown): DynamicRecord | null {
   }
 }
 
-function readInputText(params: unknown): string {
-  if (!isRecord(params) || !Array.isArray(params.input)) return "";
-  return params.input
-    .filter(isRecord)
-    .filter((item) => item.type === "text" && isString(item.text))
-    .map((item) => item.text)
-    .join("\n");
+function isOwnClaudeCommand(commands: readonly SlashCommand[], name: string): boolean {
+  const marksBuiltins = commands.some((command) => command.builtin === true);
+  const named = commands.filter((command) => command.name === name);
+  return marksBuiltins && named.length > 0 && named.every((command) => command.builtin !== true);
+}
+
+function readPromptText(params: unknown): { notes: string[]; text: string; command: boolean } {
+  const notes: string[] = [];
+  for (const item of getArray(params, "input")) {
+    if (!isRecord(item) || item.type !== "text" || !isString(item.text)) continue;
+    if (item.command === true) return { notes, text: item.text, command: true };
+    notes.push(item.text);
+  }
+  return { notes: [], text: notes.join("\n"), command: false };
 }
 
 const readInputImages = Effect.fnUntraced(function* (params: unknown) {
@@ -5484,11 +5576,24 @@ function failedClaudeMcpServers(servers: unknown): string[] {
   });
 }
 
+function reportsConnectedClaudeMcpServer(rows: unknown, name: string): boolean {
+  return (
+    Array.isArray(rows) &&
+    rows.some((row) => getString(row, "name") === name && getString(row, "status") === "connected")
+  );
+}
+
+function lostClaudeMcpServer(servers: ReadonlySet<string>, toolName: string, text: string): string | null {
+  if (!CLAUDE_MCP_LOST_CALL.test(text)) return null;
+  const owners = [...servers].filter((name) => toolName.startsWith(`mcp__${providerMcpServerName(name)}__`));
+  return owners.sort((left, right) => right.length - left.length)[0] ?? null;
+}
+
 function droppedClaudeMcpServers(rows: unknown, recovery: ClaudeMcpRecovery, now: number): string[] {
   if (!Array.isArray(rows)) return [];
   return rows.flatMap((row) => {
     const name = getString(row, "name");
-    if (!name || !recovery.servers.has(name)) return [];
+    if (!name || !recovery.servers.has(name) || recovery.reconnecting.has(name)) return [];
     const status = getString(row, "status");
     if (status === "connected") recovery.retries.delete(name);
     if (status !== "failed" && status !== "needs-auth") return [];

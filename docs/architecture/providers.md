@@ -319,6 +319,9 @@ start old provider processes to get work steps. Existing stored conversations an
 Two deferred tools recover omitted text without model calls for search or summarization:
 
 - `history_search` searches the calling conversation, with five results by default and ten maximum.
+  A query can also match a saved tool name, its status and its redacted error in the same step.
+  `matchedTools` gives up to three matching steps, completed steps first. Message offsets still
+  refer to the chat text. Search reads the trace on the message and does not open provider files.
   Each excerpt is at most 400 characters. Its serialized tool result is at most 8,000 characters.
 - `history_read` returns recent messages, a named message, or a page before a returned cursor or
   a returned `messageId` of the same conversation.

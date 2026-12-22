@@ -77,6 +77,8 @@ export const messages = defineMessages("status.agent", {
     "Capture the screen area at {x}, {y}, {width} × {height} points and send the image to the agent's model.",
   "status.agent.vaultCardFill":
     "Fill the saved card {card} on {site}. After you approve, agents can fill this card on this site with no approval. Remove the site in Server settings > Vault.",
+  "status.agent.solveSecurityCheck":
+    "Let this agent solve the security checks (CAPTCHAs) of {site}. After you allow it, it also does this in later tasks and routines. To stop it, delete the memory for {site} in the agent's settings. Deny to solve this check yourself.",
   "status.agent.reportProblem":
     "This becomes a public GitHub issue, with the app version and your system. Your name is not shown.",
   "status.agent.reportPhoneProblem":

@@ -73,6 +73,7 @@ import {
   isRecord,
   type ThreadItem,
 } from "../protocol";
+import { isCompactCommand } from "../slash-command";
 import type { AgentMemories } from "./agent-memories";
 import { answerFilePaths } from "./answer-file-paths";
 import type { AttentionBrowserHost, AttentionRegistry, CodexSubagentParent } from "./attention-registry";
@@ -1386,6 +1387,7 @@ export class TurnLifecycle {
         return {
           ...step,
           ...(step.text === undefined ? {} : { text: redact(step.text) }),
+          ...(step.toolName === undefined ? {} : { toolName: redact(step.toolName) }),
           ...(step.command === undefined ? {} : { command: redact(step.command) }),
           ...(step.error === undefined ? {} : { error: redact(step.error) }),
           ...(outcome?.tool ? { tool: outcome.tool } : {}),
@@ -5473,7 +5475,7 @@ export class TurnLifecycle {
         shell: toolUsage(item)?.kind === "command",
         text: toolProgress,
         error: failure,
-        ...toolTraceDetail(item),
+        ...toolTraceDetail(item, (text) => this.#hooks.redactMcp(text)),
         ...(this.#hooks.checkFinish === undefined
           ? {}
           : {
@@ -5852,10 +5854,6 @@ function isCutAnswer(message: ConversationMessage): boolean {
 
 function hasText(item: { text?: unknown }): boolean {
   return isString(item.text) && item.text.trim() !== "";
-}
-
-function isCompactCommand(text: string): boolean {
-  return /^\/compact(?:\s|$)/.test(text.trim());
 }
 
 function replaysStartedResult({ delivery, restartedResult, restartedTurnId }: DeliveryContext): boolean {
