@@ -8,6 +8,10 @@ import { createHotkey, getHotkeyManager, matchesKeyboardEvent } from "@tanstack/
 import { flush, onSettled, Show } from "solid-js";
 import { insideOverlay } from "../../keyboard-shortcut-preference";
 
+function popupOpenIn(root: HTMLElement): boolean {
+  return root.querySelector('[aria-haspopup][aria-expanded="true"]') !== null;
+}
+
 export function SettingsPageFrame(props: {
   heading: JSX.Element;
   children?: JSX.Element;
@@ -38,7 +42,7 @@ export function SettingsPageFrame(props: {
   createHotkey(
     "Escape",
     (event) => {
-      if (event.defaultPrevented || insideOverlay(event.target)) return;
+      if (event.defaultPrevented || insideOverlay(event.target) || popupOpenIn(root)) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest("[role=listbox]")) return;
       if (target && !root.contains(target) && target.closest("input, textarea, select, [contenteditable]")) return;

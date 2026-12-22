@@ -419,7 +419,7 @@ import { OwnerTransferPrompt } from "../servers/OwnerTransferPrompt";
 import { createRemoteChatContent, RemoteChatContentProvider } from "../servers/remote-chat-content";
 import { saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
 import type { HostAgentLimitCalls } from "../servers/ServerAgentLimitSetting";
-import type { HostAgentDefaultsCalls } from "../servers/ServerAgentsSection";
+import type { AgentModelCalls, HostAgentDefaultsCalls } from "../servers/ServerAgentsSection";
 import type { HostServerAuditCalls } from "../servers/ServerAuditSection";
 import type { HostBackgroundCompactionCalls } from "../servers/ServerBackgroundCompactionSetting";
 import type { HostBrowsingMemoryCalls } from "../servers/ServerBrowsingMemorySetting";
@@ -2466,6 +2466,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     if (!write) throw new Error(t("error.team.agentVoicesUnsupported"));
     return write(input);
   }
+  const webAgentModelCalls: AgentModelCalls = {
+    getStatus: () => workspace.runtime.status(),
+    listModels: () => workspace.runtime.models(),
+    updateAgent: async (input, serverId) => {
+      hostAdmin(serverId);
+      await workspace.runtime.updateAgent(input);
+    },
+  };
   const hostAgentDefaultsCalls: HostAgentDefaultsCalls = {
     getAgentDefaultsOverview: (serverId) =>
       hostRequest(serverId)("POST", AGENT_DEFAULTS_ROUTES.settings, decodeAgentDefaultsOverview, {}),
@@ -4702,6 +4710,20 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         agentDefaults={{
                           calls: hostAgentDefaultsCalls,
                           listAgents: listWebVoicedAgents,
+                          models: {
+                            calls: webAgentModelCalls,
+                            get agentStatus() {
+                              return providerAdmin.status();
+                            },
+                            get customProviders() {
+                              return providerSettings()?.customProviders;
+                            },
+                            onModelsChanged: (listener) =>
+                              workspace.onHostEvent((event) => {
+                                if (event.type === "status" && event.status.phase === "ready")
+                                  listener(workspace.state.host?.hostId ?? "");
+                              }),
+                          },
                           setAgentVoices: setWebAgentVoices,
                           onAgentsChanged: (listener) =>
                             workspace.onHostEvent((event) => {

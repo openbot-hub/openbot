@@ -35,6 +35,9 @@ export interface AppPort {
     | "searchConversationFiles"
     | "listRoutines"
     | "listAgents"
+    | "getStatus"
+    | "listModels"
+    | "updateAgent"
     | "onScopedEvent"
   >;
   agentTemplates: Pick<OpenBotDesktopApi["agentTemplates"], "onOpenLink" | "takePendingLink">;
