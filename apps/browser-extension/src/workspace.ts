@@ -837,20 +837,27 @@ export function createWorkspace(
     return true;
   }
 
+  let shownApprovalError: string | null = null;
   async function answerApproval(input: RespondToApprovalInput): Promise<boolean> {
     const generation = chatGeneration;
-    const failed = currentText().t("prompt.approval.answerFailed");
     setState((draft) => {
-      if (draft.chat?.error === failed) draft.chat.error = null;
+      if (draft.chat && draft.chat.error === shownApprovalError) draft.chat.error = null;
     });
     try {
       await runTeamEffect(respondToApproval(request, input));
-    } catch {
+    } catch (error) {
       void track("agent_input_action", { kind: "approval", decision: input.decision, result: "failed" });
-      if (generation === chatGeneration)
+      if (generation === chatGeneration) {
+        const text = currentText();
+        const reason = text.errorMessage(
+          error instanceof TeamRequestError ? error.cause : error,
+          text.t("prompt.approval.answerFailed"),
+        );
+        shownApprovalError = reason;
         setState((draft) => {
-          if (draft.chat) draft.chat.error = failed;
+          if (draft.chat) draft.chat.error = reason;
         });
+      }
       return false;
     }
     void track("agent_input_action", { kind: "approval", decision: input.decision, result: "succeeded" });
