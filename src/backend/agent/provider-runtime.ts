@@ -2774,7 +2774,11 @@ export class ProviderRuntime implements ProviderPort {
     const accounts = this.#providerAccounts;
     if (!accounts) return;
     yield* this.#resolveProviderCli(provider).pipe(
-      Effect.flatMap((cli) => accounts.signOutDefault(provider, cli)),
+      Effect.flatMap((cli) =>
+        this.#signInEnded(provider, cli).pipe(
+          Effect.flatMap((ended) => (ended ? accounts.signOutDefault(provider, cli) : Effect.void)),
+        ),
+      ),
       Effect.catch((failure) =>
         Effect.sync(() =>
           logger.warn("Could not clear the ended sign-in of a provider.", {
@@ -2787,6 +2791,17 @@ export class ProviderRuntime implements ProviderPort {
       ),
     );
   });
+
+  #signInEnded(provider: AgentProvider, cli: AgentCliInfo): Effect.Effect<boolean, ProviderOperationFailed> {
+    return this.#authenticateClient(provider, cli, { startTimeoutMs: this.#longStartWaitMs(provider) }).pipe(
+      Effect.flatMap(({ client }) => client.stop().pipe(Effect.ignore, Effect.as(false))),
+      Effect.catch((failure) =>
+        failure.cause instanceof ProviderSignInError && failure.cause.message === this.#noAccountMessage(provider)
+          ? Effect.succeed(true)
+          : Effect.fail(failure),
+      ),
+    );
+  }
 
   readonly #releaseClientWithOldCredential = Effect.fn("ProviderRuntime.releaseClientWithOldCredential")(function* (
     this: ProviderRuntime,

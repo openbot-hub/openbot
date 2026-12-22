@@ -2050,7 +2050,8 @@ Code empties its tokens but keeps `oauthAccount` in `.claude.json` (`claude auth
 key: its agents stop with "Your Claude sign-in expired", and the key account and the added accounts
 continue (issue #30232). **Sign in again** or **Disconnect** on the own account row ends this state;
 Disconnect gives the key back to its agents. The first key that a user saves while Claude is signed out
-also runs `claude auth logout`, because the user chose the key.
+also runs `claude auth logout`, because the user chose the key. OpenBot reads the sign-in again just
+before that logout and keeps a sign-in that works, for example one made in a terminal.
 A removed key removes its account and moves its agents to the own sign-in.
 A removed account with a saved key comes back at the next account check. An added account never gets
 the key. An older host saved the key but did not use it, so a client shows the Claude key only when

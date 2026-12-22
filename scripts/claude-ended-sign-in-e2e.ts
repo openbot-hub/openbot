@@ -330,10 +330,43 @@ async function firstKeyAfterEndedPlan() {
   }
 }
 
+async function firstKeyAfterTerminalSignIn() {
+  writeSignIn("");
+  const service = await openService("terminal-sign-in", null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    writeSignIn("rt-terminal");
+    pass(
+      "OpenBot still shows the old signed-out state after a sign-in in a terminal",
+      service.claude()?.state === "sign-in-required",
+      { state: service.claude()?.state },
+    );
+    await service.saveKey(KEY);
+    await waitFor("Claude to be available after the key save", () => service.claude()?.state === "available");
+    pass(
+      "A first key keeps a plan sign-in that was made in a terminal",
+      readFileSync(join(claudeHome, ".credentials.json"), "utf8").includes("rt-terminal") &&
+        service.account(DEFAULT_PROVIDER_ACCOUNT_ID)?.state === "connected" &&
+        service.account(DEFAULT_PROVIDER_ACCOUNT_ID)?.usesApiKey === undefined,
+      service.claude()?.accounts?.map(({ id, state, usesApiKey }) => ({ id, state, usesApiKey })),
+    );
+    await service.create("Terminal", "TERMINAL-FIRST");
+    const turns = turnsWith("TERMINAL-FIRST");
+    pass(
+      "The default account then runs on the plan, not on the key",
+      turns.length > 0 && turns.every((turn) => turn.key === "absent"),
+      turns,
+    );
+  } finally {
+    await service.close();
+  }
+}
+
 await writeFile(executable, FAKE_CLAUDE, { mode: 0o755 });
 try {
   await endedPlan();
   await firstKeyAfterEndedPlan();
+  await firstKeyAfterTerminalSignIn();
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
