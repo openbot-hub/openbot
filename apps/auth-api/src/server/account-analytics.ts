@@ -49,7 +49,7 @@ import {
 } from "./observed-objects";
 
 const OPENPANEL_API_URL = "https://analytics.openbot.run/api";
-export const ACCOUNT_ANALYTICS_SCHEMA_VERSION = 31;
+export const ACCOUNT_ANALYTICS_SCHEMA_VERSION = 32;
 const SEND_TIMEOUT_MS = 5_000;
 const ACCOUNT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/u;
 const ACTIVITY_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
@@ -134,8 +134,8 @@ const EMAIL_RESULTS = ["accepted", "rate_limited", "unknown", "failed"] as const
 export type EmailResult = (typeof EMAIL_RESULTS)[number];
 const EMAIL_MAILBOXES = ["primary", "overflow", "overflow_2", "overflow_3"] as const;
 export type EmailMailbox = (typeof EMAIL_MAILBOXES)[number];
-const EMAIL_FALLBACK_REASONS = ["smtp_refused"] as const;
-type EmailFallbackReason = (typeof EMAIL_FALLBACK_REASONS)[number];
+const EMAIL_FALLBACK_REASONS = ["smtp_refused", "resend"] as const;
+export type EmailFallbackReason = (typeof EMAIL_FALLBACK_REASONS)[number];
 
 const CREDIT_ACTIONS = [
   "checkout_started",

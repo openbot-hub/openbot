@@ -17,7 +17,7 @@ const HUMAN_CHECK_TOKEN_TTL_MS = 60 * 60_000;
 const HUMAN_CHECK_TOKEN = /^([A-Za-z0-9_-]{43})\.(\d{13})\.([A-Za-z0-9_-]{43})$/u;
 
 type MailAdmission =
-  | { readonly kind: "allowed"; readonly newAddress: boolean }
+  | { readonly kind: "allowed"; readonly newAddress: boolean; readonly repeatToday: boolean }
   | { readonly kind: "suppressed" }
   | {
       readonly kind: "daily_limit";
@@ -40,7 +40,7 @@ export interface MailGuard {
 
 export const allowEveryRecipient: MailGuard = {
   isSuppressed: () => Effect.succeed(false),
-  admitRecipient: () => Effect.succeed({ kind: "allowed", newAddress: false }),
+  admitRecipient: () => Effect.succeed({ kind: "allowed", newAddress: false, repeatToday: false }),
   releaseRecipient: () => Effect.void,
   humanCheckAddress: () => Effect.succeed(null),
   recordHumanCheck: () => Effect.succeed("unavailable"),
@@ -226,7 +226,7 @@ export function createD1MailGuard(
               .bind(bounceRetryKey(hash), day, BOUNCED_ACCOUNT_DAILY_LIMIT)
               .first<{ sends: number }>(),
           );
-          if (retried !== null) return { kind: "allowed", newAddress } satisfies MailAdmission;
+          if (retried !== null) return { kind: "allowed", newAddress, repeatToday: false } satisfies MailAdmission;
           return {
             kind: "daily_limit",
             retryAfterSeconds: untilTomorrow,
@@ -257,14 +257,18 @@ export function createD1MailGuard(
         const counted = yield* query(() =>
           database.prepare(COUNT_RECIPIENT_SEND_SQL).bind(hash, day, dailyLimit).first<{ sends: number }>(),
         );
-        if (counted !== null) return { kind: "allowed", newAddress } satisfies MailAdmission;
+        if (counted !== null) {
+          return { kind: "allowed", newAddress, repeatToday: counted.sends > 1 } satisfies MailAdmission;
+        }
         return {
           kind: "daily_limit",
           retryAfterSeconds: untilTomorrow,
           newAddress,
           humanCheckToken: yield* humanCheckToken(hash, day, now),
         } satisfies MailAdmission;
-      }).pipe(failOpen<MailAdmission>({ kind: "allowed", newAddress: false }, "recipient admission")),
+      }).pipe(
+        failOpen<MailAdmission>({ kind: "allowed", newAddress: false, repeatToday: false }, "recipient admission"),
+      ),
     releaseRecipient: (email, now) =>
       Effect.gen(function* () {
         const hash = yield* addressHash(email);

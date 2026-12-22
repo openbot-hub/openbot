@@ -268,11 +268,14 @@ export class AuthService {
       }
 
       const storeReviewCode = storeReviewCodeFor(dependencies.storeReviewSignIn, email);
-      if (!storeReviewCode && (yield* admitRecipient(dependencies, email, now, "sign_in"))) {
+      const admission = storeReviewCode ? null : yield* admitRecipient(dependencies, email, now, "sign_in");
+      if (admission?.newAddress) {
         yield* this.#enforceRateLimit(`start:new-address:ip:${normalizeSourceIp(sourceIp)}`, 5, now).pipe(
           Effect.tapError(() => dependencies.mailGuard.releaseRecipient(email, now)),
         );
       }
+      const repeatToday = admission?.repeatToday ?? false;
+      const repeat = repeatToday || (latestChallenge !== null && latestChallenge > now - CHALLENGE_TTL_MS);
       const code =
         storeReviewCode ??
         (dependencies.exposeDevelopmentCode ? yield* developmentOneTimeCode(challengeId) : generateOneTimeCode());
@@ -296,7 +299,7 @@ export class AuthService {
       const delivery = dependencies.delivery;
       const deliveryResult = yield* Effect.result(
         delivery && storeReviewCode === null
-          ? delivery.send({ email, code, expiresAt }).pipe(Effect.mapError(safeDeliveryError))
+          ? delivery.send({ email, code, expiresAt }, { repeat }).pipe(Effect.mapError(safeDeliveryError))
           : Effect.void,
       );
       if (Result.isFailure(deliveryResult)) {
@@ -1213,7 +1216,7 @@ const admitRecipient = Effect.fn("AuthService.admitRecipient")(function* (
       admission.humanCheckToken ?? undefined,
     );
   }
-  return admission.newAddress;
+  return admission;
 });
 
 const enforceSourceIpLimit = Effect.fn("AuthService.enforceSourceIpLimit")(function* (
