@@ -69,7 +69,7 @@ const startedSteps: { provider: string; id: unknown }[] = [];
 
 class StandIn extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider: CheckedProvider;
-  readonly contextCompaction: AgentClient["contextCompaction"];
+  readonly contextCompaction?: NonNullable<AgentClient["contextCompaction"]>;
   readonly #model: string;
   readonly #real: AgentClient;
 
@@ -78,7 +78,7 @@ class StandIn extends EventEmitter<ClientEvents> implements AgentClient {
     this.provider = provider;
     this.#model = model;
     this.#real = real;
-    this.contextCompaction = real.contextCompaction;
+    if (real.contextCompaction) this.contextCompaction = real.contextCompaction;
     real.on("notification", (notification) => {
       if (notification.method === "item/started")
         startedSteps.push({ provider, id: getRecord(notification.params, "item")?.id });
