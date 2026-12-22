@@ -50,7 +50,7 @@ export interface LocalSkillTools {
   revise(input: ReviseLocalSkillInput): Effect.Effect<MarketplaceSkillDetail, ToolOperationFailed>;
   list(): Effect.Effect<LocalSkillListing, ToolOperationFailed>;
   get(
-    input: LocalSkillRevisionInput,
+    input: LocalSkillRevisionInput & { agentId?: string },
   ): Effect.Effect<MarketplaceSkillDetail & { archivePath: string }, ToolOperationFailed>;
   install(
     input: LocalSkillRevisionInput & { agentId: string; revision: number },
@@ -147,6 +147,7 @@ export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
     case "read_local_skill": {
       const input = yield* toolStep(() => readSkillSchema.parse(args));
       const skill = yield* api.get({
+        agentId,
         skillId: input.skillId,
         ...(input.revision === undefined ? {} : { revision: input.revision }),
       });

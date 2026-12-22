@@ -324,6 +324,61 @@ async function main(): Promise<void> {
       },
     );
 
+    await scenario("a skill missing from the library gives recovery steps that work", async () => {
+      const recovered = async (workspace: string, agentId: string, savesDraftFirst: boolean) => {
+        const name = `${agentId}-lost`;
+        const text = `---\nname: ${name}\ndescription: Lost skill.\n---\nKeep this text.\n`;
+        await writeSkill(workspace, `drafts/${name}`, text);
+        assert.ok(Exit.isSuccess(await run(agentId, "create_skill", { sourcePath: `drafts/${name}` })));
+        const lostId = report.events.at(-1)?.skillId ?? "";
+        await rm(join(base, "library", lostId), { recursive: true });
+
+        const steps = `Copy .agents/skills/${name} to another folder in the workspace, remove ${lostId} with uninstall_skill`;
+        const refused = [
+          await run(agentId, "read_local_skill", { skillId: lostId }),
+          await run(agentId, "revise_skill", { skillId: lostId, expectedRevision: 1, sourcePath: `drafts/${name}` }),
+          await run(agentId, "install_local_skill", { skillId: lostId, revision: 1 }),
+        ];
+        for (const result of refused) {
+          assert.ok(Exit.isFailure(result));
+          assert.ok(String(result.cause).includes(`${steps}, then use create_skill with the copy.`));
+        }
+
+        let savedId = "";
+        if (savesDraftFirst) {
+          const blocked = await run(agentId, "create_skill", { sourcePath: `drafts/${name}` });
+          assert.ok(Exit.isFailure(blocked));
+          savedId = (await Effect.runPromise(library.list())).find((skill) => skill.slug === name)?.id ?? "";
+          const expected = `${steps}, then install skill ${savedId} revision 1 with install_local_skill.`;
+          const reread = await run(agentId, "read_local_skill", { skillId: lostId });
+          assert.ok(Exit.isFailure(reread));
+          for (const result of [blocked, reread]) assert.ok(String(result.cause).includes(expected));
+        }
+
+        const copied = await readFile(join(workspace, ".agents/skills", name, "SKILL.md"), "utf8");
+        await writeSkill(workspace, `drafts/${name}-copy`, copied);
+        assert.ok(Exit.isSuccess(await run(agentId, "uninstall_skill", { skillId: lostId })));
+        if (savesDraftFirst)
+          assert.ok(Exit.isSuccess(await run(agentId, "install_local_skill", { skillId: savedId, revision: 1 })));
+        else {
+          assert.ok(Exit.isSuccess(await run(agentId, "create_skill", { sourcePath: `drafts/${name}-copy` })));
+          savedId = report.events.at(-1)?.skillId ?? "";
+        }
+        assert.ok(Exit.isSuccess(await run(agentId, "read_local_skill", { skillId: savedId })));
+        const revision = { skillId: savedId, expectedRevision: 1, sourcePath: `drafts/${name}-copy` };
+        assert.ok(Exit.isSuccess(await run(agentId, "revise_skill", revision)));
+        assert.equal(await readFile(join(workspace, ".agents/skills", name, "SKILL.md"), "utf8"), text);
+      };
+      await recovered(callerWorkspace, "caller", false);
+      await recovered(otherWorkspace, "other", true);
+
+      const unknown = await run("caller", "read_local_skill", {
+        skillId: "local-skill-00000000-0000-4000-8000-000000000098",
+      });
+      assert.ok(Exit.isFailure(unknown));
+      assert.ok(String(unknown.cause).includes("This local skill does not exist."));
+    });
+
     await scenario("a learned skill that could not be installed is withdrawn from the library", async () => {
       await writeSkill(
         learnerWorkspace,

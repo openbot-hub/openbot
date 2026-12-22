@@ -71,6 +71,8 @@ interface Draft {
   preview: SkillPackagePreview;
   createdAt: number;
 }
+const DISABLED_SKILL_FOLDER = ".openbot/skills-disabled";
+
 interface LockEntry {
   skillId: string;
   versionId?: string;
@@ -83,6 +85,11 @@ interface LockEntry {
   enabled?: boolean;
   description?: string;
   folders?: string[];
+}
+export interface LostLocalSkill {
+  skillId: string;
+  slug: string;
+  folder: string;
 }
 interface SkillsLock {
   version: 1;
@@ -276,6 +283,21 @@ export class SkillMarketplaceService {
       Effect.map((revisions) => revisions.length > 0),
       Effect.orElseSucceed(() => false),
     );
+  }
+
+  lostLocalSkills(agentId: string): Effect.Effect<LostLocalSkill[]> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<LostLocalSkill[], SkillMarketplaceFailure> {
+      const library = yield* skillSync(() => this.requireLocalLibrary());
+      const agent = yield* skillSync(() => this.requireAgent(agentId));
+      const lost: LostLocalSkill[] = [];
+      for (const entry of Object.values((yield* readLock(agent.workspacePath)).skills)) {
+        const { skillId, slug } = entry;
+        if (!isLocalSkillId(skillId) || entry.folders?.length || !(yield* library.isAbsent(skillId))) continue;
+        const parent = entry.enabled === false ? DISABLED_SKILL_FOLDER : MANAGED_SKILL_FOLDERS[0];
+        lost.push({ skillId, slug, folder: `${parent}/${slug}` });
+      }
+      return lost;
+    }).pipe(Effect.orElseSucceed(() => []));
   }
 
   #availableVersion(skillId: string): Effect.Effect<number, SkillMarketplaceFailure> {
@@ -827,7 +849,7 @@ function targetDirectories(workspace: string, slug: string): [string, string] {
 }
 
 function disabledDirectory(workspace: string, slug: string): string {
-  return join(workspace, ".openbot", "skills-disabled", slug);
+  return join(workspace, ...DISABLED_SKILL_FOLDER.split("/"), slug);
 }
 
 function removingDirectory(workspace: string): string {
