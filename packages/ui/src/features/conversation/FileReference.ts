@@ -41,7 +41,8 @@ const FILE_NAME_END_PATTERN =
 const ABBREVIATION_END_PATTERN = /(?:^|[\s(])\p{L}\.\p{L}$/u;
 const NEXT_REFERENCE_PATTERN =
   /^[([]*(?:[/\\~]|[A-Za-z]:[/\\]|[A-Za-z][A-Za-z\d+.-]*:\/\/|(?:OpenBot[/\\])?Shared[/\\])|\]\(/u;
-const CITATION_PATTERN = /^\[\d+\]/u;
+const CITATION_PATTERN = /\[\d+\]/u;
+const MENTION_PATTERN = /^[([]*@\p{L}/u;
 const SENTENCE_BREAK_PATTERN = /[.,;:!?]$/u;
 const FILE_NAME_LIMIT = 255;
 const FILE_NAME_EXTRA_WORDS = 4;
@@ -68,6 +69,7 @@ export function messageFileReferences(body: string, attachments: AttachmentSumma
   for (const { cutEnd, ...whole } of sharedPathCandidates(body, attachments)) {
     const isCut = cutEnd !== undefined && isOccupied(occupied, whole);
     const candidate = isCut ? { start: whole.start, end: cutEnd } : whole;
+    const cutPath = cutEnd === undefined || isCut ? undefined : body.slice(whole.start, cutEnd);
     if (isOccupied(occupied, candidate)) continue;
     const candidatePath = body.slice(candidate.start, candidate.end);
     if (!isSharedFilePath(candidatePath)) continue;
@@ -83,8 +85,8 @@ export function messageFileReferences(body: string, attachments: AttachmentSumma
       : {
           kind: "shared",
           path: candidatePath,
-          ...(cutEnd === undefined || isCut ? {} : { cutPath: body.slice(candidate.start, cutEnd) }),
-          name: fileName(candidatePath),
+          ...(cutPath === undefined ? {} : { cutPath }),
+          name: cutPath === undefined ? fileName(candidatePath) : nameFromCut(candidatePath, cutPath),
           start: candidate.start,
           end: candidate.end,
         };
@@ -177,11 +179,16 @@ function wholeFileNameEnd(
     const word = match[0];
     const wordStart = cutEnd + match.index;
     const joinsFolder = match.index === 0 && /[/\\]$/u.test(rawValue);
-    if (index >= FILE_NAME_EXTRA_WORDS || NEXT_REFERENCE_PATTERN.test(word)) return undefined;
+    if (index >= FILE_NAME_EXTRA_WORDS || NEXT_REFERENCE_PATTERN.test(word) || MENTION_PATTERN.test(word))
+      return undefined;
     if (!joinsFolder && CITATION_PATTERN.test(word)) return undefined;
     if (match.index > 0 && attachments.some(({ name }) => body.startsWith(name, wordStart))) return undefined;
     const path = trimPathPunctuation(body.slice(start, wordStart + word.length));
-    if (endsInFileName(path)) return hasPairedBrackets(path) ? start + path.length : undefined;
+    if (endsInFileName(path)) {
+      const namesLaterAttachment =
+        /[/\\]/u.test(path.slice(rawValue.length)) && attachmentForPath(path, attachments) !== undefined;
+      return hasPairedBrackets(path) && !namesLaterAttachment ? start + path.length : undefined;
+    }
     if (SENTENCE_BREAK_PATTERN.test(word)) return undefined;
   }
   return undefined;
@@ -199,6 +206,10 @@ function hasPairedBrackets(path: string): boolean {
 function attachmentForPath(path: string, attachments: AttachmentSummary[]): AttachmentSummary | undefined {
   const name = fileName(path);
   return attachments.find((attachment) => attachment.name === name);
+}
+
+function nameFromCut(path: string, cutPath: string): string {
+  return path.slice(Math.max(cutPath.lastIndexOf("/"), cutPath.lastIndexOf("\\")) + 1);
 }
 
 function fileName(path: string): string {

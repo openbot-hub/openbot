@@ -24,10 +24,9 @@ const files = {
   plain: "logo-final.md",
 };
 const extensionless = "notes";
-const sentenceName = `${extensionless} with readme.md`;
+const sentenceNames = [`${extensionless} with readme.md`, `${extensionless} and updated docs/readme.md`];
 const missingName = "gone (old).md";
 const contentOf = (name: string) => `Content of ${name.replace(/[^\p{L}\p{M}\p{N} ]/gu, " ").trim()}`;
-const linkName = (name: string) => name.split("/").at(-1) ?? name;
 
 interface Report {
   service: string;
@@ -83,7 +82,7 @@ try {
     channel.id,
     [
       ...Object.values(files).map((name) => `- ${sharedPath(name)}`),
-      `- ${sharedPath(sentenceName)}`,
+      ...sentenceNames.map((name) => `- ${sharedPath(name)}`),
       `- ${sharedPath(missingName)}`,
       `- Saved in ${sharedPath("")}`,
     ].join("\n"),
@@ -96,14 +95,18 @@ try {
   await shot("links");
 
   for (const name of Object.values(files)) {
-    await link(linkName(name)).press("Enter", { timeout: UI_WAIT_MS });
+    await link(name).press("Enter", { timeout: UI_WAIT_MS });
     await panel().getByText(contentOf(name), { exact: true }).waitFor({ timeout: UI_WAIT_MS });
     report.opened.push(name);
   }
   await shot("opened");
 
-  await link(sentenceName).press("Enter", { timeout: UI_WAIT_MS });
-  await page.getByRole("tab", { name: extensionless, exact: true, selected: true }).waitFor({ timeout: UI_WAIT_MS });
+  for (const sentenceName of sentenceNames) {
+    await link(files.plain).press("Enter", { timeout: UI_WAIT_MS });
+    await page.getByRole("tab", { name: files.plain, exact: true, selected: true }).waitFor({ timeout: UI_WAIT_MS });
+    await link(sentenceName).press("Enter", { timeout: UI_WAIT_MS });
+    await page.getByRole("tab", { name: extensionless, exact: true, selected: true }).waitFor({ timeout: UI_WAIT_MS });
+  }
   report.sentenceOpensShorterPath = true;
 
   await link(missingName).press("Enter", { timeout: UI_WAIT_MS });
