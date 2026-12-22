@@ -1885,8 +1885,16 @@ response starts with the same text. Background work is a tool that is still open
 that ended during the response. The CLI gives no sign when a response starts, so a tool that ended before
 the first text counts when it wakes the agent by itself (`schedule`, a subagent), or when it is a command
 that ran at least as long as its background wait: 1000 ms with the OpenBot hook, else its
-`WaitMsBeforeAsync` (`AcpFlavor.commandBackgroundWaitMs`). When the last note of the turn comes after its last answer,
-that note also becomes an answer, so a short text before the wake cannot hide the report after it. `scripts/antigravity-reply-before-step-e2e.ts` checks these paths.
+`WaitMsBeforeAsync` (`AcpFlavor.commandBackgroundWaitMs`).
+
+The ACP client only marks such a text (`beforeWake`). `TurnLifecycle` decides: when each message of the
+turn is from the user and the turn is not in a channel, the text stays in the chat as `agentMessage`. For a
+teammate, a routine or a channel it stays a step note, so it is never sent as the result. `agentMessage`
+means that the turn still runs: restart recovery does not count it as an answer, and continues the
+request. At the end of the turn it becomes a `final_answer`. If the agent wrote a later note and no later
+answer, that note becomes the last answer, so a short text before the wake cannot hide the report after it.
+`scripts/antigravity-reply-before-step-e2e.ts` and `scripts/antigravity-wake-restart-e2e.ts` check these
+paths.
 
 Antigravity can end its prompt while a command that it moved to the background still runs
 (`AcpFlavor.wakesAfterPromptEnds`), and OpenBot keeps the turn open. When the command ends, a current

@@ -166,9 +166,11 @@ import {
   isCodexLiveSearchFallback,
   isNonActionableCodexWarning,
   isSearchTool,
+  isTextBeforeWake,
   isToolItem,
   openBotTool,
   refusedSessionFailure,
+  TEXT_BEFORE_WAKE_ITEM_TYPE,
   type ToolUsageSignal,
   toolActivity,
   toolCallName,
@@ -1663,18 +1665,17 @@ export class TurnLifecycle {
       return false;
     const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
     const { messages } = snapshot;
-    const ownChat =
-      this.#conversation.channelForThread(snapshot.threadId) === null &&
-      deliveries.every(({ channelId }) => channelId === undefined);
-    const answered = messages.some((message) => message.turnId === turnId && isAgentAnswer(message));
-    if (answered || messages.some((message) => message.id === `${turnId}:plan`)) {
-      if (source.provider === "antigravity") dropEmptyAttempts(messages, turnId);
-      const note = answered && ownChat ? noteBeforeLastSteps(source.provider, deliveries, running) : null;
-      if (note !== null && this.#answerWithNarration(messages, turnId, note)) sortConversationMessages(messages);
+    if (
+      messages.some(
+        (message) => message.turnId === turnId && (message.id === `${turnId}:plan` || isAgentAnswer(message)),
+      )
+    ) {
+      if (source.provider === "antigravity") this.#settleTextBeforeWake(messages, turnId, running.lastNote);
       return false;
     }
     if (
-      ownChat &&
+      this.#conversation.channelForThread(snapshot.threadId) === null &&
+      deliveries.every(({ channelId }) => channelId === undefined) &&
       this.#answerWithNarration(
         messages,
         turnId,
@@ -1960,6 +1961,26 @@ export class TurnLifecycle {
       turnId,
       severity: "warning",
     });
+  }
+
+  #showsTextBeforeWake(agentId: string, threadId: string, turnId: string): boolean {
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    return (
+      deliveries.length > 0 &&
+      deliveries.every(
+        ({ delivery, channelId, planContinuation }) =>
+          delivery.sender.kind === "user" && channelId === undefined && planContinuation === undefined,
+      ) &&
+      this.#conversation.channelForThread(this.#conversation.publicThreadId(agentId, threadId)) === null
+    );
+  }
+
+  #settleTextBeforeWake(messages: ConversationMessage[], turnId: string, lastNote: string | null): void {
+    const shown = messages.filter((message) => message.turnId === turnId && isTextBeforeWake(message));
+    if (shown.length === 0) return;
+    for (const message of shown) message.itemType = "final_answer";
+    dropEmptyAttempts(messages, turnId);
+    if (lastNote !== null && this.#answerWithNarration(messages, turnId, lastNote)) sortConversationMessages(messages);
   }
 
   #answerWithNarration(messages: ConversationMessage[], turnId: string, narrationId: string | null): boolean {
@@ -2428,8 +2449,12 @@ export class TurnLifecycle {
         }
         if (!threadId || !agentId) return;
         const turnId = getString(params, "turnId");
-        const item = getRecord(params, "item");
-        if (!turnId || !item) return;
+        const reported = getRecord(params, "item");
+        if (!turnId || !reported) return;
+        const item: DynamicRecord =
+          reported.beforeWake === true && this.#showsTextBeforeWake(agentId, threadId, turnId)
+            ? { ...reported, phase: TEXT_BEFORE_WAKE_ITEM_TYPE }
+            : reported;
         if (notification.method === "item/completed" && source.provider === "codex" && codexToolViewShown(item))
           this.#noteToolView(source, threadId, turnId, item);
         const workspace = this.#store.get(agentId)?.workspacePath;
@@ -5834,7 +5859,7 @@ function runsCommand(item: DynamicRecord): boolean {
 }
 
 function isTextAnswerItem(item: { type?: unknown; phase?: unknown; text?: unknown }): boolean {
-  return item.type === "agentMessage" && item.phase === "final_answer" && hasText(item);
+  return item.type === "agentMessage" && item.phase !== "commentary" && hasText(item);
 }
 
 function isEmptyAnswer(item: { type?: unknown; phase?: unknown; text?: unknown }): boolean {

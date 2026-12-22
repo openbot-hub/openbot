@@ -99,7 +99,13 @@ interface CaseResult {
   phoneSteps: string[];
 }
 
-const report: { cases: Record<string, CaseResult>; passed: boolean; failures: string[]; error?: string } = {
+const report: {
+  cases: Record<string, CaseResult>;
+  teammateResult?: string;
+  passed: boolean;
+  failures: string[];
+  error?: string;
+} = {
   cases: {},
   passed: false,
   failures: [],
@@ -201,6 +207,26 @@ try {
     retries.push({ turnId: (await runCase(text)).turnId, text });
   const wakes: { turnId: string; text: string }[] = [];
   for (const text of WAKE_SHAPES) wakes.push({ turnId: (await runCase(text)).turnId, text });
+
+  const asker = await runCauseEffect(
+    agents.createAgent({
+      name: "Asker",
+      description: "Asks the other agent for a report.",
+      avatarSeed: "asker",
+      avatarHue: null,
+      initialMessage: "First message.",
+      provider: PROVIDER,
+      model: MODEL,
+    }),
+  );
+  await waitFor("the asking agent to be ready", () => idle(asker.id));
+  await runCauseEffect(agents.sendMessage({ agentId: asker.id, text: `SEND-TO ${agent.id} WAIT-TEXT-WAKE` }));
+  const answer = await waitFor("the result to reach the asking agent", () =>
+    prompts().find((text) => text.includes("teammate Reply before step")),
+  );
+  report.teammateResult = answer.split("--- collaborator message ---").at(-1)?.trim() ?? answer;
+  if (report.teammateResult.includes(WAIT_TEXT))
+    report.failures.push(`The asking agent got the text before the wake as the result: ${report.teammateResult}`);
 
   await runCauseEffect(agents.stop());
   database.close();

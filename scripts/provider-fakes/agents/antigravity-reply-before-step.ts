@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import {
   type AcpHandler,
   type AcpParams,
@@ -24,7 +25,12 @@ function promptText(request: AcpRequest): string {
     .trim();
 }
 
-async function mcpRequest(server: NonNullable<AcpParams["mcpServers"]>[number], method: string, id: number) {
+async function mcpRequest(
+  server: NonNullable<AcpParams["mcpServers"]>[number],
+  method: string,
+  id: number,
+  call: { name?: string; arguments?: { recipientAgentIds: string[]; text: string } } = {},
+) {
   const headers: Record<string, string> = {
     "content-type": "application/json",
     accept: "application/json, text/event-stream",
@@ -33,7 +39,7 @@ async function mcpRequest(server: NonNullable<AcpParams["mcpServers"]>[number], 
   const params =
     method === "initialize"
       ? { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fake-agy", version: "1" } }
-      : {};
+      : call;
   const response = await fetch(server.url ?? "", {
     method: "POST",
     headers,
@@ -48,6 +54,22 @@ async function listOpenBotTools(sessionId: string): Promise<void> {
     await mcpRequest(server, "initialize", 1);
     await mcpRequest(server, "tools/list", 2);
   }
+}
+
+async function sendToTeammate(sessionId: string, recipient: string, text: string): Promise<void> {
+  for (const server of servers.get(sessionId) ?? []) {
+    if (server.type !== "http" || !server.name.startsWith("openbot")) continue;
+    const answer = await mcpRequest(server, "tools/call", 3, {
+      name: "send_message",
+      arguments: { recipientAgentIds: [recipient], text },
+    });
+    logEntry({ event: "sent", sessionId, text: answer });
+  }
+}
+
+function wokeBefore(): boolean {
+  const log = process.env.FAKE_LOG ?? "";
+  return existsSync(log) && readFileSync(log, "utf8").includes('"event":"working-after-wake"');
 }
 
 function open(sessionId: string, request: AcpRequest, peer: Parameters<AcpHandler>[1]): void {
@@ -184,6 +206,10 @@ async function playWaitText(peer: AcpPeer, sessionId: string, shape: string): Pr
   peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: command, status: "completed" });
   endResponse(peer, sessionId);
   step(peer, sessionId, `${shape}-1`);
+  if (shape.endsWith("-HANG")) {
+    logEntry({ event: "working-after-wake", sessionId });
+    await new Promise(() => {});
+  }
   await new Promise((done) => setTimeout(done, 20));
   peer.say(sessionId, "The report is ready: 3 files changed.");
   endResponse(peer, sessionId);
@@ -193,6 +219,16 @@ async function playWaitText(peer: AcpPeer, sessionId: string, shape: string): Pr
 }
 
 async function playShape(peer: AcpPeer, sessionId: string, shape: string): Promise<void> {
+  const request = /SEND-TO (\S+) (\S+)/u.exec(shape);
+  if (request?.[1] && request[2]) {
+    await sendToTeammate(sessionId, request[1], request[2]);
+    peer.say(sessionId, "I asked the teammate.");
+    return;
+  }
+  if (shape.includes("WAIT-TEXT-WAKE-HANG") && wokeBefore()) {
+    peer.say(sessionId, "The report is ready: 3 files changed.");
+    return;
+  }
   if (shape.startsWith("WAIT-TEXT-WAKE")) {
     await playWaitText(peer, sessionId, shape);
     return;
@@ -242,8 +278,9 @@ serveFakeAcpAgent({
   "session/load": (request, peer) => open(request.params.sessionId ?? "", request, peer),
   "session/prompt": (request, peer) => {
     const sessionId = request.params.sessionId ?? "";
-    const shape = promptText(request);
-    logEntry({ event: "prompt", sessionId, text: shape });
+    const text = promptText(request);
+    const shape = text.split("--- collaborator message ---").at(-1)?.trim() ?? text;
+    logEntry({ event: "prompt", sessionId, text });
     void listOpenBotTools(sessionId).then(async () => {
       await playShape(peer, sessionId, shape);
       peer.reply(request, { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } });

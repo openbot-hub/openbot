@@ -4773,7 +4773,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     thread: AcpThread,
     turn: AcpTurn,
     phase: "commentary" | "final_answer",
-    failureReport = false,
+    mark: { failureReport?: true; beforeWake?: true } = {},
   ): void {
     if (this.#flavor.leadingTaggedThoughts) this.#releaseLeadingThought(thread, turn);
     this.#settleHeldReplies(thread, turn, phase);
@@ -4809,7 +4809,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       type: "agentMessage",
       phase,
       text: turn.text,
-      ...(failureReport ? { failureReport: true } : {}),
+      ...mark,
     } satisfies ThreadItem;
     turn.messages.push(item);
     this.emit("notification", { method: "item/completed", params: { threadId: thread.id, turnId: turn.id, item } });
@@ -4852,7 +4852,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     )
       return;
     turn.text = answer;
-    this.#completeMessage(thread, turn, "final_answer");
+    this.#completeMessage(thread, turn, "commentary", { beforeWake: true });
     if (note.trim()) turn.text = note;
   }
 
@@ -5709,7 +5709,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.retriedAttemptItemId = null;
     const answer = turn.text;
     const failureReport = status === "failed" && this.#flavor.failureReport?.test(answer) === true;
-    this.#completeMessage(thread, turn, "final_answer", failureReport);
+    this.#completeMessage(thread, turn, "final_answer", failureReport ? { failureReport } : {});
     this.#answerWithWaitText(thread, turn, status);
     if (status === "failed" && error) {
       const detail = this.#redact(failureText(error));
