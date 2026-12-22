@@ -2499,6 +2499,33 @@ try {
     return { turns: afterReply.length };
   });
 
+  await check("a silent teammate-result turn shows no notice while the request has an open wait", async () => {
+    const lead = await createAgent("Awaiter");
+    const helper = await createAgent("Reporter");
+    const mark = loggedTurns().length;
+    const reply = plan({ steps: [], answer: `Job status: running. ${plan(silentStep)}` });
+    const id = await send(
+      lead.id,
+      `Run the job. ${await openJobWait(lead.id, [
+        { tool: "send_message", arguments: { recipientAgentIds: [helper.id], text: reply } },
+      ])}`,
+    );
+    assert.equal(await settled(id), "completed");
+    const leadThread = turnsSince(mark).find((turn) => turn.text.includes("Run the job."))?.threadId;
+    await waitFor("the lead's silent turn on the reply to end", () => {
+      const replied = turnsSince(mark).some(
+        (turn) =>
+          turn.threadId === leadThread && !turn.text.includes("Run the job.") && turn.text.includes("Job status"),
+      );
+      return replied && current.service.listQueue(lead.id).deliveries.every((delivery) => ended(delivery.status));
+    });
+    assert.equal(noticesOf(lead.id).length, 0, "No no-answer notice shows while the wait is open.");
+    assert.equal(continuationLines(lead.id).length, 0);
+    assert.equal(current.service.listWaits(lead.id).waits.length, 1, "The wait stays open.");
+    await deleteWhenIdle(lead, helper);
+    return { turns: turnsSince(mark).filter((turn) => turn.threadId === leadThread).length };
+  });
+
   await check("Stop during a continuation ends the chain, and the next message works", async () => {
     const agent = await createAgent("Stopped");
     const mark = loggedTurns().length;

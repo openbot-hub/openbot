@@ -1707,12 +1707,7 @@ export class TurnLifecycle {
       });
       return false;
     }
-    if (
-      this.#hooks.hasOpenWait(
-        agentId,
-        deliveries.map(({ delivery }) => delivery.id),
-      )
-    ) {
+    if (this.#hooks.hasOpenWait(agentId, this.#requestIdsOf(agentId, deliveries))) {
       logger.info("A turn that keeps a wait open ended with no answer.", {
         agentId,
         turnId,
