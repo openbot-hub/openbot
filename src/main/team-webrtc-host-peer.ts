@@ -214,6 +214,7 @@ import { conditionalReadRevision } from "./team-api/conditional-read";
 import type { TeamStore } from "./team-store";
 import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
 import { type ReceivedWebRtcFile, TeamFileTooLargeError, TeamWebRtcFileTransfer } from "./team-webrtc-file-transfer";
+import type { TeamWebRtcHeldUploads } from "./team-webrtc-held-uploads";
 import { rawDataBytes, sendableCloseCode } from "./ws-raw-data";
 
 const requireModule = createRequire(import.meta.url);
@@ -257,6 +258,7 @@ export interface TeamWebRtcHostPeerOptions {
   store: TeamStore;
   appVersion: string;
   transferDirectory: string;
+  heldUploads?: TeamWebRtcHeldUploads;
   closeSession?: (sessionId: string) => Effect.Effect<void, RemoteWorkflowError>;
   pathChanged?: (sessionId: string, lost: boolean) => void;
   memberConnected?: (membershipId: string, role: MemberRole) => void;
@@ -324,6 +326,7 @@ export class TeamWebRtcHostPeer {
   #linkHostId: string | null = null;
   readonly #link: TeamHostLink | null;
   #localSessionId: string | null = null;
+  #sessionEnded = false;
   #eventsSocket: Ws.WebSocket | null = null;
   #eventsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
   #eventsReconnectAttempts = 0;
@@ -375,6 +378,7 @@ export class TeamWebRtcHostPeer {
       join(options.transferDirectory, createHash("sha256").update(input.peerId).digest("hex")),
       undefined,
       (peerId) => peerId === this.#peerId && this.#localSessionToken !== null,
+      options.heldUploads ? { held: options.heldUploads, sessionId: () => this.#localSessionId } : null,
     );
     this.#closeSession = options.closeSession ?? (() => Effect.void);
     this.#pathChanged = options.pathChanged ?? (() => undefined);
@@ -417,6 +421,11 @@ export class TeamWebRtcHostPeer {
   readonly dispose = Effect.fn("TeamHostPeer.dispose")(function* (this: TeamWebRtcHostPeer) {
     const fiber = yield* this.#beginDisposal();
     yield* Fiber.join(fiber);
+  }, Effect.uninterruptible).bind(this);
+
+  readonly replace = Effect.fn("TeamHostPeer.replace")(function* (this: TeamWebRtcHostPeer) {
+    if (!this.#disposal && !this.#sessionEnded) this.#files.holdPartialUploads();
+    yield* this.dispose();
   }, Effect.uninterruptible).bind(this);
 
   readonly #beginDisposal = Effect.fn("TeamHostPeer.beginDisposal")(function* (this: TeamWebRtcHostPeer) {
@@ -512,6 +521,7 @@ export class TeamWebRtcHostPeer {
     const session = yield* remoteDecode(() => this.#store.openRemoteSession({ ...connection, role, expiresAt }));
     this.#localSessionToken = session.sessionToken;
     this.#localSessionId = connection.sessionId;
+    this.#sessionEnded = false;
     this.#sessionMembershipId = connection.membershipId;
     this.#scheduleSessionExpiration(expiresAt);
     this.#memberConnected(connection.membershipId, role);
@@ -1577,6 +1587,7 @@ export class TeamWebRtcHostPeer {
     endLogicalSession = true,
   ) {
     const closingSessionId = this.#localSessionId;
+    if (endLogicalSession) this.#sessionEnded = true;
     if (this.#peerId) this.#setPeerAuthenticated(this.#peerId, false);
     if (this.#sessionExpirationTimer) clearTimeout(this.#sessionExpirationTimer);
     this.#sessionExpirationTimer = null;
