@@ -1018,7 +1018,9 @@ export class AttentionRegistry {
 
   hasAttentionFor(agentId: string): boolean {
     return (
-      [...this.#prompts.values()].some((pending) => pending.agentId === agentId) ||
+      [...this.#prompts.values()].some(
+        (pending) => pending.agentId === agentId && !(pending.detached && staysOpenForMessage(pending)),
+      ) ||
       [...this.#approvals.values()].some((pending) => pending.approval.agentId === agentId) ||
       [...this.#takeovers.values()].some((pending) => pending.request.agentId === agentId)
     );

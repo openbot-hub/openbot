@@ -1194,7 +1194,9 @@ try {
       snapshot.messages.find((candidate) => candidate.uiBlock?.blockId === blockId)?.uiBlock?.state;
 
     const login = await askLogin("turn-login");
+    assert.equal(messageRegistry.hasAttentionFor(AGENT), true);
     messageRegistry.releaseForUserMessage(AGENT, THREAD, "turn-login");
+    assert.equal(messageRegistry.hasAttentionFor(AGENT), false, "an open vault form after a message blocks the agent");
     const waiting = agentAnswer(await messageClient.answered(login.id));
     assert.equal(waiting.status, "waiting");
     assert.match(waiting.next ?? "", /also after a new message/);
