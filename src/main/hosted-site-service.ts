@@ -267,6 +267,7 @@ export class HostedSiteDesktopService {
       Effect.catch((failure) => {
         if (siteId !== null || entry.session || !isUncertainUploadFailure(failure.cause)) return Effect.fail(failure);
         entry.creationUncertain = true;
+        entry.createdAt = Date.now();
         return this.siteSlots(entry.serverScoped).pipe(
           Effect.matchEffect({
             onFailure: () => Effect.fail(failure),

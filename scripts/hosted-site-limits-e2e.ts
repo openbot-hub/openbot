@@ -703,13 +703,15 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       check(step, shown === limitText, shown);
     }
     try {
-      const offline = await publish("First", { step: "all", kind: "offline" });
+      const now = Date.now;
+      Date.now = () => now() - 14 * 60_000;
+      const offline = await publish("First", { step: "all", kind: "offline" }).finally(() => {
+        Date.now = now;
+      });
       check("an offline publish keeps the network message", /connect/iu.test(offline.shown), offline.shown);
-      const unsent = await publish("First", { step: "create", kind: "not-sent" });
-      check("a create that took no slot gives no hint", !asksToRetry(unsent.shown), unsent.shown);
-
       const lostCreate = await publish("First", { step: "create", kind: "answer-lost" });
       check("a lost create answer says how to recover", asksToRetry(lostCreate.shown), lostCreate.shown);
+      check("the time starts at the last attempt", lostCreate.shown.includes("up to 15 min"), lostCreate.shown);
       const list = { limit: 1, reason: "shared" as const };
       await expectList("desktop-recovery", "the hidden upload holds the slot", account, server, {
         ...list,
@@ -722,6 +724,9 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       check("the same publish finishes the upload", resumed.siteId !== null, resumed.shown);
       await expectLimitOnly("a visible site gives only the limit", "Second");
       await remove(resumed.siteId);
+
+      const unsent = await publish("Unsent", { step: "create", kind: "not-sent" });
+      check("a create that took no slot gives no hint", !asksToRetry(unsent.shown), unsent.shown);
 
       const lostActivation = await publish("Third", { step: "activate", kind: "answer-lost" });
       check("a lost activation answer says to check the list", asksToRetry(lostActivation.shown), lostActivation.shown);
