@@ -5,11 +5,19 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "{pull} kontrollerini düzelt",
   "status.agent.followUpsFailedReason": "Son işlemede bir GitHub kontrolü başarısız oldu.",
   "status.agent.mcpToolApproval": "{app} uygulamasını kullan: {tool}",
+  "status.agent.mcpConsentAllowOnce": "Bir kez izin ver",
+  "status.agent.mcpConsentAllowOnceDetail": "{name} için bu isteğe izin ver.",
+  "status.agent.mcpConsentAllowAlways": "Her zaman izin ver",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Gelecekteki {name} istekleri için bu erişimi hatırla.",
+  "status.agent.mcpConsentDecline": "İzin verme",
+  "status.agent.mcpConsentDeclineDetail": "Erişim engelli kalır.",
   "status.agent.claudeWriteOutside":
     "Ajanın çalışma alanı, paylaşılan klasör ve geçici klasörler dışındaki {path} yoluna yaz.",
   "status.agent.contextCleared": "Bağlam temizlendi. Burada yeni bir sohbet başlıyor.",
   "status.agent.instructionsChanged": "Talimatlarını güncelledi",
   "status.agent.modelSwitchedForLimit": "Kullanım sınırına ulaşıldı. {model} modeline geçildi.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Çalışma başladıktan sonra kullanım sınırına ulaşıldı. Çalışma, yedek modeller sırasındaki ilk kullanılabilir model olan {model} ile sürdü.",
   "status.agent.modelReturnedAfterLimit": "Kullanım sınırı bitti. {model} modeline geri dönüldü.",
   "status.agent.modelTriedAfterLimit":
     "Yeniden denemek için {model} modeline geri dönüldü. Sağlayıcı, kullanım sınırının bitip bitmediğini göstermedi.",

@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "Las solicitudes y respuestas pasan por OpenBot. OpenBot no las almacena.",
   "mobile.server.drawer.local": "Local",
   "mobile.server.remoteDesktop.title": "Controlar ordenador",
   "mobile.server.remoteDesktop.unlockPrompt": "Desbloquea para controlar el ordenador",
@@ -380,7 +381,7 @@ export const messages = {
   "mobile.server.settings.leave": "Salir del servidor",
   "mobile.server.settings.removeTitle": "¿Eliminar {name}?",
   "mobile.server.settings.removeBody":
-    "Esto elimina el servidor del servicio de cuentas para todos los miembros. Los archivos y chats de su equipo se conservan. Para volver a usarlo, regístralo desde ese equipo.",
+    "Esto elimina el servidor de tu cuenta en todos tus dispositivos y para todos los miembros. Los archivos y chats de su equipo se conservan. Para volver a usarlo, activa Publicar este servidor en Ajustes del servidor > Miembros en la app OpenBot de ese equipo. Si ese equipo no tiene ventana de OpenBot, ejecuta openbot mobile-connect en él. Los demás miembros necesitan una nueva invitación.",
   "mobile.server.settings.remove": "Eliminar servidor",
   "mobile.server.settings.hide": "Ocultar servidor",
   "mobile.server.settings.show": "Mostrar servidor",
@@ -1141,6 +1142,8 @@ export const messages = {
     "WhatsApp quitó este servidor de los dispositivos vinculados. Vuelve a vincular el número.",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot no puede acceder a WhatsApp en este número. Vuelve a conectar o desconecta el número.",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot perdió la conexión con WhatsApp y vuelve a conectarse solo. Las publicaciones de los agentes esperan unos minutos.",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "OpenBot no puede leer las claves guardadas de este número. Vuelve a vincular el número.",
   "mobile.server.connectors.whatsapp.retryAt":
@@ -1488,6 +1491,10 @@ export const messages = {
     "ChatGPT usa esta clave, no tu plan de ChatGPT. OpenAI cobra cada solicitud a la clave. No se muestra el uso del plan.",
   "mobile.server.providers.codexKeyAlternative":
     "O inicia sesión con una clave de API de OpenAI. OpenAI cobra cada solicitud a la clave.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "O usa una clave de API de Anthropic. Funciona sin un plan de Claude. Anthropic cobra cada solicitud a la clave.",
+  "mobile.server.providers.claudePlanHint":
+    "Para iniciar sesión en Claude se necesita un plan de Claude que incluya Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse usa esta clave, no tu inicio de sesión. Para usar tu inicio de sesión, elimina la clave.",
   "mobile.server.providers.sectionUse": "Uso",
@@ -1915,7 +1922,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Leyendo los agentes…",
   "mobile.server.transfer.loadFailed": "No se pudieron leer los agentes de este servidor.",
   "mobile.server.transfer.contains": "Contenido del archivo",
-  "mobile.server.transfer.filesSize": "{size} de archivos",
+  "mobile.server.transfer.filesSize": "{size} de archivos del espacio de trabajo",
   "mobile.server.transfer.noFiles": "Sin archivos",
   "mobile.server.transfer.settings": "Ajustes del servidor",
   "mobile.server.transfer.noSettings": "Sin ajustes del servidor",

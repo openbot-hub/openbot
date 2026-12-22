@@ -59,8 +59,10 @@ Each record uses ChaCha20-Poly1305. Its 12-byte nonce starts with eight zero byt
 the big-endian record number, starting at zero in each direction. The peer closes before reuse.
 An invalid tag, replay or missing record breaks the connection. The encrypted first byte selects
 RPC, events, files, desktop or browser egress (0 to 4). Bit 7 marks text. Binary messages use
-the same chunk framing and size limits as WebRTC. Control bytes 253, 254 and 255 mean pong, ping
-and byte acknowledgement. After a frame brings the unacknowledged total to 16 KiB or more,
+the same chunk framing and size limits as WebRTC. On both paths, a receiver keeps a partly received
+message during a pause. It drops one with no new chunk for 30 seconds only when a new message does
+not fit in the limits (16 messages and 8 MiB for each channel). Control bytes 253, 254 and 255 mean
+pong, ping and byte acknowledgement. After a frame brings the unacknowledged total to 16 KiB or more,
 the receiver sends that total as a four-byte big-endian count. The sender waits at 512 KiB
 and closes after 60 seconds without progress. An idle peer checks the path every 20 seconds
 and closes after 40 seconds without a record.

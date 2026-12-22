@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "İstekler ve yanıtlar OpenBot üzerinden geçer. OpenBot bunları saklamaz.",
   "mobile.server.drawer.local": "Bu cihazda",
   "mobile.server.remoteDesktop.title": "Bilgisayarı kontrol et",
   "mobile.server.remoteDesktop.unlockPrompt": "Bilgisayarı kontrol etmek için kilidi açın",
@@ -383,7 +384,7 @@ export const messages = {
   "mobile.server.settings.leave": "Sunucudan çık",
   "mobile.server.settings.removeTitle": "{name} kaldırılsın mı?",
   "mobile.server.settings.removeBody":
-    "Bu işlem sunucuyu tüm üyeler için hesap hizmetinden kaldırır. Bilgisayarındaki dosyalar ve sohbetler kalır. Yeniden kullanmak için o bilgisayardan kaydedin.",
+    "Bu işlem sunucuyu tüm cihazlarınızda ve tüm üyeler için hesabınızdan kaldırır. Bilgisayarındaki dosyalar ve sohbetler kalır. Yeniden kullanmak için o bilgisayardaki OpenBot uygulamasında Sunucunun ayarları > Katılımcılar bölümünde Bu sunucuyu yayınla seçeneğini açın. O bilgisayarda OpenBot penceresi yoksa orada openbot mobile-connect komutunu çalıştırın. Diğer üyelere yeni bir davet gerekir.",
   "mobile.server.settings.remove": "Sunucuyu kaldır",
   "mobile.server.settings.hide": "Sunucuyu gizle",
   "mobile.server.settings.show": "Sunucuyu göster",
@@ -1120,6 +1121,8 @@ export const messages = {
     "WhatsApp bu sunucuyu bağlı cihazlardan kaldırdı. Numarayı yeniden bağlayın.",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot bu numarada WhatsApp'a ulaşamıyor. Yeniden bağlanın veya numaranın bağlantısını kesin.",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot'un WhatsApp bağlantısı koptu ve kendiliğinden yeniden bağlanıyor. Ajan gönderileri birkaç dakika bekler.",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "OpenBot bu numaranın kayıtlı anahtarlarını okuyamıyor. Numarayı yeniden bağlayın.",
   "mobile.server.connectors.whatsapp.retryAt":
@@ -1459,6 +1462,9 @@ export const messages = {
     "ChatGPT, ChatGPT planınızı değil bu anahtarı kullanır. OpenAI her isteği anahtara faturalandırır. Planın kullanımı gösterilmez.",
   "mobile.server.providers.codexKeyAlternative":
     "Ya da bir OpenAI API anahtarıyla oturum açın. OpenAI her isteği anahtara faturalandırır.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Ya da bir Anthropic API anahtarı kullanın. Claude planı olmadan çalışır. Anthropic her isteği anahtara faturalandırır.",
+  "mobile.server.providers.claudePlanHint": "Claude girişi için Claude Code içeren bir Claude planı gerekir.",
   "mobile.server.providers.museKeyInUse":
     "Muse oturum açmanızı değil, bu anahtarı kullanır. Oturum açmanızı kullanmak için anahtarı kaldırın.",
   "mobile.server.providers.sectionUse": "Kullanım",
@@ -1881,7 +1887,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Ajanlar okunuyor…",
   "mobile.server.transfer.loadFailed": "Bu sunucunun ajanları okunamadı.",
   "mobile.server.transfer.contains": "Dosyanın içeriği",
-  "mobile.server.transfer.filesSize": "Dosyalar: {size}",
+  "mobile.server.transfer.filesSize": "Çalışma alanı dosyaları: {size}",
   "mobile.server.transfer.noFiles": "Dosya yok",
   "mobile.server.transfer.settings": "Sunucu ayarları",
   "mobile.server.transfer.noSettings": "Sunucu ayarı yok",

@@ -89,6 +89,8 @@ export const messages = {
   "composer.reply.cancel": "Не отвечать",
   "composer.attachment.remove": "Удалить {name}",
   "composer.attachment.adding": "Добавление {name}",
+  "composer.attachment.missing": "Больше недоступен. Прикрепите его снова.",
+  "composer.attachment.attachAgain": "Прикрепить {name} снова",
   "composer.placeholder.hostSetup": "Чтобы начать, завершите настройку провайдера на хосте",
   "composer.placeholder.connectHost": "Чтобы начать, подключитесь к хосту",
   "composer.placeholder.hostSleeping": "Этот сервер спит. Нажмите клавишу или щёлкните, чтобы разбудить его",

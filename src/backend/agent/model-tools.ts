@@ -182,10 +182,13 @@ interface TurnedOffModels {
 
 function turnedOffModels(provider: AgentProvider, off: readonly AgentModelOption[]): TurnedOffModels {
   const listed = off.slice(0, SHORT_LIST_LENGTH).map((model) => model.id);
+  const omitted = off.length - listed.length;
+  const reason = `These models are turned off, so the model picker does not show them. An admin turns them on in ${FIX_IN} > ${providerLabel(provider)} > Models.`;
+  if (omitted === 0) return { models: listed, reason };
   return {
     models: listed,
-    ...(off.length > listed.length ? { omittedModels: off.length - listed.length } : {}),
-    reason: `These models are turned off, so the model picker does not show them. An admin turns them on in ${FIX_IN} > ${providerLabel(provider)} > Models.`,
+    omittedModels: omitted,
+    reason: `${reason} The omittedModels in turnedOffModels (${omitted}) counts other models that are turned off too. A list_models query with part of a model's id or name finds them.`,
   };
 }
 

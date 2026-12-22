@@ -12,7 +12,7 @@ import { AgentStore } from "../src/backend/agent-store";
 import { AgentTasks, type ShownTaskReport } from "../src/backend/agent-tasks/agent-tasks";
 import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
+import { MailboxStore, SKIPPABLE_TASK_REPORT_KEY_PREFIX } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -126,7 +126,9 @@ async function endTurn(agentId: string, threadId: string, turnId: string, status
 function reportFor(turnId: string): { shown: string | null; queued: boolean } {
   return {
     shown: shown.find((entry) => entry.turnId === turnId)?.text ?? null,
-    queued: mailbox.deliveryForKey(`task-report:${turnId}`) !== null,
+    queued:
+      mailbox.deliveryForKey(`${SKIPPABLE_TASK_REPORT_KEY_PREFIX}${turnId}`) !== null ||
+      mailbox.deliveryForKey(`task-report:${turnId}`) !== null,
   };
 }
 
@@ -171,7 +173,7 @@ try {
     const result = reportFor("task-turn-1");
     assert.equal(reported, true, "The first task turn reports.");
     assert.equal(result.shown, "FIRST ANSWER: the build passed.", "The main chat shows the first answer.");
-    const stillRunning = tasks.taskReport(started.taskId)?.stillRunning.map((entry) => entry.taskId);
+    const stillRunning = tasks.taskReport(started.taskId, "")?.stillRunning.map((entry) => entry.taskId);
     assert.deepEqual(stillRunning, [started.taskId], "The report says that the task still has the follow-up.");
     return { ...result, stillRunning };
   });
@@ -200,7 +202,7 @@ try {
       ["FIRST ANSWER: the build passed.", "SECOND ANSWER: the release notes are ready."],
       "The main chat shows both answers in order.",
     );
-    const stillRunning = tasks.taskReport(started.taskId)?.stillRunning.map((entry) => entry.taskId);
+    const stillRunning = tasks.taskReport(started.taskId, "")?.stillRunning.map((entry) => entry.taskId);
     assert.deepEqual(stillRunning, [], "The last report does not list the finished task.");
     return { ...result, stillRunning };
   });

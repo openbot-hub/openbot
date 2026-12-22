@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "Verzoeken en antwoorden gaan via OpenBot. OpenBot slaat ze niet op.",
   "mobile.server.drawer.local": "Lokaal",
   "mobile.server.remoteDesktop.title": "Computer bedienen",
   "mobile.server.remoteDesktop.unlockPrompt": "Ontgrendel om de computer te bedienen",
@@ -379,7 +380,7 @@ export const messages = {
   "mobile.server.settings.leave": "Server verlaten",
   "mobile.server.settings.removeTitle": "{name} verwijderen?",
   "mobile.server.settings.removeBody":
-    "Hiermee verwijder je de server uit de accountdienst voor alle leden. Bestanden en chats op de computer blijven bewaard. Registreer de server vanaf die computer om hem weer te gebruiken.",
+    "Hiermee verwijder je de server uit je account op al je apparaten en voor alle leden. Bestanden en chats op de computer blijven bewaard. Zet Publiceer deze server aan in Serverinstellingen > Leden in de OpenBot-app op die computer om hem weer te gebruiken. Heeft die computer geen OpenBot-venster, voer daar dan openbot mobile-connect uit. Andere leden hebben een nieuwe uitnodiging nodig.",
   "mobile.server.settings.remove": "Server verwijderen",
   "mobile.server.settings.hide": "Server verbergen",
   "mobile.server.settings.show": "Server tonen",
@@ -1099,6 +1100,8 @@ export const messages = {
     "WhatsApp heeft deze server uit de gekoppelde apparaten verwijderd. Koppel het nummer opnieuw.",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot kan WhatsApp op dit nummer niet bereiken. Verbind opnieuw of koppel het nummer los.",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot is de verbinding met WhatsApp kwijt en maakt zelf opnieuw verbinding. Berichten van agents wachten een paar minuten.",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "OpenBot kan de opgeslagen sleutels van dit nummer niet lezen. Koppel het nummer opnieuw.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp vroeg OpenBot te wachten. Het probeert het opnieuw om {time}.",
@@ -1442,6 +1445,9 @@ export const messages = {
     "ChatGPT gebruikt deze sleutel, niet je ChatGPT-abonnement. OpenAI rekent elk verzoek af op de sleutel. Het gebruik van het abonnement wordt niet getoond.",
   "mobile.server.providers.codexKeyAlternative":
     "Of log in met een OpenAI-API-sleutel. OpenAI rekent elk verzoek af op de sleutel.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Of gebruik een Anthropic-API-sleutel. Die werkt zonder Claude-abonnement. Anthropic rekent elke aanvraag af op de sleutel.",
+  "mobile.server.providers.claudePlanHint": "Voor aanmelden bij Claude is een Claude-abonnement met Claude Code nodig.",
   "mobile.server.providers.museKeyInUse":
     "Muse gebruikt deze sleutel, niet je login. Verwijder de sleutel om je login te gebruiken.",
   "mobile.server.providers.sectionUse": "Gebruik",
@@ -1868,7 +1874,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Agents lezen…",
   "mobile.server.transfer.loadFailed": "De agents van deze server konden niet worden gelezen.",
   "mobile.server.transfer.contains": "Wat het bestand bevat",
-  "mobile.server.transfer.filesSize": "{size} aan bestanden",
+  "mobile.server.transfer.filesSize": "{size} aan werkruimtebestanden",
   "mobile.server.transfer.noFiles": "Geen bestanden",
   "mobile.server.transfer.settings": "Serverinstellingen",
   "mobile.server.transfer.noSettings": "Geen serverinstellingen",

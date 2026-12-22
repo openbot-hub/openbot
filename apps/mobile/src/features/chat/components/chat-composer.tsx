@@ -662,7 +662,10 @@ export const ChatComposer = memo(function ChatComposer({
   const leadingBlocked = attachmentsBlocked;
   const [warningColor, dangerColor] = useCSSVariable(["--openbot-warning", "--openbot-danger"]);
   const contextAlert =
-    contextMeter && !contextMeter.compacting && (contextMeter.level === "warning" || contextMeter.level === "danger")
+    contextMeter &&
+    !contextMeter.compacting &&
+    !contextMeter.compactsAutomatically &&
+    (contextMeter.level === "warning" || contextMeter.level === "danger")
       ? contextMeter
       : undefined;
   const plusGlyphStyle = useAnimatedStyle(() => ({
@@ -679,7 +682,7 @@ export const ChatComposer = memo(function ChatComposer({
       TOOLBAR_PADDING +
       plusInset +
       (restingPlus ? (cardWidth - restWidth) / 2 - restControlShift : 0),
-    bottom: Math.max(bottomInset, 10) + 4 + plusInset - (restingPlus ? restControlOffset : 0),
+    bottom: composerBottomGap(bottomInset) + 4 + plusInset - (restingPlus ? restControlOffset : 0),
     size: plusDrawn,
     barStart: (END_X === 1 ? insets.left : insets.right) + BAR_INSET + (restingPlus ? (cardWidth - restWidth) / 2 : 0),
     barTop:
@@ -1331,7 +1334,7 @@ export const ChatComposer = memo(function ChatComposer({
             accessibilityElementsHidden={voiceOpen || dictating}
             importantForAccessibility={voiceOpen || dictating ? "no-hide-descendants" : "auto"}
             style={[
-              { position: "absolute", left: insets.left + BAR_INSET + 8, bottom: Math.max(bottomInset, 10) + 4 },
+              { position: "absolute", left: insets.left + BAR_INSET + 8, bottom: composerBottomGap(bottomInset) + 4 },
               plusStyle,
             ]}
           >

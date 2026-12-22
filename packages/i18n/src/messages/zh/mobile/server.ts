@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "请求和回复会经过 OpenBot。OpenBot 不会存储它们。",
   "mobile.server.drawer.local": "本机",
   "mobile.server.remoteDesktop.title": "控制电脑",
   "mobile.server.remoteDesktop.unlockPrompt": "解锁以控制电脑",
@@ -376,7 +377,7 @@ export const messages = {
   "mobile.server.settings.leave": "退出该服务器",
   "mobile.server.settings.removeTitle": "要移除 {name} 吗？",
   "mobile.server.settings.removeBody":
-    "这会把该服务器从账户服务中为所有成员移除。其所在电脑上的文件和聊天会保留。如需再次使用，请在那台电脑上重新注册。",
+    "这会在你的所有设备上为所有成员从你的账号中移除该服务器。其所在电脑上的文件和对话会保留。如需再次使用，请在那台电脑的 OpenBot 应用中打开服务器选项 > 成员管理，然后开启“发布此服务器”。如果那台电脑没有 OpenBot 窗口，请在其上运行 openbot mobile-connect。其他成员需要新的邀请。",
   "mobile.server.settings.remove": "移除该服务器",
   "mobile.server.settings.hide": "隐藏服务器",
   "mobile.server.settings.show": "显示服务器",
@@ -1048,6 +1049,8 @@ export const messages = {
     "你的“给自己发消息”聊天和你允许的人可以联系 OpenBot。其他人会收到一个代码，需要把它交给你。",
   "mobile.server.connectors.whatsapp.helpLoggedOut": "WhatsApp 已把这台服务器从已关联的设备中移除。请重新关联该号码。",
   "mobile.server.connectors.whatsapp.helpError": "OpenBot 无法通过该号码连接 WhatsApp。请重新连接，或断开该号码。",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot 与 WhatsApp 的连接已断开，正在自动重新连接。助手的消息会等待几分钟。",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable": "OpenBot 无法读取该号码已保存的密钥。请重新关联该号码。",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp 要求 OpenBot 等待，将于 {time} 重试。",
   "mobile.server.connectors.whatsapp.linkAgain": "重新关联",
@@ -1366,6 +1369,9 @@ export const messages = {
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT 使用该密钥，而不是你的 ChatGPT 套餐。OpenAI 按每个请求向该密钥计费。不显示套餐用量。",
   "mobile.server.providers.codexKeyAlternative": "或使用 OpenAI API 密钥登录。OpenAI 按每个请求向该密钥计费。",
+  "mobile.server.providers.claudeKeyAlternative":
+    "或使用 Anthropic API 密钥。没有 Claude 套餐也能用，Anthropic 按密钥对每个请求计费。",
+  "mobile.server.providers.claudePlanHint": "登录 Claude 需要包含 Claude Code 的 Claude 套餐。",
   "mobile.server.providers.museKeyInUse": "Muse 使用此密钥，而不是你的登录。要使用你的登录，请移除该密钥。",
   "mobile.server.providers.sectionUse": "使用",
   "mobile.server.providers.useProvider": "使用 {name}",
@@ -1775,7 +1781,7 @@ export const messages = {
   "mobile.server.transfer.loading": "正在读取助手…",
   "mobile.server.transfer.loadFailed": "无法读取该服务器的助手。",
   "mobile.server.transfer.contains": "文件内容",
-  "mobile.server.transfer.filesSize": "{size} 的文件",
+  "mobile.server.transfer.filesSize": "{size} 的工作区文件",
   "mobile.server.transfer.noFiles": "无文件",
   "mobile.server.transfer.settings": "服务器设置",
   "mobile.server.transfer.noSettings": "无服务器设置",
