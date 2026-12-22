@@ -400,7 +400,7 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
   const [height, setHeight] = createSignal<number>();
   const [viewportSized, setViewportSized] = createSignal(false);
   let frame: HTMLIFrameElement | undefined;
-  let lastGrowth = 0;
+  let pageBeforeFrameGrew: number | undefined;
   let observedPage: HTMLElement | undefined;
   let resize: ResizeObserver | undefined;
   const measure = () => {
@@ -408,10 +408,10 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
     const view = frame?.contentWindow;
     if (!root || !view) return;
     const scrollbar = Math.max(0, view.innerHeight - root.clientHeight);
-    const next = Math.min(Math.ceil(root.getBoundingClientRect().height + scrollbar), CHAT_VISUAL_MAX_HEIGHT);
-    const current = height();
-    if (current !== undefined && lastGrowth > 0 && next > current + 1) setViewportSized(true);
-    lastGrowth = current !== undefined && next > current ? next - current : 0;
+    const page = Math.ceil(root.getBoundingClientRect().height + scrollbar);
+    if (pageBeforeFrameGrew !== undefined && page > pageBeforeFrameGrew + 1) setViewportSized(true);
+    const next = Math.min(page, CHAT_VISUAL_MAX_HEIGHT);
+    pageBeforeFrameGrew = next > view.innerHeight + 1 ? page : undefined;
     setHeight(next);
   };
   const applyChatText = () => {
@@ -476,7 +476,7 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
       style={props.fill || height() === undefined ? undefined : `--message-preview-height: ${height()}px`}
       data-viewport-sized={!props.fill && viewportSized() ? "" : undefined}
       onLoad={() => {
-        lastGrowth = 0;
+        pageBeforeFrameGrew = undefined;
         setViewportSized(false);
         observePage();
         applyChatText();
