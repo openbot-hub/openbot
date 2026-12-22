@@ -165,8 +165,8 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "Ten host nie obsługuje umiejętności. Zaktualizuj OpenBot na hoście.",
   "mobile.agent.info.noSkills": "Brak umiejętności.",
   "mobile.agent.info.skillsManaged": "Umiejętnościami tego agenta zarządza się na hoście.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "Użyj +, aby utworzyć umiejętność z tym agentem. Umiejętności z Marketplace dodasz w OpenBot na komputerze lub w aplikacji webowej.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "Użyj +, aby utworzyć umiejętność z tym agentem. Inne umiejętności dodasz w Marketplace.",
   "mobile.agent.info.filesUnsupported": "Ten host nie obsługuje zarządzania plikami. Zaktualizuj OpenBot na hoście.",
   "mobile.agent.info.memoryGone": "To wspomnienie nie jest już dostępne.",
   "mobile.agent.info.routineGone": "Ta rutyna nie jest już dostępna.",
@@ -399,6 +399,9 @@ export const messages = {
   "mobile.agent.runtime.usageLimit": "Osiągnięto limit użycia",
   "mobile.agent.runtime.usageLimitWindow": "Limit ({window})",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Reset {time}",
+  "mobile.agent.runtime.pendingWait":
+    "Ten model zacznie, gdy agent skończy bieżącą pracę, także w bocznych wątkach. Do tego czasu nowe wiadomości czekają.",
+  "mobile.agent.runtime.keepCurrent": "Zostaw obecny model",
   "mobile.agent.access.title": "Dostęp",
   "mobile.agent.access.label": "Dostęp agenta",
   "mobile.agent.access.workspace": "Tylko obszar roboczy",

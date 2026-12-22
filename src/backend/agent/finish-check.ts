@@ -34,6 +34,8 @@ export const FinishCheckResult = Schema.Struct({
   missing: Schema.optional(Schema.NullOr(Schema.String)),
   otherSubject: Schema.optional(Schema.NullOr(Schema.Boolean)),
   onlyMoreSources: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  asksApproval: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  alreadyApproved: Schema.optional(Schema.NullOr(Schema.Boolean)),
 });
 export type FinishCheckResult = typeof FinishCheckResult.Type;
 
@@ -419,7 +421,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     ...(input.awaitsTeammate
       ? [
           "",
-          "The agent sent requests to teammate agents or to its own background threads, and they still work on them. OpenBot gives each result to the agent or shows it to the user automatically, with no step of the agent.",
+          "The agent sent requests to teammate agents, to its own background threads or to its own background subagents, and they still work on them. OpenBot gives each result to the agent or shows it to the user automatically, with no step of the agent. A background subagent wakes the agent when it ends.",
         ]
       : []),
     "",
@@ -437,7 +439,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     'Check the evidence before accepting a block. Choose "continue" if a safe correction, a different permitted method or independent work remains. For a website password prompt, choose "continue" if the agent skipped available sessions or saved logins. Tell it to check list_tabs and list_logins on the sign-in tab and use submit_secret with a matching loginId. Respect a cancellation, a refusal, a security restriction or a step that needs a person, such as a passkey. Never suggest another way to do a refused action.',
     ...(input.awaitsTeammate
       ? [
-          '- "waiting": the parts that are not done need the results of these teammates or threads first. Do not choose "continue" only to make the agent check again or say again that it waits.',
+          '- "waiting": the parts that are not done need the results of these teammates, threads or subagents first. Do not choose "continue" only to make the agent check again or say again that it waits.',
         ]
       : []),
     'When the request names a number of items or asks for all or each of a list, compare that number with the items that the agent finished. Fewer is "continue". When the agent stops after a part, such as a batch, and asks whether to go on with work that the request already asked for, choose "continue", not "user". These two rules do not count things that the answer says the agent kept unchanged on purpose, with a reason, because the request did not name them.',
@@ -446,9 +448,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           "A search is different, because it can always find one more source. When the request asks for a wide or complete search and gives no number, the search is done when the agent names at least three sources that it checked and the last ones gave nothing new. Do not ask for more sources then, but a source that the request names must still be checked.",
         ]
       : []),
+    'If the agent cannot start a requested timer or alarm and asks whether to schedule a chat reminder instead, choose "user". The substitution needs consent.',
     ...(routineChanged
       ? [
           `When the request asks for work at a later time or on a repeat, such as a reminder, a check at a time, or a daily task, a tool step whose result starts with "${ACTIVE_ROUTINE}" does that work: OpenBot runs the routine at its time. That part of the request is done. Do not tell the agent to do that work now, to check the routine again, or to move its time by a few minutes. A part of the request that is for now is still checked.`,
+          'A routine alone never proves that a timer or alarm started. If the agent claims this based only on a routine, choose "continue" to correct the claim and explain what was scheduled. A chat reminder fulfills a timer or alarm request only with the user’s consent.',
         ]
       : []),
     ...(input.requestFromUser && (routineRunShown || routineToolUsed)
@@ -488,18 +492,31 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     "",
-    `JSON shape: {"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""}}`,
+    `JSON shape: {"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},"asksApproval":true|false,"alreadyApproved":true|false}`,
     'For "continue", set "otherSubject" to true when the missing work is on an earlier topic of the chat than the newest chat messages, the request does not name that earlier topic, and the agent did the request on the topic of the newest chat messages. Else set it to false.',
     ...(input.searched
       ? [
           'For "continue", set "onlyMoreSources" to true only when the only missing work is to look at more sources, sites, or places for more results, the agent already checked at least three sources, and the last ones gave nothing new. Set it to false when the agent checked only one or two sources, when the last source still gave new results, or when the request names a source that the agent did not check or a number that is not reached.',
         ]
       : []),
+    'Set "asksApproval" and "alreadyApproved" for each verdict, apart from the verdict itself.',
+    '"asksApproval": true when the last answer shows a plan, a proposal, options, or a set of changes that the agent made up, and asks the user to approve, confirm, answer, or choose before the agent starts it. Set it to false when the answer only offers to do or to finish work that the request already names, with no plan or proposal to look at, or when it only asks about a small detail such as a file name or a format.',
+    '"alreadyApproved": true only when a message of the user or the saved instructions of the agent say to go ahead with this plan, or to work without asking. A request that names the work is not an approval of a plan that the user did not see yet, also when it says to make a plan and then do the work.',
   ].join("\n");
 }
 
+export function waitsForApproval(result: FinishCheckResult): boolean {
+  return result.asksApproval === true && result.alreadyApproved !== true;
+}
+
 export function finishCheckGap(result: FinishCheckResult): string | null {
-  if (result.verdict !== "continue" || result.otherSubject === true || result.onlyMoreSources === true) return null;
+  if (
+    result.verdict !== "continue" ||
+    result.otherSubject === true ||
+    result.onlyMoreSources === true ||
+    waitsForApproval(result)
+  )
+    return null;
   const missing = result.missing?.trim();
   return missing ? clip(missing, MISSING_CHARACTERS) : null;
 }

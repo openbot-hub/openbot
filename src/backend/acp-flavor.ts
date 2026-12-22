@@ -66,6 +66,11 @@ export interface AcpProviderRefusal {
   readonly reason: string | null;
 }
 
+export interface AcpContextUse {
+  readonly used: number;
+  readonly size: number;
+}
+
 export interface AcpMcpServerFailure {
   readonly sessionId: string;
   readonly name: string;
@@ -104,6 +109,7 @@ export interface AcpFlavor {
     refusal: () => AcpProviderRefusal | null,
     savedKeyShadowed: () => boolean,
     answer: string,
+    contextUse: () => AcpContextUse | null,
   ): string;
   failureCause?(error: unknown, answer: string, endpoint: AcpCustomEndpoint | null): CauseCode | null;
   failureReport?: RegExp;
@@ -123,7 +129,9 @@ export interface AcpFlavor {
     error: unknown,
     method: "load" | "resume",
   ): "wait-for-start" | "list-sessions" | "confirm-missing" | null;
+  restoreRefusalReplaces?: true;
   stillStarting?(error: unknown): boolean;
+  retryableSessionSetupFailure?(error: RequestError, detail: string): string | null;
   lostTurns?: { refusal: RegExp; unsent: RegExp; discard(sessionId: string): readonly string[] };
   refusesUntilRestart?(error: unknown): boolean;
   lostServerUntilRestart?(error: unknown): boolean;
@@ -176,6 +184,8 @@ export interface AcpFlavor {
   steerByPromptCapability?: string;
   interruptToolsOnStop?: true;
   streamAnswerBeforePromptReturns?: true;
+  usageUpdatePerResponse?: true;
+  commandBackgroundWaitMs?(argv: readonly string[], input: unknown): number | null;
   thoughtsInsideAnswer?: true;
   thoughtPartIds?: RegExp;
   leadingTaggedThoughts?: true;
@@ -239,6 +249,7 @@ export interface AcpFlavor {
   planUsedUpChunk?: RegExp;
   connectionLostChunk?: RegExp;
   emptyReplyChunk?: RegExp;
+  replyReasoningBlock?: RegExp;
   approvedEditSweep?: RegExp;
   mcpCallInputNamesServer?: true;
   bridgeToolsWithoutCard?: true;
@@ -567,6 +578,9 @@ function hermesSessionNotFound(error: RequestError): boolean | null {
 
 const HERMES_EMPTY_REPLY_NOTICE = /^\s*⚠[^\n]*`continue`[^\n]*\/model[^\n]*\s*$/u;
 
+const HERMES_REPLY_REASONING_BLOCK =
+  /^(?:💭 \*\*[^\n]*\*\*\n```\n[\s\S]*?\n```|> 💭 \*\*[^\n]*\*\*(?:\n>(?: [^\n]*)?)*|-# 💭 [^\n]*(?:\n-#(?: [^\n]*)?)*)\n\n(?=[ \t]*\S)/u;
+
 const HERMES_MCP_SERVER_LIMIT = 16;
 
 const HERMES_EDITOR_MCP_CALL_LIMIT_MS = 30_000;
@@ -597,6 +611,7 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   failureReport: HERMES_FAILURE_SUMMARY,
   failureFromReply: hermesReportedFailure,
   emptyReplyChunk: HERMES_EMPTY_REPLY_NOTICE,
+  replyReasoningBlock: HERMES_REPLY_REASONING_BLOCK,
   catalogAsMcpTools: true,
   quietAnswerMarker: true,
 };
@@ -806,6 +821,7 @@ const CUSTOM_ACP_FLAVOR: AcpFlavor = {
   emptyAnswerFailure: customEmptyAnswerFailure,
   turnFailure: customTurnFailure,
   failureCause: customFailureCause,
+  restoreRefusalReplaces: true,
 };
 
 function antigravityUsageWithCachedInput({ usage }: PromptResponse): DynamicRecord | null {
@@ -863,6 +879,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     failureReport: HERMES_FAILURE_SUMMARY,
     failureFromReply: hermesReportedFailure,
     emptyReplyChunk: HERMES_EMPTY_REPLY_NOTICE,
+    replyReasoningBlock: HERMES_REPLY_REASONING_BLOCK,
     catalogAsMcpTools: true,
     quietAnswerMarker: true,
   },

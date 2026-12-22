@@ -215,6 +215,7 @@ export const messages = {
   "error.provider.codeLoginNotWaiting": "코드를 기다리는 로그인이 없어요. 로그인을 다시 시작하세요.",
   "error.provider.codeLoginBadCode": "로그인 페이지에 표시된 코드를 붙여넣으세요.",
   "error.provider.codeLoginRefused": "제공자가 코드를 수락하지 않았어요. 로그인을 다시 시작하세요.",
+  "error.provider.codeLoginNotFinished": "로그인이 완료되지 않았어요. 로그인을 다시 시작하세요.",
   "error.provider.codeLoginUnsupported":
     "이 서버는 붙여넣은 코드로 로그인할 수 없어요. 서버 컴퓨터의 브라우저에서 로그인하세요.",
   "error.provider.claudeLoginNotSaved":
@@ -306,6 +307,8 @@ export const messages = {
     "모델의 응답이 출력 한도를 세 번 넘어서 턴이 중지되었습니다. 더 낮은 강도나 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeOutputLimitEndpoint":
     "모델의 응답이 출력 한도를 세 번 넘어서 턴이 중지되었습니다. 설정에서 사용자 지정 제공자를 열고 이 엔드포인트의 편집을 클릭한 다음 이 모델의 최대 출력을 더 크게 설정하세요. 또는 더 낮은 강도나 다른 모델을 선택하세요.",
+  "error.provider.opencodeContextFull":
+    "이 채팅이 모델의 컨텍스트 창을 가득 채워서 모델이 답할 공간이 없었어요. 컨텍스트를 압축하거나 새 채팅을 시작한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode가 이 강도에서 이 모델의 추론을 읽지 못했습니다. 더 낮은 강도나 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeModelNotServed":
@@ -330,6 +333,8 @@ export const messages = {
     "이 제공자에는 IPv6가 필요한데, 이 컴퓨터에서 IPv6가 꺼져 있어요. IPv6를 켠 다음 다시 시도해 주세요. WSL에서는 .wslconfig에서 ipv6.disable=1을 지우고 wsl --shutdown을 실행해 주세요.",
   "error.provider.windowsBlocked":
     "스마트 앱 컨트롤 같은 Windows 보안 설정 때문에 이 공급자를 시작할 수 없습니다. 다른 공급자를 사용하세요.",
+  "error.provider.windowsBlockedUpdate":
+    "Windows 또는 이 컴퓨터의 보안 프로그램(스마트 앱 컨트롤이나 백신 프로그램 등)이 {provider} 새 버전의 파일을 차단했습니다. OpenBot은 현재 버전을 계속 사용합니다.",
   "error.provider.opencodeDatabaseNewer":
     "더 새로운 OpenCode 버전이 데이터베이스를 변경해서 OpenCode가 데이터베이스를 열 수 없었어요. OpenCode를 버전 2 이상으로 업데이트한 후 다시 시도해 주세요.",
   "error.provider.grokDefaultModelNotAllowed":
@@ -507,6 +512,12 @@ export const messages = {
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 에이전트가 이제 이 메시지를 보지 않으므로 다음 메시지는 막히지 않습니다. 다른 표현으로 요청을 다시 보내세요.",
   "error.provider.codexSafetyBlockedKept":
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} {provider}이(가) 다음 메시지도 차단하면 새 채팅을 시작하세요.",
+  "error.provider.codexChatStopped":
+    "{provider}이(가) 예방 조치로 이 채팅을 중단했어요: {reason} 다른 표현이나 다른 모델을 써도 해결되지 않을 수 있어요. 같은 에이전트와 계속하려면 새 채팅을 시작하세요.",
+  "error.provider.codexConversationStopped":
+    "{provider}이(가) 예방 조치로 이 대화를 중단했어요: {reason} 다른 표현이나 다른 모델을 써도 해결되지 않을 수 있어요. 계속하려면 새 사이드 스레드를 사용하거나 채널 설정에서 새 대화를 시작하세요.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider}이(가) 예방 조치로 연결된 이 채팅을 중단했어요: {reason} 다른 표현이나 다른 모델을 써도 해결되지 않을 수 있어요. 여기서 계속하려면 에이전트에 다른 제공자를 선택하세요.",
   "error.provider.claudeSafetyBlocked":
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다. 에이전트가 이제 이 메시지를 보지 않으므로 다음 메시지는 막히지 않습니다. 다른 표현으로 요청을 다시 보내세요.",
   "error.provider.claudeSafetyBlockedKept":
@@ -581,6 +592,14 @@ export const messages = {
     "Gemini가 이 컴퓨터에서 설정 파일을 열 수 없어서 로그인할 수 없어요. Gemini를 사용하는 다른 앱을 종료한 후 OpenBot을 종료하고 다시 여세요.",
   "error.provider.geminiVerificationRequired":
     "Gemini가 답하려면 Google에서 계정을 인증해야 해요. 브라우저에서 Google 계정을 인증한 후 메시지를 다시 보내세요.",
+  "error.provider.geminiSignInVerifyAccount":
+    "Gemini가 이 Google 계정을 사용하려면 Google에서 계정을 확인해야 해요. 브라우저의 첫 번째 Antigravity 탭에서 ‘Verify’를 클릭하고 Google 단계를 완료하세요. 그런 다음 다시 시도하세요.",
+  "error.provider.geminiSignInAccountRefused":
+    "Google에서 이 Google 계정의 Gemini 사용을 허용하지 않아요. 브라우저의 첫 번째 Antigravity 탭에 이유가 표시돼요. 그 페이지에서 문제를 해결하거나 다른 Google 계정을 사용하세요. 그런 다음 다시 시도하세요.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google에서 로그인을 승인했지만, 그 후 Gemini가 Google에 연결하지 못했어요. OpenBot을 실행하는 컴퓨터의 네트워크 연결을 확인하고, 프록시를 사용한다면 프록시도 확인하세요. 그런 다음 다시 시도하세요.",
+  "error.provider.geminiSignInSetupFailed":
+    "Google에서 로그인을 승인했지만, 이 계정에 Gemini를 설정하지 못했어요. 나중에 다시 시도하세요.",
   "error.provider.keyProviderRefused":
     "{provider}가 저장된 API 키를 거부했어요. 설정에서 키를 교체하거나 제거한 후 다시 시도하세요.",
   "error.provider.keyProviderNoBalance":
@@ -603,6 +622,8 @@ export const messages = {
   "error.provider.customAgentWindowsScript":
     ".cmd 또는 .bat 명령의 인수에는 문자, 숫자, - _ . , : = @ + / \\ 만 사용할 수 있어요.",
   "error.provider.customAgentNotFound": "OpenBot이 {command}을(를) 찾을 수 없어요. 명령의 전체 경로를 입력하세요.",
+  "error.provider.customAgentProgramMissing":
+    "OpenBot이 {agent}의 프로그램을 찾을 수 없어요. 서버 설정 → 제공자에서 ACP 레지스트리로 다시 설치하거나, 사용자 지정 에이전트에서 명령을 바꿔 주세요.",
   "error.provider.customAgentCheckTimedOut": "에이전트가 20초 안에 응답하지 않았어요.",
   "error.provider.customAgentCheckStopped": "에이전트가 응답하기 전에 중지되었어요.",
   "error.provider.customAgentProtocolVersion":
@@ -683,6 +704,8 @@ export const messages = {
   "error.provider.piSessionIdentity": "Pi가 다른 세션을 반환했어요. 저장된 세션은 교체되지 않았어요.",
   "error.provider.piExtensionFailed":
     "확장 프로그램을 불러올 수 없어 Pi가 중지되었습니다. 이 확장 프로그램을 제거하거나 업데이트한 후 다시 시도하세요. {detail}",
+  "error.provider.piWorkspaceOnlyBlocked":
+    "'워크스페이스만'이 Pi가 사용하는 파일을 막아 Pi가 중지되었어요. '전체 접근'을 사용해 보세요.",
   "error.provider.piThreadStopped":
     "Pi가 이 턴을 마치기 전에 예기치 않게 중지되었습니다. 계속하려면 메시지를 보내세요.",
   "error.provider.piModelInvalid": "제공자가 포함된 Pi 모델을 선택하세요.",

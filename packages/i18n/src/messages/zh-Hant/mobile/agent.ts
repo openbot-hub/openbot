@@ -155,8 +155,7 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "此主機不支援技能。請在主機上更新 OpenBot。",
   "mobile.agent.info.noSkills": "暫無技能。",
   "mobile.agent.info.skillsManaged": "此智慧體的技能在主機上管理。",
-  "mobile.agent.info.skillsAddOnComputer":
-    "點 + 可與此智慧體一起建立技能。市場中的技能請在電腦上的 OpenBot 或網頁應用中新增。",
+  "mobile.agent.info.skillsAddInMarketplace": "點 + 可與此智慧體一起建立技能。其他技能請從市場新增。",
   "mobile.agent.info.filesUnsupported": "此主機不支援檔案管理。請在主機上更新 OpenBot。",
   "mobile.agent.info.memoryGone": "此記憶已不可用。",
   "mobile.agent.info.routineGone": "此自動化任務已不可用。",
@@ -378,6 +377,9 @@ export const messages = {
   "mobile.agent.runtime.usageLimit": "已達用量上限",
   "mobile.agent.runtime.usageLimitWindow": "{window}上限",
   "mobile.agent.runtime.usageLimitResets": "{limit} · {time} 重置",
+  "mobile.agent.runtime.pendingWait":
+    "助手目前的工作（包括側邊討論串中的工作）完成後，該模型才會開始。在那之前，新訊息會等待。",
+  "mobile.agent.runtime.keepCurrent": "保留目前模型",
   "mobile.agent.access.title": "存取權限",
   "mobile.agent.access.label": "智慧體存取權限",
   "mobile.agent.access.workspace": "僅限工作區",

@@ -140,7 +140,8 @@ job, the credit code, your network address, or the server ID.
 Each event has your account ID and only fixed values: the action, whether it is a server plan or a
 license, the plan, the number of license users, the billing period, the currency, the amount that
 Stripe reports, the place in the app where the plans were opened, the server size, the start reason,
-how long a start took, and an error code. It has
+how long a start took, and an error code. When you cancel a renewal and choose a reason, the event has that reason and if you
+wrote a comment, but not the text of the comment. It has
 no email, name, Stripe ID or server ID, except the payment history event below. The desktop analytics setting does not stop these events,
 because the account service sends them and not your computer.
 When you pay for a plan or a license (it starts, each payment succeeds, it changes, or its renewal
@@ -317,7 +318,11 @@ actions and resources that each app or peer can use. The agents can be any agent
 also agents with Full access, Computer Use or added folders. Such an agent can act on this computer
 for the app as it does for you. The listener runs on loopback. If you
 configure [remote access](docs/openbot-mcp-remote.md), the HTTPS proxy can see requests,
-credentials, responses and files. Only use a proxy that you trust. When you accept an invitation,
+credentials, responses and files. Only use a proxy that you trust. On an OpenBot Cloud server, a key
+can use a public HTTPS address of OpenBot instead. This is off until the owner or an admin selects it for
+a key. The requests, the key, the replies and the files then pass through OpenBot Signal, which can read
+them in transit. Signal does not store or log them. The account service stores only the random ID of the
+address and its server. When you accept an invitation,
 the host contacts the address in the link and saves a disabled MCP connection with a bearer token.
 
 The receiving host saves private token and grant files in your OpenBot profile. Apps running as
@@ -1352,7 +1357,10 @@ payment page is in another country than the one you gave, the account service se
 the ID of that payment page and the two countries, through a Discord webhook, to check the VAT. When you delete a hosted server, the account service
 tells Stripe to cancel its plan. When you manage billing,
 the account service sends Stripe your Stripe customer ID, and the subscription ID of the plan you
-change or cancel, to open the Stripe Customer Portal (`billing.stripe.com`). Stripe keeps the
+change or cancel, to open the Stripe Customer Portal (`billing.stripe.com`). When you cancel a renewal, OpenBot or the
+Customer Portal asks for the reason. The answer is optional. When you give a reason or a comment in OpenBot, the account
+service sends it to Stripe, which keeps it on the subscription. It removes known key and token formats from the comment
+first. Stripe keeps the
 customer, invoices and payment records under its own policy, also after the subscription ends.
 Billing is off, and Stripe receives nothing, when the account service has no Stripe key.
 
@@ -1362,7 +1370,9 @@ message to a private Discord channel of the OpenBot team, through a Discord webh
 your account email, the plan or the license tier and its number of users, the billing period, the
 currency, and the list amount or the amount of the payment. For a custom server, messages about the
 subscription also include the full server ID, location, hardware, and storage. Other purchase
-messages omit the server ID. No message includes card data or a Stripe ID. Discord keeps the
+messages omit the server ID. When you give a reason or a comment for the cancel, in OpenBot or in the Customer Portal, the
+message has them, or a second message has them when Stripe sends them later. The account service removes known key and token
+formats from the comment. No message includes card data or a Stripe ID. Discord keeps the
 message under its own policy.
 
 When your hosted server plan ends and the OpenBot team stores the data of the server in its archive,
