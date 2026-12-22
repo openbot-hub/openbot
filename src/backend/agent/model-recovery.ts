@@ -19,6 +19,10 @@ const USAGE_RECHECK_MS = 15 * 60_000;
 
 const MAX_TIMER_MS = 2_147_483_647;
 
+const FULL_WINDOW_PERCENT = 100;
+
+const ANTIGRAVITY_REFUSED_WINDOW_PERCENT = 99;
+
 export interface RecoveryKey {
   provider: AgentProvider;
   accountId: string | null;
@@ -179,7 +183,9 @@ export class ModelRecovery {
       this.#unknown(key, state);
       return;
     }
-    const resetsAt = spentWindowReset(usage);
+    const resetsAt = this.#resetPassed(state)
+      ? spentWindowReset(usage)
+      : refusedWindowReset(state.limit.provider, usage);
     if (resetsAt === null && usage.modelWindowUnknown) {
       this.#unknown(key, state);
       return;
@@ -228,12 +234,16 @@ function untimedHoldMs(strikes: number): number {
   return Math.min(UNTIMED_HOLD_MAX_MS, UNTIMED_HOLD_MS * 2 ** (strikes - 1));
 }
 
-export function spentWindowReset(usage: AccountUsage): number | null {
+export function refusedWindowReset(provider: AgentProvider, usage: AccountUsage): number | null {
+  return spentWindowReset(usage, provider === "antigravity" ? ANTIGRAVITY_REFUSED_WINDOW_PERCENT : FULL_WINDOW_PERCENT);
+}
+
+export function spentWindowReset(usage: AccountUsage, spentPercent = FULL_WINDOW_PERCENT): number | null {
   const now = Date.now() / 1_000;
   let latest: number | null = null;
   for (const limit of usage.limits) {
     for (const window of [limit.primary, limit.secondary]) {
-      if (!window || window.usedPercent < 100 || window.resetsAt === null || window.resetsAt <= now) continue;
+      if (!window || window.usedPercent < spentPercent || window.resetsAt === null || window.resetsAt <= now) continue;
       latest = Math.max(latest ?? window.resetsAt, window.resetsAt);
     }
   }
