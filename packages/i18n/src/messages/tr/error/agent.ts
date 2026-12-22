@@ -11,6 +11,8 @@ export const messages = {
     "Geçmiş bağımsız değişkenleri yanlış: {detail} Bağımsız değişkenleri düzeltip yeniden dene. openbot.tool_describe şemayı verir.",
   "error.agent.toolRequestInvalid":
     "Geçersiz araç keşfi bağımsız değişkenleri. Bildirilen şemayı ve özgün nitelikli araç adını kullanın.",
+  "error.agent.mcpTaskToolsOff":
+    "Araç çalışmadı. Başka bir sunucunun veya bir uygulamanın gönderdiği görevde OpenBot araçları kapalıdır. Yalnızca, gönderenin erişimi izin verdiğinde devretme çalışır. Bu görevde başka OpenBot araçlarını denemeyin. Yanıtınızı metin olarak verin. Görevi gönderen sunucunun bir aracı dosya kabul ediyorsa, dosyaları onunla gönderebilirsiniz.",
   "error.agent.toolCallArgumentsNotObject":
     "Araç çalışmadı. tool_call içinde arguments metin değil, bir JSON nesnesi olmalı. Çağrıyı arguments bir nesne olacak şekilde yeniden gönderin.",
   "error.agent.toolCallDiscoveryTool":
@@ -89,6 +91,7 @@ export const messages = {
     "“{model}” modeli “{effort}” akıl yürütme çabasını desteklemiyor. Desteklenen çabalar: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     '"{model}" modelinin akıl yürütme eforu ayarı yok, bu yüzden eforunu değiştiremezsiniz.',
+  "error.agent.providerNotConnected": "{provider} bağlı değil. Sunucu ayarları → Sağlayıcılar bölümünden bağlayın.",
   "error.agent.noStartingModelInSettings":
     "{provider} için kullanılabilir model yok ve oturum açılmış diğer sağlayıcılarda da yok. Bir sağlayıcıda oturum açın veya Sunucu ayarları → Sağlayıcılar bölümünden varsayılan sağlayıcıyı değiştirin.",
   "error.agent.noStartingModel":
@@ -209,6 +212,8 @@ export const messages = {
     "Claude bu bilgisayarda korumalı alan kullanamıyor, bu yüzden “Yalnızca çalışma alanı” onunla çalışmaz. Ajan ayarlarından Tam erişim'i veya başka bir sağlayıcıyı seçin.",
   "error.agent.claudeSandboxBlocked":
     "“Yalnızca çalışma alanı” Claude korumalı alanına ihtiyaç duyar, ancak Claude bu bilgisayarda onu başlatamıyor, bu yüzden ajanın komutları başarısız oluyor. Ajan ayarlarından Tam erişim'i veya başka bir sağlayıcıyı seçin.",
+  "error.agent.claudeModelRestricted":
+    "Kuruluşunuz {requested} modeline izin vermiyor, bu yüzden Claude {effective} kullanıyor.",
   "error.agent.screenCaptureOff":
     "Bu ajan için ekran yakalama kapalı. Kullanıcı, ajan ayarlarında Bilgisayar Kullanımı'nı açabilir.",
   "error.agent.screenCaptureUnavailable": "Ekran yakalama bu bilgisayarda kullanılamıyor.",
