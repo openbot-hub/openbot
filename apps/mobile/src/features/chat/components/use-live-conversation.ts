@@ -562,6 +562,9 @@ function createController({
           }
           if (!interruption) setCaption(part);
         },
+        onPartDone: () => {
+          if (own === generation && held) stopSpeaking();
+        },
         onDone: () => {
           if (own !== generation || !open) return;
           if (held) stopSpeaking();
