@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
@@ -35,6 +36,10 @@ const { requireProviderDriver } = await import("../src/backend/provider-drivers"
 
 const REMOTE = `mcp__${piMcpServerName("external", "Cloud Flare")}__`;
 const LOCAL = `mcp__${piMcpServerName("external", "notes")}__`;
+const HUB_SERVER = piMcpServerName("external", "hub");
+const HUB = `mcp__${HUB_SERVER}__`;
+const LONG_TOOL = "calendar_create_detailed_event_with_attendees";
+const LONG_TOOL_IN_PI = `${`${HUB}${LONG_TOOL}`.slice(0, 55)}_${createHash("sha256").update(`${HUB_SERVER}\0${LONG_TOOL}`).digest("hex").slice(0, 8)}`;
 const OPENBOT = `mcp__${piMcpServerName("local", "openbot")}__`;
 
 type ToolArguments = Record<string, string | string[] | Record<string, string>>;
@@ -57,20 +62,26 @@ const CASES: Record<string, Case> = {
   },
   "native-search-name": {
     tool: "tool_call",
-    input: { name: "tool_search", arguments: { query: "cloud flare whoami" } },
+    input: { name: "tool_search", arguments: { query: "cloud flare" } },
     loads: [`${REMOTE}whoami`, `${REMOTE}execute_read`],
   },
   describe: { tool: "tool_describe", input: { names: ["Cloud Flare.whoami"] }, loads: [`${REMOTE}whoami`] },
   search: {
     tool: "tool_search",
     input: { query: "cloud flare whoami" },
-    loads: [`${REMOTE}whoami`, `${REMOTE}execute_read`],
+    loads: [`${REMOTE}whoami`],
   },
   "search-by-id": { tool: "tool_search", input: { query: LOCAL }, loads: [`${LOCAL}read_note`] },
   "local-server": {
     tool: "tool_call",
     input: { name: "notes.read_note", arguments: {} },
     loads: [`${LOCAL}read_note`],
+  },
+  "long-name": { tool: "tool_call", input: { name: `hub.${LONG_TOOL}`, arguments: {} }, loads: [LONG_TOOL_IN_PI] },
+  "large-server": {
+    tool: "tool_search",
+    input: { query: "hub create issue" },
+    loads: [`${HUB}create_issue`, LONG_TOOL_IN_PI, ...[0, 1, 2, 3, 4, 5].map((index) => `${HUB}report_${index}`)],
   },
   "refused-schema": { tool: "tool_call", input: { name: "Cloud_Flare.bad_schema", arguments: {} }, loads: [] },
   "unknown-server": { tool: "tool_call", input: { name: "other.whoami", arguments: {} }, loads: [] },
@@ -94,6 +105,14 @@ const tool = (name: string, properties: Record<string, { type: string }> = {}) =
   description: `Runs ${name}.`,
   inputSchema: { type: "object", properties },
 });
+const MANY_TOOLS = [
+  ...Array.from({ length: 10 }, (_, index) => ({
+    ...tool(`report_${index}`),
+    description: "Many hub reports about an issue, an issue and an issue of the hub.",
+  })),
+  tool("create_issue"),
+  tool(LONG_TOOL),
+];
 const REMOTE_TOOLS = [tool("whoami"), tool("execute-read"), tool("bad_schema", { "$bad<name": { type: "string" } })];
 
 const LOCAL_SERVER = `
@@ -135,7 +154,7 @@ const mcpServer = createServer((request, response) => {
             serverInfo: { name: "remote", version: "1" },
           }
         : message.method === "tools/list"
-          ? { tools: REMOTE_TOOLS }
+          ? { tools: request.url === "/hub" ? MANY_TOOLS : REMOTE_TOOLS }
           : message.method === "tools/call"
             ? { content: [{ type: "text", text: `ran ${message.params.name}` }] }
             : {};
@@ -198,7 +217,7 @@ const modelServer = createServer((request, response) => {
       call(`${OPENBOT}${planned.tool}`, planned.input);
       return;
     }
-    const loaded = names.filter((name) => name.startsWith(REMOTE) || name.startsWith(LOCAL));
+    const loaded = names.filter((name) => [REMOTE, LOCAL, HUB].some((prefix) => name.startsWith(prefix)));
     report.cases[caseName] = { loaded, result: results[0] ?? "", answer: results[1] ?? null };
     const [first] = loaded;
     if (first && results.length === 1) call(first, {});
@@ -299,6 +318,7 @@ try {
   const localServer = join(root, "notes-server.cjs");
   writeFileSync(localServer, LOCAL_SERVER);
   servers.save(mcpRow("Cloud Flare", { url: `http://127.0.0.1:${mcpPort}/mcp` }));
+  servers.save(mcpRow("hub", { url: `http://127.0.0.1:${mcpPort}/hub` }));
   servers.save(mcpRow("notes", { transport: "stdio", command: process.execPath, args: [localServer] }));
 
   await Promise.all(
@@ -325,7 +345,7 @@ try {
     for (const name of loads) assert.ok(found.result.includes(name), `${caseName}: the result does not name ${name}.`);
     if (loads.length > 0) assert.match(found.answer ?? "", /^ran /u, `${caseName}: the loaded tool did not run.`);
     if (openBotTool === "tool_call" && loads.length > 0)
-      assert.doesNotMatch(found.result, /did not run/u, `${caseName}: the result still refuses the tool.`);
+      assert.doesNotMatch(found.result, /found no tool/u, `${caseName}: the result still refuses the tool.`);
   }
   for (const caseName of ["refused-schema", "unknown-server"])
     assert.match(report.cases[caseName]?.result ?? "", /found no tool with this name/u, `${caseName}: not refused.`);

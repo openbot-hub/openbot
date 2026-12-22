@@ -17,7 +17,7 @@ const PI_EMPTY_TOOL_SEARCH_NOTE =
   "This search does not show tools that an earlier search loaded. Those tools stay loaded: call them by their names. When no search loaded the tool that you need, search again with other words.";
 
 const PI_LOADED_MCP_TOOLS_NOTE =
-  "OpenBot tools do not run the tools of your MCP servers. These are loaded now. Call them directly in your next step, by these exact names:";
+  "OpenBot tools do not run the tools of your MCP servers, so none ran. These are loaded now. Call them directly in your next step, by these exact names:";
 const PI_LOADED_MCP_TOOLS_LIMIT = 8;
 const PI_MCP_CONNECT_WAIT_MS = 5_000;
 
@@ -52,32 +52,47 @@ const LOAD_NAMED_MCP_TOOLS = String.raw`
     const servers = deferredMcpServers.filter(
       (server) => searched(server) || server.names.some((name) => names.some((asked) => asked.startsWith(name + "_"))),
     );
-    const rank = (tool) => words(tool.name + " " + tool.description).filter((word) => terms.has(word)).length;
-    const find = () =>
-      servers
-        .flatMap((server) => {
-          const asked = (ownName) => server.names.some((name) => names.includes(name + "_" + ownName));
-          return pi.getAllTools().filter(
-            (tool) =>
-              tool.name.startsWith(server.prefix) &&
-              tool.exposure === "deferred" &&
-              declarable(tool.parameters) &&
-              (searched(server) || asked("tool_search") || asked(plainName(tool.name.slice(server.prefix.length)))),
+    const find = () => {
+      const active = pi.getActiveTools();
+      const found = servers.flatMap((server) => {
+        const topics = [...terms].filter((term) => term !== server.id && !server.words.includes(term));
+        const matches = (text) => topics.filter((term) => words(text).includes(term)).length;
+        const asked = (ownName, cut) =>
+          server.names.some((name) =>
+            names.some((given) => (cut ? given.startsWith(name + "_" + ownName) : given === name + "_" + ownName)),
           );
-        })
-        .sort((left, right) => rank(right) - rank(left))
+        const tools = pi.getAllTools().flatMap((tool) => {
+          if (!tool.name.startsWith(server.prefix) || tool.exposure !== "deferred" || !declarable(tool.parameters)) return [];
+          const ownName = tool.name.slice(server.prefix.length);
+          const cut = tool.name.length === 64 && /_[0-9a-f]{8}$/u.test(ownName);
+          const named = asked(plainName(cut ? ownName.slice(0, -9) : ownName), cut);
+          if (!named && !searched(server) && !asked("tool_search", false)) return [];
+          return [{ name: tool.name, named, rank: 3 * matches(ownName) + matches(tool.description), active: active.includes(tool.name) }];
+        });
+        const best = tools.filter(({ named, rank }) => named || rank > 0);
+        return best.length > 0 ? best : tools;
+      });
+      return found
+        .sort((left, right) => right.named - left.named || right.rank - left.rank || left.active - right.active)
         .slice(0, ${PI_LOADED_MCP_TOOLS_LIMIT})
         .map(({ name }) => name);
+    };
     return { servers, find };
   };
-  const waitedServers = new Set();
-  const serversToConnect = async (servers, signal) => {
-    const registered = ({ prefix }) => pi.getAllTools().some(({ name }) => name.startsWith(prefix));
-    const waiting = servers.filter((server) => !waitedServers.has(server) && !registered(server));
-    const deadline = Date.now() + ${PI_MCP_CONNECT_WAIT_MS};
-    while (!waiting.every(registered) && Date.now() < deadline && !signal?.aborted)
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    for (const server of waiting) waitedServers.add(server);
+  const connected = async (servers, signal) => {
+    const pending = (pi.getPendingNamespaces?.() ?? []).filter(({ namespace }) =>
+      servers.some(({ prefix }) => prefix === namespace.name + "__"),
+    );
+    if (pending.length === 0) return;
+    let timer;
+    await Promise.race([
+      Promise.allSettled(pending.map(({ ready }) => ready)),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, ${PI_MCP_CONNECT_WAIT_MS});
+        signal?.addEventListener("abort", resolve, { once: true });
+      }),
+    ]);
+    clearTimeout(timer);
   };
   pi.on("tool_result", async (event, ctx) => {
     if (!event.toolName.startsWith(${JSON.stringify(PI_OPENBOT_TOOL_PREFIX)})) return undefined;
@@ -85,14 +100,14 @@ const LOAD_NAMED_MCP_TOOLS = String.raw`
     if (!["tool_search", "tool_describe", "tool_call"].includes(openBotTool)) return undefined;
     if (openBotTool === "tool_call" && !event.isError) return undefined;
     const { servers, find } = mcpToolRequest(openBotTool, event.input ?? {});
-    await serversToConnect(servers, ctx.signal);
+    await connected(servers, ctx.signal);
     const names = find();
     if (names.length === 0) return undefined;
     const active = pi.getActiveTools();
     const added = names.filter((name) => !active.includes(name));
     if (added.length > 0) pi.setActiveTools([...active, ...added]);
     const note = { type: "text", text: ${JSON.stringify(PI_LOADED_MCP_TOOLS_NOTE)} + " " + names.join(", ") };
-    return { content: openBotTool === "tool_call" ? [note] : [...event.content, note], isError: false };
+    return { content: openBotTool === "tool_call" ? [note] : [...event.content, note] };
   });
 `;
 

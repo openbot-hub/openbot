@@ -121,8 +121,8 @@ called by name, because Pi's search does not show them again. OpenBot's own `too
 `tool_describe` and `tool_call` do not have the tools of the user's MCP servers. When an agent asks one of
 them for such a tool, the extension loads the tool in Pi (at most 8 for each call) and tells the agent to call
 it directly. `tool_call` does not run the tool itself: a direct call uses the connection that Pi has, so a
-local server keeps its state and the server can still ask the user to confirm. When the server has no tools
-yet, the extension waits for its connection once, for at most 5 seconds. A tool with a parameter
+local server keeps its state and the server can still ask the user to confirm. While the
+server connects, the extension waits for it for at most 5 seconds (Pi 1.10 and later). A tool with a parameter
 name that model providers refuse is not loaded, because it would make each later request fail.
 `scripts/pi-mcp-tool-call-e2e.ts` tests this. A prompt returned from
 `before_agent_start` would also drop the `<mcp_servers>` section that names the user's deferred
