@@ -2895,7 +2895,7 @@ export class ProviderRuntime implements ProviderPort {
             }
             const cause = error.cause;
             const blockedWhileCurrentStays =
-              (!firstInstall || previousVersion !== null) &&
+              previousVersion !== null &&
               cause instanceof Error &&
               cause.message === sourceText("error.provider.windowsBlocked");
             const failure = new Error(
