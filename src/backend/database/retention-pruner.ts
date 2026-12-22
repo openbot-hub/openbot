@@ -250,7 +250,7 @@ function removeExpired(
       ...progress,
       afterSequence: last.sequence,
       afterRowId: last.rowId,
-      scanned: progress.scanned + handled,
+      scanned: progress.scanned + handled - removed,
     },
   };
 }
