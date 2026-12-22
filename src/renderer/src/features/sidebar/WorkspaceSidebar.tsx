@@ -235,7 +235,12 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
   const chromeExtensionCardShown = createMemo(
     () => centralAuth().status === "signed_in" && !chromeExtensionDismissed(),
   );
-  const promoted = () => !platform.landingPreview && !alertCards.shown() && !setup.firstChat();
+  const firstChatOpen = () => {
+    const target = setup.firstChat();
+    const auth = centralAuth();
+    return target?.serverId === activeServerId() && auth.status === "signed_in" && auth.user.id === target.accountId;
+  };
+  const promoted = () => !platform.landingPreview && !alertCards.shown() && !firstChatOpen();
   const promoCards = createMemo(() => [
     ...(wrapped.promoShown() ? [wrappedPromoCard] : []),
     ...(chromeExtensionCardShown() ? [chromeExtensionCard] : []),

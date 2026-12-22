@@ -248,7 +248,7 @@ const specialistRoles = Object.keys(roles).filter((role): role is SpecialistRole
 export function specialistRole(seed: string): SpecialistRole | undefined {
   return specialistRoles.find((role) => {
     const id = `setup-${role}`;
-    return seed === id || portraits.some((face) => avatarSeedForFace(id, face) === seed);
+    return portraits.some((face) => avatarSeedForFace(id, face) === seed);
   });
 }
 

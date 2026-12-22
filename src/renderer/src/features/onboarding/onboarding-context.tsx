@@ -5,7 +5,7 @@ import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analyti
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import type { FirstRunAnswers, FirstRunDraft } from "./first-run-profile";
-import { readFirstChat, saveFirstChat } from "./first-run-storage";
+import { clearSetupDraft, readFirstChat, saveFirstChat } from "./first-run-storage";
 import { firstRunTransition } from "./first-run-transition";
 import { onboardingPort } from "./onboarding-port";
 
@@ -127,6 +127,7 @@ const Setup = createSimpleContext({
       } else {
         setSetupState(state);
       }
+      if (state.completed) clearSetupDraft();
     }
 
     async function previewInvite(input: { inviteUrl: string }) {

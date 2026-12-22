@@ -468,6 +468,7 @@ export function createSetupProviders(
   }
 
   function signInProvider(provider: AgentProviderId): void {
+    chooseProvider(provider);
     const keyDialog = provider === "claude" ? claudeKeyStatus() !== undefined : provider !== "codex";
     if (isKeyDialogProvider(provider) && keyDialog && props.providerKeys) {
       setKeyProvider(provider);

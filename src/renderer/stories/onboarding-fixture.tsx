@@ -10,7 +10,7 @@ import { STORY_AGENT_STATUS } from "./fixtures";
 import { createMockOpenBot } from "./mock-openbot";
 import { createFakeConnection } from "./provider-connection-fixture";
 
-export const noProvidersConnectedAgentStatus: AgentStatus = {
+const noProvidersConnectedAgentStatus: AgentStatus = {
   ...STORY_AGENT_STATUS,
   phase: "blocked",
   cliVersion: null,

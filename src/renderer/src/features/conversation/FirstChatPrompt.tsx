@@ -78,6 +78,10 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
   function chooseNotifications(target: StartedChat, allowed: boolean) {
     settings.updateGeneralSettings({ ...settings.generalSettings(), desktopNotifications: allowed });
     if (allowed) void Promise.resolve(settings.sendTestNotification()).catch(() => undefined);
+    closeNotifications(target);
+  }
+
+  function closeNotifications(target: StartedChat) {
     setup.setFirstChat(target.answers.weekly ? { ...target, askNotify: false } : undefined);
   }
 
@@ -195,7 +199,9 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
       }
       return view.sendCardMessage(choice.send);
     }
-    setup.setFirstChat(undefined);
+    const target = props.target;
+    if (target.action === "start" && target.askNotify) closeNotifications(target);
+    else setup.setFirstChat(undefined);
     view.setComposerFocusRequest((request) => request + 1);
     return true;
   }

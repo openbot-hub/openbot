@@ -203,7 +203,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     const target = stage;
     const page = target?.children[step];
     if (!target?.isConnected || !(page instanceof HTMLElement)) return undefined;
-    const height = `${Math.ceil(page.getBoundingClientRect().height)}px`;
+    const height = `${Math.ceil(Number.parseFloat(getComputedStyle(page).height) || page.offsetHeight)}px`;
     return () => {
       target.style.height = height;
     };

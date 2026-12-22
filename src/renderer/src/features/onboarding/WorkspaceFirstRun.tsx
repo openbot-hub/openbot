@@ -21,7 +21,7 @@ import { FirstRunChat } from "./FirstRunChat";
 import { FirstRunFlow, type FirstRunFlowProps } from "./FirstRunFlow";
 import { createFirstRunAgents } from "./first-run-agents";
 import { type FirstRunAnswers, type FirstRunDraft, goalFocuses, isSetupStarted } from "./first-run-profile";
-import { clearSetupDraft, readSetupDraft, saveFirstChat, saveSetupDraft } from "./first-run-storage";
+import { readSetupDraft, saveFirstChat, saveSetupDraft } from "./first-run-storage";
 import { type FirstChat, useSetup } from "./onboarding-context";
 
 interface WorkspaceFirstRunProps
@@ -111,7 +111,6 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
         }
       if (!resume) sidebar.pinSidebarItem({ kind: "agent", id: main.id });
       navigation.openCreatedAgent(main.id);
-      clearSetupDraft();
       const target = { accountId: props.accountId, serverId, agentId: main.id, threadId: main.threadId };
       if (!answers) {
         const historyProvider = journey.path === "plan" && model === null ? provider : null;

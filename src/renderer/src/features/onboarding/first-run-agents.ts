@@ -181,7 +181,7 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
     } else if (!resumeId) await retryProvider(guide, provider, model);
     if (!current()) return;
     const agentId = guide.id;
-    const fromSetup = !resumeId || [undefined, "", setupDescription].includes(guide.description);
+    const fromSetup = [undefined, "", setupDescription].includes(guide.description);
     if (fromSetup && (guide.description ?? "") !== description) {
       await api.updateAgent({ agentId, description }, serverId);
     }

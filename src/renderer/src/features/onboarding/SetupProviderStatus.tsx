@@ -12,8 +12,8 @@ export function setupProviderPhase(option: ProviderPickerOption, error: string):
   if (error || runtime === "download-error") return "failed";
   if (runtime === "downloading" || runtime === "not-downloaded") return "download";
   if (runtime === "finishing" || option.state === "checking") return "setup";
-  if (option.state === "error" || option.state === "outdated") return "failed";
   if (option.connectionState === "connecting") return "connecting";
+  if (option.state === "error" || option.state === "outdated") return "failed";
   return "sign-in";
 }
 

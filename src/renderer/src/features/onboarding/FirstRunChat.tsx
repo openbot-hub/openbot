@@ -65,7 +65,7 @@ import {
 import { firstRunTransition } from "./first-run-transition";
 import { onboardingPort } from "./onboarding-port";
 
-export interface FirstRunChatPlan {
+interface FirstRunChatPlan {
   connected: boolean;
   choosing: boolean;
   provider: string;

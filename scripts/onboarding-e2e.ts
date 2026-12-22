@@ -585,10 +585,7 @@ try {
 
   await run("Pin Email and show the inbox before the chosen agents", "new-workspace", async (page) => {
     await select(page, "ChatGPT");
-    await chooseGoals(page, [t("onboarding.chat.goals.customers.label")]);
-    await nameField(page).fill("Alex");
-    await nameField(page).press("Enter");
-    await extras(page);
+    await interview(page, t("onboarding.chat.goals.customers.label"));
     const ideas = await uncheckedSuggestions(page);
     for (const name of ["Patch", "Quinn", "Relay"]) await ideas.getByRole("checkbox", { name }).check();
     await open(page);
@@ -641,9 +638,7 @@ try {
     await select(page, "ChatGPT");
     const task = "Fix bugs in my software";
     await customAnswer(page, t("onboarding.chat.work.question")).fill(task);
-    await chooseGoals(page, []);
-    await nameField(page).fill("Alex");
-    await nameField(page).press("Enter");
+    await answerProfile(page);
     await extras(page);
     await page.getByText(t("onboarding.history.mixed", { provider: "Codex" })).waitFor();
     const ideas = suggestedAgents(page);
@@ -670,10 +665,7 @@ try {
   await run("Clear a selection and skip suggestions without a second check on Back", "new-workspace", async (page) => {
     const calls = await observeHistory(page);
     await subscription(page);
-    await chooseGoals(page, [t("onboarding.chat.goals.customers.label")]);
-    await nameField(page).fill("Alex");
-    await nameField(page).press("Enter");
-    await extras(page);
+    await interview(page, t("onboarding.chat.goals.customers.label"));
     const ideas = suggestedAgents(page);
     const design = ideas.getByRole("checkbox", { name: /Pixel/ });
     await design.check();
@@ -708,10 +700,7 @@ try {
         return calls;
       });
       await select(page, "ChatGPT");
-      await chooseGoals(page, [t("onboarding.chat.goals.customers.label")]);
-      await nameField(page).fill("Alex");
-      await nameField(page).press("Enter");
-      await extras(page);
+      await interview(page, t("onboarding.chat.goals.customers.label"));
       await page.getByText(t("onboarding.history.failed")).waitFor();
       await suggestedAgents(page).getByRole("checkbox", { name: /Quill/ }).check();
       await button(page, t("common.retry")).click();
@@ -752,9 +741,7 @@ try {
 
   await run("Review, cancel and save one weekly shop routine", "new-workspace", async (page) => {
     await free(page);
-    await chooseGoals(page, [t("onboarding.chat.goals.shop.label")]);
-    await nameField(page).fill("Alex");
-    await nameField(page).press("Enter");
+    await answerProfile(page, t("onboarding.chat.goals.shop.label"));
     const topic = t("onboarding.chat.shop.slow");
     await select(page, topic);
     await choice(page, t("onboarding.chat.phone.no")).waitFor();
@@ -1417,9 +1404,7 @@ try {
     "new-workspace",
     async (page) => {
       await free(page);
-      await chooseGoals(page, [t("onboarding.chat.goals.customers.label")]);
-      await nameField(page).fill("Alex");
-      await nameField(page).press("Enter");
+      await answerProfile(page, t("onboarding.chat.goals.customers.label"));
       const platform = t("sidebar.mobileApp.iphone");
       const calls = await phoneActions(page);
       await extras(page, weeklySkip(), platform);
@@ -1558,10 +1543,7 @@ try {
 
   await run("Open CRM and write before the agent replies", "new-workspace-with-slow-greeting", async (page) => {
     await free(page);
-    await chooseGoals(page, [t("onboarding.chat.goals.social.label")]);
-    await nameField(page).fill("Alex");
-    await nameField(page).press("Enter");
-    await extras(page);
+    await interview(page, t("onboarding.chat.goals.social.label"));
     await uncheckedSuggestions(page);
     await open(page);
     await firstQuestion(page, "Alex").waitFor();
@@ -1692,9 +1674,7 @@ try {
   });
   await run("Keep the answers and later pins after a skip in the middle of setup", "new-workspace", async (page) => {
     await free(page);
-    await chooseGoals(page, [t("onboarding.chat.goals.social.label")]);
-    await nameField(page).fill("Alex");
-    await nameField(page).press("Enter");
+    await answerProfile(page, t("onboarding.chat.goals.social.label"));
     const later = choice(page, weeklySkip());
     await later.waitFor();
     await button(page, t("onboarding.chat.skip")).click();
@@ -1732,9 +1712,7 @@ try {
     "new-workspace",
     async (page) => {
       await free(page);
-      await chooseGoals(page, [t("onboarding.chat.goals.shop.label")]);
-      await nameField(page).fill("Alex");
-      await nameField(page).press("Enter");
+      await answerProfile(page, t("onboarding.chat.goals.shop.label"));
       const later = choice(page, weeklySkip());
       await later.waitFor();
       await button(page, t("onboarding.chat.skip")).click();
@@ -1756,9 +1734,7 @@ try {
 
   await run("Continue at the same question after a reload", "new-workspace", async (page) => {
     await free(page);
-    await chooseGoals(page, [t("onboarding.chat.goals.customers.label")]);
-    await nameField(page).fill("Alex");
-    await nameField(page).press("Enter");
+    await answerProfile(page, t("onboarding.chat.goals.customers.label"));
     const later = choice(page, weeklySkip());
     await later.waitFor();
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -1871,9 +1847,7 @@ try {
     "new-workspace",
     async (page) => {
       await free(page);
-      await chooseGoals(page, [t("onboarding.chat.goals.shop.label")]);
-      await nameField(page).fill("Alex");
-      await nameField(page).press("Enter");
+      await answerProfile(page, t("onboarding.chat.goals.shop.label"));
       const topic = t("onboarding.chat.shop.orders");
       await extras(page, topic);
       await uncheckedSuggestions(page);
@@ -2030,6 +2004,7 @@ try {
     assert.equal((await checkChat(page, t("onboarding.chat.goals.customers.label"))).id, main.id);
     assert.ok(!(await read()).text.includes(before));
   });
+  assert.ok(scenario > 0, "No scenario matches --only.");
   report.passed = report.failures.length === 0;
   if (!report.passed) process.exitCode = 1;
 } finally {
