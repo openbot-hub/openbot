@@ -10,6 +10,7 @@ import {
   type AgentEvent,
   type BrowserSnapshot,
   type ConversationMessage,
+  isAgentAnswer,
   NO_ANSWER_NOTICE_ITEM_TYPE,
   PLAN_CONTINUATION_ITEM_TYPE,
   routineReportMessageId,
@@ -1537,6 +1538,68 @@ try {
         ),
     );
     return { turns: turnsSince(mark).length, checks: check.length, result: result.text };
+  });
+
+  await check("a hidden placeholder answer to a teammate's result still gets the finish check", async () => {
+    const placeholder = "No response requested.";
+    const asked = "I asked for the build state.";
+    const run = async (name: string, checked: Verdict, turns: FakeTurn[], lastAnswer: string) => {
+      const lead = await createAgent(`${name}Lead`);
+      const helper = await createAgent(`${name}Helper`);
+      const checks = loggedChecks().length;
+      const since = current.events.length;
+      const result = plan({ steps: [], answer: `The build failed on step 4. ${plan(...turns)}` });
+      const id = await send(
+        lead.id,
+        `Ask if the build passed and tell me. ${verdicts(checked)} ${plan({
+          steps: [],
+          answer: asked,
+          calls: [{ tool: "send_message", arguments: { recipientAgentIds: [helper.id], text: result } }],
+        })}`,
+      );
+      assert.equal(await settled(id), "completed");
+      const reply = await waitFor(`${name}: the teammate's result`, () =>
+        current.service
+          .listQueue(lead.id)
+          .deliveries.find(
+            (delivery) =>
+              delivery.sender.kind === "agent" && delivery.sender.agentId === helper.id && ended(delivery.status),
+          ),
+      );
+      assert.equal(await settled(reply.id), "completed");
+      const check = loggedChecks()
+        .slice(checks)
+        .find((entry) => entry.text.includes("<teammate-replies>"));
+      assert.ok(check, "The result turn gets a finish check against the user's request.");
+      assert.ok(check.text.includes(placeholder), "The check sees what the agent wrote.");
+      const answers = chatMessages(lead.id).filter(isAgentAnswer);
+      assert.ok(
+        answers.every((message) => message.text !== placeholder),
+        "The chat does not show the placeholder.",
+      );
+      assert.equal(answers.at(-1)?.text, lastAnswer);
+      assert.equal(errorsFor(lead.id, since).length, 0, "No error shows.");
+      const userAnswers = current.events
+        .slice(since)
+        .filter((event) => event.type === "turn-completed" && event.agentId === lead.id && event.answersUser === true);
+      await runCauseEffect(current.service.deleteAgent(lead.id));
+      await runCauseEffect(current.service.deleteAgent(helper.id));
+      return userAnswers.length;
+    };
+    const real = "The build failed on step 4, so it did not pass.";
+    const continued = await run(
+      "Continued",
+      { verdict: "continue", missing: "Tell the user the build state." },
+      [
+        { steps: [], answer: placeholder },
+        { steps: [], answer: real },
+      ],
+      real,
+    );
+    assert.equal(continued, 1, "Only the turn with the real answer reports an answer for the user.");
+    const done = await run("Done", { verdict: "done" }, [{ steps: [], answer: placeholder }], asked);
+    assert.equal(done, 0, "A turn that shows no answer does not report one for the user.");
+    return { continued, done };
   });
 
   await check("a teammate's answer is checked against the user's request from many messages before", async () => {

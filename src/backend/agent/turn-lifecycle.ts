@@ -4011,6 +4011,7 @@ export class TurnLifecycle {
       if (failingSession)
         yield* this.#dropFailingSession(agentId, threadId, running.client.provider, failedTurnImages(deliveries));
       if (failingSession && freshAfterLoop) this.#markLoopRestart(agentId, publicThreadId);
+      const writtenAnswer = latestTurnAnswer(snapshot.messages, turnId)?.text;
       if (deliveries.some((delivery) => delivery.delivery.sender.kind === "agent")) {
         dropPlaceholderAnswers(
           snapshot,
@@ -4065,6 +4066,14 @@ export class TurnLifecycle {
         keepNewest(this.#followUpTurns, turnId);
       if (!quiet) this.#quietChannelTurns.delete(turnId);
       const latestAssistant = latestTurnAnswer(snapshot.messages, turnId);
+      const hiddenAnswer =
+        !quiet &&
+        latestAssistant === undefined &&
+        writtenAnswer !== undefined &&
+        isNoResponseRequestedAnswer(writtenAnswer)
+          ? writtenAnswer
+          : undefined;
+      const judgedAnswer = latestAssistant?.text ?? hiddenAnswer;
       const markerAnswer = includesRoutine && latestAssistant !== undefined && isNoUpdateAnswer(latestAssistant.text);
       let routineDelivery = routineRun ? deliveries[0]?.delivery.id : undefined;
       if (!routineRun && laneTaskId && this.#hooks.isRoutineThread(publicThreadId)) {
@@ -4090,7 +4099,7 @@ export class TurnLifecycle {
         !this.#mailbox.awaitsTeammate(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.awaitsChannelResult(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.briefedTaskWorks(agentId, laneTaskId, requestTurns)
-          ? this.#planContinues(agentId, laneTaskId, turnId, deliveries, latestAssistant?.text)
+          ? this.#planContinues(agentId, laneTaskId, turnId, deliveries, judgedAnswer)
           : "no";
       const continueMode: FinishCheckMode =
         planMode !== "no" &&
@@ -4120,8 +4129,7 @@ export class TurnLifecycle {
         snapshot.messages.some((message) => message.turnId === turnId && showsOutput(message));
       if (turnShowsResult) for (const id of requestTurnIds) this.#heldNoAnswerNotices.delete(id);
       const heldNoAnswerNotice = turnShowsResult ? undefined : this.#heldNoAnswerNotice(requestTurnIds);
-      const checkedAnswer =
-        latestAssistant?.text ?? (heldNoAnswerNotice !== undefined && toolSteps.length > 0 ? "" : undefined);
+      const checkedAnswer = judgedAnswer ?? (heldNoAnswerNotice !== undefined && toolSteps.length > 0 ? "" : undefined);
       const continuesRecentWork =
         checkedAnswer !== undefined &&
         !waitsForUser(checkedAnswer) &&
@@ -4149,7 +4157,7 @@ export class TurnLifecycle {
               deliveryIds: deliveries.map(({ delivery }) => delivery.id),
               plan: turnPlan,
               earlierPlan: earlierPlanOf(snapshot.messages, turnId),
-              answer: latestAssistant?.text,
+              answer: judgedAnswer,
               finishCheck,
               briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),
               nextStep: !awaitsEarlierRequest && (instructionsChange === null || finishCheck === "no"),
@@ -4453,6 +4461,7 @@ export class TurnLifecycle {
       }
       const answersUser =
         !quiet &&
+        hiddenAnswer === undefined &&
         !continuation &&
         !taskTurn &&
         !channelTurn &&
