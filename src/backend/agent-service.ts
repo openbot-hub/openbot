@@ -6225,10 +6225,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return agent;
   }).bind(this);
 
-  refreshAgentRuntime(agentId: string): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#threads.refreshAgentRuntime(agentId);
-  }
-
   #mainChatBusy(agent: AgentSummary, queuedRuns: readonly string[] = []): boolean {
     const activeTurn =
       this.#conversation.workingSnapshot(agent.id)?.activeTurnId ??
