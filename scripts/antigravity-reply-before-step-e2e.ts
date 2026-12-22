@@ -180,6 +180,9 @@ try {
 
   const replyThenStep = await runCase("REPLY-THEN-STEP");
   const noteThenReply = await runCase("NOTE-THEN-REPLY");
+  const retries: { turnId: string; text: string }[] = [];
+  for (const text of ["RETRIED-NOTE", "COMMAND-RETRIED-NOTE"])
+    retries.push({ turnId: (await runCase(text)).turnId, text });
   const wakes: { turnId: string; text: string }[] = [];
   for (const text of WAKE_SHAPES) wakes.push({ turnId: (await runCase(text)).turnId, text });
 
@@ -191,6 +194,7 @@ try {
     for (const { turnId, text } of [
       { turnId: replyThenStep.turnId, text: "REPLY-THEN-STEP" },
       { turnId: noteThenReply.turnId, text: "NOTE-THEN-REPLY" },
+      ...retries,
       ...wakes,
     ]) {
       const result = report.cases[text];
@@ -229,6 +233,14 @@ try {
     fail(`NOTE-THEN-REPLY reloaded the note as ${itemTypeOf(second.reloaded, NOTE)}, not commentary.`);
   if (second.phoneReplies.join("\n") !== LATER_REPLY)
     fail(`NOTE-THEN-REPLY: the phone chat shows ${JSON.stringify(second.phoneReplies)} as replies.`);
+
+  for (const { text } of retries) {
+    const retry = report.cases[text];
+    if (retry?.phoneReplies.join("\n") !== LATER_REPLY)
+      fail(`${text}: the phone chat shows ${JSON.stringify(retry?.phoneReplies)} as replies.`);
+    if (retry?.reloaded.some((message) => message.itemType === "final_answer" && message.text !== LATER_REPLY))
+      fail(`${text} saved the retried note as an answer.`);
+  }
 
   for (const text of WAKE_SHAPES) {
     const wake = report.cases[text];

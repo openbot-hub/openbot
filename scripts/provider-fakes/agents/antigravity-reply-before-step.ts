@@ -110,7 +110,35 @@ function playWake(peer: AcpPeer, sessionId: string, shape: string): void {
   if (shape.startsWith("TIMER-WAKE")) endCommand();
 }
 
+function playRetry(peer: AcpPeer, sessionId: string, shape: string): void {
+  const command = `${shape}-command`;
+  const runsCommand = shape.startsWith("COMMAND-");
+  endResponse(peer, sessionId);
+  if (runsCommand)
+    peer.update(sessionId, {
+      sessionUpdate: "tool_call",
+      toolCallId: command,
+      title: "sleep 8",
+      kind: "execute",
+      status: "in_progress",
+      rawInput: { CommandLine: "sleep 8" },
+    });
+  peer.say(sessionId, "I check the last fi");
+  endResponse(peer, sessionId);
+  peer.say(sessionId, "\n\nI check the last file now.");
+  endResponse(peer, sessionId);
+  step(peer, sessionId, `${shape}-1`);
+  if (runsCommand)
+    peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: command, status: "completed" });
+  peer.say(sessionId, "All 4 files are correct.");
+  endResponse(peer, sessionId);
+}
+
 function playShape(peer: AcpPeer, sessionId: string, shape: string): void {
+  if (shape.endsWith("RETRIED-NOTE")) {
+    playRetry(peer, sessionId, shape);
+    return;
+  }
   if (shape.includes("-WAKE")) {
     playWake(peer, sessionId, shape);
     return;

@@ -4053,8 +4053,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         this.#completeMessage(thread, active, "final_answer");
       }
       if (active) {
-        active.answeredTextLength = active.usageTextLength;
-        active.usageTextLength = active.text.length;
+        active.answeredTextLength = Math.max(active.answeredTextLength, active.usageTextLength);
+        active.usageTextLength = this.#backgroundCommandIds(active).length > 0 ? active.text.length : 0;
       }
       if (thread.contextUsed !== null && update.used < thread.contextUsed * ACP_COMPACTION_CONTEXT_RATIO)
         this.#compacted(thread);
@@ -4708,16 +4708,18 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #completeAnswerBeforeWake(thread: AcpThread, turn: AcpTurn): void {
     const answer = turn.text.slice(0, turn.answeredTextLength);
+    const note = turn.text.slice(turn.answeredTextLength);
+    const retried = note.trim().startsWith(answer.trim());
     if (
       !this.#flavor.usageUpdatePerResponse ||
       !answer.trim() ||
+      retried ||
       turn.sdkFailureAt !== null ||
       turn.textToolCallAt !== null ||
       turn.stopped ||
       turn.quietNoUpdate
     )
       return;
-    const note = turn.text.slice(turn.answeredTextLength);
     turn.text = answer;
     this.#completeMessage(thread, turn, "final_answer");
     if (note.trim()) turn.text = note;
