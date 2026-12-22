@@ -14,6 +14,10 @@ Native JavaScript runtime (`native-team-transport.ts`): the shared Team client
 events, sync, file transfers, browser views and Remote Desktop streams. A server makes no peer
 connection while it is not active, so the active server connects first. The wire protocol is the
 same as on the web view path, so hosts need no change.
+`react-native-webrtc` stores the bytes that the native channel just sent as `bufferedAmount`, not the
+bytes that wait. `countQueuedBytes` (`apps/mobile/src/features/workspace/model/channel-send-queue.ts`)
+counts the waiting bytes instead, so an upload pauses at 4 MB. Without it, WebRTC closes the channel
+when more than 16 MB waits. Check it when you update `react-native-webrtc`.
 The web view path stays as the fallback: an Expo DOM component owns the browser `RTCPeerConnection`
 inside a hidden WebView and passes only serializable, validated commands and events to the native
 React UI. The app uses it in Expo Go (no native WebRTC module), when the account service turns on the

@@ -416,6 +416,10 @@ interface AcpTurn {
   openbotToolCalls: number;
   awaitingCommands: boolean;
   commandReplyPending: boolean;
+  answeredTextLength: number;
+  lastResponse: { start: number; end: number; background: boolean };
+  backgroundEnded: boolean;
+  toolStartedAt: Map<string, number>;
   ownReply: "none" | "reported" | "open" | "ended";
   abandoned: boolean;
   stallCancel: "waiting" | "answered" | null;
@@ -595,6 +599,16 @@ function ownReplyStep(update: SessionUpdate): "reported" | "open" | null {
 
 function usageLimitFailure(turn: AcpTurn): string | null {
   return turn.failureCause === "usage_limit" ? turn.providerError : null;
+}
+
+function runsInBackground(item: ThreadItem): boolean {
+  return item.status === "in_progress" && !(isRecord(item.arguments) && item.arguments.IsDaemon === true);
+}
+
+function resetResponses(turn: AcpTurn): void {
+  turn.answeredTextLength = 0;
+  turn.lastResponse = { start: 0, end: 0, background: false };
+  turn.backgroundEnded = false;
 }
 
 function ownReplyQuiet(turn: AcpTurn): boolean {
@@ -3247,6 +3261,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       openbotToolCalls: 0,
       awaitingCommands: false,
       commandReplyPending: false,
+      answeredTextLength: 0,
+      lastResponse: { start: 0, end: 0, background: false },
+      backgroundEnded: false,
+      toolStartedAt: new Map(),
       ownReply: "none",
       abandoned: false,
       stallCancel: null,
@@ -3981,6 +3999,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       ),
     );
     turn.text = "";
+    resetResponses(turn);
     turn.sdkFailureAt = null;
     turn.textToolCallAt = null;
     turn.receivedOutput = false;
@@ -4141,8 +4160,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const thread = this.#threads.get(notification.sessionId);
     if (!thread) return;
     const update = notification.update;
-    if (update.sessionUpdate === "tool_call_update" && (update.status === "completed" || update.status === "failed"))
-      thread.workHold?.commands.delete(update.toolCallId);
+    const endsHeldCommand =
+      update.sessionUpdate === "tool_call_update" &&
+      (update.status === "completed" || update.status === "failed") &&
+      thread.workHold?.commands.delete(update.toolCallId) === true;
     const active = thread.activeTurn;
     if (active && this.#confirmsPrompt(thread, update)) active.promptConfirmed = true;
     if (active && !this.#flavor.modelRetryUpdate?.(update)) {
@@ -4168,6 +4189,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         active.commandReplyPending = false;
         this.#completeMessage(thread, active, "final_answer");
       }
+      if (active && this.#flavor.usageUpdatePerResponse) this.#endResponse(thread, active);
       const cost = update.cost;
       if (active && cost?.currency === "USD" && Number.isFinite(cost.amount) && cost.amount >= 0)
         active.reportedCost = cost.amount;
@@ -4201,6 +4223,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     const turn = thread.activeTurn ?? this.#catchOwnReply(thread, update);
     if (!turn || turn.completing) return;
+    if (endsHeldCommand) turn.backgroundEnded = true;
     const step = turn.awaitingCommands ? ownReplyStep(update) : null;
     if (step === "open" || (step === "reported" && turn.ownReply === "none")) turn.ownReply = step;
     if (turn.beforeWakeEcho) {
@@ -4562,6 +4585,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       turn.receivedOutput = true;
       if (update.sessionUpdate === "tool_call") {
         this.#completeThought(thread, turn);
+        this.#completeAnswerBeforeWake(thread, turn);
         this.#completeMessage(thread, turn, "commentary");
       }
       const name = update.name ?? update.title ?? turn.toolNames.get(update.toolCallId) ?? "tool";
@@ -4582,6 +4606,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         result: (swept ? undefined : update.rawOutput) ?? turn.toolItems.get(update.toolCallId)?.result,
         ...(reported === "failed" && update.content ? { error: update.content } : {}),
       };
+      if (status === "in_progress" && turn.toolItems.get(update.toolCallId)?.status !== "in_progress")
+        turn.toolStartedAt.set(update.toolCallId, Date.now());
       turn.toolItems.set(update.toolCallId, item);
       if (update.locations?.length) turn.toolLocations.set(update.toolCallId, update.locations);
       if (this.#holdsUnshownTool(turn, update, reported)) return;
@@ -4610,6 +4636,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           this.#openQuestionToolCalls.get(call)?.abort(PROVIDER_STOPPED_WAITING);
           this.#openPermissionToolCalls.get(call)?.abort(PROVIDER_STOPPED_WAITING);
         }
+        if (this.#endedInBackground(turn, update.toolCallId, item)) turn.backgroundEnded = true;
+        turn.toolStartedAt.delete(update.toolCallId);
         turn.messages.push(shown);
         turn.toolItems.delete(update.toolCallId);
         turn.toolLocations.delete(update.toolCallId);
@@ -4784,7 +4812,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     thread: AcpThread,
     turn: AcpTurn,
     phase: "commentary" | "final_answer",
-    failureReport = false,
+    mark: { failureReport?: true; beforeWake?: true } = {},
   ): void {
     if (this.#flavor.leadingTaggedThoughts) this.#releaseLeadingThought(thread, turn);
     this.#settleHeldReplies(thread, turn, phase);
@@ -4820,7 +4848,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       type: "agentMessage",
       phase,
       text: turn.text,
-      ...(failureReport ? { failureReport: true } : {}),
+      ...mark,
     } satisfies ThreadItem;
     turn.messages.push(item);
     this.emit("notification", { method: "item/completed", params: { threadId: thread.id, turnId: turn.id, item } });
@@ -4828,8 +4856,51 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#endMessage(turn);
   }
 
+  #endedInBackground(turn: AcpTurn, id: string, item: ThreadItem): boolean {
+    if (turn.text.length > turn.lastResponse.end) return true;
+    if (isString(item.name) && this.#flavor.selfWakeTools?.test(item.name)) return true;
+    const startedAt = turn.toolStartedAt.get(id);
+    if (item.toolKind !== "execute" || startedAt === undefined) return false;
+    const wait = this.#flavor.commandBackgroundWaitMs?.(this.options.argv, item.arguments) ?? null;
+    return wait !== null && Date.now() - startedAt >= wait;
+  }
+
+  #endResponse(thread: AcpThread, turn: AcpTurn): void {
+    const { start, end, background } = turn.lastResponse;
+    const previous = turn.text.slice(start, end).trim();
+    const current = turn.text.slice(end).trim();
+    const retried = current !== "" && (current.startsWith(previous) || previous.startsWith(current));
+    if (background && !retried) turn.answeredTextLength = end;
+    turn.lastResponse = {
+      start: end,
+      end: turn.text.length,
+      background:
+        turn.backgroundEnded ||
+        (thread.workHold?.commands.size ?? 0) > 0 ||
+        [...turn.toolItems.values()].some(runsInBackground),
+    };
+    turn.backgroundEnded = false;
+  }
+
+  #completeAnswerBeforeWake(thread: AcpThread, turn: AcpTurn): void {
+    const answer = turn.text.slice(0, turn.answeredTextLength);
+    const note = turn.text.slice(turn.answeredTextLength);
+    if (
+      !answer.trim() ||
+      turn.sdkFailureAt !== null ||
+      turn.textToolCallAt !== null ||
+      turn.stopped ||
+      turn.quietNoUpdate
+    )
+      return;
+    turn.text = answer;
+    this.#completeMessage(thread, turn, "commentary", { beforeWake: true });
+    if (note.trim()) turn.text = note;
+  }
+
   #endMessage(turn: AcpTurn): void {
     turn.text = "";
+    resetResponses(turn);
     turn.sdkFailureAt = null;
     turn.textToolCallAt = null;
     turn.answerPaused = false;
@@ -5680,7 +5751,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.retriedAttemptItemId = null;
     const answer = turn.text;
     const failureReport = status === "failed" && this.#flavor.failureReport?.test(answer) === true;
-    this.#completeMessage(thread, turn, "final_answer", failureReport);
+    this.#completeMessage(thread, turn, "final_answer", failureReport ? { failureReport } : {});
     this.#answerWithWaitText(thread, turn, status);
     if (status === "failed" && error) {
       const detail = this.#redact(failureText(error));

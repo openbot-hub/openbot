@@ -7,6 +7,7 @@ import {
   agentProviderName,
   COMPUTER_USE_MCP_SERVER_NAME,
   CONVERSATION_TRACE_TEXT_LIMIT,
+  type ConversationMessage,
   DEFAULT_PROVIDER_ACCOUNT_ID,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
@@ -921,6 +922,14 @@ export function toolActivity(item: ThreadItem, completed: boolean): AgentStepAct
 export function agentProviderAccount(agent: { providerAccountId?: string | undefined }): string | null {
   const accountId = agent.providerAccountId;
   return accountId && accountId !== DEFAULT_PROVIDER_ACCOUNT_ID ? accountId : null;
+}
+
+export const TEXT_BEFORE_WAKE_ITEM_TYPE = "agentMessage";
+
+export function isTextBeforeWake(message: ConversationMessage): boolean {
+  return (
+    message.author === "assistant" && message.itemType === TEXT_BEFORE_WAKE_ITEM_TYPE && message.status === "completed"
+  );
 }
 
 export function providerForAgent(agent: { provider: AgentProvider }): AgentProvider {

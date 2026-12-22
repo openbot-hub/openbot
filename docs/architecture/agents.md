@@ -1935,6 +1935,30 @@ the reply to that message. Other progress notes stay in the work steps. This sho
 as a separate message without exposing partial text.
 The turn stays open for the remaining results. A daemon does not keep the turn open.
 
+A command end or a timer can also wake Antigravity while its prompt is still open (#11498). The CLI
+sends one `usage_update` for each model response (`AcpFlavor.usageUpdatePerResponse`). A progress
+note and its tool call are in the same response, so one `usage_update` comes between them. When two or
+more come after the text, the text ended a response and a wake started a new one. The next tool call then
+keeps that text as an answer, and the text after the wake is a separate answer. Text between the last
+two `usage_update` events is a note of the response that calls the tool, so it goes to the steps. A
+thought does not change this. The CLI sends the same order when it retries a failed response. So the text
+of a response counts as an answer only when background work ran during it, and not when the next
+response starts with the same text. Background work is a tool that is still open at the `usage_update`, or
+that ended during the response. The CLI gives no sign when a response starts, so a tool that ended before
+the first text counts when it wakes the agent by itself (`schedule`, a subagent), or when it is a command
+that ran at least as long as its background wait: 1000 ms with the OpenBot hook, else its
+`WaitMsBeforeAsync` (`AcpFlavor.commandBackgroundWaitMs`).
+
+The ACP client only marks such a text (`beforeWake`). `TurnLifecycle` decides: when each message of the
+turn is from the user and the turn is not in a channel, the text stays in the chat as `agentMessage`. For a
+teammate, a routine or a channel it stays a step note, so it is never sent as the result. A turn that a wake
+opens by itself has no message, so there the last request in the chat must be from the user. `agentMessage`
+means that the turn still runs: restart recovery does not count it as an answer, and continues the
+request. At the end of the turn it becomes a `final_answer`. If the agent wrote a later note and no later
+answer, that note becomes the last answer, so a short text before the wake cannot hide the report after it.
+`scripts/antigravity-reply-before-step-e2e.ts` and `scripts/antigravity-wake-restart-e2e.ts` check these
+paths.
+
 Antigravity can end its prompt while a command that it moved to the background still runs
 (`AcpFlavor.wakesAfterPromptEnds`), and OpenBot keeps the turn open. When the command ends, a current
 CLI reports it and replies by itself, with no prompt open. That reply is the rest of the turn: it ends

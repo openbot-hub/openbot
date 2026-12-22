@@ -619,6 +619,8 @@ export const messages = {
   "error.provider.customAgentWindowsScript":
     "В аргументах команды .cmd или .bat допустимы только буквы, цифры и символы - _ . , : = @ + / \\",
   "error.provider.customAgentNotFound": "OpenBot не может найти {command}. Укажите команду с полным путём.",
+  "error.provider.customAgentProgramMissing":
+    "OpenBot не может найти программу {agent}. В разделе «Настройки сервера → Провайдеры» установите её снова из реестра ACP или измените её команду в разделе «Свои агенты».",
   "error.provider.customAgentCheckTimedOut": "За 20 секунд агент не дал ответа.",
   "error.provider.customAgentCheckStopped": "Агент завершил работу, не успев ответить.",
   "error.provider.customAgentProtocolVersion": "Агент работает по ACP версии {version}, а OpenBot — по версии 1.",
