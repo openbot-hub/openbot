@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   encodeHealthReadAnswer,
@@ -29,6 +29,7 @@ import {
   TEAM_NEAR_PAYMENT_CAPABILITY,
   withNearPayments,
 } from "@openbot/contracts/team-protocol/near-payment-v1";
+import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import {
   addUiBlockAdminActions,
   TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY,
@@ -1254,6 +1255,29 @@ try {
     const encodedPlain = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, vaultPage, { uiBlocks: true });
     assert.equal(withUiBlockAdminActions(encodedPlain, vaultPage), encodedPlain);
     return { bytes: encoded.length };
+  });
+
+  await step("ui-block-admin-actions-v1: a channel read and a side thread read carry the list", async () => {
+    const fixtures = resolve(import.meta.dirname, "../packages/contracts/src/team-protocol/fixtures");
+    const reads = [
+      { path: "/v1/channels/read", file: "channel-attention-v1/host-channel-page-response.json" },
+      { path: "/v1/agent-tasks/read", file: "agent-task-ui-blocks-v1/host-task-read-response.json" },
+    ];
+    const options = { channelAttention: true, agentTaskUiBlocks: true, promptMultiSelect: true };
+    for (const { path, file } of reads) {
+      const codec = teamSideRouteCodec(path);
+      assert(codec, `${path} has no side route`);
+      const source = JSON.parse(await readFile(resolve(fixtures, file), "utf8"), (key, value) =>
+        key === "uiBlock" ? { ...adminBlock, adminActionIds: ["yes"] } : value,
+      );
+      const plain = JSON.stringify(codec.response(path, 200, source, options));
+      assert.ok(hasUiBlock(plain) && !plain.includes("adminActionIds"), `${path} without the capability`);
+      const wire = JSON.parse(withUiBlockAdminActions(plain, source));
+      const read = codec.response(path, 200, wire, options);
+      assert.ok(!JSON.stringify(read).includes("adminActionIds"), `${path}: the frozen decoder keeps the list`);
+      addUiBlockAdminActions(read, wire);
+      assert.ok(JSON.stringify(read).includes('"adminActionIds":["yes"]'), `${path} with the capability`);
+    }
   });
 
   await step("a malformed or unknown list never breaks a card", () => {

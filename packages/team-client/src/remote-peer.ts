@@ -3438,7 +3438,10 @@ function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown)
 }
 
 function withWireSideRouteExtensions<T>(state: PeerState, decoded: T, wire: unknown): T {
-  if (sendsBlockExtensions(state)) addPromptQuestionDetails(decoded, wire);
+  if (sendsBlockExtensions(state)) {
+    addPromptQuestionDetails(decoded, wire);
+    addUiBlockAdminActions(decoded, wire);
+  }
   return withWireAttachmentDimensions(decoded, wire);
 }
 
