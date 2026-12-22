@@ -45,6 +45,8 @@ interface PageDraft {
   status: PageStatus | null;
   text: string;
   askOpen: boolean;
+  askFocus: boolean;
+  failures: number;
   editingId: string | null;
   editingText: string;
 }
@@ -55,6 +57,8 @@ const EMPTY_DRAFT: PageDraft = {
   status: null,
   text: "",
   askOpen: false,
+  askFocus: false,
+  failures: 0,
   editingId: null,
   editingText: "",
 };
@@ -128,7 +132,6 @@ export function useDashboardPageDraft(
   const statusShown = draft.status && (draft.status.kind !== "waiting" || draft.status.updatedAt === updatedAt);
   const status = statusShown ? draft.status : null;
   const sending = status?.kind === "sending";
-  const busy = sending || status?.kind === "waiting";
   const hasNotes = pendingComments.length > 0 || pendingChoices.length > 0;
 
   const placeComment = (part: DashboardPagePartRef) => {
@@ -158,7 +161,12 @@ export function useDashboardPageDraft(
     });
   const setEditingText = (editingText: string) => update((current) => ({ ...current, editingText }));
   const closeComment = () => update(withoutEmptyComment);
-  const saveComment = () => update(withSavedComment);
+  const saveComment = () =>
+    update((current) => {
+      if (current.editingId === null) return current;
+      const saved = withSavedComment(current);
+      return current.editingText.trim() === "" ? saved : { ...saved, askOpen: true, askFocus: false };
+    });
   const removeComment = (id: string) =>
     update((current) => ({
       ...current,
@@ -181,7 +189,12 @@ export function useDashboardPageDraft(
     update((current) => {
       const rest = current.choices.filter((choice) => choice.updatedAt === updatedAt && choice.group !== group);
       if (existing?.action === action) return { ...current, choices: rest };
-      return { ...current, choices: [...rest, { group, part, action, label, sentIn: null, updatedAt }] };
+      return {
+        ...current,
+        askOpen: true,
+        askFocus: false,
+        choices: [...rest, { group, part, action, label, sentIn: null, updatedAt }],
+      };
     });
   };
   const choiceState = (part: DashboardPagePartRef, raw: string, action: string): "chosen" | "other" | null => {
@@ -194,14 +207,20 @@ export function useDashboardPageDraft(
     update((current) => ({ ...current, choices: current.choices.filter((choice) => choice.sentIn !== null) }));
 
   const setText = (text: string) => update((current) => ({ ...current, text }));
-  const setAskOpen = (askOpen: boolean) =>
+  const openAsk = () => update((current) => ({ ...current, askOpen: true, askFocus: true }));
+  const closeAsk = () =>
     update((current) => ({
       ...current,
-      askOpen,
-      status: !askOpen && current.status?.kind === "failed" ? null : current.status,
+      askOpen: false,
+      status: current.askOpen && current.status?.kind !== "failed" ? current.status : null,
     }));
   const addText = (text: string) =>
-    update((current) => ({ ...current, askOpen: true, text: joinedLines(current.text, text) }));
+    update((current) => ({
+      ...current,
+      askOpen: true,
+      askFocus: false,
+      text: joinedLines(current.text, text),
+    }));
 
   const send = async () => {
     const request = draft.text.trim();
@@ -220,6 +239,7 @@ export function useDashboardPageDraft(
     updateKey(key, (current) => ({
       ...withoutEmptyComment(current),
       text: "",
+      askOpen: false,
       status: { kind: "sending", ...sent },
       comments: current.comments.map((item) => (commentIds.has(item.id) ? { ...item, sentIn: batch } : item)),
       choices: current.choices.map((item) =>
@@ -233,6 +253,8 @@ export function useDashboardPageDraft(
       updateKey(key, (current) => ({
         ...current,
         askOpen: true,
+        askFocus: false,
+        failures: current.failures + 1,
         text: joinedLines(request, current.text),
         status: { kind: "failed", error, ...sent },
         comments: current.comments.map((item) => (item.sentIn === batch ? { ...item, sentIn: null } : item)),
@@ -266,8 +288,9 @@ export function useDashboardPageDraft(
     sending,
     hasNotes,
     text: draft.text,
-    shown: draft.askOpen || hasNotes || busy || editing !== null,
-    canClose: !hasNotes && !busy,
+    askOpen: draft.askOpen,
+    askFocus: draft.askFocus,
+    failures: draft.failures,
     placeComment,
     editComment,
     setEditingText,
@@ -279,7 +302,8 @@ export function useDashboardPageDraft(
     choiceState,
     clearChoices,
     setText,
-    setAskOpen,
+    openAsk,
+    closeAsk,
     addText,
     send,
   };

@@ -9,13 +9,12 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RefreshControl, View } from "react-native";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { Keyboard, RefreshControl, View } from "react-native";
+import { useKeyboardState } from "react-native-keyboard-controller";
 import Animated, { useAnimatedRef } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DashboardPageLinkContext } from "@/features/chat/components/chat-dashboard-links";
-import { DashboardAgentModel } from "@/features/dashboard/components/dashboard-agent-model";
-import { DashboardAskDock, DOCK_KEYBOARD_GAP } from "@/features/dashboard/components/dashboard-ask-dock";
+import { DashboardAskBar } from "@/features/dashboard/components/dashboard-ask-bar";
 import { DashboardHtmlPage } from "@/features/dashboard/components/dashboard-html-page";
 import { DashboardList } from "@/features/dashboard/components/dashboard-list";
 import { DashboardPageActions } from "@/features/dashboard/components/dashboard-page-actions";
@@ -25,6 +24,7 @@ import { DashboardPageTabs } from "@/features/dashboard/components/dashboard-pag
 import { useDashboardPageDraft } from "@/features/dashboard/model/dashboard-page-draft";
 import { DASHBOARD_PAGE_PARSER } from "@/features/dashboard/model/dashboard-page-parser";
 import { selectDashboardView, useDashboardView } from "@/features/dashboard/model/dashboard-selection";
+import { useAgentModelName } from "@/features/dashboard/model/use-agent-model-name";
 import { useDashboard } from "@/features/dashboard/model/use-dashboard";
 import { useDashboardPageMenu } from "@/features/dashboard/model/use-dashboard-page-menu";
 import { useDashboardPage, useDashboardPageList } from "@/features/dashboard/model/use-dashboard-pages";
@@ -36,6 +36,7 @@ import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles"
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { LargeTitleScrollView, useLargeTitleScroll } from "@/shared/components/large-title";
 import { RetryLine } from "@/shared/components/states/state-views";
+import { composerKeyboardOffset } from "@/shared/lib/composer-metrics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
@@ -113,6 +114,8 @@ function ServerDashboard({ serverId }: { serverId: string }) {
   const [refreshing, setRefreshing] = useState(false);
   const [commentingPage, setCommentingPage] = useState<string | null>(null);
   const [highlighted, setHighlighted] = useState<string | null>(null);
+  const [barHeight, setBarHeight] = useState(0);
+  const keyboardHeight = useKeyboardState((state) => (state.isVisible ? state.height : 0));
 
   const cards = query.data?.cards ?? NO_CARDS;
   const pages = list.data?.pages ?? NO_PAGES;
@@ -172,14 +175,42 @@ function ServerDashboard({ serverId }: { serverId: string }) {
     if (view) partViews.current.set(partId, view);
     else partViews.current.delete(partId);
   }, []);
+  const scrollToPart = useCallback(
+    (partId: string) => {
+      const view = partViews.current.get(partId);
+      if (!view || !content.current) return;
+      view.measureLayout(content.current, (_x, y) =>
+        scrollView.current?.scrollTo({ y: Math.max(0, y - PART_TOP_ROOM), animated: !reducedMotion }),
+      );
+    },
+    [reducedMotion, scrollView],
+  );
   const showPart = (partId: string) => {
     setHighlighted(partId);
-    const view = partViews.current.get(partId);
-    if (!view || !content.current) return;
-    view.measureLayout(content.current, (_x, y) =>
-      scrollView.current?.scrollTo({ y: Math.max(0, y - PART_TOP_ROOM), animated: !reducedMotion }),
-    );
+    scrollToPart(partId);
   };
+  const editedPartId = draft.editing?.part.id;
+  useEffect(() => {
+    if (editedPartId && keyboardHeight > 0) scrollToPart(editedPartId);
+  }, [editedPartId, keyboardHeight, scrollToPart]);
+  const toggleAsk = () => {
+    if (draft.askOpen) {
+      Keyboard.dismiss();
+      draft.closeAsk();
+    } else draft.openAsk();
+  };
+  const toggleCommenting = () => {
+    if (commenting) draft.saveComment();
+    setCommentingPage(commenting ? null : (page?.id ?? null));
+  };
+  const closeBar = () => {
+    Keyboard.dismiss();
+    setCommentingPage(null);
+    if (draft.editing) draft.closeComment();
+    else draft.closeAsk();
+  };
+  const maySetModel = page !== null && (!access.limited || access.level(page.agentId) === "manage");
+  const modelName = useAgentModelName(serverId, page?.agentId ?? null);
 
   const selectView = useCallback(
     (view: string) => {
@@ -291,7 +322,9 @@ function ServerDashboard({ serverId }: { serverId: string }) {
   ) : (
     <DashboardNote>{t(online ? "common.loading" : "mobile.server.dashboard.reconnect")}</DashboardNote>
   );
-  const dockShown = !readOnly && draft.shown;
+  const barShown =
+    page !== null && !readOnly && (draft.askOpen || draft.editing !== null || draft.status !== null || commenting);
+  const keyboardRoom = Math.max(0, keyboardHeight - composerKeyboardOffset(insets.bottom));
 
   return (
     <DashboardPageLinkContext value={openLinkedPage}>
@@ -299,27 +332,13 @@ function ServerDashboard({ serverId }: { serverId: string }) {
         <DashboardPageActions
           title={page.title}
           agent={agentLabel}
-          ask={readOnly ? null : { on: draft.shown, onPress: () => draft.setAskOpen(!(draft.shown && draft.canClose)) }}
-          comment={
-            readOnly || page.html !== undefined
-              ? null
-              : {
-                  on: commenting,
-                  onPress: () => {
-                    if (commenting) draft.saveComment();
-                    setCommentingPage(commenting ? null : page.id);
-                  },
-                }
-          }
+          ask={readOnly ? null : { on: draft.askOpen, onPress: toggleAsk }}
+          comment={readOnly || page.html !== undefined ? null : { on: commenting, onPress: toggleCommenting }}
           menu={menu.actions}
           onMenu={menu.onAction}
         />
       ) : null}
-      <KeyboardAvoidingView
-        behavior="padding"
-        keyboardVerticalOffset={DOCK_KEYBOARD_GAP - Math.max(insets.bottom, DOCK_KEYBOARD_GAP)}
-        style={{ flex: 1 }}
-      >
+      <View className="flex-1">
         {page?.html !== undefined ? (
           <HtmlPageFrame tabs={tabs}>
             <DashboardHtmlPage
@@ -328,6 +347,7 @@ function ServerDashboard({ serverId }: { serverId: string }) {
               html={page.html}
               remoteContent={remoteContent}
               bottomInset={insets.bottom}
+              coveredBottom={barShown ? barHeight : 0}
               onQuote={readOnly ? undefined : (text) => draft.addText(`“${text}” `)}
               onMessage={readOnly ? undefined : draft.addText}
             />
@@ -367,24 +387,27 @@ function ServerDashboard({ serverId }: { serverId: string }) {
                     pageNote
                   )}
                 </View>
+                <View style={{ height: barShown ? barHeight + keyboardRoom : 0 }} />
               </Animated.ScrollView>
             )}
           />
         )}
-        {dockShown && page ? (
-          <DashboardAskDock
+        {barShown && page ? (
+          <DashboardAskBar
             draft={draft}
             agent={agentLabel}
-            model={
-              !access.limited || access.level(page.agentId) === "manage" ? (
-                <DashboardAgentModel serverId={serverId} agentId={page.agentId} />
-              ) : null
-            }
+            commenting={commenting}
+            model={maySetModel ? modelName : null}
+            onHeight={setBarHeight}
             onShowPart={showPart}
             onOpenChat={openChat}
+            onOpenModel={() =>
+              router.push({ pathname: "/agent-info/[agentId]/runtime", params: { agentId: page.agentId, serverId } })
+            }
+            onClose={closeBar}
           />
         ) : null}
-      </KeyboardAvoidingView>
+      </View>
     </DashboardPageLinkContext>
   );
 }

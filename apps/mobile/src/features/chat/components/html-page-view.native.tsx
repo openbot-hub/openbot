@@ -30,6 +30,7 @@ export function HtmlPageView({
   onMessage,
   quoteLabel,
   onQuote,
+  coveredBottom = 0,
 }: HtmlPageProps) {
   const { t } = useText();
   const { theme } = useUniwind();
@@ -73,7 +74,7 @@ export function HtmlPageView({
   const measured = scripts && !screen && onHeight ? onHeight : undefined;
   return (
     <View
-      style={{ flex: 1 }}
+      style={{ flex: 1, paddingBottom: ANDROID ? coveredBottom : 0 }}
       onTouchStart={() => {
         lastTouch.current = Date.now();
       }}
@@ -88,6 +89,7 @@ export function HtmlPageView({
         thirdPartyCookiesEnabled={false}
         allowsLinkPreview={false}
         contentInsetAdjustmentBehavior="never"
+        contentInset={coveredBottom > 0 ? { top: 0, left: 0, right: 0, bottom: coveredBottom } : undefined}
         scrollEnabled={screen}
         javaScriptEnabled={scripts}
         injectedJavaScript={measured ? HEIGHT_REPORT : undefined}
@@ -103,7 +105,10 @@ export function HtmlPageView({
         }
         menuItems={
           quote
-            ? [{ key: "quote", label: quote.label }, ...(ANDROID ? [{ key: "copy", label: t("common.copy") }] : [])]
+            ? [
+                { key: "quote", label: quote.label },
+                { key: "copy", label: t("common.copy") },
+              ]
             : undefined
         }
         onCustomMenuSelection={

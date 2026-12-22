@@ -10,6 +10,7 @@ export interface HtmlPageProps {
   onFailed?: () => void;
   onMessage?: (text: string) => void;
   quoteLabel?: string;
+  coveredBottom?: number;
   onQuote?: (text: string) => void;
   insets?: { top: number; bottom: number };
 }

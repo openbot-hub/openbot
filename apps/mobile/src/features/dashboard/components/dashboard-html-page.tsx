@@ -12,6 +12,7 @@ export function DashboardHtmlPage({
   html,
   remoteContent,
   bottomInset,
+  coveredBottom,
   onQuote,
   onMessage,
 }: {
@@ -19,6 +20,7 @@ export function DashboardHtmlPage({
   html: string;
   remoteContent: boolean;
   bottomInset: number;
+  coveredBottom: number;
   onQuote: ((text: string) => void) | undefined;
   onMessage: ((text: string) => void) | undefined;
 }) {
@@ -62,6 +64,7 @@ export function DashboardHtmlPage({
         mode="screen"
         scripts={scripts}
         insets={{ top: 0, bottom: bottomInset }}
+        coveredBottom={coveredBottom}
         onFailed={() => setFailed(true)}
         onMessage={onMessage}
         quoteLabel={t("mobile.server.dashboard.quote")}

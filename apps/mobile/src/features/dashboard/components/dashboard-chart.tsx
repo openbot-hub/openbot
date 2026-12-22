@@ -69,7 +69,6 @@ function ChartDataTable({ spec, source }: { spec: ChatChartSpec; source: string 
           {reference}
         </Typography.Paragraph>
       ) : null}
-      <ChatDataTable token={table} />
       {count > PAGE_SIZE ? (
         <View className="flex-row items-center justify-end gap-1">
           <Typography.Paragraph
@@ -105,6 +104,7 @@ function ChartDataTable({ spec, source }: { spec: ChatChartSpec; source: string 
           </Button>
         </View>
       ) : null}
+      <ChatDataTable token={table} />
     </View>
   );
 }

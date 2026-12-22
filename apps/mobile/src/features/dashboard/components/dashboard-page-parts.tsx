@@ -30,8 +30,13 @@ const PIN_SIZE = 24;
 
 export type PartView = ComponentRef<typeof View>;
 
+export type DashboardPartsDraft = Pick<
+  DashboardPageDraft,
+  "comments" | "editing" | "placeComment" | "editComment" | "choose" | "choiceState"
+>;
+
 export interface DashboardPagePartsState {
-  draft: DashboardPageDraft;
+  draft: DashboardPartsDraft;
   readOnly: boolean;
   commenting: boolean;
   highlighted: string | null;

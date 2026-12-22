@@ -33,11 +33,7 @@ export function DashboardIconScreen() {
 
   return (
     <SheetScrollView className="bg-sheet" contentContainerClassName="px-5 pb-safe-offset-5 pt-5">
-      <View
-        className="flex-row flex-wrap rounded-grouped bg-grouped p-2"
-        accessibilityRole="radiogroup"
-        accessibilityLabel={t("dashboard.doc.icon")}
-      >
+      <View className="flex-row flex-wrap" accessibilityRole="radiogroup" accessibilityLabel={t("dashboard.doc.icon")}>
         {CHOICES.map((icon) => (
           <ChoiceCell
             key={icon ?? "default"}
