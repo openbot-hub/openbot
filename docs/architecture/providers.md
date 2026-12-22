@@ -1484,7 +1484,8 @@ code sign-in for an added account. While a browser sign-in runs, "Paste the addr
 
 After the Google login, the CLI checks and sets up the account. CLI 1.6.1 sends the Google tab back to
 its local page without `useWebSocket=false`, so that tab is black, and OpenBot cannot change that
-address. A good sign-in still completes. When the setup fails, only the first tab shows the reason, and
+address. 1.6.2 keeps the parameter, and that tab then shows the welcome page after a failure. A good
+sign-in still completes. When the setup fails, only the first tab shows the reason, and
 the CLI holds the `authenticate` answer for 300 s, then says only "Sign-in timed out" (#36017). So
 during a sign-in OpenBot reads the log files that this sign-in creates (`antigravitySignInRefusal`)
 and acts on the last `[auth-login] attempt=N done` line with `outcome=error`. `failure_kind` gives a
