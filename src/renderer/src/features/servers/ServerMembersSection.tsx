@@ -972,6 +972,7 @@ export function createServerMembersSection(
           return (
             <ConfirmDialog
               open
+              class="server-license-user-dialog"
               tone="default"
               icon={<UserRound />}
               pending={busy() === "invite"}
