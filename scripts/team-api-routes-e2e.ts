@@ -1045,6 +1045,7 @@ import type { TeamApiGeminiLiveVoice } from "../src/main/team-api/route-gemini-l
 import { peerSidebarPins } from "../src/main/team-api/route-sidebar-pins";
 import { TeamApiServer } from "../src/main/team-api-server";
 import { TeamStore } from "../src/main/team-store";
+import { VaultInputError } from "../src/main/vault-inputs";
 import { VaultService } from "../src/main/vault-service";
 import { VaultStore } from "../src/main/vault-store";
 import { createVoiceAudioPreferenceStore, voiceAudioControl } from "../src/main/voice-audio-preference-store";
@@ -2701,7 +2702,17 @@ const fakeAgents: TeamApiAgents = {
       );
     return Effect.void;
   },
-  respondToPrompt: (input, responder) => Effect.sync(() => record("respondToPrompt", input, responder)),
+  respondToPrompt: (input, responder) => {
+    record("respondToPrompt", input, responder);
+    return input.answers.website?.[0]?.startsWith("ssh://")
+      ? Effect.fail(
+          new AgentLifecycleFailed({
+            operation: "respondToPrompt",
+            cause: new VaultInputError(sourceText("error.vault.websiteInvalid")),
+          }),
+        )
+      : Effect.void;
+  },
   respondToApproval: (input, responder) => {
     record("respondToApproval", input, responder);
     const refuse = (cause: Error) => Effect.fail(new AgentLifecycleFailed({ operation: "respondToApproval", cause }));
@@ -8266,6 +8277,21 @@ try {
       errorIs(refused, 409, sourceText("error.provider.accountKeyRefused", { provider: "Cursor" })) &&
         !JSON.stringify(refused.body).includes(REFUSED_ACCOUNT_KEY),
       summary(refused),
+    );
+    const openCodeWrites = callsOf("connectProviderAccountKey").length;
+    const openCode = await call("POST", connect, {
+      token: adaToken,
+      json: { provider: "opencode", accountId: null, key: ACCOUNT_KEY },
+      ...v9,
+    });
+    check(
+      "an admin adds an OpenCode account from an OpenCode Go key; the answer holds no key",
+      openCode.status === 200 &&
+        isDeepStrictEqual(openCode.body, {}) &&
+        isDeepStrictEqual(callsOf("connectProviderAccountKey").slice(openCodeWrites), [
+          [{ provider: "opencode", accountId: null, keyLength: ACCOUNT_KEY.length }],
+        ]),
+      summary(openCode),
     );
   }
 
@@ -19129,12 +19155,14 @@ try {
     const settings = await read();
     const merged = withWhatsAppSettings(plain, null, null, null, null, settings);
     assert.deepEqual(merged.accounts[0]?.failureNotices, notices);
-    const changeLanguage = await call("POST", update, {
-      ...admin,
-      json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language: "system" } }),
-    });
-    assert.equal(changeLanguage.status, 200);
-    assert.deepEqual((await read()).numbers[0]?.failureNotices, { ...notices, language: "system" });
+    for (const language of ["id", "system"]) {
+      const changeLanguage = await call("POST", update, {
+        ...admin,
+        json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language } }),
+      });
+      assert.equal(changeLanguage.status, 200);
+      assert.deepEqual((await read()).numbers[0]?.failureNotices, { ...notices, language });
+    }
     const restored = await call("POST", update, {
       ...admin,
       json: { ...input, failureNotices: DEFAULT_WHATSAPP_FAILURE_NOTICES },
@@ -23722,6 +23750,16 @@ try {
         isDeepStrictEqual(callsOf("respondToPrompt").at(-1)?.[0], { requestId: 7, answers: editedAnswers }),
       { status: edited.status, call: callsOf("respondToPrompt").at(-1) },
     );
+    const refusedVaultSave = await call("POST", TEAM_API_ROUTES.respond.prompt, {
+      token: owner.sessionToken,
+      ...v9,
+      json: { requestId: 7, answers: { website: ["ssh://10.100.10.94"], password: ["e2e-secret"] } },
+    });
+    check(
+      "a Vault card answer that the Vault refuses comes back as a 400 with the readable reason, not a 500",
+      errorIs(refusedVaultSave, 400, sourceText("error.vault.websiteInvalid")),
+      summary(refusedVaultSave),
+    );
   }
 
   const openEventSocket = async (scope: readonly string[] | null) => {
@@ -26188,7 +26226,7 @@ try {
     );
 
     const agent = { id: "agent-ada", name: "Ada" };
-    const runTool = (requesters: string[], args: unknown) =>
+    const runTool = (requesters: string[] | null, args: unknown) =>
       Effect.runPromise(runUserComputerTool(clientComputer, requesters, agent, args));
     const text = (result: { contentItems: { type: string; text?: string }[] }) =>
       result.contentItems.map((item) => item.text ?? "").join("\n");
@@ -26260,19 +26298,27 @@ try {
 
     const notRequester = await runTool([adaId], { action: "screenshot" });
     const groupTurn = await runTool([adaId, bobId], { action: "screenshot" });
+    const unknownPerson = await runTool([], { action: "screenshot" });
+    const agentTurn = await runTool(null, { action: "screenshot" });
     const badArgs = await runTool([bobId], { action: "run" });
     const unknownAction = await runTool([bobId], { action: "format_disk" });
     check(
       "a person who did not request the turn, a turn of many people, a run with no command or an unknown action sends no command",
       !notRequester.success &&
         !groupTurn.success &&
-        text(notRequester) === text(groupTurn) &&
+        text(notRequester).includes("cannot reach a computer of the person") &&
+        text(groupTurn).includes("send the request again in their own message") &&
+        !text(groupTurn).includes("Share this computer with agents") &&
+        !unknownPerson.success &&
+        text(unknownPerson).includes("cannot reach a computer of the person") &&
+        !agentTurn.success &&
+        text(agentTurn) === text(groupTurn) &&
         !badArgs.success &&
         text(badArgs).startsWith("run needs command") &&
         !unknownAction.success &&
         text(unknownAction).startsWith("action must be one of") &&
         bobSocket.events.length === 4,
-      [notRequester, groupTurn, badArgs, unknownAction],
+      [notRequester, groupTurn, unknownPerson, agentTurn, badArgs, unknownAction],
     );
 
     const renameFrom = bobSocket.events.length;
