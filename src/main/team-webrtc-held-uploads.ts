@@ -25,15 +25,12 @@ interface HeldUpload extends UploadIdentity {
 export class TeamWebRtcHeldUploads {
   readonly #held = new Map<string, HeldUpload>();
 
-  constructor(
-    readonly directory: string,
-    private readonly holdMilliseconds = HOLD_MILLISECONDS,
-  ) {}
+  constructor(readonly directory: string) {}
 
   hold(identity: UploadIdentity, release: Effect.Effect<PartialUpload | null>): void {
     this.#makeRoom(identity);
     const key = uploadKey(identity);
-    const timer = setTimeout(() => this.#discardLater(key), this.holdMilliseconds);
+    const timer = setTimeout(() => this.#discardLater(key), HOLD_MILLISECONDS);
     timer.unref?.();
     this.#held.set(key, { ...identity, partial: Effect.runFork(release), timer });
   }
