@@ -1786,7 +1786,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const path = TEAM_API_ROUTES.agent.conversationPage(id);
         const limit = visible ? latestPageSize(id) : READ_LATEST_PAGE_SIZE;
         const fetchPage = () => client.request("GET", `${path}?limit=${limit}`, decodeConversationPage);
-        return conversationStore.loadLatest(id, fetchPage, context.isCurrent, visible).catch(() => null);
+        const readLive = () => syncCollections.conversationLogs.read(serverId, id);
+        return conversationStore
+          .loadLatest(id, fetchPage, context.isCurrent, visible, false, readLive)
+          .catch(() => null);
       };
 
       async function prefetch() {
@@ -1829,7 +1832,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       }
       trackUntilSettled(serverLoads.current, refresh());
     },
-    [channelStore, conversationStore, persistServer, latestPageSize],
+    [channelStore, conversationStore, persistServer, latestPageSize, syncCollections],
   );
 
   const loadServer = useCallback(
