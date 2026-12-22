@@ -1889,7 +1889,8 @@ that ran at least as long as its background wait: 1000 ms with the OpenBot hook,
 
 The ACP client only marks such a text (`beforeWake`). `TurnLifecycle` decides: when each message of the
 turn is from the user and the turn is not in a channel, the text stays in the chat as `agentMessage`. For a
-teammate, a routine or a channel it stays a step note, so it is never sent as the result. `agentMessage`
+teammate, a routine or a channel it stays a step note, so it is never sent as the result. A turn that a wake
+opens by itself has no message, so there the last request in the chat must be from the user. `agentMessage`
 means that the turn still runs: restart recovery does not count it as an answer, and continues the
 request. At the end of the turn it becomes a `final_answer`. If the agent wrote a later note and no later
 answer, that note becomes the last answer, so a short text before the wake cannot hide the report after it.

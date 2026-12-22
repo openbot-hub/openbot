@@ -1643,7 +1643,6 @@ export class TurnLifecycle {
     const running = this.#runningTurns.get(turnId);
     if (
       running === undefined ||
-      (running.startedBackgroundWork && this.#waitingThreads.has(threadId)) ||
       this.#turnErrors.has(turnId) ||
       this.#failoverTurns.has(turnId) ||
       this.#limitedTurns.has(turnId) ||
@@ -1651,6 +1650,8 @@ export class TurnLifecycle {
       this.#hooks.turnStopped(agentId, this.#taskForThread(agentId, threadId), turnId)
     )
       return false;
+    if (source.provider === "antigravity") this.#settleTextBeforeWake(agentId, threadId, turnId, running.lastNote);
+    if (running.startedBackgroundWork && this.#waitingThreads.has(threadId)) return false;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     if (deliveries.length === 0) {
       if (!running.compacted) this.#noteSelfStartedNoAnswer(agentId, threadId, turnId, source, running);
@@ -1669,10 +1670,8 @@ export class TurnLifecycle {
       messages.some(
         (message) => message.turnId === turnId && (message.id === `${turnId}:plan` || isAgentAnswer(message)),
       )
-    ) {
-      if (source.provider === "antigravity") this.#settleTextBeforeWake(messages, turnId, running.lastNote);
+    )
       return false;
-    }
     if (
       this.#conversation.channelForThread(snapshot.threadId) === null &&
       deliveries.every(({ channelId }) => channelId === undefined) &&
@@ -1964,18 +1963,24 @@ export class TurnLifecycle {
   }
 
   #showsTextBeforeWake(agentId: string, threadId: string, turnId: string): boolean {
+    if (!this.#noAnswerNoticeThread(agentId, threadId)) return false;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
-    return (
-      deliveries.length > 0 &&
-      deliveries.every(
-        ({ delivery, channelId, planContinuation }) =>
-          delivery.sender.kind === "user" && channelId === undefined && planContinuation === undefined,
-      ) &&
-      this.#conversation.channelForThread(this.#conversation.publicThreadId(agentId, threadId)) === null
+    if (deliveries.length === 0) return this.#lastRequestFromUser(agentId, threadId);
+    return deliveries.every(
+      ({ delivery, channelId, planContinuation }) =>
+        delivery.sender.kind === "user" && channelId === undefined && planContinuation === undefined,
     );
   }
 
-  #settleTextBeforeWake(messages: ConversationMessage[], turnId: string, lastNote: string | null): void {
+  #lastRequestFromUser(agentId: string, threadId: string): boolean {
+    const request = this.#threadSnapshot(agentId, threadId).messages.findLast(
+      (message) => message.author === "user" || message.exchange?.direction === "incoming",
+    );
+    return request?.author === "user" && !request.exchange && !request.routine;
+  }
+
+  #settleTextBeforeWake(agentId: string, threadId: string, turnId: string, lastNote: string | null): void {
+    const { messages } = this.#threadSnapshot(agentId, threadId);
     const shown = messages.filter((message) => message.turnId === turnId && isTextBeforeWake(message));
     if (shown.length === 0) return;
     for (const message of shown) message.itemType = "final_answer";

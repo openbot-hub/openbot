@@ -4124,8 +4124,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const thread = this.#threads.get(notification.sessionId);
     if (!thread) return;
     const update = notification.update;
-    if (update.sessionUpdate === "tool_call_update" && (update.status === "completed" || update.status === "failed"))
-      thread.workHold?.commands.delete(update.toolCallId);
+    const endsHeldCommand =
+      update.sessionUpdate === "tool_call_update" &&
+      (update.status === "completed" || update.status === "failed") &&
+      thread.workHold?.commands.delete(update.toolCallId) === true;
     const active = thread.activeTurn;
     if (active && this.#confirmsPrompt(thread, update)) active.promptConfirmed = true;
     if (active && !this.#flavor.modelRetryUpdate?.(update)) {
@@ -4151,7 +4153,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         active.commandReplyPending = false;
         this.#completeMessage(thread, active, "final_answer");
       }
-      if (active && this.#flavor.usageUpdatePerResponse) this.#endResponse(active);
+      if (active && this.#flavor.usageUpdatePerResponse) this.#endResponse(thread, active);
       const cost = update.cost;
       if (active && cost?.currency === "USD" && Number.isFinite(cost.amount) && cost.amount >= 0)
         active.reportedCost = cost.amount;
@@ -4185,6 +4187,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     const turn = thread.activeTurn ?? this.#catchOwnReply(thread, update);
     if (!turn || turn.completing) return;
+    if (endsHeldCommand) turn.backgroundEnded = true;
     const step = turn.awaitingCommands ? ownReplyStep(update) : null;
     if (step === "open" || (step === "reported" && turn.ownReply === "none")) turn.ownReply = step;
     if (turn.beforeWakeEcho) {
@@ -4826,7 +4829,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return wait !== null && Date.now() - startedAt >= wait;
   }
 
-  #endResponse(turn: AcpTurn): void {
+  #endResponse(thread: AcpThread, turn: AcpTurn): void {
     const { start, end, background } = turn.lastResponse;
     const previous = turn.text.slice(start, end).trim();
     const current = turn.text.slice(end).trim();
@@ -4835,7 +4838,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.lastResponse = {
       start: end,
       end: turn.text.length,
-      background: turn.backgroundEnded || [...turn.toolItems.values()].some(runsInBackground),
+      background:
+        turn.backgroundEnded ||
+        (thread.workHold?.commands.size ?? 0) > 0 ||
+        [...turn.toolItems.values()].some(runsInBackground),
     };
     turn.backgroundEnded = false;
   }

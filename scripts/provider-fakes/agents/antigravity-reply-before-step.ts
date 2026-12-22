@@ -218,11 +218,45 @@ async function playWaitText(peer: AcpPeer, sessionId: string, shape: string): Pr
   endResponse(peer, sessionId);
 }
 
+function runCommand(peer: AcpPeer, sessionId: string, id: string): void {
+  peer.update(sessionId, {
+    sessionUpdate: "tool_call",
+    toolCallId: id,
+    title: "sleep 8",
+    kind: "execute",
+    status: "in_progress",
+    rawInput: { CommandLine: "sleep 8", WaitMsBeforeAsync: 0 },
+  });
+}
+
+async function playOwnTurn(peer: AcpPeer, sessionId: string, shape: string): Promise<void> {
+  await new Promise((done) => setTimeout(done, 1_500));
+  const endCommand = (id: string) =>
+    peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: id, status: "completed" });
+  endCommand(`${shape}-command-1`);
+  peer.say(sessionId, "The report is ready: 3 files changed.");
+  endResponse(peer, sessionId);
+  endCommand(`${shape}-command-2`);
+  endResponse(peer, sessionId);
+  step(peer, sessionId, `${shape}-1`);
+  peer.say(sessionId, "The command also ended.");
+  endResponse(peer, sessionId);
+}
+
 async function playShape(peer: AcpPeer, sessionId: string, shape: string): Promise<void> {
   const request = /SEND-TO (\S+) (\S+)/u.exec(shape);
   if (request?.[1] && request[2]) {
     await sendToTeammate(sessionId, request[1], request[2]);
     peer.say(sessionId, "I asked the teammate.");
+    return;
+  }
+  if (shape === "OWN-TURN") {
+    endResponse(peer, sessionId);
+    runCommand(peer, sessionId, `${shape}-command-1`);
+    runCommand(peer, sessionId, `${shape}-command-2`);
+    peer.say(sessionId, "Two commands run.");
+    endResponse(peer, sessionId);
+    void playOwnTurn(peer, sessionId, shape);
     return;
   }
   if (shape.includes("WAIT-TEXT-WAKE-HANG") && wokeBefore()) {
@@ -266,7 +300,7 @@ serveFakeAcpAgent({
     peer.reply(request, {
       protocolVersion: 1,
       agentInfo: { name: "Antigravity ACP Server", version: "1.6.0" },
-      agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } },
+      agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {}, list: {} } },
       authMethods: [],
     }),
   "session/new": (request, peer) => {

@@ -102,6 +102,7 @@ interface CaseResult {
 const report: {
   cases: Record<string, CaseResult>;
   teammateResult?: string;
+  ownTurn?: StoredMessage[];
   passed: boolean;
   failures: string[];
   error?: string;
@@ -207,6 +208,19 @@ try {
     retries.push({ turnId: (await runCase(text)).turnId, text });
   const wakes: { turnId: string; text: string }[] = [];
   for (const text of WAKE_SHAPES) wakes.push({ turnId: (await runCase(text)).turnId, text });
+
+  const { turnId: startTurnId } = await runCase("OWN-TURN");
+  const ownTurn = await waitFor("the turn that the agent starts by itself", () => {
+    const { messages } = database.readConversationPage(agent.id, threadId, { type: "latest" }, 200);
+    const last = messages.findLast((message) => message.text === WAKE_REPLY && message.status === "completed");
+    if (!last || wakes.some((wake) => wake.turnId === last.turnId)) return null;
+    const own = messages.filter((message) => message.turnId === last.turnId && message.author === "assistant");
+    return own.every((message) => message.itemType !== "agentMessage") ? own : null;
+  });
+  report.ownTurn = stored(ownTurn);
+  if (ownTurn[0]?.turnId === startTurnId) report.failures.push("OWN-TURN did not open a turn of its own.");
+  if (ownTurn.find((message) => message.text === REPLY)?.itemType !== "final_answer")
+    report.failures.push("OWN-TURN: the reply before the second wake is not an answer.");
 
   const asker = await runCauseEffect(
     agents.createAgent({
