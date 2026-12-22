@@ -18,6 +18,7 @@ import {
   dynamicIslandCompactHeight,
   MCP_ELICITATION_DECISION_QUESTION_ID,
 } from "@openbot/contracts/ipc";
+import { UI_CONFIRM_ACTION_QUESTION_ID } from "@openbot/contracts/ui-blocks";
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
 import {
   ArrowUp,
@@ -1327,8 +1328,10 @@ function QuestionContent(props: {
   });
   onCleanup(resetSubmission);
   const questions = () => props.item.questions;
+  const answersOnlyInOpenBot = createMemo(() => questions()[0]?.id === UI_CONFIRM_ACTION_QUESTION_ID);
   const directAnswerAvailable = createMemo(
     () =>
+      !answersOnlyInOpenBot() &&
       questions().length > 0 &&
       questions().every(
         (question) =>
@@ -1337,7 +1340,11 @@ function QuestionContent(props: {
       ),
   );
   const typedAnswerAvailable = createMemo(
-    () => Boolean(props.inlineReply) && questions().length > 0 && questions().every((question) => !question.isSecret),
+    () =>
+      Boolean(props.inlineReply) &&
+      !answersOnlyInOpenBot() &&
+      questions().length > 0 &&
+      questions().every((question) => !question.isSecret),
   );
   const currentQuestion = () => questions()[questionIndex()];
   const optionText = (text: string) =>
