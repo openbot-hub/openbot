@@ -730,6 +730,7 @@ export function createConversationViewScope(props: ConversationProps) {
     navigateBrowserTab,
     takeBrowserControl,
     releaseBrowserControl,
+    browserPressHold,
     changeBrowserElementNotes,
     takeBrowserElementNotes,
     startedBrowserElementPickers,
@@ -2813,8 +2814,9 @@ export function createConversationViewScope(props: ConversationProps) {
       sidePanelPage: !browserExpandedOpen() && nativeBrowserPage(),
       focusPage:
         nativeBrowserPage() && takeoverPageFocusRequested() && takeoverPageFocusTabId() === props.activeBrowserTabId,
+      offersUserControl: browserExpandedOpen() && nativeBrowserPage() && props.agent !== undefined,
     }),
-    ({ agentId, browserEnabled, visible, surface, sidePanelPage, focusPage }) => {
+    ({ agentId, browserEnabled, visible, surface, sidePanelPage, focusPage, offersUserControl }) => {
       const generation = ++browserVisibilityGeneration;
       if (browserVisibilityFrame !== undefined) cancelAnimationFrame(browserVisibilityFrame);
       browserResizeObserver?.disconnect();
@@ -2825,7 +2827,7 @@ export function createConversationViewScope(props: ConversationProps) {
       browserBoundsFrame = undefined;
       if (!browserEnabled) return;
       if (!visible) {
-        void conversationRuntime(props).browser.setVisible({ visible: false, target: "main" });
+        void conversationRuntime(props).browser.setVisible({ visible: false, target: "main", offersUserControl });
         return;
       }
       const pageInset = sidePanelPage ? reserveNativeBrowserPageInset() : undefined;
@@ -2861,6 +2863,7 @@ export function createConversationViewScope(props: ConversationProps) {
               height: bounds.height,
             },
             ...(focusOnShow ? { focus: true } : {}),
+            offersUserControl,
           });
           focusOnShow = false;
         };
@@ -3330,6 +3333,7 @@ export function createConversationViewScope(props: ConversationProps) {
     closeBrowserTab,
     takeBrowserControl,
     releaseBrowserControl,
+    browserPressHold,
     changeBrowserElementNotes,
     takeBrowserElementNotes,
     startedBrowserElementPickers,

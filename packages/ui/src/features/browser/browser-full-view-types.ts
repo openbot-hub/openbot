@@ -57,6 +57,8 @@ export interface BrowserFullViewProps {
   liveViewClipboard: boolean;
   liveViewFocus?: boolean;
   onLiveViewFocused?: () => void;
+  onLiveViewPress?: (() => void) | undefined;
+  onLiveViewLeave?: (() => void) | undefined;
   pageShownElsewhere?: BrowserPageShownElsewhere | undefined;
   canCloseTabs?: boolean;
   canEnterPip?: boolean;

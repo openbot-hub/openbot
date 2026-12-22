@@ -21,6 +21,7 @@ import { serverSupportsCapability } from "../../servers/server-capabilities";
 import { conversationPort } from "../conversation-port";
 import { conversationRuntime } from "../conversation-runtime";
 import type { ConversationProps, ConversationTarget, RightPanelMode } from "../conversation-types";
+import { createBrowserPressHold } from "./browser-press-hold";
 
 export interface BrowserTakeoverPreviewState {
   status: "idle" | "loading" | "ready" | "failed";
@@ -765,6 +766,23 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     }
   }
 
+  const browserPressHold = createBrowserPressHold({
+    offered: () =>
+      browserExpandedOpen() &&
+      deps.props.agent !== undefined &&
+      deps.props.server?.kind === "remote" &&
+      serverSupportsCapability(deps.props.server, BROWSER_USER_CONTROL_CAPABILITY),
+    tab: activeBrowserTab,
+    toolTurn: (tab) => browserControlForTab(tab)?.turnId,
+    activeTurnId: () => deps.props.activeTurnId,
+    asksForPage: (tab) => deps.props.browserTakeover?.tabId === tab.id,
+    take: async (tabId) => {
+      await conversationRuntime(deps.props).browser.takeControl(tabId);
+      takenBrowserTabIds.add(tabId);
+    },
+    release: (tabId) => void releaseBrowserControl(tabId),
+  });
+
   let fullViewWasOpen = false;
   createEffect(browserExpandedOpen, (open) => {
     const closed = fullViewWasOpen && !open;
@@ -970,6 +988,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     navigateBrowserTab,
     takeBrowserControl,
     releaseBrowserControl,
+    browserPressHold,
     changeBrowserElementNotes,
     takeBrowserElementNotes,
     startedBrowserElementPickers,

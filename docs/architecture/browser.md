@@ -882,6 +882,32 @@ host attaches again and sets the override again. A load of another origin clears
 remote Allow without a location gets HTTP 400, so a page on a server never gets the location of the
 server. If the host cannot set the override, the request gets Block.
 
+### A press on the page takes control
+
+A click or a key press of a person on a page that an agent uses in the current turn starts user
+control, the same state as "Take over". Without it, the agent's next `type` moves the cursor to its
+own field and the letters of the person go there. The agent waits until the person clicks "I'm done"
+or leaves the page: closes the full view or opens another tab. A dialog over the page does not end
+the control. A "Take over" that the person clicked does not end when they open another tab.
+
+- It starts only in the full browser view, because only its dock has "I'm done". The renderer tells
+  the host with `offersUserControl` in `browser.setVisible`. The side panel, the separate window and
+  picture in picture do not start it.
+- It does not start on a secret tab, during a takeover or while the person picks an element.
+- The agent's own input does not start it. The host skips a mouse press while an agent press command
+  is in progress (`BrowserCdpEngine.takeSentMousePress`). Electron sends no `before-input-event` for
+  the keys of the agent.
+- An input action in progress stops before its next command (`BrowserInputHold`). The agent gets the
+  usual result: the person gave the page back, and the agent must read it again.
+- When the person has the cursor in the page before the agent's first tool call of the turn, that
+  call starts the control and waits.
+- The press that starts the control is not a step of the user browsing log.
+- On a joined server, the client (`browser-press-hold.ts`) calls the released take route, so the
+  Team API does not change. The first agent action can run before that request arrives.
+
+`scripts/browser-user-control-e2e.ts` covers the host and writes
+`.openbot-build/browser-user-control-e2e/report.json`. CI does not run it.
+
 ### Notes on page elements
 
 The full browser view has a "Comment on elements" button in its address row. It starts the element

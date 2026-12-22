@@ -44,8 +44,10 @@ import {
   modifierMask,
   namedKey,
   type PointerPoint,
+  pressesMouse,
   printableKeyCode,
   SHIFT_MODIFIER,
+  startsInput,
 } from "./browser-cdp-input";
 import {
   boundSerializedSnapshot,
@@ -87,6 +89,7 @@ import {
 } from "./browser-cdp-values";
 import { type DetectedChallenge, detectChallenge } from "./browser-challenge";
 import {
+  BrowserInputHold,
   type BrowserOperationError,
   browserCall,
   browserFailure,
@@ -1022,6 +1025,7 @@ export class BrowserCdpEngine {
   #disposed = false;
   readonly #scope = Scope.makeUnsafe();
   #activeLeases = 0;
+  readonly #sentMousePresses = new Set<symbol>();
   readonly #dialogWatches = new Set<DialogWatch>();
   #dialog: (BrowserDialog & { owner: BrowserDialogOwner | undefined }) | undefined;
   #dialogChanged = Deferred.makeUnsafe<void>();
@@ -2359,6 +2363,11 @@ export class BrowserCdpEngine {
 
   #notePersonInput(): void {
     if (this.#activeLeases === 0) this.#personInputAt = Date.now();
+  }
+
+  takeSentMousePress(): boolean {
+    const [press] = this.#sentMousePresses;
+    return press !== undefined && this.#sentMousePresses.delete(press);
   }
 
   notePersonViewInput(): void {
@@ -4110,12 +4119,22 @@ export class BrowserCdpEngine {
       this.#ownsDebugger = true;
     }
     this.#activeLeases += 1;
+    const inputHold = yield* BrowserInputHold;
     const send: SendCommand = (method, params = {}, sessionId) =>
       Effect.gen({ self: this }, function* () {
+        const held = startsInput(method, params) ? inputHold() : null;
+        if (held) return yield* browserFailure(held);
+        const press = pressesMouse(method, params) ? Symbol("press") : null;
+        if (press) this.#sentMousePresses.add(press);
         const result = yield* browserCall(() => this.#contents.debugger.sendCommand(method, params, sessionId)).pipe(
           Effect.tapError((failure) =>
             Effect.sync(() => {
               if (sessionId !== undefined && isSessionGone(failure)) this.#forgetTargetSession(sessionId);
+            }),
+          ),
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (press) this.#sentMousePresses.delete(press);
             }),
           ),
         );
