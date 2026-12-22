@@ -955,19 +955,23 @@ export function ConversationComposer() {
               />
             )}
           </ComposerStackCard>
-          <Show when={compaction()?.id} keyed>
-            {(id) => (
-              <ComposerCompactionNotice
-                startedAt={compaction()?.startedAt ?? 0}
-                expectedMs={compaction()?.expectedMs}
-                status={compaction()?.status}
-                reason={compaction()?.reason}
-                onDone={() =>
-                  setDismissedCompactions((current) => ({ ...current, [currentChatConversationKey() ?? ""]: id }))
-                }
-              />
+          <ComposerStackCard when={compaction()}>
+            {(shown) => (
+              <Show when={shown().id} keyed>
+                {(id) => (
+                  <ComposerCompactionNotice
+                    startedAt={shown().startedAt}
+                    expectedMs={shown().expectedMs}
+                    status={shown().status}
+                    reason={shown().reason}
+                    onDone={() =>
+                      setDismissedCompactions((current) => ({ ...current, [currentChatConversationKey() ?? ""]: id }))
+                    }
+                  />
+                )}
+              </Show>
             )}
-          </Show>
+          </ComposerStackCard>
           <ComposerStackCard
             when={
               currentChatError() &&
