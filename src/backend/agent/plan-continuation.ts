@@ -429,7 +429,9 @@ export class PlanContinuation {
     if (count >= this.#limit) return chained && open.length > 0 ? STOPPED : checkAtLimit();
     let kind: StepContinuationKind;
     if (open.length > 0 && mode !== "only") {
-      if (chained && previous.kind !== "nextStep" && previous.kind !== "finishCheck" && !progressed) return STOPPED;
+      const afterPlanStep =
+        chained && previous.kind !== "nextStep" && (previous.kind !== "finishCheck" || previous.replaces === "plan");
+      if (afterPlanStep && !progressed) return STOPPED;
       kind = "plan";
     } else if (
       mode !== "only" &&

@@ -2599,6 +2599,31 @@ try {
       return { turns: turnsSince(mark).length };
     });
 
+  await check(
+    "an open plan step with no progress stops on repeated continue verdicts in a chat with an open wait",
+    async () => {
+      const agent = await createAgent("Idler");
+      const first = await send(agent.id, `Run the job. ${await openJobWait(agent.id)}`);
+      assert.equal(await settled(first), "completed");
+      const mark = loggedTurns().length;
+      const goOn = { verdict: "continue", missing: "Idler must write item 3." } as const;
+      const idle = Array.from(
+        { length: 8 },
+        (): FakeTurn => ({ steps: [["Write item 3", "pending"]], answer: "Not yet." }),
+      );
+      const id = await send(agent.id, `Write item 3. ${verdicts(...idle.map(() => goOn))} ${plan(...idle)}`);
+      assert.equal(await settled(id), "completed");
+      assert.deepEqual(
+        turnsSince(mark).map((turn) => turn.note),
+        [false, true],
+        "One continuation runs, then the unchanged step stops the chain as in a chat with no wait.",
+      );
+      assert.equal(stopLines(agent.id).length, 1, "The stop line shows.");
+      await deleteWhenIdle(agent);
+      return { turns: 2 };
+    },
+  );
+
   await check("a new message ends the finish check of an open plan step in a chat with an open wait", async () => {
     const agent = await createAgent("Switcher");
     const first = await send(agent.id, `Run the job. ${await openJobWait(agent.id)}`);
