@@ -681,13 +681,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           : null;
       if (!damage) return;
       this.#repairedCopies.add(installRoot);
-      const repairSpec = () => {
-        const automatic = this.#automaticTargetSpec(provider, target);
-        return olderVersion(automatic.version, version) ? this.#targetSpec(provider, target) : automatic;
-      };
-      const downgrades = () => olderVersion(repairSpec().version, version);
-      if (downgrades()) yield* this.#findLatestRelease(provider, target);
-      if (downgrades()) {
+      const spec = yield* this.#repairSpecEffect(provider, target, version);
+      if (!spec) {
         logger.warn(`Provider runtime files are ${damage}. No release to repair them was found.`, {
           runtime: provider,
           version,
@@ -696,7 +691,22 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       }
       if (this.#stopping) return;
       logger.warn(`Provider runtime files are ${damage}. Repairing the runtime.`, { runtime: provider, version });
-      yield* this.#startDownload(provider, target, true, repairSpec());
+      yield* this.#startDownload(provider, target, true, spec);
+    });
+  }
+
+  #repairSpecEffect(
+    provider: ManagedProviderId,
+    target: RuntimeTarget,
+    version: string,
+  ): Effect.Effect<RuntimeSpec | null> {
+    const known = () =>
+      [this.#automaticTargetSpec(provider, target), this.#targetSpec(provider, target)].find(
+        (spec) => !olderVersion(spec.version, version),
+      ) ?? null;
+    return Effect.suspend(() => {
+      const spec = known();
+      return spec ? Effect.succeed(spec) : this.#findLatestRelease(provider, target).pipe(Effect.map(known));
     });
   }
 
@@ -721,13 +731,19 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     return Effect.gen({ self: this }, function* () {
       const failure = managedStartFailure(executable);
       if (!failure || this.#checkedStartFailures.get(executable) === failure || !this.#runsHere(provider)) return false;
+      if (!(yield* this.#repairSpecEffect(provider, target, version))) return false;
       this.#checkedStartFailures.set(executable, failure);
       const spec = installedSpec(runtimeSpec(provider, target, this.#lock), version, this.#lock);
-      const intact = yield* verifyInstalledFiles(dirname(dirname(executable)), spec, this.#lock).pipe(
-        Effect.as(true),
-        Effect.catch(() => Effect.succeed(false)),
+      const installRoot = dirname(dirname(executable));
+      const check =
+        provider === "codex" && spec.source === "lock"
+          ? verifyInstalledRuntime(installRoot, spec, this.#lock, this.#runsHere, this.#launchProcess)
+          : verifyInstalledFiles(installRoot, spec, this.#lock);
+      const damaged = yield* check.pipe(
+        Effect.as(false),
+        Effect.catch(({ cause }) => Effect.succeed(!explainsFailedStart(cause))),
       );
-      return !intact && !this.#installedCliReplaces(provider, version);
+      return damaged && !this.#installedCliReplaces(provider, version);
     });
   }
 
@@ -1862,6 +1878,13 @@ function runtimeVersionOutput(
       duration: VERSION_CHECK_TIMEOUT_MS,
       orElse: () => Effect.fail(new ProviderRuntimeFailure({ cause: versionCheckTimeout() })),
     }),
+  );
+}
+
+function explainsFailedStart(cause: unknown): boolean {
+  return (
+    cause instanceof Error &&
+    (cause.name === "TimeoutError" || (cause.cause !== undefined && matchingSourceKeys(cause.message).length > 0))
   );
 }
 

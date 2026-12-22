@@ -798,9 +798,9 @@ fails `--version` or the initialize step (not a timeout), `noteManagedStartFailu
 differ, it deletes the fingerprint record and downloads the copy again, with the same limits as for a missing file.
 This also applies while an older installed CLI runs in its place. It does not apply when the user chose the
 installed CLI, or when the installed CLI is not older. An intact copy that fails to start is not
-downloaded. After a failed start, Download in the app runs the full check, with `--version`, and installs
-the copy again when the check fails. The pinned Codex has no hash for each file, so only Download
-repairs it while the fingerprint stays the same.
+downloaded. The pinned Codex has no hash for each file, so a failed `--version` shows its damage. When no
+release that can replace the copy is known, OpenBot looks for one first and keeps the repair attempt for
+the next event. When the repair download fails, Retry in Settings installs the copy again.
 `bun run test:provider-runtime-damaged` checks these cases.
 
 Installed runtimes live in one store per computer, `appData/OpenBot/provider-runtimes`, which is the

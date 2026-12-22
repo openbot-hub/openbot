@@ -46,6 +46,25 @@ const archivePath = join(root, "codex.tar.gz");
 execFileSync("tar", ["-czf", archivePath, "-C", packageRoot, "bin", "codex-path", "codex-package.json"]);
 const archive = readFileSync(archivePath);
 const lock = parseAgentRuntimeLock(lockValue);
+const license = Buffer.from("Apache License 2.0 (test copy)\n");
+const pinnedLock = {
+  ...lock,
+  codex: {
+    ...lock.codex,
+    version: VERSION,
+    tag: `rust-v${VERSION}`,
+    licenseSha256: sha256(license),
+    artifacts: {
+      ...lock.codex.artifacts,
+      "linux-x64": {
+        ...lock.codex.artifacts["linux-x64"],
+        assetSha256: sha256(archive),
+        downloadBytes: archive.length,
+        installedBytes: 1_000_000,
+      },
+    },
+  },
+};
 
 function installedCodex(version: string): string {
   const executable = join(root, `system-${version}`, "codex");
@@ -65,6 +84,7 @@ class Store {
     readonly name: string,
     readonly systemCandidates: string[] = [],
     readonly prefersInstalled = false,
+    readonly runtimeLock = lock,
   ) {
     this.folder = join(root, name);
     this.manager = this.start();
@@ -76,7 +96,7 @@ class Store {
       downloadRoot: join(this.folder, "downloads"),
       platform: "linux",
       architecture: "x64",
-      lock,
+      lock: this.runtimeLock,
       isProviderOn: (provider) => provider === "codex",
       prefersInstalledCli: () => this.prefersInstalled,
       availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
@@ -90,7 +110,7 @@ class Store {
             assets: [{ name, size: archive.length, digest: `sha256:${sha256(archive)}` }],
           });
         }
-        if (url.endsWith("/LICENSE")) return new Response("Apache License 2.0 (test copy)\n");
+        if (url.endsWith("/LICENSE")) return new Response(license);
         if (url.endsWith(".tar.gz")) {
           this.downloads += 1;
           return new Response(archive, { headers: { "content-length": String(archive.length) } });
@@ -119,11 +139,11 @@ class Store {
     return join(this.folder, "store", "codex", "linux-x64", VERSION, "bin", "codex");
   }
 
-  damage(): void {
+  damage(content = crashing): void {
     const program = this.program();
     const versionRoot = dirname(dirname(program));
     const before = lstatSync(program);
-    writeFileSync(program, crashing);
+    writeFileSync(program, content);
     utimesSync(program, before.atime, before.mtime);
     const recordPath = join(dirname(versionRoot), `.${VERSION}.verified.json`);
     const record: { files: string[] } = JSON.parse(readFileSync(recordPath, "utf8"));
@@ -235,7 +255,41 @@ try {
     store.offline = false;
     await runCauseEffect(store.manager.download("codex"));
     await store.settled();
-    await store.expect("Download repairs it", REPAIRED);
+    await store.expect("Retry repairs it", REPAIRED);
+  });
+
+  await withStore(new Store("zero-filled", [oldCodex]), async (store) => {
+    store.damage(Buffer.alloc(good.length));
+    assert.equal(await store.resolveCli(), `system ${OLD_SYSTEM_VERSION}`, "the older Codex runs first");
+    await store.statusEvent();
+    await store.expect("a program of zeros is repaired", REPAIRED);
+  });
+
+  await withStore(new Store("pinned-codex", [oldCodex], false, pinnedLock), async (store) => {
+    noteManagedStartFailure(store.program());
+    await store.statusEvent();
+    await store.expect("a pinned copy that answers stays", { ...REPAIRED, downloads: 0 });
+    store.damage();
+    await store.resolveCli();
+    await store.statusEvent();
+    await store.expect("a pinned copy that crashes is repaired", REPAIRED);
+  });
+
+  await withStore(new Store("release-unknown", [oldCodex]), async (store) => {
+    store.damage();
+    store.offline = true;
+    await store.restart();
+    await store.resolveCli();
+    await store.statusEvent();
+    await store.expect("no try is used offline", {
+      phase: "ready",
+      damaged: true,
+      downloads: 0,
+      cli: `system ${OLD_SYSTEM_VERSION}`,
+    });
+    store.offline = false;
+    await store.statusEvent();
+    await store.expect("the repair runs when the release is known", REPAIRED);
   });
 
   await withStore(new Store("fails-after-version-check"), async (store) => {

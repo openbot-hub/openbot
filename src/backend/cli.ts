@@ -1800,7 +1800,10 @@ const readCliVersion = Effect.fn("Cli.readVersion")(function* (
       );
     }),
   );
-  if (source === "managed") managedStartFailures.delete(candidate);
+  if (source === "managed") {
+    if (/\d+\.\d+/u.test(output.stdout)) managedStartFailures.delete(candidate);
+    else noteManagedStartFailure(candidate);
+  }
   if (keptKey !== null) keepVersionRead(keptKey, output.stdout);
   return { stdout: output.stdout, launch };
 });
