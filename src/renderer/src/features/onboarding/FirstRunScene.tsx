@@ -1,12 +1,16 @@
 import { AppLogo } from "@openbot/brand";
+import { avatarHeadColor } from "@openbot/ui/bloub-avatar";
+import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { createMemo, createUniqueId, For, Show } from "solid-js";
 import type { FirstRunChatStep, OnboardingFocus } from "./first-run-profile";
+import type { FirstRunSpecialist } from "./first-run-specialists";
 
 interface FirstRunSceneProps {
   step: FirstRunChatStep;
   name: string;
   focus: OnboardingFocus | undefined;
-  companions: boolean;
+  crew: readonly FirstRunSpecialist[];
+  joined: (seed: string) => boolean;
 }
 
 const route = {
@@ -540,25 +544,38 @@ function Constellation(props: { focus: OnboardingFocus | undefined }) {
   );
 }
 
-function CompanionBalloons(props: { fabric: BalloonFabric }) {
+function CrewBalloons(props: {
+  fabric: BalloonFabric;
+  crew: readonly FirstRunSpecialist[];
+  joined: (seed: string) => boolean;
+}) {
   return (
-    <div class="flight-companions">
-      <For each={["flight-near", "flight-far"]}>
-        {(depth) => (
-          <svg aria-hidden="true" class={depth} viewBox="0 0 360 460">
-            <g stroke="var(--flight-dusk)" stroke-width="5" fill="none">
-              <path d="M66 206L151 391M290 206L209 391M140 283L161 394M220 283L199 394" />
-            </g>
-            <use href={props.fabric.envelope.href} fill="currentColor" />
-            <path
-              d="M166 24C24 46 99 259 157 313H180C142 214 126 78 166 24M185 24C319 43 269 223 201 313H182C219 162 226 92 185 24Z"
-              fill="var(--scene-cream)"
-              opacity="0.75"
-            />
-            <use href={props.fabric.envelope.href} fill={props.fabric.silk.paint} />
-            <path d="M141 377H219L208 425H152Z" fill="var(--flight-dusk)" />
-            <path d="M137 377H223" stroke="var(--flight-peach)" stroke-width="9" />
-          </svg>
+    <div class="flight-crew">
+      <For each={props.crew}>
+        {(member) => (
+          <div
+            class="flight-crew-balloon"
+            data-joined={props.joined(member.avatarSeed) ? "" : undefined}
+            style={{ color: avatarHeadColor(member.avatarSeed, member.avatarHue) }}
+          >
+            <svg aria-hidden="true" viewBox="0 0 360 460">
+              <g stroke="var(--flight-dusk)" stroke-width="5" fill="none">
+                <path d="M66 206L128 372M290 206L232 372M140 283L148 372M220 283L212 372" />
+              </g>
+              <use href={props.fabric.envelope.href} fill="currentColor" />
+              <path
+                d="M166 24C24 46 99 259 157 313H180C142 214 126 78 166 24M185 24C319 43 269 223 201 313H182C219 162 226 92 185 24Z"
+                fill="var(--scene-cream)"
+                opacity="0.5"
+              />
+              <use href={props.fabric.envelope.href} fill={props.fabric.silk.paint} opacity="0.7" />
+            </svg>
+            <AgentAvatar class="flight-crew-face" seed={member.avatarSeed} hue={member.avatarHue} />
+            <svg aria-hidden="true" viewBox="0 0 360 460">
+              <path d="M112 384H248L234 452H126Z" fill="var(--flight-dusk)" />
+              <path d="M106 384H254" stroke="var(--flight-peach)" stroke-width="12" stroke-linecap="round" />
+            </svg>
+          </div>
         )}
       </For>
     </div>
@@ -704,12 +721,12 @@ export function FirstRunScene(props: FirstRunSceneProps) {
     const { stage } = position();
     return { stage, lift: previous && stage > previous.stage ? stage : 0 };
   });
+  const aboard = (seed: string) => props.step === "agents" && props.joined(seed);
   const flagName = () => (position().stage <= route.name.stage ? "" : props.name);
   return (
     <div
       class="scene-balloon"
       data-focus={props.focus}
-      data-companions={props.companions ? "" : undefined}
       style={{
         "--stage": position().stage,
         "--flight-x": `${position().x}%`,
@@ -725,7 +742,7 @@ export function FirstRunScene(props: FirstRunSceneProps) {
       <Orbit />
       <Summits />
       <Valley />
-      <CompanionBalloons fabric={fabric} />
+      <CrewBalloons fabric={fabric} crew={props.crew} joined={aboard} />
       <CloudSea />
       <div class="flight-ascent">
         <Airship fabric={fabric} name={flagName()} lift={flame().lift} />

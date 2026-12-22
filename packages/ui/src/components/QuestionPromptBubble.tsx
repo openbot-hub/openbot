@@ -28,6 +28,7 @@ export interface QuestionPromptBubbleProps {
   allowCustomAnswer?: boolean;
   allowEmptySelection?: boolean;
   submitLabel?: string | undefined;
+  submitIcon?: () => JSX.Element;
   initialPicks?: Record<string, string[]> | undefined;
   onMultiSelectChange?: (id: string, labels: readonly string[]) => void;
   onAnswerPendingChange?: (pending: boolean) => void;
@@ -510,6 +511,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
                 value={option.label}
                 multiple={question().multiSelect === true}
                 showCheckbox={Boolean(props.optionIcon)}
+                data-avatar-hover={props.optionIcon ? "" : undefined}
                 checked={isPicked(question(), option.label)}
                 disabled={busy()}
                 onChange={(value) => choose(question(), pageProps.page, value)}
@@ -775,7 +777,12 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
                       <Show
                         when={state.submitting || props.pending}
                         fallback={
-                          index() === total() - 1 ? (props.submitLabel ?? t("common.done")) : t("prompt.question.next")
+                          <>
+                            {index() === total() - 1
+                              ? (props.submitLabel ?? t("common.done"))
+                              : t("prompt.question.next")}
+                            {props.submitIcon?.()}
+                          </>
                         }
                       >
                         <Spinner size="sm" />

@@ -6,7 +6,7 @@
 - Setup asks what OpenBot should do for you every Monday. The choices fit your tasks, and you can type your own. Review the instructions and time in your first chat. The routine starts only after you save it. You can also try the task once. If you cannot create routines, setup does not ask this question.
 - Your first chat shows at most four first steps for your tasks. One click starts a task. If a task is about email, the chat also offers to connect your inbox. Select Skip to type your own message.
 - After your first task, OpenBot asks if it can notify you when it finishes a task or needs your answer.
-- A balloon flies from a lake to the stars as you answer the setup questions. Your name appears on its flag. Your answers change the other balloons and the constellation. The scene follows your reduced motion setting.
+- A balloon flies from a lake to the stars as you answer the setup questions. Your name appears on its flag. Each agent that you select joins in its own balloon, and your answers change the constellation. The scene follows your reduced motion setting.
 
 ### Fixed
 

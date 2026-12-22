@@ -104,6 +104,16 @@ interface ChatState extends FirstRunDraft {
   typing: boolean;
 }
 
+interface Exchange {
+  question: string;
+  answer: string;
+  reply: string | undefined;
+}
+
+function sameExchange(before: Exchange | undefined, after: Exchange | undefined): boolean {
+  return before?.question === after?.question && before?.answer === after?.answer && before?.reply === after?.reply;
+}
+
 type SavedPlace = Pick<FirstRunDraft, "step" | "detail">;
 
 function savedPlace(draft: FirstRunDraft | undefined): SavedPlace | undefined {
@@ -309,8 +319,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
     if (phoneSetup()) return "phone";
     return allSteps()[step() - 1];
   });
-  const history = createMemo(() => {
-    const previous = previousStep();
+  const exchangeAt = (previous: SetupQuestion | undefined): Exchange | undefined => {
     if (!previous) return;
     if (previous === "name")
       return name()
@@ -330,8 +339,8 @@ export function FirstRunChat(props: FirstRunChatProps) {
     const question = interview()[previous]?.[0]?.question;
     if (!question) return;
     return { question, answer: pick(previous), reply: phoneSetup() ? undefined : reply(previous) };
-  });
-  const companions = () => suggestions.selected().length > 0;
+  };
+  const history = createMemo(() => exchangeAt(previousStep()), { equals: sameExchange });
   const fades = createScrollFades();
   onCleanup(fades.stop);
   let thread!: HTMLDivElement;
@@ -580,7 +589,13 @@ export function FirstRunChat(props: FirstRunChatProps) {
       hidden={props.hidden}
     >
       <div class="setup-scene" aria-hidden="true">
-        <FirstRunScene step={state.step} name={name()} focus={focuses()[0]} companions={companions()} />
+        <FirstRunScene
+          step={state.step}
+          name={name()}
+          focus={focuses()[0]}
+          crew={suggestions.crew()}
+          joined={suggestions.joined}
+        />
       </div>
       <section class="setup-chat">
         <header class="setup-bar">
@@ -702,6 +717,7 @@ export function FirstRunChat(props: FirstRunChatProps) {
                     onAnswerPendingChange={setAnswerPending}
                     allowEmptySelection
                     submitLabel={submitLabel()}
+                    submitIcon={() => <ArrowRight />}
                     answerLimit={INPUT_LIMITS.agentDescription}
                     allowCustomAnswer={customPlaceholder() !== undefined}
                     customPlaceholder={customPlaceholder()}

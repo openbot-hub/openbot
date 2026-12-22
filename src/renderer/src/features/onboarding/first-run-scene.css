@@ -47,7 +47,7 @@
 .setup-scene .flight-daylight,
 .setup-scene .flight-sunset,
 .setup-scene .flight-night,
-.setup-scene .flight-companions {
+.setup-scene .flight-crew {
   position: absolute;
   inset: 0;
 }
@@ -187,29 +187,47 @@
   transform: translate(calc(clamp(-1, var(--stage) - 5, 1) * 4%), calc(clamp(-1, var(--stage) - 6, 1) * 6%));
 }
 
-.setup-scene .flight-companions {
-  opacity: 0;
-  transform: translateY(28%);
-}
-.setup-scene [data-companions] .flight-companions {
-  opacity: clamp(0, 11 - var(--stage), 1);
-  transform: translate(calc((7 - var(--stage)) * 1.5%), calc((7 - var(--stage)) * 7%));
-}
-
-.setup-scene .flight-companions svg {
+.setup-scene .flight-crew-balloon {
+  --crew-size: calc(0.17 * var(--scene-size));
   position: absolute;
-  width: calc(0.115 * var(--scene-size));
-  color: var(--flight-coral);
-  left: 9%;
-  top: 47%;
-  rotate: 8deg;
+  left: 3%;
+  top: 50%;
+  width: var(--crew-size);
+  aspect-ratio: 360 / 460;
+  opacity: 0;
+  translate: 0 60cqh;
+  rotate: -4deg;
 }
-.setup-scene .flight-companions .flight-far {
-  width: calc(0.076 * var(--scene-size));
-  top: 38%;
-  left: 21%;
-  color: var(--openbot-felt-amber-top);
-  rotate: -6deg;
+.setup-scene .flight-crew-balloon:nth-child(2) {
+  --crew-size: calc(0.2 * var(--scene-size));
+  left: 64%;
+  top: 37%;
+  rotate: 3deg;
+}
+.setup-scene .flight-crew-balloon:nth-child(3) {
+  --crew-size: calc(0.15 * var(--scene-size));
+  left: 43%;
+  top: 62%;
+  rotate: -2deg;
+}
+.setup-scene .flight-crew-balloon[data-joined] {
+  opacity: 1;
+  translate: 0 0;
+}
+.setup-scene .flight-crew-balloon svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.setup-scene .flight-crew-balloon .flight-crew-face {
+  position: absolute;
+  left: 50%;
+  top: 58%;
+  width: calc(0.42 * var(--crew-size));
+  height: calc(0.42 * var(--crew-size));
+  translate: -50% 0;
 }
 
 .setup-scene .flight-starlight {
@@ -401,7 +419,10 @@
       opacity: 0;
     }
   }
-  .setup-scene .flight-companions svg {
+  .setup-scene .flight-crew-balloon {
+    transition:
+      translate 900ms var(--openbot-ease-out),
+      opacity var(--openbot-duration-zoom) ease-out;
     animation: flight-sway 5s ease-in-out infinite alternate-reverse;
   }
   .setup-scene .flight-airship {

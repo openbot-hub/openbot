@@ -6,6 +6,7 @@ import {
   type SetupHistorySummary,
 } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
+import { avatarHeadColor } from "@openbot/ui/bloub-avatar";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createStore, onCleanup } from "solid-js";
@@ -40,6 +41,8 @@ export function createFirstRunSuggestions(
   };
   const candidates = createMemo(() => suggestedSpecialists(state.summary ?? null, focuses(), t, format));
   const selected = createMemo(() => candidates().filter((item) => state.choices.includes(item.role)));
+  const crew = createMemo(() => candidates().map(({ specialist }) => specialist));
+  const joined = (seed: string) => selected().some((item) => item.specialist.avatarSeed === seed);
   const names = () => format.list(selected().map((item) => item.specialist.name));
   const title = () => t("onboarding.history.question");
   const detail = () => {
@@ -96,7 +99,16 @@ export function createFirstRunSuggestions(
   const find = (label: string) => candidates().find((item) => item.label === label);
   const icon = (label: string) => {
     const item = find(label)?.specialist;
-    return item && <AgentAvatar class="setup-suggestion-avatar" seed={item.avatarSeed} hue={item.avatarHue} />;
+    if (!item) return;
+    return (
+      <>
+        <span
+          class="setup-suggestion-glow"
+          style={{ "--agent-color": avatarHeadColor(item.avatarSeed, item.avatarHue) }}
+        />
+        <AgentAvatar class="setup-suggestion-avatar" seed={item.avatarSeed} hue={item.avatarHue} />
+      </>
+    );
   };
   const hint = (label: string) => {
     const count = find(label)?.count;
@@ -112,6 +124,8 @@ export function createFirstRunSuggestions(
   return {
     retry: () => load(provider()),
     selected,
+    crew,
+    joined,
     title,
     names,
     questions,
