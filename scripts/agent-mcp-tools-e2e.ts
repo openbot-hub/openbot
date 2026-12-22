@@ -537,7 +537,8 @@ try {
   assert.match(signedInApp.result.next ?? "", /Marketplace, Apps/);
   assert.match(signedInApp.result.next ?? "", /Sign in again/);
   assert.match(signedInApp.result.next ?? "", /When the page shows Add account/);
-  assert.match(signedInApp.result.next ?? "", /server owner or admin/);
+  assert.match(signedInApp.result.next ?? "", /set the same limits for the new account.*Only then do they remove/);
+  assert.match(signedInApp.result.next ?? "", /or OpenBot refuses the change, a server owner or admin/);
 
   const unknown = await call("an unknown name", "test_mcp_server", { name: "nothing" });
   assert.equal(unknown.success, false);
