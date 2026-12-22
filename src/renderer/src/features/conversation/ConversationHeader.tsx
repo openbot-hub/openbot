@@ -150,6 +150,7 @@ export function ConversationHeader() {
         onManageProviders: props.onManageProviders,
         disabledReason: t("conversation.header.modelsUnavailable"),
         accountChoice: true,
+        confirmsSelection: true,
         providerAccountId: props.agent ? agentNextProviderAccountId(props.agent) : undefined,
         workspaceOnly: props.agent ? workspaceAccessEnforced(props.agent) : false,
         accountUsage: props.accountUsage,

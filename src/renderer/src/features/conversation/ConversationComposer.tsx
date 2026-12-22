@@ -73,6 +73,7 @@ import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "..
 import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
 import { screenAskForChat } from "../screen-ask/screen-ask-preference";
+import { marketplacePluginsForServer } from "../settings/marketplace-plugin-source";
 import { speechReading } from "../speech/speech-playback";
 import { stopSpokenReply } from "../speech/speech-replies";
 import { copyComposerSelection, pasteComposerCopy } from "./composer-clipboard";
@@ -80,7 +81,9 @@ import { createComposerResize } from "./composer-resize";
 import { useConversationController } from "./conversation-controller-context";
 import { composerDraftKey } from "./conversation-keys";
 import { useConversationViewScope } from "./conversation-scope";
+import { appsToConnect } from "./marketplace-app-state";
 import { suggestionForLatestTurn } from "./prompt-suggestions";
+import { isMissingAttachmentUpload } from "./restored-draft-attachments";
 import { conversationOwnerId, currentConversationTarget } from "./stores/composer-store";
 import { voiceStopNoticeText } from "./voice-status";
 
@@ -150,6 +153,7 @@ export function ConversationComposer() {
     startVoiceRecording,
     stopVoiceRecording,
     cancelVoiceRecording,
+    voiceDownloading,
     submitComposer,
     steerComposer,
     composerAnswersPrompt,
@@ -185,8 +189,20 @@ export function ConversationComposer() {
     settingsProvider,
     settingsModel,
     selectAndConfirmModel,
+    startNewMainChat,
   } = useConversationViewScope();
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
+  const connectableApps = createMemo(() =>
+    props.onOpenMarketplaceApp
+      ? appsToConnect({
+          connectors: props.connectors,
+          plugins: marketplacePluginsForServer(props.server),
+          mcpServers: mcpServers(),
+          t,
+        })
+      : [],
+  );
+  const connectApp = (appId: string) => props.onOpenMarketplaceApp?.({ appId, connect: true });
   const voicePhase = () => (voiceThreadKey() === undefined ? sharedVoicePhase() : "idle");
   const threadVoiceBusy = () => voiceThreadKey() !== undefined && sharedVoicePhase() !== "idle";
   const messageLabel = () =>
@@ -225,6 +241,7 @@ export function ConversationComposer() {
         size: file.size,
         sent: upload.files.length === 1 ? upload.sent : null,
         error: upload.error,
+        reattach: isMissingAttachmentUpload(upload.requestId),
       })),
     ),
   );
@@ -291,8 +308,10 @@ export function ConversationComposer() {
     props.contextState?.agentId === props.agent?.id && props.contextState?.threadId === props.agent?.threadId
       ? props.contextState
       : undefined;
-  const newChat = () =>
-    props.agent && props.onClearAgentContext ? { agent: props.agent, start: props.onClearAgentContext } : undefined;
+  const newChat = () => {
+    const start = startNewMainChat();
+    return props.agent && start ? { agent: props.agent, start } : undefined;
+  };
   const newChatMenuItem = () => {
     const action = newChat();
     return action && { ...action, disabled: context()?.compaction?.status === "running" };
@@ -440,7 +459,7 @@ export function ConversationComposer() {
     !steerRefused() &&
     !editingDeliveryId() &&
     composerHasContent() &&
-    sharedVoicePhase() === "idle" &&
+    (sharedVoicePhase() === "idle" || voiceDownloading()) &&
     agentReady() &&
     !attachmentBusy() &&
     !uploadFailed() &&
@@ -620,8 +639,8 @@ export function ConversationComposer() {
         submitting() ||
         !agentReady() ||
         Boolean(providerUpdateRequired()) ||
-        threadVoiceBusy() ||
-        voicePhase() === "preparing" ||
+        (threadVoiceBusy() && !voiceDownloading()) ||
+        (voicePhase() === "preparing" && !voiceDownloading()) ||
         voicePhase() === "requesting" ||
         voicePhase() === "transcribing"
       }
@@ -980,7 +999,10 @@ export function ConversationComposer() {
             pending={currentPastePreviews()}
             uploads={uploadFiles()}
             onRemoveUpload={removeUpload}
-            onRetryUpload={retryUpload}
+            onRetryUpload={(requestId) => {
+              retryUpload(requestId);
+              if (isMissingAttachmentUpload(requestId)) openAttachmentPicker();
+            }}
             removeDisabled={voicePhase() === "transcribing" || savePending()}
             onRemove={(attachment) => removeAttachment(attachment.id)}
             macWindowControls={props.platform === "darwin"}
@@ -993,6 +1015,8 @@ export function ConversationComposer() {
               skills={installedSkills()}
               skillsLoadFailed={installedSkillsLoadFailed()}
               mcpServers={mcpServers()}
+              apps={connectableApps()}
+              onConnectApp={props.onOpenMarketplaceApp ? connectApp : undefined}
               attachments={currentDraft().attachments}
               value={currentDraft().text}
               disabled={submitting() || voicePhase() === "transcribing" || editorLocked() || savePending()}

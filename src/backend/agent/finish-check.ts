@@ -1,4 +1,5 @@
 import {
+  type AttachmentSummary,
   type ConversationMessage,
   type ConversationPlan,
   type ConversationTraceStep,
@@ -32,6 +33,7 @@ export const FinishCheckResult = Schema.Struct({
   verdict: Schema.Literals(["done", "continue", "user", "blocked", "waiting"]),
   missing: Schema.optional(Schema.NullOr(Schema.String)),
   otherSubject: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  onlyMoreSources: Schema.optional(Schema.NullOr(Schema.Boolean)),
 });
 export type FinishCheckResult = typeof FinishCheckResult.Type;
 
@@ -49,6 +51,7 @@ export interface FinishCheckChatLine {
 
 export interface FinishCheckInput {
   request: readonly string[];
+  requestAttachments?: readonly string[];
   agentInstructions?: string;
   agentInstructionsTruncated?: boolean;
   requestFromUser?: boolean;
@@ -64,6 +67,7 @@ export interface FinishCheckInput {
   skippedForms?: readonly string[];
   shownFiles?: readonly string[];
   continuations: number;
+  searched?: boolean;
   awaitsTeammate?: boolean;
   briefedThread?: boolean;
   clock?: FinishCheckClock;
@@ -251,14 +255,31 @@ export function shownFileNames(
   return [];
 }
 
+const fileListLines = (files: readonly string[]) =>
+  files.slice(-SHOWN_FILES).map((file) => `- ${clip(oneLine(file).replace(/[<>]/g, ""), STEP_CHARACTERS)}`);
+
 function shownFileLines(files: readonly string[]): string[] {
   if (files.length === 0) return [];
   return [
     "",
     "Files that OpenBot already showed to the user in the chat for this request, with the agent's answers:",
     "<shown-files>",
-    ...files.slice(-SHOWN_FILES).map((file) => `- ${clip(oneLine(file).replace(/[<>]/g, ""), STEP_CHARACTERS)}`),
+    ...fileListLines(files),
     "</shown-files>",
+  ];
+}
+
+export function requestAttachmentLine(attachment: Pick<AttachmentSummary, "kind" | "name">): string {
+  return `${attachment.kind === "image" ? "picture" : "file"}: ${attachment.name}`;
+}
+
+function requestAttachmentLines(attachments: readonly string[]): string[] {
+  if (attachments.length === 0) return [];
+  return [
+    "Files that the user attached to the request. You cannot see their content:",
+    "<request-attachments>",
+    ...fileListLines(attachments),
+    "</request-attachments>",
   ];
 }
 
@@ -281,6 +302,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const forms = completedFormLines(input.completedForms ?? []);
   const skipped = input.skippedForms ?? [];
   const files = shownFileLines(input.shownFiles ?? []);
+  const attached = requestAttachmentLines(input.requestAttachments ?? []);
   const answer = answerPart(input.answer.trim(), ANSWER_CHARACTERS);
   const partShown = answer.includes(MIDDLE_LEFT_OUT) || earlier.some((line) => line.includes(MIDDLE_LEFT_OUT));
   const resultsShortened = shownTools.some(
@@ -298,6 +320,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     "<request>",
     ...input.request.map((text) => clip(text.trim(), REQUEST_CHARACTERS)),
     "</request>",
+    ...attached,
     ...(input.agentInstructions
       ? [
           "",
@@ -409,7 +432,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
       : []),
     '- "done": the answer completes the whole request, or the agent finished all possible work and showed why the remaining goal is impossible. A failed attempt alone is insufficient. A question, a chat message, or a request for an opinion is done when it is answered.',
     '- "continue": a part of the request is not done and the agent can do it now without the user. For example: it did only some of the items; it says what it will do next and stops; it offers to do work that the request already asked for; it says done but did not check a result that it can check, such as a test, a build, a page or a file it changed; a step failed and it did not try another way.',
-    '- "user": the agent needs something that only the user can give: a choice that changes the result, missing information, a sign-in step only the user can do, a payment, or approval of an action that sends, posts, publishes, buys, deletes, or changes something outside the agent\'s own work. A question of this kind in the answer is "user". Only a question about a small detail of the work of the agent that has a sensible default, such as a file name, a format, or an order, is "continue": tell the agent to choose, say what it chose, and go on. A question about an action that deletes, sends, posts, publishes, buys, or changes something outside the work of the agent stays "user".',
+    '- "user": the agent needs something that only the user can give: a choice that changes the result, missing information, a sign-in step only the user can do, a payment, or approval of an action that sends, posts, publishes, buys, spends money or credits, deletes, or changes something outside the agent\'s own work. A question of this kind in the answer is "user". A question that asks to accept a cost is "user", also when the request already asked for the work. Only a question about a small detail of the work of the agent that has a sensible default, such as a file name, a format, or an order, is "continue": tell the agent to choose, say what it chose, and go on. A question about an action that deletes, sends, posts, publishes, buys, or changes something outside the work of the agent stays "user".',
     '- "blocked": the agent tried the other ways that it has, and it cannot go on for a reason that the user must fix. One failed step with no other try is "continue", not "blocked".',
     'Check the evidence before accepting a block. Choose "continue" if a safe correction, a different permitted method or independent work remains. For a website password prompt, choose "continue" if the agent skipped available sessions or saved logins. Tell it to check list_tabs and list_logins on the sign-in tab and use submit_secret with a matching loginId. Respect a cancellation, a refusal, a security restriction or a step that needs a person, such as a passkey. Never suggest another way to do a refused action.',
     ...(input.awaitsTeammate
@@ -417,7 +440,12 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           '- "waiting": the parts that are not done need the results of these teammates or threads first. Do not choose "continue" only to make the agent check again or say again that it waits.',
         ]
       : []),
-    'When the request names a number of items or asks for all or each of a list, compare that number with the items that the agent finished. Fewer is "continue". When the agent stops after a part, such as a batch, and asks whether to go on with work that the request already asked for, choose "continue", not "user".',
+    'When the request names a number of items or asks for all or each of a list, compare that number with the items that the agent finished. Fewer is "continue". When the agent stops after a part, such as a batch, and asks whether to go on with work that the request already asked for, choose "continue", not "user". These two rules do not count things that the answer says the agent kept unchanged on purpose, with a reason, because the request did not name them.',
+    ...(input.searched
+      ? [
+          "A search is different, because it can always find one more source. When the request asks for a wide or complete search and gives no number, the search is done when the agent names at least three sources that it checked and the last ones gave nothing new. Do not ask for more sources then, but a source that the request names must still be checked.",
+        ]
+      : []),
     ...(routineChanged
       ? [
           `When the request asks for work at a later time or on a repeat, such as a reminder, a check at a time, or a daily task, a tool step whose result starts with "${ACTIVE_ROUTINE}" does that work: OpenBot runs the routine at its time. That part of the request is done. Do not tell the agent to do that work now, to check the routine again, or to move its time by a few minutes. A part of the request that is for now is still checked.`,
@@ -433,7 +461,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           'In a background thread, choose "continue" only when a part of the work in the brief is not done and the agent can do it now. Do not choose "continue" to change the form, the length or the words of the answer, to add sources or dates, or to check again a result that the agent already got from a tool. When the answer says that the agent could not get an item, and why, that item is done.',
         ]
       : []),
-    'Do not ask for more than the request asked for. Do not choose "continue" for extra polish, a nice-to-have, or a risky action. When you are not sure whether the request asked for more work, choose "done".',
+    'Do not ask for more than the request asked for. When the request limits its scope or can be read in more than one way, and the answer says what the agent kept unchanged and why, keep the reading of the agent: never tell it to change, pause, stop, or delete things that the request did not name, and a question about them is "user". Do not choose "continue" for extra polish, a nice-to-have, or a risky action. When you are not sure whether the request asked for more work, choose "done".',
     ...(earlier.length > 0
       ? [
           "Judge the earlier answers and the last answer together. When the agent did or checked what an earlier check said, or showed that it was not needed, do not ask for it again, also not in different words. Do not ask again for a step that the agent already did, unless a later change of the agent makes it necessary again.",
@@ -449,19 +477,29 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           "A form in <completed-forms> is done. Do not tell the agent to show it again or to ask the user again for the same key, answer, or item, also not in different words, unless a tool step shows that the given value was refused.",
         ]
       : []),
+    ...(attached.length > 0
+      ? [
+          "A file in <request-attachments> is something that the user shared. It is not a task by itself: only the text of the request says what work the user asked for. When the text only shows, describes, or asks about a shared file, an answer completes it. When the text asks the agent to do work with the file, such as to fix, build, or change what it shows, check that work as usual.",
+        ]
+      : []),
     ...(files.length > 0
       ? [
           "The user already has each file in <shown-files>, also when the answer text does not mention it. Do not tell the agent to attach, send, or show it again, also not in different words. A file that the answer gives for the request is the result of that request. Judge the other parts of the request as usual.",
         ]
       : []),
     "",
-    `JSON shape: {"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false}`,
+    `JSON shape: {"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""}}`,
     'For "continue", set "otherSubject" to true when the missing work is on an earlier topic of the chat than the newest chat messages, the request does not name that earlier topic, and the agent did the request on the topic of the newest chat messages. Else set it to false.',
+    ...(input.searched
+      ? [
+          'For "continue", set "onlyMoreSources" to true only when the only missing work is to look at more sources, sites, or places for more results, the agent already checked at least three sources, and the last ones gave nothing new. Set it to false when the agent checked only one or two sources, when the last source still gave new results, or when the request names a source that the agent did not check or a number that is not reached.',
+        ]
+      : []),
   ].join("\n");
 }
 
 export function finishCheckGap(result: FinishCheckResult): string | null {
-  if (result.verdict !== "continue" || result.otherSubject === true) return null;
+  if (result.verdict !== "continue" || result.otherSubject === true || result.onlyMoreSources === true) return null;
   const missing = result.missing?.trim();
   return missing ? clip(missing, MISSING_CHARACTERS) : null;
 }

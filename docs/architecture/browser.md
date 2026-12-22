@@ -716,6 +716,13 @@ with `browser-profiles-events-v1` sends `browser-profiles-changed` after each ch
 list and agent setting reads the profiles again. The phone shows the same operations in Server
 settings > Browser profiles and in Agent info > Advanced > Browser profile.
 
+The address bar offers "Switch to tab" only for tabs in the profile of the current tab
+(`browserTabsInProfile`). A page that is open only in another profile shows as a normal page, and opens
+in the current tab. "Only this agent" tabs all have the same empty name, so they must also have the same
+owner agent. With no current tab, the profile is not known, so the address bar offers no open tabs. The
+tab bar still shows the tabs of all profiles. `bun scripts/browser-address-profiles-e2e.ts` checks this
+in Chromium; `--browser-executable=<path>` selects the browser.
+
 A named profile can use a saved proxy (migration 56: `browser_proxies` and `browser_profile_proxies`).
 Without one it is "Automatic": `{ mode: "system" }`, the proxy settings of the computer that runs
 OpenBot. The shared profile and "Only this agent" are always Automatic. A proxy is one address,

@@ -130,6 +130,10 @@ function isBlankHistoryText(message: string): boolean {
   return /\btext content blocks must (?:contain non-whitespace text|be non-empty)\b/i.test(message);
 }
 
+function isDuplicateToolResult(message: string): boolean {
+  return /\bDuplicate function_call_output\b/i.test(message);
+}
+
 function isCodexUnstoredItem(provider: AgentProvider, message: string): boolean {
   return provider === "codex" && /\bItems are not persisted when `?store`? is set to false\b/i.test(message);
 }
@@ -288,6 +292,8 @@ export function refusedSessionFailure(
     return sourceText("error.provider.foreignReasoning", { provider: providerLabel(provider) });
   if (isBlankHistoryText(message))
     return sourceText("error.provider.blankHistoryText", { provider: providerLabel(provider) });
+  if (isDuplicateToolResult(message))
+    return sourceText("error.provider.duplicateToolResult", { provider: providerLabel(provider) });
   if (isCodexUnstoredItem(provider, message)) return sourceText("error.provider.codexHistoryItemMissing");
   if (isCodexBareBadRequest(provider, message))
     return sourceText("error.provider.codexRequestRefused", { provider: providerLabel(provider) });
@@ -488,6 +494,37 @@ export function toolUsage(item: ThreadItem): ToolUsage | null {
   if (!mcp?.[1] || !mcp[2]) return { kind: "other", failed };
   if (mcp[2].includes("__")) return { kind: "mcp", failed };
   return { kind: "mcp", server: mcp[1], tool: mcp[2], failed };
+}
+
+const WEB_SEARCH_NAME = /^(?:[a-z]+_)*web[ _-]?search|^search(?:ing|ed)?(?: the)?[ _-]?web\b/iu;
+const APP_SEARCH_NAME = /^[\w.-]*(?:(?<![A-Za-z])[Ss]earch|(?<=[a-z])Search)[\w.-]*$/u;
+const TOOL_DISCOVERY_NAME = /tools?[_-]?search|search[_-]?tool(?![a-z])|search[\w-]*tools(?![a-z])/iu;
+
+const isAppSearchName = (tool: string) => APP_SEARCH_NAME.test(tool) && !TOOL_DISCOVERY_NAME.test(tool);
+
+export function isSearchTool(item: ThreadItem): boolean {
+  const usage = toolUsage(item);
+  if (!usage) return false;
+  if (usage.kind === "web_search" || usage.kind === "web_fetch") return true;
+  if (usage.server === "openbot") return usage.tool === "web_search";
+  if (usage.kind === "mcp") return isAppSearchName(usage.tool ?? "");
+  return isAcpSearch(item);
+}
+
+function isAcpSearch(item: ThreadItem): boolean {
+  const kind = getString(item, "toolKind");
+  if (kind === null) return false;
+  const args = getRecord(item, "arguments");
+  const appTool = getString(args, "ServerName") && getString(args, "ToolName");
+  if (appTool) return isAppSearchName(appTool);
+  if (kind !== "other" && kind !== "search") return false;
+  const title = getString(item, "name") ?? "";
+  const [head = "", rest = ""] = title.split(": ", 2);
+  const name = ACP_MCP_TITLE.exec(title)?.[1] ?? head;
+  if (WEB_SEARCH_NAME.test(name)) return true;
+  if ((kind !== "other" && !name.startsWith("mcp__")) || /openbot/iu.test(name)) return false;
+  const tool = rest && head.endsWith(`-${rest}`) ? rest : name.split(/__|\./u).at(-1);
+  return isAppSearchName(tool ?? "");
 }
 
 const ACP_MCP_TITLE = /^Run mcp_(.+?)\??$/u;

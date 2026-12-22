@@ -67,7 +67,7 @@ import {
   type OpenBotToolResponse,
   openBotToolFailure,
   openBotToolResult,
-  ROUTINE_LIST_TRUNCATION_NOTE,
+  ROUTINE_LIST_OMITTED_NOTE,
   routineListInstruction,
   routineToolAgentId,
   routineToolArguments,
@@ -116,6 +116,7 @@ export interface RoutineHooks {
   excludedAgents(): ReadonlySet<string>;
   isRunning(): boolean;
   usageLimited(agentId: string): boolean;
+  awaitsRecovery?(deliveryId: string): boolean;
   routineThread(agentId: string, routineId: string, routineName: string): { taskId: string; threadId: string } | null;
   archiveFinishedRoutine?(agentId: string, taskId: string): void;
   waitThread(agentId: string, taskId: string): { taskId: string; threadId: string } | null;
@@ -754,6 +755,10 @@ export class RoutineScheduler implements RoutineDueSource {
     return agentId;
   }
 
+  #otherOwnerName(agentId: string, senderAgentId: string): string | undefined {
+    return agentId === senderAgentId ? undefined : this.#conversation.requireKnownAgent(agentId).name;
+  }
+
   readonly #handleTool = Effect.fn("RoutineScheduler.handleTool")(function* (
     this: RoutineScheduler,
     params: DynamicToolCallParams,
@@ -773,15 +778,15 @@ export class RoutineScheduler implements RoutineDueSource {
       const shown = (routine: { id: string }) => onlyId === null || routine.id === onlyId;
       const routines = this.list(agentId)
         .filter(shown)
-        .map((routine) => ({
+        .map(({ instruction, ...routine }) => ({
           ...routine,
-          ...(onlyId === null ? routineListInstruction(routine.instruction) : {}),
+          ...(onlyId === null ? routineListInstruction(instruction) : { instruction }),
           lastRun: this.#lastRun(agentId, routine.id),
         }));
       return openBotToolResult({
         routines,
-        ...(routines.some((routine) => "instructionTruncated" in routine)
-          ? { truncatedInstructions: ROUTINE_LIST_TRUNCATION_NOTE }
+        ...(routines.some((routine) => "instructionLength" in routine)
+          ? { omittedInstructions: ROUTINE_LIST_OMITTED_NOTE }
           : {}),
         webhookRoutines: this.#routines.listRecords(agentId).flatMap((routine) =>
           routine.trigger.kind === "webhook" && shown(routine)
@@ -877,7 +882,14 @@ export class RoutineScheduler implements RoutineDueSource {
       });
       const { turnId, sideThreadId } = this.#toolMutationOptions(agentId, senderAgentId, params);
       const recorded = this.#recordWebhookEvent(agentId, "created", routine, turnId, sideThreadId);
-      return openBotToolResult(webhookRoutineToolResult(routine, recorded && turnId !== undefined));
+      return openBotToolResult(
+        webhookRoutineToolResult(
+          routine,
+          recorded && turnId !== undefined,
+          false,
+          this.#otherOwnerName(agentId, senderAgentId),
+        ),
+      );
     }
 
     if (params.tool === UPDATE_WEBHOOK_ROUTINE_TOOL) {
@@ -925,7 +937,14 @@ export class RoutineScheduler implements RoutineDueSource {
       });
       const { turnId, sideThreadId } = this.#toolMutationOptions(agentId, senderAgentId, params);
       const recorded = this.#recordWebhookEvent(agentId, "updated", routine, turnId, sideThreadId);
-      return openBotToolResult(webhookRoutineToolResult(routine, recorded && turnId !== undefined, true));
+      return openBotToolResult(
+        webhookRoutineToolResult(
+          routine,
+          recorded && turnId !== undefined,
+          true,
+          this.#otherOwnerName(agentId, senderAgentId),
+        ),
+      );
     }
 
     if (params.tool === "update_routine") {
@@ -1269,7 +1288,8 @@ export class RoutineScheduler implements RoutineDueSource {
       if (this.#dispatching.has(run.id)) return true;
       if (!run.deliveryId) return false;
       const status = this.#mailbox.getDelivery(run.deliveryId)?.delivery.status;
-      return status === "queued" || status === "starting" || status === "running";
+      if (status === "queued") return true;
+      return (status === "starting" || status === "running") && !this.#hooks.awaitsRecovery?.(run.deliveryId);
     });
   }
 
