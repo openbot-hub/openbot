@@ -295,16 +295,17 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       const schedule = routineScheduleOf(routine);
       if (schedule.kind !== "once") continue;
       const status = onceStatus(routine);
-      if (status && status !== "queued" && status !== "running" && status !== "needs-attention") continue;
+      if (status === "succeeded" || status === "cancelled") continue;
       const scheduledFor = routineOnceInstant(schedule, routine.timezone).getTime();
       if (Date.parse(routine.updatedAt) < scheduledFor) continue;
-      const history = await port.listRuns(routine.id, 1).catch(() => []);
+      const history = await port.listRuns(routine.id, 1).catch(() => null);
       if (request !== listRequest) return;
       const candidates =
-        history[0]?.kind === "manual"
-          ? await port.listRuns(routine.id, INPUT_LIMITS.routineRunsPage).catch(() => [])
+        history?.[0]?.kind === "manual"
+          ? await port.listRuns(routine.id, INPUT_LIMITS.routineRunsPage).catch(() => null)
           : history;
       if (request !== listRequest) return;
+      if (!candidates) continue;
       const run = candidates.find(
         (item) => item.kind === "scheduled" && Date.parse(item.scheduledFor) === scheduledFor,
       );
