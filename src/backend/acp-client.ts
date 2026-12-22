@@ -5759,9 +5759,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     thread.promptUnconfirmed = status !== "completed" && !turn.unprompted && !turn.promptConfirmed;
     if (status !== "completed") thread.backgroundSkipUntil = Date.now() + ACP_STOPPED_OUTPUT_MS;
-    else if (!turn.unprompted && thread.backgroundUntil > 0 && this.#sendsBackgroundTurns("jobs")) {
-      thread.backgroundTurnsLive = true;
+    else if (!turn.unprompted && this.#sendsBackgroundTurns("tasks")) {
       thread.backgroundSkipUntil = 0;
+      if (thread.backgroundUntil > 0 && this.#sendsBackgroundTurns("jobs")) thread.backgroundTurnsLive = true;
     }
     if (status === "failed" && (turn.sessionLost || isSessionNotFound(error, thread.id, this.#flavor))) {
       this.#forgetMissingSession(thread.id);

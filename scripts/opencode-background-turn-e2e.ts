@@ -205,6 +205,11 @@ async function sentTurns(workspace: string, version: string): Promise<void> {
       "the turn of a job that starts after Stop",
       (event) => event.method === "turn/started" && event.unprompted && event.turnId !== own.turnId,
     );
+    if (!sendsJobs) {
+      await stop(next.turnId);
+      assert.equal((await runTurn(client, stopped, { text: "ping" })).reply, "pong");
+      return;
+    }
     await logged(sentLog, "asked", stopped);
     await stop(next.turnId);
     await logged(sentLog, "refused", stopped);
@@ -214,7 +219,7 @@ async function sentTurns(workspace: string, version: string): Promise<void> {
     assert.equal(asked.filter((thread) => thread === stopped).length, 1, "The stopped command asks for no approval.");
     assert.equal((await runTurn(client, stopped, { text: "ping" })).reply, "pong");
   };
-  await Promise.all(sendsJobs ? [answers(), stops()] : [answers()]);
+  await Promise.all([answers(), stops()]);
   report.events[`sent-${version}`] = one.events;
 }
 
