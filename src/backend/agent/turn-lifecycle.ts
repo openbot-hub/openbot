@@ -2326,8 +2326,9 @@ export class TurnLifecycle {
         usageLimit,
         run,
       );
-      if (resetDelayMs === null && (spent || failover.context.causeCode === "billing"))
-        this.#usageLimits.balanceEmpty(agentId, model, run);
+      const { causeCode } = failover.context;
+      const balanceEmpty = resetDelayMs === null && (spent || causeCode === "billing");
+      this.#usageLimits.refused(agentId, causeCode, balanceEmpty, model, run);
     }
     if (turn) turn.ownFailureAt = Date.now();
   });

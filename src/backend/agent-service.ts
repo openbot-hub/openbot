@@ -418,7 +418,13 @@ import {
   TurnLifecycle,
 } from "./agent/turn-lifecycle";
 import { sideSessionUsageObserver, workflowUsageObserver } from "./agent/usage-collection";
-import { runAccountOf, toUsageReadFailed, UsageLimitGate, type UsageLimitKey } from "./agent/usage-limit-gate";
+import {
+  type HigherBackupCheck,
+  runAccountOf,
+  toUsageReadFailed,
+  UsageLimitGate,
+  type UsageLimitKey,
+} from "./agent/usage-limit-gate";
 import type { VideoReaderHost } from "./agent/video-reader";
 import { WarmGenerations } from "./agent/warm-generations";
 import { WebSearchFailed, type WebSearchFailureReason } from "./agent/web-search-failed";
@@ -2191,8 +2197,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                               failed.causeCode === "usage_limit",
                               run,
                             );
-                            if (resetDelayMs === null && (spent || failed.causeCode === "billing"))
-                              this.#usageLimits.balanceEmpty(lead.id, lead.model, run);
+                            const balanceEmpty = resetDelayMs === null && (spent || failed.causeCode === "billing");
+                            this.#usageLimits.refused(lead.id, failed.causeCode, balanceEmpty, lead.model, run);
                           }),
                     ),
                   );
@@ -5537,10 +5543,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ? providerErrorSwitch
             ? "provider-error"
             : "usage-limit"
-          : steppingUp
-            ? move === "trial-higher-backup"
-              ? "usage-limit-trial"
-              : "higher-backup"
+          : isHigherBackupMove(move)
+            ? HIGHER_BACKUP_NOTES[move]
             : previous?.usageLimitReturn?.cause === "provider-error"
               ? "provider-error-ended"
               : previous?.usageLimitReturn?.cause === MODEL_REMOVED_RETURN_CAUSE
@@ -5692,7 +5696,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (check === "wait") continue;
         return {
           input: this.#moveInput(agent.id, target, reasoningEffort),
-          move: check === "trial" ? "trial-higher-backup" : "higher-backup",
+          move: HIGHER_BACKUP_MOVES[check],
         };
       }
     }
@@ -6185,6 +6189,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             move.continuesStartedWork === true,
           );
           this.#usageLimits.trialStarted(agentId, usageLimitOf(agentModelChoice(moved)));
+          if (isHigherBackupMove(move.move)) this.#usageLimits.movedUp(agentId, usageLimitOf(agentModelChoice(moved)));
           if (move.move === "pool" && move.input.provider) this.#refreshPoolInUse(move.input.provider);
           return true;
         }),
@@ -10614,19 +10619,26 @@ const ENSURE_MESSAGE_PROVIDER = "ensure message provider";
 const POOL_READ_INTERVAL_MS = 4 * 60_000;
 const PROVIDER_ACCOUNT_REMOVAL_POLL_MS = 1_000;
 
-type ModelMove =
-  | "return"
-  | "trial-return"
-  | "provider-error"
-  | "next-turn"
-  | "pool"
-  | "higher-backup"
-  | "trial-higher-backup";
+type ModelMove = "return" | "trial-return" | "provider-error" | "next-turn" | "pool" | HigherBackupMove;
+
+type HigherBackupMove = "higher-backup" | "unproven-higher-backup" | "trial-higher-backup";
 
 type ModelSwitchNote = ModelSwitchReason | "model-listed-again" | "usage-limit-trial" | "higher-backup";
 
-function isHigherBackupMove(move: ModelMove | null): boolean {
-  return move === "higher-backup" || move === "trial-higher-backup";
+const HIGHER_BACKUP_MOVES = {
+  confirmed: "higher-backup",
+  unproven: "unproven-higher-backup",
+  trial: "trial-higher-backup",
+} as const satisfies Record<Exclude<HigherBackupCheck, "wait">, HigherBackupMove>;
+
+const HIGHER_BACKUP_NOTES = {
+  "higher-backup": "higher-backup",
+  "unproven-higher-backup": "provider-error-ended",
+  "trial-higher-backup": "usage-limit-trial",
+} as const satisfies Record<HigherBackupMove, ModelSwitchNote>;
+
+function isHigherBackupMove(move: ModelMove | null): move is HigherBackupMove {
+  return move !== null && move in HIGHER_BACKUP_NOTES;
 }
 
 function requiresHandover(previous: AgentSummary, target: AgentModelChoice, accountChanged: boolean): boolean {

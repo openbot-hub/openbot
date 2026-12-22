@@ -628,6 +628,12 @@ export class DrainScheduler {
     });
   }
 
+  #leavesMoveUp(agentId: string, model: string | null, run: RunAccount | undefined): boolean {
+    if (model === null || !this.#usageLimits.movedUpTo(agentId, model, run)) return false;
+    const left = this.#usageLimits.failureKey(agentId) !== this.#usageLimits.failureKey(agentId, model, run);
+    return left || this.#hooks.mayFailOver(agentId);
+  }
+
   #followBackup(lane: Lane, requestedModel: string | null, requestedRun: RunAccount | undefined): void {
     const { agentId } = lane;
     if (this.#hooks.followUsageLimit(agentId)) return;
@@ -1534,11 +1540,11 @@ export class DrainScheduler {
           }
           const modelLimited = error instanceof ProviderModelLimitedError;
           const modelNotOffered = error instanceof ProviderModelNotOfferedError;
-          const failsOver =
-            (modelNotOffered || modelLimited) &&
-            !channelDelivery &&
-            !messagingDelivery &&
-            this.#hooks.mayFailOver(delivery.recipientAgentId);
+          const leavesMoveUp = this.#leavesMoveUp(delivery.recipientAgentId, requestedModel, requestedRun);
+          const mayFailOver =
+            leavesMoveUp ||
+            (!channelDelivery && !messagingDelivery && this.#hooks.mayFailOver(delivery.recipientAgentId));
+          const failsOver = (modelNotOffered || modelLimited) && mayFailOver;
           if (modelNotOffered)
             this.#usageLimits.notOffered(delivery.recipientAgentId, requestedModel, error.message, requestedRun);
           if (failsOver) {
@@ -1560,8 +1566,13 @@ export class DrainScheduler {
                 usageLimitCause(classifyFailure(error.message), error.message) === "usage_limit",
                 requestedRun,
               );
-              if (isBalanceDiagnostic(error.message) && providerResetDelayMs(error.message) === null)
-                this.#usageLimits.balanceEmpty(delivery.recipientAgentId, requestedModel, requestedRun);
+              this.#usageLimits.refused(
+                delivery.recipientAgentId,
+                classifyFailure(error.message),
+                isBalanceDiagnostic(error.message) && providerResetDelayMs(error.message) === null,
+                requestedModel,
+                requestedRun,
+              );
             } else {
               logger.warn("A session does not offer the agent's model. The agent moves to its backup model.", {
                 agentId: delivery.recipientAgentId,
@@ -1638,13 +1649,9 @@ export class DrainScheduler {
             );
             return;
           }
-          if (
-            (error instanceof TimeoutError || sessionOpenTimedOut) &&
-            !channelDelivery &&
-            !messagingDelivery &&
-            this.#hooks.mayFailOver(delivery.recipientAgentId)
-          ) {
-            const timeout = error instanceof Error ? error.message : String(error);
+          const timeout = error instanceof Error ? error.message : String(error);
+          const startFailedAfterMoveUp = leavesMoveUp && (messagingDelivery || !isPlanLimitDiagnostic(timeout));
+          if ((error instanceof TimeoutError || sessionOpenTimedOut || startFailedAfterMoveUp) && mayFailOver) {
             this.#usageLimits.failed(
               delivery.recipientAgentId,
               requestedModel,
@@ -1657,7 +1664,7 @@ export class DrainScheduler {
               false,
               requestedRun,
             );
-            logger.warn("The provider did not answer before the turn. The agent moves to its backup model.", {
+            logger.warn("The turn did not start on the agent's model. The agent moves to its backup model.", {
               agentId: delivery.recipientAgentId,
               model: requestedModel,
               reason: this.#hooks.redactMcp(timeout),

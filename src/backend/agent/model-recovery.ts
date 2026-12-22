@@ -92,6 +92,10 @@ export class ModelRecovery {
     return turnStartedAt !== null && blockedAt !== undefined && turnStartedAt < blockedAt;
   }
 
+  lastFailed(key: string): boolean {
+    return this.#states.get(key)?.needsProof === false;
+  }
+
   holds(key: string): boolean {
     return this.#states.get(key)?.spent === true;
   }

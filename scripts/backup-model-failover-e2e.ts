@@ -3089,6 +3089,7 @@ try {
         writeFileSync(usageWindowFile, "");
       }
     });
+  const afterProviderError = () => sourceText("status.agent.modelReturnedAfterError", { model: modelName(PRIMARY) });
   const availableAgain = () => sourceText("status.agent.modelReturnedWhenListed", { model: modelName(PRIMARY) });
 
   await higherBackupCheck("a provider error on the first backup ends and the agent goes back up to it", async () => {
@@ -3102,7 +3103,7 @@ try {
     assert.deepEqual(await modelsOf(agent.id, ["one", "two"]), [PRIMARY, PRIMARY], "The first backup answers again.");
     assert.equal(agentOf(agent.id).usageLimitReturn?.provider, "codex", "The agent still goes back to its own model.");
     const notes = await switchNotes(agent.id);
-    assert.equal(notes.at(-1), availableAgain(), "The chat says that the agent went back up.");
+    assert.equal(notes.at(-1), afterProviderError(), "The chat says that the agent went back up.");
     await advanceClockUntil("the own model", () => agentOf(agent.id).provider === "codex", 3 * 60 * 60_000);
     assert.equal(agentOf(agent.id).usageLimitReturn, undefined, "Nothing is left to go back to.");
     return { notes: await switchNotes(agent.id) };
@@ -3194,6 +3195,117 @@ try {
       refuseModelSwitch([]);
     }
   });
+
+  await higherBackupCheck("a first backup that refuses each request gets one more try", async () => {
+    const agent = await onFirstBackup("Step up refusal");
+    assert.deepEqual(await modelsOf(agent.id, ["refused-request work"]), [PRIMARY, BACKUP]);
+    const models: string[][] = [];
+    for (let round = 0; round < 4; round += 1) {
+      await passTime(12);
+      models.push(await modelsOf(agent.id, [`refused-request round ${round}`]));
+    }
+    assert.deepEqual(models, [[PRIMARY, BACKUP], [BACKUP], [BACKUP], [BACKUP]], "One more try, then no switch.");
+    const notes = await switchNotes(agent.id);
+    assert.ok(!notes.includes(availableAgain()), "The chat does not say that the first backup is available.");
+    return { models, notes };
+  });
+
+  await higherBackupCheck("each failed try of a first backup makes the next wait longer", async () => {
+    const agent = await onFirstBackup("Step up outage");
+    failing([PRIMARY]);
+    assert.deepEqual(await modelsOf(agent.id, ["fail on the first backup"]), [PRIMARY, BACKUP]);
+    const models: string[][] = [];
+    for (let round = 0; round < 4; round += 1) {
+      await passTime(12);
+      models.push(await modelsOf(agent.id, [`round ${round}`]));
+    }
+    assert.deepEqual(models, [[PRIMARY, BACKUP], [BACKUP], [PRIMARY, BACKUP], [BACKUP]], "The second wait is longer.");
+    assert.ok(!(await switchNotes(agent.id)).includes(availableAgain()), "No note says that it is available.");
+    return { models };
+  });
+
+  for (const refusal of ["rate limit", "credits"] as const) {
+    for (const via of ["channel", "WhatsApp"] as const) {
+      await higherBackupCheck(`${via} work continues when a move up is refused (${refusal})`, async () => {
+        const id = `${via} ${refusal}`.toLowerCase().replaceAll(" ", "-");
+        const helper = await create(`Helper-${id}`);
+        await waitFor("the first turn of the helper to end", () =>
+          service.listQueue(helper.id).deliveries.every((delivery) => delivery.status === "completed"),
+        );
+        const agent = await onFirstBackup(`Step up ${id}`);
+        failing([PRIMARY]);
+        assert.deepEqual(await modelsOf(agent.id, ["fail on the first backup"]), [PRIMARY, BACKUP]);
+        failing([]);
+        const channelId = randomUUID();
+        const author = { id: "local", name: "Alex" };
+        const operation = () => ({ channelId, operationId: randomUUID() });
+        const target = { recipientAgentId: agent.id, replyToMessageId: null, attachmentDraftIds: [] };
+        const ends: string[] = [];
+        const stopListening = service.messaging.onActivity((activity) => {
+          if (activity.type === "finished" && activity.link.platformChannelId === `${id}@g.us`)
+            ends.push(activity.status);
+        });
+        const connection = service.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
+        service.messaging.store.updateConnection(connection.connectionId, { enabled: true });
+        if (via === "channel") {
+          const members = [{ agentId: agent.id }];
+          const draft = { name: id, title: "", instructions: "Answer.", leadAgentId: agent.id, members };
+          await runCauseEffect(service.channels.command({ ...operation(), type: "save", draft }, author));
+        }
+        const work = async (text: string, count: number) => {
+          const before = turns().length;
+          if (via === "channel") {
+            await runCauseEffect(service.channels.command({ ...operation(), type: "send", text, ...target }, author));
+            const settled = await waitFor(`"${text}" to end`, () => {
+              const tasks = service.channels.store.tasks(channelId);
+              return (
+                tasks.length === count && tasks.every((task) => !["queued", "running"].includes(task.state)) && tasks
+              );
+            });
+            assert.ok(
+              settled.every((task) => task.state === "completed"),
+              `Each channel task completes: ${settled.map((task) => task.state).join(", ")}`,
+            );
+          } else {
+            await runCauseEffect(
+              service.messaging.receive({
+                connectionId: connection.connectionId,
+                agentId: agent.id,
+                platformChannelId: `${id}@g.us`,
+                threadKey: id,
+                isDirect: false,
+                title: "Group",
+                text,
+                sourcePaths: [],
+                origin: { authorId: "48200000000", authorName: "Client", platformMessageId: `${id}-${count}` },
+                idempotencyKey: `whatsapp:${id}-${count}`,
+              }),
+            );
+            await waitFor(`"${text}" to end`, () => ends.length === count);
+            assert.equal(ends.at(-1), "completed", "The conversation gets an answer.");
+          }
+          return turns()
+            .slice(before)
+            .map((turn) => turn.model);
+        };
+        try {
+          assert.deepEqual(await work("open the session", 1), [BACKUP], "The lower backup answers.");
+          assert.deepEqual(await modelsOf(helper.id, ["the first backup works again"]), [PRIMARY]);
+          refuseModelSwitch(refusal === "credits" ? [PRIMARY, "no-credits"] : [PRIMARY]);
+          const models: string[] = [];
+          for (const count of [2, 3, 4]) models.push(...(await work(`work ${count}`, count)));
+          assert.deepEqual(models, [BACKUP, BACKUP, BACKUP], "The lower backup answers each request.");
+          assert.equal(agentOf(agent.id).model, BACKUP, "The agent went back to the lower backup.");
+          const notes = await switchNotes(agent.id);
+          assert.equal(notes.filter((note) => note === availableAgain()).length, 1, "The agent moved up one time.");
+          return { models, notes };
+        } finally {
+          stopListening();
+          refuseModelSwitch([]);
+        }
+      });
+    }
+  }
 
   const withSecondAccount = async (pooled: boolean, run: (accountId: string) => Promise<unknown>) => {
     const accounts = new ProviderAccountStore(
