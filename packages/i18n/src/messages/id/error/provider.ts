@@ -392,7 +392,7 @@ export const messages = {
     "Gemini menolak permintaan ini. Pilih model lain, lalu kirim ulang pesan Anda. Jika gagal lagi, mulai obrolan baru.\n{detail}",
   "error.provider.antigravityNetwork": "Koneksi Gemini ke Google terputus. Kirim ulang pesan Anda. ({cause})",
   "error.provider.antigravitySessionRejected":
-    "Gemini menolak permintaan ini tanpa memberikan alasan. Penyebabnya mungkin item dalam riwayat obrolan seperti gambar yang dibuka agen. OpenBot memulai sesi Gemini baru dengan riwayat obrolan. Coba lagi. Jika kesalahan berlanjut, pilih model lain.",
+    "Gemini menolak permintaan ini tanpa memberikan alasan. OpenBot memulai sesi Gemini baru dengan riwayat obrolan. Coba lagi. Jika kesalahan berlanjut, pilih model lain.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini gagal membaca riwayat tersimpan obrolan ini. OpenBot memulai sesi Gemini baru dengan riwayat obrolan. Kirim ulang pesan Anda.",
   "error.provider.acpTurnStuck":
