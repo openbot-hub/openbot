@@ -247,7 +247,10 @@ function toolSessionFingerprint(server: ResolvedMcpServer): string {
 
 function toolSessionExpired(error: unknown, transport: StreamableHTTPClientTransport): boolean {
   if (transport.sessionId === undefined || !(error instanceof StreamableHTTPError)) return false;
-  return error.code === 404 || (error.code === 400 && /session|not initialized/iu.test(error.message));
+  return (
+    error.code === 404 ||
+    ((error.code === 400 || error.code === 401) && /session|not initialized/iu.test(error.message))
+  );
 }
 
 export class McpToolSessions {

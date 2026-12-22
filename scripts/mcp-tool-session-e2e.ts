@@ -29,6 +29,7 @@ interface Session {
 const sessions = new Map<string, Session>();
 const counts = { initialized: 0, executions: 0, deletes: 0, unknownSession: 0 };
 const slowHandshake: { ms: number; arrived: (() => void) | null } = { ms: 0, arrived: null };
+const lostSession = { status: 404, text: "Session not found" };
 
 function sessionServer(requests: Set<string>): Server {
   const server = new Server({ name: "session-executor", version: "1" }, { capabilities: { tools: {} } });
@@ -74,7 +75,7 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     const session = sessions.get(sessionId);
     if (!session) {
       counts.unknownSession += 1;
-      response.writeHead(404).end("Session not found");
+      response.writeHead(lostSession.status).end(lostSession.text);
       return;
     }
     if (request.method === "DELETE") {
@@ -121,6 +122,7 @@ const report: {
   sameChatResume?: ToolText;
   otherChatResume?: ToolText;
   restart?: { executions: number };
+  unauthorizedRestart?: { executions: number };
   cancelledParallel?: ToolText;
 } = { passed: false };
 
@@ -179,6 +181,22 @@ try {
   assert.equal(counts.initialized - beforeRestart.initialized, 1, "an expired session opens one new session");
   assert.deepEqual(await call("resume", { id: afterRestart.text }, "thread-a"), { text: "resumed", isError: false });
   report.restart = { executions: counts.executions - beforeRestart.executions };
+
+  const beforeUnauthorized = { ...counts };
+  lostSession.status = 401;
+  lostSession.text = "Unauthorized: Session not found";
+  sessions.clear();
+  const afterUnauthorized = await call("execute", {}, "thread-a");
+  assert.equal(afterUnauthorized.isError, false, "a 401 for a lost session opens a new session");
+  assert.equal(counts.executions - beforeUnauthorized.executions, 1, "a 401 lost session runs the tool once");
+  assert.equal(counts.initialized - beforeUnauthorized.initialized, 1, "a 401 lost session opens one new session");
+  assert.deepEqual(await call("resume", { id: afterUnauthorized.text }, "thread-a"), {
+    text: "resumed",
+    isError: false,
+  });
+  lostSession.status = 404;
+  lostSession.text = "Session not found";
+  report.unauthorizedRestart = { executions: counts.executions - beforeUnauthorized.executions };
 
   const beforeCancel = counts.initialized;
   slowHandshake.ms = 500;
