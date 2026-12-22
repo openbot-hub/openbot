@@ -92,13 +92,12 @@ import type {
   ReadProviderHistory,
 } from "./provider-history";
 import { stopProcessTree } from "./windows-process-tree";
-import { TimeoutError } from "./with-timeout";
 
 const logger = createOpenBotLogger("provider-runtime");
 
 const extensionModels = new Set<string>();
 
-class PiSetupTimeoutError extends TimeoutError {
+class PiSetupTimeoutError extends RequestTimeoutError {
   readonly code = "timeout";
 }
 
@@ -113,7 +112,7 @@ function piSetupRequest(
       if (!(failure.cause instanceof RequestTimeoutError)) return Effect.fail(failure);
       logger.warn("Pi did not answer a request before the turn in time.", { provider, request: failure.cause.method });
       const message = sourceText("error.provider.acpSettingsTimedOut", { provider: agentProviderName(provider) });
-      return Effect.fail(providerFailure(new PiSetupTimeoutError(message)));
+      return Effect.fail(providerFailure(new PiSetupTimeoutError("Pi", failure.cause.method, message)));
     }),
   );
 }

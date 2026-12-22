@@ -6,6 +6,7 @@ import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { sourceText } from "@openbot/i18n/source";
 import { classifyFailure } from "@openbot/telemetry";
 import { userErrorMessage } from "@openbot/user-errors";
+import { RequestTimeoutError } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { PiAgentClient } from "../src/backend/pi-client";
 import { getString, isRecord } from "../src/backend/protocol";
@@ -50,6 +51,7 @@ interface Report {
   error: string | null;
   bannerText: string | null;
   causeCode: string | null;
+  staysRequestTimeout: boolean;
   namesRequest: boolean;
   prompts: number;
   silentRequests: string[];
@@ -63,6 +65,7 @@ const report: Report = {
   error: null,
   bannerText: null,
   causeCode: null,
+  staysRequestTimeout: false,
   namesRequest: false,
   prompts: 0,
   silentRequests: [],
@@ -104,6 +107,7 @@ try {
     } catch (cause) {
       report.error = cause instanceof Error ? cause.message : String(cause);
       report.causeCode = classifyFailure(cause);
+      report.staysRequestTimeout = cause instanceof RequestTimeoutError;
     }
   } finally {
     await runCauseEffect(client.stop());
@@ -121,6 +125,7 @@ try {
     report.error === expected &&
     report.bannerText === expected &&
     report.causeCode === "timeout" &&
+    report.staysRequestTimeout &&
     !report.namesRequest &&
     report.prompts === 0 &&
     report.silentRequests.includes("set_model");
