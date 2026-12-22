@@ -42,6 +42,7 @@ import { AGENT_PLAN_CARD_CAPABILITY } from "./agent-plan-card-v1";
 import { AGENT_PLAN_STEPS_CAPABILITY } from "./agent-plan-steps-v1";
 import { AGENT_PUBLISH_CAPABILITY } from "./agent-publish-v1";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "./agent-queue-task-v1";
+import { AGENT_QUIET_START_CAPABILITY } from "./agent-quiet-start-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "./agent-session-settings-v1";
 import { AGENT_SETUP_GUIDE_CAPABILITY } from "./agent-setup-guide-v1";
 import { AGENT_SPEED_CAPABILITY } from "./agent-speed-v1";
@@ -475,6 +476,7 @@ export {
   AGENT_PLAN_STEPS_CAPABILITY,
   AGENT_PUBLISH_CAPABILITY,
   AGENT_QUEUE_TASK_CAPABILITY,
+  AGENT_QUIET_START_CAPABILITY,
   AGENT_SESSION_SETTINGS_CAPABILITY,
   AGENT_SETUP_GUIDE_CAPABILITY,
   AGENT_SPEED_CAPABILITY,
@@ -1200,6 +1202,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [CHANNEL_TASK_WAITS_V3_CAPABILITY, V10],
   [CHANNEL_APP_SUGGESTIONS_CAPABILITY, V10],
   [AGENT_SETUP_GUIDE_CAPABILITY, V10],
+  [AGENT_QUIET_START_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

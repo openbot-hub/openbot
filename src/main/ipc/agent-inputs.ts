@@ -258,6 +258,7 @@ export function parseCreateAgent(value: unknown): CreateAgentInput {
   if (value.setupGuide !== undefined && (value.setupGuide !== true || value.name !== "OpenBot")) {
     throw new Error("Invalid setup agent.");
   }
+  if (value.quietStart !== undefined && value.quietStart !== true) throw new Error("Invalid quiet start.");
   const avatarHue = value.avatarHue;
   if (!isAvatarSeed(value.avatarSeed)) throw new Error("Invalid avatar seed.");
   if (avatarHue !== null && !isAvatarHue(avatarHue)) throw new Error("Invalid avatar hue.");
@@ -269,6 +270,7 @@ export function parseCreateAgent(value: unknown): CreateAgentInput {
   if (value.description.length > INPUT_LIMITS.agentDescription) throw new Error("description is too long.");
   const result: CreateAgentInput = {
     ...(value.setupGuide ? { setupGuide: true } : {}),
+    ...(value.quietStart ? { quietStart: true } : {}),
     name: requireString(value.name, "name", INPUT_LIMITS.agentName),
     description: value.description,
     avatarSeed: value.avatarSeed,

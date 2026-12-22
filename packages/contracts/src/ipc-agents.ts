@@ -343,6 +343,7 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
 
 export interface CreateAgentInput {
   setupGuide?: true;
+  quietStart?: true;
   name: string;
   description: string;
   avatarSeed: string;

@@ -1584,6 +1584,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     agents = [...agents, agent];
     queues.set(agent.id, emptyQueue(agent.id));
     emitAgentEvent({ type: "agents-changed", agents });
+    if (input.quietStart) return clone(agent);
     try {
       const greeting = welcome && options.welcomeReply?.(input.initialMessage);
       if (greeting) {

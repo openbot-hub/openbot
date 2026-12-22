@@ -1276,6 +1276,13 @@ Desktop setup uses a separate welcome for the main agent. `first-run-agents.ts` 
 agent to show the greeting without starting a task. Setup can save the user's name
 and first tasks as preferences in the agent instructions. These preferences do not authorize actions.
 
+Only OpenBot says hello after desktop setup. `first-run-agents.ts` creates each agent that the user
+selected with `quietStart: true`. The host then creates the agent and its thread, but does not send
+`initialMessage`: no turn runs, no notification or unread badge appears, and no plan usage or credits
+are used. The empty chat shows the agent's job until the user writes the first message. Agents that the
+user creates later still say hello. The host keeps the `operationId` of a quiet create in memory for
+24 hours, so a retry after a host restart makes a new agent; setup first looks for the agent in the list.
+
 Desktop setup creates one OpenBot agent with `setupGuide: true` and an empty title. The host
 keeps this flag in the agent profile when the user changes its name, picture, title or folder.
 Edits cannot set the flag. Copies do not inherit it. Setup on a joined server creates an agent

@@ -37,10 +37,10 @@ export function AgentChatEmptyState(props: AgentChatEmptyStateProps) {
             {watchParts()[1]}
           </span>
         </h2>
-        <Show when={props.agent.title.trim()}>
-          {(title) => (
+        <Show when={props.agent.title.trim() || props.agent.description.trim()}>
+          {(job) => (
             <p class="agent-chat-empty-description" dir="auto">
-              {title()}
+              {job()}
             </p>
           )}
         </Show>

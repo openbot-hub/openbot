@@ -216,6 +216,7 @@ export function createFirstRunAgents(serverId: string, options: FirstRunAgentsOp
           avatarHue,
           description,
           avatarColor: null,
+          quietStart: true,
           initialMessage: welcome(intro),
         }));
       specialists.set(name, agent.id);

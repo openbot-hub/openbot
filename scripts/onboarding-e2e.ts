@@ -363,7 +363,13 @@ try {
       assert.deepEqual(await calls.jsonValue(), ["claude"]);
       await chatWith(page, "Penny").waitFor();
       await firstQuestion(page, "Alex").getByText(t("onboarding.history.design"), { exact: true }).waitFor();
+      const quiet = (await roster(page)).filter((item) => !item.setupGuide);
+      assert.equal(quiet.length, 2);
+      for (const agent of quiet) assert.deepEqual(await messages(page, agent.id), []);
       await openSpecialist(page, "Pixel");
+      await page.getByRole("heading", { name: t("chat.empty.agent.ready", { name: "Pixel" }) }).waitFor();
+      await page.getByRole("main").getByText(design.description, { exact: true }).waitFor();
+      await page.screenshot({ path: resolve(out, "quiet-agent.png") });
     },
   );
 
