@@ -120,7 +120,9 @@ interface SyncHostLog<Viewer> {
    The hub reads in a microtask, once for each viewer key, diffs with the ledger, and pushes the
    difference. An empty diff sends nothing. In one flush, the hub gets the viewer of a connection
    once, encodes each message to JSON once, and sends the same text to each connection that gets
-   the same change.
+   the same change. When a connection is still busy with earlier work, its waiting pushes of one name
+   become one push. That push reads with the cache of the newest flush that marked the name, not of
+   the first, because another connection can have filled the older cache before the last change.
 3. `changedLog(name)` marks a log. For each subscriber, the hub calls `since` with the cursor that
    it sent last and pushes the result. When `since` answers `reset`, the hub sends the latest
    window with the `limit` of the subscribe, not the maximum window. The subscribers with the same
@@ -626,8 +628,12 @@ invalid host message.
 `scripts/sync-hub-cases.ts` (run by `bun run test:sync`) drives `SyncHub` with test collections and logs. It checks
 the `limit` of a live reset, the shared `latest` read, the shared subscribe read and its end after a
 change, the upserts and deletes of `readKeys`, a large response above the hard mark, the close of a
-stalled client, a drain check after a subscribe adds data to the buffer, and the held live pushes of a slow
-client.
+stalled client, a drain check after a subscribe adds data to the buffer, the held live pushes of a slow
+client, and that a busy client gets the newest of two changes that another client already read.
+`scripts/sync-convergence-case.ts` (the same command) connects `SyncHub` to 1-4 team clients and
+runs 1,000 seeded random sequences of changes, slow reads, drops, slow buffers, older pages and log
+resets. After a barrier, each client must have the rows and the page meta of the host. A failure
+gives the seed. It does not make reads fail.
 
 `bun run test:sync` (`scripts/sync-e2e.ts`) starts a host and checks the subscribe diff, the push
 before each reload event, an update, a visibility change, the barrier, a reconnect with `have` and

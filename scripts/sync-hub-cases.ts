@@ -174,6 +174,40 @@ async function liveChangeWithBuffer(levels: readonly number[]) {
   return { client, before, readings };
 }
 
+function gatedCollection(name: string) {
+  const gates: (() => void)[] = [];
+  const state = { gated: false };
+  const collection: SyncHostCollection<Viewer> = {
+    name,
+    read() {
+      if (!state.gated) return [];
+      return new Promise((resolve) => gates.push(() => resolve([])));
+    },
+  };
+  const release = () => {
+    state.gated = false;
+    for (const open of gates.splice(0)) open();
+  };
+  return { collection, state, release };
+}
+
+function revisionLog(name: string) {
+  const state = { revision: 1 };
+  const rows = (): SyncLogRow[] => [
+    { key: "m1", order: "00000001", value: { id: "m1", text: `revision ${state.revision}` } },
+  ];
+  const log: SyncHostLog<Viewer> = {
+    name,
+    latest: () => ({ rows: rows(), cursor: String(state.revision), olderCursor: null }),
+    since: (_viewer, _param, cursor) =>
+      cursor === String(state.revision)
+        ? { rows: [], deletes: [], cursor }
+        : { rows: rows(), deletes: [], cursor: String(state.revision) },
+    older: () => ({ rows: [], olderCursor: null }),
+  };
+  return { log, state };
+}
+
 export const syncHubCases: readonly { readonly name: string; run(): Promise<unknown> }[] = [
   {
     name: "hub log reset: a reset sends no more rows than the subscriber limit",
@@ -314,6 +348,55 @@ export const syncHubCases: readonly { readonly name: string; run(): Promise<unkn
       assert.deepEqual(calls.readKeys, []);
       assert.deepEqual(collectionChanges(client.messages).at(-1)?.deletes, ["a"]);
       return { reads: calls.read };
+    },
+  },
+  {
+    name: "hub refresh: a client with a busy queue gets the newest of two changes that another client already read",
+    async run() {
+      const rows = new Map<string, unknown>([["a", { id: "a", name: "first" }]]);
+      const { collection } = tableCollection("items", rows);
+      const whole = tableCollection("whole", rows);
+      const messages = revisionLog("messages");
+      const slow = gatedCollection("slow");
+      const { hub, connect, errors } = createHub([slow.collection, collection, whole.collection], [messages.log]);
+      const busy = connect();
+      const reader = connect();
+      busy.subscribe("slow");
+      for (const client of [busy, reader]) {
+        client.subscribe("items");
+        client.subscribe("whole");
+        client.subscribeLog("messages:thread-1", null, 10);
+        await client.barrier();
+      }
+      slow.state.gated = true;
+      hub.changed("slow");
+      hub.flush();
+      for (const revision of [2, 3]) {
+        rows.set("a", { id: "a", name: `revision ${revision}` });
+        messages.state.revision = revision;
+        hub.changed("items", ["a"]);
+        hub.changed("whole");
+        hub.changedLog("messages:thread-1");
+        await reader.barrier();
+      }
+      slow.release();
+      await busy.barrier();
+      const last = (client: TestClient) => ({
+        items: collectionChanges(client.messages).findLast((change) => change.collection === "items")?.upserts[0]
+          ?.value,
+        whole: collectionChanges(client.messages).findLast((change) => change.collection === "whole")?.upserts[0]
+          ?.value,
+        messages: logChanges(client.messages).at(-1)?.rows[0]?.value,
+      });
+      const newest = {
+        items: { id: "a", name: "revision 3" },
+        whole: { id: "a", name: "revision 3" },
+        messages: { id: "m1", text: "revision 3" },
+      };
+      assert.deepEqual(last(reader), newest);
+      assert.deepEqual(last(busy), newest);
+      assert.deepEqual(errors, []);
+      return last(busy);
     },
   },
   {

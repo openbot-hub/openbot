@@ -82,20 +82,22 @@ const SYNC_DRAIN_CHECK_MS = 100;
 
 type PendingKeys = ReadonlySet<string> | "all" | null;
 
-interface CollectionSubscription {
+interface CollectionSubscription<Viewer> {
   readonly name: string;
   readonly target: SyncName;
   versions: Map<string, string> | null;
   pending: PendingKeys;
+  source: ReadSource<Viewer> | null;
 }
 
-interface LogSubscription {
+interface LogSubscription<Viewer> {
   readonly name: string;
   readonly param: string;
   readonly limit: number;
   cursor: string | null;
   metaVersion: string | null;
   pending: boolean;
+  source: ReadSource<Viewer> | null;
 }
 
 interface LogMeta {
@@ -108,8 +110,8 @@ interface LogMeta {
 interface ClientState<Viewer> {
   readonly port: SyncHubClient<Viewer>;
   readonly queue: SerialQueue;
-  readonly collections: Map<string, CollectionSubscription>;
-  readonly logs: Map<string, LogSubscription>;
+  readonly collections: Map<string, CollectionSubscription<Viewer>>;
+  readonly logs: Map<string, LogSubscription<Viewer>>;
   readonly pendingHave: Map<string, Map<string, string>>;
   readonly drop: () => void;
   readonly drainWaiters: (() => void)[];
@@ -161,6 +163,24 @@ function viewerMemo<Viewer>(port: SyncHubClient<Viewer>): ViewerOf<Viewer> {
     viewer ??= port.viewer();
     return viewer;
   };
+}
+
+interface ReadSource<Viewer> {
+  readonly cache: ReadCache;
+  readonly viewer: ViewerOf<Viewer>;
+}
+
+function readSource<Viewer>(port: SyncHubClient<Viewer>, cache = readCache()): ReadSource<Viewer> {
+  return { cache, viewer: viewerMemo(port) };
+}
+
+function takeSource<Viewer>(
+  state: ClientState<Viewer>,
+  subscription: CollectionSubscription<Viewer> | LogSubscription<Viewer>,
+): ReadSource<Viewer> {
+  const source = subscription.source ?? readSource(state.port);
+  subscription.source = null;
+  return source;
 }
 
 function cacheViewerKey(viewer: SyncHubViewer<unknown>, shared: boolean | undefined): string {
@@ -276,7 +296,7 @@ export class SyncHub<Viewer, Client> {
         setImmediate(() => {
           if (this.#clients.get(client) !== state) return;
           this.flush();
-          this.#queuePending(state, readCache(), false);
+          this.#queuePending(state, false);
           state.queue.run(() =>
             then(this.#ready(state, false), (ready) => {
               if (ready && this.#clients.get(client) === state)
@@ -341,59 +361,60 @@ export class SyncHub<Viewer, Client> {
     this.#dirtyLogs.clear();
     const cache = readCache();
     for (const state of [...this.#clients.values()]) {
-      const viewer = viewerMemo(state.port);
+      const source = readSource(state.port, cache);
       for (const subscription of state.collections.values()) {
         const keys = dirtyKeys(collections, subscription);
         if (keys === undefined) continue;
         subscription.pending = mergePending(subscription.pending, keys);
-        state.queue.run(() => this.#pushCollection(state, subscription, cache, viewer, true));
+        subscription.source = source;
+        state.queue.run(() => this.#pushCollection(state, subscription, true));
       }
       for (const subscription of state.logs.values()) {
         const target = parseSyncName(subscription.name);
         if (!target || !(logs.has(subscription.name) || logs.has(target.base))) continue;
         subscription.pending = true;
-        state.queue.run(() => this.#pushLog(state, subscription, cache, viewer, true));
+        subscription.source = source;
+        state.queue.run(() => this.#pushLog(state, subscription, true));
       }
     }
   }
 
-  #queuePending(state: ClientState<Viewer>, cache: ReadCache, deferrable: boolean): void {
-    const viewer = viewerMemo(state.port);
-    for (const subscription of state.collections.values())
-      if (subscription.pending !== null)
-        state.queue.run(() => this.#pushCollection(state, subscription, cache, viewer, deferrable));
-    for (const subscription of state.logs.values())
-      if (subscription.pending) state.queue.run(() => this.#pushLog(state, subscription, cache, viewer, deferrable));
+  #queuePending(state: ClientState<Viewer>, deferrable: boolean): void {
+    const source = readSource(state.port);
+    for (const subscription of state.collections.values()) {
+      if (subscription.pending === null) continue;
+      subscription.source ??= source;
+      state.queue.run(() => this.#pushCollection(state, subscription, deferrable));
+    }
+    for (const subscription of state.logs.values()) {
+      if (!subscription.pending) continue;
+      subscription.source ??= source;
+      state.queue.run(() => this.#pushLog(state, subscription, deferrable));
+    }
   }
 
   #pushCollection(
     state: ClientState<Viewer>,
-    subscription: CollectionSubscription,
-    cache: ReadCache,
-    viewer: ViewerOf<Viewer>,
+    subscription: CollectionSubscription<Viewer>,
     deferrable: boolean,
   ): MaybePromise<void> {
     if (subscription.pending === null || !this.#live(state, subscription)) return;
     return then(this.#ready(state, deferrable), (ready) => {
       const keys = subscription.pending;
+      const source = takeSource(state, subscription);
       if (!ready || keys === null || !this.#live(state, subscription)) return;
       subscription.pending = null;
-      return this.#refresh(state, subscription, keys === "all" ? null : keys, cache, viewer);
+      return this.#refresh(state, subscription, keys === "all" ? null : keys, source);
     });
   }
 
-  #pushLog(
-    state: ClientState<Viewer>,
-    subscription: LogSubscription,
-    cache: ReadCache,
-    viewer: ViewerOf<Viewer>,
-    deferrable: boolean,
-  ): MaybePromise<void> {
+  #pushLog(state: ClientState<Viewer>, subscription: LogSubscription<Viewer>, deferrable: boolean): MaybePromise<void> {
     if (!subscription.pending || !this.#live(state, subscription)) return;
     return then(this.#ready(state, deferrable), (ready) => {
+      const source = takeSource(state, subscription);
       if (!ready || !subscription.pending || !this.#live(state, subscription)) return;
       subscription.pending = false;
-      return this.#advance(state, subscription, cache, viewer);
+      return this.#advance(state, subscription, source);
     });
   }
 
@@ -432,7 +453,7 @@ export class SyncHub<Viewer, Client> {
       return;
     }
     state.drainObservedBuffered = null;
-    this.#queuePending(state, readCache(), true);
+    this.#queuePending(state, true);
   }
 
   #batchCache(): ReadCache {
@@ -483,7 +504,7 @@ export class SyncHub<Viewer, Client> {
       return;
     }
     state.pendingHave.delete(name);
-    const subscription: CollectionSubscription = { name, target, versions: null, pending: null };
+    const subscription: CollectionSubscription<Viewer> = { name, target, versions: null, pending: null, source: null };
     state.collections.set(name, subscription);
     const cache = this.#batchCache();
     state.queue.run(() =>
@@ -503,10 +524,9 @@ export class SyncHub<Viewer, Client> {
 
   #refresh(
     state: ClientState<Viewer>,
-    subscription: CollectionSubscription,
+    subscription: CollectionSubscription<Viewer>,
     keys: ReadonlySet<string> | null,
-    cache: ReadCache,
-    viewerOf: ViewerOf<Viewer>,
+    { cache, viewer: viewerOf }: ReadSource<Viewer>,
   ): MaybePromise<void> {
     if (!this.#live(state, subscription) || !subscription.versions) return;
     const collection = this.#collections.get(subscription.target.base);
@@ -561,13 +581,14 @@ export class SyncHub<Viewer, Client> {
       state.queue.run(() => sendMessage(state.port, { type: "sync-unavailable", collection: name }));
       return;
     }
-    const subscription: LogSubscription = {
+    const subscription: LogSubscription<Viewer> = {
       name,
       param: target.param,
       limit: message.limit,
       cursor: null,
       metaVersion: null,
       pending: false,
+      source: null,
     };
     state.logs.set(name, subscription);
     const cache = this.#batchCache();
@@ -601,7 +622,7 @@ export class SyncHub<Viewer, Client> {
 
   #reset(
     state: ClientState<Viewer>,
-    subscription: LogSubscription,
+    subscription: LogSubscription<Viewer>,
     log: SyncHostLog<Viewer>,
     cache: ReadCache,
     viewer: SyncHubViewer<Viewer>,
@@ -636,9 +657,8 @@ export class SyncHub<Viewer, Client> {
 
   #advance(
     state: ClientState<Viewer>,
-    subscription: LogSubscription,
-    cache: ReadCache,
-    viewerOf: ViewerOf<Viewer>,
+    subscription: LogSubscription<Viewer>,
+    { cache, viewer: viewerOf }: ReadSource<Viewer>,
   ): MaybePromise<void> {
     const cursor = subscription.cursor;
     if (!this.#live(state, subscription) || cursor === null) return;
@@ -681,7 +701,7 @@ export class SyncHub<Viewer, Client> {
 
   #readMeta(
     log: SyncHostLog<Viewer>,
-    subscription: LogSubscription,
+    subscription: LogSubscription<Viewer>,
     viewer: SyncHubViewer<Viewer>,
     cache: ReadCache | null,
   ): MaybePromise<LogMeta | null> {
@@ -711,7 +731,7 @@ export class SyncHub<Viewer, Client> {
     );
   }
 
-  #live(state: ClientState<Viewer>, subscription: CollectionSubscription | LogSubscription): boolean {
+  #live(state: ClientState<Viewer>, subscription: CollectionSubscription<Viewer> | LogSubscription<Viewer>): boolean {
     if (state.closed) return false;
     return (
       state.collections.get(subscription.name) === subscription || state.logs.get(subscription.name) === subscription
@@ -726,7 +746,7 @@ export class SyncHub<Viewer, Client> {
 
   #guardReady(
     state: ClientState<Viewer>,
-    subscription: CollectionSubscription | LogSubscription,
+    subscription: CollectionSubscription<Viewer> | LogSubscription<Viewer>,
     task: () => MaybePromise<void>,
   ): MaybePromise<void> {
     return then(this.#ready(state, false), (ready) => {
@@ -736,7 +756,7 @@ export class SyncHub<Viewer, Client> {
 
   #guard(
     state: ClientState<Viewer>,
-    subscription: CollectionSubscription | LogSubscription,
+    subscription: CollectionSubscription<Viewer> | LogSubscription<Viewer>,
     task: () => MaybePromise<void>,
   ): MaybePromise<void> {
     const fail = (error: unknown) => {
@@ -838,7 +858,7 @@ function sharedLogChanges(cache: ReadCache, log: string, diff: SyncLogDiff): rea
 
 function dirtyKeys(
   dirty: ReadonlyMap<string, Set<string> | null>,
-  subscription: CollectionSubscription,
+  subscription: CollectionSubscription<unknown>,
 ): ReadonlySet<string> | null | undefined {
   const exact = dirty.get(subscription.name);
   const base = subscription.target.param === null ? undefined : dirty.get(subscription.target.base);
