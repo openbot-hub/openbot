@@ -2460,7 +2460,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         serverId,
         TEAM_API_ROUTES.browser.viewSessions,
         decodeBrowserViewSessionResponse,
-        { method: "POST", body: { tabId, autoUserControl: true } },
+        { method: "POST", body: { tabId } },
       );
       if (server.transport === "webrtc-v2") {
         const attempt3 = yield* Effect.gen({ self: this }, function* () {

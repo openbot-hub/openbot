@@ -49,12 +49,26 @@ import {
   BROWSER_USER_CONTROL_CAPABILITY,
   BROWSER_USER_CONTROL_ROUTES,
 } from "@openbot/contracts/team-protocol/browser-user-control-v1";
+import {
+  readTeamClientKind,
+  TEAM_CLIENT_KIND_HEADER,
+  type TeamClientUseKind,
+} from "@openbot/contracts/team-protocol/client-kind-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiBrowser, TeamApiBrowserView } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { nullableString, parseBrowserBounds, pathIdentifier, readJson, stringField } from "./request-helpers";
+import {
+  firstHeaderValue,
+  nullableString,
+  parseBrowserBounds,
+  pathIdentifier,
+  readJson,
+  stringField,
+} from "./request-helpers";
+
+const AUTO_USER_CONTROL_CLIENTS: ReadonlySet<TeamClientUseKind> = new Set(["desktop", "web"]);
 
 export interface BrowserRouteDependencies {
   browser: TeamApiBrowser;
@@ -339,7 +353,11 @@ export async function routeBrowser(
         memberId: member.id,
         teamSessionId: sessionId,
         tabId: tabId(body),
-        autoUserControl: body.autoUserControl === true,
+        autoUserControl:
+          capabilities.has(BROWSER_USER_CONTROL_CAPABILITY) &&
+          AUTO_USER_CONTROL_CLIENTS.has(
+            readTeamClientKind(firstHeaderValue(request.headers[TEAM_CLIENT_KIND_HEADER.toLowerCase()])),
+          ),
       }),
     );
   }

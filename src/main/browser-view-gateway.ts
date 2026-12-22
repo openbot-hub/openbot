@@ -605,6 +605,7 @@ export class BrowserViewGateway {
   ): Effect.fn.Return<void, RemoteWorkflowError, BrowserViewPort> {
     if (session.socket !== client) return;
     this.#sessions.delete(session.id);
+    this.#releaseAutoUserControl(session);
     session.socket = null;
     session.lastFrame = null;
     this.#forgetHeldFrame(session);
@@ -613,14 +614,18 @@ export class BrowserViewGateway {
     if (stopView) yield* stopView().pipe(Effect.catch(() => Effect.void));
   });
 
+  #releaseAutoUserControl(session: ManagedViewSession): void {
+    const holder = viewControlHolder(session);
+    if (holder) this.#options.browser.releaseAutoUserControl(session.tabId, holder);
+  }
+
   readonly #closeSession = Effect.fn("BrowserViewGateway.closeSession")(function* (
     this: BrowserViewGateway,
     session: ManagedViewSession,
     reason: string,
   ): Effect.fn.Return<void, RemoteWorkflowError, BrowserViewPort> {
     this.#sessions.delete(session.id);
-    const holder = viewControlHolder(session);
-    if (holder) this.#options.browser.releaseAutoUserControl(session.tabId, holder);
+    this.#releaseAutoUserControl(session);
     if (session.connectTimer) {
       clearTimeout(session.connectTimer);
       session.connectTimer = null;
