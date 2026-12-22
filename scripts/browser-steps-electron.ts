@@ -539,7 +539,12 @@ async function main(): Promise<void> {
     await call("click", { tabId: settleTab.id, target: { kind: "point", x: 20, y: 60 } });
     await call("snapshot", { tabId: settleTab.id, image: "never" });
     assert.equal(host.untriedCheckHost(settleTab.id), undefined, "A check that the agent tried read as untried.");
-    recordCases("check-is-untried-until-an-action");
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/form` });
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/captcha` });
+    assert.equal(host.untriedCheckHost(settleTab.id), "127.0.0.1", "A new check read as tried.");
+    await runScript({ tabId: settleTab.id, script: 'await click({ kind: "point", x: 20, y: 60 });' });
+    assert.equal(host.untriedCheckHost(settleTab.id), undefined, "A check that a script tried read as untried.");
+    recordCases("check-is-untried-until-an-action", "script-action-marks-a-check-as-tried");
     const ordinary = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/article` });
     assert.equal(ordinary.page.challenge, undefined, "A long page that mentions a captcha read as a check.");
     const accessDenied = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/access-denied` });

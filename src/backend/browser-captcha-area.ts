@@ -10,7 +10,8 @@ export interface CaptchaArea {
 }
 
 const CAPTCHA_AREA_FUNCTION = String.raw`function(secrets) {
-  const CHECK_FRAME = /challenges\.cloudflare\.com|\/recaptcha\/(api2|enterprise)\/|hcaptcha\.com|captcha-delivery\.com|arkoselabs\.com|funcaptcha\.com|geetest\.com/;
+  const CHECK_HOSTS = ["challenges.cloudflare.com", "hcaptcha.com", "captcha-delivery.com", "arkoselabs.com", "funcaptcha.com", "geetest.com"];
+  const RECAPTCHA_HOSTS = ["www.google.com", "recaptcha.google.com", "recaptcha.net", "www.recaptcha.net"];
   const CHECK_ELEMENT = "#px-captcha, .cf-turnstile, [class*='geetest' i], [id*='captcha' i], [class*='captcha' i], img[src*='captcha' i]";
   const compact = (value) => value.replace(/\s+/g, "");
   const holds = (value) => typeof value === "string" && secrets.some((secret) => value.includes(secret));
@@ -38,7 +39,13 @@ const CAPTCHA_AREA_FUNCTION = String.raw`function(secrets) {
     }
   }
   const isFrame = (element) => element.localName === "iframe" || element.localName === "frame";
-  const isCheckFrame = (element) => isFrame(element) && CHECK_FRAME.test(element.src || "");
+  const isCheckFrame = (element) => {
+    if (!isFrame(element) || !URL.canParse(element.src)) return false;
+    const { protocol, hostname, pathname } = new URL(element.src);
+    if (protocol !== "https:") return false;
+    if (CHECK_HOSTS.some((host) => hostname === host || hostname.endsWith("." + host))) return true;
+    return RECAPTCHA_HOSTS.includes(hostname) && /^\/recaptcha\/(api2|enterprise)\//.test(pathname);
+  };
   const textRects = (node) => {
     const range = document.createRange();
     range.selectNodeContents(node);

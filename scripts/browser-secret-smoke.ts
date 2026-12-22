@@ -392,6 +392,10 @@ const CAPTCHA_PAGE_VARIANTS = {
     visible: false,
     body: "const frame = document.createElement('iframe'); frame.srcdoc = value; frame.style.cssText = 'position:absolute;left:220px;top:220px;width:60px;height:40px'; document.body.append(frame);",
   },
+  "vendor-name-in-address": {
+    visible: false,
+    body: "const frame = document.createElement('iframe'); frame.src = 'https://login.openbot.test/frame-form?next=hcaptcha.com/recaptcha/api2/'; frame.style.cssText = 'position:absolute;left:220px;top:220px;width:60px;height:40px'; document.body.append(frame);",
+  },
   "no-captcha": { visible: false, body: "document.querySelector('#captcha-box').remove();" },
 } as const;
 
