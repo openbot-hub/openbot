@@ -55,6 +55,7 @@ export interface MediaApprovalControls {
 export interface MediaApprovalProgress {
   position: number;
   total: number;
+  lowerBound: boolean;
 }
 
 export function mediaApprovalCandidate(approval: AgentApproval): boolean {
@@ -528,13 +529,11 @@ export function MediaApprovalCard(props: {
     props.offer.kind === "image" ? t("prompt.mediaApproval.imageTitle") : t("prompt.mediaApproval.videoTitle");
   const title = () => {
     const progress = props.progress;
-    return progress
-      ? t("prompt.mediaApproval.titleProgress", {
-          title: kindTitle(),
-          position: progress.position,
-          total: progress.total,
-        })
-      : kindTitle();
+    if (!progress) return kindTitle();
+    const values = { title: kindTitle(), position: progress.position, total: progress.total };
+    return progress.lowerBound
+      ? t("prompt.mediaApproval.titleProgressAtLeast", values)
+      : t("prompt.mediaApproval.titleProgress", values);
   };
   const modelLabel = () =>
     props.offer.kind === "image" ? t("prompt.mediaApproval.imageModel") : t("prompt.mediaApproval.videoModel");

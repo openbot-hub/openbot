@@ -42,6 +42,7 @@ export function createWebConversationView(options: {
     ),
   );
   const approval = createMemo(() => approvals()[0]);
+  const approvalsComplete = () => workspace.state.approvalsComplete;
   const alwaysAllowApproval = createMemo(() => {
     const agent = workspace.selected();
     const item = approval();
@@ -171,6 +172,7 @@ export function createWebConversationView(options: {
   return {
     approval,
     approvals,
+    approvalsComplete,
     alwaysAllowApproval,
     allowForRequestApproval,
     prompt,

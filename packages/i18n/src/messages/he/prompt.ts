@@ -75,6 +75,7 @@ export const messages = {
   "prompt.mediaApproval.imageTitle": "יצירת תמונה",
   "prompt.mediaApproval.videoTitle": "יצירת סרטון",
   "prompt.mediaApproval.titleProgress": "{title} · {position} מתוך {total}",
+  "prompt.mediaApproval.titleProgressAtLeast": "{title} · {position} מתוך {total}+",
   "prompt.mediaApproval.allowed": "אושר",
   "prompt.mediaApproval.denied": "נדחה",
   "prompt.mediaApproval.imageModel": "מודל תמונות",

@@ -75,6 +75,7 @@ export const messages = {
   "prompt.mediaApproval.imageTitle": "Buat gambar",
   "prompt.mediaApproval.videoTitle": "Buat video",
   "prompt.mediaApproval.titleProgress": "{title} · {position} dari {total}",
+  "prompt.mediaApproval.titleProgressAtLeast": "{title} · {position} dari {total}+",
   "prompt.mediaApproval.allowed": "Diizinkan",
   "prompt.mediaApproval.denied": "Ditolak",
   "prompt.mediaApproval.imageModel": "Model gambar",

@@ -494,6 +494,7 @@ export function ConversationTimeline() {
   const approvalProgress = createApprovalProgress(
     () => props.approval,
     () => props.threadApprovals,
+    () => props.threadApprovalsComplete !== false,
   );
   const approvalCard = (approval: AgentApproval) => (
     <ApprovalCard

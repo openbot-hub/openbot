@@ -75,6 +75,7 @@ export const messages = {
   "prompt.mediaApproval.imageTitle": "画像を生成",
   "prompt.mediaApproval.videoTitle": "動画を生成",
   "prompt.mediaApproval.titleProgress": "{title} · {position}/{total}",
+  "prompt.mediaApproval.titleProgressAtLeast": "{title} · {position}/{total}+",
   "prompt.mediaApproval.allowed": "許可済み",
   "prompt.mediaApproval.denied": "拒否済み",
   "prompt.mediaApproval.imageModel": "画像モデル",

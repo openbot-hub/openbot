@@ -74,6 +74,7 @@ export const messages = {
   "prompt.mediaApproval.imageTitle": "生成圖片",
   "prompt.mediaApproval.videoTitle": "生成影片",
   "prompt.mediaApproval.titleProgress": "{title} · {position}/{total}",
+  "prompt.mediaApproval.titleProgressAtLeast": "{title} · {position}/{total}+",
   "prompt.mediaApproval.allowed": "已允許",
   "prompt.mediaApproval.denied": "已拒絕",
   "prompt.mediaApproval.imageModel": "圖片模型",

@@ -131,6 +131,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     activeRoutines,
     pendingPrompts,
     approvals,
+    approvalsComplete,
     approvalOfThread,
     activeTurns,
     turnProgress,
@@ -626,6 +627,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         promptUiBlock={activePromptUiBlock()}
         approval={activeApproval()}
         threadApprovals={activeThreadApprovals()}
+        threadApprovalsComplete={approvalsComplete()}
         usageLimitAsk={usageLimitAsk()}
         usageLimited={usageLimitsShown() ? usageLimited : undefined}
         providerFailed={usageLimitsShown() ? providerFailed : undefined}
