@@ -2677,7 +2677,7 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   and the child syncs it and closes the sessions that the directory no longer allows. The sync keeps
   the child's owner row (`passwordOwner`), because the desktop app logs in with its username.
 - **Account requests.** Marketplace installs, Slack and Discord connections, and feedback
-  (`send_feedback`, its similar-issue search, its follow-up question, and Withdraw) use the desktop
+  (`send_feedback`, its follow-up question, and Withdraw) use the desktop
   app's session through `LocalServerMarketplace`: the child writes
   `OPENBOT_LOCAL_SERVER_REQUEST marketplace` and one JSON request to stdout. `LocalServers` sends
   only the paths in its allow list, and decodes and encodes each POST body again (`parseFeedback`

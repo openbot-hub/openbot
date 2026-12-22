@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { FEEDBACK_REPOSITORY, feedbackSearchTerms } from "@openbot/contracts/feedback";
+import { FEEDBACK_REPOSITORY } from "@openbot/contracts/feedback";
 import { Effect } from "effect";
 import { feedbackOwner } from "../apps/auth-api/src/server/feedback-owner";
 import { GitHubInstallationTokens } from "../apps/auth-api/src/server/github-installation-tokens";
@@ -32,12 +32,7 @@ const issue = {
   comments: 1,
 };
 const comments = [request];
-const match = (number: number, title: string) => ({
-  number,
-  title,
-  html_url: `https://github.com/${repo}/issues/${number}`,
-});
-const longTitle = "Conversation disappears during workspace synchronization following restart of chat";
+const posted: string[] = [];
 const github = new GitHubInstallationTokens({
   clientId: "test",
   privateKey: key,
@@ -45,44 +40,16 @@ const github = new GitHubInstallationTokens({
     if (url === `${repoUrl}/installation`) return Response.json({ id: 1 });
     if (url.endsWith("/installations/1/access_tokens"))
       return Response.json({ token: "local", expires_at: "2030-01-01T00:00:00Z" });
+    if (url === `${repoUrl}/issues/17/comments` && init.method === "POST") {
+      posted.push(JSON.parse(String(init.body)).body);
+      return Response.json({ id: 50 });
+    }
     assert.equal(init.method, "GET");
     if (url === `${repoUrl}/issues/17`) return Response.json(issue);
     if (url.startsWith(`${repoUrl}/issues/17/comments?`)) return Response.json(comments);
-    const query = new URL(url).searchParams.get("q");
-    if (query?.includes("is:open"))
-      return Response.json({
-        items: [
-          match(5, "iOS setup"),
-          match(17, "[Bug]: MCP 403 on iOS via VPN"),
-          match(8, "Chat missing"),
-          match(23, longTitle),
-        ],
-      });
-    if (query?.includes("is:closed"))
-      return Response.json({ items: [match(14, "MCP 403 on iOS via VPN"), match(9, "VPN settings")] });
     throw new Error("Unexpected request");
   },
 });
-assert.equal(feedbackSearchTerms(longTitle).length, 6);
-const chat = await Effect.runPromise(github.searchIssues(repo, feedbackSearchTerms("Chat")));
-assert.deepEqual(
-  chat.map((item) => item.number),
-  [8, 23],
-);
-const openOnly = await Effect.runPromise(github.searchIssues(repo, feedbackSearchTerms("iOS VPN MCP 403")));
-assert.deepEqual(
-  openOnly.map((item) => item.number),
-  [17, 5],
-);
-const results = await Effect.runPromise(github.searchIssues(repo, feedbackSearchTerms("iOS VPN MCP 403"), true));
-assert.deepEqual(
-  results.map((item) => [item.number, !!item.closed]),
-  [
-    [17, false],
-    [5, false],
-    [14, true],
-  ],
-);
 const check = (sender = owner) => Effect.runPromise(github.feedbackFollowUp(repo, 17, sender.sentBy));
 assert.deepEqual(await check(), { id: 39, question: "regression" });
 assert.equal(await check(other), null);
@@ -101,13 +68,18 @@ comments.push({ ...request, id: 41 });
 assert.deepEqual(await check(), { id: 41, question: "steps" });
 issue.locked = true;
 assert.equal(await check(), null);
-const checkRefusal = async () => {
-  const result = await Effect.runPromise(Effect.result(github.commentIssue(repo, 17, "answer")));
+const checkRefusal = async (sender = owner) => {
+  const result = await Effect.runPromise(Effect.result(github.commentIssue(repo, 17, "answer", sender.sentBy)));
   assert.equal(result._tag, "Failure");
   assert.equal(result.failure.code, "issue_not_open");
 };
 await checkRefusal();
 issue.locked = false;
+await checkRefusal(other);
+assert.deepEqual(posted, []);
+const commented = await Effect.runPromise(github.commentIssue(repo, 17, "answer", owner.sentBy));
+assert.equal(commented.number, 17);
+assert.deepEqual(posted, ["answer"]);
 issue.state = "closed";
 await checkRefusal();
 assert.equal(await check(), null);
@@ -117,9 +89,9 @@ writeFileSync(
   resolve(out, "report.json"),
   JSON.stringify(
     {
-      results,
-      chat,
       verifiedRequest: true,
+      ownReportComments: posted.length,
+      otherReporterCommentRefused: true,
       ignored: [
         "outside reporter",
         "moved issue",

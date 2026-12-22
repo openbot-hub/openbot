@@ -388,7 +388,7 @@ export function feedbackIssue(feedback: Feedback): { title: string; body: string
 export function feedbackComment(feedback: Feedback): string {
   const sections = [["Title", feedback.title, true] as const, ...textSections(feedback), ...factSections(feedback)];
   return [
-    "Another report of this problem from the OpenBot app.",
+    "More details about this report from the person who sent it.",
     ...sectionsMarkdown(sections, feedback),
     "---",
     feedbackFooter(feedback),
@@ -397,7 +397,7 @@ export function feedbackComment(feedback: Feedback): string {
 
 const TECHNICAL_TERM = /^(?:api|mcp|ios|vpn|ssh|cli|dns|acp|tcp|udp|tls|url|cpu|gpu|pdf|sso|otp|[45]\d{2})$/u;
 
-export function feedbackTitleWords(title: string): string[] {
+function feedbackTitleWords(title: string): string[] {
   const words = title
     .normalize("NFKC")
     .toLowerCase()
@@ -410,11 +410,6 @@ export function feedbackSearchTerms(title: string): string[] {
   return feedbackTitleWords(title)
     .sort((a, b) => Number(TECHNICAL_TERM.test(b)) - Number(TECHNICAL_TERM.test(a)) || b.length - a.length)
     .slice(0, 6);
-}
-
-export function feedbackFingerprint(title: string): string {
-  const terms = feedbackSearchTerms(title);
-  return terms.length ? terms.sort().join(" ") : title.toLowerCase().trim();
 }
 
 const SEARCH_STOP_WORDS: ReadonlySet<string> = new Set([
@@ -443,14 +438,6 @@ const SEARCH_STOP_WORDS: ReadonlySet<string> = new Set([
   "work",
   "works",
 ]);
-
-export interface SimilarFeedbackIssue {
-  readonly closed?: boolean;
-  readonly number: number;
-  readonly title: string;
-  readonly url: string;
-  readonly summary: string;
-}
 
 export function feedbackPreview(
   feedback: Feedback,

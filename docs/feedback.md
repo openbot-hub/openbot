@@ -10,10 +10,22 @@ call, delivery failures, messages in the queue for at least 10 minutes and repea
 failures. These observations cannot detect every missing recording, lost message or provider
 fault. They do not start a background model session.
 
+## Duplicates
+
+Each approved report opens a new issue. The app does not search for similar issues: a match of title
+words put different problems in one issue, and Xardas does not read the reports in comments.
+[Xardas](https://github.com/openbot-hub/xardas) compares the full text of each new issue and closes
+a confirmed duplicate, with a link on the main issue.
+
+`POST /v1/feedback/similar` always gives an empty list. Apps from before this change still call it,
+so they open a new issue too. Remove the route when those releases are outside the support window.
+
+`same_as` adds a comment only to an open issue that the same account sent. The service checks the
+owner mark of the issue. For another issue it answers `issue_not_open`.
+
 ## Follow-up
 
-Deploy the account service before the desktop and server release. Older clients still use the
-original issue search and comment behavior. Update the host for joined clients.
+Update the host for joined clients.
 
 Ask one question on an open issue from the app. Follow the [triage instructions](../.agents/skills/triage/SKILL.md).
 End the comment with a marker such as `<!-- openbot-request:steps -->`.

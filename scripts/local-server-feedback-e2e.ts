@@ -136,7 +136,6 @@ async function runChild(): Promise<void> {
   const feedback = report();
   const signedIn = {
     signedIn: sender.signedIn(),
-    similar: await Effect.runPromise(sender.similar(feedback.title)),
     limited: await attempt(sender.send(feedback)),
     sent: await attempt(sender.send(feedback)),
     notYours: await attempt(sender.withdraw(42)),
@@ -225,10 +224,6 @@ async function runParent(): Promise<void> {
       requestAuthorized: (path, init) => {
         const body = typeof init.body === "string" ? JSON.parse(init.body) : null;
         calls.push({ path, body });
-        if (path === "/v1/feedback/similar")
-          return Effect.succeed({
-            issues: [{ number: 7, title: "Same problem", url: "https://github.com/o/r/issues/7", summary: "" }],
-          });
         if (path === "/v1/feedback/withdraw") return accountFailure(403, "feedback_not_yours");
         if (path === "/v1/feedback/follow-up") return Effect.succeed({ followUp: { id: 3, question: "steps" } });
         if (path === "/v1/feedback") {
@@ -251,13 +246,6 @@ async function runParent(): Promise<void> {
     await until("The signed-in checks of the server", () => existsSync(join(exchange, SIGNED_IN_FILE)));
     const signedIn = JSON.parse(readFileSync(join(exchange, SIGNED_IN_FILE), "utf8"));
     check("The server sees the desktop sign-in", () => assert.equal(signedIn.signedIn, true));
-    check("Similar issues come through the desktop account", () => assert.equal(signedIn.similar.length, 1));
-    check("The similar search keeps its closed-issue choice", () =>
-      assert.deepEqual(calls.find((call) => call.path === "/v1/feedback/similar")?.body, {
-        title: report().title,
-        includeClosed: true,
-      }),
-    );
     check("A follow-up question comes through the desktop account", () =>
       assert.deepEqual(signedIn.followUp, { id: 3, question: "steps" }),
     );

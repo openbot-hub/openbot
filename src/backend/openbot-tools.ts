@@ -1025,7 +1025,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       operation: z.string().max(80).describe("Exact failed OpenBot tool name without arguments.").optional(),
       found_by: z.enum(FEEDBACK_FINDERS).optional(),
       surface: z.enum(FEEDBACK_SURFACES).optional(),
-      same_as: z.number().int().positive().describe("Comment on this matching open issue.").optional(),
+      same_as: z.number().int().positive().describe("Comment on the user's own sent issue").optional(),
     },
   },
   {

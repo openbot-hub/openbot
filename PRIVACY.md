@@ -2222,13 +2222,9 @@ Network traffic can also occur when:
   open the copy only during a call that you make. GitHub still checks your token and your access on
   each call, and the copy is used only when GitHub says that the answer did not change. Agents reach the GitHub MCP server through a local server on `127.0.0.1`, which adds
   the right token to each call;
-- the user approves a bug report or a feature idea that an agent wrote. Before the card, OpenBot
-  sends the title to the central account service (`api.openbot.run`) with the account session, and the
-  service searches GitHub for similar titles in issues from the OpenBot GitHub App. It checks open
-  issues and issues marked complete in the last 30 days. The service does not store or log the title. The
-  agent can then propose a comment on an open issue. OpenBot shows the title and
+- the user approves a bug report or a feature idea that an agent wrote. OpenBot shows the title and
   the agent's text first (what happened and the steps, or what the user wants and why). It then sends the text to the central account
-  service with the account session: that text, the agent's choice of the form's
+  service (`api.openbot.run`) with the account session: that text, the agent's choice of the form's
   area, severity, frequency or occurrence count and whether the feature worked before, or the request type, when known,
   where the user saw the problem, the OpenBot version, the operating system and processor architecture, whether
   the agent runs in the desktop app, on a server or on a hosted server, and the agent's provider, CLI
@@ -2242,7 +2238,7 @@ Network traffic can also occur when:
   which the phone adds when the user sends the report there (see
   [bug reports about the phone app](#bug-reports-about-the-phone-app)); the service refuses such a
   report without them. The service opens it as a public
-  issue, or a comment on the issue that the agent chose, in the
+  issue, or as a comment on an open issue that the same account sent, in the
   `openbot-hub/openbot` repository on GitHub, as the OpenBot GitHub App, so the issue does not show
   the account. The service does not store or log the text. It adds a hidden owner mark to the end of
   the text: a random value and a keyed hash of that value and the account ID. The mark does not name
