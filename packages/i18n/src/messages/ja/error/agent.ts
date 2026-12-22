@@ -163,6 +163,7 @@ export const messages = {
   "error.agent.profileNotStarted": "プロバイダーはプロフィールの生成を開始できませんでした。",
   "error.agent.deletionBusy": "エージェントの削除はすでに実行中です。",
   "error.agent.stopBeforeDelete": "削除する前に、エージェントを停止し、キュー内のメッセージをキャンセルしてください。",
+  "error.agent.setupGuideProtected": "OpenBot エージェントは非表示にしたり移動したりできます。削除はできません。",
   "error.agent.deleteIncomplete":
     "エージェントのデータを完全には削除できませんでした。エージェントの削除を再試行してください。",
   "error.agent.deleteFolderInUse":

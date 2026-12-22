@@ -1,5 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
-import { type AgentProviderId, type ConversationMessage, ROUTINE_QUIET_ANSWER_ITEM_TYPE } from "@openbot/contracts/ipc";
+import {
+  AGENT_WELCOME_ITEM_TYPE,
+  type AgentProviderId,
+  type ConversationMessage,
+  ROUTINE_QUIET_ANSWER_ITEM_TYPE,
+} from "@openbot/contracts/ipc";
 import { Duration, Effect } from "effect";
 import { generatedMediaKind } from "./agent/image-generation";
 import { TOOL_VIEW_NOTE_ID_PREFIX } from "./agent/prompts";
@@ -355,6 +360,18 @@ function importCompletedTurn(
       const pageMessages = (keep === null ? partial.messages : partial.messages.flatMap(keep)).map((message) =>
         maskedReply(toLiveTurn(message), input.redactModelText),
       );
+      const first = page[0];
+      const prompt = pageMessages[0];
+      if (
+        first?.itemIndex === 0 &&
+        first.item.type === "userMessage" &&
+        !first.item.clientId &&
+        first.item.content?.every((part) => part.type === "text") &&
+        prompt?.author === "user" &&
+        prompt.id === first.item.id &&
+        (yield* providerSync(() => matchesStoredWelcome(input, liveTurnId, prompt.text)))
+      )
+        pageMessages.shift();
       let reconciled = pageMessages;
       if (input.provider === "claude") {
         const previous = readStoredTurnMessages(input.database, input.publicThreadId, liveTurnId, pageMessages);
@@ -563,6 +580,17 @@ function keptRoutineMessage(routine: Exclude<RoutineTurnAnswers, "none">, provid
     if (routine === "image") return isTextAnswer(message) ? [] : [message];
     return message.itemType === "commentary" || !isNoUpdateAnswer(message.text) ? [message] : [];
   };
+}
+
+function matchesStoredWelcome(input: ProviderHistoryImportInput, turnId: string, text: string): boolean {
+  const row = input.database.connection
+    .prepare(
+      `SELECT message_json FROM projection_thread_messages
+       WHERE thread_id = ? AND turn_id = ? AND author = 'user' AND item_type = ?
+       LIMIT 1`,
+    )
+    .get(input.publicThreadId, turnId, AGENT_WELCOME_ITEM_TYPE);
+  return decodeStoredMessageRow(row)?.text === text;
 }
 
 function storedPromptTurnId(

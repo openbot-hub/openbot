@@ -12,7 +12,11 @@ import { feedbackApproval } from "@openbot/team-client/feedback-approval";
 import { Button } from "@openbot/ui";
 import type { AgentMessage, ChatActionMarkerModel, MessageKind } from "@openbot/ui/data";
 import { ChannelActivityIndicator, type ChannelWorker } from "@openbot/ui/features/channels/ChannelActivityIndicator";
-import { AgentActivityIndicator, nextAgentActivityLabel } from "@openbot/ui/features/conversation/AgentActivity";
+import {
+  AgentActivityArrival,
+  AgentActivityIndicator,
+  nextAgentActivityLabel,
+} from "@openbot/ui/features/conversation/AgentActivity";
 import { AgentChatEmptyState } from "@openbot/ui/features/conversation/AgentChatEmptyState";
 import {
   type AgentStep,
@@ -86,6 +90,7 @@ import {
   toggleSpokenReply,
 } from "../speech/speech-replies";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
+import { AgentFirstTasks } from "./AgentFirstTasks";
 import { createApprovalProgress } from "./approval-progress";
 import { ChatVisualReply, shownVisualReply } from "./ChatVisualReply";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
@@ -105,6 +110,7 @@ import { isIncomingAgentMessage } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import { ConversationDashboardPageCard, dashboardPageMarker } from "./DashboardPageChatCard";
+import { createFirstTaskArrival } from "./first-task-arrival";
 import { GoogleAppsStopChatCard } from "./GoogleAppsStopChatCard";
 import { MarketplaceSuggestionChatCard, marketplaceSuggestionKnown } from "./MarketplaceSuggestionChatCard";
 import { McpSignInChatCard } from "./McpSignInChatCard";
@@ -928,10 +934,19 @@ export function ConversationTimeline() {
     presentedQueueDeliveries().length === 0 &&
     !(props.queue?.welcome && props.queue.agentId === props.agent?.id) &&
     !renderedAgentActivity() &&
-    !props.prompt
+    !props.prompt &&
+    !props.firstChat
       ? props.agent
       : undefined,
   );
+  const firstTaskArrival = createFirstTaskArrival({
+    agentId: () => props.agent?.id,
+    working: () => Boolean(renderedAgentActivity()),
+    finished: () => {
+      const latest = timelineMessages().at(-1);
+      return Boolean(latest && (latest.author !== "you" || pendingSendFor(latest.id)?.state === "failed"));
+    },
+  });
   onSettled(preloadConversationCards);
   const sampleRoutinePrompt = () =>
     props.routines?.find((routine) => routine.active && routine.instruction.trim())?.instruction ??
@@ -1045,7 +1060,12 @@ export function ConversationTimeline() {
                   agent={agent()}
                   samplePrompt={sampleRoutinePrompt()}
                   sampleSkillName={sampleSkillName()}
-                />
+                  greeting={props.firstTasks && t("onboarding.chat.agent.hello", { name: agent().name })}
+                >
+                  <Show when={props.firstTasks ? agent().id : undefined} keyed>
+                    <AgentFirstTasks tasks={props.firstTasks ?? []} onSent={firstTaskArrival.begin} />
+                  </Show>
+                </AgentChatEmptyState>
               )}
             </Show>
           )}
@@ -1994,6 +2014,9 @@ export function ConversationTimeline() {
             </Show>
             <Show when={!sideThreadOpen()}>
               <div class={{ "question-prompt-slot": true, "question-prompt-with-author": Boolean(channel) }}>
+                <Show when={!props.prompt && !props.approval && !props.usageLimitAsk && !props.browserTakeover}>
+                  {props.firstChat?.()}
+                </Show>
                 <ConversationQuestionPrompt
                   elementRef={setRequiredInteractionElement}
                   registerComposerAnswer={registerPromptComposerAnswer}
@@ -2063,7 +2086,14 @@ export function ConversationTimeline() {
                 <Show
                   when={renderedAgentActivity()}
                   fallback={
-                    <Show when={backgroundWorkSince()}>
+                    <Show
+                      when={backgroundWorkSince()}
+                      fallback={
+                        <Show when={firstTaskArrival.phase()}>
+                          {(phase) => <AgentActivityArrival agent={props.agent} phase={phase()} />}
+                        </Show>
+                      }
+                    >
                       {(since) => (
                         <AgentActivityIndicator
                           agent={props.agent}
@@ -2082,6 +2112,7 @@ export function ConversationTimeline() {
                       detail={activity().detail}
                       label={activity().label}
                       phase={activity().phase}
+                      arrived={firstTaskArrival.arrived()}
                       since={activity().since}
                       steps={turnSteps.activeSteps()}
                       stepsOpenByDefault={showAgentSteps()}

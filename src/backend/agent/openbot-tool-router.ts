@@ -1250,7 +1250,23 @@ export class OpenBotToolRouter {
               return;
             }
             if (this.#vaultItems && VAULT_ITEM_TOOLS.has(toolRequest.params.tool)) yield* this.#vaultItems.reload();
-            if (toolRequest.params.tool === "request_takeover" || toolRequest.params.tool === "submit_secret") {
+            const params = {
+              ...toolRequest.params,
+              threadId: this.#conversation.publicThreadId(agentId, toolRequest.params.threadId),
+              ownerAgentId: agentId,
+            };
+            const userControl = (tabId: string) =>
+              this.#browser.awaitUserControlRelease(tabId).pipe(Effect.as(browserUserControlResult()));
+            const secretTabId = params.tool === "submit_secret" ? this.#browser.userControlTabFor(params) : null;
+            if (secretTabId) {
+              const signal = toolRequest.signal;
+              if (signal?.aborted) return;
+              const result = yield* userControl(secretTabId).pipe(Effect.raceFirst(requestAborted(signal)));
+              if (signal?.aborted || !client.running) return;
+              client.respond(toolRequest.id, result);
+              return;
+            }
+            if (params.tool === "request_takeover" || params.tool === "submit_secret") {
               const result = yield* this.#attention.surfaceBrowserTakeover(client, toolRequest);
               if (client.running) client.respond(toolRequest.id, result);
               return;
@@ -1273,11 +1289,6 @@ export class OpenBotToolRouter {
               if (client.running && !toolRequest.signal?.aborted) client.respond(toolRequest.id, result);
               return;
             }
-            const params = {
-              ...toolRequest.params,
-              threadId: this.#conversation.publicThreadId(agentId, toolRequest.params.threadId),
-              ownerAgentId: agentId,
-            };
             const callTabId = isRecord(callArgs) && isString(callArgs.tabId) ? callArgs.tabId : undefined;
             if (this.#attention.browserTakeoverBlocks(agentId, params.threadId, callTabId)) {
               client.respond(toolRequest.id, {
@@ -1286,8 +1297,6 @@ export class OpenBotToolRouter {
               });
               return;
             }
-            const userControl = (tabId: string) =>
-              this.#browser.awaitUserControlRelease(tabId).pipe(Effect.as(browserUserControlResult()));
             const operation = Effect.gen({ self: this }, function* () {
               const heldTabId = this.#browser.userControlTabFor(params);
               if (heldTabId) return yield* userControl(heldTabId);

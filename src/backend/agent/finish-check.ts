@@ -72,6 +72,7 @@ export interface FinishCheckInput {
   continuations: number;
   searched?: boolean;
   awaitsTeammate?: boolean;
+  awaitsEvent?: boolean;
   briefedThread?: boolean;
   clock?: FinishCheckClock;
 }
@@ -105,6 +106,14 @@ function localTime(iso: string, timeZone: string): string | null {
   } catch {
     return null;
   }
+}
+
+function waitedResults(input: Pick<FinishCheckInput, "awaitsTeammate" | "awaitsEvent">): string {
+  const results = [
+    ...(input.awaitsTeammate ? ["the results of these teammates, threads or subagents"] : []),
+    ...(input.awaitsEvent ? ["the event that the agent waits for"] : []),
+  ];
+  return results.join(" and ");
 }
 
 function clockLines(clock: FinishCheckClock | undefined): string[] {
@@ -438,6 +447,12 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           "The agent sent requests to teammate agents, to its own background threads or to its own background subagents, and they still work on them. OpenBot gives each result to the agent or shows it to the user automatically, with no step of the agent. A background subagent wakes the agent when it ends.",
         ]
       : []),
+    ...(input.awaitsEvent
+      ? [
+          "",
+          'The agent opened a wait for an event, such as the end of a background job, and the wait is still open. OpenBot wakes the agent with the event automatically, with no step of the agent. A part or a plan step that only waits for this event or checks for it again is "waiting". When another part can be done now without the event, choose "continue" and name only that part.',
+        ]
+      : []),
     "",
     "Choose one verdict:",
     ...(input.agentInstructions
@@ -451,9 +466,9 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     '- "user": the agent needs something that only the user can give: a choice that changes the result, missing information, a sign-in step only the user can do, a payment, or approval of an action that sends, posts, publishes, buys, spends money or credits, deletes, or changes something outside the agent\'s own work. A question of this kind in the answer is "user". A question that asks to accept a cost is "user", also when the request already asked for the work. Only a question about a small detail of the work of the agent that has a sensible default, such as a file name, a format, or an order, is "continue": tell the agent to choose, say what it chose, and go on. A question about an action that deletes, sends, posts, publishes, buys, or changes something outside the work of the agent stays "user".',
     '- "blocked": the agent tried the other ways that it has, and it cannot go on for a reason that the user must fix. One failed step with no other try is "continue", not "blocked".',
     'Check the evidence before accepting a block. Choose "continue" if a safe correction, a different permitted method or independent work remains. For a website password prompt, choose "continue" if the agent skipped available sessions or saved logins. Tell it to check list_tabs and list_logins on the sign-in tab and use submit_secret with a matching loginId. Respect a cancellation, a refusal, a security restriction or a step that needs a person, such as a passkey. Never suggest another way to do a refused action.',
-    ...(input.awaitsTeammate
+    ...(input.awaitsTeammate || input.awaitsEvent
       ? [
-          '- "waiting": the parts that are not done need the results of these teammates, threads or subagents first. Do not choose "continue" only to make the agent check again or say again that it waits.',
+          `- "waiting": the parts that are not done need ${waitedResults(input)} first. Do not choose "continue" only to make the agent check again or say again that it waits.`,
         ]
       : []),
     'When the request names a number of items or asks for all or each of a list, compare that number with the items that the agent finished. Fewer is "continue". When the agent stops after a part, such as a batch, and asks whether to go on with work that the request already asked for, choose "continue", not "user". These two rules do not count things that the answer says the agent kept unchanged on purpose, with a reason, because the request did not name them.',
@@ -506,7 +521,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     "",
-    `JSON shape: {"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},"asksApproval":true|false,"alreadyApproved":true|false}`,
+    `JSON shape: {"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate || input.awaitsEvent ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},"asksApproval":true|false,"alreadyApproved":true|false}`,
     'For "continue", set "otherSubject" to true when the missing work is on an earlier topic of the chat than the newest chat messages, the request does not name that earlier topic, and the agent did the request on the topic of the newest chat messages. Else set it to false.',
     ...(input.searched
       ? [

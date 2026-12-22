@@ -262,6 +262,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.interruptSharedWork":
     "This agent's turn works on your message and also on a message from the user or another agent. Only the user can stop it, with Stop agent in that agent's chat.",
   "error.backend.interruptStarting": "This agent is still starting a turn. Try again after the turn starts.",
+  "error.backend.interruptStartingCancelled":
+    "Your queued requests were cancelled. The turn is still starting. To stop it, try again after it starts.",
   "error.backend.interruptNoSession":
     "OpenBot cannot interrupt this agent because its provider session is unavailable.",
   "error.backend.memoryTextRequired": "Memory text is required.",

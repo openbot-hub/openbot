@@ -272,6 +272,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "Tura tego agenta obsługuje Twoją wiadomość, a także wiadomość od użytkownika lub innego agenta. Tylko użytkownik może ją zatrzymać, przyciskiem Zatrzymaj agenta w czacie tego agenta.",
   "error.backend.interruptStarting": "Ten agent wciąż rozpoczyna turę. Spróbuj ponownie, gdy tura się zacznie.",
+  "error.backend.interruptStartingCancelled":
+    "Anulowano Twoje prośby w kolejce. Tura nadal się rozpoczyna. Aby ją zatrzymać, spróbuj ponownie po jej rozpoczęciu.",
   "error.backend.interruptNoSession":
     "OpenBot nie może przerwać tego agenta, ponieważ jego sesja dostawcy jest niedostępna.",
   "error.backend.memoryTextRequired": "Tekst wspomnienia jest wymagany.",

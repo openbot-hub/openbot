@@ -21,6 +21,8 @@ export const messages = {
     "{provider} nie załadował narzędzi OpenBot, więc ten agent nie może ich używać ani kontaktować się z członkami zespołu. Zasady zespołu {provider} mogą blokować lokalne serwery MCP. Poproś administratora zespołu o ich dopuszczenie, a potem spróbuj ponownie.",
   "error.provider.acpToolsNotLoaded":
     "{provider} wykonał tę wiadomość bez narzędzi OpenBot, więc agent nie mógł skontaktować się z członkami zespołu, użyć przeglądarki ani załączyć plików. Spróbuj ponownie.",
+  "error.provider.acpToolsMissingInChat":
+    "{provider} nie wczytał narzędzi OpenBot w tym czacie, więc agent nie może tu skontaktować się z członkami zespołu, użyć przeglądarki ani załączyć plików. Rozpocznij nowy czat, aby wczytać je ponownie.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} nie mógł uruchomić serwera MCP {name}, więc odpowiedź została przerwana. Ten serwer jest w Twoich ustawieniach {provider}, a nie w OpenBot. Usuń go tam lub napraw, a potem rozpocznij nowy czat.",
   "error.provider.endpointsReadOnly":
@@ -489,6 +491,10 @@ export const messages = {
     "Klucz API Anthropic nie ma środków API. Plan Claude nie płaci za zapytania z kluczem API. Doładuj środki w Anthropic Console albo zaloguj się do Claude w Ustawieniach i wybierz konto Claude w menu modeli agenta.",
   "error.provider.claudeAccountNoCredit":
     "Saldo środków na koncie Claude jest za niskie. Niektóre zapytania, na przykład w trybie szybkim, korzystają ze środków na użycie, także gdy plan Claude ma jeszcze limit. Doładuj środki na użycie na koncie Claude albo wybierz inny model w menu modeli agenta.",
+  "error.provider.claudeEnvTokenRefused":
+    "Claude odrzucił token logowania w CLAUDE_CODE_OAUTH_TOKEN. Ponowne logowanie go nie zastępuje. Usuń lub zmień zmienną w środowisku albo w ustawieniach Claude Code komputera, na którym działa OpenBot, i uruchom ponownie OpenBot.",
+  "error.provider.claudeEnvTokenRefusedSetting":
+    "Claude odrzucił token logowania w CLAUDE_CODE_OAUTH_TOKEN, w sekcji Środowisko ustawień Claude. Ponowne logowanie go nie zastępuje. Usuń lub zmień tam zmienną i wyślij wiadomość ponownie.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code używa nieprawidłowego klucza API Anthropic zamiast Twojego planu Claude. Usuń klucz z ustawień Claude Code lub ze zmiennych środowiskowych, a następnie uruchom ponownie OpenBot.",
   "error.provider.claudeCustomEndpointBilling":

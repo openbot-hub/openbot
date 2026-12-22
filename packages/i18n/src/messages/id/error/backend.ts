@@ -272,6 +272,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "Dalam giliran ini, agen memproses pesan Anda serta pesan dari pengguna atau agen lain. Hanya pengguna yang dapat menghentikannya dengan memilih Hentikan agen di obrolan agen itu.",
   "error.backend.interruptStarting": "Agen ini masih memulai giliran. Coba lagi setelah giliran dimulai.",
+  "error.backend.interruptStartingCancelled":
+    "Permintaan Anda dalam antrean telah dibatalkan. Giliran masih dimulai. Untuk menghentikannya, coba lagi setelah giliran dimulai.",
   "error.backend.interruptNoSession":
     "OpenBot tidak dapat menghentikan agen ini karena sesi penyedianya tidak tersedia.",
   "error.backend.memoryTextRequired": "Masukkan teks memori.",

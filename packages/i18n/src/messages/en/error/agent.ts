@@ -151,6 +151,7 @@ export const messages = defineMessages("error.agent", {
   "error.agent.profileNotStarted": "The provider could not start profile generation.",
   "error.agent.deletionBusy": "Agent deletion is already in progress.",
   "error.agent.stopBeforeDelete": "Stop the agent and cancel its queued messages before deleting it.",
+  "error.agent.setupGuideProtected": "You can hide or move the OpenBot agent. You cannot delete it.",
   "error.agent.deleteIncomplete": "The agent data could not be removed completely. Retry deleting the agent.",
   "error.agent.deleteFolderInUse":
     "Work of another agent still uses this agent's folder. Delete this agent again when that work ends, or after you restart OpenBot.",

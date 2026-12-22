@@ -190,6 +190,7 @@ import type { SessionStart } from "./thread-lifecycle";
 import { type ToolOutcome, TurnTraces, traceMessage } from "./turn-traces";
 import { collectCodexChildUsage, collectProviderUsage } from "./usage-collection";
 import { type RunAccount, USAGE_LIMIT_METHOD, type UsageLimitGate } from "./usage-limit-gate";
+import { isWelcomeAnswer } from "./welcome-answer";
 import { codexSandboxMode } from "./workspace-sandbox";
 
 const logger = createOpenBotLogger("turn-lifecycle");
@@ -400,12 +401,15 @@ export interface TurnHooks {
   requestTimezone?(deliveryId: string): { timezone: string; userTimezone: boolean };
   awaitsChannelResult(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
   briefedTaskWorks(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
+  waitOpenInChat(agentId: string, taskId: string | null): boolean;
+  waitServesRequests(agentId: string, deliveryIds: readonly string[]): boolean;
   routineRunEndedQuiet?(turnId: string): void;
   emitToolUsage(usage: ToolUsageSignal): void;
   turnModel(agentId: string, turnId: string): string | null;
   followProviderModel(agentId: string, from: string, to: string): void;
   turnAccount(agentId: string, turnId: string): RunAccount | undefined;
   mayFailOver(agentId: string): boolean;
+  runsOnBackup(agentId: string, model: string | null): boolean;
   backupReadyAt(agentId: string): number | null;
   blockedBackups(agentId: string): BlockedBackups | null;
   poolHasOtherAccount(agentId: string): boolean;
@@ -491,6 +495,12 @@ function keepBounded<V>(map: Map<string, V>, key: string, value: V): void {
     map.delete(oldest);
   }
 }
+
+type FinishCheckOutcome = { kind: "gap"; gap: string } | { kind: "ends" | "noVerdict" };
+
+const CHECK_ENDS: FinishCheckOutcome = { kind: "ends" };
+
+const NO_VERDICT: FinishCheckOutcome = { kind: "noVerdict" };
 
 interface HeldNoAnswerNotice {
   provider: AgentProviderId;
@@ -1242,6 +1252,20 @@ export class TurnLifecycle {
     return waitsForUser(answer) ? "only" : "allowed";
   }
 
+  #onlyWelcomed(
+    snapshot: ConversationSnapshot,
+    turnId: string,
+    deliveries: readonly DeliveryContext[],
+    trace: ConversationTurnTrace | null,
+  ): boolean {
+    return (
+      deliveries.length > 0 &&
+      deliveries.every(({ delivery }) => this.#mailbox.isWelcomeDelivery(delivery.id)) &&
+      !trace?.steps.some((step) => step.kind === "tool") &&
+      !snapshot.messages.some((message) => message.turnId === turnId && isWelcomeAnswer(message))
+    );
+  }
+
   #userRequestOfReplies(agentId: string, deliveries: readonly DeliveryContext[]): DeliveryContext | null {
     const origins = deliveries.map(({ delivery }) =>
       delivery.sender.kind === "agent" && delivery.sender.agentId !== agentId
@@ -1275,6 +1299,20 @@ export class TurnLifecycle {
       ) &&
       !this.#attention.hasAttentionFor(agentId) &&
       this.#mailbox.laneQueuedIds(agentId, taskId).length === 0
+    );
+  }
+
+  #onlyRepliesToWaitedRequest(agentId: string, deliveries: readonly DeliveryContext[]): boolean {
+    return (
+      deliveries.length > 0 &&
+      deliveries.every(({ delivery }) => {
+        if (delivery.sender.kind !== "agent" || delivery.sender.agentId === agentId) return false;
+        const requests = this.#mailbox.userRequestsOfReply(agentId, delivery.messageId);
+        return this.#hooks.waitServesRequests(
+          agentId,
+          requests.map((request) => request.delivery.id),
+        );
+      })
     );
   }
 
@@ -1312,9 +1350,9 @@ export class TurnLifecycle {
     earlierGaps: readonly string[],
     awaitsTeammate: boolean,
     origin: DeliveryContext | null,
-  ): Effect.Effect<string | null> {
+  ): Effect.Effect<FinishCheckOutcome> {
     const check = this.#hooks.checkFinish;
-    if (!check) return Effect.succeed(null);
+    if (!check) return Effect.succeed(NO_VERDICT);
     const redact = (text: string) => redactText(this.#hooks.redactMcp(text));
     const redactAnswer = (text: string) => this.#hooks.redactMcpKeepingUnscanned(text);
     const texts = (contexts: readonly DeliveryContext[]) =>
@@ -1322,7 +1360,7 @@ export class TurnLifecycle {
     const originRequest = origin ? texts([origin]) : [];
     const linked = originRequest.length > 0;
     const request = linked ? originRequest : texts(deliveries);
-    if (request.length === 0) return Effect.succeed(null);
+    if (request.length === 0) return Effect.succeed(NO_VERDICT);
     const requestDeliveries = linked && origin ? [origin] : deliveries;
     const requestFromUser = requestDeliveries.every(({ delivery }) => delivery.sender.kind === "user");
     const requestAttachments = requestDeliveries.flatMap(({ delivery, managedAttachments }) =>
@@ -1421,6 +1459,7 @@ export class TurnLifecycle {
       continuations,
       ...([...requestTurnIds].some((id) => this.#searchTurns.has(id)) ? { searched: true } : {}),
       ...(awaitsTeammate ? { awaitsTeammate } : {}),
+      ...(this.#hooks.waitOpenInChat(agentId, taskId) ? { awaitsEvent: true } : {}),
       ...(this.#briefedThread(agentId, taskId, deliveries) ? { briefedThread: true } : {}),
       ...(firstRequest && zone
         ? { clock: { now: new Date().toISOString(), requestedAt: firstRequest.createdAt, ...zone } }
@@ -1439,44 +1478,51 @@ export class TurnLifecycle {
       ),
       aborted,
     ).pipe(
-      Effect.map((result) => {
-        if (result === null || !mayContinue()) return null;
+      Effect.map((result): FinishCheckOutcome => {
+        if (!mayContinue()) return CHECK_ENDS;
+        if (result === null) return NO_VERDICT;
         if (result.verdict === "continue" && result.otherSubject === true) {
           logger.info("A finish check asked for work on an earlier topic of the chat, so the request ends.", {
             agentId,
             turnId,
           });
-          return null;
+          return CHECK_ENDS;
         }
         if (result.verdict === "continue" && result.onlyMoreSources === true) {
           logger.info("A finish check asked only for more sources after a wide search, so the request ends.", {
             agentId,
             turnId,
           });
-          return null;
+          return CHECK_ENDS;
         }
         if (result.verdict === "continue" && waitsForApproval(result)) {
           logger.info("The agent asked the user to approve its plan, so the request waits for the user.", {
             agentId,
             turnId,
           });
-          return null;
+          return CHECK_ENDS;
         }
         const gap = finishCheckGap(result);
-        if (gap === null || !userTurn || !namesRoutineOnlyTool(gap)) return gap;
+        if (gap === null) return CHECK_ENDS;
+        if (!userTurn || !namesRoutineOnlyTool(gap)) return { kind: "gap", gap };
         logger.info("A finish check asked for a routine-only tool in a user's request, so the request ends.", {
           agentId,
           turnId,
         });
-        return null;
+        return CHECK_ENDS;
       }),
       Effect.catchCause((cause) =>
         Effect.sync(() => {
           logger.warn("The finish check of a turn failed.", { error: Cause.squash(cause) });
-          return null;
+          return mayContinue() ? NO_VERDICT : CHECK_ENDS;
         }),
       ),
     );
+  }
+
+  #continuationAfterCheck(agentId: string, taskId: string | null, checked: FinishCheckOutcome) {
+    if (checked.kind === "gap") return this.#planContinuation.afterFinishCheck(agentId, taskId, checked.gap);
+    return checked.kind === "noVerdict" ? this.#planContinuation.continueReplacedStep(agentId, taskId) : null;
   }
 
   #armCompactionDeadline(agentId: string, threadId: string, turnId: string, client: AgentClient): void {
@@ -1871,6 +1917,7 @@ export class TurnLifecycle {
       !ownRequest &&
       !inTask &&
       this.#userRequestOfReplies(agentId, deliveries) !== null &&
+      !this.#onlyRepliesToWaitedRequest(agentId, deliveries) &&
       !this.#requestWorkOpen(agentId, threadId);
     if (
       !this.#noAnswerNoticeThread(agentId, threadId) ||
@@ -3004,17 +3051,19 @@ export class TurnLifecycle {
             severity: notification.method === "warning" ? ("warning" as const) : ("error" as const),
           };
           yield* this.#providers.refreshUsageAfterLimit(source);
-          if (
+          const runningLimit =
             notification.method === "error" &&
+            agentId !== undefined &&
+            errorTurnId !== null &&
+            this.#runningTurns.has(errorTurnId);
+          const creditsPassOver =
+            runningLimit &&
             source.provider === "codex" &&
             error?.codexErrorInfo === "usageLimitExceeded" &&
             !planLimit &&
             isWorkspaceCreditsDiagnostic(message) &&
-            agentId &&
-            errorTurnId !== null &&
-            this.#runningTurns.has(errorTurnId) &&
-            this.#hooks.poolMovesOffAccount(agentId)
-          )
+            this.#hooks.poolMovesOffAccount(agentId);
+          if (creditsPassOver)
             yield* this.#markFailed(
               agentId,
               context.model,
@@ -3024,16 +3073,30 @@ export class TurnLifecycle {
               this.#runningTurns.get(errorTurnId),
             );
           if (
-            notification.method === "error" &&
-            agentId &&
-            errorTurnId !== null &&
-            this.#runningTurns.has(errorTurnId) &&
+            runningLimit &&
             !this.#limitedTurns.has(errorTurnId) &&
             this.#mayHoldError(agentId, errorTurnId, causeCode)
           ) {
             const link = accountLink(params);
             this.#failoverTurns.set(errorTurnId, { message, context, quiet: true, ...(link ? { link } : {}) });
             return;
+          }
+          if (
+            runningLimit &&
+            !creditsPassOver &&
+            !this.#limitedTurns.has(errorTurnId) &&
+            this.#hooks.runsOnBackup(agentId, context.model)
+          ) {
+            const failure = { message, context, quiet: true };
+            const run = this.#hooks.turnAccount(agentId, errorTurnId);
+            yield* this.#markFailed(
+              agentId,
+              context.model,
+              run,
+              failure,
+              yield* this.#spentWindowReset(agentId, context.model, run, failure),
+              this.#runningTurns.get(errorTurnId),
+            );
           }
           const held = planLimit || (errorTurnId !== null && this.#limitedTurns.has(errorTurnId));
           const taskId =
@@ -3107,16 +3170,18 @@ export class TurnLifecycle {
           this.#turnErrors.set(errorTurnId, reason);
           return;
         }
-        if (
+        const runningFailure =
           notification.method === "error" &&
-          agentId &&
+          agentId !== undefined &&
           errorTurnId !== null &&
-          this.#runningTurns.has(errorTurnId) &&
+          this.#runningTurns.has(errorTurnId);
+        const passedOver =
+          runningFailure &&
           POOL_PASS_OVER_CAUSES.has(context.causeCode) &&
           !isRefusedGeminiToken(source.provider, message) &&
           ((context.causeCode === "authentication" && this.#hooks.mayFailOver(agentId)) ||
-            this.#hooks.poolHasOtherAccount(agentId))
-        )
+            this.#hooks.poolHasOtherAccount(agentId));
+        if (passedOver)
           yield* this.#markFailed(
             agentId,
             context.model,
@@ -3139,6 +3204,22 @@ export class TurnLifecycle {
           this.#failoverTurns.set(errorTurnId, { message: shownMessage, context, ...(link ? { link } : {}) });
           return;
         }
+        if (
+          runningFailure &&
+          !passedOver &&
+          !this.#limitedTurns.has(errorTurnId) &&
+          context.causeCode !== "empty_answer" &&
+          FAILOVER_CAUSES.has(context.causeCode) &&
+          this.#hooks.runsOnBackup(agentId, context.model)
+        )
+          yield* this.#markFailed(
+            agentId,
+            context.model,
+            this.#hooks.turnAccount(agentId, errorTurnId),
+            { message, context },
+            null,
+            this.#runningTurns.get(errorTurnId),
+          );
         if (notification.method === "warning" && userErrorMessage(message, "") === "") {
           logger.info("A provider warning has no text to show.", {
             provider: source.provider,
@@ -4168,10 +4249,12 @@ export class TurnLifecycle {
         !silentTaskReport &&
         !channelTurn &&
         !routineRun &&
+        !this.#onlyWelcomed(snapshot, turnId, deliveries, trace) &&
         (!taskTurn || laneTaskId !== null) &&
         !this.#mailbox.awaitsTeammate(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.awaitsChannelResult(agentId, laneTaskId, requestTurns) &&
-        !this.#hooks.briefedTaskWorks(agentId, laneTaskId, requestTurns)
+        !this.#hooks.briefedTaskWorks(agentId, laneTaskId, requestTurns) &&
+        !this.#onlyRepliesToWaitedRequest(agentId, deliveries)
           ? this.#planContinues(agentId, laneTaskId, turnId, deliveries, judgedAnswer)
           : "no";
       const continueMode: FinishCheckMode =
@@ -4240,6 +4323,10 @@ export class TurnLifecycle {
               finishCheck,
               briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),
               nextStep: !awaitsEarlierRequest && (instructionsChange === null || finishCheck === "no"),
+              checkFirst:
+                this.#hooks.checkFinish !== undefined &&
+                this.#hooks.skipsFinishCheck?.(agentId) !== true &&
+                this.#hooks.waitOpenInChat(agentId, laneTaskId),
               origin: origin?.delivery.id,
               worked: toolSteps.length > 0,
               evidence: toolSteps.map((step) =>
@@ -4248,6 +4335,7 @@ export class TurnLifecycle {
             });
       const doneBeforeCheck =
         proposed?.kind === "check" &&
+        proposed.replaces !== "plan" &&
         checkedAnswer !== undefined &&
         latestAssistant !== undefined &&
         outcome === "completed" &&
@@ -4265,9 +4353,8 @@ export class TurnLifecycle {
         );
         yield* this.#showDoneBeforeFinishCheck(agentId, snapshot, deliveries);
       }
-      const gap =
+      const checked: FinishCheckOutcome =
         proposed?.kind === "check" &&
-        checkedAnswer !== undefined &&
         (proposed.earlierGaps.length === 0 || !this.#briefedThread(agentId, laneTaskId, deliveries))
           ? yield* this.#checkFinish(
               agentId,
@@ -4278,19 +4365,15 @@ export class TurnLifecycle {
               toolSteps,
               toolOutcomes,
               turnPlan,
-              checkedAnswer,
+              checkedAnswer ?? "",
               proposed.continuations,
               proposed.earlierGaps,
               awaitsEarlierRequest,
               origin,
             )
-          : null;
+          : NO_VERDICT;
       const considered =
-        proposed?.kind !== "check"
-          ? proposed
-          : gap === null
-            ? null
-            : this.#planContinuation.afterFinishCheck(agentId, laneTaskId, gap);
+        proposed?.kind !== "check" ? proposed : this.#continuationAfterCheck(agentId, laneTaskId, checked);
       const continuation =
         compactionContinuation ??
         (considered && considered.kind !== "stopped" && considered.kind !== "limitReached" ? considered : null);

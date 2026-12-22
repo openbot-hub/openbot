@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { AgentMessage, AgentProfile } from "../../data";
 import { documentFocused } from "../../document-focus";
@@ -12,6 +13,8 @@ export interface AgentChatEmptyStateProps {
   agent: AgentProfile;
   samplePrompt?: string | undefined;
   sampleSkillName?: string | undefined;
+  greeting?: string | undefined;
+  children?: JSX.Element;
 }
 
 const STEP_MS = 900;
@@ -30,22 +33,32 @@ export function AgentChatEmptyState(props: AgentChatEmptyStateProps) {
       <div class="agent-chat-empty-pitch">
         <AgentAvatar agent={props.agent} mood="idle" motion="always" class="agent-chat-empty-avatar" />
         <h2 class="agent-chat-empty-title">
-          <span class="agent-chat-empty-ready">{t("chat.empty.agent.ready", { name: props.agent.name })}</span>
-          <span>
-            {watchParts()[0]}
-            <span class="agent-chat-empty-hand">{t("chat.empty.agent.watchWord")}</span>
-            {watchParts()[1]}
-          </span>
+          <Show
+            when={props.greeting}
+            fallback={
+              <>
+                <span class="agent-chat-empty-ready">{t("chat.empty.agent.ready", { name: props.agent.name })}</span>
+                <span>
+                  {watchParts()[0]}
+                  <span class="agent-chat-empty-hand">{t("chat.empty.agent.watchWord")}</span>
+                  {watchParts()[1]}
+                </span>
+              </>
+            }
+          >
+            {(greeting) => <span>{greeting()}</span>}
+          </Show>
         </h2>
-        <Show when={props.agent.title.trim()}>
-          {(title) => (
+        <Show when={props.agent.title.trim() || props.agent.description.trim()}>
+          {(job) => (
             <p class="agent-chat-empty-description" dir="auto">
-              {title()}
+              {job()}
             </p>
           )}
         </Show>
       </div>
-      <Show when={props.samplePrompt?.trim()}>
+      {props.children}
+      <Show when={!props.greeting && props.samplePrompt?.trim()}>
         {(prompt) => (
           <SampleTurnLoop agent={props.agent} prompt={prompt()} skillName={props.sampleSkillName} still={still} />
         )}

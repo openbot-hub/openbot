@@ -86,6 +86,8 @@ import {
   type AccountReadResult,
   CLAUDE_API_KEY_ACCOUNT_TYPE,
   CODEX_MODEL_PROVIDER_ACCOUNT_TYPE,
+  CREDENTIAL_REFUSAL_KINDS,
+  type CredentialRefusal,
   decodeAccountRateLimitsReadResult,
   decodeAccountRateLimitsUpdated,
   decodeAccountReadResult,
@@ -363,6 +365,16 @@ interface ConfinedClient {
   lastUsed: number;
 }
 
+interface CredentialSettings {
+  readonly key: string | null;
+  readonly variables: string;
+}
+
+interface RefusedCredential extends CredentialRefusal {
+  readonly settings: CredentialSettings;
+  readonly account: AccountReadResult["account"] | undefined;
+}
+
 export interface ProviderHooks {
   bindClient(client: AgentClient): void;
   onProvidersReady(): Effect.Effect<void, ProviderOperationFailed>;
@@ -498,6 +510,8 @@ export class ProviderRuntime implements ProviderPort {
   readonly #restartAttempts = new Map<AgentProvider, number>();
   readonly #signInRechecks = new Map<AgentProvider, { attempts: number; timer: NodeJS.Timeout | null }>();
   readonly #ownSignedOut = new Set<AgentProvider>();
+  readonly #refusedCredentials = new Map<AgentProvider, RefusedCredential>();
+  readonly #clientCredentialSettings = new WeakMap<AgentClient, CredentialSettings>();
   readonly #firstSignInFailureRechecked = new Set<AgentProvider>();
   readonly #startFailures = new Map<AgentProvider, number>();
   readonly #startWaitsForUser = new Set<AgentProvider>();
@@ -605,7 +619,16 @@ export class ProviderRuntime implements ProviderPort {
           toCliLoginFailed,
         ),
       activate: (provider, client, cli, account, activateOptions) =>
-        this.#activateProviderClient(provider, client, cli, account, activateOptions).pipe(toCliLoginFailed),
+        this.#activateProviderClient(provider, client, cli, account, activateOptions).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              if (this.#clients.get(provider) !== client) return;
+              this.#endSignInRefusal(provider);
+              this.#setStatus({});
+            }),
+          ),
+          toCliLoginFailed,
+        ),
       setConnecting: (provider) => this.#setProviderConnectionState(provider, "connecting", true),
       clearConnectionState: (provider) => this.#clearProviderConnectionState(provider),
       setFailure: (provider, error, version) => {
@@ -776,7 +799,12 @@ export class ProviderRuntime implements ProviderPort {
         const accounts =
           row.state === "available" && row.id !== "acp"
             ? this.#providerAccounts
-                ?.rows(row.id, row.email ?? null, ownApiKeyNotice(this.#accounts.get(row.id)))
+                ?.rows(
+                  row.id,
+                  row.email ?? null,
+                  ownApiKeyNotice(this.#accounts.get(row.id)),
+                  this.#credentialRefusal(row.id),
+                )
                 ?.map((account) => this.#extraModels(row.id, account))
             : undefined;
         const pool = accounts ? this.accountPool(row.id) : null;
@@ -956,6 +984,14 @@ export class ProviderRuntime implements ProviderPort {
 
   isReady(): boolean {
     return this.#status.phase === "ready";
+  }
+
+  isRestarting(): boolean {
+    return this.#status.phase === "starting" || this.#status.phase === "restarting";
+  }
+
+  isBlocked(): boolean {
+    return this.#status.phase === "blocked";
   }
 
   signInRequired(provider: AgentProvider): boolean {
@@ -2445,6 +2481,7 @@ export class ProviderRuntime implements ProviderPort {
         yield* codex ? this.#codexLogin.cancel(null) : this.#cancelCliLogin(provider);
         const disposals = this.#disposals;
         yield* accounts.signOutDefault(provider).pipe(toProviderOperationFailed);
+        this.#endSignInRefusal(provider);
         this.#markSignInFilesSeen(provider);
         this.#firstSignInFailureRechecked.add(provider);
         this.#forgetUsage(provider);
@@ -2471,6 +2508,7 @@ export class ProviderRuntime implements ProviderPort {
       return;
     }
     this.#accounts.delete(provider);
+    this.#endSignInRefusal(provider);
     this.#ownSignedOut.add(provider);
   }
 
@@ -4665,6 +4703,7 @@ export class ProviderRuntime implements ProviderPort {
 
   #bindClient(client: AgentClient): void {
     this.#configRevisions.set(client, this.#hooks.captureConfigRevision());
+    this.#clientCredentialSettings.set(client, this.#credentialSettings(client.provider));
     this.#hooks.bindClient(client);
     const readAcpRequestEcho = createAcpRequestEchoReader();
     client.on("diagnostic", (raw, origin) => {
@@ -4783,13 +4822,23 @@ export class ProviderRuntime implements ProviderPort {
       if (
         notification.method === "turn/completed" &&
         getString(getRecord(notification.params, "turn"), "status") === "completed"
-      )
+      ) {
         this.#servedTurn.add(client);
+        if (
+          getRecord(notification.params, "turn")?.modelAnswered === true &&
+          this.#clients.get(client.provider) === client &&
+          this.#refusedCredentials.delete(client.provider)
+        )
+          this.#setStatus({});
+      }
       if (notification.method === "configWarning") this.#reportConfigWarning(client, notification.params);
       if (notification.method === "mcpServer/startupStatus/updated") {
         this.#reportMcpStartupStatus(client, notification.params);
       }
-      if (notification.method === "error") this.#reportTurnSignedOut(client, notification.params);
+      if (notification.method === "error") {
+        this.#reportTurnSignedOut(client, notification.params);
+        this.#reportRefusedCredential(client, notification.params);
+      }
       if (notification.method === CUSTOM_AGENT_MODELS_LISTED) this.#relistLateModels(client);
     });
     client.once("exit", (error) => this.#handleExit(client, error));
@@ -4801,6 +4850,48 @@ export class ProviderRuntime implements ProviderPort {
     const accountId = [...this.#confined.values()].find((confined) => confined.client === client)?.accountId;
     const account = accountId ? this.#providerAccounts?.account(client.provider, accountId) : null;
     if (account) this.#providerAccounts?.foundSignedOut(account);
+  }
+
+  #reportRefusedCredential(client: AgentClient, params: unknown): void {
+    const refusal = getRecord(params, "credentialRefusal");
+    const reason = getString(refusal, "reason");
+    const kind = CREDENTIAL_REFUSAL_KINDS.find((candidate) => candidate === refusal?.kind);
+    const { provider } = client;
+    if (!reason || !kind || this.#clients.get(provider) !== client) return;
+    const known = this.#credentialRefusal(provider) === reason;
+    this.#refusedCredentials.set(provider, {
+      kind,
+      reason,
+      settings: this.#clientCredentialSettings.get(client) ?? this.#credentialSettings(provider),
+      account: this.#accounts.get(provider),
+    });
+    if (known) return;
+    logger.warn("A provider refused the credential of its own account.", { provider });
+    this.#setStatus({});
+  }
+
+  #endSignInRefusal(provider: AgentProvider): void {
+    if (this.#refusedCredentials.get(provider)?.kind === "sign-in") this.#refusedCredentials.delete(provider);
+  }
+
+  #credentialRefusal(provider: AgentProvider): string | null {
+    const refused = this.#refusedCredentials.get(provider);
+    if (!refused) return null;
+    const settings = this.#credentialSettings(provider);
+    if (refused.settings.variables !== settings.variables) return null;
+    if (refused.kind === "saved-key" && refused.settings.key !== settings.key) return null;
+    const account = this.#accounts.get(provider);
+    return account && refused.account && accountChanged(refused.account, account) ? null : refused.reason;
+  }
+
+  #credentialSettings(provider: AgentProvider): CredentialSettings {
+    const variables = isProviderEnvironmentProvider(provider)
+      ? this.#credentials.providerEnvironment?.(provider)
+      : undefined;
+    return {
+      key: this.#credentials.apiKey(provider),
+      variables: JSON.stringify([variables?.CLAUDE_CODE_OAUTH_TOKEN, variables?.ANTHROPIC_API_KEY]),
+    };
   }
 
   #reportConfigWarning(client: AgentClient, params: unknown): void {
@@ -5490,6 +5581,7 @@ export class ProviderRuntime implements ProviderPort {
       for (const row of patch.providers) if (row.state === "not-installed") this.#lastErrors.delete(row.id);
       for (const row of patch.providers) {
         const current = this.#status.providers?.find((candidate) => candidate.id === row.id);
+        if (row.state === "sign-in-required") this.#endSignInRefusal(row.id);
         if (row.state === "available" && current?.state !== "available") available.push(row.id);
         if (current?.state === "available" && current.off !== true && (row.state !== "available" || row.off === true))
           unready = true;

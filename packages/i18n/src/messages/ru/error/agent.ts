@@ -153,6 +153,7 @@ export const messages = {
   "error.agent.profileNotStarted": "Провайдер не смог приступить к созданию профиля.",
   "error.agent.deletionBusy": "Удаление агента уже идёт.",
   "error.agent.stopBeforeDelete": "Остановите агента и отмените его сообщения в очереди, прежде чем удалять его.",
+  "error.agent.setupGuideProtected": "Агента OpenBot можно скрыть или переместить. Удалить его нельзя.",
   "error.agent.deleteIncomplete": "Данные агента удалены не полностью. Повторите удаление агента.",
   "error.agent.deleteFolderInUse":
     "Работа другого агента ещё использует папку этого агента. Удалите агента снова, когда эта работа закончится, или после перезапуска OpenBot.",

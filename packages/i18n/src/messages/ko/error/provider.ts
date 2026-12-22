@@ -21,6 +21,8 @@ export const messages = {
     "{provider}가 OpenBot 도구를 불러오지 않아 이 에이전트는 도구를 사용하거나 팀원에게 연락할 수 없습니다. {provider} 팀 정책이 로컬 MCP 서버를 차단할 수 있습니다. 팀 관리자에게 허용을 요청한 다음 다시 시도하세요.",
   "error.provider.acpToolsNotLoaded":
     "{provider}가 OpenBot 도구 없이 이 메시지를 실행해서 에이전트가 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부할 수 없었습니다. 다시 시도하세요.",
+  "error.provider.acpToolsMissingInChat":
+    "{provider}가 이 채팅에서 OpenBot 도구를 불러오지 않아, 여기서는 에이전트가 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부할 수 없습니다. 새 채팅을 시작하면 다시 불러옵니다.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider}가 MCP 서버 {name}을(를) 시작하지 못해 응답이 중단되었습니다. 이 서버는 OpenBot이 아니라 사용자의 {provider} 설정에 있습니다. 그곳에서 서버를 제거하거나 고친 다음 새 채팅을 시작하세요.",
   "error.provider.endpointsReadOnly":
@@ -492,6 +494,10 @@ export const messages = {
     "Anthropic API 키에 API 크레딧이 없어요. Claude 플랜은 API 키로 보낸 요청에 사용되지 않아요. Anthropic Console에서 크레딧을 추가하거나, 설정에서 Claude에 로그인한 다음 에이전트의 모델 메뉴에서 Claude 계정을 선택하세요.",
   "error.provider.claudeAccountNoCredit":
     "Claude 계정의 크레딧 잔액이 너무 적어요. 빠른 모드 같은 일부 요청은 Claude 플랜에 사용량이 남아 있어도 사용 크레딧을 써요. Claude 계정에서 사용 크레딧을 추가하거나, 에이전트의 모델 메뉴에서 다른 모델을 선택하세요.",
+  "error.provider.claudeEnvTokenRefused":
+    "Claude가 CLAUDE_CODE_OAUTH_TOKEN의 로그인 토큰을 거부했습니다. 다시 로그인해도 이 토큰은 바뀌지 않습니다. OpenBot을 실행하는 컴퓨터의 환경 또는 Claude Code 설정에서 변수를 제거하거나 바꾼 다음 OpenBot을 다시 시작하세요.",
+  "error.provider.claudeEnvTokenRefusedSetting":
+    "Claude가 Claude 설정의 환경 섹션에 있는 CLAUDE_CODE_OAUTH_TOKEN의 로그인 토큰을 거부했습니다. 다시 로그인해도 이 토큰은 바뀌지 않습니다. 그곳에서 변수를 제거하거나 바꾼 다음 메시지를 다시 보내세요.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code가 Claude 플랜 대신 유효하지 않은 Anthropic API 키를 사용하고 있습니다. Claude Code 설정 또는 환경 변수에서 키를 제거한 다음 OpenBot을 다시 시작하세요.",
   "error.provider.claudeCustomEndpointBilling":

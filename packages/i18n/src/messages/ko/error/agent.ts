@@ -149,6 +149,7 @@ export const messages = {
   "error.agent.profileNotStarted": "제공자가 프로필 생성을 시작하지 못했어요.",
   "error.agent.deletionBusy": "에이전트를 이미 삭제하는 중이에요.",
   "error.agent.stopBeforeDelete": "삭제하기 전에 에이전트를 중지하고 대기 중인 메시지를 취소해 주세요.",
+  "error.agent.setupGuideProtected": "OpenBot 에이전트를 숨기거나 이동할 수 있어요. 삭제할 수는 없어요.",
   "error.agent.deleteIncomplete": "에이전트 데이터를 완전히 제거하지 못했어요. 에이전트 삭제를 다시 시도해 주세요.",
   "error.agent.deleteFolderInUse":
     "다른 에이전트의 작업이 아직 이 에이전트의 폴더를 사용하고 있어요. 그 작업이 끝나거나 OpenBot을 다시 시작한 뒤에 다시 삭제해 주세요.",

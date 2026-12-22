@@ -17,6 +17,7 @@ import { classifyUserError } from "@openbot/user-errors";
 import { Deferred, Effect, Result, Schema } from "effect";
 import {
   type AgentProvider,
+  ProviderExitedBeforeStartError,
   ProviderModelLimitedError,
   ProviderModelNotOfferedError,
   ProviderSessionBusyError,
@@ -113,6 +114,7 @@ const PROVIDER_SESSION_BUSY_RETRY_MS = 15_000;
 const PROVIDER_SESSION_BUSY_RETRY_MAX_MS = 2 * 60_000;
 const STOPPED_TURN_RECHECK_MS = 5_000;
 const SESSION_RESUME_TIMEOUT_RETRIES = 3;
+const PROVIDER_RESTART_POLL_MS = 100;
 
 interface SessionRetry {
   refusals: number;
@@ -152,6 +154,8 @@ export interface DrainHooks {
     channelLaneId: string | undefined,
   ): Effect.Effect<void> | null;
   orphanedDeliveryRecovery(agentId: string): Effect.Effect<void> | null;
+  forgetRequeuedProviderExit(deliveryId: string): void;
+  startEnded(agentId: string, deliveryIds: readonly string[]): void;
   turnRestarting(turnId: string): void;
   stopNote(threadId: string): StopNote | undefined;
   runsAgainAfterEmptyAnswer(deliveryId: string): boolean;
@@ -185,6 +189,7 @@ interface Lane {
 
 interface StartAttempt {
   readonly startedAt: number;
+  ended: boolean;
 }
 
 function laneTaskId(lane: Lane): string | null {
@@ -648,10 +653,10 @@ export class DrainScheduler {
     Effect.runFork(recheck.pipe(Effect.delay(STOPPED_TURN_RECHECK_MS)));
   }
 
-  #mayRetryResume(agentId: string, lane: string): boolean {
+  #mayRetryResume(agentId: string, lane: string, limit: number): boolean {
     const entry = this.#busyRetryEntry(agentId);
     const tries = entry.resumeTimeouts.get(lane) ?? 0;
-    if (tries >= SESSION_RESUME_TIMEOUT_RETRIES) {
+    if (tries >= limit) {
       entry.resumeTimeouts.delete(lane);
       if (entry.resumeTimeouts.size === 0 && !entry.waiting) this.#busyRetries.delete(agentId);
       return false;
@@ -964,7 +969,7 @@ export class DrainScheduler {
     let requestedModel: string | null = null;
     let requestedRun: RunAccount | undefined;
     const pickedAt = Date.now();
-    const attempt: StartAttempt = { startedAt: pickedAt };
+    const attempt: StartAttempt = { startedAt: pickedAt, ended: false };
     yield* Effect.gen({ self: this }, function* () {
       for (const item of batch) {
         yield* this.#mailbox.markStarting(item.delivery.id).pipe(toDeliveryStartFailed);
@@ -1502,11 +1507,16 @@ export class DrainScheduler {
           const recipient = this.#store.get(delivery.recipientAgentId);
           const providerStopped = error instanceof ProviderStoppedError;
           const settingsConflict = error instanceof ProviderSettingsConflictError;
+          const providerGone = error instanceof ProviderExitedBeforeStartError && !(yield* this.#providerReturns());
+          const exitRetries = providerGone ? 0 : 1;
+          const retryLimit =
+            error instanceof ProviderExitedBeforeStartError ? exitRetries : SESSION_RESUME_TIMEOUT_RETRIES;
           const resumeTimedOut =
             (providerStopped || settingsConflict || isRequestTimeout(error, "thread/resume")) &&
             this.#mayRetryResume(
               delivery.recipientAgentId,
               laneKey({ agentId: delivery.recipientAgentId, taskId: laneId }),
+              retryLimit,
             );
           if (
             error instanceof ProviderTurnActiveError ||
@@ -1518,7 +1528,11 @@ export class DrainScheduler {
               (this.#drainCalls.get(delivery.recipientAgentId) ?? 0) === drainCallsAtStart
             )
               this.#providerTurnHolds.add(laneKey({ agentId: delivery.recipientAgentId, taskId: laneId }));
-            for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+            for (const item of batch) {
+              yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+              if (resumeTimedOut && error instanceof ProviderExitedBeforeStartError)
+                this.#hooks.forgetRequeuedProviderExit(item.delivery.id);
+            }
             this.#mailboxSync.emitQueue(delivery.recipientAgentId);
             if (resumeTimedOut)
               logger.warn(
@@ -1746,6 +1760,8 @@ export class DrainScheduler {
             ids.filter((id) => !unstarted.includes(id)),
             attempt,
           );
+          attempt.ended = true;
+          this.#hooks.startEnded(delivery.recipientAgentId, ids);
           if (unstarted.length > 0)
             yield* Effect.forkDetach(
               this.#settleStalledStart(
@@ -1918,6 +1934,16 @@ export class DrainScheduler {
     },
     Effect.catch((failure) => Effect.sync(() => this.#hooks.emitError("delivery_start_unconfirmed", failure.cause))),
   );
+
+  readonly #providerReturns = Effect.fn("DrainScheduler.providerReturns")(function* (this: DrainScheduler) {
+    while (this.#providers.isRestarting() && !this.#hooks.isStopping()) yield* Effect.sleep(PROVIDER_RESTART_POLL_MS);
+    return this.#hooks.isStopping() || !this.#providers.isBlocked();
+  });
+
+  startInProgress(deliveryId: string): boolean {
+    const attempt = this.#startAttempts.get(deliveryId);
+    return attempt !== undefined && !attempt.ended && this.#stillUnstarted(deliveryId, attempt);
+  }
 
   #stillUnstarted(deliveryId: string, attempt: StartAttempt): boolean {
     const current = this.#mailbox.getDelivery(deliveryId)?.delivery;

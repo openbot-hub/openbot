@@ -133,6 +133,7 @@ export const messages = {
   "error.agent.profileNotStarted": "供應商未能開始生成資料。",
   "error.agent.deletionBusy": "智慧體正在刪除中。",
   "error.agent.stopBeforeDelete": "請先停止該助手並取消其排隊訊息，再刪除它。",
+  "error.agent.setupGuideProtected": "你可以隱藏或移動 OpenBot 助手，但無法將其刪除。",
   "error.agent.deleteIncomplete": "無法完全移除該助手的資料。請重試刪除該助手。",
   "error.agent.deleteFolderInUse":
     "另一個助手的工作仍在使用此助手的資料夾。請在該工作結束後，或重新啟動 OpenBot 後，再次刪除此助手。",

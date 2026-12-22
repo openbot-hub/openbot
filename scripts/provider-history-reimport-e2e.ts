@@ -2,7 +2,12 @@ import { writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { type AgentProviderId, type QueueDelivery, ROUTINE_QUIET_ANSWER_ITEM_TYPE } from "@openbot/contracts/ipc";
+import {
+  AGENT_WELCOME_ITEM_TYPE,
+  type AgentProviderId,
+  type QueueDelivery,
+  ROUTINE_QUIET_ANSWER_ITEM_TYPE,
+} from "@openbot/contracts/ipc";
 import { redactPostText } from "@openbot/logging";
 import { Duration, Effect } from "effect";
 import { AgentStore } from "../src/backend/agent-store";
@@ -586,11 +591,46 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
       .run("codex-session", "codex-turn-3");
     const unfinished = await runImport("codex-session", "codex", [...editedHistory, turn("codex-turn-5", 5)]);
 
+    const welcomeText = "Welcome the user to OpenBot.";
+    const welcomeTurn = "welcome-turn";
+    database.persistConversationChanges({
+      agentId,
+      threadId,
+      activeTurnId: null,
+      changedMessages: [
+        {
+          id: "local-welcome",
+          turnId: welcomeTurn,
+          author: "user",
+          text: welcomeText,
+          createdAt: new Date(15_000).toISOString(),
+          status: "completed",
+          itemType: AGENT_WELCOME_ITEM_TYPE,
+        },
+      ],
+      eventType: "turn.completed",
+    });
+    const prompt = (id: string, text: string) => ({ type: "userMessage", id, content: [{ type: "text", text }] });
+    const welcome = await runImport("welcome-session", "codex", [
+      {
+        ...turn(welcomeTurn, 15),
+        items: [
+          prompt("provider-welcome", welcomeText),
+          prompt("later-message", welcomeText),
+          { type: "agentMessage", id: "welcome-reply", text: "Hello!", status: "completed" },
+        ],
+      },
+      { ...turn("next-turn", 16), items: [prompt("next-message", welcomeText)] },
+    ]);
+    const afterWelcome = database.readConversation(agentId, threadId).messages;
+    const welcomeMessages = afterWelcome.filter((message) => message.turnId === welcomeTurn);
+
     const report: Report = {
       schemaVersion: 1,
       generatedAt: new Date().toISOString(),
       command: process.argv.join(" "),
       imports: {
+        welcome,
         first,
         repeat,
         edited,
@@ -619,6 +659,19 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
       retiredStarts,
       compaction: { belowMarker: belowMarkerRows, existingRows, repeat: repeatCompaction },
       acceptance: {
+        welcomeRemainsHidden:
+          welcomeMessages.length === 3 &&
+          welcomeMessages.some(
+            (message) => message.id === "local-welcome" && message.itemType === AGENT_WELCOME_ITEM_TYPE,
+          ) &&
+          welcomeMessages.some((message) => message.id === "welcome-reply" && message.text === "Hello!") &&
+          !welcomeMessages.some((message) => message.id === "provider-welcome"),
+        laterPromptsRemainVisible: ["later-message", "next-message"].every((id) =>
+          afterWelcome.some(
+            (message) =>
+              message.id === id && message.text === welcomeText && message.itemType !== AGENT_WELCOME_ITEM_TYPE,
+          ),
+        ),
         firstImportsEveryTurn: first.turns === codexHistory.length && messagesAfterFirst.length === 6,
         repeatImportsNoTurn: repeat.turns === 0 && repeat.messages === 0,
         repeatWritesNoStagedRow: repeatWroteNoRow,
