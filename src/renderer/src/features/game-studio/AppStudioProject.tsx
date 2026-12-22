@@ -65,6 +65,10 @@ export function AppStudioProject(
   const files = draft.files.controls(id, runtime.agent);
   const change = (value: string) => draft.changeProjectDraft(id, value);
   const messages = createStudioMessages(id, port, () => props.active && props.ready);
+  const step = () => {
+    if (testing() && messages.helpers().length === 0) return "testing";
+    return messages.started() ? "changing" : "making";
+  };
   const beingWritten = createTurnStreamHold(() => messages.page()?.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
   const chat = createMemo(() =>
@@ -245,8 +249,9 @@ export function AppStudioProject(
       sending={messages.sending()}
       attachmentMedia={props.runtime?.attachmentMedia}
       working={messages.working()}
+      helpers={messages.helpers()}
       limit={limit()}
-      step={testing() ? "testing" : messages.started() ? "changing" : "making"}
+      step={step()}
       canStop={messages.canStop()}
       disabled={unavailable() || restoring()}
       draft={text()}

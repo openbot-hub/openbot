@@ -1,4 +1,4 @@
-import type { AttachmentSummary, ConversationPage } from "@openbot/contracts/ipc";
+import type { AttachmentSummary, ConversationPage, ConversationSubagent } from "@openbot/contracts/ipc";
 import { withWholePromptText } from "@openbot/team-client/runtime-attention";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
@@ -22,6 +22,8 @@ export type StudioMessagesPort = Pick<
   "read" | "markRead" | "send" | "stop" | "subscribe" | "prompt" | "approval" | "suggestion"
 >;
 
+const isRunning = (helper: ConversationSubagent) => helper.status === "running";
+
 export function createStudioMessages(id: string, port: StudioMessagesPort, online: () => boolean) {
   const { t, errorMessage } = useText();
   const [page, setPage] = createSignal<ConversationPage>();
@@ -44,7 +46,10 @@ export function createStudioMessages(id: string, port: StudioMessagesPort, onlin
   const waiting = createMemo(() => requests().filter((message) => message.delivery?.status === "queued"));
   const queued = () => !activeTurn() && waiting().length > 0;
   const starting = createMemo(() => requests().some((message) => message.delivery?.status === "starting"));
-  const working = () => sending() || stopping() || !!activeTurn() || queued() || starting();
+  const helping = createMemo(() => messages().filter((message) => message.subagents?.some(isRunning)));
+  const helpers = createMemo(() => helping().flatMap((message) => message.subagents ?? []));
+  const stoppableTurn = () => activeTurn() ?? helping().at(-1)?.turnId;
+  const working = () => sending() || stopping() || !!stoppableTurn() || queued() || starting();
   const thread = () => page()?.threadId ?? null;
   const prompt = createMemo(() => {
     const request = port.prompt(id, thread());
@@ -212,7 +217,7 @@ export function createStudioMessages(id: string, port: StudioMessagesPort, onlin
     }
   }
   async function stop() {
-    const turnId = activeTurn();
+    const turnId = stoppableTurn();
     if (!turnId || stopping() || !online()) return;
     setStopping(true);
     try {
@@ -250,6 +255,7 @@ export function createStudioMessages(id: string, port: StudioMessagesPort, onlin
     prompt,
     approval,
     suggestion: () => suggestionForLatestTurn(port.suggestion(id), messages()),
-    canStop: () => !!activeTurn() && !stopping() && online(),
+    helpers,
+    canStop: () => !!stoppableTurn() && !stopping() && online(),
   };
 }

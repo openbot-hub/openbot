@@ -1,4 +1,4 @@
-import type { AgentApproval, AgentEvent, AttachmentSummary } from "@openbot/contracts/ipc";
+import type { AgentApproval, AgentEvent, AttachmentSummary, ConversationSubagent } from "@openbot/contracts/ipc";
 import { Bubble, BubbleContent, Button } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
@@ -24,6 +24,7 @@ import {
   type StudioFileControls,
   StudioSentFiles,
 } from "./StudioFiles";
+import { StudioHelpers } from "./StudioHelpers";
 import { CHANGE_IDEAS, UNFINISHED_IDEA } from "./starters";
 
 type ProjectPrompt = Extract<AgentEvent, { type: "prompt" }>;
@@ -58,6 +59,7 @@ export function StudioProjectView(props: {
   hasOlder: boolean;
   loadingOlder: boolean;
   working: boolean;
+  helpers: readonly ConversationSubagent[];
   limit?: { resetsAt: number | null; ask?: UsageLimitAskCardProps | undefined } | undefined;
   step: StudioStep;
   canStop: boolean;
@@ -306,6 +308,7 @@ export function StudioProjectView(props: {
                 <BubbleContent>
                   <TypingDots class="studio-working-dots" />
                   <span role="status">{t(STEP_TEXT[props.step])}</span>
+                  <StudioHelpers helpers={props.helpers} />
                 </BubbleContent>
               </Bubble>
             </Show>

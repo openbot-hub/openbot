@@ -1,5 +1,10 @@
 import { GAME_STUDIO_PROFILE, type StudioVersion, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
-import type { ServerSummary } from "@openbot/contracts/ipc";
+import {
+  CONVERSATION_SUBAGENTS_ITEM_TYPE,
+  type ConversationSubagent,
+  conversationSubagentsText,
+  type ServerSummary,
+} from "@openbot/contracts/ipc";
 import {
   AGENT_FIRST_REQUEST_CAPABILITY,
   TEAM_AGENT_CREATE_MODEL_CAPABILITY,
@@ -155,6 +160,13 @@ function savedProjects(): MockOpenBotOptions {
             status: "completed",
             createdAt: new Date().toISOString(),
           },
+          {
+            id: "rocket-reply",
+            author: "assistant",
+            text: "Your rocket game is ready. Move with the arrow keys and catch the stars.",
+            status: "completed",
+            createdAt: new Date().toISOString(),
+          },
         ],
       },
     },
@@ -221,4 +233,56 @@ export const StartWithAnIdea: Story = {
 export const SavedProjects: Story = {
   name: "Saved projects",
   render: () => <GameStudioInApp options={untrack(savedProjects)} />,
+};
+
+function projectWithHelpers(): MockOpenBotOptions {
+  const options = savedProjects();
+  const snapshot = requireFixture(options.snapshots?.[rocketId], "Rocket snapshot");
+  const turnId = "rocket-turn";
+  const startedAt = new Date().toISOString();
+  const helper = (id: string, title: string, status: ConversationSubagent["status"]): ConversationSubagent => ({
+    id,
+    title,
+    agentType: null,
+    prompt: null,
+    status,
+    startedAt,
+    endedAt: status === "running" ? null : startedAt,
+    steps: [],
+    error: null,
+  });
+  const subagents = [
+    helper("rocket", "drawing_the_rocket", "completed"),
+    helper("stars", "Making the stars and the planets that move behind the rocket", "running"),
+    helper("sounds", "Making the sounds", "running"),
+  ];
+  return {
+    ...options,
+    snapshots: {
+      ...options.snapshots,
+      [rocketId]: {
+        ...snapshot,
+        activeTurnId: turnId,
+        messages: [
+          ...snapshot.messages.filter((message) => message.author === "user"),
+          {
+            id: `${turnId}:subagents`,
+            turnId,
+            author: "assistant",
+            source: "assistant",
+            itemType: CONVERSATION_SUBAGENTS_ITEM_TYPE,
+            text: conversationSubagentsText(subagents),
+            subagents,
+            createdAt: startedAt,
+            status: "completed",
+          },
+        ],
+      },
+    },
+  };
+}
+
+export const HelpersAtWork: Story = {
+  name: "Helpers at work",
+  render: () => <GameStudioInApp options={untrack(projectWithHelpers)} />,
 };

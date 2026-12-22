@@ -8,6 +8,7 @@
 - Not sure what to change? Select an idea above the input box, such as **Add another level**. App Studio starts on it at once.
 - You can write, speak or add files while App Studio works. It adds your message to the work and keeps what it already made. To stop the work, leave the input box empty and select the stop button.
 - The chat shows what App Studio does: it makes your game, works on a change or tries it out. Short messages tell you what is ready and what comes next while it works.
+- App Studio can make several parts of a game at the same time, such as the hero, the level and the sounds. The chat shows each part and marks it when it is done.
 - If something goes wrong, App Studio says what happened in plain words and shows one button. If a change does not work, you can still play the version before it. Select **Fix it** and App Studio repairs the game.
 - If the internet connection stops while OpenBot gets the game engine, the download continues from the same place when you are online again.
 - If your AI plan reaches its limit, the chat shows when it resets and what you can do. Your message stays in the chat.

@@ -2461,6 +2461,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         prepareGame: (agent) => {
           if (options.gameBuild) Effect.runFork(options.gameBuild.prepare(gameProject(agent)));
         },
+        runsSubagents: (agentId) => this.#turn.runsSubagents(agentId),
         redactMcp: (text) => this.#mcp.redact(text),
         tagReferences: (agentId, threadId) => this.#tagReferences(agentId, threadId),
         hasMeetingTranscript: (threadId) => this.#meet?.hasTranscript(threadId) ?? false,
@@ -5943,6 +5944,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agent: AgentSummary,
     messageId?: string,
   ) {
+    if (this.#turn.runsSubagents(agent.id)) return;
     const host = this.#gameBuild;
     const project = gameProject(agent);
     if (host && !host.ready(project)) {
@@ -5960,6 +5962,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#stopping ||
       this.#removal.deleting().has(agentId) ||
       this.#runtimeHandoverBusy(agentId) ||
+      this.#turn.runsSubagents(agentId) ||
       this.#attention.hasAttentionFor(agentId)
     );
   }
@@ -9834,6 +9837,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#stopTurnCommands(agentId, { client: child.client, externalThreadId: child.threadId }, child.turnId),
           { discard: true },
         );
+      return true;
+    }
+    if (
+      !executionThreadId &&
+      !mayStop &&
+      agent.provider === "claude" &&
+      this.#turn.turnStartedAt(turnId) === null &&
+      this.#turn.runsSubagents(agentId, turnId)
+    ) {
+      yield* this.stopBackgroundWork(agentId);
       return true;
     }
     if (!mayStop && this.#turn.turnStartedAt(turnId) === null && !this.#turn.isCompleting(turnId)) {
