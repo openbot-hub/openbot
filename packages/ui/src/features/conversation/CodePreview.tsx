@@ -410,7 +410,7 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
     const scrollbar = Math.max(0, view.innerHeight - root.clientHeight);
     const next = Math.min(Math.ceil(root.getBoundingClientRect().height + scrollbar), CHAT_VISUAL_MAX_HEIGHT);
     const current = height();
-    if (current !== undefined && lastGrowth > 0 && next - current === lastGrowth) setViewportSized(true);
+    if (current !== undefined && lastGrowth > 0 && next > current + 1) setViewportSized(true);
     lastGrowth = current !== undefined && next > current ? next - current : 0;
     setHeight(next);
   };
