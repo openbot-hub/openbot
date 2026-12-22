@@ -334,6 +334,10 @@ function loggedChecks(): { text: string }[] {
     .filter((entry) => entry.method === "check");
 }
 
+function earlierStepsOf(checkText: string): string {
+  return /<earlier-steps>\n([\s\S]*?)\n<\/earlier-steps>/.exec(checkText)?.[1] ?? "";
+}
+
 async function check(name: string, run: () => Promise<unknown>) {
   const detail = await run();
   report.checks.push({ name, passed: true, detail });
@@ -2768,7 +2772,12 @@ try {
         { verdict: "continue", missing: "Fix the lint errors in c.ts, then run the lint again." },
         { verdict: "done" },
       )} ${plan(
-        { steps: [], commands: ["biome check a.ts b.ts"], answer: "I fixed a.ts and b.ts." },
+        {
+          steps: [],
+          commands: ["biome check a.ts b.ts"],
+          acpTools: ["mcp__tracker__create_ticket"],
+          answer: "I fixed a.ts and b.ts.",
+        },
         { steps: [], commands: ["biome check c.ts"], answer: "I fixed c.ts. The lint passes." },
       )}`,
     );
@@ -2789,6 +2798,15 @@ try {
     assert.ok(ran[0]?.text.includes("I fixed a.ts and b.ts."), "The check reads the answer.");
     assert.ok(ran[1]?.text.includes("biome check c.ts"), "The second check reads the steps of its own turn.");
     assert.ok(!ran[0]?.text.includes("<earlier-answers>"), "The first check has no earlier answers.");
+    assert.ok(!ran[0]?.text.includes("<earlier-steps>"), "The first check has no earlier steps.");
+    const earlierSteps = earlierStepsOf(ran[1]?.text ?? "");
+    assert.ok(earlierSteps.includes("biome check a.ts b.ts"), "The second check reads the steps of the earlier turn.");
+    assert.match(
+      earlierSteps,
+      /^- tracker\.create_ticket: \S/m,
+      "The second check reads the tool name and the text of an app call of the earlier turn.",
+    );
+    assert.ok(!earlierSteps.includes("biome check c.ts"), "The steps of its own turn are not earlier steps.");
     assert.ok(
       ran[1]?.text.includes("<earlier-answers>\n--- answer 1 ---\nI fixed a.ts and b.ts.\n</earlier-answers>"),
       "The second check reads the earlier answer of the request.",
@@ -3051,6 +3069,40 @@ try {
     return { turns: turns.length };
   });
 
+  await check("the finish check reads the steps of an earlier turn that gave no answer", async () => {
+    const agent = await createAgent("Unspoken");
+    const checks = loggedChecks().length;
+    const id = await send(
+      agent.id,
+      `Fix the login test. ${verdicts(
+        { verdict: "continue", missing: "Tell the user the result of the login test." },
+        { verdict: "continue", missing: "Run the lint for the login fix." },
+        { verdict: "continue", missing: "Show the output of the login test." },
+      )} ${plan(
+        { steps: [], commands: ["npm test login"], noAnswer: true },
+        { steps: [], commands: ["npm run lint login"], answer: "The login test and the lint pass." },
+        { steps: [], answer: "The login test is fixed and the lint passes." },
+      )}`,
+    );
+    assert.equal(await settled(id), "completed");
+    const ran = loggedChecks().slice(checks);
+    assert.equal(ran.length, 3, "Each turn of the request gets one check.");
+    assert.equal(earlierStepsOf(ran[0]?.text ?? ""), "", "The first check has no earlier steps.");
+    assert.equal(
+      earlierStepsOf(ran[1]?.text ?? ""),
+      "- npm test login",
+      "The second check reads the step of the turn with no answer.",
+    );
+    assert.equal(
+      earlierStepsOf(ran[2]?.text ?? ""),
+      "- npm test login\n- npm run lint login",
+      "The last check reads the steps of both earlier turns in the order that they ran.",
+    );
+    assert.equal(stopLines(agent.id).length, 1, "A gap that stays open still shows the stop line.");
+    await deleteWhenIdle(agent);
+    return { checks: ran.length };
+  });
+
   await check("the finish check stops a request when a continuation only runs the same steps again", async () => {
     const agent = await createAgent("Checker");
     const mark = loggedTurns().length;
@@ -3079,6 +3131,11 @@ try {
       "A continuation that runs only steps of an earlier turn with the same results is the last one.",
     );
     assert.equal(loggedChecks().length - checks, 3, "One check runs after the repeated steps.");
+    const lastCheckSteps = earlierStepsOf(loggedChecks().at(-1)?.text ?? "");
+    assert.ok(
+      lastCheckSteps.includes("cat totals.csv") && lastCheckSteps.includes("grep total totals.csv"),
+      "The last check reads the steps of the earlier turns.",
+    );
     assert.equal(stopLines(agent.id).length, 1, "The chat says that the agent stopped.");
 
     const confirmed = await createAgent("Confirmed");
