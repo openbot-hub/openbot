@@ -1,5 +1,5 @@
 import { type MachineMetric, type MachineMetrics, machineMetricPercent } from "@openbot/contracts/ipc";
-import { buttonVariants, Gauge, Popover, SwitchField } from "@openbot/ui";
+import { Button, buttonVariants, Gauge, Popover, SwitchField } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { MachineMetricDetail } from "../usage/UsageMachineMeter";
@@ -7,7 +7,9 @@ import { MachineMetricDetail } from "../usage/UsageMachineMeter";
 export interface RailServerResourcesData {
   title: string;
   metrics: MachineMetrics;
+  hostedPlan: boolean;
   onOpenChange: (open: boolean) => void;
+  onOpenStorage: () => void;
 }
 
 type ResourceTone = "normal" | "warning" | "danger";
@@ -51,6 +53,7 @@ export function RailServerResources(props: {
     <Show when={known() && (props.always || high() || open())}>
       <RailServerResourcesGauge
         resources={props.resources}
+        open={open()}
         always={props.always}
         onAlwaysChange={props.onAlwaysChange}
         onOpenChange={changeOpen}
@@ -62,6 +65,7 @@ export function RailServerResources(props: {
 
 function RailServerResourcesGauge(props: {
   resources: RailServerResourcesData;
+  open: boolean;
   always: boolean;
   onAlwaysChange: ((always: boolean) => void) | undefined;
   onOpenChange: (open: boolean) => void;
@@ -73,9 +77,13 @@ function RailServerResourcesGauge(props: {
     const value = percent(metric);
     return value === null ? t("files.machine.unknown") : format.percent(value / 100);
   };
+  const openStorage = () => {
+    props.onOpenChange(false);
+    props.resources.onOpenStorage();
+  };
   onCleanup(() => props.onRemoved());
   return (
-    <Popover.Root placement="right-end" gutter={8} onOpenChange={props.onOpenChange}>
+    <Popover.Root open={props.open} placement="right-end" gutter={8} onOpenChange={props.onOpenChange}>
       <Popover.Trigger
         class={`${buttonVariants({ variant: "ghost" })} window-rail-button window-rail-usage window-rail-server`}
         aria-label={t("usage.machine.label", { cpu: percentText("cpu"), memory: percentText("memory") })}
@@ -120,6 +128,20 @@ function RailServerResourcesGauge(props: {
               </div>
             )}
           </For>
+          <Button
+            variant="ghost"
+            type="button"
+            class="context-meter-action usage-machine-detail usage-machine-storage rail-server-disk"
+            data-tone={resourceTone(percent("disk"))}
+            onClick={openStorage}
+          >
+            <MachineMetricDetail
+              metrics={props.resources.metrics}
+              metric="disk"
+              hostedPlan={props.resources.hostedPlan}
+              inButton
+            />
+          </Button>
           <Show when={props.onAlwaysChange}>
             {(onAlwaysChange) => (
               <SwitchField

@@ -139,6 +139,7 @@ import { SIGN_IN_RELAY_RETURN_CAPABILITY } from "@openbot/contracts/team-protoco
 import { SIGN_IN_RELAY_CAPABILITY } from "@openbot/contracts/team-protocol/sign-in-relay-v1";
 import { SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import { STORAGE_CHANNEL_CAPABILITY } from "@openbot/contracts/team-protocol/storage-channel-v1";
+import { STORAGE_USER_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-user-files-v1";
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "@openbot/contracts/team-protocol/thread-message-search-v1";
 import { VAULT_IMPORT_CAPABILITY } from "@openbot/contracts/team-protocol/vault-import-v1";
 import { VAULT_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v1";
@@ -404,7 +405,7 @@ import { dashboardUpdatePrompt } from "../dashboard/dashboard-prompt";
 import { createEmailEnabled } from "../email/email-enabled";
 import { requestEmailThread, setEmailLinkOpener } from "../email/email-link-requests";
 import type { FilesPort } from "../files/files-port";
-import { LIBRARY_FILES_INPUT, prefetchStorageUsage } from "../files/storage-usage";
+import { hostedPlanStorageGb, LIBRARY_FILES_INPUT, prefetchStorageUsage } from "../files/storage-usage";
 import { hostSetupProviderProps } from "../onboarding/host-setup-provider-props";
 import { createRoutineTimezonePrompt } from "../schedule/routine-timezone-prompt";
 import type { ScheduleRoutine } from "../schedule/SchedulePanel";
@@ -2033,6 +2034,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         : null,
     title: () => workspace.state.host?.name ?? server()?.name ?? "",
     read: machineCalls.storage.getMachineMetrics,
+    storageGb: () => hostedPlanStorageGb(server()),
+    countsUserFiles: () => workspace.state.capabilities.includes(STORAGE_USER_FILES_CAPABILITY),
+    getDisk: machineCalls.storage.getDisk,
+    onOpenStorage: (serverId) => void openServerSettings(serverId, null, "storage"),
   });
   const storageCalls: FilesPort = {
     agent: { listAgents: () => workspace.listShownAgents() },
