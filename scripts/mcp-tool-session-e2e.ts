@@ -143,7 +143,7 @@ try {
   });
   const tools = mcpServersFromGateway(gateway);
   const call = async (tool: string, args: McpToolArguments, owner?: string): Promise<ToolText> => {
-    const outcome = await runCauseEffect(tools.callTool(config, tool, args, owner));
+    const outcome = await runCauseEffect(tools.callTool(config, tool, args, undefined, owner));
     assert("result" in outcome, `${tool} failed: ${"error" in outcome ? outcome.error : ""}`);
     const first = Array.isArray(outcome.result.content) ? outcome.result.content[0] : undefined;
     return { text: first?.type === "text" ? first.text : "", isError: outcome.result.isError === true };
