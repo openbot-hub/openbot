@@ -20,6 +20,7 @@ const REPLY = "The report is ready: 3 files changed.";
 const NOTE = "I check the last file now.";
 const LATER_REPLY = "All 4 files are correct.";
 const WAKE_REPLY = "The command also ended.";
+const WAIT_TEXT = "I report back when the tests end.";
 const WAKE_SHAPES = [
   "COMMAND-WAKE",
   "COMMAND-WAKE-THOUGHT",
@@ -30,6 +31,8 @@ const WAKE_SHAPES = [
   "TIMER-WAKE-RETRIED-NOTE",
   "MIDREPLY-WAKE",
   "BLANK-WAKE",
+  "WAIT-TEXT-WAKE",
+  "WAIT-TEXT-WAKE-BLANK",
 ];
 
 process.env.HOME = home;
@@ -248,7 +251,11 @@ try {
     const wake = report.cases[text];
     if (wake?.status !== "completed") fail(`${text} ended as ${wake?.status ?? "missing"}.`);
     if (!wake) continue;
-    const replies = text === "BLANK-WAKE" ? [REPLY] : [REPLY, WAKE_REPLY];
+    const replies = text.startsWith("WAIT-TEXT-WAKE")
+      ? [WAIT_TEXT, REPLY]
+      : text === "BLANK-WAKE"
+        ? [REPLY]
+        : [REPLY, WAKE_REPLY];
     if (wake.reloaded.some((message) => !message.text.trim())) fail(`${text} saved an empty message.`);
     for (const reply of replies)
       if (itemTypeOf(wake.reloaded, reply) !== "final_answer")

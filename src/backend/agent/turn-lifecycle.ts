@@ -1662,17 +1662,18 @@ export class TurnLifecycle {
       return false;
     const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
     const { messages } = snapshot;
-    if (
-      messages.some(
-        (message) => message.turnId === turnId && (message.id === `${turnId}:plan` || isAgentAnswer(message)),
-      )
-    ) {
+    const ownChat =
+      this.#conversation.channelForThread(snapshot.threadId) === null &&
+      deliveries.every(({ channelId }) => channelId === undefined);
+    const answered = messages.some((message) => message.turnId === turnId && isAgentAnswer(message));
+    if (answered || messages.some((message) => message.id === `${turnId}:plan`)) {
       if (source.provider === "antigravity") dropEmptyAttempts(messages, turnId);
+      const note = answered && ownChat ? noteBeforeLastSteps(source.provider, deliveries, running) : null;
+      if (note !== null) this.#answerWithNarration(messages, turnId, note);
       return false;
     }
     if (
-      this.#conversation.channelForThread(snapshot.threadId) === null &&
-      deliveries.every(({ channelId }) => channelId === undefined) &&
+      ownChat &&
       this.#answerWithNarration(
         messages,
         turnId,
@@ -2481,6 +2482,7 @@ export class TurnLifecycle {
           }
         } else if (running && isRepeatedWork(item) && !keepsNarration(item, notification.method === "item/completed"))
           running.narration = null;
+        if (running && notification.method === "item/completed" && isTextAnswerItem(item)) running.lastNote = null;
         if (item.type === "contextCompaction") {
           if (running) running.compacted = true;
           if (this.#conversation.openClientFor(threadId) !== source) return;
@@ -5828,6 +5830,10 @@ function commandLine(item: DynamicRecord): string {
 
 function runsCommand(item: DynamicRecord): boolean {
   return item.type === "commandExecution" || (item.type === "toolCall" && item.toolKind === "execute");
+}
+
+function isTextAnswerItem(item: { type?: unknown; phase?: unknown; text?: unknown }): boolean {
+  return item.type === "agentMessage" && item.phase === "final_answer" && hasText(item);
 }
 
 function isEmptyAnswer(item: { type?: unknown; phase?: unknown; text?: unknown }): boolean {

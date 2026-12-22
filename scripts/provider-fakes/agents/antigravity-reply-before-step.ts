@@ -145,7 +145,34 @@ function playRetry(peer: AcpPeer, sessionId: string, shape: string): void {
   endResponse(peer, sessionId);
 }
 
+function playWaitText(peer: AcpPeer, sessionId: string, shape: string): void {
+  const command = `${shape}-command`;
+  endResponse(peer, sessionId);
+  peer.update(sessionId, {
+    sessionUpdate: "tool_call",
+    toolCallId: command,
+    title: "sleep 8",
+    kind: "execute",
+    status: "in_progress",
+    rawInput: { CommandLine: "sleep 8" },
+  });
+  peer.say(sessionId, "I report back when the tests end.");
+  endResponse(peer, sessionId);
+  peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: command, status: "completed" });
+  endResponse(peer, sessionId);
+  step(peer, sessionId, `${shape}-1`);
+  peer.say(sessionId, "The report is ready: 3 files changed.");
+  endResponse(peer, sessionId);
+  step(peer, sessionId, `${shape}-2`);
+  if (shape.endsWith("-BLANK")) peer.say(sessionId, "\n\n");
+  endResponse(peer, sessionId);
+}
+
 function playShape(peer: AcpPeer, sessionId: string, shape: string): void {
+  if (shape.startsWith("WAIT-TEXT-WAKE")) {
+    playWaitText(peer, sessionId, shape);
+    return;
+  }
   if (shape.includes("-WAKE")) {
     playWake(peer, sessionId, shape);
     return;
