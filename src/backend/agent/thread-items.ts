@@ -208,9 +208,7 @@ function isStuckAcpTurn(provider: AgentProvider, message: string): boolean {
 function isFailedOpenCodeCompaction(provider: AgentProvider, message: string): boolean {
   return (
     provider === "opencode" &&
-    /\bCompaction summary did not match the required template\b|\bCompaction produced no summary\b|\bCompaction summary reached the output token limit\b/i.test(
-      message,
-    )
+    /\bCompaction summary did not match the required template\b|\bCompaction produced no summary\b/i.test(message)
   );
 }
 
@@ -336,6 +334,8 @@ export function refusedSessionFailure(
     return sourceText("error.provider.antigravityHistoryUnreadable");
   if (isStuckAcpTurn(provider, message))
     return sourceText("error.provider.acpTurnStuck", { provider: providerLabel(provider) });
+  if (provider === "opencode" && /\bCompaction summary reached the output token limit\b/i.test(message))
+    return sourceText("error.provider.opencodeSummaryOutputLimit");
   if (isFailedOpenCodeCompaction(provider, message)) return openCodeCompactionFailure(modelWindow);
   if (isMuseMcpStartupFault(provider, message)) return sourceText("error.provider.museMcpStartupFault");
   if (isMissingClaudeSession(provider, message)) return sourceText("error.provider.claudeSessionMissing");

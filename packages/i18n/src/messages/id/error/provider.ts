@@ -572,6 +572,9 @@ export const messages = {
     "OpenCode menolak permintaan tanpa memberikan alasan. Ini dapat terjadi pada obrolan panjang atau setelah pergantian model. OpenBot memulai sesi OpenCode baru dengan riwayat obrolan. Coba lagi. Jika kesalahan berlanjut, pilih model lain atau tingkat upaya lebih rendah.",
   "error.provider.opencodeInputRefused":
     "Model menolak isi obrolan ini tanpa memberikan alasan. Penyebabnya mungkin file dalam obrolan, seperti PDF atau gambar. OpenBot memulai sesi OpenCode baru dengan riwayat obrolan. Kirim ulang pesan tanpa file atau pilih model lain.",
+  "error.provider.opencodeSummaryOutputLimit":
+    "Model mencapai batas keluarannya sebelum menyelesaikan ringkasan obrolan. Pilih model lain dan coba lagi.",
+
   "error.provider.opencodeCompactionFailed":
     "Model gagal merangkum obrolan panjang ini untuk menyediakan ruang di jendela konteksnya. OpenBot memulai sesi OpenCode baru dengan riwayat obrolan. Coba lagi. Jika kesalahan berlanjut, pilih model yang lebih canggih.",
   "error.provider.museMcpStartupFault":

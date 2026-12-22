@@ -510,6 +510,7 @@ export const messages = {
     "OpenCode 拒絕了該請求，但沒有說明原因。長對話中或更換模型後可能出現這種情況。OpenBot 已帶著對話歷史開啟了新的 OpenCode 會話。請重試。如果錯誤仍然出現，請選擇其他模型或降低強度。",
   "error.provider.opencodeInputRefused":
     "模型拒絕了這個聊天的內容，但沒有給出原因。聊天中的檔案（例如 PDF 或圖片）可能導致這種情況。OpenBot 已帶著聊天記錄開啟新的 OpenCode 會話。請去掉該檔案後重新發送訊息，或換一個模型。",
+  "error.provider.opencodeSummaryOutputLimit": "模型在完成聊天摘要前達到了輸出上限。請選擇其他模型後重試。",
   "error.provider.opencodeCompactionFailed":
     "模型無法總結這段長對話，因此無法在上下文視窗中騰出空間。OpenBot 已帶著聊天記錄開啟新的 OpenCode 會話，請重試。如果仍然報錯，請選擇更強的模型。",
   "error.provider.museMcpStartupFault":
