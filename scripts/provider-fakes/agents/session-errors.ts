@@ -44,25 +44,25 @@ const LOAD_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpErr
   }),
   "unknown-id": (sessionId) => ({ code: -32602, message: `Session not found: ${sessionId}` }),
   "unknown-id-other": () => ({ code: -32602, message: "Session not found: another-session" }),
-  "internal-sign-in": () => ({
-    code: -32603,
-    message: "Internal error",
-    data: { details: "Authentication failed: token expired" },
-  }),
-  "internal-then-not-found": (sessionId) => ({ code: -32002, message: "Resource not found", data: { sessionId } }),
+  "model-refused": () => internalError("Could not restore model model-a"),
+  "model-refused-then-not-found": (sessionId) => ({ code: -32002, message: "Resource not found", data: { sessionId } }),
+  "model-refused-sign-in": () => internalError("Could not restore model model-a: not logged in, run /login"),
+  "model-refused-unavailable": () => internalError("Failed to load session: 503 Service Unavailable"),
+  "model-refused-usage-limit": () => internalError("Could not restore model model-a: you have hit your usage limit"),
+  "mcp-start-failed": () => internalError("MCP server files failed to start"),
 };
 
 function invalidSessionIdentifier(sessionId: string): string {
   return `Invalid session identifier "${sessionId}".\n  Searched for sessions in /workspace/.chats.\n  Use --list-sessions to see available sessions.`;
 }
 
+function internalError(details: string): AcpError {
+  return { code: -32603, message: "Internal error", data: { details } };
+}
+
 const FIRST_LOAD_ERRORS: Readonly<Partial<Record<string, () => AcpError>>> = {
-  "internal-once": () => ({ code: -32603, message: "Internal error", data: { details: "database is locked" } }),
-  "internal-then-not-found": () => ({
-    code: -32603,
-    message: "Internal error",
-    data: { details: "database is locked" },
-  }),
+  "model-refused-once": () => internalError("Could not restore model model-a"),
+  "model-refused-then-not-found": () => internalError("Could not restore model model-a"),
 };
 
 const mode = process.env.FAKE_LOAD_ERROR ?? "";

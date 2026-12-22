@@ -29,10 +29,14 @@ const LOAD_ERRORS = [
   ["not-found", BOTH_REPLACED],
   ["session-not-found", BOTH_REPLACED],
   ["session-not-found-other", BOTH_KEPT],
-  ["internal", REFUSED_TWICE],
-  ["internal-once", { omp: ["kept", 1], "other-agent": ["restored", 2] }],
-  ["internal-sign-in", BOTH_KEPT],
-  ["internal-then-not-found", { omp: ["kept", 1], "other-agent": ["replaced", 2] }],
+  ["internal", BOTH_KEPT],
+  ["model-refused", REFUSED_TWICE],
+  ["model-refused-once", { omp: ["kept", 1], "other-agent": ["restored", 2] }],
+  ["model-refused-then-not-found", { omp: ["kept", 1], "other-agent": ["replaced", 2] }],
+  ["model-refused-sign-in", BOTH_KEPT],
+  ["model-refused-unavailable", BOTH_KEPT],
+  ["model-refused-usage-limit", BOTH_KEPT],
+  ["mcp-start-failed", BOTH_KEPT],
   ["damaged-store", BOTH_REPLACED],
   ["unreadable-store", BOTH_REPLACED],
   ["other-31002", BOTH_KEPT],
@@ -199,11 +203,14 @@ try {
   for (const command of COMMANDS) {
     const executable = join(root, "bin", command);
     await installFakeAgent(executable, "session-errors");
-    const store = new CustomAgentStore({ path: join(root, `${command}-agents.json`), cipher: xorCipher });
-    await runCauseEffect(store.load());
-    stores.push(store);
     for (const [loadError, expected] of LOAD_ERRORS) {
       const [outcome, loads] = expected[command];
+      const store = new CustomAgentStore({
+        path: join(root, `${command}-${loadError}-agents.json`),
+        cipher: xorCipher,
+      });
+      await runCauseEffect(store.load());
+      stores.push(store);
       const agent = {
         id: `${command}-${loadError}`,
         command,

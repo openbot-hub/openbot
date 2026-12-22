@@ -2784,6 +2784,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#flavor.restoreRefusalReplaces === true &&
       error instanceof RequestError &&
       error.code === -32603 &&
+      RESTORE_REFUSAL_TEXT.test(failureText(error)) &&
+      !SIGN_IN_REQUIRED_TEXT.test(failureText(error)) &&
       !namesOtherSession(error, sessionId) &&
       !isAuthenticationError(error) &&
       !SESSION_UNRELATED_CAUSES.has(classifyFailure(failureText(error))) &&
@@ -6724,7 +6726,22 @@ const DAMAGED_SESSION_STORE =
 
 const UNREADABLE_SESSION_STORE = /^Invalid Unified session store:/u;
 
-const SESSION_UNRELATED_CAUSES: ReadonlySet<CauseCode> = new Set(["authentication", "timeout", "network"]);
+const RESTORE_REFUSAL_TEXT =
+  /\b(?:could not|couldn't|cannot|can't|unable to|failed to)\s+(?:restore|resume|load|reload|reopen)\s+(?:the\s+|this\s+|saved\s+)*(?:session|model)\b/iu;
+
+const SIGN_IN_REQUIRED_TEXT = /\bnot (?:logged|signed) in\b|\b(?:log|sign) ?in (?:again|required)\b|\/login\b/iu;
+
+const SESSION_UNRELATED_CAUSES: ReadonlySet<CauseCode> = new Set([
+  "authentication",
+  "permission",
+  "rate_limit",
+  "usage_limit",
+  "billing",
+  "network",
+  "timeout",
+  "storage",
+  "provider_unavailable",
+]);
 
 const OTHER_SESSION_DETAIL =
   /^(?:Unsupported ACP session: |ACP session not found: |Invalid session identifier ")([^"\n]+)/u;
