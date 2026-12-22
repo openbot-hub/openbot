@@ -1578,7 +1578,8 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   chats on the computer that runs OpenBot: the Claude transcripts in `~/.claude/projects`, the Pi
   session files in `~/.pi/agent/sessions`, and the sessions of OpenCode and the other ACP providers.
   It deletes only the sessions that it recorded for that agent. Codex chats stay archived in Codex,
-  and a session that a provider cannot delete at that time stays.
+  and a session that a provider cannot delete at that time stays. When you delete the agent from an
+  older app that is connected to a server, the server keeps this history, as that app says.
 - The MCP sign-ins are kept in `~/Library/Application Support/OpenBot`, encrypted by the operating
   system's secret storage in the same way as provider API keys. One record per server address holds
   the client registration and the access and refresh tokens. Removing the server in settings, or

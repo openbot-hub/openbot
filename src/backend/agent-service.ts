@@ -248,7 +248,7 @@ import { PARTIAL_LIST_RECHECK_MS } from "./acp-flavor";
 import type { AgentFolderGrants } from "./agent/agent-folders-tool";
 import { AgentMemories } from "./agent/agent-memories";
 import { refreshRenamedAgentPreviews } from "./agent/agent-previews";
-import { AgentRemoval, AgentRemovalFailed } from "./agent/agent-removal";
+import { AgentRemoval, AgentRemovalFailed, type ProviderHistoryChoice } from "./agent/agent-removal";
 import { AgentSettingsRefused } from "./agent/agent-settings-refused";
 import { automaticApiReference } from "./agent/api-reference";
 import type { ApprovalAutomationPolicy } from "./agent/approval-automation";
@@ -6918,8 +6918,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteAgent", cause: failure.cause })));
   }
 
-  deleteAgent(agentId: string): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#removal.delete(agentId).pipe(
+  deleteAgent(
+    agentId: string,
+    providerHistory: ProviderHistoryChoice = "delete",
+  ): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#removal.delete(agentId, providerHistory).pipe(
       Effect.tap(() => Effect.sync(() => this.followUps.reconcile())),
       Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteAgent", cause: failure.cause })),
       Effect.andThen(this.#removeAgentMemoryApps(agentId)),
@@ -6947,8 +6950,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
   }
 
-  #deleteAgentAndPlaces(agentId: string): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.deleteAgent(agentId).pipe(
+  #deleteAgentAndPlaces(
+    agentId: string,
+    providerHistory: ProviderHistoryChoice = "delete",
+  ): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.deleteAgent(agentId, providerHistory).pipe(
       Effect.andThen(() =>
         Effect.all([
           this.#sidebarLayout?.removeAgent(agentId) ?? Effect.void,
@@ -6974,8 +6980,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ? Effect.void
         : Effect.forEach(
             this.#removal.heldFoldersReleased(),
-            (agentId) =>
-              this.#deleteAgentAndPlaces(agentId).pipe(
+            ({ agentId, providerHistory }) =>
+              this.#deleteAgentAndPlaces(agentId, providerHistory).pipe(
                 Effect.catch((failure) =>
                   Effect.sync(() => this.#emitError("agent_delete_failed", failure.cause, agentId)),
                 ),

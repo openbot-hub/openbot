@@ -17,6 +17,7 @@ import {
   withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
+import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import {
   AGENT_MODEL_INPUTS_CAPABILITY,
   AGENT_MODEL_INPUTS_ROUTES,
@@ -310,7 +311,9 @@ export async function routeAgents(
       if (!canAdministerServer(member.role))
         throw new HttpError(403, sourceText("error.team.membersCannotDeleteAgents"));
       try {
-        await runCauseEffect(agents.deleteAgent(agentId));
+        await runCauseEffect(
+          agents.deleteAgent(agentId, capabilities.has(AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY) ? "delete" : "keep"),
+        );
       } catch (error) {
         if (error instanceof Error && DELETE_REFUSALS().includes(error.message))
           throw new HttpError(409, error.message);

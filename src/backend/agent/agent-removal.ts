@@ -26,6 +26,8 @@ import type { RoutineScheduler } from "./routine-scheduler";
 import type { ThreadLifecycle } from "./thread-lifecycle";
 import type { AgentBrowserHost, TurnLifecycle } from "./turn-lifecycle";
 
+export type ProviderHistoryChoice = "delete" | "keep";
+
 export interface AgentRemovalHooks {
   emit(event: AgentEvent): void;
   listAgents(): AgentSummary[];
@@ -71,7 +73,7 @@ const PROVIDER_STEP_WAIT_MS = 15_000;
 
 export class AgentRemoval {
   readonly #deleting = new Set<string>();
-  readonly #heldFolders = new Set<string>();
+  readonly #heldFolders = new Map<string, ProviderHistoryChoice>();
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
   readonly #conversation: ConversationRuntime;
@@ -114,18 +116,24 @@ export class AgentRemoval {
     return this.#deleting;
   }
 
-  heldFoldersReleased(): string[] {
+  heldFoldersReleased(): Array<{ agentId: string; providerHistory: ProviderHistoryChoice }> {
     if (this.#heldFolders.size === 0) return [];
     const listed = new Set(this.#store.list().map((agent) => agent.id));
-    for (const agentId of this.#heldFolders) if (!listed.has(agentId)) this.#heldFolders.delete(agentId);
-    return [...this.#heldFolders].filter((agentId) => !this.#deleting.has(agentId) && !this.#hooks.folderHeld(agentId));
+    for (const agentId of this.#heldFolders.keys()) if (!listed.has(agentId)) this.#heldFolders.delete(agentId);
+    return [...this.#heldFolders]
+      .filter(([agentId]) => !this.#deleting.has(agentId) && !this.#hooks.folderHeld(agentId))
+      .map(([agentId, providerHistory]) => ({ agentId, providerHistory }));
   }
 
   readonly ensureDeletable = Effect.fn("AgentRemoval.ensureDeletable")(function* (this: AgentRemoval, agentId: string) {
     yield* removalStep(() => this.#deletable(agentId));
   });
 
-  readonly #deleteAgent = Effect.fn("AgentRemoval.delete")(function* (this: AgentRemoval, agentId: string) {
+  readonly #deleteAgent = Effect.fn("AgentRemoval.delete")(function* (
+    this: AgentRemoval,
+    agentId: string,
+    providerHistory: ProviderHistoryChoice,
+  ) {
     const agent = yield* removalStep(() => this.#deletable(agentId));
     yield* Effect.acquireUseRelease(
       removalStep(() => {
@@ -143,7 +151,7 @@ export class AgentRemoval {
             return this.#store.list().find((entry) => entry.id === agentId) ?? agent;
           });
           yield* removalStep(() => this.#routines.arm());
-          yield* this.deleteData(current ?? { id: agentId, threadId: null });
+          yield* this.deleteData(current ?? { id: agentId, threadId: null }, "delete", providerHistory);
           yield* removalStep(() => {
             this.#channels.removeDeletedMembers(new Set(this.#store.list().map((candidate) => candidate.id)));
             this.#duplication.forget(agentId);
@@ -161,8 +169,8 @@ export class AgentRemoval {
     );
   }, Effect.uninterruptible);
 
-  delete(agentId: string): Effect.Effect<void, AgentRemovalFailed> {
-    return this.#deleteAgent(agentId).pipe(
+  delete(agentId: string, providerHistory: ProviderHistoryChoice = "delete"): Effect.Effect<void, AgentRemovalFailed> {
+    return this.#deleteAgent(agentId, providerHistory).pipe(
       Effect.mapError((failure) =>
         isFolderInUse(failure)
           ? new AgentRemovalFailed({ cause: new AgentDeleteScheduled(sourceText("error.agent.deleteWhenFolderFree")) })
@@ -171,7 +179,7 @@ export class AgentRemoval {
       Effect.onExit((exit) =>
         Effect.sync(() => {
           if (Exit.isFailure(exit) && Option.exists(Cause.findErrorOption(exit.cause), isFolderInUse))
-            this.#heldFolders.add(agentId);
+            this.#heldFolders.set(agentId, providerHistory);
           else this.#heldFolders.delete(agentId);
         }),
       ),
@@ -285,9 +293,12 @@ export class AgentRemoval {
     this: AgentRemoval,
     agent: Pick<AgentSummary, "id" | "threadId">,
     reason: "delete" | "rollback-creation" = "delete",
+    providerHistory: ProviderHistoryChoice = "delete",
   ) {
     if (reason === "delete") yield* removalStep(() => this.#store.agentForDeletion(agent.id));
-    yield* this.#deleteWithRevokedApproval(agent.id, () => this.#removeAgentDataEffect(agent, reason)).pipe(
+    yield* this.#deleteWithRevokedApproval(agent.id, () =>
+      this.#removeAgentDataEffect(agent, reason, providerHistory),
+    ).pipe(
       Effect.mapError((failure) =>
         failure.cause instanceof AgentFolderInUse ||
         failure.cause instanceof AgentFolderLocked ||
@@ -302,12 +313,15 @@ export class AgentRemoval {
     this: AgentRemoval,
     agent: Pick<AgentSummary, "id" | "threadId">,
     reason: "delete" | "rollback-creation",
+    providerHistory: ProviderHistoryChoice,
   ) {
     yield* this.#providerStep("memory-review", agent.id, this.#hooks.cancelMemoryReview(agent.id), undefined);
     const providerSessions = yield* removalStep(() =>
       agent.threadId ? this.#store.database.listProviderSessions(agent.threadId) : [],
     );
-    const sessionHistory = yield* removalStep(() => this.#sessionHistory(agent.id));
+    const sessionHistory = yield* removalStep(() =>
+      providerHistory === "delete" ? this.#sessionHistory(agent.id) : [],
+    );
     const openThreads = this.#conversation.openAgentThreads(agent.id).map(([externalThreadId]) => externalThreadId);
     yield* this.#providerStep(
       "provider-sessions",

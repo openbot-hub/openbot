@@ -166,6 +166,7 @@ try {
   const doomed = await profile("Doomed");
   const keeper = await profile("Keeper");
   const stubborn = await profile("Stubborn");
+  const olderClient = await profile("Older");
   const doomedThread = store.ensureThreadIdNow(doomed.id);
   const keeperThread = store.ensureThreadIdNow(keeper.id);
   const stubbornThread = store.ensureThreadIdNow(stubborn.id);
@@ -175,6 +176,7 @@ try {
   const taskClaude = "22222222-2222-4222-8222-222222222222";
   const otherClaude = "44444444-4444-4444-8444-444444444444";
   const lockedClaude = "55555555-5555-4555-8555-555555555555";
+  const keptClaude = "66666666-6666-4666-8666-666666666666";
   const files = {
     mainClaude: claudeFile("-agents-doomed", mainClaude),
     mainClaudeSubagent: claudeSubagent("-agents-doomed", mainClaude),
@@ -183,6 +185,7 @@ try {
     piInside: piFile("2026-12-22T00-00-00-000Z_aaaa.jsonl"),
     piOutside: file(join(root, "elsewhere", "2026-12-22T00-00-00-000Z_bbbb.jsonl")),
     lockedClaude: claudeFile("-agents-stubborn", lockedClaude),
+    keptClaude: claudeFile("-agents-older-client", keptClaude),
   };
 
   bind(doomedThread, "claude", mainClaude);
@@ -192,6 +195,7 @@ try {
   bind(doomedThread, "opencode", "ses_opencode_without_client");
   bind(keeperThread, "claude", otherClaude);
   bind(stubbornThread, "claude", lockedClaude);
+  bind(store.ensureThreadIdNow(olderClient.id), "claude", keptClaude);
 
   await runCauseEffect(agents.deleteAgent(doomed.id));
   pass("the agent is deleted", !agents.listAgents().some((agent) => agent.id === doomed.id));
@@ -208,6 +212,13 @@ try {
     "the main chat's provider session records are gone",
     store.database.listProviderSessions(doomedThread).length === 0,
   );
+
+  await runCauseEffect(agents.deleteAgent(olderClient.id, "keep"));
+  pass(
+    "a delete that keeps the provider history deletes the agent",
+    !agents.listAgents().some((agent) => agent.id === olderClient.id),
+  );
+  pass("a delete that keeps the provider history leaves the Claude transcript", existsSync(files.keptClaude));
 
   lockedFolder = resolve(files.lockedClaude, "..");
   await chmod(lockedFolder, 0o500);
