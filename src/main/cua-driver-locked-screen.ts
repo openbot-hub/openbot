@@ -2,7 +2,10 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 
 const WINDOW_READ_TOOL = "get_window_state";
 const ZOOM_TOOL = "zoom";
-const WINDOW_PICTURE_TOOLS = new Set([WINDOW_READ_TOOL, ZOOM_TOOL, "run_steps"]);
+const SCRIPT_TOOL = "run_script";
+const UNMARKED_PICTURE_TOOLS = new Set([ZOOM_TOOL, SCRIPT_TOOL, "verify_state"]);
+const WINDOW_PICTURE_TOOLS = new Set([WINDOW_READ_TOOL, "run_steps", ...UNMARKED_PICTURE_TOOLS]);
+const PICTURE_FILE_OPTION = "screenshot_out_file";
 const ZOOM_CAPTION = "✅ Zoomed region captured";
 
 const PICTURE_FIELDS = new Set([
@@ -25,13 +28,23 @@ export function takesWindowPicture(tool: string): boolean {
   return WINDOW_PICTURE_TOOLS.has(tool);
 }
 
-export function withoutLockedScreenPicture(tool: string, answer: DynamicRecord): DynamicRecord | null {
+export function writesPictureInScript(tool: string, line: string): boolean {
+  return tool === SCRIPT_TOOL && line.includes(PICTURE_FILE_OPTION);
+}
+
+export function withoutLockedScreenPicture(
+  tool: string,
+  answer: DynamicRecord,
+  scriptWritesPicture = false,
+): DynamicRecord | null {
   const result = answer.ok === true && isDynamicRecord(answer.result) ? answer.result : null;
   if (!result || !Array.isArray(result.content)) return null;
   const content: readonly unknown[] = result.content;
-  if (tool === ZOOM_TOOL) {
-    if (!content.some(isPicture)) return null;
-    return { ...answer, result: { content: [textItem(LOCKED_SCREEN_NOTE)], isError: true } };
+  if (UNMARKED_PICTURE_TOOLS.has(tool)) {
+    if (!scriptWritesPicture && !content.some(isPicture)) return null;
+    const note = textItem(scriptWritesPicture ? LOCKED_SCREEN_NOTE + LOCKED_SCREEN_FILE_NOTE : LOCKED_SCREEN_NOTE);
+    if (tool === ZOOM_TOOL) return { ...answer, result: { content: [note], isError: true } };
+    return { ...answer, result: { ...result, content: [...content.filter((item) => !isPicture(item)), note] } };
   }
   const structured = isDynamicRecord(result.structuredContent) ? result.structuredContent : {};
   const state = windowStateIn(structured);

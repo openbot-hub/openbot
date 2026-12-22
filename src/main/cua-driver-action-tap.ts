@@ -21,7 +21,7 @@ import {
   snapshotKey,
   type WindowReadScope,
 } from "./cua-driver-element-cursor";
-import { takesWindowPicture, withoutLockedScreenPicture } from "./cua-driver-locked-screen";
+import { takesWindowPicture, withoutLockedScreenPicture, writesPictureInScript } from "./cua-driver-locked-screen";
 import { parseAnswerLine, rewriteCallAnswer } from "./cua-driver-structured-text";
 
 const MAX_REQUEST_LINE_BYTES = 1_048_576;
@@ -452,6 +452,7 @@ interface PendingCall {
   at: number;
   input: boolean;
   screenLocked: boolean;
+  scriptWritesPicture: boolean;
   settle?: (() => void) | undefined;
   onAnswer?: ((answer: DynamicRecord) => void) | undefined;
   sessionRefused?: ((heldByOther: boolean) => void) | undefined;
@@ -600,7 +601,7 @@ class CallAnswerLines extends Transform {
         : undefined;
       const withoutLockedScreen =
         call && takesWindowPicture(call.tool) && (call.screenLocked || this.#screenLocked())
-          ? (answer: DynamicRecord) => withoutLockedScreenPicture(call.tool, answer)
+          ? (answer: DynamicRecord) => withoutLockedScreenPicture(call.tool, answer, call.scriptWritesPicture)
           : null;
       this.push(withCopy(line, read, this.#compact, withoutLockedScreen));
       if (isAccessibilityRefusal(line)) this.#refused();
@@ -1129,7 +1130,18 @@ export class CuaDriverActionTap {
         agent && session ? (heldByOther: boolean) => forgetRefusedSession(agent, session, heldByOther) : undefined;
       const screenLocked = tool !== null && takesWindowPicture(tool) && this.#screenLocked();
       const call =
-        tool === null ? null : { tool, at, input: request.input, screenLocked, settle, onAnswer, sessionRefused };
+        tool === null
+          ? null
+          : {
+              tool,
+              at,
+              input: request.input,
+              screenLocked,
+              scriptWritesPicture: writesPictureInScript(tool, line),
+              settle,
+              onAnswer,
+              sessionRefused,
+            };
       answers.expect(list ? "list" : call);
       if (action) this.#action = action;
       if (pointer) this.#pointer = pointer === "unplaced" ? null : pointer;

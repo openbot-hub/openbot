@@ -68,6 +68,22 @@ function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
       content: [image(ZOOM_JPEG, "image/jpeg"), text(ZOOM_TEXT)],
       structuredContent: { width: 400, height: 200, format: "jpeg", mime_type: "image/jpeg" },
     };
+  if (tool === "verify_state")
+    return {
+      content: [
+        text("verify_state: satisfied after 2 sample(s) in 210 ms"),
+        ...(args.include_screenshot === true ? [image(SCREEN_PNG)] : []),
+      ],
+      structuredContent: { status: "satisfied", stable: true, samples: 2 },
+    };
+  if (tool === "run_script")
+    return {
+      content: [
+        text('run_script: ok in 90 ms, 2 driver call(s)\nreturn value: {"orders":3}'),
+        ...(String(args.script).includes("getState()") ? [image(SCREEN_PNG), image(APP_PNG)] : []),
+      ],
+      structuredContent: { ok: true, value: { orders: 3 }, driver_calls: 2 },
+    };
   if (tool === "get_desktop_state")
     return { content: [text("desktop"), image(DESKTOP_PNG)], structuredContent: { screenshot_width: 1920 } };
   if (tool === "run_steps") {
@@ -234,6 +250,69 @@ const CASES: Case[] = [
     isError: false,
   },
   {
+    name: "locked check with a picture keeps its result only",
+    tool: "verify_state",
+    args: { ...READ, expect: [], include_screenshot: true },
+    lock: "locked",
+    pictures: [],
+    notes: 1,
+    isError: false,
+  },
+  {
+    name: "locked check with no picture has no note",
+    tool: "verify_state",
+    args: { ...READ, expect: [] },
+    lock: "locked",
+    pictures: [],
+    notes: 0,
+    isError: false,
+  },
+  {
+    name: "unlocked check keeps its picture",
+    tool: "verify_state",
+    args: { ...READ, expect: [], include_screenshot: true },
+    lock: "unlocked",
+    pictures: [SCREEN_PNG],
+    notes: 0,
+    isError: false,
+  },
+  {
+    name: "locked script keeps its result only",
+    tool: "run_script",
+    args: { script: "const s = await app.getState(); return { orders: 3 }" },
+    lock: "locked",
+    pictures: [],
+    notes: 1,
+    isError: false,
+  },
+  {
+    name: "locked script that saves a picture gets the note",
+    tool: "run_script",
+    args: { script: "await app.getState({ screenshot_out_file: path })" },
+    lock: "locked",
+    pictures: [],
+    notes: 1,
+    isError: false,
+  },
+  {
+    name: "locked script with no picture has no note",
+    tool: "run_script",
+    args: { script: "return await app.query({ role: 'button' })" },
+    lock: "locked",
+    pictures: [],
+    notes: 0,
+    isError: false,
+  },
+  {
+    name: "unlocked script keeps its pictures",
+    tool: "run_script",
+    args: { script: "await app.getState()" },
+    lock: "unlocked",
+    pictures: [SCREEN_PNG, APP_PNG],
+    notes: 0,
+    isError: false,
+  },
+  {
     name: "locked desktop picture passes",
     tool: "get_desktop_state",
     args: {},
@@ -318,6 +397,13 @@ async function main(): Promise<void> {
         assert.ok(answer.texts.includes(TREE), `${name}: the window text stays`);
         assert.equal(answer.structured.snapshot_id, "s0000000a", `${name}: the snapshot stays`);
       }
+      if (tool === "run_script") {
+        assert.deepEqual(answer.structured.value, { orders: 3 }, `${name}: the script result stays`);
+        const savesPicture = String(args.script).includes("screenshot_out_file");
+        assert.equal(serialized.includes("The image file that this call wrote"), savesPicture, `${name}: file note`);
+      }
+      if (tool === "verify_state")
+        assert.equal(answer.structured.status, "satisfied", `${name}: the check result stays`);
       results.push({ name, pictures: answer.pictures.length, notes: answer.notes, isError: answer.isError });
     }
 
