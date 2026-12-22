@@ -1,6 +1,6 @@
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { type AgentTask, isTurnFailureNotice, type RespondToPromptInput } from "@openbot/contracts/ipc";
+import { type AgentTask, latestTurnFailureNotice, type RespondToPromptInput } from "@openbot/contracts/ipc";
 import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -324,9 +324,10 @@ function AgentTaskChat({
   const accountUserId = useMobileSession().session?.user.id ?? null;
   const progressUpdates = useProgressUpdates(serverId, serverAgents, agentId);
   const activeTurnId = task?.activeTurnId ?? null;
-  const last = threadMessages?.at(-1);
   const currentFailure =
-    task?.state === "idle" && task.outcome === "failed" && last && isTurnFailureNotice(last) ? last : undefined;
+    task?.state === "idle" && task.outcome === "failed" && threadMessages
+      ? latestTurnFailureNotice(threadMessages)
+      : undefined;
   const messages = useMemo(
     () =>
       threadMessages

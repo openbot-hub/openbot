@@ -35,6 +35,7 @@ import {
   SIGN_IN_FAILURE_ITEM_TYPE_PREFIX,
   TURN_FAILURE_NOTICE_ITEM_TYPE,
   type TurnRetryWait,
+  turnFailureNoticeId,
   withDashboardPageLinkTitles,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
@@ -5870,7 +5871,7 @@ function turnFailureNotice(turnId: string, failure: string, provider: AgentProvi
     provider: agentProviderDescriptor(provider).displayName,
   });
   return {
-    id: `${turnId}:turn-failure`,
+    id: turnFailureNoticeId(turnId),
     author: "system",
     source: "system",
     status: "completed",

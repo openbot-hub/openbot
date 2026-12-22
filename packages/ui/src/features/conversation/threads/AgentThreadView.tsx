@@ -9,7 +9,7 @@ import type {
   QueueDelivery,
   ResponseStyle,
 } from "@openbot/contracts/ipc";
-import { TURN_FAILURE_NOTICE_ITEM_TYPE } from "@openbot/contracts/ipc";
+import { latestTurnFailureNotice } from "@openbot/contracts/ipc";
 import { type AppTextKey, sourceTextValues } from "@openbot/i18n";
 import { isAgentTaskActive } from "@openbot/team-client/agent-tasks";
 import { Button, CopyButton, toast } from "@openbot/ui";
@@ -843,9 +843,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const failed = () => (props.task?.state === "idle" && props.task.outcome === "failed" ? props.task : undefined);
   const composerFailure = createMemo(() => {
     if (!failed() || !canSend()) return undefined;
-    const last = props.messages.at(-1);
-    if (last?.itemType !== TURN_FAILURE_NOTICE_ITEM_TYPE || last.actionMarker?.kind !== "no-answer") return undefined;
-    const text = last.actionMarker.text;
+    const notice = latestTurnFailureNotice(props.messages);
+    if (notice?.actionMarker?.kind !== "no-answer") return undefined;
+    const text = notice.actionMarker.text;
     return sourceText(props.failureText?.(text) ?? text);
   });
   const shownRows = createMemo(() => {
