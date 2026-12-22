@@ -1585,8 +1585,10 @@ export class TurnLifecycle {
       messages.some(
         (message) => message.turnId === turnId && (message.id === `${turnId}:plan` || isAgentAnswer(message)),
       )
-    )
+    ) {
+      if (source.provider === "antigravity") dropEmptyAttempts(messages, turnId);
       return false;
+    }
     if (
       this.#conversation.channelForThread(snapshot.threadId) === null &&
       deliveries.every(({ channelId }) => channelId === undefined) &&

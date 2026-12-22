@@ -19,6 +19,15 @@ const MODEL = "gemini-fake";
 const REPLY = "The report is ready: 3 files changed.";
 const NOTE = "I check the last file now.";
 const LATER_REPLY = "All 4 files are correct.";
+const WAKE_REPLY = "The command also ended.";
+const WAKE_SHAPES = [
+  "COMMAND-WAKE",
+  "COMMAND-WAKE-THOUGHT",
+  "TIMER-WAKE",
+  "TIMER-WAKE-THOUGHT",
+  "NOTE-WAKE",
+  "BLANK-WAKE",
+];
 
 process.env.HOME = home;
 process.env.GEMINI_HOME = join(home, ".gemini");
@@ -170,6 +179,8 @@ try {
 
   const replyThenStep = await runCase("REPLY-THEN-STEP");
   const noteThenReply = await runCase("NOTE-THEN-REPLY");
+  const wakes: { turnId: string; text: string }[] = [];
+  for (const text of WAKE_SHAPES) wakes.push({ turnId: (await runCase(text)).turnId, text });
 
   await runCauseEffect(agents.stop());
   database.close();
@@ -179,6 +190,7 @@ try {
     for (const { turnId, text } of [
       { turnId: replyThenStep.turnId, text: "REPLY-THEN-STEP" },
       { turnId: noteThenReply.turnId, text: "NOTE-THEN-REPLY" },
+      ...wakes,
     ]) {
       const result = report.cases[text];
       if (result)
@@ -216,6 +228,23 @@ try {
     fail(`NOTE-THEN-REPLY reloaded the note as ${itemTypeOf(second.reloaded, NOTE)}, not commentary.`);
   if (second.phoneReplies.join("\n") !== LATER_REPLY)
     fail(`NOTE-THEN-REPLY: the phone chat shows ${JSON.stringify(second.phoneReplies)} as replies.`);
+
+  for (const text of WAKE_SHAPES) {
+    const wake = report.cases[text];
+    if (wake?.status !== "completed") fail(`${text} ended as ${wake?.status ?? "missing"}.`);
+    if (!wake) continue;
+    const replies = text === "BLANK-WAKE" ? [REPLY] : [REPLY, WAKE_REPLY];
+    if (wake.reloaded.some((message) => !message.text.trim())) fail(`${text} saved an empty message.`);
+    for (const reply of replies)
+      if (itemTypeOf(wake.reloaded, reply) !== "final_answer")
+        fail(`${text} reloaded "${reply}" as ${itemTypeOf(wake.reloaded, reply)}, not final_answer.`);
+    if (wake.lastShownItemType[REPLY] !== "final_answer")
+      fail(`${text} last sent the reply to clients as ${wake.lastShownItemType[REPLY] ?? "missing"}.`);
+    if (wake.phoneReplies.join("\n") !== replies.join("\n"))
+      fail(`${text}: the phone chat shows ${JSON.stringify(wake.phoneReplies)} as replies.`);
+    if (text === "NOTE-WAKE" && itemTypeOf(wake.reloaded, NOTE) !== "commentary")
+      fail(`${text} reloaded the note as ${itemTypeOf(wake.reloaded, NOTE)}, not commentary.`);
+  }
 
   report.passed = report.failures.length === 0;
 } catch (error) {

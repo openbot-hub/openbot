@@ -170,6 +170,7 @@ export interface AcpFlavor {
   steerByPromptCapability?: string;
   interruptToolsOnStop?: true;
   streamAnswerBeforePromptReturns?: true;
+  usageUpdatePerResponse?: true;
   thoughtsInsideAnswer?: true;
   thoughtPartIds?: RegExp;
   leadingTaggedThoughts?: true;

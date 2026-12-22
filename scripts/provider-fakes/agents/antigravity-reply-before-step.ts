@@ -68,7 +68,52 @@ function step(peer: AcpPeer, sessionId: string, id: string): void {
   peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: id, status: "completed" });
 }
 
+function think(peer: AcpPeer, sessionId: string): void {
+  peer.update(sessionId, {
+    sessionUpdate: "agent_thought_chunk",
+    content: { type: "text", text: "Reading the result." },
+  });
+}
+
+function endResponse(peer: AcpPeer, sessionId: string): void {
+  peer.update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
+}
+
+function playWake(peer: AcpPeer, sessionId: string, shape: string): void {
+  const command = `${shape}-command`;
+  const thinks = shape.endsWith("-THOUGHT");
+  const endCommand = () =>
+    peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: command, status: "completed" });
+  endResponse(peer, sessionId);
+  peer.update(sessionId, {
+    sessionUpdate: "tool_call",
+    toolCallId: command,
+    title: "sleep 8",
+    kind: "execute",
+    status: "in_progress",
+    rawInput: { CommandLine: "sleep 8" },
+  });
+  if (shape.startsWith("NOTE-WAKE")) {
+    peer.say(sessionId, "I check the last file now.");
+    endResponse(peer, sessionId);
+    step(peer, sessionId, `${shape}-1`);
+  }
+  peer.say(sessionId, "The report is ready: 3 files changed.");
+  endResponse(peer, sessionId);
+  if (!shape.startsWith("TIMER-WAKE")) endCommand();
+  if (thinks) think(peer, sessionId);
+  endResponse(peer, sessionId);
+  step(peer, sessionId, `${shape}-2`);
+  peer.say(sessionId, shape.startsWith("BLANK-WAKE") ? "\n\n" : "The command also ended.");
+  endResponse(peer, sessionId);
+  if (shape.startsWith("TIMER-WAKE")) endCommand();
+}
+
 function playShape(peer: AcpPeer, sessionId: string, shape: string): void {
+  if (shape.includes("-WAKE")) {
+    playWake(peer, sessionId, shape);
+    return;
+  }
   peer.update(sessionId, {
     sessionUpdate: "agent_thought_chunk",
     content: { type: "text", text: "Planning the steps." },

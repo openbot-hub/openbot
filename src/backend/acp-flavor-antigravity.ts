@@ -517,6 +517,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   steerByPromptSince: "1.5.0",
   interruptToolsOnStop: true,
   streamAnswerBeforePromptReturns: true,
+  usageUpdatePerResponse: true,
   resumesAnswerAfterThought: {
     report:
       /^\s*(?:⚠️?\s*)?(?:Error: )?The stream was interrupted\. Please continue the task you were working on\.\s*$/u,
