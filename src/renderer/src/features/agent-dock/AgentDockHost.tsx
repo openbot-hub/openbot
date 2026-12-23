@@ -1297,9 +1297,10 @@ function latestDockRows(
   extraNotes: ReadonlySet<AgentMessage> = new Set(),
 ): AgentMessage[] {
   const shown = rows.filter(isDockMessage);
-  const messages = shown.filter((row) => !extraNotes.has(row)).slice(-AGENT_DOCK_LIMITS.messages);
-  const oldest = messages[0];
-  const notes = (oldest ? shown.slice(shown.indexOf(oldest)) : shown)
+  const allMessages = shown.filter((row) => !extraNotes.has(row));
+  const messages = allMessages.slice(-AGENT_DOCK_LIMITS.messages);
+  const cut = messages.length < allMessages.length ? messages[0] : undefined;
+  const notes = (cut ? shown.slice(shown.indexOf(cut)) : shown)
     .filter((row) => extraNotes.has(row))
     .slice(-AGENT_DOCK_LIMITS.notes);
   const kept = new Set([...messages, ...notes]);
