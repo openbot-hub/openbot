@@ -330,6 +330,12 @@ import {
   requireRunnableProvider,
 } from "./model-tools";
 import {
+  type AgentProactivity,
+  PROACTIVITY_TOOL,
+  proactivityToolSchema,
+  runProactivityTool,
+} from "./proactivity-tools";
+import {
   createAgentToolSchema,
   listModelsToolSchema,
   PROFILE_TOOL_NAMES,
@@ -712,6 +718,7 @@ export interface OpenBotToolRouterOptions {
   dashboard?: AgentDashboard | null | undefined;
   dashboardPages?: AgentDashboardPages | null | undefined;
   customWidgets?: AgentCustomWidgets | null | undefined;
+  proactivity?: (() => AgentProactivity) | undefined;
   localSkillTools?: (() => LocalSkillTools) | undefined;
   routineFlowTools?: (() => RoutineFlowTools) | undefined;
   workflowTools?: (() => WorkflowTools) | undefined;
@@ -846,6 +853,7 @@ export class OpenBotToolRouter {
   readonly #dashboard: AgentDashboard | null;
   readonly #dashboardPages: AgentDashboardPages | null;
   readonly #customWidgets: AgentCustomWidgets | null;
+  readonly #proactivity: (() => AgentProactivity) | null;
   readonly #localSkillTools: (() => LocalSkillTools) | undefined;
   readonly #routineFlowTools: (() => RoutineFlowTools) | undefined;
   readonly #workflowTools: (() => WorkflowTools) | undefined;
@@ -942,6 +950,7 @@ export class OpenBotToolRouter {
     this.#dashboard = options.dashboard ?? null;
     this.#dashboardPages = options.dashboardPages ?? null;
     this.#customWidgets = options.customWidgets ?? null;
+    this.#proactivity = options.proactivity ?? null;
     this.#localSkillTools = options.localSkillTools;
     this.#routineFlowTools = options.routineFlowTools;
     this.#workflowTools = options.workflowTools;
@@ -1482,6 +1491,7 @@ export class OpenBotToolRouter {
               tool === "dashboard" ||
               tool === "dashboard_page" ||
               tool === CUSTOM_WIDGET_TOOL ||
+              tool === PROACTIVITY_TOOL ||
               tool === "send_message" ||
               tool === "messaging_post" ||
               tool === "web_search" ||
@@ -3091,6 +3101,26 @@ export class OpenBotToolRouter {
           this.#postCustomWidgetCard(senderAgentId, executionThreadId, params.turnId, action, widget),
         readPicture: (path) => this.#readCustomWidgetPicture(senderAgentId, path),
         capture: this.#customWidgetCapture(),
+      });
+    }
+
+    if (params.tool === PROACTIVITY_TOOL) {
+      const args = proactivityToolSchema.parse(params.arguments ?? {}, { reportInput: true });
+      const [memberId, ...others] = this.#turnRequesters(senderAgentId, params.turnId);
+      if (
+        memberId === undefined ||
+        others.length > 0 ||
+        this.#messaging.store.linkForThread(executionThreadId) ||
+        this.#channels.store.channelForThread(executionThreadId) ||
+        this.#mailbox.turnServesExternalChat(senderAgentId, params.turnId)
+      )
+        return openBotToolFailure("The Proactivity list is private. Ask in a direct OpenBot chat.");
+      if (!this.#proactivity) return openBotToolFailure("Proactivity is not available on this OpenBot.");
+      const names = new Map(this.#hooks.listAgents().map((agent) => [agent.id, agent.name]));
+      return runProactivityTool(this.#proactivity(), args, {
+        memberId,
+        agentId: senderAgentId,
+        agentName: (id) => names.get(id) ?? id,
       });
     }
 

@@ -405,6 +405,9 @@ switch it at each connection. A joined server
 starts automatic checks for a member after the first status request from a supported client.
 A direct, completed chat usually queues that person's new messages for review after one minute.
 A welcome message, a routine, a channel message and an agent reply do not start a review.
+One exception: when a delivery from another agent starts a main chat turn, the host reviews the
+delivered result and the answer. This review can only close an open item as done, with an exact
+quote as evidence. It cannot add, change or dismiss an item.
 The host skips short acknowledgements and empty sources. With no custom priorities, it can
 skip an unrelated question before a standard review. Different project references keep
 unrelated plans out of the review. If a chat review fails, later messages in the same
@@ -558,6 +561,42 @@ The Servers list uses `POST /v1/follow-ups/server` on each connected host with t
 the revision from the last read. A stale revision returns 409. The host identifies the member
 from the session. The response has no message content, agent list or source settings.
 A signed-out desktop also reads its local preferences through this operation.
+
+The optional `follow-up-controls-v1` capability adds the attention level, more than one mailbox,
+calendars, meetings, Clear and Restore. Its routes are in `src/main/team-api/route-follow-ups.ts`. A
+client hides these controls when the host does not have the capability. The `follow-ups-v1` response
+does not change: it contains no meetings, and it reports the first mailbox only. If an older client
+removes that mailbox, the host also removes the other mailboxes. The host refuses a `follow-ups-v1`
+edit of a meeting. The new settings are optional fields of the saved state, so there is no migration.
+
+The attention level applies to one server and one member:
+
+| Level | Alerts |
+| --- | --- |
+| Off | None. The list still fills. |
+| Low | One summary at the start of the alert hours, with up to six items. An item that cannot wait alerts at its normal time. |
+| Normal | The adaptive times in this section, with up to three items. |
+| High | As normal. A deadline with a date and no time also alerts at the start of the alert hours. The shortest pause between alerts is 5 minutes and not 15. |
+
+Notify me is above the attention level: when it is off, no server sends alerts. No level sets a daily
+limit.
+
+A calendar source is a connected Google Calendar or Outlook Calendar app
+(`src/backend/follow-ups/calendar-apps.ts`). The host reads up to 10 events of the next two days, every
+two hours, after a change to the settings and on Check now. It uses no model, and it keeps only
+timed events with other guests. It skips cancelled, declined and private events, focus time, time out
+of office and birthdays. A meeting shows in Coming up, not in Today. When a meeting moves, it keeps its ID
+and its done or snooze state. A Google Calendar read uses the Google app allowance of the server.
+
+Clear closes the old items or all items, as done or dismissed. The host keeps them for one day, and the
+client offers Undo for one hour. Clear does not stop reviews that wait.
+
+The `proactivity_items` tool (`src/backend/agent/proactivity-tools.ts`) lists, closes, dismisses and
+snoozes items from a chat. The primary agent gets the items of all agents of that person. Another
+agent gets its own items. The host refuses the tool in a shared chat and when Proactivity is off.
+
+`FollowUps.observe` reports each action with no item text (`src/backend/follow-ups/activity.ts`). The
+main process sends `system_proactivity` only for the list of the server owner.
 
 The host keeps priorities, agent selection, mailbox and GitHub choices in `proactive_follow_ups`
 (migration 82). The routine timer waits for the earliest check or expiry. It reads only the due

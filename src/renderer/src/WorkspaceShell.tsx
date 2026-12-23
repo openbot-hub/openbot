@@ -564,7 +564,7 @@ export function WorkspaceShell(props: {
             <Show when={!secondaryWindow}>
               <WorkspaceServerRail />
               <Show when={!fullScreenServer() && !noServers()}>
-                <WorkspaceSidebar peopleEnabled={activePeopleEnabled()} />
+                <WorkspaceSidebar peopleEnabled={activePeopleEnabled()} primaryAgent={followUps.primary()} />
               </Show>
             </Show>
           }

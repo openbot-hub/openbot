@@ -1488,6 +1488,7 @@ function formatEvent(raw: unknown, includeBody = false) {
     end: end ? { dateTime: stringField(end, "dateTime"), timeZone: stringField(end, "timeZone") } : null,
     isAllDay: booleanField(raw, "isAllDay"),
     isCancelled: booleanField(raw, "isCancelled"),
+    sensitivity: stringField(raw, "sensitivity"),
     location,
     organizer,
     attendees,
